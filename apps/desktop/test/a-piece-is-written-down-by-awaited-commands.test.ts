@@ -1,18 +1,29 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { aServiceWorld, type AServiceWorld } from './helpers/a-service-world'
 import { latch } from './helpers/held-operation'
+import type { WorkRecords } from '../src/main/database/work-records'
 import { agentToolsFor } from '../src/main/runtime/agent-tools'
 import type { RuntimeHost } from '../src/main/runtime/runtime-host'
 
 /**
  * A piece is written down — its work row, its number under its parent, a new
  * conversation's title and its `work_given` row — by the time the door that made it answers.
- * Every expectation reads the store the moment the caller answers.
+ * Every expectation reads the store the moment the caller answers. The second run makes each
+ * command start a turn later, as it will once the writer runs on its own worker, so a caller that
+ * does not await one answers before its write.
  */
 const request = {
   title: 'Sort the fictional ledger',
   brief: 'Sort the fictional ledger by date.',
   definition_of_done: 'The ledger is sorted and the order is checked.',
+}
+
+const later = () => new Promise<void>((resolve) => setImmediate(resolve))
+
+function aTurnLater(records: WorkRecords): WorkRecords {
+  return {
+    takeOnWork: async (...said) => (await later(), records.takeOnWork(...said)),
+  }
 }
 
 function theCases(made: (host: RuntimeHost) => RuntimeHost): void {
@@ -96,3 +107,10 @@ describe('a piece is written down by the time its door answers', () => {
   theCases((host) => host)
 })
 
+describe('…when each work write starts a turn later', () => {
+  theCases((host) => {
+    const at = host as unknown as { workRecords: WorkRecords }
+    at.workRecords = aTurnLater(at.workRecords)
+    return host
+  })
+})

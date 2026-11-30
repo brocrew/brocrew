@@ -177,10 +177,12 @@ import {
 } from '../db/conversation-address'
 import { theWorkReplyEvent } from './reply-commit'
 import type { WorkReplies } from '../database/work-replies'
+import type { WorkRecords } from '../database/work-records'
 import { sqliteWorkReplies } from '../database/sqlite/ledger/work-replies'
 import type { KeptResources } from '../database/kept-resources'
 import { sqliteKeptResources } from '../database/sqlite/ledger/kept-resources'
 import { sqliteLedgerAppends } from '../database/sqlite/ledger/appends'
+import { sqliteWorkRecords } from '../database/sqlite/ledger/work-records'
 import type { MovedRequests } from '../database/moved-requests'
 import { sqliteMovedRequests } from '../database/sqlite/ledger/moved-requests'
 import type { LedgerAppends, RowToAppend } from '../database/ledger-appends'
@@ -604,7 +606,6 @@ import type {
 import type {
   WorkRestartedEvent,
   WorkStallTold,
-  WorkGivenEvent,
   WorkRepliedEvent,
   WorkTakenBackEvent,
   WorkRetitledEvent,
@@ -1813,6 +1814,7 @@ export class RuntimeHost implements LiveHost {
   private readonly keptResources: KeptResources
   /** The awaited command this app's own ledger rows are written through (card 327 W7). */
   private readonly ledgerAppends: LedgerAppends
+  private readonly workRecords: WorkRecords = sqliteWorkRecords(() => this.deps.store)
   private readonly movedRequests: MovedRequests
 
   constructor(private readonly deps: RuntimeHostDeps) {
@@ -13514,55 +13516,38 @@ export class RuntimeHost implements LiveHost {
     if (!done.ok) return { ok: false, resourceRefusal: done.refusal }
     const overflow = [brief.overflow, done.overflow].filter((one) => one !== null)
     const queued = this.itIsAService(session.id)
-    const recorded = this.deps.store.atomically(() => {
-      parent ??= this.deps.store.ensurePersonalRoot(session.id, this.now())
-      const number = this.deps.store.numberUnder(parent.piece)
-      const taking: Omit<ThePieceWrittenDown, 'inputBytes'> = {
-        piece: newWorkId(),
-        parent: parent.piece,
-        number,
-        label: `${parent.label}.${String(number)}`,
-        giver: null,
-        title: asked.title,
-        brief: textWithOverflowResource(brief.inline, brief.overflow?.file.resource),
-        definitionOfDone: done.inline,
-        folder: null,
-        givenFolder: null,
-        inputs: inputsWithOverflow(kept.files, overflow),
-      }
-      const messageId = queued ? newQueuedMessageId() : null
-      const event: WorkGivenEvent = {
-        type: 'work_given',
-        piece: taking.piece,
-        label: taking.label,
-        parent: taking.parent,
-        givenBy: taking.giver,
-        title: taking.title,
-        brief: taking.brief,
-        definitionOfDone: taking.definitionOfDone,
-        ...(messageId === null ? {} : { messageId }),
-      }
-      const ordinal = Math.max(session.ordinal, this.deps.store.nextOrdinal(session.id))
-      const at = this.now()
-      this.deps.store.recordGive(
-        {
-          piece: taking.piece,
-          parent: taking.parent,
-          number: taking.number,
-          owner: session.id,
-          givenBy: taking.giver,
-          title: taking.title,
-          brief: taking.brief,
-          folder: null,
-          inputs: taking.inputs,
-        },
-        ordinal,
-        event,
-        at,
-      )
-      return { taking, entry: { sessionId: session.id, ordinal, at, event } }
+    const rootAt = parent === null ? this.now() : null
+    const at = this.now()
+    const inputs = inputsWithOverflow(kept.files, overflow)
+    const briefText = textWithOverflowResource(brief.inline, brief.overflow?.file.resource)
+    const taken = await this.workRecords.takeOnWork({
+      owner: session.id,
+      under: parent,
+      piece: newWorkId(),
+      title: asked.title,
+      brief: briefText,
+      definitionOfDone: done.inline,
+      inputs,
+      messageId: queued ? newQueuedMessageId() : null,
+      ordinalAtLeast: session.ordinal,
+      rootAt,
+      at,
     })
-    const { taking, entry } = recorded
+    parent = taken.under
+    const taking: Omit<ThePieceWrittenDown, 'inputBytes'> = {
+      piece: taken.event.piece,
+      parent: taken.under.piece,
+      number: taken.number,
+      label: taken.label,
+      giver: null,
+      title: asked.title,
+      brief: briefText,
+      definitionOfDone: done.inline,
+      folder: null,
+      givenFolder: null,
+      inputs,
+    }
+    const entry = { sessionId: session.id, ordinal: taken.ordinal, at, event: taken.event }
     session.ordinal = Math.max(session.ordinal, entry.ordinal + 1)
     this.emitOurs(session, entry)
     this.theWorldMoved('work')
