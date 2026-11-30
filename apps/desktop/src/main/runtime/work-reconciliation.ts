@@ -201,7 +201,11 @@ export class WorkReconciler {
         continue
       }
       if (piece.disposition === 'waiting') {
-        if (receipt !== undefined)
+        // A reminder to the holder is judged when its turn ends: stopped on an approval, it is not.
+        if (
+          receipt !== undefined &&
+          !(receipt.step === 'holder' && this.reads.progress(receipt) === 'running')
+        )
           this.reads.keep(piece.holder, {
             ...receipt,
             step: 'resolved',
