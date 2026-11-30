@@ -92,6 +92,26 @@ describe('the overview', () => {
     expect(m.q('input-share-words').textContent).toContain('200,000-token window')
   })
 
+  it('distinguishes the reopened launch’s rules from what a fresh start uses', async () => {
+    const answer = givenAnswer()
+    const used = answer.ownInstructions.used!
+    const view = popup({
+      ...answer,
+      launch: { ...answer.launch, running: true },
+      ownInstructions: {
+        used: { ...used, version: 1 },
+        newest: { ...used, version: 2 },
+        changedSinceLaunch: true,
+      },
+    })
+    await settle()
+
+    const rules = view.q('input-own-used').textContent ?? ''
+    expect(rules).toContain('This launch used version 1')
+    expect(rules).toContain('Newer rules apply on a fresh start.')
+    expect(rules).toContain('Existing chats get footer updates.')
+  })
+
   it('says plainly when there is no launch record and this is composed now', async () => {
     const m = popup(
       givenAnswer({ launch: { recorded: false, why: 'before-this-build', running: false } }),
