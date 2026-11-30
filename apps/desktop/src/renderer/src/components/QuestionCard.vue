@@ -87,6 +87,8 @@ const props = defineProps<{
   addedContext?: string | null
   inlineQueueChoices?: boolean
   hideChoiceEffects?: boolean
+  /** Withdrawn while the person was answering: their words stay, read-only, until they close it. */
+  closable?: boolean
 }>()
 
 const queuePaths = useClientMessagePaths(
@@ -102,6 +104,7 @@ const emit = defineEmits<{
   move: [decision: 'move' | 'here']
   openConversation: [sessionId: string]
   openDocument: [resourceId: string]
+  close: []
 }>()
 
 const ownDraft = reactive<RequestDraft>({
@@ -496,7 +499,10 @@ watch(
            no box here — draws nothing, so a one-part free-form question says its words once. -->
       <div
         v-if="
-          part.header || part.prompt || part.options.length > 0 || ((live || item) && part.typed)
+          part.header ||
+          part.prompt ||
+          part.options.length > 0 ||
+          ((live || item || closable) && part.typed)
         "
         class="part"
         :data-cy="
@@ -529,7 +535,7 @@ watch(
         </div>
         <div
           v-if="
-            (live || item || choicesOnly) &&
+            (live || item || choicesOnly || closable) &&
             part.options.length > 0 &&
             (!shortcuts || part.options.some((option) => queuedChoice(part, option.label)))
           "
@@ -608,7 +614,7 @@ watch(
         <p v-if="readOnly && describesReadOnlyPart(part)" class="aside">
           {{ describesReadOnlyPart(part) }}
         </p>
-        <template v-if="(live || item) && part.typed && !shortcuts">
+        <template v-if="(live || item || closable) && part.typed && !shortcuts">
           <!-- ⚑ A secret part's words are masked as they are typed, and never echoed. -->
           <input
             v-if="part.secret || item"
@@ -617,7 +623,8 @@ watch(
             :data-cy="boxHook(part)"
             :aria-labelledby="boxLabel(part, index)"
             :value="typedOf(part, answers)"
-            :disabled="!open"
+            :disabled="!open && !closable"
+            :readonly="closable"
             :placeholder="
               item
                 ? part.options.length > 0
@@ -637,7 +644,8 @@ watch(
             data-cy="question-box"
             :aria-labelledby="boxLabel(part, index)"
             :value="typedOf(part, answers)"
-            :disabled="!open"
+            :disabled="!open && !closable"
+            :readonly="closable"
             :placeholder="
               part.options.length > 0 && !combinesChoiceAndWords ? TYPE_YOUR_OWN : TYPE_YOUR_ANSWER
             "
@@ -736,8 +744,19 @@ watch(
       <!-- The page's way to the conversation, on the same line as Send. -->
       <slot name="door" />
     </div>
+    <div v-else-if="closable" class="question-foot">
+      <button class="send" type="button" data-cy="question-close" @click="emit('close')">
+        Close
+      </button>
+      <span class="foot-spacer"></span>
+      <slot name="door" />
+    </div>
     <div
-      v-if="$slots.door && (!showSend || (offer && live && (!shortcuts || queueOffers?.length)))"
+      v-if="
+        $slots.door &&
+        !closable &&
+        (!showSend || (offer && live && (!shortcuts || queueOffers?.length)))
+      "
       class="question-foot"
     >
       <span class="foot-spacer"></span>

@@ -110,10 +110,15 @@ export async function draftHandoffBeforeDrawing(
  */
 export function withCardDrafts(
   book: DraftBook,
-  cards: { unsentCards(): SavedDraft[]; restoreCard(slot: string, text: string): boolean },
+  cards: {
+    unsentCards(): SavedDraft[]
+    closedCardSlots(): string[]
+    restoreCard(slot: string, text: string): boolean
+  },
 ): DraftBook {
   return {
     ...book,
+    retired: () => cards.closedCardSlots(),
     saved: () => [...book.saved(), ...cards.unsentCards()],
     restore: (slot, text, attached) =>
       cards.restoreCard(slot, text) ? 0 : book.restore(slot, text, attached),
@@ -253,7 +258,9 @@ export function keepDraftsOnDisk(
       for (const slot of [...handed.keys()]) if (!present.has(slot)) handed.delete(slot)
       for (const draft of changed) handed.set(draft.slot, { told: told(draft), write })
       const body = { ...saved, drafts: changed }
-      const packet = removals.length === 0 ? body : { ...body, cleared: removals }
+      const retired = book.retired?.() ?? []
+      const emptying = removals.length === 0 ? body : { ...body, cleared: removals }
+      const packet = retired.length === 0 ? emptying : { ...emptying, retired }
       void Promise.resolve(save(last ? { ...packet, last: true } : packet)).catch(() => {
         for (const slot of removals) if (!previous.has(slot)) cleared.add(slot)
         for (const draft of changed)

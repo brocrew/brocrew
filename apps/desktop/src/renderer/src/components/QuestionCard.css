@@ -282,6 +282,12 @@
   gap: var(--space-4);
 }
 
+/* A withdrawn question's kept words sit under it with no line between. */
+.queue-question[data-state='withdrawn'] .part {
+  padding-top: 0;
+  border-top: 0;
+}
+
 .queue-question .option {
   padding: var(--space-4) var(--space-6);
   border-radius: var(--radius-md);
