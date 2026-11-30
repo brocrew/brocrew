@@ -4,6 +4,7 @@ import {
   readFileSync,
   renameSync,
   rmSync,
+  utimesSync,
   writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -29,8 +30,15 @@ describe('an export holds one version of the provider file', () => {
   const version = (tag: string, lines: number): string[] =>
     Array.from({ length: lines }, (_, n) => JSON.stringify({ tag, n }))
   const text = (lines: string[]): string => `${lines.join('\n')}\n`
+  // A file system's clock moves in steps, so a quick rewrite can keep the time the file had.
+  const oneTick = new Date(Date.UTC(2026, 0, 1))
+  const stamp = (path: string) => utimesSync(path, oneTick, oneTick)
   const rewrites = {
     'rewritten in place': (path: string, body: string) => writeFileSync(path, body),
+    'rewritten within one step of the file clock': (path: string, body: string) => {
+      writeFileSync(path, body)
+      stamp(path)
+    },
     'replaced by rename': (path: string, body: string) => {
       writeFileSync(`${path}.new`, body)
       renameSync(`${path}.new`, path)
@@ -79,6 +87,7 @@ describe('an export holds one version of the provider file', () => {
       const source = join(dir, 'source.jsonl')
       const target = join(dir, 'out.jsonl')
       writeFileSync(source, text(version('old', 6)))
+      stamp(source)
       const change = () => rewrites[how](source, text(version('new', lines)))
       const written = await writeNativeExport(
         target,
@@ -96,6 +105,7 @@ describe('an export holds one version of the provider file', () => {
       const source = join(dir, 'source.jsonl')
       const target = join(dir, 'out.json')
       writeFileSync(source, text(version('old', 6)))
+      stamp(source)
       const change = () => rewrites[how](source, text(version('new', 6)))
       const frames = await writeBundleExport(
         target,
