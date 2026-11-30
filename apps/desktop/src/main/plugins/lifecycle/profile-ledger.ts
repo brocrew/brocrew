@@ -11,7 +11,7 @@ import {
   verifyImmutableFile,
 } from '../node-host-files'
 import { openFileNotThroughALink, pinDirectory } from '../private-files'
-import { PluginSupervisorError } from '../supervisor/protocol'
+import { refuse } from './refusals'
 import { writeAtomically } from '../../recovery/files'
 const Previous = z
   .string()
@@ -38,9 +38,6 @@ const Intent = z
   .refine((value) => value.proposal !== null || value.format === 2)
 const TAIL_LIMIT = 16
 const TEMPORARY = /^(?:\.new-[a-f0-9-]{36}|\d{8,16}\.json\.[a-f0-9]{12}\.tmp)$/
-const refuse = (): never => {
-  throw new PluginSupervisorError('unavailable')
-}
 // Reads and reservations run under the owner's per-plugin lifecycle gate.
 export class PluginProfileLedger {
   constructor(private readonly root: string) {}

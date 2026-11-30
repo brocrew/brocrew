@@ -9,6 +9,7 @@ import {
   pluginStartupDiagnostic,
   pluginFailureCause,
   pluginStartupStderr,
+  toolsCause,
 } from '../startup-failure'
 import type { PluginStartupDiagnostic } from '../../../shared/plugin-settings'
 import { PluginVerificationError } from '../verification-error'
@@ -33,6 +34,7 @@ import { downloadPluginArchive } from './download'
 import { LifecycleEffects, type Effect } from './files'
 import { bounded, PluginWorkQueue } from './plugin-work'
 import { PluginPackageVault } from './vault'
+import { pending, refuse } from './refusals'
 import type {
   LifecycleOptions,
   LifecycleRun,
@@ -49,17 +51,7 @@ import type {
 import type { PluginCard, PluginRemovalOutcome } from '../../../shared/plugin-settings'
 export type { PreparedPluginMutation } from './types'
 
-const refuse = (): never => {
-  throw new PluginSupervisorError('unavailable')
-}
-const pending = (): never => {
-  throw new PluginSupervisorError('cleanup-pending')
-}
 const idSchema = z.string().regex(/^[a-z][a-z0-9-]{0,63}$/)
-/** A cause the launch line may name: fixed-vocabulary words, never an error body. */
-const TOOLS_CAUSE = /^[a-z][a-z0-9-]{0,63}(?:: [a-z][a-z0-9-]{0,63})?$/
-const toolsCause = (value: unknown): value is string =>
-  typeof value === 'string' && TOOLS_CAUSE.test(value)
 type WorkspaceAdmission = ReturnType<LifecycleOptions['state']['readWorkspaceAdmission']>
 /** One instance per exclusively owned supervisor. Settings/person authority is never an agent API. */
 export class PluginLifecycleController {
@@ -646,9 +638,8 @@ export class PluginLifecycleController {
             } catch (error) {
               // One plugin that cannot start never hides the others. Its stage and cause reach
               // the agents' plugin line; the real message goes to the person's log.
-              const code = (error as { code?: unknown } | null)?.code
-              const cause =
-                typeof code === 'string' && /^[a-z][a-z0-9-]{0,63}$/.test(code) ? code : 'unknown'
+              const code = idSchema.safeParse((error as { code?: unknown } | null)?.code)
+              const cause = code.success ? code.data : 'unknown'
               this.startFailures.set(installed.pluginId, `${stage}: ${cause}`)
               this.startDiagnostics.set(
                 installed.pluginId,
