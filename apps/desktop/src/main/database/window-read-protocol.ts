@@ -406,7 +406,13 @@ export const windowReadResult = z.discriminatedUnion('kind', [
     .extend({
       kind: z.literal('routes'),
       cacheToken: z.string().optional(),
-      questions: walk,
+      questions: walk
+        .extend({
+          withdrawals: z
+            .array(z.object({ requestId: z.string(), at: z.number() }).strict())
+            .optional(),
+        })
+        .strict(),
       decisions: walk,
     })
     .strict(),

@@ -1,3 +1,4 @@
+import type { PersonsQuestionsRead } from '../persons-questions-read'
 import type { AgentIdentity } from '../agent-identity-contracts'
 import type {
   AgentMemoryAmended,
@@ -322,7 +323,7 @@ export interface RuntimeBridge {
    * ⚑ **612 · the three facts are unchanged and their SUBJECT moved** — it was `request_escalated`
    * until `HO-088` §3.1 removed the only thing that wrote one.
    */
-  questionsForAPerson(): Promise<LedgerWalk<PersonsQuestion>>
+  questionsForAPerson(): Promise<PersonsQuestionsRead<PersonsQuestion>>
   /**
    * 🔴 **What a person has been left holding that nobody else may touch** (403) — every open
    * routed request refused entry to the question channel, with the one hop that says who is frozen.

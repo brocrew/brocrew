@@ -1,3 +1,4 @@
+import type { PersonsQuestionsRead } from '../../shared/persons-questions-read'
 import { CHANNEL_REFUSAL_SENTENCES } from '@brobot2/runtime'
 import { eachOrSkipped, ledgersSkippedOf } from '../db/session-store'
 import { rowsUnreadOnce } from '../db/rows-unread'
@@ -47,6 +48,9 @@ type PersonsQuestionReads = {
 
 /** Composes the person's questions and decisions using the current host reading. */
 export class PersonsQuestions {
+  /** When this app started: a withdrawal before then is no card any window was answering. */
+  private readonly startedAt = Date.now()
+
   constructor(private readonly reads: PersonsQuestionReads) {}
 
   /**
@@ -85,14 +89,12 @@ export class PersonsQuestions {
    * whole exclusion; since `HO-088` §2 the reader states its own, because a question can be a
    * person's with nothing refused and the two must not be folded.
    */
-  questionsForAPerson(): LedgerWalk<PersonsQuestion> {
+  questionsForAPerson(): PersonsQuestionsRead<PersonsQuestion> {
     // 🔴 **D-017 · R8 — ONE set for the walk and every read this answer adds**, so a record met by
     // both is skipped once and named once.
     const unread = rowsUnreadOnce()
-    const escalated = this.reads.shown(
-      this.reads.store.questionsAPersonMustAnswer(unread),
-      (row) => row.askedBy,
-    )
+    const read = this.reads.store.questionsAPersonMustAnswer(unread)
+    const escalated = this.reads.shown(read, (row) => row.askedBy)
     // ⚑ **One store read per conversation asked about, memoised across the whole answer** — a chain
     // of four questions through three conversations reads three ledgers, not twelve.
     const waiting = new Map<string, RoutedRequest | null>()
@@ -134,6 +136,9 @@ export class PersonsQuestions {
       walk: escalated.walk,
       ledgers: escalated.ledgers,
       rowsUnread: escalated.rowsUnread,
+      withdrawn: (read.withdrawals ?? []).flatMap((one) =>
+        one.at >= this.startedAt ? [one.requestId] : [],
+      ),
       // 🔴 **D-017 · R8 — the outer net**: a row the asker's record cannot build is skipped.
       rows: eachOrSkipped(escalated.rows, 'askedBy', unread, (request) => {
         const chain = escalationChain(request, openQuestionOf)

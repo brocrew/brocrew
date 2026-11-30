@@ -37,6 +37,8 @@ export interface SavedDrafts {
   last?: true
   /** Slots explicitly emptied since the previous handover; absence alone clears nothing. */
   cleared?: string[]
+  /** Slots of cards the person closed: they leave what is kept, and no later save writes them. */
+  retired?: string[]
 }
 
 /**
