@@ -84,7 +84,7 @@ export function useProfileSignIn(
     fact: (pair) => factFor(pair, shared),
     keepsFailedChecks: true,
     words: {
-      signedIn: () => 'Signed in. This profile has its own sign-in again.',
+      signedIn: () => 'Signed in.',
       unchanged: 'Already up to date. Nothing changed.',
     },
     checkWhileBusy: 'after',

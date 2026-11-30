@@ -160,7 +160,7 @@ describe('profile sign-in through the supplied provider client', () => {
     finish({ success: true, state: usable })
     await signing
     await vi.waitFor(() => expect(one.busy).toBe('idle'))
-    expect(one.notice).toBe('Signed in. This profile has its own sign-in again.')
+    expect(one.notice).toBe('Signed in.')
     expect(one.auth).toEqual(usable)
     expect(transport.checkProviderAuth).toHaveBeenCalledExactlyOnceWith(pair)
     expect(raw).not.toHaveBeenCalled()
