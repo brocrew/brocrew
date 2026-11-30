@@ -14,8 +14,8 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
-import { FakeProviderSessions, FakeRuntime } from '@brobot2/runtime/testing'
-import type { AgentToolset, ResumeOptions, SessionRef, StartOptions } from '@brobot2/runtime'
+import { FakeProviderSessions } from '@brobot2/runtime/testing'
+import type { AgentToolset } from '@brobot2/runtime'
 import type { FakeSessionHandle } from '@brobot2/runtime/testing'
 import type { Provider } from '@brobot2/shared'
 import { type AppDatabase, openDatabase } from '../src/main/db/connection'
@@ -30,6 +30,7 @@ import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 
 import type { RuntimeStatesMessage } from '../src/shared/runtime-ipc'
 import { settle } from './helpers/test-timing'
+import { ProviderDouble, type Countdown } from './helpers/quiet-conversation-provider'
 
 /**
  * Drive idle countdowns through the real SQLite host with a provider double.
@@ -51,36 +52,6 @@ const migrationsFolder = join(here, '../src/main/db/migrations')
 const IDLE = 7_654_321
 /** The host's own default: five minutes. */
 const FIVE_MINUTES = 300_000
-
-/** The provider double: collects every handle it issues and the toolset each launch was handed. */
-class ProviderDouble extends FakeRuntime {
-  constructor(
-    provider: Provider,
-    private readonly handles: FakeSessionHandle[],
-    private readonly handed: AgentToolset[],
-    sessions: FakeProviderSessions,
-  ) {
-    super(provider, { sessions })
-  }
-  override async start(options: StartOptions): Promise<FakeSessionHandle> {
-    const handle = await super.start(options)
-    this.handles.push(handle)
-    if (options.agentTools) this.handed.push(options.agentTools)
-    return handle
-  }
-  override async resume(ref: SessionRef, options: ResumeOptions): Promise<FakeSessionHandle> {
-    const handle = await super.resume(ref, options)
-    this.handles.push(handle)
-    if (options.agentTools) this.handed.push(options.agentTools)
-    return handle
-  }
-}
-
-/** One countdown the host armed: the timer it got back and the callback it armed it with. */
-interface Countdown {
-  readonly timer: ReturnType<typeof setTimeout>
-  readonly fn: () => void
-}
 
 describe('D-018 · a quiet conversation is stopped by the app, and woken by its next message', () => {
   let userData: string

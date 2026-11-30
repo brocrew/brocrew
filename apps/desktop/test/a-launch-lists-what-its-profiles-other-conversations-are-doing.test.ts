@@ -37,6 +37,12 @@ import { DEFAULT_PROFILE_ID, type RuntimeEventMessage } from '../src/shared/runt
 import { readSavedMethods } from '../src/main/saved-methods'
 import { withoutWhatThisAppAdds } from './lib/what-this-app-adds'
 import { waitFor } from './helpers/test-timing'
+import {
+  code,
+  argumentsOfEach,
+  squashed,
+  handsTheReaderThisConversationAndPublishesOnlyTheProfiles,
+} from './helpers/composition-root-reading'
 
 // Use a real Host, SQLite store and instruction reader with fictional providers.
 const here = dirname(fileURLToPath(import.meta.url))
@@ -933,56 +939,6 @@ describe('§5 · the reader', () => {
 // ─────────────────────────────────────────────────────────────────────────────
 // §6 · the composition root
 // ─────────────────────────────────────────────────────────────────────────────
-
-/** Comments stripped first — a docblock quoting a call is not a call. */
-function code(source: string): string {
-  return source.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:])\/\/[^\n]*/g, '$1')
-}
-
-/** Everything inside the parentheses of each call of `name(` in `source`, balanced. */
-function argumentsOfEach(source: string, name: string): string[] {
-  const found: string[] = []
-  let from = 0
-  for (;;) {
-    const at = source.indexOf(`${name}(`, from)
-    if (at < 0) return found
-    let depth = 0
-    let end = at + name.length
-    for (; end < source.length; end++) {
-      const char = source[end]
-      if (char === '(') depth += 1
-      if (char === ')') {
-        depth -= 1
-        if (depth === 0) break
-      }
-    }
-    found.push(source.slice(at + name.length + 1, end))
-    from = end
-  }
-}
-
-const squashed = (text: string): string => text.replace(/\s+/g, ' ').trim()
-
-/**
- * ⚑ **The two lines of `main/index.ts` this section is about**, as one predicate: the reader is
- * handed this conversation's text, composed once, and the profile's file is published from the
- * profile's text alone.
- */
-function handsTheReaderThisConversationAndPublishesOnlyTheProfiles(source: string): boolean {
-  const stripped = code(source)
-  const readerCalls = argumentsOfEach(stripped, 'readSessionInstructions')
-  const publishCalls = argumentsOfEach(stripped, 'publishProfileBundle')
-  return (
-    readerCalls.length === 1 &&
-    /thisConversation:\s*thisConversationSpans\(\s*context,\s*toolsToldInTextFor\(provider\),\s*provider,?\s*\)/.test(
-      readerCalls[0] ?? '',
-    ) &&
-    stripped.split('thisConversationSpans(').length - 1 === 1 &&
-    publishCalls.length === 1 &&
-    squashed(publishCalls[0] ?? '') === 'provider, providerHome, composed.text' &&
-    !publishCalls.some((call) => call.includes('thisConversationSpans'))
-  )
-}
 
 describe('§6 · the composition root hands the reader this conversation’s text and publishes only the profile’s', () => {
   const source = readFileSync(join(SRC, 'main/runtime-host-composition.ts'), 'utf8')
