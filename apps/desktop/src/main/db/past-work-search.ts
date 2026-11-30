@@ -45,7 +45,8 @@ const MESSAGE_PART = `CASE WHEN p.type = 'object'
   THEN (SELECT json_group_object(f.key, ${aMessageField('f')})
     FROM json_each(p.value) f WHERE f.key IN (${MESSAGE_FIELDS}))
   ELSE '{}' END`
-const MESSAGE_PROJECTION = `CASE WHEN json_type(payload) = 'object' THEN
+const MESSAGE_PROJECTION = `CASE WHEN NOT json_valid(payload) THEN 'null'
+  WHEN json_type(payload) = 'object' THEN
   (SELECT json_group_object(e.key, CASE
      WHEN e.key = 'parts' THEN json(CASE WHEN e.type = 'array'
        THEN (SELECT json_group_array(json(${MESSAGE_PART})) FROM json_each(e.value) p
@@ -73,9 +74,12 @@ type Recording = { turnId: string | null; at: number; generation: number; ordina
 type SearchReads = WorkLedgerRead & Parameters<typeof describeConversationForRead>[0]
 type Index = {
   db: Database.Database
-  versions: Map<string, { version: number | null; count: number }>
+  versions: Map<string, { version: number | null; count: number; unread: number }>
 }
+/** What indexing one conversation wrote, the records it could not read, and where it stopped. */
+type Indexed = { count: number; unread: number; position?: PastWorkPosition }
 type IndexedPage = {
+  unread: number
   versions: Index['versions']
   nextPage: PastWorkAfter
   scanned: Map<string, PastWorkRecentPoint>
@@ -313,6 +317,7 @@ export class ProfilePastWorkSearch {
         let recentAfter: PastWorkRecentPoint | null = recent?.after ?? null
         let moreRecent = recent !== undefined && page.next !== null
         let completedConversations = 0
+        let unread = 0
         const versions = new Map(searchIndex.versions)
         const write = () => {
           const remove = searchIndex.db.prepare(
@@ -329,7 +334,7 @@ export class ProfilePastWorkSearch {
             }
           }
           let remaining = this.documentLimit
-          const refresh = (session: Source) => {
+          const refresh = (session: Source): Indexed => {
             const position = resume?.id === session.id ? resume.position : undefined
             const cached = versions.get(session.id)
             if (
@@ -337,7 +342,7 @@ export class ProfilePastWorkSearch {
               cached?.version === session.version &&
               cached.count <= remaining
             )
-              return { count: cached.count }
+              return { count: cached.count, unread: cached.unread }
             if (cached !== undefined) {
               remove.run(session.id)
               removeSources.run(session.id)
@@ -361,16 +366,19 @@ export class ProfilePastWorkSearch {
               break
             }
             try {
-              const { count, position } =
+              const indexed =
                 recent?.preview === true && !recoverCapacity
                   ? refreshPreview(session)
                   : refresh(session)
+              const { count, position } = indexed
               remaining -= count
+              unread += indexed.unread
               processed.add(session.id)
               versions.set(session.id, {
                 version:
                   position === undefined && resume?.id !== session.id ? session.version : null,
                 count,
+                unread: indexed.unread,
               })
               if (recent !== undefined) {
                 recentAfter = { id: session.id, at: session.at }
@@ -399,7 +407,15 @@ export class ProfilePastWorkSearch {
         }
         if (recoverCapacity) write()
         else searchIndex.db.transaction(write)()
-        return { versions, nextPage, scanned, recentAfter, moreRecent, completedConversations }
+        return {
+          unread,
+          versions,
+          nextPage,
+          scanned,
+          recentAfter,
+          moreRecent,
+          completedConversations,
+        }
       }
       const fillWithinCapacity = () => {
         try {
@@ -583,7 +599,8 @@ export class ProfilePastWorkSearch {
         ok: true,
         hits: withExcerpts,
         ...(previewCounts === undefined ? {} : { preview_counts: previewCounts }),
-        complete: recent === undefined ? nextPage === null : !moreRecent,
+        ...(filled.unread === 0 ? {} : { transcript_rows_unread: filled.unread }),
+        complete: filled.unread === 0 && (recent === undefined ? nextPage === null : !moreRecent),
         next_cursor:
           recent === undefined
             ? nextPage === null
@@ -634,27 +651,34 @@ export class ProfilePastWorkSearch {
     stopAt: number,
     limit: number,
     position?: PastWorkPosition,
-  ): { count: number; position?: PastWorkPosition } {
+  ): Indexed {
     const write = index.db.transaction((size: number, after?: PastWorkPosition) =>
       this.indexConversation(index, store, session, stopAt, size, after),
     )
     let count = 0
+    let unread = 0
     let batch = CAPACITY_BATCH
     while (true) {
       const size = Math.min(batch, limit - count)
       try {
         const written = write(size, position)
         count += written.count
+        unread += written.unread
         position = written.position
-        if (position === undefined || count === limit) return { count, position }
+        if (position === undefined || count === limit) return { count, unread, position }
       } catch (error) {
-        if (error === PREVIEW_DEADLINE && count > 0) return { count, position }
+        if (error === PREVIEW_DEADLINE && count > 0) return { count, unread, position }
         if (!indexIsFull(error)) throw error
         if (size === 1) {
           // The cursor returned by the last commit identifies the first unread
           // document. For a new conversation, locate it without any FTS writes.
-          position ??= this.indexConversation(index, store, session, stopAt, 0).position
-          return { count, position }
+          // The walk counts the records it could not read before that document.
+          if (position === undefined) {
+            const located = this.indexConversation(index, store, session, stopAt, 0)
+            position = located.position
+            unread += located.unread
+          }
+          return { count, unread, position }
         }
         batch = Math.floor(size / 2)
       }
@@ -668,7 +692,7 @@ export class ProfilePastWorkSearch {
     stopAt: number,
     limit: number,
     resume?: PastWorkPosition,
-  ): { count: number; position?: PastWorkPosition } {
+  ): Indexed {
     const insert = index.db.prepare(
       `INSERT INTO documents(conversation, piece, field, text, turn_id, recorded_at, generation, ordinal)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -677,6 +701,8 @@ export class ProfilePastWorkSearch {
       'INSERT INTO document_sources(document, conversation) VALUES (?, ?)',
     )
     let count = 0
+    // A record that cannot be read is counted and passed over, so one bad row never fails the search.
+    let unread = 0
     const add = (
       piece: string | null,
       field: PastWorkField,
@@ -684,8 +710,10 @@ export class ProfilePastWorkSearch {
       recording?: Recording,
     ) => {
       if (text === null || text === undefined || text === '') return
-      if (typeof text !== 'string' || text.length > CELL_LIMIT)
-        throw new Error('unread past-work field')
+      if (typeof text !== 'string' || text.length > CELL_LIMIT) {
+        unread++
+        return
+      }
       if (count === limit) return false
       const written = insert.run(
         session.id,
@@ -727,7 +755,10 @@ export class ProfilePastWorkSearch {
         ordinal: number
       }
       const text: unknown = JSON.parse(event.payload)
-      if (typeof text !== 'object' || text === null) throw new Error('unread conversation text')
+      if (typeof text !== 'object' || text === null) {
+        unread++
+        continue
+      }
       const message = text as Record<string, unknown>
       const capture = (field: PastWorkField, value: unknown) => {
         const clipped = typeof value === 'string' ? value.slice(0, PAST_WORK_MESSAGE_LIMIT) : value
@@ -740,7 +771,7 @@ export class ProfilePastWorkSearch {
       }
       if (event.type === 'assistant_message') {
         if (message.parentToolCallId == null && capture('agent reply', message.text) === false)
-          return { count, position: { kind: 'event', ordinal: event.ordinal, part: 0 } }
+          return { count, unread, position: { kind: 'event', ordinal: event.ordinal, part: 0 } }
       } else {
         const parts = theMessagesOf(message as unknown as UserTurnEvent)
         const start = resume?.kind === 'event' && resume.ordinal === event.ordinal ? resume.part : 0
@@ -750,7 +781,7 @@ export class ProfilePastWorkSearch {
             (aPersonsOwnWords(part) || part.attribution === 'provider_transcript') &&
             capture('person message', part.text) === false
           )
-            return { count, position: { kind: 'event', ordinal: event.ordinal, part: i } }
+            return { count, unread, position: { kind: 'event', ordinal: event.ordinal, part: i } }
         }
       }
     }
@@ -776,8 +807,8 @@ export class ProfilePastWorkSearch {
           resource.name,
         ) === false
       )
-        return { count, position: { kind: 'file', row: resource.rowid } }
+        return { count, unread, position: { kind: 'file', row: resource.rowid } }
     }
-    return { count }
+    return { count, unread }
   }
 }

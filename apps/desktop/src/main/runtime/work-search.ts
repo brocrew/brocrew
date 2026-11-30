@@ -109,6 +109,9 @@ export class WorkSearch {
           ? { preview_counts: recorded.preview_counts }
           : {}),
         ...(recorded.ok ? {} : { transcript_unread: true as const }),
+        ...(recorded.ok && recorded.transcript_rows_unread !== undefined
+          ? { transcript_rows_unread: recorded.transcript_rows_unread }
+          : {}),
         ...(workUnread ? { work_unread: true as const } : {}),
         hits: [...workHits, ...(recorded.ok ? recorded.hits : [])],
       }

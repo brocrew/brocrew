@@ -104,6 +104,8 @@ export type PastWorkSearchResult =
       readonly preview_counts?: z.infer<typeof pastWorkPreviewCounts>
       readonly work_unread?: true
       readonly transcript_unread?: true
+      /** Recorded messages or file names this page passed over because they could not be read. */
+      readonly transcript_rows_unread?: number
     }
   | { readonly ok: false; readonly reason: 'invalid' | 'unavailable' }
 
@@ -237,6 +239,7 @@ export const pastWorkSearchResult = z.discriminatedUnion('ok', [
       preview_counts: pastWorkPreviewCounts.optional(),
       work_unread: z.literal(true).optional(),
       transcript_unread: z.literal(true).optional(),
+      transcript_rows_unread: z.int().positive().optional(),
       hits: z
         .array(
           z
@@ -266,6 +269,7 @@ export const pastWorkSearchResult = z.discriminatedUnion('ok', [
           result.transcript_next_cursor === undefined &&
           result.work_unread === undefined &&
           result.transcript_unread === undefined &&
+          result.transcript_rows_unread === undefined &&
           result.preview_counts === undefined),
     ),
 ])
@@ -316,24 +320,34 @@ export function pastWorkSearchParts(
     if (hit.piece !== null) lines.push(pieceLine(hit.label, hit.title))
     return lines.join('\n')
   })
+  const rowsUnread = result.transcript_rows_unread ?? 0
   if (
     rows.length === 0 &&
-    (result.complete || result.next_cursor !== null || result.transcript_next_cursor !== undefined)
+    (result.complete ||
+      result.next_cursor !== null ||
+      result.transcript_next_cursor !== undefined ||
+      rowsUnread > 0)
   ) {
     rows.push(
       result.next_cursor !== null || result.transcript_next_cursor !== undefined
         ? 'No matches on this page.'
-        : continuing
-          ? 'No more matches.'
-          : transcript
-            ? 'No transcript matches.'
-            : 'No matches in work titles, briefs or transcripts.',
+        : !result.complete
+          ? 'No matches in the records that could be read.'
+          : continuing
+            ? 'No more matches.'
+            : transcript
+              ? 'No transcript matches.'
+              : 'No matches in work titles, briefs or transcripts.',
     )
   }
   const notes: string[] = []
   if (result.work_unread === true) notes.push('Some work records could not be read.')
   if (result.transcript_unread === true)
     notes.push('The transcript preview could not be read. Search again with in: "transcripts".')
+  if (rowsUnread > 0)
+    notes.push(
+      `${String(rowsUnread)} transcript ${rowsUnread === 1 ? 'record' : 'records'} could not be read.`,
+    )
   if (result.next_cursor !== null) {
     notes.push(
       `More of this search remains. Continue with cursor: ${JSON.stringify(result.next_cursor)} and the same words and filters, even if this page has no matches.`,
