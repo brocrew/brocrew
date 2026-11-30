@@ -282,7 +282,7 @@ describe('deleting a conversation', () => {
     expect(readFileSync(files.transcript).equals(before)).toBe(true)
   })
 
-  it('refuses a helper on its own, and a tree another conversation used', async () => {
+  it('refuses a helper on its own, and not a tree whose helper was written to from outside', async () => {
     const root = await world.open(host, 'claude', 'pm')
     const helper = aHelperOf(root, 'helper_1')
     expect(host.deleteVerdict(helper)).toMatchObject({
@@ -296,10 +296,7 @@ describe('deleting a conversation', () => {
       { type: 'user_turn', text: 'hi', relayedFrom: outside },
       Date.now(),
     )
-    expect(host.deleteVerdict(root)).toMatchObject({
-      ok: false,
-      refusal: expect.stringContaining('wrote to its helper'),
-    })
+    expect(host.deleteVerdict(root)).toMatchObject({ ok: true })
   })
 
   it('refuses a helper two levels down in the words naming the top, asking each ancestor for its parent once', async () => {
