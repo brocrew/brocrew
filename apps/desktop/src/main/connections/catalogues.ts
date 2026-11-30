@@ -64,7 +64,7 @@ export class ModelCatalogues {
   private readonly newestModelChoice = new Map<string, object>()
 
   private readonly store: CatalogueReads
-  private readonly writes: CatalogueWrites
+  readonly writes: CatalogueWrites
 
   constructor(
     store: CatalogueReads & Parameters<typeof createCatalogueWrites>[0],
