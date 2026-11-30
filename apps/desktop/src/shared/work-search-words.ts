@@ -11,6 +11,8 @@ export const WORK_SEARCH_WORDS = {
   search: 'Search',
   more: 'Load more',
   empty: 'No conversations match.',
+  emptySoFar: 'No matches on this page.',
+  emptyOfWhatWasRead: 'No matches in the work that could be read.',
   unread: 'Some work could not be read.',
   older: 'Older work has not been searched yet.',
   changing: 'Results may change when work is edited.',
@@ -105,6 +107,14 @@ export function workSearchInWords(page: WorkSearchPage): string {
       )
     return words.join('\n')
   })
-  if (lines.length === 0) lines.push(WORK_SEARCH_WORDS.empty)
+  // A page that is not the end of the search claims no absence: it names what it did not find.
+  if (lines.length === 0)
+    lines.push(
+      page.complete
+        ? WORK_SEARCH_WORDS.empty
+        : page.next_cursor === null
+          ? WORK_SEARCH_WORDS.emptyOfWhatWasRead
+          : WORK_SEARCH_WORDS.emptySoFar,
+    )
   return [...lines, ...workSearchNotes(page)].join('\n\n')
 }

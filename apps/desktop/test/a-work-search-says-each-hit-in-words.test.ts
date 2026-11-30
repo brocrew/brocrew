@@ -93,10 +93,22 @@ describe('one work search result serves the conversation tool and task palette',
 
   it('carries search continuation and unread facts through the palette unchanged', () => {
     const page = aPage([], { searched: 7, rows_unread: 1, complete: false, next_cursor: 'c1' })
-    expect(workSearchInWords(page)).toContain(WORK_SEARCH_WORDS.empty)
+    expect(workSearchInWords(page)).toContain('No matches on this page.')
     expect(workSearchInWords(page)).toContain('rows_unread: 1')
     expect(workSearchInWords(page)).toContain('next_cursor: c1')
     expect(workSearchPalettePage(page)).toEqual(page)
+  })
+
+  it('says no conversation matches only when the search is complete', () => {
+    const said = (over: Partial<WorkSearchPage>) =>
+      workSearchInWords(aPage([], over)).split('\n\n')[0]
+    expect(said({})).toBe(WORK_SEARCH_WORDS.empty)
+    expect(said({ searched: 1000, complete: false, next_cursor: 'c1' })).toBe(
+      'No matches on this page.',
+    )
+    expect(said({ searched: 3, ledgers_skipped: 1, complete: false })).toBe(
+      'No matches in the work that could be read.',
+    )
   })
 
   it('keeps accumulated task hits in given order when a later conversation page has newer tasks', () => {
