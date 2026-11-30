@@ -286,7 +286,10 @@ export async function waitFor(predicate: () => boolean, what: string): Promise<v
  */
 export function aHostOverScriptedCodex(
   userData: string,
-  deps: { interruptWaitMs?: number } = {},
+  deps: {
+    interruptWaitMs?: number
+    readInstructions?: ConstructorParameters<typeof RuntimeHost>[0]['readInstructions']
+  } = {},
 ): { host: RuntimeHost; db: AppDatabase; store: SessionStore; servers: ScriptedAppServer[] } {
   const db = openDatabase(join(userData, 'brobot2.sqlite'))
   applyMigrations(db, migrationsFolder)
@@ -314,6 +317,7 @@ export function aHostOverScriptedCodex(
     resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
     newSessionId: () => `sess_${++counter}`,
     ...(deps.interruptWaitMs === undefined ? {} : { interruptWaitMs: deps.interruptWaitMs }),
+    ...(deps.readInstructions === undefined ? {} : { readInstructions: deps.readInstructions }),
     readProviderConfig: (_provider, home) => ({
       home,
       homeEnv: 'CODEX_HOME',

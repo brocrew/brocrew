@@ -20,7 +20,6 @@ import { DEFAULT_PROFILE_ID } from '../../connections/homes'
 import { connectionForLaunch } from '../../connections/runtime'
 import { resolveReasoningEffort } from '@brobot2/runtime'
 import { promptStartFor } from '../kept-prompt-start'
-import { providerDescriptor } from '@brobot2/shared'
 import { BUILT_IN_SKILLS_FAILURE } from '../../../shared/built-in-skills'
 import { errorMessage } from '@brobot2/runtime/wire-values'
 import { externalMcpContext } from './server-requests'
@@ -260,10 +259,8 @@ export class ReopenAndAttach {
       .awaitLaunch(slot, { provider: row.provider, kind: 'resume' }, async (startPhases) => {
         if (slot.launch.signal.aborted || this.host.whyNotOurs(slot) !== null)
           throw new SessionUnavailable('lost-its-place', `session ${sessionId} lost its place`)
-        if (
-          providerDescriptor(row.provider).contextPlacement === 'first-message' &&
-          instructions?.firstTurnLead !== undefined
-        ) {
+        // Only a launch whose adapter composed a lead to put in front has leads to read.
+        if (instructions?.firstTurnLead !== undefined) {
           leadsRead = this.host
             .readThreadLeads(
               sessionId,
@@ -347,6 +344,8 @@ export class ReopenAndAttach {
         ? readGave
         : {
             ...readGave,
+            // The reused prompt keeps the placement it was composed for.
+            placement: retained.placement,
             thisConversation: retained.thisConversation,
             ownNotesVersion: retained.ownNotesVersion,
             ...(kept?.start.systemHint === undefined
@@ -447,12 +446,7 @@ export class ReopenAndAttach {
         ? {}
         : {
             firstTurnLead: instructions.firstTurnLead,
-            ...this.host.theLeadAReopenOwes(
-              sessionId,
-              row.provider,
-              launchGave,
-              reopenedThreadLeads,
-            ),
+            ...this.host.theLeadAReopenOwes(sessionId, launchGave, reopenedThreadLeads),
           }),
     })
     this.host.takeQueuedCompaction(session, because === 'the-sign-in-was-renewed')

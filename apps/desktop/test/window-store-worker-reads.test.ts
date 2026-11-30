@@ -875,12 +875,11 @@ describe('canonical window worker folds and independent live-store reads', () =>
           hostWith(reader).host as unknown as {
             theLeadsItsThreadHolds(
               sessionId: string,
-              provider: 'codex',
-              recorded: boolean,
+              placement: 'first-message',
               ordinal: number,
             ): Promise<unknown>
           }
-        ).theLeadsItsThreadHolds('alpha', 'codex', true, Number.MAX_SAFE_INTEGER - 1)
+        ).theLeadsItsThreadHolds('alpha', 'first-message', Number.MAX_SAFE_INTEGER - 1)
       const scan = vi.spyOn(store, 'threadLeadRows')
       expect(
         await leadsOf({ read: async (query) => engine.read(query), close: async () => {} }),

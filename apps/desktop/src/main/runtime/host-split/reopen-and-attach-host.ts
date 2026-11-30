@@ -121,7 +121,6 @@ export interface ReopenAndAttachHost {
   ): KeptPromptStart | undefined
   theLeadAReopenOwes(
     sessionId: string,
-    provider: Provider,
     launchGave: WhatALaunchGave | null,
     reopenedThreadLeads: readonly ThreadLeadRow[] | null,
   ): { leadOwed?: { readonly text: string; readonly is: LeadInFront['is'] } | null }

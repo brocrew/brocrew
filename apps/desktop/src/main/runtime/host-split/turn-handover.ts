@@ -37,7 +37,6 @@ import { pieceLine, type WorkThatNamesIt } from '../../../shared/piece-called'
 import { errorMessage } from '@brobot2/runtime/wire-values'
 import { movedHereLine } from '../../../shared/move-request'
 import { conversationLink } from '../../../shared/links'
-import { type Provider, providerDescriptor } from '@brobot2/shared'
 import { whatTheThreadHolds, leadRowsFrom, theLeadOwed } from '../codex-lead'
 import type { WhatALaunchGave } from '../../../shared/what-this-agent-was-given'
 import type { ThreadLeadRow, SessionStore } from '../../db/session-store'
@@ -537,23 +536,19 @@ export class TurnHandover {
   }
 
   /**
-   * ⚑ **W4.179 — on Codex, each lead its thread was handed and still holds, up to and including the
-   * message at `ordinal`** (`codex-lead.ts`), for the per-message read; `null` on Claude, for a launch
-   * this app kept no record of, and for a store that cannot say.
+   * ⚑ **W4.179 — each lead its thread was handed and still holds, up to and including the message
+   * at `ordinal`** (`codex-lead.ts`), for the per-message read. `placement` is the kept launch
+   * record's own, never today's descriptor: `null` for a launch whose text sat in the system
+   * prompt, for a launch this app kept no record of (`placement` null), and for a store that
+   * cannot say.
    */
   async theLeadsItsThreadHolds(
     sessionId: string,
-    provider: Provider,
-    recorded: boolean,
+    placement: WhatALaunchGave['placement'] | null,
     ordinal: number,
   ): Promise<ReturnType<typeof whatTheThreadHolds>['carried'] | null> {
     const rows = this.deps.store.threadLeadRows
-    if (
-      providerDescriptor(provider).contextPlacement === 'system-prompt' ||
-      !recorded ||
-      rows === undefined
-    )
-      return null
+    if (placement !== 'first-message' || rows === undefined) return null
     try {
       const read = await this.host.readThreadLeads(sessionId, ordinal + 1)
       return read === null ? null : whatTheThreadHolds(leadRowsFrom(read), ordinal + 1).carried
@@ -567,17 +562,13 @@ export class TurnHandover {
 
   theLeadAReopenOwes(
     sessionId: string,
-    provider: Provider,
     launchGave: WhatALaunchGave | null,
     reopenedThreadLeads: readonly ThreadLeadRow[] | null,
   ): { leadOwed?: { readonly text: string; readonly is: LeadInFront['is'] } | null } {
     const composed = launchGave?.thisConversation ?? null
     const rows = this.deps.store.threadLeadRows
-    if (
-      providerDescriptor(provider).contextPlacement === 'system-prompt' ||
-      composed === null ||
-      rows === undefined
-    )
+    // The reopening launch's own placement decides, as it composed its lead.
+    if (launchGave?.placement !== 'first-message' || composed === null || rows === undefined)
       return {}
     try {
       if (reopenedThreadLeads === null) return {}

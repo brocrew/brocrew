@@ -46,8 +46,7 @@ interface AgentInputReadsHost {
   turnAsSent(sessionId: string, ordinal: number): Promise<TurnAsSent>
   theLeadsItsThreadHolds(
     sessionId: string,
-    provider: Provider,
-    recorded: boolean,
+    placement: WhatALaunchGave['placement'] | null,
     ordinal: number,
   ): Promise<ReturnType<typeof whatTheThreadHolds>['carried'] | null>
   theBuildRunning(): TheBuildRunning | null
@@ -452,8 +451,7 @@ export class AgentInputReads {
       earlierInThisLaunch,
       leadsInThisThread: await this.host.theLeadsItsThreadHolds(
         sessionId,
-        row.provider,
-        record !== null,
+        record?.placement ?? null,
         message.ordinal,
       ),
       providersRecord: await this.host.turnAsSent(sessionId, message.ordinal),

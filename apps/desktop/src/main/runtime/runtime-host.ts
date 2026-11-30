@@ -12466,25 +12466,18 @@ export class RuntimeHost implements LiveHost {
 
   private theLeadsItsThreadHolds(
     sessionId: string,
-    provider: Provider,
-    recorded: boolean,
+    placement: WhatALaunchGave['placement'] | null,
     ordinal: number,
   ): Promise<ReturnType<typeof whatTheThreadHolds>['carried'] | null> {
-    return this.turnHandover.theLeadsItsThreadHolds(sessionId, provider, recorded, ordinal)
+    return this.turnHandover.theLeadsItsThreadHolds(sessionId, placement, ordinal)
   }
 
   private theLeadAReopenOwes(
     sessionId: string,
-    provider: Provider,
     launchGave: WhatALaunchGave | null,
     reopenedThreadLeads: readonly ThreadLeadRow[] | null,
   ): { leadOwed?: { readonly text: string; readonly is: LeadInFront['is'] } | null } {
-    return this.turnHandover.theLeadAReopenOwes(
-      sessionId,
-      provider,
-      launchGave,
-      reopenedThreadLeads,
-    )
+    return this.turnHandover.theLeadAReopenOwes(sessionId, launchGave, reopenedThreadLeads)
   }
 
   private readonly turnWords = new TurnWords(() => this.deps, {
@@ -18229,8 +18222,8 @@ export class RuntimeHost implements LiveHost {
     now: () => this.now(),
     agentToolsForSession: (sessionId) => this.agentToolsForSession(sessionId),
     turnAsSent: (sessionId, ordinal) => this.turnAsSent(sessionId, ordinal),
-    theLeadsItsThreadHolds: (sessionId, provider, recorded, ordinal) =>
-      this.theLeadsItsThreadHolds(sessionId, provider, recorded, ordinal),
+    theLeadsItsThreadHolds: (sessionId, placement, ordinal) =>
+      this.theLeadsItsThreadHolds(sessionId, placement, ordinal),
     theBuildRunning: () => this.theBuildRunning(),
     providerVersions: () => this.providerVersions(),
     providerHomeFor: (session) => this.providerHomeFor(session),
