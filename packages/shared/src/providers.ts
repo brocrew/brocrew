@@ -55,6 +55,15 @@ export interface ProviderDescriptor {
     >
   }
   readonly limitClearsOnSignInChange: boolean
+  /** Limit-line words only this provider writes, beside the ones every adapter writes. */
+  readonly limitLines: {
+    readonly phrases: readonly {
+      readonly phrase: string
+      readonly standing: 'stopped' | 'about-to-stop'
+    }[]
+    /** Where its lines name their window after the phrase: regular-expression source, group 1. */
+    readonly windowPatterns: readonly string[]
+  }
   readonly toolInstructionsInText: boolean
   readonly identityPreamble: boolean
   readonly contextPlacement: 'system-prompt' | 'first-message'

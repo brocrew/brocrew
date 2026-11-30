@@ -54,6 +54,7 @@ export const CLAUDE_DESCRIPTOR_DATA = {
     protections: { ask: ['the-card-before-an-act'], auto: [] },
   },
   limitClearsOnSignInChange: true,
+  limitLines: { phrases: [], windowPatterns: [] },
   toolInstructionsInText: false,
   identityPreamble: false,
   contextPlacement: 'system-prompt',

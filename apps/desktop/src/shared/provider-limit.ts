@@ -1,4 +1,4 @@
-import type { Provider } from '@brobot2/shared'
+import { PROVIDER_DESCRIPTORS, type Provider } from '@brobot2/shared'
 import { MAX_INSTANT } from './clock'
 import { PROVIDER_NAME } from './provider-names'
 
@@ -179,11 +179,19 @@ export const ON_ONE_SIGN_IN = 'on one sign-in'
  */
 const STANDING_RANK: Readonly<Record<LimitStanding, number>> = { stopped: 0, 'about-to-stop': 1 }
 
+/** The phrases every adapter writes; a provider's own are in its `limitLines`. */
+const COMMON_PHRASES: readonly { readonly phrase: string; readonly standing: LimitStanding }[] = [
+  // ⛔ **Claude's `rejected` and Codex's `rateLimitReachedType`, which share a spelling.**
+  { phrase: 'is rate-limited', standing: 'stopped' },
+  { phrase: 'is approaching its rate limit', standing: 'about-to-stop' },
+]
+
 /**
- * 🔴 **The three phrases either adapter composes, and what each one means.**
+ * 🔴 **The phrases the adapters compose, and what each one means**: the common ones and each
+ * provider's own, walls before approaches, each once.
  *
  * ⛔ **What is load-bearing is the ANCHOR, not the order of this list.** Each phrase is matched as
- * a PREFIX of what follows the provider's own name, and the three are mutually exclusive there, so
+ * a PREFIX of what follows the provider's own name, and they are mutually exclusive there, so
  * reordering them changes nothing. ⚠️ **A looser match would be a different function**: Codex's wall
  * line is `codex is rate-limited (weekly) on the X limit — …` and its approach line is
  * `codex is approaching its rate limit — 99% of …`, and under `includes` a sentence like
@@ -198,14 +206,14 @@ const STANDING_RANK: Readonly<Record<LimitStanding, number>> = { stopped: 0, 'ab
  * `a-filter-can-blind-the-instrument-that-justifies-it`. 🔴 The prefilter decides only which rows
  * are worth parsing; {@link readProviderLimit} still decides what a wall is.
  */
-export const PHRASES: readonly { readonly phrase: string; readonly standing: LimitStanding }[] = [
-  // ⛔ **Claude's `rejected` and Codex's `rateLimitReachedType`, which share a spelling.**
-  { phrase: 'is rate-limited', standing: 'stopped' },
-  // ⚑ **Codex only, and it is a wall by the same measure**: the provider stopped answering and
-  // named when it will start again. A person whose agents stop does not care which budget ran out.
-  { phrase: 'has reached its spend control', standing: 'stopped' },
-  { phrase: 'is approaching its rate limit', standing: 'about-to-stop' },
-]
+export const PHRASES: readonly { readonly phrase: string; readonly standing: LimitStanding }[] = (
+  ['stopped', 'about-to-stop'] as const
+).flatMap((standing) =>
+  [...COMMON_PHRASES, ...PROVIDER_DESCRIPTORS.flatMap((one) => one.limitLines.phrases)].filter(
+    (one, at, all) =>
+      one.standing === standing && all.findIndex((other) => other.phrase === one.phrase) === at,
+  ),
+)
 
 /**
  * ⛔ **Every provider this app has a name for**, so the recogniser's roster is the schema's rather
@@ -217,14 +225,16 @@ const PROVIDERS = Object.keys(PROVIDER_NAME) as Provider[]
 /** `; resets 2026-09-23T11:00:00.000Z` — the tail both adapters append when the field crossed. */
 const RESETS_AT = /; resets (\S+)$/
 
-/** `(seven_day)` / `(weekly)` — the parenthetical immediately after the phrase, when there is one. */
-const IN_PARENTHESES = /^\s*\(([^)]+)\)/
-
-/** ` on the GPT-5.3-Codex-Spark limit` — Codex's bucket, when naming it distinguishes something. */
-const NAMED_BUCKET = / on the (.+?) limit\b/
-
-/** `95% of a 5-hour window used` — Codex's own duration words for the window it is talking about. */
-const WINDOW_USED = /\d+% of (.+?) used/
+/**
+ * Where a line names its window after the phrase, first one first: `(seven_day)` / `(weekly)`
+ * immediately after it, then each provider's own forms.
+ */
+const WINDOW_WORDS: readonly RegExp[] = [
+  /^\s*\(([^)]+)\)/,
+  ...[...new Set(PROVIDER_DESCRIPTORS.flatMap((one) => one.limitLines.windowPatterns))].map(
+    (source) => new RegExp(source),
+  ),
+]
 
 /**
  * 🔴 **Read one recorded `error` line as a provider wall, or `null` because it is not one.**
@@ -252,11 +262,7 @@ export function readProviderLimit(said: string, at: number): ProviderLimitSeen |
     // ⚠️ **Three sources, first one that answers, and NONE of them is required.** A line carrying
     // no window at all folds under the empty key, which is one wall per provider — the honest
     // reading when the provider told us nothing to tell two of them apart by.
-    window: [
-      IN_PARENTHESES.exec(after)?.[1],
-      NAMED_BUCKET.exec(after)?.[1],
-      WINDOW_USED.exec(after)?.[1],
-    ]
+    window: WINDOW_WORDS.map((one) => one.exec(after)?.[1])
       .filter((one) => one !== undefined)
       .join(' '),
     standing: found.standing,
