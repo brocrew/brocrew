@@ -1,5 +1,8 @@
 import { expect, it, vi } from 'vitest'
+import { createDraftWriter } from '../src/main/drafts-file'
 import { restoreSavedDrafts, savedDraftsFrom, wholeOpenRequests } from '../src/main/saved-drafts'
+import { draftsKeptBy } from './dom/draft-saves.fixture'
+import type { SavedDrafts } from '../src/shared/saved-drafts'
 
 // What a person has typed on a question or to-do card is saved among the unsent drafts, in slots of
 // its own. At launch main drops the words of a request that is over. Fictional request ids.
@@ -59,4 +62,22 @@ it('a slot that only starts like a card’s is dropped', () => {
     attached: [],
   }))
   expect(savedDraftsFrom({ drafts: odd }).drafts).toEqual([])
+})
+
+it('a window’s later save cannot bring back the words of a request that is over', async () => {
+  const written: SavedDrafts[] = []
+  const writer = createDraftWriter({
+    open: true,
+    read: () => null,
+    persist: async (next) => {
+      written.push(next)
+      return 'saved'
+    },
+  })
+  const composer = { slot: 'new', text: 'A launcher draft', attached: [] }
+  await writer.write({ drafts: CARDS })
+  await writer.retire([CARDS[0]!.slot])
+  // Another window's save, still waiting while the first card's request ended.
+  await writer.write({ drafts: [{ ...CARDS[0]!, text: 'Typed too late' }, CARDS[1]!, composer] })
+  expect(draftsKeptBy(written)).toEqual([CARDS[1], composer])
 })
