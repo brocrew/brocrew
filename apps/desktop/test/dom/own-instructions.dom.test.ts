@@ -4,7 +4,7 @@ import { nextTick } from 'vue'
 import OwnInstructions from '../../src/renderer/src/components/OwnInstructions.vue'
 import {
   NOBODY_HAS_WRITTEN_ONE,
-  TAKES_EFFECT_AT_THE_NEXT_LAUNCH,
+  WHEN_SAVED_RULES_APPLY,
   WROTE_IT_MEANS,
   type AgentInstructionsReading,
 } from '../../src/shared/own-instructions'
@@ -178,10 +178,9 @@ describe('582 · the rules box a person writes in', () => {
   it('🔴 the sentence about WHEN a rule takes effect is on screen, whole', async () => {
     const sheet = await opened(EMPTY)
     const said = sheet.q('own-instructions-when')
-    // ⛔ **Standing rule 8.2's sentence is the one a person must not half-read.** `574` measured
-    // what our own prose about WHEN a fact is read costs when it is wrong; a clipped version of it
-    // is the same defect with the app doing the clipping.
-    expect(said.textContent?.trim()).toBe(TAKES_EFFECT_AT_THE_NEXT_LAUNCH)
+    // ⛔ **The sentence about when rules apply must not be half-read**: prose about WHEN a fact is
+    // read is itself a fact, and a clipped version of it is wrong with the app doing the clipping.
+    expect(said.textContent?.trim()).toBe(WHEN_SAVED_RULES_APPLY)
     assertDrawn(said, 'the sentence about when a rule takes effect')
   })
 
