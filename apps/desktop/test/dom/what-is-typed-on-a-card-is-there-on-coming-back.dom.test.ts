@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { askedOfAPerson, routedProviderQuestion } from '../helpers/queue-fixtures'
 import type { ProviderQuestionOverrides } from '../helpers/queue-fixtures'
 import { A_COMMAND_IS_WAITED_ON_MS } from '../../src/renderer/src/lib/session-store-wire'
+import { aQuestionInWords } from './a-card-on-the-screen.fixture'
 import { HANDED_THE_ASK_TOOL } from './a-transcript-question-with-markdown'
 import { mount } from './harness'
 import { openableRow } from './ordinary-rail-rows.fixture'
@@ -225,20 +226,7 @@ it('a page that already holds the answer is drawn answered, whatever is still ou
 /** Waiting on you, where the person has typed an answer to the asker's question and pressed Send. */
 async function answeringFromWaitingOnYou() {
   const { asker } = theAskerAndAnother()
-  const request = routedProviderQuestion(
-    askedOfAPerson({ requestId: 'req_fictional', askedBy: asker.sessionId }),
-    () => 'Ada',
-    undefined,
-    {
-      raisedBy: 'this-app',
-      asked: {
-        prompt: WORDS,
-        context: null,
-        passedUp: false,
-        parts: [{ id: 'answer', prompt: WORDS, options: [] }],
-      },
-    },
-  )
+  const request = aQuestionInWords(asker.sessionId, WORDS)
   runtime.questionsForAPerson.mockResolvedValue({ ...walk(), rows: [request] })
   standInForMainsCount(1)
   const view = mount(RuntimeScreen, {}, { width: 1300, height: 850 })

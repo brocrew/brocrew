@@ -1,14 +1,14 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { askedOfAPerson, routedProviderQuestion } from '../helpers/queue-fixtures'
-import { mount } from './harness'
 import {
+  aQuestionInWords,
   changed,
   disposeRuntimeScreenFixture,
   installRuntimeScreenFixture,
+  mount,
   recordDraftSaves,
   runtime,
   walk,
-} from './runtime-screen-fixture'
+} from './a-card-on-the-screen.fixture'
 
 const { default: RuntimeScreen } =
   await import('../../src/renderer/src/components/RuntimeScreen.vue')
@@ -20,20 +20,7 @@ afterEach(disposeRuntimeScreenFixture)
 const WORDS = 'Which fictional colour?'
 const TYPED = 'The darker fictional green, and keep'
 
-const question = routedProviderQuestion(
-  askedOfAPerson({ requestId: 'req_fictional', askedBy: 'sess_source', at: Date.now() - 240_000 }),
-  () => 'Ada',
-  undefined,
-  {
-    raisedBy: 'this-app',
-    asked: {
-      prompt: WORDS,
-      context: null,
-      passedUp: false,
-      parts: [{ id: 'answer', prompt: WORDS, options: [] }],
-    },
-  },
-)
+const question = aQuestionInWords('sess_source', WORDS, Date.now() - 240_000)
 
 /** Waiting on you with the one question open. */
 async function waitingOnYou() {
