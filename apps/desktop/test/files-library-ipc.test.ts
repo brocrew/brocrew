@@ -247,6 +247,61 @@ it('shows a search and a task list as an earlier reading while a writer moves du
   }
 })
 
+it('re-reads represented givers when an old conversation is deleted during a Files query', async () => {
+  const f = filesLibraryFixture()
+  f.owner('old')
+  f.owner('replacement')
+  f.keep('kept-file', f.store.rootOf('replacement')!.piece, 'a'.repeat(64))
+  f.store.append(
+    'old',
+    f.store.nextOrdinal('old'),
+    { type: 'replaced_by', sessionId: 'replacement' },
+    Date.now(),
+  )
+  const read = vi.fn(async (...args: Parameters<FilesLibraryReader['read']>) =>
+    f.engine.read(...args),
+  )
+  const libraries = new FilesLibraryWindows(() => ({ read, close: async () => {} }))
+  const host = aLibraryHost(f.directory, {
+    store: f.store,
+    filesLibraries: libraries,
+    filesLibraryRevision: filesLibraryRevision(f.db, () => true),
+    afterFirstWindowLoad: new Promise(() => {}),
+  })
+  const request = {
+    operation: 'query',
+    query: {
+      ...workspaceQuery,
+      scope: { type: 'conversationWork', id: 'replacement', includeSubtasks: false },
+    },
+  } as const
+  try {
+    expect(host.tookItsPlace('old')).toBe('replacement')
+    const current = {
+      type: 'files',
+      stale: false,
+      files: [{ file: { resourceId: 'kept-file' } }],
+    }
+    read.mockImplementationOnce(async (...args) => {
+      const result = f.engine.read(...args)
+      expect(result).toMatchObject(current)
+      expect(await host.deleteConversation('old', ['records'])).toMatchObject({
+        done: true,
+        removed: ['records'],
+      })
+      expect(host.tookItsPlace('old')).toBeNull()
+      return result
+    })
+    const raced = await host.filesLibraryForWindow(request, sink)
+    expect(read).toHaveBeenCalledTimes(2)
+    expect(await host.filesLibraryForWindow(request, sink)).toMatchObject(current)
+    expect(raced).toMatchObject(current)
+  } finally {
+    await host.closeAll()
+    f.close()
+  }
+})
+
 it('keeps a reading fresh through unrelated writes and marks it stale when what it reads changes', async () => {
   const f = filesLibraryFixture()
   f.example()
