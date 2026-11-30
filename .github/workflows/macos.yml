@@ -13,4 +13,4 @@ jobs:
           persist-credentials: false
       - name: Run the reviewed synthetic policy probe
         working-directory: card359-policy-probe
-        run: python3 mac-preferences-proof.py
+        run: python3 mac-scratch-ipc-proof.py
