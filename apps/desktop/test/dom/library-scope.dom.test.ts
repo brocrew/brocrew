@@ -210,9 +210,20 @@ describe('329 §4.4 · a miss does not claim what it could not look at', () => {
     // `matches()` has tested `entry.provider` since the merge was written and nothing tested it, so
     // the sentence understated the search while the paragraph below it overstated its reach.
     expect(body).toMatch(/provider name/i)
-    expect(body, 'and the three it always named are still there').toMatch(
-      /title, first message, working directory/i,
+    expect(body, 'and the other fields it searches in every row').toMatch(
+      /title, working directory/i,
     )
+  })
+
+  it('promises no first-message search, which conversations this app ran do not have', async () => {
+    const m = await open((input) =>
+      (input.query ?? '') === '' ? page() : page({ entries: [], matched: 0 }),
+    )
+    expect((m.q('library-search') as HTMLInputElement).placeholder).toBe(
+      'Search titles and working directories',
+    )
+    await search(m, 'Q905_NO_MATCH')
+    expect(m.q('library-empty').textContent ?? '').not.toMatch(/first message/i)
   })
 
   it('🔴 the FILTERED miss carries the same qualification — it is the same overclaim', async () => {
