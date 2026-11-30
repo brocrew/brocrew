@@ -259,7 +259,13 @@ describe('§4 · the giver is told whose login was refused, which kind, and who 
 
   it('🔴 a Codex sign-in: signed in again by a person — no Claude, no renewal, no reopen it waits for', () => {
     expect(said({ reopened: false, provider: 'codex' })).toBe(
-      'its turn failed because Codex refused the sign-in its conversation was started with, so a person needs to sign its Codex profile in again',
+      'its turn failed because Codex refused its original sign-in, so a person needs to sign in to Codex again for this workspace',
+    )
+  })
+
+  it('a reopened Codex conversation names the workspace account switch and says nothing was resent', () => {
+    expect(said({ reopened: true, provider: 'codex' })).toBe(
+      'its turn failed because Codex refused its original sign-in after the workspace switched Codex accounts; its conversation has been reopened since, and nothing from that turn was sent again',
     )
   })
 
