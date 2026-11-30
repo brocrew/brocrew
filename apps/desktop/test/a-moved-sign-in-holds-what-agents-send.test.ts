@@ -324,6 +324,72 @@ describe.each(['claude', 'codex'] as const)(
       await waitFor(() => reopenedFor(receiver.id).length > 0, 'the reopen once the work has ended')
     })
 
+    it('🔴 …but an agent that interrupts it reopens it now, and it is told who and why', async () => {
+      const sender = await open({ approvalMode: 'auto' })
+      const pm = await open({ approvalMode: 'auto' })
+      const receiver = await open({ approvalMode: 'auto' })
+      receiver.handle.simulateBackgroundWork()
+      await quiet(50)
+      watch.moved = true
+      const held = await send(sender.id, receiver.id, 'a note the landing needs now')
+      await quiet()
+      expect(reopenedFor(receiver.id)).toEqual([])
+
+      const interrupt = agentToolsFor(host, pm.id).tools.find(
+        (one) => one.name === 'interrupt_agent',
+      )!
+      await interrupt.call({ agent: receiver.id, reason: 'the landing train needs this now' })
+
+      await waitFor(() => reopenedFor(receiver.id).length > 0, 'the reopen the interrupt asked for')
+      expect(reopenedFor(receiver.id)).toEqual([
+        { type: 'reopened', because: 'the-sign-in-moved-on' },
+      ])
+      const echoed = (): string[] =>
+        ledger(receiver.id).flatMap((event) =>
+          event.type === 'assistant_message' && event.text.includes('a note the landing needs now')
+            ? [event.text]
+            : [],
+        )
+      await waitFor(() => echoed().length > 0, 'the held note to go in on the reopened life')
+      expect(echoed()).toHaveLength(1)
+      expect(echoed()[0]).toContain('the landing train needs this now')
+      // The sender was told an agent may do this.
+      expect(held.text).toContain(
+        'A person can reopen it sooner, or an agent can with interrupt_agent.',
+      )
+    })
+
+    it('🔴 …and so does an agent that sends with interrupt: its words go in on the reopened life', async () => {
+      const sender = await open({ approvalMode: 'auto' })
+      const receiver = await open({ approvalMode: 'auto' })
+      receiver.handle.simulateBackgroundWork()
+      await quiet(50)
+      watch.moved = true
+
+      const tool = agentToolsFor(host, sender.id).tools.find((one) => one.name === 'message_agent')!
+      const said = await tool.call({
+        agent: receiver.id,
+        text: 'read this before the landing',
+        kind: 'note',
+        interrupt: true,
+      })
+      expect(said.structured).toMatchObject({ outcome: 'ok' })
+
+      await waitFor(() => reopenedFor(receiver.id).length > 0, 'the reopen the interrupt asked for')
+      expect(reopenedFor(receiver.id)).toEqual([
+        { type: 'reopened', because: 'the-sign-in-moved-on' },
+      ])
+      const echoed = (): string[] =>
+        ledger(receiver.id).flatMap((event) =>
+          event.type === 'assistant_message' && event.text.includes('read this before the landing')
+            ? [event.text]
+            : [],
+        )
+      await waitFor(() => echoed().length > 0, 'the held words to go in on the reopened life')
+      expect(echoed()).toHaveLength(1)
+      expect(said.text).toContain('reopening it on the current one')
+    })
+
     it('⛔ planning holds the reopen, because a reopen would end the plan', async () => {
       const sender = await open({ approvalMode: 'auto' })
       const receiver = await open({ planMode: true, approvalMode: 'auto' })
@@ -331,6 +397,24 @@ describe.each(['claude', 'codex'] as const)(
       const said = await send(sender.id, receiver.id, 'a note for a planner')
       expect(said.text).toContain(THE_SIGN_IN_CHANGED)
       expect(said.text).toContain('once a person ends its planning')
+      await quiet()
+      expect(reopenedFor(receiver.id)).toEqual([])
+    })
+
+    it('⛔ planning with background work running still holds it: an agent’s interrupt does not end the plan', async () => {
+      const sender = await open({ approvalMode: 'auto' })
+      const receiver = await open({ planMode: true, approvalMode: 'auto' })
+      receiver.handle.simulateBackgroundWork()
+      await quiet(50)
+      watch.moved = true
+      const said = await send(sender.id, receiver.id, 'a note for a planner with work running')
+      expect(said.text).toContain('once a person ends its planning')
+      expect(said.text).not.toContain('interrupt_agent')
+
+      const interrupt = agentToolsFor(host, sender.id).tools.find(
+        (one) => one.name === 'interrupt_agent',
+      )!
+      await interrupt.call({ agent: receiver.id, reason: 'not a reason to end a plan' })
       await quiet()
       expect(reopenedFor(receiver.id)).toEqual([])
     })
