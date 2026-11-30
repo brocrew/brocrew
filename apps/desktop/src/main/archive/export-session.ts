@@ -1,5 +1,6 @@
 import type { TranscriptEvent } from '../../shared/conversation-events'
-import { mkdirSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { mkdirSync, statSync } from 'node:fs'
 import { writeAtomically } from '@brobot2/runtime/atomic-write'
 import { dirname } from 'node:path'
 import type { SessionRef } from '@brobot2/runtime'
@@ -85,31 +86,82 @@ const EXPORT_LEDGER_BATCH = 1_000
 export type RowWindow<T> = (fromOrdinal: number, limit: number) => T[]
 
 /**
+ * A window over something that can be rewritten while it is walked: `stillHeld` says whether what
+ * the walk read is still there, as it was read.
+ */
+export type ExportRows = RowWindow<{ ordinal: number; frame: string }> & {
+  stillHeld?(betweenBatches: BetweenBatches): Promise<boolean>
+}
+
+/**
  * A provider's file as rows numbered from 0, for a writer that walks it in order. The position in
  * the file is carried between pulls, so each pull reads only its own window; a walk that starts
  * again from 0 starts the file again. `wholeRecordsOnly` leaves out a last line with no newline
  * after it, which may be a record still being written, as a derive leaves it unread.
+ *
+ * The walk ends at the first pull that reaches the end of the file: what a writer adds after that,
+ * the rest of a half-written record included, is not part of it. A file that only grew still holds
+ * what was read. One rewritten or replaced between two pulls does not.
  */
-export function linesAsRows(
-  path: string,
-  wholeRecordsOnly = false,
-): RowWindow<{ ordinal: number; frame: string }> {
+export function linesAsRows(path: string, wholeRecordsOnly = false): ExportRows {
   let next = 0
   let offset = 0
-  return (from, limit) => {
+  let ended = false
+  let versionAtStart = ''
+  let read = createHash('sha256')
+  let wholeLinesRead = 0
+  let halfLineRead: string | undefined
+  const rows: ExportRows = (from, limit) => {
     if (from === 0) {
       next = 0
       offset = 0
+      ended = false
+      versionAtStart = fileVersion(path)
+      read = createHash('sha256')
+      wholeLinesRead = 0
+      halfLineRead = undefined
     } else if (from !== next) {
       throw new Error(`a provider file is read in order: asked for line ${from}, next is ${next}`)
     }
+    if (ended) return []
     const chunk = readLines(path, offset, limit)
     const lines = wholeRecordsOnly && chunk.partial ? chunk.lines.slice(0, -1) : chunk.lines
-    const rows = lines.map((frame, index) => ({ ordinal: next + index, frame }))
-    next += rows.length
+    const whole = chunk.partial ? chunk.lines.slice(0, -1) : chunk.lines
+    for (const line of whole) read.update(`${line}\n`)
+    wholeLinesRead += whole.length
+    if (lines.length > whole.length) halfLineRead = lines.at(-1)
+    const taken = lines.map((frame, index) => ({ ordinal: next + index, frame }))
+    next += taken.length
     offset = chunk.offset
-    return rows
+    ended = chunk.done
+    return taken
   }
+  rows.stillHeld = async (betweenBatches) => {
+    // An untouched file is not read twice.
+    if (fileVersion(path) === versionAtStart) return true
+    const now = createHash('sha256')
+    let at = 0
+    for (let left = wholeLinesRead; left > 0;) {
+      const chunk = readLines(path, at, Math.min(left, EXPORT_FRAME_BATCH))
+      const whole = chunk.partial ? chunk.lines.slice(0, -1) : chunk.lines
+      for (const line of whole) now.update(`${line}\n`)
+      left -= whole.length
+      at = chunk.offset
+      if (left > 0) {
+        if (chunk.done) return false
+        await betweenBatches()
+      }
+    }
+    if (now.digest('hex') !== read.copy().digest('hex')) return false
+    // A half line that was exported may since have been finished.
+    return halfLineRead === undefined || !!readLines(path, at, 1).lines[0]?.startsWith(halfLineRead)
+  }
+  return rows
+}
+
+function fileVersion(path: string): string {
+  const stat = statSync(path)
+  return `${stat.ino}:${stat.size}:${stat.mtimeMs}`
 }
 
 /**
@@ -133,6 +185,31 @@ async function writeStreamed(
   return path
 }
 
+/** The rows an export walked were rewritten before it finished. */
+class SourceRewritten extends Error {}
+
+/**
+ * Writes an export of one version of its source. One rewritten while it was walked is written again
+ * from the start, and nothing of the abandoned attempt is kept.
+ */
+async function writeOneVersion(
+  path: string,
+  write: (append: (text: string) => Promise<void>) => Promise<void>,
+): Promise<void> {
+  for (;;) {
+    try {
+      await writeStreamed(path, write)
+      return
+    } catch (error) {
+      if (!(error instanceof SourceRewritten)) throw error
+    }
+  }
+}
+
+async function theSourceStillHolds(rows: ExportRows, betweenBatches: BetweenBatches) {
+  if ((await rows.stillHeld?.(betweenBatches)) === false) throw new SourceRewritten()
+}
+
 export class EmptyNativeTranscript extends Error {
   constructor() {
     super('The source transcript is empty.')
@@ -148,16 +225,18 @@ export class EmptyNativeTranscript extends Error {
  */
 export async function writeNativeExport(
   path: string,
-  frames: RowWindow<{ ordinal: number; frame: string }>,
+  frames: ExportRows,
   batch: number = EXPORT_FRAME_BATCH,
   betweenBatches: BetweenBatches = yieldToLoop,
 ): Promise<{ path: string; frames: number }> {
   let count = 0
-  await writeStreamed(path, async (append) => {
+  await writeOneVersion(path, async (append) => {
+    count = 0
     for await (const row of eachRow(frames, batch, betweenBatches)) {
       await append(`${row.frame}\n`)
       count += 1
     }
+    await theSourceStillHolds(frames, betweenBatches)
     if (count === 0) throw new EmptyNativeTranscript()
   })
   return { path, frames: count }
@@ -176,7 +255,7 @@ export async function writeBundleExport(
   source: {
     meta: ExportableSession
     format: string
-    frames: RowWindow<{ ordinal: number; frame: string }>
+    frames: ExportRows
     ledger: RowWindow<{ ordinal: number; at: number; event: TranscriptEvent }>
     /** The ledger generation its rows are read from, where the store can say. */
     generation?: () => number | undefined
@@ -210,7 +289,9 @@ async function writeBundleOnce(
     return rows
   }
 
-  await writeStreamed(path, async (append) => {
+  await writeOneVersion(path, async (append) => {
+    frames = 0
+    ledgerEntries = 0
     await append('{\n')
     await append(`  "bundleVersion": ${JSON.stringify(BUNDLE_VERSION)},\n`)
     await append(`  "meta": ${atDepth(source.meta, 2)},\n`)
@@ -221,6 +302,7 @@ async function writeBundleOnce(
       await append(`${frames === 0 ? '' : ','}\n      ${JSON.stringify(row.frame)}`)
       frames += 1
     }
+    await theSourceStillHolds(source.frames, between)
     await append(frames === 0 ? ']\n' : '\n    ]\n')
     await append('  },\n')
     await append('  "ledger": [')
