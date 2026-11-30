@@ -125,6 +125,22 @@ function theDecisionCases(made: (host: RuntimeHost) => RuntimeHost): void {
     })
     expect(rowsOf(asker, 'instruction_settled')).toHaveLength(settled)
   })
+
+  it('an approval of an ask refused first writes nothing and ends nothing', async () => {
+    const { host, asker, askId } = await anAsk(true)
+    const versions = world.host.agentInstructions('fictional-worker').own.versions.length
+    const [refused, approved] = await Promise.all([
+      host.decideInstruction(askId, false, world.window),
+      host.decideInstruction(askId, true, world.window),
+    ])
+    expect(refused).toEqual({ outcome: 'taken' })
+    expect(approved).toMatchObject({ outcome: 'refused', stillOpen: false })
+    expect(waiting()).toBe(0)
+    expect(world.host.agentInstructions('fictional-worker').own.versions).toHaveLength(versions)
+    expect(
+      rowsOf(asker, 'instruction_settled').map((row) => JSON.parse(row.payload).ending),
+    ).toEqual(['refused'])
+  })
 }
 
 describe('a rules decision ends the asks it decides by the time it answers', () => {
