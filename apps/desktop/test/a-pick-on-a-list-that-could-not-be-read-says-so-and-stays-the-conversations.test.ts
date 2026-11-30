@@ -3,10 +3,12 @@ import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { setImmediate } from 'node:timers/promises'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Provider } from '@brobot2/shared'
 import { type ModelChoice, type ProviderRuntimeContext } from '@brobot2/runtime'
 import { FakeRuntime } from '@brobot2/runtime/testing'
+import type { CatalogueWrites } from '../src/main/database/catalogue-writes'
 import { type AppDatabase, openDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
@@ -77,7 +79,7 @@ class CatalogueDouble extends FakeRuntime {
   }
 }
 
-describe('a person’s pick in a conversation, said against the list it was judged by', () => {
+function theCases(timing: 'immediate' | 'a turn later'): void {
   let userData: string
   let root: string
   let db: AppDatabase
@@ -105,7 +107,11 @@ describe('a person’s pick in a conversation, said against the list it was judg
     sessions = createSessionStore(db)
     refusing = false
     counter = 0
-    host = new RuntimeHost({
+    host = makeHost()
+  })
+
+  function makeHost(): RuntimeHost {
+    const runtime = new RuntimeHost({
       store: sessions,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) =>
@@ -123,7 +129,21 @@ describe('a person’s pick in a conversation, said against the list it was judg
       newSessionId: () => `sess_${++counter}`,
       readProviderConfig: fixtureProviderConfig,
     })
-  })
+    if (timing === 'a turn later') {
+      const { writes } = (runtime as unknown as { modelCatalogues: { writes: CatalogueWrites } })
+        .modelCatalogues
+      const { saveModelChoice, recordLastPick } = writes
+      vi.spyOn(writes, 'saveModelChoice').mockImplementation(async (...args) => {
+        await setImmediate()
+        return saveModelChoice(...args)
+      })
+      vi.spyOn(writes, 'recordLastPick').mockImplementation(async (...args) => {
+        await setImmediate()
+        return recordLastPick(...args)
+      })
+    }
+    return runtime
+  }
 
   afterEach(async () => {
     await host.closeAll()
@@ -195,6 +215,7 @@ describe('a person’s pick in a conversation, said against the list it was judg
     expect(sessions.modelChoiceOf('worker')).toEqual({ provider: 'claude', model: MINE, effort })
     expect(sessions.lastPicked('claude')).toEqual({ model: MINE, effort })
   })
+
   it.each([
     ['the default save is declined', 'it-names-no-agent'],
     ['the default is for another provider', 'its-agent-runs-on-another-provider'],
@@ -222,4 +243,41 @@ describe('a person’s pick in a conversation, said against the list it was judg
       effort: changed.settings.reasoningEffort,
     })
   })
+
+  it('keeps a resting conversation’s default and last pick before the door answers', async () => {
+    const sessionId = await aConversationOfTheAgent()
+    await host.closeAll()
+    host = makeHost()
+
+    const changed = await pickMine(sessionId)
+
+    expect(changed.thePick).toEqual({ itsAgentsDefault: true, theLastPick: true })
+    const pick = { model: MINE, effort: changed.settings.reasoningEffort }
+    expect(sessions.modelChoiceOf('worker')).toEqual({ provider: 'claude', ...pick })
+    expect(sessions.lastPicked('claude')).toEqual(pick)
+  })
+
+  it('rolls back the default when recording the last pick throws', async () => {
+    const sessionId = await aConversationOfTheAgent()
+    db.exec(`
+      CREATE TEMP TRIGGER fail_last_pick BEFORE INSERT ON provider_model_setting
+      WHEN NEW.last_model IS NOT NULL
+      BEGIN
+        SELECT RAISE(ABORT, 'fictional last pick write failed');
+      END;
+    `)
+
+    await expect(pickMine(sessionId)).rejects.toThrow('fictional last pick write failed')
+
+    expect(sessions.modelChoiceOf('worker')).toBeNull()
+    expect(sessions.lastPicked('claude')).toBeNull()
+  })
+}
+
+describe('a person’s pick in a conversation, said against the list it was judged by', () => {
+  theCases('immediate')
+})
+
+describe('a person’s pick when each catalogue write starts a turn later', () => {
+  theCases('a turn later')
 })

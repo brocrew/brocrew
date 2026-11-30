@@ -58,10 +58,7 @@ interface SessionSettingsHost {
 }
 
 type SessionSettingsDeps = {
-  readonly store: Pick<
-    SessionStore,
-    'aPersonPicked' | 'findLive' | 'recordedOne' | 'setModelChoice' | 'whatItRunsOn'
-  >
+  readonly store: Pick<SessionStore, 'findLive' | 'recordedOne' | 'whatItRunsOn'>
 } & Pick<RuntimeHostDeps, 'readProviderConfig'>
 
 type SettingChange =
@@ -281,7 +278,7 @@ export class SessionSettings {
         thePick:
           list === null || overtaken
             ? null
-            : this.aPersonPickedItFor(recorded.provider, recorded.profileId, pair, list),
+            : await this.aPersonPickedItFor(recorded.provider, recorded.profileId, pair, list),
       }
     }
     const session = this.host.require(sessionId, by)
@@ -350,7 +347,7 @@ export class SessionSettings {
     const thePick =
       list === null
         ? null
-        : this.aPersonPickedItFor(
+        : await this.aPersonPickedItFor(
             session.provider,
             session.profileId,
             model.requested === undefined
@@ -460,12 +457,12 @@ export class SessionSettings {
    * ⚑ **D-048 — answers what it became**, and why not the agent's default when it did not: the
    * default is said from the write itself, so an agent with no row of its own is never told it.
    */
-  private aPersonPickedItFor(
+  private async aPersonPickedItFor(
     provider: Provider,
     profileSlug: string | null,
     pair: ModelAndEffort | null,
     list: TheListAsked,
-  ): WhatAPickBecame {
+  ): Promise<WhatAPickBecame> {
     const alone = (
       because: Extract<WhatAPickBecame, { itsAgentsDefault: false }>['because'],
     ): WhatAPickBecame => ({ itsAgentsDefault: false, theLastPick: false, because })
@@ -480,9 +477,12 @@ export class SessionSettings {
     const inForce =
       profileSlug !== null &&
       aChoiceIsInForce({ provider, ...listed }, this.host.itsProvider(profileSlug).provider)
+    const { writes } = this.host.modelCatalogues()
     const itsAgentsDefault =
-      inForce && this.deps.store.setModelChoice(profileSlug, { provider, ...listed })
-    this.deps.store.aPersonPicked(provider, listed, this.host.now())
+      inForce &&
+      (await writes.saveModelChoice(profileSlug, { provider, ...listed }, this.host.now())).kind ===
+        'saved'
+    if (!itsAgentsDefault) await writes.recordLastPick(provider, listed, this.host.now())
     this.host.theWorldMoved('agents')
     if (itsAgentsDefault) return { itsAgentsDefault: true, theLastPick: true }
     return {
