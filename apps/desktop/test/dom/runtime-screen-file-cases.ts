@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { useWhoCalledWhom } from '../../src/renderer/src/composables/useWhoCalledWhom'
 import { changed, runtime } from './runtime-screen-fixture'
 
@@ -34,6 +34,22 @@ export function registerRootFileCases(screenWithLink: () => Promise<unknown>) {
       expect(cast.treeFiles.value?.files[0]?.addedBy?.name).toBe(name)
     } finally {
       runtime.filesKept.mockImplementation(async () => ({ ok: true, files: [], added: [] }))
+    }
+  })
+
+  it('asks again for files that did not answer when the window is next looked at', async () => {
+    const focused = vi.spyOn(document, 'hasFocus').mockReturnValue(true)
+    try {
+      await screenWithLink()
+      const cast = useWhoCalledWhom()
+      await expect.poll(() => cast.treeFiles.value?.answered).toBe(true)
+      runtime.filesKept.mockRejectedValueOnce(new Error('The fictional reader was busy.'))
+      changed({ what: 'agents' })
+      await expect.poll(() => cast.treeFiles.value?.answered).toBe(false)
+      window.dispatchEvent(new Event('focus'))
+      await expect.poll(() => cast.treeFiles.value?.answered).toBe(true)
+    } finally {
+      focused.mockRestore()
     }
   })
 }

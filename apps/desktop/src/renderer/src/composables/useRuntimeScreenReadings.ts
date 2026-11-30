@@ -500,6 +500,8 @@ export function useRuntimeScreenReadings({
     if (asked === null) return
     // ⚑ Rows kept after a read that did not answer are asked again, whole.
     if (work.value?.conversation === asked && !work.value.answered) void readTheWork()
+    const files = cast.treeFiles.value
+    if (files?.conversation === asked && !files.answered) void readTheFiles()
     if (cast.reading.value?.conversation === asked && !cast.reading.value.answered) {
       void readTheCast()
       return
@@ -535,8 +537,8 @@ export function useRuntimeScreenReadings({
   /**
    * The files kept, for the Files tab and the agent card: the tree of the conversation on screen and
    * what it added itself, in one worker snapshot. Asked when the conversation or surface moves, when
-   * a file is kept, when the work moves (a retitle keeps no file) and once on mount; never on a timer,
-   * and one read at a time. Main names a revision with each answer; sent back, an unchanged read
+   * a file is kept, when the work moves (a retitle keeps no file) and once on mount,
+   * and again on the glance after a read that did not answer; one read at a time. Main names a revision with each answer; sent back, an unchanged read
    * answers that and sends no rows, so the lists drawn from it stay as they are.
    */
   let filesClosed = false

@@ -101,16 +101,27 @@ export function useConversationOverlays(
     readingOutput.value?.sessionId === props.record.sessionId ? readingOutput.value : null,
   )
 
+  /**
+   * Which copy an opened run is read from: the conversation as it is now, which the side panel's
+   * rows come from, or the page being read, which a transcript row comes from. They are one copy at
+   * the newest page; after paging back they differ, and a run is read whole from the one it came from.
+   */
+  type Copy = 'now' | 'page'
+  const copyOf = (from: Copy) => (from === 'now' ? props.record.control : transcript.value)
+  const runFrom = ref<Copy>('now')
+  const runCopy = computed(() => copyOf(runFrom.value))
+
   const readingWorkflow = ref<{ sessionId: string; taskId: string } | null>(null)
   const workflowFor = computed(() =>
     readingWorkflow.value?.sessionId === props.record.sessionId
-      ? transcript.value.workflows[readingWorkflow.value.taskId]
+      ? runCopy.value.workflows[readingWorkflow.value.taskId]
       : undefined,
   )
-  function backgroundRun(id: string) {
-    const past = transcript.value.background.history?.find((one) => one.id === id)
+  function backgroundRun(id: string, from: Copy = runFrom.value) {
+    const copy = copyOf(from)
+    const past = copy.background.history?.find((one) => one.id === id)
     if (past?.outcome !== undefined || past?.unfinished) return past
-    return transcript.value.background.running.find((one) => one.id === id) ?? past
+    return copy.background.running.find((one) => one.id === id) ?? past
   }
   const readingBackground = ref<{ sessionId: string; id: string } | null>(null)
   const backgroundFor = computed(() =>
@@ -122,14 +133,14 @@ export function useConversationOverlays(
   const readingTool = ref<{ sessionId: string; callId: string } | null>(null)
   const toolFor = computed(() =>
     readingTool.value?.sessionId === props.record.sessionId
-      ? transcript.value.items.find(
+      ? runCopy.value.items.find(
           (item) => item.kind === 'tool' && item.callId === readingTool.value?.callId,
         )
       : undefined,
   )
   const planFor = computed(() =>
     readingPlan.value?.sessionId === props.record.sessionId
-      ? transcript.value.items.find(
+      ? runCopy.value.items.find(
           (item) => item.kind === 'plan' && item.id === readingPlan.value?.itemId,
         )
       : undefined,
@@ -170,10 +181,10 @@ export function useConversationOverlays(
   const heldAnswers = shallowReactive(new Map<string, ToolAnswer>())
   const answerKey = (sessionId: string, callId: string): string => `${sessionId}\n${callId}`
   /** The workflow a call launched. Its whole answer is that run, held in the transcript. */
-  const workflowLaunchedBy = (callId: string): WorkflowRunCard | undefined =>
-    Object.values(transcript.value.workflows).find((run) => run.toolUseId === callId)
-  const canReadToolAnswer = (callId: string): boolean =>
-    workflowLaunchedBy(callId) !== undefined ||
+  const workflowLaunchedBy = (callId: string, from: Copy = 'page'): WorkflowRunCard | undefined =>
+    Object.values(copyOf(from).workflows).find((run) => run.toolUseId === callId)
+  const canReadToolAnswer = (callId: string, from: Copy = 'page'): boolean =>
+    workflowLaunchedBy(callId, from) !== undefined ||
     canAsk() ||
     heldAnswers.has(answerKey(props.record.sessionId, callId))
 
@@ -236,18 +247,18 @@ export function useConversationOverlays(
     readingBackground.value = null
   }
 
-  async function openPanelRun(run: RunTarget): Promise<boolean> {
+  /** Open a run from the side panel, which lists the conversation as it is now, or from `from`. */
+  async function openPanelRun(run: RunTarget, from: Copy = 'now'): Promise<boolean> {
     closePanelRun()
+    runFrom.value = from
+    const copy = copyOf(from)
     const callId =
       run.kind === 'tool'
         ? run.id
         : run.kind === 'background'
           ? backgroundRun(run.id)?.toolCallId
           : undefined
-    if (
-      callId &&
-      transcript.value.items.some((item) => item.kind === 'tool' && item.callId === callId)
-    ) {
+    if (callId && copy.items.some((item) => item.kind === 'tool' && item.callId === callId)) {
       readingWorkflow.value = null
       readingPlan.value = null
       readingTool.value = { sessionId: props.record.sessionId, callId }
@@ -263,7 +274,7 @@ export function useConversationOverlays(
     }
     if (
       run.kind === 'checklist' &&
-      transcript.value.items.some((item) => item.kind === 'plan' && item.id === run.id)
+      copy.items.some((item) => item.kind === 'plan' && item.id === run.id)
     ) {
       readingWorkflow.value = null
       readingTool.value = null
@@ -273,7 +284,7 @@ export function useConversationOverlays(
     if (run.kind === 'agent' && props.onReadChildWork) {
       return openChildWork({ part: 'transcript', agentId: run.id }, run.label, true)
     }
-    if (run.kind === 'workflow' && transcript.value.workflows[run.id]) {
+    if (run.kind === 'workflow' && copy.workflows[run.id]) {
       readingPlan.value = null
       readingTool.value = null
       readingWorkflow.value = { sessionId: props.record.sessionId, taskId: run.id }
@@ -286,11 +297,11 @@ export function useConversationOverlays(
    * A call that launched a workflow opens that workflow, the view Running now and Past runs open.
    * Synchronous, so a caller's checks, this lookup and its own viewer write run together.
    */
-  function openLaunchedWorkflow(toolCallId: string, name: string): boolean {
-    const workflow = workflowLaunchedBy(toolCallId)
+  function openLaunchedWorkflow(toolCallId: string, name: string, from: Copy = 'page'): boolean {
+    const workflow = workflowLaunchedBy(toolCallId, from)
     if (!workflow) return false
     closeToolAnswer()
-    void openPanelRun({ kind: 'workflow', id: workflow.taskId, label: workflow.name || name })
+    void openPanelRun({ kind: 'workflow', id: workflow.taskId, label: workflow.name || name }, from)
     return true
   }
 
@@ -306,8 +317,12 @@ export function useConversationOverlays(
    * oversight: `null` is a fact — this app is not holding it — and a button that silently did nothing
    * would be `106`'s control that cannot act wearing the costume of one that can.
    */
-  async function openToolAnswer(toolCallId: string, name: string): Promise<void> {
-    if (openLaunchedWorkflow(toolCallId, name)) return
+  async function openToolAnswer(
+    toolCallId: string,
+    name: string,
+    from: Copy = 'page',
+  ): Promise<void> {
+    if (openLaunchedWorkflow(toolCallId, name, from)) return
     const read = props.onReadToolAnswer
     const sessionId = props.record.sessionId
     const request = ++answerRequest
@@ -316,9 +331,9 @@ export function useConversationOverlays(
     if (!read && held === undefined) return
     // ⚑ **685 · the short form the row kept, taken BEFORE the await** with the session id, for its
     // reason — a top-level row's or a sub-agent card's (`receiptOf` walks both).
-    const shortForm = receiptOf(transcript.value, toolCallId)
+    const shortForm = receiptOf(copyOf(from), toolCallId)
     const call =
-      transcript.value.items.find(
+      copyOf(from).items.find(
         (item): item is ToolItem & TranscriptItem =>
           item.kind === 'tool' && item.callId === toolCallId && !drawsAsACard(item),
       ) ?? null
@@ -326,7 +341,7 @@ export function useConversationOverlays(
     if (answer !== null) heldAnswers.set(key, answer)
     if (request !== answerRequest || props.record.sessionId !== sessionId) return
     // The run can link to its call while the answer is being read.
-    if (openLaunchedWorkflow(toolCallId, name)) return
+    if (openLaunchedWorkflow(toolCallId, name, from)) return
     readingAnswer.value = { sessionId, name, answer, shortForm, call }
   }
 
@@ -362,6 +377,8 @@ export function useConversationOverlays(
     openWorkflowOutput,
     openChildWork,
     openPanelRun,
+    runFrom,
+    runCopy,
     closePanelRun,
     openToolAnswer,
     canReadToolAnswer,

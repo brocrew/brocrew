@@ -784,7 +784,9 @@ onUnmounted(() => {
             :pending-output="
               !('outcome' in overlays.backgroundFor && overlays.backgroundFor.outcome) &&
               !('unfinished' in overlays.backgroundFor && overlays.backgroundFor.unfinished) &&
-              transcript.background.running.some((work) => work.id === overlays.backgroundFor?.id)
+              overlays.runCopy.background.running.some(
+                (work) => work.id === overlays.backgroundFor?.id,
+              )
             "
             :text="overlays.backgroundFor.run?.input"
             :progress="overlays.backgroundFor.run?.progress"
@@ -803,7 +805,7 @@ onUnmounted(() => {
             :background-output-capability="backgroundOutputCapability"
             :can-stop="canStopBackgroundWork"
             :stopping="stoppingCall(overlays.toolFor.callId)"
-            :can-read-answer="overlays.canReadToolAnswer(overlays.toolFor.callId)"
+            :can-read-answer="overlays.canReadToolAnswer(overlays.toolFor.callId, overlays.runFrom)"
             :can-open-child="!!props.onReadChildWork"
             :can-open-output="!!props.onReadWorkflowOutput"
             @open-child="overlays.openChildWork"
@@ -812,8 +814,9 @@ onUnmounted(() => {
             @stop="onStopCommand"
             @open-answer="
               (callId, name) => {
+                const from = overlays.runFrom
                 overlays.readingTool = null
-                void overlays.openToolAnswer(callId, name)
+                void overlays.openToolAnswer(callId, name, from)
               }
             "
           />

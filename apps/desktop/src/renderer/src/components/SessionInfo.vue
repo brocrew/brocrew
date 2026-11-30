@@ -204,15 +204,21 @@ watch(
     // ⛔ **…and a read still in flight is forgotten too** (`733` review): without this the answer
     // to a press made in conversation A lands under B's row of the same name.
     pressed += 1
+    revealed += 1
   },
 )
+
+/** Which folder press is the current one, as {@link pressed} is for the file reads. */
+let revealed = 0
 
 async function reveal(row: string, target: SessionPathTarget): Promise<void> {
   const ask = props.onRevealPath
   if (!ask) return
   revealRefusal.value = null
+  // The press made last wins, and a conversation change forgets the presses before it.
+  const mine = (revealed += 1)
   const said = await ask(target)
-  if (!said.ok) revealRefusal.value = { row, reason: said.reason }
+  if (!said.ok && mine === revealed) revealRefusal.value = { row, reason: said.reason }
 }
 
 /**

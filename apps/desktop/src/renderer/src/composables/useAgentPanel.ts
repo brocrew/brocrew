@@ -90,6 +90,8 @@ export function useAgentPanel(sources: AgentPanelSources): AgentPanelActs {
   const filesDialogOpen = ref(false)
   const contextDialogOpen = ref(false)
   const folderSaid = ref<string | null>(null)
+  /** Which Open folder press is the current one: the last press wins, and moving on forgets them. */
+  let revealed = 0
   // The panel is reused when the selection moves, so what belongs to one conversation is cleared.
   watch(sources.conversation, () => {
     fileFilter.value = ''
@@ -98,6 +100,7 @@ export function useAgentPanel(sources: AgentPanelSources): AgentPanelActs {
     filesDialogOpen.value = false
     contextDialogOpen.value = false
     folderSaid.value = null
+    revealed += 1
   })
 
   const panel = computed(() =>
@@ -143,11 +146,13 @@ export function useAgentPanel(sources: AgentPanelSources): AgentPanelActs {
   async function openFolder(): Promise<void> {
     folderSaid.value = null
     if (!mayOpenFolder.value || sources.revealPath === undefined) return
+    const mine = (revealed += 1)
     try {
       const said = await sources.revealPath({ of: 'cwd' })
-      if (!said.ok) folderSaid.value = REVEAL_SAYS[said.reason] ?? 'That folder could not be shown.'
+      if (!said.ok && mine === revealed)
+        folderSaid.value = REVEAL_SAYS[said.reason] ?? 'That folder could not be shown.'
     } catch {
-      folderSaid.value = 'That folder could not be shown.'
+      if (mine === revealed) folderSaid.value = 'That folder could not be shown.'
     }
   }
 
