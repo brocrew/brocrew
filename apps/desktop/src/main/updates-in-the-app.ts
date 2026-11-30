@@ -115,7 +115,10 @@ export function startUpdates(options: {
       pid: process.pid,
       startedAt: performance.timeOrigin,
       executable: process.execPath,
-      name: workspaceOf(userData, userData === defaultDataFolder(app.getPath('appData'))).name,
+      // Read each time it is asked, so a rename after start is the name Update all shows.
+      get name() {
+        return workspaceOf(userData, userData === defaultDataFolder(app.getPath('appData'))).name
+      },
     },
     ready: () => {
       const state = updates.snapshot().state
