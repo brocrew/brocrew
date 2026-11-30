@@ -337,6 +337,18 @@ export function createSessionStore(bridge: ClientSessionApi): SessionStore {
    */
   const leftWhileBusy = new Set<string>()
 
+  /**
+   * Why a message did not go, said while the person was elsewhere or before their press had its
+   * record back: kept until a press shows the conversation, then said beside its box.
+   */
+  const unseenRefusals = new Map<string, string>()
+
+  /** Keeps `said` for the next press when nobody can see this conversation's record now. */
+  function keepForTheirReturn(record: SessionRecord, sessionId: string, said: string | null): void {
+    if (said !== null && (record.meta === null || leftWhileBusy.has(sessionId)))
+      unseenRefusals.set(sessionId, said)
+  }
+
   function letGoIfLeft(sessionId: string): void {
     if (leftWhileBusy.delete(sessionId)) store.forget(sessionId)
   }
@@ -742,6 +754,11 @@ export function createSessionStore(bridge: ClientSessionApi): SessionStore {
         const into = handed.sessionId === sessionId ? holding : slot(handed.sessionId)
         adoptHandover(into, handed, providerReadAt)
         looked = true
+        const unseen = by === 'press' ? unseenRefusals.get(sessionId) : undefined
+        if (unseen !== undefined) {
+          unseenRefusals.delete(sessionId)
+          into.error = unseen
+        }
         // ⛔ As `resume` answers (039, 149): an id this window cannot show is not an answer.
         return sessions.get(handed.sessionId) === into ? handed.sessionId : null
       } catch (cause) {
@@ -792,6 +809,7 @@ export function createSessionStore(bridge: ClientSessionApi): SessionStore {
       const providerReadAt = providerBlocks.beginRead()
       // ⚑ **D-017b · the last refusal said beside the box is the last message's**, not this one's.
       starting.error = null
+      unseenRefusals.delete(sessionId)
       starting.handover += 1
       try {
         const answer = await forLaunch(resumeError, sessionId, (launchKey) =>
@@ -803,6 +821,7 @@ export function createSessionStore(bridge: ClientSessionApi): SessionStore {
           }),
         )
         if (answer === undefined) {
+          keepForTheirReturn(starting, sessionId, resumeError.value)
           if (starting.meta === null) letGoUnlessAnotherHandOver(starting, sessionId)
           // ⚑ **D-017b · the refusal is said where the words were typed**: the conversation's own
           // record, which the composer draws beside the box it gave them back to.
@@ -847,6 +866,7 @@ export function createSessionStore(bridge: ClientSessionApi): SessionStore {
         }
         // ⚑ Nothing it started runs here: no half-record is left for the list to show, and the one
         // on screen says why the words came back.
+        keepForTheirReturn(starting, sessionId, said)
         if (starting.meta === null) letGoUnlessAnotherHandOver(starting, sessionId)
         else starting.error = said
         return { sent: false, refusal, openHere: false }
