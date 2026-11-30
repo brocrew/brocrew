@@ -582,11 +582,7 @@ export class ChromeBrowser implements ProfileBrowser {
         // Its Chromium Download artifact is downloadsPath/GUID, independent of
         // Chrome's native destination. Read only this pinned identity, not path()
         // (which waits for completion and would break in-flight wait recovery).
-        const artifact = Object.getOwnPropertyDescriptor(download, '_artifact')?.value
-        const initializer =
-          artifact && Object.getOwnPropertyDescriptor(artifact, '_initializer')?.value
-        const file =
-          initializer && Object.getOwnPropertyDescriptor(initializer, 'absolutePath')?.value
+        const file = this.artifactPath(download)
         if (typeof file !== 'string' || path.dirname(file) !== d.dir) return false
         const owned = await d.router.origin(path.basename(file))
         return owned && this.entries.get(profile)?.downloads === d
@@ -596,6 +592,11 @@ export class ChromeBrowser implements ProfileBrowser {
     })()
     this.downloadOwnership.set(download, { downloads: d, result })
     return result
+  }
+  downloadPlacedFile(profile: string, download: Download) {
+    const d = this.entries.get(profile)?.downloads
+    const file = this.artifactPath(download)
+    if (d && file && path.dirname(file) === d.dir) return d.router.placedFile(path.basename(file))
   }
   downloadFileIsPrivate(profile: string, file: string): boolean {
     const d = this.entries.get(profile)?.downloads

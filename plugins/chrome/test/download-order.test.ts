@@ -82,6 +82,7 @@ async function routed() {
   routedBrowsers.push(browser)
   await browser.ensure('fern')
   f.h.browser.captureDownloads = browser.captureDownloads.bind(browser)
+  f.h.deps.browser.downloadPlacedFile = browser.downloadPlacedFile.bind(browser)
   const begin = (guid: string, name = 'fresh.txt') => {
     fs.writeFileSync(path.join(stage, guid), 'fresh bytes')
     session.emit('Browser.downloadWillBegin', {
@@ -272,7 +273,7 @@ it.each([false, true])(
 it.each([
   ['report.pdf', 'report.pdf', 'report (1).pdf'],
   [`${'e\u0301'.repeat(110)}.pdf`, `${'é'.repeat(98)}.pdf`, `${'é'.repeat(98)} (1).pdf`],
-])('wait_for_download reports its own routed file for %s', async (suggested, placed, duplicate) => {
+])('wait_for_download reports the placed file for %s', async (suggested, placed, duplicate) => {
   const f = await routed()
   // The tools and the router share one plugin downloads folder, as in the app.
   f.h.deps.downloadsRoot = f.native

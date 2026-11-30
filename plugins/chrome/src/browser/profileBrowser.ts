@@ -5,6 +5,10 @@ export interface ProfileBrowser {
   agentCall?<T>(profiles: readonly string[], fn: () => Promise<T>, signal?: AbortSignal): Promise<T>
   privateDownloadsActive?(profile: string): boolean
   downloadIsPrivate?(profile: string, download: Download): Promise<boolean>
+  downloadPlacedFile?(
+    profile: string,
+    download: Download,
+  ): { path: string; bytes: number } | undefined
   downloadFileIsPrivate?(profile: string, file: string): boolean
   deletePrivateDownload?(profile: string, download: Download): Promise<void>
   cancelPrivateDownload?(profile: string, download: Download): Promise<void>

@@ -120,53 +120,11 @@ export async function fetchToDisk(
   }
   throw new ToolError('too many redirects')
 }
-function chromeNameMatches(wanted: string, found: string): boolean {
-  if (found === wanted) return true
-  const ext = path.extname(wanted)
-  const stem = wanted.slice(0, wanted.length - ext.length)
-  return (
-    found.startsWith(`${stem} (`) &&
-    found.endsWith(`)${ext}`) &&
-    /^\d{1,4}$/.test(found.slice(stem.length + 2, found.length - ext.length - 1))
-  )
-}
-function nativeDownload(
-  deps: ToolDeps,
-  suggested: string,
-  startedAt: number,
-): Record<string, unknown> {
-  const dir = deps.nativeDownloads ?? deps.downloadsRoot
-  privateFolder(deps.downloadsRoot, dir)
-  const privateFiles = new PrivateDownloadFiles(deps.downloadsRoot)
-  let best: {
-    target: string
-    bytes: number
-    mtime: number
-  } | null = null
-  try {
-    for (const f of fs.readdirSync(dir)) {
-      if (!chromeNameMatches(suggested, f)) continue
-      const target = path.join(dir, f)
-      if (!privateFiles.file(target)) continue
-      const st = fs.statSync(target)
-      if (st.isFile() && st.mtimeMs >= startedAt - 2000 && (!best || st.mtimeMs > best.mtime))
-        best = { target, bytes: st.size, mtime: st.mtimeMs }
-    }
-  } catch {
-    /* Continue without this optional result. */
-  }
-  if (!best)
-    throw new ToolError(
-      'Chrome saved the download itself, but the file was not found in the plugin downloads folder',
-    )
-  return { path: best.target, bytes: best.bytes, savedBy: 'chrome' }
-}
 export async function saveDownload(
   deps: ToolDeps,
   profile: string,
   download: Download,
   ms: number,
-  startedAt: number,
   savedFile?: (file: string) => void,
   completionMs?: number,
 ): Promise<Record<string, unknown>> {
@@ -186,7 +144,14 @@ export async function saveDownload(
     throw e
   }
   if (!tmp) throw new ToolError('the download failed')
-  if (!fs.existsSync(tmp)) return nativeDownload(deps, download.suggestedFilename(), startedAt)
+  if (!fs.existsSync(tmp)) {
+    const placed = deps.browser.downloadPlacedFile?.(profile, download)
+    if (!placed)
+      throw new ToolError(
+        'Chrome saved the download itself, but the file was not found in the plugin downloads folder',
+      )
+    return { ...placed, savedBy: 'chrome' }
+  }
   if (deps.browser.downloadFileIsPrivate?.(profile, tmp) === false)
     throw new ToolError('the download failed')
   const tooLarge = new ToolError('the download is larger than 200 MB and was discarded')

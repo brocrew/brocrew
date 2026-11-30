@@ -12,6 +12,10 @@ export type FrameIds = () => Promise<ReadonlySet<string>>
 export interface Capture {
   end(completed?: boolean, savedGuid?: string): void
 }
+interface DownloadOrigin {
+  readonly private: boolean
+  placed: { path: string; identity?: fs.BigIntStats } | null
+}
 interface Rec {
   name: string
   frameId: string
@@ -20,7 +24,7 @@ interface Rec {
   unclaimed: boolean
   releasedAfterSuccess: boolean
   placing: boolean
-  dest: string | null
+  origin: DownloadOrigin
   swept: boolean
   decided: Promise<void>
   receivedBytes: number
@@ -42,6 +46,14 @@ class CaptureImpl implements Capture {
     this.router.release(this, completed, savedGuid)
   }
 }
+function placedStat(file: string): fs.BigIntStats | undefined {
+  try {
+    return fs.lstatSync(file, { bigint: true, throwIfNoEntry: false })
+  } catch {
+    // The destination may have vanished or become inaccessible after placement.
+    return undefined
+  }
+}
 export interface RouterOptions {
   dir: string
   files?: PrivateDownloadFiles
@@ -58,7 +70,7 @@ export class DownloadRouter {
   private readonly refused = new Set<string>()
   private readonly disposable = new Set<string>()
   private readonly recs = new Map<string, Rec>()
-  private readonly origins = new Map<string, boolean>()
+  private readonly origins = new Map<string, DownloadOrigin>()
   private readonly originWaits = new Map<string, Promise<boolean>>()
   private readonly originResolvers = new Map<string, (owned: boolean) => void>()
   private readonly captures = new Set<CaptureImpl>()
@@ -72,7 +84,15 @@ export class DownloadRouter {
   }
   /** Immutable begin ownership; unknown/evicted GUIDs never authorize artifact cleanup. */
   owns(guid: string): boolean {
-    return this.origins.get(guid) === true
+    return this.origins.get(guid)?.private === true
+  }
+  placedFile(guid: string): { path: string; bytes: number } | undefined {
+    const placed = this.origins.get(guid)?.placed
+    if (!placed?.identity || !this.files.file(placed.path)) return
+    const stat = placedStat(placed.path)
+    const { dev, ino, birthtimeNs } = placed.identity
+    if (stat?.dev === dev && stat.ino === ino && stat.birthtimeNs === birthtimeNs)
+      return { path: placed.path, bytes: Number(stat.size) }
   }
   origin(guid: string): Promise<boolean> {
     if (this.origins.has(guid)) return Promise.resolve(this.owns(guid))
@@ -112,7 +132,8 @@ export class DownloadRouter {
     if (typeof p.guid !== 'string' || !/^[a-zA-Z0-9-]{1,128}$/.test(p.guid)) return
     if (this.origins.has(p.guid)) return
     const isPrivate = this.o.privateActive?.() !== false
-    this.origins.set(p.guid, isPrivate)
+    const origin: DownloadOrigin = { private: isPrivate, placed: null }
+    this.origins.set(p.guid, origin)
     this.originResolvers.get(p.guid)?.(isPrivate)
     if (this.origins.size > 2000) this.origins.delete(this.origins.keys().next().value!)
     if (!isPrivate) return
@@ -129,7 +150,7 @@ export class DownloadRouter {
       unclaimed: false,
       releasedAfterSuccess: false,
       placing: false,
-      dest: null,
+      origin,
       swept: false,
       decided: Promise.resolve(),
       receivedBytes: 0,
@@ -271,7 +292,7 @@ export class DownloadRouter {
     for (const [guid, rec] of this.recs) {
       if (rec.state !== 'completed' || rec.owner || !rec.unclaimed) continue
       const src = path.join(this.o.dir, guid)
-      if (rec.dest) {
+      if (rec.origin.placed) {
         if (fs.existsSync(src) && !this.files.remove(src)) kept.add(guid)
         continue
       }
@@ -301,7 +322,7 @@ export class DownloadRouter {
       this.refused.has(guid) ||
       !rec.unclaimed ||
       rec.placing ||
-      rec.dest
+      rec.origin.placed
     )
       return
     rec.placing = true
@@ -321,8 +342,8 @@ export class DownloadRouter {
             src,
             dir,
             rec.name,
-            (d) => {
-              rec.dest = d
+            (path) => {
+              rec.origin.placed = { path, identity: placedStat(path) }
             },
             this.files,
           )
@@ -339,7 +360,7 @@ export class DownloadRouter {
             this.recs.delete(guid)
             return
           }
-          if (rec.dest) {
+          if (rec.origin.placed) {
             this.recs.delete(guid)
             return
           }

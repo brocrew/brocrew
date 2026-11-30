@@ -20,7 +20,6 @@ export interface ToolDeps {
   serializer: KeyedSerializer
   guard: () => LocalFileGuardConfig
   downloadsRoot: string
-  nativeDownloads?: string
   now?: () => Date
   logger?: {
     info(msg: string, fields?: Record<string, unknown>): void

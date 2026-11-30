@@ -91,7 +91,6 @@ export function buildFileToolDefs(): ToolDef[] {
           if (target !== undefined) tab.refs = null
           let savedFile: string | undefined
           const save = async () => {
-            const startedAt = Date.now()
             const [download] = await Promise.all([
               page.waitForEvent('download', {
                 timeout: ms,
@@ -118,7 +117,6 @@ export function buildFileToolDefs(): ToolDef[] {
               tab.profile,
               download,
               ms,
-              startedAt,
               (file) => {
                 savedFile = file
               },
@@ -156,7 +154,6 @@ export function buildFileToolDefs(): ToolDef[] {
         const waiting = tab.pendingDownloads.shift()
         let savedFile: string | undefined
         const save = async () => {
-          const startedAt = waiting?.at ?? Date.now()
           const download =
             waiting?.download ??
             (await tab.page.waitForEvent('download', {
@@ -171,7 +168,6 @@ export function buildFileToolDefs(): ToolDef[] {
               tab.profile,
               download,
               ms,
-              startedAt,
               (file) => {
                 savedFile = file
               },
