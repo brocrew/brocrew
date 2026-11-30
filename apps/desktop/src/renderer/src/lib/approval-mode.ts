@@ -20,34 +20,6 @@
 import { YOLO_LABEL } from '../../../shared/runtime-ipc'
 
 /**
- * ⛔ **What yolo means, said once, where the mode is chosen** (171 §3).
- *
- * ⚑ **031's register, and 167's shape** — the profile line beside it is `PROFILE_OWNS` in
- * `profile-words.ts`: one line, a colon, and then the things it actually names. A paragraph here
- * would be a paragraph nobody reads, which 031 rates as worse than nothing.
- *
- * ## 🔴 This docblock quoted that line, twice, and was wrong both times
- *
- * ⚠️ **`329` caught the first drift**: the quotation said *"the sessions **and sign-in** kept there"*
- * and truncated before the em-dash. It was corrected by hand — *"no test binds a comment"* — and by
- * 384 it was stale again, still reading *"its own CLAUDE.md"*, which `356` had retired because it is
- * one provider's filename stated for both.
- *
- * ⛔ **So it is a POINTER now and not a copy.** Twice is a pattern, and the second correction is the
- * one that says why: a comment that restates another module's sentence is a second string with
- * nothing keeping it equal, which is exactly what `384 §1.1`'s lift exists to stop.
- *
- * ⛔ **Note what the sentence below still names, and why it is untouched by that edit**: yolo can
- * reach *"the sign-ins kept in"* other profiles' folders, which remains true of every profile whose
- * provider keeps one. It is a statement about what a command can REACH, not about what a profile is
- * promised to hold.
- *
- * Describe selected mode without judgment. `ask` supplies approval cards rather than a promise that the app prevents every action. The shell-command reach statement is a narrower example of tool reach; structured tools can also access locations available to the process.
- */
-export const YOLO_MEANS =
-  'Runs without approval prompts; its commands can reach anything you can. Planning may still ask.'
-
-/**
  * How an approval mode reads in a LIST rather than in a sentence (171 §2).
  *
  * ⚠️ **`null` is not a mode.** A session recorded before the column existed has no answer, and

@@ -148,8 +148,8 @@ export const NOT_STATE: readonly NotState[] = [
   {
     name: 'provider-accounts.json',
     why:
-      'The Claude account this computer was last signed in to, with its email, which is kept in ' +
-      'this one file and never copied; the next Claude conversation names it again.',
+      'The provider account this computer was last signed in to, with its email, which is kept in ' +
+      'this one file and never copied; the next conversation on it names it again.',
   },
   {
     name: 'turns-the-app-cut.json',
