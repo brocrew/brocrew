@@ -224,6 +224,45 @@ describe.skipIf(process.platform === 'win32')(
       expect(f.events.indexOf('stop')).toBeGreaterThan(f.events.indexOf('ready'))
       expect(f.state.exportActivation().entries).toEqual([])
     })
+    it('does not activate a plugin whose first process exits before readiness', async () => {
+      const onHostExit = vi.fn()
+      const f = await fixture({ onHostExit })
+      const entered = deferred<void>()
+      const ready = deferred<never>()
+      void ready.promise.catch(() => undefined)
+      const exited = deferred<void>()
+      const start = f.opts.runtime.start.bind(f.opts.runtime)
+      const runId = randomUUID()
+      f.opts.runtime.start = async (input) => ({
+        ...(await start(input)),
+        runId,
+        exited: exited.promise,
+        ready: () => {
+          entered.resolve()
+          return ready.promise
+        },
+      })
+      const installing = f.controller.install(f.handle, 'chrome')
+      void installing.catch(() => undefined)
+      try {
+        await Promise.race([entered.promise, installing])
+        expect((await f.controller.status()).cards[0]).toMatchObject({
+          installed: false,
+          unavailableReason: 'operation-pending',
+        })
+        exited.resolve()
+        await vi.waitFor(() => expect(onHostExit).toHaveBeenCalledExactlyOnceWith('chrome', runId))
+        ready.reject(new Error('fictional plugin exited before readiness'))
+        await expect(installing).rejects.toMatchObject({ code: 'unavailable' })
+        expect(f.state.inspect().pending).toBeNull()
+        expect(f.state.exportActivation().entries).toEqual([])
+        expect((await f.controller.status()).cards[0]).toMatchObject({ installed: false })
+      } finally {
+        exited.resolve()
+        ready.reject(new Error('fictional fixture cleanup'))
+        await Promise.allSettled([installing])
+      }
+    })
     it('denies before awaiting uninstall, tombstones before cleanup, and keeps mutable data', async () => {
       const f = await fixture()
       await f.controller.install(f.handle, 'chrome')

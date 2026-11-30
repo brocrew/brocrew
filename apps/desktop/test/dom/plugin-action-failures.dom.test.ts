@@ -410,3 +410,28 @@ it('keeps the mutation cause visible when its follow-up catalogue refresh also f
   expect(m.all('plugin-review-details')).toHaveLength(0)
   expect(f.calls.filter((c) => c.kind === 'update')).toHaveLength(1)
 })
+
+it('keeps the installed version when an older status reply arrives after an update', async () => {
+  const f = actionFailures()
+  const finishes: ((reply: PluginSettingsReply) => void)[] = []
+  f.faults.set('status', () => new Promise((resolve) => finishes.push(resolve)))
+  const m = mount(PluginsSection, { client: f.client })
+  try {
+    await vi.waitFor(() => expect(m.all('plugin-update')).toHaveLength(1))
+    await vi.waitFor(() => expect(finishes).toHaveLength(1), { timeout: 7000 })
+    f.faults.set('update', () => ({
+      ok: true,
+      cards: [{ ...f.cards[0]!, installedVersion: '1.0.2', updateVersion: undefined }],
+    }))
+    m.q('plugin-update').click()
+    await vi.waitFor(() => expect(m.all('plugin-update')).toHaveLength(0))
+    finishes[0]!({ ok: true, cards: f.cards })
+    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
+    expect(m.all('plugin-update')).toHaveLength(0)
+    expect(m.q('plugin-card').textContent).toContain('1.0.2')
+    expect(m.all('plugins-error')).toHaveLength(0)
+  } finally {
+    for (const finish of finishes) finish({ ok: true, cards: f.cards })
+    m.unmount()
+  }
+})
