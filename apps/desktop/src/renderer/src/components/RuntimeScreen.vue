@@ -176,7 +176,7 @@ import { createMessageLinkResolver } from '../lib/runtime-message-links'
 import IconSprite from './IconSprite.vue'
 import NewConversation from './NewConversation.vue'
 import { createLaunchGuard, saveFirstApproval } from '../lib/first-approval'
-import { provideOverlayLayer } from './OverlayHost.vue'
+import { provideOverlayLayer, useModalDepth } from './OverlayHost.vue'
 import RuntimeOverlaySheets, { type SheetStart } from './RuntimeOverlaySheets.vue'
 import ReadingPane from './ReadingPane.vue'
 import SessionLibrary from './SessionLibrary.vue'
@@ -387,6 +387,7 @@ async function readConfigFileForActive(name: string): Promise<ConfigFileResult> 
 /** The layer every open popup is drawn into, at the end of this screen's root. */
 const overlayLayer = ref<HTMLElement | null>(null)
 provideOverlayLayer(overlayLayer)
+const sheetsOpen = useModalDepth()
 
 /** The document overlay a to-do's files open in. */
 const todoDocument = ref<InstanceType<typeof CanonicalDocumentOverlay> | null>(null)
@@ -1542,7 +1543,8 @@ function onKey(event: KeyboardEvent): void {
     return
   }
   if (!(event.metaKey || event.ctrlKey)) return
-  if (event.key === 'n') {
+  // An open sheet keeps the keys, as it does Back and Forward's: the page under it stays.
+  if (event.key === 'n' && sheetsOpen.value === 0) {
     event.preventDefault()
     place.value = 'new'
   }
