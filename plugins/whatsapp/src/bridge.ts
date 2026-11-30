@@ -34,6 +34,8 @@ export interface BridgeReply {
   body: unknown
 }
 export class BridgeUnavailable extends Error {}
+/** No bridge program was running to take the call, so nothing reached the bridge or WhatsApp. */
+export class BridgeNotRunning extends BridgeUnavailable {}
 
 /** The Go program that holds the WhatsApp session. Everything WhatsApp goes through it. */
 export interface Bridge {
@@ -217,7 +219,7 @@ export function startBridge(options: {
     body: unknown,
     { signal, timeoutMs }: { signal?: AbortSignal; timeoutMs?: number },
   ): Promise<BridgeReply> {
-    if (!port || !child) throw new BridgeUnavailable()
+    if (!port || !child) throw new BridgeNotRunning()
     const response = await fetch(`http://127.0.0.1:${port}${route}`, {
       method: body === undefined ? 'GET' : 'POST',
       headers: {

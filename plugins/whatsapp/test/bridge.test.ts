@@ -4,7 +4,7 @@ import os from 'node:os'
 import { createHash } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { startBridge, type Bridge } from '../src/bridge.js'
+import { BridgeNotRunning, BridgeUnavailable, startBridge, type Bridge } from '../src/bridge.js'
 import { loadConfig } from '../src/config.js'
 import { silentLogger } from '../src/logger.js'
 import { createSettingsStore } from '../src/settings.js'
@@ -58,6 +58,11 @@ process.stdin.on('data', (chunk) => {
         fs.appendFileSync(path.join(cfg.dataDir, 'fake-groups'), body + '\\n')
         res.end(JSON.stringify({ groups: [{ jid: '120363000000000001@g.us', name: 'ATLAS Team' }] }))
       })
+      return
+    }
+    if (req.url === '/send') {
+      // A send the phone never confirms: recorded as it arrives, and never answered.
+      fs.appendFileSync(path.join(cfg.dataDir, 'fake-sends'), process.pid + '\\n')
       return
     }
     const linked = fs.existsSync(path.join(cfg.dataDir, 'fake-linked'))
@@ -331,6 +336,36 @@ describe('the bridge program', () => {
     const second = run()!.pid
     await bridge.close()
     expect(() => process.kill(second, 0)).toThrow()
+  })
+
+  it('says a call never reached the bridge only when no bridge program was running to take it', async () => {
+    const { bridge, config, run } = setup()
+    fs.writeFileSync(path.join(config.bridgeData, 'fake-linked'), '')
+    await until(() => bridge.groupsRead())
+    const arrived = path.join(config.bridgeData, 'fake-sends')
+    const reached = () =>
+      fs.existsSync(arrived) ? fs.readFileSync(arrived, 'utf8').trim().split('\n').length : 0
+    const send = (timeoutMs: number) =>
+      bridge
+        .call('/send', { group: '120363000000000001@g.us', text: 'Fictional note' }, { timeoutMs })
+        .then(
+          () => null,
+          (error: unknown) => error,
+        )
+    const timedOut = await send(500)
+    const cutOff = send(10_000)
+    await until(() => reached() === 2)
+    process.kill(run()!.pid, 'SIGKILL')
+    // Both reached the bridge, so neither is said to have found none.
+    for (const failed of [timedOut, await cutOff]) {
+      expect(failed).toBeInstanceOf(BridgeUnavailable)
+      expect(failed).not.toBeInstanceOf(BridgeNotRunning)
+    }
+    await until(() => bridge.status().state === 'unavailable')
+    // The groups stay as last read until the restart, so a send gets as far as the call.
+    expect(bridge.groupsRead()).toBe(true)
+    expect(await send(10_000)).toBeInstanceOf(BridgeNotRunning)
+    expect(reached()).toBe(2)
   })
 
   it('records and wipes a phone-side logout received while closing', async () => {

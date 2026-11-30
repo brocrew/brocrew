@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto'
 import path from 'node:path'
-import { BridgeUnavailable, type Bridge, type BridgeGroup } from '../bridge.js'
+import { BridgeNotRunning, BridgeUnavailable, type Bridge, type BridgeGroup } from '../bridge.js'
 import type { WhatsAppConfig } from '../config.js'
 import { LocalFileGuardError, openGuardedFile } from '../localFileGuard.js'
 import type { SendPolicy } from '../policy.js'
@@ -420,17 +420,25 @@ export function createWhatsAppTools(deps: ToolDeps): ToolHandler[] {
         const reservation = deps.policy.reserve(group.jid, text, attached?.sha256)
         if (!reservation.ok) throw refuse(reservation.why)
         const sent = settings.get().prefix ? (text.trim() === '' ? MARK : `${MARK} ${text}`) : text
-        const reply = await bridge.call(
-          '/send',
-          {
-            group: group.jid,
-            text: sent,
-            ...(attached
-              ? { file: { path: attached.path, name: attached.name, size: attached.size } }
-              : {}),
-          },
-          { signal: currentRequestSignal(), timeoutMs: attached ? 115_000 : 30_000 },
-        )
+        const reply = await bridge
+          .call(
+            '/send',
+            {
+              group: group.jid,
+              text: sent,
+              ...(attached
+                ? { file: { path: attached.path, name: attached.name, size: attached.size } }
+                : {}),
+            },
+            { signal: currentRequestSignal(), timeoutMs: attached ? 115_000 : 30_000 },
+          )
+          .catch((error: unknown) => {
+            // Only a send no bridge program was running to take certainly didn't go out; one that
+            // failed on its way may have, so it keeps counting.
+            if (!(error instanceof BridgeNotRunning)) throw error
+            reservation.release()
+            throw refuse(unlinked() ? 'not-linked' : 'busy')
+          })
         if (reply.status === 200)
           return json({
             sent: true,

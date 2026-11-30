@@ -1,5 +1,5 @@
 import {
-  BridgeUnavailable,
+  BridgeNotRunning,
   type Bridge,
   type BridgeGroup,
   type BridgeReply,
@@ -102,7 +102,7 @@ export class FakeBridge implements Bridge {
     await this.call('/groups', { refresh: true })
   }
   async call(route: string, body: unknown): Promise<BridgeReply> {
-    if (!this.running) throw new BridgeUnavailable()
+    if (!this.running) throw new BridgeNotRunning()
     this.requests.push({ route, body })
     const asked = (body ?? {}) as Record<string, unknown>
     const visible = (chat: string) =>
