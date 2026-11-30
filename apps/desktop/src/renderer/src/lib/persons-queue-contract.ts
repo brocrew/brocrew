@@ -15,6 +15,7 @@ import type { LimitsDisplayState } from './limits-display'
 import type { AttentionDecision } from './attention'
 import type { IncidentsRead, TodoRow, WorkEntry, WorkWaitsView } from './work-waits'
 import type { QueuePress } from './question-card'
+import type { SavedDraft } from '../../../shared/saved-drafts'
 import type { Namesake, PersonsQueueRow, PersonsQueueWorld } from './persons-queue-rows'
 import type { PersonsQueueView } from './persons-queue-view'
 import type {
@@ -239,11 +240,15 @@ export interface PersonsQueue {
   readonly presses: ReadonlyMap<string, QueuePress>
   /**
    * What the person has chosen and typed on a request's card and not sent. Kept for the window, so
-   * the card holds it wherever it is drawn next.
+   * the card holds it wherever it is drawn next. `secret` keeps this request's answers off disk.
    */
-  typedAnswers(request: string): Map<string, string | string[]>
-  /** Each to-do's note as typed so far, by row key. */
+  typedAnswers(request: string, secret?: boolean): Map<string, string | string[]>
+  /** Each to-do's note as typed so far, by row key: its request's id. */
   readonly todoNotes: Map<string, string>
+  /** The cards' unsent words as the draft slots they are saved in. */
+  unsentCards(): SavedDraft[]
+  /** Takes a saved slot back if it is a card's, and says whether it was. */
+  restoreCard(slot: string, text: string): boolean
   /** Take the conversation over without leaving — {@link PersonsQueueDoors.takeOver}. */
   takeOver(row: PersonsQueueRow): void
   /**
