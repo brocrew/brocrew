@@ -83,6 +83,10 @@ interface StopAsksHost {
   ): StoppedOnAPerson | null
   whatStillRunsIn(sessionId: string): string[]
   whyItWaitsForItsSignIn(sessionId: string): string | null
+  reopenWhatItsBackgroundWorkHolds(
+    session: HostedSession,
+    notice: ExplicitStopNotice | null,
+  ): boolean
 }
 
 /** Asking a conversation's turn to stop: who asked, what it ends, and saying so when it doesn't. */
@@ -142,6 +146,11 @@ export class StopAsks {
       if (session !== null && waiting !== undefined) {
         if (this.host.theReachOfACallersWords(session.id, waiting) === 'unknown')
           return { stop: 'could-not-be-asked', askedOf: null }
+        // ⚑ Held for its moved sign-in with only its background work in the way: the reopen goes
+        // ahead now, as for interrupt_agent; the words go in with their sender's line.
+        if (this.reopenedForAnAgent(session, by, 'its-words')) {
+          return { stop: 'not-needed', askedOf: null }
+        }
         return this.stopTheTurnItWaitsBehind(session, waiting, by)
       }
     }
@@ -631,8 +640,8 @@ export class StopAsks {
     return itsIdentity === null ? {} : { agentProfile: itsIdentity.profileSlug }
   }
 
-  interruptAgent(id: string, by: Caller, reason?: string): Promise<InterruptOutcome> {
-    return stopTurn(
+  async interruptAgent(id: string, by: Caller, reason?: string): Promise<InterruptOutcome> {
+    const outcome = await stopTurn(
       { conversation: id, caller: by, reason },
       {
         waitMs: this.interruptWaitMs,
@@ -667,6 +676,35 @@ export class StopAsks {
         stillRunningIn: (conversation) => this.host.whatStillRunsIn(conversation),
       },
     )
+    if (!outcome.ok || outcome.asked) return outcome
+    const session = this.slots.get(outcome.agent)?.session
+    return session != null && this.reopenedForAnAgent(session, by, { reason })
+      ? { ...outcome, reopening: true }
+      : outcome
+  }
+
+  /**
+   * ⚑ **An agent's interrupt reopens a conversation held for its moved sign-in now**, when only the
+   * work it runs in the background holds that reopen: the work stops. ⚑ Who asked and why reach the
+   * reopened conversation: `interrupt_agent`'s reason in the words a stop is read in, and
+   * `message_agent`'s own words with their sender's line. ⚑ A turn is stopped as any interrupt
+   * stops one, and its end reopens it; planning and a question open for a person stay the person's.
+   */
+  private reopenedForAnAgent(
+    session: HostedSession,
+    by: Caller,
+    why: { readonly reason?: string } | 'its-words',
+  ): boolean {
+    const actor = whoDidIt(by)
+    if (actor.who !== 'an-agent') return false
+    const reason = why === 'its-words' ? undefined : why.reason
+    const notice: ExplicitStopNotice | null =
+      why === 'its-words'
+        ? null
+        : { asker: actor.agent, reason: aReasonGiven(reason) ?? NO_REASON_GIVEN, interrupted: true }
+    if (!this.host.reopenWhatItsBackgroundWorkHolds(session, notice)) return false
+    this.recordTheAsk(session, by, reason)
+    return true
   }
 
   /**

@@ -380,8 +380,10 @@ export class SignInReopens {
     ) {
       return 'its-turn'
     }
-    if (somethingRunning(session.background)) return 'its-background-work'
+    // ⚑ Planning before background work: when both hold it, the person's planning is what it waits
+    // for, and an agent's interrupt waives only background work (RuntimeHost.reopenWhatItsBackgroundWorkHolds).
     if (session.handle.settings.planMode.requested) return 'its-planning'
+    if (somethingRunning(session.background)) return 'its-background-work'
     return null
   }
 }

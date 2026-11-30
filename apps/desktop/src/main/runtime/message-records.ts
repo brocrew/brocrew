@@ -273,6 +273,11 @@ export type InterruptOutcome =
        * the stop left running ({@link RuntimeHost.whatStillRunsIn}).
        */
       readonly stillRunning: readonly string[]
+      /**
+       * ⚑ No turn ran, and it was held for its moved sign-in with only its background work in the
+       * way: this app is reopening it on the current one now, which stops that work.
+       */
+      readonly reopening?: true
     }
   | {
       readonly ok: false

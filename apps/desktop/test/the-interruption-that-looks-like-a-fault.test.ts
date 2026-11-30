@@ -727,7 +727,7 @@ describe('395 · the interruption that looks like a provider fault', () => {
       }
       // ⚑ **And the door really does reach every member**, by the same shape `374` uses one file over.
       expect(source('host-split/stop-asks.ts')).toMatch(
-        /interruptAgent\([^)]*\)[^{]*\{\s*return stopTurn\(/,
+        /interruptAgent\([^)]*\)[^{]*\{\s*const outcome = await stopTurn\(/,
       )
       const stop = source('stop-turn.ts')
       expect(stop).toContain('admitInterrupt(id, status, waitsForAgent)')

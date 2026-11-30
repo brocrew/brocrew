@@ -444,7 +444,7 @@ export function createInterruptAgentTool(
         (descriptor) => `on ${descriptor.displayName}, ${descriptor.words.interruptActionSummary}`,
       ).join('; ') +
       '.' +
-      " A command an earlier turn left running keeps running. The answer names what the stop ended and what still runs. A turn waiting on the person's approval is not stopped: the answer says what it is waiting for, and only the person can settle it.",
+      " A command an earlier turn left running keeps running, unless the conversation waits to be reopened on the current sign-in: then it is reopened now, which stops that work. The answer names what the stop ended and what still runs. A turn waiting on the person's approval is not stopped: the answer says what it is waiting for, and only the person can settle it.",
     /**
      * **486 · a person is asked as well** (HO-031 §2.4).
      *
@@ -511,6 +511,12 @@ export function createInterruptAgentTool(
             : ` It still has ${theStoppedWork(outcome.stillRunning)} running in the background, which a stop does not end; to end that, ask it with message_agent.`
         const leftRunning = endedNow === '' && runsOn === '' ? null : `${endedNow}${runsOn}`
         if (!outcome.asked) {
+          if (outcome.reopening === true) {
+            return answer(
+              { outcome: 'ok', agent: outcome.agent, asked: false, reopening: true, state: now },
+              `${called} had no turn running. Its sign-in changed after it started, so this app is reopening it on the current one now, which stops its background work. It reads who stopped it and why, and what is held for it goes in as it starts.`,
+            )
+          }
           if (leftRunning !== null) {
             return answer(
               {

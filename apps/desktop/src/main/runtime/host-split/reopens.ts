@@ -64,7 +64,7 @@ const A_REOPEN_WAITS_FOR: Readonly<
     reopens:
       'This app reopens it on the current one once the work it runs in the background has finished, since a reopen would stop that work',
     then: '; what is held for it goes in then',
-    sooner: 'A person can reopen it sooner.',
+    sooner: 'A person can reopen it sooner, or an agent can with interrupt_agent.',
   },
   'its-planning': {
     reopens:

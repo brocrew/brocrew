@@ -13094,6 +13094,8 @@ export class RuntimeHost implements LiveHost {
       this.whatItIsStoppedOn(sessionId, ledger, permissionOnly),
     whatStillRunsIn: (sessionId) => this.whatStillRunsIn(sessionId),
     whyItWaitsForItsSignIn: (sessionId) => this.whyItWaitsForItsSignIn(sessionId),
+    reopenWhatItsBackgroundWorkHolds: (session, notice) =>
+      this.reopenWhatItsBackgroundWorkHolds(session, notice),
   })
 
   messageAgentNow(
@@ -16817,6 +16819,11 @@ export class RuntimeHost implements LiveHost {
   }
 
   private explicitNoticeFromItsLastTurn(id: string): ExplicitStopNotice | null {
+    const carried = this.stopNoticesForTheReopen.get(id)
+    if (carried !== undefined) {
+      this.stopNoticesForTheReopen.delete(id)
+      return carried
+    }
     return this.stopAsks.explicitNoticeFromItsLastTurn(id)
   }
 
@@ -17861,6 +17868,7 @@ export class RuntimeHost implements LiveHost {
       this.renewedForItsReopen,
       this.reopenedOnAReplacedCopy,
       this.reopeningForWhatWaited,
+      this.stopNoticesForTheReopen,
       this.startingForADeliveryWithNoWindow,
       this.askAgainOnceItArrived,
       this.arrivals,
@@ -21144,7 +21152,14 @@ export class RuntimeHost implements LiveHost {
    * life it started that holds a moved sign-in before anything went in
    * ({@link HostedSession.reopenedForWhatWaited}).
    */
-  private reopenForWhatWaits(session: HostedSession): void {
+  private reopenForWhatWaits(
+    session: HostedSession,
+    waived: WhatAReopenWaitsFor | null = null,
+  ): void {
+    const nothingElseWaits = (): boolean => {
+      const waits = this.whatAReopenWaitsFor(session)
+      return waits === null || waits === waived
+    }
     if (session.itsSignInMovedOn !== true || !this.aReopenIsOwedFor(session)) return
     if (session.reopeningOnTheCurrentSignIn === true || this.launches.closed) return
     // ⛔ **The loop guard** ({@link HostedSession.reopenedForWhatWaited}).
@@ -21159,7 +21174,7 @@ export class RuntimeHost implements LiveHost {
       }
       return
     }
-    if (this.itStoppedUnder(session) || this.whatAReopenWaitsFor(session) !== null) return
+    if (this.itStoppedUnder(session) || !nothingElseWaits()) return
     session.reopeningOnTheCurrentSignIn = true
     this.signInRestarts.add(session)
     this.reopeningForWhatWaited.add(session.id)
@@ -21173,28 +21188,31 @@ export class RuntimeHost implements LiveHost {
           !this.isCurrentLife(session) ||
           !this.aReopenIsOwedFor(session) ||
           this.itStoppedUnder(session) ||
-          this.whatAReopenWaitsFor(session) !== null
-        )
+          !nothingElseWaits()
+        ) {
+          this.stopNoticesForTheReopen.delete(session.id)
           return
+        }
         this.signInStops.add(session)
         await this.timedReopen('runtime sign-in reopen close', () =>
           this.close(session.id, THE_APP_ITSELF),
         )
+        // ⚑ The start reads an agent's notice as it registers; any start that ends without one
+        // leaves none behind ({@link reopenWhatItsBackgroundWorkHolds}).
+        const start = (): Promise<void> =>
+          this.startForWhatItHeld(session).finally(() =>
+            this.stopNoticesForTheReopen.delete(session.id),
+          )
         const stopped = Promise.resolve(session.terminated)
         if (await settledWithin(stopped, this.closeDrainTimeoutMs)) {
-          await this.timedReopen('runtime sign-in held resume', () =>
-            this.startForWhatItHeld(session),
-          )
+          await this.timedReopen('runtime sign-in held resume', start)
         } else {
           void stopped.then(() =>
-            this.signInReopens.run(() =>
-              this.timedReopen('runtime sign-in held resume', () =>
-                this.startForWhatItHeld(session),
-              ),
-            ),
+            this.signInReopens.run(() => this.timedReopen('runtime sign-in held resume', start)),
           )
         }
       } catch (error) {
+        this.stopNoticesForTheReopen.delete(session.id)
         this.reopeningForWhatWaited.delete(session.id)
         console.warn(
           `runtime host could not stop ${session.id} to reopen it on the current sign-in: ${errorMessage(
@@ -21213,6 +21231,29 @@ export class RuntimeHost implements LiveHost {
       }
     })
   }
+
+  /**
+   * ⚑ **An agent's interrupt reopens it now** — `interrupt_agent`, or `message_agent` with
+   * `interrupt` ({@link StopAsks}): a conversation held for its moved sign-in whose reopen waits
+   * only for the work it runs in the background is reopened now, and that work stops. ⚑ The
+   * reopened life reads `notice` ({@link explicitNoticeFromItsLastTurn}). ⛔ Nothing else is waived:
+   * a turn, a question open for a person and planning still hold it.
+   */
+  private reopenWhatItsBackgroundWorkHolds(
+    session: HostedSession,
+    notice: ExplicitStopNotice | null,
+  ): boolean {
+    if (session.itsSignInMovedOn !== true || !this.aReopenIsOwedFor(session)) return false
+    if (this.whatAReopenWaitsFor(session) !== 'its-background-work') return false
+    if (notice !== null) this.stopNoticesForTheReopen.set(session.id, notice)
+    this.reopenForWhatWaits(session, 'its-background-work')
+    if (session.reopeningOnTheCurrentSignIn === true) return true
+    this.stopNoticesForTheReopen.delete(session.id)
+    return false
+  }
+
+  /** What an agent's interrupt said, for the life its reopen starts ({@link reopenWhatItsBackgroundWorkHolds}). */
+  private readonly stopNoticesForTheReopen = new Map<string, ExplicitStopNotice>()
 
   /**
    * ⚑ **Is a reopen this app's to make for what is held?** — yes when anything is held: an agent's
