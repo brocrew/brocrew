@@ -175,8 +175,10 @@ export async function aParentGivesTheWorkerAPiece(
     { provider: arm.provider, profileId: 'pm', cwd: work, model: arm.model, approvalMode: 'auto' },
     parentSink,
   )
+  // ⚑ A give names its conversation: `new` starts this giver's first one with the worker, and names
+  // the job in conversation_title.
   const given = await host.giveWork(
-    { profile: 'worker', ...piece },
+    { profile: 'worker', to: 'new', conversation_title: piece.title, ...piece },
     { ownerId: `agent:${parent.sessionId}` },
   )
   return { parent, given }

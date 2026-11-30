@@ -212,13 +212,14 @@ const drive = async (arm: Arm): Promise<void> => {
     ).toContainEqual({ tool: 'message_agent', rail: 'not-a-piece-you-gave' })
 
     // ── 6 · its own give reaches its OWN conversation with that agent ────────────────────────
-    // ⚑ **D-016 · one conversation per helper per giver, with no rule of its own**: a give takes a
-    // profile and resolves it to the giver's own conversation with it, started the first time.
+    // ⚑ **D-016 · one conversation per helper per giver**: a give names its conversation, and
+    // `to: "new"` starts the giver's own with that agent and names the job in conversation_title.
     const secondAsked = turnsOf(second.sessionId)
     await askIt(
-      `Call the give_work tool exactly once, with profile "worker", title "440 the second ` +
-        `caller's own piece", brief "Answer DONE and nothing else." and definition_of_done ` +
-        `"The reply says DONE.", and no other arguments. ` +
+      `Call the give_work tool exactly once, with profile "worker", to "new", title "440 the ` +
+        `second caller's own piece", brief "Answer DONE and nothing else." and definition_of_done ` +
+        `"The reply says DONE.", conversation_title "440 the second caller's own piece", and no ` +
+        `other arguments. ` +
         `Then stop. Do not call any other tool.`,
     )
     const itsOwn = (): string | null =>
