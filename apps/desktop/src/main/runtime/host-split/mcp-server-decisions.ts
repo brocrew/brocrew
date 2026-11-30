@@ -92,7 +92,6 @@ export class McpServerRequests {
     SessionStore,
     | 'agentIdentityOf'
     | 'externalMcpServers'
-    | 'externalMcpServersFor'
     | 'mcpServerRequestMade'
     | 'mcpServerRequestsWaiting'
     | 'recordedOne'
@@ -102,10 +101,7 @@ export class McpServerRequests {
   constructor(
     deps: {
       readonly store: McpServerStore &
-        Pick<
-          SessionStore,
-          'agentIdentityOf' | 'externalMcpServersFor' | 'mcpServerRequestMade' | 'recordedOne'
-        >
+        Pick<SessionStore, 'agentIdentityOf' | 'mcpServerRequestMade' | 'recordedOne'>
     },
     private readonly host: ServerRequestHost,
   ) {
@@ -146,9 +142,6 @@ export class McpServerRequests {
         ...(registered.name === name ? {} : { address: url }),
       })
     }
-    const agents = [...new Set(said.agents.map((one) => foldProfileName(one)))]
-    const unknown = agents.filter((one) => this.store.agentIdentityOf(one) === null)
-    if (unknown.length > 0) return no('no-agent-by-that-name', { agents: unknown })
     let piece: { readonly piece: string; readonly label: string } | null = null
     if (said.piece !== null) {
       const named = said.piece
@@ -167,8 +160,7 @@ export class McpServerRequests {
       name,
       url,
       reaches: said.reaches,
-      whoGetsIt: said.whoGetsIt,
-      ...(said.whoGetsIt === 'only-these-agents' ? { agents } : {}),
+      whoGetsIt: 'everyone',
       requestedBy: foldProfileName(caller.profileId),
       ...(piece === null ? {} : piece),
     })
@@ -529,14 +521,13 @@ export class McpServerRequests {
     by: ActedBy,
   ): Promise<RequestApproval> {
     const asked = waiting.requested
-    const reach: ExternalMcpServerReach = asked.whoGetsIt === 'everyone' ? 'everyone' : 'restricted'
     const { asker, session } = this.theAsker(waiting.conversation)
     const done = await this.book.approveARequest({
       requestId: asked.requestId,
       name: asked.name,
       url: asked.url,
-      reach,
-      agents: asked.agents ?? [],
+      reach: 'everyone',
+      agents: [],
       offered,
       by,
       at: this.host.now(),
@@ -741,8 +732,7 @@ export class McpServerRequests {
     const asker = this.host.theOneInItsPlace(waiting.conversation)
     const profile = this.store.recordedOne(asker)?.profileId ?? null
     const itsProfileGetsIt =
-      profile !== null &&
-      this.store.externalMcpServersFor(profile).some((server) => server.name === row.name)
+      profile !== null && this.store.externalMcpServers().some((server) => server.name === row.name)
     if (!itsProfileGetsIt) {
       return this.tellTheAsker(
         asker,

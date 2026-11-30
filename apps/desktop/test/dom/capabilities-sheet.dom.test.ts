@@ -131,15 +131,11 @@ describe('355 · the capabilities sheet', () => {
       expect(shown(m.q('capability-external-mcp'))).toBe(true)
     })
 
-    it('🔴 Save sends the complete server set for this identity and nothing else', async () => {
-      answers.list = {
-        ...answers.list,
-        identities: [identity({ externalMcpServerIds: ['ems:jira'] })],
-      }
+    it('closes settings without writing profile grants', async () => {
       const { m } = await openSheet()
-      m.q('capabilities-save').click()
-      await new Promise((resolve) => setTimeout(resolve, 0))
-      expect(answers.saved).toEqual([{ profileId: 'pm', externalMcpServerIds: ['ems:jira'] }])
+      expect(m.all('capabilities-save')).toHaveLength(0)
+      m.q('capabilities-cancel').click()
+      expect(answers.saved).toEqual([])
     })
   })
 
@@ -280,68 +276,7 @@ describe('355 · the capabilities sheet', () => {
       // ⚑ The pair: the identity that DOES exist draws its controls, so the above is about the row
       // and not about the sheet being broken.
       const { m: real } = await openSheet()
-      expect(shown(real.q('capabilities-save'))).toBe(true)
-    })
-
-    /**
-     * 🔴 **Asserted on the EMIT, not on the markup** — `project-sheet.dom.test.ts`'s finding, and
-     * for its reason: this component does not remove itself, `RuntimeScreen`'s `v-if` does, so an
-     * assertion that the sheet is still painted is about an element that cannot go away.
-     */
-    it('🔴 does not ask to be closed over a refused save, because the sentence goes with it', async () => {
-      answers.saveFails = 'a person must be asking'
-      const closes: number[] = []
-      const store = storeOver()
-      await store.load()
-      const m = mount(
-        CapabilitiesSheet,
-        {
-          profileSlug: 'pm',
-          store,
-          onClose: () => closes.push(1),
-        },
-        { width: 900, height: 900 },
-      )
-      await nextTick()
-      m.q('capabilities-save').click()
-      await new Promise((resolve) => setTimeout(resolve, 0))
-      await nextTick()
-      expect(shown(m.q('capabilities-save-refusal'))).toBe(true)
-      expect(m.q('capabilities-save-refusal').textContent).toContain('a person must be asking')
-      expect(closes).toEqual([])
-
-      // ⚑ The positive half: a save that succeeds DOES ask to close.
-      answers.saveFails = null
-      m.q('capabilities-save').click()
-      await new Promise((resolve) => setTimeout(resolve, 0))
-      await nextTick()
-      expect(closes).toEqual([1])
-    })
-
-    /**
-     * ⛔ **Criterion 12 as a person meets it after pressing Save** (review — this path was drawn by
-     * nothing). The store answers `null` for an identity whose row has gone; `agent-store` turns
-     * that into a sentence, and the sheet must show it and stay open rather than close over it.
-     */
-    it('⛔ says the identity has gone when the door answers null, and stays open', async () => {
-      const closes: number[] = []
-      const store = storeOver()
-      await store.load()
-      // The row disappears between the read and the Save — a session closed it, or a repair did.
-      answers.list = { ...answers.list, identities: [] }
-      const m = mount(
-        CapabilitiesSheet,
-        { profileSlug: 'pm', store, onClose: () => closes.push(1) },
-        { width: 900, height: 900 },
-      )
-      await nextTick()
-      // ⚠️ The sheet still holds the row it loaded, so Save is reachable — which is the case.
-      m.q('capabilities-save').click()
-      await new Promise((resolve) => setTimeout(resolve, 0))
-      await nextTick()
-      expect(shown(m.q('capabilities-save-refusal'))).toBe(true)
-      expect(m.q('capabilities-save-refusal').textContent).toContain('There is no agent identity')
-      expect(closes).toEqual([])
+      expect(shown(real.q('capabilities-cancel'))).toBe(true)
     })
 
     it('⚠️ shows why the list could not be read, rather than an empty one', async () => {

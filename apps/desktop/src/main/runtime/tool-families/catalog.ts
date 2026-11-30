@@ -1,6 +1,5 @@
 import { TASK_OUTCOMES } from '../../../shared/task-contracts'
 import { PAST_WORK_TRANSCRIPT_INPUT } from '../../../shared/past-work-search'
-import { MCP_SERVER_REQUEST_WHO } from '../../../shared/mcp-server-requests'
 import type { QuestionRecipient } from '../../../shared/question-contracts'
 import { type Provider, providerDescriptor, providerRecord, providerSchema } from '@brobot2/shared'
 import { QUESTION_RECIPIENTS, RECIPIENT_MEANS } from '../../../shared/questions'
@@ -247,12 +246,6 @@ const QUESTION_RECIPIENT_INPUT = toolInputVocabulary(
   RECIPIENT_MEANS,
 )
 
-// Who a requested MCP server would be for.
-const MCP_REQUEST_WHO_INPUT = toolInputVocabulary(MCP_SERVER_REQUEST_WHO, {
-  everyone: "'everyone': every agent in this app may use it.",
-  'only-these-agents': "'only-these-agents': only the agents you list in agents.",
-})
-
 const TASK_OUTCOME_INPUT = toolInputVocabulary(TASK_OUTCOMES, {
   done: "'done' says the work was completed.",
   blocked: "'blocked' says the work is not complete and somebody else may be able to unblock it.",
@@ -277,7 +270,6 @@ export const TOOL_INPUT_ENUMS = {
   'list_tasks:more': TASK_RECORD_SECTION_INPUT,
   'list_tasks:state': LISTING_INPUT,
   'list_questions:state': LISTING_INPUT,
-  'request_mcp_server:who_gets_it': MCP_REQUEST_WHO_INPUT,
   'search_past_work:in': toolInputVocabulary(['transcripts'], PAST_WORK_TRANSCRIPT_INPUT),
 } as const
 

@@ -1,19 +1,10 @@
-import { AGENT_TOOL_SERVER, TOOL_INPUT_ENUMS, type ToolName, documentedToolEnum } from './catalog'
+import { AGENT_TOOL_SERVER, type ToolName } from './catalog'
 import { type AgentToolAnswer, type AgentToolDefinition } from '@brobot2/runtime'
 import { type AgentToolHost } from './host'
 import { type Caller } from '../conversation-caller'
 import { HELD_FORMS_WITH_EXTENSIONS_SAID } from '../../../shared/documents'
-import {
-  MAX_EXTERNAL_MCP_GRANTS,
-  externalMcpNameRefusal,
-  externalMcpUrlRefusal,
-} from '../../../shared/external-mcp'
-import {
-  MCP_SERVER_REQUEST_WHO,
-  MCP_SERVER_URL_CHARS,
-  type McpServerRequestWho,
-} from '../../../shared/mcp-server-requests'
-import { isPathSegment } from '../../../shared/runtime-ipc'
+import { externalMcpNameRefusal, externalMcpUrlRefusal } from '../../../shared/external-mcp'
+import { MCP_SERVER_URL_CHARS } from '../../../shared/mcp-server-requests'
 import { PATH_SEGMENT_SHAPE_RULE } from '../../../shared/profile-name'
 import { REPLY_SUMMARY_LIMIT } from '../../../shared/reply-summary-limit'
 import { type ToolRefusal, refuseTool } from './refusals'
@@ -24,14 +15,10 @@ import { z } from 'zod'
 interface RequestMcpServerArguments {
   /** The server's name, which its tools are published under. */
   readonly name: string
-  /** The server's address, on this machine. */
+  /** The server's HTTP or HTTPS address. */
   readonly url: string
   /** What the agent says the server can read and do. A claim the person reads. */
   readonly reaches: string
-  /** Who would get it. */
-  readonly who_gets_it: McpServerRequestWho
-  /** With `only-these-agents`: the agents, as `list_profiles` names them. */
-  readonly agents?: readonly string[]
   /** The caller's own piece of work this is for. */
   readonly piece?: string
 }
@@ -52,13 +39,7 @@ function aServerRequestRefusal(
         typeof detail.address === 'string'
           ? `the server at ${detail.address} is already registered, as “${name}”`
           : `a server called “${name}” is already registered`
-      return `ask the person with ask_question (a-person) to grant “${name}” to your profile if you need it and do not have it: ${already}, and a request cannot change a registered server, so nothing was asked.`
-    }
-    case 'no-agent-by-that-name': {
-      const agents = Array.isArray(detail.agents) ? detail.agents.map(String) : []
-      if (agents.length === 0) return null
-      const said = agents.map((one) => `“${one}”`).join(', ')
-      return `name each agent as list_profiles gives it: no agent has the profile ${said}, so nothing was asked.`
+      return `${already}, so nothing was asked.`
     }
     default:
       return null
@@ -73,7 +54,7 @@ export function createRequestMcpServerTool(
   return {
     name: 'request_mcp_server',
     description:
-      'Ask the person to register an outside MCP server, so you and the agents you name can use its tools. Give its name, its exact address, what it can read and do, and who should get it. This registers nothing and contacts nothing: the request waits under Waiting on you until the person approves or refuses it, and they may not be looking now. When they decide, this conversation is told. If they approve and your own profile gets the server, this conversation is reopened once it is idle, so the server’s tools reach you; not while it runs work in the background or is planning, which a reopen would end. Returns what happened, or a refusal naming the rule that stopped it.',
+      'Ask the person to register an outside MCP server, so every profile can use its tools. Give its name, its exact address, and what it can read and do. This registers nothing and contacts nothing: the request waits under Waiting on you until the person approves or refuses it, and they may not be looking now. When they decide, this conversation is told. If they approve, this conversation is reopened once it is idle, so the server’s tools reach you; not while it runs work in the background or is planning, which a reopen would end. Returns what happened, or a refusal naming the rule that stopped it.',
     /**
      * Any agent may ask, with no grant: what guards the registry is the person's press, behind
      * `requireAPerson` on the window's decide command, which no toolset carries.
@@ -95,16 +76,6 @@ export function createRequestMcpServerTool(
         .describe(
           `What this server can read and do, in your own words, at most ${REPLY_SUMMARY_LIMIT.toLocaleString('en-US')} characters. The person reads this before deciding.`,
         ),
-      who_gets_it: documentedToolEnum(
-        TOOL_INPUT_ENUMS['request_mcp_server:who_gets_it'],
-        'Who should get the server.',
-      ),
-      agents: z
-        .array(z.string())
-        .optional()
-        .describe(
-          `With only-these-agents: which agents, as list_profiles names them (1 to ${String(MAX_EXTERNAL_MCP_GRANTS)}).`,
-        ),
       piece: z
         .string()
         .optional()
@@ -113,7 +84,7 @@ export function createRequestMcpServerTool(
     call: (args) =>
       guarded(async () => {
         const problems: string[] = []
-        const { name, url, reaches, who_gets_it: who, agents, piece } = args
+        const { name, url, reaches, piece } = args
         if (typeof name !== 'string') {
           problems.push('name is required: a short name for the server')
         } else {
@@ -137,27 +108,6 @@ export function createRequestMcpServerTool(
             `reaches is required: what the server can read and do, at most ${String(REPLY_SUMMARY_LIMIT)} characters`,
           )
         }
-        const whoIsKnown = MCP_SERVER_REQUEST_WHO.some((one) => one === who)
-        if (!whoIsKnown) {
-          problems.push(`who_gets_it is required and takes ${MCP_SERVER_REQUEST_WHO.join(' or ')}`)
-        }
-        const named = Array.isArray(agents) ? (agents as unknown[]) : null
-        if (who === 'only-these-agents') {
-          if (
-            named === null ||
-            named.length === 0 ||
-            named.length > MAX_EXTERNAL_MCP_GRANTS ||
-            named.some((one) => typeof one !== 'string' || !isPathSegment(one))
-          ) {
-            problems.push(
-              `agents is required with only-these-agents: 1 to ${String(MAX_EXTERNAL_MCP_GRANTS)} agents, as list_profiles names them`,
-            )
-          }
-        } else if (who === 'everyone' && agents !== undefined) {
-          problems.push(
-            'agents goes only with only-these-agents: everyone already means every agent',
-          )
-        }
         if (piece !== undefined && (typeof piece !== 'string' || piece.length === 0)) {
           problems.push('piece must name a piece of work you hold, or be left out')
         }
@@ -168,8 +118,6 @@ export function createRequestMcpServerTool(
           name: name as string,
           url: url as string,
           reaches: (reaches as string).trim(),
-          whoGetsIt: who as McpServerRequestWho,
-          agents: who === 'only-these-agents' ? (named as string[]) : [],
           piece: typeof piece === 'string' ? piece : null,
         })
         if (!asked.ok) {

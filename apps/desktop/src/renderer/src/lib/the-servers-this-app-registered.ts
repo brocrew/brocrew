@@ -1,9 +1,5 @@
 import { agoWords } from './clock'
-import {
-  EXTERNAL_MCP_EVERYONE,
-  EXTERNAL_MCP_RESTRICTED,
-  type ExternalMcpServerReach,
-} from '../../../shared/external-mcp'
+import { EXTERNAL_MCP_EVERYONE } from '../../../shared/external-mcp'
 import { providerName } from '../../../shared/runtime-ipc'
 import type {
   AgentIdentities,
@@ -41,35 +37,8 @@ export interface RegisteredServer {
    * refuses one, and a person who cannot read it cannot tell two servers on one machine apart.
    */
   readonly url: string
-  readonly reach: ExternalMcpServerReach
-  /**
-   * ⚑ **`566` §4.1 — the only per-server decision a person makes, in the words the registration
-   * form used to ask it.**
-   *
-   * ⛔ **{@link EXTERNAL_MCP_EVERYONE} and {@link EXTERNAL_MCP_RESTRICTED}, not a second pair.** The
-   * radio a person chose between is labelled with these two constants and each row on the
-   * registration sheet already echoes them; a third wording would be `169` §1's two spellings, and
-   * the question *which did I pick* is answerable only if the answer is spelled the way the question
-   * was.
-   */
   readonly reachSays: string
   readonly registeredAt: number
-  /**
-   * 🔴 **How many identities were granted this one — and `null` where the question does not apply.**
-   *
-   * ⛔ **`null` on an `'everyone'` row is not zero and not unknown**: `HO-048` §1 made availability a
-   * property of the server, so *how many were granted it* is a question about a mechanism that row
-   * does not use. ⚠️ **`AgentIdentity.externalMcpServerIds` carries grants only** and an `'everyone'`
-   * row *"appears in none of these lists"* — so a count taken over it would read `0` for a server
-   * every agent can use, which is the reading this field exists to make impossible.
-   *
-   * ⚑ **A restricted server granted to nobody is the state worth drawing.** Nothing in this app says
-   * it today: the rail drew no reach at all, and the capability sheet answers the other question —
-   * *what may THIS identity use* — one identity at a time. ⛔ **It is measured, never claimed**: the
-   * roster is the same `agentIdentities()` answer the rows come from, so the count and the row cannot
-   * be read at two different moments.
-   */
-  readonly grantedTo: number | null
 }
 
 /**
@@ -86,18 +55,12 @@ export interface RegisteredServer {
  */
 export function registeredServers(identities: AgentIdentities | null): readonly RegisteredServer[] {
   if (identities === null) return []
-  const roster = identities.identities
   return identities.externalMcpServers.map((server) => ({
     id: server.id,
     name: server.name,
     url: server.url,
-    reach: server.reach,
-    reachSays: server.reach === 'everyone' ? EXTERNAL_MCP_EVERYONE : EXTERNAL_MCP_RESTRICTED,
+    reachSays: EXTERNAL_MCP_EVERYONE,
     registeredAt: server.registeredAt,
-    grantedTo:
-      server.reach === 'everyone'
-        ? null
-        : roster.filter((identity) => identity.externalMcpServerIds.includes(server.id)).length,
   }))
 }
 
@@ -225,18 +188,4 @@ export function whatEachProviderDoesWithThem(
       },
     ]
   })
-}
-
-/**
- * ⚑ **`Granted to 2 identities`** — the house idiom for a count, with the singular spelled
- * (`tool-answer.ts`'s shape).
- *
- * ⛔ **Zero gets its own words rather than `Granted to 0 identities`**, because zero is the state
- * that means something here: a restricted server nobody was granted is reachable by no agent at
- * all, and that is a thing to fix rather than a number to read. ⚠️ **It says *yet*** — the grant is
- * one tick on an identity's own sheet away, so the sentence describes a gap rather than a verdict.
- */
-export function grantedWords(granted: number): string {
-  if (granted === 0) return 'Granted to nobody yet'
-  return granted === 1 ? 'Granted to 1 identity' : `Granted to ${granted} identities`
 }

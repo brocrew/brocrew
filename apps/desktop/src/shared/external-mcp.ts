@@ -221,113 +221,13 @@ export const EXTERNAL_MCP_TAKES_EFFECT =
   'A change here reaches the next conversation this identity starts, or the next time one is ' +
   'reopened. Nothing running moves.'
 
-/**
- * ⚑ **What removing a registry row does to every identity that was granted it.**
- *
- * ⛔ **Said before the press, not after it**: the grants go with the row by cascade, and a person
- * who removes a server to re-add it at a new address is the case the immutable URL creates.
- */
-export const EXTERNAL_MCP_REMOVAL_MEANS =
-  'Removing a server takes it away from every identity that was granted it. The address cannot be ' +
-  'edited — add the new one and grant it again.'
+export const EXTERNAL_MCP_REMOVAL_MEANS = 'To change the address, remove and add the server again.'
 
-/**
- * ⚑ **The two words a person chooses between when they register a server** (`HO-048` §1).
- *
- * ⛔ **The first is the DEFAULT and is pre-selected**, which is the ruling rather than a layout
- * decision: *"a registration form that starts restricted and asks a person to open it up would
- * reproduce today's cost with one extra click, which is not a fix."*
- */
 export const EXTERNAL_MCP_EVERYONE = 'Available to every identity'
 
-/** ⛔ **The exception, and it is meant to be rare** — see {@link EXTERNAL_MCP_RESTRICTED_MEANS}. */
-export const EXTERNAL_MCP_RESTRICTED = 'Only the identities I grant it to'
+export const EXTERNAL_MCP_EVERYONE_MEANS = 'Yolo mode uses these tools without asking.'
 
-/**
- * 🔴 **The one sentence `HO-048` §2 owes, on the registration form** — stated, and NOT gated.
- *
- * ## ⛔ The PO's ruling, in their own words
- *
- * Explain that shared servers are reachable by every app agent, including agents the person never opens, and automatic mode may use their tools without asking. Put that scope on the registration form before the press.
- *
- * ## ⚑ A disclosure rather than a warning
- *
- * Show the explanation before registration without blocking it or requiring an acknowledgment, matching the properties of `YOLO_MEANS` in `renderer/src/lib/approval-mode.ts`. Describe reach plainly without judging the choice.
- *
- * ## 🔴 Why it says *may use* and not *reaches*
- *
- * ⛔ **Because *reaches* is a delivery claim and this sentence is read before any provider is
- * fixed.** `RuntimeHost.externalMcpContext` hands a launch nothing at all unless
- * `capabilitiesFor(provider).externalMcpServers` is `available`.
- *
- * ⛔ **A registration is a permission and not a delivery.** The day a third provider arrives — or an
- * existing one moves the other way — *reaches* would be false, with nothing red.
- *
- * ⚑ **What this column decides is PERMISSION, which is true on every provider**; what a given
- * conversation is actually handed is a delivery fact the capability sheet already states in that
- * provider's own words. ⚠️ **It is deliberately not restated here** — a second copy of another
- * file's sentence is a second authority on it, free to drift.
- *
- * ⚠️ **The yolo clause is true on both arms**, including vacuously on the one that is handed no
- * servers: it says what happens when tools ARE called without asking, and never that they will be.
- */
-export const EXTERNAL_MCP_EVERYONE_MEANS =
-  'Every agent in this app may use this server — including agents that other agents create and ' +
-  'whose conversations you never open — and in a conversation running in yolo, nothing asks ' +
-  'before it does.'
-
-/**
- * ⚑ **What the exception is FOR, said beside it** (`HO-048` §1).
- *
- * ⛔ **It names resources rather than agents**, because that is the PO's test for when to reach for
- * it: *"a person ticks it when the resource is genuinely exclusive — a Chrome profile, a device —
- * and that is rare and deliberate."* ⚠️ Nobody has needed one yet — the browser agent is designed
- * and unbuilt — **so the narrow case is unproven, and an unproven case earns one column and no
- * more**.
- */
-export const EXTERNAL_MCP_RESTRICTED_MEANS =
-  'Tick this only for a resource that can have one holder at a time — a browser profile, a device. ' +
-  'Everything else is everyone’s.'
-
-/**
- * ⚑ **What an identity's own sheet says about a server it did not have to be granted.**
- *
- * ⛔ **Drawn instead of a tick-box and never as a TICKED one.** A checked box a person cannot uncheck
- * is a control that lies about what it is; this row is not a grant and there is nothing on it to
- * change. ⚠️ It is drawn rather than hidden because a sheet that listed only the restricted servers
- * would under-report what this identity may use, which is the one thing this surface exists to say.
- */
-export const EXTERNAL_MCP_EVERYONES = 'Available to every identity'
-
-/**
- * 🔴 **Where the answer lives, for a person looking at this sheet for the box that is not there** —
- * a control a person cannot move must say what would move it.
- *
- * ⛔ **It names the act rather than a menu path this file cannot verify**: a server's reach is fixed
- * at registration for the same reason its URL is (there is no save verb on this wire at all), so the
- * way to narrow one is the way to retarget one.
- */
-export const EXTERNAL_MCP_REACH_IS_FIXED =
-  'A server is registered as everyone’s or as restricted, and that cannot be edited afterwards — ' +
-  'remove it and add it again to change it.'
-
-/**
- * 🔴 **What a person reads where nothing is registered — one sentence, three surfaces.**
- *
- * ## ⛔ One sentence, so the surfaces cannot disagree
- *
- * ⚠️ **Two copies of this sentence can drift apart**, and a stale one tells a person the exact
- * opposite of what the pre-selected radio beside it is about to do. ⚑ So every surface draws this
- * one.
- *
- * ## ⚑ No pointer, and that is what makes it sayable anywhere
- *
- * ⚠️ **A clause such as *Add one above* is a claim about where a control sits** — true on one
- * surface and false on another where the form is BELOW. ⚑ **What is left is the durable half: the
- * ruling.** Each surface draws its own entrance beside it.
- */
-export const EXTERNAL_MCP_NONE_YET =
-  'No external MCP servers yet. Every agent can use one unless you register it as restricted.'
+export const EXTERNAL_MCP_NONE_YET = 'No external MCP servers yet.'
 
 /**
  * 🔴 **The two things this register REFUSES to claim, said once on the page that draws it** (v2.10

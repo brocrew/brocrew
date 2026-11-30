@@ -5,46 +5,7 @@ import type { SessionStore } from '../../db/session-store'
 import type { ActedBy } from '../../../shared/who-did-it'
 import { type McpServerRequestEnding } from '../../../shared/mcp-server-requests'
 
-/**
- * 🔴 **516 · the external MCP servers a launch may reach — and the PROVIDER is half the answer**
- * (HO-040 §4.2, `HO-090` §1).
- *
- * ## ⛔ Asked of the PROVIDER's own declaration, never of its name
- *
- * ⛔ **This gate withheld every Codex grant from `516` until `605`**, on `HO-042` §3: *"stage 2 is
- * gated on authoritative call identity, not scoped to work around its absence. Until it exists:
- * no Codex grants."* ⚑ **The PO has WITHDRAWN that ruling** (`HO-090` §1) and `605` built the card
- * it was waiting on, so Codex's entry is `available` and this line now passes for both providers.
- *
- * ⚠️ **Not one byte of this function changed to do it, and that is the whole argument for asking
- * the table.** ⛔ **The question is `capabilitiesFor(provider).externalMcpServers`, and this
- * function spells no provider's name** — `039`'s rule, which `provider-neutrality.test.ts` holds
- * the renderer to and which is just as true here: *"If you find yourself writing `provider ===
- * 'claude'` to decide whether to show something, the answer is a new entry"* in the capability
- * table. ⚑ **The sheet reads the same entry**, so the control a person meets and the launch they
- * then make cannot come to disagree — and the day an entry moves, both move with it and neither
- * file is edited. ⚠️ **That day arrived and this is the receipt.**
- *
- * ## 🔴 524 · what this resolves is no longer *the grants*, and the difference IS the ruling
- *
- * `store.externalMcpServersFor` includes every server available to all and this identity's explicit
- * grants. Calls to those tools still pass through provider permissions.
- *
- * ⛔ **`profileSlug === null` was NOT widened, and the guard below is the decision.** An
- * available-to-all server is available to every IDENTITY; an adopted conversation is running as
- * nobody, and handing tool servers to a row whose owner this app cannot name is not what
- * *everyone's* means.
- *
- * ⚑ **`605` · the projection is no longer empty for anybody, and the paragraph that stood here
- * described a world with one wired provider in it.** A grant was never destroyed and never refused
- * at the door — it is a durable fact about an IDENTITY, and an identity's provider is a mutable
- * default for its next conversation. ⚠️ **Refusing the WRITE on today's provider would still be
- * the wrong shape**: a person who granted on one provider and moved the identity would find a
- * grant they could no longer edit. ⛔ **That is why the guard is HERE and not on the write**, and
- * it is what will still be true the next time a provider's entry is not `available`.
- *
- * An empty server list leaves the external MCP option absent.
- */
+/** Registered servers for an app profile on a provider that supports them. */
 function externalMcpContext(
   store: SessionStore,
   provider: Provider,
@@ -52,7 +13,7 @@ function externalMcpContext(
 ): { externalMcp?: ExternalMcpReach } {
   if (capabilitiesFor(provider).externalMcpServers.state !== 'available') return {}
   if (profileSlug === null) return {}
-  const servers = store.externalMcpServersFor(profileSlug)
+  const servers = store.externalMcpServers()
   if (servers.length === 0) return {}
   return {
     externalMcp: {

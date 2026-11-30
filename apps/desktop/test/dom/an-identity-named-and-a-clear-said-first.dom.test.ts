@@ -683,27 +683,18 @@ describe('712 §2c · R41 — the ask on an identity’s own rules names the age
  * ⚑ **Standing rule 5 — the sheet's sentences, pinned BY NAME for Ada** beside the builders the
  * controls below use; a builder that drifted from the component fails here first.
  */
-const SERVERS_ADA = "Everyone's tools are included. Select extra tools for Ada."
 
-const serversSay = (name: string): string =>
-  `Everyone's tools are included. Select extra tools for ${name}.`
-
-/** Every sentence §2d reads that names the identity, off one mount. */
 function namedSentences(m: Mounted): Record<string, string> {
   return {
     title: said(m.q('capabilities-title')),
-    servers: said(m.q('external-mcp-direction')),
   }
 }
 function sentencesFor(name: string): Record<string, string> {
-  return { title: name, servers: serversSay(name) }
+  return { title: name }
 }
 
 describe('712 §2d · R41 — the capabilities sheet names the identity it is about; the KEY stays a slug', () => {
   it('🔴 project-manager named Ada: the title and the servers sentence say Ada — the glyph and the Slug row keep the key', async () => {
-    // ⚑ The builder agrees with the words pinned by name.
-    expect(serversSay('Ada')).toBe(SERVERS_ADA)
-
     reset({ roster: NAMED() })
     const m = await theSheet('project-manager')
     expect(visible(m.q('capabilities-title'))).toBe(true)

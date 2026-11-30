@@ -8,7 +8,6 @@ import {
 } from '../../../shared/external-mcp'
 import type { ProviderCapabilityMap } from '../../../shared/runtime-ipc'
 import {
-  grantedWords,
   registeredServers,
   registeredWords,
   whatEachProviderDoesWithThem,
@@ -187,11 +186,6 @@ const settledHere = computed(() => queue.serverRequestsSettled.value.length)
                     <small :data-cy="`tools-registered-${server.name}`">{{
                       registeredWords(server.registeredAt, props.now)
                     }}</small>
-                    <small
-                      v-if="server.grantedTo !== null"
-                      :data-cy="`tools-granted-${server.name}`"
-                      >{{ grantedWords(server.grantedTo) }}</small
-                    >
                   </span>
                   <p class="remove-means" :data-cy="`tools-removal-means-${server.name}`">
                     {{ EXTERNAL_MCP_REMOVAL_MEANS }}

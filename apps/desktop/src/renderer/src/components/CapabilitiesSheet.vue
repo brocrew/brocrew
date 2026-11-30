@@ -4,11 +4,7 @@ import type { AgentModelChoice as HeldModelChoice } from '../../../shared/model-
 
 import { computed, ref, useId, watch } from 'vue'
 import { RULE_WRITING_POLICY } from '../../../shared/capabilities'
-import {
-  EXTERNAL_MCP_EVERYONES,
-  EXTERNAL_MCP_REACH_IS_FIXED,
-  EXTERNAL_MCP_TAKES_EFFECT,
-} from '../../../shared/external-mcp'
+import { EXTERNAL_MCP_TAKES_EFFECT } from '../../../shared/external-mcp'
 import type {
   AgentIdentity,
   CapabilityStatus,
@@ -45,8 +41,7 @@ import ProfileSkills from './ProfileSkills.vue'
 import AgentModelChoice from './AgentModelChoice.vue'
 
 /**
- * One agent profile's sheet. Settings holds its provider, model choice and which restricted
- * external MCP servers it may use; the other sections hold what it knows: standing rules, saved
+ * One agent profile's sheet. Settings holds its provider, model choice and external MCP servers; the other sections hold what it knows: standing rules, saved
  * methods, memory, own notes and skills.
  */
 const props = withDefaults(
@@ -175,14 +170,6 @@ const isService = computed(
   () => store.identities.value?.services?.includes(props.profileSlug) === true,
 )
 
-/**
- * ⚠️ **Declared above the watch, because the watch clears one of them on its immediate run** — a
- * `const` read before its initialiser is a TDZ error and the sheet renders nothing at all. Found by
- * `capabilities-sheet.dom.test.ts` on its first run, which is what a real engine is for.
- */
-const saving = ref(false)
-/** The refusal the last save came back with, or null. Cleared when anything is edited. */
-const saveRefusal = ref<string | null>(null)
 const choosingProvider = ref(false)
 const pendingProvider = ref('')
 // Keep the selected value visible while the store is waiting for the write.
@@ -190,62 +177,8 @@ const shownProvider = computed(() =>
   choosingProvider.value ? pendingProvider.value : (identity.value?.provider ?? ''),
 )
 
-function touched(): void {
-  saveRefusal.value = null
-}
-
-/**
- * 🔴 **516 · which registered external servers this identity is GRANTED, as the sheet holds them.**
- *
- * ⛔ **A plain array of ids and NOT a `set`/`value` pair like the capability fields.** Those two refs
- * exist because a capability column can be NULL — *nobody has chosen* — and the sheet has to tell
- * that from a value. ⚑ A grant here has no such state: **row presence IS the grant** (`HO-042` §6),
- * so there are exactly two answers per server and one ref says both.
- *
- * ⚠️ **Seeded by the same watch the controls are**, so a save that answers a fresh row re-seeds this
- * too and an edit made while the row is on screen is not overwritten under the person's cursor.
- */
-const grantedServers = ref<string[]>([])
-
-/** Every registered server, as the last read answered it — the list this block draws. */
 const registry = computed(() => store.identities.value?.externalMcpServers ?? [])
-
-/**
- * 🔴 **524 · the servers this identity may use WITHOUT a grant** (`HO-048` §1).
- *
- * ⛔ **Drawn, and not as a ticked box.** A checked control a person cannot uncheck is a control that
- * lies about what it is; a row here is not a grant and there is nothing on it to change. ⚠️ **And
- * not hidden either** — a sheet listing only the tickable servers would under-report what this
- * identity may use, which is the one thing this block exists to say.
- *
- * ⚑ **It reads `reach` and never recomputes it.** The word arrives folded from the store, so a row
- * this build cannot read has already become `'restricted'` before it reaches this line — and a
- * restricted row draws a tick-box, which is the narrow direction.
- */
-const everyonesServers = computed(() => registry.value.filter((one) => one.reach === 'everyone'))
-
-/**
- * ⛔ **The ones a person actually chooses on this sheet** — `516`'s grant table, unelaborated
- * (`HO-048` §1.1). ⚠️ Nobody has needed one yet, so this list is normally empty and the block above
- * it is the whole of what this identity may use.
- */
-const grantableServers = computed(() => registry.value.filter((one) => one.reach !== 'everyone'))
-
-/**
- * 🔴 **How many servers this identity may use — counted off the ROWS, never off the two lengths.**
- *
- * ⛔ **`everyonesServers.length + grantedServers.length` is the wrong sum and `0033` is why.** The
- * migration backfilled every server registered under `516` to `'everyone'`, and the identities that
- * had been GRANTED one still carry its id — so that expression counts a server twice, and the number
- * disagrees with the list drawn underneath it. ⚑ **A stale grant row is not a defect** (a person did
- * grant it, and `save` sends it back unchanged), which is exactly why the count has to be derived
- * from what is drawn rather than from what is held.
- */
-const usableCount = computed(
-  () =>
-    everyonesServers.value.length +
-    grantableServers.value.filter((one) => grantedServers.value.includes(one.id)).length,
-)
+const usableCount = computed(() => registry.value.length)
 
 /**
  * ⛔ **516 · what the provider this identity would start on declares about external servers**
@@ -262,18 +195,6 @@ const externalMcpStatus = computed<CapabilityStatus | null>(() =>
   props.runsOn === null ? null : (props.capabilities?.[props.runsOn]?.externalMcpServers ?? null),
 )
 
-/**
- * ⛔ **Anything but `available` holds the control back — including *we have not asked yet***.
- *
- * ⚠️ **Fail closed, and null is the third state.** A sheet that treated an unread capability map as
- * permission would offer a grant it cannot say anything about, which is the *"nothing unwired
- * implies a working state"* rule (acceptance #7) on a control that writes.
- *
- * ⚑ **It disables the controls and destroys nothing.** The grants an identity already holds stay on
- * the row and are sent back unchanged by {@link save} — a person who granted while this identity ran
- * on a provider that supports it has not lost anything by moving it, and moving it back returns the
- * grant. That is `HO-037` §1's *tell, don't clamp*: it withholds nothing they could otherwise have.
- */
 const externalMcpIsHeldBack = computed(() => externalMcpStatus.value?.state !== 'available')
 
 /**
@@ -315,47 +236,17 @@ const externalMcpHeldBackBecause = computed<string | null>(() => {
   return held.state === 'available' ? null : held.reason
 })
 
-function toggleServer(serverId: string, on: boolean): void {
-  const held = new Set(grantedServers.value)
-  if (on) held.add(serverId)
-  else held.delete(serverId)
-  grantedServers.value = [...held].sort()
-  touched()
-}
-
 /**
- * ⚠️ **Fill from the row, and DO NOT re-fill while it is being edited.** The watch keys on the row's identity, not its contents: a save answers a fresh object, and a watch
- * on the object would reset the controls under the person's cursor every time anything wrote.
+ * A different identity gets its own provider selection.
  */
 watch(
   () => identity.value?.id ?? null,
   () => {
     const row = identity.value
     pendingProvider.value = row?.provider ?? ''
-    // ⚑ 516 · and the servers this identity holds, from the same row in the same pass.
-    grantedServers.value = [...(row?.externalMcpServerIds ?? [])].sort()
-    saveRefusal.value = null
   },
   { immediate: true },
 )
-
-async function save(): Promise<void> {
-  if (saving.value) return
-  saving.value = true
-  const submitted = grantedServers.value
-  saveRefusal.value = await store.saveExternalMcpServers(props.profileSlug, submitted)
-  saving.value = false
-  // ⛔ **Closes only on success**: a sheet that closed over a refusal would take the sentence away
-  // with it, and the sentence is the only place the reason is named.
-  if (saveRefusal.value !== null) return
-  const current = grantedServers.value
-  // Keep any unsaved selection visible for the next save.
-  if (current.length !== submitted.length || current.some((id, index) => id !== submitted[index]))
-    return
-  // A person who moved to another section while this saved is working there; keep it open.
-  if (selected.value !== 'settings') return
-  emit('close')
-}
 
 /* ------------------------------------------------------- what it runs on, which is not a rail */
 
@@ -422,24 +313,12 @@ async function onProviderChange(event: Event): Promise<void> {
   }
 }
 
-/** On Settings, `Mod+Enter` saves, the way every other confirming surface in this app does. */
-function onKey(event: KeyboardEvent): void {
-  if (!canSave.value) return
-  if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') void save()
-}
-
-/** Settings has a form to save only once the profile's row and its provider are read. */
 const settingsReady = computed(
   () =>
     identity.value !== null &&
     store.loaded.value &&
     !store.loadError.value &&
     props.runsOn !== null,
-)
-/** Exactly when the Save button is on screen and enabled. */
-const canSave = computed(
-  () =>
-    selected.value === 'settings' && settingsReady.value && !props.settingsHeld && !saving.value,
 )
 </script>
 
@@ -449,7 +328,6 @@ const canSave = computed(
     style="--sheet-width: 660px; --sheet-body-min-height: auto"
     class="capabilities-sheet"
     data-cy="capabilities-sheet"
-    @keydown="onKey"
     @close="emit('close')"
   >
     <template #header>
@@ -609,53 +487,13 @@ const canSave = computed(
             @held="(choice) => (heldChoice = choice)"
           />
 
-          <!-- 🔴 **516 · the external MCP servers this identity may use** (HO-040 §4.2, `HO-042` §6).
-           ⛔ **Presence is the grant, so there is no *Use the default* here.** A restricted server is
-           ticked or it is not; there is no *nobody has chosen* state for a row to be in, which is
-           exactly what `HO-042` §6 endorsed — *"no nullable boolean, no role-derived default"*.
-           🔴 **524 · and it is now TWO lists, because the answer stopped being one question**
-           (`HO-048` §1). ⚠️ **The block used to be entirely tick-boxes and its own heading called it
-           a grant**, which was true under the withdrawn model; an available-to-all server is used
-           with nothing ticked, so it is drawn above the boxes and carries no control — see
-           {@link everyonesServers}. -->
           <div class="field capability" data-cy="capability-external-mcp">
             <span class="lbl">
-              May also use these external tool servers
-              <!-- 🔴 **524 · it counts what this identity may USE, which is no longer what it was granted.**
-            ⛔ `grantedServers.length` alone would have read *None granted* on an identity that can
-            call every server in the app, which is the same sentence the withdrawn model made true
-            and this ruling makes a lie. ⚑ It counts the drawn rows, so the number and the list
-            cannot disagree. -->
+              External MCP servers
               <em class="stored" data-cy="external-mcp-state">
-                {{ usableCount === 0 ? 'None' : `${usableCount} usable` }}
+                {{ usableCount === 0 ? 'None' : `${usableCount} available` }}
               </em>
             </span>
-
-            <!-- 🔴 **524 · the sentence had to move, because it described the withdrawn model** (`HO-048`
-             §1). ⛔ It read *"Tick the servers … may call tools on"*, which since this dispatch is
-             true of the EXCEPTION and false of the common case: a server registered as everyone's
-             has no box and is used all the same. ⚑ Standing rule 19's corollary — a repair that
-             changes behaviour a sentence describes corrects the sentence in the same commit. -->
-            <p class="identity-note" data-cy="external-mcp-direction">
-              Everyone's tools are included. Select extra tools for {{ called }}.
-            </p>
-
-            <!-- 🔴 **The refusal, drawn with the PROVIDER's own reason** (brief §2).
-             ⛔ **The sentence is `HO-037` §1's *tell, don't clamp*** — it withholds nothing a person
-             could otherwise have had, because a grant a provider cannot act on would mean BroBot
-             saying `ask` and then not asking. ⚠️ **It does not destroy a grant this row already
-             holds**: the boxes are disabled, Save sends them back unchanged, and moving the
-             identity back returns them.
-             ⚑ **The words come from `ProviderCapabilities`**, so this file names no provider and
-             the day an entry moves to `available` this block disappears with it — `039`'s whole
-             mechanism.
-             🔴 **`605` · that day came for Codex, and not one line of this block changed to meet
-             it.** Both providers are `available`, so no provider draws this today — ⛔ **and it
-             stays, because the state it describes is *any entry that is not available*, which
-             still includes the one this sheet meets before the capability read has landed** (see
-             {@link externalMcpHeldBackBecause}'s null arm). ⚠️ **The hook is no longer named after
-             a provider**, for the reason `039` gives: `external-mcp-not-on-codex` hard-coded a
-             verdict into a selector, and three tests keyed off it. -->
             <p
               v-if="externalMcpIsHeldBack"
               class="note err block"
@@ -677,56 +515,17 @@ const canSave = computed(
               {{ externalMcpAnswersForTheFallback }}
             </p>
 
-            <!-- 🔴 **524 · the servers this identity may use without being granted anything** (`HO-048` §1).
-             ⛔ **No `<input>` at all, rather than a ticked one that is `disabled`.** A checkbox is a
-             control, and one drawn checked-and-frozen makes a person hunt for the state that would
-             unfreeze it; there is no such state, so there is no control. ⚑ `EXTERNAL_MCP_REACH_IS_FIXED`
-             below says where the answer does live, which is `106`'s rule for exactly this shape. -->
-            <div v-if="everyonesServers.length > 0" class="grants" data-cy="external-mcp-everyones">
+            <div v-if="registry.length > 0" class="grants" data-cy="external-mcp-everyones">
               <p
-                v-for="server in everyonesServers"
+                v-for="server in registry"
                 :key="server.id"
                 class="grant reads"
                 :data-cy="`external-mcp-everyones-${server.name}`"
               >
                 <span>{{ server.name }}</span>
                 <em>{{ server.url }}</em>
-                <em class="stored">{{ EXTERNAL_MCP_EVERYONES }}</em>
-              </p>
-              <p class="identity-note" data-cy="external-mcp-reach-fixed">
-                {{ EXTERNAL_MCP_REACH_IS_FIXED }}
               </p>
             </div>
-
-            <!-- ⛔ **The narrow half, unelaborated** (`HO-048` §1.1) — `516`'s grant table exactly as it
-             shipped, now drawing only the rows a person restricted. ⚠️ Nobody has needed one yet. -->
-            <div v-if="grantableServers.length > 0" class="grants" data-cy="external-mcp-grants">
-              <label
-                v-for="server in grantableServers"
-                :key="server.id"
-                class="grant"
-                :data-cy="`external-mcp-grant-${server.name}`"
-              >
-                <input
-                  type="checkbox"
-                  :checked="grantedServers.includes(server.id)"
-                  :disabled="externalMcpIsHeldBack"
-                  @change="toggleServer(server.id, ($event.target as HTMLInputElement).checked)"
-                />
-                <span>{{ server.name }}</span>
-                <em>{{ server.url }}</em>
-              </label>
-            </div>
-            <!-- ⛔ **An empty registry is a real state and this is what the surface does with it** — the
-             no-row paragraph's rule, one grant over. It is not an error and it is not an empty form:
-             there is nothing to tick, and the sentence says where the thing that would fill it
-             lives, because *a disabled control must say what would let it* (`106`). -->
-            <!-- ⛔ **`v-if` on the WHOLE registry, and it stopped being a `v-else` at 524.** ⚠️ Chained to
-             the block above it, this paragraph would have claimed *nothing is registered* whenever
-             no server happened to be RESTRICTED — which after this ruling is the normal state.
-             ⚑ An empty registry is a real state and this is what the surface does with it: not an
-             error, not an empty form, and it says where the thing that would fill it lives, because
-             *a disabled control must say what would let it* (`106`). -->
             <!-- The empty-state pointer names the Settings row and its Tools tab. -->
             <p v-if="registry.length === 0" class="note" data-cy="external-mcp-empty">
               No external tools registered. Add one in Settings → Tools.
@@ -734,16 +533,6 @@ const canSave = computed(
 
             <p class="identity-note" data-cy="external-mcp-when">{{ EXTERNAL_MCP_TAKES_EFFECT }}</p>
           </div>
-
-          <p
-            v-if="saveRefusal"
-            class="note err block"
-            data-cy="capabilities-save-refusal"
-            role="alert"
-          >
-            <svg class="icon"><use href="#i-alert" /></svg>
-            <span>{{ saveRefusal }}</span>
-          </p>
         </div>
       </section>
 
@@ -781,14 +570,7 @@ const canSave = computed(
       </section>
     </template>
 
-    <!-- ⛔ **The SAME condition the settings form is drawn under** (review). It was
-         `v-if="identity"` alone, so a failed re-read drew the error line, no controls at all, and a
-         live Save button — which would have written every field of a row nobody could see. -->
     <template v-if="selected === 'settings' && settingsReady" #actions>
-      <!-- 🔴 **The other door HO-023 §2 promised** (423 relay 1). ⛔ **It does not save first**:
-           this sheet's Save is its own gesture and a control that quietly committed an edit on
-           the way past would be doing work nobody asked for — the grants a conversation reads are
-           whatever the database holds when it asks. -->
       <div class="settings-actions" :inert="props.settingsHeld">
         <button
           type="button"
@@ -798,16 +580,7 @@ const canSave = computed(
           New conversation…
         </button>
         <span class="spacer"></span>
-        <button type="button" data-cy="capabilities-cancel" @click="emit('close')">Cancel</button>
-        <button
-          class="primary"
-          type="button"
-          :disabled="saving"
-          data-cy="capabilities-save"
-          @click="save"
-        >
-          {{ saving ? 'Saving…' : 'Save' }}
-        </button>
+        <button type="button" data-cy="capabilities-cancel" @click="emit('close')">Close</button>
       </div>
     </template>
   </SheetShell>

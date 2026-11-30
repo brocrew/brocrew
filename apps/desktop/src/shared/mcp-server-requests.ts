@@ -10,11 +10,8 @@ import { pendingProposals } from './pending-proposals'
  * renderer can use this module without pulling in the host.
  */
 
-/** Who a requested server would be for: every agent, or only the agents the request names. */
-export const MCP_SERVER_REQUEST_WHO = ['everyone', 'only-these-agents'] as const
-
-/** One of {@link MCP_SERVER_REQUEST_WHO}. */
-export type McpServerRequestWho = (typeof MCP_SERVER_REQUEST_WHO)[number]
+/** Audience stored on older request records. */
+type McpServerRequestWho = 'everyone' | 'only-these-agents'
 
 /**
  * How a request stopped waiting. `approved` and `refused` are a person's press. `could-not-register`

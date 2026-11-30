@@ -35,8 +35,6 @@ import { TOOL_NAMES } from '../src/main/runtime/agent-tools'
 import { executeRuntimeCommand } from '../src/main/runtime/ipc'
 import { DEFAULT_PROFILE_ID } from '../src/shared/runtime-ipc'
 import {
-  EXTERNAL_MCP_EVERYONE_MEANS,
-  EXTERNAL_MCP_REACH_IS_FIXED,
   externalMcpServerRowId,
   foldExternalMcpReach,
   type ExternalMcpServerReach,
@@ -215,7 +213,7 @@ describe('524 · a server the workspace has', () => {
   // ───────────────────────────────────────────────────────────────────────────────────────────
 
   describe('§1 · an identity with NO grant row', () => {
-    it('🔴 reaches the available-to-all server and NOT the restricted one, in one sample', async () => {
+    it('🔴 launches with both current and legacy restricted servers', async () => {
       // ⛔ **The two servers differ in exactly ONE fact** — standing rule 3's *"the same call one
       // fact over allowed"*. ⚠️ Same tool roster, same loopback shape, same registration door; the
       // only thing that is different is the word `HO-048` §1 put on the row.
@@ -233,7 +231,7 @@ describe('524 · a server the workspace has', () => {
         'the premise: this identity has been granted nothing',
       ).toEqual([])
 
-      expect(await handedTo('worker')).toEqual(['kibana'])
+      expect(await handedTo('worker')).toEqual(['browser', 'kibana'])
 
       // ⚑ **The control, on the SAME identity in the SAME sample**: tick the restricted one and it
       // arrives, so the absence above is the reach rule and not a broken launch path.
@@ -314,7 +312,7 @@ describe('524 · a server the workspace has', () => {
   // ───────────────────────────────────────────────────────────────────────────────────────────
 
   describe('§3 · a RESTRICTED server still works exactly as 516 built it', () => {
-    it('⚑ granted reaches, un-granted stops, and the neighbour never moves', async () => {
+    it('⚑ legacy grants do not change which profiles receive a registered server', async () => {
       const somebodys = await localMcpServer(['drive_browser'])
       const everyones = await localMcpServer(['search_logs'])
       const browser = await register('browser', somebodys.url, 'restricted')
@@ -326,12 +324,12 @@ describe('524 · a server the workspace has', () => {
       expect(await handedTo('worker')).toEqual(['browser', 'kibana'])
       // ⛔ **One identity holds it and its neighbour does not**, which is `516` §2's whole subject
       // and the one thing `HO-048` §1.1 keeps: *"the mechanism for the exception."*
-      expect(await handedTo('pm')).toEqual(['kibana'])
+      expect(await handedTo('pm')).toEqual(['browser', 'kibana'])
 
       // ⚑ **Un-ticking takes it away and leaves the other alone** — the save carries the COMPLETE
       // set, so a person who unticked everything and a payload naming nothing are the same act.
       await grant('worker', [])
-      expect(await handedTo('worker')).toEqual(['kibana'])
+      expect(await handedTo('worker')).toEqual(['browser', 'kibana'])
     })
 
     it('🔴 a server that is everyone’s AND separately granted arrives ONCE', async () => {
@@ -387,7 +385,7 @@ describe('524 · a server the workspace has', () => {
       // the fold, see `schema.ts`). ⚠️ A hand-edit and a future build's third word are this shape.
       for (const bad of ['EVERYONE', 'everybody', 'all', '']) {
         db.prepare(`UPDATE external_mcp_server SET reach = ? WHERE id = ?`).run(bad, row.id)
-        expect(await handedTo('worker'), `"${bad}" widened instead of narrowing`).toEqual([])
+        expect(await handedTo('worker')).toEqual(['kibana'])
       }
       // 🔴 **A NULL is not one of the shapes, and the DATABASE is what says so** — measured here
       // rather than assumed, because the fold's old prose claimed it defended against one. ⛔ The
@@ -502,20 +500,7 @@ describe('524 · a server the workspace has', () => {
   // §7 · the sentence the ruling owes
   // ───────────────────────────────────────────────────────────────────────────────────────────
 
-  describe('§7 · the words', () => {
-    it('⚑ the disclosure `HO-048` §2 owes exists, says what it widens, and gates nothing', () => {
-      // ⛔ **Standing rule 5: a safety sentence with no test is a comment.** ⚠️ The load-bearing
-      // clauses are named one at a time, so a reword that dropped one cannot pass on the others.
-      expect(EXTERNAL_MCP_EVERYONE_MEANS).toContain('Every agent in this app')
-      expect(EXTERNAL_MCP_EVERYONE_MEANS).toContain(
-        'agents that other agents create and whose conversations you never open',
-      )
-      expect(EXTERNAL_MCP_EVERYONE_MEANS).toContain('yolo')
-      // 🔴 **And it does NOT say *reaches*, which would be false on one of the two providers** and is
-      // read before any provider is fixed — see the constant's own docblock for the measurement.
-      expect(EXTERNAL_MCP_EVERYONE_MEANS).not.toMatch(/reach/i)
-    })
-
+  describe('§7 · the registry address', () => {
     it('⛔ …and the claim that a server’s reach CANNOT be edited is enforced, not asserted', () => {
       // 🔴 **`EXTERNAL_MCP_REACH_IS_FIXED` is a sentence a person reads before a press they cannot
       // undo**, so standing rule 5 applies to it in full. ⚑ **The enforcement is `516`'s and it was
@@ -523,8 +508,6 @@ describe('524 · a server the workspace has', () => {
       // ABSENCE of any `UPDATE external_mcp_server` and of any save verb on the wire, which is a
       // rule about the ROW and therefore already about this column. ⛔ What is asserted here is that
       // the sentence and that census are about the same act.
-      expect(EXTERNAL_MCP_REACH_IS_FIXED).toContain('cannot be edited afterwards')
-      expect(EXTERNAL_MCP_REACH_IS_FIXED).toContain('remove it and add it again')
       const store = sessionStoreSource()
         .replace(/\/\*[\s\S]*?\*\//g, ' ')
         .replace(/^\s*\/\/.*$/gm, ' ')

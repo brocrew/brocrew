@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
-import { EXTERNAL_MCP_EVERYONE_MEANS } from '../../../shared/external-mcp'
+import { EXTERNAL_MCP_EVERYONE, EXTERNAL_MCP_EVERYONE_MEANS } from '../../../shared/external-mcp'
 import { usePersonsQueue } from '../lib/persons-queue'
 import { OPEN_THE_CONVERSATION } from '../lib/taking-over'
 import { drawnFrom } from '../lib/waiting-order'
@@ -110,7 +110,7 @@ watch(
       </p>
       <p class="request-line">Name: {{ one.name }}</p>
       <p class="request-line">
-        Address: <code class="request-url">{{ one.url }}</code> (on this computer)
+        Address: <code class="request-url">{{ one.url }}</code>
       </p>
       <!-- The agent's own words, labelled as its claim. -->
       <MarkdownWords
@@ -118,8 +118,7 @@ watch(
         lead="It says this server can:"
         :text="'“' + one.reaches + '”'"
       />
-      <p v-if="one.only === null" class="request-line">Who gets it: every agent.</p>
-      <p v-else class="request-line">Who gets it: only {{ one.only.join(', ') }}.</p>
+      <p class="request-line">{{ EXTERNAL_MCP_EVERYONE }}.</p>
       <p
         v-if="said !== null"
         class="request-settled"
@@ -129,17 +128,7 @@ watch(
       </p>
       <details v-else class="request-means">
         <summary>What approving does</summary>
-        <span v-if="one.reopensTheAsker"
-          >Approving asks this address what tools it offers, registers it if none clash with
-          BroCrew's own, and reopens {{ one.askerCalled }} once it is idle so it gets them, unless
-          that would stop its background work or end its planning. Other conversations get it when
-          they next start or reopen.</span
-        >
-        <span v-else
-          >Registers its tools if no name clashes; agents get them on their next start or
-          reopen.</span
-        >
-        <span v-if="one.only === null"> {{ EXTERNAL_MCP_EVERYONE_MEANS }}</span>
+        <span>Checks the address before registering. {{ EXTERNAL_MCP_EVERYONE_MEANS }}</span>
       </details>
       <div v-if="said !== null" class="request-controls">
         <button

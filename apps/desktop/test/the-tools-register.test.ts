@@ -9,12 +9,11 @@ import { RESERVED_PLACES, useSurface } from '../src/renderer/src/composables/use
 import { buildCommands } from '../src/renderer/src/lib/command-palette'
 import {
   A_PROVIDER_THAT_SAID_ONLY_YES,
-  grantedWords,
   registeredServers,
   registeredWords,
   whatEachProviderDoesWithThem,
 } from '../src/renderer/src/lib/the-servers-this-app-registered'
-import { EXTERNAL_MCP_EVERYONE, EXTERNAL_MCP_RESTRICTED } from '../src/shared/external-mcp'
+import { EXTERNAL_MCP_EVERYONE } from '../src/shared/external-mcp'
 import type { ExternalMcpServerReach, ExternalMcpServerRow } from '../src/shared/external-mcp'
 import type { AgentIdentities, AgentIdentity } from '../src/shared/runtime-ipc'
 import type { ProviderCapabilityMap } from '../src/shared/runtime-ipc'
@@ -79,40 +78,16 @@ describe('566 §1 · the adapter 564 said the registry was missing', () => {
       id: 'ems:kibana',
       name: 'kibana',
       url: 'http://127.0.0.1:4000/demo-logs/mcp',
-      reach: 'everyone',
       reachSays: EXTERNAL_MCP_EVERYONE,
       registeredAt: 1_700_000_000_000,
-      grantedTo: null,
     })
     expect(rows[1]).toEqual({
       id: 'ems:browser',
       name: 'browser',
       url: 'http://localhost:3070/mcp',
-      reach: 'restricted',
-      reachSays: EXTERNAL_MCP_RESTRICTED,
+      reachSays: EXTERNAL_MCP_EVERYONE,
       registeredAt: 1_700_000_000_000,
-      grantedTo: 1,
     })
-  })
-
-  it('⛔ an everyone row is not asked how many were granted it, and that is not zero', () => {
-    const [everyones, restricted] = registeredServers(
-      world(
-        [
-          server('kibana', 'http://127.0.0.1:1/mcp', 'everyone'),
-          server('browser', 'http://127.0.0.1:2/mcp', 'restricted'),
-        ],
-        [identity('pm', ['ems:kibana'])],
-      ),
-    )
-    expect(everyones?.grantedTo).toBeNull()
-    expect(restricted?.grantedTo).toBe(0)
-  })
-
-  it('⚑ the words for a count spell the singular, and zero says what zero means', () => {
-    expect(grantedWords(0)).toBe('Granted to nobody yet')
-    expect(grantedWords(1)).toBe('Granted to 1 identity')
-    expect(grantedWords(2)).toBe('Granted to 2 identities')
   })
 
   it('⚠️ the order is the store’s and is not re-sorted here', () => {
@@ -130,11 +105,11 @@ describe('566 §1 · the adapter 564 said the registry was missing', () => {
     expect(registeredServers(world([]))).toEqual([])
   })
 
-  it('⚠️ a reach this build cannot read draws the NARROW words, never the default’s', () => {
+  it('⚠️ an obsolete reach value still reads as available to every identity', () => {
     const rows = registeredServers(
       world([server('odd', 'http://127.0.0.1:1/mcp', 'sideways' as ExternalMcpServerReach)]),
     )
-    expect(rows[0]?.reachSays).toBe(EXTERNAL_MCP_RESTRICTED)
+    expect(rows[0]?.reachSays).toBe(EXTERNAL_MCP_EVERYONE)
   })
 
   it('⚑ registered words are the house idiom, and they take the instant as an argument', () => {
@@ -256,7 +231,7 @@ describe('566 §3 · the sentence HO-048 §1 withdrew, and the three surfaces th
     const strings = everyVisibleString()
     expect(strings.length).toBeGreaterThan(400)
     expect(strings.some((one) => one.text.includes('unless you register it as restricted'))).toBe(
-      true,
+      false,
     )
 
     const false_ones = strings.filter((one) => /grants? nobody/i.test(one.text))

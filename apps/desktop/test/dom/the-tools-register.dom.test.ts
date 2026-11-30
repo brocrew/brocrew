@@ -212,12 +212,12 @@ describe('566 §1 · every server this app registered, and what each one is', ()
     // 🔴 **`566` §4.1** — *"A register that does not show which is which is hiding the only
     // per-server decision a person makes."* ⛔ Both values drawn, never only the exception.
     expect(m.q('tools-reach-kibana').textContent).toBe('Available to every identity')
-    expect(m.q('tools-reach-browser').textContent).toBe('Only the identities I grant it to')
+    expect(m.q('tools-reach-browser').textContent).toBe('Available to every identity')
   })
 
-  it('⚑ a restricted server says how many were granted it; an everyone server is not asked', async () => {
+  it('⚑ legacy grants are hidden for all servers', async () => {
     const m = await openPage()
-    expect(m.q('tools-granted-browser').textContent).toBe('Granted to 2 identities')
+    expect(m.all('tools-granted-browser')).toHaveLength(0)
     // ⛔ **The paired absence, and it is a fact rather than a gap** — an `'everyone'` row carries no
     // grant rows at all, so a count over it would read `0` for a server every agent can use.
     expect(m.all('tools-granted-kibana')).toHaveLength(0)
@@ -306,7 +306,7 @@ describe('566 §2 · the fresh install, which is the state the person is in righ
     expect(m.q('tools-none').textContent?.trim()).toBe(EXTERNAL_MCP_NONE_YET)
     // ⛔ **The ruling is the half that had to survive the move** — `HO-048` §1's default, said on
     // the surface a person meets before they have registered anything.
-    expect(m.q('tools-none').textContent).toContain('unless you register it as restricted')
+    expect(m.q('tools-none').textContent).not.toContain('restricted')
     // ⚠️ **And the pointer is NOT in it** — see {@link EXTERNAL_MCP_NONE_YET}: *Add one above* was
     // true in the rail, false in the sheet where the form is below, and is why one sentence could
     // not be three surfaces' copy until `566` removed it.

@@ -9,7 +9,6 @@ import ToolsRegister from '../../src/renderer/src/components/ToolsRegister.vue'
 import { usePersonsQueue } from '../../src/renderer/src/lib/persons-queue'
 import { createAgentStore } from '../../src/renderer/src/lib/agent-store'
 import type { AgentIdentities, RuntimeBridge, AnswerAck } from '../../src/shared/runtime-ipc'
-import { EXTERNAL_MCP_EVERYONE_MEANS } from '../../src/shared/external-mcp'
 import { mount, unmountAll } from './harness'
 
 const REACHES = 'Read fictional notes. <a href="https://fictional.example">Not a link</a>'
@@ -96,14 +95,11 @@ describe('the person’s MCP server card', () => {
       })),
     ).toEqual([{ href: 'https://fictional.example', text: 'https://fictional.example' }])
     // The scope is on the card's face; what it means is under "What approving does".
-    expect(m.host.textContent).toContain('Who gets it: every agent.')
+    expect(m.host.textContent).toContain('Available to every identity.')
     expect(m.host.querySelector('.request-means')?.textContent).toContain(
-      EXTERNAL_MCP_EVERYONE_MEANS,
+      'Checks the address before registering. Yolo mode uses these tools without asking.',
     )
     expect(m.host.textContent).not.toContain('BroCrew has not contacted this address yet.')
-    expect(m.host.textContent).toContain(
-      'unless that would stop its background work or end its planning',
-    )
   })
 
   it('preserves the canonical punycode host and full path from a fictional ledger row', async () => {
@@ -118,7 +114,7 @@ describe('the person’s MCP server card', () => {
     expect(pressed).not.toHaveBeenCalled()
   })
 
-  it('names only the approved agents without the everyone sentence or an asker reopen claim', async () => {
+  it('shows global access for a pending legacy restricted request', async () => {
     supply([
       {
         ...REQUEST,
@@ -127,8 +123,7 @@ describe('the person’s MCP server card', () => {
     ])
     const m = mount(McpServerRequests, {})
     await nextTick()
-    expect(m.host.textContent).toContain('Who gets it: only editor.')
-    expect(m.host.textContent).not.toContain(EXTERNAL_MCP_EVERYONE_MEANS)
+    expect(m.host.textContent).toContain('Available to every identity.')
     expect(m.host.textContent).not.toContain('reopens Fictional note writer')
   })
 
@@ -244,7 +239,7 @@ describe('the person’s MCP server card', () => {
     await nextTick()
     expect(m.host.querySelector('[data-cy="persons-queue-server-requests"]')).not.toBeNull()
     expect(m.host.querySelector('.request-url')?.textContent).toBe(URL)
-    expect(m.host.textContent).toContain(EXTERNAL_MCP_EVERYONE_MEANS)
+    expect(m.host.textContent).toContain('Available to every identity.')
     m.host
       .querySelector<HTMLButtonElement>(
         '[data-cy="persons-queue-server-request-refuse-fictional-request"]',

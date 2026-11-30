@@ -9,7 +9,6 @@ import type { MadeByItsProfile, EndedPieceDetail } from '../work-records'
 import type { AgentIdentity } from '../../../shared/runtime-ipc'
 import type { OwnInstructionsVersion } from '../../../shared/own-instructions'
 import type { AgentModelChoice } from '../../../shared/model-choice-contracts'
-import type { McpServerRequestWho } from '../../../shared/mcp-server-requests'
 import type { Told, NewBriefDelivery } from '../message-records'
 import type { SendOverflow } from '../send-overflow'
 import type { TaskOutcome } from '../../../shared/task-contracts'
@@ -274,16 +273,11 @@ export type McpServerRequestOutcome =
       readonly detail: Readonly<Record<string, unknown>>
     }
 
-/** Checked words of a server request, with its intended recipients and optional piece. */
+/** Checked words of a server request, with its optional piece. */
 export interface McpServerAsked {
   readonly name: string
   readonly url: string
   readonly reaches: string
-  readonly whoGetsIt: McpServerRequestWho
-
-  /** Profiles when whoGetsIt is only-these-agents; empty when it is everyone. */
-  readonly agents: readonly string[]
-
   /** The caller's own piece, by label or id, or null when none was named. */
   readonly piece: string | null
 }

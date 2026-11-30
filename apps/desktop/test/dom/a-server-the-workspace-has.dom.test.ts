@@ -10,8 +10,6 @@ import type {
   RuntimeBridge,
 } from '../../src/shared/runtime-ipc'
 import {
-  EXTERNAL_MCP_EVERYONE_MEANS,
-  EXTERNAL_MCP_RESTRICTED_MEANS,
   type ExternalMcpServerReach,
   type ExternalMcpServerRow,
 } from '../../src/shared/external-mcp'
@@ -116,8 +114,6 @@ async function openSheet(runsOn: 'claude' | 'codex' = 'claude'): Promise<Mounted
   return m
 }
 
-const radio = (m: Mounted, cy: string): HTMLInputElement => m.q(cy) as HTMLInputElement
-
 beforeEach(() => {
   answers = {
     list: {
@@ -133,69 +129,16 @@ beforeEach(() => {
 
 afterEach(() => unmountAll())
 
-describe('524 §1 · the registration form starts OPEN', () => {
-  it('🔴 the wide answer is already chosen, and its sentence is already on screen', async () => {
+describe('external MCP registration', () => {
+  it('offers the address and name without an audience or local-only hint', async () => {
     const m = await openRegistry()
-    // ⛔ **`checked`, not `value`.** A radio whose `value` is `everyone` says what it would send if
-    // somebody pressed it; this says nobody has to. ⚑ *"It starts open"* is the ruling, and this is
-    // the one line in the app where it is true or false.
-    expect(radio(m, 'external-mcp-reach-everyone').checked, 'the form starts restricted').toBe(true)
-    expect(radio(m, 'external-mcp-reach-restricted').checked).toBe(false)
-
-    // ⚠️ **The disclosure `HO-048` §2 owes, drawn under the answer that is selected** — stated, not
-    // gated. ⛔ Nothing is disabled by it and there is nothing to acknowledge, so the pairing is
-    // that Add is pressable with the sentence on screen.
-    expect(m.q('external-mcp-everyone-means').textContent).toContain(EXTERNAL_MCP_EVERYONE_MEANS)
-    expect(m.all('external-mcp-restricted-means')).toHaveLength(0)
-
-    // ⛔ **STATED, NOT GATED — measured by filling the form and finding Add live.** ⚠️ Asserting
-    // `disabled === false` on the empty form would have passed for the wrong reason: `516` blocks
-    // Add on an empty field, so the button is dead there whatever this dispatch did. ⚑ With the two
-    // boxes filled, the disclosure is on screen and the press is available — which is the whole of
-    // *"I am not gating it."*
-    const name = m.q('external-mcp-name') as HTMLInputElement
-    const url = m.q('external-mcp-url') as HTMLInputElement
-    name.value = 'kibana'
-    name.dispatchEvent(new Event('input'))
-    url.value = 'http://127.0.0.1:9001/mcp'
-    url.dispatchEvent(new Event('input'))
-    await nextTick()
-    expect(m.q('external-mcp-everyone-means').textContent).toContain(EXTERNAL_MCP_EVERYONE_MEANS)
-    expect((m.q('external-mcp-add') as HTMLButtonElement).disabled, 'the disclosure gated').toBe(
-      false,
+    expect(m.q('external-mcp-name')).toBeTruthy()
+    expect(m.q('external-mcp-url')).toBeTruthy()
+    expect(m.all('external-mcp-reach-field')).toHaveLength(0)
+    expect(m.all('external-mcp-url-note')).toHaveLength(0)
+    expect(m.q('external-mcp-everyone-means').textContent).toContain(
+      'Available to every identity. Yolo mode uses these tools without asking.',
     )
-    // ⚠️ …and there is nothing to acknowledge: the only checkable controls on this form are the two
-    // radios, so no third one can have appeared as a condition of the press.
-    expect(m.host.querySelectorAll('input[type="checkbox"]')).toHaveLength(0)
-  })
-
-  it('⚑ choosing the exception swaps the sentence, and the choice reaches the wire', async () => {
-    const m = await openRegistry()
-    const restricted = radio(m, 'external-mcp-reach-restricted')
-    restricted.checked = true
-    restricted.dispatchEvent(new Event('change'))
-    await nextTick()
-
-    expect(m.q('external-mcp-restricted-means').textContent).toContain(
-      EXTERNAL_MCP_RESTRICTED_MEANS,
-    )
-    expect(m.all('external-mcp-everyone-means')).toHaveLength(0)
-
-    const name = m.q('external-mcp-name') as HTMLInputElement
-    const url = m.q('external-mcp-url') as HTMLInputElement
-    name.value = 'browser'
-    name.dispatchEvent(new Event('input'))
-    url.value = 'http://127.0.0.1:9001/mcp'
-    url.dispatchEvent(new Event('input'))
-    await nextTick()
-    m.q('external-mcp-add').click()
-    await new Promise((resolve) => setTimeout(resolve, 0))
-
-    expect(answers.registered.at(-1)).toMatchObject({ name: 'browser', reach: 'restricted' })
-    await nextTick()
-    // 🔴 **And the form goes back to the default**, so the ruling's answer does not depend on what
-    // somebody registered before it.
-    expect(radio(m, 'external-mcp-reach-everyone').checked).toBe(true)
   })
 
   it('⛔ every registered row says which it is, including the common one', async () => {
@@ -208,65 +151,20 @@ describe('524 §1 · the registration form starts OPEN', () => {
     // ⚠️ **Both drawn, never only the exception.** A list where one state is silence cannot tell
     // *everyone's* from *this build could not read the column* — which is the value
     // `foldExternalMcpReach` produces for a row it does not recognise.
-    expect(m.q('external-mcp-row-reach-browser').textContent).toContain('grant')
-  })
-
-  it('🔴 a server NAMED `everyone` does not steal the radio’s selector', async () => {
-    // ⛔ **The rule, proven by violating it** (standing rule 20). A server name is a path segment, so
-    // `everyone` is a name a person may register — and under the first spelling of the row's
-    // `data-cy` it produced `external-mcp-reach-everyone`, which is the radio's. ⚠️ `querySelector`
-    // answers the FIRST match in document order and the rows are drawn ABOVE the form, so every
-    // assertion about the default would have been reading a `<small>` and passing on its text.
-    answers.list = { ...answers.list, externalMcpServers: [server('everyone', 'everyone')] }
-    const m = await openRegistry()
-    const picked = radio(m, 'external-mcp-reach-everyone')
-    expect(picked.tagName, 'the selector found the row instead of the control').toBe('INPUT')
-    expect(picked.checked).toBe(true)
-    // ⚑ The pairing: the row is still drawn, under its own name, so the separation is real rather
-    // than one of the two having disappeared.
-    expect(m.q('external-mcp-row-reach-everyone').tagName).toBe('SMALL')
+    expect(m.q('external-mcp-row-reach-browser').textContent).toContain('every identity')
   })
 })
 
-describe('524 §2 · the identity sheet stops under-reporting', () => {
-  it('🔴 an available-to-all server is drawn with NO control on it, beside one that has a box', async () => {
+describe('external MCP servers on an identity', () => {
+  it('lists all registered servers without per-profile checkboxes', async () => {
     answers.list = {
       ...answers.list,
       externalMcpServers: [server('kibana', 'everyone'), server('browser', 'restricted', 9001)],
     }
     const m = await openSheet()
-
-    // ⛔ **No `<input>` at all rather than a ticked one that is `disabled`.** A checkbox is a
-    // control; one drawn checked-and-frozen makes a person hunt for the state that would unfreeze
-    // it, and there is no such state — a server's reach is fixed at registration.
-    const everyones = m.q('external-mcp-everyones-kibana')
-    expect(
-      everyones.querySelector('input'),
-      'the row that is not a grant drew a control',
-    ).toBeNull()
-    expect(everyones.textContent).toContain('kibana')
-
-    // ⚑ **The pairing, in the SAME mount** (standing rule 3): the restricted one DOES have a box, so
-    // the absence above is this dispatch's rule and not a block that stopped drawing controls.
-    const grantable = m.q('external-mcp-grant-browser')
-    expect(grantable.querySelector('input')).not.toBeNull()
-
-    // ⛔ **…and the everyone's row is not ALSO in the tickable list**, which is the defect a filter
-    // that forgot its complement would produce.
-    expect(m.all('external-mcp-grant-kibana')).toHaveLength(0)
-    expect(m.all('external-mcp-everyones-browser')).toHaveLength(0)
-  })
-
-  it('⚑ it counts what this identity may USE, not what it was granted', async () => {
-    answers.list = {
-      ...answers.list,
-      externalMcpServers: [server('kibana', 'everyone')],
-    }
-    const m = await openSheet()
-    // 🔴 **`None granted` was the true sentence under the withdrawn model and is a lie under this
-    // one**: this identity has no grant row and may call every tool this server publishes.
-    expect(m.q('external-mcp-state').textContent).toContain('1 usable')
-    expect(m.q('external-mcp-state').textContent).not.toContain('None')
+    expect(m.q('external-mcp-everyones-kibana').textContent).toContain('kibana')
+    expect(m.q('external-mcp-everyones-browser').textContent).toContain('browser')
+    expect(m.all('external-mcp-grants')).toHaveLength(0)
   })
 
   it('⛔ an empty REGISTRY still says so, even with no restricted rows to draw', async () => {

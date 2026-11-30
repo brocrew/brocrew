@@ -177,8 +177,8 @@ describe('355 · the capabilities sheet does not clip', () => {
     // 2 · nothing inside it reaches past the box that cuts it.
     expect(escapes(sheet)).toEqual([])
 
-    // 3 · Save is whole, and still on screen — the control a short window most easily loses.
-    const save = m.q('capabilities-save')
+    // 3 · Close is whole, and still on screen — the control a short window most easily loses.
+    const save = m.q('capabilities-cancel')
     expect(save.scrollWidth - save.clientWidth).toBeLessThanOrEqual(1)
     expect(save.getBoundingClientRect().bottom).toBeLessThanOrEqual(
       document.documentElement.clientHeight + 1,

@@ -142,9 +142,6 @@ async function openRegistry(): Promise<Mounted> {
   return m
 }
 
-const boxIn = (m: Mounted, cy: string): HTMLInputElement =>
-  m.q(cy).querySelector('input') as HTMLInputElement
-
 beforeEach(() => {
   answers = {
     list: {
@@ -166,106 +163,19 @@ afterEach(() => {
   unmountAll()
 })
 
-describe('516 §1 · the grant, on the sheet where every other grant is', () => {
-  it('🔴 a tick puts the server on the wire, and the payload carries nothing else', async () => {
+describe('external MCP servers on a profile', () => {
+  it('lists a previously restricted server without a checkbox or Save', async () => {
     const m = await openSheet('claude')
-    const box = boxIn(m, 'external-mcp-grant-jira')
-    expect(box.checked, 'the fixture row holds no grant, so the box starts clear').toBe(false)
-    expect(box.disabled).toBe(false)
-
-    box.checked = true
-    box.dispatchEvent(new Event('change'))
-    await nextTick()
-    m.q('capabilities-save').click()
-    await new Promise((resolve) => setTimeout(resolve, 0))
-
-    // The COMPLETE set, keyed by the identity, and no other field.
-    expect(answers.saved.at(-1)).toEqual({ profileId: 'pm', externalMcpServerIds: ['ems:jira'] })
-  })
-
-  it('⚑ …and unticking sends an EMPTY set rather than omitting the field', async () => {
-    // ⛔ **The two are different intents** (339): an absent key is *this caller does not know about
-    // external servers*; `[]` is *this person unticked every box*. The wire requires the field, so
-    // the second is the only thing a sheet can say — and the store clears on it.
-    answers.list = {
-      ...answers.list,
-      identities: [identity({ externalMcpServerIds: ['ems:jira'] })],
-    }
-    const m = await openSheet('claude')
-    const box = boxIn(m, 'external-mcp-grant-jira')
-    expect(box.checked, 'a row holding the grant draws the box ticked').toBe(true)
-
-    box.checked = false
-    box.dispatchEvent(new Event('change'))
-    await nextTick()
-    m.q('capabilities-save').click()
-    await new Promise((resolve) => setTimeout(resolve, 0))
-    expect(
-      (answers.saved.at(-1) as { externalMcpServerIds: string[] }).externalMcpServerIds,
-    ).toEqual([])
-  })
-
-  it('⛔ an empty registry says where to add one rather than drawing an empty list', async () => {
-    answers.list = { ...answers.list, externalMcpServers: [] }
-    const m = await openSheet('claude')
+    expect(m.q('external-mcp-everyones-jira').textContent).toContain('jira')
     expect(m.all('external-mcp-grants')).toHaveLength(0)
-    // The empty state tells a person the route to the registration form.
-    expect(m.q('external-mcp-empty').textContent).toContain('Settings → Tools')
+    expect(m.all('capabilities-save')).toHaveLength(0)
+    expect(m.q('external-mcp-when').textContent).toContain('Nothing running moves.')
   })
 
-  it('⚑ the sentence about WHEN it lands is drawn, and it says nothing running moves', async () => {
-    const m = await openSheet('claude')
-    const said = m.q('external-mcp-when').textContent ?? ''
-    expect(said).toContain('next conversation')
-    expect(said).toContain('Nothing running moves')
-  })
-})
-
-describe('516 §2 · a provider that cannot carry it says so, and moves nothing', () => {
-  it('🔴 the boxes are DEAD and the provider’s own sentence is on screen — with the control beside it', async () => {
-    const codex = await openSheet('codex')
-    expect(boxIn(codex, 'external-mcp-grant-jira').disabled).toBe(true)
-    expect(codex.q('external-mcp-held-back').textContent).toContain(
-      'without naming which call it is about',
-    )
-    // ⚑ **The pairing, at the same moment**: the provider that IS wired draws no sentence and a
-    // live box — so *"held back"* is a statement about one declaration rather than about the block.
-    const claude = await openSheet('claude')
-    expect(claude.all('external-mcp-held-back')).toHaveLength(0)
-    expect(boxIn(claude, 'external-mcp-grant-jira').disabled).toBe(false)
-  })
-
-  it('⛔ …and a grant the row already holds is SENT BACK unchanged rather than cleared', async () => {
-    // 🔴 **`HO-037` §1's *tell, don't clamp*, measured.** A person who granted while this identity
-    // ran on a provider that supports it must not lose the grant by moving it — so a Save from the
-    // held-back sheet writes the set it arrived with.
-    answers.list = {
-      ...answers.list,
-      identities: [identity({ externalMcpServerIds: ['ems:jira'] })],
-    }
+  it('keeps the provider capability reason visible', async () => {
     const m = await openSheet('codex')
-    expect(boxIn(m, 'external-mcp-grant-jira').checked).toBe(true)
-    m.q('capabilities-save').click()
-    await new Promise((resolve) => setTimeout(resolve, 0))
-    expect(
-      (answers.saved.at(-1) as { externalMcpServerIds: string[] }).externalMcpServerIds,
-    ).toEqual(['ems:jira'])
-  })
-
-  it('⚠️ a capability map that has not arrived holds the control back too', async () => {
-    // ⛔ **Fail closed, and null is the third state**: *we have not asked what this provider
-    // supports* is not *it is supported*. A sheet that treated an unread map as permission would
-    // offer a grant it can say nothing about.
-    const store = storeOver()
-    await store.load()
-    const m = mount(
-      CapabilitiesSheet,
-      { profileSlug: 'pm', runsOn: 'claude', capabilities: null, store },
-      { width: 900, height: 1200 },
-    )
-    await nextTick()
-    expect(boxIn(m, 'external-mcp-grant-jira').disabled).toBe(true)
-    expect(m.q('external-mcp-held-back').textContent).toContain('Provider support unknown.')
+    expect(m.q('external-mcp-held-back').textContent).not.toBe('')
+    expect(m.q('external-mcp-everyones-jira').textContent).toContain('jira')
   })
 })
 
@@ -392,7 +302,7 @@ describe('516 §3 · the registry block', () => {
   it('⛔ Remove names the row, and what it costs is said BEFORE the press', async () => {
     const m = await openRegistry()
     expect(m.q('external-mcp-removal-means').textContent).toContain(
-      'every identity that was granted it',
+      'remove and add the server again',
     )
     m.q('external-mcp-remove-jira').click()
     await new Promise((resolve) => setTimeout(resolve, 0))
@@ -403,7 +313,7 @@ describe('516 §3 · the registry block', () => {
     // every identity* radio; `HO-048` §1 withdrew it, `524` corrected the rail's copy and this one
     // survived. ⚑ Re-pinned on the clause that replaced it — the same clause the rail used to carry
     // and the Tools page now does — so the three surfaces cannot come apart without a red.
-    expect(m.q('external-mcp-none').textContent).toContain('unless you register it as restricted')
+    expect(m.q('external-mcp-none').textContent).toContain('No external MCP servers yet.')
   })
 
   it('⚑ Add is dead while either box is empty, which is the one case this file can answer', async () => {

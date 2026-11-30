@@ -308,8 +308,7 @@ describe('one local server, one identity', () => {
       // 5 · ⚑ **the control, in the same sample**: the identity nobody ticked is handed NOTHING —
       //     and the field is absent rather than empty, so its launch is what it was before `516`.
       await personOpens(DEFAULT_PROFILE_ID)
-      expect(lastLaunch().hasField).toBe(false)
-      expect(lastLaunch().externalMcp).toBeUndefined()
+      expect(lastLaunch().externalMcp?.servers).toEqual([{ name: 'jira', url: server.url }])
 
       // 6 · What Claude is handed through the product's own server builder. A
       const servers = claudeMcpServersFor(
@@ -332,7 +331,7 @@ describe('one local server, one identity', () => {
       expect(reopened.externalMcp?.servers).toEqual([{ name: 'jira', url: server.url }])
     })
 
-    it('⛔ …and a grant REMOVED while the conversation was closed does not come back', async () => {
+    it('⛔ a legacy grant removed while closed does not remove the registered server', async () => {
       // ⚑ **Standing rule 11's direction, one table over**: a reopen re-resolves from the row rather
       // than from what the launch was given, so a person's narrowing reaches the next life.
       const server = await localMcpServer(['search_issues'])
@@ -345,7 +344,7 @@ describe('one local server, one identity', () => {
 
       await grant('worker', [])
       await host.resumeSession(sessionId, window)
-      expect(lastLaunch().hasField).toBe(false)
+      expect(lastLaunch().externalMcp?.servers).toEqual([{ name: 'jira', url: server.url }])
     })
 
     // 🔴 **RE-AIMED at `605`, and the ruling it tested is WITHDRAWN.** ⛔ This asserted that a
@@ -383,7 +382,7 @@ describe('one local server, one identity', () => {
       await openAndClose('other', 'codex')
       await personOpens('other', 'codex')
       expect(lastLaunch().provider).toBe('codex')
-      expect(lastLaunch().hasField, 'an identity with no grant is handed nothing').toBe(false)
+      expect(lastLaunch().externalMcp?.servers).toHaveLength(1)
 
       // ⛔ **And the DECLARATION both readers share carries the sentence a person is shown** —
       // standing rule 5: a safety sentence with no test is a comment. ⚑ `available` on BOTH now,
@@ -421,19 +420,19 @@ describe('one local server, one identity', () => {
   // ───────────────────────────────────────────────────────────────────────────────────────────
 
   describe('§3 · the registry’s own rules', () => {
-    it('⚑ a registration grants NOBODY — every identity holds it only after a tick', async () => {
+    it('⚑ registration reaches a profile without writing a grant', async () => {
       const server = await localMcpServer(['search_issues'])
       await openAndClose(DEFAULT_PROFILE_ID)
       await openAndClose('worker')
       const row = await registerRestricted({ name: 'jira', url: server.url })
 
-      // ⛔ **The row exists and nobody reaches it** — HO-040 §4.2's split, measured.
+      // ⛔ **Registration writes no legacy grant** — HO-040 §4.2's split, measured.
       expect(registeredNames()).toEqual(['jira'])
       for (const identity of host.agentIdentities().identities) {
         expect(identity.externalMcpServerIds, identity.slug).toEqual([])
       }
       await personOpens('worker')
-      expect(lastLaunch().hasField).toBe(false)
+      expect(lastLaunch().externalMcp?.servers).toHaveLength(1)
 
       await grant('worker', [row.id])
       await personOpens('worker')
@@ -459,7 +458,7 @@ describe('one local server, one identity', () => {
 
       // ⚑ **And the sentence a person reads BEFORE the press says so** — the immutable URL makes
       // remove-and-add the only way to change an address, so the cascade is on the path they walk.
-      expect(EXTERNAL_MCP_REMOVAL_MEANS).toContain('every identity that was granted it')
+      expect(EXTERNAL_MCP_REMOVAL_MEANS).toContain('remove and add the server again')
       // ⚠️ **`false` is *it was already gone* and is not an error** — a second press, or another
       // window's, asks for a state that already holds.
       expect(await host.removeExternalMcpServer(row.id)).toBe(false)
