@@ -23,8 +23,7 @@ import { foldProfileName, isPathSegmentShape, PATH_SEGMENT_SHAPE_RULE } from './
  * ⛔ **It changes who gets OFFERED a tool. It changes nothing about what happens when one is CALLED**
  * (`HO-048` §1.2). ⚑ An available-to-all server is still governed by the permission a person answers
  * — on Claude every one of its tool calls reaches the guard hook and `canUseTool` and cards like any
- * other consequential action — and it is still refused WHOLE at registration if any of its tool
- * names collides with one of ours ({@link externalMcpCollisionRefusal}, HO-040 §4.3).
+ * other consequential action.
  *
  * ## ⛔ The URL is IMMUTABLE, and that is a constraint rather than a preference
  *
@@ -35,9 +34,8 @@ import { foldProfileName, isPathSegmentShape, PATH_SEGMENT_SHAPE_RULE } from './
  *
  * ## ⚠️ What this module is NOT
  *
- * ⛔ **It holds no credential of any kind and there is no shape here for one** — stage 1 is
- * unauthenticated loopback only (brief §4). ⛔ **It holds no status, no tool list and no last-seen
- * time**: *"A registry row says what a person configured; it does not claim that the endpoint is
+ * The registry stores the HTTP or HTTPS address and the registration settings.
+ * *"A registry row says what a person configured; it does not claim that the endpoint is
  * presently alive."* What actually connected is the child's own inventory, which `SessionTools.vue`
  * draws.
  *
@@ -187,31 +185,7 @@ export function externalMcpNameRefusal(said: string, reservedServer: string): st
   return null
 }
 
-/**
- * ⛔ **The hosts a registered URL may name** — loopback, and nothing else (brief §4).
- *
- * ⚠️ **`127.` covers the whole `127.0.0.0/8` block** rather than the one address people type, because
- * every one of them is the same machine and refusing `127.0.0.2` would be a rule about a habit.
- */
-function isLoopbackHost(hostname: string): boolean {
-  return (
-    hostname === 'localhost' ||
-    hostname === '::1' ||
-    hostname === '[::1]' ||
-    /^127\.\d+\.\d+\.\d+$/.test(hostname)
-  )
-}
-
-/**
- * 🔴 **Why a URL is refused, as the sentence a person reads — or null when it is fine.**
- *
- * Accept only loopback HTTP(S) URLs without user-info. This registry has no credential shape and is intended for servers on the person's machine, not unauthenticated endpoints on someone else's network.
- *
- * ⚠️ **It bounds the URL THIS APP STORES and not every hop the providers make** — stated rather than
- * implied: Claude opens its own connection to this address and may follow whatever that server
- * answers with. ⛔ **A no-redirect network sandbox is the app-owned proxy class the PO declined in
- * `HO-042` §2**, and this function does not claim to be one.
- */
+/** Validate the address shape required by the HTTP transport. */
 export function externalMcpUrlRefusal(said: string): string | null {
   const raw = said.trim()
   if (raw === '') return 'A server needs a URL.'
@@ -224,54 +198,16 @@ export function externalMcpUrlRefusal(said: string): string | null {
   if (url.protocol !== 'http:' && url.protocol !== 'https:') {
     return `“${said}” is not an http address. An MCP server is reached over http or https.`
   }
-  if (url.username !== '' || url.password !== '') {
-    return (
-      `“${said}” carries a username or password in the address. BroCrew stores no credential for ` +
-      `an external server yet, so a URL that contains one is refused rather than saved.`
-    )
-  }
-  if (!isLoopbackHost(url.hostname)) {
-    return (
-      `“${said}” is not on this machine. BroCrew can only register an unauthenticated server ` +
-      `running locally — localhost, 127.0.0.1 or [::1].`
-    )
-  }
   return null
 }
 
-/**
- * 🔴 **Which of a server's own tool names collide with ours** (HO-040 §4.3, `HO-042` §2).
- *
- * ⛔ **Compared BARE and not qualified, and that is the whole ruling.** Each provider qualifies a
- * server's tools — `mcp__<server>__<tool>` on Claude, `<server>__<tool>` on Codex — so byte
- * equality is already impossible. ⚠️ **Qualification does not solve the SEMANTIC collision**: an
- * external `give_work` teaches the model a second verb whose meaning and governance are not this
- * app's, and *"a model cannot be expected to tell them apart"* (HO-040 §4.3).
- *
- * ⚑ **Folded on both sides**, so `Give_Work` is the same collision as `give_work`.
- */
+/** Bare-name comparisons used by the managed plugin broker. */
 export function collidingToolNames(
   offered: readonly string[],
   ourToolNames: readonly string[],
 ): readonly string[] {
   const ours = new Set(ourToolNames.map((name) => foldProfileName(name)))
   return [...new Set(offered.filter((name) => ours.has(foldProfileName(name))))].sort()
-}
-
-/**
- * 🔴 **The refusal itself — the whole server, never the colliding leaf** (HO-042 §2).
- *
- * Refuse collisions at registration without a namespacing proxy. The current boundary assumes a local server at the person's configured URL and cannot prevent later inventory changes. Revisit proxy enforcement before admitting remote servers, credentials or marketplace servers.
- *
- * ⚠️ **It names the conflicts**, because a refusal a person cannot act on is a wall.
- */
-export function externalMcpCollisionRefusal(name: string, colliding: readonly string[]): string {
-  return (
-    `“${name}” publishes ${colliding.length === 1 ? 'a tool' : 'tools'} BroCrew already governs — ` +
-    `${colliding.join(', ')}. An agent cannot tell one of those apart from BroCrew’s own, so the ` +
-    `whole server is refused rather than part of it. Rename ${colliding.length === 1 ? 'it' : 'them'} ` +
-    `on the server, or register a server that does not publish ${colliding.length === 1 ? 'that name' : 'those names'}.`
-  )
 }
 
 /**
@@ -423,8 +359,7 @@ export const EXTERNAL_MCP_REGISTER_IS_NOT_A_REPORT =
 /**
  * ⚑ **What the register IS, on the page whose whole subject it is.**
  *
- * ⛔ **It says *on this machine* because the door does** — {@link externalMcpUrlRefusal} admits
- * loopback and nothing else — ⚠️ **and it says *registered* rather than *available*, which is the
+ * The registry lives on this machine. It says *registered* rather than *available*, which is the
  * one distinction this projection must not blur:** *"registry presence is not a live/usable-session
  * claim."*
  */
@@ -440,8 +375,10 @@ export function theAddressOf(url: string): string {
   try {
     const at = new URL(url.trim())
     const host =
-      at.hostname === 'localhost' || at.hostname === '[::1]' || /^127\./u.test(at.hostname)
-        ? 'loopback'
+      at.hostname === 'localhost' ||
+      at.hostname === '[::1]' ||
+      /^127\.\d+\.\d+\.\d+$/u.test(at.hostname)
+        ? '127.0.0.1'
         : at.hostname
     const port = at.port !== '' ? at.port : at.protocol === 'https:' ? '443' : '80'
     return `${at.protocol}//${host}:${port}${at.pathname}${at.search}`

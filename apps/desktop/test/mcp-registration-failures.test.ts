@@ -252,21 +252,23 @@ it.each([
 )
 
 it('a refused address is reported without asking any server', async () => {
-  expect(await register('http://example.invalid/mcp')).toContain('is not on this machine')
+  expect(await register('file:///fictional/mcp')).toContain('not an http address')
   expect(methods).toEqual([])
   expect(host.agentIdentities().externalMcpServers).toEqual([])
 })
 
-it('duplicate names and colliding tools return the existing exact host refusal', async () => {
+it('duplicate server names are refused and matching tool names can register', async () => {
   const url = await fictionalServer('sse')
   expect(await register(url)).toBeNull()
   expect(await register(url)).toBe(
     'There is already a server called fictional. Remove it first, or register this one under another name.',
   )
   const collision = await fictionalServer('collision')
-  expect(await register(collision, 'other')).toContain('list_profiles')
-  expect(await register(collision, 'other')).toContain('the whole server is refused')
-  expect(host.agentIdentities().externalMcpServers).toHaveLength(1)
+  expect(await register(collision, 'other')).toBeNull()
+  expect(host.agentIdentities().externalMcpServers.map((server) => server.name)).toEqual([
+    'fictional',
+    'other',
+  ])
   expect(methods).not.toContain('tools/call')
 })
 

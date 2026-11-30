@@ -44,7 +44,6 @@ const extras = {
         { name: 'first', url: 'http://127.0.0.1:7001/mcp' },
         { name: 'second', url: 'http://127.0.0.1:7002/mcp' },
       ],
-      reservedToolNames: [],
     },
   },
   managed: {
@@ -58,7 +57,6 @@ const extras = {
     workFolders: ['/fictional/shared'],
     externalMcp: {
       servers: [{ name: 'first', url: 'http://127.0.0.1:7001/mcp' }],
-      reservedToolNames: [],
     },
     managedPluginMcp: [
       { name: 'plugin-fern', url: 'http://127.0.0.1:8123/mcp', capability: 'b'.repeat(64) },

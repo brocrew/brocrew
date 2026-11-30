@@ -109,13 +109,17 @@ describe('own notes tools bind to their caller and person controls stay in the w
       expect(names).toContain('write_own_notes')
       expect(names).not.toContain('undo_own_notes')
       expect(names).not.toContain('mark_own_notes_seen')
-      expect(launches.at(-1)?.externalMcp?.reservedToolNames).toEqual(TOOL_NAMES)
+      expect(launches.at(-1)?.externalMcp?.servers.map((server) => server.name)).toEqual([
+        'external',
+      ])
       expect(TOOL_NAMES).toContain('read_own_notes')
       expect(TOOL_NAMES).toContain('write_own_notes')
       await host.close(me, window)
       await host.resumeSession(me, window)
       expect(handed.at(-1)!.tools.map((one) => one.name)).toEqual(names)
-      expect(launches.at(-1)?.externalMcp?.reservedToolNames).toEqual(TOOL_NAMES)
+      expect(launches.at(-1)?.externalMcp?.servers.map((server) => server.name)).toEqual([
+        'external',
+      ])
     },
   )
 

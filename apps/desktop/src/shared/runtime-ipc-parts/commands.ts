@@ -543,12 +543,7 @@ export type RuntimeCommand =
    * does."* ⚑ So `reach` rides on this command, and `setExternalMcpServers` is what reaches a
    * server somebody deliberately restricted.
    *
-   * ## 🔴 It is the REFUSAL RAIL, and the refusal is not a validation error
-   *
-   * ⛔ **The host asks the server what it offers and refuses the WHOLE server** if any raw tool name
-   * is one of ours (HO-040 §4.3, `HO-042` §2). ⚠️ So this verb makes a network call to an address a
-   * person typed — bounded, loopback-only, and the only outbound request any command on this wire
-   * makes. ⚑ Every refusal carries a sentence naming what to do about it (`425`).
+   * The host checks that the address speaks MCP before adding a registry row.
    *
    * ⚠️ **There is deliberately no save verb.** The URL is immutable (`HO-042` §6) — *"a mutable URL
    * would let one global row silently retarget every identity that already trusted it"* — so

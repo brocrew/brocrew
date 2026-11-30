@@ -314,7 +314,6 @@ describe('CodexRuntime — approvals', () => {
 
   const KIBANA = {
     servers: [{ name: 'kibana', url: 'http://127.0.0.1:7001/mcp' }],
-    reservedToolNames: ['spawn_agent'],
   }
 
   it('605 · a granted server is declared on thread/start as a config overlay', async () => {
@@ -343,7 +342,7 @@ describe('CodexRuntime — approvals', () => {
     // registration nobody was granted produces.
     const second = new FakeTransport()
     const other = await startCodexOn(second, okThread('th_2'), {
-      externalMcp: { servers: [], reservedToolNames: ['spawn_agent'] },
+      externalMcp: { servers: [] },
     })
     expect(
       (second.requests.find((one) => one.method === 'thread/start')?.params as { config?: unknown })
@@ -1601,7 +1600,6 @@ describe('CodexRuntime — approvals', () => {
   const KEPT = 'brobot-kept-tool-approvals.json'
   const BROBOT723 = {
     servers: [{ name: 'brobot723', url: 'http://127.0.0.1:7723/mcp' }],
-    reservedToolNames: ['spawn_agent'],
   }
 
   /** {@link startCodexInTurn}, in a REAL provider home — ⛔ `/tmp/x/home` is not a directory. */
@@ -1773,7 +1771,6 @@ describe('CodexRuntime — approvals', () => {
         { name: 'kibana', url: 'http://127.0.0.1:7001/mcp' },
         { name: 'grafana', url: 'http://127.0.0.1:7002/mcp' },
       ],
-      reservedToolNames: ['spawn_agent'],
     }
     const expected = {
       ...EVERY_THREAD_OVERLAY,

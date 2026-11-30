@@ -175,7 +175,6 @@ it('Claude uses its supported refresh and preserves the person server while repl
     managedPluginMcp: [route],
     externalMcp: {
       servers: [{ name: 'person-server', url: 'http://127.0.0.1:9234/mcp' }],
-      reservedToolNames: [],
     },
   })
   owned.handle = handle

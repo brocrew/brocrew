@@ -148,9 +148,7 @@ export const runtimeCommandSchema = z.discriminatedUnion('kind', [
    *
    * ⛔ **The wire checks SHAPE and the host checks the RULES**, and the split is deliberate. The
    * reserved name is `AGENT_TOOL_SERVER`'s, the `__` rule is `tool-inventory.ts`' splitter's, the
-   * loopback rule is this build's, and the collision rail needs `TOOL_NAMES` and a handshake — none
-   * of which is a thing to restate in a validator. ⚑ What this bounds is what a boundary bounds: a
-   * length, so a forged payload cannot hand the main process a megabyte.
+   * host checks the address and performs the MCP handshake. The wire bounds the input length.
    *
    * ⚠️ **`externalMcpUrl` is its own declaration and not a path bound reused** — same reason as
    * every other id on this wire: two names for one bound is how a bound comes to be relaxed for the

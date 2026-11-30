@@ -88,7 +88,7 @@ export function createRequestMcpServerTool(
       url: z
         .string()
         .describe(
-          'The server’s full address, exactly as it should be registered, for example http://127.0.0.1:8765/mcp. It must be on this machine and carry no username or password.',
+          'The server’s full HTTP or HTTPS address, for example https://notes.example/mcp.',
         ),
       reaches: z
         .string()

@@ -10,7 +10,7 @@ import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/
 import { ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js'
 import type { Options, SDKMessage } from '@anthropic-ai/claude-agent-sdk'
 import { AsyncQueue } from '../src/internal/async-queue'
-import { claudeMcpServersFor, forbiddenExternalSpellings } from '../src/claude/agent-tools'
+import { claudeMcpServersFor } from '../src/claude/agent-tools'
 import { discoverExternalMcpTools, type ExternalMcpReach } from '../src/external-mcp'
 import { CLAUDE_TOOL_NAMING } from '../src/claude/tool-naming'
 import { qualifyWith } from '../src/tool-inventory'
@@ -34,9 +34,6 @@ import { type AgentToolset } from '../src/index'
  * ## ⛔ What this file does NOT claim
  *
  * ⚠️ **It proves the projection reaches Claude's `Options`, not that a live Claude called a tool.**
- * The refusal rail itself needs `TOOL_NAMES`, which lives in the desktop app — so the paired
- * refusal-and-admission sample is `apps/desktop/test/one-local-server-one-identity.test.ts`, and
- * this file measures the two things only this package can answer: the handshake, and the launch.
  */
 
 /* ────────────────────────────────────────────── a real local MCP server, for the length of a test */
@@ -188,41 +185,6 @@ describe('516 §2 · Claude’s known-server union', () => {
   })
 })
 
-/* ───────────────────────────────────────────── §3 · the provider-side backstop, derived and not typed */
-
-describe('516 §3 · the names no external server may present to the model', () => {
-  it('🔴 every one of OUR tool names, in Claude’s own spelling, for every granted server', () => {
-    const reach: ExternalMcpReach = {
-      servers: [
-        { name: 'jira', url: 'http://127.0.0.1:1/mcp' },
-        { name: 'browser', url: 'http://127.0.0.1:2/mcp' },
-      ],
-      reservedToolNames: ['spawn_agent', 'end_agent'],
-    }
-    // ⛔ **Built with `qualifyWith` on BOTH sides**, so this assertion cannot be satisfied by a
-    // spelling this file invented — `tool-inventory.ts` is where `mcp__<server>__<tool>` was
-    // MEASURED off a real `system/init`, and a literal here would be a second authority on it.
-    expect([...forbiddenExternalSpellings(reach)].sort()).toEqual(
-      [
-        qualifyWith(CLAUDE_TOOL_NAMING, 'jira', 'spawn_agent'),
-        qualifyWith(CLAUDE_TOOL_NAMING, 'jira', 'end_agent'),
-        qualifyWith(CLAUDE_TOOL_NAMING, 'browser', 'spawn_agent'),
-        qualifyWith(CLAUDE_TOOL_NAMING, 'browser', 'end_agent'),
-      ].sort(),
-    )
-    // ⚠️ **And the shape, once, so a change of convention is visible here rather than only in a set
-    // comparison that would still be equal to itself.**
-    expect(qualifyWith(CLAUDE_TOOL_NAMING, 'jira', 'spawn_agent')).toBe('mcp__jira__spawn_agent')
-  })
-
-  it('⚑ nothing granted derives nothing — the launch every session before 516 had', () => {
-    expect(forbiddenExternalSpellings(undefined)).toEqual([])
-    expect(forbiddenExternalSpellings({ servers: [], reservedToolNames: ['spawn_agent'] })).toEqual(
-      [],
-    )
-  })
-})
-
 /* ──────────────────────────────────────────────── §4 · the launch, on start AND on reopen */
 
 class FakeQuery implements ClaudeQuery {
@@ -274,7 +236,6 @@ async function capturedOptions(
 describe('516 §4 · what a launch is actually handed', () => {
   const REACH: ExternalMcpReach = {
     servers: [{ name: 'jira', url: 'http://127.0.0.1:8765/mcp' }],
-    reservedToolNames: ['spawn_agent'],
   }
 
   it('🔴 start AND reopen carry the granted server, and the pin does not move', async () => {
@@ -294,10 +255,11 @@ describe('516 §4 · what a launch is actually handed', () => {
       // §5 below is the census that keeps the docblock saying otherwise.
       expect(options.strictMcpConfig, launch).toBe(true)
       expect(options.settingSources, launch).toEqual([])
-      // ⛔ **And the backstop, on the same launch**: none of our names is callable under it. Beside
-      // it stands only Claude's own question tool, off on every launch — Claude's own `Agent`,
-      // `Workflow` and `Task` stay offered (D-014).
-      expect(options.disallowedTools, launch).toEqual(['AskUserQuestion', 'mcp__jira__spawn_agent'])
+      const externalTool = qualifyWith(CLAUDE_TOOL_NAMING, 'jira', 'spawn_agent')
+      const internalTool = qualifyWith(CLAUDE_TOOL_NAMING, TOOLSET.server, 'spawn_agent')
+      expect(externalTool).toBe('mcp__jira__spawn_agent')
+      expect(externalTool).not.toBe(internalTool)
+      expect(options.disallowedTools, launch).toEqual(['AskUserQuestion'])
     }
   })
 
@@ -363,7 +325,6 @@ it.each(['start', 'resume'] as const)(
       launch,
       {
         servers: [{ name: 'fictional-registry', url: 'http://127.0.0.1:8124/mcp' }],
-        reservedToolNames: [],
       },
       [route],
     )

@@ -6,7 +6,7 @@ import { closeSync, existsSync, openSync, readdirSync, readSync, statSync } from
 import { join } from 'node:path'
 import { StringDecoder } from 'node:string_decoder'
 import { query } from '@anthropic-ai/claude-agent-sdk'
-import { claudeMcpServersFor, forbiddenExternalSpellings } from './agent-tools'
+import { claudeMcpServersFor } from './agent-tools'
 import type { ExternalMcpReach } from '../external-mcp'
 import { qualifyWith } from '../tool-inventory'
 import { CLAUDE_TOOL_NAMING } from './tool-naming'
@@ -870,7 +870,6 @@ export class ClaudeRuntime implements AgentRuntime {
 
     handle.noteDeclaredToolset(agentTools)
 
-    const deniedToolNames = [...CLAUDE_TOOLS_TURNED_OFF, ...forbiddenExternalSpellings(externalMcp)]
     const guardHooks = promptGuardHooks(
       () => handle.approval.effective,
 
@@ -890,7 +889,7 @@ export class ClaudeRuntime implements AgentRuntime {
 
       tools: [...SEARCH_TOOLS_VOCABULARY, ...(builtInSkills ? ['Skill'] : [])],
 
-      disallowedTools: deniedToolNames,
+      disallowedTools: [...CLAUDE_TOOLS_TURNED_OFF],
 
       ...(effort && claudeEffort(effort) ? { effort: claudeEffort(effort)! } : {}),
 

@@ -1,5 +1,5 @@
 import type { McpServerAsked, McpServerRequestOutcome } from './host-command-contracts'
-import { type ToolRefusal, AGENT_TOOL_SERVER, TOOL_NAMES } from '../agent-tools'
+import { type ToolRefusal, AGENT_TOOL_SERVER } from '../agent-tools'
 import { foldProfileName } from '../../db/identity'
 import {
   A_PERSON_DID_IT,
@@ -23,8 +23,6 @@ import {
   type ExternalMcpServerRow,
   externalMcpNameRefusal,
   externalMcpUrlRefusal,
-  collidingToolNames,
-  externalMcpCollisionRefusal,
   theAddressOf,
 } from '../../../shared/external-mcp'
 import {
@@ -191,38 +189,7 @@ export class McpServerRequests {
     return this.store.agentIdentityOf(profileSlug)
   }
 
-  /**
-   * 🔴 **Register one external MCP server — and this method IS the refusal rail** (516, HO-040 §4.3,
-   * `HO-042` §2).
-   *
-   * ## ⛔ Three refusals, in this order, and the order is the point
-   *
-   * 1. **The name**, against {@link AGENT_TOOL_SERVER} and the `__` rule — cheap, local, and it
-   *    needs no network.
-   * 2. **The URL**, loopback and credential-free — also local.
-   * 3. 🔴 **The ROSTER**, which is the only one that costs a handshake: this app asks the server
-   *    what it offers and refuses the WHOLE server if any of its raw tool names is one of ours.
-   *
-   * ⚑ **Cheapest first, so a typo never opens a socket**, and each refusal is a sentence naming what
-   * to do about it (`425`).
-   *
-   * ## 🔴 Why the whole server, and why not a proxy
-   *
-   * Refuse an external server whose tools collide with app tool names. The probe assumes a loopback server at a URL the person configured; it does not close a server's ability to change its inventory afterward. Revisit proxy enforcement if registration admits third-party or remote servers; see {@link externalMcpCollisionRefusal}.
-   *
-   * ## ⚠️ What this preflight is NOT
-   *
-   * ⛔ **It is not repeated at every launch**, which `507` §4.2 recommended and this build does not
-   * do. A handshake that fails open on its own deadline cannot be a rail — a slow server would
-   * simply not be checked — so the guarantee rests where the PO put it: on the provider's own deny
-   * vocabulary, derived from `TOOL_NAMES` for every granted server on every launch
-   * (`claudeMcpServersFor` and `forbiddenExternalSpellings`). ⚑ **That set does not depend on asking
-   * the server anything**, so a roster that drifts after registration still cannot present one of
-   * our names to the model. ⚠️ What is lost is DETECTION of the drift, and `516`'s response files it
-   * as a finding rather than leaving it implied.
-   *
-   * @throws an `Error` carrying the sentence a person is shown.
-   */
+  /** Register after validating the namespace and checking that the endpoint speaks MCP. */
   async registerExternalMcpServer(said: {
     name: string
     url: string
@@ -231,10 +198,6 @@ export class McpServerRequests {
     const name = said.name.trim()
     const url = said.url.trim()
     await this.whatAServerOffers(name, url)
-    // ⛔ **`reach` passes through this door UNJUDGED, and that is the difference between it and the
-    // three refusals above** (524, `HO-048` §1). Those answer *may this be registered at all*; this
-    // answers *who is it for*, which is a person's choice and has no wrong value — the PO's whole
-    // point is that the app stopped asking it once per identity and started asking it once.
     const row = await this.book.registerExternalMcpServer({ name, url, reach: said.reach })
     // ⛔ **The store's null is *that name is taken*, and it is the only reason it answers one** — the
     // creation door's rule one table over (`419`). A sentence naming the folded name is what a
@@ -299,8 +262,7 @@ export class McpServerRequests {
 
   /**
    * What a server offers, once its name and address pass the rules — the network call a
-   * registration makes before it writes anything, the Add form's and an approval's alike. Refused
-   * whole when one of its tools is named as one of this app's own.
+   * registration makes before it writes anything, the Add form's and an approval's alike.
    */
   private async whatAServerOffers(name: string, url: string): Promise<readonly string[]> {
     // ⛔ **`AGENT_TOOL_SERVER`, imported and never spelled** — it owns the word `brobot` (`466`), and
@@ -309,21 +271,11 @@ export class McpServerRequests {
     if (badName !== null) throw new Error(badName)
     const badUrl = externalMcpUrlRefusal(url)
     if (badUrl !== null) throw new Error(badUrl)
-    let offered: readonly string[]
     try {
-      offered = await discoverExternalMcpTools(url)
+      return await discoverExternalMcpTools(url)
     } catch (error) {
-      // ⚠️ **NOT PERFORMED rather than assumed** (standing rule 13). A server that could not be
-      // asked is not a server that was found clean: the registration is refused, and the sentence
-      // says which half failed so a person can start the thing and try again.
       throw new ServerNotReached(url, error)
     }
-    // ⛔ **`TOOL_NAMES`, imported from `agent-tools.ts` and never copied** — brief §3.2.
-    const colliding = collidingToolNames(offered, TOOL_NAMES)
-    if (colliding.length > 0) {
-      throw new Error(externalMcpCollisionRefusal(foldProfileName(name), colliding))
-    }
-    return offered
   }
 
   /**
@@ -338,9 +290,9 @@ export class McpServerRequests {
    * the grants for the agents the request named, and the request settled as approved. Only that
    * commit answers "Registered". An address that cannot be asked keeps the request open with
    * nothing written, unless it ended, or its name was registered, while the address was asked. A
-   * clash with this app's tool names, or another name at the address, ends it as
-   * `could-not-register`; the person registering that name meanwhile ends it as `superseded`. A
-   * press that finds its asker starting writes nothing and says to press again in a moment.
+   * different server at the same address ends it as `could-not-register`. The person registering
+   * that name meanwhile ends it as `superseded`. A press that finds its asker starting writes
+   * nothing and says to press again in a moment.
    * Refusing registers nothing. Every ending is written whole or not at all, and the asker is told
    * as it commits.
    */

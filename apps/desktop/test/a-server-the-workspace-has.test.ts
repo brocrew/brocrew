@@ -61,7 +61,7 @@ const migrationsFolder = join(here, '../src/main/db/migrations')
  *
  * ⚠️ **`516`'s suite is the other half of this measurement and is NOT duplicated here.** Every
  * registration in that file now passes `reach: 'restricted'` and every one of its assertions still
- * holds — the collision rail, *a registration grants nobody*, the tick, the cascade, the Codex arm —
+ * holds — *a registration grants nobody*, the tick, the cascade, the Codex arm —
  * which is `HO-048` §1.1's *"the narrow half survives"* asserted by re-running it rather than by
  * claiming it. **§3 below is the one row of it this file repeats**, because obligation 4 wants the
  * positive control standing beside the widening rather than in another file.
@@ -472,25 +472,10 @@ describe('524 · a server the workspace has', () => {
   // ───────────────────────────────────────────────────────────────────────────────────────────
 
   describe('§5 · what is newly reachable, and what is still governed', () => {
-    it('🔴 nothing about what happens when a tool is CALLED moved', async () => {
-      // ⛔ **`HO-048` §1.2, asserted rather than restated in a docblock**: *"An available-to-all
-      // server is still governed by the permission a person answers, and still refused whole if it
-      // collides with one of our verb names. This ruling changes who gets OFFERED a tool. It changes
-      // nothing about what happens when one is CALLED."*
-      const ours = TOOL_NAMES[0]
-      const colliding = await localMcpServer(['search_logs', ours])
-      // ⚑ **Registered as EVERYONE'S**, which is the arm this dispatch created: the refusal has to
-      // hold on the wide row, not only on the narrow one `516` measured.
-      await expect(register('bad', colliding.url, 'everyone')).rejects.toThrow(new RegExp(ours))
-      expect(host.agentIdentities().externalMcpServers).toEqual([])
-
-      // ⛔ **And the reserved roster still travels with the servers** — it is what the adapter derives
-      // Claude's `disallowedTools` from, and it is not conditioned on how a server was registered.
-      const clean = await localMcpServer(['search_logs'])
-      await register('kibana', clean.url, 'everyone')
-      await openAndClose('worker')
-      await openAndClose('worker')
-      expect(lastLaunch().externalMcp?.reservedToolNames).toEqual(TOOL_NAMES)
+    it('launches with an everyone server whose tool name also exists on BroCrew', async () => {
+      const server = await localMcpServer(['search_logs', TOOL_NAMES[0]])
+      await register('kibana', server.url, 'everyone')
+      expect(await handedTo('worker', 'claude')).toEqual(['kibana'])
     })
 
     // 🔴 **RE-AIMED at `605`.** ⛔ This said *it reaches no CODEX conversation*, on `HO-042` §3.
@@ -510,12 +495,6 @@ describe('524 · a server the workspace has', () => {
       expect(await handedTo('worker', 'claude')).toEqual(['kibana'])
       expect(capabilitiesFor('codex').externalMcpServers.state).toBe('available')
       expect(capabilitiesFor('claude').externalMcpServers.state).toBe('available')
-
-      // ⛔ **And the reserved roster travels on BOTH**, because it is derived from the app's own
-      // inventory and not from the provider. ⚠️ **What each adapter can DO with it differs** —
-      // Claude turns it into `disallowedTools`, Codex has no deny vocabulary to turn it into
-      // anything — and `605`'s response says so rather than letting this line imply parity.
-      expect(lastLaunch().externalMcp?.reservedToolNames).toEqual(TOOL_NAMES)
     })
   })
 

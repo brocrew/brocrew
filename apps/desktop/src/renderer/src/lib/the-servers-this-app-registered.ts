@@ -19,18 +19,6 @@ import type {
  * > `AgentIdentities.externalMcpServers` / `externalMcpServers()`, **but needs an adapter for safe
  * > fields and a workspace projection**; the current registry is not a seven-destination read."*
  *
- * ## ⛔ What SAFE means here, derived from the door rather than from v2.10
- *
- * ⚠️ **v2.10's own contract asks the host to redact:** *"The host must redact sensitive URL/command
- * information before populating location."* ⛔ **This product needs no redaction step, and the
- * reason is a rail that already ran.** {@link externalMcpUrlRefusal} refuses, at registration, a URL
- * carrying a username or password — *"BroBot2 stores no credential for an external server yet, so a
- * URL that contains one is refused rather than saved"* — and refuses every host but loopback. ⚑ **So
- * a stored `url` cannot hold a secret**: the only way one reaches this column is a door that turned
- * it away. 🔴 **A renderer-side redactor would be a second authority on that rail**, free to disagree
- * with it the day the door's alphabet moves, and it would hide from a person the one string they
- * must be able to read to know which server this is.
- *
  * ⛔ **The row is drawn WHOLE and nothing about it is invented.** Five columns exist
  * ({@link ExternalMcpServerRow}) and five are what this answers for. v2.10's register also draws a
  * description, a transport pill, a tool standing and reported conversation links; **this product has

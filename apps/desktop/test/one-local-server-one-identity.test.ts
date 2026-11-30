@@ -12,7 +12,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   capabilitiesFor,
   type ExternalMcpReach,
@@ -23,10 +23,7 @@ import {
 import { FakeProviderSessions, FakeRuntime } from '@brobot2/runtime/testing'
 // ⚑ **The adapter's own two functions, by path** — `two-verbs-one-sentence.test.ts`'s idiom, and
 // for its reason: these are Claude's half and are not on the package's neutral surface.
-import {
-  claudeMcpServersFor,
-  forbiddenExternalSpellings,
-} from '../../../packages/runtime/src/claude/agent-tools'
+import { claudeMcpServersFor } from '../../../packages/runtime/src/claude/agent-tools'
 import type { Provider } from '@brobot2/shared'
 import type { ExternalMcpServerRow } from '../src/shared/external-mcp'
 import { type AppDatabase, openDatabase } from '../src/main/db/connection'
@@ -183,7 +180,7 @@ describe('one local server, one identity', () => {
    * default — *"is this server everyone's? is a property of the server"* — and made the grant table
    * *"exactly what it should always have been: the mechanism for the exception"*, with *"do not
    * elaborate it"* beside it. ⚑ **So this suite became the POSITIVE CONTROL for the narrow half**:
-   * every assertion below — the collision rail, *a registration grants nobody*, the tick, the
+   * every assertion below — *a registration grants nobody*, the tick, the
    * cascade, the Codex arm — is re-run unchanged against a restricted server, and every one of them
    * still holds.
    *
@@ -196,58 +193,16 @@ describe('one local server, one identity', () => {
     host.registerExternalMcpServer({ ...said, reach: 'restricted' })
 
   // ───────────────────────────────────────────────────────────────────────────────────────────
-  // §1 · the refusal rail, against two real servers, in one sample
+  // §1 · registration and namespace checks
   // ───────────────────────────────────────────────────────────────────────────────────────────
 
-  describe('§1 · a colliding server is refused and a non-colliding one is admitted', () => {
-    it('🔴 both answers in ONE sample, from two servers one tool name apart', async () => {
-      // ⛔ **The two fixtures differ in exactly ONE name**, which is standing rule 3's *"the same
-      // call one fact over allowed"*: anything else and the pairing would be measuring the
-      // difference between two unrelated servers.
+  describe('§1 · external MCP registration', () => {
+    it('registers servers that offer the same tool name as BroCrew', async () => {
       const ours = TOOL_NAMES[0]
-      const colliding = await localMcpServer(['search_issues', ours])
-      const clean = await localMcpServer(['search_issues', 'create_issue'])
-
-      await expect(registerRestricted({ name: 'bad', url: colliding.url })).rejects.toThrow(
-        new RegExp(ours),
-      )
-      const admitted = await registerRestricted({ name: 'jira', url: clean.url })
-
-      expect(admitted.name).toBe('jira')
-      expect(admitted.url).toBe(clean.url)
-      // ⛔ **The refused one left NOTHING behind**, which is the half a refusal message cannot show:
-      // *refuse the server* means the row is not written, not that it is written and ignored.
+      const server = await localMcpServer(['search_issues', ours, ours.toUpperCase()])
+      const row = await registerRestricted({ name: 'jira', url: server.url })
+      expect(row).toMatchObject({ name: 'jira', url: server.url })
       expect(registeredNames()).toEqual(['jira'])
-    })
-
-    it('⛔ a one-character rename is the SAME collision — both sides are folded', async () => {
-      // 🔴 **The rail is about a NAME the model would learn, and a model cannot tell `Give_Work`
-      // from `give_work`** (HO-040 §4.3: *"a model cannot be expected to tell them apart"*).
-      // ⛔ A comparison that folded only our side would let a capitalisation walk straight past the
-      // one rail this build has.
-      const shouty = await localMcpServer([TOOL_NAMES[0]!.toUpperCase()])
-      await expect(registerRestricted({ name: 'shouty', url: shouty.url })).rejects.toThrow(
-        /already governs/,
-      )
-      // ⚑ **The pairing, one fact over**: a name that merely LOOKS like one of ours is admitted, so
-      // the fold is a fold rather than a substring match.
-      const near = await localMcpServer([`${TOOL_NAMES[0]!}_v2`])
-      expect((await registerRestricted({ name: 'near', url: near.url })).name).toBe('near')
-    })
-
-    it('⛔ the refusal names the tools, so a person can act on it', async () => {
-      // ⚑ **Two of OUR names, read from `TOOL_NAMES` rather than typed**, offered in the reverse of
-      // the order the refusal names them — so the sentence is shown to list them in its own order
-      // (sorted), not to echo the server's.
-      const ours: string[] = [...TOOL_NAMES.slice(0, 2)].sort()
-      const server = await localMcpServer([...[...ours].reverse(), 'search_issues'])
-      await expect(registerRestricted({ name: 'bad', url: server.url })).rejects.toThrow(
-        new RegExp(ours.join(', ')),
-      )
-      // ⚑ **And it says what to do** — `425`'s rule: a refusal a person cannot act on is a wall.
-      await expect(registerRestricted({ name: 'bad', url: server.url })).rejects.toThrow(
-        /Rename them on the server/,
-      )
     })
 
     it('⛔ `brobot` is reserved, and a name one letter over is admitted in the same sample', async () => {
@@ -278,23 +233,35 @@ describe('one local server, one identity', () => {
       )
     })
 
-    it('⛔ a URL that is not loopback, or carries a credential, is refused', async () => {
+    it('registers an HTTP endpoint whose hostname is outside loopback', async () => {
       const server = await localMcpServer(['search_issues'])
-      await expect(
-        registerRestricted({ name: 'remote', url: 'http://example.com/mcp' }),
-      ).rejects.toThrow(/not on this machine/)
-      await expect(
-        registerRestricted({ name: 'creds', url: 'http://me:pw@127.0.0.1:8765/mcp' }),
-      ).rejects.toThrow(/username or password/)
-      // ⚑ **The pairing**: the same door, one fact over, admits the local one.
-      expect((await registerRestricted({ name: 'local', url: server.url })).name).toBe('local')
-      expect(registeredNames()).toEqual(['local'])
+      const address = 'https://server.invalid/mcp'
+      const fetch = globalThis.fetch
+      const routed = vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
+        expect(String(input)).toBe(address)
+        return fetch(server.url, init)
+      })
+      try {
+        const row = await registerRestricted({ name: 'remote', url: address })
+        expect(row).toMatchObject({ name: 'remote', url: address })
+        expect(routed).toHaveBeenCalled()
+      } finally {
+        routed.mockRestore()
+      }
+    })
+
+    it('leaves URL credentials to the HTTP transport and keeps its failure', async () => {
+      const server = await localMcpServer([])
+      const address = new URL(server.url)
+      address.username = 'fake-user'
+      address.password = 'fake-password'
+      await expect(registerRestricted({ name: 'creds', url: address.href })).rejects.toThrow(
+        /Couldn't reach the server/,
+      )
+      expect(registeredNames()).toEqual([])
     })
 
     it('⚠️ a server that could not be asked is NOT PERFORMED, and nothing is registered', async () => {
-      // 🔴 **Standing rule 13, and the distinction is load-bearing.** A server that answers an empty
-      // roster has no collision and REGISTERS; one that cannot be asked has not been found clean,
-      // and registering it would be this app inferring a fact it never measured.
       await expect(
         registerRestricted({ name: 'down', url: 'http://127.0.0.1:9/mcp' }),
       ).rejects.toThrow(
@@ -338,27 +305,18 @@ describe('one local server, one identity', () => {
       await personOpens('worker')
       const granted = lastLaunch()
       expect(granted.externalMcp?.servers).toEqual([{ name: 'jira', url: server.url }])
-      // ⛔ **…and the roster travels with it**, because the adapter derives the deny vocabulary from
-      // it and `packages/runtime` cannot see `TOOL_NAMES`.
-      expect(granted.externalMcp?.reservedToolNames).toEqual([...TOOL_NAMES])
-
       // 5 · ⚑ **the control, in the same sample**: the identity nobody ticked is handed NOTHING —
       //     and the field is absent rather than empty, so its launch is what it was before `516`.
       await personOpens(DEFAULT_PROFILE_ID)
       expect(lastLaunch().hasField).toBe(false)
       expect(lastLaunch().externalMcp).toBeUndefined()
 
-      // 6 · 🔴 **and what Claude is actually handed, through the product's own two functions.** A
-      //     second spelling of the union here would be this test's idea of the launch rather than
-      //     the launch.
+      // 6 · What Claude is handed through the product's own server builder. A
       const servers = claudeMcpServersFor(
         { server: AGENT_TOOL_SERVER, tools: [] },
         granted.externalMcp?.servers ?? [],
       )
       expect(servers).toEqual({ jira: { type: 'http', url: server.url } })
-      expect(forbiddenExternalSpellings(granted.externalMcp)).toContain(
-        `mcp__jira__${TOOL_NAMES[0]}`,
-      )
     })
 
     it('⛔ a REOPEN carries it too — for Claude that is the only way it comes back', async () => {

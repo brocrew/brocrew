@@ -93,7 +93,6 @@ describe('347 · the Claude half of the tool asymmetry', () => {
           agentTools: oneTool,
           externalMcp: {
             servers: [{ name: 'person-server', url: 'http://127.0.0.1:9234/mcp' }],
-            reservedToolNames: [],
           },
         }
         let handle: SessionHandle | undefined

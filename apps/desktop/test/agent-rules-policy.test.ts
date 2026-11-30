@@ -274,7 +274,7 @@ describe('standing-rule authority belongs to the host and changes remain attribu
         reach: 'everyone',
       })
       const giver = await start('wren', provider)
-      expect(launches.at(-1)?.externalMcp?.reservedToolNames).toEqual(TOOL_NAMES)
+      expect(launches.at(-1)?.externalMcp?.servers.map((server) => server.name)).toEqual(['notes'])
       expect(TOOL_NAMES).toHaveLength(33)
       expect(TOOL_NAMES).toContain('write_agent_rules')
       const primary = await start(DEFAULT_PROFILE_ID, provider)
@@ -304,7 +304,7 @@ describe('standing-rule authority belongs to the host and changes remain attribu
       expect(store.workById(given.piece)?.givenBy).toBe(giver)
       expect(store.recordedOne(helper)?.provider).toBe(provider)
       const helperNames = handed.at(-1)!.tools.map((one) => one.name)
-      expect(launches.at(-1)?.externalMcp?.reservedToolNames).toEqual(TOOL_NAMES)
+      expect(launches.at(-1)?.externalMcp?.servers.map((server) => server.name)).toEqual(['notes'])
       expect(helperNames).toHaveLength(33)
       expect(helperNames).toContain('write_agent_rules')
       await host.close(helper, window)
@@ -315,7 +315,7 @@ describe('standing-rule authority belongs to the host and changes remain attribu
       await host.resumeSession(helper, window)
       expect(handed).toHaveLength(count + 1)
       expect(handed.at(-1)!.tools.map((one) => one.name)).toEqual(helperNames)
-      expect(launches.at(-1)?.externalMcp?.reservedToolNames).toEqual(TOOL_NAMES)
+      expect(launches.at(-1)?.externalMcp?.servers.map((server) => server.name)).toEqual(['notes'])
       expect((await replace(giver)).ok).toBe(false)
       expect(await replace(helper)).toMatchObject({ ok: true, result: { conversation: helper } })
     },

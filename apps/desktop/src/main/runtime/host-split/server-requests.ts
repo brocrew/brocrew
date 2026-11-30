@@ -2,7 +2,6 @@ import { capabilitiesFor, ExternalMcpDiscoveryError, type ExternalMcpReach } fro
 import { type Provider } from '@brobot2/shared'
 import { type AnswerAck } from '../../../shared/runtime-ipc'
 import type { SessionStore } from '../../db/session-store'
-import { TOOL_NAMES } from '../agent-tools'
 import type { ActedBy } from '../../../shared/who-did-it'
 import { type McpServerRequestEnding } from '../../../shared/mcp-server-requests'
 
@@ -28,7 +27,8 @@ import { type McpServerRequestEnding } from '../../../shared/mcp-server-requests
  *
  * ## 🔴 524 · what this resolves is no longer *the grants*, and the difference IS the ruling
  *
- * `store.externalMcpServersFor` includes every server available to all and this identity's explicit grants, including for an identity never granted anything. Each tool still passes through provider permissions, and `reservedToolNames` is derived for every included server.
+ * `store.externalMcpServersFor` includes every server available to all and this identity's explicit
+ * grants. Calls to those tools still pass through provider permissions.
  *
  * ⛔ **`profileSlug === null` was NOT widened, and the guard below is the decision.** An
  * available-to-all server is available to every IDENTITY; an adopted conversation is running as
@@ -43,18 +43,7 @@ import { type McpServerRequestEnding } from '../../../shared/mcp-server-requests
  * grant they could no longer edit. ⛔ **That is why the guard is HERE and not on the write**, and
  * it is what will still be true the next time a provider's entry is not `available`.
  *
- * ## ⚑ The reserved roster travels with the servers
- *
- * ⛔ **`TOOL_NAMES` is handed over rather than read by the adapter**, because `packages/runtime`
- * cannot see this app's inventory and must not restate it (brief §3.2). ⚠️ It is what the adapter
- * derives Claude's `disallowedTools` from — the race backstop the PO accepted in place of a proxy.
- *
- * ## ⚠️ Absent when there is nothing, so nothing changes for a launch nobody granted anything
- *
- * ⛔ **An empty grant returns `{}` and not `{ externalMcp: { servers: [], … } }`.** The two are
- * equivalent downstream by construction — `claudeMcpServersFor` and `forbiddenExternalSpellings`
- * both treat an empty list as nothing — and returning the object anyway would make every existing
- * launch's options differ from what they were, for no fact.
+ * An empty server list leaves the external MCP option absent.
  */
 function externalMcpContext(
   store: SessionStore,
@@ -68,7 +57,6 @@ function externalMcpContext(
   return {
     externalMcp: {
       servers: servers.map((one) => ({ name: one.name, url: one.url })),
-      reservedToolNames: TOOL_NAMES,
     },
   }
 }

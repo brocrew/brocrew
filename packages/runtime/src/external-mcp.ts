@@ -17,9 +17,6 @@ import { didNotAnswerInTime, withDeadline } from './internal/bounded'
  * ⚑ What actually connected is the CHILD's own inventory, which `392` already reads and this build
  * deliberately does not duplicate.
  *
- * ⚠️ **No `headers` and no credential of any kind.** Stage 1 is unauthenticated loopback only
- * (`507` §8, brief §4) — an authenticated server needs Keychain storage, a login/refresh/revoke
- * surface and redaction tests, and none of that is priced.
  */
 interface ExternalMcpServer {
   /** ⛔ Folded, and it is the namespace both providers publish the server's tools under. */
@@ -28,31 +25,10 @@ interface ExternalMcpServer {
   readonly url: string
 }
 
-/**
- * 🔴 **What one launch may reach, plus the names no external server may spell** (516).
- *
- * ## ⛔ Why the reserved roster rides HERE rather than being read from this package
- *
- * `TOOL_NAMES` is the app's own inventory and it lives in `apps/desktop/src/main/runtime/agent-tools.ts`.
- * ⚠️ **This package cannot import it and must not restate it** — brief §3.2: *"imported from
- * `agent-tools.ts`, never copied"* — so the roster arrives as an argument from its single
- * definition, exactly as {@link ExternalMcpServer} arrives from its single table.
- *
- * ⚑ **The adapters need it because the BACKSTOP is provider-side.** `HO-042` §2 ruled the refusal
- * rail sufficient *and* named its limit: the rail asks a server what it offers, and the provider
- * asks again a moment later. What closes that window is each provider's own deny vocabulary —
- * Claude's `disallowedTools` — and only an adapter knows how its provider spells
- * `<server>__<tool>`.
- *
- * ⛔ **Absent means this session was granted nothing**, which is every session until a person
- * registers a server and ticks an identity. An absent field and an empty `servers` array must reach
- * the provider identically, so nothing changes for a launch nobody granted anything.
- */
+/** External servers available to one provider launch. */
 export interface ExternalMcpReach {
   /** The servers this identity holds a grant row for, in the store's own order. */
   readonly servers: readonly ExternalMcpServer[]
-  /** ⛔ OUR tool names, so no external spelling of one can be called. Never spelled in here. */
-  readonly reservedToolNames: readonly string[]
 }
 
 /**
@@ -99,13 +75,7 @@ export async function listEveryTool(client: Client, options?: RequestOptions): P
  * 🔴 **Ask one external server what it offers — `initialize` then `tools/list`, and nothing else**
  * (516, `507` §4.2).
  *
- * ⛔ **This is the only place this app speaks MCP as a CLIENT**, and it exists because the ruled
- * refusal needs a roster to refuse against: `HO-042` §2 — *"The property I ruled is none of our verb
- * names reaches the model, and your rail guarantees it."* ⚠️ A rail that guessed what a server
- * offers would guarantee nothing.
- *
- * ⚑ **It calls no tool and reads no resource.** A preflight that executed anything would be this
- * app running a stranger's code to decide whether to trust it.
+ * The registry uses this handshake to confirm the endpoint speaks MCP and record its tools.
  *
  * ⛔ **It always closes**, including on the deadline path — {@link withDeadline} releases the
  * AWAITER and never the work, which is the distinction that module is written around.

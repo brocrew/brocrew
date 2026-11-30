@@ -300,7 +300,7 @@ describe('516 §3 · the registry block', () => {
     // refusal here is *the server was not running*, and a refusal a person has to retype is a
     // refusal they cannot act on (`425`).
     answers.registerFails =
-      '“jira” publishes a tool BroBot2 already governs — spawn_agent. Rename it on the server.'
+      "Couldn't reach the server at http://127.0.0.1:9002/mcp. Check that it's running and try again."
     const m = await openRegistry()
     const name = m.q('external-mcp-name') as HTMLInputElement
     const url = m.q('external-mcp-url') as HTMLInputElement
@@ -313,7 +313,7 @@ describe('516 §3 · the registry block', () => {
     await new Promise((resolve) => setTimeout(resolve, 0))
     await nextTick()
 
-    expect(m.q('external-mcp-add-refusal').textContent).toContain('spawn_agent')
+    expect(m.q('external-mcp-add-refusal').textContent).toBe(answers.registerFails)
     expect((m.q('external-mcp-name') as HTMLInputElement).value).toBe('other')
   })
 
@@ -339,16 +339,8 @@ describe('516 §3 · the registry block', () => {
       "The server at http://127.0.0.1:9002/mcp didn't answer in time. Nothing was registered.",
     ],
     [
-      'address',
-      '“http://example.invalid/mcp” is not on this machine. BroCrew can only register an unauthenticated server running locally — localhost, 127.0.0.1 or [::1].',
-    ],
-    [
       'name taken',
       'There is already a server called other. Remove it first, or register this one under another name.',
-    ],
-    [
-      'tool collision',
-      '“other” publishes a tool BroCrew already governs — list_profiles. An agent cannot tell one of those apart from BroCrew’s own, so the whole server is refused rather than part of it. Rename it on the server, or register a server that does not publish that name.',
     ],
   ])(
     'a %s registration refusal stays visible when reading the list separately fails',

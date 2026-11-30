@@ -614,7 +614,7 @@ async function measure(scenario: Scenario, arm: ArmName): Promise<Measured> {
       model: 'claude-haiku-4-5',
       approvalMode: scenario.auto === true ? 'auto' : 'ask',
       ...(scenario.plan === true ? { planMode: true } : {}),
-      externalMcp: { servers: [{ name: SERVER, url: server.url }], reservedToolNames: [] },
+      externalMcp: { servers: [{ name: SERVER, url: server.url }] },
     })
     handle = started
     void (async () => {

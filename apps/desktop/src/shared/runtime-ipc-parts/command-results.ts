@@ -447,9 +447,7 @@ export interface RuntimeCommandResults {
    * shape one table over.
    *
    * ⛔ **There is no null arm**: every refusal this verb can meet is a REFUSAL carrying a sentence —
-   * a reserved name, a name with `__` in it, a non-loopback URL, a server that could not be asked,
-   * a collision with one of BroBot2's own tool names, or a name already taken — and a null would
-   * throw the sentence away, which is the half of criterion 11 that matters.
+   * an unusable or taken name, an invalid address, or a failed MCP handshake.
    */
   registerExternalMcpServer: ExternalMcpServerRow
   /**

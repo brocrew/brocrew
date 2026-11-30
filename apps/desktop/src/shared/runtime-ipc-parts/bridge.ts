@@ -745,9 +745,8 @@ export interface RuntimeBridge {
   /**
    * 🔴 **Register one external MCP server** (516) — a person's verb, on no toolset.
    *
-   * ⛔ **Rejects with a sentence** for a reserved or unusable name, a URL that is not
-   * credential-free loopback, a server that could not be asked what it offers, a server publishing
-   * one of BroBot2's own tool names, or a name already taken.
+   * ⛔ **Rejects with a sentence** for a reserved or unusable name, an invalid address,
+   * an endpoint that fails the MCP handshake, or a name already taken.
    */
   registerExternalMcpServer(input: {
     name: string

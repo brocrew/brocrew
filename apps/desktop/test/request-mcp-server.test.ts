@@ -256,14 +256,6 @@ describe('the person decides an agent’s MCP server request', () => {
       '“../notes” is not a usable server name — use letters, digits, dot, dash or underscore (max 64), and never two underscores together.',
     ],
     [
-      { url: 'https://fictional.example/mcp' },
-      '“https://fictional.example/mcp” is not on this machine. BroCrew can only register an unauthenticated server running locally — localhost, 127.0.0.1 or [::1].',
-    ],
-    [
-      { url: 'http://person:fictional@localhost/mcp' },
-      '“http://person:fictional@localhost/mcp” carries a username or password in the address. BroCrew stores no credential for an external server yet, so a URL that contains one is refused rather than saved.',
-    ],
-    [
       { url: 'file:///fictional/mcp' },
       '“file:///fictional/mcp” is not an http address. An MCP server is reached over http or https.',
     ],
@@ -277,6 +269,18 @@ describe('the person decides an agent’s MCP server request', () => {
     noRegistration()
     expect(world.store.mcpServerRequestsWaiting()).toEqual([])
   })
+
+  it.each(['https://fictional.example/mcp', 'http://fake:fictional@localhost/mcp'])(
+    'records a request at %s for the person to decide',
+    async (url) => {
+      const id = await ask(url)
+      expect(world.store.mcpServerRequestsWaiting()[0]?.requested).toMatchObject({
+        requestId: id,
+        url,
+      })
+      noRegistration()
+    },
+  )
 
   it('reports every bad field together rather than stopping after the first', async () => {
     const result = await call({
@@ -372,6 +376,24 @@ describe('the person decides an agent’s MCP server request', () => {
     )
     expect(server.connections).toBe(connections)
     expect(world.store.mcpServerRequestsWaiting()).toEqual([])
+  })
+
+  it('keeps a hostname named loopback distinct from the local address', async () => {
+    const server = await world.server()
+    await host.registerExternalMcpServer({
+      name: 'fictional-notes',
+      url: server.url,
+      reach: 'restricted',
+    })
+    const remote = new URL(server.url)
+    remote.hostname = 'loopback'
+    const connections = server.connections
+    const requestId = await ask(remote.href, { name: 'other' })
+    expect(world.store.mcpServerRequestsWaiting()[0]?.requested).toMatchObject({
+      requestId,
+      url: remote.href,
+    })
+    expect(server.connections).toBe(connections)
   })
 
   it('records same-name proposals independently for the person to decide', async () => {
@@ -521,19 +543,14 @@ describe('the person decides an agent’s MCP server request', () => {
     ])
   })
 
-  it('a tool-name collision settles could-not-register with no registry row', async () => {
+  it('approves a server whose tool name also exists on BroCrew', async () => {
     const server = await world.server(['list_tasks'])
     const id = await ask(server.url)
-    const ack = await decide(id)
-    expect(ack).toEqual({
-      outcome: 'refused',
-      stillOpen: false,
-      reason:
-        'Could not register: “fictional-notes” publishes a tool BroCrew already governs — list_tasks. An agent cannot tell one of those apart from BroCrew’s own, so the whole server is refused rather than part of it. Rename it on the server, or register a server that does not publish that name.',
-    })
-    await expect.poll(() => ending(id)).toMatchObject({ ending: 'could-not-register' })
-    noRegistration()
-    await expect.poll(notice).toContain('Nothing was registered.')
+    expect(await decide(id)).toMatchObject({ outcome: 'taken' })
+    await expect.poll(() => ending(id)).toMatchObject({ ending: 'approved' })
+    expect(world.store.externalMcpServers()).toEqual([
+      expect.objectContaining({ name: 'fictional-notes', url: server.url }),
+    ])
   })
 
   it('a concurrent second press cannot reach preflight while the first is pending', async () => {

@@ -276,7 +276,6 @@ describe('§2 · Codex’s kept *Always allow* — beside `config.toml`, and in 
         { name: 'kibana', url: KIBANA },
         { name: 'other', url: 'http://127.0.0.1:2/mcp' },
       ],
-      reservedToolNames: [],
     }
     expect(
       codexExternalMcpConfig(reach, [{ server: 'kibana', url: KIBANA, tool: 'search' }]),
@@ -294,7 +293,6 @@ describe('§2 · Codex’s kept *Always allow* — beside `config.toml`, and in 
     // (*"invalid transport"*), which is why the approval is kept beside `config.toml` and not in it.
     const reach = {
       servers: [{ name: 'other', url: 'http://127.0.0.1:2/mcp' }],
-      reservedToolNames: [],
     }
     expect(
       codexExternalMcpConfig(reach, [{ server: 'kibana', url: KIBANA, tool: 'search' }]),
@@ -310,7 +308,6 @@ describe('§2 · Codex’s kept *Always allow* — beside `config.toml`, and in 
     // `kibana` elsewhere handed it the first one's *Always allow*.
     const reach = {
       servers: [{ name: 'kibana', url: 'http://127.0.0.1:9/mcp' }],
-      reservedToolNames: [],
     }
     expect(
       codexExternalMcpConfig(reach, [{ server: 'kibana', url: KIBANA, tool: 'search' }]),

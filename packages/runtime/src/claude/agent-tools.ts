@@ -2,9 +2,6 @@ import { managedPluginHttpServers, type ManagedPluginMcpServer } from '../manage
 import type { McpServerConfig } from '@anthropic-ai/claude-agent-sdk'
 import { createAgentMcpServer } from '../agent-mcp-server'
 import type { AgentToolset } from '../agent-tools'
-import type { ExternalMcpReach } from '../external-mcp'
-import { CLAUDE_TOOL_NAMING } from './tool-naming'
-import { qualifyWith } from '../tool-inventory'
 
 /**
  * ⛔ **Claude's half of the tool asymmetry: an IN-PROCESS MCP server, rebuilt on every query**
@@ -86,7 +83,7 @@ export function claudeMcpServersFor(
     taken.add(one.name)
   }
   for (const one of external) {
-    // `{type:'http', url}` only: no `headers` (loopback, unauthenticated) and no `tools` policy, so an
+    // The URL goes to the HTTP transport. There is no per-server `tools` policy, so an
     // external tool is not auto-allowed and reaches `canUseTool` like any consequential call.
     servers[one.name] = { type: 'http', url: one.url }
   }
@@ -100,22 +97,4 @@ export function claudeMcpServersFor(
     ...servers,
     [ownServer]: createAgentMcpServer(toolset!),
   }
-}
-
-/**
- * Every spelling of one of our tool names that an external server could publish: Claude's
- * provider-side deny vocabulary, derived rather than written down. The registration preflight and
- * Claude's own handshake are independent asks, so a server changing its roster between them could
- * offer a name the preflight never saw. This set does not depend on asking the server: the SDK
- * removes a `disallowedTools` name from the model's context whatever the server answers.
- *
- * It uses `qualifyWith(CLAUDE_TOOL_NAMING, …)` because only this package knows how each provider
- * spells `<server>__<tool>` (measured in `tool-inventory.ts`). It blocks a name and does not refuse a
- * server; refusing is the registration door's job. Empty when nothing was granted.
- */
-export function forbiddenExternalSpellings(reach: ExternalMcpReach | undefined): readonly string[] {
-  if (reach === undefined) return []
-  return reach.servers.flatMap((server) =>
-    reach.reservedToolNames.map((leaf) => qualifyWith(CLAUDE_TOOL_NAMING, server.name, leaf)),
-  )
 }

@@ -572,7 +572,6 @@ describe('Codex launch settings stay with the launch', () => {
               { name: 'first', url: 'http://127.0.0.1:7001/mcp' },
               { name: 'second', url: 'http://127.0.0.1:7002/mcp' },
             ],
-            reservedToolNames: [],
           },
         }
         const runtime = new CodexRuntime(adopt(transport))
@@ -736,7 +735,6 @@ it.each(['start', 'resume'] as const)(
       managedPluginMcp: [route],
       externalMcp: {
         servers: [{ name: 'fictional-registry', url: 'http://127.0.0.1:8124/mcp' }],
-        reservedToolNames: [],
       },
     }
     const handle =

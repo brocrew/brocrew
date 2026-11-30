@@ -894,7 +894,7 @@ async function runArm(
           model: MODEL,
           signal,
           // ⚑ **The product's own door for a granted server** — `codexExternalMcpConfig`.
-          externalMcp: { servers: [{ name: SERVER_NAME, url: serverUrl }], reservedToolNames: [] },
+          externalMcp: { servers: [{ name: SERVER_NAME, url: serverUrl }] },
         }),
       )
       handle = opened

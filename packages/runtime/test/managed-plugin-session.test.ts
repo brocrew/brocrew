@@ -21,7 +21,6 @@ const initial = {
   providerHome: '/fictional/home',
   externalMcp: {
     servers: [{ name: 'person-server', url: 'http://127.0.0.1:9234/mcp' }],
-    reservedToolNames: [],
   },
   model: 'fictional-model',
 }
