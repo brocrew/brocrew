@@ -2,6 +2,7 @@ import type { WaitOn } from '../../../shared/task-contracts'
 import type { LedgerWalk, PersonsQuestion } from '../../../shared/question-contracts'
 import { clockTime, clockTimeFrom } from '../../../shared/clock'
 import { unreadSays } from './rows-unread'
+import { agoWords, fullTime } from './clock'
 import { localFields, localFormat, sameLocalDay } from '../../../shared/local-time'
 import { undrivenSentence } from '../../../shared/stalled-work'
 import type { WorkIncident, WorkIncidentKind } from '../../../shared/work-incidents'
@@ -163,6 +164,9 @@ export interface TodoRow {
   readonly files: PersonTodo['files']
   /** When it was asked, epoch ms: where Waiting on you lists it, oldest first. */
   readonly at: number
+  /** That time as the card says it, and the whole date; a question card's words in the same place. */
+  readonly when: string | null
+  readonly whenTitle: string | null
 }
 
 /** One incident as its entry draws it. */
@@ -286,6 +290,8 @@ export function workWaitsView(read: WorkWaitsRead, now: number): WorkWaitsView {
         text: todo.text,
         files: todo.files,
         at: todo.at,
+        when: agoWords(todo.at, now),
+        whenTitle: fullTime(todo.at),
       })),
       unread: !read.lastLookAnswered.todos,
       short: null,
