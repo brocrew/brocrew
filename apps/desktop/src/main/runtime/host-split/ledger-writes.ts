@@ -134,7 +134,7 @@ export class LedgerWrites {
     const slot = this.host.slots().get(sessionId)
     if (slot?.session != null) {
       this.host.publishOurs(slot.session, row)
-      landed?.()
+      this.itIsDown(row, landed)
       return
     }
     if (slot !== undefined) {
@@ -142,7 +142,7 @@ export class LedgerWrites {
         .then(() => {
           const neverRegistered = this.host.slots().get(sessionId) === slot && slot.session === null
           if (neverRegistered) {
-            if (this.appendIntoItsLedger(sessionId, row)) landed?.()
+            if (this.appendIntoItsLedger(sessionId, row)) this.itIsDown(row, landed)
           } else this.writeIntoItsLedger(sessionId, row, landed)
         })
         .catch((error: unknown) => {
@@ -154,7 +154,14 @@ export class LedgerWrites {
         })
       return
     }
-    if (this.appendIntoItsLedger(sessionId, row)) landed?.()
+    if (this.appendIntoItsLedger(sessionId, row)) this.itIsDown(row, landed)
+  }
+
+  private itIsDown(row: IntoItsLedger, landed: (() => void) | undefined): void {
+    landed?.()
+    // A conversation nobody named is called by its work's title, so every list that names
+    // conversations reads again.
+    if (row.type === 'work_retitled') this.host.theWorldMoved('conversations')
   }
 
   /**
