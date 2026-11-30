@@ -255,7 +255,7 @@ export class TurnGate {
    * machine then holds a different valid token it is reopened by itself —
    * {@link reopenOnARenewedSignIn}.
    *
-   * 🔴 **656 · WHAT it would cost is `REOPEN_COSTS` in `renderer/src/lib/reopening.ts`, and this
+   * 🔴 **656 · WHAT it would cost is `REOPEN_COSTS` in `test/helpers/reopen-costs.ts`, and this
    * paragraph no longer lists it.** ⛔ It used to name three costs — this session's `sessionGrants`,
    * `ultracode`, and every open card — and the list had drifted from the button's own sentence in
    * both directions (`643` F5): `ultracode` is a cost no conversation can pay today, and the work

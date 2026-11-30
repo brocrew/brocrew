@@ -8,7 +8,8 @@ import ConversationPane from '../src/renderer/src/components/ConversationPane.vu
 import SessionInfo from '../src/renderer/src/components/SessionInfo.vue'
 import { createAttachmentBook, draftKey } from '../src/renderer/src/lib/drafts'
 import type { DrawerTab } from '../src/renderer/src/lib/drawer'
-import { REOPEN_COSTS, REOPENING_SAYS } from '../src/renderer/src/lib/reopening'
+import { REOPENING_SAYS } from '../src/renderer/src/lib/reopening'
+import { REOPEN_COSTS } from './helpers/reopen-costs'
 import {
   acceptEvent,
   createSessionRecord,

@@ -1,7 +1,7 @@
 import { newConversationGive } from './lib/give-fixture'
 import { ToolWatchingResumeRuntime } from './lib/provider-double'
 import type { InjectedInstructionKind } from '../src/shared/instruction-contracts'
-import { legacyWorkspaceFiles } from './helpers/legacy-workspace-files'
+import { legacyWorkspaceFiles, WORKSPACE_INSTRUCTIONS } from './helpers/legacy-workspace-files'
 import {
   lstatSync,
   mkdirSync,
@@ -47,7 +47,7 @@ import {
   CODEX_INSTRUCTIONS_FILE,
   CODEX_OVERRIDE_FILE,
 } from '../src/main/providers/codex/layout.mjs'
-import { WORKSPACE_INSTRUCTIONS, workspaceInstructionFiles } from '../src/main/runtime/workspace'
+import { workspaceInstructionFiles } from '../src/main/runtime/workspace'
 import { RULE_WRITING_POLICY } from '../src/shared/capabilities'
 import { DEFAULT_PROFILE_ID } from '../src/shared/runtime-ipc'
 import { agentPreamble } from '../src/main/runtime/agent-preamble'

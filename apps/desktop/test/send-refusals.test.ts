@@ -3,7 +3,6 @@ import { capabilitiesFor } from '@brobot2/runtime'
 import { runtimeCommandSchema } from '../src/main/runtime/ipc'
 import {
   ALL_VERBS,
-  SEND_REFUSALS,
   SEND_VERBS,
   SIGN_IN_SUPERSEDED_BLOCK,
   WIRE_REFUSALS,
@@ -23,13 +22,10 @@ const VERB_REQUIRES: Partial<Record<WireVerb, Record<string, unknown>>> = {
   sendToChild: { agentId: 'agent_1' },
 }
 
-describe('the knowable verdicts are true of the code today', () => {
-  const row = (id: string) => SEND_REFUSALS.find((each) => each.id === id)!
-
-  it('the compaction refusals are never knowable — the fact reaches the window only as words', () => {
+describe('what the window can know of a compaction refusal', () => {
+  it('the compaction refusals reach the window only as words', () => {
     // Nothing published carries the fact as data: the window holds it only as the capability's
     // note a person reads.
-    expect(row('a-compaction-takes-no-attachments').knowable).toBe('never')
     const codex = capabilitiesFor('codex').requestCompaction
     expect(codex.state === 'available' ? codex.note : '').toContain('no instructions')
     // The capability is a state and words, nothing a gate could test. A field saying *"compacts

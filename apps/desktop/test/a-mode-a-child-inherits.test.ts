@@ -20,7 +20,6 @@ import {
 import type { CallerIdentity } from '../src/main/runtime/runtime-host'
 import { agentCallerId } from '../src/main/runtime/agent-tools'
 import { giveFactsForTest as factsWith } from './lib/give-facts-fixture'
-import { YOLO_MEANS } from '../src/renderer/src/lib/approval-mode'
 
 const HERE = fileURLToPath(new URL('.', import.meta.url))
 const REPO = join(HERE, '../../..')
@@ -131,15 +130,6 @@ describe('§3 · the table and the two sentences a person reads say the same thi
     const note = claude.state === 'available' ? (claude.note ?? '') : ''
     expect(note).toContain('nothing is sandboxed in either mode')
     expect(note).toContain('What this mode removes is the card')
-  })
-})
-
-describe('§4 · the mode’s own sentence', () => {
-  it('⛔ YOLO_MEANS names no provider’s flag and says nothing about the agents a conversation starts', () => {
-    // The shared line is shown for every provider, so it names no provider's flag.
-    expect(YOLO_MEANS).toContain('without approval prompts')
-    expect(YOLO_MEANS).not.toMatch(/--dangerously-skip-permissions|--yolo/)
-    expect(YOLO_MEANS).not.toMatch(/Agents this conversation/)
   })
 })
 
