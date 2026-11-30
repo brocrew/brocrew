@@ -169,13 +169,13 @@ describe('582 · the layer a person writes', () => {
       await host.close(second, window)
     })
 
-    it('⛔ a conversation already running is NOT changed by a save, which is what the sentence says', async () => {
+    it('⛔ a save does not recompose the instructions of a conversation already running', async () => {
       await bringIdentityIntoBeing('worker')
       const live = await personOpens('worker')
       const composedAtLaunch = bundles.length
       await host.instructAgent('worker', 'Never force-push.', undefined, window)
-      // ⚑ **Nothing recomposed**, which is what makes `TAKES_EFFECT_AT_THE_NEXT_LAUNCH` true of the
-      // thing it describes rather than a sentence somebody wrote (standing rule 8.2).
+      // ⚑ **Nothing recomposed**: a fresh start composes the newest rules, and an open conversation
+      // is given them with its next turn instead (`WHEN_SAVED_RULES_APPLY`).
       expect(bundles).toHaveLength(composedAtLaunch)
       await host.close(live, window)
     })

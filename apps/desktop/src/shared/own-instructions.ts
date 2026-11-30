@@ -461,30 +461,16 @@ export function waitingOnAPerson(
 }
 
 /**
- * ⛔ **The sentence every surface that offers this editor owes, and the ONE place it is written.**
- *
- * ## 🔴 Standing rule 8.2 is the whole of why it is worded like this
- *
- * ⚠️ **`HO-070` §3:** *"A sentence describing WHEN a fact is read is itself a fact about the system
- * — and getting it wrong is worse than getting the FACT wrong, because it makes an agent disbelieve
- * data that is correct."* ⛔ `574` measured the cost: BroBot stopped retrying a rail that would have
- * admitted it, because our own prose told it its facts were a snapshot.
- *
- * ⚑ **So this sentence scopes its claim to itself and says what the other surface does.** The
- * bundle is composed once per launch (`RuntimeHost.instructionContext`, before the first event is
- * pumped), so a rule saved now genuinely does not reach a conversation already running — and
- * `HO-009` §2.2 says to say so: *"A rule that must apply to a live agent now is also a message.
- * Both, or the person will believe a rule is in force that is not."*
+ * ⛔ **When saved rules apply, the ONE place this editor says it.** A sentence about WHEN a fact is
+ * read is itself a fact about the system, and a wrong one makes an agent or a person disbelieve
+ * what is true. A launch composes the newest rules into the instructions; an open conversation is
+ * given them with its next turn (`turnBlockChanges`), so nothing needs repeating in a message.
  */
-export const TAKES_EFFECT_AT_THE_NEXT_LAUNCH =
-  'Saved rules are added to an agent’s instructions when a conversation starts, so they reach ' +
-  'the next conversation this agent runs and not one that is already running. To change what a ' +
-  'running agent is doing now, send it a message as well.'
+export const WHEN_SAVED_RULES_APPLY =
+  'Newer rules apply on a fresh start. Existing chats get footer updates.'
 
 /** What the editor says when an identity has no versions at all. */
-export const NOBODY_HAS_WRITTEN_ONE =
-  'Nothing here yet. Anything you write becomes part of this agent’s instructions at its next ' +
-  'conversation, and stays there until you change it.'
+export const NOBODY_HAS_WRITTEN_ONE = 'No rules yet.'
 
 /**
  * 🔴 **One version, as a writer states it** — everything the store cannot derive for itself.
