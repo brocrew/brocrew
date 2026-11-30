@@ -12038,11 +12038,18 @@ export class RuntimeHost implements LiveHost {
     // are the same state transition and gave them one name. What makes THIS still a distinct
     // command is the composition below — release, then say so — not a distinct transition.
     await session.handle.setPlanMode(false)
-    await this.recordCommand(
-      session,
-      () => this.settingRows.endPlanMode(sessionId, this.now()),
-      'provider_session',
-    )
+    try {
+      await this.recordCommand(
+        session,
+        () => this.settingRows.endPlanMode(sessionId, this.now()),
+        'provider_session',
+      )
+    } catch (error) {
+      // A release that was not recorded did not happen: the provider goes back to planning, so the
+      // same press can be made again. A session that has ended meanwhile keeps the write's error.
+      await session.handle.setPlanMode(true).catch(() => {})
+      throw error
+    }
     // ⚑ 740 · what the ledger now holds — {@link recordPlanPhase} compares against it.
     session.planAsRecorded = false
     // ⚑ **D-018 · no longer planning**: leaving with no message starts no turn, so it is counted.
