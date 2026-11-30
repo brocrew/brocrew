@@ -37,7 +37,6 @@ function draft(name = 'recipe-check', text = 'Check the fictional ingredients.')
   return {
     name,
     description,
-    reminder: 'Check the quantities.',
     path: `${name}/SKILL.md`,
     body,
     bytes: Buffer.byteLength(body),
