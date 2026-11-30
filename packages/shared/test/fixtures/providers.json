@@ -295,8 +295,8 @@
       },
       "loginRefusal": {
         "key": "its turn failed because the API key its Codex conversation was started with was refused, so a person needs to check or replace that key under “API key” on the Codex card in Providers",
-        "signIn": "its turn failed because Codex refused the sign-in its conversation was started with, so a person needs to sign its Codex profile in again",
-        "signInAfterReopen": "its turn failed because Codex refused the sign-in its conversation was started with, its profile having been signed in to another account since",
+        "signIn": "its turn failed because Codex refused its original sign-in, so a person needs to sign in to Codex again for this workspace",
+        "signInAfterReopen": "its turn failed because Codex refused its original sign-in after the workspace switched Codex accounts",
         "notReopened": ""
       },
       "providerChoice": "'codex' runs the conversation through Codex.",
