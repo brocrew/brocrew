@@ -6,6 +6,8 @@ import { join } from 'node:path'
 import {
   fixture,
   cleanupLifecycleFixtures,
+  deferred,
+  projection,
   reopenLifecycleFixture,
 } from './plugin-lifecycle-fixtures'
 import { PluginLifecycleController } from '../src/main/plugins/lifecycle/controller'
@@ -132,5 +134,41 @@ describe.skipIf(process.platform === 'win32')('plugin lifecycle regressions', ()
     })
     const local = await recovered.attach(f.local.sink)
     await expect(recovered.install(local, 'chrome')).resolves.toBeUndefined()
+  })
+  it('an uninstall from another window while the install hangs at start leaves it Available', async () => {
+    const f = await fixture()
+    const hung = deferred<void>()
+    let hang = true
+    const start = f.opts.runtime.start.bind(f.opts.runtime)
+    f.opts.runtime.start = async (spec) => {
+      const run = await start(spec)
+      return {
+        ...run,
+        ready: () =>
+          hang
+            ? hung.promise.then(() => Promise.reject(new Error('fictional readiness timeout')))
+            : run.ready(),
+      }
+    }
+    const other = await f.controller.attach(projection().sink)
+    const installing = f.controller.install(f.handle, 'chrome')
+    void installing.catch(() => undefined)
+    try {
+      await vi.waitFor(() => expect(f.starts()).toBe(1))
+      const removing = f.controller.uninstall(other, 'chrome')
+      hung.resolve()
+      await expect(installing).rejects.toMatchObject({ code: 'unavailable' })
+      await expect(removing).resolves.toBeUndefined()
+    } finally {
+      hung.resolve()
+    }
+    expect(f.state.inspect().pending).toBeNull()
+    expect((await f.controller.status()).cards[0]).toMatchObject({
+      installed: false,
+      state: 'Available',
+    })
+    expect(f.controller.cleanForShutdown()).toBe(true)
+    hang = false
+    await expect(f.controller.install(other, 'chrome')).resolves.toBeUndefined()
   })
 })
