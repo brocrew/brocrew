@@ -343,8 +343,6 @@
   "types|packages/runtime/src/provider-commands.ts|ProviderSkill",
   "types|packages/shared/src/index.ts|ConnectionCredentialSource",
   "types|packages/shared/src/index.ts|ProviderConnectionCapabilities",
-  "types|packages/shared/src/index.ts|ProviderMarkKind",
-  "types|packages/shared/src/provider-capabilities.ts|ProviderMarkKind",
   "types|packages/shared/src/provider-connections.ts|ConnectionCredentialSource",
   "types|plugins/chrome/src/browser/downloadRouter.ts|DownloadSession",
   "types|plugins/chrome/src/browser/processes.ts|Signal",

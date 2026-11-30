@@ -394,7 +394,7 @@ const detailOf = (provider: Provider) =>
 const configured = (provider: Provider) =>
   ['ready', 'at-limit'].includes(standingOf(provider)?.tone ?? '')
 const markOf = (descriptor: ProviderDescriptor) =>
-  props.capabilities?.[descriptor.id as Provider]?.mark?.kind ?? descriptor.capabilities.mark.kind
+  props.capabilities?.[descriptor.id as Provider]?.mark ?? descriptor.capabilities.mark
 const runningOf = (provider: Provider) => {
   if (resourcesError.value !== null) return "Couldn't measure running agents"
   const count = resources.value?.[provider]?.running
@@ -450,11 +450,11 @@ const runningOf = (provider: Provider) => {
           aria-haspopup="dialog"
           @click="openProvider(descriptor.id as Provider, $event)"
         >
-          <span class="provider-logo" :class="{ blossom: markOf(descriptor) === 'blossom' }">
+          <span class="provider-logo" :class="{ picture: markOf(descriptor).kind === 'picture' }">
             <ProviderMark
               :provider="descriptor.id"
               :name="descriptor.displayName"
-              :kind="markOf(descriptor)"
+              :mark="markOf(descriptor)"
             />
           </span>
           <span class="provider-copy">
@@ -485,11 +485,13 @@ const runningOf = (provider: Provider) => {
     >
       <section class="provider-drawer" :style="drawerStyle" data-cy="provider-drawer">
         <header class="drawer-head">
-          <span class="provider-logo" :class="{ blossom: markOf(selectedDescriptor) === 'blossom' }"
+          <span
+            class="provider-logo"
+            :class="{ picture: markOf(selectedDescriptor).kind === 'picture' }"
             ><ProviderMark
               :provider="selected"
               :name="selectedDescriptor.displayName"
-              :kind="markOf(selectedDescriptor)"
+              :mark="markOf(selectedDescriptor)"
           /></span>
           <h2>{{ selectedDescriptor.displayName }}</h2>
           <span
@@ -609,7 +611,7 @@ const runningOf = (provider: Provider) => {
   border-radius: var(--radius-card);
   background: var(--accent-fill);
 }
-.provider-logo.blossom {
+.provider-logo.picture {
   border-color: var(--line);
   background: var(--paper-bg);
 }

@@ -1,3 +1,4 @@
+import { EVERY_PROVIDER_NAME } from '../../../shared/provider-names'
 import type { StorageError, StoragePartId } from '../../../shared/storage'
 export const STORAGE_PARTS: Readonly<
   Record<StoragePartId, { name: string; meaning: string; colour: string }>
@@ -9,7 +10,7 @@ export const STORAGE_PARTS: Readonly<
   },
   'provider-conversations': {
     name: 'Provider conversations',
-    meaning: 'Claude and Codex conversation history for each agent',
+    meaning: `${EVERY_PROVIDER_NAME} conversation history for each agent`,
     colour: '#7b68a2',
   },
   'agent-output': {

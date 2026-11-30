@@ -44,7 +44,7 @@ const CAPABILITIES = Object.keys(
 describe('every provider declares every capability', () => {
   it('sends the presentation mark with each provider declaration', () => {
     expect(capabilitiesFor('claude').mark.kind).toBe('letter')
-    expect(capabilitiesFor('codex').mark.kind).toBe('blossom')
+    expect(capabilitiesFor('codex').mark.kind).toBe('picture')
   })
   it('declares whether a start sends one short message to renew an expired login', () => {
     expect(isAvailable(capabilitiesFor('claude').loginRenewalMessage)).toBe(true)

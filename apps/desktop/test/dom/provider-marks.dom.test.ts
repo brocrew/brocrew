@@ -2,8 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { nextTick } from 'vue'
 import ProvidersScreen from '../../src/renderer/src/components/ProvidersScreen.vue'
 import ProviderMark from '../../src/renderer/src/components/ProviderMark.vue'
-import blossomBlack from '../../src/renderer/src/assets/OAI_OpenAI-Blossom_Black.svg'
-import blossomWhite from '../../src/renderer/src/assets/OAI_OpenAI-Blossom_White.svg'
+import { CODEX_MARK } from '../../../../packages/shared/src/providers/codex-mark'
 import type { ProviderCapabilityMap } from '../../src/shared/runtime-ipc'
 import { applyTheme } from '../../src/renderer/src/lib/apply-theme'
 import { resolveTheme, type Theme } from '../../src/shared/themes/theme'
@@ -67,10 +66,10 @@ function visibleBlossom(host: HTMLElement, variant: 'black' | 'white', size: num
   expect(getComputedStyle(mark!).width).toBe(`${size}px`)
   expect(getComputedStyle(mark!).height).toBe(`${size}px`)
   expect(mark!.getBoundingClientRect().width).toBeGreaterThan(0)
-  const black = mark!.querySelector<HTMLImageElement>('.provider-mark__black')!
-  const white = mark!.querySelector<HTMLImageElement>('.provider-mark__white')!
-  expect(black.getAttribute('src')).toBe(blossomBlack)
-  expect(white.getAttribute('src')).toBe(blossomWhite)
+  const black = mark!.querySelector<HTMLImageElement>('.provider-mark__on-light')!
+  const white = mark!.querySelector<HTMLImageElement>('.provider-mark__on-dark')!
+  expect(black.getAttribute('src')).toBe(CODEX_MARK.onLight)
+  expect(white.getAttribute('src')).toBe(CODEX_MARK.onDark)
   expect(getComputedStyle(black).display).toBe(variant === 'black' ? 'block' : 'none')
   expect(getComputedStyle(white).display).toBe(variant === 'white' ? 'block' : 'none')
 }
@@ -118,18 +117,26 @@ describe('provider marks beside the provider name', () => {
     const view = mount(ProviderMark, {
       provider: 'fictional-native-id',
       name: 'Fable',
-      kind: 'blossom',
+      mark: CODEX_MARK,
     })
     const mark = view.host.querySelector('[data-provider-mark="fictional-native-id"]')!
     expect(mark.querySelectorAll('img')).toHaveLength(2)
-    expect(mark.querySelector('.provider-mark__black')?.getAttribute('src')).toBe(blossomBlack)
-    expect(mark.querySelector('.provider-mark__white')?.getAttribute('src')).toBe(blossomWhite)
+    expect(mark.querySelector('.provider-mark__on-light')?.getAttribute('src')).toBe(
+      CODEX_MARK.onLight,
+    )
+    expect(mark.querySelector('.provider-mark__on-dark')?.getAttribute('src')).toBe(
+      CODEX_MARK.onDark,
+    )
     expect(mark.textContent?.trim()).toBe('')
   })
 
   it('shows an app-owned orange C for Claude at both card and setup sizes', () => {
     for (const size of ['card', 'setup'] as const) {
-      const view = mount(ProviderMark, { provider: 'claude', kind: 'letter', size })
+      const view = mount(ProviderMark, {
+        provider: 'claude',
+        mark: { state: 'available', kind: 'letter' },
+        size,
+      })
       const mark = view.host.querySelector<HTMLElement>('[data-provider-mark="claude"]')!
       expect(mark.textContent).toBe('C')
       expect(mark.querySelectorAll('svg, img')).toHaveLength(0)
@@ -147,12 +154,12 @@ describe('provider marks beside the provider name', () => {
   })
 
   it('uses the official black Blossom on paper and the white Blossom on dark chrome', () => {
-    const view = mount(ProviderMark, { provider: 'codex', kind: 'blossom' })
+    const view = mount(ProviderMark, { provider: 'codex', mark: CODEX_MARK })
     const mark = view.host.querySelector<HTMLElement>('[data-provider-mark="codex"]')!
-    const black = mark.querySelector<HTMLImageElement>('.provider-mark__black')!
-    const white = mark.querySelector<HTMLImageElement>('.provider-mark__white')!
-    expect(black.getAttribute('src')).toBe(blossomBlack)
-    expect(white.getAttribute('src')).toBe(blossomWhite)
+    const black = mark.querySelector<HTMLImageElement>('.provider-mark__on-light')!
+    const white = mark.querySelector<HTMLImageElement>('.provider-mark__on-dark')!
+    expect(black.getAttribute('src')).toBe(CODEX_MARK.onLight)
+    expect(white.getAttribute('src')).toBe(CODEX_MARK.onDark)
     expect(getComputedStyle(mark).width).toBe('28px')
 
     expect(getComputedStyle(black).display).toBe('none')

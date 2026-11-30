@@ -1,4 +1,5 @@
 import type { ProviderCapabilities } from '../provider-capabilities'
+import { CODEX_MARK } from './codex-mark'
 
 /**
  * What the Codex adapter can do. See `../provider-capabilities.ts` for the rule. Each entry names what it was
@@ -6,7 +7,7 @@ import type { ProviderCapabilities } from '../provider-capabilities'
  * `protocol:check`) or a live probe against the bundled binary.
  */
 export const CODEX_CAPABILITIES: ProviderCapabilities = {
-  mark: { state: 'available', kind: 'blossom' },
+  mark: CODEX_MARK,
   loginRenewalMessage: {
     state: 'absent',
     reason: 'Starting a conversation does not send a message to renew its login.',

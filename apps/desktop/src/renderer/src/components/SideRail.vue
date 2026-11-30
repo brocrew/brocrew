@@ -21,7 +21,11 @@ import {
   type ConversationIdentityBatchInput,
 } from '../../../shared/conversation-title'
 import type { WorkSearchQuery, WorkSearchResult } from '../../../shared/work-search'
-import type { PaletteAgent, PaletteNavigation } from '../lib/command-palette'
+import {
+  ALL_CONVERSATIONS_HOLDS,
+  type PaletteAgent,
+  type PaletteNavigation,
+} from '../lib/command-palette'
 import type { AgentIdentities, LibraryEntry } from '../../../shared/runtime-ipc'
 import { PARTIAL_WAITING_COUNT, providerStopNotice } from '../lib/live-signal'
 import { libraryConversationTitle } from '../lib/conversation-row'
@@ -588,14 +592,9 @@ const platform = platformHere()
           <span class="rail-copy">
             <!-- Use All conversations because `session-library.ts` includes both `user-home` and `ours` origins. Origin is a filter, not the page's name. Match the rail's conversation vocabulary so one population does not appear to be two different things. -->
             <strong>All conversations</strong>
-            <!-- ⛔ Not "your provider homes" (153). This is the FIRST place a user meets that
-                 phrase, and 151 spent a ticket proving it means nothing to one: it is a term for
-                 a directory layout, on a line whose job is to say what is behind the link. Same
-                 register as 151's three rewritten refusals — name the two programs, and call the
-                 thing a folder. -->
-            <small class="says" title="Includes chats from Claude and Codex on this computer."
-              >Includes chats from Claude and Codex on this computer.</small
-            >
+            <small class="says" :title="ALL_CONVERSATIONS_HOLDS">{{
+              ALL_CONVERSATIONS_HOLDS
+            }}</small>
           </span>
         </button>
 

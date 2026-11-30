@@ -31,5 +31,4 @@ export type {
   CapabilityState,
   CapabilityStatus,
   ProviderCapabilities,
-  ProviderMarkKind,
 } from './provider-capabilities'
