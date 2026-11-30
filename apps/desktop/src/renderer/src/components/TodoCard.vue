@@ -12,6 +12,7 @@ import { TODO_CANT, TODO_DONE, TODO_NOTE } from '../lib/work-waits'
 import { legacyQuestionFiles } from '../lib/legacy-question-files'
 import { cardLead } from '../lib/card-lead'
 import FileRows from './FileRows.vue'
+import CardTime from './CardTime.vue'
 import MarkdownWords from './MarkdownWords.vue'
 
 const props = withDefaults(
@@ -98,9 +99,10 @@ const answerable = computed(() => props.canAnswer && props.card.listed && !props
       </button>
     </div>
     <template v-else>
-      <p v-if="!whole" class="todo-head" :data-cy="`${cy}-todo-head-${card.row.key}`">
-        {{ card.row.head }}
-      </p>
+      <div v-if="!whole" class="todo-top">
+        <p class="todo-head" :data-cy="`${cy}-todo-head-${card.row.key}`">{{ card.row.head }}</p>
+        <CardTime :at="card.row.when" :title="card.row.whenTitle" />
+      </div>
       <MarkdownWords
         v-if="words.lead"
         class="todo-lead"
@@ -202,7 +204,14 @@ const answerable = computed(() => props.canAnswer && props.card.listed && !props
   container: todo / inline-size;
 }
 
+.todo-top {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+
 .todo-head {
+  min-width: 0;
   margin: 0;
   color: var(--text-soft);
   font-size: var(--type-small);

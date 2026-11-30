@@ -156,6 +156,8 @@ const todo = computed(() => {
     text: asked.prompt,
     files: asked.action.files,
     at: props.item.at ?? 0,
+    when: props.item.at === undefined ? null : clockTime(props.item.at),
+    whenTitle: props.item.at === undefined ? null : fullTime(props.item.at),
   }
   const shared = queue.todoCards.value.find((one) => one.row.key === row.key)
   const ended =
