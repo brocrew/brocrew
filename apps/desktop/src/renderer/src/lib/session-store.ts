@@ -752,6 +752,9 @@ export function createSessionStore(bridge: ClientSessionApi): SessionStore {
         return null
       } finally {
         holding.handover -= 1
+        // A press that brings it back is about to show it, so an earlier leaving no longer lets it
+        // go when this settles ({@link leftWhileBusy}).
+        if (looked && by === 'press') leftWhileBusy.delete(sessionId)
         if (holding.handover === 0 && sessions.get(sessionId) === holding) {
           settleHeld(holding, looked && by === 'press')
         }
