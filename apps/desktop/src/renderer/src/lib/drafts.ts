@@ -346,6 +346,8 @@ export interface DraftBook {
   awaitingSend(key: string): boolean
   /** Includes the submitted queue draft until acceptance, beside any newer typing. */
   saved(): SavedDraft[]
+  /** Slots closed for good, which a handover names so no later save writes them. */
+  retired?(): string[]
   /**
    * Forget every draft that is not in `live`. Called with the conversations still open, so a
    * conversation that ends takes its draft with it: no unbounded growth, and no ghost text

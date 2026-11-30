@@ -1,3 +1,4 @@
+import type { PersonsQuestionsWalk } from '../../../shared/persons-questions-read'
 import type { AppNotice } from '../../../shared/app-notice'
 import { type LedgerWindowQuery, type LedgerWindow } from '../../database/sqlite/ledger/history'
 import {
@@ -490,7 +491,7 @@ export interface SessionStore extends OwnNotesStore, WorkLedgerRead, ForestStore
     continuing?: ReadonlySet<string>,
     owners?: ReadonlySet<string>,
   ): number
-  questionsAPersonMustAnswer(unread?: RowsUnread): LedgerWalk<RoutedRequest>
+  questionsAPersonMustAnswer(unread?: RowsUnread): PersonsQuestionsWalk<RoutedRequest>
   decisionsAwaitingAPerson(unread?: RowsUnread): LedgerWalk<RequestOnlyAPersonCanSettle>
 
   numberUnder(parent: string): number
