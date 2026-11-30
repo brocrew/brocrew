@@ -3947,11 +3947,9 @@ export class RuntimeHost implements LiveHost {
   }
 
   /**
-   * Each commit the store records, once, after it commits ({@link SessionStore.onCommitted}): what
-   * each row moves ({@link aRowWasWritten}), the files kept on each piece ({@link filesWereKept}),
-   * and what a ledger changed as a whole moves ({@link aWholeLedgerChanged}). A rebuild's staged
-   * batches move nothing a window reads. ⛔ A resync — another connection committed — forgets every
-   * reading kept from the ledgers ({@link everyKeptReadingIsStale}). It never throws.
+   * Each commit the store records, once ({@link SessionStore.onCommitted}): what its rows move or
+   * name, the files it keeps and the ledgers it changes whole. Staged rebuild batches move nothing a
+   * window reads. ⛔ A resync forgets every kept reading ({@link everyKeptReadingIsStale}). No throws.
    */
   private heardACommit(change: Committed): void {
     try {
@@ -3962,10 +3960,10 @@ export class RuntimeHost implements LiveHost {
         this.everyKeptReadingIsStale()
         return
       }
-      // A rebuild's batches change nothing a reader of the active ledger sees.
       const shows = whatACommitShows(change)
       if (shows.seen) this.moveTheListing()
       for (const row of change.rows) this.aRowWasWritten(row.session, row)
+      if (change.rows.some((row) => row.opensItsConversation)) this.theWorldMoved('conversations')
       if (
         shows.personsMoved ||
         change.rows.some(
@@ -13558,6 +13556,7 @@ export class RuntimeHost implements LiveHost {
     const at = this.now()
     const inputs = inputsWithOverflow(kept.files, overflow)
     const briefText = textWithOverflowResource(brief.inline, brief.overflow?.file.resource)
+    const unnamed = this.deps.store.defaultConversationTitle(session.id) === null
     const taken = await this.workRecords.takeOnWork({
       owner: session.id,
       under: parent,
@@ -13589,6 +13588,7 @@ export class RuntimeHost implements LiveHost {
     session.ordinal = Math.max(session.ordinal, entry.ordinal + 1)
     this.emitOurs(session, entry)
     this.theWorldMoved('work')
+    if (unnamed) this.theWorldMoved('conversations')
     let notice: 'sent' | 'held' | 'not-delivered' | null = null
     if (giver !== null) {
       try {
