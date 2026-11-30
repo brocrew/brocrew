@@ -147,18 +147,22 @@ export function createPieceFoldsPart(deps: PieceFoldsPartDeps) {
         AND CASE WHEN json_valid(payload) THEN json_extract(payload, '$.requestId') END = ?
       ORDER BY ordinal DESC LIMIT 1`,
   )
-  const selectMessagesWaitingIn = db.prepare(
+  // A seek per kind can merge in ordinal order without sorting the queued payloads.
+  const waitingRows = (kind: 'message_queued' | 'message_unqueued') =>
     `SELECT type, ordinal, created_at,
             json_valid(payload) AS valid,
             CASE WHEN json_valid(payload) THEN json_extract(payload, '$.messageId') END AS message_id,
-            CASE WHEN type = 'message_queued' THEN payload END AS payload
-       FROM events
-        INDEXED BY events_kind_owner_idx
-      WHERE ${FOLD_TERM} AND session_id = ?
+            ${kind === 'message_queued' ? 'payload' : 'NULL'} AS payload
+       FROM events INDEXED BY events_kind_owner_idx
+      WHERE ${FOLD_TERM} AND session_id = @session
         AND generation = COALESCE(
-              (SELECT d.active FROM derived_generation d WHERE d.session_id = ?), 0)
-        AND type IN ('message_queued', 'message_unqueued')
-      ORDER BY ordinal LIMIT ?`,
+              (SELECT d.active FROM derived_generation d WHERE d.session_id = @session), 0)
+        AND type = '${kind}'`
+  const selectMessagesWaitingIn = db.prepare(
+    `${waitingRows('message_queued')}
+      UNION ALL
+      ${waitingRows('message_unqueued')}
+      ORDER BY ordinal LIMIT @limit`,
   )
   theFoldIndexHolds(selectMessagesWaitingIn)
   const selectMessagesMoved = db.prepare(
@@ -447,7 +451,7 @@ export function createPieceFoldsPart(deps: PieceFoldsPartDeps) {
     maximumRows?: number,
   ): ReturnType<SessionStore['messagesWaitingIn']> {
     const bound = maximumRows === undefined ? Number.MAX_SAFE_INTEGER : maximumRows + 1
-    const read = selectMessagesWaitingIn.all(sessionId, sessionId, bound) as {
+    const read = selectMessagesWaitingIn.all({ session: sessionId, limit: bound }) as {
       type: string
       ordinal: number
       created_at: number

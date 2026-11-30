@@ -82,7 +82,11 @@ describe('F071 · the ledger folds read through their own index', () => {
       expect(keyed).toHaveLength(1)
       // The waiting messages, and whether a window's kept messages moved.
       expect(
-        kindReads.filter((sql) => sql.includes("type IN ('message_queued', 'message_unqueued')")),
+        kindReads.filter(
+          (sql) =>
+            sql.includes('AS message_id') ||
+            sql.includes("type IN ('message_queued', 'message_unqueued')"),
+        ),
       ).toHaveLength(2)
       const workers = reads.filter((sql) => sql.includes('substr(payload, 1, 4097)'))
       expect(workers).toHaveLength(1)
@@ -132,9 +136,12 @@ describe('F071 · the ledger folds read through their own index', () => {
         const args: unknown[] = []
         if (named.length > 0) args.push(Object.fromEntries(named.map((name) => [name, null])))
         args.push(...(sql.match(/\?/g) ?? []).map(() => null))
-        const plan = (db.prepare(`EXPLAIN QUERY PLAN ${sql}`).all(...args) as { detail: string }[])
-          .map((one) => one.detail)
-          .filter((detail) => /^(SEARCH|SCAN) (events|e)(?: |$)/.test(detail))
+        const details = (
+          db.prepare(`EXPLAIN QUERY PLAN ${sql}`).all(...args) as { detail: string }[]
+        ).map((one) => one.detail)
+        if (sql.includes('AS message_id'))
+          expect(details.join('\n')).not.toContain('USE TEMP B-TREE')
+        const plan = details.filter((detail) => /^(SEARCH|SCAN) (events|e)(?: |$)/.test(detail))
         expect(plan.length, sql.slice(0, 120)).toBeGreaterThan(0)
         if (stops.includes(sql))
           expect(plan, sql.slice(0, 120)).toHaveLength(sql.includes('UNION ALL') ? 2 : 1)

@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { openDatabase, type AppDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
+import { rowsUnreadOnce } from '../src/main/db/rows-unread'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 
 /**
@@ -80,6 +81,12 @@ describe('which held messages still wait', () => {
   it('⛔ a message with its own ending is no longer held; ⚑ the one held after it still is', () => {
     conversation('sess_one_sent', [queued('msg_a'), unqueued('msg_a'), queued('msg_b')])
     expect(waiting('sess_one_sent')).toEqual(['msg_b'])
+    const unread = rowsUnreadOnce()
+    expect(store.messagesWaitingIn('sess_one_sent', unread, 2)).toEqual([])
+    expect(unread.ledgersSkipped).toBe(1)
+    expect(
+      store.messagesWaitingIn('sess_one_sent', rowsUnreadOnce(), 3).map((one) => one.messageId),
+    ).toEqual(['msg_b'])
   })
 
   it('⚑ an ending that names another message hides nothing; ⛔ torn, it hides what was held before it and only that', () => {
