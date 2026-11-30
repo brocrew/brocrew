@@ -270,14 +270,17 @@ export class WindowLooksAndClaims {
     const recordedMode = launch?.approvalMode ?? null
     const approvalMode = recordedMode ?? 'ask'
     const described = describeApprovalMode(row.provider, approvalMode)
-    // ⛔ **F093 · never into a home this app does not manage** ({@link composesInItsOwnHome}): an
-    // imported conversation's is the person's own, and composing writes BroBot's rules file there.
+    // ⛔ **F093 · never for a home this app does not manage** ({@link composesInItsOwnHome}): an
+    // imported conversation's is the person's own, and BroBot's rules are not what it reads. A look
+    // writes nothing into the home either way: only a start publishes the profile's bundle there.
     const instructions = this.host.composesInItsOwnHome(providerHome)
       ? this.deps.readInstructions?.(
           row.provider,
           row.cwd,
           providerHome,
           this.host.instructionContext(row.profileId, row.cwd, parent, sessionId),
+          undefined,
+          'a-look',
         )
       : undefined
     const ranAsNobody = row.restoredFromBundle ? 'bundle' : row.foundInUserHome ? 'user-home' : null

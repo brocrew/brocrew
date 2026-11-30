@@ -1,22 +1,13 @@
-import { createHash } from 'node:crypto'
-import {
-  existsSync,
-  lstatSync,
-  mkdirSync,
-  mkdtempSync,
-  readdirSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
-import { join, relative, sep } from 'node:path'
+import { join, sep } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { Provider } from '@brobot2/shared'
 import { userProviderHomePath } from '../src/main/adopt/user-homes'
 import { BUNDLE_MARKER } from '../src/main/runtime/factory-text'
 import { BUNDLE_LEAF } from '../src/main/runtime/profile-bundle'
 import { F093World } from './lib/f093-host'
+import { treeOf } from './lib/folder-tree'
 
 /**
  * # ⛔ F093 · HIGH — a look at a conversation from the person's own `~/.codex` / `~/.claude` writes
@@ -33,27 +24,6 @@ import { F093World } from './lib/f093-host'
  * before and after — no file new, none changed. ⚑ **The pair**: a conversation adopted from a home
  * BroBot made (`profileId` set) IS composed into, and its rules file is written there — the design.
  */
-
-/** Every file and folder under `root`: its size, mtime and fingerprint. */
-function treeOf(root: string): Record<string, string> {
-  const out: Record<string, string> = {}
-  const walk = (dir: string): void => {
-    for (const entry of readdirSync(dir, { withFileTypes: true })) {
-      const path = join(dir, entry.name)
-      const rel = relative(root, path)
-      if (entry.isDirectory()) {
-        out[`${rel}/`] = 'dir'
-        walk(path)
-        continue
-      }
-      const stat = lstatSync(path)
-      const sha = createHash('sha256').update(readFileSync(path)).digest('hex')
-      out[rel] = `${String(stat.size)}:${String(stat.mtimeMs)}:${sha}`
-    }
-  }
-  walk(root)
-  return out
-}
 
 const ENV_KEYS = ['HOME', 'USERPROFILE', 'CODEX_HOME', 'CLAUDE_CONFIG_DIR'] as const
 
@@ -181,7 +151,7 @@ describe.sequential('⛔ F093 · nothing is composed into the person’s own pro
     expect(treeOf(beside)).toEqual(before)
   })
 
-  it('⚑ the pair: a conversation adopted from a home BroBot made IS composed there, and the person’s folder is still untouched', async () => {
+  it('⚑ the pair: a conversation adopted from a home BroBot made IS composed for, writing nothing there, and the person’s folder is still untouched', async () => {
     theirFolder('codex')
     const host = world.buildHost()
     const managed = world.homeOf('codex', 'lead')
@@ -192,10 +162,9 @@ describe.sequential('⛔ F093 · nothing is composed into the person’s own pro
     const looked = await host.look('sess_ours', world.window, false)
     expect(looked.providerHome).toBe(managed)
     expect(looked.ranAsNobody).toBeUndefined()
-    // ⚑ The look composes into BroBot's own home — its rules file is written there.
+    // ⚑ The look composes BroBot's rules for its own home, and writes no rules file there.
     const leaf = join(managed, BUNDLE_LEAF.codex)
-    expect(existsSync(leaf)).toBe(true)
-    expect(readFileSync(leaf, 'utf8').startsWith(BUNDLE_MARKER)).toBe(true)
+    expect(existsSync(leaf)).toBe(false)
 
     const read = await host.whatThisAgentWasGiven('sess_ours')
     expect(read.launch.recorded).toBe(false)
@@ -203,7 +172,8 @@ describe.sequential('⛔ F093 · nothing is composed into the person’s own pro
     expect(read.launch.recorded === false && read.launch.why).toBe('before-this-build')
     expect(read.files[0]?.kind).toBe('profile-instructions')
     expect(read.files[0]?.textIs).toBe('composed-now')
-    expect(read.files[0]?.text).toBe(readFileSync(leaf, 'utf8'))
+    expect(read.files[0]?.text?.startsWith(BUNDLE_MARKER)).toBe(true)
+    expect(existsSync(leaf)).toBe(false)
 
     expect(treeOf(theirs)).toEqual(theirsBefore)
   })

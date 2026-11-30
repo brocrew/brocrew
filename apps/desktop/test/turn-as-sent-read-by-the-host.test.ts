@@ -1,16 +1,7 @@
 import { closeHostFixture, fixtureHostPaths, fixtureProviderConfig } from './lib/host-fixture'
-import { createHash } from 'node:crypto'
-import {
-  lstatSync,
-  mkdirSync,
-  mkdtempSync,
-  readdirSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
-import { dirname, join, relative, sep } from 'node:path'
+import { dirname, join, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import Database from 'better-sqlite3'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -24,6 +15,7 @@ import { createSessionStore, type SessionStore } from '../src/main/db/session-st
 import { NO_DISCOVERY } from '../src/main/adopt/discover-sessions'
 import { RuntimeHost, type RuntimeEventSink } from '../src/main/runtime/runtime-host'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
+import { treeOf } from './lib/folder-tree'
 import { FIRST, NOTE, lines, rewritten, sentIn } from './lib/turn-as-sent-fixture'
 
 /**
@@ -539,31 +531,6 @@ describe('§4 · the host: a ledger message, read from the provider’s file', (
   })
 })
 
-/**
- * Every file and folder under `root`, `root` among them: a file's size, mtime and fingerprint, a
- * folder's mtime — which moves when anything is made or removed in it, so a write that cleans up
- * after itself is seen too.
- */
-function treeOf(root: string): Record<string, string> {
-  const out: Record<string, string> = { './': `dir:${String(lstatSync(root).mtimeMs)}` }
-  const walk = (dir: string): void => {
-    for (const entry of readdirSync(dir, { withFileTypes: true })) {
-      const path = join(dir, entry.name)
-      const rel = relative(root, path)
-      if (entry.isDirectory()) {
-        out[`${rel}/`] = `dir:${String(lstatSync(path).mtimeMs)}`
-        walk(path)
-        continue
-      }
-      const stat = lstatSync(path)
-      const sha = createHash('sha256').update(readFileSync(path)).digest('hex')
-      out[rel] = `${String(stat.size)}:${String(stat.mtimeMs)}:${sha}`
-    }
-  }
-  walk(root)
-  return out
-}
-
 const ENV_KEYS = ['HOME', 'USERPROFILE', 'CODEX_HOME', 'CLAUDE_CONFIG_DIR'] as const
 
 describe.sequential(
@@ -685,14 +652,14 @@ describe.sequential(
         { type: 'user_turn', text: said, attribution: 'provider_transcript' },
         3_000,
       )
-      const before = treeOf(theirs)
+      const before = treeOf(theirs, 'with-times')
       expect(Object.keys(before).some((path) => path.endsWith('-shm'))).toBe(false)
 
       const turn = await host.turnAsSent('sess_theirs', 1)
       // ⚑ The premise: it really was read from the rollout the database names.
       expect(turn.found && turn.message).toBe(said)
 
-      expect(treeOf(theirs)).toEqual(before)
+      expect(treeOf(theirs, 'with-times')).toEqual(before)
     })
   },
 )
