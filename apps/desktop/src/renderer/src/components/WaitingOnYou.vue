@@ -164,7 +164,7 @@ const live = (request: AttentionRequest): Aged => ({
 const aged = computed<Readonly<Record<Pill, readonly Aged[]>>>(() => ({
   questions: [
     ...liveQuestions.value.map(live),
-    ...personsRows.value
+    ...persons.cardRows.value
       .filter((row) => !isAnApproval(row))
       .map((row) => ({ from: 'persons' as const, key: row.key, at: row.blockedSince })),
   ],

@@ -12,6 +12,8 @@ type Answers = Map<string, string | string[]>
 export function createCardDrafts() {
   const typed = shallowReactive(new Map<string, Answers>())
   const secrets = new Set<string>()
+  /** The questions whose cards the person closed. */
+  const closed = new Set<string>()
   const notes = reactive(new Map<string, string>())
 
   function typedAnswers(request: string, secret = false): Answers {
@@ -27,6 +29,18 @@ export function createCardDrafts() {
   return {
     typedAnswers,
     todoNotes: notes,
+    /** Whether the person has chosen or typed anything on a question's card. */
+    answering(request: string): boolean {
+      return [...(typed.get(request)?.values() ?? [])].some((value) => value.length > 0)
+    },
+    /** Lets a question's words go, once its card is closed. */
+    drop(request: string): void {
+      closed.add(request)
+      typed.delete(request)
+      secrets.delete(request)
+    },
+    /** The slots of closed cards, which no save may write again. */
+    closedSlots: (): string[] => [...closed].map((request) => cardDraftSlot('answer', request)),
     unsent(): SavedDraft[] {
       const saved: SavedDraft[] = []
       for (const [request, answers] of typed) {
@@ -56,6 +70,7 @@ export function createCardDrafts() {
     clear(): void {
       typed.clear()
       secrets.clear()
+      closed.clear()
       notes.clear()
     },
   }
