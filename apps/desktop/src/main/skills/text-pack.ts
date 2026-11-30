@@ -4,6 +4,7 @@ import { BUILT_IN_SKILL_NAMES } from '../../shared/built-in-skills'
 import type { TextPackRefusal } from '../../shared/text-pack'
 import type { FactoryTextGiven } from '../runtime/factory-text'
 import { skillDigest, verifyBuiltInSkills, type VerifiedBuiltInSkills } from './built-in-catalogue'
+import { frontmatterValue, oneLine } from './skill-frontmatter'
 
 /**
  * The launch environment's name for a folder of draft texts. Only a build run from its source reads
@@ -93,13 +94,6 @@ function partUnder(document: string, heading: string): string[] | null {
   return paragraphs.length === 0 ? null : paragraphs
 }
 
-/** A frontmatter field's value, as a skill's file declares it. */
-function frontmatterField(text: string, key: string): string | null {
-  const frontmatter = /^---\r?\n([\s\S]*?)\r?\n---\r?\n/.exec(text)?.[1]
-  const line = frontmatter?.split(/\r?\n/).find((one) => one.startsWith(`${key}: `))
-  return line === undefined ? null : line.slice(key.length + 2)
-}
-
 class Refused extends Error {
   constructor(readonly refusal: TextPackRefusal) {
     super('The text pack was refused.')
@@ -118,8 +112,8 @@ function fileIn(folder: string, relative: string): string {
 }
 
 /**
- * The skills' catalogue a pack implies: each skill's name and description from its own file, and
- * its size and digest from its bytes. It is then held to the shipped catalogue's own rules.
+ * The skills' catalogue a pack implies: each skill's description from its own file's frontmatter,
+ * and its size and digest from its bytes. It is then held to the shipped catalogue's own rules.
  */
 function packSkills(folder: string, version: string): VerifiedBuiltInSkills {
   const bodies = new Map<string, string>()
@@ -136,7 +130,7 @@ function packSkills(folder: string, version: string): VerifiedBuiltInSkills {
     bodies.set(name, body)
     return {
       name,
-      description: frontmatterField(body, 'description') ?? '',
+      description: oneLine(frontmatterValue(body, 'description')),
       sha256: skillDigest(body),
       bytes: Buffer.byteLength(body, 'utf8'),
     }
