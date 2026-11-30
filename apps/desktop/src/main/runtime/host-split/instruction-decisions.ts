@@ -204,7 +204,20 @@ export class InstructionDecisions {
     const written = await notes.writeOwnNotes(profile, said, actor, this.ops.now())
     if (written === null) return null
     this.ops.theWorldMoved('agents')
-    return notes.ownNotesOf(foldProfileName(profile))
+    return this.committedOwnNotes(profile)
+  }
+
+  /**
+   * The notes as the database now holds them, for the answer to a write that has committed. A
+   * readback that fails after the commit does not say the write failed, so it is settled by reading
+   * the store itself: what the person is told is what was committed.
+   */
+  private committedOwnNotes(profile: string): Promise<OwnNotesReading | null> {
+    const key = foldProfileName(profile)
+    return this.ops
+      .notes()
+      .ownNotesOf(key)
+      .catch(() => this.ops.store().ownNotesOf(key))
   }
 
   async undoOwnNotes(
@@ -220,7 +233,7 @@ export class InstructionDecisions {
     const written = await notes.undoOwnNotes(profile, { expectedVersion }, actor, this.ops.now())
     if (written === null) return null
     this.ops.theWorldMoved('agents')
-    return notes.ownNotesOf(foldProfileName(profile))
+    return this.committedOwnNotes(profile)
   }
 
   async markOwnNotesSeen(profile: string, throughVersion: number, by: Caller): Promise<boolean> {
