@@ -251,7 +251,8 @@ it('includes workspace admission wait in the same six-second native watchdog', a
 it('cooperatively cancels a real engine between native pages and can build again after rollback', async () => {
   const { Worker: NativeWorker } = await import('node:worker_threads')
   const { writeFileSync } = await import('node:fs')
-  const { join, resolve } = await import('node:path')
+  const { join } = await import('node:path')
+  const { fileURLToPath } = await import('node:url')
   const { bundleAWorker } = await import('./helpers/bundle-a-worker')
   const { graphFixture } = await import('./helpers/team-profile-graph-fixture')
   const { graphCutoff } = await import('./fixtures/team-profile-graph-oracle')
@@ -269,7 +270,9 @@ it('cooperatively cancels a real engine between native pages and can build again
         f.event('a', 'message_sent', '{"to":"b"}', 0, graphCutoff - 86400000, i)
     })()
     const driver = join(f.directory, 'cancel-driver.ts')
-    const enginePath = resolve('apps/desktop/src/main/db/team-profile-graph-engine.ts')
+    const enginePath = fileURLToPath(
+      new URL('../src/main/db/team-profile-graph-engine.ts', import.meta.url),
+    )
     writeFileSync(
       driver,
       `import {parentPort,workerData} from 'node:worker_threads';
