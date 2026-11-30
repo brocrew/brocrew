@@ -418,10 +418,10 @@ describe('F095 · W4.172’s rest', () => {
       return host.whyWhatIsHeldWaits(id) ?? ''
     }
 
-    it('🔴 §4 · the receipt says the look’s own interval: every minute, in the singular, on a look of 60 ms', async () => {
+    it('🔴 §4 · the receipt says the look’s own interval: within 1 minute, in the singular, on a look of 60 ms', async () => {
       const said = await theReceiptOnALookOf(60)
       expect(said).toContain(
-        'which it asks at least every 1 minute while something waits; and within 1 minute when a Claude conversation here completes a turn.',
+        'started on the sign-in before; and within 1 minute when a Claude conversation here completes a turn.',
       )
       expect(said).not.toContain('10 minutes')
     })
@@ -429,7 +429,7 @@ describe('F095 · W4.172’s rest', () => {
     it('🔴 §4 · …and rounded up to whole minutes: a look of 130 seconds is said as 3 minutes', async () => {
       const said = await theReceiptOnALookOf(130_000)
       expect(said).toContain(
-        'which it asks at least every 3 minutes while something waits; and within 3 minutes when a Claude conversation here completes a turn.',
+        'started on the sign-in before; and within 3 minutes when a Claude conversation here completes a turn.',
       )
       expect(said).not.toContain('10 minutes')
     })

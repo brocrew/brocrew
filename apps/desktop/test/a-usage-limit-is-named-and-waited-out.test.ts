@@ -836,7 +836,7 @@ describe('F074 · a usage limit is named, and what the app would start waits for
         (await host.queueMessage(fresh.id, 'the app has news for it', THE_APP_ITSELF)).outcome,
       ).toBe('queued')
       expect(host.whyWhatIsHeldWaits(fresh.id)).toContain(
-        'when this app finds this computer’s Claude sign-in changed under a Claude conversation running here that started on the sign-in before',
+        'when this app finds the Claude sign-in changed under a Claude conversation running here that started on the sign-in before',
       )
     })
 
@@ -907,7 +907,7 @@ describe('F074 · a usage limit is named, and what the app would start waits for
         /^Claude’s usage limit is reached, so it waits until the limit resets, at .+\. /,
       )
       expect(said).toContain(
-        'It goes sooner if Claude takes work again first: at once when Claude says that limit has cleared, or when this app finds this computer’s Claude sign-in changed under a Claude conversation running here that started on the sign-in before — which it asks at least every 10 minutes while something waits; and within 10 minutes when a Claude conversation here completes a turn. If the change was only a renewal of the same sign-in, which reads the same, or the new sign-in has reached a limit too, it may be sent while that limit holds, and that turn is refused.',
+        'It goes sooner if Claude takes work again first: at once when Claude says that limit has cleared, or when this app finds the Claude sign-in changed under a Claude conversation running here that started on the sign-in before; and within 10 minutes when a Claude conversation here completes a turn. If the sign-in was only renewed or is also at a limit, the app may try sending; if it does, that turn is refused.',
       )
       // ⚑ Free, so nothing more: it waits for no turn of its own.
       expect(said).not.toContain('It also waits for the turn')

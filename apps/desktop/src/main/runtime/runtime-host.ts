@@ -14734,9 +14734,10 @@ export class RuntimeHost implements LiveHost {
    * out** (W1 read *"until Oct 7"* on words that went eleven minutes later): ⚑ at once when the
    * provider says that limit has cleared ({@link lookAtTheLimitAgain}); ⚑ at the next look — every
    * {@link lookAtTheLimitAgainMs} at most — after one of its conversations here completes a turn
-   * (the fold counts it as the provider taking work again); ⚑ for Claude, at once when this app
-   * finds this Mac's sign-in changed ({@link aSignInChanged}) — ⚠️ which it can only under a
-   * conversation running here that started on the sign-in before the change, asked at every look
+   * (the fold counts it as the provider taking work again); ⚑ where a sign-in change clears the
+   * limit, at once when this app finds it changed ({@link aSignInChanged}) — ⚠️ which it can
+   * only under a conversation running here that started on the sign-in before the change, asked
+   * at every look
    * ({@link noticeAMovedSignIn}): a change made before every one of them started is not found.
    *
    * ⚑ `afterAReopen`: the words wait for a reopen on the current sign-in first
@@ -14759,7 +14760,7 @@ export class RuntimeHost implements LiveHost {
       return `After the reopen, what is held for it waits for ${name}’s usage limit too: until the limit resets, at ${at}, or sooner — at once when ${name} says that limit has cleared, and ${turn}.`
     }
     const sooner = providerDescriptor(provider).limitClearsOnSignInChange
-      ? `It goes sooner if ${name} takes work again first: at once when ${name} says that limit has cleared, or when this app finds this computer’s ${name} sign-in changed under a ${name} conversation running here that started on the sign-in before — which it asks at least every ${String(minutes)} ${minutes === 1 ? 'minute' : 'minutes'} while something waits; and ${turn}. If the change was only a renewal of the same sign-in, which reads the same, or the new sign-in has reached a limit too, it may be sent while that limit holds, and that turn is refused.`
+      ? `It goes sooner if ${name} takes work again first: at once when ${name} says that limit has cleared, or when this app finds the ${name} sign-in changed under a ${name} conversation running here that started on the sign-in before; and ${turn}. If the sign-in was only renewed or is also at a limit, the app may try sending; if it does, that turn is refused.`
       : `It goes sooner if ${name} takes work again first: ${turn}.`
     return `${name}’s usage limit is reached, so it waits until the limit resets, at ${at}. ${sooner}`
   }
