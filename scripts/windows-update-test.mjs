@@ -29,9 +29,10 @@
 //     installs only once that workspace has closed.
 //  5. A shut down first, then the installer ran, then B came back by itself on the same workspace:
 //     one Apps entry, at B, in the same folder.
-//  6. A's last data is read between A leaving and the installer starting B. B's first start made a
-//     checked recovery copy of exactly that, rows and state files, and B's first run then changed
-//     none of it: no row, native transcript byte or state file. B's second start makes no new copy,
+//  6. A's last data is read between A leaving and the installer starting B. B's first start makes a
+//     checked recovery copy of exactly that, rows and state files, only when B adds a migration,
+//     and none otherwise; B's first run then changed none of A's data: no row, native transcript
+//     byte or state file. B's second start makes no new copy,
 //     shows A's conversations and the draft, asks nothing, finds no update to itself, and a
 //     conversation A made goes on.
 //
@@ -112,6 +113,7 @@ import {
   waitingOn,
 } from './lib/windows-update-test.mjs'
 import { packageOfAsar } from './lib/mac-update-test.mjs'
+import { checkpointReason, packagedCandidateLineage } from './lib/mac-candidate-lineage.mjs'
 import { readUpdateFile } from './release-check.mjs'
 
 const { values } = parseArgs({
@@ -758,21 +760,33 @@ try {
   const copies = checkpointsIn(dataFolder)
   summary.steps.checkpoints = copies.map((one) => ({ ...one, dir: undefined }))
   const ofB = copies.filter((one) => one.madeBy === VERSION_B)
+  // B copies the data first only when it adds a migration: the rule the upgrade lanes share, given
+  // what B carries (its packaged lineage), never what B went on to write.
+  const migrationsOfA = baseline.tables.__drizzle_migrations ?? []
+  const copyReason = checkpointReason(
+    packagedCandidateLineage(join(installDir, 'resources', 'app.asar'), [
+      { baseline: { before: { migrations: migrationsOfA } } },
+    ]),
+    migrationsOfA,
+  )
+  summary.steps.copyReason = copyReason
   must(
-    ofB.length === 1 && ofB[0].reason === 'first-start-of-release',
-    `B made one recovery copy, on its first start: ${JSON.stringify(summary.steps.checkpoints)}`,
+    copyReason === null ? ofB.length === 0 : ofB.length === 1 && ofB[0].reason === copyReason,
+    `B made ${copyReason === null ? 'no recovery copy, as it adds no migration' : 'one recovery copy, before its migration'}: ${JSON.stringify(summary.steps.checkpoints)}`,
   )
-  const verified = verifyCheckpoint(ofB[0])
-  summary.steps.checkpointVerified = verified
-  check(
-    verified.problems.length === 0,
-    `B's copy holds every file its manifest names, each as it says${verified.problems.length ? `: ${verified.problems.join('; ')}` : ''}`,
-  )
-  const copyDiffers = copyHoldsTheData(ofB[0], lastOfA)
-  check(
-    copyDiffers.length === 0,
-    `B's copy holds exactly the rows and state files A left${copyDiffers.length ? `: ${copyDiffers.join('; ')}` : ''}`,
-  )
+  if (copyReason !== null) {
+    const verified = verifyCheckpoint(ofB[0])
+    summary.steps.checkpointVerified = verified
+    check(
+      verified.problems.length === 0,
+      `B's copy holds every file its manifest names, each as it says${verified.problems.length ? `: ${verified.problems.join('; ')}` : ''}`,
+    )
+    const copyDiffers = copyHoldsTheData(ofB[0], lastOfA)
+    check(
+      copyDiffers.length === 0,
+      `B's copy holds exactly the rows and state files A left${copyDiffers.length ? `: ${copyDiffers.join('; ')}` : ''}`,
+    )
+  }
   const changedByB = sameData(lastOfA, afterData)
   check(
     changedByB.length === 0,
@@ -783,16 +797,18 @@ try {
     packagedB.version === VERSION_B && packagedB.rehearsalMarker === values['marker-b'],
     `the installed app is B as this commit built it (${String(packagedB.version)}, ${String(packagedB.rehearsalMarker)})`,
   )
-  summary.steps.copyTimes = {
-    madeAt: ofB[0].createdAt,
-    bStartedAt: relaunched.Created,
-    windowSeenBy: shownAt,
+  if (copyReason !== null) {
+    summary.steps.copyTimes = {
+      madeAt: ofB[0].createdAt,
+      bStartedAt: relaunched.Created,
+      windowSeenBy: shownAt,
+    }
+    check(
+      Date.parse(relaunched.Created) <= Date.parse(ofB[0].createdAt) &&
+        Date.parse(ofB[0].createdAt) <= Date.parse(shownAt),
+      `B's copy was made after B started and before its window was seen: ${JSON.stringify(summary.steps.copyTimes)}`,
+    )
   }
-  check(
-    Date.parse(relaunched.Created) <= Date.parse(ofB[0].createdAt) &&
-      Date.parse(ofB[0].createdAt) <= Date.parse(shownAt),
-    `B's copy was made after B started and before its window was seen: ${JSON.stringify(summary.steps.copyTimes)}`,
-  )
 
   // ── 9 · B again: no new copy; A's conversations, the draft, nothing asked; a conversation goes on
   const appB = launch(
@@ -848,8 +864,8 @@ try {
     `B's second start made no new copy, and nothing failed${secondStart.problems.length ? `: ${secondStart.problems.join('; ')}` : ''}`,
   )
   check(
-    checkpointsIn(dataFolder).filter((one) => one.madeBy === VERSION_B).length === 1,
-    'still one recovery copy of B',
+    checkpointsIn(dataFolder).filter((one) => one.madeBy === VERSION_B).length === ofB.length,
+    `B's second start left B's recovery copies as they were (${String(ofB.length)})`,
   )
   const onwards = compareData(afterData, dataOf(dataFolder), { goneOn: [made.conversations[0]] })
   check(
