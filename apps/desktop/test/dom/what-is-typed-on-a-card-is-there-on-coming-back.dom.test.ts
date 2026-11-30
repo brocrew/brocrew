@@ -289,9 +289,12 @@ it.each([
   },
 )
 
-it('an answer that fails as it is sent from Waiting on you is not still on its way', async () => {
+it.each([
+  { what: 'an error', thrown: new Error('The fictional bridge could not be called.') },
+  { what: 'a value with no words', thrown: Object.create(null) as unknown },
+])('an answer that fails with $what as it is sent is not still on its way', async ({ thrown }) => {
   const asked = vi.fn(() => {
-    throw new Error('The fictional bridge could not be called.')
+    throw thrown
   })
   Object.assign(window.api.runtime, { respondUserInput: asked })
   const { openTheAsker, box, send, state } = await answeringFromWaitingOnYou()
