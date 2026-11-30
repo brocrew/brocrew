@@ -21,7 +21,6 @@ import { verifyInAWorker } from './recovery/copy-check'
 import { StorageService } from './storage/service'
 import { startEventRetention } from './storage/event-retention'
 import { closeWorkspaceDatabase } from './storage/workspace-closing'
-import { startWorkspaceCheckpointing } from './storage/workspace-checkpointing'
 import { workspaceCompaction } from './storage/workspace-compaction'
 import { workspaceOpening } from './storage/workspace-opening'
 import { clearHttpCache, httpCacheFolder } from './storage/cache'
@@ -339,7 +338,6 @@ let host: RuntimeHost | null = null
 const pluginSupervisor = new PluginSupervisorAttachment()
 let updates: ReturnType<typeof startUpdates> | null = null
 let eventRetention: ReturnType<typeof startEventRetention> | undefined
-let stopCheckpointing: (() => Promise<void>) | undefined
 let firstListAcceptedAt: number | undefined
 let recoveryMaintenance: Promise<unknown> = Promise.resolve()
 let recoveryStartSucceeded = false
@@ -430,7 +428,6 @@ function initDatabase(): AppDatabase {
     }
   })()
   db = database
-  stopCheckpointing = startWorkspaceCheckpointing(database, storageWorker)
   recoveryStartRecorded = withRecoveryCopies(() =>
     recordSuccessfulStart(app.getPath('userData'), theBuildsMigrations(), {
       ownership: theOneAppAnswer,
@@ -1738,7 +1735,6 @@ const lifetime = createAppLifetime({
   },
   closeDatabase: async () => {
     if (db === null) return
-    await stopCheckpointing?.()
     await closeWorkspaceDatabase(db, storageWorker)
     db = null
   },

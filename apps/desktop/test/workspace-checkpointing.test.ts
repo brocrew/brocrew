@@ -1,114 +1,95 @@
+/// <reference types="vite/client" />
+
 import Database from 'better-sqlite3'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { Worker } from 'node:worker_threads'
-import { expect, it, vi } from 'vitest'
-import { startWorkspaceCheckpointing } from '../src/main/storage/workspace-checkpointing'
+import { runInNewContext } from 'node:vm'
+import { Worker, type WorkerOptions } from 'node:worker_threads'
+import ts from 'typescript'
+import { expect, it } from 'vitest'
+import { openDatabase, WAL_SIZE_LIMIT_BYTES, type AppDatabase } from '../src/main/db/connection'
 import { bundleAWorker } from './helpers/bundle-a-worker'
 
-it('checkpoints and recycles the live WAL without waiting for a pinned reader or writer', async () => {
+it('reuses the SQLite WAL during sustained writes with repeated reader snapshots', async () => {
   const root = mkdtempSync(join(tmpdir(), 'fictional-workspace-checkpoint-'))
   const file = join(root, 'workspace.sqlite')
-  const writer = new Database(file, { timeout: 0 })
-  const warn = vi.fn()
-  let reader: Database.Database | undefined
-  let stop: (() => Promise<void>) | undefined
+  let writer: AppDatabase | undefined
+  let reader: AppDatabase | undefined
+  let checkpointingReady = Promise.resolve()
+  const entry = {
+    workspaceStartup: () => null,
+    app: { getPath: () => root },
+    databaseFile: () => file,
+    openDatabase,
+    db: null as AppDatabase | null,
+    stopCheckpointing: undefined as (() => Promise<void>) | undefined,
+    storageWorker: null as ((options: WorkerOptions) => Worker) | null,
+    startWorkspaceCheckpointing: undefined as unknown,
+    recoveryStartRecorded: undefined,
+    withRecoveryCopies: () => Promise.resolve(),
+    presentation: { hidden: false },
+  }
   try {
-    writer.pragma('journal_mode = WAL')
-    writer.pragma('synchronous = FULL')
-    writer.pragma('wal_autocheckpoint = 32')
+    openDatabase(file).close()
+    const source = ts.createSourceFile(
+      'index.ts',
+      readFileSync(new URL('../src/main/index.ts', import.meta.url), 'utf8'),
+      ts.ScriptTarget.Latest,
+      true,
+    )
+    const init = source.statements.find(
+      (node) => ts.isFunctionDeclaration(node) && node.name?.text === 'initDatabase',
+    )!
+    // Exercise the production writer startup on either side of the repair.
+    const live = import.meta.glob('../src/main/storage/workspace-checkpointing.ts')
+    const load = live['../src/main/storage/workspace-checkpointing.ts']
+    if (load) {
+      const { startWorkspaceCheckpointing } = (await load()) as {
+        startWorkspaceCheckpointing: unknown
+      }
+      entry.startWorkspaceCheckpointing = startWorkspaceCheckpointing
+      const storage = await bundleAWorker('src/main/storage.worker.ts', root, 'storage.cjs')
+      entry.storageWorker = (options) => {
+        const worker = new Worker(storage, options)
+        checkpointingReady = new Promise((resolve, reject) => {
+          worker.once('error', reject)
+          worker.once('message', ({ ok, error }) => (ok ? resolve() : reject(new Error(error))))
+        })
+        return worker
+      }
+    }
+    const script = ts.transpileModule(init.getText(source), {
+      compilerOptions: { target: ts.ScriptTarget.ES2022 },
+    }).outputText
+    writer = runInNewContext(script + '\ninitDatabase()', entry) as AppDatabase
+    await checkpointingReady
+
     writer.exec('CREATE TABLE kept (value BLOB)')
     const append = writer.prepare('INSERT INTO kept VALUES (zeroblob(?))')
-    const frames = () =>
-      writer.pragma('wal_checkpoint(NOOP)', { simple: false }) as {
-        busy: number
-        log: number
-        checkpointed: number
-      }[]
-    const storage = await bundleAWorker('src/main/storage.worker.ts', root, 'storage.cjs')
-    stop = startWorkspaceCheckpointing(writer, (options) => new Worker(storage, options), warn)
-    expect(writer.pragma('wal_autocheckpoint', { simple: true })).toBe(32)
-    await vi.waitFor(() => expect(writer.pragma('wal_autocheckpoint', { simple: true })).toBe(0))
-    expect(writer.pragma('synchronous', { simple: true })).toBe(2)
-    await vi.waitFor(() => expect(frames()[0]?.busy).toBe(0))
     reader = new Database(file, { readonly: true })
-    reader.exec('BEGIN')
-    expect(reader.prepare('SELECT count(*) FROM kept').pluck().get()).toBe(0)
-    writer.transaction(() => {
-      for (let i = 0; i < 16; i++) append.run(64 * 1024)
-    })()
-    await vi.waitFor(
-      () => {
-        const status = frames()[0]
-        expect(status?.busy).toBe(0)
-        expect(status?.log).toBeGreaterThan(32)
-        expect(status?.checkpointed).toBeGreaterThan(0)
-        expect(status!.checkpointed).toBeLessThan(status!.log)
-      },
-      { timeout: 20_000 },
-    )
-    expect(() => append.run(4096)).not.toThrow()
-    expect(reader.prepare('SELECT count(*) FROM kept').pluck().get()).toBe(0)
-    reader.close()
-    await vi.waitFor(
-      () => {
-        const status = frames()[0]
-        expect(status?.busy).toBe(0)
-        expect(status?.checkpointed).toBe(status?.log)
-      },
-      { timeout: 20_000 },
-    )
-    append.run(4096)
-    expect(frames()[0]?.log).toBeLessThan(32)
-    await stop()
-    writer.close()
-    const reopened = new Database(file, { readonly: true })
-    try {
-      expect(reopened.prepare('SELECT count(*) FROM kept').pluck().get()).toBe(18)
-    } finally {
-      reopened.close()
+    const count = reader.prepare('SELECT count(*) FROM kept').pluck()
+    let saved = 0
+    let peakWal = 0
+    for (let batch = 0; batch < 24; batch++) {
+      reader.exec('BEGIN')
+      expect(count.get()).toBe(saved)
+      for (let row = 0; row < 48; row++) append.run(16 * 1024)
+      expect(count.get()).toBe(saved)
+      reader.exec('COMMIT')
+      append.run(0)
+      saved += 49
+      peakWal = Math.max(peakWal, statSync(file + '-wal').size)
     }
-    expect(warn).not.toHaveBeenCalled()
+    expect(count.get()).toBe(saved)
+    expect(peakWal, 'Peak WAL across the steady write and reader cycles').toBeLessThanOrEqual(
+      WAL_SIZE_LIMIT_BYTES,
+    )
+    expect(writer.pragma('wal_autocheckpoint', { simple: true })).toBe(1000)
   } finally {
-    if (reader?.open) reader.close()
-    await stop?.()
-    if (writer.open) writer.close()
+    reader?.close()
+    await entry.stopCheckpointing?.()
+    writer?.close()
     rmSync(root, { recursive: true, force: true })
   }
 }, 60_000)
-
-it('keeps the native threshold until a worker joins and restores it if the worker exits', async () => {
-  const root = mkdtempSync(join(tmpdir(), 'fictional-checkpoint-retry-'))
-  const writer = new Database(join(root, 'workspace.sqlite'))
-  const warn = vi.fn()
-  let worker: Worker | undefined
-  writer.pragma('journal_mode = WAL')
-  writer.pragma('wal_autocheckpoint = 32')
-  const threshold = () => writer.pragma('wal_autocheckpoint', { simple: true })
-  const start = vi.fn(() => {
-    worker = new Worker(
-      `const { parentPort } = require('node:worker_threads')
-       parentPort.on('message', () => parentPort.close())
-       parentPort.postMessage({ ok: true })`,
-      { eval: true },
-    )
-    return worker
-  })
-  start.mockImplementationOnce(() => {
-    throw new Error('fictional start failure')
-  })
-  const stop = startWorkspaceCheckpointing(writer, start, warn)
-  try {
-    expect(threshold()).toBe(32)
-    expect(warn).toHaveBeenCalledOnce()
-    await vi.waitFor(() => expect(threshold()).toBe(0), { timeout: 10_000 })
-    worker!.postMessage({ kind: 'stop' })
-    await vi.waitFor(() => expect(threshold()).toBe(32))
-    expect(warn).toHaveBeenCalledTimes(2)
-  } finally {
-    await stop()
-    writer.close()
-    rmSync(root, { recursive: true, force: true })
-  }
-}, 20_000)
