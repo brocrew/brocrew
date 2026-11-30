@@ -178,12 +178,37 @@ export async function writeBundleExport(
     format: string
     frames: RowWindow<{ ordinal: number; frame: string }>
     ledger: RowWindow<{ ordinal: number; at: number; event: TranscriptEvent }>
+    /** The ledger generation its rows are read from, where the store can say. */
+    generation?: () => number | undefined
   },
   batches: { frames?: number; ledger?: number; betweenBatches?: BetweenBatches } = {},
+): Promise<{ path: string; frames: number; ledgerEntries: number }> {
+  // ⚑ 779 · one bundle reads one generation: a rebuild promoted between two pages writes it again.
+  for (;;) {
+    try {
+      return await writeBundleOnce(path, source, batches)
+    } catch (error) {
+      if (error !== THE_LEDGER_MOVED) throw error
+    }
+  }
+}
+
+const THE_LEDGER_MOVED = new Error('the ledger moved to another generation while it was read')
+
+async function writeBundleOnce(
+  path: string,
+  source: Parameters<typeof writeBundleExport>[1],
+  batches: Parameters<typeof writeBundleExport>[2] = {},
 ): Promise<{ path: string; frames: number; ledgerEntries: number }> {
   let frames = 0
   let ledgerEntries = 0
   const between = batches.betweenBatches ?? yieldToLoop
+  const generation = source.generation?.()
+  const ledger: typeof source.ledger = (from, limit) => {
+    const rows = source.ledger(from, limit)
+    if (source.generation?.() !== generation) throw THE_LEDGER_MOVED
+    return rows
+  }
 
   await writeStreamed(path, async (append) => {
     await append('{\n')
@@ -199,11 +224,7 @@ export async function writeBundleExport(
     await append(frames === 0 ? ']\n' : '\n    ]\n')
     await append('  },\n')
     await append('  "ledger": [')
-    for await (const row of eachRow(
-      source.ledger,
-      batches.ledger ?? EXPORT_LEDGER_BATCH,
-      between,
-    )) {
+    for await (const row of eachRow(ledger, batches.ledger ?? EXPORT_LEDGER_BATCH, between)) {
       await append(`${ledgerEntries === 0 ? '' : ','}\n    ${atDepth(row, 4)}`)
       ledgerEntries += 1
     }
