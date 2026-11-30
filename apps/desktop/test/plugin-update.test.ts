@@ -119,6 +119,59 @@ describe.skipIf(process.platform === 'win32')(
       expect(f.starts()).toBe(starts)
       await expect(f.controller.update(f.handle, 'whatsapp')).rejects.toThrow()
     })
+    it('quit stops a replacement that enters readiness after drain begins', async () => {
+      const f = await setup()
+      const oldExit = deferred<void>()
+      const stoppingOld = deferred<void>()
+      const nextReady = deferred<never>()
+      void nextReady.promise.catch(() => undefined)
+      const nextExit = deferred<void>()
+      const replacementReady = vi.fn(() => nextReady.promise)
+      const stopReplacement = vi.fn(async () => {
+        nextReady.reject(new Error('fictional replacement exited before readiness'))
+        nextExit.resolve()
+      })
+      const originalStart = f.opts.runtime.start.bind(f.opts.runtime)
+      // Reopen on the running old release with observable exit. The replacement
+      // has no ready handshake and reports exit only when stopped.
+      f.opts.runtime.start = async (input) => {
+        const run = await originalStart(input)
+        return input.package.manifest.version === f.old.release.version
+          ? {
+              ...run,
+              exited: oldExit.promise,
+              async stop() {
+                stoppingOld.resolve()
+                await oldExit.promise
+              },
+            }
+          : { ...run, ready: replacementReady, exited: nextExit.promise, stop: stopReplacement }
+      }
+      const controller = await PluginLifecycleController.open(f.opts)
+      const handle = await controller.attach(projection().sink)
+      await f.offer()
+      await controller.refreshCatalogue(pluginSha256(f.next.bytes))
+      const updating = controller.update(handle, 'whatsapp')
+      void updating.catch(() => undefined)
+      let draining: Promise<void> | undefined
+      try {
+        await Promise.race([stoppingOld.promise, updating])
+        draining = controller.drain()
+        void draining.catch(() => undefined)
+        oldExit.resolve()
+        await vi.waitFor(() => expect(replacementReady).toHaveBeenCalledOnce())
+        await vi.waitFor(() => expect(stopReplacement).toHaveBeenCalledOnce())
+        await draining
+        expect(controller.cleanForShutdown()).toBe(true)
+        expect(f.state.inspect().pending?.request.consent.action).toBe('update')
+      } finally {
+        oldExit.resolve()
+        // End the fake readiness even if the assertion failed before drain stopped it.
+        nextReady.reject(new Error('fictional fixture finished'))
+        nextExit.resolve()
+        await Promise.allSettled([updating, draining])
+      }
+    })
     it.each(['staged', 'prepared', 'ready', 'activated'] as const)(
       'recovers after %s to one complete version without touching login or settings',
       async (point) => {
