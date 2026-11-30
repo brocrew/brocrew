@@ -148,6 +148,80 @@ it('renames the open conversation through the conversation command without retit
   )
 })
 
+it('a late rename receipt does not put an archived conversation back on the rail', async () => {
+  const initial: ConversationIdentity = {
+    conversation: sessionId,
+    address,
+    title: 'Notes before archive',
+    author: null,
+  }
+  const other: ConversationIdentity = {
+    conversation: serviceId,
+    address: serviceId,
+    title: 'Other conversation',
+    author: null,
+  }
+  window.api.runtime.readConversationIdentity = async ({ sessionId: id }) =>
+    id === sessionId ? initial : other
+  window.api.runtime.readConversationIdentities = async ({ sessionIds }) =>
+    sessionIds.map((id) => (id === sessionId ? initial : other))
+
+  let release!: () => void
+  const held = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  const rename = vi.fn<RuntimeBridge['renameConversation']>(async ({ title }) => {
+    await held
+    return {
+      ...initial,
+      ok: true,
+      title,
+      author: { kind: 'person' },
+      previousTitle: initial.title,
+      previousAuthor: null,
+    }
+  })
+  window.api.runtime.renameConversation = rename
+  const archive = vi.fn<RuntimeBridge['archiveConversation']>(async () => {
+    window.api.runtime.listResumable = async () => [row(serviceId, null)]
+    changed({ what: 'conversations' })
+    return { done: true, conversations: [sessionId] }
+  })
+  window.api.runtime.archiveConversation = archive
+  window.api.runtime.listResumable = async () => [row(serviceId, null), row(sessionId, task)]
+  await page.viewport(1200, 800)
+  const m = mount(RuntimeScreen, {})
+  await expect
+    .poll(() => m.q(`open-session-${sessionId}`).getAttribute('aria-label'))
+    .toBe(initial.title)
+
+  m.q(`open-session-${sessionId}`).click()
+  await expect.poll(() => m.q('conversation-title-rename').textContent?.trim()).toBe(initial.title)
+  expect(sessions.get(sessionId)?.phase).toBe('recorded')
+  m.q('conversation-title-rename').click()
+  await expect.poll(() => m.all('conversation-title-input').length).toBe(1)
+  const input = m.q('conversation-title-input') as HTMLInputElement
+  input.value = 'Notes after rename'
+  input.dispatchEvent(new Event('input', { bubbles: true }))
+  input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+
+  try {
+    await expect.poll(() => rename.mock.calls.length).toBe(1)
+    m.q('archive-conversation').click()
+    expect(archive).toHaveBeenCalledExactlyOnceWith({ sessionId })
+    await expect.poll(() => m.all(`open-session-${sessionId}`).length).toBe(0)
+    m.q(`open-session-${serviceId}`).click()
+    await expect.poll(() => m.q('conversation-title-rename').textContent?.trim()).toBe(other.title)
+  } finally {
+    release()
+  }
+
+  await rename.mock.results[0]!.value
+  await nextTick()
+  expect(m.all(`open-session-${sessionId}`)).toHaveLength(0)
+  expect(m.q('conversation-title-rename').textContent?.trim()).toBe(other.title)
+})
+
 it('reads canonical identity on selection, refreshes on work, and rereads on reopen', async () => {
   const initial: ConversationIdentity = {
     conversation: sessionId,

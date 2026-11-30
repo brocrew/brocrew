@@ -399,4 +399,31 @@ describe('the rail draws what main pushed over the list it read', () => {
     expect(standing(m, 'sess_late')).toBe('idle')
     expect(standing(m, 'sess_quiet')).toBe('idle')
   })
+
+  it('removes an archived row and its badge from both rails, then restores it only once per rail', async () => {
+    const first = await rail([A, B, C])
+    const second = await rail([A, B, C])
+    for (const m of [first, second]) {
+      await push(m, { conversation: A.sessionId, state: { is: 'needs-you' } })
+      expect(said(m.q('rail-needs-you'))).toBe('1')
+    }
+
+    stubbed().api = answering([B, C])
+    await readAgain(first)
+    expect(drawnOrder(first)).toEqual([B.sessionId, C.sessionId])
+    expect(first.all('rail-needs-you')).toHaveLength(0)
+    expect(said(second.q('rail-needs-you'))).toBe('1')
+
+    await readAgain(second)
+    expect(drawnOrder(second)).toEqual([B.sessionId, C.sessionId])
+    expect(second.all('rail-needs-you')).toHaveLength(0)
+
+    stubbed().api = answering([A, B, C])
+    for (const m of [second, first]) {
+      await readAgain(m)
+      expect(drawnOrder(m)).toEqual([A.sessionId, B.sessionId, C.sessionId])
+      expect(standing(m, A.sessionId)).toBe('idle')
+      expect(m.all('rail-needs-you')).toHaveLength(0)
+    }
+  })
 })

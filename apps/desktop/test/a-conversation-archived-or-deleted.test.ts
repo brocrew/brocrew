@@ -4,6 +4,8 @@ import { deferred } from './helpers/quit-open-list-cases'
 import { forestOf } from './lib/forest-of-host'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { claudeProjectDirName } from '@brobot2/runtime/claude'
+import { executeRuntimeCommand } from '../src/main/runtime/ipc'
+import { RecordingSink } from './lib/host-fixture'
 import type { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { CapturingRuntime, F093World, waitFor } from './lib/f093-host'
 
@@ -159,6 +161,51 @@ describe('archiving a conversation', () => {
     expect(listed()).not.toContain(root)
     expect(world.launchesOf(root)).toHaveLength(1)
     expect(world.ledger(root).some((event) => event.type === 'reopened')).toBe(false)
+  })
+
+  it('restores a title saved from a second window while archive was stopping the provider', async () => {
+    const root = await world.open(host, 'claude', 'pm')
+    const secondWindow = new RecordingSink('webContents:2')
+    const { handle } = world.end.newest()
+    let stopping = false
+    const release = deferred()
+    const close = handle.close.bind(handle)
+    handle.close = async () => {
+      stopping = true
+      await release.promise
+      await close()
+    }
+    const title = 'Fictional research notes'
+    const archiving = executeRuntimeCommand(host, world.window, {
+      kind: 'archiveConversation',
+      sessionId: root,
+    })
+    try {
+      await vi.waitFor(() => expect(stopping).toBe(true))
+      expect(
+        await executeRuntimeCommand(host, secondWindow, {
+          kind: 'renameConversation',
+          conversation: root,
+          title,
+        }),
+      ).toMatchObject({ ok: true, conversation: root, title })
+    } finally {
+      release.resolve()
+      await archiving
+    }
+
+    expect(await archiving).toEqual({ done: true, conversations: [root] })
+    expect(listed()).not.toContain(root)
+    expect(host.restoreConversation(root)).toEqual({ done: true, conversations: [root] })
+    expect(listed().filter((id) => id === root)).toHaveLength(1)
+    for (const sink of [world.window, secondWindow]) {
+      expect(
+        await executeRuntimeCommand(host, sink, {
+          kind: 'readConversationIdentities',
+          sessionIds: [root],
+        }),
+      ).toMatchObject([{ conversation: root, title }])
+    }
   })
 
   it('refuses one that does not exist, and restoring one that is not archived', async () => {
