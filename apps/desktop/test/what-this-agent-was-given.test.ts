@@ -443,7 +443,15 @@ describe('what an agent was given', () => {
     const own = first.files[0]?.sections.find((one) => one.made === 'own-instructions')
     expect(own?.version?.version).toBe(1)
 
-    await host.instructAgent('worker', 'Keep each note to two lines.', undefined, window)
+    const handle = runtimes.at(-1)?.issued.at(-1)
+    if (handle === undefined) throw new Error('the fake turn has no handle')
+    handle.holdNextTurn()
+    await host.send(worker, 'Draft a fictional status note.', window)
+    await waitFor(() => turnsOf(worker).length === 1, 'the in-flight turn')
+
+    expect(
+      await host.instructAgent('worker', 'Keep each note to two lines.', undefined, window),
+    ).not.toBeNull()
     const later = await host.whatThisAgentWasGiven(worker)
     expect(later.ownInstructions.used?.version).toBe(1)
     expect(later.ownInstructions.newest?.version).toBe(2)

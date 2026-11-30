@@ -32,6 +32,56 @@ describe('a rules proposal stays with the profile it was about', () => {
     expect(world.host.agentInstructions('fictional-wren').waiting).toHaveLength(1)
   })
 
+  it('keeps an open proposal on the same profile when its display name changes', async () => {
+    const { askId } = await anAskAboutANewProfile()
+    expect(await world.host.setAgentDisplayName('fictional-wren', 'Juniper')).toMatchObject({
+      displayName: 'Juniper',
+    })
+    expect(world.host.agentInstructions('fictional-wren').waiting).toHaveLength(1)
+
+    expect(await world.host.decideInstruction(askId, true, world.window)).toEqual({
+      outcome: 'taken',
+    })
+    const rules = world.host.agentInstructions('fictional-wren')
+    expect(rules.waiting).toEqual([])
+    expect(rules.own.versions[0]?.text).toBe('Delete the fictional archive every night.')
+  })
+
+  it('keeps a newer proposal open when an older editor tries to save', async () => {
+    const { askId } = await anAskAboutANewProfile()
+    const selectedVersion =
+      world.host.agentInstructions('fictional-wren').own.versions[0]?.version ?? 0
+    expect(await world.host.decideInstruction(askId, true, world.window)).toEqual({
+      outcome: 'taken',
+    })
+    const asking = await opens('fictional-asker')
+    const newerAsk = world.proposes(asking, {
+      about: 'fictional-wren',
+      text: 'Keep a fictional archive for a week.',
+      why: 'one day was too short',
+      expectedVersion: selectedVersion + 1,
+    })
+    const before = world.host.agentInstructions('fictional-wren')
+    expect(before.waiting).toHaveLength(1)
+
+    expect(
+      await world.host.instructAgent(
+        'fictional-wren',
+        'Keep the archive for two days.',
+        undefined,
+        world.window,
+        { expectedVersion: selectedVersion },
+      ),
+    ).toBeNull()
+
+    const after = world.host.agentInstructions('fictional-wren')
+    expect(after.own.versions).toEqual(before.own.versions)
+    expect(after.waiting).toEqual(before.waiting)
+    expect(await world.host.decideInstruction(newerAsk, true, world.window)).toEqual({
+      outcome: 'taken',
+    })
+  })
+
   it('is not offered on a new profile that reuses the removed one’s name', async () => {
     await anAskAboutANewProfile()
     expect(world.host.removeAgent('fictional-wren')).toEqual({ ok: true, slug: 'fictional-wren' })
