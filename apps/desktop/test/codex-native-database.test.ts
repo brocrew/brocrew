@@ -7,7 +7,7 @@ import {
   readCodexDiscovery,
   readCodexRolloutPath,
   readCodexRolloutPaths,
-} from '../src/main/database/sqlite/evidence/codex'
+} from '../src/main/providers/codex/native-database'
 
 let root: string
 let state: string

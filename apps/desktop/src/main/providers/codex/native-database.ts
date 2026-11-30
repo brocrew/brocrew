@@ -1,4 +1,4 @@
-import { readProviderDatabase } from './provider-database'
+import { readProviderDatabase } from '../../database/sqlite/evidence/provider-database'
 
 export interface CodexThreadRow {
   id: string
