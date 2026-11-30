@@ -1,6 +1,6 @@
 import type { TranscriptEvent } from '../../shared/conversation-events'
 import { createHash } from 'node:crypto'
-import { mkdirSync, statSync } from 'node:fs'
+import { mkdirSync } from 'node:fs'
 import { writeAtomically } from '@brobot2/runtime/atomic-write'
 import { dirname } from 'node:path'
 import type { SessionRef } from '@brobot2/runtime'
@@ -107,7 +107,6 @@ export function linesAsRows(path: string, wholeRecordsOnly = false): ExportRows 
   let next = 0
   let offset = 0
   let ended = false
-  let versionAtStart = ''
   let read = createHash('sha256')
   let wholeLinesRead = 0
   let halfLineRead: string | undefined
@@ -116,7 +115,6 @@ export function linesAsRows(path: string, wholeRecordsOnly = false): ExportRows 
       next = 0
       offset = 0
       ended = false
-      versionAtStart = fileVersion(path)
       read = createHash('sha256')
       wholeLinesRead = 0
       halfLineRead = undefined
@@ -137,8 +135,8 @@ export function linesAsRows(path: string, wholeRecordsOnly = false): ExportRows 
     return taken
   }
   rows.stillHeld = async (betweenBatches) => {
-    // An untouched file is not read twice.
-    if (fileVersion(path) === versionAtStart) return true
+    // Only the content can say: a rewrite can keep the file's size and, within one step of the
+    // file system's clock, its time.
     const now = createHash('sha256')
     let at = 0
     for (let left = wholeLinesRead; left > 0;) {
@@ -157,11 +155,6 @@ export function linesAsRows(path: string, wholeRecordsOnly = false): ExportRows 
     return halfLineRead === undefined || !!readLines(path, at, 1).lines[0]?.startsWith(halfLineRead)
   }
   return rows
-}
-
-function fileVersion(path: string): string {
-  const stat = statSync(path)
-  return `${stat.ino}:${stat.size}:${stat.mtimeMs}`
 }
 
 /**
