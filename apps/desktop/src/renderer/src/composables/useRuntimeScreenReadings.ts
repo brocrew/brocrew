@@ -14,7 +14,7 @@ import { DEFAULT_PROFILE_ID, HELD_ELSEWHERE } from '../../../shared/runtime-ipc'
 import { type AgentStore } from '../lib/agent-store'
 import type { ClientScreenApi } from '../../../shared/client-screen-api'
 import { oneReadAtATime } from '../lib/one-read-at-a-time'
-import { leftTheListsFromElsewhere } from '../lib/archive-and-delete'
+import { leftTheListsFromElsewhere, sayWhatBecameOfThem } from '../lib/archive-and-delete'
 import type { ResolveMessageLink } from '../lib/message-links'
 import { whenTheWorldMoves } from '../lib/the-world-moved'
 import { appClosing } from '../lib/app-closing'
@@ -620,36 +620,10 @@ export function useRuntimeScreenReadings({
   /** The conversations the host's list named at its last answer, `null` before it first answered. */
   let listedLastTime: ReadonlySet<string> | null = null
 
-  /**
-   * The host's word on conversations the list does not name, asked once each: a delete takes their
-   * words, and an archive of one that just left closes its view and keeps them.
-   */
-  async function askWhichLeft(
-    asked: readonly string[],
-    justLeft: readonly string[],
-  ): Promise<void> {
-    const answers = await Promise.all(
-      asked.map((sessionId) =>
-        resolveMessageLink(`brocrew://conversation/${encodeURIComponent(sessionId)}`).catch(
-          () => null,
-        ),
-      ),
-    )
-    const deleted: string[] = []
-    const archived: string[] = []
-    asked.forEach((sessionId, at) => {
-      // Back in the list or running here while the host answered: it did not leave.
-      if (
-        rail.value?.theOneList?.some((row) => row.sessionId === sessionId) ||
-        store.live.value.some((record) => record.sessionId === sessionId)
-      )
-        return
-      if (answers[at]?.state === 'deleted') deleted.push(sessionId)
-      else if (justLeft.includes(sessionId)) archived.push(sessionId)
-    })
-    if (deleted.length > 0) deletedHere(deleted)
-    if (archived.length > 0) archivedHere(archived)
-  }
+  /** Back in the list or running here: it did not leave. */
+  const listedOrRunning = (sessionId: string): boolean =>
+    rail.value?.theOneList?.some((row) => row.sessionId === sessionId) === true ||
+    store.live.value.some((record) => record.sessionId === sessionId)
 
   function lookAgainIfItMoved(): void {
     const sessionId = onScreenNow.value
@@ -670,7 +644,11 @@ export function useRuntimeScreenReadings({
             (id) => !listedNow.includes(id) && !runningHere.includes(id),
           )
     const asked = [...new Set([...withWords, ...(leftOnScreen ? [sessionId] : [])])]
-    if (asked.length > 0) void askWhichLeft(asked, left)
+    if (asked.length > 0)
+      void sayWhatBecameOfThem(asked, left, resolveMessageLink, listedOrRunning, {
+        deletedHere,
+        archivedHere,
+      })
     if (leftOnScreen) return
     if (sessionId === null) return
     const record = store.get(sessionId)

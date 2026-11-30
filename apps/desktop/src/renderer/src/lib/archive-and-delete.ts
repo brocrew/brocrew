@@ -6,6 +6,7 @@ import type {
 } from '../../../shared/conversation-archive'
 import type { RuntimeBridge } from '../../../shared/runtime-ipc'
 import { draftKey, type DraftBook } from './drafts'
+import type { ResolveMessageLink } from './message-links'
 import { readableError } from './session-record'
 
 /**
@@ -176,6 +177,39 @@ export function leftTheListsFromElsewhere(
   const now = new Set(listedNow)
   const running = new Set(runningHere)
   return [...listedBefore].filter((sessionId) => !now.has(sessionId) && !running.has(sessionId))
+}
+
+/**
+ * The host's word on conversations the list does not name, asked once each: a delete takes their
+ * words, and an archive of one that just left closes its view and keeps them.
+ */
+export async function sayWhatBecameOfThem(
+  asked: readonly string[],
+  justLeft: readonly string[],
+  resolveMessageLink: ResolveMessageLink,
+  stillHere: (sessionId: string) => boolean,
+  tell: {
+    readonly deletedHere: (conversations: readonly string[]) => void
+    readonly archivedHere: (conversations: readonly string[]) => void
+  },
+): Promise<void> {
+  const answers = await Promise.all(
+    asked.map((sessionId) =>
+      resolveMessageLink(`brocrew://conversation/${encodeURIComponent(sessionId)}`).catch(
+        () => null,
+      ),
+    ),
+  )
+  const deleted: string[] = []
+  const archived: string[] = []
+  asked.forEach((sessionId, at) => {
+    // Asked again once the host has answered: it may have come back meanwhile.
+    if (stillHere(sessionId)) return
+    if (answers[at]?.state === 'deleted') deleted.push(sessionId)
+    else if (justLeft.includes(sessionId)) archived.push(sessionId)
+  })
+  if (deleted.length > 0) tell.deletedHere(deleted)
+  if (archived.length > 0) tell.archivedHere(archived)
 }
 
 /** Drop the window's unsent words and attached paths for conversations that no longer exist. */
