@@ -106,6 +106,7 @@ const drive = async (arm: Arm): Promise<void> => {
           `question "which database should I use?". Wait for the answer. When you have it, ` +
           `finish this piece with reply_to_parent, outcome "done", and a summary that quotes the ` +
           `answer you were given exactly.`,
+        definition_of_done: 'The reply quotes the answer to the question exactly.',
       },
       say,
     )

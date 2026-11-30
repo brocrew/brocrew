@@ -151,7 +151,7 @@ export async function aParentGivesTheWorkerAPiece(
     readonly listedModel: string
   },
   work: string,
-  piece: { readonly title: string; readonly brief: string },
+  piece: { readonly title: string; readonly brief: string; readonly definition_of_done: string },
   say: (line: string) => void,
 ): Promise<{
   readonly parent: { readonly sessionId: string }

@@ -97,7 +97,11 @@ const drive = async (arm: Arm): Promise<void> => {
       host,
       arm,
       work,
-      { title: '440 live demonstration', brief: 'Take your time on this. Do not reply yet.' },
+      {
+        title: '440 live demonstration',
+        brief: 'Take your time on this. Do not reply yet.',
+        definition_of_done: 'Nothing is due yet; the next message says what to do.',
+      },
       say,
     )
     expect(given.ok, JSON.stringify(given)).toBe(true)
@@ -213,7 +217,8 @@ const drive = async (arm: Arm): Promise<void> => {
     const secondAsked = turnsOf(second.sessionId)
     await askIt(
       `Call the give_work tool exactly once, with profile "worker", title "440 the second ` +
-        `caller's own piece" and brief "Answer DONE and nothing else.", and no other arguments. ` +
+        `caller's own piece", brief "Answer DONE and nothing else." and definition_of_done ` +
+        `"The reply says DONE.", and no other arguments. ` +
         `Then stop. Do not call any other tool.`,
     )
     const itsOwn = (): string | null =>
