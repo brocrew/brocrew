@@ -1,5 +1,5 @@
 import {
-  pluginToolActivityStages,
+  pluginActivityStage,
   type PluginCallDiagnostic,
   type PluginToolFailureReason,
 } from './tool-diagnostics'
@@ -287,7 +287,7 @@ export function createPluginToolBroker(options: BrokerOptions): PluginToolBroker
         job.controller.signal,
         (progress) => {
           if (job.state === 'running' && !job.answered) {
-            const stage = pluginToolActivityStages.find((one) => one === progress.message)
+            const stage = pluginActivityStage(progress.message)
             if (stage) job.lastStage = stage
             job.onprogress?.(progress)
           }
