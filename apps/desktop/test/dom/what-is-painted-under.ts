@@ -452,6 +452,7 @@ export async function paintedReadings(
     )
     const full = opacity * own.a * Math.abs(own[channel] - away[channel])
     let worst = Infinity
+    let unreadAt: DOMRect | null = null
     const lines = rects.map((rect): 'read' | 'covered' | 'blank' | 'unread' => {
       const xs: number[] = []
       for (let x = rect.left; x < rect.right; x += 1) xs.push(x)
@@ -548,13 +549,51 @@ export async function paintedReadings(
         worst = Math.min(worst, contrastRatio(pixel(inked, x, y), pixel(under, x, y)))
       const any = read.length > 0
       if (any) return 'read'
+      if (!unreadAt) unreadAt = rect
       return 'unread'
     })
-    if (lines.includes('unread')) return { node, reading: { is: 'unread' } as const }
+    if (lines.includes('unread')) {
+      const named = { real, under, inked, far: farInked }
+      unreadDetails.set(node, whatThePicturesHeld(node, unreadAt!, channel, named))
+      return { node, reading: { is: 'unread' } as const }
+    }
     if (lines.includes('read')) return { node, reading: { is: 'read', ratio: worst } as const }
     if (lines.includes('covered')) return { node, reading: { is: 'covered' } as const }
     return { node, reading: { is: 'not-drawn' } as const }
   })
+}
+
+/**
+ * What the pictures held where a text read "unread": their sizes, the middle pixel of its first
+ * such line box in each, whether its two inked pictures differ anywhere in that box, where the text
+ * is now and what is on top. Said only in a failure, so an unread nobody can reproduce names itself.
+ */
+export const unreadDetails = new WeakMap<Text, string>()
+
+function whatThePicturesHeld(
+  node: Text,
+  rect: DOMRect,
+  channel: 'r' | 'g' | 'b',
+  named: Record<'real' | 'under' | 'inked' | 'far', Picture>,
+): string {
+  const x = rect.left + rect.width / 2
+  const y = rect.top + rect.height / 2
+  const said = Object.entries(named).map(([name, picture]) => {
+    const { r, g, b } = pixel(picture, x, y)
+    return `${name} ${picture.width}x${picture.data.length / 4 / picture.width} ${r},${g},${b}`
+  })
+  let differing = 0
+  for (let py = rect.top; py < rect.bottom; py += 1)
+    for (let px = rect.left; px < rect.right; px += 1)
+      if (pixel(named.inked, px, py)[channel] !== pixel(named.far, px, py)[channel]) differing++
+  const now = inkRects(node)[0]
+  const top = document.elementFromPoint(x, y)
+  const box = (r: DOMRect): string => [r.left, r.top, r.width, r.height].map(Math.round).join(',')
+  return (
+    `box ${box(rect)} now ${now ? box(now) : 'gone'} window ${window.innerWidth}x${window.innerHeight}; ` +
+    `${said.join('; ')}; inked and far differ at ${differing} pixels; on top ` +
+    (top ? `${top.tagName.toLowerCase()}.${[...top.classList].join('.')}` : 'nothing')
+  )
 }
 
 /** How an element's first direct piece of text reads where it is drawn. */

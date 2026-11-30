@@ -1,7 +1,7 @@
 import { PROVIDER_DESCRIPTORS } from '@brobot2/shared'
 import { launchFacts, resolveProviderLaunch } from '../lib/provider-launch-fixture'
 import type { RuntimeBridge } from '../../src/shared/runtime-ipc'
-import { afterAll, afterEach, beforeEach, describe, expect, it, onTestFinished } from 'vitest'
+import { afterAll, afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
 import { type Component } from 'vue'
 import ConversationPane from '../../src/renderer/src/components/ConversationPane.vue'
@@ -24,7 +24,7 @@ import {
 import { aWaitingPageWithEveryCard } from './a-waiting-page-with-every-card'
 import { aWaitingPageWithMarkdown } from './a-waiting-page-with-markdown'
 import { META, mount, paneProps, record, unmountAll } from './harness'
-import { paintedReadings, pictures } from './what-is-painted-under'
+import { paintedReadings, pictures, unreadDetails } from './what-is-painted-under'
 
 /**
  * Every piece of text the window draws, in the states that stack its surfaces, reads at 4.5:1 on
@@ -522,6 +522,16 @@ function faintText(
   let read = 0
   let faded = 0
   for (const { node, reading } of readings) {
+    // Redrawn while pictured, so it has no place now: it passes only if the pictures read it
+    // well, or a named cover or nothing drawn passed it over.
+    if (!node.isConnected) {
+      const low = reading.is === 'read' && reading.ratio < 4.5
+      if (reading.is === 'unread' || low)
+        faint.push(
+          `${low ? reading.ratio.toFixed(2) : 'unread'} redrawn while pictured "${node.textContent!.trim().slice(0, 30)}" [${unreadDetails.get(node) ?? 'read'}]`,
+        )
+      continue
+    }
     if (!root.contains(node)) continue
     const el = node.parentElement
     if (!el || el.closest('svg, option, script, style, [hidden]')) continue
@@ -530,7 +540,9 @@ function faintText(
     if (el.closest('.summarised-out') && reading.is === 'read') faded++
     // A text the sampler saw drawn and could read no pixel of, with no named cover over it.
     if (reading.is === 'unread') {
-      faint.push(`unread ${placeOf(el)} "${node.textContent!.trim().slice(0, 30)}"`)
+      faint.push(
+        `unread ${placeOf(el)} "${node.textContent!.trim().slice(0, 30)}" [${unreadDetails.get(node)}]`,
+      )
       continue
     }
     if (reading.is !== 'read') continue
@@ -566,10 +578,14 @@ const CLASSIC_LIFTED = { token: '--paper-wash', worst: 3.81 } as const
 const ORIGINAL = { width: window.innerWidth, height: window.innerHeight }
 let previousApi: PropertyDescriptor | undefined
 beforeEach(() => {
+  // The clock stands still, timers run: the window's times ("56s ago") follow the clock, and a
+  // text redrawn between the pictures of it is not the text they were taken of.
+  vi.useFakeTimers({ toFake: ['Date'] })
   previousApi = Object.getOwnPropertyDescriptor(window, 'api')
   Reflect.deleteProperty(window, 'api')
 })
 afterEach(() => {
+  vi.useRealTimers()
   applyTheme(null)
   unmountAll()
   usePersonsQueue().forget()
@@ -637,6 +653,28 @@ describe('a state the sweep cannot bring about fails, rather than reading the wi
     ).rejects.toThrow(
       'the model picker open is not brought about: no [data-cy="model-picker-panel"]:popover-open',
     )
+  })
+
+  it('⛔ a text redrawn while it is pictured, which the pictures could not read', async () => {
+    const host = document.createElement('div')
+    host.innerHTML = '<p style="color: #111; background: #fff">56s ago</p>'
+    document.body.append(host)
+    onTestFinished(() => host.remove())
+    // As a clock's tick does: the paragraph gets a new text node once the glyphs are hidden.
+    const redraw = new MutationObserver((changes) => {
+      const hidden = changes.some((change) =>
+        [...change.addedNodes].some((node) => node.textContent?.includes('text-fill-color')),
+      )
+      if (!hidden) return
+      redraw.disconnect()
+      host.querySelector('p')!.textContent = '57s ago'
+    })
+    redraw.observe(document.head, { childList: true })
+    onTestFinished(() => redraw.disconnect())
+    const { faint } = faintText(host, await paintedReadings(host))
+    expect(faint).toEqual([
+      expect.stringMatching(/^unread redrawn while pictured "56s ago" \[box /),
+    ])
   })
 
   it('⚑ every state says what proves it is brought about', () => {
