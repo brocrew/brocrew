@@ -132,6 +132,26 @@ it('keeps a foreground message added after the first list while owner repairs re
   ).toEqual([message])
 })
 
+it('leaves startup repair to the next launch when quit precedes the first list', async () => {
+  const { world, ids, repair, host, abandoned } = waitingConversations(2)
+  await host.closeAll()
+  await afterIO()
+  expect(repair).not.toHaveBeenCalled()
+  expect(ids.map(abandoned)).toEqual([0, 0])
+
+  const next = aLibraryHost(world.directory, {
+    store: world.store,
+    deferStartupUntilFirstList: true,
+  })
+  cleanups.unshift(() => next.closeAll())
+  await next.listConversations()
+  await waitFor(() => ids.every((id) => abandoned(id) === 1), 'the next launch repairs the queue')
+  await next.listConversations()
+  await afterIO()
+  expect(repair).toHaveBeenCalledOnce()
+  expect(ids.map(abandoned)).toEqual([1, 1])
+})
+
 it('cancels the queued remainder before shutdown releases the store', async () => {
   const { ids, repair, host, abandoned } = waitingConversations(51)
   await host.listConversations()
