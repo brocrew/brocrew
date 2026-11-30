@@ -31,8 +31,7 @@ import {
 import type { QueuePress } from './question-card'
 import { createCardDrafts } from './card-drafts'
 import { createEndedCards } from './ended-cards'
-import { agoWords } from './clock'
-import { namesakesIn, type PersonsQueueRow, type PersonsQueueWorld } from './persons-queue-rows'
+import { namesakesIn, type PersonsQueueWorld } from './persons-queue-rows'
 import { personsQueueView } from './persons-queue-view'
 import {
   type StoppedWorkRow,
