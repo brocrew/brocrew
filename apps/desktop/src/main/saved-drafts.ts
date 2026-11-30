@@ -2,7 +2,12 @@ import type { HandedPath, PastedImage } from '../shared/attachment-contracts'
 import { isAbsolute } from 'node:path'
 import { MAX_HANDED_PATHS, MAX_PATH_CHARS, hasControlCharacter } from '../shared/runtime-ipc'
 import type { LedgerWalk } from '../shared/question-contracts'
-import { cardOfSlot, conversationOfSlot, type SavedDraft, type SavedDrafts } from '../shared/saved-drafts'
+import {
+  cardOfSlot,
+  conversationOfSlot,
+  type SavedDraft,
+  type SavedDrafts,
+} from '../shared/saved-drafts'
 import { classifyHandedPath } from './runtime/handed-path'
 
 /**

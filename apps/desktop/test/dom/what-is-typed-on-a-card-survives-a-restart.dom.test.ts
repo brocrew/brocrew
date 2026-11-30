@@ -101,7 +101,9 @@ it('a half-typed answer and a to-do note are there after a restart', async () =>
   const again = await launch(onDisk, [question(), todo])
   await expect.poll(() => again.box('question-box')?.value).toBe('Half of a long answer')
   await again.showTodos()
-  await expect.poll(() => again.box('waiting-todo-note-req_todo')?.value).toBe('Half of a long note')
+  await expect
+    .poll(() => again.box('waiting-todo-note-req_todo')?.value)
+    .toBe('Half of a long note')
   expect(cards(await again.quit())).toEqual(BOTH)
 })
 
@@ -133,7 +135,9 @@ it.each([
   if (typed !== null) again.type('question-box', typed)
   await again.showTodos()
   load({ drafts: onDisk })
-  await expect.poll(() => again.box('waiting-todo-note-req_todo')?.value).toBe('Half of a long note')
+  await expect
+    .poll(() => again.box('waiting-todo-note-req_todo')?.value)
+    .toBe('Half of a long note')
   again.view.q('waiting-pill-questions').click()
   await expect.poll(() => again.box('question-box')?.value).toBe(typed ?? 'Half of a long answer')
 })
