@@ -766,7 +766,6 @@ export function useRuntimeScreenReadings({
     })
     stopHearingStates = listenProviderStates(runtime(), store, (message) => {
       rail.value?.hearStates(message)
-      teamProfileGraph.markStale()
       void readWhoIsWorking()
       // ⚑ **UI-002 · a file kept anywhere is read again at once** — see {@link readTheFiles}.
       if (message.kept.length > 0) void readTheFiles()
@@ -777,7 +776,6 @@ export function useRuntimeScreenReadings({
     stopListening = whenTheWorldMoves((listener) => runtime().onChanged(listener), {
       'starred-conversations': () => void refreshConversationStars(),
       conversations: () => {
-        teamProfileGraph.markStale()
         void rail.value?.refreshResumable().then(lookAgainIfItMoved)
         void library.value?.reread()
         // 🔴 **547 · and the band on the drawer's first tab**, which draws the SPAWN half of that
@@ -806,7 +804,6 @@ export function useRuntimeScreenReadings({
       work: () => {
         void rereadSelectedIdentity()
         workRevision.value += 1
-        teamProfileGraph.markStale()
         void rereadTheCast()
         void readOwnForest()
         // ⚑ **D-016 · commit 7 · R2 — and the rail's list, for the work that names each
@@ -834,7 +831,6 @@ export function useRuntimeScreenReadings({
       agents: () => {
         void rereadSelectedIdentity()
         agentIdentityRevision.value += 1
-        teamProfileGraph.markStale()
         refreshAgents()
         void modelLists.reread()
         // ⚑ **And the files**, whose rows name the agent that added each one: a rename moves that name
@@ -851,6 +847,8 @@ export function useRuntimeScreenReadings({
       'turn-endings': (message) => library.value?.noteEndings(message.endings ?? []),
       // Only a commit that changed what a Files reading reads marks the Files library out of date.
       files: () => filesLibrary.markStale(),
+      // Only a commit that changed what a Team graph reading reads marks the graph out of date.
+      'team-graph': () => teamProfileGraph.markStale(),
     })
     void refreshConversationStars()
     stopHearingLimits = runtime().onLimitsDisplayChanged((message) => {

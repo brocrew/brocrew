@@ -223,7 +223,7 @@ it('refuses agent, quit and unavailable-metadata reads while release still drain
   }
 })
 
-it('keeps a reading fresh through a history trim and marks it stale when what it reads changes', async () => {
+it('keeps a reading fresh through a history trim and marks it stale, and tells windows, when what it reads changes', async () => {
   const f = graphFixture()
   f.seed()
   const store = createSessionStore(f.db)
@@ -233,6 +233,7 @@ it('keeps a reading fresh through a history trim and marks it stale when what it
   const old = f.db.prepare("SELECT id FROM events WHERE type = 'activity'").get() as { id: string }
   const engine = new TeamProfileGraphEngine(f.file, () => graphCutoff)
   let during = (): void => {}
+  let told = 0
   const graphs = new TeamProfileGraphWindows(() => ({
     read: async (request, context) => {
       during()
@@ -243,10 +244,16 @@ it('keeps a reading fresh through a history trim and marks it stale when what it
   const host = hostFor(
     f,
     graphs,
-    teamProfileGraphRevision(f.db, () => true),
+    teamProfileGraphRevision(
+      f.db,
+      () => true,
+      () => told++,
+    ),
     { store },
   )
   try {
+    // Counted from the first reading: making the host writes rows of its own.
+    told = 0
     let trimmed: number | null = null
     during = () => {
       trimmed ??= eventTrimWriter(f.db)({
@@ -263,6 +270,8 @@ it('keeps a reading fresh through a history trim and marks it stale when what it
     expect(
       await host.teamProfileGraphForWindow({ operation: 'nodes', snapshot: fresh.snapshot }, sink),
     ).toMatchObject({ type: 'nodes', stale: false })
+    // A trim moves nothing the graph reads, so no window is told it did.
+    expect(told).toBe(0)
 
     // A status row moves the conversation's status and last update, which the graph shows.
     during = () =>
@@ -276,6 +285,7 @@ it('keeps a reading fresh through a history trim and marks it stale when what it
       type: 'snapshot',
       stale: true,
     })
+    expect(told).toBeGreaterThan(0)
   } finally {
     await host.closeAll()
     f.close()

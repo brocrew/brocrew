@@ -23,9 +23,15 @@ const changesWhatTheGraphReads = changesWhatIsRead(
   new Set(['message_sent', 'request_routed', 'service_registered', 'worker_registered']),
 )
 
-/** A revision that moves when what the graph reads changed, or when another connection commits. */
-export const teamProfileGraphRevision = (db: AppDatabase, canRead: () => boolean) =>
-  committedRevision(db, canRead, changesWhatTheGraphReads)
+/**
+ * A revision that moves when what the graph reads changed, or when another connection commits.
+ * `moved` is told after each commit here that changed what the graph reads.
+ */
+export const teamProfileGraphRevision = (
+  db: AppDatabase,
+  canRead: () => boolean,
+  moved?: () => void,
+) => committedRevision(db, canRead, changesWhatTheGraphReads, moved)
 
 type Window = {
   serial: number

@@ -320,6 +320,7 @@ export async function composeRuntimeHost(
     teamProfileGraphRevision: teamProfileGraphRevision(
       database,
       () => store.canReadFreshSnapshot?.() === true,
+      () => windowChangeNotices.announce({ what: 'team-graph' }),
     ),
     themes: themes() ?? undefined,
     mainThreadWork,

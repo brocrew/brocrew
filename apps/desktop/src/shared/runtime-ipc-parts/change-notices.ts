@@ -16,6 +16,8 @@ export const RUNTIME_CHANGE_SUBJECTS = [
   'turn-endings',
   /** What a Files reading reads: a file kept, a task added or retitled, a name, a removal. */
   'files',
+  /** What a Team graph reading reads: a conversation's status and last update, its turns, names. */
+  'team-graph',
 ] as const
 
 /** One of {@link RUNTIME_CHANGE_SUBJECTS}. */
