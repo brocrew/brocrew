@@ -135,7 +135,7 @@ export interface AppLifetimeDeps {
 }
 
 /**
- * **How long a repeat quit signal waits before taking the app out from under its own teardown.**
+ * **How long a repeat quit or a pending database close can wait before forced exit.**
  *
  * The two failure modes this sits between are both real and both measured. Exit too eagerly and you
  * are back to 068 finding 1 — providers still running, a ledger half-written, SQLite
@@ -408,8 +408,10 @@ export function createAppLifetime(deps: AppLifetimeDeps): AppLifetime {
   let readyToExit = false
   /** How many POSIX quit signals have arrived. The first quits; see {@link AppLifetime.quitSignal}. */
   let signalled = 0
-  /** The impatience clock, started by the FIRST repeat and never restarted by the ones after it. */
+  /** One deadline shared by database close and a repeat request to quit. */
   let forcedExit: ReturnType<typeof setTimeout> | null = null
+  let quitRepeated = false
+  let closingDatabase = false
   /** When the deferred quit began, so every stamp below is relative to the gesture. */
   let quitStartedAt: number | null = null
   /**
@@ -439,23 +441,8 @@ export function createAppLifetime(deps: AppLifetimeDeps): AppLifetime {
     }
   }
 
-  /**
-   * ⛔ **A repeat request to quit, whatever door it came through** (271 §2).
-   *
-   * ⚠️ **Its argument is what asked, not whether it is allowed to.** Absorbing a repeat is still the
-   * policy — 068 finding 1 is a real defect and exiting through the middle of a teardown is still how
-   * you reach it. What changed is that absorbing it now costs the app a promise: {@link
-   * IMPATIENT_EXIT_MS} from here, the app is gone regardless.
-   *
-   * ⚑ **Idempotent by the CLOCK and not by a counter**, so the fifth press joins the first press's
-   * deadline rather than pushing it out. A budget any further press could extend is not a budget.
-   */
-  const beImpatient = (asked: string): void => {
+  const armForcedExit = (): void => {
     if (forcedExit !== null) return
-    deps.log(
-      `BroCrew was asked to quit again (${asked}) while shutting down; finishing the teardown, ` +
-        `and leaving in ${IMPATIENT_EXIT_MS / 1_000}s regardless`,
-    )
     forcedExit = setTimeout(() => {
       deps.log(`BroCrew did not finish shutting down within ${IMPATIENT_EXIT_MS}ms; exiting now`)
       // Exiting joins every worker first, and a worker inside a SQLite statement finishes it before
@@ -474,6 +461,22 @@ export function createAppLifetime(deps: AppLifetimeDeps): AppLifetime {
     // Never a reason to hold the loop open by itself: this timer exists to cut a shutdown short,
     // not to keep a process alive waiting to.
     forcedExit.unref?.()
+  }
+
+  const clearForcedExit = (): void => {
+    if (forcedExit !== null) clearTimeout(forcedExit)
+    forcedExit = null
+  }
+
+  /** A repeat joins any existing deadline and keeps it running through the rest of teardown. */
+  const beImpatient = (asked: string): void => {
+    if (quitRepeated) return
+    quitRepeated = true
+    deps.log(
+      `BroCrew was asked to quit again (${asked}) while shutting down; finishing the teardown, ` +
+        `and leaving in ${IMPATIENT_EXIT_MS / 1_000}s regardless`,
+    )
+    armForcedExit()
   }
 
   /**
@@ -522,12 +525,22 @@ export function createAppLifetime(deps: AppLifetimeDeps): AppLifetime {
     ] as const) {
       if (run === deps.stopCommands && !databaseClosed) continue
       const began = deps.now()
+      const closesDatabase = run === deps.closeDatabase
+      if (closesDatabase) {
+        closingDatabase = true
+        if (shutdown !== null) armForcedExit()
+      }
       try {
         await run()
-        if (run === deps.closeDatabase) databaseClosed = true
+        if (closesDatabase) databaseClosed = true
       } catch (error) {
         deps.log(`BroCrew failed to ${what}:`, error)
         if ((stopOnFailure && run !== deps.stopCommands) || run === keepUnsentDrafts) throw error
+      } finally {
+        if (closesDatabase) {
+          closingDatabase = false
+          if (!quitRepeated) clearForcedExit()
+        }
       }
       // ⚠️ Stamped in the `finally` sense — outside the `catch`, so a step that THREW still reports
       // what it spent. A failure that took forty seconds is the most interesting row there is, and
@@ -617,11 +630,13 @@ export function createAppLifetime(deps: AppLifetimeDeps): AppLifetime {
           askElectronToQuit('BroCrew failed to quit:')
         })
         .catch(() => {
-          if (forcedExit !== null) clearTimeout(forcedExit)
-          forcedExit = null
+          clearForcedExit()
+          quitRepeated = false
           shutdown = null
           deps.log('BroCrew is staying open because its unsent drafts were not saved')
         })
+      // An update can already be preparing the same close when Electron asks to quit.
+      if (closingDatabase) armForcedExit()
     },
 
     noteQuitPhase(phase): void {
