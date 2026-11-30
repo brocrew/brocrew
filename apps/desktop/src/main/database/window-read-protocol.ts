@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { MAX_DIGEST_SPAN_MS } from '../../shared/digest'
+import { ENDED_UNANSWERED } from '../../shared/persons-questions-read'
 import { RECENT_ACTIVITY_LINES, type RecentActivityReading } from '../../shared/recent-activity'
 import { FOREST_PAGE, FOREST_WINDOWS } from '../../shared/the-whole-forest'
 import type { ForestFirstRead } from './forest-first-read'
@@ -408,8 +409,16 @@ export const windowReadResult = z.discriminatedUnion('kind', [
       cacheToken: z.string().optional(),
       questions: walk
         .extend({
-          withdrawals: z
-            .array(z.object({ requestId: z.string(), at: z.number() }).strict())
+          endings: z
+            .array(
+              z
+                .object({
+                  requestId: z.string(),
+                  ending: z.enum(ENDED_UNANSWERED),
+                  at: z.number(),
+                })
+                .strict(),
+            )
             .optional(),
         })
         .strict(),

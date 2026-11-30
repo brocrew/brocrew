@@ -1,7 +1,8 @@
 <script setup lang="ts">
 /**
  * A to-do an agent asked of a person: who asks, the one thing to do, then every button on one line.
- * Longer words fold behind "Show more", and the note box opens only when asked for. Once answered,
+ * Longer words fold behind "Show more", and the note box opens only when asked for. One that ended
+ * with a note typed keeps it, read-only, until closed. Once answered,
  * the card shrinks to one line where it was. The same card on Waiting on you, in the corner and in
  * the conversation that asked. `whole` draws an answered card's whole words instead, for a frame
  * that folds it itself.
@@ -133,8 +134,9 @@ const answerable = computed(() => props.canAnswer && props.card.listed && !props
         <FileRows :files="card.row.files" can-open @open-document="queue.openFile" />
       </div>
       <textarea
-        v-if="answerable && noting"
+        v-if="(answerable && noting) || (card.ended && note)"
         v-model="note"
+        :readonly="card.ended"
         class="todo-note"
         rows="2"
         :placeholder="TODO_NOTE"
@@ -150,8 +152,17 @@ const answerable = computed(() => props.canAnswer && props.card.listed && !props
       >
         {{ card.said }}
       </p>
-      <div v-if="answerable || openConversation" class="todo-controls">
-        <template v-if="answerable">
+      <div v-if="answerable || card.ended || openConversation" class="todo-controls">
+        <button
+          v-if="card.ended"
+          type="button"
+          class="todo-done"
+          :data-cy="`${cy}-todo-close-${card.row.key}`"
+          @click="queue.closeEnded(card.row.key)"
+        >
+          Close
+        </button>
+        <template v-else-if="answerable">
           <button
             type="button"
             class="todo-done"

@@ -1,3 +1,4 @@
+import type { EndedUnanswered } from '../../../shared/persons-questions-read'
 import type { PersonsQuestionsRead } from '../../../shared/persons-questions-read'
 import type { ComputedRef } from 'vue'
 import type {
@@ -55,6 +56,8 @@ export interface TodoCard {
   readonly taken: boolean
   /** The host took it but it did not go on: `said` is the host's own words, not "told". */
   readonly held?: true
+  /** It ended unanswered with a note typed: the card stays, the note read-only, until closed. */
+  readonly ended?: true
 }
 
 /**
@@ -245,12 +248,15 @@ export interface PersonsQueue {
    */
   typedAnswers(request: string, secret?: boolean): Map<string, string | string[]>
   /**
-   * The rows drawn as cards: the view's, and among them by age those of questions withdrawn while
-   * the person was answering, each until they close it. Counts read the view, which leaves those out.
+   * The rows drawn as cards: the view's, and among them by age those of questions that ended
+   * unanswered while the person was typing, each until they close it. Counts read the view, which
+   * leaves those out.
    */
   readonly cardRows: ComputedRef<readonly PersonsQueueRow[]>
-  readonly withdrawnKeys: ComputedRef<ReadonlySet<string>>
-  closeWithdrawn(requestId: string): void
+  /** How each of those ended, by row key. */
+  readonly endedQuestions: ComputedRef<ReadonlyMap<string, EndedUnanswered>>
+  /** Close a question or to-do card that ended unanswered, and let its words go. */
+  closeEnded(requestId: string): void
   /** Each to-do's note as typed so far, by row key: its request's id. */
   readonly todoNotes: Map<string, string>
   /** The cards' unsent words as the draft slots they are saved in. */
