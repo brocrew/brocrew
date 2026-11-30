@@ -27,6 +27,18 @@ export const CONNECTION_UPGRADE_DEFAULTS = Object.freeze({
 
 export const RETIRED_TABLES = ['raw_frame']
 
+/** A stored skill version as a newer build keeps it: its retired reminder is migrated away. */
+function withoutRetiredFields(table, row) {
+  if (table !== 'skill_version' || typeof row.metadata !== 'string') return row
+  try {
+    const metadata = JSON.parse(row.metadata)
+    delete metadata.reminder
+    return { ...row, metadata: JSON.stringify(metadata) }
+  } catch {
+    return row
+  }
+}
+
 export function keptTables(tables) {
   return Object.fromEntries(
     Object.entries(tables).filter(([table]) => !RETIRED_TABLES.includes(table)),
@@ -293,32 +305,10 @@ function hasExactKeys(value, keys) {
   )
 }
 
-function validSkillReminder(item, format) {
-  const reminder = item.reminder
-  if (
-    format === 1 &&
-    !(
-      hasExactKeys(reminder, ['codex', 'claude']) &&
-      typeof reminder.claude === 'string' &&
-      reminder.claude.length <= 247 &&
-      reminder.claude === `brobot:${reminder.codex}`
-    )
-  )
-    return false
-  const text = format === 1 ? reminder.codex : reminder
-  return (
-    typeof text === 'string' &&
-    text.length >= 1 &&
-    text.length <= 240 &&
-    text.startsWith(`${item.name} — `) &&
-    !/[\r\n]/.test(text)
-  )
-}
-
 export function verifyCandidateSkills(manifest, bodies) {
   requireEvidence(
     hasExactKeys(manifest, ['formatVersion', 'version', 'skills']) &&
-      [1, 2].includes(manifest.formatVersion) &&
+      manifest.formatVersion === 3 &&
       typeof manifest.version === 'string' &&
       /^v\d+(?:\.\d+)?$/.test(manifest.version) &&
       Array.isArray(manifest.skills) &&
@@ -329,14 +319,13 @@ export function verifyCandidateSkills(manifest, bodies) {
   const names = new Set()
   for (const item of manifest.skills) {
     requireEvidence(
-      hasExactKeys(item, ['name', 'description', 'reminder']) &&
+      hasExactKeys(item, ['name', 'description']) &&
         typeof item.name === 'string' &&
         /^[a-z][a-z0-9-]{0,99}$/.test(item.name) &&
         !names.has(item.name) &&
         typeof item.description === 'string' &&
         item.description.length > 0 &&
         item.description.length <= 500 &&
-        validSkillReminder(item, manifest.formatVersion) &&
         !/[\r\n]/.test(item.description),
       'A candidate skill manifest entry is invalid.',
     )
@@ -406,7 +395,8 @@ export function rowsPreserved(
     const requiredColumns = Object.keys(requiredDefaults)
     const ignored = (mayMove[table] ?? []).filter((column) => !requiredColumns.includes(column))
     const left = new Map()
-    for (const row of now) {
+    for (const stored of now) {
+      const row = withoutRetiredFields(table, stored)
       const key = canonicalRow(row, ignored)
       const complete = requiredColumns.every(
         (column) => Object.hasOwn(row, column) && row[column] !== undefined,
@@ -431,7 +421,7 @@ export function rowsPreserved(
         Object.hasOwn(requiredDefaults, column) || now.some((one) => Object.hasOwn(one, column)),
     )
     for (const original of rows) {
-      const row = { ...original }
+      const row = withoutRetiredFields(table, { ...original })
       for (const [column, value] of addedColumns)
         if (!Object.hasOwn(original, column)) row[column] = value
       const key = canonicalRow(row, ignored)

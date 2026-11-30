@@ -463,14 +463,13 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
       id: string
     }
     const revision = () => catalogue.list().revision
-    const draft = (name: string, text: string, reminder = 'Check quantities.') => {
+    const draft = (name: string, text: string) => {
       const description = 'Check a fictional recipe.'
       const body = `---\nname: ${name}\ndescription: ${description}\n---\n\n${text}\n`
       return {
         name,
         description,
         body,
-        reminder,
         path: `${name}/SKILL.md`,
         bytes: Buffer.byteLength(body),
         sha256: createHash('sha256').update(body).digest('hex'),
@@ -533,7 +532,7 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
         source.versionId,
       )
       catalogue.savePersonal(
-        draft('crumb-check', 'A changed fictional recipe.', 'Check fictional temperatures.'),
+        draft('crumb-check', 'A changed fictional recipe.'),
         revision(),
         source.versionId,
       )
@@ -660,7 +659,8 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
       host = buildHost(false, telling)
       const { worker, surface } = await aWorkerBetweenTurns(provider)
       await itsTurnEnds(worker, surface)
-      const expected = shipped.skills[0]!.reminder
+      const expected =
+        'delegate — Before handoff: one fitting owner, reusable profile or service, and supported model.'
       const launchesBefore = told.length
       expect(launchesBefore).toBeGreaterThan(0)
       expect(delegateListed()).toBe(true)
