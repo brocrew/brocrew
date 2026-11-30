@@ -935,14 +935,23 @@ describe('D-016b · a reply keeps the files it was handed exactly as they were',
       expect(before).toMatchObject({ outcome: 'ok', resource })
       const engine = new WorkSearchEngine(join(userData, 'brobot2.sqlite'))
       try {
-        const found = engine.read(caller, { scope: 'all', words: 'searchable', state: 'answered' })
-        expect(found.ok).toBe(true)
-        if (!found.ok) throw new Error('no page')
-        expect(
-          found.page.hits
+        // A page may stop at its time budget with a cursor, so the walk follows it until the piece
+        // is found or the search is complete, and each cursor must move on.
+        const query = { scope: 'all', words: 'searchable', state: 'answered' } as const
+        let cursor: string | undefined
+        let hit
+        for (;;) {
+          const found = engine.read(caller, cursor === undefined ? query : { ...query, cursor })
+          expect(found.ok).toBe(true)
+          if (!found.ok) throw new Error('no page')
+          hit = found.page.hits
             .flatMap((row) => row.matched_tasks)
-            .find((hit) => hit.piece === producer.task)?.resource_ids.result,
-        ).toEqual([resource])
+            .find((one) => one.piece === producer.task)
+          if (hit !== undefined || found.page.next_cursor === null) break
+          expect(found.page.next_cursor).not.toBe(cursor)
+          cursor = found.page.next_cursor
+        }
+        expect(hit?.resource_ids.result).toEqual([resource])
         expect(await callOn(toolsOf(caller), 'read_document', { resource })).toEqual(before)
         expect(
           await callOn(toolsOf(caller), 'read_document', { resource: 'res_fictional_missing' }),
