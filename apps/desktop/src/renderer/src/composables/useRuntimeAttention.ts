@@ -145,6 +145,7 @@ export function useRuntimeAttention({
         {
           name: 'requests',
           ready: persons.view.value !== null && !persons.view.value.partial,
+          short: persons.view.value?.rowsDropped === true || persons.view.value?.stale === true,
           keys: [...waitingHere.value, ...(persons.view.value?.rows ?? [])].map(
             (row) => `request:${row.key}`,
           ),
@@ -168,11 +169,14 @@ export function useRuntimeAttention({
         {
           name: 'todos',
           ready: persons.attentionReady.value.todos,
+          // To-dos come from the questions read, whose dropped rows the request list already says.
+          short: persons.view.value?.rowsDropped === true,
           keys: persons.workWaits.value.todos.rows.map((row) => `todo:${row.key}`),
         },
         {
           name: 'incidents',
           ready: persons.attentionReady.value.incidents,
+          short: persons.workWaits.value.incidents.short !== null,
           keys: persons.workWaits.value.incidents.rows.map((row) => `incident:${row.key}`),
         },
         {

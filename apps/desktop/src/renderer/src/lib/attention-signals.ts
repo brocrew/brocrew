@@ -4,6 +4,8 @@ export interface AttentionPopulation {
   readonly name: string
   readonly ready: boolean
   readonly keys: readonly string[]
+  /** The read could not read some rows, so an item missing from it may still be there. */
+  readonly short?: boolean
 }
 
 // Shared by screen remounts in this document; a native reload starts a new replay baseline.
@@ -25,7 +27,9 @@ export function attentionSignalTracker(): (
       if (previous.has(population.name) && population.keys.some((key) => !known.has(key))) {
         added = true
       }
-      previous.set(population.name, new Set(population.keys))
+      // A short read forgets nothing, so an item it left out is not new when it is read again.
+      const kept = population.short === true ? (previous.get(population.name) ?? []) : []
+      previous.set(population.name, new Set([...kept, ...population.keys]))
     }
     if (enabled && wasEnabled && added) {
       documentArrival = Math.min(documentArrival + 1, MAX_ATTENTION_ARRIVAL)
