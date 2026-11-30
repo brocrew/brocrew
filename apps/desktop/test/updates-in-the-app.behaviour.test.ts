@@ -6,6 +6,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { QUIET_LOOK_EVERY_MS } from '../src/main/updates'
 import { UPDATES_CHANNELS, type UpdatesSnapshot } from '../src/shared/updates'
 import { startUpdates } from '../src/main/updates-in-the-app'
+import { nameWorkspace } from '../src/main/workspaces'
 
 type Handler = (event: unknown, ...args: unknown[]) => unknown
 const fake = await vi.hoisted(async () => {
@@ -40,6 +41,7 @@ const fake = await vi.hoisted(async () => {
 
 vi.mock('../src/main/other-brobots', () => ({
   otherBroBotsRunning: async () => fake.otherWorkspaces,
+  macAppProcesses: async () => [process.pid],
 }))
 vi.mock('electron', () => ({
   autoUpdater: fake.native,
@@ -455,4 +457,13 @@ it('keeps the Windows quiet restart waiting for other workspaces and lets Cancel
   await ask(UPDATES_CHANNELS.restartWhenQuiet)
   await vi.waitFor(() => expect(fake.quits).toBe(1))
   expect(fake.nativeInstalls).toBe(0)
+})
+
+it('Update all names this workspace by the name it was given after it started', async () => {
+  const data = join(root, 'data')
+  mkdirSync(data, { recursive: true })
+  nameWorkspace(data, 'Atlas')
+  start()
+  nameWorkspace(data, 'Cedar')
+  expect(await ask(UPDATES_CHANNELS.restartPlan)).toEqual([{ path: data, name: 'Cedar' }])
 })
