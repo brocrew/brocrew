@@ -34,11 +34,9 @@ describe('a move offer is closed by a reply only once the reply is recorded', ()
         sendFailed = true
       }
       world.db.exec('DROP TRIGGER fictional_full')
-      // The offer is open exactly when the reply was not taken.
-      expect({ sendFailed, offerOpen: stateOf() === 'open' }).toEqual({
-        sendFailed,
-        offerOpen: sendFailed,
-      })
+      // An immediate reply can reach the provider even when its record fails.
+      expect(sendFailed).toBe(!idle)
+      expect(stateOf()).toBe('open')
     },
   )
 })
