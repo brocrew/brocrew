@@ -211,4 +211,33 @@ export function registerRootAttentionCases(RuntimeScreen: Component) {
     await nextAttentionPoll()
     await expect.poll(native.summons, { timeout: 750 }).toBe(1)
   })
+
+  it.each(['todos', 'incidents'] as const)(
+    'one of the %s a short read could not read is not a new arrival when it is read again',
+    async (kind) => {
+      const native = nativeAttention()
+      /** The host's answer: the item, or a read that could not read one row, left it out, said so. */
+      const answer = (short: boolean) => {
+        if (kind === 'todos')
+          runtime.questionsForAPerson.mockResolvedValue(
+            short ? { ...walk(), rowsUnread: 1 } : { ...walk(), rows: [todoQuestion('a')] },
+          )
+        else
+          runtime.workIncidentsForAPerson.mockResolvedValue(
+            short ? { ...walk(), rowsUnread: 1 } : { ...walk(), rows: [incident('a')] },
+          )
+      }
+      answer(false)
+      mount(RuntimeScreen, {})
+      await badgeAt(native, 1)
+      for (const short of [true, false]) {
+        answer(short)
+        native.advance()
+        await nextAttentionPoll()
+        await badgeAt(native, short ? 0 : 1)
+      }
+      // The badge already counted this item; it did not arrive again.
+      expect(native.summons()).toBe(0)
+    },
+  )
 }
