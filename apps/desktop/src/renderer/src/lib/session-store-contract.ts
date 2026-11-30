@@ -1,3 +1,4 @@
+import type { PersonsQuestionsRead } from '../../../shared/persons-questions-read'
 import type { PersonsQueueAnswer } from '../../../shared/persons-published'
 import type { MoveRequestAck } from '../../../shared/move-contracts'
 import type {
@@ -291,7 +292,7 @@ export interface SessionStore {
    * snapshot of a fold over the whole ledger; nothing pushes it and nothing invalidates it, so the
    * caller owns both the cadence and the last answer — see `persons-queue.ts`.
    */
-  questionsForAPerson(): Promise<LedgerWalk<PersonsQuestion> | null>
+  questionsForAPerson(): Promise<PersonsQuestionsRead<PersonsQuestion> | null>
   /** One publication with independent coverage for every queue part. */
   personsQueue(): Promise<PersonsQueueAnswer | null>
   /**

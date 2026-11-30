@@ -1,3 +1,4 @@
+import type { PersonsQuestionsRead } from '../../../shared/persons-questions-read'
 import type { ComputedRef } from 'vue'
 import type {
   LedgerWalk,
@@ -243,10 +244,18 @@ export interface PersonsQueue {
    * the card holds it wherever it is drawn next. `secret` keeps this request's answers off disk.
    */
   typedAnswers(request: string, secret?: boolean): Map<string, string | string[]>
+  /**
+   * The rows drawn as cards: the view's, and among them by age those of questions withdrawn while
+   * the person was answering, each until they close it. Counts read the view, which leaves those out.
+   */
+  readonly cardRows: ComputedRef<readonly PersonsQueueRow[]>
+  readonly withdrawnKeys: ComputedRef<ReadonlySet<string>>
+  closeWithdrawn(requestId: string): void
   /** Each to-do's note as typed so far, by row key: its request's id. */
   readonly todoNotes: Map<string, string>
   /** The cards' unsent words as the draft slots they are saved in. */
   unsentCards(): SavedDraft[]
+  closedCardSlots(): string[]
   /** Takes a saved slot back if it is a card's, and says whether it was. */
   restoreCard(slot: string, text: string): boolean
   /** Take the conversation over without leaving — {@link PersonsQueueDoors.takeOver}. */
@@ -311,7 +320,7 @@ export interface PersonsQueue {
    * since.
    */
   supply(
-    questionsForAPerson: LedgerWalk<PersonsQuestion> | null,
+    questionsForAPerson: PersonsQuestionsRead<PersonsQuestion> | null,
     decisionsForAPerson: LedgerWalk<PersonsDecision> | null,
     world: PersonsQueueWorld,
     doors: PersonsQueueDoors,
