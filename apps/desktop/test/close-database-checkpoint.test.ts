@@ -6,6 +6,7 @@ import { Worker } from 'node:worker_threads'
 import { expect, it, vi } from 'vitest'
 import { closeDatabase } from '../src/main/db/close-database'
 import { closeWorkspaceDatabase } from '../src/main/storage/workspace-closing'
+import { bundleAWorker } from './helpers/bundle-a-worker'
 
 it('reports a pinned WAL instead of closing the writer as though checkpointing succeeded', () => {
   const root = mkdtempSync(join(tmpdir(), 'fictional-checkpoint-busy-'))
@@ -71,3 +72,39 @@ it.each(['spawn fails', 'exits before ready'])(
     }
   },
 )
+
+it('recovers committed rows after the storage worker meets a locked checkpoint', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'fictional-quit-locked-'))
+  const file = join(root, 'copy.sqlite')
+  const writer = new Database(file)
+  writer.pragma('journal_mode=WAL')
+  writer.pragma('wal_autocheckpoint=0')
+  writer.exec('CREATE TABLE kept(n); INSERT INTO kept VALUES(1)')
+  const reader = new Database(file, { readonly: true })
+  try {
+    const storage = await bundleAWorker('src/main/storage.worker.ts', root, 'storage.cjs')
+    reader.exec('BEGIN')
+    expect(reader.prepare('SELECT n FROM kept').get()).toEqual({ n: 1 })
+    writer.exec('INSERT INTO kept VALUES(2)')
+
+    await expect(
+      closeWorkspaceDatabase(writer, (options) => new Worker(storage, options)),
+    ).rejects.toThrow('Database checkpoint did not finish')
+    expect(writer.open).toBe(false)
+    expect(reader.prepare('SELECT n FROM kept').all()).toEqual([{ n: 1 }])
+    expect(statSync(file + '-wal').size).toBeGreaterThan(0)
+    reader.close()
+
+    const reopened = new Database(file)
+    try {
+      expect(reopened.prepare('SELECT n FROM kept ORDER BY n').all()).toEqual([{ n: 1 }, { n: 2 }])
+      expect(reopened.pragma('integrity_check', { simple: true })).toBe('ok')
+    } finally {
+      reopened.close()
+    }
+  } finally {
+    if (reader.open) reader.close()
+    if (writer.open) writer.close()
+    rmSync(root, { recursive: true, force: true })
+  }
+}, 20_000)

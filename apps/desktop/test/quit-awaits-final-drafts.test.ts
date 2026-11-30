@@ -56,6 +56,7 @@ function fixture(
   const storage = createSqliteDraftStorage(database)
   const writer = createDraftWriter(storage)
   const quit = vi.fn()
+  const exit = vi.fn()
   const lifetime = createAppLifetime({
     announceClosing: () => {},
     stopArchiveWork: () => {},
@@ -67,12 +68,12 @@ function fixture(
     drainArchiveWork: async () => {},
     closeDatabase: owned?.closeWriter ?? (() => database.close()),
     quit,
-    exit: vi.fn(),
+    exit,
     armLastResort: vi.fn(),
     now: () => Date.now(),
     log: vi.fn(),
   })
-  return { file, storage, writer, quit, lifetime }
+  return { file, storage, writer, quit, exit, lifetime }
 }
 
 const lastBook = {
@@ -117,6 +118,35 @@ it('holds a failed save and allows quit to retry after the write failure is fixe
   await lifetime.shuttingDown
   expect(quit).toHaveBeenCalledOnce()
   expect(warn).toHaveBeenCalled()
+})
+
+it('clears the second quit deadline after a final draft write fails', async () => {
+  vi.useFakeTimers()
+  vi.spyOn(console, 'warn').mockImplementation(() => {})
+  const { file, writer, quit, exit, lifetime } = fixture()
+  database.exec(
+    "CREATE TRIGGER no_save BEFORE INSERT ON draft BEGIN SELECT RAISE(ABORT, 'disk full'); END",
+  )
+  lifetime.beforeQuit(event)
+  await vi.advanceTimersByTimeAsync(0)
+  lifetime.beforeQuit(event)
+  await writer.write(lastBook, 'main')
+  await lifetime.shuttingDown
+  await vi.advanceTimersByTimeAsync(20_000)
+  expect(database.open).toBe(true)
+  expect(exit).not.toHaveBeenCalled()
+  expect(quit).not.toHaveBeenCalled()
+
+  database.exec('DROP TRIGGER no_save')
+  lifetime.beforeQuit(event)
+  await vi.advanceTimersByTimeAsync(0)
+  await writer.write(lastBook, 'main')
+  await vi.runAllTimersAsync()
+  await lifetime.shuttingDown
+  expect(quit).toHaveBeenCalledOnce()
+  expect(exit).not.toHaveBeenCalled()
+  database = openDatabase(file)
+  expect(createSqliteDraftStorage(database).read()).toEqual({ version: 1, drafts: lastBook.drafts })
 })
 
 it('skips a disposed main frame even while its WebContents exists', async () => {
