@@ -151,7 +151,7 @@ function draws(part: 'questions' | 'approvals' | 'work'): boolean {
   return props.part === undefined || props.part === part
 }
 const rows = computed(() =>
-  drawnFrom(view.value?.rows ?? [], props.only, (row) => row.key).filter((row) =>
+  drawnFrom(queue.cardRows.value, props.only, (row) => row.key).filter((row) =>
     draws(isAnApproval(row) ? 'approvals' : 'questions'),
   ),
 )
@@ -269,6 +269,14 @@ function hasDetails(row: PersonsQueueRow): boolean {
       row.says !== null ||
       row.alsoOnScreen)
   )
+}
+
+/** The card a row that carries a question draws. */
+function questionCard(
+  row: PersonsQueueRow & { question: NonNullable<PersonsQueueRow['question']> },
+): QuestionCardReading {
+  const reading = questionOnTheQueue(row, row.question, queue.presses.get(row.key))
+  return queue.withdrawnKeys.value.has(row.key) ? { ...reading, state: 'withdrawn' } : reading
 }
 
 function recordedQuestion(row: PersonsQueueRow): QuestionCardReading {
@@ -546,7 +554,9 @@ function answer(row: PersonsQueueRow, response: UserInputResponse): void {
         >
           <QuestionCard
             v-if="row.question"
-            :reading="questionOnTheQueue(row, row.question, queue.presses.get(row.key))"
+            :reading="questionCard({ ...row, question: row.question })"
+            :closable="queue.withdrawnKeys.value.has(row.key)"
+            @close="queue.closeWithdrawn(row.requestId)"
             :path-session-id="row.sessionId"
             can-open-document
             fold

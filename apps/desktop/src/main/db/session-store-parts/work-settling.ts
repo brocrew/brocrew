@@ -4,6 +4,7 @@ import type {
   TranscriptEvent,
   UnqueuedMessageEvent,
 } from '../../../shared/conversation-events'
+import type { RoutedRequest } from '../../../shared/question-contracts'
 import { aPersonsSince, permissionShaped, REQUEST_IS_OPEN } from '../../../shared/questions'
 import { theMessagesOf } from '../../../shared/runtime-ipc'
 import type { PieceWaitingOnWhoWrote, WorkGivenEvent } from '../../../shared/task-contracts'
@@ -670,6 +671,10 @@ export function createWorkSettlingPart(deps: WorkSettlingPartDeps) {
       )
     },
     questionsAPersonMustAnswer(unread) {
+      const forThePerson = (request: RoutedRequest): boolean =>
+        (request.escalatedAt !== null || request.went.is === 'the-person-the-asker-named') &&
+        request.went.is !== 'the-person-the-channel-left-it-with'
+
       const candidates = selectSessionsThatRouted.all() as { id: string }[]
       const walked = walkLedgers(
         'every-conversation-that-routed',
@@ -682,13 +687,13 @@ export function createWorkSettlingPart(deps: WorkSettlingPartDeps) {
         ledgers: walked.ledgers,
         rowsUnread: walked.rowsUnread,
         ...ledgersSkippedOf(walked.ledgersSkipped),
+        withdrawals: walked.rows.flatMap((one) =>
+          one.state === 'withdrawn' && one.endedAt !== null && forThePerson(one)
+            ? [{ requestId: one.requestId, at: one.endedAt }]
+            : [],
+        ),
         rows: walked.rows
-          .filter(
-            (request) =>
-              REQUEST_IS_OPEN[request.state] &&
-              (request.escalatedAt !== null || request.went.is === 'the-person-the-asker-named') &&
-              request.went.is !== 'the-person-the-channel-left-it-with',
-          )
+          .filter((request) => REQUEST_IS_OPEN[request.state] && forThePerson(request))
           .sort(
             (left, right) => (aPersonsSince(left) ?? left.at) - (aPersonsSince(right) ?? right.at),
           ),

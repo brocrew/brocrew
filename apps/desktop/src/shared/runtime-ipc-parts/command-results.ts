@@ -1,3 +1,4 @@
+import type { PersonsQuestionsRead } from '../persons-questions-read'
 import type { AgentIdentity } from '../agent-identity-contracts'
 import type { AgentMemoryAmended, AgentMemoryReading, MemoryChecked } from '../agent-memory'
 import type { AgentRemoved } from '../agent-roster'
@@ -255,7 +256,7 @@ export interface RuntimeCommandResults {
    * app has no database*. ⚠️ Those were the same bytes and a surface drew the first sentence over
    * both.
    */
-  questionsForAPerson: LedgerWalk<PersonsQuestion>
+  questionsForAPerson: PersonsQuestionsRead<PersonsQuestion>
   /**
    * ⚑ **Every open request that never travelled**, oldest routing first — see
    * {@link PersonsDecision}. ⛔ A {@link LedgerWalk} since `453`, for
