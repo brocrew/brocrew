@@ -64,7 +64,8 @@ it('a slot that only starts like a card’s is dropped', () => {
   expect(savedDraftsFrom({ drafts: odd }).drafts).toEqual([])
 })
 
-it('a window’s later save cannot bring back the words of a request that is over', async () => {
+/** Main's writer, and every book it kept. */
+function aWriter() {
   const written: SavedDrafts[] = []
   const writer = createDraftWriter({
     open: true,
@@ -74,10 +75,26 @@ it('a window’s later save cannot bring back the words of a request that is ove
       return 'saved'
     },
   })
+  return { writer, written }
+}
+
+it('a window’s later save cannot bring back the words of a request that is over', async () => {
+  const { writer, written } = aWriter()
   const composer = { slot: 'new', text: 'A launcher draft', attached: [] }
   await writer.write({ drafts: CARDS })
   await writer.retire([CARDS[0]!.slot])
   // Another window's save, still waiting while the first card's request ended.
   await writer.write({ drafts: [{ ...CARDS[0]!, text: 'Typed too late' }, CARDS[1]!, composer] })
+  expect(draftsKeptBy(written)).toEqual([CARDS[1], composer])
+})
+
+it('…nor the words of a card the person closed, while a composer’s slot is never closed so', async () => {
+  const { writer, written } = aWriter()
+  const composer = { slot: 'new', text: 'A launcher draft', attached: [] }
+  await writer.write({ drafts: [...CARDS, composer] })
+  const closed = [CARDS[0]!.slot, composer.slot]
+  await writer.write({ drafts: [], cleared: [closed[0]!], retired: closed })
+  // Another window typed just before the card was closed, and its save lands after.
+  await writer.write({ drafts: [{ ...CARDS[0]!, text: 'Typed too late' }, composer] })
   expect(draftsKeptBy(written)).toEqual([CARDS[1], composer])
 })
