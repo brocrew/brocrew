@@ -1,9 +1,14 @@
 import type { TranscriptEvent } from '../src/shared/conversation-events'
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { normalizeMessage } from '../../../packages/runtime/src/claude/normalize'
+import {
+  RateLimitWatch,
+  normalizeNotification,
+} from '../../../packages/runtime/src/codex/normalize'
 import { type AppDatabase, openDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
@@ -166,46 +171,61 @@ describe('§1 · the two lines off his ledger are read as walls', () => {
 /* ─────────── §2 · the instrument: the adapters' own literals, recognised ─────────── */
 
 describe('§2 · every sentence the adapters compose is still read as a wall', () => {
-  it('renders every rate-limit literal from both adapters with a probe', () => {
+  it('reads every limit notice both adapters compose as the wall its fact names', () => {
     // ⛔ **This is the whole of standing rule 27 for this dispatch.** The recogniser and the
-    // producers are in different packages and `533` §3 forbids touching the producers — so the
-    // coupling is invisible, and a reword there turns `readProviderLimit` into a function that
-    // answers `null` to everything with no test anywhere going red.
+    // producers are in different packages, so the coupling is invisible, and a reword there turns
+    // `readProviderLimit` into a function that answers `null` to everything with no test anywhere
+    // going red.
     //
-    // ⚠️ **Delimited literals only, and interpolations become a probe** — `provider-error.test.ts`'
-    // own device. ⛔ Codex's approach line is built from TWO concatenated literals, so a fragment
-    // is what arrives here; the phrase is what has to survive, which is exactly what the recogniser
-    // keys on.
-    const producers = [
-      '../../../packages/runtime/src/codex/rate-limits.ts',
-      '../../../packages/runtime/src/claude/normalize.ts',
-    ]
-    const built: string[] = []
-    for (const rel of producers) {
-      const source = readFileSync(new URL(rel, import.meta.url), 'utf8')
-      for (const literal of source.match(
-        /`[^`\n]*(?:rate-limited|rate limit|spend control)[^`\n]*`/g,
-      ) ?? []) {
-        const rendered = literal.slice(1, -1).replaceAll(/\$\{[^}]*\}/g, 'PROBE')
-        // ⚑ **Prose is not a producer.** Both files quote their own sentences in docblocks; a
-        // backtick span inside a comment is dropped by requiring the line to start with a provider
-        // name, which is what a composed sentence does and what a quoted phrase does not.
-        if (/^(claude|codex) /.test(rendered)) built.push(rendered)
-      }
-    }
-    // ⛔ **Non-vacuous, and the floor is the phrase table's own length.** A regex that matched
-    // nothing would make the loop below pass over an empty list — `316`'s shape.
-    expect(built.length, `found: ${built.join(' · ')}`).toBeGreaterThanOrEqual(PHRASES.length)
-    for (const said of built) {
-      expect(
-        readProviderLimit(said, NOW),
-        `an adapter composes "${said}", which this app no longer reads as a provider wall`,
-      ).not.toBeNull()
-    }
-    // ⚑ **And every STANDING is really produced by somebody**, so the vocabulary cannot keep a
+    // ⚠️ **The producers are driven, not read.** Both adapters compose a notice from a phrase and
+    // what follows it, so their source no longer holds a whole sentence to scan. Every notice each
+    // can say is made here from a fictional frame, and each must read back as a wall, and as the
+    // same wall the typed fact beside it names, which is what lets an old text-only row and a new
+    // row read alike.
+    const resetsAt = (NOW + 86_400_000) / 1000
+    const window = { usedPercent: 100, windowDurationMins: 10080, resetsAt }
+    const codex = [
+      { rateLimitReachedType: 'rate_limit_reached', primary: window },
+      { spendControlReached: true, primary: window },
+      { primary: { ...window, usedPercent: 95 } },
+    ].flatMap((rateLimits) => normalizeNotification('account/rateLimits/updated', { rateLimits }))
+    const notAllowed = new RateLimitWatch().seed(
+      { rateLimits: { limitId: 'codex', primary: window }, ordinaryUsageAllowed: false },
+      NOW,
+    )
+    const claude = [
+      { status: 'rejected', rateLimitType: 'seven_day', resetsAt },
+      { status: 'allowed_warning', rateLimitType: 'seven_day', utilization: 0.95, resetsAt },
+    ].flatMap((info) =>
+      normalizeMessage({
+        type: 'rate_limit_event',
+        rate_limit_info: info,
+        session_id: 's',
+      } as unknown as Parameters<typeof normalizeMessage>[0]),
+    )
+    const built = [...codex, ...notAllowed, ...claude].flatMap((event) =>
+      event.type === 'error' ? [event] : [],
+    )
+    // ⛔ **Non-vacuous, and every phrase is made by somebody**, so the vocabulary cannot keep a
     // member no adapter can ever make.
-    const standings = new Set(built.map((said) => readProviderLimit(said, NOW)?.standing))
-    expect([...standings].sort()).toEqual(['about-to-stop', 'stopped'])
+    expect(built.map((notice) => notice.message)).toHaveLength(6)
+    const phrases = new Set(
+      built.map((notice) => PHRASES.find((one) => notice.message.includes(one.phrase))?.phrase),
+    )
+    expect([...phrases].sort()).toEqual(PHRASES.map((one) => one.phrase).sort())
+    for (const { message, providerLimit } of built) {
+      const read = readProviderLimit(message, NOW)
+      expect(
+        read,
+        `an adapter composes "${message}", which this app no longer reads`,
+      ).not.toBeNull()
+      expect(providerLimit, message).toMatchObject({
+        provider: read?.provider,
+        window: read?.window,
+        standing: read?.standing,
+        resetsAt: read?.resetsAt,
+      })
+    }
   })
 
   it('provider follow-ups 1 · Codex’s “usage not allowed” is a wall with NO reset, so nothing ends it by a clock', () => {
