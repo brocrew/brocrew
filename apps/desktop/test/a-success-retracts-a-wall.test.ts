@@ -7,7 +7,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk'
 import { RUNTIME_EVENT_TYPES, type RuntimeEvent } from '@brobot2/runtime'
 import { normalizeMessage } from '../../../packages/runtime/src/claude/normalize'
-import { normalizeNotification } from '../../../packages/runtime/src/codex/normalize'
+import {
+  RateLimitWatch,
+  normalizeNotification,
+} from '../../../packages/runtime/src/codex/normalize'
 import { isProviderWork } from '../../../packages/runtime/src/internal/provider-work'
 import { type AppDatabase, openDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
@@ -679,6 +682,34 @@ describe('§6 · his own state, planted in a database and read back', () => {
       )
     },
   )
+
+  it('a figure in a bucket name: a new row reads the window’s, an old row keeps its own', () => {
+    // The old text decoder takes the first "N% used" anywhere in the line, here the bucket's own
+    // name. An old text-only row keeps that reading unchanged; a new row shows the figure the
+    // words state for the window, from the typed fact.
+    const resetsAt = (NOW + HOUR) / 1000
+    const watch = new RateLimitWatch()
+    const codex = { limitId: 'codex', primary: { usedPercent: 10, resetsAt } }
+    const fern = { limitId: 'fern', limitName: 'Fern 42% used', primary: codex.primary }
+    watch.seed({ rateLimits: codex, rateLimitsByLimitId: { codex, fern } }, NOW)
+    const notice = watch.observe(
+      { ...fern, primary: { usedPercent: 95, windowDurationMins: 300, resetsAt } },
+      NOW,
+    )!
+    expect(notice.message).toBe(
+      'codex is approaching its rate limit on the Fern 42% used limit — 95% of a 5-hour window ' +
+        `used; resets ${iso(NOW + HOUR)}`,
+    )
+    conversation('sess_fern', 'codex')
+    put('sess_fern', toWireEvent('codex', notice), NOW - HOUR)
+    const structured = limitsForDisplay(store.providerLimitsSeen(NOW)).rows
+    expect(structured.map((wall) => wall.meaning?.used)).toEqual([95])
+    conversation('sess_fern_text', 'codex')
+    walled('sess_fern_text', notice.message, NOW - HOUR + 1)
+    const fromLegacy = limitsForDisplay(store.providerLimitsSeen(NOW)).rows
+    expect(fromLegacy.map((wall) => wall.meaning?.used)).toEqual([42])
+    expect(fromLegacy[0]?.window).toBe(structured[0]?.window)
+  })
 
   it.each(['turn', 'clear'] as const)(
     'keeps an earlier account’s %s when the same conversation later changes accounts',
