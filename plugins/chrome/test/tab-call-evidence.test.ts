@@ -137,6 +137,25 @@ it('a click cancelled after its checks says nothing was sent and does not click'
   expect(click).toHaveBeenCalledOnce()
 })
 
+it('passes caller cancellation to Playwright actionability and click', async () => {
+  const { h, tabId, locator } = await setup()
+  const stop = new AbortController()
+  const click = createAgentChromeTools(h.deps).find((one) => one.definition.name === 'click')!
+  await click.execute({ tabId, ref: 'e1' }, { signal: stop.signal })
+  expect(locator.calls).toHaveLength(2)
+  expect(locator.calls[0]![1]).toMatchObject({ signal: stop.signal, trial: true })
+  expect(locator.calls[1]![1]).toMatchObject({ signal: stop.signal })
+})
+
+it('passes caller cancellation to the native page condition wait', async () => {
+  const { h, tabId, page, locator } = await setup()
+  vi.spyOn(page, 'getByText').mockReturnValue(locator as never)
+  const stop = new AbortController()
+  const wait = createAgentChromeTools(h.deps).find((one) => one.definition.name === 'wait_for')!
+  await wait.execute({ tabId, text: 'fictional' }, { signal: stop.signal })
+  expect(locator.calls[0]![1]).toMatchObject({ signal: stop.signal })
+})
+
 it('a click that fails after its checks passed says completion is unknown', async () => {
   const { tabId, locator, failure } = await setup()
   vi.spyOn(locator, 'click')
