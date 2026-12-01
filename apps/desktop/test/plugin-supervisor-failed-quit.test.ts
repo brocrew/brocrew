@@ -211,7 +211,11 @@ describe.skipIf(process.platform === 'win32')(
           expect.arrayContaining([pids.server, pids.child]),
         )
         if (how === 'full stop after quit') {
-          await lease.close()
+          expect(await lease.close()).toBe(true)
+          expect(JSON.parse(await readFile(join(root, 'supervisor/owner.json'), 'utf8'))).toMatchObject({
+            phase: 'accepting',
+            epoch: lease.epoch,
+          })
           expect(child.exitCode).toBeNull()
           child.send('shutdown')
         } else child.kill('SIGTERM')
