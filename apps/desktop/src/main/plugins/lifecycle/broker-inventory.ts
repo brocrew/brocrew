@@ -51,11 +51,14 @@ export async function admittedPluginTools(
         undefined,
         { timeout: 2_000 },
       )
+      const content = receipt.content
       completionReceipts =
         !receipt.isError &&
-        receipt.content.length === 1 &&
-        receipt.content[0]?.type === 'text' &&
-        (JSON.parse(receipt.content[0].text) as { ended?: unknown }).ended === false
+        Array.isArray(content) &&
+        content.length === 1 &&
+        content[0]?.type === 'text' &&
+        typeof content[0].text === 'string' &&
+        (JSON.parse(content[0].text) as { ended?: unknown }).ended === false
     } catch {
       // An older plugin has no completion receipt. Its host stops at last-app exit.
     }

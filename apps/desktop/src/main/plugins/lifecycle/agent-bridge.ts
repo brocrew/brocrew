@@ -74,7 +74,7 @@ export function createLifecycleAgentBridge(options: {
       | 'hostToolNames'
       | 'occupiedNamespaces'
       | 'occupiedQualifiedNames'
-    >
+    > & { completionReceipts?: boolean }
   >
 }) {
   const traceFor = createRouteAdmissionTrace(options.routeTrace)

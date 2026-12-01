@@ -62,9 +62,16 @@ export function createPrivatePluginPort(options: {
         }),
       )
       const reply = await witness.callTool({ name: CALL_RECEIPT_TOOL, arguments: { id } })
-      if (reply.isError || reply.content.length !== 1 || reply.content[0]?.type !== 'text')
+      const content = reply.content
+      if (
+        reply.isError ||
+        !Array.isArray(content) ||
+        content.length !== 1 ||
+        content[0]?.type !== 'text' ||
+        typeof content[0].text !== 'string'
+      )
         return false
-      return (JSON.parse(reply.content[0].text) as { ended?: unknown }).ended === true
+      return (JSON.parse(content[0].text) as { ended?: unknown }).ended === true
     } catch {
       return false
     } finally {

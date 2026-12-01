@@ -21,7 +21,8 @@ it('stops an older plugin host after the last app leaves, proving its old calls 
 it('keeps a receipt-capable plugin host after the last app leaves', async () => {
   const f = await recoveringLive(new Promise<void>(() => {}))
   const original = await f.binding()
-  f.binding.mockResolvedValueOnce({ ...original, completionReceipts: true })
+  const capable = { ...original, completionReceipts: true }
+  f.binding.mockResolvedValueOnce(capable)
   const owner = lease()
   const req = request(f.local.sink.workspaceId)
   expect(await f.bridge.routes(owner, req)).toHaveLength(1)
