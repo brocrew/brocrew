@@ -33,14 +33,14 @@ export async function filesLibraryForWindow(
   const libraries = read.libraries
   if (libraries === undefined || read.closed() || !sink.alive) return libraryUnavailable('closed')
   const admission = libraries.admit(sink.ownerId)
-  const givers =
-    request.operation === 'query' && request.query.scope.type === 'conversationWork'
-      ? read.givers(request.query.scope.id)
-      : undefined
   for (let attempt = 0; ; attempt++) {
     if (!libraries.isCurrent(sink.ownerId, admission)) return libraryUnavailable('cancelled')
     const before = read.revision()
     if (before === null || before === undefined) return libraryUnavailable('changed')
+    const givers =
+      request.operation === 'query' && request.query.scope.type === 'conversationWork'
+        ? read.givers(request.query.scope.id)
+        : undefined
     const result = await libraries.read(sink.ownerId, request, before, givers)
     if (read.closed() || !sink.alive) return libraryUnavailable('closed')
     if (!libraries.isCurrent(sink.ownerId, admission)) return libraryUnavailable('cancelled')
