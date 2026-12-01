@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { createLifecycleAgentBridge } from '../../src/main/plugins/lifecycle/agent-bridge'
+import type { PluginBrokerBinding } from '../../src/main/plugins/lifecycle/contracts'
 import { sharedLifecycleWorkspaces } from '../../src/main/plugins/lifecycle/workspaces'
 import { fixture } from '../plugin-lifecycle-fixtures'
 import type { WorkspaceLease } from '../../src/main/plugins/supervisor/owner'
@@ -79,7 +80,7 @@ export async function live(
   let allowed = true
   const revoked = new Set<string>()
   const call = vi.fn()
-  const binding = vi.fn(async () => ({
+  const binding = vi.fn(async (): Promise<PluginBrokerBinding> => ({
     tools: [
       {
         name: 'echo',
