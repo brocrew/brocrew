@@ -6,6 +6,7 @@ import type { BrowserContext, Page } from 'playwright-core'
 import { FakeDownload, harness } from './fakes.js'
 import { buildToolDefs, createAgentChromeTools } from '../src/tools/index.js'
 import { ChromeBrowser } from '../src/browser/chromeBrowser.js'
+import { createKeyedSerializer } from '../src/shared/browser/browser-lease.js'
 import { saveDownload, waitForDownload } from '../src/tools/downloads.js'
 const fixtures: ReturnType<typeof harness>[] = []
 const routedBrowsers: ChromeBrowser[] = []
@@ -68,6 +69,59 @@ it('cancels one private artifact only once when its path wait is revoked', async
   stop.abort()
   await expect(pending).rejects.toBeDefined()
   expect(cancelArtifact).toHaveBeenCalledOnce()
+  pathReady.resolve(download.file)
+})
+it('keeps the tab busy until a revoked download artifact is actually cancelled', async () => {
+  const f = await setup()
+  f.h.deps.serializer = createKeyedSerializer()
+  const tab = f.h.tabs.resolve(f.tabId, (profile) => f.h.browser.state(profile)?.generation ?? null)
+  tab.refs = new Set(['e1'])
+  const locator = f.page.locator('aria-ref=e1')
+  vi.spyOn(f.page, 'locator').mockReturnValue(locator)
+  const download = f.download('held-cancel.txt')
+  const pathReady = Promise.withResolvers<string | null>()
+  const cancelReady = Promise.withResolvers<void>()
+  const pathCall = vi.spyOn(download, 'path').mockImplementation(() => pathReady.promise)
+  const cancelArtifact = vi
+    .spyOn(f.h.browser, 'cancelPrivateDownload')
+    .mockImplementation(() => cancelReady.promise)
+  vi.spyOn(locator, 'click').mockImplementation(async () => {
+    f.page.emit('download', download)
+  })
+  const stop = new AbortController()
+  const tool = createAgentChromeTools(f.h.deps).find((one) => one.definition.name === 'download')!
+  const pending = tool.execute({ tabId: f.tabId, ref: 'e1' }, { signal: stop.signal })
+  void pending.catch(() => {})
+  let oldResult: unknown = 'pending'
+  void pending.then(
+    () => {
+      oldResult = 'completed'
+    },
+    (error) => {
+      oldResult = error
+    },
+  )
+  await vi.waitFor(() => expect(pathCall).toHaveBeenCalledOnce())
+  stop.abort()
+  await vi.waitFor(() => expect(cancelArtifact).toHaveBeenCalledOnce())
+  const next = f.h.call('evaluate', { tabId: f.tabId, expression: 'document.title' })
+  let nextResult: unknown = 'pending'
+  void next.then(
+    () => {
+      nextResult = 'completed'
+    },
+    (error) => {
+      nextResult = error
+    },
+  )
+  try {
+    await flush()
+    expect({ oldResult, nextResult }).toEqual({ oldResult: 'pending', nextResult: 'pending' })
+  } finally {
+    cancelReady.resolve()
+  }
+  await expect(pending).rejects.toBeDefined()
+  await expect(next).resolves.toBeDefined()
   pathReady.resolve(download.file)
 })
 it('passes caller cancellation to a combined download click', async () => {
