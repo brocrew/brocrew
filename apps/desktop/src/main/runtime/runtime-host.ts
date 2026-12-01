@@ -18258,8 +18258,8 @@ export class RuntimeHost implements LiveHost {
     return this.libraryImport.listStarredConversations()
   }
 
-  setStarredConversation(input: SetStarredConversation): void {
-    this.libraryImport.setStarredConversation(input)
+  setStarredConversation(input: SetStarredConversation): Promise<void> {
+    return this.libraryImport.setStarredConversation(input)
   }
 
   /**

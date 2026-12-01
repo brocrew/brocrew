@@ -14,6 +14,7 @@ import {
 } from '../src/main/archive/import-from-home'
 import { deriveLedger } from '../src/main/archive/derive-ledger'
 import { asyncLedgerGenerations } from '../src/main/database/sqlite/ledger/generations'
+import { asyncLibraryAdoption } from '../src/main/database/sqlite/ledger/library-adoption'
 import { importClaudeTranscript } from '../src/main/providers/claude/import-transcript'
 import { importCodexRollout } from '../src/main/providers/codex/import-transcript'
 
@@ -71,6 +72,7 @@ describe('importing one conversation from its file', () => {
   function deps(overrides: Partial<HomeImportDeps> = {}): HomeImportDeps {
     return {
       store,
+      adoption: asyncLibraryAdoption(store),
       generations: asyncLedgerGenerations(store),
       newSessionId: () => `sess_${++issued}`,
       lines: (path) => (from, maxLines) => readLines(path, from, maxLines),

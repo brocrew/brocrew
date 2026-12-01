@@ -2,6 +2,7 @@ import type { Provider } from '@brobot2/shared'
 import type { ChildDescent } from '../adopt/discover-sessions'
 import type { SessionStore } from '../db/session-store'
 import type { LedgerGenerations } from '../database/ledger-generations'
+import type { LibraryAdoption } from '../database/library-adoption'
 import { deriveLedger, type ProviderLines } from './derive-ledger'
 import type { ResolveImagePath } from './transcript-types'
 
@@ -38,7 +39,9 @@ export function describeOutcome(outcome: HomeImportOutcome): string {
 }
 
 export interface HomeImportDeps {
-  store: Pick<SessionStore, 'findByProviderRef' | 'learnDescent' | 'adopt'>
+  store: Pick<SessionStore, 'findByProviderRef'>
+  /** Every row write the import makes, awaited. */
+  adoption: Pick<LibraryAdoption, 'adoptFromHome' | 'learnDescent'>
   generations: LedgerGenerations
   newSessionId(): string
 
@@ -55,15 +58,15 @@ export async function importFromHome(
   const known = deps.store.findByProviderRef(source.provider, source.sessionId)
 
   // Existing ledgers can still learn their parent without being rebuilt.
-  if (known !== null) deps.store.learnDescent(known, source.child)
+  if (known !== null) await deps.adoption.learnDescent(known, source.child)
   if (known !== null && (await deps.generations.hasLedger(known))) return 'up-to-date'
   if (cancelled()) return 'stopped'
 
   let sessionId = known
   if (sessionId === null) {
-    sessionId = deps.newSessionId()
-    deps.store.adopt({
-      id: sessionId,
+    // A row recorded for it since the lookup above is the one it is imported into.
+    sessionId = await deps.adoption.adoptFromHome({
+      id: deps.newSessionId(),
       provider: source.provider,
       sessionId: source.sessionId,
       cwd: source.cwd,
