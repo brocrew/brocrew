@@ -91,12 +91,17 @@ export function buildFileToolDefs(): ToolDef[] {
           if (target !== undefined) tab.refs = null
           let savedFile: string | undefined
           const save = async () => {
-            const [download] = await Promise.all([
-              waitForDownload(
-                page,
-                ms,
-                (download) => deps.browser.downloadIsPrivate?.(tab.profile, download) ?? true,
-              ),
+            const eventStop = new AbortController()
+            const eventSignal = deps.signal
+              ? AbortSignal.any([deps.signal, eventStop.signal])
+              : eventStop.signal
+            const observedDownload = waitForDownload(
+              page,
+              ms,
+              (download) => deps.browser.downloadIsPrivate?.(tab.profile, download) ?? true,
+              eventSignal,
+            )
+            const action = (
               target === undefined
                 ? loc!.click({ timeout: ms })
                 : page
@@ -109,8 +114,15 @@ export function buildFileToolDefs(): ToolDef[] {
                         !/net::ERR_ABORTED|Download is starting/i.test(error.message)
                       )
                         throw error
-                    }),
-            ])
+                    })
+            ).catch((error: unknown) => {
+              eventStop.abort(error)
+              throw error
+            })
+            const [observed, acted] = await Promise.allSettled([observedDownload, action])
+            if (acted.status === 'rejected') throw acted.reason
+            if (observed.status === 'rejected') throw observed.reason
+            const download = observed.value
             dropPending(tab, download)
             return saveDownload(
               deps,

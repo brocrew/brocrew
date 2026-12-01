@@ -134,6 +134,7 @@ export async function fetchToDisk(
           Readable.fromWeb(res.body as never),
           received.cap,
           fs.createWriteStream(target, { fd }),
+          { signal },
         )
         checkToolAuthorization(deps)
         deps.activity?.('download-saved')
