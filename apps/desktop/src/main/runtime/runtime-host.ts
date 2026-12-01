@@ -19074,6 +19074,7 @@ export class RuntimeHost implements LiveHost {
     bundleImports: () => this.bundleImports,
     theWorldMoved: (what) => this.theWorldMoved(what),
     providerHomeFor: (session) => this.providerHomeFor(session),
+    announceStarredRecordsChanged: (ids) => this.libraryImport.announceStarredRecordsChanged(ids),
   })
 
   exportSession(said: ExportAsked): Promise<ExportedSession> {
