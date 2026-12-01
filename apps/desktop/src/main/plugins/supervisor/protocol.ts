@@ -67,6 +67,7 @@ export type StopRecord = z.infer<typeof StopRecord>
 const Identity = { workspace: Hex, generation: Uuid }
 export const Command = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('probe') }),
+  z.strictObject({ kind: z.literal('stop-if-idle') }),
   z.strictObject({
     kind: z.literal('hello'),
     ...Identity,
@@ -119,6 +120,7 @@ export const OwnerDiagnostic = z.strictObject({
     'proof-pending',
     'restart-required',
     'released-owner-stalled',
+    'other-app',
     'io',
     'unknown',
   ]),
@@ -145,7 +147,9 @@ export class PluginSupervisorError extends Error {
       code === 'busy'
         ? 'Plugin busy. Try again.'
         : code === 'incompatible'
-          ? 'Update this copy of BroCrew to use this plugin.'
+          ? options?.diagnostic?.reason === 'other-app'
+            ? 'Another BroCrew is using plugins. Close it and try again.'
+            : 'Update this copy of BroCrew to use this plugin.'
           : code === 'download-stalled'
             ? 'The plugin download stalled. Try again.'
             : code === 'network'

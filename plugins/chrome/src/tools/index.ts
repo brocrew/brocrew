@@ -41,6 +41,7 @@ import {
   urlIncludes,
   usableProfile,
   withNotes,
+  waitForCondition,
 } from './common.js'
 import type { ToolDef, ToolDeps } from './common.js'
 import { clickElement } from './clickInput.js'
@@ -725,27 +726,34 @@ export function buildToolDefs(): ToolDef[] {
           throw new ToolError('give text, ref, urlIncludes or loadState')
         const total = timeoutOf(a)
         const state = (a.state as 'visible' | 'hidden' | undefined) ?? 'visible'
-        const { notes } = await onTab(deps, a, async ({ tab, page }) => {
+        const { notes } = await onTab(deps, a, async ({ tab, page, signal }) => {
           const deadline = Date.now() + total
-          const left = (): number => Math.max(1, deadline - Date.now())
           if (a.urlIncludes !== undefined)
-            await page.waitForURL((u) => u.href.includes(a.urlIncludes as string), {
-              timeout: left(),
-            })
+            await waitForCondition(
+              (timeout) =>
+                page.waitForURL((u) => u.href.includes(a.urlIncludes as string), { timeout }),
+              signal,
+              deadline,
+            )
           if (a.loadState !== undefined)
-            await page.waitForLoadState(a.loadState as 'load', {
-              timeout: left(),
-            })
+            await waitForCondition(
+              (timeout) => page.waitForLoadState(a.loadState as 'load', { timeout }),
+              signal,
+              deadline,
+              1_000,
+            )
           if (a.text !== undefined)
-            await page
-              .getByText(a.text as string)
-              .first()
-              .waitFor({ state, timeout: left() })
+            await waitForCondition(
+              (timeout) => page.getByText(a.text as string).first().waitFor({ state, timeout }),
+              signal,
+              deadline,
+            )
           if (a.ref !== undefined)
-            await locate(tab, page, a.ref as string).waitFor({
-              state,
-              timeout: left(),
-            })
+            await waitForCondition(
+              (timeout) => locate(tab, page, a.ref as string).waitFor({ state, timeout }),
+              signal,
+              deadline,
+            )
         })
         return withNotes({ ok: true }, notes)
       },
