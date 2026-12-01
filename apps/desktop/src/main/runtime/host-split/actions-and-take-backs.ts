@@ -236,7 +236,20 @@ export class ActionsAndTakeBacks {
     ending: QuestionEndedWithItsPieceEvent['ending'],
     copies: PassedUpCopies,
   ): void {
-    const show = this.host.writeRecord(owner, 'events', () => {
+    this.writeThePiecesEnding(owner, row, ending, copies)()
+  }
+
+  /**
+   * {@link endThePiece}'s rows, written in their own transaction, or in the caller's when it has one,
+   * so they go with whatever else it writes. Answers what to show once that transaction commits.
+   */
+  writeThePiecesEnding(
+    owner: string,
+    row: WorkTakenBackEvent | WorkClosedEvent,
+    ending: QuestionEndedWithItsPieceEvent['ending'],
+    copies: PassedUpCopies,
+  ): () => void {
+    return this.host.writeRecord(owner, 'events', () => {
       const itsRow = this.appendInTheTransaction(owner, row)
       const theirs = this.endTheCopies(copies, ending)
       return () => {
@@ -244,7 +257,6 @@ export class ActionsAndTakeBacks {
         theirs()
       }
     })
-    show()
   }
 
   appendInTheTransaction(conversation: string, event: IntoItsLedger): () => void {

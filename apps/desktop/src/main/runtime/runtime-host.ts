@@ -1072,6 +1072,24 @@ import { ServiceConversations } from './host-split/service-conversations'
  * job is lifecycle: create, pump, address, tear down.
  */
 
+/** A take-back that did not happen, and why. */
+type TakeBackRefused = Extract<TakeBackOutcome, { readonly ok: false }>
+
+/** What a take-back writes with, once none of its refusals stands ({@link RuntimeHost.takeBackPiece}). */
+interface TakeBackReady {
+  readonly ok: true
+  readonly piece: PieceRow
+  readonly by: Caller
+  readonly asAgent: string | null
+  readonly held: TheHeldMessagesCarrying
+  readonly session: HostedSession | null
+  readonly queued: boolean
+  readonly itsTurn: TheTurnOnAPiece | null
+  readonly copies: PassedUpCopies
+  readonly briefNeverDelivered: boolean
+  readonly endedQuestions: number
+}
+
 export class RuntimeHost implements LiveHost {
   /**
    * Every session id this host owns — from the moment it is RESERVED, not from the moment a
@@ -6722,21 +6740,45 @@ export class RuntimeHost implements LiveHost {
     by: Caller,
   ): Promise<TakeBackOutcome> {
     if (this.startupRepairs.size > 0) await this.settlePieceBeforeUse(input.piece)
+    const waiting = this.theCopiesATakeBackWaitsFor(input.piece, by)
+    if (waiting !== null) await waiting
+    const ready = this.aTakeBackReady(input.piece, by)
+    if (!ready.ok) return ready.outcome
+    const show = this.writeTheTakeBack(ready)
+    const tookBackTheMessage = this.afterTheTakeBackIsDown(ready, show, true)
+    return this.tellOfTheTakeBack(ready, tookBackTheMessage, input.reason, true)
+  }
+
+  /**
+   * The starts a take-back of `spelled` by `by` waits out first, for the copies it ends, or `null`
+   * when there are none: the take-back then goes on in the same tick, with nothing awaited.
+   */
+  private theCopiesATakeBackWaitsFor(spelled: string, by: Caller): Promise<void> | null {
     const asking = sessionSpeakingAs(by)
-    const waiting = this.untilTheCopiesCanBeEnded(
-      asking !== null || this.aPersonMayTakeItBack(input.piece, by)
-        ? this.theNamedChildPiece(input.piece)
+    return this.untilTheCopiesCanBeEnded(
+      asking !== null || this.aPersonMayTakeItBack(spelled, by)
+        ? this.theNamedChildPiece(spelled)
         : null,
     )
-    if (waiting !== null) await waiting
+  }
+
+  /**
+   * A take-back's refusals, asked in their one order, or what it writes with once none refuses.
+   * ⛔ It writes nothing.
+   */
+  private aTakeBackReady(
+    spelled: string,
+    by: Caller,
+  ): TakeBackReady | { readonly ok: false; readonly outcome: TakeBackRefused } {
+    const refused = (outcome: TakeBackRefused) => ({ ok: false as const, outcome })
     const asAgent = sessionSpeakingAs(by)
-    const notFound: TakeBackOutcome = { ok: false, refused: { rail: 'no-piece-by-that-name' } }
-    if (asAgent === null && !this.aPersonMayTakeItBack(input.piece, by)) return notFound
-    const row = this.pieceNamed(input.piece)
+    const notFound = refused({ ok: false, refused: { rail: 'no-piece-by-that-name' } })
+    if (asAgent === null && !this.aPersonMayTakeItBack(spelled, by)) return notFound
+    const row = this.pieceNamed(spelled)
     if (row === null) return notFound
     if (row.parent === null) {
       return row.owner === asAgent
-        ? { ok: false, refused: { rail: 'that-is-your-own-work', label: row.label } }
+        ? refused({ ok: false, refused: { rail: 'that-is-your-own-work', label: row.label } })
         : notFound
     }
     const piece = this.deps.store.piecesOwnedBy(row.owner).find((one) => one.piece === row.piece)
@@ -6753,7 +6795,7 @@ export class RuntimeHost implements LiveHost {
       )
       const readAt = this.now()
       if (piece.state === 'answered') {
-        return {
+        return refused({
           ok: false,
           refused: {
             rail: 'that-piece-was-already-answered',
@@ -6762,9 +6804,9 @@ export class RuntimeHost implements LiveHost {
             outcome: piece.outcome,
             resources: piece.resources,
           },
-        }
+        })
       }
-      return {
+      return refused({
         ok: false,
         refused: {
           rail:
@@ -6774,7 +6816,7 @@ export class RuntimeHost implements LiveHost {
           ended,
           readAt,
         },
-      }
+      })
     }
     const queued = this.queuedAtAService(piece)
     const stands = queued
@@ -6783,7 +6825,7 @@ export class RuntimeHost implements LiveHost {
     if (!stands.ok) {
       return stands.because === 'out-of-its-reach'
         ? notFound
-        : { ok: false, refused: { rail: stands.because, label: piece.label } }
+        : refused({ ok: false, refused: { rail: stands.because, label: piece.label } })
     }
     const { session } = stands.held
     // ⚑ At a service, the turn working on this piece is asked to stop with it, in the same act: it
@@ -6792,8 +6834,12 @@ export class RuntimeHost implements LiveHost {
     const itsTurn = queued ? null : this.theTurnOnThePieceItIsOn(piece, session)
     // ⚑ The copies passed up of its questions, which end with it: read before anything is written.
     const copies = this.theCopiesToEnd(piece.owner, piece.piece)
-    if (!copies.ok)
-      return { ok: false, refused: { rail: copies.because, label: piece.label, ...copies.detail } }
+    if (!copies.ok) {
+      return refused({
+        ok: false,
+        refused: { rail: copies.because, label: piece.label, ...copies.detail },
+      })
+    }
     const briefNeverDelivered = queued || piece.briefHandedOver !== true
     // 🔴 **591 · the owner's questions about this piece end with it** — counted from the one
     // derivation that also decides the waits ({@link openQuestionsByWork}), before the row that
@@ -6803,48 +6849,96 @@ export class RuntimeHost implements LiveHost {
         this.deps.store.routedRequestsOf(piece.owner),
         this.deps.store.questionsRaisedIn(piece.owner),
       ).get(piece.piece)?.length ?? 0
+    return {
+      ok: true,
+      piece,
+      by,
+      asAgent,
+      held: stands.held,
+      session,
+      queued,
+      itsTurn,
+      copies: copies.copies,
+      briefNeverDelivered,
+      endedQuestions,
+    }
+  }
+
+  /**
+   * A take-back's rows: `work_taken_back` into the OWNER's ledger ({@link writeThePiecesEnding}),
+   * with its copies' endings, in their own transaction or in the caller's. Answers what to show once
+   * they are down.
+   */
+  private writeTheTakeBack(ready: TakeBackReady): () => void {
     const takenBack: WorkTakenBackEvent = {
       type: 'work_taken_back',
-      piece: piece.piece,
-      by: asAgent,
-      ...(asAgent === null && !aPersonTypedIt(by) ? { actor: whoDidIt(by) } : {}),
+      piece: ready.piece.piece,
+      by: ready.asAgent,
+      ...(ready.asAgent === null && !aPersonTypedIt(ready.by) ? { actor: whoDidIt(ready.by) } : {}),
     }
-    this.endThePiece(piece.owner, takenBack, 'work-withdrawn', copies.copies)
+    return this.writeThePiecesEnding(ready.piece.owner, takenBack, 'work-withdrawn', ready.copies)
+  }
+
+  /**
+   * Once a take-back's rows are down: shown, then every held message carrying the piece taken back,
+   * then its giver's stale notices, when the giver stays, and every window told work moved.
+   * Answers whether a held message was taken back.
+   */
+  private afterTheTakeBackIsDown(
+    ready: TakeBackReady,
+    show: () => void,
+    itsGiverStays: boolean,
+  ): boolean {
+    const { piece, session } = ready
+    show()
     // ⛔ **After `work_taken_back`, never before**, as a close does it: a held brief's `cancelled`
     // ending settles the piece as withdrawn by nobody, and the row written after it is skipped on a
     // piece no longer open. ⚑ Every message still waiting that carries the piece: the brief, and any
     // new brief.
-    const tookBackTheMessage = this.takeBackTheHeldMessages(piece, stands.held)
+    const tookBackTheMessage = this.takeBackTheHeldMessages(piece, ready.held)
     // Retract the original giver's stale notices only for work a conversation gave.
-    if (givenByAConversation(piece)) this.takeBackWhatALaterFactMadeFalse(piece, 'withdrawn')
+    if (itsGiverStays && givenByAConversation(piece))
+      this.takeBackWhatALaterFactMadeFalse(piece, 'withdrawn')
     // 🔴 **638 · work was TAKEN BACK** — a closing transition.
     this.theWorldMoved('work')
     if (session !== null) this.publishStateIfChanged(session)
+    return tookBackTheMessage
+  }
+
+  /** What a take-back answers, once the holder, and the giver when it stays, are told. */
+  private async tellOfTheTakeBack(
+    ready: TakeBackReady,
+    tookBackTheMessage: boolean,
+    reason: string | undefined,
+    itsGiverStays: boolean,
+  ): Promise<TakeBackOutcome> {
+    const { piece, by, asAgent, briefNeverDelivered } = ready
     const taken = {
       ok: true as const,
       piece: piece.piece,
       label: piece.label,
       owner: piece.owner,
       tookBackTheMessage,
-      endedQuestions,
+      endedQuestions: ready.endedQuestions,
       atAService: this.itIsAService(piece.owner),
       ...(briefNeverDelivered
         ? { briefNeverDelivered, delivery: 'not-delivered' as const, whyNotTold: QUEUED_NEVER_TOLD }
-        : await this.tellItsOwnerItWasTakenBack(piece, asAgent, whoDidIt(by), input.reason)),
+        : await this.tellItsOwnerItWasTakenBack(piece, asAgent, whoDidIt(by), reason)),
     }
     const notice = aPersonTypedIt(by) ? 'a-piece-a-person-took-back' : 'a-piece-taken-back'
     const theStop = {
       askedItsTurnToStop:
-        itsTurn !== null && this.itsNoticeAsksItsTurnToStop(piece, notice, by, itsTurn),
+        ready.itsTurn !== null && this.itsNoticeAsksItsTurnToStop(piece, notice, by, ready.itsTurn),
     }
     // The ending stands even if the original giver cannot be told.
-    void this.tellItsGiverThePieceEnded(
-      piece,
-      'took back',
-      sessionSpeakingAs(by),
-      whoDidIt(by),
-      input.reason,
-    )
+    if (itsGiverStays)
+      void this.tellItsGiverThePieceEnded(
+        piece,
+        'took back',
+        sessionSpeakingAs(by),
+        whoDidIt(by),
+        reason,
+      )
     return { ...taken, ...theStop }
   }
 
@@ -9000,6 +9094,15 @@ export class RuntimeHost implements LiveHost {
     copies: PassedUpCopies,
   ): void {
     return this.actionsAndTakeBacks.endThePiece(owner, row, ending, copies)
+  }
+
+  private writeThePiecesEnding(
+    owner: string,
+    row: WorkTakenBackEvent | WorkClosedEvent,
+    ending: QuestionEndedWithItsPieceEvent['ending'],
+    copies: PassedUpCopies,
+  ): () => void {
+    return this.actionsAndTakeBacks.writeThePiecesEnding(owner, row, ending, copies)
   }
 
   private appendInTheTransaction(conversation: string, event: IntoItsLedger): () => void {

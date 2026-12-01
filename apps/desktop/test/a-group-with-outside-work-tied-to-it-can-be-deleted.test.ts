@@ -395,3 +395,21 @@ describe('a group deleted while its outside piece’s holder has not read what i
     expect(endings).toEqual([])
   })
 })
+
+describe('a take-back with nothing to wait for', () => {
+  const world = aToolWatchingWorld({ prefix: 'take-back-tick', ...worldOptions })
+  const { aGroup, gives } = inThe(world)
+
+  it('writes its ending before it yields', async () => {
+    const { pm, workerProfile } = await aGroup()
+    const holder = await world.personOpens(workerProfile)
+    const footer = await gives(pm, workerProfile, world.store.rootOf(holder)!.label, 'the footer')
+    await waitFor(() => world.rowsOf(holder, 'permission_request').length > 0, 'the holder’s turn')
+    const taking = world.host.takeBackForAPerson(footer.piece, world.window)
+    // Nothing awaited yet: the ending is down in the same tick, as a take-back has always written it.
+    expect(world.rowsOf(holder, 'work_taken_back').map(({ event }) => event.piece)).toEqual([
+      footer.piece,
+    ])
+    expect(await taking).toMatchObject({ ok: true })
+  })
+})
