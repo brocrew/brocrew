@@ -79,7 +79,7 @@ export function askedToStopSays(
  * 🔴 **The notice's sentence** — *"Codex has not answered the stop asked for by a person"*.
  * ⚑ The provider is NAMED where the surface knows it — composed from {@link providerName}, never
  * typed (`317`) — and is *the provider* where it does not. ⚠️ **The fold always writes the second
- * form** (`provider: null`), for readers that cannot name it (the readable export); `NoticeEntry`
+ * form** (`provider: null`), before the provider is known; `NoticeEntry`
  * says it again with the pane's provider.
  */
 export function stopUnansweredSays(

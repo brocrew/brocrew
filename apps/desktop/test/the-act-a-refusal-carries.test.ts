@@ -22,7 +22,6 @@ import {
   type NoticeItem,
   type TranscriptState,
 } from './lib/core-transcript'
-import { composeReadable } from '../src/renderer/src/lib/readable-export'
 import { fixtureProviderConfig, syntheticProviderHome, neutralHostDeps } from './lib/host-fixture'
 
 /**
@@ -389,7 +388,7 @@ describe('685 §2.1 · the act a refusal carries, on its notice', () => {
     expect(notice.toldInPart).toBe(true)
   })
 
-  it('⚑ the clause the notice and the export both draw is one spelling', async () => {
+  it('⚑ the refusal notice includes the joined receipt clause', async () => {
     const { text, json, row } = await aRefusedAnswer()
     const state = createTranscript()
     for (const event of [
@@ -403,7 +402,6 @@ describe('685 §2.1 · the act a refusal carries, on its notice', () => {
     const clause = toldClause(notice.told, notice.toldInPart === true)
     expect(clause.startsWith(' · it was told, in part: “')).toBe(true)
     expect(clause).toContain(ANSWER_ACT)
-    expect(composeReadable('t', state.items, { toolActivity: false })).toContain(clause)
     // ⚑ The controls: a notice with nothing joined adds nothing; a whole receipt is not *in part*.
     expect(toldClause(undefined)).toBe('')
     expect(toldClause('the words.')).toBe(' · it was told: “the words.”')

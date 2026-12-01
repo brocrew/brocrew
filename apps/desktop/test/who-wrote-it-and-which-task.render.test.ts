@@ -36,8 +36,6 @@ import {
   type TranscriptState,
 } from '../src/renderer/src/lib/transcript'
 import { outgoingCard, type OutgoingCardWords } from '../src/renderer/src/lib/outgoing-card'
-import { composeReadable } from '../src/renderer/src/lib/readable-export'
-import { WORK_REPORT_MARK } from '../src/renderer/src/lib/work-report'
 import { THE_APP_IS_THE_AUTHOR } from '../src/shared/app-notice'
 import {
   GO_AHEAD_HELD_WHY,
@@ -614,51 +612,31 @@ describe('688 · draw who wrote it, and which task', () => {
       expect(textsOf(theirsDrawn, 'restore-queued')).toEqual(['Put it back in the composer'])
       expect(textsOf(theirsDrawn, 'queued-state')).toEqual(['not sent · you cancelled it'])
       expect(textsOf(theirsDrawn, 'queued-go-ahead-taken-back')).toEqual([])
-
-      // ⚑ **The readable export signs each as the screen does** (`633`'s *"the same as what the ui
-      // shows"*): BroBot, with main's sentence — and the person's, the control, as the person's.
-      const exported = composeReadable(
-        't',
-        aPageFrom(sessionId, (event) => event.type === 'message_unqueued').items,
-        { toolActivity: false },
-      )
-      const goAheadBlock = exported.split('\n### ').find((one) => one.includes(GO_AHEAD_MESSAGE))
-      expect(goAheadBlock?.split('\n')[0]).toContain(GO_AHEAD_SENDER)
-      // ⚑ The act and the fact — and not *type your next message*, which instructs nobody in an export.
-      expect(goAheadBlock).toContain(`_you took it back — ${THE_GO_AHEAD_WAS_NOT_SENT}._`)
-      expect(goAheadBlock).not.toContain(TYPE_TO_CARRY_ON)
-      expect(goAheadBlock?.split('\n')[0]).not.toContain('You')
-      const mineBlock = exported.split('\n### ').find((one) => one.includes('mine, taken back'))
-      expect(mineBlock?.split('\n')[0]).toContain('You')
-      expect(mineBlock).toContain('_this message was cancelled._')
     })
 
-    it('⛔ only a held row with NO subject is the go-ahead — each subject `687` put `app_authored` beside keeps its own entry, on the screen and in the export', async () => {
+    it('⛔ only a held row with NO subject is the go-ahead — each subject `687` put `app_authored` beside keeps its own entry, on the screen', async () => {
       // ⚑ **`687` widened `attribution` to every app-authored held row** — a reply, a notice, a
       // relayed task — and pinned those shapes through the host (`what-the-cards-cannot-say-yet`).
       // ⛔ Here the fold is asked of each shape, held and rebuilt from its ending.
       const REPORT = { piece: 'work_4', label: 'W1.4', state: 'answered', outcome: 'done' }
-      const shapes: { subject: Record<string, unknown>; heading: string; exported: string }[] = [
+      const shapes: { subject: Record<string, unknown>; heading: string }[] = [
         // ⚑ a stall notice's report (`workUndriven`), and a child's REPLY — report AND relayer, the
-        // shape `deliverReplyTo` holds (`688`'s review: the export asked the relay first)
-        { subject: { work: REPORT }, heading: 'W1.4', exported: WORK_REPORT_MARK },
+        // shape deliverReplyTo holds.
+        { subject: { work: REPORT }, heading: 'W1.4' },
         {
           subject: { work: REPORT, relayedFrom: 'sess_pam', relayedFromProfile: 'pam' },
           heading: 'W1.4',
-          exported: WORK_REPORT_MARK,
         },
         {
           subject: { relayedFrom: 'sess_ada', relayedFromProfile: 'ada' },
           heading: 'ada',
-          exported: 'ada',
         },
         {
           subject: { appNotice: 'a-decision-a-person-made' },
           heading: THE_APP_IS_THE_AUTHOR,
-          exported: THE_APP_IS_THE_AUTHOR,
         },
       ]
-      for (const { subject, heading, exported } of shapes) {
+      for (const { subject, heading } of shapes) {
         for (const row of [
           {
             type: 'message_queued',
@@ -683,11 +661,6 @@ describe('688 · draw who wrote it, and which task', () => {
           expect(textsOf(await drawHeld(item), 'queued-sender'), JSON.stringify(row)).toEqual([
             heading,
           ])
-          const block = composeReadable('t', state.items, { toolActivity: false }).split(
-            '\n### ',
-          )[1]
-          expect(block?.split('\n')[0], JSON.stringify(row)).toContain(exported)
-          expect(block?.split('\n')[0], JSON.stringify(row)).not.toContain('You')
         }
       }
       // ⚑ **THE CONTROLS**: no authorship at all is the person's; `provider_transcript` is not the app's.

@@ -11,7 +11,6 @@ import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { ASKED_TO_STOP, stoppedBy } from '../src/shared/how-work-stopped'
-import { composeReadable } from '../src/renderer/src/lib/readable-export'
 import {
   THE_APPS_OWN_WORD,
   applyEvent,
@@ -36,10 +35,9 @@ import {
  * | § | what is drawn | 🔴 the subject | ⚑ the control, one fact over |
  * |---|---|---|---|
  * | 1 | the transcript's `turn …` notice | marked `interrupted` / `failed` gain {@link THE_APPS_OWN_WORD} | the same row unmarked stays exactly *turn interrupted* / *turn failed*; a cast foreign value draws nothing new |
- * | 3 | the readable export | the marked notice's own line carries the clause | the unmarked line is the bare receipt |
- * | 4 | **the host path**, over the Fake runtime | a Close mid-turn: the ledger's own row is marked, and the fold of the ledger says so | a Stop of a live Fake turn — the double's own UNMARKED word — draws the bare receipt under its ask |
+ * | 2 | **the host path**, over the Fake runtime | a Close mid-turn: the ledger's own row is marked, and the fold of the ledger says so | a Stop of a live Fake turn — the double's own UNMARKED word — draws the bare receipt under its ask |
  *
- * ⚠️ **§4 is the one that is not a hand-built event.** A replayed payload is a cast
+ * ⚠️ **§2 is the one that is not a hand-built event.** A replayed payload is a cast
  * (`session-store.ts`'s `toPersistedEvents`), never re-parsed, so the drawing has to be read over
  * what the REAL machine wrote and the REAL store gave back — the mark is present because `forceEnd`
  * put it there, not because this file did. ⚑ Each arm asserts its premise off the ledger first
@@ -133,29 +131,7 @@ describe('§1 · R71 — the `turn …` notice says whose word an ending is, whe
   })
 })
 
-/* ================================================================ §3 · the readable export */
-
-/** The export's lines that begin with the receipt — a notice's text is a line of its own. */
-const receiptLines = (events: readonly TranscriptEvent[]): string[] =>
-  composeReadable('x', foldOf(events).items, { toolActivity: false })
-    .split('\n')
-    .filter((line) => line.startsWith('turn '))
-
-describe('§3 · R71 — the readable export carries the clause, because it is in the notice’s text', () => {
-  it('🔴 a marked ending exports its clause, under the warning heading', () => {
-    const events = [ev({ type: 'turn', state: 'interrupted', wordOf: 'this-app' })]
-    expect(receiptLines(events)).toEqual([`turn interrupted — ${THE_APPS_OWN_WORD}`])
-    expect(composeReadable('x', foldOf(events).items, { toolActivity: false })).toContain(
-      'This app · warn',
-    )
-  })
-
-  it('⚑ THE CONTROL — an unmarked ending exports the bare receipt', () => {
-    expect(receiptLines([ev({ type: 'turn', state: 'interrupted' })])).toEqual(['turn interrupted'])
-  })
-})
-
-/* ================================================================ §4 · the host path */
+/* ================================================================ §2 · the host path */
 
 async function until(predicate: () => boolean, what: string): Promise<void> {
   for (let attempt = 0; attempt < 400; attempt++) {
@@ -165,7 +141,7 @@ async function until(predicate: () => boolean, what: string): Promise<void> {
   throw new Error(`timed out waiting for ${what}`)
 }
 
-describe('§4 · R71 over the real host — the mark the machine wrote is the one the fold reads', () => {
+describe('§2 · R71 over the real host — the mark the machine wrote is the one the fold reads', () => {
   let userData: string
   let db: AppDatabase
   let ledger: SessionStore
@@ -254,9 +230,6 @@ describe('§4 · R71 over the real host — the mark the machine wrote is the on
     expect(eventsOf(sessionId).some((e) => e.type === 'work_interrupted')).toBe(false)
 
     expect(receiptsOf(sessionId)).toEqual([`turn interrupted — ${THE_APPS_OWN_WORD}`])
-    // ⚑ The same row in the export.
-    const exported = composeReadable('x', replayed(sessionId).items, { toolActivity: false })
-    expect(exported).toContain(`\nturn interrupted — ${THE_APPS_OWN_WORD}\n`)
   })
 
   it('⚑ THE CONTROL — a Stop of a live Fake turn: the double’s OWN word, unmarked, reads the bare receipt', async () => {
