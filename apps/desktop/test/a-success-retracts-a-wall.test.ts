@@ -548,7 +548,7 @@ describe('§6 · his own state, planted in a database and read back', () => {
         utilization: 0.9949,
         resetsAt: resetsAt / 1000,
       }),
-    )[0]
+    )
     const message =
       `claude is approaching its rate limit (five_hour) — 99% used; resets ` +
       new Date(resetsAt).toISOString()
