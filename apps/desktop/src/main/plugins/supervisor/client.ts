@@ -502,7 +502,8 @@ export class PluginWorkspaceLease {
             ...(stalled && record ? { ownerEpoch: record.epoch } : {}),
           },
         )
-      if (requiredOwnerFeatures.some((feature) => !record.wire.features.includes(feature)))
+      const acceptedFeatures = record.wire.features
+      if (requiredOwnerFeatures.some((feature) => !acceptedFeatures.includes(feature)))
         throw new PluginSupervisorError('incompatible')
       phase = record.phase
       stage = 'hello'
