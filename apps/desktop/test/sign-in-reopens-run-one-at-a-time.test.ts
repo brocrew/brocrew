@@ -318,11 +318,13 @@ describe('sign-in reopens share a yielding queue', () => {
     const receivers = [await open(), await open(), await open()]
     moved = true
     const lines: string[] = []
+    const reports: (() => void)[] = []
     const watch = startStallWatch({
       work: storeWork,
       log: (line) => lines.push(line),
       tickMs: 10,
       observeGc: false,
+      later: (report) => reports.push(report),
     })
     try {
       for (const receiver of receivers) await note(sender.id, receiver.id, 'held')
@@ -331,23 +333,23 @@ describe('sign-in reopens share a yielding queue', () => {
         if (performance.now() >= deadline) throw new Error('reopens did not finish')
         await new Promise((resolve) => setTimeout(resolve, 10))
       }
-      // The watch writes a late tick's line on the next turn of the event loop.
-      await new Promise((resolve) => setImmediate(resolve))
-      const counts = watch.takeCounts()
-      console.info(JSON.stringify({ reopens: 3, peak, ...counts, lines }))
-      expect(peak).toBe(1)
-      expect(counts.ticks).toBeGreaterThan(3)
-      expect(counts.stalls, lines.join('\n')).toBe(0)
-      // Each line took what ran since the tick before it, in the order the lines were written.
-      expect(storeWork.taken).toHaveLength(lines.length)
-      const notTheStore = lines.filter((line, at) => {
-        const storeMs = Math.max(0, ...storeWork.taken[at]!.map((work) => work.ms))
-        return storeMs < lateIn(line) / 2
-      })
-      expect(notTheStore).toEqual([])
     } finally {
       watch.stop()
     }
+    // Stop sampling before draining the reports so each captured snapshot has its line.
+    for (const report of reports) report()
+    const counts = watch.takeCounts()
+    console.info(JSON.stringify({ reopens: 3, peak, ...counts, lines }))
+    expect(peak).toBe(1)
+    expect(counts.ticks).toBeGreaterThan(3)
+    expect(counts.stalls, lines.join('\n')).toBe(0)
+    // Each line took what ran since the tick before it, in the order the lines were written.
+    expect(storeWork.taken).toHaveLength(lines.length)
+    const notTheStore = lines.filter((line, at) => {
+      const storeMs = Math.max(0, ...storeWork.taken[at]!.map((work) => work.ms))
+      return storeMs < lateIn(line) / 2
+    })
+    expect(notTheStore).toEqual([])
   })
 
   it('cancelled queued words spend no reopen when their admission turn arrives', async () => {
