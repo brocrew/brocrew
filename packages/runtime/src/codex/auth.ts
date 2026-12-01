@@ -25,10 +25,7 @@ import {
 } from '../internal/provider-home'
 import { transientSetupFailureOf } from '../runtime'
 import { nativeAccountTag } from './account-identity'
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
-}
+import { isRecord } from '../wire-values'
 
 /**
  * No Codex sign-in for a profile to copy at its first start: this computer has none, and BroBot's
@@ -399,8 +396,8 @@ export async function reprovisionCodexAuth(
   })
 }
 
-/** Read a file, or null if it cannot be read — used only to detect a no-op re-copy. */
-function readOrNull(path: string): Buffer | null {
+/** Read a file, or null if it cannot be read. */
+export function readOrNull(path: string): Buffer | null {
   try {
     return readFileSync(path)
   } catch {

@@ -20,7 +20,7 @@ import {
 import { recheckHandedPaths } from '../handed-path'
 import { onItsWayOut, type SessionSlot } from './session-slot'
 import { theProviderLostIt } from './reopens'
-import { errorMessage } from '../session-disclosures'
+import { errorMessage } from '@brobot2/runtime/wire-values'
 import {
   aRowADeliveryCanStart,
   type RecordedSession,

@@ -15,6 +15,7 @@ import {
   type TableReading,
   type TableRow,
 } from './windows-tree'
+import { isRecord } from '../wire-values'
 
 /**
  * 🔴 **706 · the app-server ANSWERED a request, and the answer was a JSON-RPC error** — told apart,
@@ -163,10 +164,6 @@ export interface CodexTransport {
    * unobserved descendant still writing the transcript.
    */
   readonly quiesced?: Promise<void>
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
 }
 
 /** What {@link SpawnCodexTransport} needs to spawn; the tuning fields keep tests fast. */

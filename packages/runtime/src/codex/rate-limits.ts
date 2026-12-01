@@ -1,5 +1,5 @@
 import type { RuntimeEvent, TurnLimit } from '../events'
-import { isRecord, readField, readNumber, readString } from './normalize-fields'
+import { isRecord, readField, readNumber, readString } from '../wire-values'
 
 /**
  * How full a window must be before the app warns. Codex has no equivalent of Claude's

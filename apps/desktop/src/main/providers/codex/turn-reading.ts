@@ -2,7 +2,6 @@ import type { AsSentPart, AsSentRecord } from '../../../shared/turn-as-sent'
 import {
   TurnAsked,
   TurnReading,
-  isRecord,
   asText,
   kept,
   blocksIn,
@@ -16,6 +15,7 @@ import {
 } from '../../runtime/instruction-headings'
 import { splitCodexMessage } from './codex-injected'
 import { messageText } from './import-transcript'
+import { isPlainRecord } from '@brobot2/runtime/wire-values'
 // ──────────────────────────────────────────────── what each part is ───
 
 /** Codex's own blocks, known by how they begin, in plain words. */
@@ -103,13 +103,13 @@ export function readingCodex(asked: TurnAsked): TurnReading {
         return 'more'
       }
       const type = asText(record['type'])
-      const payload = isRecord(record['payload']) ? record['payload'] : {}
+      const payload = isPlainRecord(record['payload']) ? record['payload'] : {}
       const kind = asText(payload['type'])
       if (type === 'session_meta') {
         life = asText(payload['id']) || life
         version = typeof payload['cli_version'] === 'string' ? payload['cli_version'] : version
         const base = payload['base_instructions']
-        const said = isRecord(base) ? asText(base['text']) : asText(base)
+        const said = isPlainRecord(base) ? asText(base['text']) : asText(base)
         if (said !== '' && (asked.life === null || life === asked.life)) {
           standing.splice(
             0,

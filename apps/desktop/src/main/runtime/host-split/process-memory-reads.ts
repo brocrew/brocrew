@@ -1,7 +1,7 @@
 import type { RuntimeHostDeps } from '../host-dependencies'
 import type { ProcessMemory, RunningState } from '../../../shared/runtime-ipc'
 import { NOT_LISTED_JUST_NOW } from '../process-listing'
-import { errorMessage } from '../session-disclosures'
+import { errorMessage } from '@brobot2/runtime/wire-values'
 import type { SessionSlot } from './session-slot'
 
 /** What ProcessMemoryReads reaches in RuntimeHost, each read only when called. */

@@ -5,6 +5,7 @@ import type { InstructionSpan } from '../../shared/whose-text'
 
 import type { ThreadLeadRow } from '../db/session-store'
 import { conversationBlock } from './instructions'
+import { isPlainRecord } from '@brobot2/runtime/wire-values'
 
 /** ⚑ What every lead opens with — the two headers' common start — for the record's read. */
 export const LEADS_OPEN_WITH = ((one: string, other: string): string => {
@@ -187,18 +188,19 @@ export function theLeadOwed(
   return { text: whatChangedBlock(changed.map(([, text]) => text)), is: 'what-changed' }
 }
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
-
 /** ⚑ A launch's stored text for this conversation, checked; ⛔ anything else is `null`. */
 function aComposition(value: unknown): ThisConversationComposed | null {
-  if (!isRecord(value) || typeof value['text'] !== 'string' || !Array.isArray(value['sections'])) {
+  if (
+    !isPlainRecord(value) ||
+    typeof value['text'] !== 'string' ||
+    !Array.isArray(value['sections'])
+  ) {
     return null
   }
   const text = value['text']
   const sections: InstructionSpan[] = []
   for (const one of value['sections']) {
-    if (!isRecord(one)) return null
+    if (!isPlainRecord(one)) return null
     const { whose, heading, start, end } = one
     if (typeof whose !== 'string' || (heading !== null && typeof heading !== 'string')) return null
     if (typeof start !== 'number' || typeof end !== 'number') return null
@@ -210,7 +212,7 @@ function aComposition(value: unknown): ThisConversationComposed | null {
 
 /** ⚑ A message's stored lead, checked; ⛔ anything else is `null`. */
 function aLead(value: unknown): LeadInFront | null {
-  if (!isRecord(value)) return null
+  if (!isPlainRecord(value)) return null
   const { is, chars } = value
   if ((is !== 'whole' && is !== 'what-changed') || typeof chars !== 'number') return null
   return Number.isInteger(chars) && chars > 0 ? { is, chars } : null

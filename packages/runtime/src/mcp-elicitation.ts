@@ -1,4 +1,5 @@
 import type { JsonValue } from './json-value'
+import { isPlainRecord } from './wire-values'
 
 export interface McpElicitation {
   readonly serverName: string
@@ -17,17 +18,13 @@ interface ElicitationField {
 
 export const SKIPPED = 'Leave this one out'
 
-export function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 export function readString(from: Record<string, unknown>, key: string): string {
   const value = from[key]
   return typeof value === 'string' ? value : ''
 }
 
 function requiredKeys(schema: unknown): Set<string> {
-  const listed = isRecord(schema) ? schema['required'] : undefined
+  const listed = isPlainRecord(schema) ? schema['required'] : undefined
   return new Set(
     Array.isArray(listed) ? listed.filter((one): one is string => typeof one === 'string') : [],
   )
@@ -41,12 +38,13 @@ const HIDDEN_CHARACTERS =
   /[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u200b-\u200f\u2028\u2029\u202a-\u202e\u2060\u2066-\u2069\ufeff]/
 
 export function mcpElicitation(params: unknown): McpElicitation | null {
-  if (!isRecord(params)) return null
+  if (!isPlainRecord(params)) return null
   const serverName = readString(params, 'serverName')
 
   if (serverName === '') return null
   const schema = params['requestedSchema']
-  const properties = isRecord(schema) && isRecord(schema['properties']) ? schema['properties'] : {}
+  const properties =
+    isPlainRecord(schema) && isPlainRecord(schema['properties']) ? schema['properties'] : {}
   const url = readString(params, 'mode') === 'url' ? readString(params, 'url').trim() : ''
   const shown = url !== '' && url.length <= MAX_ELICITATION_URL && !HIDDEN_CHARACTERS.test(url)
   return {
@@ -58,14 +56,16 @@ export function mcpElicitation(params: unknown): McpElicitation | null {
     fields:
       readString(params, 'mode') === 'form'
         ? Object.entries(properties).flatMap(([key, one]) =>
-            isRecord(one) ? [{ key, schema: one, required: requiredKeys(schema).has(key) }] : [],
+            isPlainRecord(one)
+              ? [{ key, schema: one, required: requiredKeys(schema).has(key) }]
+              : [],
           )
         : [],
   }
 }
 
 function enumChoices(schema: Record<string, unknown>): { label: string; value: string }[] | null {
-  const items = isRecord(schema['items']) ? schema['items'] : schema
+  const items = isPlainRecord(schema['items']) ? schema['items'] : schema
   const bare = items['enum']
   if (Array.isArray(bare)) {
     const plain = bare.filter((one): one is string => typeof one === 'string')
@@ -82,7 +82,7 @@ function enumChoices(schema: Record<string, unknown>): { label: string; value: s
   const titled = items['oneOf'] ?? items['anyOf']
   if (!Array.isArray(titled)) return null
   const choices = titled.flatMap((one) => {
-    if (!isRecord(one)) return []
+    if (!isPlainRecord(one)) return []
     const value = readString(one, 'const')
     return value === '' ? [] : [{ label: readString(one, 'title') || value, value }]
   })
@@ -174,7 +174,9 @@ export function elicitationContent(
     }
 
     const members: JsonValue[] = []
-    const memberType = isRecord(field.schema['items']) ? field.schema['items']['type'] : undefined
+    const memberType = isPlainRecord(field.schema['items'])
+      ? field.schema['items']['type']
+      : undefined
     for (const one of chosen) {
       if (memberType === 'boolean') {
         members.push(one === BOOLEAN_CHOICES[0])
