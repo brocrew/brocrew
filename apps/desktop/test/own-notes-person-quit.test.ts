@@ -40,6 +40,22 @@ afterEach(async () => {
   await world.cleanUp()
 })
 
+it.each(['saveOwnNotes', 'undoOwnNotes'] as const)(
+  '%s does not report a failed write while leaving a new version on disk',
+  async (kind) => {
+    vi.spyOn(host['agentNotes'], 'ownNotesOf').mockRejectedValueOnce(
+      new Error('fictional readback failure'),
+    )
+    const acknowledgement = await executeRuntimeCommand(host, world.window, mutation(kind)).then(
+      (reply) => reply !== null,
+      () => false,
+    )
+    const version = world.store.currentOwnNotesOf(profileId)?.current?.version
+    expect(version, 'the receipt and committed notes must agree').toBe(acknowledgement ? 3 : 2)
+    expect(publishedVersions).toEqual(acknowledgement ? [3] : [])
+  },
+)
+
 for (const kind of ['saveOwnNotes', 'undoOwnNotes'] as const) {
   it.each(['normal quit', 'failed startup'] as const)(
     'holds the original database through ' + kind + ' readback on %s with an earlier failure',
