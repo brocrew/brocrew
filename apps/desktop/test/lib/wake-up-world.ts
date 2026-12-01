@@ -1,3 +1,4 @@
+import { archivedConversationsIn } from '../../src/main/archived-file'
 import type { AgentState, ScheduleLevel } from '../../src/shared/agent-state-contracts'
 import type { TranscriptEvent } from '../../src/shared/conversation-events'
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -109,6 +110,7 @@ export function aWakeUpWorld() {
     const built = new RuntimeHost({
       store,
       ...neutralHostDeps(() => userData),
+      archived: archivedConversationsIn(db),
       resourcesRoot: () => resourcesRoot(userData),
       createRuntime: (provider: Provider) => new ProviderDouble(provider, handles, control, issued),
       prepareProviderHome: syntheticProviderHome(() => userData),
