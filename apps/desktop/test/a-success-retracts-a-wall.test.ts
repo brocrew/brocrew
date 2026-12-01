@@ -584,6 +584,24 @@ describe('§6 · his own state, planted in a database and read back', () => {
     )
   })
 
+  it.each(['allowed_warning', 'rejected'])(
+    'keeps the figure in the notice as the ledger figure for %s',
+    (status) => {
+      const [notice] = normalizeMessage(
+        rateLimit({ status, rateLimitType: 'Fern 42% used', utilization: 0.95 }),
+      )
+      expect(notice?.type).toBe('error')
+      if (notice?.type !== 'error') throw new Error('Expected a limit notice')
+      conversation('sess_limit_figure')
+      put('sess_limit_figure', toWireEvent('claude', notice), NOW - HOUR)
+      const structured = limitsForDisplay(store.providerLimitsSeen(NOW)).rows[0]
+      expect(structured?.meaning?.used).toBe(42)
+      walled('sess_limit_figure', notice.message, NOW - 1)
+      const legacy = limitsForDisplay(store.providerLimitsSeen(NOW)).rows[0]
+      expect(structured?.meaning).toEqual(legacy?.meaning)
+    },
+  )
+
   it('retracts a structured wall using the same window key as a text-only wall', () => {
     conversation('sess_window')
     const [notice] = normalizeMessage(
