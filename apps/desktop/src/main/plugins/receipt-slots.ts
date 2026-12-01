@@ -1,11 +1,16 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import {
+  CALL_RECEIPT_CAPABILITY,
   CALL_SLOTS,
   CALL_RECEIPT_TOOL,
   confirmsCall,
   type CallTicket,
 } from '../../../../../plugins/shared/call-receipts'
+
+export function supportsCallReceipts(client: Client): boolean {
+  return client.getServerCapabilities()?.experimental?.[CALL_RECEIPT_CAPABILITY] !== undefined
+}
 
 interface Slot {
   generation: number

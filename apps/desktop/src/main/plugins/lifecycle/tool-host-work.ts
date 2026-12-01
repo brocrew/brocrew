@@ -2,6 +2,11 @@ import { PluginSupervisorError } from '../supervisor/protocol'
 import { bounded, type PluginWorkQueue } from './plugin-work'
 import type { Running } from './types'
 
+function keepWhenIdle(running: Running) {
+  // Once bound, the broker also knows if a cancelled call has lost its receipt.
+  return running.broker?.keepWhenIdle() ?? running.completionReceipts === true
+}
+
 export class ToolHostWork {
   private readonly queuedIdleStops = new WeakSet<Running>()
   private readonly toolRestarts = new Map<
@@ -45,13 +50,12 @@ export class ToolHostWork {
     if (this.hasLease()) return
     for (const [id, running] of this.runs) {
       if (onlyId !== undefined && (id !== onlyId || running.run.runId !== runId)) continue
-      if (this.queuedIdleStops.has(running) || running.broker?.keepWhenIdle()) continue
+      if (this.queuedIdleStops.has(running) || keepWhenIdle(running)) continue
       this.queuedIdleStops.add(running)
       void this.queue
         .run(id, async () => {
           this.queuedIdleStops.delete(running)
-          if (this.hasLease() || this.runs.get(id) !== running || running.broker?.keepWhenIdle())
-            return
+          if (this.hasLease() || this.runs.get(id) !== running || keepWhenIdle(running)) return
           await this.cycle(id, running.run.runId, () => running.broker?.confirmExit(), false)
         })
         .catch((error) => console.warn(`[plugins] ${id}: idle stop pending`, error))

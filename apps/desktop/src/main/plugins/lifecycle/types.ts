@@ -103,6 +103,7 @@ export interface Running {
   run: LifecycleRun
   package: VerifiedPluginPackage
   ended: boolean
+  completionReceipts?: boolean
   broker?: { keepWhenIdle(): boolean; confirmExit(): void }
   onStopProof?: () => void
   exitProven?: boolean
