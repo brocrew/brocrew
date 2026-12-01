@@ -159,7 +159,7 @@ describe('a group with outside work tied to it', () => {
   })
 })
 
-describe('a group deleted while its outside giver is stopped across a relaunch', () => {
+describe('a group deleted while its outside giver is stopped', () => {
   const world = aToolWatchingWorld({ prefix: 'outside-work-relaunch', ...worldOptions })
   const { aGroup, gives, whatDeletingSays, deletes } = inThe(world)
   const NOT_WORKED_ON = 'is not being worked on'
@@ -172,24 +172,32 @@ describe('a group deleted while its outside giver is stopped across a relaunch',
       .flatMap((event) =>
         event.type === 'user_turn' ? theMessagesOf(event).map((one) => one.text) : [],
       )
-
-  it('takes back what the giver had not read about the piece, and the giver reads its close', async () => {
-    const { pm, helper, helperLabel, workerProfile } = await aGroup()
-    const giver = await world.personOpens('outside-giver')
-    const outside = await gives(giver, workerProfile, helperLabel, 'the index')
-    // The giver is busy in a turn of its own when the app tells it the piece is undriven, as the
-    // app's push says it, so the notice waits unread, through a quit and a relaunch.
-    await world.host.send(giver, 'a long piece of work', world.window)
-    await waitFor(() => world.rowsOf(giver, 'permission_request').length > 0, 'the giver’s turn')
+  /** The app tells `giver` the piece is undriven, in the words and facts its push carries. */
+  const tellsItUndriven = async (
+    giver: string,
+    piece: { piece: string; label: string },
+    owner: string,
+  ) => {
     const told = await world.host.queueMessage(
       giver,
-      `${outside.label} ${NOT_WORKED_ON}: its turn ended with no reply.`,
+      `${piece.label} ${NOT_WORKED_ON}: its turn ended with no reply.`,
       THE_APP_ITSELF,
       [],
       'notice',
-      { report: workUndriven({ ...outside, owner: helper }, 'turn_ended') },
+      { report: workUndriven({ ...piece, owner }, 'turn_ended') },
     )
     expect(told.outcome).toBe('queued')
+  }
+
+  it('takes back what the giver had not read about the piece across a relaunch, and the giver reads its close', async () => {
+    const { pm, helper, helperLabel, workerProfile } = await aGroup()
+    const giver = await world.personOpens('outside-giver')
+    const outside = await gives(giver, workerProfile, helperLabel, 'the index')
+    // The giver is busy in a turn of its own when the app tells it the piece is undriven, so the
+    // notice waits unread, through a quit and a relaunch.
+    await world.host.send(giver, 'a long piece of work', world.window)
+    await waitFor(() => world.rowsOf(giver, 'permission_request').length > 0, 'the giver’s turn')
+    await tellsItUndriven(giver, outside, helper)
     await world.host.closeAll()
     world.store = createSessionStore(world.db, world.tick)
     world.host = world.buildHost()
@@ -222,5 +230,38 @@ describe('a group deleted while its outside giver is stopped across a relaunch',
     )
     expect(sent(aboutIt)).toBe(false)
     expect(read(giver).filter(aboutIt)).toEqual([])
+  })
+
+  it('records no take-back of a notice its provider accepted, though the receipt was not written', async () => {
+    const { pm, helper, helperLabel, workerProfile } = await aGroup()
+    const giver = await world.personOpens('outside-giver')
+    const outside = await gives(giver, workerProfile, helperLabel, 'the index')
+    await world.host.send(giver, 'a long piece of work', world.window)
+    await waitFor(() => world.rowsOf(giver, 'permission_request').length > 0, 'the giver’s turn')
+    await tellsItUndriven(giver, outside, helper)
+    const [notice] = stillWaitingFor(giver)
+    // Its provider takes the notice in a turn whose receipt cannot be written, and the giver then
+    // stops: the row stays open, and this run knows the notice went out. Reaching that write
+    // failure takes a handed-over question whose receipt fails twice, so this does what its
+    // release does: the notice is recorded as accepted and leaves the mailbox.
+    const host = world.host as unknown as {
+      acceptedWithoutReceipt: Map<string, Set<string>>
+      slots: Map<string, { session: { mailbox: { id: string }[] } | null }>
+      takeQueued(session: unknown, queued: unknown): void
+    }
+    const session = host.slots.get(giver)!.session!
+    const queued = session.mailbox.find((one) => one.id === notice!.messageId)!
+    host.acceptedWithoutReceipt.set(giver, new Set([queued.id]))
+    host.takeQueued(session, queued)
+    await world.host.close(giver, world.window)
+    expect(stillWaitingFor(giver).map((row) => row.messageId)).toEqual([queued.id])
+
+    expect(whatDeletingSays(pm)).toBe('ok')
+    await deletes(pm)
+
+    const endings = world
+      .rowsOf(giver, 'message_unqueued')
+      .filter(({ event }) => event.messageId === notice!.messageId)
+    expect(endings).toEqual([])
   })
 })
