@@ -1,5 +1,5 @@
 import type { TranscriptEvent } from '../src/shared/conversation-events'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -16,6 +16,7 @@ import { A_PERSONS_ANSWER_TO_AN_ENDED_QUESTION } from '../src/shared/persons-que
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import {
   RecordingSink,
+  closeHostFixtureFailFast,
   fixtureProviderConfig,
   syntheticProviderHome,
   neutralHostDeps,
@@ -121,11 +122,7 @@ describe('an answer a quit cannot lose', () => {
     window = new RecordingSink('webContents:1')
   })
 
-  afterEach(async () => {
-    for (const built of hosts) await built.closeAll()
-    db.close()
-    for (const dir of [userData, root]) rmSync(dir, { recursive: true, force: true })
-  })
+  afterEach(() => closeHostFixtureFailFast(hosts, db, userData, root))
 
   const ledger = (sessionId: string): TranscriptEvent[] =>
     store.events(sessionId).map((entry) => entry.event)

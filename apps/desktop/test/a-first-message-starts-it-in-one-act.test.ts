@@ -1,5 +1,9 @@
 import { waitFor } from './lib/f093-host'
-import { neutralHostDeps, RecordingSink as AWindow } from './lib/host-fixture'
+import {
+  closeHostFixtureFailFast,
+  neutralHostDeps,
+  RecordingSink as AWindow,
+} from './lib/host-fixture'
 import type { HandedPath } from '../src/shared/attachment-contracts'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
@@ -173,11 +177,7 @@ describe('735, D-017b · a person’s message continues a conversation in one ac
     window = new AWindow('webContents:1')
   })
 
-  afterEach(async () => {
-    for (const built of hosts) await built.closeAll()
-    db.close()
-    for (const dir of [userData, root]) rmSync(dir, { recursive: true, force: true })
-  })
+  afterEach(() => closeHostFixtureFailFast(hosts, db, userData, root))
 
   const ledger = (sessionId: string): TranscriptEvent[] =>
     store.events(sessionId).map((entry) => entry.event)

@@ -216,6 +216,17 @@ export function fixtureLedger(currentStore: () => Pick<SessionStore, 'events'>) 
 
 type FixtureHost = Pick<RuntimeHost, 'closeAll'>
 
+/** Teardown for fixtures that stop at the first failed close. */
+export async function closeHostFixtureFailFast(
+  hosts: readonly FixtureHost[],
+  db: Pick<import('../../src/main/db/connection').AppDatabase, 'close'>,
+  ...folders: string[]
+): Promise<void> {
+  for (const host of hosts) await host.closeAll()
+  db.close()
+  for (const dir of folders) rmSync(dir, { recursive: true, force: true })
+}
+
 /** Close the fixture hosts before their database and owned directories. */
 export async function closeHostFixture(
   host: FixtureHost | readonly FixtureHost[],
