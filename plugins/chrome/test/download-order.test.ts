@@ -239,7 +239,8 @@ it.each([false, true])(
       }
     } finally {
       pathRelease.resolve()
-      await waiting
+      if (cancelled) await expect(waiting).rejects.toThrow()
+      else await waiting
       const afterSave = activity.mock.calls.length
       f.session.emit('Browser.downloadProgress', {
         guid: 'earlier-guid',
@@ -436,20 +437,15 @@ it('reports owned advancing bytes and lets a default download outlast the action
 
 it('keeps a user download when the wait times out before receiving its event', async () => {
   const f = await routed()
-  const armed = Promise.withResolvers<void>()
-  const event = Promise.withResolvers<never>()
-  f.page.waitForEvent = vi.fn(() => {
-    armed.resolve()
-    return event.promise
-  })
-  const failed = expect(f.h.call('wait_for_download', { tabId: f.tabId })).rejects.toThrow(
-    'fictional timeout',
-  )
-  await armed.promise
+  const listeners = f.page.listenerCount('download')
+  const failed = expect(
+    f.h.call('wait_for_download', { tabId: f.tabId, timeoutMs: 100 }),
+  ).rejects.toThrow('timeout')
+  await vi.waitFor(() => expect(f.page.listenerCount('download')).toBeGreaterThan(listeners))
   f.begin('fresh-guid')
   await flush()
-  event.reject(Object.assign(new Error('fictional timeout'), { name: 'TimeoutError' }))
   await failed
+  expect(f.page.listenerCount('download')).toBe(listeners)
   f.complete('fresh-guid')
   await vi.waitFor(() =>
     expect(fs.readFileSync(path.join(f.native, 'fresh.txt'), 'utf8')).toBe('fresh bytes'),
@@ -469,14 +465,9 @@ it('ignores a delayed public page event while waiting for a fresh private downlo
     path.join(f.stage, 'earlier-public'),
   )
   const cancel = vi.spyOn(native, 'cancel')
-  const ready = Promise.withResolvers<void>()
-  const wait = f.page.waitForEvent.bind(f.page)
-  f.page.waitForEvent = vi.fn((event, opts) => {
-    ready.resolve()
-    return wait(event, opts)
-  })
+  const listeners = f.page.listenerCount('download')
   const result = f.h.call('wait_for_download', { tabId: f.tabId })
-  await ready.promise
+  await vi.waitFor(() => expect(f.page.listenerCount('download')).toBeGreaterThan(listeners))
   f.page.emit('download', native)
   f.begin('fresh-private', 'private-paper.txt')
   const fresh = new FakeDownload(
