@@ -1,30 +1,34 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { aToolWatchingWorld } from './lib/tool-watching-world'
+import { aToolWatchingWorld, type ToolWatchingWorld } from './lib/tool-watching-world'
 import { ToolWatchingResumeRuntime } from './lib/provider-double'
 import { newConversationGive } from './lib/give-fixture'
 import { waitFor } from './lib/f093-host'
+import { createSessionStore } from '../src/main/db/session-store'
+import { THE_APP_ITSELF } from '../src/main/runtime/conversation-caller'
+import { workUndriven } from '../src/main/runtime/reply-rails'
+import { theMessagesOf } from '../src/shared/runtime-ipc'
 
 /**
  * Card 900: the person's delete of a group goes ahead when a conversation outside it gave one of
  * its conversations work, or when one of them added files to an outside conversation's work. The
  * outside conversations' own records stay readable. A piece the group held for an outside giver
- * ends on the giver's side as a piece a person closed. A file it added stays with that work, as the
- * work's holder's, as a sent file does: never said to be a person's. Work the group gave outside
- * still refuses the delete.
+ * ends on the giver's side as a piece a person closed, and what the giver had not yet read about it
+ * is taken back, even across a relaunch. A file it added stays with that work, as the work's
+ * holder's, as a sent file does: never said to be a person's. Work the group gave outside still
+ * refuses the delete.
  */
-describe('a group with outside work tied to it', () => {
-  const world = aToolWatchingWorld({
-    prefix: 'outside-work',
-    clockStart: 9_000_000,
-    runtime: ToolWatchingResumeRuntime,
-    resources: true,
-    claimOpened: true,
-    extraDeps: () => ({ startGapMs: 5, interruptWaitMs: 40 }),
-  })
-  const BODY = 'the notes, as kept'
+const worldOptions = {
+  clockStart: 9_000_000,
+  runtime: ToolWatchingResumeRuntime,
+  resources: true,
+  claimOpened: true,
+  extraDeps: () => ({ startGapMs: 5, interruptWaitMs: 40 }),
+}
 
+/** What each test does to its world. */
+function inThe(world: ToolWatchingWorld) {
   /** A group: a PM and the helper it gave work to, parked mid-turn. */
   const aGroup = async () => {
     const { pm, workerProfile } = await world.aPmAndItsWorkerProfile()
@@ -68,6 +72,14 @@ describe('a group with outside work tied to it', () => {
     ).not.toMatchObject({ outcome: 'refused' })
     expect(() => world.ledger(reader)).not.toThrow()
   }
+  return { aGroup, gives, whatDeletingSays, deletes, itsRecordsRead }
+}
+
+describe('a group with outside work tied to it', () => {
+  const world = aToolWatchingWorld({ prefix: 'outside-work', ...worldOptions })
+  const { aGroup, gives, whatDeletingSays, deletes, itsRecordsRead } = inThe(world)
+  const BODY = 'the notes, as kept'
+
   /** What read_document gives `reader`: the kept file's bytes, or what it said instead. */
   const read = async (reader: string, resource: string): Promise<string> => {
     const said = await world.toolsOf(reader).say('read_document', { resource })
@@ -144,5 +156,71 @@ describe('a group with outside work tied to it', () => {
     const holder = await world.personOpens(workerProfile)
     await gives(pm, workerProfile, world.store.rootOf(holder)!.label, 'the footer')
     expect(whatDeletingSays(pm)).toContain('holds work that')
+  })
+})
+
+describe('a group deleted while its outside giver is stopped across a relaunch', () => {
+  const world = aToolWatchingWorld({ prefix: 'outside-work-relaunch', ...worldOptions })
+  const { aGroup, gives, whatDeletingSays, deletes } = inThe(world)
+  const NOT_WORKED_ON = 'is not being worked on'
+  const aboutIt = (text: string) => text.includes(NOT_WORKED_ON)
+  const stillWaitingFor = (id: string) =>
+    world.store.messagesWaitingIn(id).filter((row) => aboutIt(row.text))
+  const read = (id: string): string[] =>
+    world
+      .ledger(id)
+      .flatMap((event) =>
+        event.type === 'user_turn' ? theMessagesOf(event).map((one) => one.text) : [],
+      )
+
+  it('takes back what the giver had not read about the piece, and the giver reads its close', async () => {
+    const { pm, helper, helperLabel, workerProfile } = await aGroup()
+    const giver = await world.personOpens('outside-giver')
+    const outside = await gives(giver, workerProfile, helperLabel, 'the index')
+    // The giver is busy in a turn of its own when the app tells it the piece is undriven, as the
+    // app's push says it, so the notice waits unread, through a quit and a relaunch.
+    await world.host.send(giver, 'a long piece of work', world.window)
+    await waitFor(() => world.rowsOf(giver, 'permission_request').length > 0, 'the giver’s turn')
+    const told = await world.host.queueMessage(
+      giver,
+      `${outside.label} ${NOT_WORKED_ON}: its turn ended with no reply.`,
+      THE_APP_ITSELF,
+      [],
+      'notice',
+      { report: workUndriven({ ...outside, owner: helper }, 'turn_ended') },
+    )
+    expect(told.outcome).toBe('queued')
+    await world.host.closeAll()
+    world.store = createSessionStore(world.db, world.tick)
+    world.host = world.buildHost()
+    expect(stillWaitingFor(giver)).toHaveLength(1)
+
+    expect(whatDeletingSays(pm)).toBe('ok')
+    await deletes(pm)
+
+    // Taken back at the delete, saying why, as a person's close takes it back.
+    expect(stillWaitingFor(giver)).toEqual([])
+    const takenBack = world
+      .rowsOf(giver, 'message_unqueued')
+      .map(({ event }) => event)
+      .filter((event) => aboutIt(event.text))
+    expect(takenBack).toMatchObject([
+      {
+        reason: 'retracted',
+        detail: expect.stringMatching(/^taken back by this app before it was read, because/),
+      },
+    ])
+    // Its next start is sent the close, and never the notice.
+    await world.host.send(giver, 'what is new?', world.window)
+    const sent = (about: (text: string) => boolean) =>
+      world
+        .rowsOf(giver, 'message_unqueued')
+        .some(({ event }) => event.reason === 'sent' && about(event.text))
+    await waitFor(
+      () => sent((text) => text.startsWith(`A person closed ${outside.label}`)),
+      'the giver to be sent its close',
+    )
+    expect(sent(aboutIt)).toBe(false)
+    expect(read(giver).filter(aboutIt)).toEqual([])
   })
 })
