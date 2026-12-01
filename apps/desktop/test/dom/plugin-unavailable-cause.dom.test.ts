@@ -76,3 +76,20 @@ it('updates the restart banner when a later health read reports the cause', asyn
   f.set([{ id: 'chrome', name: 'Chrome', installed: true, state: 'Running' }])
   await vi.waitFor(() => expect(m.all('plugins-error')).toHaveLength(0), { timeout: 7000 })
 })
+
+it('an open Plugins page recovers by itself after its first list failed', async () => {
+  const f = fictionalPlugins()
+  const original = f.client.request
+  let lists = 0
+  f.client.request = async (input) =>
+    input.kind === 'list' && lists++ === 0
+      ? { ok: false, listState: 'fetch-error' }
+      : original(input)
+  const m = mount(settingsWindow('plugins', 'classic', f.client), {}, { width: 760, height: 900 })
+  await vi.waitFor(() =>
+    expect(m.q('plugins-list-status').textContent).toContain("Couldn't load the plugin catalogue"),
+  )
+  // The service answers again; the page says "Try again" but offers no way to do it.
+  await vi.waitFor(() => expect(m.all('plugin-card')).toHaveLength(2), { timeout: 7000 })
+  expect(m.all('plugins-list-status')).toHaveLength(0)
+})
