@@ -68,6 +68,46 @@ it('a call cancelled while it waits for the tab says so and never acts', async (
   expect(page.mouseCalls).toEqual([])
 })
 
+it('a cancelled wait_for releases its tab for the next call', async () => {
+  const { h, page, tabId, locator, failure } = await setup()
+  const entered = Promise.withResolvers<void>()
+  vi.spyOn(page, 'getByText').mockReturnValue(locator as never)
+  vi.spyOn(locator, 'waitFor').mockImplementation((options) => {
+    const signal = (options as { signal?: AbortSignal } | undefined)?.signal
+    entered.resolve()
+    return new Promise((_resolve, reject) =>
+      signal?.addEventListener('abort', () => reject(signal.reason), {
+        once: true,
+      }),
+    )
+  })
+  const cancel = new AbortController()
+  const oldCall = failure('wait_for', { tabId, text: 'never' }, cancel.signal)
+  await entered.promise
+  cancel.abort()
+  const nextCall = h.call('evaluate', { tabId, expression: 'document.title' })
+  const nextFinished = await Promise.race([
+    nextCall.then(() => true),
+    new Promise<false>((resolve) => setTimeout(() => resolve(false), 500)),
+  ])
+  await Promise.allSettled([oldCall, nextCall])
+  expect(nextFinished).toBe(true)
+  expect(locator.waitFor).toHaveBeenCalledOnce()
+})
+
+it('wait_for keeps its full condition budget after the tab becomes ready', async () => {
+  const { h, page, tabId, locator } = await setup()
+  vi.spyOn(h.browser, 'usePage').mockImplementation(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 100))
+  })
+  vi.spyOn(page, 'getByText').mockReturnValue(locator as never)
+  const wait = vi.spyOn(locator, 'waitFor').mockResolvedValue(undefined)
+  await h.call('wait_for', { tabId, text: 'ready', timeoutMs: 300 })
+  expect(wait).toHaveBeenCalledOnce()
+  expect(wait.mock.calls[0]![0]).toMatchObject({ timeout: expect.any(Number) })
+  expect((wait.mock.calls[0]![0] as { timeout: number }).timeout).toBeGreaterThan(280)
+})
+
 it("a click runs Playwright's checks without input, then Playwright's own click", async () => {
   const { h, page, tabId, locator } = await setup()
   await h.call('click', { tabId, ref: 'e1', button: 'right', double: true })
@@ -98,6 +138,73 @@ it('a click cancelled after its checks says nothing was sent and does not click'
     'cancelled; nothing was sent',
   )
   expect(click).toHaveBeenCalledOnce()
+})
+
+it('passes caller cancellation to Playwright actionability and click', async () => {
+  const { h, tabId, locator } = await setup()
+  const stop = new AbortController()
+  const click = createAgentChromeTools(h.deps).find((one) => one.definition.name === 'click')!
+  await click.execute({ tabId, ref: 'e1' }, { signal: stop.signal })
+  expect(locator.calls).toHaveLength(2)
+  expect(locator.calls[0]![1]).toMatchObject({ signal: stop.signal, trial: true })
+  expect(locator.calls[1]![1]).toMatchObject({ signal: stop.signal })
+})
+
+it('passes caller cancellation to the native page condition wait', async () => {
+  const { h, tabId, page, locator } = await setup()
+  vi.spyOn(page, 'getByText').mockReturnValue(locator as never)
+  const stop = new AbortController()
+  const wait = createAgentChromeTools(h.deps).find((one) => one.definition.name === 'wait_for')!
+  await wait.execute({ tabId, text: 'fictional' }, { signal: stop.signal })
+  expect(locator.calls[0]![1]).toMatchObject({ signal: stop.signal })
+})
+
+it('does not dispatch later drag steps when the caller leaves during a held move', async () => {
+  const { h, page, tabId } = await setup()
+  const entered = Promise.withResolvers<void>()
+  const release = Promise.withResolvers<void>()
+  vi.spyOn(page.mouse, 'move').mockImplementationOnce(async () => {
+    entered.resolve()
+    await release.promise
+  })
+  const stop = new AbortController()
+  const mouse = createAgentChromeTools(h.deps).find((one) => one.definition.name === 'mouse')!
+  const pending = mouse.execute(
+    { tabId, action: 'drag', x: 1, y: 2, x2: 3, y2: 4, timeoutMs: 500 },
+    { signal: stop.signal },
+  )
+  await entered.promise
+  stop.abort()
+  release.resolve()
+  await expect(pending).rejects.toBeDefined()
+  expect(page.mouseCalls).toEqual([])
+})
+
+it('does not report a timed-out drag ended while its first move can still dispatch later steps', async () => {
+  const { h, page, tabId } = await setup()
+  const entered = Promise.withResolvers<void>()
+  const release = Promise.withResolvers<void>()
+  vi.spyOn(page.mouse, 'move').mockImplementationOnce(async () => {
+    entered.resolve()
+    await release.promise
+  })
+  const mouse = createAgentChromeTools(h.deps).find((one) => one.definition.name === 'mouse')!
+  let settled = false
+  const pending = mouse
+    .execute({ tabId, action: 'drag', x: 1, y: 2, x2: 3, y2: 4, timeoutMs: 30 }, {})
+    .finally(() => {
+      settled = true
+    })
+  void pending.catch(() => {})
+  await entered.promise
+  try {
+    await new Promise((resolve) => setTimeout(resolve, 60))
+    expect(settled).toBe(false)
+  } finally {
+    release.resolve()
+  }
+  await expect(pending).rejects.toBeDefined()
+  expect(page.mouseCalls).toEqual([])
 })
 
 it('a click that fails after its checks passed says completion is unknown', async () => {

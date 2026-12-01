@@ -61,6 +61,7 @@ export interface OwnerOptions {
   now?: () => number
   /** Revokes broker/UI authority before waiting for child exit. */
   revoke?: (lease: Readonly<WorkspaceLease>) => Promise<void>
+  idleGraceMs?: number
   drainWithin?: number
   tickEvery?: number
   /** Trusted standalone bootstrap only. Runs inside the unchanged predecessor fence. */
@@ -158,6 +159,7 @@ export class PluginSupervisor {
       request: Extract<Command, { kind: 'agent-routes' }>,
     ): Promise<unknown>
     revoke(lease: Readonly<WorkspaceLease>): void
+    lastLeaseGone?(): void
   }
   /** Only the trusted lifecycle bootstrap installs this agent-only command handler. */
   bindAgentBridge(bridge: NonNullable<PluginSupervisor['agentBridge']>): void {
@@ -174,6 +176,7 @@ export class PluginSupervisor {
   private startFailed = false
   private server: Server | undefined
   private timer: ReturnType<typeof setInterval> | undefined
+  private idleStop: { at: number; reason: StopReason } | undefined
   private drainWork: Promise<boolean> | undefined
   private drainDeadline: number | undefined
   private release!: () => void
@@ -463,6 +466,11 @@ export class PluginSupervisor {
         reason: 'proof-pending',
       })
     const now = this.clock()
+    if (command.kind === 'stop-if-idle') {
+      if (this.leases.size > 0) return { stopping: false }
+      this.drainFor('shutdown')
+      return { stopping: true }
+    }
     if (command.kind === 'hello') {
       const negotiated = compatible(this.record.wire, command.wire)
       if (!negotiated) refuse('incompatible')
@@ -492,6 +500,7 @@ export class PluginSupervisor {
           }
       lease.renewedAt = now
       this.leases.set(lease.id, lease)
+      this.idleStop = undefined
       return {
         lease: lease.id,
         minor: lease.minor,
@@ -516,9 +525,10 @@ export class PluginSupervisor {
       return { counter: lease.counter }
     }
     this.remove(lease, 'released')
-    return { remaining: this.leases.size > 0 }
+    return { remaining: this.record.phase === 'accepting' }
   }
   private drainFor(reason: StopReason): void {
+    this.idleStop = undefined
     this.trace({ stage: 'drain', state: 'waiting', reason })
     this.record.phase = 'draining'
     // Closing the apps' held connections tells them at once; it also lets the server close.
@@ -550,11 +560,20 @@ export class PluginSupervisor {
       })
       .finally(() => this.revocations.delete(work))
     this.revocations.add(work)
-    if (this.leases.size === 0) this.drainFor(reason)
+    if (this.leases.size === 0) {
+      if (reason !== 'shutdown' && (this.options.idleGraceMs ?? 0) > 0) {
+        this.agentBridge?.lastLeaseGone?.()
+        this.idleStop = { at: this.clock() + this.options.idleGraceMs!, reason }
+      } else this.drainFor(reason)
+    }
   }
   private expire(): void {
     if (this.record.phase !== 'accepting') return
     const now = this.clock()
+    if (this.idleStop && now >= this.idleStop.at) {
+      this.drainFor(this.idleStop.reason)
+      return
+    }
     for (const lease of this.leases.values())
       // A held registration ends only when its connection closes, never on a late heartbeat.
       if (!lease.held && now - lease.renewedAt >= OWNER_LIMITS.expires)
@@ -564,6 +583,10 @@ export class PluginSupervisor {
   valid(id: string, epoch: string): boolean {
     this.expire()
     return this.record.phase === 'accepting' && epoch === this.record.epoch && this.leases.has(id)
+  }
+  hasLeases(): boolean {
+    this.expire()
+    return this.leases.size > 0
   }
   adopt(child: OwnedPluginChild): void {
     this.expire()
@@ -611,6 +634,7 @@ export class PluginSupervisor {
     if (
       this.record.phase === 'accepting' &&
       this.leases.size === 0 &&
+      !this.idleStop &&
       this.clock() - this.born >= OWNER_LIMITS.expires
     )
       this.drainFor('drain')

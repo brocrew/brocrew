@@ -56,6 +56,29 @@ it('updates a blank title observed by show_tab while the first navigation was pe
   ])
 })
 
+it('keeps the placed tab usable while its already-sent initial navigation is pending', async () => {
+  const release = Promise.withResolvers<void>()
+  const { h, open } = openingFixture((page) => {
+    const goto = page.goto.bind(page)
+    page.goto = async (url) => {
+      await release.promise
+      return goto(url)
+    }
+  })
+  const tabId = await open()
+  try {
+    const next = h.call('evaluate', { tabId, expression: 'document.title' })
+    expect(
+      await Promise.race([
+        next.then(() => true),
+        new Promise<false>((resolve) => setTimeout(() => resolve(false), 500)),
+      ]),
+    ).toBe(true)
+  } finally {
+    release.resolve()
+  }
+})
+
 it('keeps the newer blank title after the page reloads at the same URL', async () => {
   const started = Promise.withResolvers<void>()
   const title = Promise.withResolvers<string>()

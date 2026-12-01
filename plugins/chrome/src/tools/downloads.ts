@@ -1,11 +1,12 @@
 import { checkToolAuthorization } from './authorization.js'
+import { untilAbort } from '../browser/waitForBrowser.js'
 import { PrivateDownloadFiles } from '../browser/privateDownloadFiles.js'
 import { privateFolder } from '../privatePaths.js'
 import fs from 'node:fs'
 import path from 'node:path'
 import { pipeline } from 'node:stream/promises'
 import { Readable, Transform } from 'node:stream'
-import type { BrowserContext, Download } from 'playwright-core'
+import type { BrowserContext, Download, Page } from 'playwright-core'
 import { MAX_DOWNLOAD_BYTES, dayFolder, reserveFile, sanitizeDownloadName } from '../files.js'
 import { ToolError } from './schema.js'
 import { checkDownloadUrl, raceTimeout } from './common.js'
@@ -21,6 +22,45 @@ function safeDecode(text: string): string {
 }
 export function dropPending(tab: TabState, download: Download): void {
   tab.pendingDownloads = tab.pendingDownloads.filter((d) => d.download !== download)
+}
+export function waitForDownload(
+  page: Page,
+  ms: number,
+  accepts: (download: Download) => Promise<boolean> | boolean,
+  signal?: AbortSignal,
+): Promise<Download> {
+  return new Promise((resolve, reject) => {
+    let done = false
+    const finish = (error?: unknown, download?: Download) => {
+      if (done) return
+      done = true
+      clearTimeout(timer)
+      page.off('download', arrived)
+      page.off('close', pageGone)
+      page.off('crash', pageGone)
+      signal?.removeEventListener('abort', abort)
+      if (error !== undefined) reject(error)
+      else resolve(download!)
+    }
+    const abort = () => finish(signal?.reason)
+    const pageGone = () => finish(new ToolError('the tab closed before its download arrived'))
+    const arrived = (download: Download) => {
+      void Promise.resolve()
+        .then(() => accepts(download))
+        .then((accepted) => {
+          if (accepted) finish(undefined, download)
+        }, finish)
+    }
+    const timer = setTimeout(
+      () => finish(Object.assign(new Error('timeout'), { name: 'TimeoutError' })),
+      ms,
+    )
+    page.on('download', arrived)
+    page.on('close', pageGone)
+    page.on('crash', pageGone)
+    if (signal?.aborted) abort()
+    else signal?.addEventListener('abort', abort, { once: true })
+  })
 }
 class DownloadTooLarge extends Error {}
 const MAX_REDIRECTS = 10
@@ -99,6 +139,7 @@ export async function fetchToDisk(
           Readable.fromWeb(res.body as never),
           received.cap,
           fs.createWriteStream(target, { fd }),
+          { signal },
         )
         checkToolAuthorization(deps)
         deps.activity?.('download-saved')
@@ -128,19 +169,32 @@ export async function saveDownload(
   savedFile?: (file: string) => void,
   completionMs?: number,
 ): Promise<Record<string, unknown>> {
+  let cancellation: Promise<void> | undefined
+  const cancel = () =>
+    (cancellation ??= deps.browser
+      .cancelPrivateDownload?.(profile, download)
+      .catch(() => undefined))
+  const wait = async <T>(pending: Promise<T>, onLate?: (value: T) => void): Promise<T> => {
+    try {
+      return await (deps.signal ? untilAbort(pending, deps.signal, onLate) : pending)
+    } catch (error) {
+      if (deps.signal?.aborted) await cancel()
+      throw error
+    }
+  }
   if (
     deps.browser.downloadIsPrivate &&
-    !(await raceTimeout(deps.browser.downloadIsPrivate(profile, download), ms))
+    !(await wait(raceTimeout(deps.browser.downloadIsPrivate(profile, download), ms)))
   )
     throw new ToolError('the download failed')
   let tmp: string | null
   try {
-    tmp = await (completionMs === undefined
-      ? download.path()
-      : raceTimeout(download.path(), completionMs))
+    const pending =
+      completionMs === undefined ? download.path() : raceTimeout(download.path(), completionMs)
+    tmp = await wait(pending)
     checkToolAuthorization(deps)
   } catch (e) {
-    await deps.browser.cancelPrivateDownload?.(profile, download).catch(() => undefined)
+    await cancel()
     throw e
   }
   if (!tmp) throw new ToolError('the download failed')
@@ -158,7 +212,7 @@ export async function saveDownload(
   let copied = false
   try {
     if (fs.statSync(tmp).size > MAX_DOWNLOAD_BYTES) throw tooLarge
-    const source = await download.createReadStream()
+    const source = await wait(download.createReadStream(), (late) => late?.destroy())
     checkToolAuthorization(deps)
     if (!source) throw new ToolError('the download failed')
     const dir = path.join(deps.downloadsRoot, dayFolder((deps.now ?? (() => new Date()))()))
@@ -168,7 +222,9 @@ export async function saveDownload(
     const { fd, target } = reserveFile(dir, sanitizeDownloadName(download.suggestedFilename()))
     const received = downloadCounter(deps)
     try {
-      await pipeline(source, received.cap, fs.createWriteStream(target, { fd }))
+      await pipeline(source, received.cap, fs.createWriteStream(target, { fd }), {
+        signal: deps.signal,
+      })
       checkToolAuthorization(deps)
       deps.activity?.('download-saved')
     } catch (e) {

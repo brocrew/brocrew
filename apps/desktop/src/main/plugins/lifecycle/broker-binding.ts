@@ -1,6 +1,7 @@
 import type { PluginToolDiagnostic } from '../tool-diagnostics'
 import type { BrokerInput } from '../tool-broker'
 import { createPrivatePluginPort } from '../managed-transport'
+import { receiptsForRun } from '../receipt-slots'
 import { logWarn } from '../../logging/log'
 import { admittedPluginTools } from './broker-inventory'
 import type { AgentAttachmentView, PluginBrokerBinding } from './contracts'
@@ -19,13 +20,23 @@ export async function pluginBrokerBinding(
   diagnostic?: PluginToolDiagnostic,
 ): Promise<PluginBrokerBinding> {
   if (!view.package.compatibility.tools) throw new Error('unavailable')
-  const { endpoint, credential, admitted } = await admittedPluginTools(view, diagnostic)
+  const { endpoint, credential, admitted, completionReceipts } = await admittedPluginTools(
+    view,
+    diagnostic,
+  )
   return {
+    completionReceipts,
     tools: admitted.map((tool) => ({
       ...tool,
       description: tool.description ?? tool.name,
       inputSchema: tool.inputSchema as BrokerInput,
     })),
-    server: createPrivatePluginPort({ url: endpoint.url, credential, diagnostic }),
+    server: createPrivatePluginPort({
+      url: endpoint.url,
+      credential,
+      diagnostic,
+      completionReceipts,
+      receiptSlots: completionReceipts ? receiptsForRun(view.exited) : undefined,
+    }),
   }
 }
