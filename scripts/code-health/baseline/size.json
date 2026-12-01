@@ -63,7 +63,6 @@
   "apps/desktop/test/a-time-the-app-says-is-the-time-on-the-macs-clock.test.ts": 1477,
   "apps/desktop/test/a-to-do-for-a-person.test.ts": 1141,
   "apps/desktop/test/a-usage-limit-is-named-and-waited-out.test.ts": 1118,
-  "apps/desktop/test/a-work-wait-is-reconciled.test.ts": 2655,
   "apps/desktop/test/adopt-sessions.test.ts": 1304,
   "apps/desktop/test/dom/a-path-in-a-message-opens-or-shows.dom.test.ts": 1068,
   "apps/desktop/test/dom/a-question-is-answered-where-it-is-asked-and-the-words-around-it-are-plain.dom.test.ts": 1495,
