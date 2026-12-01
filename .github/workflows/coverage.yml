@@ -102,9 +102,10 @@ jobs:
       - name: Give the runner the two CLI homes
         run: mkdir -p ~/.claude ~/.codex
 
+      # The runner has Chromium libraries and base fonts; avoid runtime apt downloads.
       - name: Install the Chromium the browser tests run in
         if: matrix.set == 'dom'
-        run: pnpm --filter @brobot2/desktop exec playwright install --with-deps chromium
+        run: pnpm --filter @brobot2/desktop exec playwright install chromium
 
       # A failing test is not a failed measurement: the shard still writes its blob and report, and the
       # gate judges the tests. So the step passes when both files exist and fails, right here, when
