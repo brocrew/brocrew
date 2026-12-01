@@ -331,8 +331,14 @@ describe('sign-in reopens share a yielding queue', () => {
         if (performance.now() >= deadline) throw new Error('reopens did not finish')
         await new Promise((resolve) => setTimeout(resolve, 10))
       }
-      // The watch writes a late tick's line on the next turn of the event loop.
-      await new Promise((resolve) => setImmediate(resolve))
+      // The watch takes a late tick's work at once and judges it on a later turn of the event loop,
+      // so a tick taken as the reopens finish can still be unjudged here. Stop the watch, then wait
+      // until every late tick it took has its line.
+      watch.stop()
+      for (let turn = 0; lines.length < storeWork.taken.length; turn++) {
+        if (turn >= 100) throw new Error('the stall watch left a late tick it took unjudged')
+        await new Promise((resolve) => setImmediate(resolve))
+      }
       const counts = watch.takeCounts()
       console.info(JSON.stringify({ reopens: 3, peak, ...counts, lines }))
       expect(peak).toBe(1)
