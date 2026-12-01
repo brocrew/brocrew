@@ -153,7 +153,7 @@ export class PluginSupervisorError extends Error {
         : code === 'incompatible'
           ? options?.diagnostic?.reason === 'other-app'
             ? 'Another BroCrew is using plugins. Close it and try again.'
-            : 'Update this copy of BroCrew to use this plugin.'
+            : 'Plugin service version mismatch. Close all BroCrew copies, then retry.'
           : code === 'download-stalled'
             ? 'The plugin download stalled. Try again.'
             : code === 'network'

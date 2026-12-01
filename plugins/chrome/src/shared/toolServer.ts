@@ -4,6 +4,7 @@ import {
   ListToolsRequestSchema,
   ListResourcesRequestSchema,
   ReadResourceRequestSchema,
+  type ServerCapabilities,
 } from '@modelcontextprotocol/sdk/types.js'
 import { dispatchTool, type ToolDefinition } from '../../../shared/tool-dispatch.js'
 import { currentRequestSignal } from '../../../shared/request-signal.js'
@@ -55,7 +56,7 @@ export interface ToolServerOptions {
 }
 export function createToolServer(options: ToolServerOptions): Server {
   const { name, version, tools, resources = [], context = {} } = options
-  const capabilities: Record<string, Record<string, never>> = { tools: {} }
+  const capabilities: ServerCapabilities = { tools: {} }
   if (options.receipts) capabilities.experimental = { [CALL_RECEIPT_CAPABILITY]: {} }
   if (resources.length > 0) {
     capabilities.resources = {}
