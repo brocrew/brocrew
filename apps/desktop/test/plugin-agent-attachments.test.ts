@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { randomUUID } from 'node:crypto'
 import { createLifecycleAgentBridge } from '../src/main/plugins/lifecycle/agent-bridge'
+import type { BrokerServer } from '../src/main/plugins/tool-broker'
 import { PluginLifecycleController } from '../src/main/plugins/lifecycle/controller'
 import { WorkspacePluginAttachments } from '../src/main/plugins/attachments'
 import { fixture, cleanupLifecycleFixtures, deferred } from './plugin-lifecycle-fixtures'
@@ -67,16 +68,15 @@ describe.skipIf(process.platform === 'win32')('live lifecycle agent bridge, iner
     const result = deferred<never>(),
       quiet = deferred<void>()
     let first = true
+    const tool: BrokerServer['tool'] = (request, signal, progress, unreachable) => {
+      if (!first) return original.server.tool(request, signal, progress, unreachable)
+      first = false
+      f.call()
+      return { result: result.promise, quiescent: quiet.promise, cancel() {} }
+    }
     f.binding.mockResolvedValueOnce({
       ...original,
-      server: Object.assign({}, original.server, {
-        tool(request, signal, progress, unreachable) {
-          if (!first) return original.server.tool(request, signal, progress, unreachable)
-          first = false
-          f.call()
-          return { result: result.promise, quiescent: quiet.promise, cancel() {} }
-        },
-      }),
+      server: Object.assign({}, original.server, { tool }),
     })
     const owner = lease(),
       req = request(f.local.sink.workspaceId)
