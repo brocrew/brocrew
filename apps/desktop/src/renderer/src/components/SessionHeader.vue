@@ -9,7 +9,7 @@ import ProviderLimitHistory from './ProviderLimitHistory.vue'
 import { computed, ref, watch } from 'vue'
 import { theWorkThatNamesItSaid } from '../../../shared/piece-called'
 import { clockTime } from '../../../shared/clock'
-import { activityWords } from '../lib/agent-state'
+import ActivityPill from './ActivityPill.vue'
 import { fullTime } from '../lib/clock'
 import { handBackOffer } from '../lib/handing-it-back'
 import { basenameOf } from '../lib/paths'
@@ -238,12 +238,6 @@ const {
   livenessDetail,
 } = useHeaderStanding(props)
 
-/** The pill's rule: the word, and the tool's name when there is one. */
-const activityText = computed(() => {
-  const line = props.activity
-  return line ? activityWords(line) : null
-})
-
 const reportedAt = computed(() => clockTime(props.lastReportAt ?? undefined))
 const reportedAtFull = computed(() => fullTime(props.lastReportAt ?? undefined))
 
@@ -306,17 +300,8 @@ const panelToggleName = computed(() =>
         </div>
         <!-- What the agent is doing and when it last reported, at the end of the line. It takes
                the room left on the line and cuts the activity there, so the bar never grows a row. -->
-        <span v-if="activityText !== null || reportedAt !== ''" class="now" data-cy="shelf-now">
-          <span v-if="activityText !== null" class="now-dot"></span>
-          <span
-            v-if="activityText !== null"
-            class="now-copy"
-            data-cy="shelf-activity"
-            :data-doing="props.activity?.doing ?? ''"
-            :data-tone="props.activity?.tone ?? ''"
-            :title="activityText"
-            >{{ activityText }}</span
-          >
+        <span v-if="props.activity || reportedAt !== ''" class="now" data-cy="shelf-now">
+          <ActivityPill :line="props.activity" shelf />
           <span v-if="reportedAt !== ''" class="now-dot"></span>
           <span v-if="reportedAt !== ''" class="now-at" data-cy="shelf-last-report"
             >last report
@@ -746,14 +731,6 @@ const panelToggleName = computed(() =>
 
 .now-dot:not(:first-child) {
   margin-left: var(--space-3);
-}
-
-.now-copy {
-  overflow: hidden;
-  min-width: 0;
-  flex: 0 1 auto;
-  color: var(--text-soft);
-  text-overflow: ellipsis;
 }
 
 .now-at {
