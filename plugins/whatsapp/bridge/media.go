@@ -21,6 +21,7 @@ import (
 )
 
 const (
+	// whatsmeow reads the response whole; these caps bound memory and downloaded disk use.
 	mediaMaxBytes  = 25 << 20
 	mediaWireLimit = mediaMaxBytes + 1<<20
 	previewSide    = 1600
@@ -29,7 +30,7 @@ const (
 
 var (
 	mediaMessageID = regexp.MustCompile(`^[0-9A-Za-z_-]{5,64}$`)
-	mediaOutName   = regexp.MustCompile(`^[0-9a-f]{16}_[0-9A-Za-z_-]{5,64}\.(?:jpg|png|webp|pdf)$`)
+	mediaOutName   = regexp.MustCompile(`^[0-9a-f]{16}_[0-9A-Za-z_-]{5,64}\.[a-z0-9]{1,10}$`)
 	errNoMedia     = errors.New("no media")
 )
 
@@ -125,8 +126,8 @@ type mediaResult struct {
 	Preview string `json:"preview,omitempty"`
 }
 
-// mediaKind is what these bytes are, read from the bytes: a photo (JPEG, PNG, WebP) or a PDF. Anything else is refused.
-func mediaKind(data []byte) (kind, mime, ext string) {
+// mediaKind reads the file type from its bytes and keeps unknown files as documents.
+func mediaKind(data []byte, fileName string) (kind, mime, ext string) {
 	switch {
 	case bytes.HasPrefix(data, []byte{0xff, 0xd8, 0xff}):
 		return "image", "image/jpeg", "jpg"
@@ -137,7 +138,14 @@ func mediaKind(data []byte) (kind, mime, ext string) {
 	case bytes.HasPrefix(data, []byte("%PDF-")):
 		return "pdf", "application/pdf", "pdf"
 	}
-	return "", "", ""
+	if t, ok := sniffAttachment(bytes.NewReader(data), int64(len(data)), fileName); ok {
+		return t.Kind, t.Mime, t.Ext
+	}
+	_, ext = nameParts(fileName)
+	if !genericExt.MatchString(ext) {
+		ext = "bin"
+	}
+	return "document", mimeOctet, ext
 }
 
 // preview is the photo scaled to at most 1600 pixels a side as a JPEG of at most 1 MB; a re-encode keeps no metadata.
@@ -169,7 +177,7 @@ func preview(data []byte) string {
 	return ""
 }
 
-// downloadMedia fetches a stored message's photo or PDF and writes it, exclusively, under the plugin's downloads folder.
+// downloadMedia fetches a stored message's media and writes it, exclusively, under the plugin's downloads folder.
 func (s *session) downloadMedia(ctx context.Context, request mediaRequest) (mediaResult, string) {
 	if !mediaMessageID.MatchString(request.ID) || len(request.Chat) > 128 || filepath.Dir(request.Out) != s.cfg.DownloadsDir ||
 		!mediaOutName.MatchString(filepath.Base(request.Out)) {
@@ -179,7 +187,7 @@ func (s *session) downloadMedia(ctx context.Context, request mediaRequest) (medi
 	if errors.Is(err, errNoMessage) {
 		return mediaResult{}, "not_found"
 	}
-	if err != nil || (info.MediaType != "image" && info.MediaType != "document") || info.URL == "" || len(info.MediaKey) == 0 {
+	if err != nil || info.URL == "" || len(info.MediaKey) == 0 {
 		return mediaResult{}, "no_media"
 	}
 	if info.FileLength == 0 || info.FileLength > mediaMaxBytes {
@@ -189,9 +197,18 @@ func (s *session) downloadMedia(ctx context.Context, request mediaRequest) (medi
 	if client == nil || !s.linked() {
 		return mediaResult{}, "not_connected"
 	}
-	kind := whatsmeow.MediaImage
-	if info.MediaType == "document" {
+	var kind whatsmeow.MediaType
+	switch info.MediaType {
+	case "image":
+		kind = whatsmeow.MediaImage
+	case "video":
+		kind = whatsmeow.MediaVideo
+	case "audio":
+		kind = whatsmeow.MediaAudio
+	case "document":
 		kind = whatsmeow.MediaDocument
+	default:
+		return mediaResult{}, "no_media"
 	}
 	data, err := client.Download(ctx, &MediaDownloader{
 		URL: info.URL, DirectPath: mediaDirectPath(info.URL), MediaKey: info.MediaKey, FileLength: info.FileLength,
@@ -200,10 +217,7 @@ func (s *session) downloadMedia(ctx context.Context, request mediaRequest) (medi
 	if err != nil || len(data) == 0 || len(data) > mediaMaxBytes {
 		return mediaResult{}, "download_failed"
 	}
-	found, mime, ext := mediaKind(data)
-	if found == "" {
-		return mediaResult{}, "unsupported_media_type"
-	}
+	found, mime, ext := mediaKind(data, info.FileName)
 	out := strings.TrimSuffix(request.Out, filepath.Ext(request.Out)) + "." + ext
 	file, err := openNoFollow(out, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {

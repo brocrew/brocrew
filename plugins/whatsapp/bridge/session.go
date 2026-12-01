@@ -361,10 +361,12 @@ func extractMedia(msg *waE2E.Message) mediaInfo {
 			FileEncSHA256: img.GetFileEncSHA256(), FileLength: img.GetFileLength()}
 	}
 	if vid := msg.GetVideoMessage(); vid != nil {
-		return mediaInfo{MediaType: "video", FileLength: vid.GetFileLength()}
+		return mediaInfo{MediaType: "video", URL: vid.GetURL(), MediaKey: vid.GetMediaKey(), FileSHA256: vid.GetFileSHA256(),
+			FileEncSHA256: vid.GetFileEncSHA256(), FileLength: vid.GetFileLength()}
 	}
 	if aud := msg.GetAudioMessage(); aud != nil {
-		return mediaInfo{MediaType: "audio", FileLength: aud.GetFileLength()}
+		return mediaInfo{MediaType: "audio", URL: aud.GetURL(), MediaKey: aud.GetMediaKey(), FileSHA256: aud.GetFileSHA256(),
+			FileEncSHA256: aud.GetFileEncSHA256(), FileLength: aud.GetFileLength()}
 	}
 	if doc := msg.GetDocumentMessage(); doc != nil {
 		return mediaInfo{MediaType: "document", FileName: cleanName(doc.GetFileName(), "document"), URL: doc.GetURL(),

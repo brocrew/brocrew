@@ -9,7 +9,7 @@ export interface WhatsAppConfig {
   authPath: string
   /** Files an agent puts here can be sent to a group. */
   files: string
-  /** Photos and PDFs get_media saves. */
+  /** Media get_media saves. */
   downloads: string
   /** The bridge's WhatsApp session and message store. Only the bridge opens it. */
   bridgeData: string

@@ -30,16 +30,21 @@ func TestDownloadedMediaIncludesOtherFiles(t *testing.T) {
 
 func TestAudioAndVideoKeepDownloadFields(t *testing.T) {
 	key := []byte("fictional media key")
+	sha := []byte("fictional file hash")
+	encSHA := []byte("fictional encrypted hash")
 	for _, c := range []struct {
 		name string
 		msg  *waE2E.Message
 	}{
-		{"audio", &waE2E.Message{AudioMessage: &waE2E.AudioMessage{URL: proto.String("https://example.invalid/audio"), MediaKey: key}}},
-		{"video", &waE2E.Message{VideoMessage: &waE2E.VideoMessage{URL: proto.String("https://example.invalid/video"), MediaKey: key}}},
+		{"audio", &waE2E.Message{AudioMessage: &waE2E.AudioMessage{URL: proto.String("https://example.invalid/audio"), MediaKey: key,
+			FileSHA256: sha, FileEncSHA256: encSHA, FileLength: proto.Uint64(42)}}},
+		{"video", &waE2E.Message{VideoMessage: &waE2E.VideoMessage{URL: proto.String("https://example.invalid/video"), MediaKey: key,
+			FileSHA256: sha, FileEncSHA256: encSHA, FileLength: proto.Uint64(42)}}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			info := extractMedia(c.msg)
-			if info.URL == "" || !bytes.Equal(info.MediaKey, key) {
+			if info.URL == "" || !bytes.Equal(info.MediaKey, key) || !bytes.Equal(info.FileSHA256, sha) ||
+				!bytes.Equal(info.FileEncSHA256, encSHA) || info.FileLength != 42 {
 				t.Fatalf("download fields lost: %+v", info)
 			}
 		})

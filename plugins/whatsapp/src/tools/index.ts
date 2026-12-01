@@ -102,7 +102,6 @@ const MEDIA_REFUSALS: Readonly<Record<string, RefusalCode>> = Object.freeze({
   not_found: 'no-media',
   no_media: 'no-media',
   too_large: 'no-media',
-  unsupported_media_type: 'no-media',
 })
 const SEND_REFUSALS: Readonly<Record<string, RefusalCode>> = Object.freeze({
   ...BRIDGE_REFUSALS,
@@ -323,8 +322,7 @@ export function createWhatsAppTools(deps: ToolDeps): ToolHandler[] {
     {
       spec: {
         name: 'get_media',
-        description:
-          "The image or PDF of one message. The image comes back inline; the file is saved in the plugin's downloads folder.",
+        description: "Get a message's media. Saves it to downloads.",
         props: {
           chat,
           message: {
@@ -350,8 +348,7 @@ export function createWhatsAppTools(deps: ToolDeps): ToolHandler[] {
         )) as { kind?: string; mime?: string; size?: number; path?: string; preview?: string }
         if (
           typeof body.path !== 'string' ||
-          path.dirname(body.path) !== config.downloads ||
-          (body.kind !== 'image' && body.kind !== 'pdf')
+          path.dirname(body.path) !== config.downloads
         )
           throw new Error('unavailable')
         return {
