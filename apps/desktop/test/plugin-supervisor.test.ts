@@ -900,15 +900,16 @@ describe.skipIf(process.platform === 'win32')(
         idleGraceMs: 600_000,
       })
       owners.push(old)
-      const previous = await attach(root, workspaces[0]!)
-      expect(await previous.close()).toBe(true)
+      const storage = new SupervisorStorage(root, [], false)
+      const oldEpoch = storage.read()!.epoch
+      storage.close()
       const wire = { ...OWNER_WIRE, major: OWNER_WIRE.major + 1 }
       const launch = vi.fn(async () => {
         owners.push(await PluginSupervisor.start({ root, workspaceRoots: [], wire }))
       })
-      const current = await attach(root, workspaces[1]!, { wire, launch })
+      const current = await attach(root, workspaces[0]!, { wire, launch })
       expect(launch).toHaveBeenCalledOnce()
-      expect(current.epoch).not.toBe(previous.epoch)
+      expect(current.epoch).not.toBe(oldEpoch)
       expect(await old.closed).toBeUndefined()
     })
     it('keeps an incompatible owner while another BroCrew is attached', async () => {
