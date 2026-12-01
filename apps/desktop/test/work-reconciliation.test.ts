@@ -268,6 +268,38 @@ describe('the incident ladder follows observed outcomes', () => {
     expect(f.receipts).toHaveLength(2)
   })
 
+  it('continues a held reminder after restarting with the wall clock behind its receipt', async () => {
+    const f = fixture()
+    let release = () => {}
+    f.gate(
+      new Promise<void>((resolve) => {
+        release = resolve
+      }),
+    )
+    const first = f.machine()
+    await flush(first)
+    expect(f.receipts).toMatchObject([{ step: 'holder', outcome: 'planned' }])
+    const original = f.receipts[0]!
+    first.close()
+    release()
+    await new Promise((resolve) => setImmediate(resolve))
+
+    f.time(original.at - 1)
+    const restarted = f.machine()
+    await flush(restarted)
+
+    expect(f.receipts.at(-1)).toMatchObject({
+      step: 'holder',
+      outcome: 'delivered',
+      messageId: original.messageId,
+    })
+    await flush(restarted)
+    expect(f.deliveries.map((delivery) => delivery.messageId)).toEqual([
+      original.messageId,
+      original.messageId,
+    ])
+  })
+
   it('does not repeat a claimed step whose delivery is absent after a restart', async () => {
     const f = fixture()
     await flush(f.machine())

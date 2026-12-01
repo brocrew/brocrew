@@ -106,14 +106,10 @@ export class WorkReconciler {
   private pending: Set<string> | undefined | null = null
   private closed = false
   private readonly delivering = new Set<string>()
+  private readonly attempted = new Set<string>()
   private readonly watching = new Map<string, Set<string>>()
 
-  /** When this life began: a step planned before it was cut short by an earlier one. */
-  private readonly began: number
-
-  constructor(private readonly reads: ReconciliationReads) {
-    this.began = reads.now()
-  }
+  constructor(private readonly reads: ReconciliationReads) {}
 
   close(): void {
     this.closed = true
@@ -256,10 +252,9 @@ export class WorkReconciler {
       if (receipt.step === 'person' || this.delivering.has(`${receipt.incident}:${receipt.step}`))
         continue
       const progress = receipt.outcome === 'failed' ? 'not-delivered' : this.reads.progress(receipt)
-      // A step an earlier life planned and never delivered, as a quit or a crash leaves it: its
-      // words still wait in the ledger, so this life delivers them.
-      if (receipt.outcome === 'planned' && progress === 'pending' && receipt.at < this.began) {
-        this.dispatch(piece, receipt)
+      // Retry a pending plan left by a quit or crash, even if the wall clock went back.
+      if (receipt.outcome === 'planned' && progress === 'pending') {
+        if (!this.attempted.has(receipt.messageId!)) this.dispatch(piece, receipt)
         continue
       }
       if (!unresolved(piece.disposition, progress)) continue
@@ -295,6 +290,7 @@ export class WorkReconciler {
     const key = `${receipt.incident}:${receipt.step}`
     if (receipt.target !== undefined) this.watch(piece.holder, receipt.target)
     this.delivering.add(key)
+    this.attempted.add(receipt.messageId!)
     void this.deliver(piece, receipt)
       .catch(() => undefined)
       .finally(() => {
@@ -317,7 +313,11 @@ export class WorkReconciler {
     // next launch finds the step as it was left.
     if (this.closed) return
     const latest = currentIncident(this.reads.receipts(piece.piece)).at(-1)
-    if (latest?.incident === receipt.incident && latest.step === receipt.step)
+    if (
+      latest?.incident !== receipt.incident ||
+      latest.step !== receipt.step ||
       this.reads.keep(piece.holder, { ...receipt, outcome: accepted ? 'delivered' : 'failed' })
+    )
+      this.attempted.delete(receipt.messageId!)
   }
 }
