@@ -8,11 +8,13 @@ import type { ProfileStore } from '../profiles/store.js'
 import { TabError, type TabRegistry, type TabState } from '../tabs.js'
 import type { WindowTasks } from '../windows.js'
 import { MAX_TEXT, ToolError } from './schema.js'
+import type { CallTrace } from '../callJournal.js'
 import type { ToolActivity } from '../shared/toolServer.js'
 import type { PropSpec, ToolSpec } from './schema.js'
 export interface ToolDeps {
   signal?: AbortSignal
   activity?: (stage: ToolActivity) => void
+  trace?: CallTrace
   store: ProfileStore
   browser: ProfileBrowser
   windows: WindowTasks
@@ -168,6 +170,7 @@ export async function useTab(deps: ToolDeps, args: Record<string, unknown>): Pro
   const tab = deps.tabs.resolve(id, generationOf(deps))
   usableProfile(deps, tab.profile)
   const ready = readiness(deps, timeoutMs)
+  deps.trace?.phase('window')
   await deps.browser.operate(tab.profile, async () => {
     deps.tabs.resolve(id, generationOf(deps))
     usableProfile(deps, tab.profile)
@@ -180,6 +183,7 @@ export async function useTab(deps: ToolDeps, args: Record<string, unknown>): Pro
     deps.tabs.resolve(id, generationOf(deps))
     usableProfile(deps, tab.profile)
   })
+  deps.trace?.phase('action')
   return tab
 }
 export interface TabCall {
@@ -212,10 +216,14 @@ export async function onTab<T>(
   const ready = readiness(deps, timeoutMs)
   let waiting: 'tab' | 'browser' = 'tab'
   let acting = false
+  let release: (() => void) | undefined
   const value = await deps.browser.operate(tab.profile, () => {
+    deps.trace?.phase('tab-turn', deps.trace.holderOf(`tab:${tab.id}`))
     const run = deps.serializer.runExclusive(tab.id, async () => {
       // A caller that stopped waiting must never have its action run later.
       if (ready.signal.aborted) throw ready.notReady(id, waiting)
+      release = deps.trace?.hold(`tab:${tab.id}`)
+      deps.trace?.phase('window')
       waiting = 'browser'
       deps.tabs.resolve(id, generationOf(deps))
       usableProfile(deps, tab.profile)
@@ -254,7 +262,12 @@ export async function onTab<T>(
       }
       if (ready.signal.aborted) stop()
       else ready.signal.addEventListener('abort', stop, { once: true })
-      void run.finally(() => ready.signal.removeEventListener('abort', stop)).catch(() => {})
+      void run
+        .finally(() => {
+          ready.signal.removeEventListener('abort', stop)
+          release?.()
+        })
+        .catch(() => {})
     })
     return Promise.race([run, gaveUp])
   })

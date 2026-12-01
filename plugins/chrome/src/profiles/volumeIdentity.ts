@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process'
+import { blocking } from '../blockingStep.js'
 
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i
 /** Kept local because Chrome is exported as a standalone package. The app's supervisor has
@@ -22,13 +23,15 @@ export function readVolumeIdentity(
   const read =
     options.read ??
     ((program, args) =>
-      execFileSync(program, args, {
-        encoding: 'utf8',
-        timeout: 2000,
-        maxBuffer: 64 * 1024,
-        env: { ...process.env, LC_ALL: 'C', LANG: 'C' },
-        stdio: ['ignore', 'pipe', 'pipe'],
-      }))
+      blocking('volume-identity', () =>
+        execFileSync(program, args, {
+          encoding: 'utf8',
+          timeout: 2000,
+          maxBuffer: 64 * 1024,
+          env: { ...process.env, LC_ALL: 'C', LANG: 'C' },
+          stdio: ['ignore', 'pipe', 'pipe'],
+        }),
+      ))
   // Foundation resolves the path's actual volume (including Data-volume firmlinks).
   // Fresh NSURL/process each time: no cached resource value survives an observation.
   // Only Foundation is used; no application/AppleEvents access. The path is argv data.

@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
+import { blocking } from '../blockingStep.js'
 import {
   browserProcessesOf,
   parseCimRows,
@@ -19,14 +20,16 @@ export function inspectChrome(
     const win = (inspection.platform ?? process.platform) === 'win32'
     const text = inspection.list
       ? inspection.list()
-      : execFileSync(
-          win ? 'powershell' : 'ps',
-          win
-            ? ['-NoProfile', '-NonInteractive', '-Command', WINDOWS_LIST_SCRIPT]
-            : ['-axo', 'pid=,command='],
-          // These synchronous lease and migration callers cannot handle Stop while the child
-          // runs. Bound that blockage. A failed listing leaves the lease and files in place.
-          { encoding: 'utf8', timeout: 10000, maxBuffer: 16 * 1024 * 1024, windowsHide: true },
+      : blocking('process-list', () =>
+          execFileSync(
+            win ? 'powershell' : 'ps',
+            win
+              ? ['-NoProfile', '-NonInteractive', '-Command', WINDOWS_LIST_SCRIPT]
+              : ['-axo', 'pid=,command='],
+            // These synchronous lease and migration callers cannot handle Stop while the child
+            // runs. Bound that blockage. A failed listing leaves the lease and files in place.
+            { encoding: 'utf8', timeout: 10000, maxBuffer: 16 * 1024 * 1024, windowsHide: true },
+          ),
         )
     if (!text?.trim()) return 'unknown'
     let listing: string

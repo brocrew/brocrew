@@ -5,6 +5,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
+import { blocking } from '../blockingStep.js'
 import { retry, writeAtomicallySync } from '../../../shared/atomic-file.js'
 import { privateFolder } from '../privatePaths.js'
 import { windowsBirthOf } from './windowsBirth.js'
@@ -21,14 +22,16 @@ export function birthOf(pid: number): string | undefined {
       return stat.slice(stat.lastIndexOf(') ') + 2).split(' ')[19]
     }
     const args = ['-p', String(pid), '-o', 'lstart=']
-    const out = execFileSync('ps', args, {
-      encoding: 'utf8',
-      // This read runs in the synchronous registry mutex. Bound the time it can delay
-      // all registry work and Stop. An unanswered lookup leaves the contender in place.
-      timeout: 2000,
-      windowsHide: true,
-      env: { ...process.env, LC_ALL: 'C', LANG: 'C', TZ: 'UTC' },
-    }).trim()
+    const out = blocking('process-birth', () =>
+      execFileSync('ps', args, {
+        encoding: 'utf8',
+        // This read runs in the synchronous registry mutex. Bound the time it can delay
+        // all registry work and Stop. An unanswered lookup leaves the contender in place.
+        timeout: 2000,
+        windowsHide: true,
+        env: { ...process.env, LC_ALL: 'C', LANG: 'C', TZ: 'UTC' },
+      }),
+    ).trim()
     return out || undefined
   } catch {
     return undefined

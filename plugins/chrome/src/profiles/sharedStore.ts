@@ -24,6 +24,7 @@ import type {
 } from './sharedTypes.js'
 import { readVolumeIdentity } from './volumeIdentity.js'
 import { inspectChrome, type ChromeState } from './chromeLiveness.js'
+import { blocking } from '../blockingStep.js'
 import { directoryStat, readJson, same, type FileIdentity } from './fileIdentity.js'
 export { inspectChrome } from './chromeLiveness.js'
 export { ProfileInUseElsewhereError } from './store.js'
@@ -185,16 +186,18 @@ export function createSharedProfileStore(
     durableJson(file, r)
   }
   const transaction = <T>(fn: (r: Registry) => T): T =>
-    withSharedLock(o.shared, owner, () => {
-      const r = read()
-      if (r.format !== 1)
-        throw new ProfileStoreError('Shared Chrome format requires a newer plugin.')
-      if (r.revision >= Number.MAX_SAFE_INTEGER)
-        throw new ProfileStoreError('Shared Chrome revision limit reached.')
-      const result = fn(r)
-      write(r)
-      return result
-    })
+    blocking('shared-registry', () =>
+      withSharedLock(o.shared, owner, () => {
+        const r = read()
+        if (r.format !== 1)
+          throw new ProfileStoreError('Shared Chrome format requires a newer plugin.')
+        if (r.revision >= Number.MAX_SAFE_INTEGER)
+          throw new ProfileStoreError('Shared Chrome revision limit reached.')
+        const result = fn(r)
+        write(r)
+        return result
+      }),
+    )
   const raw = (r: Registry, name: string): SharedRecord => {
     const p = r.profiles.find((p) => p.name === name)
     if (!p) throw new ProfileStoreError(`profile "${name}" does not exist`)

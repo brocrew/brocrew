@@ -1,4 +1,5 @@
 import type { AddressInfo } from 'node:net'
+import path from 'node:path'
 import { startHttpMcpServer, resolveBindHost } from './shared/httpMcpServer.js'
 import type { RunningHttpMcpServer } from './shared/httpMcpServer.js'
 import { createToolServer } from './shared/toolServer.js'
@@ -20,6 +21,9 @@ import type { WindowTasks } from './windows.js'
 import { TabRegistry } from './tabs.js'
 import { createProfileOpener } from './openWindow.js'
 import { createAgentChromeTools } from './tools/index.js'
+import { createCallJournal } from './callJournal.js'
+import type { CallJournal } from './callJournal.js'
+import { privateFolder } from './privatePaths.js'
 import releaseMetadata from '../manifest-template.json' with { type: 'json' }
 export const VERSION = releaseMetadata.version
 const ALLOWED_HOSTS = ['localhost', '127.0.0.1', '[::1]']
@@ -86,12 +90,20 @@ export async function startAgentChrome(
     downloadsRoot: config.downloadsRoot,
     logger,
   })
+  let journal: CallJournal | undefined
+  try {
+    const dir = privateFolder(config.home, path.join(config.home, 'diagnostics'), true)
+    journal = createCallJournal({ dir, version: VERSION, warn: (m) => logger.warn(m) })
+  } catch {
+    logger.warn('call journal unavailable')
+  }
   const server = await startHttpMcpServer({
     port: config.port,
     host: '127.0.0.1',
     allowedHosts: ALLOWED_HOSTS,
     middleware: [createAuthMiddleware(config.token, config.adminToken, logger)],
-    createServer: () => createToolServer({ name: 'agent-chrome', version: VERSION, tools }),
+    createServer: () =>
+      createToolServer({ name: 'agent-chrome', version: VERSION, tools, observe: journal?.begin }),
     setupRoutes: (app) =>
       registerAdminRoutes(app, {
         store,
@@ -119,6 +131,7 @@ export async function startAgentChrome(
     close: async () => {
       for (const p of store.list()) await deps.browser.close(p.name).catch(() => undefined)
       await server.close()
+      journal?.close()
     },
   }
 }

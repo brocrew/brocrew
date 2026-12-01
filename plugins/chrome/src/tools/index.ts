@@ -956,6 +956,7 @@ export function createAgentChromeTools(deps: ToolDeps): ToolHandler[] {
           ...deps,
           signal: context.signal,
           activity: context.activity,
+          trace: context.trace,
         })
         if ('image' in out) {
           return {

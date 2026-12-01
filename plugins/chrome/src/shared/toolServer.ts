@@ -5,8 +5,13 @@ import {
   ListResourcesRequestSchema,
   ReadResourceRequestSchema,
 } from '@modelcontextprotocol/sdk/types.js'
-import { dispatchTool, type ToolDefinition } from '../../../shared/tool-dispatch.js'
+import {
+  dispatchTool,
+  PublicToolError,
+  type ToolDefinition,
+} from '../../../shared/tool-dispatch.js'
 import { currentRequestSignal } from '../../../shared/request-signal.js'
+import type { CallTrace } from '../callJournal.js'
 export { PublicToolError } from '../../../shared/tool-dispatch.js'
 export type { ToolDefinition } from '../../../shared/tool-dispatch.js'
 export type ToolActivity =
@@ -20,6 +25,12 @@ export type ToolActivity =
 interface ToolContext extends Record<string, unknown> {
   signal?: AbortSignal
   activity?: (stage: ToolActivity) => void
+  trace?: CallTrace
+}
+/** Follows one call; `end` gets the error text the caller saw, if any. */
+interface CallObserver extends CallTrace {
+  stage(stage: string): void
+  end(outcome: { error?: string; isError?: boolean }): void
 }
 export type ToolResult = {
   content: Array<{
@@ -45,6 +56,7 @@ export interface ToolServerOptions {
   resources?: StaticResource[]
   context?: Record<string, unknown>
   customize?: (server: Server) => void
+  observe?: (tool: string, args: unknown, signal: AbortSignal, appCall?: string) => CallObserver
 }
 export function createToolServer(options: ToolServerOptions): Server {
   const { name, version, tools, resources = [], context = {} } = options
@@ -62,12 +74,22 @@ export function createToolServer(options: ToolServerOptions): Server {
     const signal = disconnected ? AbortSignal.any([extra.signal, disconnected]) : extra.signal
     let active = true
     let progress = 0
-    return dispatchTool(tools, toolName, args, async (tool, parsed) => {
+    const appCall = request.params._meta?.['brocrew/call']
+    const trace = options.observe?.(
+      tools.some((t) => t.definition.name === toolName) ? toolName : 'unknown-tool',
+      args,
+      signal,
+      typeof appCall === 'string' && /^[\w-]{1,64}$/.test(appCall) ? appCall : undefined,
+    )
+    let thrown: unknown
+    const result = await dispatchTool(tools, toolName, args, async (tool, parsed) => {
       try {
         return await tool.execute(parsed, {
           ...context,
           signal,
+          trace,
           activity(stage) {
+            trace?.stage(stage)
             const progressToken = request.params._meta?.progressToken
             if (active && !signal.aborted && progressToken !== undefined)
               void extra
@@ -78,10 +100,22 @@ export function createToolServer(options: ToolServerOptions): Server {
                 .catch(() => undefined)
           },
         })
+      } catch (error) {
+        thrown = error ?? 'unknown'
+        throw error
       } finally {
         active = false
       }
     })
+    trace?.end(
+      thrown === undefined
+        ? {}
+        : {
+            error: thrown instanceof Error ? thrown.message : String(thrown),
+            isError: !(thrown instanceof PublicToolError),
+          },
+    )
+    return result
   })
   if (resources.length > 0) {
     server.setRequestHandler(ListResourcesRequestSchema, async () => ({

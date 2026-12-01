@@ -106,6 +106,7 @@ interface Entry {
     captures: number
     privateMode: boolean
     chain: Promise<void>
+    pending: number[]
     router: DownloadRouter
   } | null
 }
@@ -514,6 +515,7 @@ export class ChromeBrowser implements ProfileBrowser {
       captures: 0,
       privateMode: true,
       chain: Promise.resolve(),
+      pending: [],
       router,
     }
     await session.send(
@@ -539,6 +541,8 @@ export class ChromeBrowser implements ProfileBrowser {
     const d = e.downloads,
       ctx = e.ctx
     if (!d || !ctx) return
+    const queued = Date.now()
+    d.pending.push(queued)
     d.chain = d.chain
       .then(async () => {
         if (e.downloads !== d || e.ctx !== ctx) return
@@ -553,10 +557,18 @@ export class ChromeBrowser implements ProfileBrowser {
         if (e.ctx === ctx) await this.closeNow(e, signal)
         throw error
       })
+      .finally(() => d.pending.splice(d.pending.indexOf(queued), 1))
     try {
       await (signal ? untilAbort(d.chain, signal) : d.chain)
     } catch (error) {
       if (!releasing || error !== signal?.reason) throw error
+    }
+  }
+  downloadPolicyWait(profile: string): { queued: number; oldestMs?: number } {
+    const pending = this.entries.get(profile)?.downloads?.pending ?? []
+    return {
+      queued: pending.length,
+      oldestMs: pending.length ? Date.now() - pending[0]! : undefined,
     }
   }
   privateDownloadsActive(profile: string): boolean {

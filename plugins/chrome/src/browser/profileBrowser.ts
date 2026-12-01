@@ -4,6 +4,8 @@ export interface ProfileBrowser {
   /** One admitted agent call; private routing covers its entire lifetime. */
   agentCall?<T>(profiles: readonly string[], fn: () => Promise<T>, signal?: AbortSignal): Promise<T>
   privateDownloadsActive?(profile: string): boolean
+  /** Round trips queued on the profile's download routing, and how long the oldest has waited. */
+  downloadPolicyWait?(profile: string): { queued: number; oldestMs?: number }
   downloadIsPrivate?(profile: string, download: Download): Promise<boolean>
   downloadPlacedFile?(
     profile: string,

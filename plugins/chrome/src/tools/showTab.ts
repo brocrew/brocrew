@@ -46,7 +46,9 @@ export function buildShowTabDefs(): ToolDef[] {
       async run(a, deps) {
         const id = a.tabId as string
         const profile = deps.tabs.resolve(id, generationOf(deps)).profile
+        deps.trace?.phase('profile-gate')
         return deps.browser.exclusive(profile, async () => {
+          deps.trace?.phase('action')
           usableProfile(deps, profile)
           const tab = deps.tabs.resolve(id, generationOf(deps))
           let focused = false

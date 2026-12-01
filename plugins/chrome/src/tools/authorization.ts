@@ -14,6 +14,14 @@ export function sharedAccess(deps: Pick<ToolDeps, 'store'>): SharedAccess | unde
   return (deps.store as unknown as { shared?: SharedAccess }).shared
 }
 const browserIdentities = new WeakMap<ProfileBrowser, ProfileBrowser>()
+/** The busiest profile's download-routing queue, for the call journal. */
+export function policyWait(browser: ProfileBrowser, profiles: readonly string[]) {
+  const waits = profiles.map((p) => browser.downloadPolicyWait?.(p) ?? { queued: 0 })
+  const worst = waits.reduce((a, b) => ((b.oldestMs ?? -1) > (a.oldestMs ?? -1) ? b : a), {
+    queued: 0,
+  } as { queued: number; oldestMs?: number })
+  return { policyQueued: worst.queued, policyOldestMs: worst.oldestMs }
+}
 export function browserIdentity(browser: ProfileBrowser): ProfileBrowser {
   return browserIdentities.get(browser) ?? browser
 }
@@ -212,7 +220,21 @@ export function fenceToolDefs(defs: ToolDef[]): ToolDef[] {
             .profile,
         ]
       else profiles = deps.store.list().map((p) => p.name)
-      return deps.browser.agentCall!(profiles, () => def.run(args, deps), deps.signal)
+      deps.trace?.phase('download-policy', () =>
+        policyWait(browserIdentity(deps.browser), profiles),
+      )
+      return deps.browser.agentCall!(
+        profiles,
+        async () => {
+          deps.trace?.phase('tool')
+          const out = await def.run(args, deps)
+          deps.trace?.phase('download-policy-release', () =>
+            policyWait(browserIdentity(deps.browser), profiles),
+          )
+          return out
+        },
+        deps.signal,
+      )
     },
   }))
 }

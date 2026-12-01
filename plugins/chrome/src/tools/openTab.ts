@@ -1,4 +1,4 @@
-import { browserIdentity } from './authorization.js'
+import { browserIdentity, policyWait } from './authorization.js'
 import {
   DEFAULT_TIMEOUT_MS,
   cacheTabTitle,
@@ -57,7 +57,9 @@ export const openTab: ToolDef = {
       confirmPlacement = resolve
     })
     const open = async () => {
+      deps.trace?.phase('profile-gate')
       const { navigation } = await deps.browser.exclusive(name, async () => {
+        deps.trace?.phase('browser-start')
         deps.signal?.throwIfAborted()
         usableProfile(deps, name)
         selectedAnchor()
@@ -110,6 +112,7 @@ export const openTab: ToolDef = {
       await navigation
       return placed
     }
+    deps.trace?.phase('download-policy', () => policyWait(browser, [name]))
     const running = browser.agentCall?.([name], open, deps.signal) ?? open()
     return Promise.race([placed, running])
   },
