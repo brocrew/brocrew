@@ -6,7 +6,12 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { startHttpMcpServer } from '../src/shared/httpMcpServer.js'
 import { createToolServer } from '../src/shared/toolServer.js'
-import { CallReceipts, CALL_RECEIPT_META, CALL_RECEIPT_TOOL } from '../../shared/call-receipts.js'
+import {
+  CallReceipts,
+  CALL_RECEIPT_CAPABILITY,
+  CALL_RECEIPT_META,
+  CALL_RECEIPT_TOOL,
+} from '../../shared/call-receipts.js'
 
 it('cancels the active HTTP request when its MCP caller leaves', async () => {
   const entered = Promise.withResolvers<AbortSignal>(),
@@ -103,6 +108,7 @@ it('answers a private completion query only after a cancelled tool callback ends
   const id = 'a'.repeat(32)
   try {
     await caller.connect(new StreamableHTTPClientTransport(url))
+    expect(caller.getServerCapabilities()?.experimental?.[CALL_RECEIPT_CAPABILITY]).toEqual({})
     await witness.connect(new StreamableHTTPClientTransport(url))
     const abort = new AbortController()
     const pending = caller.callTool(

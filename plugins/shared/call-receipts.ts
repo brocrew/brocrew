@@ -1,5 +1,6 @@
 export const CALL_RECEIPT_TOOL = '__brocrew_call_ended'
 export const CALL_RECEIPT_META = 'brocrewCallId'
+export const CALL_RECEIPT_CAPABILITY = 'brocrew-call-ended'
 const CALL_ID = /^[a-f0-9]{32}$/
 
 interface Pending {

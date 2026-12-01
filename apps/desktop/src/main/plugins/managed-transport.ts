@@ -15,6 +15,7 @@ import {
   type Tool,
 } from '@modelcontextprotocol/sdk/types.js'
 import type { ManagedPluginMcpServer } from '@brobot2/runtime/managed-plugin-mcp'
+import { CALL_RECEIPT_META, CALL_RECEIPT_TOOL } from '../../../../../plugins/shared/call-receipts'
 import type {
   BrokerAgent,
   BrokerCallCause,
@@ -26,8 +27,6 @@ import type {
 } from './tool-broker'
 
 const WORDS = 'Plugin unavailable. Try again.'
-export const CALL_RECEIPT_TOOL = '__brocrew_call_ended'
-const CALL_RECEIPT_META = 'brocrewCallId'
 function endpoint(raw: string): URL {
   let url: URL
   try {

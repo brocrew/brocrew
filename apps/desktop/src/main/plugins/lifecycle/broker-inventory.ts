@@ -4,8 +4,7 @@ import { listEveryTool } from '@brobot2/runtime/external-mcp'
 import type { AgentAttachmentView } from './contracts'
 import type { PluginFailureStage } from '@brobot2/runtime/plugin-failure'
 import { reportPluginToolFailure, type PluginToolDiagnostic } from '../tool-diagnostics'
-import { CALL_RECEIPT_TOOL } from '../managed-transport'
-import { randomUUID } from 'node:crypto'
+import { CALL_RECEIPT_CAPABILITY } from '../../../../../../plugins/shared/call-receipts'
 
 export async function admittedPluginTools(
   view: AgentAttachmentView,
@@ -44,24 +43,8 @@ export async function admittedPluginTools(
     progress('binding-inventory')
     // Each page keeps the SDK request timeout for an endpoint that stops replying.
     const admitted = await listEveryTool(client)
-    let completionReceipts = false
-    try {
-      const receipt = await client.callTool(
-        { name: CALL_RECEIPT_TOOL, arguments: { id: randomUUID().replaceAll('-', '') } },
-        undefined,
-        { timeout: 2_000 },
-      )
-      const content = receipt.content
-      completionReceipts =
-        !receipt.isError &&
-        Array.isArray(content) &&
-        content.length === 1 &&
-        content[0]?.type === 'text' &&
-        typeof content[0].text === 'string' &&
-        (JSON.parse(content[0].text) as { ended?: unknown }).ended === false
-    } catch {
-      // An older plugin has no completion receipt. Its host stops at last-app exit.
-    }
+    const completionReceipts =
+      client.getServerCapabilities()?.experimental?.[CALL_RECEIPT_CAPABILITY] !== undefined
     progress('binding-current')
     if (!view.current()) throw new Error('unavailable')
     return { connection, endpoint, credential, admitted, completionReceipts }
