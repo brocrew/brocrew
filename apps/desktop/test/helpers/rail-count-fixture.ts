@@ -52,8 +52,7 @@ export async function readRailCounts(host: RuntimeHost, sink: RecordingSink) {
     waiting: waiting.count,
     working: rows.filter(
       ({ running, state }) =>
-        running !== 'not-running' &&
-        (state.is === 'active' || state.is === 'in-the-background'),
+        running !== 'not-running' && (state.is === 'active' || state.is === 'in-the-background'),
     ).length,
   }
 }
