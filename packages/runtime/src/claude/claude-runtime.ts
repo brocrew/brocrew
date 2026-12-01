@@ -599,6 +599,7 @@ export class ClaudeRuntime implements AgentRuntime {
       opts.builtInSkills,
       opts.sharedSkillsRoot,
       opts.managedPluginMcp,
+      opts.startedByAgent,
     )
     handle.noteBuiltInSkills(opts.builtInSkills)
     handle.noteSharedSkills(opts.sharedSkillsRoot)
@@ -794,6 +795,7 @@ export class ClaudeRuntime implements AgentRuntime {
         options.builtInSkills,
         options.sharedSkillsRoot,
         options.managedPluginMcp,
+        options.startedByAgent,
       )
       handle.noteBuiltInSkills(options.builtInSkills)
       handle.noteSharedSkills(options.sharedSkillsRoot)
@@ -856,12 +858,15 @@ export class ClaudeRuntime implements AgentRuntime {
     builtInSkills?: BuiltInSkillsContext,
     sharedSkillsRoot?: string,
     managedPluginMcp?: readonly ManagedPluginMcpServer[],
+    startedByAgent?: boolean,
   ): Omit<Options, 'settings'> & { settings: Settings } {
     handle.noteSharedSkills(sharedSkillsRoot)
 
     const { cwd, providerHome } = confinement
 
     const { additions, onAKey } = this.childEnvAdditions(providerHome, auth)
+    // Undocumented Claude Code option, available since CLI 2.1.248.
+    if (startedByAgent === true) additions.CLAUDE_CODE_SILENT_TURN_REMINDER = '0'
     const injected = additions.CLAUDE_CODE_OAUTH_TOKEN
     if (injected) handle.noteLaunchCredential(injected)
     if (onAKey) handle.noteLaunchedOnAKey()

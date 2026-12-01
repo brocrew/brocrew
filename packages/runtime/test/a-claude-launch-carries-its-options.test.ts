@@ -195,7 +195,7 @@ describe('ClaudeRuntime — config-independent prompting (007 P1-6)', () => {
 })
 
 describe('ClaudeRuntime — every launch keeps Claude’s own sub-agents (D-014), and turns its question tool off', () => {
-  async function capturedOptions(launch: 'start' | 'resume'): Promise<Options> {
+  async function capturedOptions(launch: 'start' | 'resume', byAgent = false): Promise<Options> {
     const query = new FakeQuery()
     let captured: Options | undefined
     const runtime = new ClaudeRuntime(
@@ -205,7 +205,7 @@ describe('ClaudeRuntime — every launch keeps Claude’s own sub-agents (D-014)
       },
       async () => true,
     )
-    const context = { providerHome: '/tmp/x/home' }
+    const context = { providerHome: '/tmp/x/home', startedByAgent: byAgent }
     const handle =
       launch === 'start'
         ? await runtime.start({ cwd: '/tmp/x', ...context })
@@ -217,6 +217,13 @@ describe('ClaudeRuntime — every launch keeps Claude’s own sub-agents (D-014)
     if (!captured) throw new Error('query factory never called')
     return captured
   }
+
+  it.each([true, false])('reminder follows conversation origin: %s', async (byAgent) => {
+    for (const launch of ['start', 'resume'] as const) {
+      const options = await capturedOptions(launch, byAgent)
+      expect(options.env?.CLAUDE_CODE_SILENT_TURN_REMINDER).toBe(byAgent ? '0' : undefined)
+    }
+  })
 
   it('never disallows Agent, Workflow or Task on a fresh or a resumed launch', async () => {
     for (const launch of ['start', 'resume'] as const) {

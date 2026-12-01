@@ -12016,6 +12016,7 @@ export class RuntimeHost implements LiveHost {
         const runtime = this.runtimeWithPlugins(rawRuntime, input.provider, profileId)
         return runtime.start({
           startPhases,
+          startedByAgent: parent !== null,
           cwd,
           providerHome,
           ...(builtInSkills
@@ -12057,7 +12058,6 @@ export class RuntimeHost implements LiveHost {
         })
       },
     )
-
     // ⚠️ **Nothing may await between here and `register`.** See {@link SessionSlot}: a close that
     // lands in that gap would mark the slot and then wait for a start that had already registered.
     const refused = this.whyNotOurs(slot)
@@ -18860,7 +18860,6 @@ export class RuntimeHost implements LiveHost {
         { refusal: recorded.unresumableReason ?? undefined },
       )
     }
-
     // A conversation with no home to reopen INTO cannot be reopened, and has to say so rather than
     // be resolved into a home of ours (046 review, P2). `find()` deliberately still returns these
     // rows so they stay readable and exportable, and IPC does not restrict `resume` to the resumable
@@ -19057,6 +19056,7 @@ export class RuntimeHost implements LiveHost {
         const runtime = this.runtimeWithPlugins(rawRuntime, row.provider, row.profileId)
         return runtime.resume(row.ref, {
           startPhases,
+          startedByAgent: slot.spawnedBy !== null,
           providerHome,
           ...(builtInSkills
             ? {

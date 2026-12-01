@@ -345,6 +345,12 @@ describe('677 §1-§2 · a spawn reaches the provider with exactly the person’
   const rowOf = (sessionId: string) =>
     db.prepare('SELECT model, reasoning_effort FROM provider_session WHERE id = ?').get(sessionId)
 
+  it('keeps the quiet-turn reminder only for person-started conversations', async () => {
+    await spawn(await aPmThatMayStart('worker'), 'worker')
+    expect(optionsIn('pm').env?.CLAUDE_CODE_SILENT_TURN_REMINDER).toBeUndefined()
+    expect(optionsIn('worker').env?.CLAUDE_CODE_SILENT_TURN_REMINDER).toBe('0')
+  })
+
   it('🔴 §1 CLAUDE · the SDK options carry exactly the person’s model and effort', async () => {
     const pm = await aPmThatMayStart('worker', 'plain')
     expect(store.setModelChoice('worker', OPUS_HIGH)).toBe(true)
@@ -750,6 +756,7 @@ describe('677 §3 · a wake is a launch — 🔴 D-042: it replays the conversat
     const options = resumed[before]
     expect(options?.model).toBe('default')
     expect(options?.reasoningEffort).toBe('medium')
+    expect(options).toHaveProperty('startedByAgent', true)
     // ⛔ The row is what every later start replays — and the default moved none of it.
     expect(rowOf(worker)).toEqual({ model: 'default', reasoning_effort: 'medium' })
   })

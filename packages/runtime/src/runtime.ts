@@ -43,6 +43,8 @@ export type StartPhase =
 export type StartPhaseSink = (phase: StartPhase, detail?: { readonly bytes?: number }) => void
 
 export interface ProviderRuntimeContext {
+  /** Whether another agent started this conversation; supplied again on resume. */
+  startedByAgent?: boolean
   /** Absolute, app-owned per-profile state directory for this provider. */
   providerHome: string
   /** Told each phase of this launch as it is reached, so a slow launch can say where it waited. */
