@@ -242,6 +242,14 @@ export const errorPresentationSchema = z.object({
 })
 export type ErrorPresentation = z.infer<typeof errorPresentationSchema>
 
+export const providerLimitFactSchema = z.object({
+  provider: providerSchema,
+  window: z.string(),
+  standing: z.enum(['about-to-stop', 'stopped']),
+  resetsAt: z.number().nullable(),
+  usedPercent: z.number().nonnegative().nullable(),
+})
+
 /** A recoverable or fatal error. Cancellation is NOT fatal (001 §Q7). */
 export const errorEventSchema = z.object({
   type: z.literal('error'),
@@ -249,6 +257,7 @@ export const errorEventSchema = z.object({
   fatal: z.boolean(),
   /** Provider-supplied display words; the diagnostic remains in message. */
   presentation: errorPresentationSchema.optional(),
+  providerLimit: providerLimitFactSchema.optional(),
   /** Absent is the norm: most errors are just errors. See {@link errorCauseSchema}. */
   cause: errorCauseSchema.optional(),
   signIn: z

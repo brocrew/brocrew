@@ -1,4 +1,5 @@
 export { SUPPORTED_PROVIDERS } from '@brobot2/shared'
+export { providerLimitFactSchema } from './events-lifecycle'
 
 export { isTheSamePath } from './built-in-skills'
 

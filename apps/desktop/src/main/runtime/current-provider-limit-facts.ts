@@ -2,16 +2,13 @@ import type { LedgerWalk } from '../../shared/question-contracts'
 import type { RuntimeEvent } from '@brobot2/runtime'
 import type { Provider } from '@brobot2/shared'
 
-import {
-  PROVIDER_WALL_LOOKBACK_MS,
-  readProviderLimit,
-  type ProviderLimitSeen,
-} from '../../shared/provider-limit'
+import { PROVIDER_WALL_LOOKBACK_MS, type ProviderLimitSeen } from '../../shared/provider-limit'
 import type {
   ConversationProviderBlock,
   LastKnownProviderBlock,
   ProviderLimitHoldReason,
 } from '../../shared/runtime-ipc'
+import { readLimitEvent } from '../providers/limit-meaning'
 
 export type CurrentFact<T> =
   { readonly status: 'current'; readonly value: T | null } | { readonly status: 'unavailable' }
@@ -274,7 +271,7 @@ export class CurrentProviderLimitFacts {
       return
     }
     if (event.type === 'error') {
-      const wall = readProviderLimit(event.message, at)
+      const wall = readLimitEvent(event, at)
       if (wall?.provider === provider && wall.standing === 'stopped') {
         this.episodes.set(conversation, { life, provider, known: true, wall, awaitingEnding: true })
       } else if (wall === null && event.fatal && episode.wall !== undefined) {
