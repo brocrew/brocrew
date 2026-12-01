@@ -489,6 +489,11 @@ export function foldEvent(
       // not end a `thinking` or a `tool` that is really still running. Before the dedup, so a
       // repeated announcement still ends it.
       if (state.activity?.phase === 'compacting') state.activity = null
+      // ⛔ **A sub-agent's compaction is its own context, never this conversation's.** No row: the
+      // row is the line above which THIS agent no longer remembers, so it would fade what the
+      // conversation still holds and count in its history. The same mark its messages and tool
+      // calls are routed by.
+      if (event.parentToolCallId !== undefined) return
       // ⚠️ **The dedup, and it is not defensive programming.** Codex announces its
       // `contextCompaction` item on BOTH `item/started` and `item/completed` — four events for two
       // compactions, measured. The normalizer already emits on `completed` only, so this is the
@@ -515,9 +520,8 @@ export function foldEvent(
         source: event.source,
       })
       // A compaction that gave no size leaves the last reading untrue: the meter says nothing
-      // until the next reading. One that gave its size is followed by that reading. A sub-agent's
-      // compaction is its own context, never this conversation's.
-      if (event.after === undefined && event.parentToolCallId === undefined) {
+      // until the next reading. One that gave its size is followed by that reading.
+      if (event.after === undefined) {
         state.meter = { reading: { kind: 'unknown' }, source: null, at: null }
       }
       return
