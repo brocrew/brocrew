@@ -10,7 +10,6 @@ import {
   realpathSync,
   renameSync,
   rmSync,
-  symlinkSync,
   utimesSync,
   writeFileSync,
 } from 'node:fs'
@@ -184,7 +183,7 @@ describe('the numbers this computer gives its files', () => {
   })
 })
 
-describe('BroBot’s own Codex sign-in, read only if it is the file that was looked at', () => {
+describe('BroBot’s own Codex sign-in, read as a plain file', () => {
   function anOwnSignIn(): string {
     const home = join(root, 'homes', 'brobot', 'codex')
     mkdirSync(home, { recursive: true })
@@ -193,52 +192,17 @@ describe('BroBot’s own Codex sign-in, read only if it is the file that was loo
     return path
   }
 
-  it('🔴 a file opened under another number than the one looked at is not read', () => {
-    const path = anOwnSignIn()
-    fake.looked.set(path, ONE)
-    fake.opened.set(path, ANOTHER)
-    expect(() => fallbackSignIn({ path, managedRoot: root })).toThrow(
-      /^BroBot's own Codex sign-in moved while it was read/,
-    )
-  })
-
-  it('🔴 where an open follows links (Windows), the sign-in replaced by a link to itself is not read', () => {
-    const path = anOwnSignIn()
-    fake.followsLinks = true
-    const aLinkToItself = () => {
-      renameSync(path, `${path}-moved`)
-      symlinkSync(`${path}-moved`, path)
-    }
-    expect(() => fallbackSignIn({ path, managedRoot: root }, aLinkToItself, 'win32')).toThrow(
-      /^BroBot's own Codex sign-in could not be read/,
-    )
-  })
-
-  it('…and the same open is what refuses it elsewhere, as it always did', (ctx) => {
-    ctx.skip(process.platform === 'win32', 'this system’s own open follows links')
-    const path = anOwnSignIn()
-    const aLinkToItself = () => {
-      renameSync(path, `${path}-moved`)
-      symlinkSync(`${path}-moved`, path)
-    }
-    expect(() => fallbackSignIn({ path, managedRoot: root }, aLinkToItself, 'linux')).toThrow(
-      /^BroBot's own Codex sign-in could not be read/,
-    )
-  })
-
   it('where an open follows links, the file left as it was is read', () => {
     const path = anOwnSignIn()
     fake.followsLinks = true
-    expect(
-      fallbackSignIn({ path, managedRoot: root }, () => {}, 'win32')?.toString('utf8'),
-    ).toContain('OWN')
+    expect(fallbackSignIn(path)?.toString('utf8')).toContain('OWN')
   })
 
   it('the same number at both looks is read', () => {
     const path = anOwnSignIn()
     fake.looked.set(path, ONE)
     fake.opened.set(path, ONE)
-    expect(fallbackSignIn({ path, managedRoot: root })?.toString('utf8')).toContain('OWN')
+    expect(fallbackSignIn(path)?.toString('utf8')).toContain('OWN')
   })
 })
 

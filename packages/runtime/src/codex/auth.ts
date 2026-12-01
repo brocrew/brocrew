@@ -1,20 +1,8 @@
 import { writeAtomicallySync } from '../atomic-write'
-import {
-  type BigIntStats,
-  type Stats,
-  closeSync,
-  constants as fsConstants,
-  lstatSync,
-  fstatSync,
-  openSync,
-  readFileSync,
-  realpathSync,
-  statSync,
-  unlinkSync,
-} from 'node:fs'
+import { type Stats, lstatSync, readFileSync, statSync, unlinkSync } from 'node:fs'
 import { readFile, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { join } from 'node:path'
 import { AuthUnavailableError, type AuthHealth, type ReprovisionOutcome } from '../internal/auth'
 import {
   type TrustedAncestry,
@@ -110,8 +98,7 @@ export function aNewerCodexSignInIsAvailable(
  * Where the computer has no Codex sign-in, it copies `fallbackAuthPath` instead when one is given:
  * BroBot's own profile's sign-in, so an agent can start on a computer signed in to Codex only
  * inside BroBot. Both copies then share one renewing sign-in, and whichever renews first spends
- * the other's. The fallback is read only under `managedRoot`, through a folder chain with no link
- * in it, and must be a regular file holding a whole JSON object. With neither, it throws
+ * the other's. The fallback is read as a plain file holding a whole JSON object. With neither, it throws
  * {@link NoCodexSignInOnThisComputerError}; it never falls back to `~/.codex` itself.
  */
 export async function provisionCodexAuth(
@@ -123,9 +110,6 @@ export async function provisionCodexAuth(
   } = {},
 ): Promise<void> {
   const source = opts.sourceAuthPath ?? personalCodexAuthPath()
-  if (opts.fallbackAuthPath !== undefined && opts.managedRoot === undefined) {
-    throw new Error('A fallback Codex sign-in is read only under a managed root.')
-  }
   // This writes the credential to disk, so it re-proves the home's ancestry even though
   // `provisionProviderHome` already did; the ancestor could be swapped in between. Callers without a
   // managed root (tests, `reprovisionCodexAuth`) skip it.
@@ -134,47 +118,14 @@ export async function provisionCodexAuth(
       ? null
       : trustProviderHomeAncestry(opts.managedRoot, providerHome, { includeLeaf: true })
   try {
-    await provisionCodexAuthLocked(
-      providerHome,
-      source,
-      ancestry,
-      opts.fallbackAuthPath === undefined || opts.managedRoot === undefined
-        ? undefined
-        : { path: opts.fallbackAuthPath, managedRoot: opts.managedRoot },
-    )
+    await provisionCodexAuthLocked(providerHome, source, ancestry, opts.fallbackAuthPath)
   } finally {
     ancestry?.release()
   }
 }
 
-/** A fallback sign-in, and the managed root its folder chain must stay under. */
-export interface Fallback {
-  readonly path: string
-  readonly managedRoot: string
-}
-
-/**
- * The fallback sign-in's bytes, or null when there is none: only when the file, or a folder above
- * it, is not there. Read only from inside the managed root:
- *
- * - its folder chain under the managed root is pinned, with no link anywhere in it, and re-proved
- *   before the file is looked at and again after it is read. The file opened must be the regular
- *   file looked at, by device and inode. A process of the same person racing these paths between
- *   two checks and restoring them is out of reach here: it could read both files itself;
- * - anything else that keeps it from being read is a sign-in that could not be used: a link, a
- *   folder, a file too large or not a whole JSON object, a chain that is not BroBot's, or one that
- *   moved. A machine that ran short is said as itself. Codex rewrites its file in place, so a read
- *   that meets it half-written is tried again first.
- *
- * `between` is called between the look and the open, for a test to act in. Windows has no
- * `O_NOFOLLOW`, so its open follows a link put at the path: there the path is looked at again once
- * the file is open, and must still be that very regular file.
- */
-export function fallbackSignIn(
-  { path, managedRoot }: Fallback,
-  between: () => void = () => {},
-  platform: NodeJS.Platform = process.platform,
-): Buffer | null {
+/** Read a fallback sign-in as a plain file, retrying an in-place rewrite. */
+export function fallbackSignIn(path: string): Buffer | null {
   const unusable = (why: string, error?: unknown): Error => {
     if (error !== undefined && transientSetupFailureOf(error) !== null) return error as Error
     return new AuthUnavailableError(
@@ -185,72 +136,24 @@ export function fallbackSignIn(
   }
   const absent = (error: unknown): boolean =>
     isRecord(error) && (error['code'] === 'ENOENT' || error['code'] === 'ENOTDIR')
-  // Resolving it tells a file that is not there from one that cannot be read; whether it stays
-  // inside the managed root is the pin's to judge.
-  try {
-    realpathSync.native(path)
-  } catch (error) {
-    if (absent(error)) return null
-    throw unusable('could not be read', error)
-  }
-  let ancestry: TrustedAncestry
-  try {
-    ancestry = trustProviderHomeAncestry(managedRoot, dirname(path), { includeLeaf: true })
-  } catch (error) {
-    throw unusable('is not where BroCrew keeps it', error)
-  }
-  const reproved = (): void => {
+  for (let attempt = 1; ; attempt += 1) {
+    let data: Buffer
     try {
-      ancestry.verify()
+      const found = statSync(path)
+      if (!found.isFile() || found.size > CODEX_AUTH_FILE_MAX) throw unusable('is not a file')
+      data = readFileSync(path)
     } catch (error) {
-      throw unusable('moved while it was read', error)
+      if (absent(error)) return null
+      if (error instanceof AuthUnavailableError) throw error
+      throw unusable('could not be read', error)
     }
-  }
-  try {
-    for (let attempt = 1; ; attempt += 1) {
-      reproved()
-      let found: BigIntStats
-      try {
-        found = lstatSync(path, { bigint: true })
-      } catch (error) {
-        if (absent(error)) return null
-        throw unusable('could not be read', error)
-      }
-      if (!found.isFile() || found.size > BigInt(CODEX_AUTH_FILE_MAX)) {
-        throw unusable('is not a file')
-      }
-      between()
-      let data: Buffer
-      try {
-        const fd = openSync(path, fsConstants.O_RDONLY | fsConstants.O_NOFOLLOW)
-        try {
-          const opened = fstatSync(fd, { bigint: true })
-          if (!opened.isFile() || !isTheSameFile(opened, found)) {
-            throw unusable('moved while it was read')
-          }
-          if (platform === 'win32') {
-            const now = lstatSync(path, { bigint: true })
-            if (!now.isFile() || !isTheSameFile(now, opened)) throw unusable('could not be read')
-          }
-          data = readFileSync(fd)
-        } finally {
-          closeSync(fd)
-        }
-      } catch (error) {
-        if (error instanceof AuthUnavailableError) throw error
-        throw unusable('could not be read', error)
-      }
-      reproved()
-      try {
-        const parsed: unknown = JSON.parse(data.toString('utf8'))
-        if (isRecord(parsed) && !Array.isArray(parsed)) return data
-      } catch {
-        // Not whole yet: read again below.
-      }
-      if (attempt === 3) throw unusable('could not be read whole')
+    try {
+      const parsed: unknown = JSON.parse(data.toString('utf8'))
+      if (isRecord(parsed) && !Array.isArray(parsed)) return data
+    } catch {
+      // Not whole yet: read again below.
     }
-  } finally {
-    ancestry.release()
+    if (attempt === 3) throw unusable('could not be read whole')
   }
 }
 
@@ -259,7 +162,7 @@ export function fallbackSignIn(
  * none and a fallback is named. A computer's sign-in that is missing with no fallback to copy
  * fails as the read failed.
  */
-function theSignInToCopy(source: string, fallback: Fallback | undefined): Buffer {
+function theSignInToCopy(source: string, fallback: string | undefined): Buffer {
   try {
     return readFileSync(source)
   } catch (error) {
@@ -274,7 +177,7 @@ async function provisionCodexAuthLocked(
   providerHome: string,
   source: string,
   ancestry: TrustedAncestry | null,
-  fallback: Fallback | undefined,
+  fallback: string | undefined,
 ): Promise<void> {
   // Serialize concurrent provisioning and auth writes for this home.
   await withProviderHomeLock(
@@ -310,7 +213,7 @@ async function provisionCodexAuthLocked(
         if (isRecord(error) && error['code'] === 'ENOENT') {
           throw new NoCodexSignInOnThisComputerError(
             `personal Codex auth.json not found at ${source}` +
-              (fallback === undefined ? '' : `, and BroBot's own has none at ${fallback.path}`),
+              (fallback === undefined ? '' : `, and BroBot's own has none at ${fallback}`),
           )
         }
         // A machine out of resources (e.g. `EMFILE`) is not a missing file; it is rethrown as it

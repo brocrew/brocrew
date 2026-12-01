@@ -6,7 +6,6 @@ import {
   mkdtempSync,
   readFileSync,
   readdirSync,
-  renameSync,
   rmSync,
   symlinkSync,
   utimesSync,
@@ -21,7 +20,6 @@ import { AuthUnavailableError } from '../src/internal/auth'
 import {
   aNewerCodexSignInIsAvailable,
   NoCodexSignInOnThisComputerError,
-  fallbackSignIn,
   codexAuthHealth,
   provisionCodexAuth,
   reprovisionCodexAuth,
@@ -377,102 +375,26 @@ describe('provisionCodexAuth (022)', () => {
       expect(readdirSync(helper)).toEqual([])
     })
 
-    it('🔴 a sign-in file that is a link could not be used, and none is copied', async () => {
+    it('copies a fallback through a file link as plain bytes', async () => {
       const linked = join(ownHome, 'linked.json')
       symlinkSync(own, linked)
-      const failure = await failureOf(copy(linked))
-      expect(failure).toBeInstanceOf(AuthUnavailableError)
-      expect(failure).not.toBeInstanceOf(NoCodexSignInOnThisComputerError)
-      expect((failure as Error).message).toMatch(/^BroBot's own Codex sign-in /)
-      expect(readdirSync(helper)).toEqual([])
+      await copy(linked)
+      const dest = join(helper, 'auth.json')
+      expect(signInAt(dest)).toBe(digestOf(OWN))
+      expect(lstatSync(dest).isSymbolicLink()).toBe(false)
+      expect(readdirSync(helper)).toEqual(['auth.json'])
     })
 
-    it('🔴 a file swapped after it was looked at could not be used, and is not read', () => {
-      // A new file at the same path: another inode than the one looked at. ⚑ The one looked at
-      // is moved aside and kept, because a file system may give a removed file's number to the
-      // next file made.
-      const newFile = () => {
-        renameSync(own, `${own}.looked-at`)
-        writeFileSync(own, '{"tokens":{"access_token":"SWAPPED"}}', { mode: 0o600 })
-      }
-      expect(() => fallbackSignIn({ path: own, managedRoot: root }, newFile)).toThrow(
-        /^BroBot's own Codex sign-in moved while it was read/,
-      )
-      // Its folder replaced by a link to a tree outside the managed root.
+    it('copies a fallback through a folder link outside the managed root', async () => {
       const outside = mkdtempSync(join(tmpdir(), 'brobot-codex-outside-'))
       try {
-        writeFileSync(join(outside, 'auth.json'), '{"tokens":{"access_token":"OUTSIDE"}}')
-        const linkTheFolder = () => {
-          renameSync(ownHome, `${ownHome}-moved`)
-          symlinkSync(outside, ownHome)
-        }
-        let failure: unknown = null
-        try {
-          fallbackSignIn({ path: own, managedRoot: root }, linkTheFolder)
-        } catch (error) {
-          failure = error
-        }
-        expect(failure).toBeInstanceOf(AuthUnavailableError)
-        expect(failure).not.toBeInstanceOf(NoCodexSignInOnThisComputerError)
-        expect((failure as Error).message).toMatch(
-          /^BroBot's own Codex sign-in moved while it was read/,
-        )
-      } finally {
-        rmSync(outside, { recursive: true, force: true })
-      }
-      // Its folder replaced by a link to the very same folder: the same file is opened, and the
-      // chain re-proved after the read finds the link.
-      unlinkSync(ownHome)
-      renameSync(`${ownHome}-moved`, ownHome)
-      const throughALink = () => {
-        renameSync(ownHome, `${ownHome}-moved`)
-        symlinkSync(`${ownHome}-moved`, ownHome)
-      }
-      expect(() => fallbackSignIn({ path: own, managedRoot: root }, throughALink)).toThrow(
-        /^BroBot's own Codex sign-in moved while it was read/,
-      )
-      // The file itself replaced by a link to itself: never followed.
-      unlinkSync(ownHome)
-      renameSync(`${ownHome}-moved`, ownHome)
-      const fileAsALink = () => {
-        renameSync(own, `${own}-moved`)
-        symlinkSync(`${own}-moved`, own)
-      }
-      expect(() => fallbackSignIn({ path: own, managedRoot: root }, fileAsALink)).toThrow(
-        /^BroBot's own Codex sign-in could not be read/,
-      )
-      unlinkSync(own)
-      renameSync(`${own}-moved`, own)
-      // ⚑ The pairing: left alone, the same read hands the sign-in back.
-      const read = fallbackSignIn({ path: own, managedRoot: root })
-      expect(read === null ? null : digestOf(read)).toBe(
-        digestOf('{"tokens":{"access_token":"SWAPPED"}}'),
-      )
-    })
-
-    it('🔴 a link anywhere in BroBot’s own folder chain cannot send the read outside the managed root', async () => {
-      const outside = mkdtempSync(join(tmpdir(), 'brobot-codex-outside-'))
-      try {
-        mkdirSync(join(outside, 'codex'), { mode: 0o700 })
-        writeFileSync(join(outside, 'codex', 'auth.json'), '{"tokens":{"access_token":"OUTSIDE"}}')
-        // BroBot's own home, then its profile folder, each replaced by a link to the outside tree.
-        for (const [linkAt, target] of [
-          [ownHome, join(outside, 'codex')],
-          [join(root, 'homes', 'brobot'), outside],
-        ] as const) {
-          rmSync(join(root, 'homes', 'brobot'), { recursive: true, force: true })
-          mkdirSync(join(root, 'homes', 'brobot'), { mode: 0o700 })
-          rmSync(linkAt, { recursive: true, force: true })
-          symlinkSync(target, linkAt)
-          const failure = await failureOf(copy(own))
-          // ⚑ There, and not BroBot's: a sign-in that could not be used, never none.
-          expect(failure, linkAt).toBeInstanceOf(AuthUnavailableError)
-          expect(failure, linkAt).not.toBeInstanceOf(NoCodexSignInOnThisComputerError)
-          expect((failure as Error).message, linkAt).toMatch(
-            /^BroBot's own Codex sign-in is not where BroCrew keeps it/,
-          )
-          expect(readdirSync(helper), linkAt).toEqual([])
-        }
+        writeFileSync(join(outside, 'auth.json'), OWN)
+        rmSync(ownHome, { recursive: true, force: true })
+        symlinkSync(outside, ownHome)
+        await copy(own)
+        const dest = join(helper, 'auth.json')
+        expect(signInAt(dest)).toBe(digestOf(OWN))
+        expect(lstatSync(dest).isSymbolicLink()).toBe(false)
       } finally {
         rmSync(outside, { recursive: true, force: true })
       }
@@ -509,11 +431,10 @@ describe('provisionCodexAuth (022)', () => {
       }
     })
 
-    it('⛔ a fallback is never read without a managed root to keep it under', async () => {
-      await expect(
-        provisionCodexAuth(helper, { sourceAuthPath: missing(), fallbackAuthPath: own }),
-      ).rejects.toThrow(/managed root/)
-      expect(readdirSync(helper)).toEqual([])
+    it('copies a fallback without a managed root', async () => {
+      await provisionCodexAuth(helper, { sourceAuthPath: missing(), fallbackAuthPath: own })
+      expect(signInAt(join(helper, 'auth.json'))).toBe(digestOf(OWN))
+      expect(lstatSync(join(helper, 'auth.json')).isSymbolicLink()).toBe(false)
     })
 
     it('⚑ a home that already holds a sign-in keeps it: the copy is made once', async () => {
