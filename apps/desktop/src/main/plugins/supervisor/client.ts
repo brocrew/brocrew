@@ -424,19 +424,29 @@ export class PluginWorkspaceLease {
           throw new PluginSupervisorError('incompatible')
         let busy = false
         try {
-          const answer = z.strictObject({ stopping: z.boolean() }).parse(
-            await supervisorRequest(storage, previous, { kind: 'stop-if-idle' }, options.signal),
-          )
+          const answer = z
+            .strictObject({ stopping: z.boolean() })
+            .parse(
+              await supervisorRequest(storage, previous, { kind: 'stop-if-idle' }, options.signal),
+            )
           busy = !answer.stopping
         } catch (error) {
-          if (!(error instanceof NoReply) &&
-              !(error instanceof PluginSupervisorError && error.code === 'busy')) throw error
+          if (
+            !(error instanceof NoReply) &&
+            !(error instanceof PluginSupervisorError && error.code === 'busy')
+          )
+            throw error
         }
         record = readOwner()
         if (record?.epoch === previous.epoch && record.phase === 'accepting') {
           if (busy)
             throw new PluginSupervisorError('incompatible', {
-              diagnostic: { phase: 'accepting', stage: 'hello', probe: 'live', reason: 'other-app' },
+              diagnostic: {
+                phase: 'accepting',
+                stage: 'hello',
+                probe: 'live',
+                reason: 'other-app',
+              },
             })
           throw new PluginSupervisorError('incompatible')
         }

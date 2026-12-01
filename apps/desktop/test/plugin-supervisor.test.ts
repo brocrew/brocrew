@@ -912,6 +912,42 @@ describe.skipIf(process.platform === 'win32')(
       expect(current.epoch).not.toBe(oldEpoch)
       expect(await old.closed).toBeUndefined()
     })
+    it('replaces an incompatible owner only after its last app released and its child exited', async () => {
+      const { root, workspaces } = fixture()
+      const old = await PluginSupervisor.start({ root, workspaceRoots: [], idleGraceMs: 600_000 })
+      owners.push(old)
+      const leaving = await attach(root, workspaces[0]!)
+      const stopped = Promise.withResolvers<void>()
+      const stop = vi.fn(() => stopped.resolve())
+      old.adopt({
+        inProcess: true,
+        stop,
+        exited: stopped.promise,
+        descendantsGone: async () => true,
+      })
+      const epoch = leaving.epoch
+      expect(await leaving.close()).toBe(true)
+      const wire = { ...OWNER_WIRE, major: OWNER_WIRE.major + 1 }
+      const launch = vi.fn(async () => {
+        owners.push(await PluginSupervisor.start({ root, workspaceRoots: [], wire }))
+      })
+      const current = await attach(root, workspaces[1]!, { wire, launch })
+      expect(stop).toHaveBeenCalledOnce()
+      expect(launch).toHaveBeenCalledOnce()
+      expect(current.epoch).not.toBe(epoch)
+    })
+    it('lets an older compatible app rejoin during the grace without replacing the owner', async () => {
+      const { root, workspaces } = fixture()
+      const owner = await PluginSupervisor.start({ root, workspaceRoots: [], idleGraceMs: 600_000 })
+      owners.push(owner)
+      const first = await attach(root, workspaces[0]!)
+      const epoch = first.epoch
+      expect(await first.close()).toBe(true)
+      const launch = vi.fn(async () => {})
+      const older = await attach(root, workspaces[1]!, { wire: renewingWire, launch })
+      expect(older.epoch).toBe(epoch)
+      expect(launch).not.toHaveBeenCalled()
+    })
     it('keeps an incompatible owner while another BroCrew is attached', async () => {
       const { root, workspaces } = fixture()
       owners.push(await PluginSupervisor.start({ root, workspaceRoots: [] }))

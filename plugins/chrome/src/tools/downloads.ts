@@ -170,9 +170,8 @@ export async function saveDownload(
     throw new ToolError('the download failed')
   let tmp: string | null
   try {
-    const pending = completionMs === undefined
-      ? download.path()
-      : raceTimeout(download.path(), completionMs)
+    const pending =
+      completionMs === undefined ? download.path() : raceTimeout(download.path(), completionMs)
     tmp = await (deps.signal ? untilAbort(pending, deps.signal) : pending)
     checkToolAuthorization(deps)
   } catch (e) {

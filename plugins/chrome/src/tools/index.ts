@@ -743,7 +743,11 @@ export function buildToolDefs(): ToolDef[] {
             )
           if (a.text !== undefined)
             await waitForCondition(
-              (timeout) => page.getByText(a.text as string).first().waitFor({ state, timeout }),
+              (timeout) =>
+                page
+                  .getByText(a.text as string)
+                  .first()
+                  .waitFor({ state, timeout }),
               signal,
               deadline,
             )
