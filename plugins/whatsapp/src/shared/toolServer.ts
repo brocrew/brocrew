@@ -5,6 +5,7 @@ import { currentRequestSignal } from '../../../shared/request-signal.js'
 import {
   CALL_RECEIPT_META,
   CALL_RECEIPT_TOOL,
+  CALL_RECEIPT_CAPABILITY,
   type CallReceipts,
 } from '../../../shared/call-receipts.js'
 export { PublicToolError } from '../../../shared/tool-dispatch.js'
@@ -25,7 +26,15 @@ export interface ToolServerOptions {
 }
 export function createToolServer(options: ToolServerOptions): Server {
   const { name, version, tools } = options
-  const server = new Server({ name, version }, { capabilities: { tools: {} } })
+  const server = new Server(
+    { name, version },
+    {
+      capabilities: {
+        tools: {},
+        ...(options.receipts ? { experimental: { [CALL_RECEIPT_CAPABILITY]: {} } } : {}),
+      },
+    },
+  )
   server.setRequestHandler(ListToolsRequestSchema, async () => ({
     tools: tools.map((t) => t.definition),
   }))
