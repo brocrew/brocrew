@@ -892,6 +892,38 @@ describe.skipIf(process.platform === 'win32')(
         storage.close()
       }
     })
+    it('replaces an idle incompatible owner before starting a new one', async () => {
+      const { root, workspaces } = fixture()
+      const old = await PluginSupervisor.start({
+        root,
+        workspaceRoots: [],
+        idleGraceMs: 600_000,
+      })
+      owners.push(old)
+      const previous = await attach(root, workspaces[0]!)
+      expect(await previous.close()).toBe(true)
+      const wire = { ...OWNER_WIRE, major: OWNER_WIRE.major + 1 }
+      const launch = vi.fn(async () => {
+        owners.push(await PluginSupervisor.start({ root, workspaceRoots: [], wire }))
+      })
+      const current = await attach(root, workspaces[1]!, { wire, launch })
+      expect(launch).toHaveBeenCalledOnce()
+      expect(current.epoch).not.toBe(previous.epoch)
+      expect(await old.closed).toBeUndefined()
+    })
+    it('keeps an incompatible owner while another BroCrew is attached', async () => {
+      const { root, workspaces } = fixture()
+      owners.push(await PluginSupervisor.start({ root, workspaceRoots: [] }))
+      await attach(root, workspaces[0]!)
+      const launch = vi.fn(async () => {})
+      await expect(
+        attach(root, workspaces[1]!, {
+          wire: { ...OWNER_WIRE, major: OWNER_WIRE.major + 1 },
+          launch,
+        }),
+      ).rejects.toMatchObject({ code: 'incompatible' })
+      expect(launch).not.toHaveBeenCalled()
+    })
     it('four simultaneous starters converge on the single fenced incumbent', async () => {
       const { root, workspaces } = fixture()
       const launch = async () => {
