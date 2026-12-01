@@ -492,6 +492,27 @@ describe('reading', () => {
       refused(REFUSALS['no-media']),
     )
   })
+
+  it('returns a downloaded document without requiring a photo or PDF kind', async () => {
+    const { call, config, bridge } = await boot({ read: true })
+    vi.spyOn(bridge, 'call').mockImplementationOnce(async (_route, request) => ({
+      status: 200,
+      body: {
+        kind: 'document',
+        mime: 'application/zip',
+        size: 12,
+        path: (request as { out: string }).out.replace(/\.jpg$/, '.zip'),
+      },
+    }))
+    const result = await call('get_media', { chat: INES, message: 'MSG00003' })
+    expect(result.content).toHaveLength(1)
+    expect(JSON.parse(result.content[0].text!)).toMatchObject({
+      kind: 'document',
+      type: 'application/zip',
+      bytes: 12,
+    })
+    expect(path.dirname(JSON.parse(result.content[0].text!).saved)).toBe(config.downloads)
+  })
 })
 
 describe('sending', () => {
