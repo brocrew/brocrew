@@ -44,7 +44,14 @@ export async function pluginProviderFixture(
   const seen: { method: string; authenticated: boolean }[] = []
   const audit: unknown[] = []
   let allowed = true,
-    reply: 'normal' | 'error' | 'tool-error' | 'hold' | 'controlled' | 'cancelled-wait' = 'normal'
+    reply:
+      | 'normal'
+      | 'error'
+      | 'tool-error'
+      | 'hold'
+      | 'controlled'
+      | 'cancelled-wait'
+      | 'cancelled-controlled' = 'normal'
   let admitted!: () => void
   const admission = new Promise<void>((resolve) => {
     admitted = resolve
@@ -128,10 +135,15 @@ export async function pluginProviderFixture(
           if (options.result) return options.result
           if (reply === 'error') throw new Error('fictional upstream failure: page crashed')
           if (reply === 'hold') await new Promise<void>(() => undefined)
-          if (reply === 'cancelled-wait')
+          if (reply === 'cancelled-wait' || reply === 'cancelled-controlled')
             await new Promise<void>((resolve) => {
               if (signal.aborted) resolve()
               else signal.addEventListener('abort', () => resolve(), { once: true })
+            })
+          if (reply === 'cancelled-controlled')
+            await new Promise<void>((resolve) => {
+              complete = resolve
+              admitted()
             })
           await new Promise<void>((resolve) => setImmediate(resolve))
           return {

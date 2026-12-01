@@ -306,6 +306,26 @@ it('releases a broker slot only after each of 65 cancelled plugin waits ends', a
   })
 }, 30_000)
 
+it('keeps a cancelled call uncertain while its plugin callback is still running', async () => {
+  const f = await pluginProviderFixture({ completionReceipts: true })
+  cleanup.push(() => f.close())
+  f.reply('cancelled-controlled')
+  const { client } = await caller(f)
+  const controller = new AbortController()
+  const pending = client.callTool({ name: 'echo', arguments: { profile: 'fern' } }, undefined, {
+    signal: controller.signal,
+  })
+  void pending.catch(() => undefined)
+  await vi.waitFor(() => expect(f.seen).toHaveLength(1))
+  controller.abort()
+  await pending.catch(() => undefined)
+  await f.admission
+  expect(f.broker.status().awaitingQuiescence).toBe(true)
+  f.complete()
+  await vi.waitFor(() => expect(f.broker.status().awaitingQuiescence).toBe(false))
+  expect(f.broker.status().unknownCalls).toEqual([])
+})
+
 it('delivers the failed call before closing its route while retaining unknown remote quiescence', async () => {
   const f = await fixture(),
     route = await f.route('willow')

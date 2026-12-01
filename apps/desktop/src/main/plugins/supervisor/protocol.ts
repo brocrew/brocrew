@@ -37,6 +37,8 @@ export const OWNER_RECOVERY = 'owner-recovery'
 export const AGENT_ROUTES_FORMAT_2 = 'agent-routes-format-2'
 export const APP_HELD_CONNECTION = 'app-held-connection'
 export const IDLE_STOP_HANDOFF = 'idle-stop-handoff'
+/** Add a feature here and require it below when a release must replace an older idle service. */
+export const REQUIRED_OWNER_FEATURES: readonly string[] = []
 export const OWNER_WIRE: WireVersion = {
   major: 2,
   minMinor: 0,

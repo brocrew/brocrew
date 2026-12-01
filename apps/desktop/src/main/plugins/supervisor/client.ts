@@ -15,6 +15,7 @@ import {
   IDLE_STOP_HANDOFF,
   OWNER_LIMITS,
   OWNER_WIRE,
+  REQUIRED_OWNER_FEATURES,
   AGENT_ROUTES_FORMAT_2,
   APP_HELD_CONNECTION,
   OWNER_RECOVERY,
@@ -277,6 +278,7 @@ export interface SupervisorClientOptions {
   generation: string
   build: string
   wire?: WireVersion
+  requiredOwnerFeatures?: readonly string[]
   /** Resolves once the launched owner has published readiness. */
   launch?: () => Promise<void>
   signal?: AbortSignal
@@ -413,10 +415,13 @@ export class PluginWorkspaceLease {
       }
       if (record?.wire.major === 1 && options.launch && (options.wire ?? OWNER_WIRE).major > 1)
         await launchOnce()
+      const requiredOwnerFeatures = options.requiredOwnerFeatures ?? REQUIRED_OWNER_FEATURES
+      const offeredOwnerFeatures = record?.wire.features ?? []
       if (
         record?.phase === 'accepting' &&
         record.wire.major !== 1 &&
-        !compatible(record.wire, options.wire ?? OWNER_WIRE) &&
+        (!compatible(record.wire, options.wire ?? OWNER_WIRE) ||
+          requiredOwnerFeatures.some((feature) => !offeredOwnerFeatures.includes(feature))) &&
         options.launch
       ) {
         const previous = record
@@ -497,6 +502,8 @@ export class PluginWorkspaceLease {
             ...(stalled && record ? { ownerEpoch: record.epoch } : {}),
           },
         )
+      if (requiredOwnerFeatures.some((feature) => !record.wire.features.includes(feature)))
+        throw new PluginSupervisorError('incompatible')
       phase = record.phase
       stage = 'hello'
       const helloCommand: Command = {
