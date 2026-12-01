@@ -44,6 +44,7 @@ const wall = z
     provider: providerSchema,
     window: text,
     standing: z.enum(['about-to-stop', 'stopped']),
+    usedPercent: instant.nullable().optional(),
     resetsAt: instant.nullable(),
     said: text,
     at: instant,

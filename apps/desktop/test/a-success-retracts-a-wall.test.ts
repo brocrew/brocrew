@@ -11,6 +11,8 @@ import { isProviderWork } from '../../../packages/runtime/src/internal/provider-
 import { type AppDatabase, openDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
+import { limitsForDisplay } from '../src/main/providers/limit-meaning'
+import { toWireEvent } from '../src/main/runtime/event-wire'
 import {
   PROVIDER_LIMIT_SAYS,
   foldProviderLimits,
@@ -539,7 +541,7 @@ describe('§6 · his own state, planted in a database and read back', () => {
   it('keeps the adapter limit fact alongside the unchanged notice in the ledger', () => {
     const at = NOW - HOUR
     const resetsAt = NOW + HOUR
-    const notice = normalizeMessage(
+    const [notice, usage] = normalizeMessage(
       rateLimit({
         status: 'allowed_warning',
         rateLimitType: 'five_hour',
@@ -551,8 +553,12 @@ describe('§6 · his own state, planted in a database and read back', () => {
       `claude is approaching its rate limit (five_hour) — 99% used; resets ` +
       new Date(resetsAt).toISOString()
     expect(notice).toMatchObject({ type: 'error', message, fatal: false })
+    expect(usage).toEqual({
+      type: 'provider_usage',
+      readings: [{ window: 'five_hour', usedPercent: 99.5, resetsAt }],
+    })
     conversation('sess_limit_fact')
-    put('sess_limit_fact', notice!, at)
+    put('sess_limit_fact', toWireEvent('claude', notice!), at)
     const row = db.prepare("SELECT payload FROM events WHERE type = 'error'").get() as {
       payload: string
     }
@@ -566,7 +572,16 @@ describe('§6 · his own state, planted in a database and read back', () => {
         usedPercent: 99,
       },
     })
-    expect(store.providerLimitsSeen(NOW).rows).toEqual([wall(message, at)])
+    const legacy = wall(message, at)
+    const structured = store.providerLimitsSeen(NOW)
+    expect(structured.rows).toEqual([{ ...legacy, usedPercent: 99 }])
+    conversation('sess_text_only')
+    walled('sess_text_only', message, at + 1)
+    const fromLegacy = store.providerLimitsSeen(NOW)
+    expect(fromLegacy.rows).toEqual([{ ...legacy, at: at + 1 }])
+    expect(limitsForDisplay(structured).rows[0]?.meaning).toEqual(
+      limitsForDisplay(fromLegacy).rows[0]?.meaning,
+    )
   })
 
   it.each(['turn', 'clear'] as const)(

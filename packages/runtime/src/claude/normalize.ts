@@ -62,6 +62,7 @@ export function normalizeMessage(
   receipts?: ClaudeMessageReceipts,
   finalAnswers?: ClaudeFinalAnswers,
   context = new ClaudeContextWindow(),
+  limitFrame = decodeClaudeLimitFrame(message),
 ): RuntimeEvent[] {
   const finalAnswer = finalAnswers?.observe(message)
   memory.noteInit(message)
@@ -330,18 +331,11 @@ export function normalizeMessage(
       return []
 
     case 'rate_limit_event': {
-      const record = (message as unknown as { rate_limit_info?: unknown }).rate_limit_info
-      const info = isRecord(record) ? record : {}
-      const usage = rateLimitUsage(info)
-      const withTheReading = (said: RuntimeEvent[]): RuntimeEvent[] =>
-        usage === null ? said : [...said, usage]
-      const throttle = rateLimitThrottle(info)
-      if (throttle) return withTheReading([{ type: 'error', message: throttle, fatal: false }])
-      const cleared = rateLimitCleared(info)
-      if (cleared) return withTheReading([cleared])
-      return withTheReading([
-        wrapUnknown('claude', message, messageTypeCategory(message.type), message.type),
-      ])
+      const notice = limitFrame === null ? null : rateLimitNotice(limitFrame)
+      const said =
+        notice ?? wrapUnknown('claude', message, messageTypeCategory(message.type), message.type)
+      const readings = limitFrame?.readings ?? []
+      return readings.length === 0 ? [said] : [said, { type: 'provider_usage', readings }]
     }
 
     default:
@@ -856,55 +850,81 @@ function refusalNotice(message: Extract<SDKMessage, { type: 'system' }>): string
   return detail ? `${head}: ${truncate(detail)}` : `${head}.`
 }
 
-function rateLimitThrottle(info: Record<string, unknown>): string | null {
-  const status = info['status']
-  if (status !== 'rejected' && status !== 'allowed_warning') return null
-  const kind = typeof info['rateLimitType'] === 'string' ? ` (${info['rateLimitType']})` : ''
-  const resetsAt = typeof info['resetsAt'] === 'number' ? info['resetsAt'] : null
-  const resets = resetsAt ? `; resets ${new Date(resetsAt * 1000).toISOString()}` : ''
-  const utilization = info['utilization']
-  const used =
-    typeof utilization === 'number' && Number.isFinite(utilization) && utilization >= 0
-      ? ` — ${String(Math.round(utilization * 100))}% used`
-      : ''
-  return status === 'rejected'
-    ? `claude is rate-limited${kind} — the turn may stall until it resets${resets}`
-    : `claude is approaching its rate limit${kind}${used}${resets}`
+type ClaudeLimitFrame = {
+  status: string
+  window: string | undefined
+  resetsAt: number | undefined
+  utilization: number | undefined
+  creditsRequired: boolean
+  readings: Extract<RuntimeEvent, { type: 'provider_usage' }>['readings']
 }
 
-function rateLimitCleared(info: Record<string, unknown>): RuntimeEvent | null {
-  if (info['status'] !== 'allowed') return null
+function limitNumbers(info: Record<string, unknown>) {
+  const { utilization, resetsAt } = info
   return {
-    type: 'provider_limit_clear',
-    window: typeof info['rateLimitType'] === 'string' ? info['rateLimitType'] : '',
-    source: 'rate_limit_event',
+    utilization: typeof utilization === 'number' ? utilization : undefined,
+    resetsAt: typeof resetsAt === 'number' ? resetsAt * 1000 : undefined,
   }
 }
 
-function rateLimitUsage(info: Record<string, unknown>): RuntimeEvent | null {
+export function decodeClaudeLimitFrame(message: SDKMessage): ClaudeLimitFrame | null {
+  if (message.type !== 'rate_limit_event') return null
+  const record = (message as unknown as { rate_limit_info?: unknown }).rate_limit_info
+  const info = isRecord(record) ? record : {}
+  const window = typeof info['rateLimitType'] === 'string' ? info['rateLimitType'] : undefined
+  const numbers = limitNumbers(info)
   const unified = info['unifiedWindows']
   const windows = Object.entries({
-    ...(typeof info['rateLimitType'] === 'string' ? { [info['rateLimitType']]: info } : {}),
+    ...(window === undefined ? {} : { [window]: info }),
     ...(isRecord(unified) ? unified : {}),
-  }).flatMap(([window, value]) =>
-    isRecord(value) ? [[window, value] as [string, Record<string, unknown>]] : [],
-  )
-  const readings = windows
-    .slice(0, MAX_USAGE_WINDOWS)
-    .map(([window, value]) => {
-      const utilization = value['utilization']
-      const resetsAt = value['resetsAt']
-      return {
-        window: window.slice(0, 120),
-        usedPercent:
-          typeof utilization === 'number' && utilization >= 0
-            ? Math.round(utilization * 1000) / 10
-            : null,
-        resetsAt: typeof resetsAt === 'number' && resetsAt >= 0 ? resetsAt * 1000 : null,
-      }
-    })
-    .filter((reading) => reading.usedPercent !== null || reading.resetsAt !== null)
-  return readings.length === 0 ? null : { type: 'provider_usage', readings }
+  }).flatMap(([name, value]) => (isRecord(value) ? [[name, value] as const] : []))
+  const readings = windows.slice(0, MAX_USAGE_WINDOWS).flatMap(([name, value]) => {
+    const { utilization, resetsAt } = value === info ? numbers : limitNumbers(value)
+    const usedPercent =
+      utilization !== undefined && utilization >= 0 ? Math.round(utilization * 1000) / 10 : null
+    const reset = resetsAt !== undefined && resetsAt >= 0 ? resetsAt : null
+    return usedPercent === null && reset === null
+      ? []
+      : [{ window: name.slice(0, 120), usedPercent, resetsAt: reset }]
+  })
+  return {
+    status: readString(info, 'status'),
+    window,
+    ...numbers,
+    creditsRequired: readString(info, 'errorCode') === 'credits_required',
+    readings,
+  }
+}
+
+function rateLimitNotice(frame: ClaudeLimitFrame): RuntimeEvent | null {
+  const { status, window, resetsAt, utilization } = frame
+  if (status === 'allowed') {
+    return { type: 'provider_limit_clear', window: window ?? '', source: 'rate_limit_event' }
+  }
+  if (status !== 'rejected' && status !== 'allowed_warning') return null
+  const stopped = status === 'rejected'
+  const kind = window === undefined ? '' : ` (${window})`
+  const reset = resetsAt ? new Date(resetsAt) : null
+  const resets = reset === null ? '' : `; resets ${reset.toISOString()}`
+  const used =
+    utilization !== undefined && Number.isFinite(utilization) && utilization >= 0
+      ? Math.round(utilization * 100)
+      : null
+  const message = stopped
+    ? `claude is rate-limited${kind} — the turn may stall until it resets${resets}`
+    : `claude is approaching its rate limit${kind}${used === null ? '' : ` — ${String(used)}% used`}${resets}`
+  return {
+    type: 'error',
+    message,
+    fatal: false,
+    providerLimit: {
+      provider: 'claude',
+      window: window ?? '',
+      standing: stopped ? 'stopped' : 'about-to-stop',
+      resetsAt: reset?.getTime() ?? null,
+      usedPercent: stopped || !Number.isFinite(used) ? null : used,
+    },
+  }
 }
 
 function messageTypeCategory(type: NonContentMessageType): UnknownCategory {
@@ -1106,28 +1126,23 @@ export class ClaudeLimitWatch {
   private rejected: TurnLimit | null = null
   private replyHitALimit = false
 
-  observe(message: SDKMessage): void {
+  observe(message: SDKMessage, frame = decodeClaudeLimitFrame(message)): void {
     if (message.type === 'assistant') {
       if (message.error === 'rate_limit') this.replyHitALimit = true
       return
     }
-    if (message.type !== 'rate_limit_event') return
-    const info = (message as unknown as { rate_limit_info?: unknown }).rate_limit_info
-    const status = readString(info, 'status')
+    if (frame === null) return
+    const { status, window, resetsAt, creditsRequired } = frame
     if (status === 'allowed') this.rejected = null
     if (status !== 'rejected') return
-    const window = readString(info, 'rateLimitType')
-    const resetsAt = readNumber(info, 'resetsAt')
     this.rejected =
-      window === ''
+      window === undefined || window === ''
         ? null
         : {
             provider: 'claude',
             window,
-            ...(resetsAt === undefined ? {} : { resetsAt: resetsAt * 1000 }),
-            ...(readString(info, 'errorCode') === 'credits_required'
-              ? { creditsRequired: true as const }
-              : {}),
+            ...(Number.isFinite(resetsAt) ? { resetsAt } : {}),
+            ...(creditsRequired ? { creditsRequired: true as const } : {}),
           }
   }
 
