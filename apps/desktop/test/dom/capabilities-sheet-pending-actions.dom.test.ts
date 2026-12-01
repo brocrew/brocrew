@@ -37,13 +37,6 @@ function sheetHost(externalMcpServers: AgentIdentities['externalMcpServers'] = [
       defaultApprovalMode: 'ask',
       externalMcpServers,
     })),
-    setExternalMcpServers: vi.fn(
-      async (input: Parameters<RuntimeBridge['setExternalMcpServers']>[0]) => {
-        structuredClone(input)
-        identity = { ...identity, externalMcpServerIds: [...input.externalMcpServerIds] }
-        return identity
-      },
-    ),
     setAgentProvider: vi.fn(
       async (
         input: Parameters<RuntimeBridge['setAgentProvider']>[0],
@@ -110,7 +103,6 @@ describe('capabilities sheet pending actions', () => {
     expect(words(m.q('capabilities-title'))).toBe('Fictional Worker')
     expect(button(m, 'capabilities-cancel').disabled).toBe(false)
     expect(m.all('capabilities-load-error')).toHaveLength(0)
-    expect(host.setExternalMcpServers).not.toHaveBeenCalled()
   })
 
   it('disables the provider control while writing and restores the saved provider after a refusal', async () => {
@@ -130,7 +122,6 @@ describe('capabilities sheet pending actions', () => {
       profileId: 'fictional-worker',
       provider: 'claude',
     })
-    expect(host.setExternalMcpServers).not.toHaveBeenCalled()
     pending.reject(new Error('The fictional host kept the previous provider.'))
     await expect.poll(() => m.all('capabilities-provider-error').length).toBe(1)
     expect(words(m.q('capabilities-provider-error'))).toBe(
@@ -143,7 +134,6 @@ describe('capabilities sheet pending actions', () => {
     expect(select.disabled).toBe(false)
     expect(select.value).toBe('claude')
     expect(host.setAgentProvider).toHaveBeenCalledTimes(2)
-    expect(host.setExternalMcpServers).not.toHaveBeenCalled()
   })
 })
 

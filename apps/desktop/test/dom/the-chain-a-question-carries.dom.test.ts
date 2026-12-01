@@ -52,7 +52,6 @@ const NAME = (id: string): string => id.replace('sess_', '')
       defaultApprovalMode: 'ask',
       externalMcpServers: [],
     }),
-    setExternalMcpServers: async () => null,
   },
 }
 

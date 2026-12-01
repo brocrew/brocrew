@@ -26,7 +26,7 @@ class AnonymousSink extends WindowSink {
   override readonly aPersonIsBehindIt = false
 }
 
-describe('355 · the identity door a person writes through', () => {
+describe('355 · the identity roster and the person’s approval default', () => {
   let userData: string
   let work: string
   let db: AppDatabase
@@ -100,27 +100,6 @@ describe('355 · the identity door a person writes through', () => {
     executeRuntimeCommand(host, sink, raw)
 
   describe('§2 · what the door will not do', () => {
-    /** ⛔ Criterion 12, at the door: configuring a name into existence is the act the rail refuses. */
-    it('⛔ refuses to configure an identity that does not exist, and creates nothing', async () => {
-      const answer = await overTheWire({
-        kind: 'setExternalMcpServers',
-        externalMcpServerIds: [],
-        profileId: 'ghost',
-      })
-      expect(answer).toBe(null)
-      expect(store.agentIdentityOf('ghost')).toBe(null)
-      // ⚑ The positive: the same call for an identity that DOES exist is not null, so the null above
-      // is criterion 12 and not this door being broken.
-      await bringIdentityIntoBeing('real')
-      expect(
-        await overTheWire({
-          kind: 'setExternalMcpServers',
-          externalMcpServerIds: [],
-          profileId: 'real',
-        }),
-      ).not.toBe(null)
-    })
-
     /** ⛔ …and READING may not create one either (§4 of the dispatch). */
     it('⛔ listing the identities creates no row for a folder that has none', async () => {
       folders = ['ghost-folder']
@@ -148,7 +127,7 @@ describe('355 · the identity door a person writes through', () => {
       await expect(overTheWire(command, window)).resolves.not.toThrow()
     })
 
-    it('lets a colleague change an existing identity’s servers while keeping unknown targets absent', async () => {
+    it('reads the roster on the person’s channel', async () => {
       await bringIdentityIntoBeing('pm')
       const sink = new AnonymousSink('agent:colleague')
       await expect(overTheWire({ kind: 'agentIdentities' }, sink)).rejects.toThrow(
@@ -157,18 +136,6 @@ describe('355 · the identity door a person writes through', () => {
       await expect(overTheWire({ kind: 'agentIdentities' }, window)).resolves.toMatchObject({
         identities: expect.arrayContaining([expect.objectContaining({ slug: 'pm' })]),
       })
-      await expect(
-        overTheWire(
-          { kind: 'setExternalMcpServers', profileId: 'pm', externalMcpServerIds: [] },
-          sink,
-        ),
-      ).resolves.toMatchObject({ slug: 'pm' })
-      await expect(
-        overTheWire(
-          { kind: 'setExternalMcpServers', profileId: 'missing', externalMcpServerIds: [] },
-          sink,
-        ),
-      ).resolves.toBeNull()
     })
 
     /** ⚠️ The sentence names the fact, so a person reading a log learns what was missing. */

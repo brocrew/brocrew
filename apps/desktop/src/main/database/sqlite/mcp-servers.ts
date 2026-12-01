@@ -9,12 +9,10 @@ export type McpServerStore = Pick<
   | 'append'
   | 'atomically'
   | 'externalMcpServers'
-  | 'grantExternalMcpServer'
   | 'mcpServerRequestsWaiting'
   | 'nextOrdinal'
   | 'registerExternalMcpServer'
   | 'removeExternalMcpServer'
-  | 'setExternalMcpServers'
 >
 
 /** Thrown inside an approval's transaction so it rolls back when its asker is starting. */
@@ -44,9 +42,6 @@ export function createSqliteMcpServerBook(store: McpServerStore): McpServerBook 
     return { ordinal, at, event }
   }
   return {
-    async setExternalMcpServers(profileSlug, serverIds) {
-      return store.setExternalMcpServers(profileSlug, serverIds)
-    },
     async registerExternalMcpServer(said) {
       return store.registerExternalMcpServer({ name: said.name, url: said.url, reach: said.reach })
     },
@@ -58,7 +53,6 @@ export function createSqliteMcpServerBook(store: McpServerStore): McpServerBook 
       try {
         done = store.atomically((): RequestApproval => {
           if (!stillWaiting(said.requestId)) return { is: 'gone' }
-          // A second name for a registered address could reach agents the first one does not.
           const there = store
             .externalMcpServers()
             .find((one) => theAddressOf(one.url) === theAddressOf(said.url))
@@ -71,15 +65,10 @@ export function createSqliteMcpServerBook(store: McpServerStore): McpServerBook 
           const row = store.registerExternalMcpServer({
             name: said.name,
             url: said.url,
-            reach: said.reach,
+            reach: 'everyone',
           })
           // A name an agent's request holds is taken only at the person's Add form.
           if (row === null) return { is: 'superseded' }
-          const grants =
-            said.reach === 'everyone' ? null : store.grantExternalMcpServer(row.name, said.agents)
-          if (said.reach !== 'everyone' && grants === null)
-            throw new Error(`${row.name} is not registered`)
-          const notGiven = grants?.missing ?? []
           const appended = appendTheSettledRow(
             said.asker,
             {
@@ -88,12 +77,11 @@ export function createSqliteMcpServerBook(store: McpServerStore): McpServerBook 
               ending: 'approved',
               by: said.by,
               offered: said.offered,
-              ...(notGiven.length === 0 ? {} : { notGiven }),
             },
             said.at,
           )
           if (appended === 'starting') throw new TheAskerIsStarting()
-          return { is: 'approved', row, granted: grants?.granted ?? null, notGiven, appended }
+          return { is: 'approved', row, appended }
         })
       } catch (error) {
         if (error instanceof TheAskerIsStarting) return { is: 'starting' }

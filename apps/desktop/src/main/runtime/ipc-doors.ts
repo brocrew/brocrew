@@ -95,7 +95,6 @@ const DURING_A_QUIT: Record<RuntimeCommandKind, QuitRuling> = {
   // the app stops being able to act on it.
   skills: 'refused',
   agentIdentities: 'refused',
-  setExternalMcpServers: 'refused',
   // 🔴 **516 · refused, with the capability door above as the precedent and one reason of its own.**
   // ⛔ The statement is the ledger's, and it writes a row only a later LAUNCH could use — and there
   // are no later launches, because `createSession` is already refused by the host. ⚠️ **The reason

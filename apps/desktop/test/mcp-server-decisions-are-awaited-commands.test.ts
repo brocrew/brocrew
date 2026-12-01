@@ -13,7 +13,6 @@ import { mcpRequestWorld, type McpRequestWorld } from './helpers/mcp-server-requ
 function aTurnLater(book: McpServerBook): McpServerBook {
   const later = () => new Promise<void>((resolve) => setImmediate(resolve))
   return {
-    setExternalMcpServers: async (...said) => (await later(), book.setExternalMcpServers(...said)),
     registerExternalMcpServer: async (...said) => (
       await later(),
       book.registerExternalMcpServer(...said)
@@ -76,9 +75,7 @@ describe('the MCP server doors answer only after their writes', () => {
     expect(answer).toMatchObject({ outcome: 'taken' })
     expect((answer as { reason: string }).reason).toMatch(/^Registered\./u)
     expect(world.store.externalMcpServers().map((one) => one.name)).toEqual(['fictional-notes'])
-    expect(world.store.externalMcpServersFor('writer').map((one) => one.name)).toEqual([
-      'fictional-notes',
-    ])
+    expect(world.store.externalMcpServers().map((one) => one.name)).toEqual(['fictional-notes'])
     expect(endings(id)).toMatchObject([{ ending: 'approved' }])
   })
 
@@ -106,20 +103,14 @@ describe('the MCP server doors answer only after their writes', () => {
     expect(endings(id)).toMatchObject([{ ending: 'superseded' }])
   })
 
-  it('setting and removing a server have written when they answer', async () => {
+  it('adding and removing a server have written when they answer', async () => {
     const server = await world.server()
     const row = await host.registerExternalMcpServer({
       name: 'fictional-notes',
       url: server.url,
       reach: 'restricted',
     })
-    const saved = await executeRuntimeCommand(host, world.window, {
-      kind: 'setExternalMcpServers',
-      profileId: 'writer',
-      externalMcpServerIds: [row.id],
-    })
-    expect(saved).toMatchObject({ externalMcpServerIds: [row.id] })
-    expect(world.store.externalMcpServersFor('writer').map((one) => one.id)).toEqual([row.id])
+    expect(world.store.externalMcpServers()).toEqual([row])
     expect(
       await executeRuntimeCommand(host, world.window, {
         kind: 'removeExternalMcpServer',
@@ -127,7 +118,6 @@ describe('the MCP server doors answer only after their writes', () => {
       }),
     ).toBe(true)
     expect(world.store.externalMcpServers()).toEqual([])
-    expect(world.store.externalMcpServersFor('writer')).toEqual([])
   })
 
   it('the running asker takes no ordinal the settled row holds while the command resolves', async () => {

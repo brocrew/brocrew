@@ -22,9 +22,7 @@ export function agentRosterForWire(): AgentIdentities {
 
 interface RosterBridgeAnswers {
   list: AgentIdentities
-  saved: unknown[]
   loadFails: string | null
-  saveFails?: string | null
 }
 
 export function rosterSettingsBridge(read: () => RosterBridgeAnswers) {
@@ -33,14 +31,6 @@ export function rosterSettingsBridge(read: () => RosterBridgeAnswers) {
       const { list, loadFails } = read()
       if (loadFails !== null) throw new Error(loadFails)
       return list
-    },
-    setExternalMcpServers: async (input: unknown) => {
-      // Electron checks the payload with structured clone, which rejects a Vue proxy.
-      structuredClone(input)
-      const { list, saved, saveFails } = read()
-      saved.push(input)
-      if (saveFails != null) throw new Error(saveFails)
-      return list.identities[0] ?? null
     },
   }
 }

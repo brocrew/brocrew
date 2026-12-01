@@ -56,7 +56,6 @@ const roster = (runsOn: ItsProvider): AgentIdentities => ({
 const storeOver = (list: AgentIdentities): AgentStore =>
   createAgentStore({
     agentIdentities: async () => list,
-    setExternalMcpServers: async () => list.identities[0] ?? null,
     setAgentProvider: async () => null,
   } as unknown as RuntimeBridge)
 

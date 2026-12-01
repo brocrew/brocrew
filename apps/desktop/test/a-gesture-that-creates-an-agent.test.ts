@@ -196,7 +196,7 @@ describe('§1 · the refusal reaches a person as the app wrote it', () => {
    *
    * `ipcMain.handle` rejections arrive wrapped: Electron prefixes
    * `Error invoking remote method 'runtime:command': Error: `. ⛔ Every refusal this store has ever
-   * surfaced went to the screen with that in front of it — `setExternalMcpServers`' *"who may ask"*, the
+   * surfaced went to the screen with that in front of it — the
    * kill switch's, and now `419`'s collision sentence. ⚠️ **A fake bridge rejects with a plain
    * `Error`**, so the wrapper exists only in the shipped app: the fixture that would have caught it
    * is the one nobody writes. `session-record.ts`'s `readableError` has owned the strip since

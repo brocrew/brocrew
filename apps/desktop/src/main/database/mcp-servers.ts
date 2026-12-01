@@ -33,8 +33,6 @@ interface ApproveARequest {
   readonly requestId: string
   readonly name: string
   readonly url: string
-  readonly reach: ExternalMcpServerReach
-  readonly agents: readonly string[]
   readonly offered: readonly string[]
   readonly by: ActedBy
   readonly at: number
@@ -52,8 +50,6 @@ export type RequestApproval =
   | {
       readonly is: 'approved'
       readonly row: ExternalMcpServerRow
-      readonly granted: readonly string[] | null
-      readonly notGiven: readonly string[]
       readonly appended: SettledRowAppended
     }
 
@@ -85,8 +81,6 @@ type RequestSettling =
  * commands (card 327). Each command is one transaction: what it reads to decide runs inside it.
  */
 export interface McpServerBook {
-  /** Replace the servers one identity is associated with; `false` when no agent has that name. */
-  setExternalMcpServers(profileSlug: string, serverIds: readonly string[]): Promise<boolean>
   /** Register a server a person added; `null` when that name is taken. */
   registerExternalMcpServer(said: {
     readonly name: string
@@ -97,7 +91,7 @@ export interface McpServerBook {
   removeExternalMcpServer(serverId: string): Promise<boolean>
   /**
    * Approve a request still waiting: its address held by no other name and its name free, then
-   * the server's row, the grants for the agents it named, and its settled row. Anything that fails
+   * the server's row and its settled row. Anything that fails
    * rolls all of it back.
    */
   approveARequest(said: ApproveARequest): Promise<RequestApproval>

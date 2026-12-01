@@ -13,7 +13,6 @@ import {
 } from './server-requests'
 import { newMcpServerRequestId } from '../../db/ids'
 import type {
-  AgentIdentity,
   AnswerAck,
   RuntimeEventMessage,
   RuntimeChangeMessage,
@@ -165,20 +164,6 @@ export class McpServerRequests {
       ...(piece === null ? {} : piece),
     })
     return { ok: true, requestId }
-  }
-
-  /**
-   * Replace the external MCP servers one identity is associated with, and read the identity back;
-   * `null` when no agent has that name.
-   */
-  async setExternalMcpServers(
-    profileSlug: string,
-    externalMcpServerIds: readonly string[],
-  ): Promise<AgentIdentity | null> {
-    if (!(await this.book.setExternalMcpServers(profileSlug, externalMcpServerIds))) return null
-    // A second window showing this identity's sheet re-reads.
-    this.host.theWorldMoved('agents')
-    return this.store.agentIdentityOf(profileSlug)
   }
 
   /** Register after validating the namespace and checking that the endpoint speaks MCP. */
@@ -455,20 +440,16 @@ export class McpServerRequests {
     }
     let told = false
     try {
-      told = this.tellTheAskerItWasApproved(waiting, done.row, offered, done.granted)
+      told = this.tellTheAskerItWasApproved(waiting, done.row, offered)
     } catch (error) {
       console.warn(
         `runtime host registered ${done.row.name} but could not tell the conversation that asked: ${errorMessage(error)}`,
       )
     }
     const registered = `Registered. It offers: ${theToolsItOffered(offered)}.`
-    const notGiven =
-      done.notGiven.length === 0
-        ? ''
-        : ` ${done.notGiven.join(', ')} no longer ${done.notGiven.length === 1 ? 'exists' : 'exist'}, so it was not given to them.`
     return {
       outcome: 'taken',
-      reason: `${registered}${notGiven}${told ? '' : ` ${THE_ASKER_WAS_NOT_TOLD}`}`,
+      reason: `${registered}${told ? '' : ` ${THE_ASKER_WAS_NOT_TOLD}`}`,
     }
   }
 
@@ -526,8 +507,6 @@ export class McpServerRequests {
       requestId: asked.requestId,
       name: asked.name,
       url: asked.url,
-      reach: 'everyone',
-      agents: [],
       offered,
       by,
       at: this.host.now(),
@@ -725,10 +704,9 @@ export class McpServerRequests {
     waiting: McpServerRequestWaiting,
     row: ExternalMcpServerRow,
     offered: readonly string[],
-    granted: readonly string[] | null,
   ): boolean {
     const { requestId } = waiting.requested
-    const forWhom = granted === null ? 'every agent' : granted.join(', ') || 'no agent'
+    const forWhom = 'every agent'
     const asker = this.host.theOneInItsPlace(waiting.conversation)
     const profile = this.store.recordedOne(asker)?.profileId ?? null
     const itsProfileGetsIt =
@@ -763,8 +741,7 @@ export class McpServerRequests {
    * 🔴 **Remove one registered server, and every grant naming it** (516).
    *
    * ⛔ **`false` is *there was no such row*, and it is not an error.** A person pressing Remove twice,
-   * or on a row another window has already removed, has asked for a state that already holds —
-   * {@link SessionStore.setExternalMcpServers}' `false` one door over, for its reason.
+   * or on a row another window has already removed, has asked for a state that already holds.
    *
    * ⚠️ **Nothing running is touched.** A conversation's servers are fixed by the query it was
    * started with (`307`), so this reaches the NEXT launch and the sheet says so.

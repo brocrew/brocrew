@@ -157,7 +157,7 @@ export class ModelCatalogues {
    *  4. **The write**, read back rather than echoed — and ⚑ **R2 · it is the person's last pick on
    *     that provider too**.
    *
-   * ⚠️ **Announced on `agents`**, as `setAgentProvider` and `setExternalMcpServers` are: a second window
+   * ⚠️ **Announced on `agents`**, as `setAgentProvider` is: a second window
    * showing this sheet would otherwise go on drawing a default its new conversations no longer start
    * on. ⛔ **A conversation already open keeps its own** (`whatAModelChoiceReaches` says so).
    */

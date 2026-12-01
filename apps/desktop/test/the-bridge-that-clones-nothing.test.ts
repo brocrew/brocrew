@@ -376,10 +376,6 @@ const HOW_EACH_VERB_IS_BUILT: Record<RuntimeCommandKind, VerbRow> = {
       },
     ],
   },
-  // ⛔ **`plain-by-construction` on both halves**: `agentStore.saveExternalMcpServers` writes
-  // `{ profileId, externalMcpServerIds: [...ids] }` itself — a string and a FRESH array it spreads at
-  // the call, so a reactive list the sheet holds never reaches the wire. §7 drives that.
-  setExternalMcpServers: { how: 'plain-by-construction' },
   revealPath: {
     how: 'handed-over',
     note:
@@ -1148,10 +1144,6 @@ function agentStoreOverTheWire(): {
       seen.push({ verb: 'agentIdentities', input })
       return roster
     },
-    setExternalMcpServers: async (input: unknown) => {
-      seen.push({ verb: 'setExternalMcpServers', input })
-      return roster.identities[0] ?? null
-    },
     setDefaultApprovalMode: async (input: unknown) => {
       seen.push({ verb: 'setDefaultApprovalMode', input })
       return { defaultApprovalMode: 'auto' }
@@ -1161,42 +1153,14 @@ function agentStoreOverTheWire(): {
 }
 
 describe('§7 · the agent store crosses a wire (363)', () => {
-  it('⚑ all three payloads survive the clone, and each arrives as a COPY', async () => {
+  it('loads the roster and carries the approval default over the bridge', async () => {
     const { store, seen } = agentStoreOverTheWire()
     await store.load()
-    const ids = ['ems:docs']
-    expect(await store.saveExternalMcpServers('pm', ids)).toBeNull()
     expect(await store.setApprovalDefault('auto')).toBeNull()
-
-    // ⛔ the save re-reads, so `agentIdentities` is here twice — the order is the store's, not this
-    // test's, and pinning it is what would notice a save that stopped refreshing the list.
-    expect(seen.map(({ verb }) => verb)).toEqual([
-      'agentIdentities',
-      'setExternalMcpServers',
-      'agentIdentities',
-      'setDefaultApprovalMode',
+    expect(seen).toEqual([
+      { verb: 'agentIdentities', input: undefined },
+      { verb: 'setDefaultApprovalMode', input: { mode: 'auto' } },
     ])
-    // ⚑ The store calls `bridge.agentIdentities()` with no argument at all, so the far side is
-    // handed nothing rather than an empty wrapper.
-    expect(seen[0]).toBeDefined()
-    expect(seen[0]?.input).toBeUndefined()
-    expect(seen[1]?.input).toEqual({ profileId: 'pm', externalMcpServerIds: ['ems:docs'] })
-    expect(seen[3]?.input).toEqual({ mode: 'auto' })
-    // ⚠️ The half that says this really went over a wire rather than past one: the far side holds a
-    // copy. Without it every assertion above would pass just as well against a passthrough.
-    expect((seen[1]?.input as { externalMcpServerIds: unknown }).externalMcpServerIds).not.toBe(ids)
-  })
-
-  /**
-   * ⚑ **What the `plain-by-construction` row claims, driven.** The sheet keeps its ticked servers in
-   * reactive state; the store spreads them into a fresh array, so the list crosses.
-   */
-  it('⚑ a server list that is reactive state still crosses, because the store copies it', async () => {
-    const { store, seen } = agentStoreOverTheWire()
-    const ticked = reactive(['ems:docs'])
-    expect(await store.saveExternalMcpServers('pm', ticked)).toBeNull()
-    expect(seen.map(({ verb }) => verb)).toEqual(['setExternalMcpServers', 'agentIdentities'])
-    expect(seen[0]?.input).toEqual({ profileId: 'pm', externalMcpServerIds: ['ems:docs'] })
   })
 })
 

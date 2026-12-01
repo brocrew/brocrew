@@ -18755,13 +18755,6 @@ export class RuntimeHost implements LiveHost {
     return this.agentKnowledge.agentIdentities()
   }
 
-  setExternalMcpServers(
-    profileSlug: string,
-    externalMcpServerIds: readonly string[],
-  ): Promise<AgentIdentity | null> {
-    return this.mcpServerRequests.setExternalMcpServers(profileSlug, externalMcpServerIds)
-  }
-
   registerExternalMcpServer(said: {
     name: string
     url: string

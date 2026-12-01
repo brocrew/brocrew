@@ -698,16 +698,6 @@ describe('682 · a person’s choice holds the whole launch', () => {
         modelChoiceCleared: { provider: 'claude', model: 'opus', effort: null },
       })
     })
-
-    it('⚑ `setExternalMcpServers` announces `agents` too (inbox 10) — and only when it wrote', async () => {
-      anAgent('builder')
-      announced = []
-      expect(await host.setExternalMcpServers('builder', [])).not.toBeNull()
-      expect(announced).toEqual(['agents'])
-      announced = []
-      expect(await host.setExternalMcpServers('nobody', [])).toBeNull()
-      expect(announced).toEqual([])
-    })
   })
 
   /* ─────────────────────────────── §4 · `R31c`, and inbox 4 and 5 — what a wake runs on ── */

@@ -131,7 +131,7 @@ describe('341 · the rails, before anything can reach them', () => {
    * ⛔ **Bring an identity into existence the only way anything can** — by a person running a
    * conversation as it — and then close that conversation so the identity is free.
    *
-   * ⚑ This IS criterion 12 from the inside. `setExternalMcpServers` refuses to create a row, and a
+   * ⚑ This IS criterion 12 from the inside. A
    * give refuses a name with no row — ⚑ unless it asks for a new agent (D-016 · R3), which is
    * `create_agent`'s door one call over — so **an agent is only ever given work as an identity that
    * a person, or an entitled agent, has deliberately brought into being.**
@@ -384,7 +384,6 @@ describe('341 · the rails, before anything can reach them', () => {
       expect(await refusalOf(await give(aPiece('ghost'), as(parent)))).toBe('no-such-profile')
       // ⚑ **And nothing was created for it** — not a row, not a home.
       expect(store.agentIdentityOf('ghost')).toBeNull()
-      expect(store.setExternalMcpServers('ghost', [])).toBe(false)
       // The paired positive: the same call against a name a PERSON has used.
       await bringIdentityIntoBeing('ghost')
       expect((await give(aPiece('ghost'), as(parent))).ok).toBe(true)

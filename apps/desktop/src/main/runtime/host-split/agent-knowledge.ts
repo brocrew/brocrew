@@ -94,7 +94,7 @@ export class AgentKnowledge {
    * ⚑ **Two lists, and the difference between them is the whole answer.**
    * {@link RuntimeHost.profiles} is a `readdir` of `provider-homes/`; `store.agentIdentities` is
    * the ROWS. A folder without a row is an identity nothing has ever run as:
-   * `setExternalMcpServers` refuses it and `admitGive` refuses a give to it (`no-such-profile`), so
+   * `admitGive` refuses a give to it (`no-such-profile`), so
    * it is reported as what it is rather than offered as something to configure. ⛔ **Nothing here
    * creates a row** — asking what identities exist may not bring one into being, which is criterion
    * 12 read from the reading side.

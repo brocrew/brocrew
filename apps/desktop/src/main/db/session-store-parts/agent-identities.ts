@@ -7,7 +7,6 @@ import type {
   McpServerRequestSettledEvent,
 } from '../../../shared/conversation-events'
 import {
-  externalMcpGrantRowId,
   type ExternalMcpServerRow,
   externalMcpServerRowId,
   foldExternalMcpReach,
@@ -141,9 +140,6 @@ type AgentIdentitiesMethods = Pick<
   | 'externalMcpServers'
   | 'registerExternalMcpServer'
   | 'removeExternalMcpServer'
-  | 'externalMcpServersFor'
-  | 'grantExternalMcpServer'
-  | 'setExternalMcpServers'
   | 'defaultApprovalModeChosen'
   | 'defaultApprovalMode'
   | 'setDefaultApprovalMode'
@@ -238,13 +234,9 @@ export function createAgentIdentitiesPart(deps: AgentIdentitiesPartDeps) {
   let externalMcpStatements: {
     listServers: AppStatement
     serverByName: AppStatement
-    serverById: AppStatement
     insertServer: AppStatement
     deleteServer: AppStatement
     grantsOf: AppStatement
-    serversUsableBy: AppStatement
-    insertGrant: AppStatement
-    clearGrantsOf: AppStatement
   } | null = null
   const externalMcpSql = (): NonNullable<typeof externalMcpStatements> =>
     (externalMcpStatements ??= {
@@ -254,31 +246,15 @@ export function createAgentIdentitiesPart(deps: AgentIdentitiesPartDeps) {
       serverByName: db.prepare(
         `SELECT id, name, url, registered_at, reach FROM external_mcp_server WHERE name = ?`,
       ),
-      serverById: db.prepare(
-        `SELECT id, name, url, registered_at, reach FROM external_mcp_server WHERE id = ?`,
-      ),
       insertServer: db.prepare(
         `INSERT OR IGNORE INTO external_mcp_server (id, name, url, registered_at, reach)
          VALUES (?, ?, ?, ?, ?)`,
       ),
       deleteServer: db.prepare(`DELETE FROM external_mcp_server WHERE id = ?`),
-      /** Which servers one identity is granted, as ids — what a surface ticks its boxes from. */
+      /** Historical grant IDs carried on an identity read. */
       grantsOf: db.prepare(
         `SELECT server_id FROM external_mcp_server_grant WHERE identity_id = ? ORDER BY server_id`,
       ),
-      serversUsableBy: db.prepare(
-        `SELECT s.id, s.name, s.url, s.registered_at, s.reach
-           FROM external_mcp_server s
-          WHERE s.reach = 'everyone'
-             OR EXISTS (SELECT 1 FROM external_mcp_server_grant g
-                         WHERE g.server_id = s.id AND g.identity_id = ?)
-          ORDER BY s.registered_at, s.name`,
-      ),
-      insertGrant: db.prepare(
-        `INSERT OR IGNORE INTO external_mcp_server_grant (id, identity_id, server_id, granted_at)
-         VALUES (?, ?, ?, ?)`,
-      ),
-      clearGrantsOf: db.prepare(`DELETE FROM external_mcp_server_grant WHERE identity_id = ?`),
     })
 
   const knowledgeHistory = createAgentKnowledgeHistory(
@@ -916,57 +892,6 @@ export function createAgentIdentitiesPart(deps: AgentIdentitiesPartDeps) {
 
     removeExternalMcpServer(serverId) {
       return externalMcpSql().deleteServer.run(serverId).changes > 0
-    },
-
-    externalMcpServersFor(profileSlug) {
-      return (
-        externalMcpSql().serversUsableBy.all(agentIdentityRowId(profileSlug)) as ExternalMcpRow[]
-      ).map(externalMcpFrom)
-    },
-
-    grantExternalMcpServer(serverName, profileSlugs) {
-      return db.transaction(() => {
-        const server = externalMcpSql().serverByName.get(foldProfileName(serverName)) as
-          ExternalMcpRow | undefined
-        if (server === undefined) return null
-        const granted: string[] = []
-        const missing: string[] = []
-        const at = now()
-        for (const slug of new Set(profileSlugs.map((one) => foldProfileName(one)))) {
-          if (spawnSql().identityBySlug.get(slug) === undefined) {
-            missing.push(slug)
-            continue
-          }
-          externalMcpSql().insertGrant.run(
-            externalMcpGrantRowId(slug, server.name),
-            agentIdentityRowId(slug),
-            server.id,
-            at,
-          )
-          granted.push(slug)
-        }
-        return { granted, missing }
-      })()
-    },
-
-    setExternalMcpServers(profileSlug, externalMcpServerIds) {
-      const rowId = agentIdentityRowId(profileSlug)
-      if (spawnSql().identityBySlug.get(foldProfileName(profileSlug)) === undefined) return false
-      db.transaction(() => {
-        externalMcpSql().clearGrantsOf.run(rowId)
-        const at = now()
-        for (const serverId of new Set(externalMcpServerIds)) {
-          const row = externalMcpSql().serverById.get(serverId) as ExternalMcpRow | undefined
-          if (row === undefined) continue
-          externalMcpSql().insertGrant.run(
-            externalMcpGrantRowId(profileSlug, row.name),
-            rowId,
-            row.id,
-            at,
-          )
-        }
-      })()
-      return true
     },
 
     defaultApprovalModeChosen() {

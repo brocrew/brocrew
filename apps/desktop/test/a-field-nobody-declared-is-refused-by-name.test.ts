@@ -3,7 +3,6 @@ import {
   fixtureProviderConfig,
   RecordingSink as WindowSink,
 } from './lib/host-fixture'
-import { agentRosterForWire } from './lib/agent-roster-fixture'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -16,16 +15,14 @@ import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost, type RuntimeHostDeps } from '../src/main/runtime/runtime-host'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
-import { executeRuntimeCommand, runtimeCommandSchema } from '../src/main/runtime/ipc'
-import { createAgentStore } from '../src/renderer/src/lib/agent-store'
-import type { AgentIdentities, AgentIdentity, RuntimeBridge } from '../src/shared/runtime-ipc'
+import { executeRuntimeCommand } from '../src/main/runtime/ipc'
+import type { AgentIdentities } from '../src/shared/runtime-ipc'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const migrationsFolder = join(here, '../src/main/db/migrations')
 
 /**
- * 🔴 **D-020 · a field nobody declared is refused by name, on the two commands a person's settings
- * travel by.**
+ * 🔴 **D-020 · a field nobody declared is refused by name, on the roster command.**
  *
  * ⚠️ **Every refusal is read off the wire's own sentence**, `describeIssues`' *"path: message"* —
  * an `unrecognized_keys` issue is raised at the command's ROOT, so its path is `(root)` and the
@@ -114,78 +111,10 @@ describe('D-020 · a field nobody declared is refused by name', () => {
     })
   })
 
-  describe('§2 · the sheet’s Save', () => {
-    it.each([
-      ['a grant an older window still sends', { grant: { maxDepth: 4 } }, 'grant'],
-      ['a mistyped second ids list', { externalMcpServerId: [] }, 'externalMcpServerId'],
-    ] as const)(
-      '🔴 setExternalMcpServers refuses %s beside a valid payload, and names it',
-      async (_what, stray, key) => {
-        await bringIdentityIntoBeing('pm')
-        await expect(
-          overTheWire({
-            kind: 'setExternalMcpServers',
-            profileId: 'pm',
-            externalMcpServerIds: [],
-            ...stray,
-          }),
-        ).rejects.toThrow(`invalid runtime command: (root): Unrecognized key: "${key}"`)
-      },
-    )
-
-    it('⚑ the same call without the stray field lands, so the refusal above was the stray’s', async () => {
-      await bringIdentityIntoBeing('pm')
-      const saved = (await overTheWire({
-        kind: 'setExternalMcpServers',
-        profileId: 'pm',
-        externalMcpServerIds: [],
-      })) as AgentIdentity | null
-      expect(saved, 'the identity exists, so the write is answered with it').not.toBeNull()
-      expect(saved?.slug).toBe('pm')
-    })
-  })
-
-  describe('§3 · the window sends exactly the declared fields', () => {
-    it('⚑ what the sheet’s save hands the bridge, as the preload frames it, is accepted by the wire, and one stray field makes it not', async () => {
-      const roster = agentRosterForWire()
-      const seen: unknown[] = []
-      const bridge = {
-        agentIdentities: async () => roster,
-        setExternalMcpServers: async (input: unknown) => {
-          seen.push(input)
-          return roster.identities[0] ?? null
-        },
-      } as unknown as RuntimeBridge
-      const agents = createAgentStore(bridge)
-
-      expect(await agents.saveExternalMcpServers('pm', ['ems:docs'])).toBeNull()
-      expect(seen, 'the save reached the bridge once').toHaveLength(1)
-
-      // ⚑ **Framed as the preload frames it** (`command({ kind: 'setExternalMcpServers', ...input })`).
-      const carried = { kind: 'setExternalMcpServers', ...(seen[0] as object) }
-      expect(Object.keys(carried).sort()).toEqual(['externalMcpServerIds', 'kind', 'profileId'])
-      const accepted = runtimeCommandSchema.safeParse(carried)
-      expect(accepted.success, accepted.success ? '' : JSON.stringify(accepted.error.issues)).toBe(
-        true,
-      )
-      // ⚑ And the roster read, as the preload frames it: nothing beside `kind`.
-      expect(runtimeCommandSchema.safeParse({ kind: 'agentIdentities' }).success).toBe(true)
-
-      // ⛔ The pair on the same two payloads: one extra field, and each is refused alone, for that
-      // field. Without it the acceptance above would pass against a schema that accepts anything.
-      for (const strayed of [
-        { ...carried, savedAt: 0 },
-        { kind: 'agentIdentities', savedAt: 0 },
-      ]) {
-        const refused = runtimeCommandSchema.safeParse(strayed)
-        expect(refused.success, `${strayed.kind} with a stray field`).toBe(false)
-        if (refused.success) continue
-        expect(refused.error.issues).toHaveLength(1)
-        expect(refused.error.issues[0]).toMatchObject({
-          code: 'unrecognized_keys',
-          keys: ['savedAt'],
-        })
-      }
-    })
+  it('rejects the retired profile-grant command at the wire', async () => {
+    await bringIdentityIntoBeing('pm')
+    await expect(
+      overTheWire({ kind: 'setExternalMcpServers', profileId: 'pm', externalMcpServerIds: [] }),
+    ).rejects.toThrow('invalid runtime command')
   })
 })

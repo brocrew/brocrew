@@ -520,28 +520,8 @@ export type RuntimeCommand =
    */
   | { kind: 'agentIdentities' }
   /**
-   * 🔴 **Every RESTRICTED external MCP server one identity is associated with, COMPLETE** (516,
-   * narrowed by 524).
-   *
-   * ⛔ **The list is required and never optional**: an empty list is *this person unticked every
-   * box*. ⚑ An id naming no registered row writes nothing — a sheet left open while another window
-   * removed a server must not fail its save. ⚠️ It cannot create an identity: a slug with no row
-   * answers `null`.
-   */
-  | {
-      kind: 'setExternalMcpServers'
-      profileId: string
-      externalMcpServerIds: readonly string[]
-    }
-  /**
    * 🔴 **Register one external MCP server, globally** (516, HO-040 §4.2) — a PERSON's verb, on no
    * toolset.
-   *
-   * ⛔ **Registration decides who it is for, and the default is EVERYONE** (524, `HO-048` §1).
-   * HO-040 §4.2 had split the act in two — register, then grant per identity — and the PO withdrew
-   * that default: *"an argument about one agent that does not exist yet, applied to every agent that
-   * does."* ⚑ So `reach` rides on this command, and `setExternalMcpServers` is what reaches a
-   * server somebody deliberately restricted.
    *
    * The host checks that the address speaks MCP before adding a registry row.
    *
@@ -595,7 +575,7 @@ export type RuntimeCommand =
    * a choice has said something different from a person who chose the fallback's value, and the
    * column can hold both.
    *
-   * ⛔ **It cannot create an identity**, which is `setExternalMcpServers`' refusal and criterion 12: a
+   * ⛔ **It cannot create an identity**, which is criterion 12: a
    * slug with no row answers `null`.
    */
   | { kind: 'setAgentProvider'; profileId: string; provider: Provider | null }

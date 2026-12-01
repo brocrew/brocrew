@@ -1,3 +1,4 @@
+import { seedLegacyMcpGrant } from './lib/legacy-mcp-grant-fixture'
 import {
   fixtureProviderConfig,
   neutralHostDeps,
@@ -87,7 +88,8 @@ describe('an identity that outlives a project', () => {
         reach: 'restricted',
       })
       if (server === null) throw new Error('the server was not registered')
-      const saved = await host.setExternalMcpServers('explorer', [server.id])
+      seedLegacyMcpGrant(db, 'explorer', server.id)
+      const saved = store.agentIdentityOf('explorer')
       expect(saved?.externalMcpServerIds).toEqual([server.id])
 
       store.create({
@@ -100,8 +102,8 @@ describe('an identity that outlives a project', () => {
       expect(store.agentIdentityOf('explorer')?.externalMcpServerIds).toEqual([server.id])
     })
 
-    it('still refuses to configure an identity that does not exist, and creates nothing', async () => {
-      expect(await host.setExternalMcpServers('nobody', [])).toBeNull()
+    it('reading a missing identity creates nothing', () => {
+      expect(store.agentIdentityOf('nobody')).toBeNull()
       expect(db.prepare('SELECT count(*) AS n FROM agent_identity').get()).toEqual({ n: 0 })
     })
 

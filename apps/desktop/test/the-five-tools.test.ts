@@ -1406,7 +1406,6 @@ describe('347 · the five tools', () => {
         'admitGive',
         // The person's identity doors stay off this one.
         'agentIdentities',
-        'setExternalMcpServers',
       ]) {
         expect(code).not.toContain(forbidden)
       }

@@ -98,7 +98,7 @@ describe('a late discovery failure describes the request’s current ending', ()
       stillOpen: false,
     })
     expect(world.store.externalMcpServers()).toEqual([added])
-    expect(world.store.externalMcpServersFor('writer')).toEqual([])
+    expect(world.store.agentIdentityOf('writer')?.externalMcpServerIds).toEqual([])
     expect(endings(id)).toHaveLength(1)
     await expect
       .poll(() => world.sent.map((one) => one.text).join(''))
@@ -156,7 +156,7 @@ describe('a late discovery failure describes the request’s current ending', ()
         })
         expect(world.store.externalMcpServers()).toEqual([added])
       }
-      expect(world.store.externalMcpServersFor('writer')).toEqual([])
+      expect(world.store.agentIdentityOf('writer')?.externalMcpServerIds).toEqual([])
       expect(endings(id)).toEqual([])
       expect(world.store.mcpServerRequestsWaiting()).toHaveLength(1)
       world.startWait = null
@@ -305,7 +305,7 @@ describe('a late discovery failure describes the request’s current ending', ()
     expect(world.store.externalMcpServers()).toEqual([added])
     expect(endings(id)).toEqual([])
     expect(world.store.mcpServerRequestsWaiting()).toHaveLength(1)
-    expect(world.store.externalMcpServersFor('writer')).toEqual([])
+    expect(world.store.agentIdentityOf('writer')?.externalMcpServerIds).toEqual([])
     world.startWait = null
     arrival.release()
     await start

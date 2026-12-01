@@ -84,7 +84,6 @@ function storeOver(): AgentStore {
       return row
     },
     removeExternalMcpServer: async () => true,
-    setExternalMcpServers: async () => answers.list.identities[0] ?? null,
     // ⚑ **696 · the door's answer since `682`** — the identity AND what it cleared (`AgentProviderSet`).
     setAgentProvider: async () => {
       const one = answers.list.identities[0]

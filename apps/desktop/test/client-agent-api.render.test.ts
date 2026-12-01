@@ -28,7 +28,6 @@ function fixture() {
   const write = vi.fn(async ({ mode }: { mode: 'ask' | 'auto' }) => ({ defaultApprovalMode: mode }))
   const agents: ClientAgentApi = {
     agentIdentities: read,
-    setExternalMcpServers: unused,
     setAgentProvider: unused,
     setAgentDisplayName: unused,
     agentInstructions: unused,

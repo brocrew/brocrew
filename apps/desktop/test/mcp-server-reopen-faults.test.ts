@@ -94,7 +94,7 @@ describe('an approved MCP server survives a failed tools reopen', () => {
     expect(world.launches).toHaveLength(1)
     expect(world.handles.get('writer')).toBe(handle)
     expect(approved(id)).toMatchObject([{ ending: 'approved' }])
-    expect(world.store.externalMcpServersFor('writer')).toHaveLength(1)
+    expect(world.store.externalMcpServers()).toHaveLength(1)
     expect(notice()).not.toContain('This conversation was reopened')
     closing.mockRestore()
     await host.send(asker, 'Finish fictional work before the reopen.', world.window)

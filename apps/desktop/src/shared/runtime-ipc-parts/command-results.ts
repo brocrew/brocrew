@@ -435,14 +435,6 @@ export interface RuntimeCommandResults {
   /** Every identity a grant could name, plus the folders that are not one, plus the switch (355). */
   agentIdentities: AgentIdentities
   /**
-   * The identity as it now stands, or **null when there was no row to write to** (355).
-   *
-   * ⛔ **Null is criterion 12 and is not an error.** A person naming an identity nothing has ever
-   * run as is asking to configure something that does not exist; the honest answer is *there is
-   * nothing here*, not a new durable agent with an empty memory and its own provider home.
-   */
-  setExternalMcpServers: AgentIdentity | null
-  /**
    * ⚑ **The registry row that now exists** (516) — read back out of the database, `createAgent`'s
    * shape one table over.
    *
@@ -457,7 +449,7 @@ export interface RuntimeCommandResults {
   removeExternalMcpServer: boolean
   /**
    * The identity as it now stands, or **null when there was no row to write to** (433) —
-   * {@link RuntimeCommandResults.setExternalMcpServers}' rule, and criterion 12 for its reason.
+   * criterion 12.
    *
    * ⚑ **Read back rather than echoed**, which is 339's shape: a surface draws what the database now
    * says, so a fold that refused an unreadable word is visible instead of assumed away.

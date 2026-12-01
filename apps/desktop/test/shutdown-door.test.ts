@@ -356,15 +356,6 @@ const SAMPLES: Record<RuntimeCommandKind, RuntimeCommand> = {
   restoreConversation: { kind: 'restoreConversation', sessionId: 's' },
   checkDeleteConversation: { kind: 'checkDeleteConversation', sessionId: 's' },
   deleteConversation: { kind: 'deleteConversation', sessionId: 's', parts: ['records'] },
-  setExternalMcpServers: {
-    kind: 'setExternalMcpServers',
-    profileId: 'pm',
-    // ⚑ **516 · required on this command, and EMPTY is the sample that changes nothing.** The wire
-    // carries the complete set, so `[]` is *this identity reaches no external server* — which is
-    // what every identity holds until somebody ticks a box, and therefore the sample that cannot
-    // fail for a second reason.
-    externalMcpServerIds: [],
-  },
   // 🔴 **516 · the registry's two writes.** ⚠️ **A name and an address nothing has registered**,
   // which is `createAgent`'s rule three rows up: a sample that got past the quit door would still be
   // refused — the register verb opens a socket to an address with nothing listening on it, and the
@@ -428,7 +419,6 @@ const KINDS = Object.keys(SAMPLES) as RuntimeCommandKind[]
 const NEEDS_A_PERSON = new Set<RuntimeCommandKind>([
   'skills',
   'agentIdentities',
-  'setExternalMcpServers',
   // 🔴 **433's provider door.** ⛔ No rail reads it (`419` §3), and the gate is `createAgent`'s
   // argument: this verb configures an identity, and *"the human is unrestricted"* is a
   // statement about a human, so the channel has to declare one.

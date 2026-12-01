@@ -4,7 +4,6 @@ import type { RuntimeBridge } from './runtime-ipc'
 export type ClientAgentApi = Pick<
   RuntimeBridge,
   | 'agentIdentities'
-  | 'setExternalMcpServers'
   | 'setAgentProvider'
   | 'setAgentDisplayName'
   | 'agentInstructions'

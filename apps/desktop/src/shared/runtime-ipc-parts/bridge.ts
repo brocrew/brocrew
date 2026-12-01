@@ -734,15 +734,6 @@ export interface RuntimeBridge {
    */
   agentIdentities(): Promise<AgentIdentities>
   /**
-   * Replace the restricted external MCP servers one identity is associated with (516). Null when
-   * that identity has no row — see {@link RuntimeCommandResults.setExternalMcpServers}.
-   */
-  setExternalMcpServers(input: {
-    profileId: string
-    /** ⚑ **516 · the COMPLETE set.** */
-    externalMcpServerIds: readonly string[]
-  }): Promise<AgentIdentity | null>
-  /**
    * 🔴 **Register one external MCP server** (516) — a person's verb, on no toolset.
    *
    * ⛔ **Rejects with a sentence** for a reserved or unusable name, an invalid address,

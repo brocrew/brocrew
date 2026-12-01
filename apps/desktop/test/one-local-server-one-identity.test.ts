@@ -1,3 +1,4 @@
+import { seedLegacyMcpGrant } from './lib/legacy-mcp-grant-fixture'
 import {
   startLocalMcpServer,
   type LocalServer,
@@ -164,11 +165,6 @@ describe('one local server, one identity', () => {
   const grantedTo = (slug: string): readonly string[] =>
     host.agentIdentities().identities.find((one) => one.slug === slug)?.externalMcpServerIds ?? []
 
-  /** ⛔ Tick a set of servers on one identity, through the door a person's Save goes through. */
-  const grant = async (slug: string, serverIds: readonly string[]): Promise<void> => {
-    expect(await host.setExternalMcpServers(slug, serverIds)).not.toBeNull()
-  }
-
   const registeredNames = (): string[] =>
     host.agentIdentities().externalMcpServers.map((one) => one.name)
 
@@ -297,7 +293,7 @@ describe('one local server, one identity', () => {
       expect(row.id).toBe(externalMcpServerRowId('jira'))
 
       // 3 · ⛔ **and grants it to ONE identity**, which is the word the PO changed.
-      await grant('worker', [row.id])
+      seedLegacyMcpGrant(db, 'worker', row.id)
       expect(grantedTo('worker')).toEqual([row.id])
       expect(grantedTo(DEFAULT_PROFILE_ID)).toEqual([])
 
@@ -323,7 +319,7 @@ describe('one local server, one identity', () => {
       const sessionId = await personOpens('worker')
       await host.close(sessionId, window)
       const row = await registerRestricted({ name: 'jira', url: server.url })
-      await grant('worker', [row.id])
+      seedLegacyMcpGrant(db, 'worker', row.id)
 
       await host.resumeSession(sessionId, window)
       const reopened = lastLaunch()
@@ -337,12 +333,12 @@ describe('one local server, one identity', () => {
       const server = await localMcpServer(['search_issues'])
       const row = await registerRestricted({ name: 'jira', url: server.url })
       await openAndClose('worker')
-      await grant('worker', [row.id])
+      seedLegacyMcpGrant(db, 'worker', row.id)
       const sessionId = await personOpens('worker')
       expect(lastLaunch().externalMcp?.servers).toHaveLength(1)
       await host.close(sessionId, window)
 
-      await grant('worker', [])
+      db.prepare('DELETE FROM external_mcp_server_grant WHERE server_id = ?').run(row.id)
       await host.resumeSession(sessionId, window)
       expect(lastLaunch().externalMcp?.servers).toEqual([{ name: 'jira', url: server.url }])
     })
@@ -356,7 +352,7 @@ describe('one local server, one identity', () => {
       const server = await localMcpServer(['search_issues'])
       const row = await registerRestricted({ name: 'jira', url: server.url })
       await openAndClose('worker', 'codex')
-      await grant('worker', [row.id])
+      seedLegacyMcpGrant(db, 'worker', row.id)
 
       await personOpens('worker', 'codex')
       expect(lastLaunch().provider).toBe('codex')
@@ -434,7 +430,7 @@ describe('one local server, one identity', () => {
       await personOpens('worker')
       expect(lastLaunch().externalMcp?.servers).toHaveLength(1)
 
-      await grant('worker', [row.id])
+      seedLegacyMcpGrant(db, 'worker', row.id)
       await personOpens('worker')
       expect(lastLaunch().externalMcp?.servers).toHaveLength(1)
     })
@@ -443,7 +439,7 @@ describe('one local server, one identity', () => {
       const server = await localMcpServer(['search_issues'])
       await openAndClose('worker')
       const row = await registerRestricted({ name: 'jira', url: server.url })
-      await grant('worker', [row.id])
+      seedLegacyMcpGrant(db, 'worker', row.id)
       await personOpens('worker')
       expect(lastLaunch().externalMcp?.servers).toHaveLength(1)
 
@@ -468,7 +464,7 @@ describe('one local server, one identity', () => {
       const server = await localMcpServer(['search_issues'])
       await openAndClose('worker')
       const row = await registerRestricted({ name: 'jira', url: server.url })
-      await grant('worker', [row.id])
+      seedLegacyMcpGrant(db, 'worker', row.id)
 
       // ⚠️ **A new STORE, not just a new host** — the statements are prepared on the store, so one
       // that outlived the restart would be the object under test answering for itself

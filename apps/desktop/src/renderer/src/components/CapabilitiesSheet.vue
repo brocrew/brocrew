@@ -370,9 +370,8 @@ const settingsReady = computed(
           <span>{{ store.loadError.value }}</span>
         </p>
         <!-- ⛔ **A profile with no row is a REAL state and this is what the surface does with it** (§4).
-         It is not an error and it is not an empty form: there is nothing to configure, because
-         `setExternalMcpServers` refuses to create the row that would make it configurable. ⚠️ Opening this
-         sheet does not bring one into being. -->
+         It is not an error and it is not an empty form: there is nothing to configure. Opening this sheet does
+         not bring an identity into being. -->
         <!-- ⚠️ **678 · re-worded (rule 8.1).** It said *"…in this project yet. An identity exists once a
          conversation has actually run as it"* — false since `419` (an identity is created with New
          agent, before any conversation) and never scoped to a project — and it named the spawn

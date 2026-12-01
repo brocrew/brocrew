@@ -91,7 +91,6 @@ let answers: Answers
       answers.list = roster([...answers.list.identities, made], answers.list.foldersWithoutARow)
       return Promise.resolve(made)
     },
-    setExternalMcpServers: () => Promise.resolve(answers.list.identities[0] ?? null),
     listResumable: () => Promise.resolve([]),
     listUnresumable: () => Promise.resolve([]),
   },

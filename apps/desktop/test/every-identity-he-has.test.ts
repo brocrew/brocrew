@@ -1,3 +1,4 @@
+import { seedLegacyMcpGrant } from './lib/legacy-mcp-grant-fixture'
 import { fixtureProviderConfig } from './lib/host-fixture'
 import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
 import type { SessionInstructions } from '../src/shared/instruction-contracts'
@@ -864,13 +865,12 @@ describe('558 · every identity he has', () => {
       await host.createAgent({ slug: 'free', displayName: null, provider: null })
       // ⛔ **The registry row is INSERTed rather than registered.** `registerExternalMcpServer`
       // opens a socket to the address a person typed — that is its whole rail — and this test is
-      // about a foreign key, not about a preflight. ⚠️ The association beside it still goes through
-      // `setExternalMcpServers`, which is the door a person presses.
+      // about the foreign key on a legacy grant.
       db.prepare(
         `INSERT INTO external_mcp_server (id, name, url, registered_at, reach)
          VALUES ('ems:notes', 'notes', 'http://127.0.0.1:4310/mcp', 1, 'restricted')`,
       ).run()
-      await host.setExternalMcpServers('free', ['ems:notes'])
+      seedLegacyMcpGrant(db, 'free', 'ems:notes')
       expect(identityOf('free').externalMcpServerIds).toEqual(['ems:notes'])
       expect(host.removeAgent('free')).toEqual({ ok: true, slug: 'free' })
       expect(db.prepare('SELECT count(*) AS n FROM external_mcp_server_grant').get()).toEqual({
@@ -1079,8 +1079,7 @@ describe('558 · every identity he has', () => {
 
     /**
      * ⚑ **A host with no database answers, rather than throwing** — `NULL_SESSION_STORE`'s own contract.
-     * ⛔ Both writes report that nothing happened, which is `setExternalMcpServers`' `false` in the
-     * two shapes these verbs answer in.
+     * Both writes report that nothing happened.
      */
     it('⚑ a host with no ledger renames nothing and removes nothing, and says so', async () => {
       expect(NULL_SESSION_STORE.setAgentDisplayName('worker', 'Worker')).toBe(false)

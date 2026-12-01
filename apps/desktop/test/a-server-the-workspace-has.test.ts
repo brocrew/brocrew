@@ -1,3 +1,4 @@
+import { seedLegacyMcpGrant } from './lib/legacy-mcp-grant-fixture'
 import {
   startLocalMcpServer,
   type LocalServer,
@@ -34,11 +35,7 @@ import { readSessionInstructions } from '../src/main/runtime/instructions'
 import { TOOL_NAMES } from '../src/main/runtime/agent-tools'
 import { executeRuntimeCommand } from '../src/main/runtime/ipc'
 import { DEFAULT_PROFILE_ID } from '../src/shared/runtime-ipc'
-import {
-  externalMcpServerRowId,
-  foldExternalMcpReach,
-  type ExternalMcpServerReach,
-} from '../src/shared/external-mcp'
+import { foldExternalMcpReach, type ExternalMcpServerReach } from '../src/shared/external-mcp'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const migrationsFolder = join(here, '../src/main/db/migrations')
@@ -203,11 +200,6 @@ describe('524 · a server the workspace has', () => {
   ): ReturnType<RuntimeHost['registerExternalMcpServer']> =>
     host.registerExternalMcpServer({ name, url, reach })
 
-  /** ⛔ Tick a set of servers on one identity, through the door a person's Save goes through. */
-  const grant = async (slug: string, serverIds: readonly string[]): Promise<void> => {
-    expect(await host.setExternalMcpServers(slug, serverIds)).not.toBeNull()
-  }
-
   // ───────────────────────────────────────────────────────────────────────────────────────────
   // §1 · the two answers, one identity, one sample
   // ───────────────────────────────────────────────────────────────────────────────────────────
@@ -232,11 +224,6 @@ describe('524 · a server the workspace has', () => {
       ).toEqual([])
 
       expect(await handedTo('worker')).toEqual(['browser', 'kibana'])
-
-      // ⚑ **The control, on the SAME identity in the SAME sample**: tick the restricted one and it
-      // arrives, so the absence above is the reach rule and not a broken launch path.
-      await grant('worker', [externalMcpServerRowId('browser')])
-      expect(await handedTo('worker')).toEqual(['browser', 'kibana'])
     })
 
     it('⚑ …and every identity gets it, including one that has never been opened', async () => {
@@ -246,21 +233,9 @@ describe('524 · a server the workspace has', () => {
       await openAndClose('pm')
       await openAndClose('worker')
 
-      // 🔴 **The fold is asked of the STORE, which is the thing a launch reads** — three identities,
-      // none of them granted anything, all three reaching it.
-      for (const slug of [DEFAULT_PROFILE_ID, 'pm', 'worker']) {
-        expect(
-          store.externalMcpServersFor(slug).map((one) => one.name),
-          `${slug} does not reach a server registered as everyone's`,
-        ).toEqual(['kibana'])
+      for (const slug of [DEFAULT_PROFILE_ID, 'pm', 'worker', 'first-launch']) {
+        expect(await handedTo(slug)).toEqual(['kibana'])
       }
-      // ⛔ **…and a slug no identity has ever run as reaches it too**, which is what *every identity*
-      // means and is not an accident: the column is a property of the SERVER, so there is nothing
-      // about an identity for this answer to depend on. ⚠️ Existence is `agentIdentityOf`'s question
-      // (criterion 12) and a second answer here would be a second place for it to be decided.
-      expect(store.externalMcpServersFor('nobody-has-this-name').map((one) => one.name)).toEqual([
-        'kibana',
-      ])
     })
   })
 
@@ -308,10 +283,10 @@ describe('524 · a server the workspace has', () => {
   })
 
   // ───────────────────────────────────────────────────────────────────────────────────────────
-  // §3 · the narrow half survives, unelaborated
+  // §3 · legacy grant rows and global launch reach
   // ───────────────────────────────────────────────────────────────────────────────────────────
 
-  describe('§3 · a RESTRICTED server still works exactly as 516 built it', () => {
+  describe('§3 · legacy grant rows', () => {
     it('⚑ legacy grants do not change which profiles receive a registered server', async () => {
       const somebodys = await localMcpServer(['drive_browser'])
       const everyones = await localMcpServer(['search_logs'])
@@ -320,16 +295,10 @@ describe('524 · a server the workspace has', () => {
       await openAndClose('worker')
       await openAndClose('pm')
 
-      await grant('worker', [browser.id])
+      seedLegacyMcpGrant(db, 'worker', browser.id)
       expect(await handedTo('worker')).toEqual(['browser', 'kibana'])
-      // ⛔ **One identity holds it and its neighbour does not**, which is `516` §2's whole subject
-      // and the one thing `HO-048` §1.1 keeps: *"the mechanism for the exception."*
       expect(await handedTo('pm')).toEqual(['browser', 'kibana'])
-
-      // ⚑ **Un-ticking takes it away and leaves the other alone** — the save carries the COMPLETE
-      // set, so a person who unticked everything and a payload naming nothing are the same act.
-      await grant('worker', [])
-      expect(await handedTo('worker')).toEqual(['browser', 'kibana'])
+      expect(store.agentIdentityOf('worker')?.externalMcpServerIds).toEqual([browser.id])
     })
 
     it('🔴 a server that is everyone’s AND separately granted arrives ONCE', async () => {
@@ -339,30 +308,15 @@ describe('524 · a server the workspace has', () => {
       const clean = await localMcpServer(['search_logs'])
       const row = await register('kibana', clean.url, 'everyone')
       await openAndClose('worker')
-      await grant('worker', [row.id])
+      seedLegacyMcpGrant(db, 'worker', row.id)
       expect(
         host.agentIdentities().identities.find((one) => one.slug === 'worker')
           ?.externalMcpServerIds,
         'the premise: the grant row was not written',
       ).toEqual([row.id])
 
-      // 🔴 **Once, and the `EXISTS` is what makes that true.** ⚠️ A `JOIN` — which is the shape `516`
-      // shipped and this dispatch replaced — returns the row for the reach arm AND for the grant
-      // row, and a duplicated server reaches the adapter as two entries under one name.
       expect(await handedTo('worker')).toEqual(['kibana'])
       expect(lastLaunch().externalMcp?.servers).toHaveLength(1)
-    })
-
-    it('⛔ a restricted server reaches NOBODY until somebody ticks it', async () => {
-      const somebodys = await localMcpServer(['drive_browser'])
-      await register('browser', somebodys.url, 'restricted')
-      await openAndClose(DEFAULT_PROFILE_ID)
-      await openAndClose('worker')
-      // ⛔ **`516` §3's sentence, re-asserted against the row it is now true of**: a registration
-      // grants nobody. ⚠️ It stopped being true of the default at `HO-048` §1 and is still true here,
-      // which is exactly why the narrow half had to keep its own test.
-      expect(store.externalMcpServersFor(DEFAULT_PROFILE_ID)).toEqual([])
-      expect(store.externalMcpServersFor('worker')).toEqual([])
     })
   })
 

@@ -205,8 +205,6 @@ export interface SessionStore extends OwnNotesStore, WorkLedgerRead, ForestStore
   providerOf(profileSlug: string): Provider | null
   startedOnOf(profileSlug: string): StartedOn
   saveProviderIfNoneIsSaved(profileSlug: string, provider: Provider): boolean
-  /** Replace the external MCP servers one identity is associated with; false: no such identity. */
-  setExternalMcpServers(profileSlug: string, externalMcpServerIds: readonly string[]): boolean
   ownInstructionsOf(profileSlug: string): OwnInstructions
   currentOwnInstructionsOf?(profileSlug: string): OwnInstructionsVersion | null
   readCurrentAgentRules(
@@ -265,10 +263,6 @@ export interface SessionStore extends OwnNotesStore, WorkLedgerRead, ForestStore
   mcpServerRequestsWaiting(unread?: RowsUnread): readonly McpServerRequestWaiting[]
   /** The request by this id, if one was ever made, waiting or settled: its name, and how it ended. */
   mcpServerRequestMade(requestId: string): MadeMcpServerRequest | null
-  grantExternalMcpServer(
-    serverName: string,
-    profileSlugs: readonly string[],
-  ): { readonly granted: readonly string[]; readonly missing: readonly string[] } | null
   externalMcpServers(): readonly ExternalMcpServerRow[]
   registerExternalMcpServer(said: {
     name: string
@@ -276,7 +270,6 @@ export interface SessionStore extends OwnNotesStore, WorkLedgerRead, ForestStore
     reach: ExternalMcpServerReach
   }): ExternalMcpServerRow | null
   removeExternalMcpServer(serverId: string): boolean
-  externalMcpServersFor(profileSlug: string): readonly ExternalMcpServerRow[]
   setAgentProvider(profileSlug: string, provider: Provider | null): boolean
   setAgentDisplayName(profileSlug: string, displayName: string | null): boolean
   renameAgentDisplayName(

@@ -689,15 +689,14 @@ describe('Service lifecycle', () => {
       })
     })
 
-    /** An MCP server a person approved, granted to `agents`, as the approval's producer reads it. */
-    const anApprovedServer = (agents: readonly string[]): unknown => {
+    /** An MCP server a person approved, as the approval's producer reads it. */
+    const anApprovedServer = (): unknown => {
       const row = world.store.registerExternalMcpServer({
         name: 'fictional-notes',
         url: 'http://127.0.0.1:9/fictional-notes',
-        reach: 'restricted',
+        reach: 'everyone',
       })
       if (row === null) throw new Error('the fictional server could not be registered')
-      world.store.grantExternalMcpServer('fictional-notes', agents)
       return row
     }
     /** This app telling `service` a person approved its request, as the decision's door does. */
@@ -709,7 +708,6 @@ describe('Service lifecycle', () => {
               waiting: unknown,
               row: unknown,
               offered: readonly string[],
-              granted: readonly string[] | null,
             ): boolean
           }
         }
@@ -717,7 +715,6 @@ describe('Service lifecycle', () => {
         { requested: { requestId: 'req_fictional' }, conversation: service },
         row,
         ['read_notes'],
-        null,
       )
     const toldOfTheRequest = (service: string): boolean =>
       rows(service, 'user_turn').some(
@@ -748,7 +745,7 @@ describe('Service lifecycle', () => {
     it('reopens a running service for an MCP server a person approved for it with no window', async () => {
       const { host, service, releaseTheTurn } = await aServiceWithWorkQueued()
       const lives = world.handles.length
-      expect(itWasApproved(host, service, anApprovedServer(['browser-driver']))).toBe(true)
+      expect(itWasApproved(host, service, anApprovedServer())).toBe(true)
       // The reopen waits for its turn, then this app stops and starts it with the new tools.
       releaseTheTurn()
       await vi.waitFor(() => {

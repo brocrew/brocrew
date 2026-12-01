@@ -1,3 +1,4 @@
+import { seedLegacyMcpGrant } from './lib/legacy-mcp-grant-fixture'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { agentToolsFor } from '../src/main/runtime/agent-tools'
 import { executeRuntimeCommand } from '../src/main/runtime/ipc'
@@ -418,28 +419,29 @@ describe('the person decides an agent’s MCP server request', () => {
           reach: 'everyone',
         },
       ])
-      expect(world.store.externalMcpServersFor('writer').map((one) => one.name)).toEqual([
-        'fictional-notes',
-      ])
-      expect(world.store.externalMcpServersFor('stranger')).toHaveLength(1)
       await expect.poll(notice).toContain(`The person approved request ${id}`)
     },
   )
 
-  it('approval adds grants without removing a profile’s existing server', async () => {
+  it('approval adds a registry row and preserves a legacy grant', async () => {
     const old = await world.server(['read_old_notes'])
-    await host.registerExternalMcpServer({ name: 'older-notes', url: old.url, reach: 'restricted' })
-    expect(world.store.grantExternalMcpServer('older-notes', ['writer'])).not.toBeNull()
+    const legacy = await host.registerExternalMcpServer({
+      name: 'older-notes',
+      url: old.url,
+      reach: 'restricted',
+    })
+    seedLegacyMcpGrant(world.db, 'writer', legacy.id)
     const server = await world.server()
     const id = await ask(server.url, { who_gets_it: 'only-these-agents', agents: ['writer'] })
     await decide(id)
     await expect.poll(() => ending(id)).toMatchObject({ ending: 'approved' })
     expect(
       world.store
-        .externalMcpServersFor('writer')
+        .externalMcpServers()
         .map((one) => one.name)
         .sort(),
     ).toEqual(['fictional-notes', 'older-notes'])
+    expect(world.store.agentIdentityOf('writer')?.externalMcpServerIds).toEqual([legacy.id])
   })
 
   it('an unknown request id changes no ledger or server', async () => {
@@ -711,6 +713,17 @@ describe('the person decides an agent’s MCP server request', () => {
     await expect.poll(() => world.store.mcpServerRequestsWaiting()).toHaveLength(1)
     expect(await decide(requestId)).toMatchObject({ outcome: 'taken' })
     expect(world.store.externalMcpServers()).toMatchObject([{ reach: 'everyone' }])
+    expect(world.ledger(asker)).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          type: 'mcp_server_requested',
+          requestId,
+          whoGetsIt: 'only-these-agents',
+          agents: ['editor'],
+        }),
+      ]),
+    )
+    expect(world.db.prepare('SELECT * FROM external_mcp_server_grant').all()).toEqual([])
     await expect.poll(notice).toContain(`The person approved request ${requestId}`)
   })
 
@@ -732,7 +745,7 @@ describe('the person decides an agent’s MCP server request', () => {
     noRegistration()
   })
 
-  it('two waiting names for one address cannot widen the first restricted registration', async () => {
+  it('two waiting names for one address cannot create another registration', async () => {
     const server = await world.server()
     const restricted = await ask(server.url, {
       name: 'private-notes',
@@ -750,10 +763,6 @@ describe('the person decides an agent’s MCP server request', () => {
     })
     await expect.poll(() => ending(broader)).toMatchObject({ ending: 'could-not-register' })
     expect(world.store.externalMcpServers()).toEqual(before)
-    expect(world.store.externalMcpServersFor('writer').map((one) => one.name)).toEqual([
-      'private-notes',
-    ])
-    expect(world.store.externalMcpServersFor('stranger')).toEqual(before)
   })
 
   it('Add winning while preflight waits cannot leave a second name at the same address', async () => {
@@ -775,13 +784,16 @@ describe('the person decides an agent’s MCP server request', () => {
     expect(await approval).toMatchObject({ outcome: 'refused', stillOpen: false })
     await expect.poll(() => ending(id)).toMatchObject({ ending: 'could-not-register' })
     expect(world.store.externalMcpServers()).toEqual([added])
-    expect(world.store.externalMcpServersFor('writer')).toEqual([])
   })
 
   it('a failed settlement write rolls back the whole approval and can be retried', async () => {
     const old = await world.server(['old_notes'])
-    await host.registerExternalMcpServer({ name: 'old-notes', url: old.url, reach: 'restricted' })
-    world.store.grantExternalMcpServer('old-notes', ['writer'])
+    const legacy = await host.registerExternalMcpServer({
+      name: 'old-notes',
+      url: old.url,
+      reach: 'restricted',
+    })
+    seedLegacyMcpGrant(world.db, 'writer', legacy.id)
     const server = await world.server()
     const id = await ask(server.url, { who_gets_it: 'only-these-agents', agents: ['writer'] })
     await host.close(asker, world.window)
@@ -794,9 +806,7 @@ describe('the person decides an agent’s MCP server request', () => {
       reason: `BroCrew could not record that decision, so nothing changed: fictional settlement failure. Press it again, or refuse it.`,
     })
     expect(world.store.externalMcpServers().map((one) => one.name)).toEqual(['old-notes'])
-    expect(world.store.externalMcpServersFor('writer').map((one) => one.name)).toEqual([
-      'old-notes',
-    ])
+    expect(world.store.agentIdentityOf('writer')?.externalMcpServerIds).toEqual([legacy.id])
     expect(world.store.mcpServerRequestsWaiting()).toHaveLength(1)
     expect(ending(id)).toBeUndefined()
     expect(world.sent).toEqual([])
@@ -805,10 +815,11 @@ describe('the person decides an agent’s MCP server request', () => {
     await expect.poll(() => ending(id)).toMatchObject({ ending: 'approved' })
     expect(
       world.store
-        .externalMcpServersFor('writer')
+        .externalMcpServers()
         .map((one) => one.name)
         .sort(),
     ).toEqual(['fictional-notes', 'old-notes'])
+    expect(world.store.agentIdentityOf('writer')?.externalMcpServerIds).toEqual([legacy.id])
   })
 
   it('a live settlement append failure never claims an approved row was committed', async () => {
@@ -852,7 +863,7 @@ describe('the person decides an agent’s MCP server request', () => {
       const rows = world.store.externalMcpServers()
       expect(rows).toHaveLength(1)
       expect(added).toMatchObject({ name: 'fictional-notes' })
-      const beforeGrants = world.store.externalMcpServersFor('writer')
+      const beforeGrants = world.store.agentIdentityOf('writer')?.externalMcpServerIds
       const contacted = server.connections
       expect(beforeGrants).toEqual([])
       expect(await decide(id, approve)).toEqual({
@@ -868,7 +879,7 @@ describe('the person decides an agent’s MCP server request', () => {
           `The person registered a server called “fictional-notes” themselves, so request ${id} was taken down.`,
         )
       expect(world.store.externalMcpServers()).toEqual(rows)
-      expect(world.store.externalMcpServersFor('writer')).toEqual(beforeGrants)
+      expect(world.store.agentIdentityOf('writer')?.externalMcpServerIds).toEqual(beforeGrants)
       expect(server.connections).toBe(contacted)
       expect(
         world
@@ -902,10 +913,9 @@ describe('the person decides an agent’s MCP server request', () => {
     })
     await expect.poll(() => ending(id)).toMatchObject({ ending: 'superseded' })
     expect(world.store.externalMcpServers()).toEqual([added])
-    expect(world.store.externalMcpServersFor('writer')).toEqual([])
   })
 
-  it('a committed approval and grants survive a crash snapshot while the asker is mid-turn', async () => {
+  it('a committed approval and registration survive a crash snapshot while the asker is mid-turn', async () => {
     const server = await world.server()
     const id = await ask(server.url, { who_gets_it: 'only-these-agents', agents: ['writer'] })
     const gate = world.gate()
@@ -924,7 +934,7 @@ describe('the person decides an agent’s MCP server request', () => {
     host = world.crashSnapshot()
     expect(closing).not.toHaveBeenCalled()
     expect(ending(id)).toMatchObject({ ending: 'approved' })
-    expect(world.store.externalMcpServersFor('writer')).toHaveLength(1)
+    expect(world.store.externalMcpServers()).toHaveLength(1)
     await host.resumeSession(asker, world.window)
     expect(world.launches.at(-1)?.options.externalMcp?.servers).toMatchObject([
       { name: 'fictional-notes', url: server.url },
@@ -948,7 +958,7 @@ describe('the person decides an agent’s MCP server request', () => {
     expect(world.sent).toEqual([])
     host = await world.restart()
     expect(world.store.messagesWaitingIn(asker)).toHaveLength(1)
-    expect(world.store.externalMcpServersFor('writer')).toHaveLength(1)
+    expect(world.store.externalMcpServers()).toHaveLength(1)
     expect(host.restoreConversation(asker)).toMatchObject({ done: true })
     await host.resumeSession(asker, world.window)
     await expect.poll(notice).toContain(`The person approved request ${id}`)
@@ -996,18 +1006,15 @@ describe('the person decides an agent’s MCP server request', () => {
         'BroCrew could not record that decision, so nothing changed: fictional settlement fault. Press it again, or refuse it.',
     })
     noRegistration()
-    expect(world.store.externalMcpServersFor('writer')).toEqual([])
     expect(ending(id)).toBeUndefined()
     expect(world.sent).toEqual([])
     fault.mockRestore()
     host = await world.restart()
     expect(world.store.mcpServerRequestsWaiting()).toHaveLength(1)
     noRegistration()
-    expect(world.store.externalMcpServersFor('writer')).toEqual([])
     expect(await decide(id)).toMatchObject({ outcome: 'taken' })
     await expect.poll(() => ending(id)).toMatchObject({ ending: 'approved' })
     expect(world.store.externalMcpServers()).toHaveLength(1)
-    expect(world.store.externalMcpServersFor('writer')).toEqual(world.store.externalMcpServers())
     expect(
       world
         .ledger(asker)
@@ -1079,7 +1086,6 @@ describe('the person decides an agent’s MCP server request', () => {
     })
     await expect.poll(() => ending(id)).toMatchObject({ ending: 'superseded' })
     expect(world.store.externalMcpServers()).toEqual([earlier])
-    expect(world.store.externalMcpServersFor('writer')).toEqual([])
   })
 
   it.each(['background', 'planning'] as const)(
@@ -1146,7 +1152,6 @@ describe('the person decides an agent’s MCP server request', () => {
     await new Promise((resolve) => setTimeout(resolve, 25))
     expect(completed).toBe(false)
     noRegistration()
-    expect(world.store.externalMcpServersFor('writer')).toEqual([])
     expect(ending(id)).toBeUndefined()
     world.startWait = null
     gate.release()
@@ -1285,7 +1290,6 @@ describe('the person decides an agent’s MCP server request', () => {
       expect(result.text).toContain('already registered, as “existing-notes”')
       expect(world.store.externalMcpServers()).toEqual([row])
       expect(world.store.mcpServerRequestsWaiting()).toEqual([])
-      expect(world.store.externalMcpServersFor('writer')).toEqual([])
     },
   )
 })

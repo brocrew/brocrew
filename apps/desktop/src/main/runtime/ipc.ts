@@ -760,19 +760,8 @@ export async function executeRuntimeCommand(
     case 'agentIdentities':
       requireAPerson(sink, command.kind)
       return host.agentIdentities() satisfies Answer<'agentIdentities'>
-    case 'setExternalMcpServers':
-      return (await host.setExternalMcpServers(
-        command.profileId,
-        command.externalMcpServerIds,
-      )) satisfies Answer<'setExternalMcpServers'>
     case 'registerExternalMcpServer':
-      // ⛔ **`requireAPerson`, with `setExternalMcpServers` as the precedent** (516, 355, 349). ⚠️ **The
-      // reason is not that a registry row is a capability — it is not, and it grants nobody** — it
-      // is that this door decides what an agent may be given, and HO-005's *"the human is
-      // unrestricted"* is a statement about a HUMAN. ⚑ What keeps an AGENT off it is the same thing
-      // that keeps one off `createAgent`: the verb lives on this wire and on no toolset, which
-      // `the-rails-before-anything-can-reach-them.test.ts` is where the inventory for is pinned.
-      //
+      // Registering a server is a person's command. It is not on any agent toolset.
       // 🔴 **And it is the ONE command on this union that opens a socket**, to an address a person
       // typed. That is the collision preflight and it is the whole rail — see
       // `RuntimeHost.registerExternalMcpServer`.

@@ -154,16 +154,15 @@ describe('one count, one sentence', () => {
 })
 
 describe('a refusal names the control by its own label', () => {
-  it('both refusals of the agent sheet send a person to New agent on the Team page', async () => {
+  it('a missing identity sends a person to New agent on the Team page', async () => {
     const store = createAgentStore({
       agentIdentities: async () => null,
-      setExternalMcpServers: async () => null,
       setAgentProvider: async () => null,
     } as unknown as RuntimeBridge)
-    const saved = await store.saveExternalMcpServers('ghost', [])
     const chose = await store.chooseProviderFor('ghost', 'codex')
     expect(chose.ok).toBe(false)
-    for (const said of [saved, chose.ok ? null : chose.reason]) {
+    if (!chose.ok) {
+      const said = chose.reason
       expect(said).toContain('There is no agent identity called ghost')
       expect(said).toContain('Create it with New agent on the Team page')
       expect(said).not.toMatch(/\brail\b/)

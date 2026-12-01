@@ -153,7 +153,6 @@ function walked<Row>(
 ;(window as unknown as { api?: unknown }).api = {
   runtime: {
     agentIdentities: async () => identities(),
-    setExternalMcpServers: async () => identities().identities[0],
   },
 }
 

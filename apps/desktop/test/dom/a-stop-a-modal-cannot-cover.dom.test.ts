@@ -95,7 +95,6 @@ const TOOLS: ToolRegistry = { set: null, dropped: 0, at: null }
     }),
     keptRules: async () => ({ claude: [], codex: [] }),
     agentIdentities: async () => identities(),
-    setExternalMcpServers: async () => identities().identities[0],
     listResumable: async () => [],
     listUnresumable: async () => [],
     // The delete sheet reads its list as it opens: a path with no break in it is its widest state.

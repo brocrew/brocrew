@@ -44,14 +44,6 @@ interface Action {
 
 const actions: Action[] = [
   {
-    name: 'external MCP servers',
-    invoke: (store) => store.saveExternalMcpServers('worker', ['server']),
-    input: { profileId: 'worker', externalMcpServerIds: ['server'] },
-    success: null,
-    refusal: (reason) => reason,
-    missing,
-  },
-  {
     name: 'provider',
     invoke: (store) => store.chooseProviderFor('worker', 'codex'),
     input: { profileId: 'worker', provider: 'codex' },
@@ -74,7 +66,6 @@ async function setup(held: AgentIdentities | null = initial) {
   const write = vi.fn<(input: unknown) => Promise<typeof saved | null>>(async () => saved)
   const store = createAgentStore({
     agentIdentities: read,
-    setExternalMcpServers: write,
     setAgentProvider: write,
     setAgentDisplayName: write,
   } as unknown as RuntimeBridge)

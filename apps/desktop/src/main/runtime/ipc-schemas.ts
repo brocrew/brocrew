@@ -9,7 +9,6 @@ import { providerSchema } from '@brobot2/shared'
 import { MAX_PATH_CHARS, type RuntimeCommand } from '../../shared/runtime-ipc'
 // ⚑ **516 · the one bound this file needs from the registry's own module.** The RULES stay at the
 // door — see {@link externalMcpServerName} for why a validator must not hold half of them.
-import { MAX_EXTERNAL_MCP_GRANTS } from '../../shared/external-mcp'
 // ⚑ **D-016 · commit 7 · R4 — a title's bound**, the one `give_work` and `update_work` hold.
 import { PIECE_TITLE_CHARS } from '../../shared/piece-called'
 import { MEMORY_EDIT } from '../../shared/agent-memory'
@@ -127,22 +126,6 @@ export const runtimeCommandSchema = z.discriminatedUnion('kind', [
   // without a word.
   z.strictObject({ kind: z.literal('skills'), request: SkillsRequest }),
   z.strictObject({ kind: z.literal('agentIdentities') }),
-  z.strictObject({
-    kind: z.literal('setExternalMcpServers'),
-    // ⛔ **REQUIRED here, unlike the shared `profileId`.** This command is about one identity by
-    // name; an absent one is not "the default profile", it is a caller that has not said which.
-    profileId: profileId.unwrap(),
-    /**
-     * 🔴 **516 · the COMPLETE set of RESTRICTED servers this identity is granted** (narrowed by 524).
-     *
-     * ⛔ **Required, not `.optional()`** — an empty list is *this person unticked every box*.
-     *
-     * ⛔ **`externalMcpServerId` and not `profileId` reused.** A registry id is `ems:<name>`, which
-     * contains a `:` and is therefore NOT an `isPathSegment` — two names for one bound is how a
-     * bound comes to be relaxed for the wrong reason.
-     */
-    externalMcpServerIds: z.array(externalMcpServerId).max(MAX_EXTERNAL_MCP_GRANTS),
-  }),
   /**
    * 🔴 **Register one external MCP server, globally** (516, HO-040 §4.2).
    *
@@ -174,7 +157,7 @@ export const runtimeCommandSchema = z.discriminatedUnion('kind', [
   /**
    * 🔴 **Which provider this identity's next conversation starts on** (433, HO-024 §2.2).
    *
-   * ⛔ **`profileId.unwrap()`, exactly as `setExternalMcpServers` above**: this command is about one
+   * ⛔ **`profileId.unwrap()`**: this command is about one
    * identity by name, and an absent one is not *the default profile*, it is a caller that has not
    * said which. ⚑ **No new `z.string()` declaration** — `wire-bounds.test.ts`'s list is unchanged,
    * because this verb adds no hand-typed field to the wire: a slug that is already declared, and a

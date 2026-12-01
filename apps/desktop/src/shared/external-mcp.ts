@@ -1,63 +1,11 @@
 import { foldProfileName, isPathSegmentShape, PATH_SEGMENT_SHAPE_RULE } from './profile-name'
 
 /**
- * 🔴 **One external MCP server a person registered, and who may reach it** (HO-040 §4.2, `HO-042`
- * §6).
+ * Audience recorded at registration. Older rows may say `restricted`. Launches use the entire
+ * registry for named identities and the provider still handles tool permissions.
  *
- * ## ⛔ Register once globally — and the SERVER says who it is for
- *
- * 🔴 **Per-identity grants are not the default** (`HO-048` §1). ⛔ **The PO's ruling:** *"I justified
- * per-identity grants with* this is the part that makes focused identities genuinely specialised*,
- * which is an argument about one agent that does not exist yet, applied to every agent that does."*
- * ⚠️ **A Kibana server under per-identity-by-default is three manual acts times every identity,
- * forever.**
- *
- * ⚑ **So *is this server everyone's?* is a property of the SERVER** —
- * {@link ExternalMcpServerReach}, one column, defaulting to `'everyone'` — **and the grant table is
- * the mechanism for the exception.** ⛔ *"Do not elaborate it"* (`HO-048` §1.1): a grant still
- * either has a row or it does not, with no nullable boolean and no role-derived default (standing
- * rule 10), and nobody has yet needed a restricted server.
- *
- * ## ⚠️ What this ruling does NOT change, because the next reader will assume otherwise
- *
- * ⛔ **It changes who gets OFFERED a tool. It changes nothing about what happens when one is CALLED**
- * (`HO-048` §1.2). ⚑ An available-to-all server is still governed by the permission a person answers
- * — on Claude every one of its tool calls reaches the guard hook and `canUseTool` and cards like any
- * other consequential action.
- *
- * ## ⛔ The URL is IMMUTABLE, and that is a constraint rather than a preference
- *
- * `HO-042` §6: ⛔ *"a mutable URL would let one global row silently retarget every identity that
- * already trusted it."* ⚑ **So changing an endpoint is remove-and-add**, which deletes every grant
- * by cascade and makes a person grant the new target deliberately. ⚠️ This module therefore offers
- * no edit and the wire carries no save verb — the absence is the rule.
- *
- * ## ⚠️ What this module is NOT
- *
- * The registry stores the HTTP or HTTPS address and the registration settings.
- * *"A registry row says what a person configured; it does not claim that the endpoint is
- * presently alive."* What actually connected is the child's own inventory, which `SessionTools.vue`
- * draws.
- *
- * ⚑ **A `src/shared` module holding no zod and no main-only import**, which is the rule
- * `capabilities.ts` is written under: the renderer may name a registry row without pulling a
- * validator it never runs or a provider adapter it must never bundle.
- */
-/**
- * 🔴 **Who a registered server is for — one property of the SERVER, with two values** (`HO-048` §1).
- *
- * ⛔ **This is NOT `ExternalMcpReach` in `@brobot2/runtime`**, and the two are duals rather than
- * copies: that one is *the servers this launch may reach*, carried to an adapter; this one is *how
- * far one server reaches*, stored on its row. ⚠️ **Nor is it an availability**: the registry holds
- * no status, no tool list and no last-seen time, so a word that could be read as *is it up* would
- * be a claim this table refuses to make.
- *
- *  - `'everyone'` — ⚑ **the default, and the whole of `HO-048` §1.** *"A registration form that
- *    starts restricted and asks a person to open it up would reproduce today's cost with one extra
- *    click, which is not a fix. It starts open."*
- *  - `'restricted'` — ⛔ *this one is somebody's speciality*. A person chooses it when the resource
- *    is genuinely exclusive — a Chrome profile, a device — **and that is rare and deliberate**.
- *    {@link externalMcpGrantRowId}'s table is then the only thing that reaches it.
+ * A registry entry records a configured endpoint. The session's tool inventory shows what
+ * connected. To change an endpoint, remove and add the server again.
  */
 export type ExternalMcpServerReach = 'everyone' | 'restricted'
 
@@ -97,14 +45,7 @@ export interface ExternalMcpServerRow {
   readonly url: string
   /** When a person added it. Audit, and the order the list is drawn in. */
   readonly registeredAt: number
-  /**
-   * 🔴 **Who it is for** (`HO-048` §1) — see {@link ExternalMcpServerReach}.
-   *
-   * ⛔ **Always folded on the way out of the store**, so no reader of this row has to decide what an
-   * unreadable column means. ⚠️ **Fixed at registration, like the URL**: there is no save verb on
-   * this wire at all, and changing this is remove-and-add — which is the same act the immutable URL
-   * already makes a person perform, and it cascades the grants away in the same breath.
-   */
+  /** Audience stored at registration, folded when the row is read. */
   readonly reach: ExternalMcpServerReach
 }
 
@@ -112,27 +53,6 @@ export interface ExternalMcpServerRow {
 export function externalMcpServerRowId(name: string): string {
   return `ems:${foldProfileName(name)}`
 }
-
-/**
- * `emg:<folded identity slug>:<folded server name>` — the grant row's derived id.
- *
- * ⚑ **Derived rather than generated**, which is this schema's rule everywhere: the domain key for a
- * grant is *identity + server*, and a surrogate would be a second name for that key, free to have
- * two values the moment two writers race. ⛔ `:` is outside {@link isPathSegment}'s alphabet, so no
- * name can spell a separator and collide.
- */
-export function externalMcpGrantRowId(profileSlug: string, serverName: string): string {
-  return `emg:${foldProfileName(profileSlug)}:${foldProfileName(serverName)}`
-}
-
-/**
- * ⛔ **How many servers one identity's grant may name on the wire.**
- *
- * ⚠️ **A boundary bound and not a product opinion**, exactly like `MAX_CAPABILITY_COUNT`: it exists
- * so a forged payload cannot hand the main process an unbounded list. The registry itself is not
- * bounded here — a person adding rows to their own app is not the threat this answers.
- */
-export const MAX_EXTERNAL_MCP_GRANTS = 32
 
 /**
  * 🔴 **The two characters a server name may not contain, and the measurement behind them.**
@@ -210,13 +130,7 @@ export function collidingToolNames(
   return [...new Set(offered.filter((name) => ours.has(foldProfileName(name))))].sort()
 }
 
-/**
- * ⚑ **WHEN a grant lands** — the same promise `CapabilityField.whenItTakesEffect` makes for the
- * grants beside it, said once for the block that is not one of them.
- *
- * ⛔ **A running conversation does not move.** Claude fixes a query's `Options` for its life, so the
- * servers a session holds are the ones it was started or reopened with.
- */
+/** A launch or reopen reads the current registry. */
 export const EXTERNAL_MCP_TAKES_EFFECT =
   'A change here reaches the next conversation this identity starts, or the next time one is ' +
   'reopened. Nothing running moves.'
