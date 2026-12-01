@@ -33,10 +33,10 @@ export function useComposerHanding(input: {
     set: (why) => handing().refuse(why),
   })
 
-  /** Whether anything can be staged here: the paperclip and the drop ask the same question. */
-  const canStage = computed(
-    () => !!composer && canAttach() && canType.value && staged.value.length < MAX_HANDED_PATHS,
-  )
+  /** Whether this composer takes files at all. A full one still takes the gesture, to say why not. */
+  const canTake = computed(() => !!composer && canAttach() && canType.value)
+  /** Whether anything can be staged here: the paperclip and the drop's invitation ask this. */
+  const canStage = computed(() => canTake.value && staged.value.length < MAX_HANDED_PATHS)
 
   async function attach(): Promise<void> {
     if (!composer || !canStage.value) return
@@ -66,9 +66,9 @@ export function useComposerHanding(input: {
   }
 
   function onDragOver(event: DragEvent): void {
-    if (!canStage.value || !carriesFiles(event)) return
+    if (!canTake.value || !carriesFiles(event)) return
     // Chromium can send dragover with no dragenter first, so a dragover also raises the target.
-    if (dragDepth.value === 0) dragDepth.value = 1
+    if (canStage.value && dragDepth.value === 0) dragDepth.value = 1
     // Cancelling dragover is what makes the composer a drop target.
     if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy'
     event.preventDefault()
@@ -80,11 +80,12 @@ export function useComposerHanding(input: {
 
   /**
    * The drop. The files are read before any await, while the event is still dispatching. A file
-   * with no path on this machine is refused with a reason, and a folder is one path.
+   * with no path on this machine is refused with a reason, and a folder is one path. On a full
+   * composer the staging says the ceiling's own sentence.
    */
   async function onDrop(event: DragEvent): Promise<void> {
     dragDepth.value = 0
-    if (!canStage.value) return
+    if (!canTake.value) return
     const dropped = Array.from(event.dataTransfer?.files ?? [])
     if (dropped.length === 0) return
     const { paths, pathless } = pathsIn(dropped)
@@ -126,7 +127,7 @@ export function useComposerHanding(input: {
    */
   async function onPaste(event: ClipboardEvent): Promise<void> {
     // Not canStage: at the limit a pasted picture still gets its "no room" sentence below.
-    if (!composer || !canAttach() || !canType.value) return
+    if (!composer || !canTake.value) return
     const pasted = Array.from(event.clipboardData?.files ?? [])
     // Text wins: a copied table carries a picture of itself too, and the person meant words.
     const carriesText = (event.clipboardData?.getData('text/plain') ?? '').trim() !== ''
