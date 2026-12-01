@@ -536,6 +536,39 @@ describe('§6 · his own state, planted in a database and read back', () => {
     put(id, { type: 'turn', state }, ended)
   }
 
+  it('keeps the adapter limit fact alongside the unchanged notice in the ledger', () => {
+    const at = NOW - HOUR
+    const resetsAt = NOW + HOUR
+    const notice = normalizeMessage(
+      rateLimit({
+        status: 'allowed_warning',
+        rateLimitType: 'five_hour',
+        utilization: 0.9949,
+        resetsAt: resetsAt / 1000,
+      }),
+    )[0]
+    const message =
+      `claude is approaching its rate limit (five_hour) — 99% used; resets ` +
+      new Date(resetsAt).toISOString()
+    expect(notice).toMatchObject({ type: 'error', message, fatal: false })
+    conversation('sess_limit_fact')
+    put('sess_limit_fact', notice!, at)
+    const row = db.prepare("SELECT payload FROM events WHERE type = 'error'").get() as {
+      payload: string
+    }
+    expect(JSON.parse(row.payload)).toMatchObject({
+      message,
+      providerLimit: {
+        provider: 'claude',
+        window: 'five_hour',
+        standing: 'about-to-stop',
+        resetsAt,
+        usedPercent: 99,
+      },
+    })
+    expect(store.providerLimitsSeen(NOW).rows).toEqual([wall(message, at)])
+  })
+
   it.each(['turn', 'clear'] as const)(
     'keeps an earlier account’s %s when the same conversation later changes accounts',
     (kind) => {
