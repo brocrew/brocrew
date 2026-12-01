@@ -1,4 +1,4 @@
-import type { Provider } from '@brobot2/shared'
+import { limitWindowFromNotice, type Provider } from '@brobot2/shared'
 import { MAX_INSTANT } from './clock'
 import { PROVIDER_NAME } from './provider-names'
 
@@ -218,15 +218,6 @@ const PROVIDERS = Object.keys(PROVIDER_NAME) as Provider[]
 /** `; resets 2026-09-23T11:00:00.000Z` — the tail both adapters append when the field crossed. */
 const RESETS_AT = /; resets (\S+)$/
 
-/** `(seven_day)` / `(weekly)` — the parenthetical immediately after the phrase, when there is one. */
-const IN_PARENTHESES = /^\s*\(([^)]+)\)/
-
-/** ` on the GPT-5.3-Codex-Spark limit` — Codex's bucket, when naming it distinguishes something. */
-const NAMED_BUCKET = / on the (.+?) limit\b/
-
-/** `95% of a 5-hour window used` — Codex's own duration words for the window it is talking about. */
-const WINDOW_USED = /\d+% of (.+?) used/
-
 /**
  * 🔴 **Read one recorded `error` line as a provider wall, or `null` because it is not one.**
  *
@@ -250,16 +241,7 @@ export function readProviderLimit(said: string, at: number): ProviderLimitSeen |
   const resetsAt = stamped === undefined ? null : Date.parse(stamped)
   return {
     provider,
-    // ⚠️ **Three sources, first one that answers, and NONE of them is required.** A line carrying
-    // no window at all folds under the empty key, which is one wall per provider — the honest
-    // reading when the provider told us nothing to tell two of them apart by.
-    window: [
-      IN_PARENTHESES.exec(after)?.[1],
-      NAMED_BUCKET.exec(after)?.[1],
-      WINDOW_USED.exec(after)?.[1],
-    ]
-      .filter((one) => one !== undefined)
-      .join(' '),
+    window: limitWindowFromNotice(after),
     standing: found.standing,
     resetsAt: resetsAt === null || Number.isNaN(resetsAt) ? null : resetsAt,
     said,
