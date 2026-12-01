@@ -15,6 +15,8 @@ export interface WorkReconciliationEvent {
   readonly waitKey?: string
   readonly due?: true
   readonly cause?: TaskStallCause
+  /** For `wait-circular`: the label of the piece it waits on that waits back on it. */
+  readonly other?: string
   readonly step: ReconciliationStep
   readonly outcome: ReconciliationOutcome
   readonly target?: string

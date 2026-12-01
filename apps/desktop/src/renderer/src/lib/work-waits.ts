@@ -45,6 +45,10 @@ const SAID: Readonly<Record<WorkIncidentKind, (one: WorkIncident, now: number) =
     `${one.label} with ${one.holderName} is waiting on something that has ended.`,
   'wait-target-missing': (one) =>
     `${one.label} with ${one.holderName} is waiting on something this app can no longer find.`,
+  'wait-circular': (one) =>
+    one.other === undefined
+      ? `${one.label} with ${one.holderName} waits on work that waits back on it.`
+      : `${one.label} with ${one.holderName} and ${one.other} wait on each other.`,
   'notice-not-delivered': (one) =>
     `${one.label} with ${one.holderName} stopped, and the notice to ${one.giverName ?? one.holderName} did not arrive.`,
   'recovery-pending': (one, now) => {

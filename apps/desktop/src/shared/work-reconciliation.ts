@@ -33,6 +33,7 @@ export function reconciliationReceipt(said: unknown, at: number): Reconciliation
     (r.waitKey !== undefined && !text('waitKey')) ||
     (r.due !== undefined && r.due !== true) ||
     (r.cause !== undefined && !TASK_STALL_CAUSES.includes(r.cause as TaskStallCause)) ||
+    (r.other !== undefined && !text('other')) ||
     (r.target !== undefined && !text('target')) ||
     (r.messageId !== undefined && !text('messageId'))
   )
@@ -61,6 +62,7 @@ export function reconciliationReceipt(said: unknown, at: number): Reconciliation
     ...(r.waitKey === undefined ? {} : { waitKey: r.waitKey as string }),
     ...(r.due === true ? { due: true as const } : {}),
     ...(r.cause === undefined ? {} : { cause: r.cause as TaskStallCause }),
+    ...(r.other === undefined ? {} : { other: r.other as string }),
     ...(r.target === undefined ? {} : { target: r.target as string }),
     ...(r.messageId === undefined ? {} : { messageId: r.messageId as string }),
   }

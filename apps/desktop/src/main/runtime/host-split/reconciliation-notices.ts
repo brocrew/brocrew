@@ -10,7 +10,13 @@ import type {
   HolderReconciliationReceipt,
 } from '../../../shared/reconciliation-contracts'
 import { errorMessage } from '@brobot2/runtime/wire-values'
-import { type ReconciliationPiece, currentIncident } from '../work-reconciliation'
+import {
+  type CircleStands,
+  type ReconciliationPiece,
+  aStepStillNeedsItsNotice,
+  circleKeyOf,
+  currentIncident,
+} from '../work-reconciliation'
 import type { WorkIncident } from '../../../shared/work-incidents'
 import { theStallAndItsAsk, theAskNamed, AN_AGENT_THIS_APP_CANNOT_NAME } from '../reply-rails'
 import { AT_ONCE_START_GAPS, type WakeUp } from './wakes-and-restarts'
@@ -65,6 +71,7 @@ interface ReconciliationNoticesHost {
   reconciliationWords(piece: ReconciliationPiece, receipt: ReconciliationReceipt): string
   wakeReconciliationRecipient(target: string, stillGoes: () => boolean): Promise<boolean>
   reconciliationNoticeStillGoes(target: string, messageId: string, piece?: string): boolean
+  aCircleStands(row: ReconciliationPiece, waitKey: string): CircleStands
   providerFailureReceipt(
     receipts: readonly HolderReconciliationReceipt[],
     target: string,
@@ -242,9 +249,14 @@ export class ReconciliationNotices {
       'recovery-failed': 'its recovery failed',
       'recovery-declined': 'its recovery was declined',
     }
+    // ⚑ Card 589 · W7's words, 27 Nov: "This and W1.3 wait on each other."
+    const circle =
+      receipt.kind === 'wait-circular' && receipt.other !== undefined
+        ? `This and ${receipt.other} wait on each other`
+        : undefined
     const cause =
       receipt.cause === undefined
-        ? (descriptions[receipt.kind] ?? 'its work needs attention')
+        ? (circle ?? descriptions[receipt.kind] ?? 'its work needs attention')
         : theStallAndItsAsk(
             receipt.cause,
             theAskNamed(
@@ -288,7 +300,10 @@ export class ReconciliationNotices {
     const current = this.host
       .reconciliationReading(piece.piece)
       .rows.find((one) => one.piece === piece.piece)
-    if (current === undefined || ['waiting', 'ended', 'unknown'].includes(current.disposition))
+    const circleKey = piece.issue?.kind === 'wait-circular' ? receipt.waitKey : undefined
+    if (
+      !aStepStillNeedsItsNotice(current, circleKey, (row, key) => this.host.aCircleStands(row, key))
+    )
       return false
     const kept =
       this.deps.store
@@ -384,9 +399,8 @@ export class ReconciliationNotices {
       if (piece === undefined || !this.host.reconciliationMayWake(target)) return false
       const work = this.deps.store.workById(piece)
       if (work === null) return false
-      const active = currentIncident(this.deps.store.reconciliationReceipts(work.owner, piece)).at(
-        -1,
-      )
+      const episode = currentIncident(this.deps.store.reconciliationReceipts(work.owner, piece))
+      const active = episode.at(-1)
       if (
         active === undefined ||
         active.target !== target ||
@@ -397,7 +411,9 @@ export class ReconciliationNotices {
       const current = this.host.reconciliationReading(piece).rows.find((one) => one.piece === piece)
       if (current?.issue?.waitKey !== undefined && current.issue.waitKey !== active.waitKey)
         return false
-      return current !== undefined && !['waiting', 'ended', 'unknown'].includes(current.disposition)
+      return aStepStillNeedsItsNotice(current, circleKeyOf(episode), (row, key) =>
+        this.host.aCircleStands(row, key),
+      )
     } catch {
       return false
     }

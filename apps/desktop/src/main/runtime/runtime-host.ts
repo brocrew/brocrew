@@ -316,8 +316,10 @@ import { LINK_TITLE_CHARS } from '../../shared/links'
 import {
   WorkReconciler,
   WORK_RECONCILIATION_MS,
+  circleKeyOf,
   currentIncident,
   whoWasTold,
+  type CircleStands,
   type ReconciliationPiece,
 } from './work-reconciliation'
 import type {
@@ -2463,6 +2465,7 @@ export class RuntimeHost implements LiveHost {
       deliver: (piece, receipt) => this.deliverReconciliation(piece, receipt),
       id: () => randomUUID(),
       now: () => this.now(),
+      verdictsMoved: () => this.theWorldMoved('persons'),
     })
     const reconcileAfterRepairs = (): void => {
       void (deps.afterFirstWindowLoad ?? Promise.resolve()).then(() => {
@@ -9613,6 +9616,10 @@ export class RuntimeHost implements LiveHost {
           ).map((one) => [one.piece, one]),
         )
         const drivingNow = !this.nothingIsOnItsWayTo(owner, counting)
+        const reopening =
+          this.aReopenIsBeingDecidedFor.has(owner) ||
+          this.reopeningForWhatWaited.has(owner) ||
+          this.slots.get(owner)?.session?.reopeningOnTheCurrentSignIn === true
         // ⚑ **Card 584** — what is held for this owner, read once and only if a wait needs it.
         let heldForIt: readonly WaitingMessage[] | undefined
         const heldOnce = () => (heldForIt ??= this.deps.store.messagesWaitingIn(owner, counting))
@@ -9725,17 +9732,50 @@ export class RuntimeHost implements LiveHost {
               : givenOf(owner).some(
                   (one) => one.parent === work.piece && one.givenAt >= asked.since,
                 )
-          if (
-            heldByThePerson ||
-            heldByAnAnswer ||
-            heldByAChild ||
-            (folded?.state.startsWith('waiting-on-') &&
-              folded.state !== 'waiting-on-purpose' &&
-              folded.state !== 'waiting-on-an-answer' &&
-              folded.state !== 'waiting-on-a-person' &&
-              folded.state !== 'waiting-on-a-worker')
-          ) {
-            rows.push({ ...one, disposition: 'waiting', validWait: true })
+          const heldByAFoldedWait =
+            folded?.state.startsWith('waiting-on-') === true &&
+            folded.state !== 'waiting-on-purpose' &&
+            folded.state !== 'waiting-on-an-answer' &&
+            folded.state !== 'waiting-on-a-person' &&
+            folded.state !== 'waiting-on-a-worker'
+          // ⚑ Card 589: what ties a valid wait to other pieces, for the work check's circles, from facts
+          // this read already holds. A wait on a person, an answer, a time or a job, still to come, is
+          // one no piece ends.
+          const circleLinks = (): Pick<ReconciliationPiece, 'links'> => {
+            const marked = line?.waiting === true && line.revision !== undefined ? line : null
+            const onAPiece =
+              marked?.on?.kind === 'agent' && 'piece' in marked.on && waitProblem === null
+                ? marked.on.piece
+                : undefined
+            if (onAPiece === undefined && !heldByAChild) return {}
+            const children = heldByAChild
+              ? givenOf(owner).filter(
+                  (given) => given.parent === work.piece && TASK_IS_OPEN[given.state],
+                )
+              : []
+            return {
+              links: {
+                driving: drivingNow || reopening || itsReplyIsOnItsWay,
+                waitsOnMore:
+                  heldByThePerson ||
+                  heldByAnAnswer ||
+                  heldByAFoldedWait ||
+                  (line?.waiting === true &&
+                    onAPiece === undefined &&
+                    (line.on === undefined || waitProblem === null)),
+                ...(onAPiece === undefined || marked === null
+                  ? {}
+                  : {
+                      waitsOnPiece: onAPiece,
+                      line: { key: `${owner}:${marked.revision}`, at: marked.at },
+                    }),
+                ...(heldByAChild ? { waitsOnChildren: children.map((given) => given.piece) } : {}),
+                childKeyStem: `${owner}:${marked === null ? '' : `${marked.revision}:`}child:`,
+              },
+            }
+          }
+          if (heldByThePerson || heldByAnAnswer || heldByAChild || heldByAFoldedWait) {
+            rows.push({ ...one, disposition: 'waiting', validWait: true, ...circleLinks() })
             continue
           }
           let issue: ReconciliationPiece['issue'] = null
@@ -9744,7 +9784,7 @@ export class RuntimeHost implements LiveHost {
             else {
               const problem = waitProblem
               if (problem === null) {
-                rows.push({ ...one, disposition: 'waiting', validWait: true })
+                rows.push({ ...one, disposition: 'waiting', validWait: true, ...circleLinks() })
                 continue
               }
               issue = {
@@ -9785,9 +9825,7 @@ export class RuntimeHost implements LiveHost {
             }
           const driving =
             recovering ||
-            this.aReopenIsBeingDecidedFor.has(owner) ||
-            this.reopeningForWhatWaited.has(owner) ||
-            this.slots.get(owner)?.session?.reopeningOnTheCurrentSignIn === true ||
+            reopening ||
             (drivingNow && !itsResultWaitsForAStart) ||
             itsReplyIsOnItsWay
           rows.push({
@@ -9864,6 +9902,7 @@ export class RuntimeHost implements LiveHost {
       this.wakeReconciliationRecipient(target, stillGoes),
     reconciliationNoticeStillGoes: (target, messageId, piece) =>
       this.reconciliationNoticeStillGoes(target, messageId, piece),
+    aCircleStands: (row, waitKey) => this.aCircleStands(row.piece, waitKey, row),
     providerFailureReceipt: (receipts, target, episode) =>
       this.providerFailureReceipt(receipts, target, episode),
     providerFailureRecipients: (holder, episode) => this.providerFailureRecipients(holder, episode),
@@ -9887,6 +9926,15 @@ export class RuntimeHost implements LiveHost {
     boundary?: { next: number },
   ): 'wait-target-ended' | 'wait-target-missing' | null {
     return this.reconciliationNotices.reconciliationWaitProblem(work, on, by, watched, boundary)
+  }
+
+  /** Card 589: how the circle this piece's incident is keyed by stands, the piece as read now. */
+  private aCircleStands(
+    piece: string,
+    waitKey: string,
+    current: ReconciliationPiece,
+  ): CircleStands {
+    return this.workReconciler?.howItStands(piece, waitKey, current) ?? 'broken'
   }
 
   private reconciliationMayWake(target: string): boolean {
@@ -10632,12 +10680,11 @@ export class RuntimeHost implements LiveHost {
       reading.rows.filter((one) => one.disposition !== 'unknown'),
     )
     for (const piece of reading.rows) {
-      if (piece.disposition === 'ended' || piece.disposition === 'unknown' || piece.validWait)
-        continue
+      if (piece.disposition === 'ended' || piece.disposition === 'unknown') continue
       try {
         const recovering = piece.recoveryIncident ?? null
         if (piece.disposition === 'working' && recovering === null) continue
-        if (piece.disposition === 'waiting') continue
+        if (piece.disposition === 'waiting' && !piece.validWait) continue
         const own = receipts.get(piece.piece)
         if (own === undefined) {
           receiptsUnread.add(piece.holder)
@@ -10646,6 +10693,15 @@ export class RuntimeHost implements LiveHost {
         const episode = currentIncident(own)
         const last = episode.at(-1)
         if (last?.step !== 'person') continue
+        // ⚑ Card 589: a circle's incident is listed only while its circle stands, whatever the piece
+        // reads as now; a valid wait is listed only as a circle.
+        const circleKey = circleKeyOf(episode)
+        if (
+          circleKey === undefined
+            ? piece.validWait
+            : this.aCircleStands(piece.piece, circleKey, piece) !== 'standing'
+        )
+          continue
         if (piece.issue?.waitKey !== undefined && last.waitKey !== piece.issue.waitKey) continue
         const told = whoWasTold(episode, (to, id) => this.deps.store.reconciliationDelivery(to, id))
         rows.push({
@@ -10666,6 +10722,7 @@ export class RuntimeHost implements LiveHost {
           ...(recovering?.recovery === undefined ? {} : { recovery: recovering.recovery }),
           since: last.since,
           ...(last.cause === undefined ? {} : { cause: last.cause }),
+          ...(last.other === undefined ? {} : { other: last.other }),
           ...(Object.keys(told).length === 0 ? {} : { told }),
         })
       } catch {

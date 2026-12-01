@@ -8,6 +8,7 @@ import type { TaskStallCause } from './task-contracts'
  *    nothing, with the cause seen;
  *  - `wait-target-ended` — the piece or question it waits on has ended;
  *  - `wait-target-missing` — the question, job or background task it waits on is gone or unreadable;
+ *  - `wait-circular` — it waits on another piece that waits back on it, so neither moves;
  *  - `notice-not-delivered` — a reminder or notice about it could not be delivered;
  *  - `recovery-pending`, `recovery-declined`, `recovery-failed` — the app's continuing of a turn
  *    it cut is waiting, was declined, or failed.
@@ -17,6 +18,7 @@ export const WORK_INCIDENT_KINDS = [
   'stopped',
   'wait-target-ended',
   'wait-target-missing',
+  'wait-circular',
   'notice-not-delivered',
   'recovery-pending',
   'recovery-declined',
@@ -49,6 +51,8 @@ export interface WorkIncident {
   readonly since: number
   /** For `stopped`: what stopped driving it. */
   readonly cause?: TaskStallCause
+  /** For `wait-circular`: the label of the piece it waits on that waits back on it. */
+  readonly other?: string
   /** When its holder and its giver were told of it, epoch ms; absent until each is. */
   readonly told?: { readonly holder?: number; readonly giver?: number }
 }

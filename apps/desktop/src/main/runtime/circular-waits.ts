@@ -1,11 +1,10 @@
 import { graphlib } from '@dagrejs/dagre'
-import type { WorkDisposition } from './work-reconciliation'
 
 /** One piece as a complete sweep of the work check read it, and what ties its wait to others. */
 export interface SweptPiece {
   readonly piece: string
-  /** How the sweep read it: only a valid wait reads as `waiting`. */
-  readonly disposition: WorkDisposition
+  /** The sweep reads it as a valid wait. */
+  readonly waiting: boolean
   /** Its holder is working on it now, or something is on its way to its holder. */
   readonly driving: boolean
   /** The open piece its marked wait names. */
@@ -21,11 +20,13 @@ interface Link {
   readonly through: 'its-wait' | 'its-child'
 }
 
-/** A piece on a circle of waits, and the next piece round that circle. */
+/** A piece on a circle of waits, the next piece round that circle, and which circle it is on. */
 interface CircularWait {
   readonly piece: string
   readonly waitsOn: string
   readonly through: Link['through']
+  /** Pieces on the same circle share it; it numbers the circles of one call only. */
+  readonly circle: number
 }
 
 /**
@@ -38,7 +39,7 @@ interface CircularWait {
 export function circularWaits(swept: readonly SweptPiece[]): CircularWait[] {
   const stuck = new Map<string, readonly Link[]>()
   for (const one of swept) {
-    if (one.disposition !== 'waiting' || one.driving || one.waitsOnMore === true) continue
+    if (!one.waiting || one.driving || one.waitsOnMore === true) continue
     if (one.waitsOnChildren?.length === 0) continue
     const links: Link[] = (one.waitsOnChildren ?? []).map((to) => ({ to, through: 'its-child' }))
     if (one.waitsOnPiece !== undefined) links.unshift({ to: one.waitsOnPiece, through: 'its-wait' })
@@ -65,6 +66,6 @@ export function circularWaits(swept: readonly SweptPiece[]): CircularWait[] {
     const round = stuck.get(one.piece)?.find((link) => circleOf.get(link.to) === circle)
     return circle === undefined || round === undefined
       ? []
-      : [{ piece: one.piece, waitsOn: round.to, through: round.through }]
+      : [{ piece: one.piece, waitsOn: round.to, through: round.through, circle }]
   })
 }
