@@ -1,24 +1,15 @@
 import type { TranscriptEvent } from '../src/shared/conversation-events'
-import { mkdtempSync, realpathSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { realpathSync } from 'node:fs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AnswerRefused, type StartOptions } from '@brobot2/runtime'
 import { FakeRuntime, type FakeSessionHandle } from '@brobot2/runtime/testing'
 import type { Provider } from '@brobot2/shared'
-import { type AppDatabase, openDatabase } from '../src/main/db/connection'
-import { applyMigrations } from '../src/main/db/migrate'
-import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
+import type { SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost, type RuntimeEventSink } from '../src/main/runtime/runtime-host'
 import { executeRuntimeCommand } from '../src/main/runtime/ipc'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import type { RuntimeEventMessage } from '../src/shared/runtime-ipc'
-import { fixtureProviderConfig, syntheticProviderHome, neutralHostDeps } from './lib/host-fixture'
 import { waitFor } from './helpers/test-timing'
-
-const here = dirname(fileURLToPath(import.meta.url))
-const migrationsFolder = join(here, '../src/main/db/migrations')
+import { hostsOverAScratchDatabase, syntheticHomesUnder } from './lib/hosts-over-a-scratch-database'
 
 /** Short, so the test measures the bound and not the clock. */
 const WAIT_MS = 40
@@ -124,9 +115,9 @@ async function within(ms: number, promise: Promise<unknown>): Promise<unknown> {
 const letItSettle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 60))
 
 describe('an answer that never lands is bounded', () => {
+  const scratch = hostsOverAScratchDatabase('brobot2-742-')
   let userData: string
   let root: string
-  let db: AppDatabase
   let store: SessionStore
   let host: RuntimeHost
   let handles: FakeSessionHandle[]
@@ -138,35 +129,24 @@ describe('an answer that never lands is bounded', () => {
   }
 
   beforeEach(() => {
-    userData = mkdtempSync(join(tmpdir(), 'brobot2-742-'))
-    root = realpathSync(mkdtempSync(join(tmpdir(), 'brobot2-742-root-')))
-    db = openDatabase(join(userData, 'brobot2.sqlite'))
-    applyMigrations(db, migrationsFolder)
-    store = createSessionStore(db)
+    ;({ dir: userData, store } = scratch)
+    root = realpathSync(scratch.folder('brobot2-742-root-'))
     counter = 0
     handles = []
     unhandled = []
     process.on('unhandledRejection', onUnhandled)
-    host = new RuntimeHost({
-      store,
-      ...neutralHostDeps(() => userData),
+    host = scratch.host({
       createRuntime: (provider: Provider) => new CountingRuntime(provider, handles),
-      prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
+      ...syntheticHomesUnder(() => userData),
       newSessionId: () => `sess_${++counter}`,
       interruptWaitMs: WAIT_MS,
-      readProviderConfig: fixtureProviderConfig,
     })
     window = new AWindow('webContents:1')
   })
 
-  afterEach(async () => {
+  afterEach(() => {
     process.off('unhandledRejection', onUnhandled)
     vi.restoreAllMocks()
-    await host.closeAll()
-    db.close()
-    for (const dir of [userData, root]) rmSync(dir, { recursive: true, force: true })
   })
 
   const ledger = (sessionId: string): TranscriptEvent[] =>
