@@ -18,9 +18,7 @@ import {
   aChoiceIsInForce,
   judgeAgainstTheList,
   refuseModelChoice,
-  theEffortLadder,
   theEffortWhenNoneIsNamed,
-  theEffortsOf,
   theList,
   theListedRow,
   theListsSpelling,
@@ -155,8 +153,7 @@ export class ModelCatalogues {
    *     for the provider the identity runs on, and one with no provider of its own takes either.
    *  3. **The list** ({@link theListFor}) — the provider's own rows and the person's own — asked in
    *     the identity's home, or {@link STAND_IN_PROFILE}'s for an identity with no folder. ⚑ An
-   *     effort left `null` is the model's own default effort, named here
-   *     ({@link theEffortWhenNoneIsNamed} — `effort-not-offered` where nothing names one it offers).
+   *     effort left `null` takes the model's own default effort when the list names it.
    *  4. **The write**, read back rather than echoed — and ⚑ **R2 · it is the person's last pick on
    *     that provider too**.
    *
@@ -203,24 +200,9 @@ export class ModelCatalogues {
       return { ok: true, choice: this.store.modelChoiceOf(profileSlug) }
     }
     const row = theListedRow(list.rows, choice.model)
-    // ⚠️ **A model a person added, while the provider's list could not be read, offers efforts
-    // nobody knows** — not *"none"* — so it is the list's absence that is said, as the agents' seam
-    // says it (`model-rails.ts`), and no effortless default is saved.
-    if (row === undefined || (list.notAsked !== null && row.addedBy === 'a-person')) {
-      return list.notAsked === null
-        ? refuseModelChoice('model-not-offered', about)
-        : refuseModelChoice('models-unavailable', {
-            ...about,
-            ...(list.notAsked.reason === 'refused' ? { why: list.notAsked.detail } : {}),
-          })
-    }
-    // ⚑ A blank effort is the model's own default — ⛔ refused where nothing names one it offers.
-    const effort = choice.effort ?? theEffortWhenNoneIsNamed(row, list.rows)
-    // ⚑ Saved as the list spells the model, however it was named.
-    const pair =
-      effort === undefined ? null : { model: theListsSpelling(row, choice.model), effort }
-    if (pair === null || judgeAgainstTheList(list.rows, pair) !== null) {
-      return refuseModelChoice('effort-not-offered', { ...about, offered: theEffortsOf(row) })
+    const pair = {
+      model: row === undefined ? choice.model : theListsSpelling(row, choice.model),
+      effort: choice.effort ?? theEffortWhenNoneIsNamed(row, list.rows) ?? null,
     }
     const result = await this.writes.saveModelChoice(
       profileSlug,
@@ -493,7 +475,7 @@ export class ModelCatalogues {
    * its list marks `isDefault`, at that row's own default effort ({@link theEffortWhenNoneIsNamed}).
    * ⚑ **A row that names none of its efforts its default is completed by `carried`** — the effort
    * its caller already holds (one named alone, or the one a conversation runs at) — where the row
-   * offers it. ⛔ `null` when the list was not given, marks none, or marks a row that offers efforts
+   * names no default effort. ⛔ `null` when the list was not given, marks none, or marks a row that offers efforts
    * and nothing names one of them: never an unnamed default.
    */
   theProvidersDefaultIn(
@@ -505,10 +487,7 @@ export class ModelCatalogues {
     if (byName !== null) return { ...byName, from: 'the-providers-default' }
     const row = list.rows.find((one) => one.isDefault === true && one.addedBy === 'the-provider')
     const itsOwn = theEffortWhenNoneIsNamed(row, list.rows)
-    const effort =
-      itsOwn === undefined && carried !== undefined && theEffortsOf(row).includes(carried)
-        ? carried
-        : itsOwn
+    const effort = itsOwn === undefined ? carried : itsOwn
     return row === undefined || effort === undefined
       ? null
       : { model: row.id, effort, from: 'the-providers-default' }
@@ -548,17 +527,9 @@ export class ModelCatalogues {
    * effort, an effort is named without a model, or the provider's default is a row of its list
    * (Codex).
    *
-   * ⛔ **Throws `nothing-names-a-model`** when nothing can name one — only when the provider's list
-   * could not be read, or names no default model and effort, and nothing else names a model (D-042
-   * F2) — ⚑ or, for a model named alone, nothing names its effort
-   * ({@link theEffortOfAModelNamedAlone}): never an unnamed default.
-   *
-   * ⚠️ **An effort named ALONE** — a row from before D-042 holding one beside no model — **is kept
-   * only where the model it lands on offers it**, else that pair's own effort stands: the pair
-   * stays one the list holds, as {@link theSettingNamed} keeps it. ⚑ It also completes the
-   * provider's default row that names no effort of its own, where that row offers it
-   * ({@link theProvidersDefaultIn}). ⚑ A list that could not be read judges nothing, and the named
-   * effort stays.
+   * A named model can launch without an explicit effort when discovery cannot suggest one.
+   * An explicitly named effort reaches the provider. If neither the caller nor the defaults name
+   * a model, the launch still reports `nothing-names-a-model`.
    */
   async theSelectedModel(
     provider: Provider,
@@ -566,7 +537,7 @@ export class ModelCatalogues {
     profileSlug: string | null,
     named: { readonly model?: string; readonly effort?: string },
   ): Promise<SelectedModel> {
-    const unnamed = (list: TheListAsked, model: string | null): SessionUnavailable => {
+    const unnamed = (list: TheListAsked): SessionUnavailable => {
       const why =
         list.notAsked === null
           ? null
@@ -575,10 +546,8 @@ export class ModelCatalogues {
             : list.notAsked.reason
       return new SessionUnavailable(
         'nothing-names-a-model',
-        model === null
-          ? `${provider}: no model is named, and its list names no default model and effort (${why ?? 'answered'})`
-          : `${provider}: ${model} is named without an effort, and its list names none (${why ?? 'answered'})`,
-        { listUnread: { provider, why, model } },
+        `${provider}: no model is named, and its list names no default model and effort (${why ?? 'answered'})`,
+        { listUnread: { provider, why, model: null } },
       )
     }
     if (named.model !== undefined) {
@@ -587,23 +556,15 @@ export class ModelCatalogues {
       }
       const list = await this.theListIn(provider)
       const effort = this.theEffortOfAModelNamedAlone(list, provider, named.model)
-      if (effort === undefined) throw unnamed(list, named.model)
-      return { model: named.model, effort, from: 'named' }
+      return { model: named.model, effort: effort ?? null, from: 'named' }
     }
     let selected = this.theSelectedPairIfNamed(provider, profileSlug)
     if (selected === null) {
       const list = await this.theListIn(provider)
       selected = this.theProvidersDefaultIn(list, provider, named.effort)
-      if (selected === null) throw unnamed(list, null)
+      if (selected === null) throw unnamed(list)
     }
-    if (named.effort === undefined) return selected
-    const list = await this.theListIn(provider)
-    const row = theListedRow(list.rows, selected.model)
-    const offered = row === undefined ? theEffortLadder(list.rows) : theEffortsOf(row)
-    const judged = list.notAsked === null || offered.length > 0
-    return !judged || offered.includes(named.effort)
-      ? { ...selected, effort: named.effort }
-      : selected
+    return named.effort === undefined ? selected : { ...selected, effort: named.effort }
   }
 
   /** Read the shared catalogue without creating a home for a profile that does not exist. */

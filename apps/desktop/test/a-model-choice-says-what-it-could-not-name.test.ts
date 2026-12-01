@@ -20,18 +20,6 @@ describe('a refusal says what it could not name in plain words', () => {
     )
   })
 
-  it('a list that could not be read, when the provider is not known', () => {
-    expect(reason('models-unavailable', { profileId: 'fictional' })).toBe(
-      'Nothing was saved: the provider could not be asked which models it offers.',
-    )
-  })
-
-  it('a model not on the list, when neither the model nor the provider is known', () => {
-    expect(reason('model-not-offered', { profileId: 'fictional' })).toBe(
-      'Pick a model from the list: “?” is not in the provider’s list, nor one you added.',
-    )
-  })
-
   it('an effort the model does not offer, when the model is not known', () => {
     expect(reason('effort-not-offered', { profileId: 'fictional' })).toBe(
       'Leave the effort out: “?” offers no effort level.',

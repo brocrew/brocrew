@@ -263,28 +263,42 @@ describe('a give applies named settings after a person choice', () => {
     )
   })
 
-  it.each([
-    [{ model: 'missing' }, 'model-not-in-the-list'],
-    [{ effort: 'missing' }, 'effort-not-offered'],
-    [{ provider: 'codex', model: 'narrow' }, 'its-provider-is-fixed'],
-  ] as const)(
-    'refuses invalid choices %j without changing person settings',
-    async (choice, rail) => {
-      const { pm, worker } = await aWorkerReadyForMore('both')
-      const was = rowOf(worker)
-      const answered = await callOn(pm, 'give_work', {
-        to: worker,
-        profile: 'worker',
-        title: 'invalid',
-        brief: 'invalid',
-        definition_of_done: 'Done.',
-        ...choice,
-      })
-      expect(structured(answered)).toMatchObject({ outcome: 'refused', rail })
-      expect(rowOf(worker)).toEqual(was)
-      expect(store.recordedOne(worker)?.provider).toBe('claude')
-    },
-  )
+  it('forwards an unlisted model and effort to the running provider', async () => {
+    const { pm, worker } = await aWorkerReadyForMore('both')
+    const was = rowOf(worker)
+    const pair = { model: 'unlisted-model', effort: 'unlisted-effort' }
+    const answered = await giveMoreNaming(pm, worker, pair)
+    expect(structured(answered).runs_on).toEqual(pair)
+    expect(rowOf(worker)).toEqual({
+      model: pair.model,
+      reasoning_effort: pair.effort,
+      setLive: was.setLive,
+    })
+    expect(world.handles.at(-1)?.settings).toMatchObject({
+      model: { requested: pair.model },
+      reasoningEffort: { requested: pair.effort },
+    })
+  })
+
+  it('keeps the provider of an addressed conversation fixed', async () => {
+    const { pm, worker } = await aWorkerReadyForMore('both')
+    const was = rowOf(worker)
+    const answered = await callOn(pm, 'give_work', {
+      to: worker,
+      profile: 'worker',
+      title: 'on another provider',
+      brief: 'on another provider',
+      definition_of_done: 'Done.',
+      provider: 'codex',
+      model: 'narrow',
+    })
+    expect(structured(answered)).toMatchObject({
+      outcome: 'refused',
+      rail: 'its-provider-is-fixed',
+    })
+    expect(rowOf(worker)).toEqual(was)
+    expect(store.recordedOne(worker)?.provider).toBe('claude')
+  })
 
   it('⛔ CONTROL · the identical give over a pair NOBODY set live switches it — from this piece on', async () => {
     const { pm, worker } = await aWorkerReadyForMore(false)

@@ -350,11 +350,7 @@ describe('677 §3 · the list’s verdict — what the provider listed, and noth
     )
   })
 
-  it('⛔ with NO model named, an effort is judged against the model it would run on — the narrow reading, never the menu’s pool', () => {
-    // ⚑ **D-042 · the agents' seam** (`model-rails.ts`) — `677`'s no-model intersection
-    // (`effortsAChoiceMayName`) went with the effort-only choice; a give naming only an effort runs
-    // it on the model that conversation would otherwise run, so THAT row judges it. ⚑ The renderer's
-    // `effortsOffered` POOLS, which is right for a menu and wrong for a rail.
+  it('keeps the resolved model and passes an explicit effort through', () => {
     const codex = { rows: theList(CODEX_ROWS, []), notAsked: null }
     const onLuna = judgeAnAgentsChoice(
       { effort: 'ultra' },
@@ -363,12 +359,9 @@ describe('677 §3 · the list’s verdict — what the provider listed, and noth
       { model: 'gpt-5.6-luna', effort: 'high' },
       'give',
     )
-    expect(onLuna).toMatchObject({
-      ok: false,
-      refusal: {
-        rail: 'effort-not-offered',
-        detail: { model: 'gpt-5.6-luna', effort: 'ultra', efforts: ['low', 'medium', 'high'] },
-      },
+    expect(onLuna).toEqual({
+      ok: true,
+      chosen: { model: 'gpt-5.6-luna', effort: 'ultra' },
     })
     expect(
       judgeAnAgentsChoice(
@@ -382,7 +375,7 @@ describe('677 §3 · the list’s verdict — what the provider listed, and noth
     // …and with no model to run it on, no pool stands in for one: refused, and said.
     const nowhere = judgeAnAgentsChoice({ effort: 'high' }, 'codex', codex, null, 'give')
     expect(nowhere).toMatchObject({ ok: false, refusal: { rail: 'models-unavailable' } })
-    // …and a row that describes nothing admits no effort at all.
+    // …and a catalogue row without effort descriptions leaves the choice to the provider.
     const plain = { rows: theList([{ id: 'x', label: 'x' }], []), notAsked: null }
     expect(
       judgeAnAgentsChoice(
@@ -392,7 +385,7 @@ describe('677 §3 · the list’s verdict — what the provider listed, and noth
         { model: 'x', effort: null },
         'give',
       ),
-    ).toMatchObject({ ok: false, refusal: { rail: 'effort-not-offered', detail: { efforts: [] } } })
+    ).toEqual({ ok: true, chosen: { model: 'x', effort: 'high' } })
   })
 
   it('⚑ every refusal has a sentence, and each sentence is distinct', () => {
@@ -609,36 +602,23 @@ describe('677 §4 · the door — `setAgentModelAndEffort`, against the provider
     expect(store.lastPicked('claude')).toEqual({ model: 'opus', effort: 'max' })
   })
 
-  it('🔴 a model the provider did not list is REFUSED, and nothing is written', async () => {
+  it('saves a model missing from discovery', async () => {
     anAgent('worker')
-    const out = await save('worker', { provider: 'claude', model: 'claude-9-imaginary' })
-    expect(out).toMatchObject({ ok: false, rail: 'model-not-offered' })
-    expect((out as { reason: string }).reason).toContain('“claude-9-imaginary”')
-    expect(store.modelChoiceOf('worker')).toBeNull()
+    const choice = { provider: 'claude', model: 'claude-9-imaginary', effort: null } as const
+    expect(await save('worker', choice)).toEqual({ ok: true, choice })
+    expect(store.modelChoiceOf('worker')).toEqual(choice)
   })
 
-  it('🔴 an effort the model does not list is REFUSED — and the refusal says what it does list', async () => {
+  it('saves an explicit effort and fills an omitted one when discovery names a default', async () => {
     anAgent('worker')
-    const luna = await save('worker', { provider: 'codex', model: 'gpt-5.6-luna', effort: 'ultra' })
-    expect(luna).toMatchObject({ ok: false, rail: 'effort-not-offered' })
-    expect((luna as { detail: { offered: string[] } }).detail.offered).toEqual([
-      'low',
-      'medium',
-      'high',
-    ])
-    // ⛔ …and a model the provider left undescribed takes NO effort, however ordinary the word.
-    const haiku = await save('worker', { provider: 'claude', model: 'haiku', effort: 'high' })
-    expect(haiku).toMatchObject({ ok: false, rail: 'effort-not-offered' })
-    // ⚑ D-042 · *leave it to the provider* is no longer a value: the act is to leave it out.
-    expect((haiku as { reason: string }).reason).toMatch(/^Leave the effort out/)
-    expect(store.modelChoiceOf('worker')).toBeNull()
-    // ⚑ The pair: the same model with no effort is saved.
+    const luna = { provider: 'codex', model: 'gpt-5.6-luna', effort: 'ultra' } as const
+    expect(await save('worker', luna)).toEqual({ ok: true, choice: luna })
+    const haiku = { provider: 'claude', model: 'haiku', effort: 'high' } as const
+    expect(await save('worker', haiku)).toEqual({ ok: true, choice: haiku })
     expect(await save('worker', { provider: 'claude', model: 'haiku' })).toEqual({
       ok: true,
       choice: { provider: 'claude', model: 'haiku', effort: null },
     })
-    // 🔴 **D-042 · R1** — and an effort left out of a model that OFFERS efforts is that model's own
-    // default, NAMED here: never an absence a launch would send.
     expect(await save('worker', { provider: 'codex', model: 'gpt-5.6-luna' })).toEqual({
       ok: true,
       choice: { provider: 'codex', model: 'gpt-5.6-luna', effort: 'medium' },
@@ -685,27 +665,18 @@ describe('677 §4 · the door — `setAgentModelAndEffort`, against the provider
       ).standIn,
     ).toBe('brobot')
     expect(existsSync(join(userData, 'provider-homes', 'fresh'))).toBe(false)
-    // ⛔ …and the stand-in's list still refuses what it does not offer.
-    expect(await save('fresh', { provider: 'claude', model: 'claude-9-imaginary' })).toMatchObject({
-      ok: false,
-      rail: 'model-not-offered',
+    expect(await save('fresh', { provider: 'claude', model: 'claude-9-imaginary' })).toEqual({
+      ok: true,
+      choice: { provider: 'claude', model: 'claude-9-imaginary', effort: null },
     })
   })
 
-  it('⚑ a provider that cannot be asked is `models-unavailable`, in the provider’s own words', async () => {
+  it('saves the choice after failed discovery and asks again on the next Save', async () => {
     anAgent('worker')
     refusing = true
-    const out = await save('worker', { provider: 'claude', model: 'opus' })
-    expect(out).toMatchObject({ ok: false, rail: 'models-unavailable' })
-    expect((out as { reason: string }).reason).toContain('not signed in')
-  })
-
-  it('⚠️ a cached FAILURE is asked once more on the next Save — one blip does not refuse for the app’s life', async () => {
-    anAgent('worker')
-    refusing = true
-    expect(await save('worker', { provider: 'claude', model: 'opus' })).toMatchObject({
-      ok: false,
-      rail: 'models-unavailable',
+    expect(await save('worker', { provider: 'claude', model: 'opus' })).toEqual({
+      ok: true,
+      choice: { provider: 'claude', model: 'opus', effort: null },
     })
     // ⚑ A failure this Save just met is NOT re-asked at once — a second child for a moment-old answer.
     expect(probes).toEqual({ claude: 1 })
@@ -764,7 +735,10 @@ describe('677 §4 · the door — `setAgentModelAndEffort`, against the provider
     await save('worker', { provider: null })
     expect(announced).toEqual(['agents', 'agents'])
     // ⚑ …and a REFUSAL announces nothing: nothing moved.
-    await save('worker', { provider: 'claude', model: 'not-a-model' })
+    expect(await save('unknown', { provider: 'claude', model: 'opus' })).toMatchObject({
+      ok: false,
+      rail: 'no-such-agent',
+    })
     expect(announced).toEqual(['agents', 'agents'])
   })
 

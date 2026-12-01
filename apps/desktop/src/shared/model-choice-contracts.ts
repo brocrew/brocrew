@@ -74,8 +74,6 @@ export interface ModelChoiceRefusalDetail {
   readonly provider?: Provider
   readonly model?: string
   readonly effort?: string
-  /** `models-unavailable`'s own reason, in the provider's words. */
-  readonly why?: string
   /** `effort-not-offered`: what the model's row DOES offer, so a person can pick one of them. */
   readonly offered?: readonly string[]
   /** 682 · `not-its-provider`: the provider the identity itself runs on. */
@@ -326,10 +324,6 @@ export const MODEL_CHOICE_RAILS = [
    * any provider is, because it needs none. ⚑ An identity with NO provider of its own takes either.
    */
   'not-its-provider',
-  /** The provider was asked and did not answer — not signed in, the program missing, a quit. */
-  'models-unavailable',
-  /** The list — the provider's rows and the person's own — does not hold the model. */
-  'model-not-offered',
   /** The model's row does not offer the effort — or offers efforts and none was named. */
   'effort-not-offered',
 ] as const

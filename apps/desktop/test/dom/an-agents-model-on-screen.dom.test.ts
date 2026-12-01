@@ -16,11 +16,8 @@ import CapabilitiesSheet from '../../src/renderer/src/components/CapabilitiesShe
 import { createAgentStore, type AgentStore } from '../../src/renderer/src/lib/agent-store'
 import { type ModelLists } from '../../src/renderer/src/lib/model-lists'
 import {
-  MODEL_CHOICE_SAID,
-  judgeAgainstTheList,
   refuseModelChoice,
   theDefaultEffortOf,
-  theEffortsOf,
   theList,
   theListedRow,
 } from '../../src/shared/model-choice'
@@ -40,10 +37,7 @@ import { mount, unmountAll, type Mounted } from './harness'
  * is the drawing — a real engine, and since UI-012 the one model picker: a real press on its face,
  * a real click on a row and an effort, a real click on its Take (*Save as its default*).
  *
- * ⚠️ **The fake door below answers with the door's own rule** (`judgeAgainstTheList`,
- * `refuseModelChoice` — `shared/model-choice.ts`; D-042 moved it from `judgeModelChoice`), so a
- * refusal drawn here is the sentence the real door writes, and a test cannot pass on a sentence this
- * file made up.
+ * The fake door saves named choices and can return a refusal for the view to draw.
  *
  * ⚑ **Every section plants a control in the same mount**, and every expected string is a literal.
  */
@@ -200,22 +194,8 @@ function bridgeOver(): RuntimeBridge {
       // ⚑ **D-042 · the wire's own refine**: a provider names a model.
       if (input.model === null) throw new Error('a default is a model for a provider')
       const catalogue = world.map[input.provider]
-      if (!catalogue.ok)
-        return refuseModelChoice('models-unavailable', { profileId: input.profileId })
-      // ⚑ **D-042 · the real door's order** — the list's row, a blank effort named as the model's
-      // own default, then `judgeAgainstTheList`.
-      const row = theListedRow(catalogue.models, input.model)
+      const row = catalogue.ok ? theListedRow(catalogue.models, input.model) : undefined
       const pair = { model: input.model, effort: input.effort ?? theDefaultEffortOf(row) }
-      const wrong = judgeAgainstTheList(catalogue.models, pair)
-      if (wrong !== null) {
-        return refuseModelChoice(wrong, {
-          profileId: input.profileId,
-          provider: input.provider,
-          model: input.model,
-          ...(input.effort === null ? {} : { effort: input.effort }),
-          ...(wrong === 'effort-not-offered' ? { offered: theEffortsOf(row) } : {}),
-        })
-      }
       const saved: Choice = { provider: input.provider, ...pair }
       world.held = saved
       return { ok: true, choice: saved }
@@ -548,17 +528,17 @@ describe('685 §4 · a refusal — drawn with the door’s `reason`', () => {
     const { m } = await control()
     await press(m, 'model-picker-face')
     await draft(m, 'opus')
-    // ⚑ The world moved between the list and the press — the provider stopped answering.
-    world.refuseWith = refuseModelChoice('models-unavailable', {
+    // The agent moved to another provider after the picker opened.
+    world.refuseWith = refuseModelChoice('not-its-provider', {
       profileId: 'worker',
       provider: 'claude',
-      why: 'not signed in',
+      itsProvider: 'codex',
     })
     await press(m, 'model-picker-take')
     const alert = m.q('model-picker-refusal')
     expect(alert.getAttribute('role')).toBe('alert')
     expect(words(alert)).toBe(
-      'Nothing was saved: Claude could not be asked which models it offers — not signed in.',
+      'Choose a Codex model: “worker” runs on Codex, and a choice is always for its own provider — change its provider first to choose for Claude. Nothing was saved.',
     )
     expect(rows(m)).toHaveLength(3)
     expect(face(m)).toBe('Nobody has chosen')
@@ -569,7 +549,7 @@ describe('685 §4 · a refusal — drawn with the door’s `reason`', () => {
     expect(face(m)).toBe('opus · high')
   })
 
-  it('🔴 a held model the provider no longer lists: kept, marked, and the door’s sentence on the press', async () => {
+  it('🔴 a held model the provider no longer lists is marked and can be saved', async () => {
     reset()
     world.held = { provider: 'codex', model: 'gpt-5.4', effort: null }
     const { m } = await control('codex')
@@ -578,20 +558,10 @@ describe('685 §4 · a refusal — drawn with the door’s `reason`', () => {
     expect(words(kept ?? null)).toMatch(/^gpt-5\.4/)
     expect(words(kept ?? null)).toContain('(no longer listed)')
     expect(drafted(m)).toBe('gpt-5.4')
-    // ⚑ UI-012 · the door judges it, and its words are drawn verbatim in the open panel.
     await press(m, 'model-picker-take')
-    expect(words(m.q('model-picker-refusal'))).toBe(
-      MODEL_CHOICE_SAID['model-not-offered']({
-        profileId: 'worker',
-        provider: 'codex',
-        model: 'gpt-5.4',
-      }),
-    )
-    // ⚑ D-042's sentence: the list is the provider's rows and a person's own (R3).
-    expect(words(m.q('model-picker-refusal'))).toBe(
-      'Pick a model from the list: “gpt-5.4” is not in Codex’s list, nor one you added.',
-    )
-    // ⚑ The control: a listed model — saved, and the refusal goes.
+    expect(m.all('model-picker-refusal')).toHaveLength(0)
+    expect(world.held).toEqual({ provider: 'codex', model: 'gpt-5.4', effort: null })
+    await press(m, 'model-picker-face')
     await draft(m, 'gpt-5.6-luna')
     await press(m, 'model-picker-take')
     expect(m.all('model-picker-refusal')).toHaveLength(0)

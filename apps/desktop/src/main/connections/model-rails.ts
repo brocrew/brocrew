@@ -11,34 +11,9 @@ import {
 import { PROVIDER_NAME } from '../../shared/runtime-ipc'
 import type { RailPermanence, RefusalRemedy } from '../../shared/refusals'
 
-/**
- * # 🔴 D-042 · the ONE seam every agent's choice of a model passes (`09` §9–§11; R4)
- *
- * ⚑ **`give_work` and `create_agent` both ask {@link judgeAnAgentsChoice}**, in the ruling's order:
- * **the list, then the model's efforts.** Agents may pick anything in the list — the provider's own
- * models and the ones a person added by hand. ⛔ **A person's own choice in the window never passes
- * here**: their doors judge by the list alone (`judgeAgainstTheList`).
- *
- * ⚑ **Pure and synchronous**: the give reads the list before its rails and judges after them, so
- * D-016's stretch from the rails to the reservation awaits nothing (`RuntimeHost.giveWork`).
- *
- * ⚠️ **Every choice is named from what the provider answered and what a person added** — never a
- * list written here (card 5: *"naming the valid choices read from the provider itself"*).
- */
 export const MODEL_RAILS = [
   /**
-   * ⛔ **The model is not in the list** — the provider's own rows (an alias's target counts as the
-   * alias) and the ones a person added by hand. ⚠️ **`until-a-person-changes-it`**: a model the
-   * provider would take but the list lacks is one a person can add, and the sentence says so.
-   */
-  'model-not-in-the-list',
-  /**
-   * ⛔ **The model does not offer that effort** — or offers none, and one was named; or offers
-   * efforts, none was named, and its provider's list names none of them its default. `permanent`.
-   */
-  'effort-not-offered',
-  /**
-   * ⚠️ **The provider could not be asked for its list, and no model a person added matches** — not
+   * ⚠️ **No model was named and the provider could not be asked for its default** — not
    * signed in, the program missing, a probe that timed out — ⚑ **or, for a give naming only an
    * effort, the list was read and marks no default model to run it on.** ⛔
    * **`until-a-person-changes-it`**, as `agent-did-not-start` is priced for its mixed causes: most of
@@ -47,8 +22,7 @@ export const MODEL_RAILS = [
    */
   'models-unavailable',
   /**
-   * The provider did not answer in time when asked for its list, and no model a person added
-   * matches. `while-this-holds`: nothing has to change before the same call, which asks again.
+   * The provider did not answer in time when asked for its list, and no model was named. `while-this-holds`: nothing has to change before the same call, which asks again.
    */
   'models-not-read-in-time',
   /**
@@ -62,8 +36,6 @@ export const MODEL_RAILS = [
 export type ModelRail = (typeof MODEL_RAILS)[number]
 
 const PERMANENCE: Readonly<Record<ModelRail, RailPermanence>> = {
-  'model-not-in-the-list': 'until-a-person-changes-it',
-  'effort-not-offered': 'permanent',
   'models-unavailable': 'until-a-person-changes-it',
   'models-not-read-in-time': 'while-this-holds',
   'the-provider-moved-meanwhile': 'while-this-holds',
@@ -75,8 +47,6 @@ const PERMANENCE: Readonly<Record<ModelRail, RailPermanence>> = {
  * a rail carries an act if and only if this app can retry it.
  */
 const REMEDY: Readonly<Record<ModelRail, RefusalRemedy | null>> = {
-  'model-not-in-the-list': null,
-  'effort-not-offered': null,
   'models-unavailable': null,
   'models-not-read-in-time': 'make-the-same-call-when-this-settles',
   'the-provider-moved-meanwhile': 'make-the-same-call-when-this-settles',
@@ -86,12 +56,7 @@ const REMEDY: Readonly<Record<ModelRail, RefusalRemedy | null>> = {
 export interface ModelRefusalDetail {
   readonly door?: 'give' | 'create'
   readonly provider?: Provider
-  readonly model?: string
   readonly effort?: string
-  /** `model-not-in-the-list`: every model in the list, the provider's then a person's. */
-  readonly choices?: readonly string[]
-  /** `effort-not-offered`: what the model offers. */
-  readonly efforts?: readonly string[]
   /** `models-unavailable`: why, in the probe's own word — absent when the list WAS read. */
   readonly why?: string
 }
@@ -107,16 +72,8 @@ export interface ModelRefusal {
   readonly detail: ModelRefusalDetail
 }
 
-const listed = (values: readonly string[] | undefined): string =>
-  values === undefined || values.length === 0 ? 'none' : values.map((one) => `“${one}”`).join(', ')
-
-/**
- * ⚑ **What each refusal says** — one sentence, the act first, then what was not done. ⛔ Every
- * provider name is rendered from `PROVIDER_NAME`; every choice is one the detail carries.
- */
 function describeModelRail(rail: ModelRail, detail: ModelRefusalDetail): string {
   const on = detail.provider === undefined ? 'the provider' : PROVIDER_NAME[detail.provider]
-  const model = `“${detail.model ?? '?'}”`
   const nothing =
     detail.door === 'create'
       ? 'no agent was made'
@@ -124,32 +81,7 @@ function describeModelRail(rail: ModelRail, detail: ModelRefusalDetail): string 
         ? 'nothing was given'
         : 'nothing was done'
   switch (rail) {
-    case 'model-not-in-the-list':
-      return (
-        `Pick a model from ${on}’s list: ${listed(detail.choices)}. ${model} is not in it, so ` +
-        `${nothing}; a person can add a model to the list by hand.`
-      )
-    case 'effort-not-offered':
-      // ⚑ Three causes, each said as it is: none offered, the one named not offered — or none named
-      // and the list names none of them its default.
-      if ((detail.efforts ?? []).length === 0) {
-        return `Leave effort out: ${model} offers no effort levels, so ${nothing}.`
-      }
-      return detail.effort === undefined
-        ? `Pick an effort ${model} offers: ${listed(detail.efforts)}. None of them is its ` +
-            `default in ${on}’s list, so ${nothing}.`
-        : `Pick an effort ${model} offers: ${listed(detail.efforts)}. It does not offer ` +
-            `“${detail.effort}”, so ${nothing}.`
     case 'models-unavailable':
-      // ⚑ Three causes, each said as it is: the list could not be read, for a model or for an
-      // effort named alone — or it was read and marks no default model for that effort.
-      if (detail.model !== undefined) {
-        return (
-          `Ask a person to check ${on}: it could not be asked which models it offers` +
-          `${detail.why === undefined ? '' : ` (${detail.why})`}, so ${model} could not be checked ` +
-          `and ${nothing}.`
-        )
-      }
       return detail.why === undefined
         ? `Name a model too: ${on}’s list marks no default model to run the effort ` +
             `“${detail.effort ?? '?'}” on, so ${nothing}.`
@@ -158,13 +90,9 @@ function describeModelRail(rail: ModelRail, detail: ModelRefusalDetail): string 
             `and ${nothing}.`
     case 'models-not-read-in-time': {
       const again = detail.door === 'create' ? 'Make the agent again' : 'Give again'
-      const unchecked =
-        detail.model === undefined
-          ? `no model was found to run the effort “${detail.effort ?? '?'}” on`
-          : `${model} could not be checked`
       return (
         `${again} in a moment: ${on} did not answer in time when asked which models it offers, so ` +
-        `${unchecked} and ${nothing}. Nobody has to change anything first.`
+        `no model was found to run the effort “${detail.effort ?? '?'}” on and ${nothing}. Nobody has to change anything first.`
       )
     }
     case 'the-provider-moved-meanwhile':
@@ -272,21 +200,7 @@ function whyNotAsked(notAsked: ModelList['notAsked']): string | undefined {
   return notAsked.reason === 'refused' ? notAsked.detail : notAsked.reason
 }
 
-/**
- * 🔴 **D-042 · R4 — an agent's choice, judged: the list, then the model's efforts.**
- *
- *  1. **The model.** A named one must be a row of the list ({@link theListedRow}: its id, or what an
- *     alias points at). ⚑ Unnamed, it is `otherwise`'s — the conversation's own, or what it would
- *     start on.
- *  2. **The efforts** — a named effort must be one the row offers. Unnamed: the effort it runs at
- *     now when the row offers it, else the model's own default ({@link theEffortWhenNoneIsNamed}:
- *     the row's, else the provider's default row's where the row offers it), else none (a row that
- *     offers none). ⛔ A row that offers efforts with none of them named is refused: never an
- *     unnamed default.
- *
- * ⚑ A model of no row — a conversation running on a model the list no longer holds — offers the
- * provider's whole ladder, as a model a person added does.
- */
+/** Complete an agent’s choice using discovery for omitted values. */
 export function judgeAnAgentsChoice(
   asked: { readonly model?: string; readonly effort?: string },
   provider: Provider,
@@ -297,54 +211,30 @@ export function judgeAnAgentsChoice(
 ):
   | { readonly ok: true; readonly chosen: ModelAndEffort }
   | { readonly ok: false; readonly refusal: ModelRefusal } {
-  const no = (rail: ModelRail, detail: Omit<ModelRefusalDetail, 'door' | 'provider'> = {}) =>
-    ({ ok: false, refusal: refuseModel(rail, { door, provider, ...detail }) }) as const
-  const ladder = theEffortLadder(list.rows)
-  const why = whyNotAsked(list.notAsked)
-  // A list the provider was only too slow to give is asked again by the same call.
-  const unread: ModelRail =
-    list.notAsked?.reason === 'refused' && list.notAsked.tooSlow === true
-      ? 'models-not-read-in-time'
-      : 'models-unavailable'
-  // 1 · the model.
   const model = asked.model ?? otherwise?.model
   if (model === undefined) {
-    return no(unread, {
-      ...(asked.effort === undefined ? {} : { effort: asked.effort }),
-      ...(why === undefined ? {} : { why }),
-    })
+    const why = whyNotAsked(list.notAsked)
+    const rail =
+      list.notAsked?.reason === 'refused' && list.notAsked.tooSlow === true
+        ? 'models-not-read-in-time'
+        : 'models-unavailable'
+    return {
+      ok: false,
+      refusal: refuseModel(rail, {
+        door,
+        provider,
+        ...(asked.effort === undefined ? {} : { effort: asked.effort }),
+        ...(why === undefined ? {} : { why }),
+      }),
+    }
   }
   const row = theListedRow(list.rows, model)
-  if (asked.model !== undefined && row === undefined) {
-    return list.notAsked === null
-      ? no('model-not-in-the-list', { model, choices: list.rows.map((one) => one.id) })
-      : no(unread, { model, ...(why === undefined ? {} : { why }) })
-  }
-  const efforts = row === undefined ? ladder : theEffortsOf(row)
-  // ⚑ The effort it would run at: the one named, else the one it runs at now when this model offers
-  // it, else the model's own default. ⛔ A model that offers efforts, none of them named its
-  // default, is refused: the agent names one.
+  const efforts = row === undefined ? theEffortLadder(list.rows) : theEffortsOf(row)
   const carried =
     otherwise !== null && otherwise.effort !== null && efforts.includes(otherwise.effort)
       ? otherwise.effort
       : null
-  const effort = asked.effort ?? carried ?? theEffortWhenNoneIsNamed(row, list.rows)
-  if (effort === undefined) return no('effort-not-offered', { model, efforts })
-  // 2 · the model's efforts. ⚠️ A list that could not be read leaves a model a person added with no
-  // efforts at all — *"not known"*, never *"offers none"*: neither a named effort nor a missing one
-  // can be judged, so both are refused as the list's absence. ⚑ Only the provider's own row says a
-  // model offers none.
-  const unknowable =
-    efforts.length === 0 && list.notAsked !== null && row?.addedBy !== 'the-provider'
-  if (asked.effort !== undefined && !efforts.includes(asked.effort)) {
-    return unknowable
-      ? no(unread, { model, ...(why === undefined ? {} : { why }) })
-      : no('effort-not-offered', { model, effort: asked.effort, efforts })
-  }
-  if (effort === null && unknowable) {
-    return no(unread, { model, ...(why === undefined ? {} : { why }) })
-  }
-  // ⚑ A model the list holds is chosen as the list spells it, however it was named.
+  const effort = asked.effort ?? carried ?? theEffortWhenNoneIsNamed(row, list.rows) ?? null
   return {
     ok: true,
     chosen: { model: row === undefined ? model : theListsSpelling(row, model), effort },

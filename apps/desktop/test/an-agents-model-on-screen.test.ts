@@ -14,7 +14,7 @@ import { createSessionStore, type SessionStore } from '../src/main/db/session-st
 import { RuntimeHost, type RuntimeEventSink } from '../src/main/runtime/runtime-host'
 import { executeRuntimeCommand } from '../src/main/runtime/ipc'
 import type { RuntimeBridge } from '../src/shared/runtime-ipc'
-import { MODEL_CHOICE_SAID, whatAModelChoiceReaches } from '../src/shared/model-choice'
+import { whatAModelChoiceReaches } from '../src/shared/model-choice'
 import { createAgentStore, type AgentStore } from '../src/renderer/src/lib/agent-store'
 import {
   aChoiceForAnotherProviderSays,
@@ -348,7 +348,7 @@ describe('685 · a person chooses each agent’s model and effort — over the r
 
   /* ─────────────────────────────────────────────────────────────── §3 · a refusal ── */
 
-  it('🔴 §3 · a REFUSAL arrives with the door’s `reason`, verbatim', async () => {
+  it('saves a model marked no longer listed', async () => {
     anAgent('worker')
     const list = await menuFor('worker', 'codex')
     // ⚑ A choice the catalogue does not list — the one the picker keeps as *no longer listed*.
@@ -356,27 +356,10 @@ describe('685 · a person chooses each agent’s model and effort — over the r
     expect(thePickerRows(list, 'gpt-5.4').at(-1)).toEqual({ id: 'gpt-5.4', row: null })
     expect(isNoLongerListed(list, 'gpt-5.4')).toBe(true)
     expect(NO_LONGER_LISTED).toBe('(no longer listed)')
-    const out = await agents.chooseModelFor('worker', gone)
-    if (out.ok) throw new Error('the door saved a model its provider did not list')
-    // ⛔ Verbatim: the store neither rewrites the door's sentence nor wraps it.
-    expect(out.reason).toBe(
-      MODEL_CHOICE_SAID['model-not-offered']({
-        profileId: 'worker',
-        provider: 'codex',
-        model: 'gpt-5.4',
-      }),
-    )
-    // ⚑ **D-042 · R3 — the list is the provider's rows AND a person's own**, and the sentence says
-    // both, with the act first.
-    expect(out.reason).toMatch(
-      /^Pick a model from the list: “gpt-5\.4” is not in Codex’s list, nor one you added\.$/,
-    )
-    // ⚑ Nothing was written, and nothing was announced.
-    expect(await agents.modelChoiceFor('worker')).toEqual({ held: null })
-    expect(announced).not.toContain('agents')
+    expect(await agents.chooseModelFor('worker', gone)).toEqual({ ok: true, held: gone })
+    expect(await agents.modelChoiceFor('worker')).toEqual({ held: gone })
+    expect(announced).toContain('agents')
 
-    // ⚑ The pair (standing rule 3): the same call one fact over — a listed model — is admitted,
-    // ⚑ **D-042 · at the model's own default effort, named by the door** (R1).
     expect(
       await agents.chooseModelFor('worker', {
         provider: 'codex',
@@ -389,16 +372,11 @@ describe('685 · a person chooses each agent’s model and effort — over the r
     })
   })
 
-  it('⚑ §3 · an effort the model does not list — the door’s sentence, and the picker offers none', async () => {
+  it('saves an explicit effort while the picker still shows the discovered levels', async () => {
     anAgent('worker')
     const list = await menuFor('worker', 'codex')
     const wrong = { provider: 'codex' as const, model: 'gpt-5.6-luna', effort: 'ultra' }
-    const out = await agents.chooseModelFor('worker', wrong)
-    if (out.ok) throw new Error('saved an effort the model does not list')
-    // ⚑ D-042's sentence: the act first, from the model's own row.
-    expect(out.reason).toBe(
-      'Pick an effort “gpt-5.6-luna” offers: “low”, “medium”, “high”. It does not offer “ultra”.',
-    )
+    expect(await agents.chooseModelFor('worker', wrong)).toEqual({ ok: true, held: wrong })
     // ⚑ UI-012 · …a level the picker never offers for that model: its levels are the row's own.
     const offered = theEffortsOffered(list, 'gpt-5.6-luna')
     expect(offered.known && offered.levels.map((one) => one.id)).not.toContain('ultra')
@@ -449,14 +427,9 @@ describe('685 · a person chooses each agent’s model and effort — over the r
     expect(existsSync(join(userData, 'provider-homes', 'brobot'))).toBe(true)
     expect(existsSync(join(userData, 'provider-homes', 'fresh'))).toBe(false)
 
-    // 🔴 **Whatever the door answers** — it judges by the same list the picker draws.
     const gone = { provider: 'claude' as const, model: 'sonnet-9', effort: null }
     expect(isNoLongerListed(list, 'sonnet-9')).toBe(true)
-    const refused = await agents.chooseModelFor('fresh', gone)
-    if (refused.ok) throw new Error('saved a model BroBot’s list does not offer')
-    expect(refused.reason).toBe(
-      'Pick a model from the list: “sonnet-9” is not in Claude’s list, nor one you added.',
-    )
+    expect(await agents.chooseModelFor('fresh', gone)).toEqual({ ok: true, held: gone })
 
     // ⚑ The pair (standing rule 3): a listed model is saved, at its own default effort (D-042 · R1).
     const saved = await agents.chooseModelFor('fresh', {
@@ -565,11 +538,9 @@ describe('685 · a person chooses each agent’s model and effort — over the r
 
   /* ─────────────────────────────────────────────────────────────── §7 · failures ── */
 
-  it('⚑ §7 · a provider that cannot be asked — the door’s `models-unavailable`, in the provider’s words, both before and after', async () => {
+  it('keeps the discovery failure visible and saves the named model', async () => {
     anAgent('worker')
     refusing = true
-    // ⚑ UI-012 · the list says why its rows are missing, in the provider's words — the picker draws
-    // it — and the door says it again on a Save.
     const list = await listFor('worker', 'claude')
     expect(list.notAsked).toEqual({ ok: false, reason: 'refused', detail: 'not signed in' })
     const door = await agents.chooseModelFor('worker', {
@@ -578,9 +549,8 @@ describe('685 · a person chooses each agent’s model and effort — over the r
       effort: null,
     })
     expect(door).toEqual({
-      ok: false,
-      reason:
-        'Nothing was saved: Claude could not be asked which models it offers — not signed in.',
+      ok: true,
+      held: { provider: 'claude', model: 'opus', effort: null },
     })
   })
 

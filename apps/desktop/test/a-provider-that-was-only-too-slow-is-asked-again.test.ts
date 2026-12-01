@@ -143,50 +143,16 @@ describe('a provider that was only too slow is asked again', () => {
     const SLOW = { ok: false, reason: 'refused', detail: 'did not answer', tooSlow: true } as const
     const SIGNED_OUT = { ok: false, reason: 'refused', detail: 'not signed in' } as const
 
-    it('🔴 a named model that could not be checked in time: its own word, and retrying can help', () => {
-      const judged = judgeAnAgentsChoice(
-        { model: 'gpt-fictional' },
-        'codex',
-        unread(SLOW),
-        null,
-        'give',
-      )
-      expect(judged).toMatchObject({
-        ok: false,
-        refusal: {
-          rail: 'models-not-read-in-time',
-          permanence: 'while-this-holds',
-          retryable: true,
-          remedy: 'make-the-same-call-when-this-settles',
-          detail: { door: 'give', provider: 'codex', model: 'gpt-fictional' },
-        },
-      })
-      const said = judged.ok ? '' : judged.refusal.reason
-      expect(said).toBe(
-        'Give again in a moment: Codex did not answer in time when asked which models it offers, so “gpt-fictional” could not be checked and nothing was given. Nobody has to change anything first.',
-      )
-      // ⛔ Never the sentence that sends a person to look.
-      expect(said).not.toContain('Ask a person')
-    })
-
-    it('⚑ the same give when the provider is not signed in keeps the word a person must act on', () => {
-      const judged = judgeAnAgentsChoice(
-        { model: 'gpt-fictional' },
-        'codex',
-        unread(SIGNED_OUT),
-        null,
-        'give',
-      )
-      expect(judged).toMatchObject({
-        ok: false,
-        refusal: {
-          rail: 'models-unavailable',
-          permanence: 'until-a-person-changes-it',
-          retryable: false,
-          remedy: null,
-        },
-      })
-      expect(judged.ok ? '' : judged.refusal.reason).toContain('Ask a person to check Codex')
+    it.each([SLOW, SIGNED_OUT])('passes a named choice when discovery says $detail', (failure) => {
+      expect(
+        judgeAnAgentsChoice(
+          { model: 'gpt-fictional', effort: 'high' },
+          'codex',
+          unread(failure),
+          null,
+          'give',
+        ),
+      ).toEqual({ ok: true, chosen: { model: 'gpt-fictional', effort: 'high' } })
     })
 
     it('🔴 an effort named alone, and an agent being made, are said in their own words', () => {
@@ -196,10 +162,13 @@ describe('a provider that was only too slow is asked again', () => {
         'Give again in a moment: Claude did not answer in time when asked which models it offers, so no model was found to run the effort “high” on and nothing was given. Nobody has to change anything first.',
       )
       expect(
-        refuseModel('models-not-read-in-time', { door: 'create', provider: 'codex', model: 'm' })
-          .reason,
+        refuseModel('models-not-read-in-time', {
+          door: 'create',
+          provider: 'codex',
+          effort: 'high',
+        }).reason,
       ).toBe(
-        'Make the agent again in a moment: Codex did not answer in time when asked which models it offers, so “m” could not be checked and no agent was made. Nobody has to change anything first.',
+        'Make the agent again in a moment: Codex did not answer in time when asked which models it offers, so no model was found to run the effort “high” on and no agent was made. Nobody has to change anything first.',
       )
     })
 

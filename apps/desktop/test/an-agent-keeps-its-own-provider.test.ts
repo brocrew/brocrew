@@ -302,7 +302,7 @@ describe('through the host: a give never changes an agent’s provider', () => {
       return input?.[field]?.description ?? ''
     }
 
-    it('a made-up model is refused with the list, and the next launch names a model a person added', async () => {
+    it('keeps discovery hints and passes an unlisted model to the provider', async () => {
       await host.modelList('claude')
       await host.modelList('codex')
       await anAgentThatRanOn('ana', ['claude'])
@@ -316,13 +316,9 @@ describe('through the host: a give never changes an agent’s provider', () => {
         )
       }
 
-      const refused = await give(before, 'ana', { model: 'claude-made-up' })
-
-      expect(refused['rail']).toBe('model-not-in-the-list')
-      expect(refused['detail']).toMatchObject({ choices: ['fake-claude-a', 'fake-claude-b'] })
-      expect(String(refused['reason'])).toContain(
-        'Pick a model from Claude’s list: “fake-claude-a”, “fake-claude-b”.',
-      )
+      const given = await give(before, 'ana', { model: 'claude-made-up' })
+      expect(given['outcome']).toBe('ok')
+      expect(store.findLive(String(given['agent']))?.model).toBe('claude-made-up')
 
       await host.addHandAddedModel('claude', 'claude-by-hand')
       const after = await aGiverOn('codex')
@@ -337,10 +333,9 @@ describe('through the host: a give never changes an agent’s provider', () => {
       }
       // ⚑ A launch keeps the words it was handed.
       expect(described(before, 'give_work', 'model')).not.toContain('claude-by-hand')
-      const refusedAgain = await give(after, 'ana', { model: 'claude-made-up' })
-      expect(refusedAgain['detail']).toMatchObject({
-        choices: ['fake-claude-a', 'fake-claude-b', 'claude-by-hand'],
-      })
+      const listed = await give(after, 'ana', { model: 'claude-by-hand' })
+      expect(listed['outcome']).toBe('ok')
+      expect(store.findLive(String(listed['agent']))?.model).toBe('claude-by-hand')
     })
 
     it('an unknown field is refused with the fields give_work takes', async () => {
@@ -429,14 +424,13 @@ describe('through the host: a give never changes an agent’s provider', () => {
       expect(prepared).not.toContain('eve/codex')
     })
 
-    it('a model neither list holds is refused against the giver’s list, and nothing is saved', async () => {
+    it('uses the giver’s provider when neither list holds the named model', async () => {
       await host.createAgent({ slug: 'eve', displayName: null, provider: null })
 
-      const refused = await give(await aGiverOn('codex'), 'eve', { model: 'no-such-model' })
-
-      expect(refused['rail']).toBe('model-not-in-the-list')
-      expect(refused['detail']).toMatchObject({ provider: 'codex' })
-      expect(store.providerOf('eve')).toBeNull()
+      const given = await give(await aGiverOn('codex'), 'eve', { model: 'no-such-model' })
+      expect(given['outcome']).toBe('ok')
+      expect(providerOfSession(String(given['agent']))).toBe('codex')
+      expect(store.findLive(String(given['agent']))?.model).toBe('no-such-model')
     })
 
     it('a new agent with no provider yet keeps the provider its first give starts on', async () => {
@@ -461,16 +455,16 @@ describe('through the host: a give never changes an agent’s provider', () => {
       })
 
       store.aPersonPicked('codex', { model: 'fake-codex-b', effort: null }, tick())
-      const refused = await callOn(creator, 'create_agent', {
+      const created = await callOn(creator, 'create_agent', {
         profile_slug: 'last-picked',
         effort: 'high',
       })
-      expect(refused).toMatchObject({
-        outcome: 'refused',
-        rail: 'effort-not-offered',
-        detail: { model: 'fake-codex-b' },
+      expect(created).toMatchObject({ outcome: 'ok' })
+      expect(store.modelChoiceOf('last-picked')).toEqual({
+        provider: 'codex',
+        model: 'fake-codex-b',
+        effort: 'high',
       })
-      expect(store.agentIdentityOf('last-picked')).toBeNull()
     })
 
     it('create_agent keeps the provider it names, else its model’s, else its creator’s', async () => {

@@ -468,20 +468,17 @@ describe('one normal agent on both providers', () => {
     expect(world.store.modelChoiceOf('draft-reader')?.provider).not.toBe('codex')
   })
 
-  it('refuses an explicit provider/model mismatch before creating a conversation or native home', async () => {
+  it('passes an unlisted model to the explicitly requested provider', async () => {
     const host = world.aHost()
     const giver = await caller(host)
-    const before = world.conversationsRecorded()
     const given = await world.gives(host, giver, 'draft-reader', {
       provider: 'codex',
       model: 'fake-claude-a',
     })
-    expect(given).toMatchObject({
-      ok: false,
-      refusal: { rail: 'model-not-in-the-list', detail: { provider: 'codex' } },
-    })
-    expect(world.conversationsRecorded()).toBe(before)
-    expect(world.startedAs).toEqual(['review-lead'])
+    expect(given).toMatchObject({ ok: true })
+    if (!given.ok) throw new Error('give refused')
+    expect(world.store.recordedOne(given.owner)?.provider).toBe('codex')
+    expect(world.store.findLive(given.owner)?.model).toBe('fake-claude-a')
   })
 
   it('keeps three concurrent new conversations separate across providers', async () => {

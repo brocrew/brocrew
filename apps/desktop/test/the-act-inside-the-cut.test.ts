@@ -194,8 +194,6 @@ const LABEL_LISTS = new Set(['held', 'stalled', 'choices'])
  * is either one of those or a provider's own, shorter, id.
  */
 const LONG_MODEL = 'm'.repeat(120)
-/** ⚑ **D-042** — Claude's efforts, the pinned SDK's own (`claude-runtime.ts`' `CLAUDE_EFFORTS`). */
-const CLAUDE_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const
 /** ⚑ **D-042** — what a provider could not be asked, in the provider's own words (`refused`). */
 const NOT_ASKED = 'Not logged in · Please run /login'
 
@@ -241,33 +239,12 @@ const SPAWN_DETAILS: Partial<Record<(typeof SPAWN_RAILS)[number], readonly Spawn
  */
 const MODEL_DETAILS: Partial<Record<(typeof MODEL_RAILS)[number], readonly ModelRefusalDetail[]>> =
   {
-    'model-not-in-the-list': [
-      {
-        door: 'give',
-        provider: 'claude',
-        model: LONG_MODEL,
-        choices: ['default', 'opus', 'sonnet', 'haiku'],
-      },
-    ],
-    // ⚑ A model that offers no efforts, then one that does not offer the effort named.
-    'effort-not-offered': [
-      { door: 'give', model: LONG_MODEL, efforts: [] },
-      { door: 'give', model: LONG_MODEL, effort: 'minimal', efforts: CLAUDE_EFFORTS },
-    ],
-    // ⚑ **D-050** — `model-outside-the-limit` and `effort-above-the-limit`'s three arms were
-    // planted here; both words went with the agents' limit.
-    // ⚑ The list unread for a model, read with no default for an effort named alone (Codex: Claude
-    // names its default by name), and unread for an effort named alone.
     'models-unavailable': [
-      { door: 'give', provider: 'claude', model: LONG_MODEL, why: NOT_ASKED },
       { door: 'give', provider: 'codex', effort: 'xhigh' },
       { door: 'give', provider: 'claude', effort: 'xhigh', why: NOT_ASKED },
     ],
-    // The provider was too slow to give its list: for a model named, then an effort named alone.
-    'models-not-read-in-time': [
-      { door: 'give', provider: 'codex', model: LONG_MODEL },
-      { door: 'give', provider: 'codex', effort: 'xhigh' },
-    ],
+    // The provider was too slow to identify the default model for a named effort.
+    'models-not-read-in-time': [{ door: 'give', provider: 'codex', effort: 'xhigh' }],
     'the-provider-moved-meanwhile': [{ door: 'give', provider: 'claude' }],
   }
 /** ⚑ **D-042** — the model details' fields that are LISTS, each member rendered verbatim. */
@@ -796,17 +773,12 @@ const ACT: Readonly<Record<string, string>> = {
   // ⚑ **D-042 · a new vocabulary, and every word chose an act** — each sentence leads with it.
   // ⚠️ The list a person keeps, and what a person may change, come after the act, past the cut at
   // the longest; the act is what to pick, or who must look.
-  'MODEL_RAILS|model-not-in-the-list': 'Pick a model from Claude’s list',
-  'MODEL_RAILS|effort-not-offered/1': 'Leave effort out',
   // ⚑ The model is planted at its longest INSIDE the act, so the act's end moves with it.
-  'MODEL_RAILS|effort-not-offered/2': `Pick an effort “${LONG_MODEL}” offers`,
   // ⚑ **D-050** — `model-outside-the-limit` and `effort-above-the-limit/1–3` went with the agents'
   // limit.
-  'MODEL_RAILS|models-unavailable/1': 'Ask a person to check Claude',
-  'MODEL_RAILS|models-unavailable/2': 'Name a model too',
-  'MODEL_RAILS|models-unavailable/3': 'Ask a person to check Claude',
-  'MODEL_RAILS|models-not-read-in-time/1': 'Give again in a moment',
-  'MODEL_RAILS|models-not-read-in-time/2': 'Give again in a moment',
+  'MODEL_RAILS|models-unavailable/1': 'Name a model too',
+  'MODEL_RAILS|models-unavailable/2': 'Ask a person to check Claude',
+  'MODEL_RAILS|models-not-read-in-time': 'Give again in a moment',
   'MODEL_RAILS|the-provider-moved-meanwhile': 'Give again',
   'TOOL_REFUSALS|theme-is-built-in': 'Save it under a new id',
   'TOOL_REFUSALS|theme-exists': 'Set replace to true to replace it',

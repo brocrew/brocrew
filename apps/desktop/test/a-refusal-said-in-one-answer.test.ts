@@ -650,18 +650,18 @@ describe('a file too large to keep is named as the agent spelled it', () => {
 })
 
 describe('nothing said twice, and nothing the caller sent said back', () => {
-  it('leaves the model choices where the reason already says them, once', () => {
+  it('says the missing default’s cause once', () => {
     const before = answered(
-      refuseModel('model-not-in-the-list', {
+      refuseModel('models-unavailable', {
         door: 'give',
         provider: 'claude',
-        model: 'opus-9',
-        choices: ['opus', 'sonnet'],
+        effort: 'high',
+        why: 'not signed in',
       }),
     )
     const after = answerInWords(before, context)
     expect(after.text).toBe(`${before.text} ${UNTIL}`)
-    expect(after.text.split('“sonnet”').length - 1).toBe(1)
+    expect(after.text.split('not signed in')).toHaveLength(2)
   })
 
   it('never dumps the detail, and never says back what the caller sent', () => {

@@ -187,12 +187,6 @@ export const MODEL_CHOICE_SAID: Readonly<
     `${detail.named ?? `“${detail.profileId}”`} runs on ${detail.itsProvider === undefined ? 'another provider' : PROVIDER_NAME[detail.itsProvider]}, ` +
     `and a choice is always for its own provider — change its provider first to choose for ` +
     `${detail.provider === undefined ? 'another' : PROVIDER_NAME[detail.provider]}. Nothing was saved.`,
-  'models-unavailable': (detail) =>
-    `Nothing was saved: ${detail.provider === undefined ? 'the provider' : PROVIDER_NAME[detail.provider]} ` +
-    `could not be asked which models it offers${detail.why === undefined ? '' : ` — ${detail.why}`}.`,
-  'model-not-offered': (detail) =>
-    `Pick a model from the list: “${detail.model ?? '?'}” is not in ` +
-    `${detail.provider === undefined ? 'the provider' : PROVIDER_NAME[detail.provider]}’s list, nor one you added.`,
   'effort-not-offered': (detail) =>
     (detail.offered ?? []).length === 0
       ? `Leave the effort out: “${detail.model ?? '?'}” offers no effort level.`

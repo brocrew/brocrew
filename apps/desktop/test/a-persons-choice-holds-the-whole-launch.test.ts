@@ -122,6 +122,8 @@ class HomeListDouble extends ProviderDouble {
   }
   override async start(options: StartOptions): Promise<FakeSessionHandle> {
     this.world.started.push({ provider: this.provider, options })
+    if (options.model === this.world.refusedModel)
+      throw new Error('provider rejected the named model')
     return super.start(options)
   }
   override async resume(ref: SessionRef, options: ResumeOptions): Promise<FakeSessionHandle> {
@@ -155,6 +157,7 @@ interface World {
   listed: string[]
   lists: Record<string, ModelChoice[] | Error>
   reportsItKept: { model: string; effort: string } | null
+  refusedModel?: string
   whileAsking?: () => void
 }
 
@@ -244,6 +247,28 @@ describe('682 · a person’s choice holds the whole launch', () => {
     expect(world.started.map(({ options }) => [options.model, options.reasoningEffort])).toEqual([
       ['fern-custom', undefined],
     ])
+  })
+
+  it('lets the provider reject a named model when discovery is unavailable', async () => {
+    world.lists['brobot/codex'] = new Error('catalogue unavailable')
+    world.refusedModel = 'fern-unlisted'
+    await expect(
+      host.createSession(
+        { provider: 'codex', profileId: 'brobot', model: 'fern-unlisted', cwd: root },
+        window,
+      ),
+    ).rejects.toThrow('provider rejected the named model')
+    expect(world.started.map(({ options }) => [options.model, options.reasoningEffort])).toEqual([
+      ['fern-unlisted', undefined],
+    ])
+  })
+
+  it('leaves the existing missing model refusal when nothing names a model', async () => {
+    world.lists['brobot/codex'] = []
+    await expect(
+      host.createSession({ provider: 'codex', profileId: 'brobot', cwd: root }, window),
+    ).rejects.toThrow(/nothing names a model.*no conversation was made/i)
+    expect(world.started).toEqual([])
   })
 
   const events = (sessionId: string): TranscriptEvent[] =>
@@ -1012,22 +1037,22 @@ describe('682 · a person’s choice holds the whole launch', () => {
       expect(world.listed).not.toContain('worker/codex')
     })
 
-    it('⚑ an effort recorded ALONE is applied at a wake, on the model R1 lands it on — where that model offers it', async () => {
+    it('⚑ an effort recorded alone reaches the provider with the resolved model', async () => {
       const { pm, worker } = await anEndedWorker('claude')
       // ⚑ **D-042** — a row from before D-042 holding an effort beside no model: R1 lands it on
-      // Claude's own default, BY NAME, and keeps the effort only where that model offers it.
+      // Claude's own default, by name, and sends the saved effort.
       store.setModel(worker, null)
       store.setReasoningEffort(worker, 'low')
       await wake(pm, worker)
       expect([lastResume().model, lastResume().reasoningEffort]).toEqual(['default', 'low'])
       expect(rowOf(worker)).toMatchObject({ model: 'default', reasoning_effort: 'low' })
-      // ⛔ THE PAIR · an effort that model does not offer is not sent beside it — its own is.
+      // The catalogue can list a different default without replacing the saved effort.
       await stopAgain(worker)
       store.setModel(worker, null)
       store.setReasoningEffort(worker, 'max')
       await wake(pm, worker)
-      expect([lastResume().model, lastResume().reasoningEffort]).toEqual(['default', 'medium'])
-      expect(rowOf(worker)).toMatchObject({ model: 'default', reasoning_effort: 'medium' })
+      expect([lastResume().model, lastResume().reasoningEffort]).toEqual(['default', 'max'])
+      expect(rowOf(worker)).toMatchObject({ model: 'default', reasoning_effort: 'max' })
     })
 
     it('🔴 W4.28 · a conversation whose row recorded `high` wakes on `high` — the new fallback reaches only what named nothing', async () => {

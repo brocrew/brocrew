@@ -116,8 +116,7 @@ interface CreateAgentArguments {
    */
   readonly rules?: string
   /**
-   * **D-042 · R2 — the model its new conversations start on: its default** — from the list a
-   * person keeps for its provider, judged by the one seam (`model-rails.ts`).
+   * The model its new conversations start on.
    */
   readonly model?: string
   /** **D-042 · R2 — the effort its default runs at**, one that model offers. */
@@ -250,14 +249,14 @@ export function createGiveWorkTool(
           .string()
           .optional()
           .describe(
-            "The model from this task on, from the list a person keeps for its provider (an alias such as opus stands for the model it points at). Leave it out: a new conversation starts on the profile's default, an existing one keeps what it runs on." +
+            "The model from this task on. The provider decides which models it accepts. Leave it out: a new conversation starts on the profile's default, an existing one keeps what it runs on." +
               theModels,
           ),
         effort: z
           .string()
           .optional()
           .describe(
-            'The reasoning effort, one that model offers. Leave it out to keep its effort when the model offers it, else the model\u2019s own default.' +
+            'The reasoning effort to ask the provider for. Leave it out to keep its effort when the model offers it, else the model\u2019s own default.' +
               theEfforts,
           ),
       } satisfies Readonly<Record<keyof GiveWorkArguments, z.ZodType>>).map(([field, schema]) => [
@@ -407,16 +406,13 @@ export function createCreateAgentTool(
         .string()
         .optional()
         .describe(
-          'The model its new conversations start on — its default — from the list a person keeps for its provider (provider; without it, the provider whose list holds this model, else yours). Leave it out and they start on the model a person last picked for that provider, else the provider\u2019s default.' +
+          'The model its new conversations start on. The provider decides whether to accept it. Leave it out and they start on the model a person last picked for that provider, else the provider\u2019s default.' +
             theModels,
         ),
       effort: z
         .string()
         .optional()
-        .describe(
-          'The reasoning effort its new conversations start at. Use an effort the named or default model offers.' +
-            theEfforts,
-        ),
+        .describe('The reasoning effort its new conversations ask the provider for.' + theEfforts),
       kind: documentedToolEnum(
         TOOL_INPUT_ENUMS['create_agent:kind'],
         'What kind of agent it is, set when it is made. Leave it out for normal.',
@@ -473,8 +469,7 @@ export function createCreateAgentTool(
         if (problems.length > 0) {
           return notCreated(refuseTool('malformed-request', { problems }))
         }
-        // **D-042 · R4 — the default it names, judged by the one seam** (`model-rails.ts`: the
-        // list, then the model's efforts) — above the mint, so a refused default creates nothing.
+        // Resolve the model for an effort-only default before creating the agent.
         let itsDefault: AgentModelChoice | null = null
         if (model !== undefined || effort !== undefined) {
           const judged = await host.judgeTheDefaultItNames(
