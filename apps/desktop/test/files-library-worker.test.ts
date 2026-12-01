@@ -69,6 +69,43 @@ it('coalesces waiting queries while retaining the native permit through cooperat
   await closed
 })
 
+it('answers a page the worker has read when a file is opened before the page arrives', async () => {
+  const f = filesLibraryFixture()
+  f.example()
+  try {
+    // What the worker answers, read from the same fixture: the first two files, the next page and
+    // the first file's keeps.
+    const first = f.engine.read({ ...query, size: 2 }, libraryContext)
+    if (first.type !== 'files' || first.next === null) throw new Error(JSON.stringify(first))
+    const page = { operation: 'page' as const, cursor: first.next, size: 2 }
+    const opened = {
+      operation: 'provenance' as const,
+      snapshot: first.snapshot,
+      sha256: first.files[0]!.file.sha256,
+    }
+    const pageAnswer = f.engine.read(page, libraryContext)
+    const openedAnswer = f.engine.read(opened, libraryContext)
+    expect([pageAnswer.type, openedAnswer.type]).toEqual(['files', 'provenance'])
+
+    const worker = new FictionalWorker()
+    const lifetime = new FilesLibraryLifetime(() => worker)
+    // The person scrolls: the window asks for the next page.
+    const morePlease = lifetime.read(page, libraryContext)
+    worker.ready()
+    // Before it arrives, they open a file: the preview asks where else it is kept.
+    const keepsPlease = lifetime.read(opened, libraryContext)
+    worker.reply(pageAnswer)
+    worker.reply(openedAnswer)
+    expect(await keepsPlease).toMatchObject({ type: 'provenance' })
+    expect(await morePlease).toEqual(pageAnswer)
+    const closed = lifetime.close()
+    worker.exit()
+    await closed
+  } finally {
+    f.close()
+  }
+})
+
 it('cancels before ready without allocating another native worker', async () => {
   const worker = new FictionalWorker()
   const lifetime = new FilesLibraryLifetime(() => worker)
