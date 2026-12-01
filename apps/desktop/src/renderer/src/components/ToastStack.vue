@@ -34,12 +34,8 @@ const overlays = useOverlays()
 
 <style scoped>
 .toast-stack {
-  position: fixed;
-  right: var(--space-9);
-  bottom: var(--space-9);
-  z-index: 100;
   display: flex;
-  width: 300px;
+  flex-shrink: 0;
   flex-direction: column;
   /* Same as the two carriers above (346). The chip below declares `--text-soft` for itself, so this
      changes no pixel today — it is here so a toast that adds an element cannot inherit the chrome's
@@ -49,6 +45,8 @@ const overlays = useOverlays()
 }
 
 .toast {
+  flex-shrink: 0;
+  pointer-events: auto;
   display: grid;
   min-height: 46px;
   align-items: center;
@@ -60,7 +58,8 @@ const overlays = useOverlays()
   color: var(--text-soft);
   font-size: var(--type-caption);
   gap: var(--space-4);
-  grid-template-columns: 18px 1fr;
+  grid-template-columns: 18px minmax(0, 1fr);
+  overflow-wrap: anywhere;
   line-height: 1.4;
   text-align: left;
 }

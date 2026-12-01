@@ -134,6 +134,7 @@
   background: linear-gradient(var(--wash-2), var(--wash-2)), var(--panel);
 }
 .composer-wrap {
+  anchor-name: --composer;
   flex: 0 0 auto;
   padding: var(--space-8) var(--space-12) var(--space-6);
   border-top: var(--border-width) solid var(--line);

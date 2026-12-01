@@ -1990,15 +1990,10 @@ onUnmounted(() => {
         @deleted="deletedFromTheSheet"
       />
 
-      <ToastStack />
-
-      <!-- What a stub actually did, said out loud and briefly.
-
-           ⚠️ **The SECOND toast in this file, and it is not the one `ToastStack` draws** — it is the
-           app frame's own one-line notice. It gets 346's scope for the same reason and by the same
-           sentence; leaving it out would have put one paper chip and one near-black chip on the same
-           page, which is worse than either answer taken consistently. -->
-      <div v-if="notice" class="toast" data-cy="toast" data-chat-theme="light">{{ notice }}</div>
+      <div class="notice-region">
+        <ToastStack />
+        <div v-if="notice" class="toast" data-cy="toast" data-chat-theme="light">{{ notice }}</div>
+      </div>
       <!-- Every open popup is drawn here, newest last. -->
       <div ref="overlayLayer" class="overlay-layer" data-cy="overlay-layer"></div>
     </div>

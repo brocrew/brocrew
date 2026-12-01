@@ -81,10 +81,23 @@
   box-shadow: inset var(--border-width) var(--border-width) 0 0 var(--surface-edge);
 }
 
+.notice-region {
+  position: fixed;
+  top: calc(var(--titlebar-h) + var(--space-9));
+  right: var(--space-9);
+  bottom: calc(anchor(--composer top, 0px) + var(--space-9));
+  z-index: 100;
+  display: flex;
+  width: 300px;
+  flex-direction: column;
+  justify-content: safe flex-end;
+  gap: var(--space-4);
+  overflow-y: auto;
+  pointer-events: none;
+}
+
 .toast {
-  position: absolute;
-  bottom: var(--space-8);
-  left: 50%;
+  flex-shrink: 0;
   padding: var(--space-4) var(--space-7);
   border: var(--border-width) solid var(--line-strong);
   border-radius: var(--radius);
@@ -92,5 +105,5 @@
   box-shadow: var(--shadow);
   color: var(--text-soft);
   font-size: var(--type-small);
-  transform: translateX(-50%);
+  overflow-wrap: anywhere;
 }
