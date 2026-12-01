@@ -65,49 +65,26 @@ const emit = defineEmits<ConversationPaneEmits>()
 
 const { paneBody, fit } = useDrawerFit()
 
-/** The fold on SCREEN: the movable reading window (054). Rendering, and nothing else. */
+/** The fold on SCREEN: the movable reading window. Rendering, and nothing else. */
 const transcript = computed(() => props.record.transcript)
 
 /**
- * The fold that says what this session IS (064) — status, ended, activity, what is still waiting.
- *
- * ⚠️ **The same object as {@link transcript} for every ordinary moment**, so this is not a second
- * opinion; it is the same one, named for what it is used for. They differ only while the reader has
- * scrolled back past a released slab, and everything below reads THIS one because every one of them
- * is a claim about the session rather than about the page — which is 061 finding 5 in one line:
- * *"reading position and current control-plane truth are one projection."*
+ * The current session state. It matches the visible transcript until the reader scrolls back
+ * past a released slab. Controls still use the current state when the transcript shows history.
  */
 const control = computed(() => props.record.control)
 
 /**
- * What is open in this conversation (037) — one projection, read by everything that has an opinion
- * about it, so they cannot come to different conclusions about the same session.
- *
- * The composer freezes on it: the status says a turn is frozen, but only the items know whether the
- * thing freezing it is still unanswered, and answering is the only way forward — so the composer
- * has to say so rather than accept a message that answers nothing. The header badge counts it. The
- * alternative is the drift 037 exists to avoid, and it starts with two `.some()` calls that agree
- * today.
- *
- * The panel computes it AGAIN from the state it is handed, rather than being passed this value.
- * That is deliberate and it is not a saving forgone: a component given both a state and a
- * pre-computed summary of it can be handed two things that do not match, which is the one failure
- * this whole task exists to make impossible. It costs a second linear pass over items inside a
- * render that is already linear in them.
+ * The composer and badge share the open-item projection. A frozen status alone cannot tell
+ * whether a card remains unanswered. The drawer derives its summary from its own state input
+ * so it cannot receive a summary that disagrees with that state.
  */
 const panel = computed(() => sessionPanel(control.value))
 
 const { cast, treeFiles, gaveOut, waitsOnPurpose, ownWait, takenIn, goToConversation } =
   useConversationCast(props)
 
-/**
- * ⚑ **Show the band** — the surface that holds the children, the work and the read's own freshness.
- *
- * ⛔ **Set the tab, then open if it is shut** — `318` §2.3's rule, which this pane already states
- * for `showInstructions`: *"a flip here would shut the drawer for anyone who already had it open."*
- * ⚠️ Two existing events rather than a new one, so `RuntimeScreen` needs no edit (551 §5).
- * ⚑ **UI-006 · reached from the template alone** — a press on the Graph (`@select` below).
- */
+/** UI-006: choose the band's tab before opening the drawer. An open drawer stays open. */
 function showTheBand(): void {
   emit('update:drawerTab', TAB_OF_THE_BAND)
   if (!props.drawerOpen) emit('toggleDrawer')
@@ -223,21 +200,8 @@ const leavePlanLabel = LEAVE_PLAN_LABEL
 const leavePlanTitle = LEAVE_PLAN_TITLE
 
 /**
- * Take the reader to what the panel just named (037) — **and to what Attention just named** (236 §2).
- *
- * The transcript owns the scroll container, so it owns the scroll: this only forwards the id.
- *
- * ⛔ **The boolean is now RETURNED rather than dropped, because it has a caller that cares** (236
- * §2, from 231 #5). The panel's Navigate does not: it disables a row it cannot reach, so a miss can
- * only be the frame between that render and the click. The overview's Open is the opposite case —
- * it arrives from a surface that is not this conversation, having just switched to it, and *"the
- * card is not in the part of this conversation on screen"* is a real outcome a person has to be
- * told about rather than left to discover by scrolling.
- *
- * ⚠️ **Exposed, and it was not before.** `205` wrote {@link focus} for exactly this and wired only
- * the panel's half; `<script setup>` exposes nothing by default, so `RuntimeScreen` could not have
- * called it even if `openRequest` had carried the id — which it also did not. Two halves, each
- * looking like the other one was there.
+ * The transcript owns scrolling. Return whether it reached the item so an Open from Attention
+ * can explain a miss after switching conversations.
  */
 const view = ref<InstanceType<typeof TranscriptView> | null>(null)
 
@@ -256,7 +220,7 @@ function focus(itemId: string): boolean {
 defineExpose({ focus })
 
 /**
- * Where a card keeps what the reader has done with it (064).
+ * Where a card keeps what the reader has done with it.
  *
  * On the RECORD, not in the card, so it survives the re-mount a re-fold causes — see
  * `SessionRecord.requests`. Bound as a function rather than the map itself because the entry is
@@ -282,22 +246,12 @@ provide(READ_WHAT_THE_MODEL_GOT, (ordinal: number) => {
 })
 
 /**
- * 🔴 **The resource a person opened off a work report** (510) — ⚑ **and since `640` the
- * state, the host and the panel are one component for the whole app**,
- * {@link CanonicalDocumentOverlay}.
- *
- * ⚠️ **The `067` guard did not go away; it moved and generalised.** This pane is reused across
- * conversations without a `key`, so a file opened in one must not float over the next — that
- * is the overlay's `scope`, handed `props.record.sessionId` where it is mounted. ⛔ A fourth
- * surface now inherits the fix instead of re-deriving it, which is what `562` §6 boarded.
+ * The shared overlay scopes an open resource to the conversation. This pane is reused without a
+ * key, so passing the session id keeps a file from floating over the next conversation.
  */
 const documentOverlay = ref<InstanceType<typeof CanonicalDocumentOverlay> | null>(null)
 
-/**
- * ⚑ **640 · may this surface open a document — ASKED, not decided here.**
- * {@link aSurfaceMayOpenADocument} holds the rule for the whole app; before the fold each of the
- * three surfaces spelled it out for itself, and the room spelled it four times in one element.
- */
+/** Ask the shared document-opening rule for this surface. */
 const mayOpenADocument = computed(() => aSurfaceMayOpenADocument(props.onReadResource))
 
 /** The paths this conversation's messages name, as main answers for them. */
@@ -306,7 +260,7 @@ const messagePaths = useClientMessagePaths(() => props.record.sessionId)
 /** Open the named resource through the existing document overlay. */
 async function openResource(resourceId: string): Promise<void> {
   // ⚑ **UI-002 · with the row it was pressed from**, where the tree or the card read one — so the
-  // viewer's header can say its title, who, for which piece and when (`07` §3).
+  // viewer's header can say its title, who, for which piece and when.
   const row =
     treeFiles.value?.files.find((file) => file.resourceId === resourceId) ??
     cast.cardFiles.value?.files.find((file) => file.resourceId === resourceId) ??
@@ -325,24 +279,9 @@ async function refreshChildWork(): Promise<void> {
 }
 
 /**
- * Esc asks a running turn to stop — the composer says so, and the input is the provider's. ⚑ While
- * an ask the provider has not answered stands, the host joins the press to it (`730`, R83) — except
- * while a card is up (`frozen`), where the press is a new ask that settles the card: the key sends
- * the same `interrupt` either way, and the composer's words say what it does
- * ({@link stopUnansweredWords}, drawn only while `busy`).
- *
- * ⚠️ **`frozen` as well as `busy` since 094.** This was the third affordance gated on `busy`
- * alone; the composer's stop button was the other two. With a card open there was therefore no
- * key, no button and no way at all to stop the turn short of closing the conversation.
- *
- * ⛔ **And it asks {@link interruptible} as well, since 234 §2** — the prop this pane now supplies,
- * so the key and the composer's `canInterrupt` are gated by one fact instead of the key being the
- * affordance that kept working after the other two went.
- *
- * ⚠️ **The sentence that used to be here said the launcher's composer *"is a different
- * component"*, and it is the same one** (217 §9 c, corrected by 219 §3). Both surfaces mount
- * `PromptComposer`; what differs is what each hands it, which is asserted rather than described —
- * see `composer-parity.test.ts`.
+ * Esc and the stop button share the interruptible state and can stop a busy or frozen turn.
+ * In R83 the host joins an outstanding stop, except when the new press settles an open card.
+ * The launcher mounts the same PromptComposer with different inputs, covered by composer parity.
  */
 const modalDepth = useModalDepth()
 
@@ -358,8 +297,7 @@ function onKey(event: KeyboardEvent): void {
     return
   if (event.key !== 'Escape') return
   if (composerState.value !== 'busy' && composerState.value !== 'frozen') return
-  // ⛔ **The same fact the button reads** (234 §2). A key that still stopped the turn while the
-  // button had gone would be 094's finding upside down — one affordance gated and the others not.
+  // Keep the keyboard and button affordances on the same state.
   if (!interruptible.value) return
   event.preventDefault()
   emit('interrupt')
@@ -408,7 +346,7 @@ onUnmounted(() => {
       @open-tools="overlays.toolsFor = props.record.sessionId"
     />
 
-    <!-- ⛔ **The shared shelf** (389 §3) — a `flex: 0 0 auto` sibling of `.pane-body`, so it spans
+    <!-- ⛔ **The shared shelf** — a `flex: 0 0 auto` sibling of `.pane-body`, so it spans
          the transcript AND the companion and takes no horizontal pixels from either. ⚠️ `v-if` on
          `meta`: before the host describes the conversation, the header's *"Starting…"* says it. -->
     <SessionShelf v-if="props.record.meta" :facets="agentFacets" />
@@ -435,17 +373,8 @@ onUnmounted(() => {
           }
         "
       >
-        <!-- ⛔ **KEYED by conversation** (299 §2, from 297 finding 3) — the third component in this
-             app to need it and the one nobody keyed. `RuntimeScreen` reuses this pane when the
-             active conversation changes, so `useStickToBottom`'s `let stuck` came across with it:
-             scroll up in a finished thread A, click B in the rail, and B opens parked at A's pixel
-             offset and **silently stops following its own newest line — permission cards included —
-             for the life of the mount**. That is verbatim the failure `useStickToBottom.ts:4` names
-             as the composable's reason to exist.
-             ⚑ **`SessionDrawer` keys `EventStream` for exactly this** (292 §4, from 288 M2) and the
-             composer below is keyed for the IME version of the same class. `stuck` is a closure
-             local with one writer and no setter, so a rebuild is the only reset. The offset AND
-             the follow must be forgotten; `SessionDrawer` says why listing just one falls short. -->
+        <!-- Key the transcript by conversation so scroll offset and follow state both reset.
+             The stick-to-bottom state belongs to the mount and has no setter. -->
         <TranscriptView
           :key="props.record.sessionId"
           ref="view"
@@ -564,37 +493,16 @@ onUnmounted(() => {
             @cancel-sign-in="profileSignIn.cancel()"
           />
         </div>
-        <!-- 🔴 **739 · `737` F-6 — a command that has had no answer, said beside the failures**
-             (rule 8.4): `busy` no longer counts it, so the controls it darkened are lit again —
-             though an answer's own card keeps its buttons until the host answers, and the store
-             still awaits it. Not a failure, so not drawn as one; it goes once every answer has come. -->
+        <!-- An unanswered command is reported separately from failures. Its answer card keeps
+             its own pending state even after the command stops counting as busy. -->
         <p v-if="props.record.unanswered > 0" class="pane-unanswered" data-cy="session-unanswered">
           {{ A_COMMAND_HAS_NOT_ANSWERED }}
         </p>
 
-        <!-- The machine sign-in moved on without this conversation (147).
-
-             ⚑ **It says what happened, what it costs, and offers the one thing that fixes it** — the
-             three parts 106 requires of any control. The child holds a snapshot of the login it was
-             launched with and can never refresh it, so a turn on the old one is refused rather than
-             sent; this is where the user finds out, at the moment they try, with the way forward
-             attached instead of a sentence pointing at the sidebar.
-
-             ⚠️ **It does not name an account, because we do not know one.** The Keychain credential
-             carries no identity (147 §1, re-measured 149 after 110 saw an `organizationUuid` that is
-             no longer there) — a renewal and a deliberate switch look identical from here — so "you
-             are now signed in as X" would be an invented fact, and 039 is what that costs. What we
-             can say for certain is that it is not the one this conversation started on.
-
-             Say that renewal counts as a sign-in change. Another client can renew the shared token without an account switch and revoke the credential held by this child; explain the refusal before the next answer fails.
-
-             ⛔ **And a person's own turn is not taken on its own.** A resume settles every open card
-             (`markReopened`), forgets this session's "allow for this session" grants, and cannot
-             carry `ultracode` at all — costs the user never agreed to, imposed on a guess about
-             which of two things happened. So the app tells, and the user presses — and while there
-             is live work to lose, the button waits rather than offering to lose it (149, 148 M3).
-             ⚑ What an agent or this app sends meanwhile is held, and the host reopens the
-             conversation by itself for it once nothing would be lost (`reopenForWhatWaits`). -->
+        <!-- A renewed credential can invalidate a child's sign-in without identifying an account.
+             Explain the cost and offer a reopen. For a person's own turn the person chooses, since
+             reopening settles open cards, loses session grants and may lose ultracode. Held agent
+             words use the host's reopen rules. -->
         <div v-if="signInSuperseded" class="sign-in-bar" data-cy="sign-in-superseded">
           <div class="sign-in-bar-lines">
             <p class="sign-in-bar-note">
@@ -619,21 +527,14 @@ onUnmounted(() => {
           </button>
         </div>
 
-        <!-- What the agent is doing right now (027): above the composer, so it never fights the
+        <!-- What the agent is doing right now: above the composer, so it never fights the
              streaming caret and never pushes the conversation around as it changes. -->
         <ActivityPill :line="activity" />
 
         <!-- `AgentCard` draws background work and schedule bars from the same `control` projection and Stop gate the pane hands to the drawer. Template comments enter SSR markup, so keep them free of quoted runtime messages. -->
 
-        <!-- The go-ahead (060). Beside the composer rather than attached to the plan document,
-             because the plan is a transcript entry that scrolls away and this is a standing
-             property of the conversation — it is true from the first frame, before any document
-             has arrived, and stays true through every re-proposal until it is pressed.
-
-             It is NOT a card and nothing waits on it: no turn is held open, no provider is
-             blocked, and a session nobody ever presses it for runs to completion. That is what
-             keeps it clear of 056's hazard, where a consent surface consulted above the
-             auto-approve return silently stopped an unattended run. -->
+        <!-- Go-ahead belongs beside the composer because it can precede a plan document and
+             survives re-proposals. It neither holds a turn open nor blocks an unattended run. -->
         <div v-if="needsGoAhead" class="plan-bar" data-cy="plan-go-ahead">
           <p class="plan-bar-note">{{ goAheadNote }}</p>
           <button
@@ -654,13 +555,7 @@ onUnmounted(() => {
           >
             {{ goAheadLabel }}
           </button>
-          <!-- The way out that is not an approval (085). Same command, same wire transition, no
-               message — so it is NOT the "two controls that both mean stop planning" 076 forbids.
-               It is the second OUTCOME of the one gesture, sitting where the first one already is.
-
-               ⚠️ Enabled while a turn is running, unlike its neighbour, and the asymmetry is the
-               point: that button SENDS and this one does not. Being made to wait for a turn to end
-               before you may stop steering it is the opposite of leaving "at will". -->
+          <!-- Leaving plan mode uses the same transition without sending a go-ahead message. -->
           <button
             class="plan-bar-leave"
             type="button"
@@ -702,14 +597,8 @@ onUnmounted(() => {
         />
       </ConversationMain>
 
-      <!-- One drawer with tabs (079/080, filled out by 087, 096 and 508). What still needs you,
-           what you can change, what this conversation handed out, the raw stream and where it
-           lives — beside the conversation rather than scrolled away inside it, and rendered from
-           the CONTROL projection so scrolling into history never makes the controls disagree with
-           the live session (064).
-           ⚠️ **The count is gone from this sentence rather than corrected** (458's rule): a number
-           in prose outlives the derivation that made it true, and this one had already said *six*
-           through two dispatches that changed it. -->
+      <!-- The drawer reads current control state so scrolling into history cannot change the
+           controls that apply to the live conversation. -->
       <SessionDrawer
         v-if="props.drawerOpen && props.record.meta"
         :title-history="props.titleHistory"
@@ -755,7 +644,7 @@ onUnmounted(() => {
       />
     </div>
 
-    <!-- One image, from either entrance (067). `OverlayHost` owns the chrome — Esc, the backdrop,
+    <!-- One image, from either entrance. `OverlayHost` owns the chrome — Esc, the backdrop,
          the focus trap — so this is only the thing on it. -->
     <OverlayHost v-if="overlays.openFor" label="Image" @close="overlays.viewing = null">
       <ImageViewer
@@ -765,8 +654,7 @@ onUnmounted(() => {
       />
     </OverlayHost>
 
-    <!-- What a workflow wrote (108), on paper with the Markdown/Raw toggle — 107 §4's ruling. Same
-         `OverlayHost`, so there is one answer to "what does opening a thing do". -->
+    <!-- Workflow documents use the same overlay chrome and Markdown and Raw views. -->
     <OverlayHost
       v-if="overlays.workflowFor || overlays.planFor || overlays.toolFor || overlays.backgroundFor"
       :label="overlays.workflowFor ? 'Workflow' : overlays.planFor ? 'Checklist' : 'Run'"
@@ -847,10 +735,7 @@ onUnmounted(() => {
       />
     </OverlayHost>
 
-    <!-- 🔴 **510 · the resource a work report names** — *"there is one answer to what does
-         opening a thing do"*. ⛔ **640 · and the answer is now one COMPONENT rather than one
-         panel mounted three times**: the host, the state and the `067` scope guard are
-         `CanonicalDocumentOverlay`'s, and this pane names which conversation it is for. -->
+    <!-- The shared document overlay uses this conversation for its open resource scope. -->
     <CanonicalDocumentOverlay
       ref="documentOverlay"
       :read="props.onReadResource"
