@@ -1,4 +1,5 @@
 import { nativeRun, agentInput, workflowInput, runLine } from '../native-run'
+import { limitWindowFromNotice } from '@brobot2/shared'
 import { splitQualified } from '@brobot2/shared/tool-naming'
 import { CLAUDE_TOOL_NAMING } from './tool-naming'
 import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk'
@@ -907,16 +908,17 @@ function rateLimitNotice(frame: ClaudeLimitFrame): RuntimeEvent | null {
     utilization !== undefined && Number.isFinite(utilization) && utilization >= 0
       ? Math.round(utilization * 100)
       : null
-  const message = stopped
-    ? `claude is rate-limited${kind} — the turn may stall until it resets${resets}`
-    : `claude is approaching its rate limit${kind}${used === null ? '' : ` — ${String(used)}% used`}${resets}`
+  const suffix = stopped
+    ? `${kind} — the turn may stall until it resets${resets}`
+    : `${kind}${used === null ? '' : ` — ${String(used)}% used`}${resets}`
+  const phrase = stopped ? 'is rate-limited' : 'is approaching its rate limit'
   return {
     type: 'error',
-    message,
+    message: `claude ${phrase}${suffix}`,
     fatal: false,
     providerLimit: {
       provider: 'claude',
-      window: window ?? '',
+      window: limitWindowFromNotice(suffix),
       standing: stopped ? 'stopped' : 'about-to-stop',
       resetsAt: reset?.getTime() ?? null,
       usedPercent: stopped || !Number.isFinite(used) ? null : used,

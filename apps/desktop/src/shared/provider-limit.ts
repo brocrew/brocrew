@@ -1,4 +1,4 @@
-import { PROVIDER_DESCRIPTORS, type Provider } from '@brobot2/shared'
+import { limitWindowFromNotice, PROVIDER_DESCRIPTORS, type Provider } from '@brobot2/shared'
 import { MAX_INSTANT } from './clock'
 import { PROVIDER_NAME } from './provider-names'
 
@@ -227,17 +227,6 @@ const PROVIDERS = Object.keys(PROVIDER_NAME) as Provider[]
 const RESETS_AT = /; resets (\S+)$/
 
 /**
- * Where a line names its window after the phrase, first one first: `(seven_day)` / `(weekly)`
- * immediately after it, then each provider's own forms.
- */
-const WINDOW_WORDS: readonly RegExp[] = [
-  /^\s*\(([^)]+)\)/,
-  ...[...new Set(PROVIDER_DESCRIPTORS.flatMap((one) => one.limitLines.windowPatterns))].map(
-    (source) => new RegExp(source),
-  ),
-]
-
-/**
  * 🔴 **Read one recorded `error` line as a provider wall, or `null` because it is not one.**
  *
  * ⛔ **`null` for every other error in the ledger**, which is nearly all of them: a model that does
@@ -260,12 +249,7 @@ export function readProviderLimit(said: string, at: number): ProviderLimitSeen |
   const resetsAt = stamped === undefined ? null : Date.parse(stamped)
   return {
     provider,
-    // ⚠️ **Three sources, first one that answers, and NONE of them is required.** A line carrying
-    // no window at all folds under the empty key, which is one wall per provider — the honest
-    // reading when the provider told us nothing to tell two of them apart by.
-    window: WINDOW_WORDS.map((one) => one.exec(after)?.[1])
-      .filter((one) => one !== undefined)
-      .join(' '),
+    window: limitWindowFromNotice(after),
     standing: found.standing,
     resetsAt: resetsAt === null || Number.isNaN(resetsAt) ? null : resetsAt,
     said,

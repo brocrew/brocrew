@@ -584,6 +584,18 @@ describe('§6 · his own state, planted in a database and read back', () => {
     )
   })
 
+  it('retracts a structured wall using the same window key as a text-only wall', () => {
+    conversation('sess_window')
+    const [notice] = normalizeMessage(
+      rateLimit({ status: 'rejected', rateLimitType: 'five_hour) extra' }),
+    )
+    put('sess_window', toWireEvent('claude', notice!), NOW - HOUR)
+    expect(store.providerLimitsSeen(NOW).rows).toMatchObject([{ window: 'five_hour' }])
+    const [clear] = normalizeMessage(rateLimit({ status: 'allowed', rateLimitType: 'five_hour' }))
+    put('sess_window', clear!, NOW - 1)
+    expect(store.providerLimitsSeen(NOW).rows).toEqual([])
+  })
+
   it.each(['turn', 'clear'] as const)(
     'keeps an earlier account’s %s when the same conversation later changes accounts',
     (kind) => {
