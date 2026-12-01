@@ -748,37 +748,26 @@ it('the production factory keeps the same target through permission changes duri
   }
 })
 
-it("rechecks a running call's profile between steps without a new volume lookup each time", async () => {
-  let volume = 'apfs:11111111-1111-4111-8111-111111111111'
-  const lookups = vi.fn(() => volume)
+it('tool calls make no volume lookup once the plugin has seen the volume, and still refuse a profile change', async () => {
+  const lookups = vi.fn(() => 'apfs:11111111-1111-4111-8111-111111111111')
   const f = realSharedFixture(lookups)
   f.filled.resolve()
   lookups.mockClear()
   await f.call('fill', { tabId: f.tab.id, ref: 'e1', text: 'fictional', submit: true })
-  expect(f.press).toHaveBeenCalledOnce()
-  // Admission and the tab tool's own profile checks observe the volume (4 here); the fence's
-  // checks before and after every browser step reuse what this call saw. Before this change: 28.
-  expect(lookups.mock.calls.length).toBeLessThanOrEqual(4)
-  // The next call observes afresh, and a volume that changed meanwhile is refused there.
-  volume = 'apfs:22222222-2222-4222-8222-222222222222'
+  await f.call('fill', { tabId: f.tab.id, ref: 'e1', text: 'fictional', submit: true })
+  expect(f.press).toHaveBeenCalledTimes(2)
+  // Before: a lookup at every check (28 for this fill), each a synchronous osascript on a Mac.
+  expect(lookups).not.toHaveBeenCalled()
+  // The registry record is still read at every check: a profile change refuses the next call.
+  const file = path.join(f.shared, 'registry.json')
+  const registry = JSON.parse(fs.readFileSync(file, 'utf8'))
+  registry.profiles.find((p: { name: string }) => p.name === 'fern').state = 'deleting'
+  registry.revision++
+  fs.writeFileSync(file, JSON.stringify(registry))
   await expect(
     f.call('fill', { tabId: f.tab.id, ref: 'e1', text: 'fictional', submit: true }),
   ).rejects.toThrow('unavailable')
-  expect(f.press).toHaveBeenCalledOnce()
-})
-it('a call started after a volume change is refused while an earlier call is still running', async () => {
-  let volume = 'apfs:11111111-1111-4111-8111-111111111111'
-  const f = realSharedFixture(() => volume)
-  const first = f.call('fill', { tabId: f.tab.id, ref: 'e1', text: 'fictional', submit: true })
-  await f.filling.promise
-  volume = 'apfs:22222222-2222-4222-8222-222222222222'
-  // The overlapping call's own admission observes the new volume; the first call's
-  // observations are not shared with it.
-  await expect(f.call('list_tabs', { profile: 'fern' })).rejects.toThrow('unavailable')
-  f.filled.resolve()
-  await first
-  expect(f.press).toHaveBeenCalledOnce()
-  await expect(f.call('list_tabs', { profile: 'fern' })).rejects.toThrow('unavailable')
+  expect(f.press).toHaveBeenCalledTimes(2)
 })
 
 it("delivers a running browser's page events without a profile check each, and still checks actions", async () => {

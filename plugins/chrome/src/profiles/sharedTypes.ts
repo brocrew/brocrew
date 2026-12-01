@@ -30,18 +30,13 @@ export interface SharedProfileAdmission {
 export interface SharedLeaseHandle {
   release(): boolean | void
 }
-/** One tool call's volume observations, per device. Created per call; never shared. */
-export type CallVolumes = Map<string, string | undefined>
 export interface SharedProfileAccess {
-  /** One synchronous registry/native observation; every call starts fresh. */
+  /** One synchronous registry read; the volume is observed once per device for the plugin's run. */
   admission(name: string): SharedProfileAdmission
   acquire(name: string): SharedLeaseHandle
   /** The callback is synchronous; the reservation covers its entire filesystem operation. */
   withDiskAccess<T>(name: string, write: boolean, work: () => T): T
-  /** With `seen`, the volumes this fresh observation saw are kept for the same call's rechecks. */
-  identity(name: string, seen?: CallVolumes): string
-  /** identity() later in one call: reuses the volumes that call's own fresh identity() saw. */
-  recheckIdentity(name: string, seen: CallVolumes): string
+  identity(name: string): string
   authorization(name: string): string
   view(name: string): Record<string, unknown>
   confirmation(name: string): string

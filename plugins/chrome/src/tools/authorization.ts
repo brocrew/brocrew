@@ -3,13 +3,11 @@ import { ToolError } from './schema.js'
 import type { ToolDef, ToolDeps } from './common.js'
 import type { TabState } from '../tabs.js'
 import type { ProfileBrowser } from '../browser/profileBrowser.js'
-import type { CallVolumes } from '../profiles/sharedTypes.js'
 
 const unavailable = () =>
   new ToolError('profile is unavailable — check Settings → Plugins → Chrome')
 type SharedAccess = {
-  identity(name: string, seen?: CallVolumes): string
-  recheckIdentity?(name: string, seen: CallVolumes): string
+  identity(name: string): string
   admission(name: string): { identity: string }
 }
 export function sharedAccess(deps: Pick<ToolDeps, 'store'>): SharedAccess | undefined {
@@ -40,16 +38,13 @@ export function fenceToolDefs(defs: ToolDef[]): ToolDef[] {
       const shared = sharedAccess(deps)
       if (!shared) return def.run(args, deps)
       const admitted = new Map<string, string>()
-      const seen: CallVolumes = new Map()
       const admit = (name: string) => {
         try {
-          const old = admitted.get(name)
           const token =
             def.spec.name === 'delete_browser_profile'
               ? shared.admission(name).identity
-              : old !== undefined && shared.recheckIdentity
-                ? shared.recheckIdentity(name, seen)
-                : shared.identity(name, seen)
+              : shared.identity(name)
+          const old = admitted.get(name)
           if (old !== undefined && old !== token) throw unavailable()
           admitted.set(name, token)
         } catch {

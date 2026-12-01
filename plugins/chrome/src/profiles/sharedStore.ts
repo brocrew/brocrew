@@ -20,7 +20,6 @@ import type {
   HelperSwitch,
   ProfileRecord,
   SharedProfileAccess,
-  CallVolumes,
   SharedProfileAdmission,
 } from './sharedTypes.js'
 import { readVolumeIdentity } from './volumeIdentity.js'
@@ -108,37 +107,18 @@ export function createSharedProfileStore(
     throw new ProfileStoreError('Shared Chrome workspace identity is invalid.')
   privateFolder(o.shared, o.shared)
   const profilesDir = privateFolder(o.shared, path.join(o.shared, 'profiles'), true)
-  // Nested synchronous reads share one native observation per device. Every outer public
-  // operation starts and ends empty; lease callbacks outside an operation read afresh.
-  let operationDepth = 0
+  // One native observation per device for this plugin run (on a Mac a synchronous lookup that
+  // stops the server, so per operation it froze agents opening tabs together). Device, inode
+  // and birth time are still read on every operation; a new device number is observed afresh.
   const volumes = new Map<string, string | undefined>()
-  // One tool call's volume observations, made by its own fresh admission. Only that call's
-  // later checks may reuse them; every other read observes afresh.
-  let call: { seen: Map<string, string | undefined>; reuse: boolean } | undefined
-  const withCall = <T>(seen: CallVolumes | undefined, reuse: boolean, read: () => T): T => {
-    const outer = call
-    if (seen) call = { seen, reuse }
-    try {
-      return read()
-    } finally {
-      call = outer
-    }
-  }
   const fileIdentity = (p: string): FileIdentity | undefined => {
     const s = directoryStat(p)
     if (!s) return undefined
     const dev = String(s.dev)
     // The macOS volume reader's 2 s bound limits how long an unresponsive mount can
     // block this synchronous metadata operation. An unknown volume prevents the write.
-    if (!volumes.has(dev))
-      volumes.set(
-        dev,
-        call?.reuse && call.seen.has(dev)
-          ? call.seen.get(dev)
-          : (o.readVolumeIdentity ?? readVolumeIdentity)(p, dev),
-      )
+    if (!volumes.has(dev)) volumes.set(dev, (o.readVolumeIdentity ?? readVolumeIdentity)(p, dev))
     const volume = volumes.get(dev)
-    call?.seen.set(dev, volume)
     if (volume !== undefined && !/^(apfs:[a-f0-9-]{36}|winvol:[0-9]+)$/.test(volume))
       throw new ProfileStoreError('Profile folder identity changed.')
     const after = directoryStat(p)
@@ -161,7 +141,6 @@ export function createSharedProfileStore(
   const file = path.join(o.shared, 'registry.json')
   const now = () => (o.now?.() ?? new Date()).toISOString()
   const read = (): Registry => {
-    if (operationDepth === 0) volumes.clear()
     const r = readJson<Registry>(file, () => ({
       format: 1,
       revision: 0,
@@ -372,18 +351,6 @@ export function createSharedProfileStore(
       ]),
     }
   }
-  const identityOf = (name: string): string => {
-    const lp = localRecord(name)
-    if (lp) {
-      if (lp.deleting) throw new ProfileStoreError(RENAME_ERRORS.deleting)
-      localAvailable(lp, read())
-      return `local:${alias(lp)}`
-    }
-    const r = read()
-    const p = raw(r, name)
-    if (!supported(p, r)) throw new ProfileStoreError('Profile is reserved.')
-    return `shared:${p.id}`
-  }
   const shared: SharedProfileAccess = {
     acquire(name) {
       const pending = pendingDisk.get(name)
@@ -444,8 +411,18 @@ export function createSharedProfileStore(
         if (lease.release() !== false) pendingDisk.delete(name)
       }
     },
-    identity: (name, seen) => withCall(seen, false, () => identityOf(name)),
-    recheckIdentity: (name, seen) => withCall(seen, true, () => identityOf(name)),
+    identity(name) {
+      const lp = localRecord(name)
+      if (lp) {
+        if (lp.deleting) throw new ProfileStoreError(RENAME_ERRORS.deleting)
+        localAvailable(lp, read())
+        return `local:${alias(lp)}`
+      }
+      const r = read()
+      const p = raw(r, name)
+      if (!supported(p, r)) throw new ProfileStoreError('Profile is reserved.')
+      return `shared:${p.id}`
+    },
     admission: admissionSnapshot,
     authorization(name) {
       return admissionSnapshot(name).authorization
@@ -682,24 +659,6 @@ export function createSharedProfileStore(
     },
   }
   if (o.migrationApproved && read().format === 1) migrate()
-  for (const api of [shared, facade]) {
-    for (const key of Object.keys(api)) {
-      const method = Reflect.get(api, key)
-      if (typeof method !== 'function') continue
-      Reflect.set(api, key, function (this: unknown, ...args: unknown[]) {
-        const outer = operationDepth === 0
-        if (outer) volumes.clear()
-        operationDepth++
-        try {
-          return Reflect.apply(method, this, args)
-        } finally {
-          operationDepth--
-          if (outer) volumes.clear()
-        }
-      })
-    }
-  }
-  volumes.clear()
   return facade
   function rebindVolumes(r: Registry) {
     const eligible = (saved: FileIdentity, current: FileIdentity | undefined) =>

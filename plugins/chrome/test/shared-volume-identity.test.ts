@@ -264,46 +264,33 @@ it.each(['anchored-volume', 'different-disk-home'])(
   },
 )
 
-it('re-observes a changed UUID between public operations with unchanged device and inode', () => {
+it('observes each volume once per plugin run; a changed volume is refused at the next start', () => {
   const f = fixture()
-  const store = f.open()
-  expect(store.get('fern')?.enabled).toBe(true)
-  expect(store.shared.authorization('fern')).toBeTruthy()
+  let volume = 'apfs:11111111-1111-4111-8111-111111111111'
+  const lookups = vi.fn(() => volume)
+  const store = f.open({ readVolumeIdentity: lookups })
+  const atStart = lookups.mock.calls.length
+  for (let i = 0; i < 20; i++) {
+    expect(store.get('fern')?.enabled).toBe(true)
+    expect(store.shared.admission('fern').profile.enabled).toBe(true)
+    expect(store.shared.identity('fern')).toBeTruthy()
+    store.shared.withDiskAccess('fern', false, () => store.dirOf('fern'))
+  }
+  // Before: every public operation looked the volume up again (a synchronous osascript on a Mac).
+  expect(lookups.mock.calls.length).toBe(atStart)
   const before = JSON.stringify(f.read().profiles[0])
-  f.volume('apfs:22222222-2222-4222-8222-222222222222')
-  expect(store.get('fern')?.enabled).toBe(false)
-  expect(() => store.shared.authorization('fern')).toThrow(/reserved/)
-  expect(() => store.shared.acquire('fern')).toThrow(/reserved/)
-  expect(JSON.stringify(f.read().profiles[0])).toBe(before)
-  f.volume('apfs:11111111-1111-4111-8111-111111111111')
-  expect(store.get('fern')?.enabled).toBe(true)
-})
-it('clears volume observations when a synchronous disk operation throws', () => {
-  const f = fixture()
-  const store = f.open()
-  expect(() =>
-    store.shared.withDiskAccess('fern', false, () => {
-      expect(store.get('fern')?.enabled).toBe(true)
-      throw new Error('fictional failed callback')
-    }),
-  ).toThrow('fictional failed callback')
-  f.volume('apfs:22222222-2222-4222-8222-222222222222')
-  expect(() => store.dirOf('fern')).toThrow(/reserved/)
-})
-
-it('each admission snapshot observes the current volume even when device and inode match', () => {
-  const f = fixture(),
-    store = f.open()
-  const first = store.shared.admission('fern')
-  expect(first.profile.enabled).toBe(true)
-  expect(first.identity).toBe(store.shared.identity('fern'))
-  expect(first.authorization).toBe(store.shared.authorization('fern'))
-  f.volume('apfs:22222222-2222-4222-8222-222222222222')
-  expect(() => store.shared.admission('fern')).toThrow(/reserved/)
-  f.volume('apfs:11111111-1111-4111-8111-111111111111')
+  volume = 'apfs:22222222-2222-4222-8222-222222222222'
+  // The accepted gap: a different volume keeping the same device number, inode and birth time
+  // is not noticed while the plugin runs.
   expect(store.shared.admission('fern').profile.enabled).toBe(true)
+  const seen = lookups.mock.calls.length
+  const restarted = f.open({ readVolumeIdentity: lookups })
+  expect(lookups.mock.calls.length).toBeGreaterThan(seen)
+  expect(restarted.get('fern')?.enabled).toBe(false)
+  expect(() => restarted.shared.admission('fern')).toThrow(/reserved/)
+  expect(() => restarted.shared.acquire('fern')).toThrow(/reserved/)
+  expect(JSON.stringify(f.read().profiles[0])).toBe(before)
 })
-
 it('ignores historical uid and mode fields while retaining profile identity', () => {
   const f = fixture()
   f.edit((r) => {
@@ -313,4 +300,50 @@ it('ignores historical uid and mode fields while retaining profile identity', ()
   const store = f.open()
   expect(store.get('fern')?.enabled).toBe(true)
   store.shared.acquire('fern').release()
+})
+it('a new device number is looked up afresh and refused; a failed lookup is tried again', () => {
+  const f = fixture()
+  const dir = path.join(f.shared, 'profiles/fern')
+  const devs: string[] = []
+  let fail = true
+  const store = f.open({
+    readVolumeIdentity: (_path: string, dev: string) => {
+      devs.push(dev)
+      if (dev === '999999999' && fail) throw new Error('Volume identity unavailable')
+      return 'apfs:11111111-1111-4111-8111-111111111111'
+    },
+  })
+  expect(store.get('fern')?.enabled).toBe(true)
+  const stat = fs.lstatSync
+  vi.spyOn(fs, 'lstatSync').mockImplementation(((
+    target: fs.PathLike,
+    options?: { bigint?: boolean },
+  ) => {
+    const s = stat(target, options as { bigint: true })
+    if (String(target) !== dir || !options?.bigint) return s
+    return Object.assign(Object.create(Object.getPrototypeOf(s)), s, { dev: 999999999n })
+  }) as typeof fs.lstatSync)
+  expect(() => store.shared.admission('fern')).toThrow()
+  expect(devs.filter((d) => d === '999999999')).toHaveLength(1)
+  fail = false
+  expect(() => store.shared.admission('fern')).toThrow(/reserved/)
+  expect(devs.filter((d) => d === '999999999')).toHaveLength(2)
+})
+it("enrollment's final check observes the volume afresh", () => {
+  const f = fixture()
+  f.edit((r) => {
+    r.profiles[0].directory = { dev: '999999999', ino: r.profiles[0].directory.ino }
+  })
+  const paths: string[] = []
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  f.open({
+    readVolumeIdentity: (target: string) => {
+      paths.push(target)
+      return 'apfs:11111111-1111-4111-8111-111111111111'
+    },
+  })
+  expect(warn).toHaveBeenCalledWith('rebound after device renumbering')
+  // The first lookup is the home folder's; the final pass after enrollment's clear looks again.
+  expect(paths.length).toBeGreaterThanOrEqual(2)
+  expect(paths).toContain(path.join(f.shared, 'profiles/fern'))
 })
