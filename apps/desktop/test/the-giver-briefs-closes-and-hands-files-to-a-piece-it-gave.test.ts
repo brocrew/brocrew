@@ -892,10 +892,6 @@ describe('D-016c · the giver briefs, closes and hands files to a piece it gave'
     })
   })
 
-  // ───────────────────────────────────────────────────────────────────────────────────────────
-  // §4 · the push taken back
-  // ───────────────────────────────────────────────────────────────────────────────────────────
-
   describe('§4 · the push a giver holds', () => {
     const TAKEN_BACK = 'taken back by this app before it was read, because it was no longer true: '
 
@@ -921,7 +917,7 @@ describe('D-016c · the giver briefs, closes and hands files to a piece it gave'
     const pushStillHeld = (pm: string): boolean =>
       stillHeld(store.events(pm)).some((one) => isGiverStallNotice(one.text))
 
-    it.each(['closes', 'withdraws'])('names the person when the person %s the work', async (act) => {
+    it.each(['closes', 'withdraws'])('names the person who %s the work', async (act) => {
       const { pm, label } = await aBusyParentHoldingThePush(`-person-${act}`)
       const ended =
         act === 'closes'
