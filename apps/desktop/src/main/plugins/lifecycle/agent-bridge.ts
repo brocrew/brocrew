@@ -33,7 +33,6 @@ interface Entry {
   readonly view: View
   readonly confirmHostExit: () => void
   readonly hostExitProof: Promise<void>
-  readonly completionReceipts: boolean
 }
 interface Route {
   lease: WorkspaceLease
@@ -63,7 +62,10 @@ export function createLifecycleAgentBridge(options: {
   openRoute?: typeof openManagedPluginRoute
   /** Owner-only: callback only after positive exit of view.runId and its descendants. */
   restartHost?: (id: string, runId: string | undefined, stopped: () => void) => Promise<void>
-  stopHost?: (id: string, runId: string | undefined, stopped: () => void) => Promise<void>
+  idleHosts?: Pick<
+    PluginLifecycleController['toolHosts'],
+    'observeToolBroker' | 'stopIdlePluginTools'
+  >
   binding(
     view: View,
     diagnostic: PluginToolDiagnostic,
@@ -163,7 +165,6 @@ export function createLifecycleAgentBridge(options: {
     )
   const routes = new Map<string, Route>()
   const rebuilding = new Set<string>()
-  const legacyStopping = new Set<string>()
   const recoveries = new Map<Entry, Promise<boolean>>()
   const hostExitNotifications = new WeakMap<Entry, Promise<void>>()
   const limited = new WeakSet<Entry>()
@@ -237,6 +238,7 @@ export function createLifecycleAgentBridge(options: {
             entry.confirmHostExit()
             reportPluginToolFailure(diagnostic(id), 'recovery-host-proven')
           })
+          if (!options.owner.hasLeases()) return true
           reportPluginToolFailure(diagnostic(id), 'recovery-restarted')
           const replacement = liveEntries.get(id)
           const usable =
@@ -316,37 +318,6 @@ export function createLifecycleAgentBridge(options: {
         })
         .catch(() => undefined)
   }
-  function stopUnprovedAfterLastLease(entry: Entry): void {
-    if (recoveries.has(entry)) return
-    const id = entry.view.installation.pluginId
-    if (!options.stopHost) {
-      deny(id)
-      return
-    }
-    legacyStopping.add(id)
-    const work = options
-      .stopHost(id, entry.view.runId, entry.confirmHostExit)
-      .then(async () => {
-        await Promise.allSettled(deny(id))
-        return true
-      })
-      .catch(() => {
-        deny(id)
-        reportPluginToolFailure(diagnostic(id), 'recovery-restart-failed')
-        return false
-      })
-      .finally(() => {
-        legacyStopping.delete(id)
-        recoveries.delete(entry)
-      })
-    recoveries.set(entry, work)
-  }
-  function lastLeaseGone(): void {
-    for (const entry of liveEntries.values()) {
-      if (entry.completionReceipts && !entry.broker.owner.hasUnreachableReceipt?.()) continue
-      stopUnprovedAfterLastLease(entry)
-    }
-  }
   async function openView(
     lease: Readonly<WorkspaceLease>,
     request: Request,
@@ -355,7 +326,6 @@ export function createLifecycleAgentBridge(options: {
   ) {
     const caller = `${lease.id}:${request.incarnation}`
     const id = view.installation.pluginId
-    if (legacyStopping.has(id)) return false as const
     let version = versions.get(id) ?? 0
     const identity = identityOf(view)
     const key = `${caller}:${id}`
@@ -404,7 +374,7 @@ export function createLifecycleAgentBridge(options: {
             ...binding,
             hostExited: hostExitProof,
             onUnreachableReceipt() {
-              if (held.entry && !options.owner.hasLeases()) stopUnprovedAfterLastLease(held.entry)
+              if (!options.owner.hasLeases()) options.idleHosts?.stopIdlePluginTools(id, view.runId)
             },
             audit(event) {
               if (event.call)
@@ -440,9 +410,13 @@ export function createLifecycleAgentBridge(options: {
             view,
             confirmHostExit,
             hostExitProof,
-            completionReceipts: binding.completionReceipts === true,
             workspaces: new Map<string, BrokerWorkspace>(),
           }
+          options.idleHosts?.observeToolBroker(id, view.runId, {
+            keepWhenIdle: () =>
+              binding.completionReceipts === true && !broker.owner.hasUnreachableReceipt?.(),
+            confirmExit: confirmHostExit,
+          })
           held.entry = entry
           liveEntries.set(id, entry)
           if (bindingStages.get(id) === progress) bindingStages.delete(id)
@@ -834,7 +808,7 @@ export function createLifecycleAgentBridge(options: {
   return {
     deny,
     revoke,
-    lastLeaseGone,
+    lastLeaseGone: () => options.idleHosts?.stopIdlePluginTools(),
     /** A run id is a non-authorizing wakeup, never a substitute for its retained proof. */
     hostExited(id: string, runId: string): void {
       void (async () => {
@@ -875,7 +849,6 @@ export function createLifecycleAgentBridge(options: {
       return (
         failedAttachments.size > 0 ||
         rebuilding.has(id) ||
-        legacyStopping.has(id) ||
         liveEntries.get(id)?.broker.status().available === false ||
         [...failedRoutes].some(
           ([key, plugin]) =>

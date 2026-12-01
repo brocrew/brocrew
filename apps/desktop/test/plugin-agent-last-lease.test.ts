@@ -17,6 +17,7 @@ it('stops an older plugin host after the last app leaves, proving its old calls 
   f.bridge.lastLeaseGone()
   await vi.waitFor(() => expect(f.stop).toHaveBeenCalledOnce())
   expect(f.starts()).toBe(1)
+  f.readmitLease()
   await f.controller.attach(f.local.sink)
   await vi.waitFor(() => expect(f.starts()).toBe(2))
 })
@@ -41,12 +42,14 @@ it('stops a retained host when its cancelled call cannot provide a receipt after
   const f = await stoppingLive(new Promise<void>(() => {}))
   const original = await f.binding()
   const entered = deferred<void>()
+  let unreachable = false
   let receiptUnreachable!: () => void
   f.binding.mockResolvedValueOnce({
     ...original,
     completionReceipts: true,
     server: {
       ...original.server,
+      hasUnreachableReceipt: () => unreachable,
       tool(_request, _signal, _progress, onUnreachableReceipt) {
         receiptUnreachable = onUnreachableReceipt!
         entered.resolve()
@@ -69,9 +72,11 @@ it('stops a retained host when its cancelled call cannot provide a receipt after
   f.bridge.lastLeaseGone()
   await new Promise((resolve) => setImmediate(resolve))
   expect(f.stop).not.toHaveBeenCalled()
+  unreachable = true
   receiptUnreachable()
   await vi.waitFor(() => expect(f.stop).toHaveBeenCalledOnce())
   await pending.catch(() => undefined)
+  f.readmitLease()
   const next = await f.controller.attach(f.local.sink)
   await vi.waitFor(() => expect(f.starts()).toBe(2))
   await f.controller.detach(next)
@@ -124,6 +129,7 @@ it('clears an unproved old call by exact host stop and starts normally on reopen
   await pending.catch(() => undefined)
   await vi.waitFor(() => expect(f.stop).toHaveBeenCalledOnce())
   expect(f.starts()).toBe(1)
+  f.readmitLease()
   const next = await f.controller.attach(f.local.sink)
   await vi.waitFor(() => expect(f.starts()).toBe(2))
   await f.controller.detach(next)
