@@ -29,8 +29,6 @@ const (
 	textCheck = 1 << 20
 )
 
-var badZipEntry = regexp.MustCompile(`(?i)\.(?:exe|dll|bat|cmd|com|scr|msi|js|jse|vbs|vbe|wsf|ps1|sh|jar|class|so|dylib)$`)
-
 // readAt returns up to n bytes at offset (fewer at the end of the file).
 func readAt(r io.ReaderAt, size, offset int64, n int) []byte {
 	if offset < 0 || offset >= size {
@@ -92,11 +90,8 @@ func office(names []string) (attachType, bool, bool) { // type, isOffice, allowe
 		return attachType{}, false, true
 	}
 	for _, n := range names {
-		lower := strings.ToLower(n)
-		if strings.HasPrefix(n, "/") || strings.Contains(n, "..") || strings.Contains(n, "\\") || badZipEntry.MatchString(n) || strings.HasSuffix(lower, "vbaproject.bin") ||
-			strings.Contains(lower, "/embeddings/") || strings.HasPrefix(lower, "embeddings/") || strings.Contains(lower, "/activex/") || strings.HasPrefix(lower, "activex/") ||
-			strings.Contains(lower[strings.LastIndex(lower, "/")+1:], "oleobject") || strings.HasSuffix(lower, ".bin") {
-			return attachType{}, true, false // macros, embedded objects, executables or traversal inside a document
+		if strings.HasPrefix(n, "/") || strings.Contains(n, "..") || strings.Contains(n, "\\") {
+			return attachType{}, true, false
 		}
 	}
 	return t, true, true
@@ -222,8 +217,7 @@ func tarHeaderOK(block []byte) bool {
 }
 
 // sniffKnown decides the type from the bytes: sniffOK with the type, sniffUnknown when the bytes match none of the known types,
-// sniffRefused for what is unsafe (an empty or too big file, a document with macros
-// or embedded objects). fileName only separates look-alikes (txt/csv, mp3/aac...) and names compound archive types.
+// sniffRefused for an empty or too big file or an invalid archive. fileName separates look-alikes and names compound archive types.
 func sniffKnown(r io.ReaderAt, size int64, fileName string) (attachType, sniffResult) {
 	lower, ext := nameParts(fileName)
 	if size <= 0 || size > fileMaxBytes {
@@ -362,21 +356,9 @@ const (
 	sniffRefused
 )
 
-// claimedExtensions are the extensions whose names promise one of the types above: bytes that do not match are refused instead of
-// being sent under that name.
-var claimedExtensions = map[string]bool{}
-
-func init() {
-	for _, e := range strings.Fields("jpg jpeg png webp pdf docx xlsx txt csv html htm svg mp3 aac m4a ogg opus wav mp4 mov exe msi dmg pkg apk ipa aab jar zip 7z rar tar gz tgz xz txz bz2 tbz2") {
-		claimedExtensions[e] = true
-	}
-}
-
 var genericExt = regexp.MustCompile(`^[a-z0-9]{1,10}$`)
 
-// sniffAttachment is the type of these bytes. Unknown bytes under a name that does not claim a known type are an
-// application/octet-stream document with the file's own extension; a name that claims a type its bytes are not, and everything
-// unsafe, are refused (false).
+// sniffAttachment is the type of these bytes. Unknown bytes are sent as an application/octet-stream document.
 func sniffAttachment(r io.ReaderAt, size int64, fileName string) (attachType, bool) {
 	t, result := sniffKnown(r, size, fileName)
 	switch result {
@@ -384,9 +366,6 @@ func sniffAttachment(r io.ReaderAt, size int64, fileName string) (attachType, bo
 		return t, true
 	case sniffUnknown:
 		_, ext := nameParts(fileName)
-		if claimedExtensions[ext] {
-			return attachType{}, false
-		}
 		if !genericExt.MatchString(ext) {
 			ext = "bin"
 		}
