@@ -602,6 +602,17 @@ describe('§6 · his own state, planted in a database and read back', () => {
     },
   )
 
+  it('keeps a stopped wall when its figure cannot be stored in the fact', () => {
+    const rateLimitType = `Fern ${'9'.repeat(310)}% used`
+    const [notice] = normalizeMessage(rateLimit({ status: 'rejected', rateLimitType }))
+    const wire = toWireEvent('claude', notice!)
+    expect(wire.type).toBe('error')
+    conversation('sess_large_limit_figure')
+    put('sess_large_limit_figure', wire, NOW - HOUR)
+    const walls = limitsForDisplay(store.providerLimitsSeen(NOW)).rows
+    expect(walls).toMatchObject([{ standing: 'stopped', meaning: { used: Infinity } }])
+  })
+
   it('retracts a structured wall using the same window key as a text-only wall', () => {
     conversation('sess_window')
     const [notice] = normalizeMessage(
