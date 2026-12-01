@@ -186,27 +186,16 @@ export async function useTab(deps: ToolDeps, args: Record<string, unknown>): Pro
 export interface TabCall {
   tab: TabState
   page: Page
-  signal: AbortSignal
+  signal?: AbortSignal
 }
-/** Keep read-only Playwright watchers short so cancel frees the tab. */
 export async function waitForCondition(
   wait: (timeout: number) => Promise<unknown>,
-  signal: AbortSignal,
+  signal: AbortSignal | undefined,
   deadline: number,
-  sliceMs = 250,
 ): Promise<void> {
-  for (;;) {
-    signal.throwIfAborted()
-    const remaining = Math.max(1, deadline - Date.now())
-    try {
-      await untilAbort(wait(Math.min(sliceMs, remaining)), signal)
-      return
-    } catch (error) {
-      if (signal.aborted) throw signal.reason
-      if (!(error instanceof Error && error.name === 'TimeoutError') || remaining <= sliceMs)
-        throw error
-    }
-  }
+  signal?.throwIfAborted()
+  const pending = wait(Math.max(1, deadline - Date.now()))
+  await (signal ? untilAbort(pending, signal) : pending)
 }
 export function openDialogNote(tab: TabState): string | undefined {
   const dialog = tab.pendingDialog
@@ -262,7 +251,7 @@ export async function onTab<T>(
       acting = true
       deps.activity?.('page-ready')
       try {
-        return await fn({ tab, page: tab.page, signal: ready.signal })
+        return await fn({ tab, page: tab.page, signal: deps.signal })
       } catch (error) {
         const note = openDialogNote(tab)
         if (note)

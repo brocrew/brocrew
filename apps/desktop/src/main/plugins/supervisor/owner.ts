@@ -175,8 +175,7 @@ export class PluginSupervisor {
   private startFailed = false
   private server: Server | undefined
   private timer: ReturnType<typeof setInterval> | undefined
-  private idleStopAt: number | undefined
-  private hasHadLease = false
+  private idleStop: { at: number; reason: StopReason } | undefined
   private drainWork: Promise<boolean> | undefined
   private drainDeadline: number | undefined
   private release!: () => void
@@ -500,8 +499,7 @@ export class PluginSupervisor {
           }
       lease.renewedAt = now
       this.leases.set(lease.id, lease)
-      this.hasHadLease = true
-      this.idleStopAt = undefined
+      this.idleStop = undefined
       return {
         lease: lease.id,
         minor: lease.minor,
@@ -529,7 +527,7 @@ export class PluginSupervisor {
     return { remaining: this.record.phase === 'accepting' }
   }
   private drainFor(reason: StopReason): void {
-    this.idleStopAt = undefined
+    this.idleStop = undefined
     this.trace({ stage: 'drain', state: 'waiting', reason })
     this.record.phase = 'draining'
     // Closing the apps' held connections tells them at once; it also lets the server close.
@@ -563,15 +561,15 @@ export class PluginSupervisor {
     this.revocations.add(work)
     if (this.leases.size === 0) {
       if (reason !== 'shutdown' && (this.options.idleGraceMs ?? 0) > 0)
-        this.idleStopAt = this.clock() + this.options.idleGraceMs!
+        this.idleStop = { at: this.clock() + this.options.idleGraceMs!, reason }
       else this.drainFor(reason)
     }
   }
   private expire(): void {
     if (this.record.phase !== 'accepting') return
     const now = this.clock()
-    if (this.idleStopAt !== undefined && now >= this.idleStopAt) {
-      this.drainFor('released')
+    if (this.idleStop && now >= this.idleStop.at) {
+      this.drainFor(this.idleStop.reason)
       return
     }
     for (const lease of this.leases.values())
@@ -630,7 +628,7 @@ export class PluginSupervisor {
     if (
       this.record.phase === 'accepting' &&
       this.leases.size === 0 &&
-      !this.hasHadLease &&
+      !this.idleStop &&
       this.clock() - this.born >= OWNER_LIMITS.expires
     )
       this.drainFor('drain')
