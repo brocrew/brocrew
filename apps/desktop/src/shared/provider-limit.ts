@@ -509,17 +509,25 @@ export function usageWarnings<Reading extends UsageNearItsLimit>(
         continue
       }
       if (/\)\s*$/.test(reading.window)) continue
-      const percent = `${String(Math.round(used))}%`
+      const figure = Math.round(used)
       const resets =
         reading.resetsAt === null ? '' : `; resets ${new Date(reading.resetsAt).toISOString()}`
       const identity = reading.warningWindow ?? windowForWarning?.(provider, reading.window)
       const window = identity ?? reading.window
-      const line = /\s/.test(window)
-        ? `${provider} is approaching its rate limit — ${percent} of ${window} used, by its latest reading${resets}`
-        : `${provider} is approaching its rate limit (${window}) — ${percent} used, by its latest reading${resets}`
-      const parsed = readProviderLimit(line, reading.at)
-      if (parsed === null) continue
-      const wall = identity === undefined ? parsed : { ...parsed, window: identity }
+      // The words a person reads, in the adapters' own shape; the wall's facts come from the
+      // reading itself, never read back out of those words.
+      const after = /\s/.test(window)
+        ? ` — ${figure}% of ${window} used, by its latest reading${resets}`
+        : ` (${window}) — ${figure}% used, by its latest reading${resets}`
+      const wall: ProviderLimitSeen = {
+        provider,
+        window: identity ?? limitWindowFromNotice(after),
+        standing: 'about-to-stop',
+        resetsAt: reading.resetsAt === null ? null : new Date(reading.resetsAt).getTime(),
+        usedPercent: figure,
+        said: `${provider} is approaching its rate limit${after}`,
+        at: reading.at,
+      }
       const key = providerLimitKey(wall)
       if (named.has(key) || (near.get(key)?.used ?? -1) >= used) continue
       near.set(key, {
