@@ -89,6 +89,20 @@ it('a cancelled wait_for releases its tab for the next call', async () => {
   waiting.resolve()
   await Promise.allSettled([oldCall, nextCall])
   expect(nextFinished).toBe(true)
+  expect(locator.waitFor).toHaveBeenCalledOnce()
+})
+
+it('wait_for keeps its full condition budget after the tab becomes ready', async () => {
+  const { h, page, tabId, locator } = await setup()
+  vi.spyOn(h.browser, 'usePage').mockImplementation(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 100))
+  })
+  vi.spyOn(page, 'getByText').mockReturnValue(locator as never)
+  const wait = vi.spyOn(locator, 'waitFor').mockResolvedValue(undefined)
+  await h.call('wait_for', { tabId, text: 'ready', timeoutMs: 300 })
+  expect(wait).toHaveBeenCalledOnce()
+  expect(wait.mock.calls[0]![0]).toMatchObject({ timeout: expect.any(Number) })
+  expect((wait.mock.calls[0]![0] as { timeout: number }).timeout).toBeGreaterThan(280)
 })
 
 it("a click runs Playwright's checks without input, then Playwright's own click", async () => {

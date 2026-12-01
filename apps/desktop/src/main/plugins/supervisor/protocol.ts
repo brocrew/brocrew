@@ -36,6 +36,7 @@ export const OWNER_RECOVERY = 'owner-recovery'
 /** Per-lease negotiation for served, pending, off and unknown route facts. */
 export const AGENT_ROUTES_FORMAT_2 = 'agent-routes-format-2'
 export const APP_HELD_CONNECTION = 'app-held-connection'
+export const IDLE_STOP_HANDOFF = 'idle-stop-handoff'
 export const OWNER_WIRE: WireVersion = {
   major: 2,
   minMinor: 0,
@@ -47,6 +48,7 @@ export const OWNER_WIRE: WireVersion = {
     OWNER_RECOVERY,
     AGENT_ROUTES_FORMAT_2,
     APP_HELD_CONNECTION,
+    IDLE_STOP_HANDOFF,
     ...PLUGIN_FRAMEWORK_FEATURES,
   ],
 }

@@ -46,6 +46,7 @@ it('cancelled wait_for_download ends its capture before another download', async
     (one) => one.definition.name === 'wait_for_download',
   )!
   const cancel = new AbortController()
+  const listeners = f.page.listenerCount('download')
   const pending = tool.execute({ tabId: f.tabId, timeoutMs: 300 }, { signal: cancel.signal })
   void pending.catch(() => undefined)
   await vi.waitFor(() => expect(f.active()).toBe(true))
@@ -56,6 +57,9 @@ it('cancelled wait_for_download ends its capture before another download', async
   ])
   await pending.catch(() => undefined)
   expect(ended).toBe(true)
+  expect(f.active()).toBe(false)
+  expect(f.page.listenerCount('download')).toBe(listeners)
+  f.page.emit('download', f.download('after-cancel.txt'))
   expect(f.active()).toBe(false)
 })
 async function routed() {

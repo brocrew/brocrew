@@ -740,7 +740,6 @@ export function buildToolDefs(): ToolDef[] {
               (timeout) => page.waitForLoadState(a.loadState as 'load', { timeout }),
               signal,
               deadline,
-              1_000,
             )
           if (a.text !== undefined)
             await waitForCondition(

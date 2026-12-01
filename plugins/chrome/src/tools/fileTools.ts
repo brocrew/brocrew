@@ -1,5 +1,4 @@
 import { openGuardedFile } from '../localFileGuard.js'
-import { untilAbort } from '../browser/waitForBrowser.js'
 import { MAX_UPLOAD_FILES, MAX_UPLOAD_TOTAL_BYTES, mimeFor } from '../files.js'
 import { PENDING_DOWNLOAD_MS } from '../tabs.js'
 import { ToolError } from './schema.js'
@@ -20,7 +19,7 @@ import {
   withNotes,
 } from './common.js'
 import type { ToolDef } from './common.js'
-import { dropPending, fetchToDisk, saveDownload } from './downloads.js'
+import { dropPending, fetchToDisk, saveDownload, waitForDownload } from './downloads.js'
 
 export function buildFileToolDefs(): ToolDef[] {
   return [
@@ -93,11 +92,11 @@ export function buildFileToolDefs(): ToolDef[] {
           let savedFile: string | undefined
           const save = async () => {
             const [download] = await Promise.all([
-              page.waitForEvent('download', {
-                timeout: ms,
-                predicate: (download) =>
-                  deps.browser.downloadIsPrivate?.(tab.profile, download) ?? true,
-              }),
+              waitForDownload(
+                page,
+                ms,
+                (download) => deps.browser.downloadIsPrivate?.(tab.profile, download) ?? true,
+              ),
               target === undefined
                 ? loc!.click({ timeout: ms })
                 : page
@@ -155,15 +154,13 @@ export function buildFileToolDefs(): ToolDef[] {
         const waiting = tab.pendingDownloads.shift()
         let savedFile: string | undefined
         const save = async () => {
-          const nextDownload = () => {
-            const incoming = tab.page.waitForEvent('download', {
-              timeout: ms,
-              predicate: (download) =>
-                deps.browser.downloadIsPrivate?.(tab.profile, download) ?? true,
-            })
-            return deps.signal ? untilAbort(incoming, deps.signal) : incoming
-          }
-          const download = waiting?.download ?? (await nextDownload())
+          const download = waiting?.download ??
+            (await waitForDownload(
+              tab.page,
+              ms,
+              (download) => deps.browser.downloadIsPrivate?.(tab.profile, download) ?? true,
+              deps.signal,
+            ))
           dropPending(tab, download)
           return deps.browser.operate(tab.profile, () =>
             saveDownload(

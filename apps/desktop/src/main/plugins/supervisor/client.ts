@@ -12,6 +12,7 @@ import { workspacePluginRoot } from '../root-selection'
 import {
   compatible,
   Hex,
+  IDLE_STOP_HANDOFF,
   OWNER_LIMITS,
   OWNER_WIRE,
   AGENT_ROUTES_FORMAT_2,
@@ -419,27 +420,28 @@ export class PluginWorkspaceLease {
         options.launch
       ) {
         const previous = record
-        let stopping = false
+        if (!previous.wire.features.includes(IDLE_STOP_HANDOFF))
+          throw new PluginSupervisorError('incompatible')
+        let busy = false
         try {
           const answer = z.strictObject({ stopping: z.boolean() }).parse(
             await supervisorRequest(storage, previous, { kind: 'stop-if-idle' }, options.signal),
           )
-          if (!answer.stopping)
-            throw new PluginSupervisorError('incompatible', {
-              diagnostic: {
-                phase: 'accepting',
-                stage: 'hello',
-                probe: 'live',
-                reason: 'other-app',
-              },
-            })
-          stopping = true
+          busy = !answer.stopping
         } catch (error) {
-          if (!(error instanceof NoReply)) throw error
-          // A lost reply may still have started the old owner's drain.
-          stopping = readOwner()?.phase === 'draining'
+          if (!(error instanceof NoReply) &&
+              !(error instanceof PluginSupervisorError && error.code === 'busy')) throw error
         }
-        if (stopping) {
+        record = readOwner()
+        if (record?.epoch === previous.epoch && record.phase === 'accepting') {
+          if (busy)
+            throw new PluginSupervisorError('incompatible', {
+              diagnostic: { phase: 'accepting', stage: 'hello', probe: 'live', reason: 'other-app' },
+            })
+          throw new PluginSupervisorError('incompatible')
+        }
+        if (record?.epoch === previous.epoch && record.phase === 'draining') {
+          // Wait for the fenced stop record before launching a replacement.
           const until = performance.now() + OWNER_LIMITS.cleanup + OWNER_LIMITS.request
           while (record?.epoch === previous.epoch && record.phase !== 'stopped') {
             options.signal?.throwIfAborted()
@@ -448,8 +450,8 @@ export class PluginWorkspaceLease {
             await delay(20, undefined, { signal: options.signal })
             record = readOwner()
           }
-          if (!record || record.phase === 'stopped') await launchOnce()
         }
+        if (!record || record.phase === 'stopped') await launchOnce()
       }
       if (!record || record.phase === 'stopped' || (probe === 'no-answer' && options.launch))
         await launchOnce()
