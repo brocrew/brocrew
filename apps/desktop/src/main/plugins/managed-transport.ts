@@ -15,6 +15,8 @@ import {
   type Tool,
 } from '@modelcontextprotocol/sdk/types.js'
 import type { ManagedPluginMcpServer } from '@brobot2/runtime/managed-plugin-mcp'
+import { ReceiptSlots, queryCallReceipt } from './receipt-slots'
+import { CALL_RECEIPT_META, type CallTicket } from '../../../../../plugins/shared/call-receipts'
 import type {
   BrokerAgent,
   BrokerCallCause,
@@ -44,18 +46,27 @@ export function createPrivatePluginPort(options: {
   url: string
   credential: string
   diagnostic?: PluginToolDiagnostic
+  completionReceipts?: boolean
+  receiptSlots?: ReceiptSlots
 }): BrokerServer {
   const report = (reason: Parameters<PluginToolDiagnostic>[0]) =>
     reportPluginToolFailure(options.diagnostic, reason)
   const url = endpoint(options.url)
   const credential = options.credential
+  const slots = options.completionReceipts
+    ? (options.receiptSlots ?? new ReceiptSlots())
+    : undefined
   return {
-    tool(request, signal, onprogress) {
+    reconcile: () => slots?.reconcile(),
+    hasUnreachableReceipt: () => slots?.hasUnreachableReceipt() ?? false,
+    tool(request, signal, onprogress, onUnreachableReceipt) {
       let client: Client | undefined,
         cancelled = false,
         connected = false,
         closingAfterReply = false
       const cancellation = new AbortController()
+      let dispatched = false
+      let ticket: CallTicket | undefined
       let prove!: () => void, unproved!: (cause?: BrokerCallCause, error?: unknown) => void
       let failureCause: BrokerCallCause | undefined
       let failureError: unknown
@@ -65,10 +76,24 @@ export function createPrivatePluginPort(options: {
           reject(new PluginBrokerError('downstream', request.name, cause, true, false, error))
       })
       void quiescent.catch(() => undefined)
+      const reconcile = async (id: CallTicket) => {
+        if (!slots || slots.signal.aborted) return
+        if (
+          (await queryCallReceipt(url, credential, id, slots)) ||
+          (!slots.signal.aborted && (await queryCallReceipt(url, credential, id, slots)))
+        ) {
+          slots.release(id)
+          prove()
+        } else if (!slots.signal.aborted) {
+          slots.unreachable(id, () => void reconcile(id))
+          onUnreachableReceipt?.()
+        }
+      }
       const cancel = () => {
         cancelled = true
         report('cancelled')
         cancellation.abort()
+        if (!dispatched) prove()
         if (!connected) void client?.close().catch(() => report('transport-close-failed'))
       }
       const reportError = (
@@ -125,8 +150,15 @@ export function createPrivatePluginPort(options: {
           })
           await client.connect(transport)
           connected = true
+          if (cancelled || signal.aborted) return { ok: false, cause: 'cancelled' }
+          ticket = slots?.acquire()
+          dispatched = true
           const reply = await client.callTool(
-            { name: request.name, arguments: request.input, _meta: request._meta },
+            {
+              name: request.name,
+              arguments: request.input,
+              _meta: { ...request._meta, [CALL_RECEIPT_META]: ticket },
+            },
             undefined,
             {
               signal: cancellation.signal,
@@ -164,11 +196,22 @@ export function createPrivatePluginPort(options: {
             failureError ??= error
             report('transport-close-failed')
           }
-          if (natural && closed && !cancelled) prove()
-          else unproved(failureCause, failureError)
+          if (!dispatched || (natural && (closed || ticket))) {
+            if (ticket) slots!.release(ticket)
+            prove()
+          } else if (ticket) {
+            void reconcile(ticket)
+          } else unproved(failureCause, failureError)
         }
       })()
-      return { result, quiescent, cancel }
+      return {
+        result,
+        quiescent,
+        cancel,
+        get dispatched() {
+          return dispatched
+        },
+      }
     },
   }
 }

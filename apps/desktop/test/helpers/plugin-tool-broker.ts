@@ -18,6 +18,9 @@ export function inventoryClient<Connect, List, Close>(sdk: {
   return class Client {
     connect = sdk.connect
     listTools = sdk.list
+    getServerCapabilities() {
+      return { tools: {} }
+    }
     close = sdk.close
   }
 }

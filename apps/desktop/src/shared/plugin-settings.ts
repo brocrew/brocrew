@@ -148,6 +148,7 @@ export const PLUGIN_UNAVAILABLE_REASONS = [
   'service-start',
   'plugin-start',
   'service-version',
+  'service-in-use',
   'connection',
   'connection-lost',
   'cleanup-pending',
@@ -173,7 +174,9 @@ export function pluginUnavailableNotice(reason?: PluginUnavailableReason): strin
     case 'service-start':
       return "BroCrew couldn't start the plugin service. Try again."
     case 'service-version':
-      return 'The running plugin service is incompatible with this app. Quit every BroCrew window, then reopen it.'
+      return 'Plugin service version mismatch. Close all BroCrew copies, then retry.'
+    case 'service-in-use':
+      return 'Another BroCrew is using plugins. Quit it, then retry.'
     case 'connection':
       return "The plugin service started, but Settings couldn't connect to it. Try again."
     case 'connection-lost':
