@@ -45,7 +45,7 @@ interface Route {
 }
 /** Lives only in the supervisor. Workspace callers receive scoped routes, never private ports. */
 export function createLifecycleAgentBridge(options: {
-  owner: Pick<PluginSupervisor, 'valid'>
+  owner: Pick<PluginSupervisor, 'valid' | 'hasLeases'>
   controller: Pick<
     PluginLifecycleController,
     'agentAttachments' | 'agentScope' | 'withAgentScope' | 'onHostChanged' | 'attach' | 'detach'
@@ -62,6 +62,10 @@ export function createLifecycleAgentBridge(options: {
   openRoute?: typeof openManagedPluginRoute
   /** Owner-only: callback only after positive exit of view.runId and its descendants. */
   restartHost?: (id: string, runId: string | undefined, stopped: () => void) => Promise<void>
+  idleHosts?: Pick<
+    PluginLifecycleController['toolHosts'],
+    'observeToolBroker' | 'stopIdlePluginTools'
+  >
   binding(
     view: View,
     diagnostic: PluginToolDiagnostic,
@@ -73,7 +77,7 @@ export function createLifecycleAgentBridge(options: {
       | 'hostToolNames'
       | 'occupiedNamespaces'
       | 'occupiedQualifiedNames'
-    >
+    > & { completionReceipts?: boolean }
   >
 }) {
   const traceFor = createRouteAdmissionTrace(options.routeTrace)
@@ -234,6 +238,7 @@ export function createLifecycleAgentBridge(options: {
             entry.confirmHostExit()
             reportPluginToolFailure(diagnostic(id), 'recovery-host-proven')
           })
+          if (!options.owner.hasLeases()) return true
           reportPluginToolFailure(diagnostic(id), 'recovery-restarted')
           const replacement = liveEntries.get(id)
           const usable =
@@ -368,6 +373,9 @@ export function createLifecycleAgentBridge(options: {
           const broker = createPluginToolBroker({
             ...binding,
             hostExited: hostExitProof,
+            onUnreachableReceipt() {
+              if (!options.owner.hasLeases()) options.idleHosts?.stopIdlePluginTools(id, view.runId)
+            },
             audit(event) {
               if (event.call)
                 reportPluginToolFailure(report, 'call-state', {
@@ -404,6 +412,11 @@ export function createLifecycleAgentBridge(options: {
             hostExitProof,
             workspaces: new Map<string, BrokerWorkspace>(),
           }
+          options.idleHosts?.observeToolBroker(id, view.runId, {
+            keepWhenIdle: () =>
+              binding.completionReceipts === true && !broker.owner.hasUnreachableReceipt?.(),
+            confirmExit: confirmHostExit,
+          })
           held.entry = entry
           liveEntries.set(id, entry)
           if (bindingStages.get(id) === progress) bindingStages.delete(id)
@@ -795,6 +808,7 @@ export function createLifecycleAgentBridge(options: {
   return {
     deny,
     revoke,
+    lastLeaseGone: () => options.idleHosts?.stopIdlePluginTools(),
     /** A run id is a non-authorizing wakeup, never a substitute for its retained proof. */
     hostExited(id: string, runId: string): void {
       void (async () => {

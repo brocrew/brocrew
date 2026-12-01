@@ -189,6 +189,55 @@ export async function useTab(deps: ToolDeps, args: Record<string, unknown>): Pro
 export interface TabCall {
   tab: TabState
   page: Page
+  signal?: AbortSignal
+}
+export async function waitForCondition(
+  wait: (timeout: number, signal?: AbortSignal) => Promise<unknown>,
+  signal: AbortSignal | undefined,
+  deadline: number,
+): Promise<void> {
+  signal?.throwIfAborted()
+  await wait(Math.max(1, deadline - Date.now()), signal)
+}
+export async function waitForTabCondition(
+  tab: TabState,
+  page: Page,
+  args: Record<string, unknown>,
+  signal: AbortSignal | undefined,
+  total: number,
+): Promise<void> {
+  const deadline = Date.now() + total
+  const state = (args.state as 'visible' | 'hidden' | undefined) ?? 'visible'
+  if (args.urlIncludes !== undefined)
+    await waitForCondition(
+      (timeout, signal) =>
+        page.waitForURL((u) => u.href.includes(args.urlIncludes as string), { timeout, signal }),
+      signal,
+      deadline,
+    )
+  if (args.loadState !== undefined)
+    await waitForCondition(
+      (timeout, signal) => page.waitForLoadState(args.loadState as 'load', { timeout, signal }),
+      signal,
+      deadline,
+    )
+  if (args.text !== undefined)
+    await waitForCondition(
+      (timeout, signal) =>
+        page
+          .getByText(args.text as string)
+          .first()
+          .waitFor({ state, timeout, signal }),
+      signal,
+      deadline,
+    )
+  if (args.ref !== undefined)
+    await waitForCondition(
+      (timeout, signal) =>
+        locate(tab, page, args.ref as string).waitFor({ state, timeout, signal }),
+      signal,
+      deadline,
+    )
 }
 export function openDialogNote(tab: TabState): string | undefined {
   const dialog = tab.pendingDialog
@@ -248,7 +297,7 @@ export async function onTab<T>(
       acting = true
       deps.activity?.('page-ready')
       try {
-        return await fn({ tab, page: tab.page })
+        return await fn({ tab, page: tab.page, signal: deps.signal })
       } catch (error) {
         const note = openDialogNote(tab)
         if (note)

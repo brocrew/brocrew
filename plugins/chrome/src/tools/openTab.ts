@@ -97,6 +97,7 @@ export const openTab: ToolDef = {
               await page.goto(target, {
                 waitUntil: 'domcontentloaded',
                 timeout: DEFAULT_TIMEOUT_MS,
+                signal: deps.signal,
               })
               await cacheTabTitle(tab, titleAfterLoad)
             } catch (error) {
