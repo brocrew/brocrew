@@ -152,19 +152,25 @@ export class WorkSearch {
     if (this.deps.store.conversationBinding(asAgent) === null)
       return { ok: false, reason: 'unavailable' }
     const sent = new Set(source.versions.map(([conversation]) => conversation))
-    const allowed = (conversation: string) => {
+    // A conversation deleted while the worker answered has no binding, and leaves the page. One that
+    // is still there but no longer the profile's, or one the reader was never sent, refuses it.
+    const stillThere = (conversation: string) =>
+      this.deps.store.conversationBinding(conversation) !== null
+    const inScope = (conversation: string) => {
       const binding = this.deps.store.conversationBinding(conversation)
       return (
-        binding !== null &&
-        (wanted === null ||
-          (binding.identity !== null && agentIdentityRowId(binding.identity) === wanted))
+        binding === null ||
+        wanted === null ||
+        (binding.identity !== null && agentIdentityRowId(binding.identity) === wanted)
       )
     }
-    if (found.hits.some((hit) => !sent.has(hit.conversation) || !allowed(hit.conversation)))
+    if (found.hits.some((hit) => !sent.has(hit.conversation) || !inScope(hit.conversation)))
       return { ok: false, reason: 'unavailable' }
     return {
       ...found,
-      hits: found.hits.map((hit) => ({ ...hit, archived: this.archived.has(hit.conversation) })),
+      hits: found.hits
+        .filter((hit) => stillThere(hit.conversation))
+        .map((hit) => ({ ...hit, archived: this.archived.has(hit.conversation) })),
     }
   }
 }
