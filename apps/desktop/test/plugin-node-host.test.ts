@@ -392,6 +392,7 @@ const auth = JSON.parse(fs.readFileSync(authPath, 'utf8'));`,
       expect(await run.stop()).toEqual({ exited: true })
     } finally {
       await host.stop()
+      await removalsSettled()
       await rm(folder, { recursive: true, force: true })
     }
   }, 15000)
