@@ -15,6 +15,11 @@ import {
   createPrivatePluginPort,
   openManagedPluginRoute,
 } from '../../src/main/plugins/managed-transport'
+import {
+  CallReceipts,
+  CALL_RECEIPT_META,
+  CALL_RECEIPT_TOOL,
+} from '../../../../plugins/shared/call-receipts'
 
 export const PLUGIN_MARKER = 'Fictional plugin result: fern'
 export function noPrivateCredential(value: unknown, secret: string): void {
@@ -32,13 +37,14 @@ export async function pluginProviderFixture(
     replyText?: string
     result?: CallToolResult
     onCall?: (params: CallToolRequest['params']) => void
+    completionReceipts?: boolean
   } = {},
 ) {
   const credential = randomBytes(32).toString('hex')
   const seen: { method: string; authenticated: boolean }[] = []
   const audit: unknown[] = []
   let allowed = true,
-    reply: 'normal' | 'error' | 'tool-error' | 'hold' | 'controlled' = 'normal'
+    reply: 'normal' | 'error' | 'tool-error' | 'hold' | 'controlled' | 'cancelled-wait' = 'normal'
   let admitted!: () => void
   const admission = new Promise<void>((resolve) => {
     admitted = resolve
@@ -47,6 +53,7 @@ export async function pluginProviderFixture(
   let progress!: (value: number) => Promise<void>
   let requestedProgress = false
   const transports = new Set<StreamableHTTPServerTransport>()
+  const receipts = options.completionReceipts ? new CallReceipts() : undefined
   const http = createServer((req, res) => {
     const authenticated = req.headers.authorization === `Bearer ${credential}`
     if (!authenticated) {
@@ -61,6 +68,10 @@ export async function pluginProviderFixture(
       return
     }
     void (async () => {
+      const gone = new AbortController()
+      res.once('close', () => {
+        if (!res.writableFinished) gone.abort()
+      })
       const server = new Server(
         { name: 'fictional-plugin', version: '1' },
         { capabilities: { tools: {} } },
@@ -79,45 +90,65 @@ export async function pluginProviderFixture(
         })),
       }))
       server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
-        seen.push({ method: 'tools/call', authenticated })
-        options.onCall?.(request.params)
-        if (!allowed || request.params.arguments?.profile !== 'fern')
-          return {
-            isError: true,
-            content: [{ type: 'text', text: 'Package settings refused the call.' }],
-          }
-        if (reply === 'controlled') {
-          requestedProgress = request.params._meta?.progressToken !== undefined
-          const done = new Promise<void>((resolve) => {
-            complete = resolve
-          })
-          progress = async (value) => {
-            const progressToken = request.params._meta?.progressToken
-            if (progressToken !== undefined)
-              await extra.sendNotification({
-                method: 'notifications/progress',
-                params: { progressToken, progress: value, total: 4, message: `Completed ${value}` },
-              })
-          }
-          admitted()
-          await done
+        if (request.params.name === CALL_RECEIPT_TOOL && receipts) {
+          const ended = await receipts.ended(request.params.arguments?.id)
+          return { content: [{ type: 'text', text: JSON.stringify({ ended }) }] }
         }
-        if (options.result) return options.result
-        if (reply === 'error') throw new Error('fictional upstream failure: page crashed')
-        if (reply === 'hold') await new Promise<void>(() => undefined)
-        await new Promise<void>((resolve) => setImmediate(resolve))
-        return {
-          content: [
-            {
-              type: 'text',
-              text:
-                reply === 'tool-error'
-                  ? 'Error: window operation timed out'
-                  : (options.replyText ?? PLUGIN_MARKER),
-            },
-          ],
-          ...(reply === 'tool-error' ? { isError: true } : {}),
-          _meta: { fixture: true },
+        const signal = AbortSignal.any([extra.signal, gone.signal])
+        const finish = receipts?.begin(request.params._meta?.[CALL_RECEIPT_META], signal)
+        try {
+          seen.push({ method: 'tools/call', authenticated })
+          options.onCall?.(request.params)
+          if (!allowed || request.params.arguments?.profile !== 'fern')
+            return {
+              isError: true,
+              content: [{ type: 'text', text: 'Package settings refused the call.' }],
+            }
+          if (reply === 'controlled') {
+            requestedProgress = request.params._meta?.progressToken !== undefined
+            const done = new Promise<void>((resolve) => {
+              complete = resolve
+            })
+            progress = async (value) => {
+              const progressToken = request.params._meta?.progressToken
+              if (progressToken !== undefined)
+                await extra.sendNotification({
+                  method: 'notifications/progress',
+                  params: {
+                    progressToken,
+                    progress: value,
+                    total: 4,
+                    message: `Completed ${value}`,
+                  },
+                })
+            }
+            admitted()
+            await done
+          }
+          if (options.result) return options.result
+          if (reply === 'error') throw new Error('fictional upstream failure: page crashed')
+          if (reply === 'hold') await new Promise<void>(() => undefined)
+          if (reply === 'cancelled-wait')
+            await new Promise<void>((resolve) => {
+              if (signal.aborted) resolve()
+              else signal.addEventListener('abort', () => resolve(), { once: true })
+            })
+          await new Promise<void>((resolve) => setImmediate(resolve))
+          return {
+            content: [
+              {
+                type: 'text',
+                text:
+                  reply === 'tool-error'
+                    ? 'Error: window operation timed out'
+                    : (options.replyText ?? PLUGIN_MARKER),
+              },
+            ],
+            ...(reply === 'tool-error' ? { isError: true } : {}),
+            _meta: { fixture: true },
+          }
+        } finally {
+          finish?.()
         }
       })
       const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined })

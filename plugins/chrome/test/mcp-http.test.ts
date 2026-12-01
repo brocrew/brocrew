@@ -6,6 +6,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { startHttpMcpServer } from '../src/shared/httpMcpServer.js'
 import { createToolServer } from '../src/shared/toolServer.js'
+import { CallReceipts, CALL_RECEIPT_META, CALL_RECEIPT_TOOL } from '../../shared/call-receipts.js'
 
 it('cancels the active HTTP request when its MCP caller leaves', async () => {
   const entered = Promise.withResolvers<AbortSignal>(),
@@ -63,6 +64,67 @@ it('cancels the active HTTP request when its MCP caller leaves', async () => {
     expect(await cancelled.promise).toBe(true)
   } finally {
     await client.close()
+    await running.close()
+  }
+})
+
+it('answers a private completion query only after a cancelled tool callback ends', async () => {
+  const receipts = new CallReceipts()
+  const entered = Promise.withResolvers<void>()
+  const ended = Promise.withResolvers<void>()
+  const running = await startHttpMcpServer({
+    port: 0,
+    ssePingIntervalMs: 0,
+    createServer: () =>
+      createToolServer({
+        name: 'test',
+        version: '1',
+        receipts,
+        tools: [
+          {
+            definition: { name: 'hold', inputSchema: { type: 'object' } },
+            async execute(_args, { signal }) {
+              entered.resolve()
+              await new Promise<void>((resolve) =>
+                signal!.addEventListener('abort', () => resolve(), { once: true }),
+              )
+              await ended.promise
+              return { content: [] }
+            },
+          },
+        ],
+      }),
+  })
+  const url = new URL(
+    `http://127.0.0.1:${(running.httpServer.address() as { port: number }).port}/mcp`,
+  )
+  const caller = new Client({ name: 'caller', version: '1' })
+  const witness = new Client({ name: 'witness', version: '1' })
+  const id = 'a'.repeat(32)
+  try {
+    await caller.connect(new StreamableHTTPClientTransport(url))
+    await witness.connect(new StreamableHTTPClientTransport(url))
+    const abort = new AbortController()
+    const pending = caller.callTool(
+      { name: 'hold', arguments: {}, _meta: { [CALL_RECEIPT_META]: id } },
+      undefined,
+      { signal: abort.signal },
+    )
+    void pending.catch(() => undefined)
+    await entered.promise
+    abort.abort()
+    await pending.catch(() => undefined)
+    const receipt = witness.callTool({ name: CALL_RECEIPT_TOOL, arguments: { id } })
+    const early = await Promise.race([
+      receipt.then(() => true),
+      new Promise<false>((resolve) => setTimeout(() => resolve(false), 50)),
+    ])
+    expect(early).toBe(false)
+    ended.resolve()
+    expect((await receipt).content).toEqual([{ type: 'text', text: '{"ended":true}' }])
+  } finally {
+    ended.resolve()
+    await Promise.allSettled([caller.close(), witness.close()])
     await running.close()
   }
 })

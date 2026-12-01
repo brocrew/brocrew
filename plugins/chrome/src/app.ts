@@ -20,6 +20,7 @@ import type { WindowTasks } from './windows.js'
 import { TabRegistry } from './tabs.js'
 import { createProfileOpener } from './openWindow.js'
 import { createAgentChromeTools } from './tools/index.js'
+import { CallReceipts } from '../../shared/call-receipts.js'
 import releaseMetadata from '../manifest-template.json' with { type: 'json' }
 export const VERSION = releaseMetadata.version
 const ALLOWED_HOSTS = ['localhost', '127.0.0.1', '[::1]']
@@ -86,12 +87,14 @@ export async function startAgentChrome(
     downloadsRoot: config.downloadsRoot,
     logger,
   })
+  const receipts = new CallReceipts()
   const server = await startHttpMcpServer({
     port: config.port,
     host: '127.0.0.1',
     allowedHosts: ALLOWED_HOSTS,
     middleware: [createAuthMiddleware(config.token, config.adminToken, logger)],
-    createServer: () => createToolServer({ name: 'agent-chrome', version: VERSION, tools }),
+    createServer: () =>
+      createToolServer({ name: 'agent-chrome', version: VERSION, tools, receipts }),
     setupRoutes: (app) =>
       registerAdminRoutes(app, {
         store,

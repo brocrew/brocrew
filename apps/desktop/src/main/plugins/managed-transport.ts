@@ -26,6 +26,8 @@ import type {
 } from './tool-broker'
 
 const WORDS = 'Plugin unavailable. Try again.'
+const CALL_RECEIPT_TOOL = '__brocrew_call_ended'
+const CALL_RECEIPT_META = 'brocrewCallId'
 function endpoint(raw: string): URL {
   let url: URL
   try {
@@ -49,6 +51,25 @@ export function createPrivatePluginPort(options: {
     reportPluginToolFailure(options.diagnostic, reason)
   const url = endpoint(options.url)
   const credential = options.credential
+  const endedAfterCancel = async (id: string): Promise<boolean> => {
+    const witness = new Client({ name: 'brocrew-plugin-call-receipt', version: '1' })
+    witness.onerror = () => undefined
+    try {
+      await witness.connect(
+        new StreamableHTTPClientTransport(url, {
+          requestInit: { headers: { Authorization: `Bearer ${credential}` }, redirect: 'error' },
+        }),
+      )
+      const reply = await witness.callTool({ name: CALL_RECEIPT_TOOL, arguments: { id } })
+      if (reply.isError || reply.content.length !== 1 || reply.content[0]?.type !== 'text')
+        return false
+      return (JSON.parse(reply.content[0].text) as { ended?: unknown }).ended === true
+    } catch {
+      return false
+    } finally {
+      await witness.close().catch(() => undefined)
+    }
+  }
   return {
     tool(request, signal, onprogress) {
       let client: Client | undefined,
@@ -56,6 +77,7 @@ export function createPrivatePluginPort(options: {
         connected = false,
         closingAfterReply = false
       const cancellation = new AbortController()
+      const callId = randomBytes(16).toString('hex')
       let prove!: () => void, unproved!: (cause?: BrokerCallCause, error?: unknown) => void
       let failureCause: BrokerCallCause | undefined
       let failureError: unknown
@@ -126,7 +148,11 @@ export function createPrivatePluginPort(options: {
           await client.connect(transport)
           connected = true
           const reply = await client.callTool(
-            { name: request.name, arguments: request.input, _meta: request._meta },
+            {
+              name: request.name,
+              arguments: request.input,
+              _meta: { ...request._meta, [CALL_RECEIPT_META]: callId },
+            },
             undefined,
             {
               signal: cancellation.signal,
@@ -164,7 +190,7 @@ export function createPrivatePluginPort(options: {
             failureError ??= error
             report('transport-close-failed')
           }
-          if (natural && closed && !cancelled) prove()
+          if ((natural && closed) || (cancelled && (await endedAfterCancel(callId)))) prove()
           else unproved(failureCause, failureError)
         }
       })()

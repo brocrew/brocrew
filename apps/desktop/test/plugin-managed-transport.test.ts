@@ -279,6 +279,33 @@ it('does not invent remote quiescence when an authenticated stream is cancelled'
   noPrivateCredential(f.audit, f.credential)
 })
 
+it('releases a broker slot only after each of 65 cancelled plugin waits ends', async () => {
+  const f = await pluginProviderFixture({ completionReceipts: true })
+  cleanup.push(() => f.close())
+  f.reply('cancelled-wait')
+  const { client } = await caller(f)
+  for (let index = 0; index < 65; index++) {
+    const controller = new AbortController()
+    const pending = client.callTool({ name: 'echo', arguments: { profile: 'fern' } }, undefined, {
+      signal: controller.signal,
+    })
+    void pending.catch(() => undefined)
+    await vi.waitFor(() =>
+      expect(f.seen.filter((one) => one.method === 'tools/call')).toHaveLength(index + 1),
+    )
+    controller.abort()
+    await pending.catch(() => undefined)
+    await vi.waitFor(() => expect(f.broker.status().awaitingQuiescence).toBe(false))
+    expect(f.broker.status().unknownCalls).toEqual([])
+  }
+  f.reply('normal')
+  await expect(
+    client.callTool({ name: 'echo', arguments: { profile: 'fern' } }),
+  ).resolves.toMatchObject({
+    content: [{ text: PLUGIN_MARKER }],
+  })
+}, 30_000)
+
 it('delivers the failed call before closing its route while retaining unknown remote quiescence', async () => {
   const f = await fixture(),
     route = await f.route('willow')
