@@ -450,16 +450,19 @@ describe('what a drop actually stages (218 §2, acceptance 3/4)', () => {
     expect(view.q('attach-refused').textContent).toContain('10 attachments')
   })
 
-  it('⛔ …and at the ceiling the composer takes no drop at all', async () => {
+  it('⛔ …and at the ceiling a drop is not invited, but is taken and says why, like a paste', async () => {
     installBridge()
     view = composer({ attachments: Array.from({ length: 10 }, (_, at) => file(`/w/${at}.md`)) })
 
-    await dragInto(view, carrying(dropped('x.md', '/work/alpha/x.md')))
+    const data = carrying(dropped('x.md', '/work/alpha/x.md'))
+    await dragInto(view, data)
     expect(view.host.querySelector('[data-cy="composer-drop-target"]')).toBeNull()
+    // Without this the window never receives the drop, and nothing could say why.
+    expect(drag(view, 'dragover', data).defaultPrevented).toBe(true)
 
     await dropOn(view, dropped('x.md', '/work/alpha/x.md'))
     expect(staged()).toHaveLength(10)
-    expect(bridge.asked).toEqual([])
+    expect(view.q('attach-refused').textContent).toContain('one message can carry 10 attachments')
   })
 })
 
