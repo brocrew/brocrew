@@ -584,6 +584,10 @@ export class PluginSupervisor {
     this.expire()
     return this.record.phase === 'accepting' && epoch === this.record.epoch && this.leases.has(id)
   }
+  hasLeases(): boolean {
+    this.expire()
+    return this.leases.size > 0
+  }
   adopt(child: OwnedPluginChild): void {
     this.expire()
     if (this.record.phase !== 'accepting' || this.leases.size === 0) refuse()
