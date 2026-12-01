@@ -24,13 +24,13 @@ export async function clickElement(
   const deadline = Date.now() + timeoutMs
   const options = { button: input.button, clickCount: input.clickCount }
   try {
-    await loc.click({ ...options, trial: true, timeout: remaining(deadline) })
+    await loc.click({ ...options, trial: true, timeout: remaining(deadline), signal: deps.signal })
   } catch (error) {
     throw outcome(error, 'nothing was sent')
   }
   if (deps.signal?.aborted) throw new ToolError('cancelled; nothing was sent')
   try {
-    await loc.click({ ...options, timeout: remaining(deadline) })
+    await loc.click({ ...options, timeout: remaining(deadline), signal: deps.signal })
   } catch (error) {
     throw outcome(error, 'completion unknown')
   }

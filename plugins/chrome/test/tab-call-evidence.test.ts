@@ -71,11 +71,15 @@ it('a call cancelled while it waits for the tab says so and never acts', async (
 it('a cancelled wait_for releases its tab for the next call', async () => {
   const { h, page, tabId, locator, failure } = await setup()
   const entered = Promise.withResolvers<void>()
-  const waiting = Promise.withResolvers<void>()
   vi.spyOn(page, 'getByText').mockReturnValue(locator as never)
-  vi.spyOn(locator, 'waitFor').mockImplementation(() => {
+  vi.spyOn(locator, 'waitFor').mockImplementation((options) => {
+    const signal = (options as { signal?: AbortSignal } | undefined)?.signal
     entered.resolve()
-    return waiting.promise
+    return new Promise((_resolve, reject) =>
+      signal?.addEventListener('abort', () => reject(signal.reason), {
+        once: true,
+      }),
+    )
   })
   const cancel = new AbortController()
   const oldCall = failure('wait_for', { tabId, text: 'never' }, cancel.signal)
@@ -86,7 +90,6 @@ it('a cancelled wait_for releases its tab for the next call', async () => {
     nextCall.then(() => true),
     new Promise<false>((resolve) => setTimeout(() => resolve(false), 500)),
   ])
-  waiting.resolve()
   await Promise.allSettled([oldCall, nextCall])
   expect(nextFinished).toBe(true)
   expect(locator.waitFor).toHaveBeenCalledOnce()

@@ -279,8 +279,9 @@ export function buildToolDefs(): ToolDef[] {
           const opts = {
             waitUntil: 'domcontentloaded' as const,
             timeout: ms,
+            signal: deps.signal,
           }
-          const history = { waitUntil: 'commit' as const, timeout: ms }
+          const history = { waitUntil: 'commit' as const, timeout: ms, signal: deps.signal }
           tab.refs = null
           let committed = false
           const reached = (frame: ReturnType<typeof page.mainFrame>) => {
@@ -455,8 +456,8 @@ export function buildToolDefs(): ToolDef[] {
         const ms = timeoutOf(a)
         const { notes } = await onTab(deps, a, async ({ tab, page }) => {
           const loc = locate(tab, page, a.ref as string)
-          await loc.fill(a.text as string, { timeout: ms })
-          if (a.submit === true) await loc.press('Enter', { timeout: ms })
+          await loc.fill(a.text as string, { timeout: ms, signal: deps.signal })
+          if (a.submit === true) await loc.press('Enter', { timeout: ms, signal: deps.signal })
         })
         return withNotes({ ok: true }, notes)
       },
@@ -491,6 +492,7 @@ export function buildToolDefs(): ToolDef[] {
           await locate(tab, page, a.ref as string).pressSequentially(a.text as string, {
             delay: (a.delayMs as number | undefined) ?? 0,
             timeout: ms,
+            signal: deps.signal,
           })
         })
         return withNotes({ ok: true }, notes)
@@ -519,8 +521,12 @@ export function buildToolDefs(): ToolDef[] {
           if (a.ref !== undefined)
             await locate(tab, page, a.ref as string).press(a.key as string, {
               timeout: ms,
+              signal: deps.signal,
             })
-          else await page.keyboard.press(a.key as string)
+          else {
+            deps.signal?.throwIfAborted()
+            await page.keyboard.press(a.key as string)
+          }
         })
         return withNotes({ ok: true }, notes)
       },
@@ -547,7 +553,10 @@ export function buildToolDefs(): ToolDef[] {
       async run(a, deps) {
         const ms = timeoutOf(a)
         const { value, notes } = await onTab(deps, a, ({ tab, page }) =>
-          locate(tab, page, a.ref as string).selectOption(a.values as string[], { timeout: ms }),
+          locate(tab, page, a.ref as string).selectOption(a.values as string[], {
+            timeout: ms,
+            signal: deps.signal,
+          }),
         )
         return withNotes({ selected: value }, notes)
       },
@@ -562,7 +571,7 @@ export function buildToolDefs(): ToolDef[] {
       async run(a, deps) {
         const ms = timeoutOf(a)
         const { notes } = await onTab(deps, a, ({ tab, page }) =>
-          locate(tab, page, a.ref as string).hover({ timeout: ms }),
+          locate(tab, page, a.ref as string).hover({ timeout: ms, signal: deps.signal }),
         )
         return withNotes({ ok: true }, notes)
       },
@@ -592,8 +601,12 @@ export function buildToolDefs(): ToolDef[] {
           if (a.ref !== undefined)
             await locate(tab, page, a.ref as string).scrollIntoViewIfNeeded({
               timeout: ms,
+              signal: deps.signal,
             })
-          if (a.dy !== undefined) await page.mouse.wheel(0, a.dy as number)
+          if (a.dy !== undefined) {
+            deps.signal?.throwIfAborted()
+            await page.mouse.wheel(0, a.dy as number)
+          }
         })
         return withNotes({ ok: true }, notes)
       },
@@ -730,30 +743,35 @@ export function buildToolDefs(): ToolDef[] {
           const deadline = Date.now() + total
           if (a.urlIncludes !== undefined)
             await waitForCondition(
-              (timeout) =>
-                page.waitForURL((u) => u.href.includes(a.urlIncludes as string), { timeout }),
+              (timeout, signal) =>
+                page.waitForURL((u) => u.href.includes(a.urlIncludes as string), {
+                  timeout,
+                  signal,
+                }),
               signal,
               deadline,
             )
           if (a.loadState !== undefined)
             await waitForCondition(
-              (timeout) => page.waitForLoadState(a.loadState as 'load', { timeout }),
+              (timeout, signal) =>
+                page.waitForLoadState(a.loadState as 'load', { timeout, signal }),
               signal,
               deadline,
             )
           if (a.text !== undefined)
             await waitForCondition(
-              (timeout) =>
+              (timeout, signal) =>
                 page
                   .getByText(a.text as string)
                   .first()
-                  .waitFor({ state, timeout }),
+                  .waitFor({ state, timeout, signal }),
               signal,
               deadline,
             )
           if (a.ref !== undefined)
             await waitForCondition(
-              (timeout) => locate(tab, page, a.ref as string).waitFor({ state, timeout }),
+              (timeout, signal) =>
+                locate(tab, page, a.ref as string).waitFor({ state, timeout, signal }),
               signal,
               deadline,
             )
@@ -859,6 +877,7 @@ export function buildToolDefs(): ToolDef[] {
         const button = (a.button as 'left' | 'right' | 'middle' | undefined) ?? 'left'
         const { notes } = await onTab(deps, a, async ({ page }) => {
           const run = async (): Promise<void> => {
+            deps.signal?.throwIfAborted()
             if (action === 'move') await page.mouse.move(x, y)
             else if (action === 'click') await page.mouse.click(x, y, { button })
             else if (action === 'double_click') await page.mouse.dblclick(x, y, { button })

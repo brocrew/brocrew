@@ -68,6 +68,7 @@ export function buildFileToolDefs(): ToolDef[] {
         const { notes } = await onTab(deps, a, ({ tab, page }) =>
           locate(tab, page, a.ref as string).setInputFiles(files, {
             timeout: ms,
+            signal: deps.signal,
           }),
         )
         return withNotes({ ok: true, files: files.length }, notes)
@@ -103,9 +104,9 @@ export function buildFileToolDefs(): ToolDef[] {
             )
             const action = (
               target === undefined
-                ? loc!.click({ timeout: ms })
+                ? loc!.click({ timeout: ms, signal: deps.signal })
                 : page
-                    .goto(target, { waitUntil: 'commit', timeout: ms })
+                    .goto(target, { waitUntil: 'commit', timeout: ms, signal: deps.signal })
                     .catch((error: unknown) => {
                       // Chrome ends a navigation when it becomes a download. This
                       // alone is not success: the matching download must still arrive.
