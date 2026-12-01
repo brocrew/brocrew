@@ -1,4 +1,9 @@
-import { limitWindowFromNotice, PROVIDER_DESCRIPTORS, type Provider } from '@brobot2/shared'
+import {
+  limitWindowFromNotice,
+  PROVIDER_DESCRIPTORS,
+  usedFigureFromNotice,
+  type Provider,
+} from '@brobot2/shared'
 import { MAX_INSTANT } from './clock'
 import { PROVIDER_NAME } from './provider-names'
 
@@ -515,17 +520,19 @@ export function usageWarnings<Reading extends UsageNearItsLimit>(
       const identity = reading.warningWindow ?? windowForWarning?.(provider, reading.window)
       const window = identity ?? reading.window
       // The words a person reads, in the adapters' own shape; the wall's facts come from the
-      // reading itself, never read back out of those words.
+      // reading itself, never read back out of those words. Its figure is kept only when the words
+      // state exactly that figure; otherwise the display reads those words as it always has.
       const after = /\s/.test(window)
         ? ` — ${figure}% of ${window} used, by its latest reading${resets}`
         : ` (${window}) — ${figure}% used, by its latest reading${resets}`
+      const said = `${provider} is approaching its rate limit${after}`
       const wall: ProviderLimitSeen = {
         provider,
         window: identity ?? limitWindowFromNotice(after),
         standing: 'about-to-stop',
         resetsAt: reading.resetsAt === null ? null : new Date(reading.resetsAt).getTime(),
-        usedPercent: figure,
-        said: `${provider} is approaching its rate limit${after}`,
+        ...(usedFigureFromNotice(said) === figure ? { usedPercent: figure } : {}),
+        said,
         at: reading.at,
       }
       const key = providerLimitKey(wall)
