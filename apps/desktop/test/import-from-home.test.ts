@@ -553,6 +553,42 @@ describe('importing one conversation from a provider home', () => {
     })
   })
 
+  it('keeps the interrupted transcript in Not imported after quitting during its first import', async () => {
+    const found = plant()
+    discovery = { found: [found], skipped: [] }
+    const before = await host.listLibrary()
+    expect(before.entries).toMatchObject([{ recordId: null, readable: false }])
+    expect(before.counts).toMatchObject({ imported: 0, notImported: 1 })
+
+    const adopt = store.adopt.bind(store)
+    const adoptWhileQuitting = vi.spyOn(store, 'adopt').mockImplementation((input) => {
+      const result = adopt(input)
+      host.stopSweeping()
+      return result
+    })
+    try {
+      const interrupted = await host.importUserHomeSession(found.provider, found.sessionId)
+      expect(adoptWhileQuitting).toHaveBeenCalledTimes(1)
+      expect(interrupted).toMatchObject({ outcome: 'stopped', readable: false })
+    } finally {
+      adoptWhileQuitting.mockRestore()
+    }
+
+    await host.closeAll()
+    await host.drainArchiveWork()
+    scratch.db.close()
+    store = createSessionStore(scratch.alsoClose(openDatabase(join(dir, 'brobot2.sqlite'))))
+    host = startHost()
+    const after = await host.listLibrary()
+    const unimported = await host.listLibrary({ filters: { notImported: true } })
+    expect(after.entries).toMatchObject([{ id: before.entries[0]?.id, readable: false }])
+    expect({
+      imported: after.counts.imported,
+      notImported: after.counts.notImported,
+      inNotImported: unimported.entries.map(({ id }) => id),
+    }).toEqual({ imported: 0, notImported: 1, inNotImported: [before.entries[0]?.id] })
+  })
+
   describe('the library sees the result', () => {
     it('moves a row from "not imported" to readable once it is imported', async () => {
       discovery = { found: [plant()], skipped: [] }
