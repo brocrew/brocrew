@@ -36,8 +36,8 @@ async function holdToolCall(
     ...original,
     server: {
       ...original.server,
-      tool() {
-        if (firstOnly && held) return original.server.tool()
+      tool(request, signal, progress, unreachable) {
+        if (firstOnly && held) return original.server.tool(request, signal, progress, unreachable)
         held = true
         f.call()
         return { result, quiescent, cancel() {} }
@@ -70,8 +70,8 @@ describe.skipIf(process.platform === 'win32')('live lifecycle agent bridge, iner
     f.binding.mockResolvedValueOnce({
       ...original,
       server: Object.assign({}, original.server, {
-        tool() {
-          if (!first) return original.server.tool()
+        tool(request, signal, progress, unreachable) {
+          if (!first) return original.server.tool(request, signal, progress, unreachable)
           first = false
           f.call()
           return { result: result.promise, quiescent: quiet.promise, cancel() {} }
