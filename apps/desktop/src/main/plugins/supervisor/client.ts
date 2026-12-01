@@ -271,6 +271,27 @@ export function pluginWorkspaceIdentity(workspaceRoot: string): string {
   const hash = createHash('sha256').update(realpathSync(workspaceRoot)).digest('hex')
   return `${hash.slice(0, 8)}-${hash.slice(8, 12)}-5${hash.slice(13, 16)}-a${hash.slice(17, 20)}-${hash.slice(20, 32)}`
 }
+async function observeStoppedOwner(
+  read: () => OwnerRecord | null,
+  epoch: string,
+  withinMs: number,
+  signal?: AbortSignal,
+): Promise<OwnerRecord | null> {
+  const until = performance.now() + withinMs
+  for (;;) {
+    signal?.throwIfAborted()
+    const record = read()
+    if (
+      !record ||
+      record.epoch !== epoch ||
+      record.phase === 'stopped' ||
+      record.phase === 'blocked' ||
+      performance.now() >= until
+    )
+      return record
+    await delay(20, undefined, { signal })
+  }
+}
 export interface SupervisorClientOptions {
   /** No fallback, even in tests. All workspace copies must use this same global root. */
   root: string
@@ -458,14 +479,14 @@ export class PluginWorkspaceLease {
         }
         if (record?.epoch === previous.epoch && record.phase === 'draining') {
           // Wait for the fenced stop record before launching a replacement.
-          const until = performance.now() + OWNER_LIMITS.cleanup + OWNER_LIMITS.request
-          while (record?.epoch === previous.epoch && record.phase !== 'stopped') {
-            options.signal?.throwIfAborted()
-            if (record?.phase === 'blocked' || performance.now() >= until)
-              throw new PluginSupervisorError('cleanup-pending')
-            await delay(20, undefined, { signal: options.signal })
-            record = readOwner()
-          }
+          record = await observeStoppedOwner(
+            readOwner,
+            previous.epoch,
+            OWNER_LIMITS.cleanup + OWNER_LIMITS.request,
+            options.signal,
+          )
+          if (record?.epoch === previous.epoch && record.phase !== 'stopped')
+            throw new PluginSupervisorError('cleanup-pending')
         }
         if (!record || record.phase === 'stopped') await launchOnce()
       }
@@ -721,15 +742,12 @@ export class PluginWorkspaceLease {
       if (result.remaining) return true
       // Give the owner its drain wait plus one request window to publish the stop record.
       // Quit may return while fenced cleanup continues; only the record confirms a clean stop.
-      const until = performance.now() + OWNER_LIMITS.drain + OWNER_LIMITS.request
-      while (performance.now() < until) {
-        const record = this.storage.read()
-        if (!record || record.epoch !== this.record.epoch || record.phase === 'blocked')
-          return false
-        if (record.phase === 'stopped') return true
-        await new Promise((resolve) => setTimeout(resolve, 10))
-      }
-      return false
+      const record = await observeStoppedOwner(
+        () => this.storage.read(),
+        this.record.epoch,
+        OWNER_LIMITS.drain + OWNER_LIMITS.request,
+      )
+      return record?.epoch === this.record.epoch && record.phase === 'stopped'
     } catch {
       return false
     } finally {

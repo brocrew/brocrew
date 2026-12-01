@@ -892,6 +892,24 @@ describe.skipIf(process.platform === 'win32')(
         storage.close()
       }
     })
+    it('starts the new service after an older immediate-stop owner quits', async () => {
+      const { root, workspaces } = fixture()
+      owners.push(await PluginSupervisor.start({ root, workspaceRoots: [] }))
+      const old = await attach(root, workspaces[0]!)
+      const oldEpoch = old.epoch
+      expect(await old.close()).toBe(true)
+      const launch = vi.fn(async () => {
+        owners.push(
+          await PluginSupervisor.start({ root, workspaceRoots: [], idleGraceMs: 600_000 }),
+        )
+      })
+      const updated = await attach(root, workspaces[1]!, { launch })
+      expect(launch).toHaveBeenCalledOnce()
+      expect(updated.epoch).not.toBe(oldEpoch)
+      expect(await updated.close()).toBe(true)
+      const reopened = await attach(root, workspaces[2]!)
+      expect(reopened.epoch).toBe(updated.epoch)
+    })
     it('replaces an idle incompatible owner before starting a new one', async () => {
       const { root, workspaces } = fixture()
       const old = await PluginSupervisor.start({
