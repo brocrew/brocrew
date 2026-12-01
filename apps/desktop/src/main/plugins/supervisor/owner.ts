@@ -159,6 +159,7 @@ export class PluginSupervisor {
       request: Extract<Command, { kind: 'agent-routes' }>,
     ): Promise<unknown>
     revoke(lease: Readonly<WorkspaceLease>): void
+    lastLeaseGone?(): void
   }
   /** Only the trusted lifecycle bootstrap installs this agent-only command handler. */
   bindAgentBridge(bridge: NonNullable<PluginSupervisor['agentBridge']>): void {
@@ -560,9 +561,10 @@ export class PluginSupervisor {
       .finally(() => this.revocations.delete(work))
     this.revocations.add(work)
     if (this.leases.size === 0) {
-      if (reason !== 'shutdown' && (this.options.idleGraceMs ?? 0) > 0)
+      if (reason !== 'shutdown' && (this.options.idleGraceMs ?? 0) > 0) {
+        this.agentBridge?.lastLeaseGone?.()
         this.idleStop = { at: this.clock() + this.options.idleGraceMs!, reason }
-      else this.drainFor(reason)
+      } else this.drainFor(reason)
     }
   }
   private expire(): void {

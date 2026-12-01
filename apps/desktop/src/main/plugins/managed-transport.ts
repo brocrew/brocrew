@@ -26,7 +26,7 @@ import type {
 } from './tool-broker'
 
 const WORDS = 'Plugin unavailable. Try again.'
-const CALL_RECEIPT_TOOL = '__brocrew_call_ended'
+export const CALL_RECEIPT_TOOL = '__brocrew_call_ended'
 const CALL_RECEIPT_META = 'brocrewCallId'
 function endpoint(raw: string): URL {
   let url: URL
@@ -46,6 +46,7 @@ export function createPrivatePluginPort(options: {
   url: string
   credential: string
   diagnostic?: PluginToolDiagnostic
+  completionReceipts?: boolean
 }): BrokerServer {
   const report = (reason: Parameters<PluginToolDiagnostic>[0]) =>
     reportPluginToolFailure(options.diagnostic, reason)
@@ -190,7 +191,11 @@ export function createPrivatePluginPort(options: {
             failureError ??= error
             report('transport-close-failed')
           }
-          if ((natural && closed) || (cancelled && (await endedAfterCancel(callId)))) prove()
+          if (
+            (natural && closed) ||
+            (cancelled && options.completionReceipts && (await endedAfterCancel(callId)))
+          )
+            prove()
           else unproved(failureCause, failureError)
         }
       })()
