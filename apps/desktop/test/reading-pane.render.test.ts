@@ -104,7 +104,7 @@ describe('a conversation being read', () => {
     expect(html).toContain('Read-only')
     // Each clause of the store's sentence separately: whose it is, that it is readable, why it
     // will not reopen. Clauses without an apostrophe, since SSR escapes `'` as `&#39;`.
-    expect(html).toContain('one of your own Claude conversations')
+    expect(html).toContain('One of your own Claude conversations')
     expect(html).toContain('found in Claude')
     expect(html).toContain('BroBot can read it here')
     expect(html).toContain('where this conversation is not')

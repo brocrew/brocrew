@@ -24,6 +24,7 @@ import {
   type ResourceRevealer,
 } from '../lib/opening-a-document'
 import TranscriptView from './TranscriptView.vue'
+import RecordingBehind from './RecordingBehind.vue'
 import OverlayHost from './OverlayHost.vue'
 import CanonicalDocumentOverlay from './CanonicalDocumentOverlay.vue'
 import ChildWorkViewer from './ChildWorkViewer.vue'
@@ -271,6 +272,11 @@ const title = computed(() => props.entry.title || basenameOf(props.entry.cwd) ||
  */
 const why = computed(() => props.entry.unresumableReason)
 
+/** The note after "Read-only.": the host's reason as its own sentence, or the plain fallback. */
+const readOnlyNote = computed(() =>
+  why.value ? why.value.charAt(0).toUpperCase() + why.value.slice(1) : 'Recorded conversation',
+)
+
 /**
  * Whether our reading of this recording is behind the bytes we hold (065, 061 finding 6), in the
  * words the library uses for the same fact. Null — and nothing rendered — when it is not.
@@ -303,23 +309,19 @@ const when = computed(() => fullTime(props.entry.updatedAt))
 
     <!-- The claim this whole component exists to make, on its face and not in a tooltip. -->
     <p class="read-only-banner" data-cy="read-only-banner">
-      <strong>Read-only.</strong>
-      <span v-if="why"> {{ why }}</span>
-      <span v-else> Recorded conversation</span>
+      <strong>Read-only.</strong> {{ readOnlyNote }}
     </p>
 
     <!-- ⚠️ **Read-only is not the same claim as complete** (065, 061 finding 6). The banner above
          says nobody can change this; this one says our reading of it may stop short of the bytes we
          hold. Before the contract existed there was no way to say the second thing, so a reader who
          had been told the first assumed both. Absent when there is nothing to say. -->
-    <p
+    <RecordingBehind
       v-if="behind"
-      class="behind-banner"
-      :data-derived="props.entry.derived"
+      class="reading-behind"
+      :derived="props.entry.derived"
       data-cy="reading-behind"
-    >
-      {{ behind }}
-    </p>
+    />
 
     <TranscriptView
       :items="transcript.items"
@@ -455,36 +457,8 @@ const when = computed(() => fullTime(props.entry.updatedAt))
   color: var(--text-soft);
 }
 
-/**
- * Beneath the read-only banner and quieter than it, because it qualifies that claim rather than
- * competing with it. Warning-coloured, not danger: nothing is lost, the reading is behind.
- *
- * ⚠️ **This line changes colour, and it is a deliberate change to a surface 104 did not design**
- * (105). It said `var(--warning, var(--muted))`, and `--warning` is defined in no stylesheet in
- * this repo — so what shipped was the fallback, and this banner has been plain grey since 065
- * while its comment claimed it was warning-coloured. Two ways out, and the third was forbidden:
- *
- *  - Leaving it grey would put the SAME SENTENCE in two registers. `describeDerived` is one
- *    wording deliberately shared by this pane and the library row (065), and the library moves to
- *    amber here; one function's output reading as a caution in one place and as body copy in the
- *    other is the drift that function exists to prevent.
- *  - Defining `--warning` globally would repaint every consumer at once, including surfaces
- *    nobody has looked at. That is a product change wearing a token fix.
- *
- * So: the real `--waiting` ramp, named directly, on both surfaces. **The appearance changes** —
- * grey to amber — and `rebuilding` stays neutral below, which is the same rule the library keeps.
- */
-.behind-banner {
-  margin: 0;
-  padding: var(--space-4) var(--space-7);
-  border-bottom: var(--border-width) solid var(--line);
-  background: var(--panel-2);
-  color: var(--waiting-text-label);
-  font-size: var(--type-caption);
-}
-
-.behind-banner[data-derived='rebuilding'] {
-  color: var(--muted);
+.reading-behind {
+  margin: var(--space-3) var(--space-7) 0;
 }
 
 .nothing {

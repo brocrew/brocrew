@@ -55,6 +55,7 @@ import { computed } from 'vue'
 import { childLabel } from '../lib/child-descent'
 import { calendarDay } from '../lib/clock'
 import { describeDerived } from '../lib/derived-state'
+import RecordingBehind from './RecordingBehind.vue'
 import { endingLabel } from '../lib/ending'
 import {
   libraryConversationTitle as label,
@@ -276,15 +277,11 @@ function size(bytes: number | null): string {
 
       <p v-if="entry.preview" class="r-preview">{{ entry.preview }}</p>
 
-      <div
+      <RecordingBehind
         v-if="behind(entry) || canRebuild(entry)"
-        class="behind"
-        :data-derived="entry.derived"
+        :derived="entry.derived"
         :data-cy="`library-behind-${entry.id}`"
       >
-        <span v-if="entry.derived === 'rebuilding'" class="spin" aria-hidden="true"></span>
-        <span v-if="behind(entry)" class="txt">{{ behind(entry) }}</span>
-
         <button
           v-if="canRebuild(entry)"
           type="button"
@@ -295,7 +292,7 @@ function size(bytes: number | null): string {
         >
           {{ rebuilding ? 'Rebuilding…' : entry.derived === 'failed' ? 'Try again' : 'Rebuild' }}
         </button>
-      </div>
+      </RecordingBehind>
 
       <p
         v-if="outcome"
@@ -511,34 +508,7 @@ function size(bytes: number | null): string {
  * everywhere else, and has a light value. **This changes how the surface looks** — the "behind"
  * line and the two warning outcomes go from grey to amber. Said out loud rather than slipped in.
  */
-.behind {
-  display: flex;
-  align-items: center;
-  margin: var(--space-3) 0 0;
-  padding: var(--space-3) var(--space-4);
-  border-radius: var(--radius-xs);
-  background: var(--waiting-bg);
-  gap: var(--space-5);
-}
-
-.behind .txt {
-  min-width: 0;
-  flex: 1;
-  color: var(--waiting-text-label);
-  font-size: var(--type-caption);
-  line-height: var(--leading-normal);
-}
-
-/* A rebuild in flight is not a warning — it is the answer to one, already happening. */
-.behind[data-derived='rebuilding'] {
-  background: var(--wash-2);
-}
-
-.behind[data-derived='rebuilding'] .txt {
-  color: var(--text-soft);
-}
-
-.behind .rebuild {
+.rebuild {
   flex: 0 0 auto;
   height: 22px;
   padding: 0 var(--space-5);
@@ -552,29 +522,13 @@ function size(bytes: number | null): string {
   white-space: nowrap;
 }
 
-.behind .rebuild:hover {
+.rebuild:hover {
   background: var(--waiting-bg);
 }
 
-.behind .rebuild:disabled {
+.rebuild:disabled {
   cursor: default;
   opacity: 0.6;
-}
-
-.spin {
-  width: 11px;
-  height: 11px;
-  flex: 0 0 auto;
-  border: 1.6px solid var(--line-strong); /* raw: glyph stroke, drawn at its own width */
-  border-top-color: var(--muted);
-  border-radius: var(--radius-pill);
-  animation: library-spin 0.8s linear infinite;
-}
-
-@keyframes library-spin {
-  to {
-    transform: rotate(360deg);
-  }
 }
 
 .outcome {
@@ -696,9 +650,6 @@ function size(bytes: number | null): string {
   padding: var(--space-7);
   background: var(--panel);
   border-radius: var(--radius-card);
-}
-.behind {
-  flex-wrap: wrap;
 }
 /* Where the row has no room beside its words, its actions go on a line of their own under them. */
 @container (max-width: 480px) {
