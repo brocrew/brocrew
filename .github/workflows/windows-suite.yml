@@ -83,7 +83,7 @@ jobs:
         run: git config --show-origin --get-all core.autocrlf || echo 'core.autocrlf is not set'
 
       - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+        run: pnpm install --frozen-lockfile --config.package-import-method=copy
 
       - name: Give the runner the two CLI homes
         run: mkdir -p ~/.claude ~/.codex
@@ -181,7 +181,7 @@ jobs:
         run: git config --show-origin --get-all core.autocrlf || echo 'core.autocrlf is not set'
 
       - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+        run: pnpm install --frozen-lockfile --config.package-import-method=copy
 
       # `playwright` fetches no browser on install. Windows needs no system libraries for it.
       - name: Install the Chromium the DOM tests run in
@@ -262,7 +262,7 @@ jobs:
           "BROCREW_CHROME_TEST_ARTIFACT=$(Join-Path $env:RUNNER_TEMP 'chrome-native-birth')" >> $env:GITHUB_ENV
       - name: Install locked dependencies
         run: |
-          pnpm install --frozen-lockfile
+          pnpm install --frozen-lockfile --config.package-import-method=copy
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           npm ci --prefix plugins/chrome --ignore-scripts --no-audit --no-fund
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
