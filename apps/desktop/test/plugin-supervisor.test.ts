@@ -951,6 +951,28 @@ describe.skipIf(process.platform === 'win32')(
       expect(older.epoch).toBe(epoch)
       expect(launch).not.toHaveBeenCalled()
     })
+    it('replaces an idle service required by a fix and lets an older app rejoin it', async () => {
+      const { root, workspaces } = fixture()
+      owners.push(await PluginSupervisor.start({ root, workspaceRoots: [], idleGraceMs: 600_000 }))
+      const first = await attach(root, workspaces[0]!)
+      const oldEpoch = first.epoch
+      expect(await first.close()).toBe(true)
+      const fixFeature = 'service-fix-example'
+      const fixedWire = { ...OWNER_WIRE, features: [...OWNER_WIRE.features, fixFeature] }
+      const launch = vi.fn(async () => {
+        owners.push(await PluginSupervisor.start({ root, workspaceRoots: [], wire: fixedWire }))
+      })
+      const updated = await attach(root, workspaces[1]!, {
+        wire: fixedWire,
+        requiredOwnerFeatures: [fixFeature],
+        launch,
+      })
+      expect(launch).toHaveBeenCalledOnce()
+      expect(updated.epoch).not.toBe(oldEpoch)
+      expect(await updated.close()).toBe(true)
+      const rolledBack = await attach(root, workspaces[2]!, { wire: OWNER_WIRE })
+      expect(rolledBack.epoch).toBe(updated.epoch)
+    })
     it('keeps an incompatible owner while another BroCrew is attached', async () => {
       const { root, workspaces } = fixture()
       owners.push(await PluginSupervisor.start({ root, workspaceRoots: [] }))
