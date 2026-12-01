@@ -960,7 +960,14 @@ describe.skipIf(process.platform === 'win32')(
       const fixFeature = 'service-fix-example'
       const fixedWire = { ...OWNER_WIRE, features: [...OWNER_WIRE.features, fixFeature] }
       const launch = vi.fn(async () => {
-        owners.push(await PluginSupervisor.start({ root, workspaceRoots: [], wire: fixedWire }))
+        owners.push(
+          await PluginSupervisor.start({
+            root,
+            workspaceRoots: [],
+            wire: fixedWire,
+            idleGraceMs: 600_000,
+          }),
+        )
       })
       const updated = await attach(root, workspaces[1]!, {
         wire: fixedWire,
