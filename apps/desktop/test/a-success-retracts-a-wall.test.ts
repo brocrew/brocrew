@@ -683,32 +683,58 @@ describe('§6 · his own state, planted in a database and read back', () => {
     },
   )
 
-  it('a figure in a bucket name: a new row reads the window’s, an old row keeps its own', () => {
-    // The old text decoder takes the first "N% used" anywhere in the line, here the bucket's own
-    // name. An old text-only row keeps that reading unchanged; a new row shows the figure the
-    // words state for the window, from the typed fact.
+  it.each([
+    [
+      'a bucket name',
+      { limitName: 'Fern 42% used', primary: { usedPercent: 95, windowDurationMins: 300 } },
+      'codex is approaching its rate limit on the Fern 42% used limit — 95% of a 5-hour window used',
+    ],
+    [
+      'a reached marker',
+      {
+        limitName: 'Fern',
+        rateLimitReachedType: 'rate_limit_reached 42% used',
+        primary: { usedPercent: 100, windowDurationMins: 300 },
+      },
+      'codex is rate-limited (rate_limit_reached 42% used) on the Fern limit — the turn may stall ' +
+        'until it resets',
+    ],
+  ] as const)('a figure in %s: a new row shows the figure an old row reads', (_, frame, words) => {
+    // The display has always taken the first "N% used" anywhere in a notice, here in a name the
+    // provider supplies. A new row reads its figure the same way, so it shows and retires as before.
     const resetsAt = (NOW + HOUR) / 1000
     const watch = new RateLimitWatch()
     const codex = { limitId: 'codex', primary: { usedPercent: 10, resetsAt } }
-    const fern = { limitId: 'fern', limitName: 'Fern 42% used', primary: codex.primary }
+    const fern = { limitId: 'fern', limitName: frame.limitName, primary: codex.primary }
     watch.seed({ rateLimits: codex, rateLimitsByLimitId: { codex, fern } }, NOW)
     const notice = watch.observe(
-      { ...fern, primary: { usedPercent: 95, windowDurationMins: 300, resetsAt } },
+      { ...fern, ...frame, primary: { ...frame.primary, resetsAt } },
       NOW,
     )!
-    expect(notice.message).toBe(
-      'codex is approaching its rate limit on the Fern 42% used limit — 95% of a 5-hour window ' +
-        `used; resets ${iso(NOW + HOUR)}`,
-    )
+    expect(notice.message).toBe(`${words}; resets ${iso(NOW + HOUR)}`)
     conversation('sess_fern', 'codex')
     put('sess_fern', toWireEvent('codex', notice), NOW - HOUR)
     const structured = limitsForDisplay(store.providerLimitsSeen(NOW)).rows
-    expect(structured.map((wall) => wall.meaning?.used)).toEqual([95])
     conversation('sess_fern_text', 'codex')
     walled('sess_fern_text', notice.message, NOW - HOUR + 1)
     const fromLegacy = limitsForDisplay(store.providerLimitsSeen(NOW)).rows
-    expect(fromLegacy.map((wall) => wall.meaning?.used)).toEqual([42])
+    expect(structured.map((wall) => wall.meaning)).toEqual(fromLegacy.map((wall) => wall.meaning))
+    expect(structured.map((wall) => wall.meaning?.used)).toEqual([42])
     expect(fromLegacy[0]?.window).toBe(structured[0]?.window)
+  })
+
+  it('keeps a Codex stop when its figure cannot be stored in the fact', () => {
+    const rateLimits = {
+      rateLimitReachedType: `rate_limit_reached ${'9'.repeat(310)}% used`,
+      primary: { usedPercent: 100, windowDurationMins: 300, resetsAt: (NOW + HOUR) / 1000 },
+    }
+    const [notice] = normalizeNotification('account/rateLimits/updated', { rateLimits })
+    const wire = toWireEvent('codex', notice!)
+    expect(wire.type).toBe('error')
+    conversation('sess_large_codex_figure', 'codex')
+    put('sess_large_codex_figure', wire, NOW - HOUR)
+    const walls = limitsForDisplay(store.providerLimitsSeen(NOW)).rows
+    expect(walls).toMatchObject([{ standing: 'stopped', meaning: { used: Infinity } }])
   })
 
   it.each(['turn', 'clear'] as const)(
