@@ -921,6 +921,19 @@ describe('D-016c · the giver briefs, closes and hands files to a piece it gave'
     const pushStillHeld = (pm: string): boolean =>
       stillHeld(store.events(pm)).some((one) => isGiverStallNotice(one.text))
 
+    it.each(['closes', 'withdraws'])('names the person when the person %s the work', async (act) => {
+      const { pm, label } = await aBusyParentHoldingThePush(`-person-${act}`)
+      const ended =
+        act === 'closes'
+          ? await host.closeForAPerson(label, window)
+          : await host.takeBackForAPerson(label, window)
+      expect(ended.ok).toBe(true)
+      await waitFor(() => !pushStillHeld(pm), 'the held notice to be taken back')
+      expect(unqueued(pm)).toMatchObject([
+        { reason: 'retracted', detail: `${TAKEN_BACK}the person took that work back` },
+      ])
+    })
+
     it("a close takes back the giver's held is-not-being-worked-on push, and a title or a new brief, held for the next input, does not", async () => {
       // ⚑ (a) A close: the work is closed, so it is no longer true that it waits for someone.
       const closing = await aBusyParentHoldingThePush('-close')

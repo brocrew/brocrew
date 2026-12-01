@@ -315,7 +315,8 @@ describe('a group deleted while its outside giver is stopped', () => {
     expect(takenBack).toMatchObject([
       {
         reason: 'retracted',
-        detail: expect.stringMatching(/^taken back by this app before it was read, because/),
+        detail:
+          'taken back by this app before it was read, because it was no longer true: the person took that work back',
       },
     ])
     // Its next start is sent the close, and never the notice.
