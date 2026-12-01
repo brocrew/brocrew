@@ -41,7 +41,7 @@ import {
   urlIncludes,
   usableProfile,
   withNotes,
-  waitForCondition,
+  waitForTabCondition,
 } from './common.js'
 import type { ToolDef, ToolDeps } from './common.js'
 import { clickElement } from './clickInput.js'
@@ -738,44 +738,9 @@ export function buildToolDefs(): ToolDef[] {
         )
           throw new ToolError('give text, ref, urlIncludes or loadState')
         const total = timeoutOf(a)
-        const state = (a.state as 'visible' | 'hidden' | undefined) ?? 'visible'
-        const { notes } = await onTab(deps, a, async ({ tab, page, signal }) => {
-          const deadline = Date.now() + total
-          if (a.urlIncludes !== undefined)
-            await waitForCondition(
-              (timeout, signal) =>
-                page.waitForURL((u) => u.href.includes(a.urlIncludes as string), {
-                  timeout,
-                  signal,
-                }),
-              signal,
-              deadline,
-            )
-          if (a.loadState !== undefined)
-            await waitForCondition(
-              (timeout, signal) =>
-                page.waitForLoadState(a.loadState as 'load', { timeout, signal }),
-              signal,
-              deadline,
-            )
-          if (a.text !== undefined)
-            await waitForCondition(
-              (timeout, signal) =>
-                page
-                  .getByText(a.text as string)
-                  .first()
-                  .waitFor({ state, timeout, signal }),
-              signal,
-              deadline,
-            )
-          if (a.ref !== undefined)
-            await waitForCondition(
-              (timeout, signal) =>
-                locate(tab, page, a.ref as string).waitFor({ state, timeout, signal }),
-              signal,
-              deadline,
-            )
-        })
+        const { notes } = await onTab(deps, a, ({ tab, page, signal }) =>
+          waitForTabCondition(tab, page, a, signal, total),
+        )
         return withNotes({ ok: true }, notes)
       },
     },
