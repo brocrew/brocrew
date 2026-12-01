@@ -1,0 +1,56 @@
+name: Card 359 Windows active-window measurement
+on:
+  push:
+    branches: ['oneoff/card359-windows-c348454a']
+permissions:
+  contents: read
+jobs:
+  measure:
+    runs-on: windows-2022
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: probe-source
+          persist-credentials: false
+          sparse-checkout: scripts/oneoff/card359
+      - name: Copy the measurement scripts outside the checkout
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Path "$env:RUNNER_TEMP/card359-scripts" | Out-Null
+          Copy-Item probe-source/scripts/oneoff/card359/* "$env:RUNNER_TEMP/card359-scripts"
+      - uses: actions/checkout@v7
+        with:
+          ref: c348454a8acdc95da6305403b6535db07e51ca7b
+          path: product
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: product/package.json
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: product/.nvmrc
+          cache: pnpm
+          cache-dependency-path: product/pnpm-lock.yaml
+      - name: Build and measure the pinned app
+        shell: bash
+        working-directory: product
+        run: |
+          set -euo pipefail
+          runner="$RUNNER_TEMP/card359-scripts/windows-active-window-run.mjs"
+          evidence="$RUNNER_TEMP/card359-evidence"
+          mkdir -p "$evidence"
+          pnpm install --frozen-lockfile --config.package-import-method=copy
+          node "$runner" prepare "$PWD" "$evidence"
+          pnpm --filter @brobot2/desktop run prepare:plugin-node
+          pnpm --filter @brobot2/desktop run build
+          pnpm --filter @brobot2/desktop run rebuild:electron
+          node "$runner" run "$PWD" "$evidence"
+      - name: Keep the raw measurement and app logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: card359-windows-c348454a
+          path: ${{ runner.temp }}/card359-evidence
+          if-no-files-found: warn
+          retention-days: 7
