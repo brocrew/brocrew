@@ -11,73 +11,30 @@ import MarkdownWords from './MarkdownWords.vue'
 import SubAgentEntry from './SubAgentEntry.vue'
 import RunInput from './RunInput.vue'
 
-/**
- * A dynamic workflow, drawn where it was launched (108, designed in 107).
- *
- * Render workflow frames explicitly instead of filtering them out as chatter.
- *
- * **One evolving structure, collapsed by default.** The reproduction run sent twelve frames; a
- * 22-agent run sends far more. They mutate this tree in place and add nothing to the conversation —
- * 078's *"without turning every usage update into a transcript row."* Collapsed is the default for
- * the same reason {@link SubAgentEntry} is: a heartbeat must never shove the reader's place.
- *
- * ⚠️ **Never amber, anywhere, and that is 080's line rather than a palette choice.** `--waiting` IS
- * the attention channel, so a workflow that is merely BUSY may not spend it. The five states land on
- * `--accent` / `--accent-2` / `--success` / `--danger` / `--faint`, all already declared.
- *
- * ⚠️ This comment used to name an exception — an agent's own permission badge — and the exception
- * did not exist (108 review). Nothing on the wire links a permission to a workflow agent, so no row
- * here can wear one. 107 §6's ruling that such a permission "counts" is still kept, by the route
- * that is actually real: it arrives as an ordinary `permission_request` card in the conversation and
- * is counted like any other. Describing a badge this component cannot draw is the "unwired control
- * hinted at" defect 106 was caught by.
- */
 const props = withDefaults(
   defineProps<{
     paths?: PathsHere | null
     run: WorkflowRunCard
     opened?: boolean
-    /**
-     * Whether an agent's transcript, the journal and the script have somewhere to open. Off, none
-     * of those buttons is drawn and each agent's label is plain text.
-     */
+    embedded?: boolean
     canOpenChild?: boolean
-    /** Whether the output file has somewhere to open. Off, its name is shown as plain text. */
     canOpenOutput?: boolean
   }>(),
-  { canOpenChild: true, canOpenOutput: true },
+  { canOpenChild: true, canOpenOutput: true, embedded: false },
 )
 
 const emit = defineEmits<{
-  /**
-   * Read the run's output file. Raised, never handled here — an overlay is the pane's state.
-   *
-   * ⚠️ **It carries the run's IDENTITY, not its path.** The path is resolved in the main process
-   * from the ledger; a renderer that passed one would make the read channel an arbitrary-file
-   * reader. See `main/workflow-output.ts`.
-   */
   openOutput: [taskId: string, workflow: string]
-  /**
-   * Open what one agent did (112) — its own transcript, or the run's journal, or the script.
-   *
-   * The same rule as `openOutput`: an IDENTITY, never a path. ⚠️ **A transcript is addressed by the
-   * agent and a journal or a script by the RUN**, because those two belong to the run and not to any
-   * one agent — see `ChildWorkInput`.
-   */
   openChild: [what: ChildWorkInput, label: string]
 }>()
 
-/** Folded by default. The head states everything that changes, so folded is never uninformative. */
-const open = ref(props.opened ?? false)
+const open = ref(props.embedded || (props.opened ?? false))
 
-/**
- * Which finished phases the reader has asked to see (112).
- *
- * While running, expand the phase being worked on. Afterward, allow completed phases to expand too, so their agent rows remain reachable instead of only showing counts.
- *
- * So the default is unchanged and the restraint holds — a finished phase is still collapsed to its
- * tally, and a 22-agent run is still one row. What changed is that the tally is now a BUTTON.
- */
+const progress = computed(() => {
+  const words = props.run.run?.progress
+  return words === props.run.description ? undefined : words
+})
+
 const asked = ref(new Map<number, boolean>())
 
 function togglePhase(phase: { index: number; state: string; agents: unknown[] }): void {
@@ -86,48 +43,21 @@ function togglePhase(phase: { index: number; state: string; agents: unknown[] })
   asked.value = next
 }
 
-/**
- * Whether a phase would list its rows with nobody having said anything — 107's rule, unchanged.
- */
 function listsByDefault(state: string): boolean {
   return state === 'running' || state === 'failed'
 }
 
-/**
- * Whether a phase lists its rows.
- *
- * ⚠️ **The map holds ABSOLUTE intent — open or closed — and not a delta against the default.** The
- * first version stored "the reader changed this one" and XOR'd it against the phase's current
- * default; review reproduced what that does, and it is the opposite of what the comment promised.
- * A reader collapses the RUNNING phase to get it out of the way (default `true` XOR toggled `true`
- * → closed, correct); the phase then finishes, its default flips to `false`, nothing else changes,
- * and `false XOR true` → **it pops back open on its own**. Storing the answer rather than the
- * difference makes a state change under the reader unable to move anything they asked for.
- */
 function listsRows(phase: { index: number; state: string; agents: unknown[] }): boolean {
   if (phase.agents.length === 0) return false
   return asked.value.get(phase.index) ?? listsByDefault(phase.state)
 }
 
-/**
- * Whether the phase head is a control at all.
- *
- * ⛔ **A phase with no agents gets no button**, because there is nothing behind it — 106's "unwired
- * control hinted at" is a control that looks like it does something and does not. `0 agents · not
- * started` is already the whole truth about that phase.
- */
 function phaseControl(phase: { agents: unknown[] }): boolean {
   return phase.agents.length > 0
 }
 
 const bodyId = computed(() => `workflow-body-${props.run.taskId}`)
 
-/**
- * What the run is, in one word.
- *
- * ⚠️ **`unfinished` is not an outcome and is kept apart from one** (074). "We stopped watching"
- * and "it failed" are different sentences, and only one of them is a verdict.
- */
 const status = computed(() => {
   if (props.run.running) return 'running'
   if (props.run.unfinished === true) return 'unfinished'
@@ -146,7 +76,6 @@ const STATUS_WORD: Record<string, string> = {
 
 const statusWord = computed(() => STATUS_WORD[status.value] ?? status.value)
 
-/** Phases in the provider's own order, each with the state its agents imply. */
 const phases = computed(() =>
   props.run.phases.map((phase) => {
     const agents = props.run.agents.filter((agent) => agent.phaseIndex === phase.index)
@@ -160,26 +89,15 @@ const phases = computed(() =>
   }),
 )
 
-/**
- * **Which phase is being worked on, of how many** — the head's one line of progress.
- *
- * Reads the LAST phase with any activity rather than the first unfinished one: a run whose phases
- * overlap (a pipeline, which is the tool's default) has several in flight, and "phase 1 of 5" while
- * phase 4 is running would be a number that is true of nothing.
- */
 const phaseOf = computed(() => {
   const started = phases.value.filter((phase) => phase.state !== 'empty')
   if (started.length === 0 || phases.value.length === 0) return ''
   return `phase ${started[started.length - 1]!.index} of ${phases.value.length}`
 })
 
-/** Live counts for the head — running / done / failed, and each only when it is non-zero. */
 const tally = computed(() => {
   const agents = props.run.agents
   if (agents.length === 0) return ''
-  // ⚠️ **`stopped` and not `state === 'running'`** (118). A killed run's frozen agent used to be
-  // counted here too, so the head read `1 running` directly beside its own word for the run —
-  // *did not finish*. One predicate answers for the plate, the row's word and this count.
   const stopped = agents.filter((agent) => workflowAgentStopped(agent, props.run)).length
   const running = agents.filter((agent) => agent.state === 'running').length - stopped
   const queued = agents.filter((agent) => agent.state === 'queued').length
@@ -187,7 +105,6 @@ const tally = computed(() => {
   const failed = agents.filter((agent) => agent.state === 'failed').length
   return [
     running > 0 ? `${running} running` : '',
-    // 039's vocabulary, and the same words the row underneath uses: the provider stopped saying.
     stopped > 0 ? `${stopped} not reported` : '',
     queued > 0 ? `${queued} queued` : '',
     done > 0 ? `${done} done` : '',
@@ -197,14 +114,6 @@ const tally = computed(() => {
     .join(' · ')
 })
 
-/**
- * The provider's own numbers, labelled, and nothing derived (086 / 107 §5).
- *
- * ⚠️ **`—` for absent, never `0`.** A run that reported no tool calls and a run that made none are
- * different facts, and `0 tools` claims the second about the first. Zero IS shown where zero is what
- * was measured: `toolCalls: 0` appears on real agents, and printing `—` there would be the same lie
- * in the other direction.
- */
 function usageLine(u: { tokens?: number; toolCalls?: number; ms?: number } | undefined): string {
   if (!u) return ''
   const parts = [
@@ -221,7 +130,6 @@ function usageLine(u: { tokens?: number; toolCalls?: number; ms?: number } | und
 
 const runUsage = computed(() => usageLine(props.run.usage))
 
-/** An agent's own numbers, in the same units and by the same rule. */
 function agentUsage(agent: { tokens?: number; toolCalls?: number; durationMs?: number }): string {
   return usageLine({
     ...(agent.tokens !== undefined ? { tokens: agent.tokens } : {}),
@@ -238,31 +146,14 @@ const AGENT_WORD: Record<string, string> = {
   unknown: 'state not reported',
 }
 
-/**
- * What a failure has to say for itself, docked under its row (107 §3, from 101).
- *
- * ⚠️ **The wire carries no failure reason, and this says so rather than inventing one.** In 75 agent
- * entries across 4 real runs no agent ever failed, so there is no observed `error`/`reason` field to
- * read — the states that exist are `start`, `progress` and `done`. What we would genuinely have is
- * the last tool it was on, so that is what docks; with nothing at all, the dock states the absence.
- * A blank dock would read as "failed, and that is all there is to know", which is a claim.
- */
 function failureNote(agent: { lastTool?: string; lastToolSummary?: string }): string {
   if (agent.lastToolSummary) return `last: ${agent.lastTool ?? 'a tool'} — ${agent.lastToolSummary}`
   if (agent.lastTool) return `last: ${agent.lastTool}`
   return 'no reason was reported'
 }
 
-/**
- * Whether this run has anything for the journal and the script buttons to find (112).
- *
- * ⚠️ **The run directory on disk is named by a `runId` the wire does not carry**, so the main
- * process finds it through whichever of the run's agents has a file. A run that has announced no
- * agents at all gives it nothing to look with — and gets no buttons, rather than two that refuse.
- */
 const hasAgents = computed(() => props.run.agents.length > 0)
 
-/** The file name alone — the whole path is a temp directory nobody wants to read on a footer. */
 const outputName = computed(() => {
   const path = props.run.outputFile
   if (path === undefined) return ''
@@ -271,19 +162,23 @@ const outputName = computed(() => {
 </script>
 
 <template>
-  <div class="workflow" data-cy="workflow-entry" :data-status="status" :data-task-id="run.taskId">
+  <div
+    class="workflow"
+    :class="{ embedded }"
+    data-cy="workflow-entry"
+    :data-status="status"
+    :data-task-id="run.taskId"
+  >
     <div
       class="wf-head"
-      role="button"
-      tabindex="0"
-      :aria-expanded="open"
-      :aria-controls="open ? bodyId : undefined"
+      :role="embedded ? undefined : 'button'"
+      :tabindex="embedded ? undefined : 0"
+      :aria-expanded="embedded ? undefined : open"
+      :aria-controls="!embedded && open ? bodyId : undefined"
       data-cy="workflow-head"
-      @click="open = !open"
+      @click="!embedded && (open = !open)"
       v-button-keys
     >
-      <!-- ⚠️ The dot is `running | completed | failed | unknown | unfinished` and NEVER amber — see
-           the component comment. Colour is not alone: the status word is written beside it. -->
       <span class="wf-dot" :class="status"></span>
       <div class="wf-who">
         <strong data-cy="workflow-name">{{ run.name || 'workflow' }}</strong>
@@ -297,21 +192,19 @@ const outputName = computed(() => {
       </div>
       <span class="wf-meta">
         <span v-if="phaseOf" class="wf-phase-of" data-cy="workflow-phase-of">{{ phaseOf }}</span>
-        <span v-if="tally" class="wf-tally" data-cy="workflow-tally">{{ tally }}</span>
+        <span v-if="tally && !embedded" class="wf-tally" data-cy="workflow-tally">{{ tally }}</span>
         <span class="wf-status" data-cy="workflow-status">{{ statusWord }}</span>
         <span v-if="runUsage" class="wf-usage" data-cy="workflow-usage">{{ runUsage }}</span>
-        <svg class="icon chevron" :class="{ open }"><use href="#i-chevron" /></svg>
+        <svg v-if="!embedded" class="icon chevron" :class="{ open }"><use href="#i-chevron" /></svg>
       </span>
     </div>
 
-    <!-- ⚠️ **The tree owns a BOUNDED scroll** (107 §3). 22 agents must not become 22 rows of
-         transcript height; past `--wf-tree-max` the tree scrolls inside itself and the conversation
-         below stays where the reader left it. -->
     <RunInput
       v-if="open"
       :text="run.run?.input"
-      :progress="run.run?.progress"
+      :progress="progress"
       :result="run.run?.result"
+      folded
     />
     <div v-if="open" :id="bodyId" class="wf-tree" data-cy="workflow-tree">
       <section
@@ -321,10 +214,6 @@ const outputName = computed(() => {
         :data-state="phase.state"
         :data-cy="`workflow-phase-${phase.index}`"
       >
-        <!-- ⚠️ **A finished phase still collapses to its tally** (107 §3) — the restraint on a long
-             run is paid out here. What 112 changed is that the tally is a BUTTON when there is
-             anything behind it: applied to a run that has ENDED, "only the running phase lists
-             rows" left the whole record unreachable, which was the ticket. -->
         <component
           :is="phaseControl(phase) ? 'button' : 'div'"
           class="wf-phase-head"
@@ -374,6 +263,8 @@ const outputName = computed(() => {
           >
             <SubAgentEntry
               placement="nested"
+              layout="details"
+              :model="agent.model"
               :card="{
                 agentId: agent.agentId,
                 kind: agent.label,
@@ -416,21 +307,14 @@ const outputName = computed(() => {
         </ol>
       </section>
 
-      <!-- A cap can never be silent (092's rule, 096's precedent). -->
       <p v-if="run.droppedAgents" class="wf-dropped" data-cy="workflow-dropped">
         {{ run.droppedAgents }} more agents were reported than this view holds.
       </p>
 
-      <!-- ⚠️ **The output is an affordance, never auto-inlined** (078 / 107 §4). It opens in the one
-           document viewer — paper plus the Markdown/Raw toggle — because a workflow returns prose to
-           be read. A `.jsonl` journal opens on Raw, same standard, no special case. -->
       <footer v-if="!run.running" class="wf-foot" data-cy="workflow-foot">
         <span class="wf-foot-status" :class="status">{{ statusWord }}</span>
         <span v-if="runUsage" class="wf-foot-usage">{{ runUsage }}</span>
-        <!-- ⚠️ **Both of these are addressed by an AGENT, not by the run** (112), and that is not a
-             convenience: the run id these two files are filed under is the one thing the provider
-             does not put on the wire, so the run directory is found BY the agent's own file. No
-             agents, no id to find, and no button — never a dead one. -->
+
         <button
           v-if="hasAgents && props.canOpenChild"
           class="wf-open"
@@ -472,9 +356,6 @@ const outputName = computed(() => {
 </template>
 
 <style scoped>
-/* How tall the expanded tree may get before it scrolls inside itself. Chosen so a five-phase run
-   shows its running phase and the tallies around it without the conversation below leaving the
-   viewport. */
 .workflow {
   --wf-tree-max: 340px;
 
@@ -485,7 +366,7 @@ const outputName = computed(() => {
 }
 
 .wf-head {
-  display: grid;
+  display: flex;
   width: 100%;
   min-height: 28px;
   align-items: center;
@@ -495,7 +376,7 @@ const outputName = computed(() => {
   color: var(--muted);
   font-size: var(--type-caption);
   gap: var(--space-4);
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  flex-wrap: wrap;
   text-align: left;
 }
 
@@ -523,32 +404,30 @@ const outputName = computed(() => {
   background: var(--danger);
 }
 
-/* ⚠️ There is deliberately NO rule for `.wf-dot.unfinished` or `.wf-dot.unknown` — the base
-   `--faint` with no glow is exactly what "we were not told" should look like, and it is 074's
-   ruling on the tool row's own dot restated one level down. Named so the absence reads as a
-   decision rather than an oversight. */
-
 .wf-who {
-  overflow: hidden;
   min-width: 0;
+  flex: 1;
+  flex-basis: 220px;
 }
 
 .wf-who strong {
+  display: block;
   color: var(--text-soft);
   font-weight: var(--fw-bold);
+  overflow-wrap: anywhere;
 }
 
 .wf-desc {
   display: block;
-  overflow: hidden;
-  color: var(--faint);
+  color: var(--muted);
   font-size: var(--type-caption);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .wf-meta {
   display: inline-flex;
+  min-width: 0;
+  flex-wrap: wrap;
   align-items: center;
   color: var(--faint);
   font-size: var(--type-caption);
@@ -623,16 +502,6 @@ const outputName = computed(() => {
   font-size: var(--type-caption);
 }
 
-/* ⛔ **This said `var(--badge-ink)` — `#ffffff` in both themes — on `--accent`, which in dark is
-   the pale `#7dbbff`: white on pale blue, 2.01:1** (measured by 126, fixed here by 129). It is the
-   identical defect 126 found at `ChildWorkViewer`'s `.seg.on`, one surface over: the running phase
-   chip on the workflow tree rather than a toggle on paper. `--accent-ink` is the token that MEANS
-   "ink on a solid accent fill" and it is what `DocumentBody`'s own chip already uses.
-
-   ⚠️ **`--badge-ink` belongs to `AgentState`** — 126's words, and this was the last consumer of it
-   outside that component. It is the plate's own white disc, white in both themes on purpose, and
-   `agent-state.test.ts` pins it there. Grepped: three uses remain, all three in `AgentState.vue`,
-   all three the plate itself. There is no third wrong consumer. */
 .wf-chip.running {
   border-style: solid;
   border-color: var(--accent);
@@ -663,7 +532,7 @@ const outputName = computed(() => {
 
 .wf-agents {
   margin: var(--space-3) 0 0;
-  padding: 0 0 0 var(--space-6);
+  padding: 0;
   list-style: none;
 }
 
@@ -681,6 +550,7 @@ const outputName = computed(() => {
   margin: var(--space-2) 0 0 var(--space-7);
   color: var(--danger);
   font-size: var(--type-caption);
+  overflow-wrap: anywhere;
 }
 
 .wf-dropped {
@@ -691,6 +561,7 @@ const outputName = computed(() => {
 
 .wf-foot {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   margin-top: var(--space-4);
   padding-top: var(--space-4);
@@ -733,5 +604,72 @@ const outputName = computed(() => {
   margin-left: var(--space-3);
   color: var(--faint);
   font-family: var(--font-mono);
+  overflow-wrap: anywhere;
+}
+
+.embedded {
+  margin: 0;
+  border: 0;
+  background: transparent;
+}
+
+.embedded .wf-head {
+  padding: 0 0 var(--space-5);
+  cursor: default;
+}
+
+.embedded .wf-head:hover {
+  background: transparent;
+}
+
+.embedded .wf-who strong {
+  font-size: var(--type-body);
+}
+
+.embedded .wf-desc {
+  margin-top: var(--space-2);
+}
+
+.embedded .wf-meta {
+  width: 100%;
+  margin-left: calc(6px + var(--space-4));
+}
+
+.embedded[data-status='running'] .wf-status {
+  color: var(--accent-text);
+}
+
+.workflow[data-status='completed'] .wf-status {
+  color: var(--success);
+}
+
+.workflow[data-status='failed'] .wf-status {
+  color: var(--danger);
+}
+
+.embedded :deep(.run-input) {
+  padding: var(--space-4) 0;
+  border-top: var(--border-width) solid var(--line);
+  border-bottom: 0;
+  color: var(--muted);
+}
+
+.embedded .wf-tree {
+  max-height: none;
+  padding: 0;
+  overflow: visible;
+}
+
+.embedded .wf-phase {
+  padding-top: var(--space-5);
+}
+
+.embedded .wf-phase-head {
+  min-height: 24px;
+}
+
+.embedded .wf-agent-usage {
+  color: var(--faint);
+  font-family: var(--font-sans);
 }
 </style>

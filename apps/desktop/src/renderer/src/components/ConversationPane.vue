@@ -822,6 +822,7 @@ onUnmounted(() => {
           />
           <WorkflowEntry
             v-if="overlays.workflowFor"
+            embedded
             :run="overlays.workflowFor"
             :paths="messagePaths"
             opened

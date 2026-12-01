@@ -1,8 +1,14 @@
 <script setup lang="ts">
-defineProps<{ text?: string; progress?: string; result?: string; pendingOutput?: boolean }>()
+defineProps<{
+  text?: string
+  progress?: string
+  result?: string
+  pendingOutput?: boolean
+  folded?: boolean
+}>()
 </script>
 <template>
-  <details v-if="text" class="run-input" open data-cy="run-input">
+  <details v-if="text" class="run-input" :open="!folded" data-cy="run-input">
     <summary>Input</summary>
     <div>{{ text }}</div>
   </details>

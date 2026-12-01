@@ -6,17 +6,22 @@ import { subAgentFacets, type AgentFacets } from '../lib/agent-state'
 import type { SubAgentCard } from '../lib/transcript'
 import type { ChildWorkInput } from '../../../shared/runtime-ipc'
 import AgentState from './AgentState.vue'
+import { pathTail } from '../../../shared/path-tail'
+import { plainChatPreview, renderChatMarkdownAsWritten } from '../lib/markdown'
+import { pathsNamedIn } from '../lib/the-paths-a-message-names'
 
 const props = withDefaults(
   defineProps<{
     card: SubAgentCard
     paths?: PathsHere | null
     placement?: 'transcript' | 'nested'
+    layout?: 'row' | 'details'
+    model?: string
     canOpenTranscript?: boolean
     suppliedFacets?: AgentFacets
     suppliedStatus?: string
   }>(),
-  { placement: 'transcript', canOpenTranscript: true },
+  { placement: 'transcript', layout: 'row', canOpenTranscript: true },
 )
 const emit = defineEmits<{
   openChild: [what: ChildWorkInput, label: string]
@@ -30,6 +35,12 @@ const statusLabel = computed(
   () => props.suppliedStatus ?? (status.value === 'unreported' ? 'ended' : status.value),
 )
 const facets = computed(() => props.suppliedFacets ?? subAgentFacets(props.card))
+const detail = computed(() => {
+  const text = props.card.title
+  if (!text || props.layout === 'row') return text
+  const [path] = pathsNamedIn(renderChatMarkdownAsWritten(text))
+  return path ? pathTail(path) : plainChatPreview(text)
+})
 
 function openTranscript(): void {
   emit('openChild', { part: 'transcript', agentId: props.card.agentId }, openLabel.value)
@@ -42,6 +53,7 @@ function openTranscript(): void {
     data-cy="subagent-entry"
     :data-status="status"
     :data-placement="placement"
+    :data-layout="layout"
     :data-agent-id="card.agentId"
     :title="card.agentId"
   >
@@ -49,18 +61,29 @@ function openTranscript(): void {
       <AgentState size="compact" v-bind="facets" :label="card.kind || anonymous" />
       <div class="who">
         <strong data-cy="subagent-kind">{{ card.kind || anonymous }}</strong>
+        <span v-if="model" class="model" data-cy="subagent-model">{{ model }}</span>
         <MarkdownWords
-          v-if="card.title"
+          v-if="card.title && layout === 'row'"
           class="title"
           data-cy="subagent-title"
           :text="card.title"
           :paths="props.paths"
         />
       </div>
-      <span v-if="card.running && card.lastTool" class="doing" data-cy="subagent-last-tool">
-        {{ card.lastTool }}
-      </span>
-      <slot name="metadata" />
+      <div
+        v-if="(card.running && card.lastTool) || (layout === 'details' && detail)"
+        class="activity"
+        :title="card.title"
+      >
+        <span v-if="card.running && card.lastTool" class="doing" data-cy="subagent-last-tool">
+          {{ card.lastTool }}
+        </span>
+        <template v-if="layout === 'details' && detail">
+          <span v-if="card.running && card.lastTool" aria-hidden="true"> · </span>
+          <span class="detail" data-cy="subagent-title">{{ detail }}</span>
+        </template>
+      </div>
+      <div v-if="$slots.metadata" class="metadata"><slot name="metadata" /></div>
       <span class="status" data-cy="subagent-status">{{ statusLabel }}</span>
       <button
         v-if="canOpenTranscript"
@@ -128,8 +151,14 @@ function openTranscript(): void {
 }
 
 .title,
-.doing {
+.doing,
+.model {
   color: var(--muted);
+}
+
+.activity,
+.metadata {
+  display: contents;
 }
 
 .doing {
@@ -174,6 +203,97 @@ function openTranscript(): void {
 @container (max-width: 500px) {
   .action-label {
     display: none;
+  }
+}
+
+[data-layout='details'] > .head {
+  display: grid;
+  height: auto;
+  min-width: 0;
+  padding: var(--space-4) var(--space-5);
+  gap: var(--space-2) var(--space-4);
+  grid-template-columns: 26px minmax(0, 1fr) auto;
+}
+
+[data-layout='details'] .head > :first-child {
+  grid-column: 1;
+  grid-row: 1 / span 3;
+  align-self: start;
+}
+
+[data-layout='details'] .who {
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  grid-column: 2;
+  grid-row: 1;
+}
+
+[data-layout='details'] .who strong {
+  max-width: 100%;
+  font-size: var(--type-small);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+[data-layout='details'] .model {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+[data-layout='details'] .activity {
+  display: block;
+  overflow: hidden;
+  grid-column: 2;
+  grid-row: 2;
+  color: var(--muted);
+  font-family: var(--font-mono);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+[data-layout='details'] .doing {
+  max-width: none;
+}
+
+[data-layout='details'] .metadata {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  grid-column: 2;
+  grid-row: 3;
+}
+
+[data-layout='details'] .status {
+  grid-column: 3;
+  grid-row: 1;
+  white-space: normal;
+}
+
+[data-layout='details'] .open-transcript {
+  grid-column: 3;
+  grid-row: 3;
+  align-self: end;
+}
+
+@container (max-width: 500px) {
+  [data-layout='details'] .head {
+    grid-template-columns: 24px minmax(0, 1fr);
+  }
+
+  [data-layout='details'] .status {
+    grid-column: 2;
+    grid-row: 4;
+  }
+
+  [data-layout='details'] .open-transcript {
+    grid-column: 2;
+    grid-row: 4;
+    justify-self: end;
+  }
+
+  [data-layout='details'] .action-label {
+    display: inline;
   }
 }
 </style>
