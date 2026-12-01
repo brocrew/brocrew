@@ -406,9 +406,18 @@ export class ChromeBrowser implements ProfileBrowser {
           })
         : null
     const windowContext = this.opts.authorization
-      ? fenceBrowserHandles(ctx, () => {
-          if (e.ctx !== ctx || !this.authorized(e)) throw new Error('profile authorization changed')
-        })
+      ? fenceBrowserHandles(
+          ctx,
+          () => {
+            if (e.ctx !== ctx || !this.authorized(e))
+              throw new Error('profile authorization changed')
+          },
+          // Page events need no profile check; method calls stay fully checked. A dialog plan an
+          // agent set earlier may still answer a dialog after a profile change (accepted).
+          () => {
+            if (e.ctx !== ctx) throw new Error('browser replaced')
+          },
+        )
       : ctx
     e.windowContext = windowContext
     e.windows = new ChromiumWindows(windowContext, {

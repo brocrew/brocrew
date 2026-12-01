@@ -79,7 +79,12 @@ export function unwrapBrowserHandle<T extends object>(handle: T): T {
 }
 
 /** Keeps internal window/CDP continuations on the admitted browser generation. */
-export function fenceBrowserHandles<T extends object>(root: T, check: () => void): T {
+/** `observe` checks before each event is delivered; it defaults to `check`. */
+export function fenceBrowserHandles<T extends object>(
+  root: T,
+  check: () => void,
+  observe: () => void = check,
+): T {
   const proxies = new WeakMap<object, object>()
   const originals = new WeakMap<object, object>()
   const events = new Set(['on', 'once', 'off', 'removeListener'])
@@ -122,16 +127,26 @@ export function fenceBrowserHandles<T extends object>(root: T, check: () => void
                 // Close observers must drain even after revocation. Other observations are stale.
                 if (eventName !== 'close' && eventName !== 'disconnected') {
                   try {
-                    check()
+                    observe()
                   } catch {
                     return
                   }
                 }
-                return callback(
-                  ...(eventName === 'page' || eventName === 'framenavigated'
-                    ? values.map(wrap)
-                    : values),
-                )
+                try {
+                  return callback(
+                    ...(eventName === 'page' || eventName === 'framenavigated'
+                      ? values.map(wrap)
+                      : values),
+                  )
+                } catch (error) {
+                  // A listener that touches a revoked handle drops its event, as before.
+                  try {
+                    check()
+                  } catch {
+                    return
+                  }
+                  throw error
+                }
               }
               callbacks.set(callback, listener)
             }
