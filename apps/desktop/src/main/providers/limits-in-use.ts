@@ -8,7 +8,7 @@ import {
 } from '../../shared/provider-limit'
 import type { LedgerWalk } from '../../shared/question-contracts'
 import { drawnInTheTitleBar } from '../../shared/usage-window'
-import { limitMeaning } from './limit-meaning'
+import { wallMeaning } from './limit-meaning'
 import { usagePeriod, warningWindow } from './usage-period'
 
 /** A usage reading as a person's limits use it, with the account it was read on when known. */
@@ -99,7 +99,7 @@ export function limitsOfTheAccountInUse(
   const speaking = usageWarnings(counted, [], now, warningWindow, 0)
   const outdated = (wall: ProviderLimitSeen, account: string | undefined): boolean => {
     if (wall.standing !== 'about-to-stop') return false
-    const figure = limitMeaning(wall.said).used
+    const figure = wallMeaning(wall).used
     return speaking.some(({ reading, wall: its }) => {
       const used = reading.usedPercent
       if (

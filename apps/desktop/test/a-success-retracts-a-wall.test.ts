@@ -11,6 +11,8 @@ import { isProviderWork } from '../../../packages/runtime/src/internal/provider-
 import { type AppDatabase, openDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
+import { limitsForDisplay } from '../src/main/providers/limit-meaning'
+import { toWireEvent } from '../src/main/runtime/event-wire'
 import {
   PROVIDER_LIMIT_SAYS,
   foldProviderLimits,
@@ -535,6 +537,93 @@ describe('§6 · his own state, planted in a database and read back', () => {
     put(id, { type: 'user_turn', text: 'are you there' }, ended - 60_000)
     put(id, { type: 'turn', state }, ended)
   }
+
+  it('keeps the adapter limit fact alongside the unchanged notice in the ledger', () => {
+    const at = NOW - HOUR
+    const resetsAt = NOW + HOUR
+    const [notice, usage] = normalizeMessage(
+      rateLimit({
+        status: 'allowed_warning',
+        rateLimitType: 'five_hour',
+        utilization: 0.9949,
+        resetsAt: resetsAt / 1000,
+      }),
+    )
+    const message =
+      `claude is approaching its rate limit (five_hour) — 99% used; resets ` +
+      new Date(resetsAt).toISOString()
+    expect(notice).toMatchObject({ type: 'error', message, fatal: false })
+    expect(usage).toEqual({
+      type: 'provider_usage',
+      readings: [{ window: 'five_hour', usedPercent: 99.5, resetsAt }],
+    })
+    conversation('sess_limit_fact')
+    put('sess_limit_fact', toWireEvent('claude', notice!), at)
+    const row = db.prepare("SELECT payload FROM events WHERE type = 'error'").get() as {
+      payload: string
+    }
+    expect(JSON.parse(row.payload)).toMatchObject({
+      message,
+      providerLimit: {
+        provider: 'claude',
+        window: 'five_hour',
+        standing: 'about-to-stop',
+        resetsAt,
+        usedPercent: 99,
+      },
+    })
+    const legacy = wall(message, at)
+    const structured = store.providerLimitsSeen(NOW)
+    expect(structured.rows).toEqual([{ ...legacy, usedPercent: 99 }])
+    conversation('sess_text_only')
+    walled('sess_text_only', message, at + 1)
+    const fromLegacy = store.providerLimitsSeen(NOW)
+    expect(fromLegacy.rows).toEqual([{ ...legacy, at: at + 1 }])
+    expect(limitsForDisplay(structured).rows[0]?.meaning).toEqual(
+      limitsForDisplay(fromLegacy).rows[0]?.meaning,
+    )
+  })
+
+  it.each(['allowed_warning', 'rejected'])(
+    'keeps the figure in the notice as the ledger figure for %s',
+    (status) => {
+      const [notice] = normalizeMessage(
+        rateLimit({ status, rateLimitType: 'Fern 42% used', utilization: 0.95 }),
+      )
+      expect(notice?.type).toBe('error')
+      if (notice?.type !== 'error') throw new Error('Expected a limit notice')
+      conversation('sess_limit_figure')
+      put('sess_limit_figure', toWireEvent('claude', notice), NOW - HOUR)
+      const structured = limitsForDisplay(store.providerLimitsSeen(NOW)).rows[0]
+      expect(structured?.meaning?.used).toBe(42)
+      walled('sess_limit_figure', notice.message, NOW - 1)
+      const legacy = limitsForDisplay(store.providerLimitsSeen(NOW)).rows[0]
+      expect(structured?.meaning).toEqual(legacy?.meaning)
+    },
+  )
+
+  it('keeps a stopped wall when its figure cannot be stored in the fact', () => {
+    const rateLimitType = `Fern ${'9'.repeat(310)}% used`
+    const [notice] = normalizeMessage(rateLimit({ status: 'rejected', rateLimitType }))
+    const wire = toWireEvent('claude', notice!)
+    expect(wire.type).toBe('error')
+    conversation('sess_large_limit_figure')
+    put('sess_large_limit_figure', wire, NOW - HOUR)
+    const walls = limitsForDisplay(store.providerLimitsSeen(NOW)).rows
+    expect(walls).toMatchObject([{ standing: 'stopped', meaning: { used: Infinity } }])
+  })
+
+  it('retracts a structured wall using the same window key as a text-only wall', () => {
+    conversation('sess_window')
+    const [notice] = normalizeMessage(
+      rateLimit({ status: 'rejected', rateLimitType: 'five_hour) extra' }),
+    )
+    put('sess_window', toWireEvent('claude', notice!), NOW - HOUR)
+    expect(store.providerLimitsSeen(NOW).rows).toMatchObject([{ window: 'five_hour' }])
+    const [clear] = normalizeMessage(rateLimit({ status: 'allowed', rateLimitType: 'five_hour' }))
+    put('sess_window', clear!, NOW - 1)
+    expect(store.providerLimitsSeen(NOW).rows).toEqual([])
+  })
 
   it.each(['turn', 'clear'] as const)(
     'keeps an earlier account’s %s when the same conversation later changes accounts',
