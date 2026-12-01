@@ -68,7 +68,10 @@ export class PluginLifecycleController {
   private readonly runs = new Map<string, Running>()
   private readonly pluginWork = new PluginWorkQueue(() => this.draining && pending())
   private readonly attachmentChecks = new WeakMap<object, WorkspaceAdmissionCheck>()
-  private toolRestarts = new Map<string, { runId: string | undefined; work: Promise<void> }>()
+  private toolRestarts = new Map<
+    string,
+    { runId: string | undefined; work: Promise<void>; restartAfter: boolean }
+  >()
   private toolRestartBlocks = new Map<string, symbol>()
   private readonly attempted = new Set<string>()
   private readonly localOperations = new Set<string>()
@@ -1100,11 +1103,27 @@ export class PluginLifecycleController {
   /** Supervisor-only plugin repair. It does not mutate installations, profiles or other leases.
    * The callback belongs to the retained broker for runId; it runs only after exact physical exit. */
   restartPluginTools(id: string, runId: string | undefined, stopped: () => void): Promise<void> {
+    return this.cyclePluginTools(id, runId, stopped, true)
+  }
+  /** Last-app fallback for a plugin that cannot prove cancelled calls ended. */
+  stopPluginTools(id: string, runId: string | undefined, stopped: () => void): Promise<void> {
+    return this.cyclePluginTools(id, runId, stopped, false)
+  }
+  private cyclePluginTools(
+    id: string,
+    runId: string | undefined,
+    stopped: () => void,
+    restartAfter: boolean,
+  ): Promise<void> {
     const prior = this.toolRestarts.get(id)
     if (prior) {
       if (runId !== undefined && prior.runId !== runId)
         return Promise.reject(new PluginSupervisorError('unavailable'))
-      return prior.work.then(stopped)
+      return prior.work.then(() =>
+        prior.restartAfter === restartAfter
+          ? stopped()
+          : this.cyclePluginTools(id, undefined, stopped, restartAfter),
+      )
     }
     const work = this.withPlugin(id, async () => {
       const install = this.current(id),
@@ -1155,12 +1174,14 @@ export class PluginLifecycleController {
       this.runs.delete(id)
       this.agentScopeChanged()
       this.attempted.delete(id)
-      await this.ensureRunning(
-        install,
-        running?.package ?? (await this.vault.load(this.descriptor(install))),
-      )
-      if (this.draining || this.blocks.get(id) !== token) return pending()
-      this.given(install)
+      if (restartAfter) {
+        await this.ensureRunning(
+          install,
+          running?.package ?? (await this.vault.load(this.descriptor(install))),
+        )
+        if (this.draining || this.blocks.get(id) !== token) return pending()
+        this.given(install)
+      }
       this.cleanup.delete(id)
       if (this.blocks.get(id) === token) this.blocks.delete(id)
       this.agentScopeChanged()
@@ -1168,7 +1189,7 @@ export class PluginLifecycleController {
     }).finally(() => {
       if (this.toolRestarts.get(id)?.work === work) this.toolRestarts.delete(id)
     })
-    this.toolRestarts.set(id, { runId, work })
+    this.toolRestarts.set(id, { runId, work, restartAfter })
     return work
   }
   private async stop(id: string, operationId: string): Promise<void> {
