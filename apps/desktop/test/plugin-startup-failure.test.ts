@@ -43,6 +43,16 @@ it('retains the failed phase through supervisor wrappers without exposing arbitr
   expect(pluginStartupReason({ code: 'incompatible' }, 'service-start')).toBe('service-version')
   expect(pluginStartupReason(new Error('fictional secret'), 'connection')).toBe('connection')
 })
+it('shows a separate short notice when another app holds an incompatible service', () => {
+  const error = new PluginSupervisorError('incompatible', {
+    diagnostic: { phase: 'accepting', stage: 'hello', probe: 'live', reason: 'other-app' },
+  })
+  const reason = pluginStartupReason(error, 'service-start')
+  expect(reason).toBe('service-in-use')
+  expect(pluginUnavailableNotice(reason)).toBe(
+    'Another BroCrew is using plugins. Quit it, then retry.',
+  )
+})
 it.each(['blocked', 'draining'] as const)(
   'keeps a legacy typed %s recovery refusal factual without prescribing a reboot',
   (phase) => {

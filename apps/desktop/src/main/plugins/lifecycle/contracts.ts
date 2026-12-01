@@ -21,4 +21,4 @@ export type PluginBrokerBinding = Omit<
   | 'hostToolNames'
   | 'occupiedNamespaces'
   | 'occupiedQualifiedNames'
->
+> & { completionReceipts?: boolean }

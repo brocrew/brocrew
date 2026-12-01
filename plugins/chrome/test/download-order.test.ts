@@ -6,6 +6,8 @@ import type { BrowserContext, Page } from 'playwright-core'
 import { FakeDownload, harness } from './fakes.js'
 import { buildToolDefs, createAgentChromeTools } from '../src/tools/index.js'
 import { ChromeBrowser } from '../src/browser/chromeBrowser.js'
+import { createKeyedSerializer } from '../src/shared/browser/browser-lease.js'
+import { saveDownload, waitForDownload } from '../src/tools/downloads.js'
 const fixtures: ReturnType<typeof harness>[] = []
 const routedBrowsers: ChromeBrowser[] = []
 afterEach(async () => {
@@ -40,6 +42,128 @@ async function setup() {
   return { h, page, tabId: opened.tabId, active: () => active, download }
 }
 const flush = () => new Promise<void>((resolve) => setImmediate(resolve))
+it.each(['close', 'crash'] as const)(
+  'releases the download observer when its page emits %s',
+  async (event) => {
+    const f = await setup()
+    const before = Object.fromEntries(
+      ['download', 'close', 'crash'].map((name) => [name, f.page.listenerCount(name)]),
+    )
+    const pending = waitForDownload(f.page as never, 30_000, () => true)
+    expect(f.page.listenerCount('download')).toBe(before.download + 1)
+    f.page.emit(event)
+    await expect(pending).rejects.toThrow('tab closed')
+    for (const name of ['download', 'close', 'crash'])
+      expect(f.page.listenerCount(name)).toBe(before[name])
+  },
+)
+it('cancels one private artifact only once when its path wait is revoked', async () => {
+  const f = await setup()
+  const download = f.download('cancel-once.txt')
+  const pathReady = Promise.withResolvers<string | null>()
+  const pathCall = vi.spyOn(download, 'path').mockImplementation(() => pathReady.promise)
+  const cancelArtifact = vi.spyOn(f.h.browser, 'cancelPrivateDownload')
+  const stop = new AbortController()
+  const pending = saveDownload({ ...f.h.deps, signal: stop.signal }, 'fern', download as never, 300)
+  await vi.waitFor(() => expect(pathCall).toHaveBeenCalledOnce())
+  stop.abort()
+  await expect(pending).rejects.toBeDefined()
+  expect(cancelArtifact).toHaveBeenCalledOnce()
+  pathReady.resolve(download.file)
+})
+it('keeps the tab busy until a revoked download artifact is actually cancelled', async () => {
+  const f = await setup()
+  f.h.deps.serializer = createKeyedSerializer()
+  const tab = f.h.tabs.resolve(f.tabId, (profile) => f.h.browser.state(profile)?.generation ?? null)
+  tab.refs = new Set(['e1'])
+  const locator = f.page.locator('aria-ref=e1')
+  vi.spyOn(f.page, 'locator').mockReturnValue(locator)
+  const download = f.download('held-cancel.txt')
+  const pathReady = Promise.withResolvers<string | null>()
+  const cancelReady = Promise.withResolvers<void>()
+  const pathCall = vi.spyOn(download, 'path').mockImplementation(() => pathReady.promise)
+  const cancelArtifact = vi
+    .spyOn(f.h.browser, 'cancelPrivateDownload')
+    .mockImplementation(() => cancelReady.promise)
+  vi.spyOn(locator, 'click').mockImplementation(async () => {
+    f.page.emit('download', download)
+  })
+  const stop = new AbortController()
+  const tool = createAgentChromeTools(f.h.deps).find((one) => one.definition.name === 'download')!
+  const pending = tool.execute({ tabId: f.tabId, ref: 'e1' }, { signal: stop.signal })
+  void pending.catch(() => {})
+  let oldResult: unknown = 'pending'
+  void pending.then(
+    () => {
+      oldResult = 'completed'
+    },
+    (error) => {
+      oldResult = error
+    },
+  )
+  await vi.waitFor(() => expect(pathCall).toHaveBeenCalledOnce())
+  stop.abort()
+  await vi.waitFor(() => expect(cancelArtifact).toHaveBeenCalledOnce())
+  const next = f.h.call('evaluate', { tabId: f.tabId, expression: 'document.title' })
+  let nextResult: unknown = 'pending'
+  void next.then(
+    () => {
+      nextResult = 'completed'
+    },
+    (error) => {
+      nextResult = error
+    },
+  )
+  try {
+    await flush()
+    expect({ oldResult, nextResult }).toEqual({ oldResult: 'pending', nextResult: 'pending' })
+  } finally {
+    cancelReady.resolve()
+  }
+  await expect(pending).rejects.toBeDefined()
+  await expect(next).resolves.toBeDefined()
+  pathReady.resolve(download.file)
+})
+it('passes caller cancellation to a combined download click', async () => {
+  const f = await setup()
+  const tab = f.h.tabs.resolve(f.tabId, (profile) => f.h.browser.state(profile)?.generation ?? null)
+  tab.refs = new Set(['e1'])
+  const locator = f.page.locator('aria-ref=e1')
+  vi.spyOn(f.page, 'locator').mockReturnValue(locator)
+  const stop = new AbortController()
+  const download = f.download('with-signal.txt')
+  const click = vi.spyOn(locator, 'click').mockImplementation(async () => {
+    f.page.emit('download', download)
+  })
+  const tool = createAgentChromeTools(f.h.deps).find((one) => one.definition.name === 'download')!
+  await tool.execute({ tabId: f.tabId, ref: 'e1' }, { signal: stop.signal })
+  expect(click.mock.calls[0]![0]).toMatchObject({ signal: stop.signal })
+})
+it('cancelled wait_for_download ends its capture before another download', async () => {
+  const f = await setup()
+  const tool = createAgentChromeTools(f.h.deps).find(
+    (one) => one.definition.name === 'wait_for_download',
+  )!
+  const cancel = new AbortController()
+  const listeners = f.page.listenerCount('download')
+  const pending = tool.execute({ tabId: f.tabId, timeoutMs: 300 }, { signal: cancel.signal })
+  void pending.catch(() => undefined)
+  await vi.waitFor(() => expect(f.active()).toBe(true))
+  cancel.abort()
+  const ended = await Promise.race([
+    pending.then(
+      () => true,
+      () => true,
+    ),
+    new Promise<false>((resolve) => setTimeout(() => resolve(false), 100)),
+  ])
+  await pending.catch(() => undefined)
+  expect(ended).toBe(true)
+  expect(f.active()).toBe(false)
+  expect(f.page.listenerCount('download')).toBe(listeners)
+  f.page.emit('download', f.download('after-cancel.txt'))
+  expect(f.active()).toBe(false)
+})
 async function routed() {
   const f = await setup()
   const native = path.join(f.h.home, 'routed-downloads')
@@ -217,7 +341,8 @@ it.each([false, true])(
       }
     } finally {
       pathRelease.resolve()
-      await waiting
+      if (cancelled) await expect(waiting).rejects.toThrow()
+      else await waiting
       const afterSave = activity.mock.calls.length
       f.session.emit('Browser.downloadProgress', {
         guid: 'earlier-guid',
@@ -414,20 +539,15 @@ it('reports owned advancing bytes and lets a default download outlast the action
 
 it('keeps a user download when the wait times out before receiving its event', async () => {
   const f = await routed()
-  const armed = Promise.withResolvers<void>()
-  const event = Promise.withResolvers<never>()
-  f.page.waitForEvent = vi.fn(() => {
-    armed.resolve()
-    return event.promise
-  })
-  const failed = expect(f.h.call('wait_for_download', { tabId: f.tabId })).rejects.toThrow(
-    'fictional timeout',
-  )
-  await armed.promise
+  const listeners = f.page.listenerCount('download')
+  const failed = expect(
+    f.h.call('wait_for_download', { tabId: f.tabId, timeoutMs: 100 }),
+  ).rejects.toThrow('timeout')
+  await vi.waitFor(() => expect(f.page.listenerCount('download')).toBeGreaterThan(listeners))
   f.begin('fresh-guid')
   await flush()
-  event.reject(Object.assign(new Error('fictional timeout'), { name: 'TimeoutError' }))
   await failed
+  expect(f.page.listenerCount('download')).toBe(listeners)
   f.complete('fresh-guid')
   await vi.waitFor(() =>
     expect(fs.readFileSync(path.join(f.native, 'fresh.txt'), 'utf8')).toBe('fresh bytes'),
@@ -447,14 +567,9 @@ it('ignores a delayed public page event while waiting for a fresh private downlo
     path.join(f.stage, 'earlier-public'),
   )
   const cancel = vi.spyOn(native, 'cancel')
-  const ready = Promise.withResolvers<void>()
-  const wait = f.page.waitForEvent.bind(f.page)
-  f.page.waitForEvent = vi.fn((event, opts) => {
-    ready.resolve()
-    return wait(event, opts)
-  })
+  const listeners = f.page.listenerCount('download')
   const result = f.h.call('wait_for_download', { tabId: f.tabId })
-  await ready.promise
+  await vi.waitFor(() => expect(f.page.listenerCount('download')).toBeGreaterThan(listeners))
   f.page.emit('download', native)
   f.begin('fresh-private', 'private-paper.txt')
   const fresh = new FakeDownload(
