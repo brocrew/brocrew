@@ -11,7 +11,7 @@ import (
 func TestDownloadedMediaIncludesOtherFiles(t *testing.T) {
 	for _, c := range []struct {
 		name, file, kind, mime, ext string
-		data                  []byte
+		data                        []byte
 	}{
 		{"audio", "voice.mp3", "audio", "audio/mpeg", "mp3", []byte("ID3\x04\x00\x00\x00\x00\x00\x00")},
 		{"video", "clip.mp4", "video", "video/mp4", "mp4", fakeFtyp("mp42")},
