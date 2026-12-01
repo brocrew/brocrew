@@ -128,3 +128,27 @@ export function rolesIn(template: readonly MenuItemConstructorOptions[]): string
     ...(Array.isArray(item.submenu) ? rolesIn(item.submenu) : []),
   ])
 }
+
+/**
+ * A right-click opens the system's own edit menu: Cut, Copy, Paste and Select all, each live only
+ * when the page under the pointer says it can. `popup` shows the template; main passes Electron's.
+ */
+export function installRightClickMenu(
+  contents: {
+    on(
+      event: 'context-menu',
+      listener: (event: unknown, params: { editFlags: Partial<Record<string, boolean>> }) => void,
+    ): unknown
+  },
+  popup: (template: MenuItemConstructorOptions[]) => void,
+): void {
+  contents.on('context-menu', (_event, { editFlags }) =>
+    popup([
+      { role: 'cut', enabled: editFlags.canCut === true },
+      { role: 'copy', enabled: editFlags.canCopy === true },
+      { role: 'paste', enabled: editFlags.canPaste === true },
+      { type: 'separator' },
+      { role: 'selectAll', enabled: editFlags.canSelectAll === true },
+    ]),
+  )
+}

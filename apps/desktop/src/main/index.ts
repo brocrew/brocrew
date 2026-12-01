@@ -166,7 +166,7 @@ import { themeProblem } from './themes/words'
 import { THEMES_CHANNELS } from '../shared/theme-library'
 import { installCspHeaders, rendererCsp } from '../shared/content-security-policy'
 import { RuntimeHost } from './runtime/runtime-host'
-import { appMenuTemplate } from './app-menu'
+import { appMenuTemplate, installRightClickMenu } from './app-menu'
 import { nativeTitleBarOptions, updateNativeTitleBar } from './native-title-bar'
 import type { DraftStorage } from './database/drafts'
 import { createSqliteDraftStorage } from './database/sqlite/workspace/drafts'
@@ -830,6 +830,9 @@ function createWindow(): void {
   logWhenThePageStopsAnswering(window, intoTheStallLog)
   const entry = appDocument()
   installNavigationGuard(window.webContents, entry, (url) => void shell.openExternal(url))
+  installRightClickMenu(window.webContents, (menu) =>
+    Menu.buildFromTemplate(menu).popup({ window }),
+  )
 
   const ownerId = sinkOwnerId(window.webContents)
   const releaseSessions = (): void => {
