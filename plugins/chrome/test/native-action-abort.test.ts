@@ -59,7 +59,18 @@ describe.skipIf(!enabled)('native Playwright action cancellation in an isolated 
     )
     await new Promise((resolve) => setTimeout(resolve, 50))
     stop.abort()
-    await expect(waiting).rejects.toBeDefined()
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const result = await Promise.race([
+      waiting.then(
+        () => ({ settled: true, error: undefined }),
+        (error: unknown) => ({ settled: true, error }),
+      ),
+      new Promise<{ settled: false }>((resolve) => {
+        timer = setTimeout(() => resolve({ settled: false }), 500)
+      }),
+    ])
+    if (timer) clearTimeout(timer)
+    expect(result).toMatchObject({ settled: true, error: { name: 'AbortError' } })
     expect(await page.title()).toBe('Still here')
   })
 })
