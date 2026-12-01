@@ -284,16 +284,12 @@ const messagePaths = useMessagePaths(
             </div>
             <div v-if="busy" class="progress" data-cy="recovery-progress">
               <span>{{ busy }}</span>
-              <div
-                class="bb-meter"
-                role="progressbar"
+              <ProgressBar
+                :phase="percent === null ? 'checking' : 'downloading'"
+                :received="percent ?? 0"
+                :total="100"
                 :aria-label="busy ?? undefined"
-                :aria-valuenow="percent ?? undefined"
-                aria-valuemin="0"
-                aria-valuemax="100"
-              >
-                <span :style="{ width: `${percent ?? 0}%` }"></span>
-              </div>
+              />
             </div>
             <p v-if="trouble" class="trouble" data-cy="recovery-trouble">
               Couldn't finish. Restart BroCrew.
@@ -440,16 +436,12 @@ const messagePaths = useMessagePaths(
               data-cy="recovery-progress"
             >
               <span v-if="busy">{{ busy }}</span>
-              <div
-                class="bb-meter"
-                role="progressbar"
+              <ProgressBar
+                :phase="percent === null ? 'checking' : 'downloading'"
+                :received="percent ?? 0"
+                :total="100"
                 :aria-label="busy ?? words.heading"
-                :aria-valuenow="percent ?? undefined"
-                aria-valuemin="0"
-                aria-valuemax="100"
-              >
-                <span :style="{ width: `${percent ?? 0}%` }"></span>
-              </div>
+              />
             </div>
             <p v-if="trouble" class="trouble" data-cy="recovery-trouble">
               Couldn't finish. Restart BroCrew.

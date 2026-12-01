@@ -91,7 +91,7 @@ describe('newer data', () => {
     await settle()
     const progress = view.q('recovery-progress')
     expect(progress.textContent).toContain(`Restoring the copy from ${copyDate(COPY_AT)}`)
-    expect(progress.querySelector('[role="progressbar"]')?.getAttribute('aria-valuenow')).toBe('50')
+    expect(progress.querySelector('progress')?.value).toBe(50)
     expect((view.q('recovery-close') as HTMLButtonElement).disabled).toBe(true)
     release()
     await settle()

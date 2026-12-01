@@ -99,18 +99,28 @@ describe('the progress bar is named by the running step', () => {
     })
     view.q('recovery-restore').click()
     await settle()
-    const bar = view.q('recovery-progress').querySelector('[role="progressbar"]')!
+    const bar = view.q('recovery-progress').querySelector('progress')!
     expect(bar.getAttribute('aria-label')).toMatch(/^Restoring the copy/)
+    expect(bar.max).toBe(100)
+    expect(bar.value).toBe(25)
     release()
     await settle()
   })
 
   it('a working verdict names it with its heading', async () => {
     const { view } = await open({ verdict: { kind: 'working', what: 'restore' } })
-    const bar = view.q('recovery-progress').querySelector('[role="progressbar"]')!
+    const bar = view.q('recovery-progress').querySelector('progress')!
     const label = bar.getAttribute('aria-label')
     expect(label).toBeTruthy()
     expect(label).toBe(view.q('recovery-heading').textContent?.trim())
+    expect(bar.position).toBe(-1)
+  })
+
+  it('compaction names its progress while it waits for a measurement', async () => {
+    const { view } = await open({ verdict: { kind: 'working', what: 'compact' } })
+    const bar = view.q('recovery-progress').querySelector('progress')!
+    expect(bar.getAttribute('aria-label')).toBe('Making your workspace smaller (one time)')
+    expect(bar.position).toBe(-1)
   })
 
   it('a return from history names it with the step', async () => {
@@ -124,8 +134,9 @@ describe('the progress bar is named by the running step', () => {
     })
     view.q('recovery-return').click()
     await settle()
-    const bar = view.q('recovery-progress').querySelector('[role="progressbar"]')!
+    const bar = view.q('recovery-progress').querySelector('progress')!
     expect(bar.getAttribute('aria-label')).toBe('Returning to the newer data…')
+    expect(bar.position).toBe(-1)
     release()
     await settle()
   })
