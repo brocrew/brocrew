@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { aToolWatchingWorld, type ToolWatchingWorld } from './lib/tool-watching-world'
 import { ToolWatchingResumeRuntime } from './lib/provider-double'
 import { newConversationGive } from './lib/give-fixture'
@@ -73,12 +73,22 @@ function inThe(world: ToolWatchingWorld) {
     ).not.toMatchObject({ outcome: 'refused' })
     expect(() => world.ledger(reader)).not.toThrow()
   }
-  return { aGroup, gives, whatDeletingSays, deletes, itsRecordsRead }
+  /** Whether `reader` was told, in an app notice of `kind`, words starting with `words`. */
+  const told = (reader: string, kind: string, words: string) =>
+    world
+      .ledger(reader)
+      .some(
+        (event) =>
+          (event.type === 'message_queued' || event.type === 'user_turn') &&
+          event.appNotice === kind &&
+          event.text.startsWith(words),
+      )
+  return { aGroup, gives, whatDeletingSays, deletes, itsRecordsRead, told }
 }
 
 describe('a group with outside work tied to it', () => {
   const world = aToolWatchingWorld({ prefix: 'outside-work', ...worldOptions })
-  const { aGroup, gives, whatDeletingSays, deletes, itsRecordsRead } = inThe(world)
+  const { aGroup, gives, whatDeletingSays, deletes, itsRecordsRead, told } = inThe(world)
   const BODY = 'the notes, as kept'
 
   /** What read_document gives `reader`: the kept file's bytes, or what it said instead. */
@@ -194,6 +204,59 @@ describe('a group with outside work tied to it', () => {
     const said = world.ledger(holder).map((event) => ('text' in event ? String(event.text) : ''))
     expect(said.filter((text) => text.includes('are still yours'))).toEqual([])
   })
+
+  it('names nothing of the group’s as still the holder’s, when it held a piece below the holder’s', async () => {
+    const { pm, helperLabel, workerProfile } = await aGroup()
+    const holder = await world.personOpens(workerProfile)
+    const footer = await gives(pm, workerProfile, world.store.rootOf(holder)!.label, 'the footer')
+    await waitFor(() => world.rowsOf(holder, 'permission_request').length > 0, 'the holder’s turn')
+    // The holder gives a piece of the footer back into the group, to its helper.
+    const margin = await gives(holder, workerProfile, helperLabel, 'the margin')
+    expect(world.store.workById(margin.piece)?.parent).toBe(footer.piece)
+
+    expect(whatDeletingSays(pm)).toBe('ok')
+    await deletes(pm)
+
+    await waitFor(
+      () =>
+        told(holder, 'a-piece-a-person-took-back', `A person took back ${footer.label}`) &&
+        told(holder, 'a-piece-it-gave-a-person-closed', `A person closed ${margin.label}`),
+      'the holder to be told both ended',
+    )
+    const said = world.ledger(holder).map((event) => ('text' in event ? String(event.text) : ''))
+    expect(said.filter((text) => text.includes('are still yours'))).toEqual([])
+  })
+
+  it('takes nothing back when the delete fails, and the next delete finishes it', async () => {
+    const { pm, workerProfile } = await aGroup()
+    const holder = await world.personOpens(workerProfile)
+    const footer = await gives(pm, workerProfile, world.store.rootOf(holder)!.label, 'the footer')
+    await waitFor(() => world.rowsOf(holder, 'permission_request').length > 0, 'the holder’s turn')
+    const failing = vi.spyOn(world.store, 'deleteTheTree').mockImplementationOnce(() => {
+      throw new Error('a fictional fault')
+    })
+    const warned = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const failed = await world.host.deleteConversation(pm, ['records'], world.window)
+    failing.mockRestore()
+    warned.mockRestore()
+
+    // Its records are as they were, as the delete says: nothing below them was taken back.
+    expect(failed).toMatchObject({
+      done: true,
+      recordsKept: expect.stringContaining('so they are as they were'),
+    })
+    const piece = world.store.piecesOwnedBy(holder).find((one) => one.piece === footer.piece)
+    expect(piece?.state).not.toBe('withdrawn')
+    expect(world.rowsOf(holder, 'work_taken_back')).toEqual([])
+    expect(told(holder, 'a-piece-a-person-took-back', 'A person took back')).toBe(false)
+
+    await deletes(pm)
+    expect(world.rowsOf(holder, 'work_taken_back')).toHaveLength(1)
+    await waitFor(
+      () => told(holder, 'a-piece-a-person-took-back', `A person took back ${footer.label}`),
+      'the holder to be told the footer was taken back',
+    )
+  })
 })
 
 describe('a group deleted while its outside giver is stopped', () => {
@@ -305,7 +368,7 @@ describe('a group deleted while its outside giver is stopped', () => {
 
 describe('a group deleted while its outside piece’s holder has not read what it was sent', () => {
   const world = aToolWatchingWorld({ prefix: 'outside-brief', ...worldOptions })
-  const { aGroup, gives, whatDeletingSays, deletes, itsRecordsRead } = inThe(world)
+  const { aGroup, gives, whatDeletingSays, deletes, itsRecordsRead, told } = inThe(world)
   const read = (id: string): string[] =>
     world
       .ledger(id)
@@ -369,8 +432,36 @@ describe('a group deleted while its outside piece’s holder has not read what i
     await itsRecordsRead(holder)
   })
 
+  it('never sends a new brief whose piece is gone, even when its ending was not written', async () => {
+    const { pm, workerProfile } = await aGroup()
+    const holder = await world.personOpens(workerProfile)
+    const footer = await gives(pm, workerProfile, world.store.rootOf(holder)!.label, 'the footer')
+    await waitFor(() => world.rowsOf(holder, 'permission_request').length > 0, 'the holder’s turn')
+    await world.toolsOf(pm).call('update_work', { piece: footer.label, brief: 'Do it in blue.' })
+    const newBrief = () =>
+      world.store.messagesWaitingIn(holder).filter((row) => row.text.includes('in blue'))
+    expect(newBrief()).toHaveLength(1)
+    await world.host.closeAll()
+    world.store = createSessionStore(world.db, world.tick)
+    world.host = world.buildHost()
+    // The ending the delete writes for it after its commit fails, so its row stays open.
+    const host = world.host as unknown as { takeBackTheHeldMessages: () => boolean }
+    vi.spyOn(host, 'takeBackTheHeldMessages').mockReturnValueOnce(false)
+    await deletes(pm)
+    expect(newBrief()).toHaveLength(1)
+
+    await world.host.send(holder, 'what is new?', world.window)
+    await waitFor(() => newBrief().length === 0, 'the new brief to end at the holder’s start')
+    const ended = world
+      .rowsOf(holder, 'message_unqueued')
+      .filter(({ event }) => event.text.includes('in blue'))
+      .map(({ event }) => event.reason)
+    expect(ended).toEqual(['abandoned'])
+    expect(read(holder).filter((text) => text.includes('in blue'))).toEqual([])
+  })
+
   it('records no take-back of a brief its provider accepted, though the receipt was not written', async () => {
-    const { pm, holder, brief } = await aBusyHolderGivenTheFooter()
+    const { pm, holder, footer, brief } = await aBusyHolderGivenTheFooter()
     const [held] = brief()
     // As the failed-receipt release leaves it: recorded as accepted and out of the mailbox, its row
     // still open; the holder then stops.
@@ -393,6 +484,11 @@ describe('a group deleted while its outside piece’s holder has not read what i
       .rowsOf(holder, 'message_unqueued')
       .filter(({ event }) => event.messageId === queued.id)
     expect(endings).toEqual([])
+    // Its provider took the brief, so the holder is told the footer was taken back.
+    await waitFor(
+      () => told(holder, 'a-piece-a-person-took-back', `A person took back ${footer.label}`),
+      'the holder to be told the footer was taken back',
+    )
   })
 })
 

@@ -192,6 +192,42 @@ describe('a tree’s delete, with outside work below its own', () => {
     expect(count(`SELECT count(*) AS n FROM work WHERE id = 'w_y2'`)).toBe(1)
     expect(count(`SELECT count(*) AS n FROM work_resource WHERE work_id = 'w_y2'`)).toBe(1)
   })
+
+  it('keeps a file one outside holder sent another with the one it was sent to', () => {
+    aConversation('a')
+    aConversation('z')
+    aConversation('y')
+    aPiece('w_z', 'z', 'a', rootPieceOf('a'), 'e'.repeat(64))
+    aPiece('w_y', 'y', 'a', rootPieceOf('a'), 'f'.repeat(64))
+    const sent = `res_${'2'.repeat(32)}`
+    db.prepare(`UPDATE work_resource SET id = ? WHERE id = 'res_w_z'`).run(sent)
+    store.append('z', 0, { type: 'message_sent', to: 'y', text: 'the notes' } as never, 1)
+    store.append('y', 0, { type: 'user_turn', text: `the notes, ${sent}` }, 1)
+
+    deleteTheTree(db, conversationTree(db, 'a'))
+
+    expect(
+      db.prepare(`SELECT work_id, added_by_session_id FROM work_resource WHERE id = ?`).get(sent),
+    ).toEqual({ work_id: rootPieceOf('y'), added_by_session_id: 'y' })
+  })
+
+  it('keeps a file an outside holder sent on with the conversation it sent it to', () => {
+    aConversation('a')
+    aConversation('z')
+    aConversation('y')
+    aPiece('w_z', 'z', 'a', rootPieceOf('a'), 'e'.repeat(64))
+    const sent = `res_${'1'.repeat(32)}`
+    db.prepare(`UPDATE work_resource SET id = ? WHERE id = 'res_w_z'`).run(sent)
+    store.append('z', 0, { type: 'message_sent', to: 'y', text: 'the notes' } as never, 1)
+    store.append('y', 0, { type: 'user_turn', text: `the notes, ${sent}` }, 1)
+
+    const deleted = deleteTheTree(db, conversationTree(db, 'a'))
+
+    expect(deleted.filesNoOneNames).toEqual([])
+    expect(
+      db.prepare(`SELECT work_id, added_by_session_id FROM work_resource WHERE id = ?`).get(sent),
+    ).toEqual({ work_id: rootPieceOf('y'), added_by_session_id: 'y' })
+  })
 })
 
 describe('the provider sessions a conversation had', () => {
