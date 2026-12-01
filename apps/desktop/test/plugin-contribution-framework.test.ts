@@ -7,33 +7,13 @@ import { parsePluginManifest } from '../src/main/plugins/package-schema'
 import { createContributionRegistry, pluginContributions } from '../src/main/plugins/contributions'
 import { loadRepoPluginList, parseRepoPluginList } from '../src/main/plugins/catalogue/repo-list'
 import { PLUGIN_LIST_URL, downloadPluginBytes } from '../src/main/plugins/catalogue/download'
-import { manifestFor, packageFixture, verified } from './plugin-package-fixtures'
+import { hookOnlyFields, manifestFor, packageFixture, verified } from './plugin-package-fixtures'
 import { repoListFor } from './plugin-repo-list-fixtures'
 
 const target = { os: 'linux', cpu: 'x64' } as const
 const v2Url = PLUGIN_LIST_URL.replace('catalogue.json', 'catalogue-v2.json')
 const folders: string[] = []
-const modernManifest = () => ({
-  ...manifestFor(),
-  format: 2,
-  authors: ['brocrew'],
-  toolApi: null,
-  uiApi: null,
-  server: null,
-  ui: null,
-  skills: [],
-  serviceTemplates: [],
-  executor: { kind: 'node', entry: 'dist/recipe.mjs' },
-  hooks: [
-    {
-      id: 'related-titles',
-      kind: 'turn.context.titles',
-      api: 1,
-      optional: true,
-      inputs: ['resource-titles'],
-    },
-  ],
-})
+const modernManifest = () => ({ ...manifestFor(), ...hookOnlyFields() })
 afterEach(async () => {
   vi.unstubAllGlobals()
   for (const folder of folders.splice(0)) await rm(folder, { recursive: true, force: true })

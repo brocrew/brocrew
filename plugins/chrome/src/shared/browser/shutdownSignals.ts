@@ -1,22 +1,17 @@
 export type ShutdownSignal = 'SIGTERM' | 'SIGINT' | 'SIGBREAK'
 export interface ShutdownDeps {
   closeAll: () => Promise<void>
-  capMs?: number
   exit?: (code: number) => void
   on?: (signal: ShutdownSignal, handler: () => void) => void
   off?: (signal: ShutdownSignal, handler: () => void) => void
   platform?: NodeJS.Platform
-  setTimeout?: (fn: () => void, ms: number) => unknown
 }
-// Stop gives the browser the host's 1.5 s POSIX signal grace to flush. The guardian then
-// kills remaining process groups, even if a browser could not answer its close request.
-export const SHUTDOWN_CAP_MS = 1500
+// A browser writes its recent data (sign-ins, storage) only when it closes, so this exits only
+// once every close has settled. The guardian bounds the wait and ends what is left after it.
 export function installShutdownSignals(deps: ShutdownDeps): () => void {
   const exit = deps.exit ?? ((code: number) => process.exit(code))
   const on = deps.on ?? ((s, h) => process.on(s, h))
   const off = deps.off ?? ((s, h) => process.off(s, h))
-  const later = deps.setTimeout ?? ((fn, ms) => setTimeout(fn, ms))
-  const cap = deps.capMs ?? SHUTDOWN_CAP_MS
   let shuttingDown = false
   const handle = (code: number) => () => {
     if (shuttingDown) {
@@ -24,8 +19,10 @@ export function installShutdownSignals(deps: ShutdownDeps): () => void {
       return
     }
     shuttingDown = true
-    const capped = new Promise<void>((resolve) => later(resolve, cap))
-    void Promise.race([deps.closeAll().catch(() => undefined), capped]).then(() => exit(code))
+    void deps
+      .closeAll()
+      .catch(() => undefined)
+      .then(() => exit(code))
   }
   const onTerm = handle(143)
   const onInt = handle(130)

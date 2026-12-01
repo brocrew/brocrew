@@ -259,7 +259,6 @@
   "exports|plugins/chrome/src/shared/browser/launchConfig.ts|BrowserChoiceError",
   "exports|plugins/chrome/src/shared/browser/launchConfig.ts|CONFIG_C",
   "exports|plugins/chrome/src/shared/browser/launchGuard.ts|LaunchGuardError",
-  "exports|plugins/chrome/src/shared/browser/shutdownSignals.ts|SHUTDOWN_CAP_MS",
   "exports|plugins/chrome/src/shared/httpMcpServer.ts|BIND_HOST_ENV",
   "exports|plugins/chrome/src/shared/httpMcpServer.ts|DEFAULT_ALLOWED_HOSTS",
   "exports|plugins/chrome/src/shared/httpMcpServer.ts|DEFAULT_BIND_HOST",

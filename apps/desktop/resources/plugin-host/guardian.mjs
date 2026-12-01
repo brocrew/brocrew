@@ -34,6 +34,11 @@ let child
 let stderr = '',
   stderrTruncated = false
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+/**
+ * How long a stop waits for the server's own shutdown before its group or job is ended. With the
+ * group's grace and kill after it, the whole stop stays inside the host's 10 s cap (node-host.ts).
+ */
+const SERVER_STOP_MS = 2000
 function releaseEntry() {
   if (!finishing && admitted && awaiting && !admissionSent && child.connected) {
     admissionSent = true
@@ -68,7 +73,7 @@ const keeper =
 async function endJob() {
   if (child?.connected)
     child.send({ channel: 'brocrew-plugin-node:v1', runId: config.runId, type: 'stop' }, () => {})
-  await Promise.race([childClosed, pause(2000)])
+  await Promise.race([childClosed, pause(SERVER_STOP_MS)])
   const ended = await keeper.terminate()
   for (const until = performance.now() + 2000; performance.now() < until;) {
     if ((await keeper.count()) === 0) return ended
@@ -93,6 +98,10 @@ async function finish(why = 'stop') {
     const keeperGone = await keeper.end()
     exited = !uncertain && (!child || closed) && empty && keeperGone
   } else {
+    // The server is asked first, as on Windows. A browser saves its recent data only when its
+    // server closes it; the group's signal would make it quit at once and lose that data.
+    if (child && !closed) child.kill('SIGTERM')
+    if (child?.pid) await Promise.race([childClosed, pause(SERVER_STOP_MS)])
     await stopGroups(groups)
     await Promise.race([childClosed, pause(2000)])
     exited = !uncertain && closed && (await stopGroups(groups, 0))
