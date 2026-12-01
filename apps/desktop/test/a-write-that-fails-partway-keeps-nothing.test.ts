@@ -149,7 +149,7 @@ describe('a write that fails partway, in a conversation’s work', () => {
     const write = () =>
       host.setCurrentRulesForAPerson({ conversation: source, text: 'A fictional rule.' })
 
-    await expect(write()).rejects.toThrow('Could not record the current rules.')
+    await expect(write()).rejects.toThrow('Could not record the current goal.')
     expect(count(source, 'current_rules_set')).toBe(0)
 
     lift()

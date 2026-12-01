@@ -77,11 +77,11 @@ watch([() => props.rules.text, () => props.rules.at], () => {
     class="card-rules"
     icon="#i-list"
     accent
-    aria-label="Current rules"
+    aria-label="Current goal"
     data-cy="card-rules"
   >
     <template #title>
-      Current rules
+      Current goal
       <span class="rules-size" data-cy="card-rules-size"
         >· sent with every turn ({{ size }}/{{ limit }})</span
       >
@@ -113,7 +113,7 @@ watch([() => props.rules.text, () => props.rules.at], () => {
         rows="5"
         :maxlength="CURRENT_RULES_CHARS"
         :disabled="busy"
-        aria-label="Current rules"
+        aria-label="Current goal"
         @keydown.esc.stop.prevent="stop"
       ></textarea>
       <p class="rules-acts">
@@ -133,12 +133,12 @@ watch([() => props.rules.text, () => props.rules.at], () => {
     <div
       v-if="deleting"
       role="alertdialog"
-      aria-label="Delete current rules"
+      aria-label="Delete current goal"
       class="rules-acts"
       data-cy="card-rules-delete-confirmation"
       @keydown.esc.stop="stop"
     >
-      <span>Delete these rules?</span>
+      <span>Delete this goal?</span>
       <button
         type="button"
         class="bb-button"

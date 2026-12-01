@@ -22,9 +22,11 @@ function shown(first: CurrentRules, save?: (text: string) => Promise<CurrentRule
 describe('the current rules on the agent card', () => {
   it('says they go with every turn, their size against the bound, and who set them', async () => {
     const view = shown({ text: RULES, by: 'agent', at: Date.now() - 2 * 3_600_000 })
+    await page.screenshot({ element: view.host, path: '__screenshots__/current-goal-label.png' })
     expect(view.q('card-rules').textContent).toContain(
-      `Current rules · sent with every turn (${RULES.length}/320)`,
+      `Current goal · sent with every turn (${RULES.length}/320)`,
     )
+    expect(view.q('card-rules').getAttribute('aria-label')).toBe('Current goal')
     expect(view.q('card-rules-changed').textContent).toBe('Set by the agent · 2h ago')
     // Nothing to press where the window cannot write them.
     expect(view.all('card-rules-edit')).toHaveLength(0)
@@ -38,6 +40,7 @@ describe('the current rules on the agent card', () => {
     view.q('card-rules-edit').click()
     await vi.waitFor(() => expect(view.all('card-rules-input')).toHaveLength(1))
     const input = view.q('card-rules-input') as HTMLTextAreaElement
+    expect(input.getAttribute('aria-label')).toBe('Current goal')
     expect(input.value).toBe(RULES)
     input.value = 'Keep the pace at two an hour.'
     input.dispatchEvent(new Event('input', { bubbles: true }))
@@ -61,6 +64,10 @@ describe('the current rules on the agent card', () => {
     expect(view.q('card-rules-changed').textContent).toBe('Set by you · 5m ago')
     view.q('card-rules-delete').click()
     await vi.waitFor(() => expect(view.all('card-rules-delete-confirmation')).toHaveLength(1))
+    expect(view.q('card-rules-delete-confirmation').getAttribute('aria-label')).toBe(
+      'Delete current goal',
+    )
+    expect(view.q('card-rules-delete-confirmation').textContent).toContain('Delete this goal?')
     expect(save).not.toHaveBeenCalled()
     await page.screenshot({ element: view.host, path: '__screenshots__/current-rules-delete.png' })
     view.q('card-rules-delete-confirm').click()

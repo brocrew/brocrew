@@ -58,10 +58,10 @@ export const TURN_BLOCK_WORDS = {
   current: (label: string, title: string, conversation: string): string =>
     `Your current work: task ${label} · ${title}, in ${conversation}${conversation.endsWith('.') ? '' : '.'}`,
   currentRules: (by: 'agent' | 'person', ago: string): string =>
-    `Your current rules, set by ${by === 'person' ? 'the person' : 'you'} ${ago}:`,
+    `Your current goal, set by ${by === 'person' ? 'the person' : 'you'} ${ago}:`,
   keepCurrentRules:
-    'Keep these up to date with update_work current_rules, and remove any that no longer apply.',
-  currentRulesCut: `The rest is cut: current rules hold at most ${String(CURRENT_RULES_CHARS)} characters.`,
+    'Keep this up to date with update_work current_goal, and clear it when it no longer applies.',
+  currentRulesCut: `The rest is cut: current goal holds at most ${String(CURRENT_RULES_CHARS)} characters.`,
 } as const
 
 export interface AHelperInTheTurn {

@@ -73,7 +73,9 @@ interface UpdateWorkArguments {
   readonly close?: boolean
   /** **R2** — files to keep for the piece, as its inputs or as what was made for it. */
   readonly resources?: readonly string[]
-  /** The caller's own current rules, which every turn's footer prints; empty clears them. */
+  /** The caller's own current goal, which every turn's footer prints; empty clears it. */
+  readonly current_goal?: string
+  /** Previous name for current_goal; still accepted. */
   readonly current_rules?: string
 }
 
@@ -96,7 +98,9 @@ const UPDATE_CLOSE_ARGUMENT = 'close' satisfies keyof UpdateWorkArguments
 
 const UPDATE_RESOURCES_ARGUMENT = 'resources' satisfies keyof UpdateWorkArguments
 
-const UPDATE_RULES_ARGUMENT = 'current_rules' satisfies keyof UpdateWorkArguments
+const UPDATE_RULES_ARGUMENT = 'current_goal' satisfies keyof UpdateWorkArguments
+
+const UPDATE_OLD_RULES_ARGUMENT = 'current_rules' satisfies keyof UpdateWorkArguments
 
 /** The keys of `update_work`'s `on`, in the order a refusal names them. */
 const WAIT_ON_KINDS = [
@@ -376,12 +380,16 @@ export function createUpdateWorkTool(
         .describe(
           `Files to keep for the piece — ${HELD_FORMS_WITH_EXTENSIONS_SAID} — anywhere; a relative path is read from your own working directory. Each is copied and hashed: as inputs when you add files to work you gave, and as evidence when closing. Other files are kept with the task.`,
         ),
-      current_rules: z
+      current_goal: z
         .string()
         .optional()
         .describe(
-          `Your conversation’s current rules or immediate goals, a few short lines such as “tonight keep the pace at 3 pieces an hour”, at most ${String(CURRENT_RULES_CHARS)} characters. Every turn’s footer shows them until you change them. Send them whole each time; empty clears them. Needs no piece.`,
+          `Your conversation’s current goal, a few short lines such as ‘tonight keep the pace at 3 pieces an hour’, at most ${String(CURRENT_RULES_CHARS)} characters. Every turn’s footer shows it until you change it. Send it whole each time; empty clears it. Needs no piece.`,
         ),
+      current_rules: z
+        .string()
+        .optional()
+        .describe('Previous name for current_goal; still accepted.'),
     } satisfies Readonly<Record<keyof UpdateWorkArguments, z.ZodType>>,
     call: (args) =>
       guarded(async () => {
@@ -393,14 +401,17 @@ export function createUpdateWorkTool(
         const condition = args[UPDATE_DONE_ARGUMENT]
         const close = args[UPDATE_CLOSE_ARGUMENT]
         const paths = args[UPDATE_RESOURCES_ARGUMENT]
-        const rules = args[UPDATE_RULES_ARGUMENT]
+        const rules =
+          args[UPDATE_RULES_ARGUMENT] === undefined
+            ? args[UPDATE_OLD_RULES_ARGUMENT]
+            : args[UPDATE_RULES_ARGUMENT]
         const problems: string[] = []
         if (
           rules !== undefined &&
           (typeof rules !== 'string' || rules.trim().length > CURRENT_RULES_CHARS)
         ) {
           problems.push(
-            `${UPDATE_RULES_ARGUMENT} must be text of at most ${String(CURRENT_RULES_CHARS)} characters, or empty to clear them`,
+            `${UPDATE_RULES_ARGUMENT} must be text of at most ${String(CURRENT_RULES_CHARS)} characters, or empty to clear it`,
           )
         }
         if (piece !== undefined && (typeof piece !== 'string' || piece.length === 0)) {
@@ -494,8 +505,8 @@ export function createUpdateWorkTool(
         const newRules = typeof rules === 'string' ? rules.trim() : null
         const rulesSaved =
           newRules === ''
-            ? 'Your current rules are cleared.'
-            : 'Your current rules are saved; every turn’s footer shows them.'
+            ? 'Your current goal is cleared.'
+            : 'Your current goal is saved; every turn’s footer shows it.'
         if (newRules !== null && !actsOnAPiece) {
           await host.setCurrentRules(newRules, by)
           return answer({ outcome: 'ok' }, rulesSaved)
@@ -568,7 +579,7 @@ export function createUpdateWorkTool(
             rulesSaid = rulesSaved
           } catch {
             // The piece's update already landed, so this answer still says so.
-            rulesSaid = 'Your current rules were not saved; send current_rules again.'
+            rulesSaid = 'Your current goal was not saved; send current_goal again.'
           }
         }
         const owner = host.whatToCallTheConversation(updated.owner)

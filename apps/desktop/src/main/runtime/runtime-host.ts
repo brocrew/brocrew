@@ -11031,7 +11031,7 @@ export class RuntimeHost implements LiveHost {
     await this.intoItsOwnLedger(
       input.conversation,
       { type: 'current_rules_set', text, by: 'person' },
-      'Could not record the current rules.',
+      'Could not record the current goal.',
     )
     this.theWorldMoved('work')
     return { ok: true }
@@ -11055,7 +11055,7 @@ export class RuntimeHost implements LiveHost {
     await this.intoItsOwnLedger(
       caller,
       { type: 'current_rules_set', text },
-      'Could not record the current rules.',
+      'Could not record the current goal.',
     )
     // The window's right panel reads them with the conversation's tasks.
     this.theWorldMoved('work')

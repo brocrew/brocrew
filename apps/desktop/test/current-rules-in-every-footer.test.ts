@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { z } from 'zod'
 import type { Provider } from '@brobot2/shared'
 import { F093World, waitFor } from './lib/f093-host'
 import { whatThisAppAdded, withoutWhatThisAppAdds } from './lib/what-this-app-adds'
@@ -16,7 +17,7 @@ const SENTENCE = TURN_BLOCK_WORDS.keepCurrentRules
 /** The current rules a footer prints, from the heading through the fixed sentence, or `''`. */
 function rulesIn(words: string): string {
   const footer = whatThisAppAdded(words)
-  const at = footer.indexOf('Your current rules')
+  const at = footer.indexOf('Your current goal')
   if (at < 0) return ''
   const end = footer.indexOf(SENTENCE, at)
   return end < 0 ? footer.slice(at) : footer.slice(at, end + SENTENCE.length)
@@ -57,6 +58,46 @@ describe.each(['claude', 'codex'] as const)('current rules on %s', (provider: Pr
 
   const update = (conversation: string, args: Record<string, unknown>) =>
     callOn(agentToolsFor(host, conversation), 'update_work', args)
+
+  it('advertises current_goal and the accepted previous field name', async () => {
+    const me = await world.open(host, provider, 'lark')
+    const input = agentToolsFor(host, me).tools.find((tool) => tool.name === 'update_work')!.input
+    expect(z.globalRegistry.get(input.current_goal!)?.description).toBe(
+      'Your conversation’s current goal, a few short lines such as ‘tonight keep the pace at 3 pieces an hour’, at most 320 characters. Every turn’s footer shows it until you change it. Send it whole each time; empty clears it. Needs no piece.',
+    )
+    expect(z.globalRegistry.get(input.current_rules!)?.description).toBe(
+      'Previous name for current_goal; still accepted.',
+    )
+  })
+
+  it.each(['current_goal', 'current_rules'])(
+    'sets and clears the current goal through %s without changing saved data',
+    async (field) => {
+      const me = await world.open(host, provider, 'lark')
+      expect(await update(me, { [field]: THREE[0] })).toMatchObject({ outcome: 'ok' })
+      expect(host.readConversationTasks({ sessionId: me })).toMatchObject({
+        currentRules: { text: THREE[0], by: 'agent' },
+      })
+      const footer = whatThisAppAdded(await turn(me, 'Continue.'))
+      expect(footer).toContain('Your current goal, set by you just now:')
+      expect(footer).toContain(THREE[0])
+      expect(footer).toContain(
+        'Keep this up to date with update_work current_goal, and clear it when it no longer applies.',
+      )
+      expect(footer).not.toContain('Your current rules')
+      expect(
+        await update(me, { [field]: null, status: 'This write must not happen.' }),
+      ).toMatchObject({
+        outcome: 'refused',
+      })
+      expect(host.readConversationTasks({ sessionId: me })).toMatchObject({
+        currentRules: { text: THREE[0] },
+      })
+      expect(await update(me, { [field]: '' })).toMatchObject({ outcome: 'ok' })
+      expect(host.readConversationTasks({ sessionId: me })).not.toHaveProperty('currentRules')
+      expect(whatThisAppAdded(await turn(me, 'After clearing.'))).not.toContain('Your current goal')
+    },
+  )
 
   it.each([
     ['without reopening', false],
@@ -105,8 +146,8 @@ describe.each(['claude', 'codex'] as const)('current rules on %s', (provider: Pr
     const expected = [HEADING, ...THREE.map((line) => `- ${line}`), SENTENCE].join('\n')
     const first = await turn(me, 'Next.')
     expect(rulesIn(first)).toBe(expected)
-    // The words three typical lines cost each turn: heading 8, lines 29, the sentence 15.
-    expect(wordsOf(rulesIn(first))).toBe(52)
+    // The words three typical lines cost each turn: heading 8, lines 29, the sentence 16.
+    expect(wordsOf(rulesIn(first))).toBe(53)
     // Every turn, not once: an unchanged turn prints them again.
     expect(rulesIn(await turn(me, 'Again.'))).toBe(expected)
     // Only the conversation whose agent wrote them.
@@ -176,8 +217,8 @@ describe.each(['claude', 'codex'] as const)('current rules on %s', (provider: Pr
     const edited = await turn(me, 'After the edit.')
     expect(rulesIn(edited)).toBe([PERSONS_HEADING, `- ${THREE[1]}`, SENTENCE].join('\n'))
     expect(whatThisAppAdded(edited)).not.toContain('ask the person')
-    // Heading 9, the line 11 with its mark, the sentence 15.
-    expect(wordsOf(rulesIn(edited))).toBe(35)
+    // Heading 9, the line 11 with its mark, the sentence 16.
+    expect(wordsOf(rulesIn(edited))).toBe(36)
 
     // The agent's next change makes them its own again.
     await update(me, { current_rules: THREE[2] })
@@ -230,14 +271,14 @@ describe.each(['claude', 'codex'] as const)('current rules on %s', (provider: Pr
     expect(CURRENT_RULES_CHARS).toBe(320)
     const me = await world.open(host, provider, 'lark')
     await turn(me, 'Hello.')
-    // A full rule at the bound is accepted and costs 76 words a turn with its heading and sentence.
+    // A full rule at the bound is accepted and costs 77 words a turn with its heading and sentence.
     expect(PACE.length).toBeLessThanOrEqual(320)
     await update(me, { current_rules: PACE })
-    expect(wordsOf(rulesIn(await turn(me, 'At the bound.')))).toBe(76)
+    expect(wordsOf(rulesIn(await turn(me, 'At the bound.')))).toBe(77)
 
     await update(me, { current_rules: THREE[2] })
     const refused = await update(me, { current_rules: 'x'.repeat(321) })
-    expect(JSON.stringify(refused)).toContain('current_rules must be text of at most 320')
+    expect(JSON.stringify(refused)).toContain('current_goal must be text of at most 320')
     expect(rulesIn(await turn(me, 'Next.'))).toContain(THREE[2])
 
     // Rules stored before the bound came down, here four pace paragraphs (1,123 characters and
@@ -246,9 +287,9 @@ describe.each(['claude', 'codex'] as const)('current rules on %s', (provider: Pr
     const cut = rulesIn(await turn(me, 'With older rules.'))
     expect(cut).toBe([HEADING, `- ${PACE}`, TURN_BLOCK_WORDS.currentRulesCut, SENTENCE].join('\n'))
     expect(TURN_BLOCK_WORDS.currentRulesCut).toBe(
-      'The rest is cut: current rules hold at most 320 characters.',
+      'The rest is cut: current goal holds at most 320 characters.',
     )
-    expect(wordsOf(cut)).toBe(87)
+    expect(wordsOf(cut)).toBe(88)
     // The panel keeps the whole text, so the person can see it is over and shorten it.
     expect(host.readConversationTasks({ sessionId: me })).toMatchObject({
       currentRules: { text: [PACE, PACE, PACE, PACE].join('\n') },
