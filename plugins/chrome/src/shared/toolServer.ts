@@ -7,6 +7,11 @@ import {
 } from '@modelcontextprotocol/sdk/types.js'
 import { dispatchTool, type ToolDefinition } from '../../../shared/tool-dispatch.js'
 import { currentRequestSignal } from '../../../shared/request-signal.js'
+import {
+  CALL_RECEIPT_META,
+  CALL_RECEIPT_TOOL,
+  type CallReceipts,
+} from '../../../shared/call-receipts.js'
 export { PublicToolError } from '../../../shared/tool-dispatch.js'
 export type { ToolDefinition } from '../../../shared/tool-dispatch.js'
 export type ToolActivity =
@@ -42,6 +47,7 @@ export interface ToolServerOptions {
   name: string
   version: string
   tools: ToolHandler[]
+  receipts?: CallReceipts
   resources?: StaticResource[]
   context?: Record<string, unknown>
   customize?: (server: Server) => void
@@ -60,28 +66,37 @@ export function createToolServer(options: ToolServerOptions): Server {
     const { name: toolName, arguments: args } = request.params
     const disconnected = currentRequestSignal()
     const signal = disconnected ? AbortSignal.any([extra.signal, disconnected]) : extra.signal
+    if (toolName === CALL_RECEIPT_TOOL && options.receipts) {
+      const ended = await options.receipts.ended((args as { id?: unknown } | undefined)?.id)
+      return { content: [{ type: 'text', text: JSON.stringify({ ended }) }] }
+    }
+    const finish = options.receipts?.begin(request.params._meta?.[CALL_RECEIPT_META], signal)
     let active = true
     let progress = 0
-    return dispatchTool(tools, toolName, args, async (tool, parsed) => {
-      try {
-        return await tool.execute(parsed, {
-          ...context,
-          signal,
-          activity(stage) {
-            const progressToken = request.params._meta?.progressToken
-            if (active && !signal.aborted && progressToken !== undefined)
-              void extra
-                .sendNotification({
-                  method: 'notifications/progress',
-                  params: { progressToken, progress: ++progress, message: stage },
-                })
-                .catch(() => undefined)
-          },
-        })
-      } finally {
-        active = false
-      }
-    })
+    try {
+      return await dispatchTool(tools, toolName, args, async (tool, parsed) => {
+        try {
+          return await tool.execute(parsed, {
+            ...context,
+            signal,
+            activity(stage) {
+              const progressToken = request.params._meta?.progressToken
+              if (active && !signal.aborted && progressToken !== undefined)
+                void extra
+                  .sendNotification({
+                    method: 'notifications/progress',
+                    params: { progressToken, progress: ++progress, message: stage },
+                  })
+                  .catch(() => undefined)
+            },
+          })
+        } finally {
+          active = false
+        }
+      })
+    } finally {
+      finish?.()
+    }
   })
   if (resources.length > 0) {
     server.setRequestHandler(ListResourcesRequestSchema, async () => ({
