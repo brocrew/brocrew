@@ -11,8 +11,17 @@ permissions:
 jobs:
   compare:
     if: github.repository == 'brocrew/brocrew'
+    name: Boot witness on ${{ matrix.leg }}
     runs-on: windows-2022
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - leg: base
+            sha: 9c308d908c8463e737a2d4bf3faa40eed451b6d4
+          - leg: candidate
+            sha: ee514af486739a150db5f899ac56158624262038
     defaults:
       run:
         shell: bash
@@ -29,10 +38,10 @@ jobs:
           "TEMP=$temp" >> $env:GITHUB_ENV
           "TMP=$temp" >> $env:GITHUB_ENV
 
-      - name: Check out public base
+      - name: Check out exact source
         uses: actions/checkout@v7
         with:
-          ref: 9c308d908c8463e737a2d4bf3faa40eed451b6d4
+          ref: ${{ matrix.sha }}
           persist-credentials: false
 
       - name: Install pnpm
@@ -44,72 +53,43 @@ jobs:
           node-version-file: '.nvmrc'
           cache: pnpm
 
-      - name: Run unchanged test on public base
+      - name: Run unchanged boot-witness test
+        env:
+          LEG: ${{ matrix.leg }}
+          EXPECTED_SHA: ${{ matrix.sha }}
         run: |
           mkdir -p "$RUNNER_TEMP/boot-compare" boot-compare
           actual=$(git rev-parse HEAD)
-          printf '%s\n' "$actual" > "$RUNNER_TEMP/boot-compare/base.sha"
-          test "$actual" = 9c308d908c8463e737a2d4bf3faa40eed451b6d4
-          pnpm install --frozen-lockfile
-          if pnpm exec vitest run --project '!dom' --no-file-parallelism \
-            apps/desktop/test/plugin-boot-witness.test.ts \
-            --reporter=default --reporter=json \
-            --outputFile.json=boot-compare/report.json \
-            > "$RUNNER_TEMP/boot-compare/base.log" 2>&1; then
-            result=0
+          printf '%s\n' "$actual" > "$RUNNER_TEMP/boot-compare/$LEG.sha"
+          if test "$actual" != "$EXPECTED_SHA"; then
+            printf 'Expected %s; checked out %s\n' "$EXPECTED_SHA" "$actual" > "$RUNNER_TEMP/boot-compare/$LEG.log"
+            result=1
           else
-            result=$?
+            if pnpm install --frozen-lockfile > "$RUNNER_TEMP/boot-compare/$LEG.log" 2>&1; then
+              if pnpm exec vitest run --project '!dom' --no-file-parallelism \
+                apps/desktop/test/plugin-boot-witness.test.ts \
+                --reporter=default --reporter=json \
+                --outputFile.json=boot-compare/report.json \
+                >> "$RUNNER_TEMP/boot-compare/$LEG.log" 2>&1; then
+                result=0
+              else
+                result=$?
+              fi
+            else
+              result=$?
+            fi
           fi
-          printf '%s\n' "$result" > "$RUNNER_TEMP/boot-compare/base.exit"
+          printf '%s\n' "$result" > "$RUNNER_TEMP/boot-compare/$LEG.exit"
           if test -f boot-compare/report.json; then
-            cp boot-compare/report.json "$RUNNER_TEMP/boot-compare/base.json"
+            cp boot-compare/report.json "$RUNNER_TEMP/boot-compare/$LEG.json"
           fi
-          cat "$RUNNER_TEMP/boot-compare/base.log"
+          cat "$RUNNER_TEMP/boot-compare/$LEG.log"
+          exit "$result"
 
-      - name: Check out continuity candidate
-        uses: actions/checkout@v7
-        with:
-          ref: ee514af486739a150db5f899ac56158624262038
-          persist-credentials: false
-
-      - name: Run unchanged test on continuity candidate
-        run: |
-          mkdir -p "$RUNNER_TEMP/boot-compare" boot-compare
-          actual=$(git rev-parse HEAD)
-          printf '%s\n' "$actual" > "$RUNNER_TEMP/boot-compare/candidate.sha"
-          test "$actual" = ee514af486739a150db5f899ac56158624262038
-          pnpm install --frozen-lockfile
-          if pnpm exec vitest run --project '!dom' --no-file-parallelism \
-            apps/desktop/test/plugin-boot-witness.test.ts \
-            --reporter=default --reporter=json \
-            --outputFile.json=boot-compare/report.json \
-            > "$RUNNER_TEMP/boot-compare/candidate.log" 2>&1; then
-            result=0
-          else
-            result=$?
-          fi
-          printf '%s\n' "$result" > "$RUNNER_TEMP/boot-compare/candidate.exit"
-          if test -f boot-compare/report.json; then
-            cp boot-compare/report.json "$RUNNER_TEMP/boot-compare/candidate.json"
-          fi
-          cat "$RUNNER_TEMP/boot-compare/candidate.log"
-
-      - name: Keep raw observations
+      - name: Keep raw observation
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: windows-boot-witness-comparison
+          name: windows-boot-witness-${{ matrix.leg }}
           path: ${{ runner.temp }}/boot-compare/
-          if-no-files-found: error
-
-      - name: Report both outcomes
-        if: always()
-        run: |
-          for leg in base candidate; do
-            test -f "$RUNNER_TEMP/boot-compare/$leg.sha"
-            test -f "$RUNNER_TEMP/boot-compare/$leg.log"
-            test -f "$RUNNER_TEMP/boot-compare/$leg.exit"
-            echo "$leg $(cat "$RUNNER_TEMP/boot-compare/$leg.sha") exit $(cat "$RUNNER_TEMP/boot-compare/$leg.exit")"
-          done
-          test "$(cat "$RUNNER_TEMP/boot-compare/base.exit")" = 0
-          test "$(cat "$RUNNER_TEMP/boot-compare/candidate.exit")" = 0
+          if-no-files-found: warn
