@@ -2,7 +2,6 @@ import { randomUUID } from 'node:crypto'
 import { setImmediate as nextTurn } from 'node:timers/promises'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { PluginSupervisorAttachment } from '../src/main/plugins/supervisor/client'
-import { PluginSupervisor } from '../src/main/plugins/supervisor/owner'
 import {
   APP_HELD_CONNECTION,
   OWNER_LIMITS,
@@ -25,7 +24,7 @@ afterEach(async () => {
 })
 
 describe.skipIf(process.platform === 'win32')('owner admission and Quit', () => {
-  it('uses fenced recovery when an accepting incumbent keeps its hello socket silent', async () => {
+  it('retries a lost hello on an accepting incumbent without another launch', async () => {
     const target = await fixtures.fixture()
     const { root } = target
     const owner = await target.start({ tickEvery: 20 })
@@ -40,11 +39,7 @@ describe.skipIf(process.platform === 'win32')('owner admission and Quit', () => 
       received.resolve()
       return withheld.promise
     }
-    const launch = vi.fn(async () => {
-      await expect(PluginSupervisor.start({ root, workspaceRoots: [] })).rejects.toMatchObject({
-        code: 'busy',
-      })
-    })
+    const launch = vi.fn(async () => {})
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     const attaching = target.attach({
       workspaceRoot: second.workspaceRoot,
@@ -55,9 +50,9 @@ describe.skipIf(process.platform === 'win32')('owner admission and Quit', () => 
     try {
       await received.promise
       await vi.advanceTimersByTimeAsync(OWNER_LIMITS.request + 20)
-      await vi.waitFor(() => expect(launch).toHaveBeenCalledOnce(), { timeout: 500 })
       const next = await attaching
       expect(next.epoch).toBe(incumbent.epoch)
+      expect(launch).not.toHaveBeenCalled()
       expect(owner.valid(incumbent.lease, incumbent.epoch)).toBe(true)
     } finally {
       vi.useRealTimers()

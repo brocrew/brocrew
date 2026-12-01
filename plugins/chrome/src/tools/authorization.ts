@@ -27,6 +27,7 @@ export function browserIdentity(browser: ProfileBrowser): ProfileBrowser {
 }
 const checks = new WeakMap<ToolDeps, () => void>()
 export function checkToolAuthorization(deps: ToolDeps): void {
+  deps.signal?.throwIfAborted()
   checks.get(deps)?.()
 }
 

@@ -36,6 +36,10 @@ export const OWNER_RECOVERY = 'owner-recovery'
 /** Per-lease negotiation for served, pending, off and unknown route facts. */
 export const AGENT_ROUTES_FORMAT_2 = 'agent-routes-format-2'
 export const APP_HELD_CONNECTION = 'app-held-connection'
+export const IDLE_STOP_HANDOFF = 'idle-stop-handoff'
+/** Add a feature here and require it below when a release must replace an older idle service. */
+const SERVICE_FIXES_V1 = 'service-fixes-v1'
+export const REQUIRED_OWNER_FEATURES: readonly string[] = [SERVICE_FIXES_V1]
 export const OWNER_WIRE: WireVersion = {
   major: 2,
   minMinor: 0,
@@ -47,6 +51,8 @@ export const OWNER_WIRE: WireVersion = {
     OWNER_RECOVERY,
     AGENT_ROUTES_FORMAT_2,
     APP_HELD_CONNECTION,
+    IDLE_STOP_HANDOFF,
+    SERVICE_FIXES_V1,
     ...PLUGIN_FRAMEWORK_FEATURES,
   ],
 }
@@ -67,6 +73,7 @@ export type StopRecord = z.infer<typeof StopRecord>
 const Identity = { workspace: Hex, generation: Uuid }
 export const Command = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('probe') }),
+  z.strictObject({ kind: z.literal('stop-if-idle') }),
   z.strictObject({
     kind: z.literal('hello'),
     ...Identity,
@@ -119,6 +126,7 @@ export const OwnerDiagnostic = z.strictObject({
     'proof-pending',
     'restart-required',
     'released-owner-stalled',
+    'other-app',
     'io',
     'unknown',
   ]),
@@ -145,7 +153,9 @@ export class PluginSupervisorError extends Error {
       code === 'busy'
         ? 'Plugin busy. Try again.'
         : code === 'incompatible'
-          ? 'Update this copy of BroCrew to use this plugin.'
+          ? options?.diagnostic?.reason === 'other-app'
+            ? 'Another BroCrew is using plugins. Close it and try again.'
+            : 'Plugin service version mismatch. Close all BroCrew copies, then retry.'
           : code === 'download-stalled'
             ? 'The plugin download stalled. Try again.'
             : code === 'network'

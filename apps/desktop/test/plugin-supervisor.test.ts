@@ -38,6 +38,7 @@ import { SupervisorStorage } from '../src/main/plugins/supervisor/storage'
 import { bundleAWorker } from './helpers/bundle-a-worker'
 import * as Earlier from './helpers/supervisor-protocol-before-renew-retry'
 import { interpose } from './helpers/supervisor-interpose'
+import { registerSupervisorContinuityTests } from './plugin-supervisor-continuity-cases'
 
 const roots: string[] = [],
   owners: PluginSupervisor[] = [],
@@ -612,7 +613,7 @@ describe.skipIf(process.platform === 'win32')(
       await new Promise<void>((resolve) => server.listen(storage.socket, resolve))
       try {
         const lost = vi.fn()
-        const client = await attach(root, workspaces[0]!)
+        const client = await attach(root, workspaces[0]!, { requiredOwnerFeatures: [] })
         expect(client.features).toEqual([])
         await client.renew()
         await client.renew()
@@ -631,7 +632,10 @@ describe.skipIf(process.platform === 'win32')(
         ])
 
         storage.write(record)
-        const second = await attach(root, workspaces[1]!, { onLost: lost })
+        const second = await attach(root, workspaces[1]!, {
+          onLost: lost,
+          requiredOwnerFeatures: [],
+        })
         plan.lose = 1
         await expect(second.renew()).rejects.toMatchObject({ code: 'unavailable' })
         expect(lost).not.toHaveBeenCalled()
@@ -844,6 +848,7 @@ describe.skipIf(process.platform === 'win32')(
       })
       owners.push(owner)
       const lease = await attach(root, workspaces[0]!, {
+        requiredOwnerFeatures: [],
         wire: {
           major: OWNER_WIRE.major,
           minMinor: 2,
@@ -859,6 +864,7 @@ describe.skipIf(process.platform === 'win32')(
       ).rejects.toMatchObject({ code: 'incompatible' })
       expect(launch).not.toHaveBeenCalled()
     })
+    registerSupervisorContinuityTests({ fixture, attach, owners, renewingWire })
     it('four simultaneous starters converge on the single fenced incumbent', async () => {
       const { root, workspaces } = fixture()
       const launch = async () => {

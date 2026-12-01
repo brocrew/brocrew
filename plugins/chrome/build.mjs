@@ -123,7 +123,7 @@ export async function buildChromePackage(
         name: '@brocrew/chrome-plugin',
         version: JSON.parse(fs.readFileSync(path.join(root, 'manifest-template.json'))).version,
         type: 'module',
-        dependencies: { 'playwright-core': '1.61.0' },
+        dependencies: { 'playwright-core': '1.62.0' },
       },
       null,
       2,

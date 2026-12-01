@@ -53,6 +53,10 @@ async function main() {
     }
   process.on('message', (message) => {
     if (message === 'ping') process.send?.({ event: 'pong' })
+    if (message === 'shutdown') {
+      void owner.shutdown()
+      return
+    }
     if (message !== 'adopt') return
     void (async () => {
       const runId = randomUUID()

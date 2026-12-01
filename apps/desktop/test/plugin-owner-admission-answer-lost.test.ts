@@ -14,7 +14,7 @@ afterEach(cleanup)
 
 describe.skipIf(process.platform === 'win32')('the first answer of a new plugin service', () => {
   it('is lost: the retry is admitted within seconds by the same service', async () => {
-    const { root, workspaceRoot, start, attach } = await fixture()
+    const { root, workspaceRoot, start, attach, read } = await fixture()
     let proxy: Awaited<ReturnType<typeof interpose>> | undefined
     const launch = vi.fn(async () => {
       await start()
@@ -22,16 +22,18 @@ describe.skipIf(process.platform === 'win32')('the first answer of a new plugin 
       proxy.plan.hold = 1
     })
     const app = new PluginSupervisorAttachment()
-    const options = { root, workspaceRoot, build: 'fictional', launch }
+    const wire = {
+      ...OWNER_WIRE,
+      features: OWNER_WIRE.features.filter((one) => one !== APP_HELD_CONNECTION),
+    }
+    const options = { root, workspaceRoot, build: 'fictional', wire, launch }
     app.start(options)
-    // The service registered this app, but its answer never arrived.
-    expect(await app.ready()).toBe(false)
-    await proxy!.close()
-
-    const retried = performance.now()
-    app.start(options)
+    // The service registered this app, but its first answer never arrived.
     expect(await app.ready()).toBe(true)
-    expect(performance.now() - retried).toBeLessThan(OWNER_LIMITS.request)
+    expect(app.holdsLease()).toBe(true)
+    const epoch = read()?.epoch
+    await proxy!.close()
+    expect(read()).toMatchObject({ epoch, phase: 'accepting' })
     expect(launch).toHaveBeenCalledTimes(1)
     // Another app on the same workspace is still refused.
     await expect(attach({ generation: randomUUID() })).rejects.toMatchObject({

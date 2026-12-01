@@ -15,12 +15,14 @@ export async function interpose(root: string) {
     replies: string[] = [],
     plan: {
       lose: number
+      dropRequest: number
       hold: number
       stall: number
       beforeChallenge?: () => void
       beforeReply?: (request: string) => Promise<void> | undefined
     } = {
       lose: 0,
+      dropRequest: 0,
       hold: 0,
       stall: 0,
     },
@@ -39,6 +41,11 @@ export async function interpose(root: string) {
     owner.on('error', () => client.destroy())
     client.on('data', (chunk: Buffer) => {
       requests.push(chunk.toString())
+      if (plan.dropRequest > 0) {
+        plan.dropRequest--
+        client.destroy()
+        return
+      }
       request += chunk.toString()
       owner.write(chunk)
     })

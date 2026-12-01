@@ -24,6 +24,7 @@ import { createAgentChromeTools } from './tools/index.js'
 import { createCallJournal } from './callJournal.js'
 import type { CallJournal } from './callJournal.js'
 import { privateFolder } from './privatePaths.js'
+import { CallReceipts } from '../../shared/call-receipts.js'
 import releaseMetadata from '../manifest-template.json' with { type: 'json' }
 export const VERSION = releaseMetadata.version
 const ALLOWED_HOSTS = ['localhost', '127.0.0.1', '[::1]']
@@ -97,13 +98,20 @@ export async function startAgentChrome(
   } catch {
     logger.warn('call journal unavailable')
   }
+  const receipts = new CallReceipts()
   const server = await startHttpMcpServer({
     port: config.port,
     host: '127.0.0.1',
     allowedHosts: ALLOWED_HOSTS,
     middleware: [createAuthMiddleware(config.token, config.adminToken, logger)],
     createServer: () =>
-      createToolServer({ name: 'agent-chrome', version: VERSION, tools, observe: journal?.begin }),
+      createToolServer({
+        name: 'agent-chrome',
+        version: VERSION,
+        tools,
+        receipts,
+        observe: journal?.begin,
+      }),
     setupRoutes: (app) =>
       registerAdminRoutes(app, {
         store,

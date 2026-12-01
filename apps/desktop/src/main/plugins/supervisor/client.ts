@@ -7,12 +7,16 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { isAbsolute, join } from 'node:path'
 import { z } from 'zod'
 import { SupervisorStorage } from './storage'
+import { releasedDrainStalled } from './released-drain'
 import { isWithinOrSame } from '../private-files'
 import { workspacePluginRoot } from '../root-selection'
 import {
+  compatible,
   Hex,
+  IDLE_STOP_HANDOFF,
   OWNER_LIMITS,
   OWNER_WIRE,
+  REQUIRED_OWNER_FEATURES,
   AGENT_ROUTES_FORMAT_2,
   APP_HELD_CONNECTION,
   OWNER_RECOVERY,
@@ -80,48 +84,6 @@ async function waitForLaunch(launch: Promise<void>, signal?: AbortSignal): Promi
     ])
   } finally {
     if (cancel) signal.removeEventListener('abort', cancel)
-  }
-}
-const releasedDrains = new Map<string, { epoch: string; since: number }>()
-function releasedDrainStalled(
-  storage: SupervisorStorage,
-  record: OwnerRecord | null,
-  probe: 'live' | 'no-answer' | 'unknown',
-): boolean {
-  const id = `${storage.rootIdentity}\0${storage.identity}`
-  try {
-    const stop = storage.readStop()
-    if (
-      probe !== 'live' ||
-      !record ||
-      (record.phase !== 'draining' && record.phase !== 'blocked') ||
-      stop?.epoch !== record.epoch ||
-      stop.reason !== 'released'
-    ) {
-      releasedDrains.delete(id)
-      return false
-    }
-    const now = performance.now()
-    const previous = releasedDrains.get(id)
-    if (
-      !previous ||
-      previous.epoch !== record.epoch ||
-      !Number.isFinite(now) ||
-      now < previous.since
-    ) {
-      if (releasedDrains.size >= 64) releasedDrains.delete(releasedDrains.keys().next().value!)
-      releasedDrains.set(id, { epoch: record.epoch, since: now })
-      return false
-    }
-    const current = storage.read()
-    if (current?.epoch !== record.epoch || current.phase !== record.phase) {
-      releasedDrains.delete(id)
-      return false
-    }
-    return now - previous.since >= OWNER_LIMITS.cleanup
-  } catch {
-    releasedDrains.delete(id)
-    return false
   }
 }
 /**
@@ -213,6 +175,7 @@ export function supervisorRequest(
       command.kind === 'renew' ||
       command.kind === 'release' ||
       command.kind === 'probe' ||
+      command.kind === 'stop-if-idle' ||
       command.kind === 'hello'
     const deadline = bounded ? requestDeadline(() => finish(new NoReply())) : undefined
     const cancelled = () => {
@@ -267,6 +230,27 @@ export function pluginWorkspaceIdentity(workspaceRoot: string): string {
   const hash = createHash('sha256').update(realpathSync(workspaceRoot)).digest('hex')
   return `${hash.slice(0, 8)}-${hash.slice(8, 12)}-5${hash.slice(13, 16)}-a${hash.slice(17, 20)}-${hash.slice(20, 32)}`
 }
+async function observeStoppedOwner(
+  read: () => OwnerRecord | null,
+  epoch: string,
+  withinMs: number,
+  signal?: AbortSignal,
+): Promise<OwnerRecord | null> {
+  const until = performance.now() + withinMs
+  for (;;) {
+    signal?.throwIfAborted()
+    const record = read()
+    if (
+      !record ||
+      record.epoch !== epoch ||
+      record.phase === 'stopped' ||
+      record.phase === 'blocked' ||
+      performance.now() >= until
+    )
+      return record
+    await delay(20, undefined, { signal })
+  }
+}
 export interface SupervisorClientOptions {
   /** No fallback, even in tests. All workspace copies must use this same global root. */
   root: string
@@ -274,6 +258,7 @@ export interface SupervisorClientOptions {
   generation: string
   build: string
   wire?: WireVersion
+  requiredOwnerFeatures?: readonly string[]
   /** Resolves once the launched owner has published readiness. */
   launch?: () => Promise<void>
   signal?: AbortSignal
@@ -365,7 +350,8 @@ export class PluginWorkspaceLease {
       let launchError: unknown
       let record = readOwner()
       phase = record?.phase ?? 'missing'
-      let launched = false
+      const attemptedLaunches = new Set<string>()
+      let launchOpportunity = record?.epoch ?? 'missing'
       let probe: 'live' | 'no-answer' | 'unknown' = 'unknown'
       if (record && (record.phase === 'blocked' || record.phase === 'draining')) {
         const observed = record
@@ -395,8 +381,10 @@ export class PluginWorkspaceLease {
       const stalled = releasedDrainStalled(storage, record, probe)
       const launchOnce = async () => {
         options.signal?.throwIfAborted()
-        if (launched) return
-        launched = true
+        const opportunity = record?.epoch ?? launchOpportunity
+        if (attemptedLaunches.has(opportunity)) return
+        attemptedLaunches.add(opportunity)
+        launchOpportunity = opportunity
         if (!options.launch) refuse()
         const root = realpathSync.native(storage!.root)
         const identity = `${process.platform === 'win32' ? root.toLowerCase() : root}\0${storage!.identity}`
@@ -410,8 +398,106 @@ export class PluginWorkspaceLease {
       }
       if (record?.wire.major === 1 && options.launch && (options.wire ?? OWNER_WIRE).major > 1)
         await launchOnce()
+      const requiredOwnerFeatures = options.requiredOwnerFeatures ?? REQUIRED_OWNER_FEATURES
+      const wireCompatible = (candidate: OwnerRecord) =>
+        compatible(candidate.wire, options.wire ?? OWNER_WIRE) !== null
+      let compatibleIncumbentEpoch: string | undefined
+      const acceptable = (candidate: OwnerRecord) =>
+        wireCompatible(candidate) &&
+        (candidate.wire.major === 1 ||
+          candidate.epoch === compatibleIncumbentEpoch ||
+          requiredOwnerFeatures.every((feature) => candidate.wire.features.includes(feature)))
+      const settleRequiredOwner = async () => {
+        const inspected = new Set<string>()
+        while (
+          record?.phase === 'accepting' &&
+          record.wire.major !== 1 &&
+          !acceptable(record) &&
+          options.launch
+        ) {
+          const previous = record
+          if (!previous.wire.features.includes(IDLE_STOP_HANDOFF)) {
+            if (!wireCompatible(previous)) throw new PluginSupervisorError('incompatible')
+            compatibleIncumbentEpoch = previous.epoch
+            break
+          }
+          if (inspected.has(previous.epoch)) throw new PluginSupervisorError('cleanup-pending')
+          inspected.add(previous.epoch)
+          let stopping: boolean | undefined
+          let unanswered = false
+          try {
+            stopping = z
+              .strictObject({ stopping: z.boolean() })
+              .parse(
+                await supervisorRequest(
+                  storage!,
+                  previous,
+                  { kind: 'stop-if-idle' },
+                  options.signal,
+                ),
+              ).stopping
+          } catch (error) {
+            if (
+              !(error instanceof NoReply) &&
+              !(error instanceof PluginSupervisorError && error.code === 'busy')
+            )
+              throw error
+            unanswered = error instanceof NoReply
+          }
+          record = readOwner()
+          if (record?.epoch === previous.epoch && record.phase === 'accepting') {
+            if (stopping === false && wireCompatible(previous)) {
+              compatibleIncumbentEpoch = previous.epoch
+              break
+            }
+            if (stopping === false)
+              throw new PluginSupervisorError('incompatible', {
+                diagnostic: {
+                  phase: 'accepting',
+                  stage: 'hello',
+                  probe: 'live',
+                  reason: 'other-app',
+                },
+              })
+            if (!unanswered || !previous.wire.features.includes(OWNER_RECOVERY))
+              throw new PluginSupervisorError('cleanup-pending')
+            let probeUnanswered = false
+            try {
+              await supervisorRequest(storage!, previous, { kind: 'probe' }, options.signal)
+            } catch (error) {
+              if (!(error instanceof NoReply)) throw error
+              probeUnanswered = true
+            }
+            record = readOwner()
+            if (record?.epoch === previous.epoch && record.phase === 'accepting') {
+              if (probeUnanswered) {
+                await launchOnce()
+                continue
+              }
+              throw new PluginSupervisorError('cleanup-pending')
+            }
+          }
+          if (record?.epoch === previous.epoch && record.phase === 'draining') {
+            // Wait for the fenced stop record before launching a replacement.
+            record = await observeStoppedOwner(
+              readOwner,
+              previous.epoch,
+              OWNER_LIMITS.cleanup + OWNER_LIMITS.request,
+              options.signal,
+            )
+            if (record?.epoch === previous.epoch && record.phase !== 'stopped')
+              throw new PluginSupervisorError('cleanup-pending')
+          }
+          if (!record || record.phase === 'stopped') {
+            launchOpportunity = previous.epoch
+            await launchOnce()
+          }
+        }
+      }
+      await settleRequiredOwner()
       if (!record || record.phase === 'stopped' || (probe === 'no-answer' && options.launch))
         await launchOnce()
+      await settleRequiredOwner()
       if (record && (record.phase === 'blocked' || record.phase === 'draining')) {
         let cause = launchError
         for (let depth = 0; depth < 6 && cause && typeof cause === 'object'; depth++) {
@@ -444,6 +530,7 @@ export class PluginWorkspaceLease {
             ...(stalled && record ? { ownerEpoch: record.epoch } : {}),
           },
         )
+      if (!acceptable(record)) throw new PluginSupervisorError('incompatible')
       phase = record.phase
       stage = 'hello'
       const helloCommand: Command = {
@@ -481,13 +568,34 @@ export class PluginWorkspaceLease {
             })
         }
         options.signal?.throwIfAborted()
-        if (!(error instanceof NoReply) || !options.launch || launched) throw error
-        await launchOnce()
-        const successor = readOwner()
-        if (!successor || successor.phase !== 'accepting') throw error
-        record = successor
-        phase = successor.phase
-        answer = await supervisorRequest(storage, record, helloCommand, options.signal)
+        if (!(error instanceof NoReply) || !options.launch) throw error
+        const lostHelloEpoch = record.epoch
+        record = readOwner()
+        if (!record || record.phase === 'stopped') {
+          launchOpportunity = lostHelloEpoch
+          await launchOnce()
+        }
+        await settleRequiredOwner()
+        if (!record || record.phase !== 'accepting') throw error
+        if (!acceptable(record)) throw new PluginSupervisorError('incompatible')
+        phase = record.phase
+        try {
+          answer = await supervisorRequest(storage, record, helloCommand, options.signal)
+        } catch (retryError) {
+          if (!(retryError instanceof NoReply) || !options.launch) throw retryError
+          const unansweredEpoch = record.epoch
+          record = readOwner()
+          if (!record || record.phase !== 'accepting' || record.epoch === unansweredEpoch) {
+            launchOpportunity = unansweredEpoch
+            await launchOnce()
+          }
+          await settleRequiredOwner()
+          if (!record || record.phase !== 'accepting' || record.epoch === unansweredEpoch)
+            throw retryError
+          if (!acceptable(record)) throw new PluginSupervisorError('incompatible')
+          phase = record.phase
+          answer = await supervisorRequest(storage, record, helloCommand, options.signal)
+        }
       }
       const hello = Hello.parse(answer)
       const lease = new PluginWorkspaceLease(storage, record, options, workspaceId, hello)
@@ -660,15 +768,12 @@ export class PluginWorkspaceLease {
       if (result.remaining) return true
       // Give the owner its drain wait plus one request window to publish the stop record.
       // Quit may return while fenced cleanup continues; only the record confirms a clean stop.
-      const until = performance.now() + OWNER_LIMITS.drain + OWNER_LIMITS.request
-      while (performance.now() < until) {
-        const record = this.storage.read()
-        if (!record || record.epoch !== this.record.epoch || record.phase === 'blocked')
-          return false
-        if (record.phase === 'stopped') return true
-        await new Promise((resolve) => setTimeout(resolve, 10))
-      }
-      return false
+      const record = await observeStoppedOwner(
+        () => this.storage.read(),
+        this.record.epoch,
+        OWNER_LIMITS.drain + OWNER_LIMITS.request,
+      )
+      return record?.epoch === this.record.epoch && record.phase === 'stopped'
     } catch {
       return false
     } finally {
