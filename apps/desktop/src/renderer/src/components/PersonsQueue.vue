@@ -2,7 +2,10 @@
 import { A_PERSONS_ANSWER_TO_AN_ENDED_QUESTION } from '../../../shared/persons-questions-read'
 import type { WorkInHand } from '../../../shared/question-contracts'
 
-import { computed, ref, useId } from 'vue'
+import { computed, inject, ref, useId } from 'vue'
+import { providersNotChosenIn } from '../lib/agent-store'
+import { owedHere } from '../lib/owed-here'
+import { WAITING_CORNER } from '../lib/waiting-corner'
 // Shared kind and time wording is read by both queue and conversation cards.
 import {
   DID_WORDS,
@@ -17,13 +20,20 @@ import {
   type StalledWorkRow,
 } from '../lib/persons-queue'
 import { sinceWords } from '../lib/queue-time'
-import { permissionOutcomes, permissionShortcutFor, shortcutFor } from '../lib/attention'
+import {
+  permissionOutcomes,
+  permissionShortcutFor,
+  shortcutFor,
+  type AttentionRequest,
+} from '../lib/attention'
 import { LIMIT_WORDS } from '../lib/user-input-offer'
 import { TAKE_BACK } from '../lib/take-back'
 import { drawnFrom } from '../lib/waiting-order'
 import { TAKE_IT_OVER_TO_ANSWER_HERE } from '../lib/taking-over'
 import { questionOnTheQueue, type QuestionCardReading } from '../lib/question-card'
 import type { PermissionDecision, UserInputResponse } from '../../../shared/runtime-ipc'
+import AttentionQueue from './AttentionQueue.vue'
+import WaitingProviderChoice from './WaitingProviderChoice.vue'
 import InstructionAsks from './InstructionAsks.vue'
 import McpServerRequests from './McpServerRequests.vue'
 import WorkWaits from './WorkWaits.vue'
@@ -199,7 +209,37 @@ const serverRequestsSaySomething = computed(
         serverRequests.value.partial ||
         serverRequests.value.stale)),
 )
-const corner = computed(() => queue.corner.value)
+const runtimeCorner = props.floating ? inject(WAITING_CORNER, null) : null
+const choices = computed(() => providersNotChosenIn(runtimeCorner?.agents.value ?? null))
+const corner = computed(() => {
+  const head = queue.corner.value
+  const count = runtimeCorner?.total.value ?? owedHere(queue, null)
+  return {
+    count,
+    heading: count === (head?.count ?? 0) ? (head?.heading ?? 'Waiting on you') : 'Waiting on you',
+  }
+})
+function openLiveRequest(request: AttentionRequest): void {
+  emit('leave')
+  runtimeCorner?.openRequest(request)
+}
+
+function openProviderChoice(slug: string): void {
+  emit('leave')
+  runtimeCorner?.openAgent(slug)
+}
+
+const hasWorkCards = computed(() => {
+  const cards = queue.workCards.value
+  const { incidents, recoveries } = queue.workWaits.value
+  return (
+    cards.incidents.length > 0 ||
+    cards.recoveries.length > 0 ||
+    incidents.unread ||
+    !!incidents.short ||
+    !!recoveries.short
+  )
+})
 
 /** ⛔ **Go to the conversation the work is in** — `PersonsQueueDoors.open`, and it settles nothing. */
 function openStalled(row: StalledWorkRow): void {
@@ -339,7 +379,11 @@ function answer(row: PersonsQueueRow, response: UserInputResponse): void {
       stalledRows.length > 0 ||
       stoppedCards.length > 0 ||
       (props.floating &&
-        ((view !== null && (view.partial || view.stale || view.noLedger || view.rowsDropped)) ||
+        (corner.count > 0 ||
+          !!runtimeCorner?.requests.value.length ||
+          choices.length > 0 ||
+          hasWorkCards ||
+          (view !== null && (view.partial || view.stale || view.noLedger || view.rowsDropped)) ||
           stalled?.unread === true ||
           !!stalled?.short ||
           stopped?.unread === true ||
@@ -370,14 +414,11 @@ function answer(row: PersonsQueueRow, response: UserInputResponse): void {
           ><svg class="icon"><use href="#i-question" /></svg
         ></span>
         <strong data-cy="persons-queue-heading">{{
-          expanded ? (corner?.heading ?? 'Waiting on you') : 'Waiting on you'
+          expanded ? corner.heading : 'Waiting on you'
         }}</strong>
-        <span
-          v-if="!expanded || (corner?.count ?? 0) > 0"
-          class="pq-count"
-          data-cy="persons-queue-count"
-          >{{ corner?.count ?? 0 }}</span
-        >
+        <span v-if="!expanded || corner.count > 0" class="pq-count" data-cy="persons-queue-count">{{
+          corner.count
+        }}</span>
       </button>
     </header>
 
@@ -801,10 +842,30 @@ function answer(row: PersonsQueueRow, response: UserInputResponse): void {
 
       <!-- ⚑ **D-017 · R19 · the asks, in the corner** — below the rows, each decided on its own row.
            ⛔ The corner copy only; see `asks` above. -->
+      <template v-if="props.floating && runtimeCorner">
+        <AttentionQueue
+          v-if="runtimeCorner.requests.value.length > 0"
+          :requests="runtimeCorner.requests.value"
+          :now="runtimeCorner.clock.value"
+          @decide="runtimeCorner.decide"
+          @open="openLiveRequest"
+        />
+        <WaitingProviderChoice
+          v-for="agent in choices"
+          :key="agent.slug"
+          :agent="agent"
+          :identities="runtimeCorner.agents.value"
+          @open="openProviderChoice"
+        />
+      </template>
       <InstructionAsks v-if="props.floating" floating />
       <!-- The agents' requests to register an MCP server, in the corner, each decided on its row. -->
       <McpServerRequests v-if="props.floating" floating />
-      <WorkWaits v-if="props.floating" part="todos" floating @leave="emit('leave')" />
+      <template v-if="props.floating">
+        <WorkWaits part="todos" floating @leave="emit('leave')" />
+        <WorkWaits part="incidents" floating @leave="emit('leave')" />
+        <WorkWaits part="recoveries" floating @leave="emit('leave')" />
+      </template>
       <!-- ⚑ **F097 · the work waiting on the person's reply, in the corner** — below the asks, each
            row a door to its conversation. ⛔ The corner copy only; see `replies` above. -->
       <WaitingOnWhoWrote v-if="props.floating" floating @leave="emit('leave')" />

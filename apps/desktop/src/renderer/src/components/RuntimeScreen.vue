@@ -89,6 +89,7 @@ import {
   onBeforeUnmount,
   onMounted,
   onUnmounted,
+  provide,
   ref,
   watch,
 } from 'vue'
@@ -155,6 +156,7 @@ import WaitingOnYou from './WaitingOnYou.vue'
 import CanonicalDocumentOverlay from './CanonicalDocumentOverlay.vue'
 import RecentActivity from './RecentActivity.vue'
 import { usePersonsQueue } from '../lib/persons-queue'
+import { WAITING_CORNER } from '../lib/waiting-corner'
 // 🔴 **636 · the reading `621` built and left with no reader** — see {@link readWhatIsWaiting}.
 // ⚠️ **This file is `631`'s and the edit is deliberately four small ones**; the response document
 // names every line so the merge can be sequenced rather than discovered.
@@ -1551,6 +1553,16 @@ const { decideFromOverview, openRequest, heldHere, goToTheWork } = useRuntimeQue
   answerATodo,
   moveRequest,
   takeBackForAPerson,
+})
+
+provide(WAITING_CORNER, {
+  total: computed(() => homeNeedsYou.value.total),
+  requests: waitingHere,
+  clock,
+  agents: agentStore.identities,
+  decide: decideFromOverview,
+  openRequest,
+  openAgent: (slug) => openProfile(slug, 'settings'),
 })
 
 /** Handle the new-conversation and history shortcuts. */

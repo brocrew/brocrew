@@ -324,6 +324,7 @@ export async function aWaitingPageWithEveryCard(
   every = false,
   oneWall = false,
   notices?: number,
+  stoppedIncident = false,
 ): Promise<Mounted> {
   const rows = ASKERS.map((asker, at) => cardOf(asker, `req_${String(at)}`))
   const nameIt = (slug: string): string => slug.charAt(0).toUpperCase() + slug.slice(1)
@@ -407,7 +408,18 @@ export async function aWaitingPageWithEveryCard(
       : undefined,
     every ? { walked: [SERVER], lastLookAnswered: true, nameOf: nameIt } : undefined,
     { walked: walked(STOPS, 'every-conversation-that-was-given-work'), lastLookAnswered: true },
-    every ? { incidents: [INCIDENT, RECOVERY], lastLookAnswered: true, rowsUnread: 0 } : undefined,
+    every
+      ? {
+          incidents: [
+            stoppedIncident
+              ? { ...INCIDENT, kind: 'stopped', cause: 'turn_interrupted' }
+              : INCIDENT,
+            RECOVERY,
+          ],
+          lastLookAnswered: true,
+          rowsUnread: 0,
+        }
+      : undefined,
   )
   const m = mount(WaitingOnYou, { needsYou: [], clock: NOW }, { width, height })
   await nextTick()
