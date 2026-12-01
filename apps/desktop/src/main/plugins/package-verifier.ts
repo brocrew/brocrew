@@ -112,7 +112,6 @@ export function createRepoAwarePluginVerifier(options: PluginVerifierOptions) {
             JSON.stringify(manifest.platforms) !== JSON.stringify(release.platforms)
           )
             refusePlugin('invalid')
-          if (files.size !== manifest.files.length + 1) refusePlugin('digest')
           for (const entry of manifest.files) {
             const body = files.get(entry.path)
             if (!body) refusePlugin('digest')

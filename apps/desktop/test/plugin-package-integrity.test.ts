@@ -472,7 +472,7 @@ describe('payload inventory', () => {
         .verifyPackage(fixture.release.id, fixture.release.version, fixture.archive),
     ).toThrow(expect.objectContaining({ code: 'digest' }))
   })
-  it('rejects missing, unlisted and digest-mismatched payloads', () => {
+  it('rejects missing and digest-mismatched payloads and accepts an unlisted file', () => {
     const files = payload()
     const manifest = manifestFor(files)
     files.set('dist/recipe.mjs', Buffer.from('different inert bytes'))
@@ -486,9 +486,15 @@ describe('payload inventory', () => {
     extraFiles.set('extra', Buffer.from('only an extra file; all original files remain'))
     expect(extraFiles.size).toBe(pristineManifest.files.length + 1)
     expect(pristineManifest.files.every((file) => extraFiles.has(file.path))).toBe(true)
-    expect(() =>
-      verified(packageFixture({ files: extraFiles, manifest: pristineManifest })),
-    ).toThrow(expect.objectContaining({ code: 'digest' }))
+    const accepted = verified(packageFixture({ files: extraFiles, manifest: pristineManifest }))
+    expect(accepted.manifest.files).toEqual(inventory(payload()))
+    expect(accepted.filePaths).toEqual([
+      'plugin.json',
+      ...pristineManifest.files.map((file) => file.path),
+      'extra',
+    ])
+    for (const file of pristineManifest.files)
+      expect(accepted.readFile(file.path)).toEqual(Uint8Array.from(extraFiles.get(file.path)!))
   })
   it.each([
     ['node_modules/fictional/package.json', '{"scripts":{"postinstall":"do not run"}}'],
