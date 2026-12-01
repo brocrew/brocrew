@@ -72,6 +72,9 @@ it('stops a retained host when its cancelled call cannot provide a receipt after
   receiptUnreachable()
   await vi.waitFor(() => expect(f.stop).toHaveBeenCalledOnce())
   await pending.catch(() => undefined)
+  const next = await f.controller.attach(f.local.sink)
+  await vi.waitFor(() => expect(f.starts()).toBe(2))
+  await f.controller.detach(next)
 })
 
 it('stops a receipt-capable host at the last lease when a receipt was already unreachable', async () => {
