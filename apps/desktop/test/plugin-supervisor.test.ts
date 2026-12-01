@@ -930,6 +930,30 @@ describe.skipIf(process.platform === 'win32')(
       expect(current.epoch).not.toBe(oldEpoch)
       expect(await old.closed).toBeUndefined()
     })
+    it('hands off when idle expiry races the incompatible stop request', async () => {
+      const { root, workspaces } = fixture()
+      let now = 0
+      const old = await PluginSupervisor.start({
+        root,
+        workspaceRoots: [],
+        now: () => now,
+        tickEvery: 60_000,
+        idleGraceMs: 600_000,
+      })
+      owners.push(old)
+      const leaving = await attach(root, workspaces[0]!)
+      const oldEpoch = leaving.epoch
+      expect(await leaving.close()).toBe(true)
+      now = 600_000
+      const wire = { ...OWNER_WIRE, major: OWNER_WIRE.major + 1 }
+      const launch = vi.fn(async () => {
+        owners.push(await PluginSupervisor.start({ root, workspaceRoots: [], wire }))
+      })
+      const joined = await attach(root, workspaces[1]!, { wire, launch })
+      expect(joined.epoch).not.toBe(oldEpoch)
+      expect(launch).toHaveBeenCalledOnce()
+      expect(await old.closed).toBeUndefined()
+    })
     it('replaces an incompatible owner only after its last app released and its child exited', async () => {
       const { root, workspaces } = fixture()
       const old = await PluginSupervisor.start({ root, workspaceRoots: [], idleGraceMs: 600_000 })
