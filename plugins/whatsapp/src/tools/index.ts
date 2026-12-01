@@ -346,10 +346,7 @@ export function createWhatsAppTools(deps: ToolDeps): ToolHandler[] {
           { signal: currentRequestSignal(), timeoutMs: 70_000 },
           MEDIA_REFUSALS,
         )) as { kind?: string; mime?: string; size?: number; path?: string; preview?: string }
-        if (
-          typeof body.path !== 'string' ||
-          path.dirname(body.path) !== config.downloads
-        )
+        if (typeof body.path !== 'string' || path.dirname(body.path) !== config.downloads)
           throw new Error('unavailable')
         return {
           content: [

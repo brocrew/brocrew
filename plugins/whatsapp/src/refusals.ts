@@ -11,7 +11,7 @@ export const REFUSALS = Object.freeze({
   duplicate: 'This message was already sent to this group in the last hour.',
   'two-groups': "Two groups have this name. Use the group's id from list_groups.",
   'file-type': "This file can't be sent: its type isn't allowed.",
-  'no-media': 'This message has no media up to 25 MB.',
+  'no-media': 'Media unavailable. Try another message.',
   busy: 'Plugin busy. Try again.',
 })
 export type RefusalCode = keyof typeof REFUSALS | 'file'
