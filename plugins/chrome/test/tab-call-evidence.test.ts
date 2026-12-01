@@ -53,6 +53,19 @@ it('a window lookup that does not answer fails within the timeout with nothing s
   expect(page.mouseCalls).toEqual([])
 })
 
+it('a snapshot on an unresponsive page explains its timeout', async () => {
+  const { page, tabId, failure } = await setup()
+  const snapshot = vi.spyOn(page, 'ariaSnapshot').mockRejectedValue(
+    Object.assign(new Error('page.ariaSnapshot: Timeout 10000ms exceeded'), {
+      name: 'TimeoutError',
+    }),
+  )
+  expect(await failure('snapshot', { tabId, timeoutMs: 10_000 })).toBe(
+    `Reading tab ${tabId} timed out. Try another tab.`,
+  )
+  expect(snapshot).toHaveBeenCalledWith({ mode: 'ai', timeout: 10_000 })
+})
+
 it('a call cancelled while it waits for the tab says so and never acts', async () => {
   const { h, page, tabId, locator, failure } = await setup()
   let release!: () => void

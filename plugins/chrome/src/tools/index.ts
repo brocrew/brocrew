@@ -355,7 +355,14 @@ export function buildToolDefs(): ToolDef[] {
               body: string
               next: number | null
             }> => {
-              const full = await page.ariaSnapshot({ mode: 'ai', timeout })
+              let full: string
+              try {
+                full = await page.ariaSnapshot({ mode: 'ai', timeout })
+              } catch (error) {
+                if (error instanceof Error && error.name === 'TimeoutError')
+                  throw new ToolError(`Reading tab ${tab.id} timed out. Try another tab.`)
+                throw error
+              }
               tab.refs = new Set([...full.matchAll(/\[ref=([A-Za-z0-9]+)\]/g)].map((m) => m[1]))
               return pageText(full, offset, max)
             }
