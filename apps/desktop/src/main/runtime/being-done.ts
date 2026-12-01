@@ -98,7 +98,8 @@ export class BeingDoneTracker {
    * | `assistant_message` with no `parentToolCallId` | stops streaming | *"Deltas are progressive rendering; the authoritative message is the truth"* (068) |
    * | `assistant_message` WITH a `parentToolCallId` | nothing | a sub-agent's words go to its card, and the conversation's own answer is still being written |
    * | `turn` | clears the phase, stops streaming | the turn it described is over |
-   * | `compaction` | clears the phase if it is `compacting` | *"A compaction row ENDS a `compacting` pill"* (717) — Codex raises the phase when its item OPENS and says nothing more before the row |
+   * | `compaction` with no `parentToolCallId` | clears the phase if it is `compacting` | *"A compaction row ENDS a `compacting` pill"* (717) — Codex raises the phase when its item OPENS and says nothing more before the row |
+   * | `compaction` WITH a `parentToolCallId` | nothing | a sub-agent's compaction is its own context; the adapter never raises the pill for it |
    * | a `status` that moves between `working` and `waiting_permission` | keeps the phase; back to `working`, restarts the stamp | a card opened, or settled — see below |
    * | any other `status` whose state DIFFERS from the last | clears the phase | see below — this is the row that is not a copy |
    * | `unknown` with `degradedFrom: 'activity'` | clears the phase, and SAYS why | `an-unenumerated-state-counts-as-success` |
@@ -187,8 +188,14 @@ export class BeingDoneTracker {
         this.openCalls.clear()
         break
       case 'compaction':
-        // ⚑ **717 · the row is the compaction's END** — `transcript.ts`' rule, see the table.
-        if (told.said === 'an-activity' && told.phase === 'compacting') told = NOTHING_RIGHT_NOW
+        // ⚑ **717 · the row is the compaction's END** — `transcript.ts`' rule, see the table. A
+        // sub-agent's compaction is its own, and ends nothing of this conversation's.
+        if (
+          event.parentToolCallId === undefined &&
+          told.said === 'an-activity' &&
+          told.phase === 'compacting'
+        )
+          told = NOTHING_RIGHT_NOW
         break
       case 'status':
         if (aCardOpensOrSettles(this.status, event.state)) {
