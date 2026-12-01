@@ -19,7 +19,7 @@ import {
   withNotes,
 } from './common.js'
 import type { ToolDef } from './common.js'
-import { dropPending, fetchToDisk, saveDownload } from './downloads.js'
+import { dropPending, fetchToDisk, saveDownload, waitForDownload } from './downloads.js'
 
 export function buildFileToolDefs(): ToolDef[] {
   return [
@@ -68,6 +68,7 @@ export function buildFileToolDefs(): ToolDef[] {
         const { notes } = await onTab(deps, a, ({ tab, page }) =>
           locate(tab, page, a.ref as string).setInputFiles(files, {
             timeout: ms,
+            signal: deps.signal,
           }),
         )
         return withNotes({ ok: true, files: files.length }, notes)
@@ -91,16 +92,21 @@ export function buildFileToolDefs(): ToolDef[] {
           if (target !== undefined) tab.refs = null
           let savedFile: string | undefined
           const save = async () => {
-            const [download] = await Promise.all([
-              page.waitForEvent('download', {
-                timeout: ms,
-                predicate: (download) =>
-                  deps.browser.downloadIsPrivate?.(tab.profile, download) ?? true,
-              }),
+            const eventStop = new AbortController()
+            const eventSignal = deps.signal
+              ? AbortSignal.any([deps.signal, eventStop.signal])
+              : eventStop.signal
+            const observedDownload = waitForDownload(
+              page,
+              ms,
+              (download) => deps.browser.downloadIsPrivate?.(tab.profile, download) ?? true,
+              eventSignal,
+            )
+            const action = (
               target === undefined
-                ? loc!.click({ timeout: ms })
+                ? loc!.click({ timeout: ms, signal: deps.signal })
                 : page
-                    .goto(target, { waitUntil: 'commit', timeout: ms })
+                    .goto(target, { waitUntil: 'commit', timeout: ms, signal: deps.signal })
                     .catch((error: unknown) => {
                       // Chrome ends a navigation when it becomes a download. This
                       // alone is not success: the matching download must still arrive.
@@ -109,8 +115,15 @@ export function buildFileToolDefs(): ToolDef[] {
                         !/net::ERR_ABORTED|Download is starting/i.test(error.message)
                       )
                         throw error
-                    }),
-            ])
+                    })
+            ).catch((error: unknown) => {
+              eventStop.abort(error)
+              throw error
+            })
+            const [observed, acted] = await Promise.allSettled([observedDownload, action])
+            if (acted.status === 'rejected') throw acted.reason
+            if (observed.status === 'rejected') throw observed.reason
+            const download = observed.value
             dropPending(tab, download)
             return saveDownload(
               deps,
@@ -156,11 +169,12 @@ export function buildFileToolDefs(): ToolDef[] {
         const save = async () => {
           const download =
             waiting?.download ??
-            (await tab.page.waitForEvent('download', {
-              timeout: ms,
-              predicate: (download) =>
-                deps.browser.downloadIsPrivate?.(tab.profile, download) ?? true,
-            }))
+            (await waitForDownload(
+              tab.page,
+              ms,
+              (download) => deps.browser.downloadIsPrivate?.(tab.profile, download) ?? true,
+              deps.signal,
+            ))
           dropPending(tab, download)
           return deps.browser.operate(tab.profile, () =>
             saveDownload(

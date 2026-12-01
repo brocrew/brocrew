@@ -30,6 +30,8 @@ export async function runPluginSupervisor(configPath: string, expectedDigest: st
     root: config.root,
     workspaceRoots: config.workspaceRoots,
     lifecycle: Boolean(config.lifecycle),
+    // Cover quit and reopen or an app update. Real update duration has not been measured.
+    idleGraceMs: 10 * 60_000,
     recoverPrevious: async (previous) => {
       if (await previousRunsProvenStopped(config.root, { previous })) return true
       throw new PluginSupervisorError('cleanup-pending', {

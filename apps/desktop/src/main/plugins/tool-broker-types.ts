@@ -43,6 +43,7 @@ export interface BrokerProgress {
   readonly message?: string
 }
 export interface PluginExecution {
+  readonly dispatched?: boolean
   readonly result: Promise<BrokerReply>
   /** Only the trusted transport may resolve this, after execution and its streams have stopped. */
   readonly quiescent: Promise<void>
@@ -50,11 +51,14 @@ export interface PluginExecution {
   cancel(): void | Promise<void>
 }
 export interface BrokerServer {
+  reconcile?(): void
+  hasUnreachableReceipt?(): boolean
   /** The transport owns idle timeouts; a failed call stays counted until its quiescence is proven. */
   tool(
     request: BrokerRequest,
     signal: AbortSignal,
     onprogress?: (progress: BrokerProgress) => void,
+    onUnreachableReceipt?: () => void,
   ): PluginExecution
 }
 export type BrokerFailure =
@@ -77,6 +81,7 @@ export interface BrokerOptions {
   /** Trusted owner proof for the exact retained host and its descendants, never plugin input. */
   readonly hostExited?: Promise<void>
   readonly audit?: (event: BrokerAudit) => void
+  readonly onUnreachableReceipt?: () => void
 }
 declare const workspaceBrand: unique symbol
 declare const agentBrand: unique symbol
@@ -107,6 +112,7 @@ export interface PluginToolBroker {
     invalidate(): void
     /** Positive completion of every dispatched call; a failed/absent proof never grants this. */
     hasCompletionProof(): boolean
+    hasUnreachableReceipt?(): boolean
   }
   status(): Readonly<{
     available: boolean

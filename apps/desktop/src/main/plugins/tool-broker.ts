@@ -3,6 +3,7 @@ import {
   type PluginCallDiagnostic,
   type PluginToolFailureReason,
 } from './tool-diagnostics'
+import { CALL_SLOTS } from '../../../../../plugins/shared/call-receipts'
 import { randomUUID } from 'node:crypto'
 import { collidingToolNames, externalMcpNameRefusal } from '../../shared/external-mcp'
 import { pluginSha256 } from './package-digests'
@@ -25,8 +26,6 @@ import type {
 } from './tool-broker-types'
 export type * from './tool-broker-types'
 
-/** Running calls plus calls whose completion is unknown. */
-const IN_FLIGHT_LIMIT = 64
 export class PluginBrokerError extends Error {
   constructor(
     readonly code: BrokerFailure,
@@ -144,7 +143,11 @@ export function createPluginToolBroker(options: BrokerOptions): PluginToolBroker
       }
     }),
   )
-  const server = { tool: options.server.tool.bind(options.server) }
+  const server = {
+    tool: options.server.tool.bind(options.server),
+    reconcile: options.server.reconcile?.bind(options.server),
+    hasUnreachableReceipt: options.server.hasUnreachableReceipt?.bind(options.server),
+  }
   const audit = options.audit
   const workspaceHandles = new WeakMap<object, Workspace>()
   const actors = new WeakMap<object, Actor>()
@@ -184,7 +187,7 @@ export function createPluginToolBroker(options: BrokerOptions): PluginToolBroker
     })
   }
   function retain(job: Job): void {
-    if (job.quiet || uncertain.has(job)) return
+    if (job.quiet || job.execution?.dispatched === false || uncertain.has(job)) return
     uncertain.add(job)
     log('call', undefined, 'call-state', callState(job, 'completion-unknown'))
   }
@@ -214,8 +217,8 @@ export function createPluginToolBroker(options: BrokerOptions): PluginToolBroker
             code,
             job.name,
             job.reply?.ok === false ? job.reply.cause : undefined,
-            true,
-            job.quiet,
+            job.execution?.dispatched !== false,
+            job.quiet && job.reply?.ok === true,
             job.reply?.ok === false ? job.reply.error : undefined,
           ),
         )
@@ -279,13 +282,18 @@ export function createPluginToolBroker(options: BrokerOptions): PluginToolBroker
       _meta: job._meta,
     })
     try {
-      job.execution = server.tool(request, job.controller.signal, (progress) => {
-        if (job.state === 'running' && !job.answered) {
-          const stage = pluginToolActivityStages.find((one) => one === progress.message)
-          if (stage) job.lastStage = stage
-          job.onprogress?.(progress)
-        }
-      })
+      job.execution = server.tool(
+        request,
+        job.controller.signal,
+        (progress) => {
+          if (job.state === 'running' && !job.answered) {
+            const stage = pluginToolActivityStages.find((one) => one === progress.message)
+            if (stage) job.lastStage = stage
+            job.onprogress?.(progress)
+          }
+        },
+        options.onUnreachableReceipt,
+      )
       if (
         !job.execution ||
         typeof job.execution.cancel !== 'function' ||
@@ -361,8 +369,9 @@ export function createPluginToolBroker(options: BrokerOptions): PluginToolBroker
         if (!tools.has(name)) return refuse('denied')
         copy = supplied
         identity(capability)
-        if (signal?.aborted) return refuse('cancelled')
-        if (inFlight() >= IN_FLIGHT_LIMIT) return refuse('busy')
+        if (signal?.aborted) throw new PluginBrokerError('cancelled', name, 'cancelled', false)
+        server.reconcile?.()
+        if (inFlight() >= CALL_SLOTS) return refuse('busy')
       } catch (error) {
         log('refused', error instanceof PluginBrokerError ? error.code : 'invalid')
         reject(error)
@@ -444,8 +453,10 @@ export function createPluginToolBroker(options: BrokerOptions): PluginToolBroker
       },
     }),
     owner: Object.freeze({
+      hasUnreachableReceipt: () => server.hasUnreachableReceipt?.() ?? false,
       hasCompletionProof: () => !available && running.size === 0 && uncertain.size === 0,
       attach(workspaceId: string): BrokerWorkspace {
+        server.reconcile?.()
         if (!available || !identifier(workspaceId)) return refuse('unauthorized')
         const existing = workspaces.get(workspaceId)
         if (existing?.valid) return existing.handle

@@ -163,7 +163,7 @@ describe.skipIf(process.platform === 'win32')(
       child.send('release-host-stop')
       await expect.poll(() => child.exitCode, { timeout: 5000 }).toBe(1)
     }, 30000)
-    it.each(['quit', 'SIGTERM'] as const)(
+    it.each(['full stop after quit', 'SIGTERM'] as const)(
       'exits after %s, lets the guardian kill a stubborn group, and recovers before a successor starts',
       async (how) => {
         const root = join(folder, how),
@@ -210,8 +210,17 @@ describe.skipIf(process.platform === 'win32')(
         expect(await liveGroupMembers(pids.server)).toEqual(
           expect.arrayContaining([pids.server, pids.child]),
         )
-        if (how === 'quit') await lease.close()
-        else child.kill('SIGTERM')
+        if (how === 'full stop after quit') {
+          expect(await lease.close()).toBe(true)
+          expect(
+            JSON.parse(await readFile(join(root, 'supervisor/owner.json'), 'utf8')),
+          ).toMatchObject({
+            phase: 'accepting',
+            epoch: lease.epoch,
+          })
+          expect(child.exitCode).toBeNull()
+          child.send('shutdown')
+        } else child.kill('SIGTERM')
         await expect.poll(() => child.exitCode, { timeout: 5000 }).toBe(1)
         await expect
           .poll(async () => JSON.parse(await readFile(join(runPath, 'exit.json'), 'utf8')), {
