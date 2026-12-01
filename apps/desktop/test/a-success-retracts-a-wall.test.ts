@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk'
 import { RUNTIME_EVENT_TYPES, type RuntimeEvent } from '@brobot2/runtime'
 import { normalizeMessage } from '../../../packages/runtime/src/claude/normalize'
+import { normalizeNotification } from '../../../packages/runtime/src/codex/normalize'
 import { isProviderWork } from '../../../packages/runtime/src/internal/provider-work'
 import { type AppDatabase, openDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
@@ -624,6 +625,60 @@ describe('§6 · his own state, planted in a database and read back', () => {
     put('sess_window', clear!, NOW - 1)
     expect(store.providerLimitsSeen(NOW).rows).toEqual([])
   })
+
+  it.each([
+    [
+      'approach',
+      { primary: { usedPercent: 92.4, windowDurationMins: 300, resetsAt: (NOW + HOUR) / 1000 } },
+      92,
+    ],
+    [
+      'wall',
+      {
+        rateLimitReachedType: 'rate_limit_reached',
+        primary: { usedPercent: 100, windowDurationMins: 300, resetsAt: (NOW + HOUR) / 1000 },
+      },
+      null,
+    ],
+    [
+      'spend control',
+      { spendControlReached: true, primary: { usedPercent: 40, resetsAt: (NOW + HOUR) / 1000 } },
+      null,
+    ],
+  ] as const)(
+    'keeps a Codex %s fact beside its unchanged notice, read as the text-only row reads',
+    (_, rateLimits, usedPercent) => {
+      const at = NOW - HOUR
+      const [notice] = normalizeNotification('account/rateLimits/updated', { rateLimits })
+      expect(notice?.type).toBe('error')
+      const message = (notice as { message: string }).message
+      const legacy = wall(message, at)
+      conversation('sess_codex_fact', 'codex')
+      put('sess_codex_fact', toWireEvent('codex', notice!), at)
+      const row = db.prepare("SELECT payload FROM events WHERE type = 'error'").get() as {
+        payload: string
+      }
+      expect(JSON.parse(row.payload)).toMatchObject({
+        message,
+        providerLimit: {
+          provider: 'codex',
+          window: legacy.window,
+          standing: legacy.standing,
+          resetsAt: legacy.resetsAt,
+          usedPercent,
+        },
+      })
+      const structured = store.providerLimitsSeen(NOW)
+      expect(structured.rows).toEqual([{ ...legacy, usedPercent }])
+      conversation('sess_codex_text', 'codex')
+      walled('sess_codex_text', message, at + 1)
+      const fromLegacy = store.providerLimitsSeen(NOW)
+      expect(fromLegacy.rows).toEqual([{ ...legacy, at: at + 1 }])
+      expect(limitsForDisplay(structured).rows[0]?.meaning).toEqual(
+        limitsForDisplay(fromLegacy).rows[0]?.meaning,
+      )
+    },
+  )
 
   it.each(['turn', 'clear'] as const)(
     'keeps an earlier account’s %s when the same conversation later changes accounts',
