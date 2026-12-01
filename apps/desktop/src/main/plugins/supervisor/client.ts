@@ -10,6 +10,7 @@ import { SupervisorStorage } from './storage'
 import { isWithinOrSame } from '../private-files'
 import { workspacePluginRoot } from '../root-selection'
 import {
+  compatible,
   Hex,
   OWNER_LIMITS,
   OWNER_WIRE,
@@ -213,6 +214,7 @@ export function supervisorRequest(
       command.kind === 'renew' ||
       command.kind === 'release' ||
       command.kind === 'probe' ||
+      command.kind === 'stop-if-idle' ||
       command.kind === 'hello'
     const deadline = bounded ? requestDeadline(() => finish(new NoReply())) : undefined
     const cancelled = () => {
@@ -410,6 +412,45 @@ export class PluginWorkspaceLease {
       }
       if (record?.wire.major === 1 && options.launch && (options.wire ?? OWNER_WIRE).major > 1)
         await launchOnce()
+      if (
+        record?.phase === 'accepting' &&
+        record.wire.major !== 1 &&
+        !compatible(record.wire, options.wire ?? OWNER_WIRE) &&
+        options.launch
+      ) {
+        const previous = record
+        let stopping = false
+        try {
+          const answer = z.strictObject({ stopping: z.boolean() }).parse(
+            await supervisorRequest(storage, previous, { kind: 'stop-if-idle' }, options.signal),
+          )
+          if (!answer.stopping)
+            throw new PluginSupervisorError('incompatible', {
+              diagnostic: {
+                phase: 'accepting',
+                stage: 'hello',
+                probe: 'live',
+                reason: 'other-app',
+              },
+            })
+          stopping = true
+        } catch (error) {
+          if (!(error instanceof NoReply)) throw error
+          // A lost reply may still have started the old owner's drain.
+          stopping = readOwner()?.phase === 'draining'
+        }
+        if (stopping) {
+          const until = performance.now() + OWNER_LIMITS.cleanup + OWNER_LIMITS.request
+          while (record?.epoch === previous.epoch && record.phase !== 'stopped') {
+            options.signal?.throwIfAborted()
+            if (record?.phase === 'blocked' || performance.now() >= until)
+              throw new PluginSupervisorError('cleanup-pending')
+            await delay(20, undefined, { signal: options.signal })
+            record = readOwner()
+          }
+          if (!record || record.phase === 'stopped') await launchOnce()
+        }
+      }
       if (!record || record.phase === 'stopped' || (probe === 'no-answer' && options.launch))
         await launchOnce()
       if (record && (record.phase === 'blocked' || record.phase === 'draining')) {
