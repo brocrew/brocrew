@@ -21,7 +21,7 @@ jobs:
           - leg: base
             sha: 9c308d908c8463e737a2d4bf3faa40eed451b6d4
           - leg: candidate
-            sha: ee514af486739a150db5f899ac56158624262038
+            sha: ce5bf58352cb6945a34d83f82748814eee4a46bc
     defaults:
       run:
         shell: bash
