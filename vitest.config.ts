@@ -54,13 +54,12 @@ export default defineConfig({
           sequence: { groupOrder: 1 },
         },
       },
-      // ⚠️ **The same components, in a real engine** (083). SSR renders markup and has no layout,
-      // no compositing and no computed styles — which is how 080 shipped a grey header and a dark
-      // drawer beside paper past 2043 green tests. This project answers the one question the
-      // string cannot: what does an element, WHERE IT ACTUALLY SITS, resolve and paint. It runs on
-      // the default path deliberately; a harness gated out of the gate is debt, not coverage, and
-      // debt of exactly this shape is what 083 exists to pay off.
-      './apps/desktop/vitest.dom.config.ts',
+      ...(process.env.BROCREW_VITEST_NODE_ONLY === '1'
+        ? []
+        : [
+            // The Windows Node jobs skip loading the browser config before project filtering.
+            './apps/desktop/vitest.dom.config.ts',
+          ]),
       {
         // Tooling that guards the live smokes — plain ESM, so `.mjs` tests live next to it.
         test: {

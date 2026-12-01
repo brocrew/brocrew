@@ -35,6 +35,7 @@ jobs:
     runs-on: windows-2022
     env:
       PYTHONUTF8: '1'
+      BROCREW_VITEST_NODE_ONLY: '1'
     timeout-minutes: 60
     strategy:
       fail-fast: false
