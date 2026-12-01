@@ -1,0 +1,115 @@
+name: Windows boot witness comparison
+
+# Disposable diagnostic. Push one gate/boot-witness-compare-* branch to run it once.
+on:
+  push:
+    branches: ['gate/boot-witness-compare-*']
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    if: github.repository == 'brocrew/brocrew'
+    runs-on: windows-2022
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    env:
+      PYTHONUTF8: '1'
+    steps:
+      - name: Use the profile temp folder, as in Windows suite
+        shell: pwsh
+        run: |
+          $temp = Join-Path $env:USERPROFILE 'AppData\Local\Temp'
+          if ($temp.Contains('~') -or -not (Test-Path -LiteralPath $temp -PathType Container)) {
+            throw "no profile temp folder by its long name at $temp"
+          }
+          "TEMP=$temp" >> $env:GITHUB_ENV
+          "TMP=$temp" >> $env:GITHUB_ENV
+
+      - name: Check out public base
+        uses: actions/checkout@v7
+        with:
+          ref: 9c308d908c8463e737a2d4bf3faa40eed451b6d4
+          persist-credentials: false
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v6
+
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: '.nvmrc'
+          cache: pnpm
+
+      - name: Run unchanged test on public base
+        run: |
+          mkdir -p "$RUNNER_TEMP/boot-compare" boot-compare
+          actual=$(git rev-parse HEAD)
+          printf '%s\n' "$actual" > "$RUNNER_TEMP/boot-compare/base.sha"
+          test "$actual" = 9c308d908c8463e737a2d4bf3faa40eed451b6d4
+          pnpm install --frozen-lockfile
+          if pnpm exec vitest run --project '!dom' --no-file-parallelism \
+            apps/desktop/test/plugin-boot-witness.test.ts \
+            --reporter=default --reporter=json \
+            --outputFile.json=boot-compare/report.json \
+            > "$RUNNER_TEMP/boot-compare/base.log" 2>&1; then
+            result=0
+          else
+            result=$?
+          fi
+          printf '%s\n' "$result" > "$RUNNER_TEMP/boot-compare/base.exit"
+          if test -f boot-compare/report.json; then
+            cp boot-compare/report.json "$RUNNER_TEMP/boot-compare/base.json"
+          fi
+          cat "$RUNNER_TEMP/boot-compare/base.log"
+
+      - name: Check out continuity candidate
+        uses: actions/checkout@v7
+        with:
+          ref: ee514af486739a150db5f899ac56158624262038
+          persist-credentials: false
+
+      - name: Run unchanged test on continuity candidate
+        run: |
+          mkdir -p "$RUNNER_TEMP/boot-compare" boot-compare
+          actual=$(git rev-parse HEAD)
+          printf '%s\n' "$actual" > "$RUNNER_TEMP/boot-compare/candidate.sha"
+          test "$actual" = ee514af486739a150db5f899ac56158624262038
+          pnpm install --frozen-lockfile
+          if pnpm exec vitest run --project '!dom' --no-file-parallelism \
+            apps/desktop/test/plugin-boot-witness.test.ts \
+            --reporter=default --reporter=json \
+            --outputFile.json=boot-compare/report.json \
+            > "$RUNNER_TEMP/boot-compare/candidate.log" 2>&1; then
+            result=0
+          else
+            result=$?
+          fi
+          printf '%s\n' "$result" > "$RUNNER_TEMP/boot-compare/candidate.exit"
+          if test -f boot-compare/report.json; then
+            cp boot-compare/report.json "$RUNNER_TEMP/boot-compare/candidate.json"
+          fi
+          cat "$RUNNER_TEMP/boot-compare/candidate.log"
+
+      - name: Keep raw observations
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-boot-witness-comparison
+          path: ${{ runner.temp }}/boot-compare/
+          if-no-files-found: error
+
+      - name: Report both outcomes
+        if: always()
+        run: |
+          for leg in base candidate; do
+            test -f "$RUNNER_TEMP/boot-compare/$leg.sha"
+            test -f "$RUNNER_TEMP/boot-compare/$leg.log"
+            test -f "$RUNNER_TEMP/boot-compare/$leg.exit"
+            echo "$leg $(cat "$RUNNER_TEMP/boot-compare/$leg.sha") exit $(cat "$RUNNER_TEMP/boot-compare/$leg.exit")"
+          done
+          test "$(cat "$RUNNER_TEMP/boot-compare/base.exit")" = 0
+          test "$(cat "$RUNNER_TEMP/boot-compare/candidate.exit")" = 0
