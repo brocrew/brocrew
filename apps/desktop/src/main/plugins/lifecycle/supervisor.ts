@@ -50,6 +50,7 @@ export async function createSupervisorLifecycle(options: {
     diagnostic: (id, reason, detail) => recordPluginToolFailure(id, reason, detail),
     refused,
     restartHost: (id, runId, stopped) => controller.restartPluginTools(id, runId, stopped),
+    stopHost: (id, runId, stopped) => controller.stopPluginTools(id, runId, stopped),
   })
   consumer.agents = agents
   options.owner.bindAgentBridge(agents)

@@ -63,6 +63,7 @@ export function createLifecycleAgentBridge(options: {
   openRoute?: typeof openManagedPluginRoute
   /** Owner-only: callback only after positive exit of view.runId and its descendants. */
   restartHost?: (id: string, runId: string | undefined, stopped: () => void) => Promise<void>
+  stopHost?: (id: string, runId: string | undefined, stopped: () => void) => Promise<void>
   binding(
     view: View,
     diagnostic: PluginToolDiagnostic,
@@ -319,14 +320,17 @@ export function createLifecycleAgentBridge(options: {
     for (const entry of liveEntries.values()) {
       if (entry.completionReceipts || recoveries.has(entry)) continue
       const id = entry.view.installation.pluginId
-      if (!options.restartHost) {
+      if (!options.stopHost) {
         deny(id)
         continue
       }
       legacyStopping.add(id)
       const work = options
-        .restartHost(id, entry.view.runId, entry.confirmHostExit)
-        .then(() => true)
+        .stopHost(id, entry.view.runId, entry.confirmHostExit)
+        .then(async () => {
+          await Promise.allSettled(deny(id))
+          return true
+        })
         .catch(() => {
           deny(id)
           reportPluginToolFailure(diagnostic(id), 'recovery-restart-failed')

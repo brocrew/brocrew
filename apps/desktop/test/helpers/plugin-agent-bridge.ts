@@ -51,6 +51,7 @@ export async function live(
     firstStop?: () => Promise<void>
     now?: () => number
     restartHost?: (id: string, runId: string | undefined, stopped: () => void) => Promise<void>
+    stopHost?: (id: string, runId: string | undefined, stopped: () => void) => Promise<void>
   } = {},
 ) {
   const { firstExit, firstStop, ...bridgeChange } = change
@@ -138,4 +139,12 @@ export async function recoveringLive(firstExit: Promise<void>) {
   )
   const f = await live({ firstExit, restartHost: recover })
   return { ...f, recover }
+}
+
+export async function stoppingLive(firstExit: Promise<void>) {
+  const stop = vi.fn((id: string, runId: string | undefined, stopped: () => void): Promise<void> =>
+    f.controller.stopPluginTools(id, runId, stopped),
+  )
+  const f = await live({ firstExit, stopHost: stop })
+  return { ...f, stop }
 }
