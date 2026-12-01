@@ -128,10 +128,8 @@ export function createSessionStore(bridge: ClientSessionApi): SessionStore {
    * the epoch"* — done on the incremental path, which is the only path adoption takes, so the state
    * a person sees now is the state every later re-fold will rebuild rather than one it corrects.
    *
-   * A WINDOW of the ledger since 054, not all of it. The ordinal check inside `acceptEvent` would
-   * report a gap on the first replayed event — the window starts partway through — so the record is
-   * told where the page begins before it is fed. That is not the check being weakened: it still
-   * holds across every event from here on, which is the seam it was written for.
+   * Saved history can start partway through the ledger and contain gaps after retention.
+   * Each saved row sets the cursor; the live stream still checks which deliveries are missing.
    */
   function replayInto(record: SessionRecord, handed: ResumedSession): void {
     openWindow(record, handed.history)
@@ -147,6 +145,7 @@ export function createSessionStore(bridge: ClientSessionApi): SessionStore {
         markReopened(record.control)
         epoch = null
       }
+      record.nextOrdinal = past.ordinal
       // The recorded time, not the moment of the hand-over: a conversation shows when it actually
       // happened (Slice 2 · 001).
       acceptEvent(record, {
@@ -227,10 +226,6 @@ export function createSessionStore(bridge: ClientSessionApi): SessionStore {
       record.earlyLiveness = null
       return true
     }
-    // A WINDOW of the ledger since 054, not all of it. The ordinal check inside `acceptEvent` would
-    // report a gap on the first replayed event — the window starts partway through — so the record
-    // is told where the page begins before it is fed. That is not the check being weakened: it
-    // still holds across every event from here on, which is the seam it was written for.
     // 🔴 **653 · the epoch, assigned on EVERY adoption and before the replay that crosses it.**
     // ⚑ For `attached` it is whatever the host says — present only when the running life was itself
     // a reopen, so the page may hold the life before it — and `null` otherwise. ⛔ Assigned even
