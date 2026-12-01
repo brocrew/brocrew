@@ -1,6 +1,6 @@
 import type { HandedPath, PastedImage } from '../shared/attachment-contracts'
 import { isAbsolute } from 'node:path'
-import { MAX_HANDED_PATHS, MAX_PATH_CHARS, hasControlCharacter } from '../shared/runtime-ipc'
+import { hasControlCharacter } from '../shared/runtime-ipc'
 import type { LedgerWalk } from '../shared/question-contracts'
 import {
   cardOfSlot,
@@ -9,6 +9,7 @@ import {
   type SavedDrafts,
 } from '../shared/saved-drafts'
 import { classifyHandedPath } from './runtime/handed-path'
+import { MAX_HANDED_PATHS, MAX_PATH_CHARS } from '../shared/text-budgets'
 
 /**
  * # 🔴 744 · R100 — what the kept drafts SAY, as they go back into their slots

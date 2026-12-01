@@ -308,48 +308,40 @@ const VOCABULARIES: readonly {
     name: 'QUESTION_RAILS',
     module: 'runtime/question-rails.ts',
     rails: QUESTION_RAILS,
-    // ⚑ `answer-too-long` says its numbers: each arm with them at a length a call can reach, and the
-    // sentence a detail without them gets.
     arms: (rail) =>
-      rail === 'answer-too-long'
+      // Known endings include their time; answered questions still say where to read the reply.
+      rail === 'no-open-question-you-asked-by-that-name'
         ? [
             {},
-            { argument: 'answers', limit: 1280, was: 12_800_000 },
-            { argument: 'cannot_answer', limit: 1280, was: 12_800_000 },
+            {
+              state: 'answered',
+              at: 1_700_000_000_000,
+              itsAnswer: 'held-and-this-turn-is-stopping',
+            },
+            { state: 'answered', at: 1_700_000_000_000, itsAnswer: 'held-until-this-turn-ends' },
+            { state: 'answered', at: 1_700_000_000_000, itsAnswer: 'already-sent' },
+            {
+              state: 'answered',
+              at: 1_700_000_000_000,
+              itsAnswer: 'held-until-the-limit-resets',
+            },
+            {
+              state: 'rejected',
+              at: 1_700_000_000_000,
+              itsAnswer: 'held-and-this-turn-is-stopping',
+            },
+            { state: 'rejected', at: 1_700_000_000_000, itsAnswer: 'held-until-this-turn-ends' },
+            { state: 'rejected', at: 1_700_000_000_000, itsAnswer: 'already-sent' },
+            {
+              state: 'rejected',
+              at: 1_700_000_000_000,
+              itsAnswer: 'held-until-the-limit-resets',
+            },
+            { state: 'work-closed', at: 1_700_000_000_000 },
+            { state: 'withdrawn', at: 1_700_000_000_000 },
+            { state: 'withdrawn' },
           ].map((detail) => refuseQuestion(rail, detail as never).reason)
-        : // Known endings include their time; answered questions still say where to read the reply.
-          rail === 'no-open-question-you-asked-by-that-name'
-          ? [
-              {},
-              {
-                state: 'answered',
-                at: 1_700_000_000_000,
-                itsAnswer: 'held-and-this-turn-is-stopping',
-              },
-              { state: 'answered', at: 1_700_000_000_000, itsAnswer: 'held-until-this-turn-ends' },
-              { state: 'answered', at: 1_700_000_000_000, itsAnswer: 'already-sent' },
-              {
-                state: 'answered',
-                at: 1_700_000_000_000,
-                itsAnswer: 'held-until-the-limit-resets',
-              },
-              {
-                state: 'rejected',
-                at: 1_700_000_000_000,
-                itsAnswer: 'held-and-this-turn-is-stopping',
-              },
-              { state: 'rejected', at: 1_700_000_000_000, itsAnswer: 'held-until-this-turn-ends' },
-              { state: 'rejected', at: 1_700_000_000_000, itsAnswer: 'already-sent' },
-              {
-                state: 'rejected',
-                at: 1_700_000_000_000,
-                itsAnswer: 'held-until-the-limit-resets',
-              },
-              { state: 'work-closed', at: 1_700_000_000_000 },
-              { state: 'withdrawn', at: 1_700_000_000_000 },
-              { state: 'withdrawn' },
-            ].map((detail) => refuseQuestion(rail, detail as never).reason)
-          : [refuseQuestion(rail as never).reason],
+        : [refuseQuestion(rail as never).reason],
   },
   {
     name: 'INTERRUPT_RAILS',
@@ -692,10 +684,6 @@ const ACT: Readonly<Record<string, string>> = {
   'REPLY_RAILS|piece-already-ended/2': 'stop work on that piece',
   'REPLY_RAILS|piece-already-ended/3': 'stop work on that piece',
   'REPLY_RAILS|piece-already-ended/4': 'stop work on that piece',
-  // ⚑ **731** — the act names no folder: a resource path takes a file anywhere since `726`.
-  // ⚑ **736** — and names the kinds of file the store holds (`733` F-4), rendered from its list.
-  'REPLY_RAILS|summary-too-long':
-    'Put the rest in a Markdown file, a page, an image, a PDF or any other file and name its path in resources',
   'QUESTION_RAILS|no-question-by-that-name': 'list_questions names the requests you can answer',
   'QUESTION_RAILS|a-person-answers-this-one': 'that one is a person’s to settle',
   'QUESTION_RAILS|person-addressed-request': 'withdraw it',
@@ -733,13 +721,6 @@ const ACT: Readonly<Record<string, string>> = {
     'read the reply declining it, which was sent to you as a message',
   'QUESTION_RAILS|no-open-question-you-asked-by-that-name/9':
     'end this turn to read the reply declining it before you report on that question',
-  // ⚑ The act first; the length and the limit after it.
-  'QUESTION_RAILS|answer-too-long/1':
-    'shorten your answer, or put the long form in a file and name its full path in your answer',
-  'QUESTION_RAILS|answer-too-long/2':
-    'shorten your answer, or put the long form in a file and name its full path in your answer',
-  'QUESTION_RAILS|answer-too-long/3':
-    'shorten your reason, or put the long form in a file and name its full path in cannot_answer',
   'INTERRUPT_RAILS|a-person-is-being-asked':
     'carry on with something else, or say that you are blocked on it',
   'INTERRUPT_RAILS|that-conversation-has-not-started': 'ask again in a moment',

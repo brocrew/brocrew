@@ -420,10 +420,9 @@ export interface PieceRow {
    * replier is told its answer stays here), or held for its giver and then lost
    * ({@link AN_ANSWER_HELD_THEN_LOST}).
    *
-   * ⛔ **Bounded as a summary already is, and never cut here**: `reply_to_parent` refuses one longer
-   * than `REPLY_SUMMARY_LIMIT` (`WorkRepliedEvent.summary`'s *"no silent truncation anywhere on this
-   * path"*), so what a reader holds is what the agent wrote. ⚠️ A longer body is a resource, and
-   * {@link resources} names it.
+   * ⛔ **Never cut here**: a summary past `INLINE_TEXT_CHARS` is kept whole as a resource and the
+   * row holds its start and a pointer to it (`WorkRepliedEvent.summary`'s *"no silent truncation
+   * anywhere on this path"*); {@link resources} names it.
    */
   readonly summary: string | null
   /**

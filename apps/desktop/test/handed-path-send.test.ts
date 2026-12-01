@@ -17,11 +17,11 @@ import { RuntimeHost, type RuntimeEventSink } from '../src/main/runtime/runtime-
 import { classifyHandedPath } from '../src/main/runtime/handed-path'
 import { sinkOwnerId } from '../src/main/runtime/window-caller'
 import { messageNamingItsSender, THE_PERSON_AT_A_WINDOW } from '../src/main/runtime/turn-origin'
-import { MAX_HANDED_PATHS } from '../src/shared/runtime-ipc'
 import { createAttachmentBook, createDraftBook, draftKey } from '../src/renderer/src/lib/drafts'
 import { overTheWire } from '../src/renderer/src/lib/session-store'
 import { applyEvent, createTranscript } from '../src/renderer/src/lib/transcript'
 import { withoutWhatThisAppAdds } from './lib/what-this-app-adds'
+import { MAX_HANDED_PATHS } from '../src/shared/text-budgets'
 
 /**
  * # ⛔ What actually leaves the host, on every send path (216 §1/§2/§3)

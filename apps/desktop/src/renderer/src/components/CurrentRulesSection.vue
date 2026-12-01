@@ -1,14 +1,11 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
-import {
-  CURRENT_RULES_CHARS,
-  type CurrentRules,
-  type CurrentRulesResult,
-} from '../../../shared/conversation-title'
+import { type CurrentRules, type CurrentRulesResult } from '../../../shared/conversation-title'
 import { agoWords } from '../lib/clock'
 import { readableError } from '../lib/session-record'
 import { useMinuteClock } from '../composables/useMinuteClock'
 import CardSection from './CardSection.vue'
+import { CURRENT_RULES_CHARS } from '../../../shared/text-budgets'
 
 /**
  * A conversation's current rules on its agent card: the text every turn's footer carries, its size

@@ -8,7 +8,6 @@ import SettingsScreen from '../../src/renderer/src/components/SettingsScreen.vue
 import { createAgentStore, type AgentStore } from '../../src/renderer/src/lib/agent-store'
 import { EXTERNAL_MCP_NONE_YET, EXTERNAL_MCP_REMOVAL_MEANS } from '../../src/shared/external-mcp'
 import type { ExternalMcpServerReach, ExternalMcpServerRow } from '../../src/shared/external-mcp'
-import { MAX_PATH_CHARS } from '../../src/shared/runtime-ipc'
 import type {
   AgentIdentities,
   AgentIdentity,
@@ -17,6 +16,7 @@ import type {
 } from '../../src/shared/runtime-ipc'
 import { assertClipped, assertDrawn, cutsOf, drawnReady, lineCount } from './drawn'
 import { mount, windowCleanup, type Mounted } from './harness'
+import { MAX_PATH_CHARS } from '../../src/shared/text-budgets'
 
 /**
  * 🔴 **566 · the Tools register — what a person sees, and what the page refuses to say** (`564`'s

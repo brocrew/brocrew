@@ -174,7 +174,6 @@ import type {
   CurrentRulesResult,
   CurrentRulesSetEvent,
 } from '../../shared/conversation-title'
-import { CURRENT_RULES_CHARS } from '../../shared/conversation-title'
 import {
   canonicalAddressOf,
   describeConversation,
@@ -651,7 +650,6 @@ import {
   aPersonsCompaction,
   mightBeAPersonsCommand,
 } from './a-command-goes-as-typed'
-import { REPLY_SUMMARY_LIMIT } from '../../shared/reply-summary-limit'
 import {
   AN_AGENT_THIS_APP_CANNOT_NAME,
   REPLY_LANDED,
@@ -1038,6 +1036,7 @@ import type { WindowCheckpoint } from '../database/window-checkpoint'
 import { asyncWindowCheckpoint } from '../database/sqlite/window-checkpoint'
 import { asyncSessionSettingRows } from '../database/sqlite/session-settings'
 import { LibraryImport } from './host-split/library-import'
+import { CURRENT_RULES_CHARS, PREVIEW_CHARS } from '../../shared/text-budgets'
 import type { AcceptedAskReceipt, RecordedAskAttempt } from './host-split/ask-handoffs'
 import { Teardown } from './host-split/teardown'
 import { ServiceConversations } from './host-split/service-conversations'
@@ -4819,7 +4818,7 @@ export class RuntimeHost implements LiveHost {
     let toLabel: string | undefined
     try {
       const named = this.nameByItsWork(to)
-      if (named.length > 0 && named.length <= REPLY_SUMMARY_LIMIT) toLabel = named
+      if (named.length > 0 && named.length <= PREVIEW_CHARS) toLabel = named
     } catch {
       // Delivery does not depend on the optional display name.
     }
@@ -17501,10 +17500,7 @@ export class RuntimeHost implements LiveHost {
       ...(namingTaskStatus === undefined
         ? {}
         : {
-            namingTaskStatus: namingTaskStatus.slice(
-              0,
-              headOf(namingTaskStatus, REPLY_SUMMARY_LIMIT),
-            ),
+            namingTaskStatus: namingTaskStatus.slice(0, headOf(namingTaskStatus, PREVIEW_CHARS)),
           }),
     }
     if (waitingOnPurpose === null) return work
@@ -17517,7 +17513,7 @@ export class RuntimeHost implements LiveHost {
       ...work,
       waitingOnPurpose: {
         label: waitingOnPurpose.label,
-        status: line.text.slice(0, headOf(line.text, REPLY_SUMMARY_LIMIT)),
+        status: line.text.slice(0, headOf(line.text, PREVIEW_CHARS)),
         ...(line.on === undefined ? {} : { on: line.on }),
         ...this.theAgentAWaitIsOn(line.on, conversation, line.by),
       },

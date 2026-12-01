@@ -6,7 +6,7 @@ import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { RuntimeHost } from './helpers/giver-notice-host'
 import { agentToolsFor, type ToolName } from '../src/main/runtime/agent-tools'
-import { REPLY_SUMMARY_LIMIT } from '../src/shared/reply-summary-limit'
+import { PREVIEW_CHARS } from '../src/shared/text-budgets'
 import { PIECE_TITLE_CHARS } from '../src/shared/piece-called'
 import { TASK_IS_OPEN } from '../src/shared/work-report-contracts'
 import { aToolWatchingWorld } from './lib/tool-watching-world'
@@ -36,9 +36,8 @@ import { waitFor } from './helpers/test-timing'
  *    and a blank one is refused.
  *  - **T10** the labels: consecutive roots, a grandchild `W<n>.1.1`, a piece found by label or id.
  *
- * ⚠️ **The bounds are written as literals** (`1280`, `200`) beside the constants they mirror, for
- * `REPLY_SUMMARY_LIMIT`'s own reason: a test that computes `LIMIT + 1` moves with a mutated limit
- * and pins nothing.
+ * ⚠️ **The bounds are written as literals** (`1280`, `200`) beside the constants they mirror: a
+ * test that computes `LIMIT + 1` moves with a mutated limit and pins nothing.
  *
  * ⚑ **One provider shape**: nothing here resumes a conversation, so the Claude shape's
  * silent-until-its-first-turn resume would run the same run twice.
@@ -598,7 +597,7 @@ describe('D-016 · a root is titled, and a piece says where it stands', () => {
     it('the title and the status are trimmed and bounded, and blank is refused', async () => {
       // ⚑ The bounds, as literals beside the constants they mirror.
       expect(PIECE_TITLE_CHARS).toBe(200)
-      expect(REPLY_SUMMARY_LIMIT).toBe(1280)
+      expect(PREVIEW_CHARS).toBe(1280)
 
       const pm = await personOpens('pm')
       const mine = theRootOf(pm)

@@ -35,7 +35,6 @@ import type { HandedPath } from '../../../shared/attachment-contracts'
 import type { HeldPiece } from '../spawn-rails'
 import type { HostedSession, WordsForTheNextStart } from './hosted-session'
 import {
-  INLINE_TEXT_LIMIT,
   type PreparedSendFiles,
   type PreparedSendText,
   outboundOverflowSaid,
@@ -57,7 +56,7 @@ import type {
 } from '../../../shared/runtime-ipc'
 import type { QueuedMessage } from '../queued-message'
 import { AN_AGENT_THIS_APP_CANNOT_NAME } from '../reply-rails'
-import { REPLY_SUMMARY_LIMIT } from '../../../shared/reply-summary-limit'
+import { INLINE_TEXT_CHARS, PREVIEW_CHARS } from '../../../shared/text-budgets'
 import type { RuntimeHostDeps } from '../host-dependencies'
 import { type SendFacts, sendReceipt } from '../send-receipt'
 import type { SendReceipt, SendRecipientState } from '../../../shared/tool-outcome'
@@ -313,9 +312,9 @@ export class QuestionsItRaises {
     const answeredQuestion: AnsweredQuestion = {
       requestId,
       answeredBy,
-      answer: answerOnly.slice(0, this.host.headOf(answerOnly, REPLY_SUMMARY_LIMIT)),
+      answer: answerOnly.slice(0, this.host.headOf(answerOnly, PREVIEW_CHARS)),
       ...(said === null ? {} : { cannotAnswer: true }),
-      ...(answerOnly.length > REPLY_SUMMARY_LIMIT ? { clipped: true } : {}),
+      ...(answerOnly.length > PREVIEW_CHARS ? { clipped: true } : {}),
     }
     const whose: FactsAQueueCarries =
       answeredBy === null
@@ -708,7 +707,7 @@ export class QuestionsItRaises {
     if (!prepared.ok) return { ok: false, refusal: prepared.refusal, resourceFailure: true }
     const overflowOptions =
       move === undefined &&
-      input.options.reduce((total, option) => total + option.length, 0) > INLINE_TEXT_LIMIT
+      input.options.reduce((total, option) => total + option.length, 0) > INLINE_TEXT_CHARS
     const options = move === undefined ? input.options : [MOVE_IT, DO_IT_HERE]
     const offered = overflowOptions
       ? await this.host.prepareTextForSend(

@@ -1060,8 +1060,6 @@ describe('437 · a question a worker can ask its parent', () => {
         'name-the-piece-you-ask-about',
         'no-piece-to-ask-about',
         'no-conversation-gave-this-work',
-        // ⚑ An answer over the bound, refused before anything is recorded.
-        'answer-too-long',
         'move-offer-not-available',
         'move-offer-is-held',
         'move-offer-needs-a-person',

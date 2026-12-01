@@ -10,10 +10,8 @@ import {
   type OfferedFileBytes,
   type ResourceRefusal,
 } from '../resources/resources'
-import { WORK_BRIEF_CHARS } from '../../shared/work-fields'
 import type { SendReceipt } from '../../shared/tool-outcome'
-
-export const INLINE_TEXT_LIMIT = WORK_BRIEF_CHARS
+import { INLINE_TEXT_CHARS } from '../../shared/text-budgets'
 
 export interface SendOverflow {
   readonly field: string
@@ -29,7 +27,7 @@ export function keepSendOverflow(
 ):
   | { readonly ok: true; readonly inline: string; readonly overflow: SendOverflow | null }
   | { readonly ok: false; readonly refusal: ResourceRefusal } {
-  if (text.length <= INLINE_TEXT_LIMIT) return { ok: true, inline: text, overflow: null }
+  if (text.length <= INLINE_TEXT_CHARS) return { ok: true, inline: text, overflow: null }
   if (root === undefined)
     return { ok: false, refusal: refuseResource('resource-store-unavailable') }
 
@@ -180,7 +178,7 @@ export function questionPromptForModel(
 const overflowFilename = (field: string): string => `${field.replaceAll('_', '-')}.txt`
 
 function overflowPreview(text: string): string {
-  return previewOf(text.trimStart(), INLINE_TEXT_LIMIT)
+  return previewOf(text.trimStart(), INLINE_TEXT_CHARS)
 }
 
 function previewOf(text: string, limit: number): string {
@@ -204,7 +202,7 @@ export function answerPreview(
   overflow: ReadableSendOverflow,
 ): readonly AnswerPart[] {
   const pointer = sendOverflowPointer(overflow)
-  let remaining = INLINE_TEXT_LIMIT
+  let remaining = INLINE_TEXT_CHARS
   return parts.map(({ part, answer }) => {
     const question = questions?.find((one) => one.id === part)
     let pointed = false

@@ -2,7 +2,7 @@ import { expect, it } from 'vitest'
 import { createDraftBook, draftKey } from '../src/renderer/src/lib/drafts'
 import { draftsToSave, restoreDrafts } from '../src/renderer/src/lib/kept-drafts'
 import { savedDraftsFrom } from '../src/main/saved-drafts'
-import { MAX_HANDED_PATHS } from '../src/shared/runtime-ipc'
+import { MAX_HANDED_PATHS } from '../src/shared/text-budgets'
 
 for (const accepted of [false, true]) {
   it(`keeps queued files through the real saved-draft parser, accepted=${accepted}`, async () => {

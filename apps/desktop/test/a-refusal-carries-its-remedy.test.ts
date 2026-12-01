@@ -23,7 +23,6 @@ import {
   remedyOf,
   type SpawnRail,
 } from '../src/main/runtime/spawn-rails'
-import { REPLY_SUMMARY_LIMIT } from '../src/shared/reply-summary-limit'
 import {
   REPLY_RAILS,
   replyPermanenceOf,
@@ -116,11 +115,8 @@ const migrationsFolder = join(here, '../src/main/db/migrations')
  * drive them**, each beside the same call one fact over admitted, and each now asserts its word:
  *
  *  - `its-work-has-stalled` was the first of these until a give stopped being refused over a
- *    stall, and its word went with it. §4 below builds `summary-too-long` for real instead.
- *  - `summary-too-long` — `a-reply-and-its-absence.test.ts` §3, one unit under the bound.
+ *    stall, and its word went with it.
  *  - `that-answer-cannot-be-sent` — `a-question-finds-a-person.test.ts` §4, with the offered label.
- *  - `answer-too-long` — `the-rest-of-r18-and-the-answer-with-no-bound.test.ts` §2, one unit over the
- *    bound, then the same question answered at it.
  *  - `that-conversation-has-not-started` — `the-interruption-that-looks-like-a-fault.test.ts` §5, at
  *    `admitInterrupt`; ⚑ **and since `650` through `message_agent` as well**, in
  *    `a-refusal-that-clears-on-its-own.test.ts` §1–§3, where a held launch is refused and the same
@@ -222,6 +218,12 @@ const everyRail = (vocabularies: readonly Vocabulary[] = VOCABULARIES): RailPoli
       remedy: vocabulary.remedyOf(rail),
     })),
   )
+
+/** Remedy words no rail gives any more: older `tool_refused` rows store them and are read back. */
+const STORED_ONLY = [
+  'shorten-the-answer-or-put-the-long-form-in-a-file',
+  'shorten-the-summary-and-attach-the-long-form',
+] as const satisfies readonly RefusalRemedy[]
 
 describe('425 · a refusal carries its remedy', () => {
   let userData: string
@@ -405,12 +407,8 @@ describe('425 · a refusal carries its remedy', () => {
       expect(carrying).toEqual(
         [
           'INTERRUPT_RAILS · that-conversation-has-not-started',
-          // ⚑ **The sixteenth**: an answer over the bound is refused, the question still open, and the
-          // same call with shorter words lands.
-          'QUESTION_RAILS · answer-too-long',
           'QUESTION_RAILS · move-offer-is-held',
           'QUESTION_RAILS · that-answer-cannot-be-sent',
-          'REPLY_RAILS · summary-too-long',
           'RESOURCE_RAILS · resource-empty',
           'RESOURCE_RAILS · resource-not-text',
           'RESOURCE_RAILS · resource-too-large',
@@ -448,7 +446,7 @@ describe('425 · a refusal carries its remedy', () => {
       )
       // ⚑ One fewer — `its-work-has-stalled` went, so a give is no longer refused over a stall;
       // services added two. Four more: a piece that cannot end with the copies of its questions.
-      expect(carrying).toHaveLength(26)
+      expect(carrying).toHaveLength(24)
     })
 
     it('🔴 the named rails with no remedy are independently not retryable', () => {
@@ -533,7 +531,6 @@ describe('425 · a refusal carries its remedy', () => {
       // ⚑ D-010 two fewer — both mailbox words, with the one-held-message rule.
       // ⚑ D-016 one fewer and two more — the open-work rail out; the stall rule and a start that did
       // not happen in.
-      // ⚑ One more — an answer over the bound, refused with the question still open.
       // ⚑ One more — a restore while an archive or a delete is still under way.
       // ⚑ Two more — a give to a service that waits on its caller, and one whose waits can't all be
       // checked.
@@ -542,7 +539,8 @@ describe('425 · a refusal carries its remedy', () => {
       // ⚑ Four more — a piece that cannot end with the copies of its questions, two words at two
       // vocabularies.
       const retryable = everyRail().filter((one) => one.permanence === 'while-this-holds')
-      expect(retryable).toHaveLength(26)
+      // ⚑ Two fewer — a long summary and a long answer are kept as files, never refused.
+      expect(retryable).toHaveLength(24)
       expect(retryable.filter((one) => one.remedy === null)).toEqual([])
     })
 
@@ -757,8 +755,9 @@ describe('425 · a refusal carries its remedy', () => {
         by.set(said, [...(by.get(said) ?? []), `${one.vocabulary} · ${one.rail}`].sort())
       }
       // ⛔ **Every member is REACHED** — a word no rail uses is a word nothing measures
-      // (`a-closed-vocabulary-guards-what-a-member-says`).
-      expect([...by.keys()].sort()).toEqual([...REFUSAL_REMEDIES].sort())
+      // (`a-closed-vocabulary-guards-what-a-member-says`) — except the stored-only two, which §4
+      // reads back from a row.
+      expect([...by.keys(), ...STORED_ONLY].sort()).toEqual([...REFUSAL_REMEDIES].sort())
       expect(by.get('change-what-you-sent-and-call-again')).toEqual([
         'TOOL_REFUSALS · theme-exists',
         'TOOL_REFUSALS · theme-invalid',
@@ -822,10 +821,9 @@ describe('425 · a refusal carries its remedy', () => {
       expect(REFUSAL_REMEDIES as readonly string[]).not.toContain(
         'withdraw-the-work-or-ask-about-it',
       )
-      // ⚑ An answer's act is a summary's, said of an answer: it carries no file, so a path goes in it.
-      expect(by.get('shorten-the-answer-or-put-the-long-form-in-a-file')).toEqual([
-        'QUESTION_RAILS · answer-too-long',
-      ])
+      // ⚑ A long summary or answer is kept as a file, so no rail gives these two words; they stay
+      // because older `tool_refused` rows store them (§4 reads one back).
+      for (const stored of STORED_ONLY) expect(by.get(stored)).toBeUndefined()
       expect(by.get('offer-a-workspace-markdown-file-that-reads')).toEqual([
         'RESOURCE_RAILS · resource-empty',
         'RESOURCE_RAILS · resource-not-text',
@@ -921,7 +919,6 @@ describe('425 · a refusal carries its remedy', () => {
       // unhappened start's retryable words beside the open-work rail that went.
       // ⚑ **D-016, commit 5 (the giver's verbs)** — +2, the same two words as `quiet` above.
       // ⚑ **D-016, commit 6 (a request the person makes)** — +1, the same word as `quiet` above.
-      // ⚑ **Eighty-one** — `answer-too-long`, an answer over the bound.
       // ⚑ **Eighty-three** — F009's `no-agent-by-that-name`, the same word as `quiet` above.
       // ⚑ **Eighty-four** — `its-provider-is-not-chosen`, the same word as `quiet` above.
       // ⚑ One more — a message about a piece still queued at a service.
@@ -933,7 +930,8 @@ describe('425 · a refusal carries its remedy', () => {
       // The walk also includes the fixed service provider and a pool with no matching provider.
       // R03 removes the ancestry-only read refusal from the canonical vocabulary.
       // `the-conversation-that-asked-has-gone` left with the forced question route.
-      expect(walked).toHaveLength(97)
+      // ⚑ Two fewer — `summary-too-long` and `answer-too-long`: long words are kept as files.
+      expect(walked).toHaveLength(95)
       expect(everyRail().some((one) => one.rail === 'not-a-conversation-below-you')).toBe(false)
       expect(walked).toEqual(everyRail().map((one) => `${one.vocabulary} · ${one.rail}`))
     })
@@ -1065,10 +1063,8 @@ describe('425 · a refusal carries its remedy', () => {
   describe('§4 · the whole way from the rail to the person', () => {
     it('🔴 a refusal with an act reaches the ledger and the transcript says what the act is', async () => {
       await bringIdentityIntoBeing('worker')
-      // ⚑ **An `auto` PM**, so the worker its give starts runs its brief to the end, then answers it
-      // with a summary over the limit: a refusal whose act is to shorten it, built for real rather
-      // than injected at the host seam. ⚠️ This was once a give refused over a stall, and that
-      // rail refuses nothing now.
+      // ⚑ **An `auto` PM**, so the worker its give starts runs its brief to the end. Its row is one an
+      // older build wrote, when a long summary was refused: the word is stored, and read back.
       const pm = await personOpens('pm', 'auto')
       const first = await callerOf(host, pm)('give_work', {
         to: 'new',
@@ -1085,17 +1081,16 @@ describe('425 · a refusal carries its remedy', () => {
         'the brief’s turn to end',
       )
 
-      const historical = refuseReply('summary-too-long', { was: REPLY_SUMMARY_LIMIT + 1 })
       store.append(
         child,
         store.nextOrdinal(child),
         {
           type: 'tool_refused',
           tool: 'reply_to_parent',
-          rail: historical.rail,
-          permanence: historical.permanence,
-          retryable: historical.retryable,
-          remedy: historical.remedy,
+          rail: 'summary-too-long',
+          permanence: 'while-this-holds',
+          retryable: true,
+          remedy: 'shorten-the-summary-and-attach-the-long-form',
         },
         tick(),
       )
