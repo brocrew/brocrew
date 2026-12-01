@@ -917,12 +917,15 @@ describe.skipIf(process.platform === 'win32')(
       const old = await PluginSupervisor.start({ root, workspaceRoots: [], idleGraceMs: 600_000 })
       owners.push(old)
       const leaving = await attach(root, workspaces[0]!)
-      const stopped = Promise.withResolvers<void>()
-      const stop = vi.fn(() => stopped.resolve())
+      let finished!: () => void
+      const stopped = new Promise<void>((resolve) => {
+        finished = resolve
+      })
+      const stop = vi.fn(() => finished())
       old.adopt({
         inProcess: true,
         stop,
-        exited: stopped.promise,
+        exited: stopped,
         descendantsGone: async () => true,
       })
       const epoch = leaving.epoch
