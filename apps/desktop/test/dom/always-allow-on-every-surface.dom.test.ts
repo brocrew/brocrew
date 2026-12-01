@@ -1,6 +1,6 @@
 import type { TranscriptEvent } from '../../src/shared/conversation-events'
 import { afterEach, describe, expect, it } from 'vitest'
-import { page } from 'vitest/browser'
+import { page, userEvent } from 'vitest/browser'
 import { nextTick } from 'vue'
 // ⚠️ **The modules, not the package barrel** — `@brobot2/runtime`'s index pulls in `node:fs`, which
 // Vite externalises for the browser (`when-codex-asks-to-run-an-mcp-tool.dom.test.ts`).
@@ -502,6 +502,8 @@ describe('§5 · the paint — *Always allow* is outlined, at 972 px', () => {
       expect(visible(always), name).toBe(true)
       expect([...always.classList], name).toContain('approve-quiet')
       expect([...always.classList], name).not.toContain('approve')
+      // Chromium keeps the pointer across mounts. Measure the resting outline.
+      await userEvent.unhover(document.body)
       const paint = paintOf(always)
       expect(paint.fill, `${name}: Always allow is filled`).toBe(NO_FILL)
       expect(paint.border, `${name}: Always allow has no border to read`).not.toBe(NO_FILL)
