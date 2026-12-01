@@ -913,16 +913,17 @@ function rateLimitNotice(frame: ClaudeLimitFrame): RuntimeEvent | null {
     : `${kind}${used === null ? '' : ` — ${String(used)}% used`}${resets}`
   const phrase = stopped ? 'is rate-limited' : 'is approaching its rate limit'
   const message = `claude ${phrase}${suffix}`
+  const notice = { type: 'error', message, fatal: false } as const
+  const usedPercent = usedFigureFromNotice(message)
+  if (usedPercent !== null && !Number.isFinite(usedPercent)) return notice
   return {
-    type: 'error',
-    message,
-    fatal: false,
+    ...notice,
     providerLimit: {
       provider: 'claude',
       window: limitWindowFromNotice(suffix),
       standing: stopped ? 'stopped' : 'about-to-stop',
       resetsAt: reset?.getTime() ?? null,
-      usedPercent: usedFigureFromNotice(message),
+      usedPercent,
     },
   }
 }
