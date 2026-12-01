@@ -6,11 +6,11 @@ import {
   PROVIDER_WALL_LOOKBACK_MS,
   foldProviderLimits,
   providerLimitAccounts,
-  readProviderLimit,
   type ProviderLimitAccountLife,
   type ProviderLimitSeen,
   type ProviderTakingWork,
 } from '../../shared/provider-limit'
+import { readLimitEvent } from '../usage-readings/limit-meaning'
 import { FOLD_TERM } from './fold-index'
 import { providerWallsWatched, watchProviderWalls } from './provider-wall-watch'
 
@@ -479,9 +479,15 @@ export function createProviderLimitReader(
   }): WallRead {
     const { session_id, ordinal, created_at } = row
     try {
-      const event = JSON.parse(row.payload) as { message?: unknown }
+      const event = JSON.parse(row.payload) as { message?: unknown; providerLimit?: unknown }
       if (typeof event.message !== 'string') throw new Error('an error row with no message')
-      return { session_id, ordinal, created_at, said: readProviderLimit(event.message, created_at) }
+      const { message, providerLimit } = event
+      return {
+        session_id,
+        ordinal,
+        created_at,
+        said: readLimitEvent({ message, providerLimit }, created_at),
+      }
     } catch (error) {
       console.warn(
         `provider walls: ${session_id} ordinal ${ordinal} could not be read and was ` +

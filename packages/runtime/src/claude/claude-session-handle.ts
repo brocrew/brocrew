@@ -88,6 +88,7 @@ import {
   ClaudeBillingWatch,
   ClaudeLimitWatch,
   claudeSessionRef,
+  decodeClaudeLimitFrame,
   normalizeMessage,
   readCommand,
 } from './normalize'
@@ -988,6 +989,7 @@ export class ClaudeSessionHandle implements SessionHandle {
         let fatalReported = false
 
         let loginRefused = false
+        const limitFrame = decodeClaudeLimitFrame(message)
         for (const said of normalizeMessage(
           message,
           this.subAgentTasks,
@@ -1000,6 +1002,7 @@ export class ClaudeSessionHandle implements SessionHandle {
           this.messageReceipts,
           this.finalAnswers,
           this.contextWindow,
+          limitFrame,
         )) {
           const classified =
             said.type === 'error' && said.cause === 'auth_stale'
@@ -1086,7 +1089,7 @@ export class ClaudeSessionHandle implements SessionHandle {
         const reset = claudeConversationReset(message)
         if (reset) this.resetPending = reset
 
-        this.limits.observe(message)
+        this.limits.observe(message, limitFrame)
 
         // A turn refused because its account can't pay carries that on its ending.
         this.billing.observe(message)

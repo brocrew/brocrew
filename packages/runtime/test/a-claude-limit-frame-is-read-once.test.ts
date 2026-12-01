@@ -53,6 +53,13 @@ describe('a Claude rate-limit frame gives the same ordered events', () => {
         message:
           'claude is approaching its rate limit (seven_day) — 81% used; resets 1970-01-01T00:33:20.000Z',
         fatal: false,
+        providerLimit: {
+          provider: 'claude',
+          window: 'seven_day',
+          standing: 'about-to-stop',
+          resetsAt: 2_000_000,
+          usedPercent: 81,
+        },
       },
       {
         type: 'provider_usage',
@@ -72,6 +79,13 @@ describe('a Claude rate-limit frame gives the same ordered events', () => {
         message:
           'claude is rate-limited (five_hour) — the turn may stall until it resets; resets 1970-01-01T01:00:00.000Z',
         fatal: false,
+        providerLimit: {
+          provider: 'claude',
+          window: 'five_hour',
+          standing: 'stopped',
+          resetsAt: 3_600_000,
+          usedPercent: null,
+        },
       },
       {
         type: 'provider_usage',

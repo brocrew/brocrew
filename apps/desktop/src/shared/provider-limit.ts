@@ -124,6 +124,7 @@ export interface ProviderLimitMeaning {
  */
 export interface ProviderLimitSeen {
   readonly meaning?: ProviderLimitMeaning
+  readonly usedPercent?: number | null
   readonly account?: string
   /** Which provider walled — read off the provider's own sentence, which opens with its name. */
   readonly provider: Provider
