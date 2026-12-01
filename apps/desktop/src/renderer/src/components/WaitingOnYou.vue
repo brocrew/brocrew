@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
-import { agentName, type AgentIdentities } from '../../../shared/runtime-ipc'
-import { aProviderNotChosenSays } from '../lib/front-door-words'
+import type { AgentIdentities } from '../../../shared/runtime-ipc'
 import { providersNotChosenIn } from '../lib/agent-store'
 import { owedByList, owedHere, type WaitingList } from '../lib/owed-here'
 import { homeAttention, permissionsIntro, type HomeAttention } from '../lib/home-attention'
@@ -17,6 +16,7 @@ import McpServerRequests from './McpServerRequests.vue'
 import WorkWaits from './WorkWaits.vue'
 import PersonsQueue from './PersonsQueue.vue'
 import WaitingOnWhoWrote from './WaitingOnWhoWrote.vue'
+import WaitingProviderChoice from './WaitingProviderChoice.vue'
 import SinceYouWereLastHere from './SinceYouWereLastHere.vue'
 import type { SinceView } from '../lib/recent-activity'
 
@@ -76,12 +76,7 @@ const wallsUnread = computed(() => persons.limits.value?.unread === true)
 const limitsDisplay = computed(() => persons.limits.value?.display)
 
 /** The agents no other agent can start until a person chooses their provider. */
-const notChosen = computed(() =>
-  providersNotChosenIn(props.agents).map(({ slug, startedOn }) => ({
-    slug,
-    says: aProviderNotChosenSays(agentName(slug, props.agents?.identities ?? null), startedOn),
-  })),
-)
+const notChosen = computed(() => providersNotChosenIn(props.agents))
 
 const onlyYou = computed(() => owedHere(persons, props.agents))
 
@@ -141,7 +136,7 @@ const livePermissions = computed(() => props.needsYou.filter((one) => one.kind =
  */
 type Aged = { readonly key: string; readonly at: number | null } & (
   | { readonly from: 'live'; readonly request: AttentionRequest }
-  | { readonly from: 'not-chosen'; readonly says: string }
+  | { readonly from: 'not-chosen'; readonly agent: (typeof notChosen.value)[number] }
   | {
       readonly from:
         | 'persons'
@@ -182,7 +177,7 @@ const aged = computed<Readonly<Record<Pill, readonly Aged[]>>>(() => ({
       from: 'not-chosen' as const,
       key: one.slug,
       at: null,
-      says: one.says,
+      agent: one,
     })),
   ],
   work: [
@@ -533,21 +528,12 @@ const drawsNothing = computed(
               :only="one.key"
             />
             <WaitingOnWhoWrote v-else-if="one.from === 'reply'" :only="one.key" />
-            <div
+            <WaitingProviderChoice
               v-else-if="one.from === 'not-chosen'"
-              class="provider-not-chosen"
-              :data-cy="`waiting-provider-not-chosen-${one.key}`"
-            >
-              <p class="usage-says">{{ one.says }}</p>
-              <button
-                type="button"
-                class="usage-door"
-                :data-cy="`waiting-provider-choose-${one.key}`"
-                @click="emit('openAgent', one.key)"
-              >
-                Choose its provider
-              </button>
-            </div>
+              :agent="one.agent"
+              :identities="props.agents"
+              @open="(slug) => emit('openAgent', slug)"
+            />
           </div>
         </div>
       </div>
@@ -783,7 +769,6 @@ const drawsNothing = computed(
 }
 
 /* Every card on the page shares one shell, one column wide. */
-.provider-not-chosen,
 .attention-list :deep(.pq-row),
 .attention-list :deep(.pq-stall),
 .attention-list :deep(.wait),
@@ -839,20 +824,6 @@ const drawsNothing = computed(
 .attention-list :deep(.pq-stall > p),
 .attention-list :deep(.wait > p) {
   margin: 0;
-}
-
-.provider-not-chosen {
-  display: flex;
-  align-items: center;
-  gap: var(--space-6);
-}
-
-.usage-says {
-  flex: 1;
-  margin: 0;
-  color: var(--text);
-  font-size: var(--type-reading);
-  font-weight: var(--fw-semibold);
 }
 
 /* Readable type on every card: who and when at 13, the words at 15, nothing fainter than muted. */
@@ -916,7 +887,6 @@ const drawsNothing = computed(
   margin-left: auto;
 }
 
-.usage-door,
 .attention-list :deep(.pq-answer),
 .attention-list :deep(.pq-take-over),
 .attention-list :deep(.request-decide),
@@ -956,7 +926,6 @@ const drawsNothing = computed(
   gap: var(--control-gap);
 }
 
-.usage-door:hover,
 .attention-list :deep(.pq-answer:hover),
 .attention-list :deep(.request-decide:hover:not(:disabled)),
 .attention-list :deep(.ask-controls > button:not(.pq-go):hover),
