@@ -2,6 +2,7 @@ import { HandleKeepingRuntime as ProviderDouble } from './helpers/handle-keeping
 import { RecordingSink, neutralHostDeps } from './lib/host-fixture'
 import { waitFor } from './lib/f093-host'
 import { registerProviderFailureFallbackCases } from './helpers/provider-failure-fallback-cases'
+import { registerTimedWaitDeadlineCase } from './helpers/timed-wait-deadline-case'
 import { registerPacedReminderQuitCase } from './helpers/paced-reminder-quit-case'
 import { registerTimedWaitWithAPersonRequestCase } from './helpers/timed-wait-with-a-person-request-case'
 import { registerLimitCutResumeTimeCase } from './helpers/limit-cut-resume-time-case'
@@ -266,6 +267,7 @@ describe('a work wait is reconciled without a window', () => {
   }
   registerPersistedWaitCases(waitContext)
   registerPacedReminderQuitCase(waitContext)
+  registerTimedWaitDeadlineCase(waitContext)
   registerProviderFailureFallbackCases(waitContext, tick, cycle, (owner) => notices(owner).length)
   registerTimedWaitWithAPersonRequestCase(waitContext)
   registerReconciliationPersistedReadCases(waitContext, tick)

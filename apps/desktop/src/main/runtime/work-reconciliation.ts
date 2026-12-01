@@ -22,6 +22,7 @@ export interface ReconciliationPiece {
   readonly label: string
   readonly holder: string
   readonly waitsFor?: readonly string[]
+  readonly waitDeadline?: number
   readonly giver: string | null
   readonly unhandedBrief?: string
   readonly stalledBy?: PieceRow['stalledBy']
@@ -102,6 +103,8 @@ export function whoWasTold(
 
 /** A serial ladder; neither a tick nor a restart supplies evidence that a turn has finished. */
 export class WorkReconciler {
+  private wakeTimer: ReturnType<typeof setTimeout> | undefined
+  private wakeDeadline = Infinity
   private running: Promise<void> | null = null
   private pending: Set<string> | undefined | null = null
   private closed = false
@@ -113,6 +116,7 @@ export class WorkReconciler {
 
   close(): void {
     this.closed = true
+    clearTimeout(this.wakeTimer)
   }
 
   /** The sweep already running, excluding future reruns and paced notice deliveries. */
@@ -184,6 +188,9 @@ export class WorkReconciler {
     for (const piece of pieces)
       for (const target of piece.waitsFor ?? []) this.watch(piece.holder, target)
     if (pieces.length === 0) return
+    this.wakeAt(
+      pieces.reduce((at, piece) => Math.min(at, piece.waitDeadline ?? Infinity), Infinity),
+    )
     const receipts = this.reads.receiptsFor?.(pieces)
     for (const piece of pieces) {
       if (this.closed) return
@@ -278,6 +285,22 @@ export class WorkReconciler {
         this.reads.keep(piece.holder, { ...receipt, step: 'person', outcome: 'listed' })
       }
     }
+  }
+
+  /** Wake the same pass when the earliest timed wait can change. */
+  private wakeAt(at: number): void {
+    if (at >= this.wakeDeadline) return
+    clearTimeout(this.wakeTimer)
+    this.wakeDeadline = at
+    this.wakeTimer = setTimeout(
+      () => {
+        this.wakeDeadline = Infinity
+        this.wakeTimer = undefined
+        void this.run().catch(() => undefined)
+      },
+      Math.min(at - this.reads.now(), 2_147_483_647),
+    )
+    this.wakeTimer.unref?.()
   }
 
   private watch(holder: string, target: string): void {
