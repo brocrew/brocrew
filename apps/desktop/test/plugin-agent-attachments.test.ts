@@ -676,6 +676,33 @@ describe.skipIf(process.platform === 'win32')('live lifecycle agent bridge, iner
     expect(f.call).not.toHaveBeenCalled()
     expect(await f.bridge.routes(owner, req)).toEqual([])
   })
+  it('lease revocation cancels a dispatched call before returning', async () => {
+    const f = await live()
+    const original = await f.binding()
+    const result = deferred<never>()
+    const quiet = deferred<void>()
+    const cancel = vi.fn()
+    f.binding.mockResolvedValueOnce({
+      ...original,
+      server: {
+        ...original.server,
+        tool() {
+          f.call()
+          return { result: result.promise, quiescent: quiet.promise, cancel }
+        },
+      },
+    })
+    const owner = lease()
+    const [route] = await f.bridge.routes(owner, request(f.local.sink.workspaceId))
+    const client = await connected(route!)
+    const pending = client.callTool({ name: 'echo', arguments: {} })
+    await vi.waitFor(() => expect(f.call).toHaveBeenCalledOnce())
+    f.revokeLease(owner)
+    expect(cancel).toHaveBeenCalledOnce()
+    result.reject(new Error('cancelled'))
+    quiet.resolve()
+    await pending.catch(() => undefined)
+  })
   it('uninstall revokes an old epoch and reinstall grants a different route', async () => {
     const f = await live(),
       owner = lease(),
