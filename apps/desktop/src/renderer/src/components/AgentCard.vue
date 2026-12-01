@@ -49,6 +49,7 @@ import CardEmpty from './CardEmpty.vue'
 import CardSection from './CardSection.vue'
 import CurrentRulesSection from './CurrentRulesSection.vue'
 import FileRows from './FileRows.vue'
+import RunFigures from './RunFigures.vue'
 import SessionBot from './SessionBot.vue'
 import TaskList from './TaskList.vue'
 import ConversationTasks from './ConversationTasks.vue'
@@ -167,6 +168,7 @@ const emit = defineEmits<{
 /** ⚑ **UI-002 · the Files box**: by piece, the newest first (`07` §2 item 2). */
 /** ⚑ The folder and the run strip, from the v3 fold — nothing where it was not handed. */
 const run = computed(() => props.agent?.panel.value.run ?? null)
+const NOT_SAID = { value: null, why: 'Not reported yet.' } as const
 const picker = ref<InstanceType<typeof ModelPicker> | null>(null)
 const mayPick = computed(() => props.modelPick?.changeable.value === true)
 const plan = computed(() => props.controls?.plan.value ?? null)
@@ -475,78 +477,42 @@ const fileManager = fileManagerHere()
 
     <!-- Show model, effort, context usage and process memory in the run strip. Omit facts this window lacks and explain missing readings where the strip names them. Provide the door to the conversation's supplied context. -->
     <div class="run-strip" data-cy="card-run">
-      <span class="run-settings">
-        <!-- With no model known yet, a conversation that can change it still offers the picker. -->
-        <component
-          :is="mayPick ? 'button' : 'span'"
-          v-if="run?.model.value || mayPick"
-          v-bind="
-            mayPick
-              ? {
-                  type: 'button',
-                  popovertarget: picker?.panelId,
-                  'aria-haspopup': 'dialog',
-                  'aria-expanded': picker?.isOpen ?? false,
-                  'aria-label': run?.model.value
-                    ? `Change model, now ${run.model.value}`
-                    : 'Choose a model',
-                }
-              : {}
-          "
-          class="run-item run-model"
-          :title="run?.model.value ? `Model: ${run.model.value}` : 'No model named yet'"
-          data-cy="card-run-model"
-          @click="(event: MouseEvent) => mayPick && openThePicker(event, 'model')"
-        >
-          <svg class="icon" aria-hidden="true"><use href="#i-cube" /></svg>
-          <span class="run-value">{{ run?.model.value || 'Choose model' }}</span>
-        </component>
-        <component
-          :is="mayPick ? 'button' : 'span'"
-          v-if="run?.effort.value"
-          v-bind="
-            mayPick
-              ? {
-                  type: 'button',
-                  popovertarget: picker?.panelId,
-                  'aria-haspopup': 'dialog',
-                  'aria-expanded': picker?.isOpen ?? false,
-                  'aria-label': `Change effort, now ${run.effort.value}`,
-                }
-              : {}
-          "
-          class="run-item run-effort"
-          :title="`Reasoning effort: ${run.effort.value}`"
-          data-cy="card-run-effort"
-          @click="(event: MouseEvent) => mayPick && openThePicker(event, 'effort')"
-        >
-          <svg class="icon" aria-hidden="true"><use href="#i-gauge" /></svg>
-          <span class="run-value">{{ run.effort.value }}</span>
-        </component>
-        <!-- Plan first: a press turns it on where the conversation can take it. The way out of a
-             plan stays the plan's own, below the transcript or the provider's own request. -->
-        <component
-          :is="plan.canTurnOn ? 'button' : 'span'"
-          v-if="plan"
-          v-bind="plan.canTurnOn ? { type: 'button', 'aria-label': plan.label } : {}"
-          class="run-item run-plan"
-          :class="{ pending: plan.pending }"
-          :title="plan.title"
-          data-cy="card-run-plan"
-          :data-state="plan.state"
-          @click="plan.canTurnOn && props.controls?.turnPlanOn()"
-        >
-          <svg class="icon" aria-hidden="true"><use href="#i-file" /></svg>
-          <span class="run-value">{{ plan.word }}</span>
-        </component>
-      </span>
-      <span class="run-metrics">
+      <RunFigures
+        :model="run?.model ?? NOT_SAID"
+        :effort="run?.effort ?? NOT_SAID"
+        :memory="run?.memory ?? NOT_SAID"
+        :pick="
+          mayPick
+            ? { panelId: picker?.panelId, open: picker?.isOpen ?? false, choose: openThePicker }
+            : null
+        "
+        card-words
+        :cy="(key) => `card-run-${key}`"
+      >
+        <template #after-effort>
+          <!-- Plan first: a press turns it on where the conversation can take it. The way out of a
+               plan stays the plan's own, below the transcript or the provider's own request. -->
+          <component
+            :is="plan.canTurnOn ? 'button' : 'span'"
+            v-if="plan"
+            v-bind="plan.canTurnOn ? { type: 'button', 'aria-label': plan.label } : {}"
+            class="run-figure plan"
+            :class="{ pending: plan.pending }"
+            :title="plan.title"
+            data-cy="card-run-plan"
+            :data-state="plan.state"
+            @click="plan.canTurnOn && props.controls?.turnPlanOn()"
+          >
+            <svg class="icon" aria-hidden="true"><use href="#i-file" /></svg>
+            <span class="run-figure-value">{{ plan.word }}</span>
+          </component>
+        </template>
         <!-- 🔴 **W4.208 · the figure opens the Context popup** — the gauge, its source, every
              compaction and "Compact now…", which the Context tab held until it was retired. -->
         <component
           :is="props.agent ? 'button' : 'span'"
           v-bind="props.agent ? { type: 'button' } : {}"
-          class="run-item context"
+          class="run-figure context"
           :class="{ limit: context.limit }"
           :title="`Context: ${context.figure} · ${context.detail}`"
           :aria-haspopup="props.agent ? 'dialog' : undefined"
@@ -554,17 +520,8 @@ const fileManager = fileManagerHere()
           @click="props.agent?.openContext()"
         >
           <svg class="icon" aria-hidden="true"><use href="#i-layers" /></svg>
-          <strong class="context-figure">{{ context.figure }}</strong>
+          <span class="run-figure-value">{{ context.figure }}</span>
         </component>
-        <span
-          v-if="run?.memory.value"
-          class="run-item"
-          title="Agent process memory; commands excluded"
-          data-cy="card-run-memory"
-        >
-          <svg class="icon" aria-hidden="true"><use href="#i-ram" /></svg>
-          <span class="run-value">{{ run.memory.value }}</span>
-        </span>
         <!-- 🔴 **W4.183 · "Compact now…"**, beside what it acts on — the Context popup's own door. -->
         <CardCompactDoor
           v-if="props.compactCapability !== undefined"
@@ -572,7 +529,7 @@ const fileManager = fileManagerHere()
           :conversation="props.compaction ?? null"
           @compact-now="(intent) => emit('compactNow', intent)"
         />
-      </span>
+      </RunFigures>
     </div>
     <!-- The conversation's own model picker; its panel is placed by whichever of the model and
          the effort was pressed. -->
@@ -882,3 +839,4 @@ const fileManager = fileManagerHere()
 </template>
 
 <style scoped src="./AgentCard.css"></style>
+<style scoped src="../styles/run-figure.css"></style>

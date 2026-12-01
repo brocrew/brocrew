@@ -303,7 +303,7 @@ describe('the identity and the run strip keep their size', () => {
     )
     // Items of different heights are centred on one row, so a row starts only where an item
     // begins below the bottom of the row before it.
-    const boxes = [...strip.querySelectorAll<HTMLElement>('.run-item')]
+    const boxes = [...strip.querySelectorAll<HTMLElement>('.run-figure')]
       .filter(visible)
       .map((el) => el.getBoundingClientRect())
       .sort((a, b) => a.top - b.top)

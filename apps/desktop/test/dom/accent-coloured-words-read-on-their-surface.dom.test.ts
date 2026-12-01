@@ -197,7 +197,12 @@ describe('accent-coloured words read on their surface', () => {
     const effort = pane.host.querySelector<HTMLElement>('[data-cy="card-run-effort"]')
     expect(effort?.tagName, 'the effort can be changed').toBe('BUTTON')
     await userEvent.hover(effort!)
-    expectOnMix('the effort, under the pointer', effort!, effort!.querySelector('.run-value')!, 8)
+    expectOnMix(
+      'the effort, under the pointer',
+      effort!,
+      effort!.querySelector('.run-figure-value')!,
+      8,
+    )
   })
 
   it('a see-through panel: a file’s tag on its mix reads as drawn over the dark card under it', async () => {

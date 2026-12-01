@@ -120,7 +120,7 @@ async function band(): Promise<HTMLElement> {
 
 const figureOf = (root: HTMLElement, conversation: string): HTMLElement => {
   const figure = root.querySelector<HTMLElement>(
-    `[data-cy="cast-tile-telemetry-${conversation}"] .chip-metric.context`,
+    `[data-cy="cast-tile-telemetry-${conversation}"] .run-figure.context`,
   )
   expect(figure, `no context figure for ${conversation}`).not.toBeNull()
   return figure!
@@ -137,7 +137,7 @@ function danger(root: HTMLElement): string {
 }
 
 const colourOf = (figure: HTMLElement): string =>
-  getComputedStyle(figure.querySelector<HTMLElement>('.chip-metric-value')!).color
+  getComputedStyle(figure.querySelector<HTMLElement>('.run-figure-value')!).color
 
 describe("a sub-agent card's context figure", () => {
   it('🔴 is red at 90% or more of a window its provider reported', async () => {

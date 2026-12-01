@@ -13,7 +13,7 @@ import { onPurposeSaid, workerName, workerState } from '../lib/conversation-list
 import { useMinuteClock } from '../composables/useMinuteClock'
 import { useWhoCalledWhom } from '../composables/useWhoCalledWhom'
 import { useDrawnNearView } from '../composables/useDrawnNearView'
-import { NOT_MEASURED, NOT_RUNNING_NOW, type AgentPanelSubAgent } from '../lib/agent-panel'
+import type { AgentPanelSubAgent } from '../lib/agent-panel'
 import { standingOf, type AgentFacets } from '../lib/agent-state'
 import {
   inTheirPlace,
@@ -25,6 +25,7 @@ import {
 import { compactionFactsOfAListedConversation, type CompactionFacts } from '../lib/compaction-offer'
 import type { PickedModel } from '../lib/model-lists'
 import CardCompactDoor from './CardCompactDoor.vue'
+import RunFigures from './RunFigures.vue'
 import CardEmpty from './CardEmpty.vue'
 import CardSection from './CardSection.vue'
 import LoadingCards from './LoadingCards.vue'
@@ -266,27 +267,35 @@ function asTheRailSays(
   return rail.get(conversation) ?? { facets: {} }
 }
 
-/** A card's four facts; the context figure last, so its Compact now confirm opens under the row. */
-function metricsOf(card: AgentPanelSubAgent) {
-  return (
-    [
-      ['model', 'Model', '#i-cube', card.model],
-      ['effort', 'Reasoning effort', '#i-gauge', card.effort],
-      ['memory', 'Memory (RAM)', '#i-ram', card.memory],
-      ['context', 'Context', '#i-layers', card.context],
-    ] as const
-  ).map(([key, label, icon, fact]) => ({
-    key,
-    label,
-    icon,
-    value:
-      fact.value === null
-        ? null
-        : `${fact.value}${card.from[key as keyof typeof card.from] ? ` (${card.from[key as keyof typeof card.from]})` : ''}`,
-    short: fact.value,
-    why: fact.value === null ? fact.why : '',
-    limit: key === 'context' && card.contextLimit,
-  }))
+/** A card's run facts; the window only draws a card's figures once it has them. */
+const facts = (card: CastCard): AgentPanelSubAgent => props.telemetry!.get(card.conversation)!
+
+/** A card's model, effort and memory figures, with its picker where the run can be changed. */
+function runOf(card: CastCard) {
+  const picks = pickerOf(card) !== null
+  const picker = pickers.get(card.conversation)
+  const { model, effort, memory, from } = facts(card)
+  return {
+    model,
+    effort,
+    memory,
+    from,
+    pick: picks
+      ? {
+          panelId: picker?.panelId,
+          open: picker?.isOpen ?? false,
+          choose: (event: MouseEvent, at: 'model' | 'effort') =>
+            openPicker(event, card.conversation, at),
+        }
+      : null,
+    cy: (key: string) =>
+      picks && key !== 'memory' ? `cast-tile-pick-${key}-${card.conversation}` : undefined,
+  }
+}
+
+/** The context figure's title: its reading and where it came from, or why there is none. */
+function contextTitle({ context, from }: AgentPanelSubAgent): string {
+  return `Context: ${context.value === null ? context.why : `${context.value}${from.context ? ` (${from.context})` : ''}`}`
 }
 
 const totals = computed(() => ({
@@ -517,67 +526,44 @@ function chipWord(card: CastCard): string | undefined {
                 class="chip-telemetry"
                 :data-cy="`cast-tile-telemetry-${card.conversation}`"
               >
-                <template
-                  v-for="metric in metricsOf(telemetry.get(card.conversation)!)"
-                  :key="metric.key"
-                >
+                <RunFigures v-bind="runOf(card)">
                   <!-- The context figure is the press for Compact now, and its confirm opens under the row. -->
-                  <span v-if="metric.key === 'context' && canCompact" class="chip-compact">
+                  <span v-if="canCompact" class="chip-compact">
                     <CardCompactDoor
                       :capability="compactCapability(card)"
                       :conversation="compactionOf(card)"
-                      :hint="`${metric.label}: ${metric.value ?? metric.why}`"
+                      :hint="contextTitle(facts(card))"
                       @compact-now="compactCard(card.conversation)"
                       @confirming="(open) => nearView.hold(card.conversation, open)"
                     >
                       <span
-                        class="chip-metric context"
-                        :class="{ missing: metric.value === null, limit: metric.limit }"
-                        ><svg class="icon" aria-hidden="true"><use :href="metric.icon" /></svg
-                        ><span class="chip-metric-value">{{
-                          metric.short ?? 'not recorded'
+                        class="run-figure context"
+                        :class="{
+                          missing: facts(card).context.value === null,
+                          limit: facts(card).contextLimit,
+                        }"
+                        ><svg class="icon" aria-hidden="true"><use href="#i-layers" /></svg
+                        ><span class="run-figure-value">{{
+                          facts(card).context.value ?? 'not recorded'
                         }}</span></span
                       >
                     </CardCompactDoor>
                   </span>
-                  <button
-                    v-else-if="
-                      (metric.key === 'model' || metric.key === 'effort') && pickerOf(card)
-                    "
-                    type="button"
-                    class="chip-metric chip-pick"
-                    :class="[metric.key, { missing: metric.value === null }]"
-                    :popovertarget="pickers.get(card.conversation)?.panelId"
-                    aria-haspopup="dialog"
-                    :aria-expanded="pickers.get(card.conversation)?.isOpen ?? false"
-                    :title="`${metric.label}: ${metric.value ?? metric.why}`"
-                    :aria-label="`Change ${metric.key === 'model' ? 'model' : 'effort'}, now ${metric.short ?? 'not recorded'}`"
-                    :data-cy="`cast-tile-pick-${metric.key}-${card.conversation}`"
-                    @click="
-                      (event: MouseEvent) =>
-                        openPicker(event, card.conversation, metric.key as 'model' | 'effort')
-                    "
-                  >
-                    <svg class="icon" aria-hidden="true"><use :href="metric.icon" /></svg
-                    ><span class="chip-metric-value">{{ metric.short ?? 'not recorded' }}</span>
-                  </button>
                   <span
                     v-else
-                    class="chip-metric"
-                    :class="[metric.key, { missing: metric.value === null, limit: metric.limit }]"
-                    :title="`${metric.label}: ${metric.value ?? metric.why}`"
-                    :aria-label="`${metric.label}: ${metric.value ?? metric.why}`"
-                    ><svg class="icon" aria-hidden="true"><use :href="metric.icon" /></svg
-                    ><span class="chip-metric-value">{{
-                      metric.short ??
-                      (metric.key !== 'memory'
-                        ? 'not recorded'
-                        : metric.why === NOT_RUNNING_NOW
-                          ? 'not running'
-                          : NOT_MEASURED)
+                    class="run-figure context"
+                    :class="{
+                      missing: facts(card).context.value === null,
+                      limit: facts(card).contextLimit,
+                    }"
+                    :title="contextTitle(facts(card))"
+                    :aria-label="contextTitle(facts(card))"
+                    ><svg class="icon" aria-hidden="true"><use href="#i-layers" /></svg
+                    ><span class="run-figure-value">{{
+                      facts(card).context.value ?? 'not recorded'
                     }}</span></span
                   >
-                </template>
+                </RunFigures>
               </span>
               <p
                 v-if="compactRefused.get(card.conversation)"
@@ -655,6 +641,7 @@ function chipWord(card: CastCard): string | undefined {
 </template>
 
 <style scoped src="./read-gap-presentation.css"></style>
+<style scoped src="../styles/run-figure.css"></style>
 
 <style scoped>
 /* ⚑ The register this band already used for a group label, kept so the two headings read as
@@ -858,65 +845,11 @@ function chipWord(card: CastCard): string | undefined {
 .chip-telemetry :deep(.compact-press) {
   max-width: 100%;
 }
-.chip-pick {
-  padding: 0 var(--space-2);
-  border: var(--border-width) solid transparent;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: inherit;
-  cursor: pointer;
-  font: inherit;
-}
-.chip-pick:hover,
-.chip-pick[aria-expanded='true'] {
-  border-color: var(--accent-border);
-  background: var(--accent-mix-8);
-}
 .chip-refused {
   margin: 0;
   color: var(--muted);
   font-size: var(--type-caption);
 }
-.chip-metric {
-  display: inline-flex;
-  min-width: 0;
-  align-items: center;
-  gap: var(--space-2);
-}
-
-.chip-metric .icon {
-  width: 12px;
-  height: 12px;
-  flex: none;
-  color: var(--muted);
-}
-
-.chip-metric-value {
-  overflow: hidden;
-  min-width: 0;
-  font-variant-numeric: tabular-nums;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.chip-metric.model .chip-metric-value {
-  font-family: var(--font-mono);
-  font-size: var(--type-caption);
-}
-
-.chip-metric.effort .chip-metric-value {
-  color: var(--accent-text);
-  font-weight: var(--fw-semibold);
-}
-
-.chip-metric.missing .chip-metric-value {
-  color: var(--faint);
-}
-
-.chip-metric.context.limit .chip-metric-value {
-  color: var(--danger);
-}
-
 /* ⚑ v3's totals: "● 0 active" and "● 6 idle", each a small chip. */
 .team-totals {
   display: inline-flex;

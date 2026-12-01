@@ -85,7 +85,7 @@ describe('the card stops at what it holds (bb5ab496)', () => {
       feed(createTranscript(), reading({ kind: 'proportional', used: 90_000, window: 100_000 })),
       { facets: { doing: 'idle' } },
     )
-    expect(over).toContain('class="run-item context limit"')
+    expect(over).toContain('class="run-figure context limit"')
 
     // The paired positive: well under the redline, the class is present but unqualified — so the
     // mark is conditional on crossing the line, not always on.
@@ -93,8 +93,8 @@ describe('the card stops at what it holds (bb5ab496)', () => {
       feed(createTranscript(), reading({ kind: 'proportional', used: 50_000, window: 100_000 })),
       { facets: { doing: 'idle' } },
     )
-    expect(under).toContain('class="run-item context"')
-    expect(under).not.toContain('class="run-item context limit"')
+    expect(under).toContain('class="run-figure context"')
+    expect(under).not.toContain('class="run-figure context limit"')
   })
 
   describe('the running-work bar, since it moved onto the card (ac9c71fd)', () => {

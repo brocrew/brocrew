@@ -158,112 +158,19 @@
   text-align: center;
 }
 
-/* The model row: one bordered strip — the model in monospace and its effort, then the context in
-   tokens and the memory its process holds. It folds in two where the panel is narrow (v3: 430px). */
+/* The model row: one bordered strip — the model in monospace, its effort, the memory its process
+   holds and the context in tokens. It folds in two where the panel is narrow (v3: 430px). */
 .run-strip {
   display: flex;
   flex: 0 0 auto;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
   margin: 0 var(--space-6) var(--space-4);
   padding: var(--space-2) var(--space-3);
   border: var(--border-width) solid var(--line);
   border-radius: var(--radius-md);
   background: var(--accent-mix-5);
   gap: var(--space-1) var(--space-3);
-}
-
-.run-settings,
-.run-metrics {
-  display: flex;
-  min-width: 0;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
-}
-
-.run-metrics {
-  margin-left: auto;
-}
-
-.run-item {
-  display: inline-flex;
-  min-width: 0;
-  align-items: center;
-  padding: var(--space-1) var(--space-2);
-  color: var(--text-soft);
-  font-size: var(--type-caption);
-  gap: var(--space-2);
-}
-
-.run-item .icon {
-  width: 13px;
-  height: 13px;
-  flex: none;
-  color: var(--muted);
-}
-
-.run-value {
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-.run-model .run-value {
-  color: var(--text-soft);
-  font-family: var(--font-mono);
-  font-size: var(--type-caption);
-  overflow-wrap: anywhere;
-  white-space: normal;
-}
-
-.run-effort .run-value {
-  color: var(--accent-text);
-  font-weight: var(--fw-semibold);
-}
-
-.context-figure {
-  color: var(--text-soft);
-  font-weight: var(--fw-normal);
-}
-
-.context.limit .context-figure {
-  color: var(--danger);
-}
-
-button.context {
-  border: var(--border-width) solid transparent;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  cursor: pointer;
-  font: inherit;
-  font-size: var(--type-caption);
-}
-
-button.context:hover {
-  border-color: var(--accent-border);
-  background: var(--accent-mix-8);
-}
-
-/* The model and the effort, where a press opens the model picker: drawn as the context figure. */
-button.run-model,
-button.run-effort,
-button.run-plan {
-  border: var(--border-width) solid transparent;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  cursor: pointer;
-  font: inherit;
-  font-size: var(--type-caption);
-}
-
-button.run-model:hover,
-button.run-effort:hover,
-button.run-plan:hover,
-button.run-model[aria-expanded='true'],
-button.run-effort[aria-expanded='true'] {
-  border-color: var(--accent-border);
-  background: var(--accent-mix-8);
 }
 
 .run-became {
@@ -277,19 +184,13 @@ button.run-effort[aria-expanded='true'] {
   margin: 0;
 }
 
-/* The plan's word in the accent, as the effort's is. A queued change is said under the strip. */
-.run-plan .run-value {
-  color: var(--accent-text);
-  font-weight: var(--fw-semibold);
-}
-
-/* A border in every state, so a queued change marks the chip without moving the strip. */
-.run-plan {
+/* A border in every state, so a queued plan change marks the figure without moving the strip. */
+.run-figure.plan {
   border: var(--border-width) solid transparent;
   border-radius: var(--radius-sm);
 }
 
-.run-plan.pending {
+.run-figure.plan.pending {
   border-style: dashed;
   border-color: var(--line-strong);
 }
@@ -302,16 +203,15 @@ button.run-effort[aria-expanded='true'] {
 }
 
 @container agent-card (max-width: 430px) {
-  .run-settings,
-  .run-metrics {
-    width: 100%;
-    justify-content: space-between;
+  .run-strip::before {
+    flex-basis: 100%;
+    border-top: var(--border-width) solid var(--line);
+    content: '';
+    order: 1;
   }
 
-  .run-metrics {
-    padding-top: var(--space-1);
-    border-top: var(--border-width) solid var(--line);
-    margin-left: 0;
+  .run-strip > :deep(:not(.model, .effort, .plan)) {
+    order: 2;
   }
 }
 

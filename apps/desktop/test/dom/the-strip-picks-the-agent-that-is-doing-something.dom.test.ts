@@ -206,7 +206,7 @@ describe('W4.203 · an idle or ended sub-agent says what it last reported', () =
       width: DRAWER_W_MAX,
     })
     const metric = (conversation: string, key: string): HTMLElement =>
-      m.q(`cast-tile-telemetry-${conversation}`).querySelector<HTMLElement>(`.chip-metric.${key}`)!
+      m.q(`cast-tile-telemetry-${conversation}`).querySelector<HTMLElement>(`.run-figure.${key}`)!
     expect(metric('sess_ali', 'model').textContent?.trim()).toBe('claude-sonnet-5-5')
     expect(metric('sess_ali', 'model').title).toBe('Model: claude-sonnet-5-5 (last ran)')
     expect(metric('sess_ali', 'effort').title).toBe('Reasoning effort: high (asked for)')
@@ -225,7 +225,7 @@ describe('W4.203 · an idle or ended sub-agent says what it last reported', () =
       'every-conversation-this-one-spawned',
     )
     const memory = (m: ReturnType<typeof show>): HTMLElement =>
-      m.q('cast-tile-telemetry-sess_ali').querySelector<HTMLElement>('.chip-metric.memory')!
+      m.q('cast-tile-telemetry-sess_ali').querySelector<HTMLElement>('.run-figure.memory')!
 
     screenFacts().update({ memoryUnmeasured: said })
     const unmeasured = show({ read: answer({ children }), width: DRAWER_W_MAX })
@@ -254,7 +254,7 @@ describe('W4.203 · an idle or ended sub-agent says what it last reported', () =
     })
     const m = show({ read: answer({ children }), width: DRAWER_W_MAX })
     const memory = (conversation: string): HTMLElement =>
-      m.q(`cast-tile-telemetry-${conversation}`).querySelector<HTMLElement>('.chip-metric.memory')!
+      m.q(`cast-tile-telemetry-${conversation}`).querySelector<HTMLElement>('.run-figure.memory')!
     expect(memory('sess_ali').textContent?.trim()).toBe('not measured')
     expect(memory('sess_ali').title).toBe('Memory (RAM): Not measured yet.')
     // The control: an idle one with no process is not running.

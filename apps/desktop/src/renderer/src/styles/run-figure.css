@@ -1,0 +1,61 @@
+/* One figure of a conversation's run: model, effort, plan, memory or context. A press is drawn as
+   the same figure with a border that shows on hover and while its picker is open. */
+.run-figure {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  padding: var(--space-1) var(--space-2);
+  color: var(--text-soft);
+  font-size: var(--type-caption);
+  gap: var(--space-2);
+}
+
+.run-figure .icon {
+  width: 13px;
+  height: 13px;
+  flex: none;
+  color: var(--muted);
+}
+
+.run-figure-value {
+  overflow: hidden;
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.run-figure.model .run-figure-value {
+  font-family: var(--font-mono);
+}
+
+.run-figure.effort .run-figure-value,
+.run-figure.plan .run-figure-value {
+  color: var(--accent-text);
+  font-weight: var(--fw-semibold);
+}
+
+.run-figure.missing .run-figure-value {
+  color: var(--faint);
+  font-family: inherit;
+  font-weight: inherit;
+}
+
+.run-figure.limit .run-figure-value {
+  color: var(--danger);
+}
+
+button.run-figure {
+  border: var(--border-width) solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  cursor: pointer;
+  font: inherit;
+  font-size: var(--type-caption);
+}
+
+button.run-figure:hover,
+button.run-figure[aria-expanded='true'] {
+  border-color: var(--accent-border);
+  background: var(--accent-mix-8);
+}

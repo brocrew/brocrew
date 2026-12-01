@@ -344,7 +344,7 @@ describe('the panel renders as a way in, and says so when there is nothing (037)
       facets,
     )
     // ⚑ W4.183 · a run-strip item now; its figure drawn, its detail on its title.
-    expect(full).toContain('class="run-item context"')
+    expect(full).toContain('class="run-figure context"')
     // ⚑ W4.183 · v3 draws the context in tokens; the share of the window is on its title.
     expect(full).toContain(`>${formatTokens(90_000)}<`)
     expect(full).toContain(`45% of ${groupTokens(200_000)} tokens`)
@@ -361,8 +361,8 @@ describe('the panel renders as a way in, and says so when there is nothing (037)
   it('⚑ THE CONTROL — nothing reported, an em-dash and no figure', async () => {
     const html = await render(createTranscript(), { facets: { doing: 'idle' as const } })
     expect(html).toContain('data-cy="session-bot"')
-    expect(html).toContain('class="run-item context"')
-    expect(html).toMatch(/<strong class="context-figure"[^>]*>—<\/strong>/)
+    expect(html).toContain('class="run-figure context"')
+    expect(html).toMatch(/<span class="run-figure-value"[^>]*>—<\/span>/)
     expect(html).toContain('Context: — · no reading yet')
     expect(html).not.toContain('NaN')
   })
