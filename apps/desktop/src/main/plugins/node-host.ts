@@ -38,6 +38,7 @@ import {
   readPriorityClamped,
 } from '../../../resources/plugin-host/process-groups.mjs'
 import { recordDrainTrace } from './supervisor/drain-trace'
+import { supportsCallReceipts } from './receipt-slots'
 import { removeProvenRuns } from './supervisor/recovery-proof'
 import { writeReceipt } from '../../../resources/plugin-host/receipts.mjs'
 
@@ -51,6 +52,7 @@ export interface PluginNodeExit {
 export interface PluginNodeReady {
   readonly serverPid: number
   readonly origin: string
+  readonly completionReceipts?: boolean
   /** Diagnostic snapshot of this authenticated owned server; never admission evidence. */
   readonly priorityClamped?: boolean | null
   /** These capabilities stay with the supervisor/broker; JSON contains no credential. */
@@ -93,7 +95,7 @@ async function authenticatedHealth(
   version: string,
   mcpPath: string,
   probe: ReadinessProbe,
-): Promise<void> {
+): Promise<boolean> {
   const response = await fetch(origin + '/healthz', {
     headers: { Authorization: `Bearer ${admin}` },
     redirect: 'manual',
@@ -146,6 +148,7 @@ async function authenticatedHealth(
   try {
     await client.connect(transport)
     if (client.getServerVersion()?.version !== version) throw new PluginHostError('ready')
+    return supportsCallReceipts(client)
   } finally {
     await transport.terminateSession().catch(() => {})
     await client.close().catch(() => {})
@@ -503,15 +506,17 @@ export function createPluginNodeHost(options: {
         const origin = `http://127.0.0.1:${value.port}`
         // The server loaded its capabilities before announcing its listener.
         void rm(join(run, 'auth.json'), { force: true })
-          .then(() => {
+          .then(async () => {
             probe.signal.throwIfAborted()
-            if (hosted.transport === 'hooks')
-              return authenticatedHookHealth({
+            if (hosted.transport === 'hooks') {
+              await authenticatedHookHealth({
                 origin,
                 hookToken,
                 version: manifest.version,
                 probe,
               })
+              return false
+            }
             return authenticatedHealth(
               origin,
               mcpToken,
@@ -521,7 +526,7 @@ export function createPluginNodeHost(options: {
               probe,
             )
           })
-          .then(() => {
+          .then((completionReceipts) => {
             if (stopped || probe.signal.aborted) return
             clearReadinessTimer()
             const current = () => {
@@ -531,6 +536,7 @@ export function createPluginNodeHost(options: {
               Object.freeze({
                 serverPid: Number(value.serverPid),
                 origin,
+                completionReceipts,
                 // On Windows the guardian reads it from the job, which also holds the browser.
                 priorityClamped: windows
                   ? typeof value.priorityClamped === 'boolean'

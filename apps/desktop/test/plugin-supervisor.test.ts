@@ -38,6 +38,7 @@ import { SupervisorStorage } from '../src/main/plugins/supervisor/storage'
 import { bundleAWorker } from './helpers/bundle-a-worker'
 import * as Earlier from './helpers/supervisor-protocol-before-renew-retry'
 import { interpose } from './helpers/supervisor-interpose'
+import { registerSupervisorContinuityTests } from './plugin-supervisor-continuity-cases'
 
 const roots: string[] = [],
   owners: PluginSupervisor[] = [],
@@ -859,6 +860,7 @@ describe.skipIf(process.platform === 'win32')(
       ).rejects.toMatchObject({ code: 'incompatible' })
       expect(launch).not.toHaveBeenCalled()
     })
+    registerSupervisorContinuityTests({ fixture, attach, owners, renewingWire })
     it('four simultaneous starters converge on the single fenced incumbent', async () => {
       const { root, workspaces } = fixture()
       const launch = async () => {

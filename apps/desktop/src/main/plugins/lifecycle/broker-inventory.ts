@@ -4,6 +4,7 @@ import { listEveryTool } from '@brobot2/runtime/external-mcp'
 import type { AgentAttachmentView } from './contracts'
 import type { PluginFailureStage } from '@brobot2/runtime/plugin-failure'
 import { reportPluginToolFailure, type PluginToolDiagnostic } from '../tool-diagnostics'
+import { supportsCallReceipts } from '../receipt-slots'
 
 export async function admittedPluginTools(
   view: AgentAttachmentView,
@@ -42,9 +43,10 @@ export async function admittedPluginTools(
     progress('binding-inventory')
     // Each page keeps the SDK request timeout for an endpoint that stops replying.
     const admitted = await listEveryTool(client)
+    const completionReceipts = supportsCallReceipts(client)
     progress('binding-current')
     if (!view.current()) throw new Error('unavailable')
-    return { connection, endpoint, credential, admitted }
+    return { connection, endpoint, credential, admitted, completionReceipts }
   }
   const outcome = await Promise.race([inventory(), exited]).then(
     (value) => ({ ok: true as const, value }),

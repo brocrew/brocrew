@@ -3,9 +3,10 @@ import { randomUUID } from 'node:crypto'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { createLifecycleAgentBridge } from '../../src/main/plugins/lifecycle/agent-bridge'
+import type { PluginBrokerBinding } from '../../src/main/plugins/lifecycle/contracts'
 import { sharedLifecycleWorkspaces } from '../../src/main/plugins/lifecycle/workspaces'
 import { fixture } from '../plugin-lifecycle-fixtures'
-import type { WorkspaceLease } from '../../src/main/plugins/supervisor/owner'
+import type { WorkspaceLease, PluginSupervisor } from '../../src/main/plugins/supervisor/owner'
 import type { Command } from '../../src/main/plugins/supervisor/protocol'
 import type { ManagedPluginMcpServer } from '@brobot2/runtime'
 
@@ -49,13 +50,18 @@ export async function live(
     routeTrace?: (event: unknown) => void
     firstExit?: Promise<void>
     firstStop?: () => Promise<void>
+    hasAppLease?: () => boolean
+    owner?: Pick<PluginSupervisor, 'valid' | 'hasLeases'>
     now?: () => number
     restartHost?: (id: string, runId: string | undefined, stopped: () => void) => Promise<void>
   } = {},
 ) {
-  const { firstExit, firstStop, ...bridgeChange } = change
+  const { firstExit, firstStop, hasAppLease, ...bridgeChange } = change
+  let present = true
+  const leasePresent = hasAppLease ?? (() => present)
   const consumer: { bridge?: ReturnType<typeof createLifecycleAgentBridge> } = {}
   const f = await fixture({
+    hasAppLease: leasePresent,
     deny: (id) => consumer.bridge?.deny(id),
     toolsUnavailable: (id) => consumer.bridge?.toolsUnavailable?.(id) ?? false,
     toolsCause: (id) => consumer.bridge?.toolsCause?.(id),
@@ -78,7 +84,7 @@ export async function live(
   let allowed = true
   const revoked = new Set<string>()
   const call = vi.fn()
-  const binding = vi.fn(async () => ({
+  const binding = vi.fn(async (): Promise<PluginBrokerBinding> => ({
     tools: [
       {
         name: 'echo',
@@ -106,7 +112,8 @@ export async function live(
   const diagnostic = vi.fn()
   const bridge = createLifecycleAgentBridge({
     controller,
-    owner: { valid: (id) => !revoked.has(id) },
+    owner: { valid: (id) => !revoked.has(id), hasLeases: leasePresent },
+    idleHosts: controller.toolHosts,
     binding,
     diagnostic,
     ...bridgeChange,
@@ -122,8 +129,12 @@ export async function live(
     call,
     diagnostic,
     revokeLease: (one: WorkspaceLease) => {
+      present = false
       revoked.add(one.id)
       bridge.revoke(one)
+    },
+    readmitLease: () => {
+      present = true
     },
     allow: (v: boolean) => {
       allowed = v
@@ -138,4 +149,10 @@ export async function recoveringLive(firstExit: Promise<void>) {
   )
   const f = await live({ firstExit, restartHost: recover })
   return { ...f, recover }
+}
+
+export async function stoppingLive(firstExit: Promise<void>) {
+  const stop = vi.fn(async () => {})
+  const f = await live({ firstExit, firstStop: stop })
+  return { ...f, stop }
 }

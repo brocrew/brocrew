@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { randomUUID } from 'node:crypto'
 import { createLifecycleAgentBridge } from '../src/main/plugins/lifecycle/agent-bridge'
+import type { BrokerServer } from '../src/main/plugins/tool-broker'
 import { PluginLifecycleController } from '../src/main/plugins/lifecycle/controller'
 import { WorkspacePluginAttachments } from '../src/main/plugins/attachments'
 import { fixture, cleanupLifecycleFixtures, deferred } from './plugin-lifecycle-fixtures'
@@ -36,8 +37,8 @@ async function holdToolCall(
     ...original,
     server: {
       ...original.server,
-      tool() {
-        if (firstOnly && held) return original.server.tool()
+      tool(request, signal, progress, unreachable) {
+        if (firstOnly && held) return original.server.tool(request, signal, progress, unreachable)
         held = true
         f.call()
         return { result, quiescent, cancel() {} }
@@ -67,16 +68,15 @@ describe.skipIf(process.platform === 'win32')('live lifecycle agent bridge, iner
     const result = deferred<never>(),
       quiet = deferred<void>()
     let first = true
+    const tool: BrokerServer['tool'] = (request, signal, progress, unreachable) => {
+      if (!first) return original.server.tool(request, signal, progress, unreachable)
+      first = false
+      f.call()
+      return { result: result.promise, quiescent: quiet.promise, cancel() {} }
+    }
     f.binding.mockResolvedValueOnce({
       ...original,
-      server: Object.assign({}, original.server, {
-        tool() {
-          if (!first) return original.server.tool()
-          first = false
-          f.call()
-          return { result: result.promise, quiescent: quiet.promise, cancel() {} }
-        },
-      }),
+      server: Object.assign({}, original.server, { tool }),
     })
     const owner = lease(),
       req = request(f.local.sink.workspaceId)
@@ -676,6 +676,33 @@ describe.skipIf(process.platform === 'win32')('live lifecycle agent bridge, iner
     expect(f.call).not.toHaveBeenCalled()
     expect(await f.bridge.routes(owner, req)).toEqual([])
   })
+  it('lease revocation cancels a dispatched call before returning', async () => {
+    const f = await live()
+    const original = await f.binding()
+    const result = deferred<never>()
+    const quiet = deferred<void>()
+    const cancel = vi.fn()
+    f.binding.mockResolvedValueOnce({
+      ...original,
+      server: {
+        ...original.server,
+        tool() {
+          f.call()
+          return { result: result.promise, quiescent: quiet.promise, cancel }
+        },
+      },
+    })
+    const owner = lease()
+    const [route] = await f.bridge.routes(owner, request(f.local.sink.workspaceId))
+    const client = await connected(route!)
+    const pending = client.callTool({ name: 'echo', arguments: {} })
+    await vi.waitFor(() => expect(f.call).toHaveBeenCalledOnce())
+    f.revokeLease(owner)
+    expect(cancel).toHaveBeenCalledOnce()
+    result.reject(new Error('cancelled'))
+    quiet.resolve()
+    await pending.catch(() => undefined)
+  })
   it('uninstall revokes an old epoch and reinstall grants a different route', async () => {
     const f = await live(),
       owner = lease(),
@@ -757,7 +784,7 @@ it.skipIf(process.platform === 'win32')(
     const cold = await PluginLifecycleController.open(f.opts)
     const binding = vi.fn(async () => echoBinding('fictional cold echo'))
     const bridge = createLifecycleAgentBridge({
-      owner: { valid: () => true },
+      owner: { valid: () => true, hasLeases: () => true },
       controller: cold,
       binding,
       answerWithinMs: 100,
