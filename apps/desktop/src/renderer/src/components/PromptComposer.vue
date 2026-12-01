@@ -35,7 +35,7 @@ export type ComposerState =
 /**
  * Whether a composer keydown means SEND — the WHOLE decision, IME clause included, so a future
  * caller cannot get a version of it that fires mid-composition. Enter alone does not send — it
- * breaks the line, because a message is multi-line prose now (015) and losing half-typed
+ * breaks the line, because a message is multi-line prose now and losing half-typed
  * paragraphs to a reflexive Enter is the exact bug this replaced. Sending is deliberate: the
  * button, or Enter with ⌘/Ctrl held. An Enter that commits an IME composition is neither.
  */
@@ -45,7 +45,7 @@ export function isSendShortcut(
   return event.key === 'Enter' && (event.metaKey || event.ctrlKey) && !event.isComposing
 }
 
-/** The label for the interrupting chord, in the modifier this platform actually has (077). */
+/** The label for the interrupting chord, in the modifier this platform actually has. */
 export function interruptKeyLabel(platform: string): string {
   return /mac/i.test(platform) ? '⇧⌘↵' : 'Shift+Ctrl↵'
 }
@@ -61,23 +61,14 @@ export function canSend(
   blocked: string | null = null,
   attached = 0,
 ): boolean {
-  // ⛔ **An attachment is content too** (216, found in review). With an empty box and a folder
-  // staged, the Send button was lit and pressing it did nothing at all — no message, no error,
-  // nothing — because this required text and the button's `:disabled` never reflected that. ⚑ The
-  // fix is the permissive one, because *"here, look at this"* is a real thing to mean and
-  // `messageWithHandedPaths` already composes it: with no words it sends the block alone.
-  //
-  // ⛔ **`hasSomethingToSend` rather than the predicate written out here** (221 §1). It was written
-  // out here, and the wire held `text: z.string().min(1)` — one rule in two places, disagreeing,
-  // for two dispatches: the button was lit, the press was legal at every other layer, and the
-  // schema between them answered with raw zod. The wire calls this same function now.
+  // An attachment alone is content. The UI and wire share the same content predicate.
   return (
     blocked === null && (state === 'idle' || state === 'busy') && hasSomethingToSend(text, attached)
   )
 }
 
 /**
- * What pressing send MEANS, from the state and whether Shift was held (077).
+ * What pressing send MEANS, from the state and whether Shift was held.
  *
  * The ordinary shortcut queues; Shift interrupts. Queueing preserves the running turn and sends afterward. An interruption can discard in-flight thinking if honored, though the provider may finish first, so require the deliberate modifier.
  *
@@ -116,7 +107,7 @@ const props = withDefaults(
   defineProps<{
     state: ComposerState
     /**
-     * What is typed here — owned by the CALLER, keyed by conversation (019). This component is
+     * What is typed here — owned by the CALLER, keyed by conversation. This component is
      * handed a different conversation rather than being rebuilt for each one, so text it owned
      * itself followed you between threads and could be sent to the wrong agent.
      *
@@ -137,36 +128,18 @@ const props = withDefaults(
     placeholder?: string
     /** Who is working, when a turn is running. */
     who?: string
-    /**
-     * Whether a running TURN can be taken back.
-     *
-     * ⚠️ **It is about a turn, and 103 gave the other case its own state.** This prop read *"false
-     * while a session is still being STARTED: there is no turn to interrupt yet, and a stop button
-     * that did nothing would be the one control on this surface that lies"*; 102 made the launch
-     * stoppable and flipped it to `true`, which lit `interrupt-session` and the Esc hint on a
-     * surface that has neither. `starting` says what is actually true, so this prop is back to
-     * meaning one thing.
-     */
+    /** Whether a running turn can be stopped. Starting a conversation has its own cancel state. */
     interruptible?: boolean
     /**
      * Whether a send can also stop the turn. False where the message goes in by another path that
      * cannot stop anything, so Stop and send, and its chord, would be a stop in disguise.
      */
     stopAndSend?: boolean
-    /**
-     * Whether a message is ALREADY waiting to be sent (077). One at a time: the host refuses a
-     * second rather than overwriting the first, and this is what lets the control say so before the
-     * press instead of after it.
-     */
+    /** Whether a message is already waiting to be sent. */
     hasQueued?: boolean
     /**
-     * 🔴 **730 · R83 — an ask to stop the provider has not answered, and what Stop does now** — the
-     * caller's sentence (`stopJoinsThatAsk`), or `null`.
-     *
-     * ⚑ **Drawn only while `busy`.** There the host joins a press to the standing ask and asks the
-     * provider nothing new (`RuntimeHost.interrupt`); while a card is up (`frozen`) a press is a NEW
-     * ask that settles the card, so the frozen words stay. ⚠️ Interrupt-and-send asks again too
-     * (`723` F-5), so the draft's two outcomes are left as they are.
+     * R83: while busy, the stop press joins an unanswered ask. A press on a frozen turn settles
+     * the card, and Stop and send asks again, so neither uses the standing-ask words.
      */
     stopUnanswered?: string | null
     /**
@@ -193,8 +166,7 @@ const props = withDefaults(
     hasQueued: false,
     stopUnanswered: null,
     blocked: () => [],
-    // ⚠️ A FACTORY, so each mount that owns no book gets its own — a shared one would be `019`'s
-    // bug in the one place this component is allowed to keep state at all.
+    // A factory gives each mount its own attachment book when the caller provides none.
     handing: () => createAttachmentBook().handing('composer'),
     cwd: '',
     canAttach: false,
@@ -202,19 +174,10 @@ const props = withDefaults(
 )
 
 const emit = defineEmits<{
-  /**
-   * The text, which of the three things the press meant (077), and ⛔ **what was attached** (216).
-   *
-   * ⚠️ **The paths travel WITH the send, not beside it.** They were a separate `update:attachments`
-   * and a frame that read the book at send time — and the frame did not read it, so every
-   * attachment a person made was cleared from the chip and dropped on the floor. An adversarial
-   * review of `216`'s own diff found it, confirmed by four independent angles; nothing in the suite
-   * crossed that seam because nothing mounts `RuntimeScreen`. Carried on the event, the send and its
-   * attachments cannot come apart.
-   */
+  /** Text, send intent and attachments travel together so a send cannot drop the paths. */
   send: [text: string, intent: SendIntent, attachments: HandedPath[]]
   /**
-   * Stop what is running: the turn while `busy`/`frozen`, the LAUNCH while `starting` (102/103).
+   * Stop what is running: the turn while `busy`/`frozen`, the LAUNCH while `starting`.
    *
    * One event for both because the caller is the only thing that knows which it has — and it does,
    * because it is the caller that put this composer in that state.
@@ -262,7 +225,7 @@ const acquiringNow = computed(() => props.handing.acquiring)
 
 /**
  * ⛔ **Reserve the slot BEFORE the first await, then stage what comes back** — in the DRAFT rather
- * than in this component (292 §2). See {@link DraftHanding.acquire}.
+ * than in this component. See {@link DraftHanding.acquire}.
  */
 async function acquire(work: () => Promise<readonly DroppedPathVerdict[] | null>): Promise<void> {
   await props.handing.acquire(work)
@@ -304,14 +267,8 @@ const busyChoices = computed(
 )
 
 /**
- * ⛔ **Whether the composer WEARS the frozen register** (234 §2, from an adversarial pass over this
- * dispatch's own diff).
- *
- * ⚠️ **The paint and the sentence had come apart.** `tokens.css` reserves this amber for *"an
- * in-flight run is frozen on YOU"*, and §2 made `blocked` outrank the frozen hint on a closing
- * conversation — so the foot read *"this conversation is closing — nothing more can be sent to
- * it"* in the colour that means the opposite. ⚑ One predicate, read by the form and by the hint,
- * so the two cannot disagree again: the register belongs to the sentence that is actually shown.
+ * The form and hint share the frozen colour. A blocked reason can replace that hint, so the colour
+ * follows the reason shown rather than the turn state alone.
  */
 const frozenLook = computed(() => props.state === 'frozen' && blockedWords.value === null)
 
@@ -373,7 +330,7 @@ function send(interrupting = false): Promise<void> {
     return (already.after ??= already.run.then(next, next))
   }
   // Another Queue after one has gone is a new message: it goes to the draft book, which queues
-  // its words once the earlier Queue settles (785).
+  // its words once the earlier Queue settles.
   if (already?.chosen === 'queue') return startSending(false)
   if (already !== null) {
     // A new dictation invalidates the old gesture. Within one version, keep a deliberate interrupt.
@@ -402,15 +359,11 @@ function startSending(interrupting: boolean): Promise<void> {
 }
 
 async function emitOnce(latch: SendLatch): Promise<void> {
-  // 🔴 **Nothing is emitted while this draft still has an attachment on the way** (262 §1). See
-  // {@link acquiringNow}: an empty `staged` is not the same fact as nothing having been attached,
-  // and this is the line that tells the two apart. ⚠️ ABOVE `canSend` on purpose — an empty box
-  // with a screenshot mid-write has nothing for it to say yes to yet.
+  // Wait for pending attachments before checking content. An attachment-only send can be valid
+  // once the file arrives.
   if (acquiringNow.value && !(await attachedForSend(props.handing))) return
-  // ⚠️ **Asked AFTER the wait, because the wait is a window**: a permission card, a close or an
-  // interrupt can all land inside it, and the answer from before it would be a fact about a
-  // composer that no longer exists. ⚑ A refusal here costs nothing — the words and the chips are
-  // still in the box, which is what `019` means by not losing typing.
+  // Check again after waiting. A permission card, close or interrupt can land in the gap.
+  // Leave the words and chips in the box if the send cannot go through.
   if (
     !mounted ||
     voiceActive.value ||
@@ -418,17 +371,14 @@ async function emitOnce(latch: SendLatch): Promise<void> {
     !canSend(text.value, props.state, blockedWords.value, staged.value.length)
   )
     return
-  // ⚠️ **Read AFTER the wait too.** A turn that started while the picture was being written turns
-  // this press into a QUEUE, which is what pressing Send a beat later would have meant — reading it
-  // before would send into a session that is now busy. ⚑ …and `latch.interrupting` rather than the
-  // argument, so a ⇧⌘↵ that arrived DURING the wait is the meaning this send carries (292 §1).
+  // Read the state and interrupt latch after the wait. A turn start can turn Send into Queue,
+  // and a Stop and send press during the wait upgrades the latch.
   const intent = sendIntentFor(
     props.state,
     latch.interrupting && props.interruptible && props.stopAndSend,
   )
   latch.chosen = intent
-  // ⚑ **D-010 · no refusal here**: several messages may wait — and since D-027 they go together, in
-  // one turn, oldest first, a command alone.
+  // D-010 and D-027: queued messages go in order, together unless a command needs its own turn.
   // trimEnd, not trim: a message that opens with indented code keeps its indentation — with a
   // multi-line field the leading whitespace is content, only the trailing newline is noise.
   // ⛔ Read BEFORE the clear below, and passed with the send — see the emit's own note.
@@ -441,9 +391,7 @@ async function emitOnce(latch: SendLatch): Promise<void> {
   text.value = ''
   // A refusal from an earlier picker attempt does not describe the next message.
   attachRefusal.value = null
-  // ⛔ **Cleared WITH the text, because they were one message** (216 §2). An attachment that
-  // outlived its send would ride along on the next one — silently, since the chip looks the same —
-  // which is the shape `211` §1 spent a dispatch on for the launch draft.
+  // Clear the attachments with their message so they cannot ride along on the next one.
   if (staged.value.length > 0) props.handing.stage([])
 }
 
@@ -523,7 +471,7 @@ watch(
 const shownNotices = computed(() => (noticesOpen.value ? notices.value : notices.value.slice(0, 1)))
 
 /**
- * The box itself — held for {@link focus} and for nothing else (435).
+ * The box itself — held for {@link focus} and for nothing else.
  *
  * ⚠️ **Not a second channel for the text.** `v-model="text"` is still the only thing that writes
  * it; this handle exists so the surface that mounted this composer can put the CARET here without
@@ -536,7 +484,7 @@ function onEnter(event: KeyboardEvent): void {
     event.preventDefault()
     // Shift picks the destructive one. Read off the same event that decided this was a send, so
     // the chord and the outcome cannot come from two different readings of the keyboard.
-    // ⚠️ `void`, because {@link send} may now WAIT for this draft's attachments (262 §1) — the
+    // ⚠️ `void`, because {@link send} may now WAIT for this draft's attachments — the
     // keydown handler has nothing to do with the answer and returning a promise into it would make
     // Vue report an unhandled rejection for a send that was simply refused.
     void send(event.shiftKey)
@@ -564,19 +512,9 @@ defineExpose({
        of one reading surface, and a run where they disagree is a theme scope that lost one of
        them — which is a thing you see instantly and no SSR test can. -->
   <div class="composer-wrap" data-cy="composer-band">
-    <!-- ⚠️ `@submit` calls `send()`, not `send` — the handler takes an argument now. Bound bare, Vue
-         would pass the SubmitEvent as `interrupting`, and an object is truthy: every press of the
-         QUEUE button would have interrupted the turn instead of waiting for it. The typechecker
-         caught it, which is the only reason it is not in this commit. -->
-    <!-- ⛔ **The drop target is the WHOLE composer** (218 §2), not a separate well. The thing you
-         are attaching to is the message, and the message is this box — a strip you have to aim at
-         would be a second place to put a file, which is `216`'s chip strip problem in reverse.
-         ⚠️ The handlers are inert unless `canStage`: a mount without the paperclip does not
-         silently accept drops, which is the same opt-in the button has. -->
-    <!-- ⛔ **`frozenLook`, not `state === 'frozen'`** (234 §2, found in review). The amber is
-         `tokens.css`'s *"an in-flight run is frozen on YOU"* colour, and a closing conversation now
-         reads the CLOSING sentence in the foot — so the paint has to follow the sentence, or the
-         composer says one thing in words and the opposite in colour. -->
+    <!-- Call send() so Vue does not pass the SubmitEvent as a truthy interrupt request. -->
+    <!-- The whole composer accepts drops when canStage, matching the paperclip's opt-in. -->
+    <!-- The form's frozen colour follows the visible reason. -->
     <form
       class="composer"
       :class="{
@@ -594,7 +532,7 @@ defineExpose({
     >
       <!-- Show staged attachment paths above and separate from the text field. Paths appended to the provider prompt are app-supplied context and must be visible without appearing to be text the person typed. -->
       <AttachmentChips :attachments="staged" presentation="staged" :cwd="cwd" @detach="detach" />
-      <!-- ⛔ **The beat a Send now waits for, said out loud** (262 §1). {@link send} holds the
+      <!-- ⛔ **The beat a Send now waits for, said out loud**. {@link send} holds the
            message until this draft's attachments have arrived, and a press that appears to do
            nothing for a moment is `106`'s complaint whatever the reason — so the reason is on
            screen. ⚑ Not a spinner and not a disabled button: nothing here is broken and the press
@@ -649,7 +587,7 @@ defineExpose({
           </li>
         </ul>
       </div>
-      <!-- ⛔ **Say what letting go will do, WHILE you are still holding it** (218 §2). A border that
+      <!-- ⛔ **Say what letting go will do, WHILE you are still holding it**. A border that
            changes colour tells you something is happening; it does not tell you what. ⚑ Painted in
            `--accent`, the app's blue for *"this is live"* — deliberately NOT amber, which
            `tokens.css` reserves for *"an in-flight run is frozen on YOU"*, and deliberately no new
@@ -670,9 +608,7 @@ defineExpose({
                 // is already in flight; the foot says so, and offers the way out.
                 'Opening the conversation…'
               : state === 'busy'
-                ? // It used to read `${who} is working…`, which was the right thing to say about a
-                  // field you could not type in. Now you can, so it says what typing here will do.
-                  // ⚑ **D-010** — and whatever already waits: a second is queued behind it.
+                ? // Typing stays open while busy. D-010 queues behind anything already waiting.
                   `${who} is working — type to queue a message…`
                 : placeholder
         "
@@ -683,11 +619,7 @@ defineExpose({
       <!-- Keep Stop independent of the draft actions. Queue stays visible while working and
            becomes available when there is something to send. -->
       <div class="actions">
-        <!-- ⛔ **The control `213` was missing** (216 §2). OUTSIDE the send/interrupt v-if chain —
-             it is not one of the three things the primary button can be, it is a second control that
-             is always there while you can type. (Put inside the chain it silently broke it: the Vue
-             compiler caught what `vue-tsc` did not.) Disabled at the ceiling with the reason on it,
-             never silently ignoring the press (106). -->
+        <!-- Attachment is independent of send and stop. A disabled control gives its reason. -->
         <button
           v-if="canAttach"
           type="button"
@@ -699,17 +631,9 @@ defineExpose({
               : staged.length >= MAX_HANDED_PATHS
                 ? `One message can carry ${MAX_HANDED_PATHS} attachments`
                 : !canType
-                  ? // ⛔ Found in 216's review: this control has TWO disabled causes and the tooltip
-                    // described only the ceiling, so a greyed paperclip explained what it would do
-                    // if it worked (106, 118). ⚠️ Worded for BOTH mounts since 217 — the launcher
-                    // greys it while a launch is in flight, and there is no conversation there to
-                    // talk about.
+                  ? // This reason also applies to the launcher, where no conversation exists yet.
                     'Not right now — this is busy'
-                  : // ⚑ **The paste has no control of its own, so the one control there IS names it**
-                    // (254 §2). A gesture nothing on screen mentions is a gesture only the person who
-                    // built it knows about — `213` is the dispatch about exactly that, from the other
-                    // end. ⚠️ The two existing assertions match on the prefix, deliberately left
-                    // intact so this reads as an addition rather than a replacement.
+                  : // The paperclip also describes what can be pasted.
                     'Attach files, folders or pictures'
           "
           data-cy="attach-path"
@@ -791,11 +715,8 @@ defineExpose({
             Stop and send
           </button>
         </template>
-        <!-- ⚠️ `canInterrupt`, not `state === 'busy'` (094). A turn frozen on a card is the one a
-             user most needs to be able to abandon, and it was the one they could not.
-             🔴 **737 · `730` F-3 — each title says what the press does, in R43's words**
-             (`A_STOP_ASKS_THE_TURN`): it read *"Interrupt the running turn"* and *"Stop the turn
-             instead of answering"*, claims a provider that finishes the turn anyway makes false. -->
+        <!-- A turn frozen on a card is the one a person most needs to be able to abandon.
+             canInterrupt covers that case. The title says what is asked of the provider. -->
         <button
           v-if="canInterrupt && !stopWordOnly"
           class="interrupt-button"
@@ -812,21 +733,8 @@ defineExpose({
         >
           <svg class="icon"><use href="#i-square" /></svg>
         </button>
-        <!-- ⛔ **`blocked` disables it, and 169 is the dispatch that says why in one line**: the
-             PM typed `../../escape` as a profile name, and Send sat there enabled over a rule the
-             app had already printed and would already have enforced. The reason is in the foot
-             below AND on the control, because a `title` is the one explanation that is where the
-             pointer already is. -->
-        <!-- ⛔ **223 · `!canSendNow`, so the button asks what the send paths ask.** It read
-             `!canType || blocked !== null` and had never asked about CONTENT — lit and inert on an
-             empty box, which is the state the app is in most of the time. See {@link canSendNow}.
-
-             ⛔ **And the tooltip is DERIVED from that same answer** — {@link sendRefusal}, which
-             returns null while the button is lit and the reason while it is dark. The first version
-             of 223 wrote the reason as a second ternary here, and the two chains disagreed on the
-             first state neither of them enumerated: an `ended` conversation read *"Type a message"*
-             over a locked box. One evaluation, so a dark button always has a sentence and a lit one
-             never does. -->
+        <!-- The button and tooltip share the sendability check, including content and blocking.
+             The disabled reason is also available on the control where the pointer is. -->
         <button
           v-else-if="state !== 'busy' && !props.awaitingSend"
           class="send-button"
@@ -840,12 +748,7 @@ defineExpose({
       </div>
     </form>
 
-    <!-- ⚠️ **The foot is a ROW now, and the hint is still the only thing in it most of the time**
-         (103). 101 put the launcher's Cancel here — *"in the composer foot, where the launch action
-         lives and where its 'Starting the session…' feedback appears — one clear place, right where
-         you're looking, with a way out"* — and specified ONE slot rather than a second in the
-         header. The row carries the measure and the centring the hint used to carry itself, so with
-         no button beside it the rendered result is what it was before. -->
+    <!-- The foot keeps launch feedback and its cancel control together. -->
     <div class="composer-foot">
       <!-- While listening the lit mic and its countdown say it; the words stay for a screen reader. -->
       <p
@@ -863,17 +766,8 @@ defineExpose({
               : 'Transcribing…'
         }}
       </p>
-      <!-- ⛔ **A reason outranks the state's own sentence** (169 §1). Every branch here answers
-           *"what does pressing send mean from this state"*; a reason answers *"it will not happen,
-           and here is what to fix"*. The notice in the box says it, so the hint says nothing then:
-           its sentence would describe a press that can't happen.
-
-           ⚠️ **BOTH callers set it now, and both withhold it in the states whose own sentence is
-           the better one** (219 §1). The launcher withholds it while a launch is in flight, so the
-           launch keeps its own feedback; the pane withholds it while the composer is `frozen` or
-           `ended`, because a card waiting to be answered and a conversation that is over are each
-           more actionable than the reason the caller has — and `canSend` refuses both anyway, so
-           nothing is left un-gated by the silence. Reachable from `idle` and `busy`. -->
+      <!-- A blocking reason replaces the send hint. The launcher keeps its in-flight feedback,
+           and a frozen or ended conversation keeps its more actionable state. -->
       <p
         v-if="props.awaitingSend || blockedWords === null"
         class="composer-hint"
@@ -885,9 +779,7 @@ defineExpose({
         <template v-else-if="voiceActive"
           >Finish dictating and review the text before sending.</template
         >
-        <!-- The frozen hint names BOTH ways forward now (094). It used to name only one, and the
-           other one did not exist. 🔴 **737 · `730` F-3** — and the second says what Esc does in
-           R43's words: it said *"Esc stops the turn"*. -->
+        <!-- The frozen hint names answering and, when available, Stop. -->
         <template v-else-if="state === 'frozen'">
           Answer the request above to continue. A message won't answer it<template
             v-if="canInterrupt"
@@ -903,22 +795,19 @@ defineExpose({
              `ConversationPane` and nowhere else, and there has to be a turn to queue behind. 102
              found it lit on the launcher and gated it on a descriptor; `starting` is now a state of
              its own and cannot reach this branch at all. -->
-        <!-- 🔴 **730 · R83** — see `stopUnanswered`: a press here joins the standing ask. ⚠️ **730
-             review** — ⚑ since D-010 *type to queue* whatever already waits. -->
+        <!-- R83: the Stop press joins the standing ask. -->
         <template
           v-else-if="state === 'busy' && props.interruptible && props.stopUnanswered !== null"
         >
           {{ props.stopUnanswered }}. <strong>Esc</strong> is Stop; type to queue a message.
         </template>
-        <!-- 🔴 **737 · `730` F-3** — R83's foot's shape, one fact over: what is happening, then what
-             Esc does in R43's words. It said *"…or press Esc to interrupt the turn"*. ⚑ And *type to
-             queue*, whatever already waits (D-010). -->
+        <!-- R43's words describe Stop and D-010's words describe queueing. -->
         <template v-else-if="state === 'busy' && props.interruptible">
           {{ who }} is working — type to queue a message. <strong>Esc</strong> is Stop:
           {{ A_STOP_ASKS_THE_TURN }}.
         </template>
         <template v-else-if="state === 'busy'">{{ who }} is working…</template>
-        <!-- The launch's own feedback, beside its own way out (101 §8). -->
+        <!-- The launch's own feedback, beside its own way out. -->
         <template v-else-if="state === 'starting'">
           {{ who }} is starting this conversation…
         </template>
@@ -927,12 +816,8 @@ defineExpose({
         >
       </p>
 
-      <!-- ⚠️ **`cancel-launch`, deliberately NOT `interrupt-session`** (102). `startSession` in
-           `ui-live-smoke.mjs` *"keeps returning while the app is still on the launcher — 25 steps
-           are written against that"*, and a quarter of that smoke waits on `interrupt-session` to
-           mean "a turn is running". A launcher rendering that name would answer those waits
-           instantly, on a surface with no turn on it. It is labelled rather than a glyph because it
-           is the only control in this row and 101 asked for one that reads as a way out. -->
+      <!-- Keep cancel-launch distinct from interrupt-session. The latter is the smoke test's
+           signal that a turn is running. -->
       <button
         v-if="state === 'starting'"
         class="cancel-launch"
