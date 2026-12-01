@@ -18,6 +18,16 @@ export async function answerOn(
   return tool.call(args)
 }
 
+/** Calls one tool and returns its whole answer, with what it structured typed as a record. */
+export async function wholeAnswerOn(
+  toolset: AgentToolset,
+  name: ToolName,
+  args: Record<string, unknown> = {},
+): Promise<{ structured: Record<string, unknown>; text: string }> {
+  const answer = await answerOn(toolset, name, args)
+  return { structured: answer.structured as Record<string, unknown>, text: answer.text }
+}
+
 /** Calls one tool and returns the sentence it answered in. */
 export async function textOf(
   toolset: AgentToolset,
