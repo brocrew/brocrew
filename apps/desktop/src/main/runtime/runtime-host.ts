@@ -7746,6 +7746,21 @@ export class RuntimeHost implements LiveHost {
   }
 
   /**
+   * Every message a conversation's ledger still holds for its next start, rebuilt: after a relaunch
+   * its row is all that holds one. A ledger that cannot be read holds none here (warned).
+   */
+  private whatItsLedgerHoldsForItsStart(sessionId: string): QueuedMessage[] {
+    try {
+      return this.deps.store.messagesWaitingIn(sessionId).map((row) => this.rebuiltFromItsRow(row))
+    } catch (error) {
+      console.warn(
+        `runtime host could not read what waits for ${sessionId}'s next start: ${errorMessage(error)}`,
+      )
+      return []
+    }
+  }
+
+  /**
    * ⛔ **Take one held message out of a mailbox and write its ending** (429) — the body
    * {@link cancelQueuedMessage} and {@link takeBackTheHeldMessages} share.
    *
@@ -8956,6 +8971,7 @@ export class RuntimeHost implements LiveHost {
     theWorldMoved: (what) => this.theWorldMoved(what),
     whatToCallTheConversation: (conversation) => this.whatToCallTheConversation(conversation),
     whatWaitsForItsStart: (sessionId, messageId) => this.whatWaitsForItsStart(sessionId, messageId),
+    whatItsLedgerHoldsForItsStart: (sessionId) => this.whatItsLedgerHoldsForItsStart(sessionId),
     writeIntoItsLedger: (sessionId, row, landed) => this.writeIntoItsLedger(sessionId, row, landed),
     writeRecord: (sessionId, table, write) => this.writeRecord(sessionId, table, write),
     writeTheRecord: (sessionId, table, write) => this.writeTheRecord(sessionId, table, write),

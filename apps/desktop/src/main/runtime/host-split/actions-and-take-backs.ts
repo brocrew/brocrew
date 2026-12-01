@@ -106,6 +106,7 @@ interface ActionsAndTakeBacksHost {
   theWorldMoved(what: RuntimeChangeMessage['what']): void
   whatToCallTheConversation(conversation: string): string
   whatWaitsForItsStart(sessionId: string, messageId: string): QueuedMessage | undefined
+  whatItsLedgerHoldsForItsStart(sessionId: string): readonly QueuedMessage[]
   writeIntoItsLedger(sessionId: string, row: IntoItsLedger, landed?: () => void): void
   writeRecord<T>(sessionId: string, table: string, write: () => T): T
   writeTheRecord<T>(sessionId: string, table: string, write: () => Promise<T>): Promise<T>
@@ -499,9 +500,10 @@ export class ActionsAndTakeBacks {
   /**
    * ⚑ **D-017 · R3 — {@link takeBackWhatALaterFactMadeFalse} for a giver that is not live**: on its way
    * out, or stopped. ⚑ Its notices wait for its next start — still in the mailbox of a stop that has
-   * not handed them on, or handed on ({@link heldAtAStop}) — and the same ones are taken back, by the
-   * same rule: that start never sends them. ⚠️ Synchronous — nothing is being told to a conversation
-   * that is not running.
+   * not handed them on, handed on ({@link heldAtAStop}), or, stopped, recorded by an earlier run of
+   * this app, whose row is all that holds them — and the same ones are taken back, by the same rule:
+   * that start never sends them. ⚠️ Synchronous — nothing is being told to a conversation that is
+   * not running.
    */
   private takeBackWhatWaitsForTheGiversStart(
     piece: PieceAConversationGave,
@@ -511,9 +513,15 @@ export class ActionsAndTakeBacks {
     const giver = piece.giver
     try {
       const handedOn = this.host.heldAtAStop().get(giver) ?? []
+      const recorded =
+        stopping === null
+          ? this.host
+              .whatItsLedgerHoldsForItsStart(giver)
+              .filter((one) => !handedOn.some((held) => held.id === one.id))
+          : []
       const unread = this.theNoticesItWillStillRead(
         {
-          mailbox: [...(stopping?.mailbox ?? []), ...handedOn],
+          mailbox: [...(stopping?.mailbox ?? []), ...handedOn, ...recorded],
           handingOver: stopping?.handingOver ?? [],
         },
         piece.piece,
