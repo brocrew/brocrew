@@ -53,6 +53,7 @@ interface FinalizeAndArchiveHost {
   ensureRunning(sessionId: string, window: RuntimeEventSink | null): Promise<string>
   forgetItsWakeUp(conversation: string): void
   handOnWhatItHeld(session: HostedSession): void
+  hasRunnableMessagesWaitingIn(sessionId: string): boolean
   moveTheListing(): void
   moveThePersons(): void
   now(): number
@@ -292,11 +293,15 @@ export class FinalizeAndArchive {
     watching: RuntimeEventSink | null,
   ): Promise<void> {
     try {
-      // Only words that drive a turn start it; notices and a new brief wait for its next input.
-      if (this.host.heldAtAStop().get(sessionId)?.some(isRunnableHeldMessage) !== true) return
       if (this.host.launches().closed) return
       // An archived conversation keeps what it held until it is brought back.
       if (this.keptStopped(sessionId)) return
+      // Only words that drive a turn start it; notices and a new brief wait for its next input.
+      if (
+        this.host.heldAtAStop().get(sessionId)?.some(isRunnableHeldMessage) !== true &&
+        !this.host.hasRunnableMessagesWaitingIn(sessionId)
+      )
+        return
       await this.host.ensureRunning(sessionId, watching)
     } catch (error) {
       console.warn(
