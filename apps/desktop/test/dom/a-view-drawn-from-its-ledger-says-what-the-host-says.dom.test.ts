@@ -87,6 +87,21 @@ const ENTRIES: RuntimeEventMessage[] = [
   at(3, ev({ type: 'status', state: 'waiting_permission' })),
 ]
 
+/** The same turn, ending in a provider's question nobody answered. */
+const ASKED: RuntimeEventMessage[] = [
+  ...ENTRIES.slice(0, 2),
+  at(
+    2,
+    ev({
+      type: 'user_input_request',
+      id: 'ask_1',
+      prompt: 'AskUserQuestion',
+      questions: [{ id: 'q0', prompt: 'Which index first?', options: [{ label: 'Orders' }] }],
+    }),
+  ),
+  at(3, ev({ type: 'status', state: 'waiting_input' })),
+]
+
 /** What a test says about the hand-over it asks the store to adopt; every field is optional. */
 interface Handed {
   /** Where the recorded life stopped. Present as `liveFrom: undefined` it is OMITTED, as the host does. */
@@ -385,42 +400,56 @@ describe('what the header and the drawer say of a view drawn from its ledger', (
 /* ================================================================ 3 · the cards */
 
 describe('a card held in a view drawn from its ledger', () => {
-  it('a card on a view no window feeds says who answers it, one press takes the conversation over, and the same card live offers Allow', async () => {
-    await page.viewport(PANE_WIDTHS[1] + RAIL_W, PANE_H)
-    // L, the control: the same card on a conversation this window is fed offers Allow.
-    const live = view(liveWithACard())
-    await settle()
-    expect(live.m.all('permission-allow')).toHaveLength(1)
-    expect(visible(live.m.q('permission-allow'))).toBe(true)
-    expect(live.m.all('permission-answered-elsewhere')).toHaveLength(0)
-    expect(live.m.all('permission-take-it-over')).toHaveLength(0)
+  // One notice, drawn by one component, so both cards that wait on the person read the same here.
+  it.each([
+    { kind: 'permission', cy: 'permission', entries: ENTRIES, offers: 'permission-allow' },
+    { kind: 'question', cy: 'user-input', entries: ASKED, offers: 'user-input-answer' },
+  ])(
+    'a $kind card on a view no window feeds says who answers it, one press takes the conversation over, and the same card live offers its answer',
+    async ({ cy, entries, offers }) => {
+      await page.viewport(PANE_WIDTHS[1] + RAIL_W, PANE_H)
+      const card = `${cy}-card`
+      const notice = `${cy}-answered-elsewhere`
+      const takeOver = `${cy}-take-it-over`
+      // L, the control: the same card on a conversation this window is fed offers its answer.
+      const live = view(liveRecord(entries.map(({ event }) => event)))
+      await settle()
+      expect(live.m.all(offers)).toHaveLength(1)
+      expect(visible(live.m.q(offers))).toBe(true)
+      expect(live.m.all(notice)).toHaveLength(0)
+      expect(live.m.all(takeOver)).toHaveLength(0)
 
-    // A: no window holds the conversation, so one press takes it.
-    const none = view(await looked({ liveFrom: undefined }))
-    await settle()
-    expect(none.m.all('permission-card')).toHaveLength(1)
-    const said = none.m.q('permission-answered-elsewhere')
-    expect(visible(said)).toBe(true)
-    expect(words(said.querySelector('.after'))).toBe(ANSWERED_ONCE_A_WINDOW_TAKES_IT)
-    expect(visible(none.m.q('permission-take-it-over'))).toBe(true)
-    expect(words(none.m.q('permission-take-it-over'))).toBe(TAKE_IT_OVER_TO_ANSWER_HERE)
-    expect(none.m.all('permission-allow')).toHaveLength(0)
-    none.m.q('permission-take-it-over').click()
-    await settle()
-    expect(none.seen.takeItOver).toHaveLength(1)
+      // A: no window holds the conversation, so one press takes it.
+      const none = view(await looked({ liveFrom: undefined, entries }))
+      await settle()
+      expect(none.m.all(card)).toHaveLength(1)
+      const said = none.m.q(notice)
+      expect(visible(said)).toBe(true)
+      expect(words(said.querySelector(':scope.aside > p'))).toBe(ANSWERED_ONCE_A_WINDOW_TAKES_IT)
+      const press = none.m.q(takeOver) as HTMLButtonElement
+      expect(visible(press)).toBe(true)
+      expect(press.matches('.aside > button.send')).toBe(true)
+      expect(words(press)).toBe(TAKE_IT_OVER_TO_ANSWER_HERE)
+      expect(none.m.all(offers)).toHaveLength(0)
+      press.focus()
+      expect(document.activeElement).toBe(press)
+      press.click()
+      await settle()
+      expect(none.seen.takeItOver).toHaveLength(1)
 
-    // B: another window holds it. It says so, and offers no press: switching windows is not ours.
-    const other = view(await looked({ liveFrom: undefined, cannot: HELD_ELSEWHERE }))
-    await settle()
-    expect(other.m.all('permission-card')).toHaveLength(1)
-    expect(visible(other.m.q('permission-answered-elsewhere'))).toBe(true)
-    expect(words(other.m.q('permission-answered-elsewhere').querySelector('.after'))).toBe(
-      ANSWERED_IN_THE_OTHER_WINDOW,
-    )
-    expect(other.m.all('permission-take-it-over')).toHaveLength(0)
-    expect(other.m.all('permission-allow')).toHaveLength(0)
-    expect(other.seen.takeItOver).toHaveLength(0)
-  })
+      // B: another window holds it. It says so, and offers no press: switching windows is not ours.
+      const other = view(await looked({ liveFrom: undefined, cannot: HELD_ELSEWHERE, entries }))
+      await settle()
+      expect(other.m.all(card)).toHaveLength(1)
+      expect(visible(other.m.q(notice))).toBe(true)
+      expect(words(other.m.q(notice).querySelector(':scope.aside > p'))).toBe(
+        ANSWERED_IN_THE_OTHER_WINDOW,
+      )
+      expect(other.m.all(takeOver)).toHaveLength(0)
+      expect(other.m.all(offers)).toHaveLength(0)
+      expect(other.seen.takeItOver).toHaveLength(0)
+    },
+  )
 
   it('a message held in a view drawn from its ledger offers no Cancel, and the same held message on a live conversation does', async () => {
     await page.viewport(PANE_WIDTHS[1] + RAIL_W, PANE_H)

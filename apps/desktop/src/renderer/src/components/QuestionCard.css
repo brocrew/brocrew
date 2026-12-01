@@ -45,16 +45,6 @@
   font: var(--type-caption) / 1 var(--font-mono);
 }
 
-.via,
-.aside,
-.not-here {
-  margin: 0;
-  color: var(--muted);
-  font-size: var(--type-caption);
-  line-height: var(--leading-tight);
-  overflow-wrap: anywhere;
-}
-
 :deep(.md-lead) {
   font-weight: var(--fw-bold);
 }
@@ -228,18 +218,6 @@
 
 .box:focus-visible {
   border-color: var(--accent);
-}
-
-.send {
-  align-self: flex-start;
-  min-height: var(--control-h);
-  padding: var(--space-2) var(--space-6);
-  border: var(--border-width) solid var(--accent);
-  border-radius: var(--radius-md);
-  background: var(--accent-solid-bg);
-  color: var(--accent-ink);
-  font-size: var(--type-small);
-  font-weight: var(--fw-semibold);
 }
 
 .send:disabled {

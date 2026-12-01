@@ -1,0 +1,23 @@
+.question-card .via,
+.question-card .aside,
+.question-card .not-here,
+.answer-elsewhere.aside {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--type-caption);
+  line-height: var(--leading-tight);
+  overflow-wrap: anywhere;
+}
+
+.question-card .send,
+.answer-elsewhere > .send {
+  align-self: flex-start;
+  min-height: var(--control-h);
+  padding: var(--space-2) var(--space-6);
+  border: var(--border-width) solid var(--accent);
+  border-radius: var(--radius-md);
+  background: var(--accent-solid-bg);
+  color: var(--accent-ink);
+  font-size: var(--type-small);
+  font-weight: var(--fw-semibold);
+}

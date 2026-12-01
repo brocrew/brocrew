@@ -32,14 +32,10 @@ import {
 import { serversAskOf, whatThisAnswerDoes } from '../lib/user-input-offer'
 import { whoAnsweredIt } from '../../../shared/who-did-it'
 import type { RequestDraft, TakenWithoutThisWindow } from '../lib/session-record'
-import {
-  ANSWERED_IN_THE_OTHER_WINDOW,
-  ANSWERED_ONCE_A_WINDOW_TAKES_IT,
-  TAKE_IT_OVER_TO_ANSWER_HERE,
-} from '../lib/taking-over'
 import type { PermissionItem, PermissionOutcome, TranscriptItem } from '../lib/transcript'
 import { escaped } from '../lib/named-in-a-reply'
 import { usePathsIn, type PathsHere } from '../composables/useMessagePaths'
+import AnswerElsewhere from './AnswerElsewhere.vue'
 import PathsInText from './PathsInText.vue'
 import MarkdownWords from './MarkdownWords.vue'
 import WhatComesAfter from './WhatComesAfter.vue'
@@ -821,30 +817,12 @@ function decide(outcome: PermissionOutcome): void {
            request is refused"). -->
       <!-- ⚑ **D-017b · read-only where another window, or none, holds the conversation** — what
            would answer it is said, and where no window holds it, the press that takes it here. -->
-      <div
+      <AnswerElsewhere
         v-if="answeredElsewhere"
-        class="permission-actions"
-        data-cy="permission-answered-elsewhere"
-      >
-        <p class="after">
-          {{
-            takenWithoutThisWindow === 'by-no-window'
-              ? ANSWERED_ONCE_A_WINDOW_TAKES_IT
-              : ANSWERED_IN_THE_OTHER_WINDOW
-          }}
-        </p>
-        <button
-          v-if="takenWithoutThisWindow === 'by-no-window'"
-          class="btn approve-quiet"
-          type="button"
-          data-cy="permission-take-it-over"
-          @click="emit('takeItOver')"
-        >
-          <span class="btn-word">
-            <strong>{{ TAKE_IT_OVER_TO_ANSWER_HERE }}</strong>
-          </span>
-        </button>
-      </div>
+        :taken-by="takenWithoutThisWindow!"
+        cy="permission"
+        @take-it-over="emit('takeItOver')"
+      />
       <div
         v-else-if="!answered && showOffer"
         class="permission-actions"

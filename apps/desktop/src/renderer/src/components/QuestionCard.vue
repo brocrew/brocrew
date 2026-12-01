@@ -23,11 +23,6 @@ import type { TranscriptItem, UserInputItem } from '../lib/transcript'
 import { inTheAgentsWords } from '../lib/permission-offer'
 import { escaped } from '../lib/named-in-a-reply'
 import {
-  ANSWERED_IN_THE_OTHER_WINDOW,
-  ANSWERED_ONCE_A_WINDOW_TAKES_IT,
-  TAKE_IT_OVER_TO_ANSWER_HERE,
-} from '../lib/taking-over'
-import {
   WHAT_COMES_AFTER_IS_NOT_OURS,
   userInputOffer,
   whatThisAnswerDoes,
@@ -58,6 +53,7 @@ import {
 } from '../lib/question-card'
 import { usePersonsQueue } from '../lib/persons-queue'
 import { useClientMessagePaths, usePathsIn, type PathsHere } from '../composables/useMessagePaths'
+import AnswerElsewhere from './AnswerElsewhere.vue'
 import PathsInText from './PathsInText.vue'
 import MarkdownWords from './MarkdownWords.vue'
 import FileRows from './FileRows.vue'
@@ -672,24 +668,12 @@ watch(
     >
       {{ reading.refused }}
     </p>
-    <div v-if="waitingElsewhere" class="aside" data-cy="user-input-answered-elsewhere">
-      <p>
-        {{
-          takenWithoutThisWindow === 'by-no-window'
-            ? ANSWERED_ONCE_A_WINDOW_TAKES_IT
-            : ANSWERED_IN_THE_OTHER_WINDOW
-        }}
-      </p>
-      <button
-        v-if="takenWithoutThisWindow === 'by-no-window'"
-        class="send"
-        type="button"
-        data-cy="user-input-take-it-over"
-        @click="emit('takeItOver')"
-      >
-        {{ TAKE_IT_OVER_TO_ANSWER_HERE }}
-      </button>
-    </div>
+    <AnswerElsewhere
+      v-if="waitingElsewhere"
+      :taken-by="takenWithoutThisWindow!"
+      cy="user-input"
+      @take-it-over="emit('takeItOver')"
+    />
     <div
       v-if="item && (state === 'answered' || state === 'declined' || state === 'closed')"
       class="aside"
