@@ -212,7 +212,9 @@ describe.skipIf(process.platform === 'win32')(
         )
         if (how === 'full stop after quit') {
           expect(await lease.close()).toBe(true)
-          expect(JSON.parse(await readFile(join(root, 'supervisor/owner.json'), 'utf8'))).toMatchObject({
+          expect(
+            JSON.parse(await readFile(join(root, 'supervisor/owner.json'), 'utf8')),
+          ).toMatchObject({
             phase: 'accepting',
             epoch: lease.epoch,
           })
