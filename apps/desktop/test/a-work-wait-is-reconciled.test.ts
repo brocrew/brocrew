@@ -9,6 +9,7 @@ import { registerLimitCutResumeTimeCase } from './helpers/limit-cut-resume-time-
 import { registerReconciliationPersistedReadCases } from './helpers/reconciliation-persisted-read-cases'
 import { registerUndeliveredHolderNoticeCase } from './helpers/undelivered-holder-notice-case'
 import { registerPersonIncidentAnnouncementCase } from './helpers/person-incident-announcement-case'
+import { registerCircularWaitCases } from './helpers/circular-wait-cases'
 import {
   countSqlReads,
   settle,
@@ -264,6 +265,9 @@ describe('a work wait is reconciled without a window', () => {
     startGap: (ms: number) => {
       startGap = ms
     },
+    keepTurnsOpen: () => {
+      keepTurnsOpen = true
+    },
   }
   registerPersistedWaitCases(waitContext)
   registerPacedReminderQuitCase(waitContext)
@@ -272,6 +276,7 @@ describe('a work wait is reconciled without a window', () => {
   registerTimedWaitWithAPersonRequestCase(waitContext)
   registerReconciliationPersistedReadCases(waitContext, tick)
   registerUndeliveredHolderNoticeCase(waitContext, tick)
+  registerCircularWaitCases(waitContext)
   registerLimitCutResumeTimeCase(
     waitContext,
     () => clock,

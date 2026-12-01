@@ -4,7 +4,7 @@ import { circularWaits, type SweptPiece } from '../src/main/runtime/circular-wai
 /** A piece the sweep reads as validly waiting, with no holder working on it. */
 const waiting = (piece: string, more: Partial<SweptPiece> = {}): SweptPiece => ({
   piece,
-  disposition: 'waiting',
+  waiting: true,
   driving: false,
   ...more,
 })
@@ -14,7 +14,7 @@ describe('589 · the work check finds pieces that wait on each other', () => {
     it('two pieces marked waiting on each other', () => {
       expect(
         circularWaits([waiting('a', { waitsOnPiece: 'b' }), waiting('b', { waitsOnPiece: 'a' })]),
-      ).toEqual([
+      ).toMatchObject([
         { piece: 'a', waitsOn: 'b', through: 'its-wait' },
         { piece: 'b', waitsOn: 'a', through: 'its-wait' },
       ])
@@ -26,7 +26,7 @@ describe('589 · the work check finds pieces that wait on each other', () => {
           waiting('p', { waitsOnChildren: ['c'] }),
           waiting('c', { waitsOnPiece: 'p' }),
         ]),
-      ).toEqual([
+      ).toMatchObject([
         { piece: 'p', waitsOn: 'c', through: 'its-child' },
         { piece: 'c', waitsOn: 'p', through: 'its-wait' },
       ])
@@ -39,11 +39,23 @@ describe('589 · the work check finds pieces that wait on each other', () => {
           waiting('b', { waitsOnPiece: 'c' }),
           waiting('c', { waitsOnPiece: 'a' }),
         ]),
-      ).toEqual([
+      ).toMatchObject([
         { piece: 'a', waitsOn: 'b', through: 'its-wait' },
         { piece: 'b', waitsOn: 'c', through: 'its-wait' },
         { piece: 'c', waitsOn: 'a', through: 'its-wait' },
       ])
+    })
+
+    it('says which circle each piece is on', () => {
+      const [a, b, y, z] = circularWaits([
+        waiting('a', { waitsOnPiece: 'b' }),
+        waiting('b', { waitsOnPiece: 'a' }),
+        waiting('y', { waitsOnPiece: 'z' }),
+        waiting('z', { waitsOnPiece: 'y' }),
+      ])
+      expect(a?.circle).toBe(b?.circle)
+      expect(y?.circle).toBe(z?.circle)
+      expect(a?.circle).not.toBe(y?.circle)
     })
 
     it('names only the pieces on the circle, not one that waits on it from outside', () => {
@@ -66,7 +78,7 @@ describe('589 · the work check finds pieces that wait on each other', () => {
           waiting('y', { waitsOnPiece: 'z' }),
           waiting('z', { waitsOnPiece: 'y' }),
         ]),
-      ).toEqual([
+      ).toMatchObject([
         { piece: 'p', waitsOn: 'c', through: 'its-child' },
         { piece: 'c', waitsOn: 'p', through: 'its-wait' },
         { piece: 'y', waitsOn: 'z', through: 'its-wait' },
@@ -90,8 +102,7 @@ describe('589 · the work check finds pieces that wait on each other', () => {
     })
 
     it('when the other piece is not validly waiting: working, unresolved or unread', () => {
-      for (const disposition of ['working', 'unresolved', 'unknown'] as const)
-        expect(circularWaits(pair({}, { disposition })), disposition).toEqual([])
+      expect(circularWaits(pair({}, { waiting: false }))).toEqual([])
     })
 
     it('when a chain ends at a piece that is being worked on', () => {
@@ -108,7 +119,7 @@ describe('589 · the work check finds pieces that wait on each other', () => {
       expect(
         circularWaits([
           waiting('a', { waitsOnPiece: 'b' }),
-          waiting('b', { disposition: 'ended', waitsOnPiece: 'a' }),
+          waiting('b', { waiting: false, waitsOnPiece: 'a' }),
         ]),
       ).toEqual([])
     })
@@ -125,7 +136,7 @@ describe('589 · the work check finds pieces that wait on each other', () => {
         circularWaits([
           waiting('p', { waitsOnChildren: ['c', 'd'] }),
           waiting('c', { waitsOnPiece: 'p' }),
-          waiting('d', { disposition: 'working' }),
+          waiting('d', { waiting: false }),
         ]),
       ).toEqual([])
     })
