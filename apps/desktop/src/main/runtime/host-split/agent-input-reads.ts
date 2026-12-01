@@ -19,6 +19,7 @@ import { providerKnowledge } from '../../providers/index'
 import { errorMessage } from '../session-disclosures'
 import { relative, resolve as resolvePath, isAbsolute } from 'node:path'
 import { SessionUnavailable } from '../session-unavailable'
+import { savedMethodsUseOf } from '../../saved-methods'
 import { foldProfileName } from '../../db/identity'
 import { declaredToolInstructions } from '../declared-tool-instructions'
 import { externalMcpContext } from './server-requests'
@@ -34,7 +35,7 @@ import type { ResumableSession, SessionStore } from '../../db/session-store'
 
 type AgentInputReadsDeps = { readonly store: SessionStore } & Pick<
   RuntimeHostDeps,
-  'providerHomesRoot' | 'providerSnapshot' | 'readInstructions'
+  'providerHomesRoot' | 'providerSnapshot' | 'readInstructions' | 'readSavedMethodsFor'
 >
 
 /** What AgentInputReads reaches in RuntimeHost, each read only when called. */
@@ -99,6 +100,11 @@ export class AgentInputReads {
     if (read === undefined) return null
     try {
       const context = read.context ?? contextIfUnsaid()
+      // The same reading the turn's words are built from, kept so the person sees what it had.
+      const savedMethods =
+        context.profileSlug === null
+          ? undefined
+          : this.deps.readSavedMethodsFor?.(context.profileSlug, this.host.now())
       return whatThisLaunchGave({
         provider,
         build: context.build ?? null,
@@ -110,6 +116,7 @@ export class AgentInputReads {
         toolset,
         ...(launchSettings === undefined ? {} : { launchSettings }),
         ...(read.textPack === undefined ? {} : { textPack: read.textPack }),
+        ...(savedMethods === undefined ? {} : { savedMethods: savedMethodsUseOf(savedMethods) }),
         ...(builtInSkills
           ? {
               builtInSkills: {

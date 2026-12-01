@@ -867,7 +867,12 @@ describe('adc4232b · the lead a Codex thread holds, over the host', () => {
     const [first] = messagesAfter(app, id, -1)
     expect(first?.event.sent).toContain(TITLE)
     expect(rowsBesideTheLaunches(app, id)).toContain(TITLE)
-    expect(JSON.stringify(newestLaunch(app, id))).not.toContain(TITLE)
+    // The launch keeps the index it was given on its record; the lead the model got does not carry it.
+    const launch = newestLaunch(app, id).event
+    expect(JSON.stringify(launch.given?.savedMethods)).toContain(TITLE)
+    expect(
+      JSON.stringify({ ...launch, given: { ...launch.given, savedMethods: undefined } }),
+    ).not.toContain(TITLE)
     const block = wholeLeadOf(newestLaunch(app, id))
     expect(first?.event.sent?.startsWith(`${block}\n\n`)).toBe(true)
     expect(first?.event.lead).toEqual({ is: 'whole', chars: block.length })
