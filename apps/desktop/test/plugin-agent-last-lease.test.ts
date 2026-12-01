@@ -7,6 +7,14 @@ afterEach(async () => {
   await cleanupLifecycleFixtures()
 })
 
+function heldCall() {
+  return {
+    result: new Promise<never>(() => {}),
+    quiescent: new Promise<void>(() => {}),
+    cancel() {},
+  }
+}
+
 it('stops an older plugin host after the last app leaves, proving its old calls ended', async () => {
   const f = await stoppingLive(new Promise<void>(() => {}))
   const owner = lease()
@@ -53,11 +61,7 @@ it('stops a retained host when its cancelled call cannot provide a receipt after
       tool(_request, _signal, _progress, onUnreachableReceipt) {
         receiptUnreachable = onUnreachableReceipt!
         entered.resolve()
-        return {
-          result: new Promise<never>(() => {}),
-          quiescent: new Promise<void>(() => {}),
-          cancel() {},
-        }
+        return heldCall()
       },
     },
   })
@@ -108,11 +112,7 @@ it('clears an unproved old call by exact host stop and starts normally on reopen
       ...original.server,
       tool() {
         entered.resolve()
-        return {
-          result: new Promise<never>(() => {}),
-          quiescent: new Promise<void>(() => {}),
-          cancel() {},
-        }
+        return heldCall()
       },
     },
   })
