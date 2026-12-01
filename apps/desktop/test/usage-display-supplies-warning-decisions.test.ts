@@ -130,3 +130,24 @@ it.each([
     expect(wallMeaning(wall)).toEqual(limitMeaning(wall.said))
   },
 )
+
+it.each([
+  [Infinity, ' — Infinity% of a 5-hour window used'],
+  [1e21, ' — 1e+21% of a 5-hour window used'],
+])(
+  'a reading of %d, which its words cannot state plainly, is shown as they read',
+  (used, words) => {
+    // An old usage file can hold a figure no plain number prints. Its words then state another
+    // figure or none, and the display has always read just those words.
+    const [selected] = usageWarnings(
+      { codex: [reading('a 5-hour window', used)] },
+      [],
+      NOW,
+      warningWindow,
+    )
+    const wall = selected!.wall
+    expect(wall.said).toContain(words)
+    expect(wall.usedPercent).toBeUndefined()
+    expect(wallMeaning(wall)).toEqual(limitMeaning(wall.said))
+  },
+)
