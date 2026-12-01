@@ -1022,6 +1022,34 @@ describe.skipIf(process.platform === 'win32')(
       const rolledBack = await attach(root, workspaces[2]!, { wire: OWNER_WIRE })
       expect(rolledBack.epoch).toBe(updated.epoch)
     })
+    it('checks a required service fix again after a lost hello finds a successor', async () => {
+      const { root, workspaces } = fixture()
+      const fixFeature = 'service-fix-example'
+      const fixedWire = { ...OWNER_WIRE, features: [...OWNER_WIRE.features, fixFeature] }
+      const old = await PluginSupervisor.start({ root, workspaceRoots: [], wire: fixedWire })
+      owners.push(old)
+      const proxy = await interpose(root)
+      proxy.plan.lose = 1
+      let proxyClosed = false
+      const launch = vi.fn(async () => {
+        await proxy.close()
+        proxyClosed = true
+        await old.shutdown()
+        owners.push(await PluginSupervisor.start({ root, workspaceRoots: [] }))
+      })
+      try {
+        await expect(
+          attach(root, workspaces[0]!, {
+            wire: fixedWire,
+            requiredOwnerFeatures: [fixFeature],
+            launch,
+          }),
+        ).rejects.toMatchObject({ code: 'incompatible' })
+        expect(launch).toHaveBeenCalledOnce()
+      } finally {
+        if (!proxyClosed) await proxy.close()
+      }
+    })
     it('keeps an incompatible owner while another BroCrew is attached', async () => {
       const { root, workspaces } = fixture()
       owners.push(await PluginSupervisor.start({ root, workspaceRoots: [] }))
