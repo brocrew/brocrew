@@ -4,9 +4,15 @@ import {
   ListToolsRequestSchema,
   ListResourcesRequestSchema,
   ReadResourceRequestSchema,
+  type ServerCapabilities,
 } from '@modelcontextprotocol/sdk/types.js'
 import { dispatchTool, type ToolDefinition } from '../../../shared/tool-dispatch.js'
 import { currentRequestSignal } from '../../../shared/request-signal.js'
+import {
+  withCallReceipt,
+  CALL_RECEIPT_CAPABILITY,
+  type CallReceipts,
+} from '../../../shared/call-receipts.js'
 export { PublicToolError } from '../../../shared/tool-dispatch.js'
 export type { ToolDefinition } from '../../../shared/tool-dispatch.js'
 export type ToolActivity =
@@ -42,13 +48,15 @@ export interface ToolServerOptions {
   name: string
   version: string
   tools: ToolHandler[]
+  receipts?: CallReceipts
   resources?: StaticResource[]
   context?: Record<string, unknown>
   customize?: (server: Server) => void
 }
 export function createToolServer(options: ToolServerOptions): Server {
   const { name, version, tools, resources = [], context = {} } = options
-  const capabilities: Record<string, Record<string, never>> = { tools: {} }
+  const capabilities: ServerCapabilities = { tools: {} }
+  if (options.receipts) capabilities.experimental = { [CALL_RECEIPT_CAPABILITY]: {} }
   if (resources.length > 0) {
     capabilities.resources = {}
   }
@@ -60,27 +68,29 @@ export function createToolServer(options: ToolServerOptions): Server {
     const { name: toolName, arguments: args } = request.params
     const disconnected = currentRequestSignal()
     const signal = disconnected ? AbortSignal.any([extra.signal, disconnected]) : extra.signal
-    let active = true
-    let progress = 0
-    return dispatchTool(tools, toolName, args, async (tool, parsed) => {
-      try {
-        return await tool.execute(parsed, {
-          ...context,
-          signal,
-          activity(stage) {
-            const progressToken = request.params._meta?.progressToken
-            if (active && !signal.aborted && progressToken !== undefined)
-              void extra
-                .sendNotification({
-                  method: 'notifications/progress',
-                  params: { progressToken, progress: ++progress, message: stage },
-                })
-                .catch(() => undefined)
-          },
-        })
-      } finally {
-        active = false
-      }
+    return withCallReceipt(options.receipts, request.params, signal, async (signal) => {
+      let active = true
+      let progress = 0
+      return await dispatchTool(tools, toolName, args, async (tool, parsed) => {
+        try {
+          return await tool.execute(parsed, {
+            ...context,
+            signal,
+            activity(stage) {
+              const progressToken = request.params._meta?.progressToken
+              if (active && !signal.aborted && progressToken !== undefined)
+                void extra
+                  .sendNotification({
+                    method: 'notifications/progress',
+                    params: { progressToken, progress: ++progress, message: stage },
+                  })
+                  .catch(() => undefined)
+            },
+          })
+        } finally {
+          active = false
+        }
+      })
     })
   })
   if (resources.length > 0) {

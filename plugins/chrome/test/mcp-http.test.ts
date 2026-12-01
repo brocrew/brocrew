@@ -6,6 +6,12 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { startHttpMcpServer } from '../src/shared/httpMcpServer.js'
 import { createToolServer } from '../src/shared/toolServer.js'
+import {
+  CallReceipts,
+  CALL_RECEIPT_CAPABILITY,
+  CALL_RECEIPT_META,
+  CALL_RECEIPT_TOOL,
+} from '../../shared/call-receipts.js'
 
 it('cancels the active HTTP request when its MCP caller leaves', async () => {
   const entered = Promise.withResolvers<AbortSignal>(),
@@ -64,6 +70,116 @@ it('cancels the active HTTP request when its MCP caller leaves', async () => {
   } finally {
     await client.close()
     await running.close()
+  }
+})
+
+it('answers a private completion query only after a cancelled tool callback ends', async () => {
+  const receipts = new CallReceipts()
+  const entered = Promise.withResolvers<void>()
+  const ended = Promise.withResolvers<void>()
+  const running = await startHttpMcpServer({
+    port: 0,
+    ssePingIntervalMs: 0,
+    createServer: () =>
+      createToolServer({
+        name: 'test',
+        version: '1',
+        receipts,
+        tools: [
+          {
+            definition: { name: 'hold', inputSchema: { type: 'object' } },
+            async execute(_args, { signal }) {
+              entered.resolve()
+              await new Promise<void>((resolve) =>
+                signal!.addEventListener('abort', () => resolve(), { once: true }),
+              )
+              await ended.promise
+              return { content: [] }
+            },
+          },
+        ],
+      }),
+  })
+  const url = new URL(
+    `http://127.0.0.1:${(running.httpServer.address() as { port: number }).port}/mcp`,
+  )
+  const caller = new Client({ name: 'caller', version: '1' })
+  const witness = new Client({ name: 'witness', version: '1' })
+  const id = { slot: 0, generation: 1 }
+  try {
+    await caller.connect(new StreamableHTTPClientTransport(url))
+    expect(caller.getServerCapabilities()?.experimental?.[CALL_RECEIPT_CAPABILITY]).toEqual({})
+    await witness.connect(new StreamableHTTPClientTransport(url))
+    const abort = new AbortController()
+    const pending = caller.callTool(
+      { name: 'hold', arguments: {}, _meta: { [CALL_RECEIPT_META]: id } },
+      undefined,
+      { signal: abort.signal },
+    )
+    void pending.catch(() => undefined)
+    await entered.promise
+    const receipt = witness.callTool({ name: CALL_RECEIPT_TOOL, arguments: { id } })
+    const early = await Promise.race([
+      receipt.then(() => true),
+      new Promise<false>((resolve) => setTimeout(() => resolve(false), 50)),
+    ])
+    expect(early).toBe(false)
+    ended.resolve()
+    expect((await receipt).content).toEqual([
+      { type: 'text', text: JSON.stringify({ id, state: 'ended' }) },
+    ])
+    await pending
+  } finally {
+    ended.resolve()
+    await Promise.allSettled([caller.close(), witness.close()])
+    await running.close()
+  }
+})
+
+it('remembers an early cancellation across a lost reply and slot reuse', async () => {
+  const receipts = new CallReceipts()
+  let effects = 0
+  const server = createToolServer({
+    name: 'test',
+    version: '1',
+    receipts,
+    tools: [
+      {
+        definition: { name: 'act', inputSchema: { type: 'object' } },
+        execute() {
+          effects++
+          return { content: [] }
+        },
+      },
+    ],
+  })
+  const { InMemoryTransport } = await import('@modelcontextprotocol/sdk/inMemory.js')
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair()
+  const caller = new Client({ name: 'caller', version: '1' })
+  await Promise.all([server.connect(serverTransport), caller.connect(clientTransport)])
+  const first = { slot: 0, generation: 1 }
+  const next = { slot: 0, generation: 2 }
+  const cancel = (id: typeof first) =>
+    caller.callTool({ name: CALL_RECEIPT_TOOL, arguments: { id } })
+  const act = (id: typeof first) =>
+    caller.callTool({ name: 'act', arguments: {}, _meta: { [CALL_RECEIPT_META]: id } })
+  try {
+    await cancel(first)
+    expect((await cancel(first)).content).toEqual([
+      { type: 'text', text: JSON.stringify({ id: first, state: 'never-started' }) },
+    ])
+    await act(first).catch(() => undefined)
+    expect(effects).toBe(0)
+    await act(next)
+    await act(first).catch(() => undefined)
+    await act(next).catch(() => undefined)
+    expect(effects).toBe(1)
+    expect((await cancel(next)).content).toEqual([
+      { type: 'text', text: JSON.stringify({ id: next, state: 'ended' }) },
+    ])
+  } finally {
+    await caller.close()
+    await server.close()
   }
 })
 
