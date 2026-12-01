@@ -1,4 +1,4 @@
-import type { MenuItemConstructorOptions } from 'electron'
+import type { ContextMenuParams, MenuItemConstructorOptions } from 'electron'
 
 /**
  * **The application menu, because Electron's default one ends every conversation** (203, from
@@ -137,18 +137,18 @@ export function installRightClickMenu(
   contents: {
     on(
       event: 'context-menu',
-      listener: (event: unknown, params: { editFlags: Partial<Record<string, boolean>> }) => void,
+      listener: (event: unknown, params: ContextMenuParams) => void,
     ): unknown
   },
   popup: (template: MenuItemConstructorOptions[]) => void,
 ): void {
   contents.on('context-menu', (_event, { editFlags }) =>
     popup([
-      { role: 'cut', enabled: editFlags.canCut === true },
-      { role: 'copy', enabled: editFlags.canCopy === true },
-      { role: 'paste', enabled: editFlags.canPaste === true },
+      { role: 'cut', enabled: editFlags.canCut },
+      { role: 'copy', enabled: editFlags.canCopy },
+      { role: 'paste', enabled: editFlags.canPaste },
       { type: 'separator' },
-      { role: 'selectAll', enabled: editFlags.canSelectAll === true },
+      { role: 'selectAll', enabled: editFlags.canSelectAll },
     ]),
   )
 }
