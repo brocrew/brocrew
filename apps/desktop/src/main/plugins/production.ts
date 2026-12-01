@@ -771,6 +771,8 @@ export function productionPluginController() {
           await update()
           startupCatalogueVerifiedAt = catalogueLoadedAt
           acceptingBusy = undefined
+          // A start that succeeded leaves no diagnostic from an earlier failed one.
+          startupDiagnostic = undefined
           timer = setInterval(() => {
             if (!refresh)
               refresh = update()
