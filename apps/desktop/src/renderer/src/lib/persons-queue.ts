@@ -640,7 +640,12 @@ export function createPersonsQueue(): PersonsQueue {
     typedAnswers: cards.typedAnswers,
     cardRows,
     endedQuestions: ended.questionEndings,
-    closeEnded: ended.close,
+    closeEnded(requestId) {
+      // A to-do answer still on its way would draw the closed card again.
+      answeringTodo.delete(requestId)
+      todoSaid.delete(requestId)
+      ended.close(requestId)
+    },
     todoNotes: cards.todoNotes,
     unsentCards: cards.unsent,
     closedCardSlots: cards.closedSlots,
