@@ -6840,7 +6840,9 @@ export class RuntimeHost implements LiveHost {
         refused: { rail: copies.because, label: piece.label, ...copies.detail },
       })
     }
-    const briefNeverDelivered = queued || piece.briefHandedOver !== true
+    // A brief its provider took is delivered, though the receipt of it could not be written.
+    const briefNeverDelivered =
+      queued || (piece.briefHandedOver !== true && !this.itsBriefWasAccepted(piece))
     // 🔴 **591 · the owner's questions about this piece end with it** — counted from the one
     // derivation that also decides the waits ({@link openQuestionsByWork}), before the row that
     // ends them is written; the questions fold ends them on that row.
@@ -6862,6 +6864,14 @@ export class RuntimeHost implements LiveHost {
       briefNeverDelivered,
       endedQuestions,
     }
+  }
+
+  /** Whether the provider holding `piece` took its brief, though the receipt of it was not written. */
+  private itsBriefWasAccepted(piece: PieceRow): boolean {
+    return (
+      piece.messageId !== null &&
+      this.acceptedWithoutReceipt.get(piece.owner)?.has(piece.messageId) === true
+    )
   }
 
   /**
@@ -17797,56 +17807,55 @@ export class RuntimeHost implements LiveHost {
 
   private readonly recordDeletions = new Map<Promise<DeleteOutcome>, () => void>()
 
-  /**
-   * Each piece a conversation outside `tree` holds below the tree's work, taken back as `by` takes
-   * work back ({@link takeBackPiece}), deepest first, so its holder is told in that door's words
-   * before the delete removes it with the tree. A piece that has ended is left as it is. What that
-   * door waits for, a holder still starting, a brief on its way or a start a question's copy waits
-   * on, is waited out and the piece asked again; any other refusal throws, and the records stay.
-   */
-  private async takeBackWhatHangsBelow(
+  /** Each piece held outside `tree` below its work waits out what a take-back waits out first. */
+  private async untilWhatHangsBelowCanBeTakenBack(
     tree: readonly string[],
     by: Caller,
-    quit?: Promise<void>,
   ): Promise<void> {
     for (const piece of this.deps.store.piecesHeldOutsideBelow(tree)) {
-      for (;;) {
-        const taken = await this.takeBackPiece({ piece }, by)
-        if (taken.ok) break
-        const { rail } = taken.refused
-        if (
-          rail === 'that-piece-was-already-answered' ||
-          rail === 'that-piece-was-already-closed' ||
-          rail === 'that-piece-was-already-taken-back'
-        )
-          break
-        const row = this.pieceNamed(piece)
-        if (row === null) break
-        const waits =
-          rail === 'that-conversation-has-not-started'
-            ? this.settledForAPersonsWrite(row.owner)
-            : rail === 'that-work-is-being-sent'
-              ? (this.slots.get(row.owner)?.session?.flushing ?? Promise.resolve())
-              : rail === 'a-conversation-with-its-questions-is-starting'
-                ? this.untilTheCopiesCanBeEnded(row)
-                : null
-        if (waits === null)
-          throw new Error(`${row.label} below it could not be taken back: ${rail}`)
-        const waited = waits.then(() => true)
-        if (!(await (quit === undefined ? waited : Promise.race([waited, quit.then(() => false)]))))
-          throw new Error('A conversation holding work below it did not settle before quit.')
-      }
+      if (this.startupRepairs.size > 0) await this.settlePieceBeforeUse(piece)
+      const waiting = this.theCopiesATakeBackWaitsFor(piece, by)
+      if (waiting !== null) await waiting
     }
   }
 
-  /** Whether a piece held outside `tree` below its work is still open. */
-  private anOpenPieceHangsBelow(tree: readonly string[]): boolean {
-    return this.deps.store.piecesHeldOutsideBelow(tree).some((piece) => {
+  /**
+   * Each open piece held outside `tree` below its work, ready for `by` to take back
+   * ({@link aTakeBackReady}), deepest first; or, while one cannot be yet, what to wait for before
+   * asking again: a holder still starting, a brief on its way, a start a question's copy waits on.
+   * ⛔ It writes nothing, and any other refusal throws.
+   */
+  private whatHangsBelowReady(
+    tree: readonly string[],
+    by: Caller,
+  ): { readonly ready: readonly TakeBackReady[] } | { readonly waits: () => Promise<unknown> } {
+    const ready: TakeBackReady[] = []
+    for (const piece of this.deps.store.piecesHeldOutsideBelow(tree)) {
+      const one = this.aTakeBackReady(piece, by)
+      if (one.ok) {
+        ready.push(one)
+        continue
+      }
+      const { rail } = one.outcome.refused
+      if (
+        rail === 'that-piece-was-already-answered' ||
+        rail === 'that-piece-was-already-closed' ||
+        rail === 'that-piece-was-already-taken-back'
+      )
+        continue
       const row = this.pieceNamed(piece)
-      if (row === null) return false
-      const held = this.deps.store.piecesOwnedBy(row.owner).find((one) => one.piece === piece)
-      return held !== undefined && TASK_IS_OPEN[held.state]
-    })
+      if (row !== null && rail === 'that-conversation-has-not-started')
+        return { waits: () => this.settledForAPersonsWrite(row.owner) }
+      if (row !== null && rail === 'that-work-is-being-sent')
+        return { waits: () => this.slots.get(row.owner)?.session?.flushing ?? Promise.resolve() }
+      const starts =
+        row !== null && rail === 'a-conversation-with-its-questions-is-starting'
+          ? this.untilTheCopiesCanBeEnded(row)
+          : null
+      if (starts !== null) return { waits: () => starts }
+      throw new Error(`${row?.label ?? piece} below it could not be taken back: ${rail}`)
+    }
+    return { ready }
   }
 
   private async deleteSelectedParts(
@@ -17975,17 +17984,18 @@ export class RuntimeHost implements LiveHost {
       let deleted: TreeDeleted
       let showEndings: readonly (() => void)[]
       let givenFromOutside: readonly PieceAConversationGave[]
+      let takenBackBelow: readonly { readonly ready: TakeBackReady; readonly show: () => void }[]
       try {
         for (;;) {
-          await this.takeBackWhatHangsBelow(tree, by, quitReachedProviderBound)
+          await this.untilWhatHangsBelowCanBeTakenBack(tree, by)
           const result = this.deps.store.atomically(() => {
             const questions = this.questionsOthersAskedOf(sessionId)
             const settling = [...new Set(questions.map(({ asker }) => asker))].filter(
               (asker) => this.startupRepairs.has(asker) || this.slots.get(asker)?.session === null,
             )
             if (settling.length > 0) return { settling } as const
-            // A piece below it given while the delete waited, still open, is taken back first.
-            if (this.anOpenPieceHangsBelow(tree)) return { takingBack: true } as const
+            const below = this.whatHangsBelowReady(tree, by)
+            if ('waits' in below) return { waits: below.waits } as const
 
             const endings = questions.map(({ asker, requestId, recipient }) =>
               this.ledgerWrites.appendInTheTransaction(asker, {
@@ -18004,11 +18014,18 @@ export class RuntimeHost implements LiveHost {
                     piece.giver !== null && !tree.includes(piece.giver),
                 ),
             )
+            // Taken back in the transaction that deletes them, deepest first: a delete that fails
+            // takes nothing back.
+            const takenBack = below.ready.map((ready) => ({
+              ready,
+              show: this.writeTheTakeBack(ready),
+            }))
             return {
               deleted: this.deps.store.deleteTheTree(tree),
               endings,
               starred,
               given,
+              takenBack,
             } as const
           })
           if (result.deleted !== undefined) {
@@ -18016,9 +18033,19 @@ export class RuntimeHost implements LiveHost {
             showEndings = result.endings
             wasStarred = result.starred
             givenFromOutside = result.given
+            takenBackBelow = result.takenBack
             break
           }
-          if ('takingBack' in result) continue
+          if (result.waits !== undefined) {
+            const waited = result.waits().then(() => true)
+            if (
+              !(await (quitReachedProviderBound
+                ? Promise.race([waited, quitReachedProviderBound.then(() => false)])
+                : waited))
+            )
+              throw new Error('A conversation holding work below it did not settle before quit.')
+            continue
+          }
 
           // A starting asker has reserved its first ordinal. Read the questions again after it
           // settles, since it may have answered or withdrawn one while the delete was waiting.
@@ -18055,6 +18082,16 @@ export class RuntimeHost implements LiveHost {
       const attemptsForgotten = this.forgetTheConversations(tree)
       removed.push('records')
       for (const show of showEndings) show()
+      // Each piece taken back below it, once down: shown, then its holder told, as a take-back does.
+      for (const { ready, show } of takenBackBelow) {
+        const itsGiverStays = ready.piece.giver !== null && !tree.includes(ready.piece.giver)
+        const tookBackTheMessage = this.afterTheTakeBackIsDown(ready, show, itsGiverStays)
+        this.tellOfTheTakeBack(ready, tookBackTheMessage, undefined, itsGiverStays).catch((error) =>
+          console.warn(
+            `runtime host could not tell of ${ready.piece.label}: ${errorMessage(error)}`,
+          ),
+        )
+      }
       // Each ends for its giver as a piece a person closed does.
       for (const piece of givenFromOutside) {
         this.takeBackWhatALaterFactMadeFalse(piece, 'closed')

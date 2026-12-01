@@ -59,20 +59,24 @@ export interface TreeDeleted {
 }
 
 /**
- * Moves each file the tree sent to another conversation onto a piece of one that was sent it, as
- * that conversation's input: a file handed over is part of it too, and goes when it is deleted.
- * Who was sent one is read from the tree's own rows (whom it wrote to or asked, and who wrote to
- * it, whom it may have answered); that it was, from the receiver's rows, which name the file.
+ * Moves each file of `pieces` that `senders` sent to another conversation onto a piece of one that
+ * was sent it, as that conversation's input: a file handed over is part of it too, and goes when it
+ * is deleted. Who was sent one is read from the senders' own rows (whom they wrote to or asked, and
+ * who wrote to them, whom they may have answered), leaving out the `gone`, so one sender can be
+ * another's receiver; that it was, from the receiver's rows, which name the file.
  */
-function keepWithWhoWasSentThem(db: AppDatabase, ids: string, committed: CommittedChanges): void {
+function keepWithWhoWasSentThem(
+  db: AppDatabase,
+  senders: string,
+  pieces: string,
+  gone: string,
+  committed: CommittedChanges,
+): void {
   const unsent = new Set(
     (
       db
-        .prepare(
-          `SELECT id FROM work_resource
-            WHERE work_id IN (SELECT id FROM work WHERE owner_session_id IN (SELECT value FROM json_each(?)))`,
-        )
-        .all(ids) as { id: string }[]
+        .prepare(`SELECT id FROM work_resource WHERE work_id IN (SELECT value FROM json_each(?))`)
+        .all(pieces) as { id: string }[]
     ).map(({ id }) => id),
   )
   if (unsent.size === 0) return
@@ -91,11 +95,11 @@ function keepWithWhoWasSentThem(db: AppDatabase, ids: string, committed: Committ
             AND json_valid(payload)
        )
        SELECT others.id AS id FROM others
-        WHERE others.id NOT IN (SELECT id FROM tree)
+        WHERE others.id NOT IN (SELECT value FROM json_each(?))
           AND others.id IN (SELECT id FROM provider_session)
         ORDER BY others.id`,
     )
-    .all(ids) as { id: string }[]
+    .all(senders, gone) as { id: string }[]
   const received = db.prepare(
     `SELECT payload FROM events
       WHERE session_id = ? AND type IN ('user_turn', 'message_queued')
@@ -134,16 +138,24 @@ export function deleteTheTree(db: AppDatabase, tree: readonly string[]): TreeDel
     named.get(sha256, name) === undefined
   const run = db.transaction((): TreeDeleted => {
     for (const id of tree) committed.whole(id, 'deleted')
-    keepWithWhoWasSentThem(db, ids, committed)
-    // The tree's own pieces, and those held outside it below them, which go with them.
-    const pieces = JSON.stringify([
-      ...(
-        db
-          .prepare(`SELECT id FROM work WHERE owner_session_id IN (SELECT value FROM json_each(?))`)
-          .all(ids) as { id: string }[]
-      ).map(({ id }) => id),
-      ...piecesHeldOutsideBelow(db, tree),
-    ])
+    // The tree's own pieces, and those held outside it below them, which go with them; a file
+    // either's holder sent on stays with whoever was sent it.
+    const own = (
+      db
+        .prepare(`SELECT id FROM work WHERE owner_session_id IN (SELECT value FROM json_each(?))`)
+        .all(ids) as { id: string }[]
+    ).map(({ id }) => id)
+    const outside = piecesHeldOutsideBelow(db, tree)
+    const holders = (
+      db
+        .prepare(
+          `SELECT DISTINCT owner_session_id AS id FROM work WHERE id IN (SELECT value FROM json_each(?))`,
+        )
+        .all(JSON.stringify(outside)) as { id: string }[]
+    ).map(({ id }) => id)
+    keepWithWhoWasSentThem(db, ids, JSON.stringify(own), ids, committed)
+    keepWithWhoWasSentThem(db, JSON.stringify(holders), JSON.stringify(outside), ids, committed)
+    const pieces = JSON.stringify([...own, ...outside])
     const kept = db
       .prepare(
         `SELECT DISTINCT sha256, name FROM work_resource
