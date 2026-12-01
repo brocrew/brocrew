@@ -10,6 +10,7 @@ import {
   mount,
   routedProviderQuestion,
   runtime,
+  standInForMainsCount,
   walk,
 } from './a-card-on-the-screen.fixture'
 import { openableRow } from './ordinary-rail-rows.fixture'
@@ -42,6 +43,7 @@ it('on Waiting on you, a to-do card shows its age in the question card’s words
   const question = asked('req_question', {})
   const todo = asked('req_todo', { action: { text: TO_DO, files: [] } })
   runtime.questionsForAPerson.mockResolvedValue({ ...walk(), rows: [question, todo] })
+  standInForMainsCount(1)
   const view = mount(RuntimeScreen, {}, { width: 1300, height: 850 })
   await expect.poll(() => view.all('waiting-badge').length).toBe(1)
   view.q('rail-waiting').click()

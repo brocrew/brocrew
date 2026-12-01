@@ -7,6 +7,7 @@ import {
   mount,
   recordDraftSaves,
   runtime,
+  standInForMainsCount,
   walk,
 } from './a-card-on-the-screen.fixture'
 
@@ -26,6 +27,8 @@ const question = aQuestionInWords('sess_source', WORDS, Date.now() - 240_000)
 async function waitingOnYou() {
   runtime.questionsForAPerson.mockResolvedValue({ ...walk(), rows: [question] })
   const saved = recordDraftSaves({ drafts: [] })
+  // Main counts the one waiting card, and counts none once it is withdrawn.
+  const mains = standInForMainsCount(1)
   const view = mount(RuntimeScreen, {}, { width: 1300, height: 850 })
   await expect.poll(() => view.all('waiting-badge').length).toBe(1)
   view.q('rail-waiting').click()
@@ -37,6 +40,7 @@ async function waitingOnYou() {
   }
   /** The agent takes its question back, and the window reads the list again. */
   const withdraw = () => {
+    mains.push(0)
     runtime.questionsForAPerson.mockResolvedValue({
       ...walk(),
       rows: [],

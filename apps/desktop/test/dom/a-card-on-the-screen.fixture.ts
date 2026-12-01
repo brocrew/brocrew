@@ -3,6 +3,7 @@ import { askedOfAPerson, routedProviderQuestion } from '../helpers/queue-fixture
 // What the tests of the cards a person answers on the whole screen share.
 export { askedOfAPerson, routedProviderQuestion }
 export { mount } from './harness'
+export { standInForMainsCount } from './mains-waiting-count'
 export {
   changed,
   disposeRuntimeScreenFixture,

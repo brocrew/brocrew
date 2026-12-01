@@ -9,6 +9,7 @@ import {
   recordDraftSaves,
   routedProviderQuestion,
   runtime,
+  standInForMainsCount,
   walk,
 } from './a-card-on-the-screen.fixture'
 
@@ -38,11 +39,14 @@ const todo = () =>
 async function waitingOn(row: ReturnType<typeof question>) {
   runtime.questionsForAPerson.mockResolvedValue({ ...walk(), rows: [row] })
   const saved = recordDraftSaves({ drafts: [] })
+  // Main counts the one waiting card, and counts none once it has ended.
+  const mains = standInForMainsCount(1)
   const view = mount(RuntimeScreen, {}, { width: 1300, height: 850 })
   await expect.poll(() => view.all('waiting-badge').length).toBe(1)
   view.q('rail-waiting').click()
   /** The ask ends elsewhere, and the window reads the list again. */
   const end = (ending: Ending) => {
+    mains.push(0)
     runtime.questionsForAPerson.mockResolvedValue({
       ...walk(),
       rows: [],
