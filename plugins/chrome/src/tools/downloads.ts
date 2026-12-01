@@ -169,12 +169,16 @@ export async function saveDownload(
   savedFile?: (file: string) => void,
   completionMs?: number,
 ): Promise<Record<string, unknown>> {
+  let cancellation: Promise<void> | undefined
+  const cancel = () =>
+    (cancellation ??= deps.browser
+      .cancelPrivateDownload?.(profile, download)
+      .catch(() => undefined))
   const wait = async <T>(pending: Promise<T>, onLate?: (value: T) => void): Promise<T> => {
     try {
       return await (deps.signal ? untilAbort(pending, deps.signal, onLate) : pending)
     } catch (error) {
-      if (deps.signal?.aborted)
-        await deps.browser.cancelPrivateDownload?.(profile, download).catch(() => undefined)
+      if (deps.signal?.aborted) await cancel()
       throw error
     }
   }
@@ -190,7 +194,7 @@ export async function saveDownload(
     tmp = await wait(pending)
     checkToolAuthorization(deps)
   } catch (e) {
-    await deps.browser.cancelPrivateDownload?.(profile, download).catch(() => undefined)
+    await cancel()
     throw e
   }
   if (!tmp) throw new ToolError('the download failed')
