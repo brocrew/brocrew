@@ -140,12 +140,18 @@ export async function smoke(
       await callPluginTools(root, directory, lifecycle, lease, pluginWorkspaceIdentity(workspace))
     assert.equal(ended, false, 'packaged plugin service exited during tool calls')
     if (deepRoot) await checkSocketsAreInTheCacheFolder(root, Boolean(lifecycle))
-    assert.equal(await lease.close(), true, 'packaged plugin service did not drain')
+    const epoch = lease.epoch
+    assert.equal(await lease.close(), true, 'packaged plugin service did not release its lease')
     lease = undefined
+    assert.equal(ended, false, 'packaged plugin service exited before idle grace')
+    const owner = JSON.parse(await readFile(join(root, 'supervisor/owner.json'), 'utf8'))
+    assert.equal(owner.epoch, epoch, 'packaged plugin service changed owner after release')
+    assert.equal(owner.phase, 'accepting', 'packaged plugin service did not enter idle grace')
+    child.kill('SIGTERM')
     assert.equal(
       await waitForExit(5000),
       true,
-      'packaged plugin service did not exit after release',
+      'packaged plugin service did not exit after full stop',
     )
     assert.equal(child.exitCode, 0)
     if (deepRoot) await checkSocketsAreGone(root, Boolean(lifecycle))
