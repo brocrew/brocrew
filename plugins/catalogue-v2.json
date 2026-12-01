@@ -5,30 +5,30 @@
       "id": "chrome",
       "name": "Chrome",
       "description": "Lets agents use Google Chrome with its own separate profiles: read pages, use sites and save downloads.",
-      "version": "0.1.23",
+      "version": "0.1.25",
       "authors": [
         "brocrew"
       ],
       "minAppVersion": "0.2.20",
-      "sourceCommit": "dd2e063d724c049658499b52d23e2631697d8b12",
+      "sourceCommit": "a8f87749e36b384336e29bd55215c8575c3702ec",
       "targets": [
         {
           "os": "darwin",
           "cpu": "arm64",
-          "url": "https://github.com/brocrew/brocrew-plugin-chrome/releases/download/v0.1.23/chrome-darwin-arm64.tar.gz",
-          "sha256": "768adc680c4a1e1f9301b51a6a1c15222baf7c68a4532e1b957bec4878cfd76e",
-          "bytes": 3610676,
+          "url": "https://github.com/brocrew/brocrew-plugin-chrome/releases/download/v0.1.25/chrome-darwin-arm64.tar.gz",
+          "sha256": "1ec8b631d27d10b03dffdca210118157a7d380bbb6cdcb2a53e6b0c570506eb2",
+          "bytes": 3610667,
           "compression": "tar.gz",
-          "manifestSha256": "dd7f932ffca87a8d925077f235b614c8c0dd889f4fa190e60ad6bdfeda96457c"
+          "manifestSha256": "9149bb059ec1df6b6771cd2a62bd676faa68bac5a8d77009679176b3bf6cd9e3"
         },
         {
           "os": "win32",
           "cpu": "x64",
-          "url": "https://github.com/brocrew/brocrew-plugin-chrome/releases/download/v0.1.23/chrome-win32-x64.tar.gz",
-          "sha256": "83b3010a315e2c847683e35c5393bf0616c28205e6ec7b4d101d42ca902dcca8",
+          "url": "https://github.com/brocrew/brocrew-plugin-chrome/releases/download/v0.1.25/chrome-win32-x64.tar.gz",
+          "sha256": "6588449643f03e2a06dfb04f86bc76ed28d8e6820775406423ea73182a89748e",
           "bytes": 4374680,
           "compression": "tar.gz",
-          "manifestSha256": "4ecac3d3ec9edbc20eca55952b2e59834fdcf81d0d4ddf7b0444d89700bcb147"
+          "manifestSha256": "763ada54a010870c5c3f1bb7ae70456cd2cac5071c01832931a7f7d39151c375"
         }
       ]
     },
