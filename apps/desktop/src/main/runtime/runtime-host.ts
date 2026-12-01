@@ -6839,7 +6839,13 @@ export class RuntimeHost implements LiveHost {
         itsTurn !== null && this.itsNoticeAsksItsTurnToStop(piece, notice, by, itsTurn),
     }
     // The ending stands even if the original giver cannot be told.
-    void this.tellItsGiverThePieceEnded(piece, 'took back', by, input.reason)
+    void this.tellItsGiverThePieceEnded(
+      piece,
+      'took back',
+      sessionSpeakingAs(by),
+      whoDidIt(by),
+      input.reason,
+    )
     return { ...taken, ...theStop }
   }
 
@@ -6927,7 +6933,7 @@ export class RuntimeHost implements LiveHost {
         itsTurn,
       )
     // ⚑ Not waited for, as a person's take-back's tell is not: the close stands either way.
-    void this.tellItsGiverThePieceEnded(piece, 'closed', by)
+    void this.tellItsGiverThePieceEnded(piece, 'closed', sessionSpeakingAs(by), whoDidIt(by))
     return {
       ok: true,
       piece: piece.piece,
@@ -6978,17 +6984,17 @@ export class RuntimeHost implements LiveHost {
     }
   }
 
+  /** `endedBy` is the conversation that ended it, or `null` for anyone else, whom `actor` names. */
   private async tellItsGiverThePieceEnded(
     piece: PieceRow,
     act: 'took back' | 'closed',
-    by: Caller,
+    endedBy: string | null,
+    actor: ActedBy,
     reason?: string,
   ): Promise<void> {
     if (piece.giver === null) return
     const giver = this.theOneInItsPlace(piece.giver)
-    const endedBy = sessionSpeakingAs(by)
     if (endedBy === piece.giver || endedBy === giver) return
-    const actor = whoDidIt(by)
     const who =
       endedBy === null
         ? actor.who === 'a-person'
@@ -14344,7 +14350,13 @@ export class RuntimeHost implements LiveHost {
         queued || folded.briefHandedOver !== true
           ? { delivery: 'not-delivered', whyNotTold: QUEUED_NEVER_TOLD }
           : await this.tellItsOwnerItWasClosed(endedPiece, caller, whoDidIt(by), reason)
-      void this.tellItsGiverThePieceEnded(endedPiece, 'closed', by, reason)
+      void this.tellItsGiverThePieceEnded(
+        endedPiece,
+        'closed',
+        sessionSpeakingAs(by),
+        whoDidIt(by),
+        reason,
+      )
     } else if (role === 'input' && rows.length > 0) {
       told = queued
         ? { delivery: 'not-delivered', whyNotTold: QUEUED_NEVER_TOLD }
@@ -17802,6 +17814,7 @@ export class RuntimeHost implements LiveHost {
       let wasStarred: boolean
       let deleted: TreeDeleted
       let showEndings: readonly (() => void)[]
+      let givenFromOutside: readonly PieceAConversationGave[]
       try {
         for (;;) {
           const result = this.deps.store.atomically(() => {
@@ -17819,12 +17832,27 @@ export class RuntimeHost implements LiveHost {
               }),
             )
             const starred = this.libraryImport.hasStarredRecord(tree)
-            return { deleted: this.deps.store.deleteTheTree(tree), endings, starred } as const
+            // Read in the stretch that deletes them: the open pieces it holds for a giver outside.
+            const given = tree.flatMap((owner) =>
+              this.deps.store
+                .openPiecesOf(owner)
+                .filter(
+                  (piece): piece is PieceAConversationGave =>
+                    piece.giver !== null && !tree.includes(piece.giver),
+                ),
+            )
+            return {
+              deleted: this.deps.store.deleteTheTree(tree),
+              endings,
+              starred,
+              given,
+            } as const
           })
           if (result.deleted !== undefined) {
             deleted = result.deleted
             showEndings = result.endings
             wasStarred = result.starred
+            givenFromOutside = result.given
             break
           }
 
@@ -17863,6 +17891,11 @@ export class RuntimeHost implements LiveHost {
       const attemptsForgotten = this.forgetTheConversations(tree)
       removed.push('records')
       for (const show of showEndings) show()
+      // Each ends for its giver as a piece a person closed does.
+      for (const piece of givenFromOutside) {
+        this.takeBackWhatALaterFactMadeFalse(piece, 'closed')
+        void this.tellItsGiverThePieceEnded(piece, 'closed', null, { who: 'a-person' })
+      }
       const root = this.deps.resourcesRoot?.() ?? null
       if (root !== null) {
         // Asked again at each removal: a keep in the awaits between can name the same bytes again.

@@ -221,12 +221,8 @@ interface BringingBack {
 /** What ties `here`, a conversation of a tree, to `other` outside it, as a clause. */
 function tieInWords(how: TiedOutside['how'], here: string, other: string): string {
   switch (how) {
-    case 'gave-it-work':
-      return `${other} gave work to ${here}`
     case 'holds-work-it-gave':
       return `${other} holds work that ${here} gave it`
-    case 'added-files-to-its-work':
-      return `${here} added files to ${other}’s work`
     case 'gave-it-a-piece-below':
       return `${other} holds work that hangs below ${here}’s`
   }

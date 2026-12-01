@@ -17,14 +17,17 @@ export function conversationTree(db: AppDatabase, root: string): string[] {
   return rows.map(({ id }) => id)
 }
 
-/** Something outside a tree that one of its conversations is tied to, so it isn't only the tree's. */
+/**
+ * Something outside a tree that one of its conversations is tied to, so it isn't only the tree's.
+ * Work given to the tree from outside, and files the tree added to outside work, don't tie it: a
+ * delete ends that work for its giver, and leaves each file with its work, as that work's holder's.
+ */
 export interface TiedOutside {
   /** The conversation in the tree. */
   readonly conversation: string
   /** The conversation outside it. */
   readonly with: string
-  readonly how:
-    'gave-it-work' | 'holds-work-it-gave' | 'added-files-to-its-work' | 'gave-it-a-piece-below'
+  readonly how: 'holds-work-it-gave' | 'gave-it-a-piece-below'
 }
 
 export function whatTiesTheTreeOutside(db: AppDatabase, tree: readonly string[]): TiedOutside[] {
@@ -33,17 +36,8 @@ export function whatTiesTheTreeOutside(db: AppDatabase, tree: readonly string[])
   const add = (conversation: string, outside: string | null, how: TiedOutside['how']): void => {
     if (outside !== null && !inTree.has(outside)) ties.push({ conversation, with: outside, how })
   }
-  const givers = db.prepare(
-    `SELECT DISTINCT given_by_session_id AS id FROM work
-      WHERE owner_session_id = ? AND given_by_session_id IS NOT NULL`,
-  )
   const holders = db.prepare(
     `SELECT DISTINCT owner_session_id AS id FROM work WHERE given_by_session_id = ?`,
-  )
-  const filesAddedOutside = db.prepare(
-    `SELECT DISTINCT work.owner_session_id AS id FROM work_resource
-       JOIN work ON work.id = work_resource.work_id
-      WHERE work_resource.added_by_session_id = ?`,
   )
   const piecesBelow = db.prepare(
     `SELECT DISTINCT below.owner_session_id AS id FROM work AS mine
@@ -51,11 +45,9 @@ export function whatTiesTheTreeOutside(db: AppDatabase, tree: readonly string[])
       WHERE mine.owner_session_id = ?`,
   )
   for (const conversation of tree) {
-    const ids = (statement: typeof givers): (string | null)[] =>
+    const ids = (statement: typeof holders): (string | null)[] =>
       (statement.all(conversation) as { id: string | null }[]).map(({ id }) => id)
-    for (const id of ids(givers)) add(conversation, id, 'gave-it-work')
     for (const id of ids(holders)) add(conversation, id, 'holds-work-it-gave')
-    for (const id of ids(filesAddedOutside)) add(conversation, id, 'added-files-to-its-work')
     for (const id of ids(piecesBelow)) add(conversation, id, 'gave-it-a-piece-below')
   }
   return ties
@@ -165,6 +157,17 @@ export function deleteTheTree(db: AppDatabase, tree: readonly string[]): TreeDel
       `DELETE FROM work_resource
         WHERE work_id IN (SELECT id FROM work WHERE owner_session_id IN (SELECT value FROM json_each(?)))`,
     ).run(ids)
+    // A file the tree added to outside work stays with it, as its holder's, as a sent file does.
+    const addedOutside = db
+      .prepare(
+        `UPDATE work_resource
+            SET added_by_session_id =
+              (SELECT owner_session_id FROM work WHERE work.id = work_resource.work_id)
+          WHERE added_by_session_id IN (SELECT value FROM json_each(?))
+          RETURNING id, work_id AS piece`,
+      )
+      .all(ids) as { id: string; piece: string }[]
+    for (const { id, piece } of addedOutside) committed.kept(piece, id)
     const leaves = db.prepare(
       `DELETE FROM work
         WHERE owner_session_id IN (SELECT value FROM json_each(?))
