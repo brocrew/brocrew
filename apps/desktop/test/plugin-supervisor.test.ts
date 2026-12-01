@@ -859,6 +859,39 @@ describe.skipIf(process.platform === 'win32')(
       ).rejects.toMatchObject({ code: 'incompatible' })
       expect(launch).not.toHaveBeenCalled()
     })
+    it('keeps one owner after the last app leaves, rejoins it, then stops after the idle grace', async () => {
+      const { root, workspaces } = fixture()
+      let now = 0
+      const owner = await PluginSupervisor.start({
+        root,
+        workspaceRoots: [],
+        now: () => now,
+        tickEvery: 60_000,
+        idleGraceMs: 600_000,
+      })
+      owners.push(owner)
+      const storage = new SupervisorStorage(root, [], false)
+      try {
+        const first = await attach(root, workspaces[0]!)
+        const epoch = storage.read()!.epoch
+        expect(await first.close()).toBe(true)
+        expect(storage.read()).toMatchObject({ epoch, phase: 'accepting' })
+        now = 599_999
+        await owner.tick()
+        expect(storage.read()).toMatchObject({ epoch, phase: 'accepting' })
+        const second = await attach(root, workspaces[0]!)
+        expect(storage.read()).toMatchObject({ epoch, phase: 'accepting' })
+        now = 600_001
+        await owner.tick()
+        expect(storage.read()).toMatchObject({ epoch, phase: 'accepting' })
+        expect(await second.close()).toBe(true)
+        now = 1_200_001
+        await owner.tick()
+        expect(storage.read()).toMatchObject({ epoch, phase: 'stopped' })
+      } finally {
+        storage.close()
+      }
+    })
     it('four simultaneous starters converge on the single fenced incumbent', async () => {
       const { root, workspaces } = fixture()
       const launch = async () => {

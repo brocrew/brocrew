@@ -68,6 +68,29 @@ it('a call cancelled while it waits for the tab says so and never acts', async (
   expect(page.mouseCalls).toEqual([])
 })
 
+it('a cancelled wait_for releases its tab for the next call', async () => {
+  const { h, page, tabId, locator, failure } = await setup()
+  const entered = Promise.withResolvers<void>()
+  const waiting = Promise.withResolvers<void>()
+  vi.spyOn(page, 'getByText').mockReturnValue(locator as never)
+  vi.spyOn(locator, 'waitFor').mockImplementation(() => {
+    entered.resolve()
+    return waiting.promise
+  })
+  const cancel = new AbortController()
+  const oldCall = failure('wait_for', { tabId, text: 'never' }, cancel.signal)
+  await entered.promise
+  cancel.abort()
+  const nextCall = h.call('evaluate', { tabId, expression: 'document.title' })
+  const nextFinished = await Promise.race([
+    nextCall.then(() => true),
+    new Promise<false>((resolve) => setTimeout(() => resolve(false), 500)),
+  ])
+  waiting.resolve()
+  await Promise.allSettled([oldCall, nextCall])
+  expect(nextFinished).toBe(true)
+})
+
 it("a click runs Playwright's checks without input, then Playwright's own click", async () => {
   const { h, page, tabId, locator } = await setup()
   await h.call('click', { tabId, ref: 'e1', button: 'right', double: true })
