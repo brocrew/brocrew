@@ -178,6 +178,37 @@ describe('a tree’s delete, with a file it added to outside work', () => {
   })
 })
 
+describe('a tree’s delete, with outside work below its own', () => {
+  it('removes each outside piece below its work, with its files, and nothing else of their holders', () => {
+    aConversation('a')
+    aConversation('z')
+    aConversation('y')
+    const below = 'e'.repeat(64)
+    const deeper = 'f'.repeat(64)
+    // z holds a piece a gave it; y holds one z gave it under that; y also has work of its own.
+    aPiece('w_z', 'z', 'a', rootPieceOf('a'), below)
+    aPiece('w_y', 'y', 'z', 'w_z', deeper)
+    aPiece('w_y2', 'y', null, rootPieceOf('y'), 'a'.repeat(64))
+
+    const deleted = deleteTheTree(db, conversationTree(db, 'a'))
+
+    expect(deleted.filesNoOneNames).toEqual(
+      expect.arrayContaining([
+        { sha256: below, name: 'notes.md' },
+        { sha256: deeper, name: 'notes.md' },
+      ]),
+    )
+    expect(deleted.filesNoOneNames).toHaveLength(2)
+    const count = (sql: string): number => (db.prepare(sql).get() as { n: number }).n
+    expect(count(`SELECT count(*) AS n FROM work WHERE id IN ('w_z', 'w_y')`)).toBe(0)
+    expect(count(`SELECT count(*) AS n FROM work_resource WHERE work_id IN ('w_z', 'w_y')`)).toBe(0)
+    expect(store.recordedOne('z')).not.toBeNull()
+    expect(store.recordedOne('y')).not.toBeNull()
+    expect(count(`SELECT count(*) AS n FROM work WHERE id = 'w_y2'`)).toBe(1)
+    expect(count(`SELECT count(*) AS n FROM work_resource WHERE work_id = 'w_y2'`)).toBe(1)
+  })
+})
+
 describe('the provider sessions a conversation had', () => {
   it('are its own, its launch’s, each later life’s, and the threads it started', () => {
     aConversation('a')

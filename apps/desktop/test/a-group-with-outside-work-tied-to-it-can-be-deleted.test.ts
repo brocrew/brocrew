@@ -16,8 +16,9 @@ import { theMessagesOf } from '../src/shared/runtime-ipc'
  * outside conversations' own records stay readable. A piece the group held for an outside giver
  * ends on the giver's side as a piece a person closed, and what the giver had not yet read about it
  * is taken back, even across a relaunch. A file it added stays with that work, as the work's
- * holder's, as a sent file does: never said to be a person's. Work the group gave outside still
- * refuses the delete.
+ * holder's, as a sent file does: never said to be a person's. Work an outside conversation holds
+ * below the group's own is taken back for its holder as a person takes work back, then deleted with
+ * the group.
  */
 const worldOptions = {
   clockStart: 9_000_000,
@@ -151,11 +152,47 @@ describe('a group with outside work tied to it', () => {
     )
   })
 
-  it('is still refused when an outside conversation holds work it gave', async () => {
+  it('takes back each outside piece below its work for its holder, deepest first, then deletes it', async () => {
     const { pm, workerProfile } = await aGroup()
     const holder = await world.personOpens(workerProfile)
-    await gives(pm, workerProfile, world.store.rootOf(holder)!.label, 'the footer')
-    expect(whatDeletingSays(pm)).toContain('holds work that')
+    const footer = await gives(pm, workerProfile, world.store.rootOf(holder)!.label, 'the footer')
+    await waitFor(() => world.rowsOf(holder, 'permission_request').length > 0, 'the holder’s turn')
+    // The holder takes on a person's request under the footer: a second outside piece, one deeper.
+    await world.host.sendInterrupting(holder, 'Please take on this new request.', world.window)
+    const taken = await world.toolsOf(holder).call('take_on_work', {
+      title: 'the index',
+      brief: 'Index the footer.',
+      definition_of_done: 'The index is done.',
+    })
+    expect(taken['outcome'], JSON.stringify(taken)).toBe('ok')
+    const index = world.store.piecesOwnedBy(holder).find((one) => one.label === taken['label'])!
+    expect(world.store.workById(index.piece)?.parent).toBe(footer.piece)
+
+    expect(whatDeletingSays(pm)).toBe('ok')
+    await deletes(pm)
+
+    for (const one of [footer.piece, index.piece]) expect(world.store.workById(one)).toBeNull()
+    await itsRecordsRead(holder)
+    // Each was taken back in the holder's own record, deepest first, as a person takes one back.
+    expect(world.rowsOf(holder, 'work_taken_back').map(({ event }) => event.piece)).toEqual([
+      index.piece,
+      footer.piece,
+    ])
+    await waitFor(
+      () =>
+        world
+          .ledger(holder)
+          .some(
+            (event) =>
+              (event.type === 'message_queued' || event.type === 'user_turn') &&
+              event.appNotice === 'a-piece-a-person-took-back' &&
+              event.text.startsWith(`A person took back ${footer.label}`),
+          ),
+      'the holder to be told the footer was taken back',
+    )
+    // Taken back after it, the index is never named to the holder as still its own.
+    const said = world.ledger(holder).map((event) => ('text' in event ? String(event.text) : ''))
+    expect(said.filter((text) => text.includes('are still yours'))).toEqual([])
   })
 })
 
@@ -262,6 +299,99 @@ describe('a group deleted while its outside giver is stopped', () => {
     const endings = world
       .rowsOf(giver, 'message_unqueued')
       .filter(({ event }) => event.messageId === notice!.messageId)
+    expect(endings).toEqual([])
+  })
+})
+
+describe('a group deleted while its outside piece’s holder has not read what it was sent', () => {
+  const world = aToolWatchingWorld({ prefix: 'outside-brief', ...worldOptions })
+  const { aGroup, gives, whatDeletingSays, deletes, itsRecordsRead } = inThe(world)
+  const read = (id: string): string[] =>
+    world
+      .ledger(id)
+      .flatMap((event) =>
+        event.type === 'user_turn' ? theMessagesOf(event).map((one) => one.text) : [],
+      )
+  /** The group gives a busy outside holder the footer, so its brief waits unread. */
+  const aBusyHolderGivenTheFooter = async () => {
+    const group = await aGroup()
+    const holder = await world.personOpens(group.workerProfile)
+    await world.host.send(holder, 'a long piece of work', world.window)
+    await waitFor(() => world.rowsOf(holder, 'permission_request').length > 0, 'the holder’s turn')
+    const footer = await gives(
+      group.pm,
+      group.workerProfile,
+      world.store.rootOf(holder)!.label,
+      'the footer',
+    )
+    const brief = () =>
+      world.store.messagesWaitingIn(holder).filter((row) => row.piece === footer.piece)
+    expect(brief()).toHaveLength(1)
+    return { ...group, holder, footer, brief }
+  }
+
+  it('takes back a new brief its holder had not read across a relaunch, and tells it the piece went', async () => {
+    const { pm, workerProfile } = await aGroup()
+    const holder = await world.personOpens(workerProfile)
+    const footer = await gives(pm, workerProfile, world.store.rootOf(holder)!.label, 'the footer')
+    await waitFor(() => world.rowsOf(holder, 'permission_request').length > 0, 'the holder’s turn')
+    // A new brief for the footer waits for the busy holder's next input: nothing starts it for that.
+    const rebriefed = await world
+      .toolsOf(pm)
+      .call('update_work', { piece: footer.label, brief: 'Do the footer in blue.' })
+    expect(rebriefed['outcome'], JSON.stringify(rebriefed)).toBe('ok')
+    const newBrief = () =>
+      world.store.messagesWaitingIn(holder).filter((row) => row.text.includes('in blue'))
+    expect(newBrief()).toHaveLength(1)
+    await world.host.closeAll()
+    world.store = createSessionStore(world.db, world.tick)
+    world.host = world.buildHost()
+    expect(newBrief()).toHaveLength(1)
+
+    expect(whatDeletingSays(pm)).toBe('ok')
+    await deletes(pm)
+
+    expect(newBrief()).toEqual([])
+    expect(world.rowsOf(holder, 'work_taken_back').map(({ event }) => event.piece)).toEqual([
+      footer.piece,
+    ])
+    await world.host.send(holder, 'what is new?', world.window)
+    const sent = (about: (text: string) => boolean) =>
+      world
+        .rowsOf(holder, 'message_unqueued')
+        .some(({ event }) => event.reason === 'sent' && about(event.text))
+    await waitFor(
+      () => sent((text) => text.startsWith(`A person took back ${footer.label}`)),
+      'the holder to be sent that the footer was taken back',
+    )
+    expect(sent((text) => text.includes('in blue'))).toBe(false)
+    expect(read(holder).filter((text) => text.includes('in blue'))).toEqual([])
+    await itsRecordsRead(holder)
+  })
+
+  it('records no take-back of a brief its provider accepted, though the receipt was not written', async () => {
+    const { pm, holder, brief } = await aBusyHolderGivenTheFooter()
+    const [held] = brief()
+    // As the failed-receipt release leaves it: recorded as accepted and out of the mailbox, its row
+    // still open; the holder then stops.
+    const host = world.host as unknown as {
+      acceptedWithoutReceipt: Map<string, Set<string>>
+      slots: Map<string, { session: { mailbox: { id: string }[] } | null }>
+      takeQueued(session: unknown, queued: unknown): void
+    }
+    const session = host.slots.get(holder)!.session!
+    const queued = session.mailbox.find((one) => one.id === held!.messageId)!
+    host.acceptedWithoutReceipt.set(holder, new Set([queued.id]))
+    host.takeQueued(session, queued)
+    await world.host.close(holder, world.window)
+    expect(brief().map((row) => row.messageId)).toEqual([queued.id])
+
+    expect(whatDeletingSays(pm)).toBe('ok')
+    await deletes(pm)
+
+    const endings = world
+      .rowsOf(holder, 'message_unqueued')
+      .filter(({ event }) => event.messageId === queued.id)
     expect(endings).toEqual([])
   })
 })
