@@ -40,6 +40,24 @@ async function setup() {
   return { h, page, tabId: opened.tabId, active: () => active, download }
 }
 const flush = () => new Promise<void>((resolve) => setImmediate(resolve))
+it('cancelled wait_for_download ends its capture before another download', async () => {
+  const f = await setup()
+  const tool = createAgentChromeTools(f.h.deps).find(
+    (one) => one.definition.name === 'wait_for_download',
+  )!
+  const cancel = new AbortController()
+  const pending = tool.execute({ tabId: f.tabId, timeoutMs: 300 }, { signal: cancel.signal })
+  void pending.catch(() => undefined)
+  await vi.waitFor(() => expect(f.active()).toBe(true))
+  cancel.abort()
+  const ended = await Promise.race([
+    pending.then(() => true, () => true),
+    new Promise<false>((resolve) => setTimeout(() => resolve(false), 100)),
+  ])
+  await pending.catch(() => undefined)
+  expect(ended).toBe(true)
+  expect(f.active()).toBe(false)
+})
 async function routed() {
   const f = await setup()
   const native = path.join(f.h.home, 'routed-downloads')
