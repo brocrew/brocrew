@@ -9,7 +9,9 @@ import { SOCKET_PATH_BYTES, pluginSocketPath } from '../src/main/plugins/socket-
 import {
   PluginWorkspaceLease,
   pluginWorkspaceIdentity,
+  supervisorRequest,
 } from '../src/main/plugins/supervisor/client'
+import { SupervisorStorage } from '../src/main/plugins/supervisor/storage'
 import { LaunchConfig } from '../src/main/plugins/supervisor/launch-format'
 import { preparePluginNodeRuntime, runtimeFiles } from '../src/main/plugins/node-runtime'
 import {
@@ -144,10 +146,22 @@ export async function smoke(
     assert.equal(await lease.close(), true, 'packaged plugin service did not release its lease')
     lease = undefined
     assert.equal(ended, false, 'packaged plugin service exited before idle grace')
-    const owner = JSON.parse(await readFile(join(root, 'supervisor/owner.json'), 'utf8'))
-    assert.equal(owner.epoch, epoch, 'packaged plugin service changed owner after release')
-    assert.equal(owner.phase, 'accepting', 'packaged plugin service did not enter idle grace')
-    child.kill('SIGTERM')
+    assert.equal(child.exitCode, null, 'packaged plugin service exited before idle grace')
+    assert.equal(child.signalCode, null, 'packaged plugin service was killed before idle grace')
+    const storage = new SupervisorStorage(root, [workspace], false)
+    try {
+      const owner = storage.read()
+      assert.ok(owner, 'packaged plugin service lost its owner record')
+      assert.equal(owner.epoch, epoch, 'packaged plugin service changed owner after release')
+      assert.equal(owner.phase, 'accepting', 'packaged plugin service did not enter idle grace')
+      assert.deepEqual(
+        await supervisorRequest(storage, owner, { kind: 'stop-if-idle' }),
+        { stopping: true },
+        'packaged plugin service did not accept the idle full stop',
+      )
+    } finally {
+      storage.close()
+    }
     assert.equal(
       await waitForExit(5000),
       true,
