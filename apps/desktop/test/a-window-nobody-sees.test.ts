@@ -154,8 +154,10 @@ ready()`
       bringBackTheWindow,
       appSetupWindows: new WeakSet(),
       nativeTitleBarOptions: () => ({}),
-      windowPlaceOf: () => ({ bounds: {}, follow: () => undefined }),
-      screen: {},
+      createPlacedWindow: (_hidden: boolean, options: () => object) => {
+        options()
+        return new WorkspaceWindow()
+      },
       themes: null,
       DEFAULT_THEME_BACKGROUND: '#000',
       join,
