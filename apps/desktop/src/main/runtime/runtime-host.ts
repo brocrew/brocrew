@@ -68,6 +68,7 @@ import { QuestionAnswers } from './host-split/question-answers'
 import { LedgerWrites } from './host-split/ledger-writes'
 import { Launching } from './host-split/launching'
 import { StallNotices } from './host-split/stall-notices'
+import { GiveWorkDoors } from './host-split/give-work-doors'
 import { GivenWork } from './host-split/given-work'
 import { ListingReads } from './host-split/listing-reads'
 import { RegistrationAndLedger } from './host-split/registration-and-ledger'
@@ -191,12 +192,8 @@ import { anOverflowToKeep, madeFilesToKeep } from './kept-files'
 import { sendReceipt, type SendFacts } from './send-receipt'
 import { outboundQuestionText } from './outbound-question-words'
 import {
-  INLINE_TEXT_LIMIT,
   keepSendOverflow,
-  keepTasklessSendFiles,
-  keepTasklessSendText,
   questionPromptForModel,
-  textWithOverflowResource,
   type PreparedSendFiles,
   type PreparedSendText,
   type SendOverflow,
@@ -436,7 +433,7 @@ import type {
   TranscriptEvent,
   PendingCompactionEvent,
 } from '../../shared/conversation-events'
-import { cannotRunOf, SessionUnavailable } from './session-unavailable'
+import { SessionUnavailable } from './session-unavailable'
 import type { ListsAsLastRead, ModelRefusal } from '../connections/model-rails'
 import type {
   AdmittedSpawn,
@@ -476,7 +473,7 @@ import {
   type DocumentForm,
   type ResourceRole,
 } from '../../shared/documents'
-import { refuseResource, type OfferedFile, type ResourceRefusal } from '../resources/resources'
+import { type OfferedFile, type ResourceRefusal } from '../resources/resources'
 
 import {
   libraryChild,
@@ -580,7 +577,7 @@ import type {
   MailboxKind,
 } from '../../shared/conversation-events'
 import type { KeptPromptStart } from '../../shared/instruction-contracts'
-import { hasCompactionAfter, promptStartFor } from './kept-prompt-start'
+import { promptStartFor } from './kept-prompt-start'
 import type { PromptUpdateBaseline } from '../../shared/human-answer-contracts'
 import type {
   RequestEscalatedEvent,
@@ -622,7 +619,7 @@ import type {
   WorkRow,
 } from '../db/session-store'
 import type { RowsUnread } from '../db/rows-unread'
-import { AGENT_TOOL_SERVER, aWakeThatDidNotHappen, agentToolsFor } from './agent-tools'
+import { AGENT_TOOL_SERVER, agentToolsFor } from './agent-tools'
 // ⚑ **516 · the registry's rules and its row shape** — a `src/shared` module, so the renderer names
 // the same row this host writes.
 import { type ExternalMcpServerReach, type ExternalMcpServerRow } from '../../shared/external-mcp'
@@ -812,7 +809,6 @@ import { limitIdentity, type ReadingInUse } from '../providers/limits-in-use'
 import type { KnownAccount } from '../provider-accounts-file'
 import { whatTheThreadHolds } from './codex-lead'
 import type { AgentRemoved, ItsProvider } from '../../shared/agent-roster'
-import { sameModel } from '../../shared/model-choice'
 import type {
   AgentModelChoice,
   ModelAndEffort,
@@ -931,7 +927,6 @@ import {
   ItEndedBeforeItsNewBrief,
   type WhereAReplyWent,
   type WhereHeldWordsWait,
-  whyItWasNotDelivered,
   ITS_RECORD_WOULD_NOT_TAKE_IT,
   aQuestionKey,
   type Startable,
@@ -959,7 +954,6 @@ import {
   REOPEN_LOOP_GUARD_MS,
   A_TURN_THAT_DID_NOTHING_HOLDS,
   WHAT_A_REOPEN_ADDS,
-  compactionClearsContext,
   aRefusedGiveOnlyHeardHousekeeping,
   aGiveReopenOnlyHeardHousekeeping,
   THE_ROWS_A_REFUSED_TURN_IS_READ_IN,
@@ -13215,265 +13209,111 @@ export class RuntimeHost implements LiveHost {
     return whatAGrantReaches(this.deps, conversation)
   }
 
+  private readonly giveWorkDoors = this.makeGiveWorkDoors()
+
+  private makeGiveWorkDoors(): GiveWorkDoors {
+    return new GiveWorkDoors({
+      giveWorkRunner: () => this.giveWorkRunner,
+      heldBy: (...args) => this.heldBy(...args),
+      thePieceItIsOn: (...args) => this.thePieceItIsOn(...args),
+      filesForKeeping: (...args) => this.filesForKeeping(...args),
+      keepFilesForSend: (...args) => this.keepFilesForSend(...args),
+      writeTheRecord: (...args) => this.writeTheRecord(...args),
+      recordMadeFiles: (...args) => this.recordMadeFiles(...args),
+      now: (...args) => this.now(...args),
+      deps: () => this.deps,
+      keptFiles: () => this.keptFiles,
+      theServiceOf: (...args) => this.theServiceOf(...args),
+      heldBehindATurn: (...args) => this.heldBehindATurn(...args),
+      slots: () => this.slots,
+      modelCatalogues: () => this.modelCatalogues,
+      creationBook: () => this.creationBook,
+      theIdsItStandsFor: (...args) => this.theIdsItStandsFor(...args),
+      oneWaitReadPerAnswer: (...args) => this.oneWaitReadPerAnswer(...args),
+      record: (...args) => this.record(...args),
+    })
+  }
+
   giveWork(input: unknown, by: Caller): Promise<GiveOutcome> {
-    return this.giveWorkRunner.give(input, by)
+    return this.giveWorkDoors.giveWork(input, by)
   }
 
-  private taskForSendAttachment(sender: string, piece?: string): string | undefined {
-    const held = this.heldBy(sender)
-    return (
-      held.find((one) => one.piece === piece)?.piece ??
-      this.thePieceItIsOn(sender)?.piece ??
-      held.find((one) => one.received)?.piece
-    )
-  }
-
-  async prepareFilesForSend(
+  prepareFilesForSend(
     sender: string,
     paths: readonly string[],
     piece?: string,
   ): Promise<PreparedSendFiles> {
-    if (paths.length === 0) return { ok: true, files: [] }
-    const task = this.taskForSendAttachment(sender, piece)
-    if (task === undefined) {
-      const offered = this.filesForKeeping(sender, paths)
-      return offered.ok ? keepTasklessSendFiles(offered.root, offered.files) : offered
-    }
-    const kept = this.keepFilesForSend(sender, paths)
-    if (!kept.ok) return kept
-    const made = await this.writeTheRecord(sender, 'work_resource', () =>
-      this.recordMadeFiles(task, kept.files, sender, this.now()),
-    )
-    return { ok: true, files: made.map(({ resource, name }) => ({ resource, name })) }
+    return this.giveWorkDoors.prepareFilesForSend(sender, paths, piece)
   }
 
-  async prepareTextForSend(
+  prepareTextForSend(
     sender: string,
     field: string,
     text: string,
     piece?: string,
   ): Promise<PreparedSendText> {
-    if (text.length <= INLINE_TEXT_LIMIT) return { ok: true, text }
-    const on = this.taskForSendAttachment(sender, piece)
-    const root = this.deps.resourcesRoot?.()
-    if (on === undefined) {
-      return root === undefined
-        ? { ok: false, refusal: refuseResource('resource-store-unavailable') }
-        : keepTasklessSendText(root, field, text)
-    }
-    const kept = keepSendOverflow(root, field, text)
-    if (!kept.ok) return kept
-    const overflow = kept.overflow
-    if (overflow === null) return { ok: true, text }
-    const actual = await this.writeTheRecord(sender, 'work_resource', () =>
-      this.keptFiles.keepOverflow(on, overflow, sender, this.now()),
-    )
-    return {
-      ok: true,
-      text: textWithOverflowResource(kept.inline, actual.resource),
-      preview: kept.inline,
-      overflow: { ...overflow, file: { ...overflow.file, resource: actual.resource } },
-    }
+    return this.giveWorkDoors.prepareTextForSend(sender, field, text, piece)
   }
 
   receiptForSend(facts: SendFacts): ReturnType<typeof sendReceipt> {
-    const service = this.theServiceOf(facts.to) !== null
-    if (!('profile' in facts)) {
-      const delivery = { ...facts, heldBehindTurn: this.heldBehindATurn(facts.recorded.id) }
-      return sendReceipt(delivery, this.deps.store, service)
-    }
-    let context: ContextReading | null = null
-    if (facts.state.kind === 'cannot-run' && facts.state.cause.code === 'could-not-start') {
-      context = this.slots.get(facts.to)?.session?.latestContext ?? null
-    } else {
-      try {
-        context = this.contextOfConversation(facts.to)
-      } catch (error) {
-        console.warn(`give_work: could not read context for ${facts.to}: ${errorMessage(error)}`)
-      }
-    }
-    return sendReceipt({ ...facts, context, readAt: this.now() }, this.deps.store, service)
+    return this.giveWorkDoors.receiptForSend(facts)
   }
 
   private contextOfConversation(
     sessionId: string,
     live = this.slots.get(sessionId)?.session ?? null,
   ): ContextReading | null {
-    if (live !== null) return live.latestContext
-    const store = this.deps.store
-    const reading = store.newestOfType?.(sessionId, 'context_reading')
-    if (reading?.event.type !== 'context_reading') return null
-    return hasCompactionAfter(store, sessionId, reading.ordinal, compactionClearsContext)
-      ? { kind: 'unknown' }
-      : reading.event.reading
+    return this.giveWorkDoors.contextOfConversation(sessionId, live)
   }
 
   stateOfARecordedMessage(owner: string, id: string): SendRecipientState {
-    const behind = this.deps.store.messagesWaitingIn(owner).findIndex((one) => one.messageId === id)
-    return behind === -1 ? { kind: 'started' } : { kind: 'queued', behind }
+    return this.giveWorkDoors.stateOfARecordedMessage(owner, id)
   }
 
   private sendFailedAfterRecording(
     error: unknown,
   ): Extract<SendRecipientState, { kind: 'cannot-run' }> {
-    const cause = cannotRunOf(error, whyItWasNotDelivered(error))
-    const problem = aWakeThatDidNotHappen(error)?.what
-    const needsPerson =
-      cause.code === 'could-not-start' &&
-      (problem === 'sign-in' ||
-        problem === 'no-sign-in-to-copy' ||
-        problem === 'settings' ||
-        problem === 'program' ||
-        problem === 'folder' ||
-        problem === 'gone-folder')
-    return { kind: 'cannot-run', cause, ...(needsPerson ? { needsPerson: true } : {}) }
+    return this.giveWorkDoors.sendFailedAfterRecording(error)
   }
 
   private itsProvider(profileSlug: string): ItsProvider {
-    return this.modelCatalogues.itsProvider(profileSlug)
+    return this.giveWorkDoors.itsProvider(profileSlug)
   }
 
-  /**
-   * ⚑ An agent keeps the provider a give first starts it on: saved as the start is reserved, when
-   * nothing was saved for it — its conversations' provider, or this start's when it has none. ⛔ Not
-   * when its conversations ran on both: that is a person's to choose. ⛔ Never for a person's own
-   * launch, which runs where they chose and records no choice of theirs for the agent.
-   *
-   * ⚠️ Best-effort: a save that fails leaves the start to go on, and says so. ⚠️ Not announced: the
-   * start's registration announces the roster ({@link register}), and a start that fails leaves it to
-   * the next read.
-   */
-  private async saveItsProvider(profileSlug: string, starting: Provider): Promise<void> {
-    try {
-      const its = this.itsProvider(profileSlug)
-      if (its.from === 'saved' || its.from === 'its-conversations-differ') return
-      await this.creationBook.keepItsFirstProvider(profileSlug, its.provider ?? starting)
-    } catch (error) {
-      console.warn(`runtime host could not keep ${profileSlug}'s provider: ${errorMessage(error)}`)
-    }
+  private saveItsProvider(profileSlug: string, starting: Provider): Promise<void> {
+    return this.giveWorkDoors.saveItsProvider(profileSlug, starting)
   }
 
-  /**
-   * ⚑ **D-042 · the provider a conversation runs on** — its running session's, reservation's,
-   * else its row's; `null` when none is known.
-   */
   private theProviderOfConversation(conversation: string): Provider | null {
-    return (
-      this.slots.get(conversation)?.session?.provider ??
-      this.slots.get(conversation)?.provider ??
-      this.deps.store.recordedOne(conversation)?.provider ??
-      null
-    )
+    return this.giveWorkDoors.theProviderOfConversation(conversation)
   }
 
-  /**
-   * ⚑ **The pieces that stalled in a conversation, each with its cause**, given by `giver`
-   * or by a conversation it took the place of, so what is named is what it holds from them.
-   * Composed with the waits, so a piece waiting on an answer, a person or a child it gave is not
-   * stalled. ⚑ A stop changes nothing: a piece stalled before its holder stopped is named
-   * all the same.
-   */
   private stallsIn(
     conversation: string,
     giver: string,
     stalledWhenRecorded: readonly AStallAGiveNames[] = [],
   ): readonly AStallAGiveNames[] {
-    const fromIt = new Set<string | null>(this.theIdsItStandsFor(giver))
-    const readWaits = this.oneWaitReadPerAnswer()
-    const pieces = this.deps.store.openPiecesOf(conversation)
-    return pieces.flatMap((piece) => {
-      if (!fromIt.has(piece.giver) || piece.state !== 'stalled' || piece.stalledBecause === null) {
-        return []
-      }
-      const waits = readWaits(conversation)
-      const stalledBeforeStart = stalledWhenRecorded.some(
-        (one) => one.label === piece.label && one.cause === piece.stalledBecause,
-      )
-      const [current] = composeWhatEachPieceIsWaitingOn([piece], () =>
-        stalledBeforeStart && waits.aPerson ? { ...waits, aPerson: false } : waits,
-      )
-      return current?.state === 'stalled'
-        ? [{ label: piece.label, cause: piece.stalledBecause }]
-        : []
-    })
+    return this.giveWorkDoors.stallsIn(conversation, giver, stalledWhenRecorded)
   }
 
-  /**
-   * ⚑ **D-042 · the pair a conversation runs on now** — what its next turn asks for when it runs,
-   * else its row's — or `null` when nothing is selected for it yet.
-   */
   private thePairItRunsOn(conversation: string): ModelAndEffort | null {
-    const running = this.slots.get(conversation)?.session ?? null
-    if (running !== null) {
-      const { model, reasoningEffort } = running.handle.settings
-      return model.requested === undefined
-        ? null
-        : { model: model.requested, effort: reasoningEffort.requested ?? null }
-    }
-    const row = this.deps.store.findLive(conversation)
-    return row?.model == null ? null : { model: row.model, effort: row.reasoningEffort }
+    return this.giveWorkDoors.thePairItRunsOn(conversation)
   }
 
-  /**
-   * 🔴 **D-042 · R4 — a give's choice, applied to the conversation the brief is handed to** — as it
-   * is handed over, so it holds from this piece on: the running handle asks for it from its next
-   * turn, and the row records it for every later start. ⚑ **A pair it already runs is `unchanged`**,
-   * asked first. The choice was judged against the list of the provider the brief was meant for.
-   */
   private switchedFor(conversation: string, choice: ModelAndEffort): WhatItRunsOn['how'] {
-    const now = this.thePairItRunsOn(conversation)
-    if (now !== null && sameModel(now.model, choice.model) && now.effort === choice.effort) {
-      return 'unchanged'
-    }
-    this.thePairSetOn(conversation, choice)
-    return 'switched'
+    return this.giveWorkDoors.switchedFor(conversation, choice)
   }
 
-  /**
-   * ⚑ **D-042 · R4 — a give's switch taken back**: its brief did not arrive. ⛔ **Only while the pair
-   * is still the one the give wrote** — a person's change, or a later give's, made since is theirs.
-   */
   private switchedBack(
     conversation: string,
     wrote: ModelAndEffort,
     was: ModelAndEffort | null,
   ): void {
-    const now = this.thePairItRunsOn(conversation)
-    if (now === null || now.model !== wrote.model || now.effort !== wrote.effort) return
-    this.thePairSetOn(conversation, was)
+    return this.giveWorkDoors.switchedBack(conversation, wrote, was)
   }
 
-  /**
-   * ⚑ **D-042 · a pair set on a conversation by a give** — the running handle asks for it from its
-   * next turn, and the row records it for every later start; a stopped one's row alone. ⚠️ `null`
-   * is a row that named none, put back — a running handle always names one, so it is never asked
-   * to stop.
-   */
   private thePairSetOn(conversation: string, pair: ModelAndEffort | null): void {
-    const running = this.slots.get(conversation)?.session ?? null
-    if (running === null) {
-      this.deps.store.setModel(conversation, pair?.model ?? null)
-      this.deps.store.setReasoningEffort(conversation, pair?.effort ?? null)
-      return
-    }
-    if (pair === null) return
-    // ⚑ Both record synchronously, and are adopted at the turn boundary the brief's turn starts.
-    void running.handle.setModel(pair.model).catch((error: unknown) => {
-      console.warn(`give_work: ${conversation} did not take the model: ${errorMessage(error)}`)
-    })
-    void running.handle.setReasoningEffort(pair.effort ?? undefined).catch((error: unknown) => {
-      console.warn(`give_work: ${conversation} did not take the effort: ${errorMessage(error)}`)
-    })
-    this.record(
-      running,
-      () => this.deps.store.setModel(conversation, pair.model),
-      'provider_session',
-    )
-    this.record(
-      running,
-      () => this.deps.store.setReasoningEffort(conversation, pair.effort),
-      'provider_session',
-    )
+    return this.giveWorkDoors.thePairSetOn(conversation, pair)
   }
 
   private readonly givenWork = this.makeGivenWork()
