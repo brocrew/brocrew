@@ -82,7 +82,7 @@ it.each(['allowExtensions', 'enabled'] as const)(
     expect(h.browser.launches).toEqual([{ profile: 'fern' }])
   },
 )
-it('opens a queued tab after the enabled flag changes', async () => {
+it('refuses a queued tab once the profile is turned off', async () => {
   const h = fixture(),
     gate = held()
   const first = h.browser.exclusive('fern', () => gate.promise)
@@ -90,10 +90,10 @@ it('opens a queued tab after the enabled flag changes', async () => {
   h.store.setFlags('fern', { enabled: false })
   gate.resolve()
   await first
-  await expect(pending).resolves.toMatchObject({ json: { url: 'https://fictional.invalid/' } })
-  expect(h.browser.launches).toEqual([{ profile: 'fern' }])
+  await expect(pending).rejects.toThrow(/is off here/)
+  expect(h.browser.launches).toEqual([])
 })
-it('performs a queued tab action after the enabled flag changes', async () => {
+it('refuses a queued tab action once the profile is turned off', async () => {
   const h = fixture(),
     gate = held(),
     serializer = createKeyedSerializer()
@@ -105,7 +105,7 @@ it('performs a queued tab action after the enabled flag changes', async () => {
   h.store.setFlags('fern', { enabled: false })
   gate.resolve()
   await first
-  await expect(pending).resolves.toBeDefined()
+  await expect(pending).rejects.toThrow(/is off here/)
 })
 it('still writes an allowed setting', async () => {
   const h = fixture()
@@ -219,7 +219,7 @@ it('opens extension removal after its flag changes while queued', async () => {
   await expect(pending).resolves.toMatchObject({ json: { status: 'opened' } })
   expect(h.browser.launches).toEqual([{ profile: 'fern' }])
 })
-it('shows a queued tab after the enabled flag changes', async () => {
+it('refuses to show a queued tab once the profile is turned off', async () => {
   const h = fixture(),
     gate = held()
   const opened = await h.call('open_tab', { profile: 'fern', url: 'https://fictional.invalid/' })
@@ -228,7 +228,7 @@ it('shows a queued tab after the enabled flag changes', async () => {
   h.store.setFlags('fern', { enabled: false })
   gate.resolve()
   await first
-  await expect(pending).resolves.toBeDefined()
+  await expect(pending).rejects.toThrow(/is off here/)
   expect(h.browser.launches).toHaveLength(1)
 })
 it('refuses a linked day folder for a browser-stream download too', async () => {

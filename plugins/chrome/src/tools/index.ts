@@ -224,7 +224,9 @@ export function buildToolDefs(): ToolDef[] {
         for (const name of profiles) {
           if (deps.browser.state(name)) deps.tabs.watch(name, browser)
         }
-        const tabs = deps.tabs.list(generationOf(deps), profile)
+        const tabs = deps.tabs
+          .list(generationOf(deps), profile)
+          .filter((t) => deps.store.get(t.profile)?.enabled === true)
         return {
           json: tabs.map((t) => ({
             tabId: t.id,

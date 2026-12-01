@@ -102,6 +102,10 @@ export function usableProfile(deps: ToolDeps, name: string): void {
       `no profile named "${name}" — list_browser_profiles shows the profiles that exist`,
     )
   if (rec.deleting) throw new ToolError(RENAME_ERRORS.deleting)
+  if (!rec.enabled)
+    throw new ToolError(
+      `profile "${name}" is off here — the user can turn it on in Settings → Plugins → Chrome`,
+    )
 }
 export const generationOf =
   (deps: Pick<ToolDeps, 'browser'>): ((profile: string) => number | null) =>

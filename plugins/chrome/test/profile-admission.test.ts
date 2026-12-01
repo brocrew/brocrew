@@ -62,13 +62,60 @@ function fixture(facade = false) {
   return { h, store, name, other, folder, browser, launch, partialRemove }
 }
 
-it('uses disabled profiles and their supported settings without changing their flags', async () => {
+it('uses a profile with settings not allowed, and refuses one that is off', async () => {
   const { h, store, name } = fixture()
-  store.setFlags(name, { enabled: false, allowSettings: false })
+  store.setFlags(name, { allowSettings: false })
   expect((await h.call('get_settings', { profile: name })).json).toHaveProperty('settings')
-  const opened = (await h.call('open_tab', { profile: name, url: 'about:blank' })).json
-  expect(opened).toHaveProperty('tabId')
+  store.setFlags(name, { enabled: false })
+  const off = /is off here/
+  expect(await h.callError('get_settings', { profile: name })).toMatch(off)
+  expect(await h.callError('open_tab', { profile: name, url: 'about:blank' })).toMatch(off)
+  expect(h.browser.launches).toEqual([])
   expect(store.get(name)).toMatchObject({ enabled: false, allowSettings: false })
+})
+
+it('a profile off for one workspace stays out of reach there and usable in the other', async () => {
+  const h = harness()
+  made.push(h)
+  const shared = path.join(h.home, 'shared')
+  fs.mkdirSync(shared)
+  const open = (workspaceId: string) =>
+    createSharedProfileStore({
+      home: h.home,
+      shared,
+      workspaceId,
+      workspaceLabel: workspaceId,
+      chromeState: () => 'ended',
+    })
+  const [a, b] = [open('crew-a'), open('crew-b')]
+  a.create('fern', 'panel')
+  b.setFlags('fern', { enabled: true })
+  h.deps.store = a
+  const browserA = (h.deps.browser = new FakeBrowser(a.dirOf))
+  const { tabId } = (await h.call('open_tab', { profile: 'fern', url: 'about:blank' })).json as {
+    tabId: string
+  }
+  a.setFlags('fern', { enabled: false })
+  const off = /is off here/
+  for (const [tool, args] of [
+    ['open_tab', { profile: 'fern', url: 'about:blank' }],
+    ['get_settings', { profile: 'fern' }],
+    ['list_extensions', { profile: 'fern' }],
+    ['list_tabs', { profile: 'fern' }],
+    ['download_url', { profile: 'fern', url: 'https://fictional.invalid/a.pdf' }],
+    ['navigate', { tabId, url: 'about:blank' }],
+    ['snapshot', { tabId }],
+    ['evaluate', { tabId, expression: 'document.title' }],
+    ['show_tab', { tabId }],
+  ] as const)
+    expect(await h.callError(tool, args)).toMatch(off)
+  expect((await h.call('list_tabs')).json).toEqual([])
+  expect(browserA.launches).toHaveLength(1)
+  h.deps.store = b
+  h.deps.browser = new FakeBrowser(b.dirOf)
+  expect((await h.call('open_tab', { profile: 'fern', url: 'about:blank' })).json).toHaveProperty(
+    'tabId',
+  )
 })
 
 it('releases the profile queue when a window request cancels its lock-owner query', async () => {
