@@ -67,9 +67,11 @@ func TestAnAttachmentComesOnlyFromTheFilesFolder(t *testing.T) {
 		t.Fatalf("a hard-linked file: %q", code)
 	}
 	fake := fileRequest(t, filepath.Join(files, "report.pdf"), []byte("not a pdf at all"), "report.pdf")
-	if _, code := openAttachment(files, fake); code != "unsupported_media_type" {
-		t.Fatalf("a .pdf that is no PDF: %q", code)
+	att, code = openAttachment(files, fake)
+	if code != "" || att.Mime != mimeOctet || att.Kind != "document" || att.Name != "report.pdf" {
+		t.Fatalf("a .pdf that is no PDF: %q %+v", code, att)
 	}
+	att.File.Close()
 }
 
 func TestAQRCodeIsAPatternOnly(t *testing.T) {
