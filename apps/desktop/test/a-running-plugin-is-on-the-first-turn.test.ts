@@ -159,7 +159,7 @@ describe.skipIf(process.platform === 'win32')('Running before a fresh session st
       const bridge = createLifecycleAgentBridge({
         controller,
         diagnostic,
-        owner: { valid: () => true },
+        owner: { valid: () => true, hasLeases: () => true },
         binding: async (view, diagnostic) => {
           if (view.installation.pluginId === 'whatsapp') {
             entered.resolve()

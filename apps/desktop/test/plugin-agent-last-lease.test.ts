@@ -37,6 +37,59 @@ it('keeps a receipt-capable plugin host after the last app leaves', async () => 
   expect(f.starts()).toBe(1)
 })
 
+it('stops a retained host when its cancelled call cannot provide a receipt after the last app leaves', async () => {
+  const f = await stoppingLive(new Promise<void>(() => {}))
+  const original = await f.binding()
+  const entered = deferred<void>()
+  let receiptUnreachable!: () => void
+  f.binding.mockResolvedValueOnce({
+    ...original,
+    completionReceipts: true,
+    server: {
+      ...original.server,
+      tool(_request, _signal, _progress, onUnreachableReceipt) {
+        receiptUnreachable = onUnreachableReceipt!
+        entered.resolve()
+        return {
+          result: new Promise<never>(() => {}),
+          quiescent: new Promise<void>(() => {}),
+          cancel() {},
+        }
+      },
+    },
+  })
+  const owner = lease()
+  const [route] = await f.bridge.routes(owner, request(f.local.sink.workspaceId))
+  const client = await connected(route!)
+  const pending = client.callTool({ name: 'echo', arguments: {} })
+  void pending.catch(() => undefined)
+  await entered.promise
+  f.revokeLease(owner)
+  await f.controller.detach(f.person)
+  f.bridge.lastLeaseGone()
+  await new Promise((resolve) => setImmediate(resolve))
+  expect(f.stop).not.toHaveBeenCalled()
+  receiptUnreachable()
+  await vi.waitFor(() => expect(f.stop).toHaveBeenCalledOnce())
+  await pending.catch(() => undefined)
+})
+
+it('stops a receipt-capable host at the last lease when a receipt was already unreachable', async () => {
+  const f = await stoppingLive(new Promise<void>(() => {}))
+  const original = await f.binding()
+  f.binding.mockResolvedValueOnce({
+    ...original,
+    completionReceipts: true,
+    server: { ...original.server, hasUnreachableReceipt: () => true },
+  })
+  const owner = lease()
+  expect(await f.bridge.routes(owner, request(f.local.sink.workspaceId))).toHaveLength(1)
+  f.revokeLease(owner)
+  await f.controller.detach(f.person)
+  f.bridge.lastLeaseGone()
+  await vi.waitFor(() => expect(f.stop).toHaveBeenCalledOnce())
+})
+
 it('clears an unproved old call by exact host stop and starts normally on reopen', async () => {
   const f = await stoppingLive(new Promise<void>(() => {}))
   const original = await f.binding()

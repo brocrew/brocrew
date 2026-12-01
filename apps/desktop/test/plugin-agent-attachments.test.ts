@@ -784,7 +784,7 @@ it.skipIf(process.platform === 'win32')(
     const cold = await PluginLifecycleController.open(f.opts)
     const binding = vi.fn(async () => echoBinding('fictional cold echo'))
     const bridge = createLifecycleAgentBridge({
-      owner: { valid: () => true },
+      owner: { valid: () => true, hasLeases: () => true },
       controller: cold,
       binding,
       answerWithinMs: 100,

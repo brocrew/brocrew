@@ -127,7 +127,7 @@ async function aWorkspace(
   }
   const diagnostic = vi.fn()
   const bridge = createLifecycleAgentBridge({
-    owner: { valid: () => true },
+    owner: { valid: () => true, hasLeases: () => true },
     controller,
     diagnostic,
     answerWithinMs,

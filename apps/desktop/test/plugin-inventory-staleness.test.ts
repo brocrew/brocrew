@@ -191,7 +191,7 @@ function bridgeFor(
       decide({ entries: [{ pluginId: 'chrome', is: 'admitted', view: attachment }] }, () => true),
   } as unknown as Parameters<typeof createLifecycleAgentBridge>[0]['controller']
   return createLifecycleAgentBridge({
-    owner: { valid: () => true },
+    owner: { valid: () => true, hasLeases: () => true },
     controller,
     binding,
     refused: () => {},

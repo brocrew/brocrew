@@ -46,7 +46,7 @@ interface Route {
 }
 /** Lives only in the supervisor. Workspace callers receive scoped routes, never private ports. */
 export function createLifecycleAgentBridge(options: {
-  owner: Pick<PluginSupervisor, 'valid'>
+  owner: Pick<PluginSupervisor, 'valid' | 'hasLeases'>
   controller: Pick<
     PluginLifecycleController,
     'agentAttachments' | 'agentScope' | 'withAgentScope' | 'onHostChanged' | 'attach' | 'detach'
@@ -316,31 +316,35 @@ export function createLifecycleAgentBridge(options: {
         })
         .catch(() => undefined)
   }
+  function stopUnprovedAfterLastLease(entry: Entry): void {
+    if (recoveries.has(entry)) return
+    const id = entry.view.installation.pluginId
+    if (!options.stopHost) {
+      deny(id)
+      return
+    }
+    legacyStopping.add(id)
+    const work = options
+      .stopHost(id, entry.view.runId, entry.confirmHostExit)
+      .then(async () => {
+        await Promise.allSettled(deny(id))
+        return true
+      })
+      .catch(() => {
+        deny(id)
+        reportPluginToolFailure(diagnostic(id), 'recovery-restart-failed')
+        return false
+      })
+      .finally(() => {
+        legacyStopping.delete(id)
+        recoveries.delete(entry)
+      })
+    recoveries.set(entry, work)
+  }
   function lastLeaseGone(): void {
     for (const entry of liveEntries.values()) {
-      if (entry.completionReceipts || recoveries.has(entry)) continue
-      const id = entry.view.installation.pluginId
-      if (!options.stopHost) {
-        deny(id)
-        continue
-      }
-      legacyStopping.add(id)
-      const work = options
-        .stopHost(id, entry.view.runId, entry.confirmHostExit)
-        .then(async () => {
-          await Promise.allSettled(deny(id))
-          return true
-        })
-        .catch(() => {
-          deny(id)
-          reportPluginToolFailure(diagnostic(id), 'recovery-restart-failed')
-          return false
-        })
-        .finally(() => {
-          legacyStopping.delete(id)
-          recoveries.delete(entry)
-        })
-      recoveries.set(entry, work)
+      if (entry.completionReceipts && !entry.broker.owner.hasUnreachableReceipt?.()) continue
+      stopUnprovedAfterLastLease(entry)
     }
   }
   async function openView(
@@ -399,6 +403,9 @@ export function createLifecycleAgentBridge(options: {
           const broker = createPluginToolBroker({
             ...binding,
             hostExited: hostExitProof,
+            onUnreachableReceipt() {
+              if (held.entry && !options.owner.hasLeases()) stopUnprovedAfterLastLease(held.entry)
+            },
             audit(event) {
               if (event.call)
                 reportPluginToolFailure(report, 'call-state', {

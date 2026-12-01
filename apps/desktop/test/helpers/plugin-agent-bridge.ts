@@ -107,7 +107,7 @@ export async function live(
   const diagnostic = vi.fn()
   const bridge = createLifecycleAgentBridge({
     controller,
-    owner: { valid: (id) => !revoked.has(id) },
+    owner: { valid: (id) => !revoked.has(id), hasLeases: () => revoked.size === 0 },
     binding,
     diagnostic,
     ...bridgeChange,
