@@ -1260,7 +1260,10 @@ export function whatStoppedWithIt(
  *    answered it: every notice describes the work OPEN.
  */
 export type WhatMadeItFalse =
-  'asked-about-it' | 'rebriefed' | Extract<TaskState, 'withdrawn' | 'answered' | 'closed'>
+  | 'asked-about-it'
+  | 'rebriefed'
+  | 'taken-back-by-person'
+  | Extract<TaskState, 'withdrawn' | 'answered' | 'closed'>
 
 /**
  * ⚑ **703 · the words each later fact is named in** — a closed record, so a fact cannot be added
@@ -1273,6 +1276,7 @@ const WHAT_MADE_IT_FALSE: Readonly<Record<WhatMadeItFalse, (holder: string) => s
   withdrawn: () => 'this conversation withdrew that work',
   answered: (holder) => `${holder} answered that work`,
   closed: () => 'this conversation closed that work',
+  'taken-back-by-person': () => 'the person took that work back',
 }
 
 /**

@@ -6908,7 +6908,10 @@ export class RuntimeHost implements LiveHost {
     const tookBackTheMessage = this.takeBackTheHeldMessages(piece, ready.held)
     // Retract the original giver's stale notices only for work a conversation gave.
     if (itsGiverStays && givenByAConversation(piece))
-      this.takeBackWhatALaterFactMadeFalse(piece, 'withdrawn')
+      this.takeBackWhatALaterFactMadeFalse(
+        piece,
+        aPersonTypedIt(ready.by) ? 'taken-back-by-person' : 'withdrawn',
+      )
     // 🔴 **638 · work was TAKEN BACK** — a closing transition.
     this.theWorldMoved('work')
     if (session !== null) this.publishStateIfChanged(session)
@@ -7021,7 +7024,11 @@ export class RuntimeHost implements LiveHost {
     // ⛔ After `work_closed`, never before, as a giver's close takes them back.
     this.takeBackTheHeldMessages(piece, stands.held)
     // ⚑ Work a person gave has no giver holding notices about it.
-    if (givenByAConversation(piece)) this.takeBackWhatALaterFactMadeFalse(piece, 'closed')
+    if (givenByAConversation(piece))
+      this.takeBackWhatALaterFactMadeFalse(
+        piece,
+        aPersonTypedIt(by) ? 'taken-back-by-person' : 'closed',
+      )
     this.theWorldMoved('work')
     const live = this.slots.get(piece.owner)?.session ?? null
     if (live !== null) this.publishStateIfChanged(live)
@@ -16452,7 +16459,10 @@ export class RuntimeHost implements LiveHost {
       }
       return {
         reason: 'retracted',
-        detail: aNoticeALaterFactRetracted(piece.state, this.whatToCallTheConversation(holder)),
+        detail: aNoticeALaterFactRetracted(
+          piece.endedByActor?.who === 'a-person' ? 'taken-back-by-person' : piece.state,
+          this.whatToCallTheConversation(holder),
+        ),
       }
     } catch (error) {
       // ⚠️ A read that fails sends it: saying a true thing late beats losing it.
@@ -18094,7 +18104,7 @@ export class RuntimeHost implements LiveHost {
       }
       // Each ends for its giver as a piece a person closed does.
       for (const piece of givenFromOutside) {
-        this.takeBackWhatALaterFactMadeFalse(piece, 'closed')
+        this.takeBackWhatALaterFactMadeFalse(piece, 'taken-back-by-person')
         void this.tellItsGiverThePieceEnded(piece, 'closed', null, { who: 'a-person' })
       }
       const root = this.deps.resourcesRoot?.() ?? null
