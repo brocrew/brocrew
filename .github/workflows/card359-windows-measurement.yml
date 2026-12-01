@@ -1,7 +1,7 @@
 name: Card 359 Windows active-window measurement
 on:
   push:
-    branches: ['oneoff/card359-windows-c348454a']
+    branches: ['oneoff/card359-windows-c348454a-retry']
 permissions:
   contents: read
 jobs:

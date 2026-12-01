@@ -25,6 +25,7 @@ const edits = [
     ['      sayAtOnce(READY_LINE)', '      sayAtOnce(READY_LINE)\n      windowsProbe.start(database)'],
   ]],
   ['runtime-host-composition.ts', [
+    ['      },\n    }),\n    (provider) => ({\n      list: () => listProviderConnections(database, provider, apiKeys.status(provider).set),', "      },\n    }, {\n      claude: { findProgram: () => { throw new Error('No provider program in the synthetic Windows measurement.') } },\n      codex: { resolveProgram: () => { throw new Error('No provider program in the synthetic Windows measurement.') } },\n    }),\n    (provider) => ({\n      list: () => listProviderConnections(database, provider, apiKeys.status(provider).set),"],
     ['  const sharedDiscovery = new SharedSkillDiscovery(', '  windowsProbe.writer(store)\n  const sharedDiscovery = new SharedSkillDiscovery('],
   ]],
 ]
@@ -58,8 +59,10 @@ if (operation === 'prepare') {
       meta.hookDiffSha256 !== digest(git('diff', '--', 'apps/desktop/src/main')))
     throw new Error('The diagnostic projection differs from the prepared pin.')
   const electron = createRequire(join(desktop, 'package.json'))('electron')
+  const trialFolders = []
   const launch = async (label, mode, rate, seconds) => {
     const directory = mkdtempSync(join(process.env.RUNNER_TEMP, 'c359-'))
+    trialFolders.push(directory)
     const log = openSync(join(result, label + '.log'), 'wx')
     try {
       for (const name of ['home', 'appData', 'localAppData', 'tmp', 'data', 'work'])
@@ -103,15 +106,25 @@ if (operation === 'prepare') {
       console.log('CARD359_WINDOWS_SAMPLE', line)
     } finally {
       closeSync(log)
-      rmSync(directory, { recursive: true, force: true, maxRetries: 8, retryDelay: 200 })
     }
   }
-  await launch('preflight-active', 'active', 21, 8)
-  for (const [number, [rate, modes]] of [
-    [21, ['stand-in', 'active']], [125, ['active', 'stand-in']],
-    [21, ['active', 'stand-in']], [125, ['stand-in', 'active']],
-  ].entries()) {
-    for (const mode of modes) await launch(`pair-${number + 1}-${rate}-${mode}`, mode, rate, 90)
+  try {
+    await launch('preflight-active', 'active', 21, 8)
+    for (const [number, [rate, modes]] of [
+      [21, ['stand-in', 'active']], [125, ['active', 'stand-in']],
+      [21, ['active', 'stand-in']], [125, ['stand-in', 'active']],
+    ].entries()) {
+      for (const mode of modes) await launch(`pair-${number + 1}-${rate}-${mode}`, mode, rate, 90)
+    }
+  } finally {
+    for (const directory of trialFolders) {
+      try {
+        rmSync(directory, { recursive: true, force: true, maxRetries: 8, retryDelay: 200 })
+      } catch (error) {
+        if (!['EPERM', 'EBUSY', 'EACCES'].includes(error?.code)) throw error
+        console.warn('CARD359_WINDOWS_CLEANUP_DEFERRED_TO_RUNNER', error.code)
+      }
+    }
   }
 } else {
   throw new Error('Use prepare or run.')
