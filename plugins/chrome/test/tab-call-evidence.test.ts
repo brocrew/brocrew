@@ -159,6 +159,54 @@ it('passes caller cancellation to the native page condition wait', async () => {
   expect(locator.calls[0]![1]).toMatchObject({ signal: stop.signal })
 })
 
+it('does not dispatch later drag steps when the caller leaves during a held move', async () => {
+  const { h, page, tabId } = await setup()
+  const entered = Promise.withResolvers<void>()
+  const release = Promise.withResolvers<void>()
+  vi.spyOn(page.mouse, 'move').mockImplementationOnce(async () => {
+    entered.resolve()
+    await release.promise
+  })
+  const stop = new AbortController()
+  const mouse = createAgentChromeTools(h.deps).find((one) => one.definition.name === 'mouse')!
+  const pending = mouse.execute(
+    { tabId, action: 'drag', x: 1, y: 2, x2: 3, y2: 4, timeoutMs: 500 },
+    { signal: stop.signal },
+  )
+  await entered.promise
+  stop.abort()
+  release.resolve()
+  await expect(pending).rejects.toBeDefined()
+  expect(page.mouseCalls).toEqual([])
+})
+
+it('does not report a timed-out drag ended while its first move can still dispatch later steps', async () => {
+  const { h, page, tabId } = await setup()
+  const entered = Promise.withResolvers<void>()
+  const release = Promise.withResolvers<void>()
+  vi.spyOn(page.mouse, 'move').mockImplementationOnce(async () => {
+    entered.resolve()
+    await release.promise
+  })
+  const mouse = createAgentChromeTools(h.deps).find((one) => one.definition.name === 'mouse')!
+  let settled = false
+  const pending = mouse
+    .execute({ tabId, action: 'drag', x: 1, y: 2, x2: 3, y2: 4, timeoutMs: 30 }, {})
+    .finally(() => {
+      settled = true
+    })
+  void pending.catch(() => {})
+  await entered.promise
+  try {
+    await new Promise((resolve) => setTimeout(resolve, 60))
+    expect(settled).toBe(false)
+  } finally {
+    release.resolve()
+  }
+  await expect(pending).rejects.toBeDefined()
+  expect(page.mouseCalls).toEqual([])
+})
+
 it('a click that fails after its checks passed says completion is unknown', async () => {
   const { tabId, locator, failure } = await setup()
   vi.spyOn(locator, 'click')
