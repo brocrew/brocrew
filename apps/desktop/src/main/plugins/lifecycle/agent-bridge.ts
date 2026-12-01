@@ -162,6 +162,7 @@ export function createLifecycleAgentBridge(options: {
     )
   const routes = new Map<string, Route>()
   const rebuilding = new Set<string>()
+  const legacyStopping = new Set<string>()
   const recoveries = new Map<Entry, Promise<boolean>>()
   const hostExitNotifications = new WeakMap<Entry, Promise<void>>()
   const limited = new WeakSet<Entry>()
@@ -322,7 +323,7 @@ export function createLifecycleAgentBridge(options: {
         deny(id)
         continue
       }
-      rebuilding.add(id)
+      legacyStopping.add(id)
       const work = options
         .restartHost(id, entry.view.runId, entry.confirmHostExit)
         .then(() => true)
@@ -332,7 +333,7 @@ export function createLifecycleAgentBridge(options: {
           return false
         })
         .finally(() => {
-          rebuilding.delete(id)
+          legacyStopping.delete(id)
           recoveries.delete(entry)
         })
       recoveries.set(entry, work)
@@ -346,7 +347,7 @@ export function createLifecycleAgentBridge(options: {
   ) {
     const caller = `${lease.id}:${request.incarnation}`
     const id = view.installation.pluginId
-    if (rebuilding.has(id)) return false as const
+    if (legacyStopping.has(id)) return false as const
     let version = versions.get(id) ?? 0
     const identity = identityOf(view)
     const key = `${caller}:${id}`
@@ -863,6 +864,7 @@ export function createLifecycleAgentBridge(options: {
       return (
         failedAttachments.size > 0 ||
         rebuilding.has(id) ||
+        legacyStopping.has(id) ||
         liveEntries.get(id)?.broker.status().available === false ||
         [...failedRoutes].some(
           ([key, plugin]) =>
