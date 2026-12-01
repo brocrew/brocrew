@@ -24,6 +24,7 @@ export async function createSupervisorLifecycle(options: {
   const controller = sharedLifecycleWorkspaces(
     await PluginLifecycleController.open({
       ...options.lifecycle,
+      hasAppLease: () => options.owner.hasLeases(),
       toolsUnavailable: (id) => consumer.agents?.toolsUnavailable(id) ?? false,
       toolsCause: (id) => consumer.agents?.toolsCause(id),
       toolsPending: (id) => consumer.agents?.toolsPending(id),
@@ -50,6 +51,7 @@ export async function createSupervisorLifecycle(options: {
     diagnostic: (id, reason, detail) => recordPluginToolFailure(id, reason, detail),
     refused,
     restartHost: (id, runId, stopped) => controller.restartPluginTools(id, runId, stopped),
+    idleHosts: controller.toolHosts,
   })
   consumer.agents = agents
   options.owner.bindAgentBridge(agents)

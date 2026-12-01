@@ -221,7 +221,10 @@ export function pluginStartupReason(
     const one = error as { code?: unknown; cause?: unknown }
     if (one.code === 'runtime') return 'runtime'
     if (one.code === 'busy' || one.code === 'cleanup-pending') return 'cleanup-pending'
-    if (one.code === 'incompatible') return 'service-version'
+    if (one.code === 'incompatible')
+      return error instanceof PluginSupervisorError && error.diagnostic?.reason === 'other-app'
+        ? 'service-in-use'
+        : 'service-version'
     if (one.code === 'path-too-long') return 'path-too-long'
     error = one.cause
   }
