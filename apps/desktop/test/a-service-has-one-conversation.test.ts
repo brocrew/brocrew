@@ -496,7 +496,7 @@ describe('a service’s one conversation', () => {
       warned.mockRestore()
     })
 
-    it('refuses a service given work, and the caller that gave it, and neither tree takes in the other', async () => {
+    it('lets a service given work be deleted, refuses the caller that gave it, and neither tree takes in the other', async () => {
       world.anAgent('browser-driver')
       world.anAgent('caller', 'nothing kept')
       const host = world.aHost()
@@ -504,10 +504,7 @@ describe('a service’s one conversation', () => {
       await host.close(caller, THE_APP_ITSELF)
       expect(world.store.conversationTree(caller)).not.toContain(service)
       expect(world.store.conversationTree(service)).not.toContain(caller)
-      expect(host.deleteVerdict(service)).toMatchObject({
-        ok: false,
-        refusal: expect.stringContaining('gave work to'),
-      })
+      expect(host.deleteVerdict(service)).toMatchObject({ ok: true })
       expect(host.deleteVerdict(caller)).toMatchObject({
         ok: false,
         refusal: expect.stringContaining('holds work that'),

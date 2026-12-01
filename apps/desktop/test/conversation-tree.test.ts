@@ -129,16 +129,52 @@ describe('what ties a tree to conversations outside it', () => {
     expect(whatTiesTheTreeOutside(db, ['a', 'b'])).toEqual([])
   })
 
-  it('names work given from outside; words and questions to a helper from outside are no tie', () => {
+  it('is no tie for work given from outside, or words and questions to a helper from outside', () => {
     aConversation('a')
     aConversation('b', 'a')
     aConversation('z')
     aPiece('w_b', 'b', 'z', rootPieceOf('z'), 'd'.repeat(64))
     store.append('b', 0, { type: 'user_turn', text: 'hi', relayedFrom: 'z' }, 1)
     store.append('z', 0, { type: 'request_routed', requestId: 'r', to: 'an-agent', parent: 'b' }, 1)
+    expect(whatTiesTheTreeOutside(db, ['a', 'b'])).toEqual([])
+  })
+
+  it('is no tie for files it added to outside work', () => {
+    aConversation('a')
+    aConversation('z')
+    aPiece('w_z', 'z', null, rootPieceOf('z'), 'f'.repeat(64))
+    db.prepare(`UPDATE work_resource SET added_by_session_id = 'a' WHERE id = 'res_w_z'`).run()
+    expect(whatTiesTheTreeOutside(db, ['a'])).toEqual([])
+  })
+
+  it('names work it gave outside, which also hangs below its own', () => {
+    aConversation('a')
+    aConversation('b', 'a')
+    aConversation('z')
+    aPiece('w_z', 'z', 'a', rootPieceOf('a'), 'e'.repeat(64))
     expect(whatTiesTheTreeOutside(db, ['a', 'b'])).toEqual([
-      { conversation: 'b', with: 'z', how: 'gave-it-work' },
+      { conversation: 'a', with: 'z', how: 'holds-work-it-gave' },
+      { conversation: 'a', with: 'z', how: 'gave-it-a-piece-below' },
     ])
+  })
+})
+
+describe('a tree’s delete, with a file it added to outside work', () => {
+  it('leaves the file with that work, as its holder’s', () => {
+    aConversation('a')
+    aConversation('z')
+    aPiece('w_z', 'z', null, rootPieceOf('z'), 'f'.repeat(64))
+    db.prepare(`UPDATE work_resource SET added_by_session_id = 'a' WHERE id = 'res_w_z'`).run()
+
+    const deleted = deleteTheTree(db, conversationTree(db, 'a'))
+
+    expect(deleted.filesNoOneNames).toEqual([])
+    expect(store.recordedOne('a')).toBeNull()
+    expect(
+      db
+        .prepare(`SELECT work_id, added_by_session_id FROM work_resource WHERE id = 'res_w_z'`)
+        .get(),
+    ).toEqual({ work_id: 'w_z', added_by_session_id: 'z' })
   })
 })
 
