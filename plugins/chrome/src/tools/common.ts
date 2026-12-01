@@ -1,5 +1,4 @@
 import { navigationUrl } from '../shared/browser/navigationUrl.js'
-import { untilAbort } from '../browser/waitForBrowser.js'
 import type { Locator, Page } from 'playwright-core'
 import type { LocalFileGuardConfig } from '../localFileGuard.js'
 import type { ProfileBrowser } from '../browser/profileBrowser.js'
@@ -189,13 +188,12 @@ export interface TabCall {
   signal?: AbortSignal
 }
 export async function waitForCondition(
-  wait: (timeout: number) => Promise<unknown>,
+  wait: (timeout: number, signal?: AbortSignal) => Promise<unknown>,
   signal: AbortSignal | undefined,
   deadline: number,
 ): Promise<void> {
   signal?.throwIfAborted()
-  const pending = wait(Math.max(1, deadline - Date.now()))
-  await (signal ? untilAbort(pending, signal) : pending)
+  await wait(Math.max(1, deadline - Date.now()), signal)
 }
 export function openDialogNote(tab: TabState): string | undefined {
   const dialog = tab.pendingDialog

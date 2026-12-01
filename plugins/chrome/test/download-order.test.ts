@@ -70,6 +70,21 @@ it('cancels one private artifact only once when its path wait is revoked', async
   expect(cancelArtifact).toHaveBeenCalledOnce()
   pathReady.resolve(download.file)
 })
+it('passes caller cancellation to a combined download click', async () => {
+  const f = await setup()
+  const tab = f.h.tabs.resolve(f.tabId, (profile) => f.h.browser.state(profile)?.generation ?? null)
+  tab.refs = new Set(['e1'])
+  const locator = f.page.locator('aria-ref=e1')
+  vi.spyOn(f.page, 'locator').mockReturnValue(locator)
+  const stop = new AbortController()
+  const download = f.download('with-signal.txt')
+  const click = vi.spyOn(locator, 'click').mockImplementation(async () => {
+    f.page.emit('download', download)
+  })
+  const tool = createAgentChromeTools(f.h.deps).find((one) => one.definition.name === 'download')!
+  await tool.execute({ tabId: f.tabId, ref: 'e1' }, { signal: stop.signal })
+  expect(click.mock.calls[0]![0]).toMatchObject({ signal: stop.signal })
+})
 it('cancelled wait_for_download ends its capture before another download', async () => {
   const f = await setup()
   const tool = createAgentChromeTools(f.h.deps).find(
