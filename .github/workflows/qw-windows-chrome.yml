@@ -1,0 +1,48 @@
+name: QW Windows Chrome test archive
+on:
+  push:
+    branches: ['oneoff/qw-windows-chrome-4dc4de3a']
+permissions:
+  contents: read
+jobs:
+  chrome:
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: 4dc4de3a9212c7f5fe9a6ab6b209f957c4a44951
+          persist-credentials: false
+      - uses: ./.github/actions/setup-desktop
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.27.2'
+          cache: false
+      - name: Build the Windows Chrome test archive and check the exact package
+        shell: bash
+        run: |
+          set -euo pipefail
+          export BROCREW_PLUGIN_SOURCE_COMMIT="$(git rev-parse HEAD)"
+          test "$BROCREW_PLUGIN_SOURCE_COMMIT" = 4dc4de3a9212c7f5fe9a6ab6b209f957c4a44951
+          test "$(node -p "require('./plugins/chrome/manifest-template.json').version")" = 0.1.23-test.1
+          npm ci --prefix plugins/chrome --ignore-scripts --no-audit --no-fund
+          export BROCREW_GO="$(node -p "require('node:path').join(process.argv[1], 'bin', 'go.exe')" "$(go env GOROOT)")"
+          export BROCREW_CHROME_TEST_ARTIFACT="$(node -p "require('node:path').resolve('qw-chrome-output')")"
+          node plugins/chrome/build.mjs "$BROCREW_CHROME_TEST_ARTIFACT" win32-x64
+          node -e "const m=require('./qw-chrome-output/package/plugin.json'); if(m.version!=='0.1.23-test.1') throw Error('Unexpected built manifest version')"
+          printf 'source %s\n' "$BROCREW_PLUGIN_SOURCE_COMMIT" > qw-chrome-output/SHA256SUMS
+          (cd qw-chrome-output && sha256sum chrome.tar package/plugin.json) >> qw-chrome-output/SHA256SUMS
+          pnpm exec vitest run --config plugins/chrome/vitest.config.ts plugins/chrome/test/package.test.ts scripts/test/chrome-archive.test.ts 2>&1 | tee qw-chrome-output/package-tests.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: qw-chrome-win32-x64-test-4dc4de3a
+          path: |
+            qw-chrome-output/chrome.tar
+            qw-chrome-output/package/plugin.json
+            qw-chrome-output/SHA256SUMS
+            qw-chrome-output/fixture-release.json
+            qw-chrome-output/build-receipt.json
+            qw-chrome-output/package-tests.log
+          if-no-files-found: warn
+          retention-days: 7
