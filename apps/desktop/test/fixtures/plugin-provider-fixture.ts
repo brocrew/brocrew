@@ -187,6 +187,7 @@ export async function pluginProviderFixture(
       url,
       credential,
       diagnostic: options.diagnostic,
+      completionReceipts: options.completionReceipts,
     }),
     audit: (event) => audit.push(event),
   })

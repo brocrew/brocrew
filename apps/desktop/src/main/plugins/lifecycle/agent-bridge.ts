@@ -33,6 +33,7 @@ interface Entry {
   readonly view: View
   readonly confirmHostExit: () => void
   readonly hostExitProof: Promise<void>
+  readonly completionReceipts: boolean
 }
 interface Route {
   lease: WorkspaceLease
@@ -313,6 +314,30 @@ export function createLifecycleAgentBridge(options: {
         })
         .catch(() => undefined)
   }
+  function lastLeaseGone(): void {
+    for (const entry of liveEntries.values()) {
+      if (entry.completionReceipts || recoveries.has(entry)) continue
+      const id = entry.view.installation.pluginId
+      if (!options.restartHost) {
+        deny(id)
+        continue
+      }
+      rebuilding.add(id)
+      const work = options
+        .restartHost(id, entry.view.runId, entry.confirmHostExit)
+        .then(() => true)
+        .catch(() => {
+          deny(id)
+          reportPluginToolFailure(diagnostic(id), 'recovery-restart-failed')
+          return false
+        })
+        .finally(() => {
+          rebuilding.delete(id)
+          recoveries.delete(entry)
+        })
+      recoveries.set(entry, work)
+    }
+  }
   async function openView(
     lease: Readonly<WorkspaceLease>,
     request: Request,
@@ -321,6 +346,7 @@ export function createLifecycleAgentBridge(options: {
   ) {
     const caller = `${lease.id}:${request.incarnation}`
     const id = view.installation.pluginId
+    if (rebuilding.has(id)) return false as const
     let version = versions.get(id) ?? 0
     const identity = identityOf(view)
     const key = `${caller}:${id}`
@@ -402,6 +428,7 @@ export function createLifecycleAgentBridge(options: {
             view,
             confirmHostExit,
             hostExitProof,
+            completionReceipts: binding.completionReceipts === true,
             workspaces: new Map<string, BrokerWorkspace>(),
           }
           held.entry = entry
@@ -795,6 +822,7 @@ export function createLifecycleAgentBridge(options: {
   return {
     deny,
     revoke,
+    lastLeaseGone,
     /** A run id is a non-authorizing wakeup, never a substitute for its retained proof. */
     hostExited(id: string, runId: string): void {
       void (async () => {
