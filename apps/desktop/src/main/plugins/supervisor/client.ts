@@ -10,9 +10,12 @@ import { SupervisorStorage } from './storage'
 import { isWithinOrSame } from '../private-files'
 import { workspacePluginRoot } from '../root-selection'
 import {
+  compatible,
   Hex,
+  IDLE_STOP_HANDOFF,
   OWNER_LIMITS,
   OWNER_WIRE,
+  REQUIRED_OWNER_FEATURES,
   AGENT_ROUTES_FORMAT_2,
   APP_HELD_CONNECTION,
   OWNER_RECOVERY,
@@ -213,6 +216,7 @@ export function supervisorRequest(
       command.kind === 'renew' ||
       command.kind === 'release' ||
       command.kind === 'probe' ||
+      command.kind === 'stop-if-idle' ||
       command.kind === 'hello'
     const deadline = bounded ? requestDeadline(() => finish(new NoReply())) : undefined
     const cancelled = () => {
@@ -267,6 +271,27 @@ export function pluginWorkspaceIdentity(workspaceRoot: string): string {
   const hash = createHash('sha256').update(realpathSync(workspaceRoot)).digest('hex')
   return `${hash.slice(0, 8)}-${hash.slice(8, 12)}-5${hash.slice(13, 16)}-a${hash.slice(17, 20)}-${hash.slice(20, 32)}`
 }
+async function observeStoppedOwner(
+  read: () => OwnerRecord | null,
+  epoch: string,
+  withinMs: number,
+  signal?: AbortSignal,
+): Promise<OwnerRecord | null> {
+  const until = performance.now() + withinMs
+  for (;;) {
+    signal?.throwIfAborted()
+    const record = read()
+    if (
+      !record ||
+      record.epoch !== epoch ||
+      record.phase === 'stopped' ||
+      record.phase === 'blocked' ||
+      performance.now() >= until
+    )
+      return record
+    await delay(20, undefined, { signal })
+  }
+}
 export interface SupervisorClientOptions {
   /** No fallback, even in tests. All workspace copies must use this same global root. */
   root: string
@@ -274,6 +299,7 @@ export interface SupervisorClientOptions {
   generation: string
   build: string
   wire?: WireVersion
+  requiredOwnerFeatures?: readonly string[]
   /** Resolves once the launched owner has published readiness. */
   launch?: () => Promise<void>
   signal?: AbortSignal
@@ -410,6 +436,60 @@ export class PluginWorkspaceLease {
       }
       if (record?.wire.major === 1 && options.launch && (options.wire ?? OWNER_WIRE).major > 1)
         await launchOnce()
+      const requiredOwnerFeatures = options.requiredOwnerFeatures ?? REQUIRED_OWNER_FEATURES
+      const acceptable = (candidate: OwnerRecord) =>
+        compatible(candidate.wire, options.wire ?? OWNER_WIRE) !== null &&
+        requiredOwnerFeatures.every((feature) => candidate.wire.features.includes(feature))
+      if (
+        record?.phase === 'accepting' &&
+        record.wire.major !== 1 &&
+        !acceptable(record) &&
+        options.launch
+      ) {
+        const previous = record
+        if (!previous.wire.features.includes(IDLE_STOP_HANDOFF))
+          throw new PluginSupervisorError('incompatible')
+        let busy = false
+        try {
+          const answer = z
+            .strictObject({ stopping: z.boolean() })
+            .parse(
+              await supervisorRequest(storage, previous, { kind: 'stop-if-idle' }, options.signal),
+            )
+          busy = !answer.stopping
+        } catch (error) {
+          if (
+            !(error instanceof NoReply) &&
+            !(error instanceof PluginSupervisorError && error.code === 'busy')
+          )
+            throw error
+        }
+        record = readOwner()
+        if (record?.epoch === previous.epoch && record.phase === 'accepting') {
+          if (busy)
+            throw new PluginSupervisorError('incompatible', {
+              diagnostic: {
+                phase: 'accepting',
+                stage: 'hello',
+                probe: 'live',
+                reason: 'other-app',
+              },
+            })
+          throw new PluginSupervisorError('incompatible')
+        }
+        if (record?.epoch === previous.epoch && record.phase === 'draining') {
+          // Wait for the fenced stop record before launching a replacement.
+          record = await observeStoppedOwner(
+            readOwner,
+            previous.epoch,
+            OWNER_LIMITS.cleanup + OWNER_LIMITS.request,
+            options.signal,
+          )
+          if (record?.epoch === previous.epoch && record.phase !== 'stopped')
+            throw new PluginSupervisorError('cleanup-pending')
+        }
+        if (!record || record.phase === 'stopped') await launchOnce()
+      }
       if (!record || record.phase === 'stopped' || (probe === 'no-answer' && options.launch))
         await launchOnce()
       if (record && (record.phase === 'blocked' || record.phase === 'draining')) {
@@ -444,6 +524,7 @@ export class PluginWorkspaceLease {
             ...(stalled && record ? { ownerEpoch: record.epoch } : {}),
           },
         )
+      if (!acceptable(record)) throw new PluginSupervisorError('incompatible')
       phase = record.phase
       stage = 'hello'
       const helloCommand: Command = {
@@ -485,6 +566,7 @@ export class PluginWorkspaceLease {
         await launchOnce()
         const successor = readOwner()
         if (!successor || successor.phase !== 'accepting') throw error
+        if (!acceptable(successor)) throw new PluginSupervisorError('incompatible')
         record = successor
         phase = successor.phase
         answer = await supervisorRequest(storage, record, helloCommand, options.signal)
@@ -660,15 +742,12 @@ export class PluginWorkspaceLease {
       if (result.remaining) return true
       // Give the owner its drain wait plus one request window to publish the stop record.
       // Quit may return while fenced cleanup continues; only the record confirms a clean stop.
-      const until = performance.now() + OWNER_LIMITS.drain + OWNER_LIMITS.request
-      while (performance.now() < until) {
-        const record = this.storage.read()
-        if (!record || record.epoch !== this.record.epoch || record.phase === 'blocked')
-          return false
-        if (record.phase === 'stopped') return true
-        await new Promise((resolve) => setTimeout(resolve, 10))
-      }
-      return false
+      const record = await observeStoppedOwner(
+        () => this.storage.read(),
+        this.record.epoch,
+        OWNER_LIMITS.drain + OWNER_LIMITS.request,
+      )
+      return record?.epoch === this.record.epoch && record.phase === 'stopped'
     } catch {
       return false
     } finally {

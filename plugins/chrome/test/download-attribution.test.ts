@@ -364,7 +364,7 @@ it('keeps the pinned Playwright immediate artifact bridge tied to its serialized
       'utf8',
     ),
   )
-  expect(metadata.version).toBe('1.61.0')
+  expect(metadata.version).toBe('1.62.0')
   const code = fs.readFileSync(
     new URL('../node_modules/playwright-core/lib/coreBundle.js', import.meta.url),
     'utf8',

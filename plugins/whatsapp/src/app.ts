@@ -12,6 +12,7 @@ import { createSendPolicy } from './policy.js'
 import { createSettingsStore } from './settings.js'
 import type { SettingsStore } from './settings.js'
 import { createWhatsAppTools } from './tools/index.js'
+import { CallReceipts } from '../../shared/call-receipts.js'
 import releaseMetadata from '../manifest-template.json' with { type: 'json' }
 export const VERSION = releaseMetadata.version
 export interface AppDeps {
@@ -37,10 +38,11 @@ export async function startWhatsApp(
     settings,
     policy: createSendPolicy(deps.now),
   })
+  const receipts = new CallReceipts()
   const server = await startHttpMcpServer({
     port: config.port,
     middleware: [createAuthMiddleware(config.token, config.adminToken, logger)],
-    createServer: () => createToolServer({ name: 'whatsapp', version: VERSION, tools }),
+    createServer: () => createToolServer({ name: 'whatsapp', version: VERSION, tools, receipts }),
     setupRoutes: (app) =>
       registerAdminRoutes(app, { bridge: deps.bridge, settings, logger, version: VERSION }),
   })
