@@ -54,6 +54,24 @@ async function running(holdStop = false) {
   }
 }
 
+async function withTimedOutIdleStop(
+  f: Awaited<ReturnType<typeof running>>,
+  afterTimeout: () => Promise<void>,
+) {
+  await f.controller.detach(f.person)
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  try {
+    f.leave()
+    await f.entered.promise
+    await vi.advanceTimersByTimeAsync(20_001)
+    await afterTimeout()
+  } finally {
+    f.exit.resolve()
+    f.finishStop.resolve()
+    vi.useRealTimers()
+  }
+}
+
 it('stops an undiscovered legacy run and starts a new run on normal reopen', async () => {
   const f = await running()
   expect(f.binding).not.toHaveBeenCalled()
@@ -74,12 +92,7 @@ it.each(['late exit', 'late stop'] as const)(
   async (proof) => {
     const f = await running(true)
     await f.bridge.routes(f.owner, request(f.local.sink.workspaceId))
-    await f.controller.detach(f.person)
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-    try {
-      f.leave()
-      await f.entered.promise
-      await vi.advanceTimersByTimeAsync(20_001)
+    await withTimedOutIdleStop(f, async () => {
       expect(f.starts()).toBe(1)
       expect(f.controller.shutdownBlockers()).toContain('chrome has not proven its cleanup')
       if (proof === 'late exit') f.exit.resolve()
@@ -90,11 +103,7 @@ it.each(['late exit', 'late stop'] as const)(
       await f.controller.attach(f.local.sink)
       expect(f.starts()).toBe(2)
       expect(f.controller.agentAttachments(f.local.sink.workspaceId)).toHaveLength(1)
-    } finally {
-      f.exit.resolve()
-      f.finishStop.resolve()
-      vi.useRealTimers()
-    }
+    })
   },
 )
 
@@ -102,12 +111,7 @@ it.each(['reopen', 'drain'] as const)(
   'applies late exact exit to the current %s after a fallback timeout',
   async (action) => {
     const f = await running(true)
-    await f.controller.detach(f.person)
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-    try {
-      f.leave()
-      await f.entered.promise
-      await vi.advanceTimersByTimeAsync(20_001)
+    await withTimedOutIdleStop(f, async () => {
       let drain: Promise<void> | undefined
       if (action === 'reopen') {
         f.returnApp()
@@ -121,11 +125,7 @@ it.each(['reopen', 'drain'] as const)(
       expect(f.starts()).toBe(action === 'reopen' ? 2 : 1)
       if (action === 'reopen')
         expect(f.controller.agentAttachments(f.local.sink.workspaceId)).toHaveLength(1)
-    } finally {
-      f.exit.resolve()
-      f.finishStop.resolve()
-      vi.useRealTimers()
-    }
+    })
   },
 )
 
