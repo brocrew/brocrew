@@ -1,0 +1,105 @@
+# One-off: shows a packaged Chrome release candidate working in a real Google Chrome on a hosted Mac,
+# which is thrown away afterwards. It is run for a candidate by pushing this commit to an
+# oneoff/chrome-real-* branch. It never lands on main, and no build or release waits on it.
+name: Chrome in a real browser (one-off)
+on:
+  push:
+    branches: ['oneoff/chrome-real-*']
+permissions:
+  contents: read
+env:
+  CHROME_VERSION: '0.1.26'
+  CHROME_SHA256: '78799808d1ebc516bac94c28325a6dd06b854d8cbead2c836a66163bdf4bad40'
+jobs:
+  real-chrome:
+    if: github.repository == 'brocrew/brocrew'
+    strategy:
+      fail-fast: false
+      matrix:
+        # `release` takes the published archive. A standalone repository commit builds the candidate's
+        # Mac archive, which must have the SHA-256 above: the one from its build-only run.
+        # `main:<commit>` exports and builds the plugin from that BroCrew commit, for a look at an
+        # unreleased change; its archive is checked against the hash built here, not a release.
+        source: ['f1af62ff446dff1d084a722504041a2acc50b601']
+    runs-on: macos-15
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: The app's own plugin Node
+        run: node scripts/prepare-plugin-node.mjs
+      - name: Get the published archive
+        if: matrix.source == 'release'
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/chrome-darwin-arm64.tar.gz" \
+            "https://github.com/brocrew/brocrew-plugin-chrome/releases/download/v$CHROME_VERSION/chrome-darwin-arm64.tar.gz"
+      # The compressed bytes depend on which Node builds them: use the one the plugin's own
+      # build-only run uses (node-version in the candidate's .github/workflows/release.yml).
+      - uses: actions/setup-node@v7
+        if: matrix.source != 'release' && !startsWith(matrix.source, 'main:')
+        with:
+          node-version: '22.23.3'
+      - name: Build the plugin from a BroCrew commit
+        if: startsWith(matrix.source, 'main:')
+        env:
+          SOURCE: ${{ matrix.source }}
+        run: |
+          set -euo pipefail
+          commit="${SOURCE#main:}"
+          src="$RUNNER_TEMP/app-source"
+          git init -q "$src"
+          git -C "$src" fetch -q --depth 1 https://github.com/brocrew/brocrew.git "$commit"
+          git -C "$src" checkout -q FETCH_HEAD
+          test "$(git -C "$src" rev-parse HEAD)" = "$commit"
+          node "$src/scripts/export-chrome-plugin.mjs" "$RUNNER_TEMP/export"
+          npm ci --prefix "$RUNNER_TEMP/export/plugins/chrome" --ignore-scripts --no-audit --no-fund
+          cat > "$RUNNER_TEMP/package.mjs" <<'JS'
+          const [, , src, out] = process.argv
+          const { assemblePluginRelease } = await import(src + '/scripts/build-plugin-release.mjs')
+          const { buildChromePackage, CHROME_TARGETS } = await import(src + '/plugins/chrome/build.mjs')
+          await assemblePluginRelease({ id: 'chrome', out, sourceCommit: process.env.SOURCE.slice(5),
+            targets: CHROME_TARGETS.filter((one) => one.os === 'darwin'), buildPackage: buildChromePackage })
+          JS
+          ( cd "$RUNNER_TEMP/export" && node "$RUNNER_TEMP/package.mjs" "$RUNNER_TEMP/export" "$RUNNER_TEMP/built" )
+          cp "$RUNNER_TEMP/built/chrome-darwin-arm64.tar.gz" "$RUNNER_TEMP/"
+          echo "BUILT_SHA256=$(shasum -a 256 "$RUNNER_TEMP/chrome-darwin-arm64.tar.gz" | cut -c1-64)" >> "$GITHUB_ENV"
+          echo "BUILT_VERSION=$(node -p "require('$RUNNER_TEMP/export/plugins/chrome/manifest-template.json').version")" >> "$GITHUB_ENV"
+          echo "::notice title=built from BroCrew $commit::plugin version $(node -p "require('$RUNNER_TEMP/export/plugins/chrome/manifest-template.json').version"), archive SHA-256 $(shasum -a 256 "$RUNNER_TEMP/chrome-darwin-arm64.tar.gz" | cut -c1-64)"
+      - name: Build the candidate's Mac archive
+        if: matrix.source != 'release' && !startsWith(matrix.source, 'main:')
+        env:
+          CANDIDATE: ${{ matrix.source }}
+        run: |
+          set -euo pipefail
+          src="$RUNNER_TEMP/standalone"
+          git init -q "$src"
+          git -C "$src" fetch -q --depth 1 https://github.com/brocrew/brocrew-plugin-chrome.git "$CANDIDATE"
+          git -C "$src" checkout -q FETCH_HEAD
+          test "$(git -C "$src" rev-parse HEAD)" = "$CANDIDATE"
+          npm ci --prefix "$src/plugins/chrome" --ignore-scripts --no-audit --no-fund
+          cat > "$RUNNER_TEMP/package.mjs" <<'JS'
+          const [, , src, out] = process.argv
+          const { assemblePluginRelease } = await import(src + '/scripts/build-plugin-release.mjs')
+          const { buildChromePackage, CHROME_TARGETS } = await import(src + '/plugins/chrome/build.mjs')
+          await assemblePluginRelease({ id: 'chrome', out, sourceCommit: process.env.CANDIDATE,
+            targets: CHROME_TARGETS.filter((one) => one.os === 'darwin'), buildPackage: buildChromePackage })
+          JS
+          ( cd "$src" && node "$RUNNER_TEMP/package.mjs" "$src" "$RUNNER_TEMP/built" )
+          grep -Fq "node-version: '$(node -v | tr -d v)'" "$src/.github/workflows/release.yml" ||
+            echo "::warning::the candidate's release build names another Node than $(node -v)"
+          echo "::notice title=candidate build::Node $(node -v); archive SHA-256 $(shasum -a 256 "$RUNNER_TEMP/built/chrome-darwin-arm64.tar.gz" | cut -c1-64); unpacked SHA-256 $(gzip -dc "$RUNNER_TEMP/built/chrome-darwin-arm64.tar.gz" | shasum -a 256 | cut -c1-64)"
+          cp "$RUNNER_TEMP/built/chrome-darwin-arm64.tar.gz" "$RUNNER_TEMP/"
+      - name: Use it in the real Google Chrome
+        run: |
+          apps/desktop/resources/plugin-node/node scripts/oneoff/chrome-real-run/run.mjs \
+            --archive "$RUNNER_TEMP/chrome-darwin-arm64.tar.gz" --sha256 "${BUILT_SHA256:-$CHROME_SHA256}" \
+            --version "${BUILT_VERSION:-$CHROME_VERSION}" --app . --out "$RUNNER_TEMP/evidence" --only-cases --cases scripts/oneoff/chrome-real-run/giveup-repeat.cases.mjs
+      - name: Keep the evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: chrome-real-run-${{ strategy.job-index }}
+          path: ${{ runner.temp }}/evidence
+          if-no-files-found: warn
+          retention-days: 30
