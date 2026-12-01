@@ -1,4 +1,5 @@
 import { providerLimitFactSchema } from '@brobot2/runtime'
+import { usedFigureFromNotice } from '@brobot2/shared'
 import {
   readProviderLimit,
   type ProviderLimitMeaning,
@@ -33,10 +34,9 @@ export function wallMeaning(wall: ProviderLimitSeen): ProviderLimitMeaning {
 
 export function limitMeaning(said: string): ProviderLimitMeaning {
   const limit = readProviderLimit(said, 0)
-  const used = /(\d+(?:\.\d+)?)% (?:of .+? )?used\b/.exec(said)?.[1]
   return {
     word: limit === null ? null : usagePeriod(limit.provider, limit.window).word,
-    used: used === undefined ? null : Number(used),
+    used: usedFigureFromNotice(said),
     untimed: limit !== null && limit.resetsAt === null,
   }
 }

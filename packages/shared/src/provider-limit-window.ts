@@ -17,3 +17,9 @@ export function limitWindowFromNotice(after: string): string {
     .filter((one) => one !== undefined)
     .join(' ')
 }
+
+/** Read the first percentage stated in a limit notice. */
+export function usedFigureFromNotice(words: string): number | null {
+  const used = /(\d+(?:\.\d+)?)% (?:of .+? )?used\b/.exec(words)?.[1]
+  return used === undefined ? null : Number(used)
+}
