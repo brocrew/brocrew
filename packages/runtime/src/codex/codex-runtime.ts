@@ -4,6 +4,7 @@ import {
   namesForeignThread,
   countForeignDrop,
   notificationScopeSummary,
+  preserveCompletedToolResults,
   isTurnScopedContent,
 } from './runtime-parts/notification-scope'
 import {
@@ -767,7 +768,7 @@ export class CodexSessionHandle implements SessionHandle {
     if (method === 'item/commandExecution/outputDelta') this.noteCommandOutput(params)
     if (method === 'item/completed') this.closeCommandOutput(params)
     if (isTurnScopedContent(method) && !this.isCurrentProviderTurn(readString(params, 'turnId'))) {
-      return
+      return preserveCompletedToolResults(method, params, this.coalescer, this.eventQueue)
     }
     this.patches.note(method, params)
     this.mcpCalls.note(method, params)

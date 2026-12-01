@@ -29,6 +29,7 @@ import {
   persistedEventsFrom,
   toPersistedEvents,
 } from '../stored-event-codec'
+import { createEventTurnRead } from './event-turn'
 import type { SessionStore } from './session-store-contract'
 import type {
   ExchangeRow,
@@ -94,6 +95,7 @@ export function createTurnReadsPart(deps: TurnReadsPartDeps) {
   const selectLastTurn = db.prepare(
     `SELECT id FROM turn WHERE session_id = ? AND generation = ? ORDER BY ordinal DESC LIMIT 1`,
   )
+  const turnFor = createEventTurnRead(db, selectLastTurn)
   const selectStatus = db.prepare(`SELECT status FROM provider_session WHERE id = ?`)
   const selectTurnCount = db.prepare(
     `SELECT COUNT(*) AS n FROM turn WHERE session_id = ? AND generation = ?`,
@@ -426,31 +428,6 @@ export function createTurnReadsPart(deps: TurnReadsPartDeps) {
         updateStatus.run(currentStatus(sessionId, event, generation), at, sessionId)
     },
   )
-
-  const CONTENT_EVENTS = new Set([
-    'assistant_message',
-    'assistant_delta',
-    'tool_call',
-    'tool_result',
-    'thinking',
-    'sub_agent',
-    'plan_update',
-    'image',
-    'file_change',
-    'memory_note',
-  ])
-
-  function turnFor(
-    sessionId: string,
-    event: TranscriptEvent,
-    open: OpenTurnRow | undefined,
-    generation: number,
-  ): string | null {
-    if (open) return open.id
-    if (!CONTENT_EVENTS.has(event.type)) return null
-    const last = selectLastTurn.get(sessionId, generation) as { id: string } | undefined
-    return last?.id ?? null
-  }
 
   function readGeneration(sessionId: string): number {
     return (selectGeneration.get(sessionId) as GenerationRow | undefined)?.active ?? 0

@@ -212,9 +212,14 @@ describe('348 · dynamic tools, on the wire', () => {
         },
       })
       finishedMessage(transport, 'a')
-      await waitForToolResults(events, 2)
-      expect(toolResults(events)).toMatchObject([{ id: 'a' }, { id: 'a', messageAct: firstAct }])
+      await waitForToolResults(events, 3)
+      expect(toolResults(events)).toMatchObject([
+        { id: 'a' },
+        { id: 'a' },
+        { id: 'a', messageAct: firstAct },
+      ])
       expect(toolResults(events)[0]).not.toHaveProperty('messageAct')
+      expect(toolResults(events)[1]).not.toHaveProperty('messageAct')
     } finally {
       await handle.close()
     }

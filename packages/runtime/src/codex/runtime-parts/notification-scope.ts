@@ -1,3 +1,22 @@
+import type { RuntimeEvent } from '../../events'
+import { normalizeNotification } from '../normalize'
+
+/** A completed tool settles its call even after the model's turn has ended. */
+export function preserveCompletedToolResults(
+  method: string,
+  params: unknown,
+  coalescer: { flush(): void },
+  queue: { push(event: RuntimeEvent): void },
+): void {
+  const events = method === 'item/completed' ? normalizeNotification(method, params) : []
+  for (const event of events) {
+    if (event.type !== 'tool_result') continue
+    // Keep wire order without treating an old result as a new model turn.
+    coalescer.flush()
+    queue.push(event)
+  }
+}
+
 export function isTurnScopedContent(method: string): boolean {
   return TURN_SCOPED_METHODS.has(method)
 }
