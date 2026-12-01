@@ -482,6 +482,21 @@ function paintOf(button: HTMLElement): { fill: string; border: string; borderWid
 const NO_FILL = 'rgba(0, 0, 0, 0)'
 
 /**
+ * Rest the pointer at the page's corner, beside the 972 px pane. `unhover` parks it at the
+ * body's centre, which is on the card's own buttons.
+ */
+async function restThePointerBeside(): Promise<void> {
+  const spot = document.createElement('div')
+  spot.style.cssText = 'position: fixed; right: 0; bottom: 0; width: 8px; height: 8px'
+  document.body.append(spot)
+  try {
+    await userEvent.hover(spot)
+  } finally {
+    spot.remove()
+  }
+}
+
+/**
  * 🔴 **739 review (findings 14 and 19) — *Always allow* is never the filled default.** 058 kept the
  * wholesale grant out of *"the filled primary style the approve buttons carry, so nothing about it
  * reads as the expected next click"*, and a grant that outlives the conversation is drawn the same
@@ -503,7 +518,7 @@ describe('§5 · the paint — *Always allow* is outlined, at 972 px', () => {
       expect([...always.classList], name).toContain('approve-quiet')
       expect([...always.classList], name).not.toContain('approve')
       // Chromium keeps the pointer across mounts. Measure the resting outline.
-      await userEvent.unhover(document.body)
+      await restThePointerBeside()
       expect(m.host.matches(':hover'), `${name}: the pointer rests on the card it measures`).toBe(
         false,
       )
