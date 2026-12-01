@@ -157,12 +157,13 @@ it.each([
   },
 )
 
-it('…and so does one that ends just as the person presses Done', async () => {
-  let refuse!: () => void
+/** A to-do that ends while the person’s Done is on its way, its reply held until `reply`. */
+async function endedWhileDoneIsOnItsWay() {
+  let reply!: () => void
   const answer = vi.fn(
     () =>
       new Promise((done) => {
-        refuse = () => done({ outcome: 'refused', reason: 'That to-do ended.', stillOpen: false })
+        reply = () => done({ outcome: 'refused', reason: 'That to-do ended.', stillOpen: false })
       }),
   )
   Object.assign(window.api.runtime, { answerAction: answer })
@@ -171,8 +172,25 @@ it('…and so does one that ends just as the person presses Done', async () => {
   page.view.q('waiting-todo-done-req_todo').click()
   await expect.poll(() => answer.mock.calls.length).toBe(1)
   page.end('work-closed')
-  refuse()
+  return { page, reply: () => reply() }
+}
+
+it('…and so does one that ends just as the person presses Done', async () => {
+  const { page, reply } = await endedWhileDoneIsOnItsWay()
+  reply()
   await staysUntilClosed(page, 'This to-do has ended.')
+})
+
+it('…and one closed before that Done is answered stays closed', async () => {
+  const { page, reply } = await endedWhileDoneIsOnItsWay()
+  await staysUntilClosed(page, 'This to-do has ended.')
+  reply()
+  // The reply lands, and the list is read once more.
+  page.view.q('rail-team').click()
+  await expect.poll(() => page.view.all('team-workspace').length).toBe(1)
+  page.view.q('rail-waiting').click()
+  await expect.poll(() => page.view.all('waiting-on-you').length).toBe(1)
+  expect(page.view.all('waiting-todo-req_todo')).toHaveLength(0)
 })
 
 it('a to-do with no note typed leaves the list when it ends', async () => {
