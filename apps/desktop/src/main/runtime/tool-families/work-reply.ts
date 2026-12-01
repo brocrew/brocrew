@@ -10,7 +10,6 @@ import {
 import { type AgentToolHost } from './host'
 import { type Caller } from '../conversation-caller'
 import { keptResources } from '../agent-tool-answer-words'
-import { SAVED_METHOD_CHARS } from '../../../shared/work-fields'
 import { HELD_FORMS_WITH_EXTENSIONS_SAID } from '../../../shared/documents'
 import { TASK_OUTCOMES, type TaskOutcome } from '../../../shared/task-contracts'
 import { refuseReply } from '../reply-rails'
@@ -25,6 +24,7 @@ import { answer, refusalAnswer, sendAnswer } from './answers'
 import { carryReplyRefusal, refusalSaid, refuseTool } from './refusals'
 import { workRequestRefused } from '../spawn-rails'
 import { z } from 'zod'
+import { LONG_TEXT_SAID, SAVED_METHOD_CHARS } from '../../../shared/text-budgets'
 
 /** A vocabulary the validator has not been taught is a refusal, never a pass (`325`). */
 const isTaskOutcome = (value: unknown): value is TaskOutcome =>
@@ -239,9 +239,7 @@ export function replyFields() {
     ),
     summary: z
       .string()
-      .describe(
-        'What the conversation that gave you this needs to read. Anything over 2,000 characters arrives as a file the reader is pointed to.',
-      ),
+      .describe(`What the conversation that gave you this needs to read. ${LONG_TEXT_SAID}`),
     saved_method: z
       .string()
       .max(SAVED_METHOD_CHARS)

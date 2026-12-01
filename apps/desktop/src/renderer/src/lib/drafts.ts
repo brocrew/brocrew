@@ -5,11 +5,8 @@ import {
   type SavedDraft,
 } from '../../../shared/saved-drafts'
 import { reactive, shallowReactive, watch, type WatchStopHandle } from 'vue'
-import {
-  MAX_HANDED_PATHS,
-  alreadyStagedAs,
-  type DroppedPathVerdict,
-} from '../../../shared/runtime-ipc'
+import { alreadyStagedAs, type DroppedPathVerdict } from '../../../shared/runtime-ipc'
+import { MAX_HANDED_PATHS } from '../../../shared/text-budgets'
 
 /**
  * What you have typed but not sent, kept per conversation (019).

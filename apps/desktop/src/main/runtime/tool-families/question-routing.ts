@@ -31,6 +31,7 @@ import {
   ASK_WHO_ARGUMENT,
   type AskQuestionArguments,
 } from './question-arguments'
+import { LONG_TEXT_SAID } from '../../../shared/text-budgets'
 
 export function createAskQuestionTool(
   host: Pick<AgentToolHost, 'raiseAQuestion' | 'questionDestination'>,
@@ -41,8 +42,7 @@ export function createAskQuestionTool(
     name: 'ask_question',
     handlerOwnsMissingInput: true,
 
-    description:
-      'Ask a question and get the answer back. who_answers: the-parent (the conversation that gave you this task), a-person, or an-agent (any existing conversation, named in agent by any of its labels or its id; a service may also be named by its profile). Ask whoever is likeliest to know, usually your giver. Ask the person only for what only they can give: an approval, a sign-in, an account switch, publishing, a yes on something they can see, a preference, a money or time commitment, or a fact only they know. Check their open questions first (list_questions) so nothing is asked twice, and name the job by its title. To ask the person to approve something for another agent, quote or attach that agent’s exact proposal. For an-agent, name any known task or omit it. For a-person, omit the task to ask about your conversation’s own work. Any work stays yours and stays open — this is not reply_to_parent, which hands it back. Hand files with resources. Anything over 2,000 characters arrives as a file the reader is pointed to. Asking an archived conversation leaves it archived. This call does not wait: it says what was recorded (the question id) and whether the one asked started, is queued, or can’t run, and the answer reaches you later as a message. An answer can ask the turn you are in to stop, so that you read it at once. Stopping the turn may end a command it started. Your other questions stay open. If the one you asked can’t answer, you are told why. withdraw_question takes a question back; withdraw your open questions about a task when it ends. Carry on from here.',
+    description: `Ask a question and get the answer back. who_answers: the-parent (the conversation that gave you this task), a-person, or an-agent (any existing conversation, named in agent by any of its labels or its id; a service may also be named by its profile). Ask whoever is likeliest to know, usually your giver. Ask the person only for what only they can give: an approval, a sign-in, an account switch, publishing, a yes on something they can see, a preference, a money or time commitment, or a fact only they know. Check their open questions first (list_questions) so nothing is asked twice, and name the job by its title. To ask the person to approve something for another agent, quote or attach that agent’s exact proposal. For an-agent, name any known task or omit it. For a-person, omit the task to ask about your conversation’s own work. Any work stays yours and stays open — this is not reply_to_parent, which hands it back. Hand files with resources. ${LONG_TEXT_SAID} Asking an archived conversation leaves it archived. This call does not wait: it says what was recorded (the question id) and whether the one asked started, is queued, or can’t run, and the answer reaches you later as a message. An answer can ask the turn you are in to stop, so that you read it at once. Stopping the turn may end a command it started. Your other questions stay open. If the one you asked can’t answer, you are told why. withdraw_question takes a question back; withdraw your open questions about a task when it ends. Carry on from here.`,
     /**
      * **Advertised against a TYPE, so *documented* and *read* cannot drift apart** — see
      * {@link AskQuestionArguments}, including which addressee it does and does not take.
@@ -81,7 +81,7 @@ export function createAskQuestionTool(
         question: z
           .string()
           .describe(
-            `What you need answered, in your own words. Anything over 2,000 characters arrives as a file the reader is pointed to. It shows under Waiting on you with Markdown: **bold**, lists, \`code\` for ids and paths, and links to files.`,
+            `What you need answered, in your own words. ${LONG_TEXT_SAID} It shows under Waiting on you with Markdown: **bold**, lists, \`code\` for ids and paths, and links to files.`,
           ),
         resources: sendResourcesInput,
         who_answers: documentedToolEnum(

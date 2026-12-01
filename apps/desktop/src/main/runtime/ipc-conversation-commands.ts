@@ -18,10 +18,8 @@ import {
   LIBRARY_KINDS,
   LIBRARY_ORIGINS,
   LIBRARY_QUERY_MAX,
-  MAX_PATH_CHARS,
   isPathSegment,
 } from '../../shared/runtime-ipc'
-import { REPLY_SUMMARY_LIMIT } from '../../shared/reply-summary-limit'
 import {
   sessionId,
   requestId,
@@ -32,6 +30,7 @@ import {
   goAheadText,
   childMessage,
 } from './ipc-input'
+import { MAX_PATH_CHARS, PREVIEW_CHARS } from '../../shared/text-budgets'
 
 export function libraryQueryFromCommand(command: LibraryQuery): LibraryQuery {
   const { query, recordId, filters, limit, offset, revealEntryId } = command
@@ -165,7 +164,7 @@ export const conversationCommands = [
     sessionId,
     request: requestId,
     done: z.boolean(),
-    note: z.string().max(REPLY_SUMMARY_LIMIT).optional(),
+    note: z.string().max(PREVIEW_CHARS).optional(),
   }),
   z.object({ kind: z.literal('interrupt'), sessionId }),
   // ⚠️ The id is the PROVIDER's own stop key, so it is bounded and never interpreted here — with the

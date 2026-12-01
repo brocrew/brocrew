@@ -30,15 +30,13 @@ import {
   TURN_AUTHORSHIP_KEYS,
   MAX_TURN_PARTS,
   USER_TURN_PART_KEYS,
-  MAX_HANDED_PATHS,
   isPathSegment,
   MEMORY_NOTES_PER_EVENT,
   MEMORY_NOTE_TEXT_CAP,
 } from '../../shared/runtime-ipc'
-import { REPLY_SUMMARY_LIMIT } from '../../shared/reply-summary-limit'
 import { pieceNumbersOf } from '../../shared/piece-called'
-import { WORK_BRIEF_CHARS } from '../../shared/work-fields'
 import { serviceRegistrationOf } from '../service-registration'
+import { INLINE_TEXT_CHARS, MAX_HANDED_PATHS, PREVIEW_CHARS } from '../../shared/text-budgets'
 
 type StoredRowSkip = (ordinal: number, cause?: string) => void
 
@@ -181,7 +179,7 @@ function answerStoredOn(value: unknown): AnsweredQuestion | undefined {
     !isAStoredId(one.requestId) ||
     !(one.answeredBy === null || isAStoredId(one.answeredBy)) ||
     typeof one.answer !== 'string' ||
-    one.answer.length > REPLY_SUMMARY_LIMIT ||
+    one.answer.length > PREVIEW_CHARS ||
     !(one.cannotAnswer === undefined || one.cannotAnswer === true) ||
     !(one.clipped === undefined || one.clipped === true)
   )
@@ -200,7 +198,7 @@ function boundCardFacts(event: TranscriptEvent): TranscriptEvent {
       ...kept,
       ...(isMessageAct(messageAct) ? { messageAct } : {}),
       ...(isAStoredId(addressedAs) ? { addressedAs } : {}),
-      ...(typeof toLabel === 'string' && toLabel.length > 0 && toLabel.length <= REPLY_SUMMARY_LIMIT
+      ...(typeof toLabel === 'string' && toLabel.length > 0 && toLabel.length <= PREVIEW_CHARS
         ? { toLabel }
         : {}),
     }
@@ -381,7 +379,7 @@ function boundStoredPayloads(event: TranscriptEvent): TranscriptEvent {
     (event.type === 'work_given' || event.type === 'work_rebriefed') &&
     event.definitionOfDone !== undefined &&
     (typeof event.definitionOfDone !== 'string' ||
-      event.definitionOfDone.length > WORK_BRIEF_CHARS ||
+      event.definitionOfDone.length > INLINE_TEXT_CHARS ||
       event.definitionOfDone.trim() === '')
   )
     throw new Error('unread done condition')

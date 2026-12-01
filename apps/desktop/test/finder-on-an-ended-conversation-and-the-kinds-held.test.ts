@@ -9,7 +9,7 @@ import { openDatabase, type AppDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore } from '../src/main/db/session-store'
 import { readProviderConfig } from '../src/main/runtime/provider-config'
-import { refuseReply } from '../src/main/runtime/reply-rails'
+import { replyUnkeptFileReason } from '../src/main/runtime/reply-rails'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
 import {
   DOCUMENT_FORMS,
@@ -121,10 +121,8 @@ describe('§2 · the long form is any kind of file this app holds, rendered from
   it('🔴 the refusal names every kind, and no longer says the file must be Markdown', () => {
     // ⛔ On `main`: *"Put the long form in a Markdown file"* — while the store took pages, images
     // and PDFs as well (`HO-097`).
-    const said = refuseReply('summary-too-long').reason
-    // ⚑ D-016 · the long form is a RESOURCE now, so its path goes in `resource_paths` rather than
-    // being quoted in the summary.
-    expect(said).toContain(`Put the rest in ${HELD_FORMS_SAID} and name its path in resources`)
+    const said = replyUnkeptFileReason('/fictional/notes.zip')
+    expect(said).toContain(`It keeps ${HELD_FORMS_SAID}.`)
     expect(said).not.toContain('in a Markdown file and')
     expect(HELD_FORMS_SAID).toBe('a Markdown file, a page, an image, a PDF or any other file')
   })

@@ -6,7 +6,7 @@ import { CONVERSATION_IDENTITY_BATCH_SIZE } from '../../shared/conversation-titl
 import { ALL_TASKS_FILTERS } from '../../shared/conversation-task-page'
 import { MAX_SETTINGS_BYTES } from '@brobot2/runtime'
 import { providerSchema } from '@brobot2/shared'
-import { MAX_PATH_CHARS, type RuntimeCommand } from '../../shared/runtime-ipc'
+import { type RuntimeCommand } from '../../shared/runtime-ipc'
 // ⚑ **516 · the one bound this file needs from the registry's own module.** The RULES stay at the
 // door — see {@link externalMcpServerName} for why a validator must not hold half of them.
 // ⚑ **D-016 · commit 7 · R4 — a title's bound**, the one `give_work` and `update_work` hold.
@@ -29,6 +29,7 @@ import {
   externalMcpServerId,
 } from './ipc-input'
 import { conversationCommands } from './ipc-conversation-commands'
+import { MAX_PATH_CHARS } from '../../shared/text-budgets'
 
 export const runtimeCommandSchema = z.discriminatedUnion('kind', [
   ...conversationCommands,

@@ -38,6 +38,7 @@ import {
   ASKED_BY_SAYS,
   type AnswerQuestionArguments,
 } from './question-arguments'
+import { LONG_TEXT_SAID } from '../../../shared/text-budgets'
 
 const HOW_TO_LIST_MORE_QUESTIONS =
   'list_questions takes state — open, ended or all — and limit, which is how many ended questions it lists, newest first.'
@@ -191,7 +192,7 @@ export function createAnswerQuestionTool(
     description:
       // **679 · *the id and the asker*** — what the question's own words hand the caller since
       // `679` (`questionText`); *"the id to quote"* was the whole of it while an id named one question.
-      `Answer a question addressed to your conversation, or say you can't, with cannot_answer: why, and who might know. Find the answer however you need — yourself, by asking others, by reading transcripts or by giving work — and answer in your own words. Only the person answers questions and actions addressed to them. If you asked and no longer need it, withdraw your request; withdrawal does not answer it. The app sends you the question, the id to quote and the asked_by beside it. Hand files with resources. Anything over 2,000 characters arrives as a file the reader is pointed to. By default the asker reads your answer as soon as its turn can stop for it. A turn waiting on an answer or started by the person finishes first. Give interrupt: false to let the current turn finish. Its other questions stay open.`,
+      `Answer a question addressed to your conversation, or say you can't, with cannot_answer: why, and who might know. Find the answer however you need — yourself, by asking others, by reading transcripts or by giving work — and answer in your own words. Only the person answers questions and actions addressed to them. If you asked and no longer need it, withdraw your request; withdrawal does not answer it. The app sends you the question, the id to quote and the asked_by beside it. Hand files with resources. ${LONG_TEXT_SAID} By default the asker reads your answer as soon as its turn can stop for it. A turn waiting on an answer or started by the person finishes first. Give interrupt: false to let the current turn finish. Its other questions stay open.`,
     /**
      * **486 · the rails are the whole gate** (HO-031 §2.4).
      *

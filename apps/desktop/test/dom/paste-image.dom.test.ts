@@ -4,13 +4,13 @@ import { defineComponent, h, nextTick, ref, type Component } from 'vue'
 import PromptComposer from '../../src/renderer/src/components/PromptComposer.vue'
 import type { DroppedPathVerdict } from '../../src/shared/runtime-ipc'
 import {
-  MAX_HANDED_PATHS,
   NO_IMAGE_ON_CLIPBOARD,
   noRoomForPastedImage,
   onlyOnePastedImage,
 } from '../../src/shared/runtime-ipc'
 import { createAttachmentBook } from '../../src/renderer/src/lib/drafts'
 import { mount, unmountAll, visible, type Mounted } from './harness'
+import { MAX_HANDED_PATHS } from '../../src/shared/text-budgets'
 
 /**
  * # ⛔ ⌘V with a screenshot on the clipboard (254 §2)

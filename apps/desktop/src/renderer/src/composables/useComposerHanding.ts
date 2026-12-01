@@ -1,11 +1,11 @@
 import { computed, ref, type ComputedRef } from 'vue'
 import type { HandedPath } from '../../../shared/attachment-contracts'
 import {
-  MAX_HANDED_PATHS,
   noRoomForPastedImage,
   onlyOnePastedImage,
   type DroppedPathVerdict,
 } from '../../../shared/runtime-ipc'
+import { MAX_HANDED_PATHS } from '../../../shared/text-budgets'
 import type { useClientApi } from '../client-provider/injection'
 import type { DraftHanding } from '../lib/drafts'
 

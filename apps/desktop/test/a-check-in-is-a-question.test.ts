@@ -284,9 +284,6 @@ describe('§3 · ⛔ the refusal names a performable act — in the caller’s o
       expect(TOOL_PERMANENCE[rail]).toBe('permanent')
       expect(toolRemedyOf(rail)).toBeNull()
     }
-    // ⚑ **`summary-too-long` is the fifth of the run's rails and it is `reply-rails.ts`'** — the
-    // model refusal `HO-096` §2.2 told this dispatch to copy. It is asserted in its own file;
-    // naming it here would be a second answer about somebody else's table.
   })
 
   it('⛔ the refusal the PO called correct-and-useless still fires where it is the truth', () => {

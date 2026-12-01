@@ -12,7 +12,6 @@ import { createSessionStore } from '../src/main/db/session-store'
 import { RuntimeHost } from './helpers/giver-notice-host'
 import type { ToolName } from '../src/main/runtime/agent-tools'
 import { executeRuntimeCommand } from '../src/main/runtime/ipc'
-import { REPLY_SUMMARY_LIMIT } from '../src/shared/reply-summary-limit'
 import {
   DEFAULT_PROFILE_ID,
   DEFAULT_PROFILE_LABEL,
@@ -22,6 +21,7 @@ import {
   type LibraryQuery,
 } from '../src/shared/runtime-ipc'
 import { ToolWatchingResumeRuntime as ToolWatchingRuntime } from './lib/provider-double'
+import { PREVIEW_CHARS } from '../src/shared/text-budgets'
 
 /**
  * # 671 — what main hands the cards
@@ -32,7 +32,7 @@ import { ToolWatchingResumeRuntime as ToolWatchingRuntime } from './lib/provider
  *
  * | § | gap | what this file pins |
  * |---|---|---|
- * | 1 | **G1** | `message_sent` carries the words, cut at `REPLY_SUMMARY_LIMIT` and MARKED when cut |
+ * | 1 | **G1** | `message_sent` carries the words, cut at `PREVIEW_CHARS` and MARKED when cut |
  * | 2 | **G2** | the brief's turn names the piece it opened, on BOTH branches, and never a message's |
  * | 3 | **G4a** | a library entry this app RAN names its identity; one it did not, names none |
  * | 4 | **G5a** | `agentName` folds its own fallback, so a recording and a live pane read one spelling |
@@ -222,9 +222,9 @@ describe('671 · what main hands the cards', () => {
 
     it('🔴 past the bound it is carried CUT at 1280 units and MARKED — the recipient holds it whole', async () => {
       const { pm, worker, pmTools } = await aPmAndItsIdleWorker()
-      // ⛔ **Literals, not `REPLY_SUMMARY_LIMIT + 1`** — `380`'s lesson, which `reply-rails.ts`
-      // states beside the constant: a bound written as the constant cannot pin it.
-      expect(REPLY_SUMMARY_LIMIT).toBe(1280)
+      // ⛔ **Literals, not `PREVIEW_CHARS + 1`** — `380`'s lesson: a bound written as the
+      // constant cannot pin it.
+      expect(PREVIEW_CHARS).toBe(1280)
       const words = `${'a'.repeat(1270)}0123456789TAIL${'b'.repeat(100)}`
       expect(words.length).toBe(1384)
       await call(pmTools, 'message_agent', { agent: worker, text: words, kind: 'note' })

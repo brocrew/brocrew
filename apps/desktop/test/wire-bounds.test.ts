@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { runtimeCommandSchema } from '../src/main/runtime/ipc'
-import { LIBRARY_QUERY_MAX, MAX_PATH_CHARS } from '../src/shared/runtime-ipc'
+import { LIBRARY_QUERY_MAX } from '../src/shared/runtime-ipc'
+import { MAX_PATH_CHARS } from '../src/shared/text-budgets'
 
 describe('221 §3 · and the wire still refuses past the bound', () => {
   it('an action answer note accepts 1,280 characters and refuses the next one', () => {
