@@ -9,8 +9,7 @@ import {
 import { dispatchTool, type ToolDefinition } from '../../../shared/tool-dispatch.js'
 import { currentRequestSignal } from '../../../shared/request-signal.js'
 import {
-  CALL_RECEIPT_META,
-  CALL_RECEIPT_TOOL,
+  withCallReceipt,
   CALL_RECEIPT_CAPABILITY,
   type CallReceipts,
 } from '../../../shared/call-receipts.js'
@@ -69,14 +68,9 @@ export function createToolServer(options: ToolServerOptions): Server {
     const { name: toolName, arguments: args } = request.params
     const disconnected = currentRequestSignal()
     const signal = disconnected ? AbortSignal.any([extra.signal, disconnected]) : extra.signal
-    if (toolName === CALL_RECEIPT_TOOL && options.receipts) {
-      const ended = await options.receipts.ended((args as { id?: unknown } | undefined)?.id)
-      return { content: [{ type: 'text', text: JSON.stringify({ ended }) }] }
-    }
-    const finish = options.receipts?.begin(request.params._meta?.[CALL_RECEIPT_META], signal)
-    let active = true
-    let progress = 0
-    try {
+    return withCallReceipt(options.receipts, request.params, signal, async (signal) => {
+      let active = true
+      let progress = 0
       return await dispatchTool(tools, toolName, args, async (tool, parsed) => {
         try {
           return await tool.execute(parsed, {
@@ -97,9 +91,7 @@ export function createToolServer(options: ToolServerOptions): Server {
           active = false
         }
       })
-    } finally {
-      finish?.()
-    }
+    })
   })
   if (resources.length > 0) {
     server.setRequestHandler(ListResourcesRequestSchema, async () => ({

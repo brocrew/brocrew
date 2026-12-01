@@ -391,7 +391,8 @@ it('records a closed connect-failure reason without arguments, credentials or ra
       cause: 'connection-failed',
       error: expect.any(Error),
     })
-    await expect(execution.quiescent).rejects.toThrow()
+    await expect(execution.quiescent).resolves.toBeUndefined()
+    expect(execution.dispatched).toBe(false)
     expect(reasons).toContain('transport-connect-failed')
     expect(reasons).toContain('transport-connection-reset')
     expect(JSON.stringify(reasons)).not.toMatch(/fictional-private|aaaaaaaa/)

@@ -105,7 +105,7 @@ it('answers a private completion query only after a cancelled tool callback ends
   )
   const caller = new Client({ name: 'caller', version: '1' })
   const witness = new Client({ name: 'witness', version: '1' })
-  const id = 'a'.repeat(32)
+  const id = { slot: 0, generation: 1 }
   try {
     await caller.connect(new StreamableHTTPClientTransport(url))
     expect(caller.getServerCapabilities()?.experimental?.[CALL_RECEIPT_CAPABILITY]).toEqual({})
@@ -118,8 +118,6 @@ it('answers a private completion query only after a cancelled tool callback ends
     )
     void pending.catch(() => undefined)
     await entered.promise
-    abort.abort()
-    await pending.catch(() => undefined)
     const receipt = witness.callTool({ name: CALL_RECEIPT_TOOL, arguments: { id } })
     const early = await Promise.race([
       receipt.then(() => true),
@@ -127,11 +125,61 @@ it('answers a private completion query only after a cancelled tool callback ends
     ])
     expect(early).toBe(false)
     ended.resolve()
-    expect((await receipt).content).toEqual([{ type: 'text', text: '{"ended":true}' }])
+    expect((await receipt).content).toEqual([
+      { type: 'text', text: JSON.stringify({ id, state: 'ended' }) },
+    ])
+    await pending
   } finally {
     ended.resolve()
     await Promise.allSettled([caller.close(), witness.close()])
     await running.close()
+  }
+})
+
+it('remembers an early cancellation across a lost reply and slot reuse', async () => {
+  const receipts = new CallReceipts()
+  let effects = 0
+  const server = createToolServer({
+    name: 'test',
+    version: '1',
+    receipts,
+    tools: [
+      {
+        definition: { name: 'act', inputSchema: { type: 'object' } },
+        execute() {
+          effects++
+          return { content: [] }
+        },
+      },
+    ],
+  })
+  const { InMemoryTransport } = await import('@modelcontextprotocol/sdk/inMemory.js')
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair()
+  const caller = new Client({ name: 'caller', version: '1' })
+  await Promise.all([server.connect(serverTransport), caller.connect(clientTransport)])
+  const first = { slot: 0, generation: 1 }
+  const next = { slot: 0, generation: 2 }
+  const cancel = (id: typeof first) =>
+    caller.callTool({ name: CALL_RECEIPT_TOOL, arguments: { id } })
+  const act = (id: typeof first) =>
+    caller.callTool({ name: 'act', arguments: {}, _meta: { [CALL_RECEIPT_META]: id } })
+  try {
+    await cancel(first)
+    expect((await cancel(first)).content).toEqual([
+      { type: 'text', text: JSON.stringify({ id: first, state: 'never-started' }) },
+    ])
+    await act(first).catch(() => undefined)
+    expect(effects).toBe(0)
+    await act(next)
+    await act(first).catch(() => undefined)
+    await act(next).catch(() => undefined)
+    expect(effects).toBe(1)
+    expect((await cancel(next)).content).toEqual([
+      { type: 'text', text: JSON.stringify({ id: next, state: 'ended' }) },
+    ])
+  } finally {
+    await caller.close()
+    await server.close()
   }
 })
 
