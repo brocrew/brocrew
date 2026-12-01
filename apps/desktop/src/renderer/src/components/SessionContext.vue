@@ -1,16 +1,10 @@
 <script setup lang="ts">
-import { computed, nextTick, ref } from 'vue'
+import { computed } from 'vue'
 import type { CapabilityStatus } from '../../../shared/runtime-ipc'
 import { clockTime } from '../../../shared/clock'
 import { fullTime } from '../lib/clock'
-import {
-  COMPACT_IT,
-  COMPACT_LINE,
-  COMPACT_NOW,
-  KEEP_EVERYTHING,
-  type CompactionFacts,
-} from '../lib/compaction-offer'
-import { useCompactConfirm } from '../composables/useCompactConfirm'
+import CardCompactDoor from './CardCompactDoor.vue'
+import type { CompactionFacts } from '../lib/compaction-offer'
 import {
   barFraction,
   compactions,
@@ -209,34 +203,6 @@ const reachable = computed(() => {
   }
   return found
 })
-
-/**
- * 🔴 **718 · `R60` — whether "Compact now…" is live, and the sentence under it** — one pure answer
- * (`compaction-offer.ts`), so the enablement and the words cannot describe two different states.
- *
- * ⛔ **Until `718` this was `why` alone and the button was hard-coded `disabled`**: *"still not
- * offered here: compaction is irreversible and this control has no confirm step yet."* ⚑ The
- * confirm is the door below; the sentence now says what the press does, or why it cannot now.
- */
-const { offer, confirming, heading, compactIt } = useCompactConfirm(
-  () => props.capability,
-  () => props.conversation ?? null,
-  (intent) => emit('compactNow', intent),
-)
-
-/** ⚑ The door's element, so a press can bring it on screen. */
-const theDoor = ref<HTMLElement | null>(null)
-
-/**
- * ⚑ **The press opens the question, and brings it on screen** — the foot is the last thing on a tab
- * whose history can fill the drawer, so on a long one the question could open below the fold and
- * the press would look like it did nothing (`106`: a control must visibly act).
- */
-function press(): void {
-  if (!offer.value.offered) return
-  confirming.value = true
-  void nextTick(() => theDoor.value?.scrollIntoView({ block: 'nearest' }))
-}
 </script>
 
 <template>
@@ -352,60 +318,12 @@ function press(): void {
     </div>
 
     <div class="ctx-defer">
-      <!--
-        🔴 **718 · `R60` — live, after a confirm, on both providers.** ⛔ It was hard-coded
-        `disabled` from 087 until the two things it waited on were both true: the asymmetry between
-        the providers resolved (`713`: both declare `available`, each through the person's own
-        `/compact`) AND a confirm, because there is no undo. ⚑ The confirm is the door below, and
-        `compaction-offer.ts` is the gate in front of it — the capability AND this conversation's
-        own send facts, never the capability alone.
-      -->
-      <button
-        class="act"
-        type="button"
-        :disabled="!offer.offered"
-        :aria-expanded="confirming"
-        data-cy="context-compact-now"
-        @click="press"
-      >
-        <svg class="icon"><use href="#i-compact" /></svg>
-        {{ COMPACT_NOW }}
-      </button>
-      <!-- ⚑ **The question, under the press that asked it** — `SessionHeader`'s ending door, one
-           tab over. ⛔ Never amber: this tab's rule is that pressure is not the attention channel,
-           and a confirm is not a summons. -->
-      <div
-        v-if="confirming && offer.offered"
-        ref="theDoor"
-        class="compact-door"
-        role="group"
-        :aria-label="heading"
-        data-cy="compact-door"
-      >
-        <p class="door-copy">
-          <strong data-cy="compact-heading">{{ heading }}</strong>
-          <small data-cy="compact-line">{{ COMPACT_LINE }}</small>
-        </p>
-        <div class="door-acts">
-          <button
-            type="button"
-            class="door-keep"
-            data-cy="compact-keep"
-            @click="confirming = false"
-          >
-            {{ KEEP_EVERYTHING }}
-          </button>
-          <button type="button" class="door-compact" data-cy="compact-it" @click="compactIt">
-            {{ COMPACT_IT }}
-          </button>
-        </div>
-      </div>
-      <p class="why" data-cy="context-compact-why">
-        <svg class="icon"><use href="#i-info" /></svg>
-        <span
-          ><b v-if="!offer.offered">{{ offer.lead }}</b> {{ offer.why }}</span
-        >
-      </p>
+      <CardCompactDoor
+        in-context
+        :capability="capability"
+        :conversation="conversation ?? null"
+        @compact-now="(intent) => emit('compactNow', intent)"
+      />
     </div>
   </div>
 </template>
@@ -735,123 +653,5 @@ function press(): void {
 
 .ctx-defer {
   padding: var(--space-6) var(--space-7);
-}
-
-.act {
-  display: flex;
-  width: 100%;
-  height: 30px;
-  align-items: center;
-  justify-content: center;
-  border: var(--border-width) solid var(--line-strong);
-  border-radius: var(--radius-md);
-  background: var(--wash-2);
-  color: var(--text-soft);
-  cursor: pointer;
-  font-size: var(--role-label);
-  font-weight: var(--fw-semibold);
-  gap: var(--space-3);
-}
-
-.act:hover:not(:disabled) {
-  border-color: var(--accent-border);
-  background: var(--wash-5);
-}
-
-/* ⚑ **The look it had as a deferred control from 087 to 718** — dashed, faint, not-allowed — kept
-   for the states in which it still cannot act (`compaction-offer.ts`). */
-.act:disabled {
-  border-style: dashed;
-  background: var(--wash-1);
-  color: var(--faint);
-  cursor: not-allowed;
-}
-
-/* 🔴 **718 · the confirm** — in this tab's neutral register rather than a danger one: red here is
-   the redline's, and a confirm is not a reading. */
-.compact-door {
-  margin-top: var(--space-4);
-  padding: var(--space-4) var(--space-5);
-  border: var(--border-width) solid var(--line-strong);
-  border-radius: var(--radius-md);
-  background: var(--wash-2);
-}
-
-.door-copy {
-  display: flex;
-  flex-direction: column;
-  margin: 0;
-  gap: var(--space-1);
-}
-
-.door-copy strong {
-  color: var(--text);
-  font-size: var(--role-label);
-  font-weight: var(--fw-semibold);
-}
-
-.door-copy small {
-  color: var(--muted);
-  font-size: var(--role-prose);
-  line-height: var(--leading-relaxed);
-}
-
-.door-acts {
-  display: flex;
-  justify-content: flex-end;
-  margin-top: var(--space-4);
-  gap: var(--space-3);
-}
-
-.door-acts button {
-  height: 26px;
-  padding: 0 var(--space-5);
-  border: var(--border-width) solid var(--line-strong);
-  border-radius: var(--radius-md);
-  background: var(--wash-1);
-  color: var(--muted);
-  cursor: pointer;
-  font-size: var(--role-label);
-  font-weight: var(--fw-semibold);
-}
-
-.door-acts .door-keep:hover {
-  background: var(--wash-5);
-  color: var(--text-soft);
-}
-
-/* ⛔ **The two answers must not look alike** — `SessionHeader`'s measured lesson (*a confirmation
-   whose two answers look the same has stopped asking anything*). ⚑ The Send button's own fill,
-   because the answer IS a send: the person's `/compact`, through the composer's door. */
-.door-acts .door-compact {
-  border-color: var(--accent);
-  background: var(--accent-solid-bg);
-  color: var(--accent-ink);
-}
-
-.act .icon {
-  width: 13px;
-  height: 13px;
-}
-
-.why {
-  display: flex;
-  margin: var(--space-4) 0 0;
-  color: var(--faint);
-  font-size: var(--role-prose);
-  line-height: var(--leading-relaxed);
-  gap: var(--space-3);
-}
-
-.why .icon {
-  width: 12px;
-  height: 12px;
-  flex: 0 0 auto;
-  margin-top: 1px;
-}
-
-.why b {
-  color: var(--muted);
-  font-weight: var(--fw-semibold);
 }
 </style>
