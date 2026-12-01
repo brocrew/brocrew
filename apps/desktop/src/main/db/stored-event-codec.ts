@@ -40,29 +40,17 @@ import { pieceNumbersOf } from '../../shared/piece-called'
 import { WORK_BRIEF_CHARS } from '../../shared/work-fields'
 import { serviceRegistrationOf } from '../service-registration'
 
+type StoredRowSkip = (ordinal: number, cause?: string) => void
+
 export function toPersistedEvents(
   rows: EventRow[],
-  noteSkip?: (ordinal: number, cause?: string) => void,
+  noteSkip?: StoredRowSkip,
   /** Top-level keys a read leaves out, dropped before the row is bounded (what SQL's json_remove did). */
   without: readonly string[] = [],
 ): PersistedEvent[] {
   return rows.flatMap((row) => {
-    try {
-      return [
-        {
-          ordinal: row.ordinal,
-          at: row.created_at,
-          event: boundStoredEvent(withoutKeys(JSON.parse(row.payload), without) as TranscriptEvent),
-        },
-      ]
-    } catch (error) {
-      console.warn(
-        `session ledger: ordinal ${row.ordinal} could not be read and was skipped ` +
-          `(${error instanceof Error ? error.message : String(error)})`,
-      )
-      noteSkip?.(row.ordinal, error instanceof Error ? error.message : String(error))
-      return []
-    }
+    const read = persistedEventFrom(row, noteSkip, without)
+    return read === undefined ? [] : [read]
   })
 }
 
@@ -71,7 +59,31 @@ export function* persistedEventsFrom(
   noteSkip?: SkipNote,
   without: readonly string[] = [],
 ): IterableIterator<PersistedEvent> {
-  for (const row of rows) yield* toPersistedEvents([row], noteSkip, without)
+  for (const row of rows) {
+    const read = persistedEventFrom(row, noteSkip, without)
+    if (read !== undefined) yield read
+  }
+}
+
+function persistedEventFrom(
+  row: EventRow,
+  noteSkip: StoredRowSkip | undefined,
+  without: readonly string[],
+): PersistedEvent | undefined {
+  try {
+    return {
+      ordinal: row.ordinal,
+      at: row.created_at,
+      event: boundStoredEvent(withoutKeys(JSON.parse(row.payload), without) as TranscriptEvent),
+    }
+  } catch (error) {
+    const because = error instanceof Error ? error.message : String(error)
+    console.warn(
+      `session ledger: ordinal ${row.ordinal} could not be read and was skipped (${because})`,
+    )
+    noteSkip?.(row.ordinal, because)
+    return undefined
+  }
 }
 
 /** A parsed object without the named top-level keys; any other JSON value as it is. */
