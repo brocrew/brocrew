@@ -6,7 +6,7 @@ import type { BrowserContext, Page } from 'playwright-core'
 import { FakeDownload, harness } from './fakes.js'
 import { buildToolDefs, createAgentChromeTools } from '../src/tools/index.js'
 import { ChromeBrowser } from '../src/browser/chromeBrowser.js'
-import { waitForDownload } from '../src/tools/downloads.js'
+import { saveDownload, waitForDownload } from '../src/tools/downloads.js'
 const fixtures: ReturnType<typeof harness>[] = []
 const routedBrowsers: ChromeBrowser[] = []
 afterEach(async () => {
@@ -56,6 +56,20 @@ it.each(['close', 'crash'] as const)(
       expect(f.page.listenerCount(name)).toBe(before[name])
   },
 )
+it('cancels one private artifact only once when its path wait is revoked', async () => {
+  const f = await setup()
+  const download = f.download('cancel-once.txt')
+  const pathReady = Promise.withResolvers<string | null>()
+  const pathCall = vi.spyOn(download, 'path').mockImplementation(() => pathReady.promise)
+  const cancelArtifact = vi.spyOn(f.h.browser, 'cancelPrivateDownload')
+  const stop = new AbortController()
+  const pending = saveDownload({ ...f.h.deps, signal: stop.signal }, 'fern', download as never, 300)
+  await vi.waitFor(() => expect(pathCall).toHaveBeenCalledOnce())
+  stop.abort()
+  await expect(pending).rejects.toBeDefined()
+  expect(cancelArtifact).toHaveBeenCalledOnce()
+  pathReady.resolve(download.file)
+})
 it('cancelled wait_for_download ends its capture before another download', async () => {
   const f = await setup()
   const tool = createAgentChromeTools(f.h.deps).find(
