@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import {
   libraryUnavailable,
+  replacesRead,
   type FilesLibraryReader,
   type FilesLibraryRequest,
   type FilesLibraryResult,
@@ -34,16 +35,20 @@ export class FilesLibraryWindows {
   >()
   private closed = false
   private nextAdmission = 0
-  private readonly admissions = new Map<string, number>()
+  /** Each window's current reads, by ticket: a read stays current until one replaces it. */
+  private readonly admissions = new Map<string, Map<number, FilesLibraryRequest['operation']>>()
   constructor(private readonly start: () => FilesLibraryReader) {}
 
-  admit(owner: string): number {
+  admit(owner: string, operation: FilesLibraryRequest['operation']): number {
     const ticket = ++this.nextAdmission
-    this.admissions.set(owner, ticket)
+    const current = this.admissions.get(owner) ?? new Map()
+    for (const [held, older] of current) if (replacesRead(operation, older)) current.delete(held)
+    current.set(ticket, operation)
+    this.admissions.set(owner, current)
     return ticket
   }
   isCurrent(owner: string, ticket: number): boolean {
-    return !this.closed && this.admissions.get(owner) === ticket
+    return !this.closed && this.admissions.get(owner)?.has(ticket) === true
   }
 
   async read(
@@ -76,14 +81,19 @@ export class FilesLibraryWindows {
       await window.closing
       return
     }
-    const admission = this.admit(owner)
+    const admission = this.admit(owner, 'release')
+    const forget = (): void => {
+      const current = this.admissions.get(owner)
+      current?.delete(admission)
+      if (current?.size === 0) this.admissions.delete(owner)
+    }
     if (window === undefined) {
-      this.admissions.delete(owner)
+      forget()
       return
     }
     window.closing ??= window.reader.close().finally(() => {
       if (this.windows.get(owner) === window) this.windows.delete(owner)
-      if (this.admissions.get(owner) === admission) this.admissions.delete(owner)
+      forget()
     })
     await window.closing
   }
