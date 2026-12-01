@@ -416,12 +416,13 @@ export class PluginWorkspaceLease {
       if (record?.wire.major === 1 && options.launch && (options.wire ?? OWNER_WIRE).major > 1)
         await launchOnce()
       const requiredOwnerFeatures = options.requiredOwnerFeatures ?? REQUIRED_OWNER_FEATURES
-      const offeredOwnerFeatures = record?.wire.features ?? []
+      const acceptable = (candidate: OwnerRecord) =>
+        compatible(candidate.wire, options.wire ?? OWNER_WIRE) !== null &&
+        requiredOwnerFeatures.every((feature) => candidate.wire.features.includes(feature))
       if (
         record?.phase === 'accepting' &&
         record.wire.major !== 1 &&
-        (!compatible(record.wire, options.wire ?? OWNER_WIRE) ||
-          requiredOwnerFeatures.some((feature) => !offeredOwnerFeatures.includes(feature))) &&
+        !acceptable(record) &&
         options.launch
       ) {
         const previous = record
@@ -502,9 +503,7 @@ export class PluginWorkspaceLease {
             ...(stalled && record ? { ownerEpoch: record.epoch } : {}),
           },
         )
-      const acceptedFeatures = record.wire.features
-      if (requiredOwnerFeatures.some((feature) => !acceptedFeatures.includes(feature)))
-        throw new PluginSupervisorError('incompatible')
+      if (!acceptable(record)) throw new PluginSupervisorError('incompatible')
       phase = record.phase
       stage = 'hello'
       const helloCommand: Command = {
@@ -546,6 +545,7 @@ export class PluginWorkspaceLease {
         await launchOnce()
         const successor = readOwner()
         if (!successor || successor.phase !== 'accepting') throw error
+        if (!acceptable(successor)) throw new PluginSupervisorError('incompatible')
         record = successor
         phase = successor.phase
         answer = await supervisorRequest(storage, record, helloCommand, options.signal)

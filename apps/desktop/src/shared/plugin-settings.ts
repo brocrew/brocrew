@@ -174,7 +174,7 @@ export function pluginUnavailableNotice(reason?: PluginUnavailableReason): strin
     case 'service-start':
       return "BroCrew couldn't start the plugin service. Try again."
     case 'service-version':
-      return 'Plugin service version mismatch. Quit BroCrew for ten minutes, then reopen it.'
+      return 'Plugin service version mismatch. Close all BroCrew copies, then retry.'
     case 'service-in-use':
       return 'Another BroCrew is using plugins. Quit it, then retry.'
     case 'connection':

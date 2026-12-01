@@ -164,16 +164,25 @@ export async function saveDownload(
   savedFile?: (file: string) => void,
   completionMs?: number,
 ): Promise<Record<string, unknown>> {
+  const wait = async <T>(pending: Promise<T>, onLate?: (value: T) => void): Promise<T> => {
+    try {
+      return await (deps.signal ? untilAbort(pending, deps.signal, onLate) : pending)
+    } catch (error) {
+      if (deps.signal?.aborted)
+        await deps.browser.cancelPrivateDownload?.(profile, download).catch(() => undefined)
+      throw error
+    }
+  }
   if (
     deps.browser.downloadIsPrivate &&
-    !(await raceTimeout(deps.browser.downloadIsPrivate(profile, download), ms))
+    !(await wait(raceTimeout(deps.browser.downloadIsPrivate(profile, download), ms)))
   )
     throw new ToolError('the download failed')
   let tmp: string | null
   try {
     const pending =
       completionMs === undefined ? download.path() : raceTimeout(download.path(), completionMs)
-    tmp = await (deps.signal ? untilAbort(pending, deps.signal) : pending)
+    tmp = await wait(pending)
     checkToolAuthorization(deps)
   } catch (e) {
     await deps.browser.cancelPrivateDownload?.(profile, download).catch(() => undefined)
@@ -194,7 +203,7 @@ export async function saveDownload(
   let copied = false
   try {
     if (fs.statSync(tmp).size > MAX_DOWNLOAD_BYTES) throw tooLarge
-    const source = await download.createReadStream()
+    const source = await wait(download.createReadStream(), (late) => late?.destroy())
     checkToolAuthorization(deps)
     if (!source) throw new ToolError('the download failed')
     const dir = path.join(deps.downloadsRoot, dayFolder((deps.now ?? (() => new Date()))()))
