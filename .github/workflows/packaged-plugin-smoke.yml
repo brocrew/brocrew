@@ -37,7 +37,7 @@ jobs:
         with:
           go-version: '1.27.2'
           cache-dependency-path: plugins/whatsapp/bridge/go.sum
-      - run: pnpm install --frozen-lockfile
+      - run: pnpm install --frozen-lockfile ${{ runner.os == 'Windows' && '--config.package-import-method=copy' || '' }}
       - name: Build the real plugin packages
         shell: bash
         env:
