@@ -6,9 +6,9 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { MockInstance } from 'vitest'
-import { FakeProviderSessions, FakeRuntime } from '@brobot2/runtime/testing'
-import type { RuntimeEvent, StartOptions } from '@brobot2/runtime'
-import type { FakeSessionHandle } from '@brobot2/runtime/testing'
+import { FakeProviderSessions, type FakeSessionHandle } from '@brobot2/runtime/testing'
+import { ProviderDouble } from './lib/provider-double'
+import type { RuntimeEvent } from '@brobot2/runtime'
 import type { Provider } from '@brobot2/shared'
 import { type AppDatabase, openDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
@@ -48,21 +48,6 @@ interface DeliveryBoundary {
   deliver(session: LiveFixture, event: RuntimeEvent): void
 }
 
-class KeptHandles extends FakeRuntime {
-  constructor(
-    private readonly handles: FakeSessionHandle[],
-    sessions: FakeProviderSessions,
-  ) {
-    super('claude', { sessions })
-  }
-
-  override async start(options: StartOptions): Promise<FakeSessionHandle> {
-    const handle = await super.start(options)
-    this.handles.push(handle)
-    return handle
-  }
-}
-
 async function waitFor(ready: () => boolean): Promise<void> {
   for (let attempt = 0; attempt < 400; attempt++) {
     if (ready()) return
@@ -98,7 +83,7 @@ describe('stall deliveries read limits only for automatic mail', () => {
       store,
       ...neutralHostDeps(() => directory),
       resourcesRoot: () => resourcesRoot(directory),
-      createRuntime: () => new KeptHandles(handles, issued),
+      createRuntime: () => new ProviderDouble('claude', handles, issued, { keepsResumes: false }),
       prepareProviderHome: (provider, profileId) => {
         const home = join(directory, 'homes', profileId ?? 'default', provider)
         mkdirSync(home, { recursive: true })
