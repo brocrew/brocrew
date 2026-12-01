@@ -765,6 +765,7 @@ export class PluginLifecycleController {
       .catch(() => undefined)
     if (this.draining) this.stopForDrain(install.pluginId, running)
     const connection = await run.ready()
+    running.completionReceipts = connection.completionReceipts
     if (connection.priorityClamped !== undefined)
       running.priorityClamped =
         typeof connection.priorityClamped === 'boolean' ? connection.priorityClamped : null
