@@ -1,6 +1,7 @@
 import type { PluginToolDiagnostic } from '../tool-diagnostics'
 import type { BrokerInput } from '../tool-broker'
 import { createPrivatePluginPort } from '../managed-transport'
+import { receiptsForRun } from '../receipt-slots'
 import { logWarn } from '../../logging/log'
 import { admittedPluginTools } from './broker-inventory'
 import type { AgentAttachmentView, PluginBrokerBinding } from './contracts'
@@ -35,6 +36,7 @@ export async function pluginBrokerBinding(
       credential,
       diagnostic,
       completionReceipts,
+      receiptSlots: completionReceipts ? receiptsForRun(view.exited) : undefined,
     }),
   }
 }
