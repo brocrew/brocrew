@@ -283,7 +283,6 @@ describe('a work wait is reconciled without a window', () => {
     () => db,
   )
   registerPersonIncidentAnnouncementCase(waitContext, tick)
-
   it('a quiet pass reads no names and several notices share one narrow names read', async () => {
     keepTurnsOpen = true
     const reading = host as unknown as {
