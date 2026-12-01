@@ -843,7 +843,7 @@ import {
 } from './compact-conversation'
 import { distilSkipping } from './digest'
 import { MAX_DIGEST_SPAN_MS, WINDOW_WAS_CHOSEN, type DigestReading } from '../../shared/digest'
-import { newQueuedMessageId } from './queued-message'
+import { newQueuedMessageId, rowOfHeldMessage } from './queued-message'
 import { type McpServerRequestWaiting } from '../../shared/mcp-server-requests'
 import type { QueuedMessage } from './queued-message'
 import { DEFAULT_PROFILE_ID, assertProfileMayBeCreated } from '../connections/homes'
@@ -1265,6 +1265,10 @@ export class RuntimeHost implements LiveHost {
 
   private readonly signInReopens: ReopenQueue
   private readonly signInStops = new Set<HostedSession>()
+  private readonly usageRefusedMail = new Map<
+    string,
+    Pick<HostedSession, 'provider' | 'profileId' | 'lifeSince'>
+  >()
   private readonly signInRestarts = new WeakSet<HostedSession>()
 
   /**
@@ -14218,6 +14222,11 @@ export class RuntimeHost implements LiveHost {
     const index = session.mailbox.indexOf(queued)
     if (index === -1) return false
     session.mailbox.splice(index, 1)
+    if (
+      queued.retryAfterUsageRefusal !== undefined &&
+      !session.mailbox.some((message) => message.retryAfterUsageRefusal !== undefined)
+    )
+      this.usageRefusedMail.delete(session.id)
     return true
   }
 
@@ -14312,7 +14321,9 @@ export class RuntimeHost implements LiveHost {
       !session.holdingQueue &&
       session.explicitCompaction === undefined &&
       session.compactionWhenIdle === undefined &&
-      session.mailbox.every(isRunnableHeldMessage)
+      session.mailbox.every(
+        (message) => message.retryAfterUsageRefusal !== undefined || isRunnableHeldMessage(message),
+      )
     )
   }
 
@@ -14710,6 +14721,17 @@ export class RuntimeHost implements LiveHost {
     )
     this.providerLimitEpoch++
     this.providerLimitFacts.signInChanged(changed)
+    for (const [id, waiting] of this.usageRefusedMail) {
+      if (
+        waiting.provider !== provider ||
+        (itsProfile !== undefined && waiting.profileId !== itsProfile)
+      )
+        continue
+      const old = this.slots.get(id)?.session
+      if (old == null ? waiting.lifeSince > lifeSince : !changed.includes(id)) continue
+      if (this.releaseUsageRefusedMail(id, () => true))
+        queueMicrotask(() => this.deliverReleasedUsageMail(id))
+    }
     this.publishProviderLimitFactsSoon()
     if (providerDescriptor(provider).signIn.profileScoped) return false
     const noted = this.signInChangedAt.get(provider)
@@ -14768,6 +14790,85 @@ export class RuntimeHost implements LiveHost {
       if (error instanceof ItsSignInMovedOn) this.reopenForWhatWaits(oldest)
       else console.warn(`runtime host could not ask ${oldest.id}'s sign-in: ${errorMessage(error)}`)
     }
+  }
+
+  private settleUsageRefusableInput(
+    session: HostedSession,
+    event: Extract<RuntimeEvent, { type: 'turn' }>,
+    at: number,
+  ): void {
+    const input = session.usageRefusableInput ?? []
+    delete session.usageRefusableInput
+    if (event.state === 'failed' && event.limit !== undefined && event.limit.resetsAt == null) {
+      if (input.length === 0) return
+      const account = this.limitAccountOf(session.id, at)
+      for (const message of input) {
+        if (
+          aPersonsOwn(message) ||
+          message.moveHandoverStarted ||
+          message.authorship.appNotice === 'a-turn-the-app-cut'
+        )
+          continue
+        const retry: QueuedMessage = {
+          ...message,
+          id: newQueuedMessageId(),
+          since: at,
+          retryAfterUsageRefusal: { account, at },
+        }
+        this.publishOurs(session, rowOfHeldMessage(retry))
+        session.mailbox.push(retry)
+        this.usageRefusedMail.set(session.id, {
+          provider: session.provider,
+          profileId: session.profileId,
+          lifeSince: session.lifeSince,
+        })
+      }
+      if (this.usageRefusedMail.has(session.id)) this.publishStateIfChanged(session)
+      return
+    }
+    if (
+      event.state !== 'completed' ||
+      event.wordOf === 'this-app' ||
+      this.usageRefusedMail.size === 0 ||
+      this.readsAnOlderLogin(session)
+    )
+      return
+    const account = this.limitAccountOf(session.id, at)
+    for (const [id, waiting] of this.usageRefusedMail) {
+      if (waiting.provider !== session.provider) continue
+      const released = this.releaseUsageRefusedMail(
+        id,
+        (retry) =>
+          at >= retry.at && (id === session.id || (account !== null && retry.account === account)),
+      )
+      if (released && id !== session.id) this.deliverReleasedUsageMail(id)
+    }
+  }
+
+  private releaseUsageRefusedMail(
+    sessionId: string,
+    canGo: (retry: NonNullable<QueuedMessage['retryAfterUsageRefusal']>) => boolean,
+  ): boolean {
+    let released = false
+    let stillHeld = false
+    const messages =
+      this.slots.get(sessionId)?.session?.mailbox ?? this.heldAtAStop.get(sessionId) ?? []
+    for (const message of messages) {
+      const retry = message.retryAfterUsageRefusal
+      if (retry === undefined) continue
+      if (canGo(retry)) {
+        delete message.retryAfterUsageRefusal
+        released = true
+      } else stillHeld = true
+    }
+    if (!stillHeld) this.usageRefusedMail.delete(sessionId)
+    return released
+  }
+
+  private deliverReleasedUsageMail(sessionId: string): void {
+    const session = this.slots.get(sessionId)?.session
+    if (session == null) void this.finalizeAndArchive.startToSendWhatItHeld(sessionId, null)
+    else this.flushQueued(session)
   }
 
   /** ⚑ **F074** — each running conversation of this provider is flushed again; ⛔ never while the app quits. */
@@ -14858,7 +14959,8 @@ export class RuntimeHost implements LiveHost {
   ): readonly QueuedMessage[] {
     const taking: QueuedMessage[] = []
     for (const queued of session.mailbox) {
-      if (onlyAPersons && !aPersonsOwn(queued)) continue
+      if (queued.retryAfterUsageRefusal !== undefined || (onlyAPersons && !aPersonsOwn(queued)))
+        continue
       if (
         this.goesAlone(session, queued.text, queued.origin ?? null) ||
         this.aServiceBrief(session, queued) ||
@@ -15053,6 +15155,7 @@ export class RuntimeHost implements LiveHost {
     // after it may go now.
     if (going.length === 0) return true
     let sending: readonly OneMessageOfATurn[] = []
+    let usageRefusableInput: readonly QueuedMessage[] | undefined
     const personalWorkTurnBefore = session.personalWorkTurn
     let personalHandover: number | undefined
     let moveHandoff: object | undefined
@@ -15194,6 +15297,8 @@ export class RuntimeHost implements LiveHost {
             : [{ opening: queued.asks.originalOpening, inputIndex, heldMessageId: queued.id }],
         )
         if (originals.length > 0) askAttempt = this.beginAskHandoff(session, originals)
+        usageRefusableInput = sending.map(({ queued }) => queued)
+        session.usageRefusableInput = usageRefusableInput
         handover =
           sending.length === 1 && one !== undefined
             ? this.handToProvider(
@@ -15214,6 +15319,7 @@ export class RuntimeHost implements LiveHost {
         session.handingOver = []
       }
     } catch (error) {
+      if (session.usageRefusableInput === usageRefusableInput) delete session.usageRefusableInput
       this.settleUnacceptedAsk(session, askAttempt, error)
       if (error instanceof TurnInProgress && session.personalHandover === personalHandover)
         session.personalWorkTurn = personalWorkTurnBefore
@@ -15526,6 +15632,12 @@ export class RuntimeHost implements LiveHost {
       const waiting = this.whatWaitedForThisStart(session, handedOn)
       if (waiting.length === 0) return
       session.mailbox.unshift(...waiting)
+      if (waiting.some((message) => message.retryAfterUsageRefusal !== undefined))
+        this.usageRefusedMail.set(session.id, {
+          provider: session.provider,
+          profileId: session.profileId,
+          lifeSince: session.lifeSince,
+        })
       this.publishStateIfChanged(session)
       this.flushQueued(session)
     } catch (error) {
@@ -15716,6 +15828,9 @@ export class RuntimeHost implements LiveHost {
       ...(row.drives === undefined ? {} : { drives: row.drives }),
       // ⚑ **F088 · and the piece they name**, so its sender line still says which.
       ...(row.about === undefined ? {} : { about: row.about }),
+      ...(row.retryAfterUsageRefusal === undefined
+        ? {}
+        : { retryAfterUsageRefusal: row.retryAfterUsageRefusal }),
       ...(row.providerFailureHolder === undefined
         ? {}
         : { providerFailureHolder: row.providerFailureHolder }),
@@ -21116,6 +21231,8 @@ export class RuntimeHost implements LiveHost {
     itsCalendar: () => this.itsCalendar(),
     keepAWindowFirstSeen: () => this.keepAWindowFirstSeen(),
     keepWhatALimitCut: (session, turn, limit) => this.keepWhatALimitCut(session, turn, limit),
+    settleUsageRefusableInput: (session, event, at) =>
+      this.settleUsageRefusableInput(session, event, at),
     keepWhatItsProgramCut: (session) => this.keepWhatItsProgramCut(session),
     lookAtTheLimitAgain: (provider) => this.lookAtTheLimitAgain(provider),
     markItsProvidersReset: (session, at) => this.markItsProvidersReset(session, at),

@@ -1,3 +1,4 @@
+import type { QueuedMessage } from '../queued-message'
 import type { AskHandoffInput } from '../../../shared/ask-delivery-contracts'
 import type { HostedSession, ProviderHandover } from './hosted-session'
 import type {
@@ -332,6 +333,10 @@ export class SendBlock {
            * holds a declaration, exactly as it is the one that holds a piece.
            */
           readonly says: AgentMessageKind | null
+          readonly messageToHold?: (
+            authorship: QueuedMessage['authorship'],
+            drives: string | null,
+          ) => QueuedMessage
         }
     ) & {
       /**
@@ -408,6 +413,7 @@ export class SendBlock {
     const handing = this.thePieceItCarries(facts)
     // ⚑ **D-016 · commit 6 · R4 — and the piece of this conversation's they drive**, when they name one.
     const drives = this.host.thePieceTheseWordsDrive(sessionId, facts)
+    const authorship = whoseWordsTheseAre(by, this.host.profileOf, facts, declared)
     const turn: UserTurnEvent = {
       type: 'user_turn',
       text,
@@ -421,7 +427,7 @@ export class SendBlock {
       // ⚑ **413 moved the writer OUT of this expression and into {@link whoseWordsTheseAre}**, so
       // the other three doors write the same three keys the same way and a new one cannot ship
       // unmarked. `406`'s property is unchanged: it is still one spread.
-      ...whoseWordsTheseAre(by, this.host.profileOf, facts, declared),
+      ...authorship,
       ...this.host.originalAskPart(facts),
       // 🔴 **671 · and the piece these words GIVE, when they are a brief** (`658` G2; a piece since
       // D-016), **or give a new brief** — see {@link UserTurnEvent.piece}, which is how the owner
@@ -443,6 +449,7 @@ export class SendBlock {
     const personalHandover = session.personalHandover + 1
     let askAttempt: RecordedAskAttempt | undefined
     let handover: ProviderHandover
+    let usageRefusableInput: readonly QueuedMessage[] | undefined
     try {
       // ⛔ A caller's words go straight in to a service only while it is still on that caller's
       // piece, asked again after the gate's waits, in the tick they are handed over: else they lose
@@ -458,7 +465,10 @@ export class SendBlock {
       if (
         session.explicitCompaction !== undefined ||
         session.compactionWhenIdle !== undefined ||
-        !session.mailbox.every(isRunnableHeldMessage)
+        !session.mailbox.every(
+          (message) =>
+            message.retryAfterUsageRefusal !== undefined || isRunnableHeldMessage(message),
+        )
       )
         throw new TurnInProgress()
       this.host.pendingAskRecording.get(session)?.retry()
@@ -467,6 +477,14 @@ export class SendBlock {
           { opening: turn.originalOpening, inputIndex: 0 },
         ])
         turn.askHandoffAttempt = askAttempt.reference
+      }
+      if (
+        how.ifItLosesTheRace === 'pass-it-on' &&
+        how.messageToHold !== undefined &&
+        this.host.originOf(by)?.who !== 'a-person'
+      ) {
+        usageRefusableInput = [how.messageToHold(authorship, drives)]
+        session.usageRefusableInput = usageRefusableInput
       }
       handover = this.host.handToProvider(
         session,
@@ -480,6 +498,7 @@ export class SendBlock {
       )
       await handover.accepted
     } catch (error) {
+      if (session.usageRefusableInput === usageRefusableInput) delete session.usageRefusableInput
       this.host.settleUnacceptedAsk(session, askAttempt, error)
       if (error instanceof TurnInProgress && session.personalHandover === personalHandover)
         session.personalWorkTurn = personalWorkTurnBefore

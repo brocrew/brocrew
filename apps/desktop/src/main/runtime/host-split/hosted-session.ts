@@ -617,6 +617,7 @@ interface HostedSession extends LiveHistoryState {
    * window is one statement wide; the point is that the claim is made where the claim is true.
    */
   handingOver: readonly QueuedMessage[]
+  usageRefusableInput?: readonly QueuedMessage[]
   /**
    * 🔴 **D-004 · R101 — this child died because the sign-in it was launched with was revoked**
    * (`cause: 'auth_stale'`, fatal). Set by {@link RuntimeHost.deliver}, read once the teardown is

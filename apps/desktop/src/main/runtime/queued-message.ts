@@ -1,5 +1,9 @@
 import type { HandedPath } from '../../shared/attachment-contracts'
-import type { MailboxKind, TheQuestionItAsks } from '../../shared/conversation-events'
+import type {
+  MailboxKind,
+  QueuedMessageEvent,
+  TheQuestionItAsks,
+} from '../../shared/conversation-events'
 import type { TurnAuthorship } from '../../shared/human-answer-contracts'
 import { randomUUID } from 'node:crypto'
 import type { AStopAskedFor, TurnOrigin } from './turn-origin'
@@ -31,6 +35,8 @@ export const newQueuedMessageId = (): string => `msg_${randomUUID()}`
 export interface QueuedMessage {
   /** Its durable queue ending was written before this move's provider handoff. */
   moveHandoverStarted?: true
+  /** A provider refused these words before it could work on them. */
+  retryAfterUsageRefusal?: { readonly account: string | null; readonly at: number }
   /**
    * 🔴 **What this message is called** (354) — see {@link newQueuedMessageId}.
    *
@@ -198,3 +204,30 @@ export const queuedDisclosure = (
       ? {}
       : { attribution: queued.authorship.attribution }),
   }))
+
+export function rowOfHeldMessage(held: QueuedMessage): QueuedMessageEvent {
+  return {
+    type: 'message_queued',
+    messageId: held.id,
+    kind: held.kind,
+    text: held.text,
+    ...(held.attachments.length === 0 ? {} : { attachments: [...held.attachments] }),
+    ...held.authorship,
+    ...(held.piece === undefined ? {} : { piece: held.piece }),
+    ...(held.label === undefined ? {} : { label: held.label }),
+    ...(held.rebrief === undefined ? {} : { rebrief: held.rebrief }),
+    ...(held.drives === undefined ? {} : { drives: held.drives }),
+    ...(held.about === undefined ? {} : { about: held.about }),
+    ...(held.asks === undefined ? {} : { asks: held.asks }),
+    ...(held.unansweredQuestion === undefined
+      ? {}
+      : { unansweredQuestion: held.unansweredQuestion }),
+    ...(held.providerFailureHolder === undefined
+      ? {}
+      : { providerFailureHolder: held.providerFailureHolder }),
+    ...(held.messageAct === undefined ? {} : { messageAct: held.messageAct }),
+    ...(held.retryAfterUsageRefusal === undefined
+      ? {}
+      : { retryAfterUsageRefusal: held.retryAfterUsageRefusal }),
+  }
+}

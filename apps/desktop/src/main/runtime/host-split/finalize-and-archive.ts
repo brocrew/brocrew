@@ -286,10 +286,7 @@ export class FinalizeAndArchive {
   }
 
   /** {@link startForWhatItHeld} by id, onto `watching` or no window. */
-  private async startToSendWhatItHeld(
-    sessionId: string,
-    watching: RuntimeEventSink | null,
-  ): Promise<void> {
+  async startToSendWhatItHeld(sessionId: string, watching: RuntimeEventSink | null): Promise<void> {
     try {
       // Only words that drive a turn start it; notices and a new brief wait for its next input.
       if (this.host.heldAtAStop().get(sessionId)?.some(isRunnableHeldMessage) !== true) return

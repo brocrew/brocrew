@@ -20,7 +20,7 @@ import { recheckHandedPaths } from '../handed-path'
 import { errorMessage } from '@brobot2/runtime/wire-values'
 import { ItStoppedUnderTheDelivery } from './deliveries'
 import { TurnInProgress } from '@brobot2/runtime'
-import { newQueuedMessageId, type QueuedMessage } from '../queued-message'
+import { newQueuedMessageId, rowOfHeldMessage, type QueuedMessage } from '../queued-message'
 import { whoseWordsTheseAre, type WhatTheGateDecided, type WhatTheGateIsAsked } from './whose-words'
 import type { HostedSession } from './hosted-session'
 import type { ModelAndEffort } from '../../../shared/model-choice-contracts'
@@ -73,6 +73,10 @@ interface QueuedDeliveriesHost {
       readonly facts: TurnFacts
       readonly ifItLosesTheRace: 'pass-it-on'
       readonly says: AgentMessageKind | null
+      readonly messageToHold: (
+        authorship: QueuedMessage['authorship'],
+        drives: string | null,
+      ) => QueuedMessage
       readonly onAStop?: 'start-it-again'
     },
   ): Promise<WordsKeptForItsStart | void>
@@ -316,6 +320,47 @@ export class QueuedDeliveries {
       from?.who === 'a-caller-with-an-id' && says !== null
         ? this.host.theReceiverOf(session.id, facts)
         : {}
+    const messageToHold = (
+      authorship: QueuedMessage['authorship'],
+      drives: string | null,
+    ): QueuedMessage => {
+      // ⚑ **D-016 · commit 6 · R4 — the piece of this conversation's these words drive**, held with
+      // them so the turn they become drives it, and so work they do not drive is not held for them.
+      // 🔴 **F088 · and the piece they name, when they are an agent's**, for the sender line the flush
+      // composes. A work reminder also keeps its exact incident piece for its final delivery check.
+      const about =
+        from?.who === 'a-caller-with-an-id' || facts.appNotice === 'a-work-wait-needs-attention'
+          ? (facts.aboutPiece?.piece ?? null)
+          : null
+      // ⚑ **The authorship rides the held message** (406, widened at 413) — see
+      // {@link QueuedMessage.authorship}: the flush builds its `user_turn` from this record, so
+      // anything left on the event alone would be dropped by exactly the branch a busy parent takes.
+      return {
+        id: newQueuedMessageId(),
+        kind,
+        text,
+        since: this.host.now(),
+        attachments: handed.paths,
+        // ⚑ **413 — the whole authorship rides the held message**, computed here because `by` is a
+        // fact about the moment somebody asked and not about the moment a turn happened to end.
+        // ⚑ **687 · and what the caller said the words are** — see {@link UserTurnEvent.says}.
+        authorship,
+        // ⚑ **D-016 · the piece a held brief gives, or a held new brief names** — see
+        // {@link QueuedMessage.piece}. The flush composes the provider's string, so a piece left
+        // behind here is a brief that arrives with no label on it.
+        ...(carried === null
+          ? {}
+          : { piece: carried.piece, label: carried.label, ...theRebriefMark }),
+        ...(drives === null ? {} : { drives }),
+        // ⚑ **414** — see {@link QueuedMessage.origin}: the flush has no `by` to derive from.
+        ...(from === null ? {} : { origin: from }),
+        // ⚑ **The question a held question's notice asks** — see {@link QueuedMessage.asks}.
+        ...(facts.asks === undefined ? {} : { asks: facts.asks }),
+        ...(facts.messageAct === undefined ? {} : { messageAct: facts.messageAct }),
+        // 🔴 **F088 · and the piece an agent's note or follow-up names** — see {@link QueuedMessage.about}.
+        ...(about === null ? {} : { about }),
+      }
+    }
     if (idle) {
       // ⚠️ `send` re-checks the paths itself, so this costs one extra `stat` on the idle path — the
       // honest price of the atomicity above, and the send's own gate is not this method's to skip.
@@ -340,6 +385,7 @@ export class QueuedDeliveries {
           facts,
           ifItLosesTheRace: 'pass-it-on',
           says,
+          messageToHold,
           ...(onAStop === undefined ? {} : { onAStop: 'start-it-again' as const }),
         })
       } catch (error) {
@@ -398,70 +444,12 @@ export class QueuedDeliveries {
     // again for these words, behind whatever arrived meanwhile.
     if (onAStop !== undefined && this.host.itStoppedUnder(session)) return onAStop(sessionId)
     this.host.assertAcceptsMessages(session, 'queue')
-    const id = newQueuedMessageId()
-    // ⚑ **D-016 · commit 6 · R4 — the piece of this conversation's these words drive**, held with
-    // them so the turn they become drives it, and so work they do not drive is not held for them.
-    const drives = this.host.thePieceTheseWordsDrive(session.id, facts)
-    // 🔴 **F088 · and the piece they name, when they are an agent's**, for the sender line the flush
-    // composes. A work reminder also keeps its exact incident piece for its final delivery check.
-    const about =
-      from?.who === 'a-caller-with-an-id' || facts.appNotice === 'a-work-wait-needs-attention'
-        ? (facts.aboutPiece?.piece ?? null)
-        : null
-    // ⚑ **The authorship rides the held message** (406, widened at 413) — see
-    // {@link QueuedMessage.authorship}: the flush builds its `user_turn` from this record, so
-    // anything left on the event alone would be dropped by exactly the branch a busy parent takes.
-    const held: QueuedMessage = {
-      id,
-      kind,
-      text,
-      since: this.host.now(),
-      attachments: handed.paths,
-      // ⚑ **413 — the whole authorship rides the held message**, computed here because `by` is a
-      // fact about the moment somebody asked and not about the moment a turn happened to end.
-      // ⚑ **687 · and what the caller said the words are** — see {@link UserTurnEvent.says}.
-      authorship: whoseWordsTheseAre(by, this.profileOf, facts, says ?? undefined),
-      // ⚑ **D-016 · the piece a held brief gives, or a held new brief names** — see
-      // {@link QueuedMessage.piece}. The flush composes the provider's string, so a piece left
-      // behind here is a brief that arrives with no label on it.
-      ...(carried === null
-        ? {}
-        : { piece: carried.piece, label: carried.label, ...theRebriefMark }),
-      ...(drives === null ? {} : { drives }),
-      // ⚑ **414** — see {@link QueuedMessage.origin}: the flush has no `by` to derive from.
-      ...(from === null ? {} : { origin: from }),
-      // ⚑ **The question a held question's notice asks** — see {@link QueuedMessage.asks}.
-      ...(facts.asks === undefined ? {} : { asks: facts.asks }),
-      ...(facts.messageAct === undefined ? {} : { messageAct: facts.messageAct }),
-      // 🔴 **F088 · and the piece an agent's note or follow-up names** — see {@link QueuedMessage.about}.
-      ...(about === null ? {} : { about }),
-    }
-    const queued: QueuedMessageEvent = {
-      type: 'message_queued',
-      // ⚑ **The durable half of the name** (354) — the slot's copy dies with the process; this one
-      // is what a reader rebuilding from the ledger has.
-      messageId: id,
-      // ⚑ **Written for every kind** (394), so `mailboxOf` reads what a live host said rather than
-      // inferring it from a gap that also means *a row written before this dispatch*.
-      kind,
-      text,
-      ...(handed.paths.length > 0 ? { attachments: handed.paths } : {}),
-      // ⚑ **On the held row as well as on the turn it becomes** (406, 687 R22) — who wrote the words
-      // is a fact about the words. 🔴 **657 · the entry's own authorship, not a second read of it**.
-      ...held.authorship,
-      // ⚑ **D-016 · the piece a held brief gives or a held new brief names**, on the row read
-      // first — see {@link QueuedMessageEvent.piece} and {@link QueuedMessageEvent.rebrief}.
-      ...(carried === null
-        ? {}
-        : { piece: carried.piece, label: carried.label, ...theRebriefMark }),
-      // ⚑ **D-016 · commit 6 · R4** — see {@link QueuedMessageEvent.drives}.
-      ...(drives === null ? {} : { drives }),
-      // ⚑ **F088** — see {@link QueuedMessageEvent.about}.
-      ...(about === null ? {} : { about }),
-      // ⚑ See {@link QueuedMessageEvent.asks}.
-      ...(held.asks === undefined ? {} : { asks: held.asks }),
-      ...(held.messageAct === undefined ? {} : { messageAct: held.messageAct }),
-    }
+    const held = messageToHold(
+      whoseWordsTheseAre(by, this.profileOf, facts, says ?? undefined),
+      this.host.thePieceTheseWordsDrive(session.id, facts),
+    )
+    const { id } = held
+    const queued = rowOfHeldMessage(held)
     if (giving !== null) {
       this.recordTheGive(session, giving, id, null, { queued, mailboxEntry: held })
     } else {

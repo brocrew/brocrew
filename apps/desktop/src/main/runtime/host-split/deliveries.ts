@@ -73,8 +73,14 @@ function isANoticeForItsNextInput(message: Pick<QueuedMessage, 'authorship'>): b
  * Whether held words drive a turn of their own. A notice for the next input does not, and neither
  * does a new brief: it waits in the mailbox and goes with the next ordinary input.
  */
-function isRunnableHeldMessage(message: Pick<QueuedMessage, 'authorship' | 'rebrief'>): boolean {
-  return !isANoticeForItsNextInput(message) && message.rebrief !== true
+function isRunnableHeldMessage(
+  message: Pick<QueuedMessage, 'authorship' | 'rebrief' | 'retryAfterUsageRefusal'>,
+): boolean {
+  return (
+    message.retryAfterUsageRefusal === undefined &&
+    !isANoticeForItsNextInput(message) &&
+    message.rebrief !== true
+  )
 }
 
 /** Whether anything held in its mailbox would drive a turn. */

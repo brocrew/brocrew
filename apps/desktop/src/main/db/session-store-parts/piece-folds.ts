@@ -499,6 +499,8 @@ export function createPieceFoldsPart(deps: PieceFoldsPartDeps) {
         stored.appNotice,
         stored.providerFailureHolder,
       )
+      const retry = stored.retryAfterUsageRefusal as
+        { account?: unknown; at?: unknown } | null | undefined
       return [
         {
           messageId,
@@ -513,6 +515,11 @@ export function createPieceFoldsPart(deps: PieceFoldsPartDeps) {
           ...(isAStoredId(stored.drives) ? { drives: stored.drives } : {}),
           ...(isAStoredId(stored.about) ? { about: stored.about } : {}),
           ...(holder === undefined ? {} : { providerFailureHolder: holder }),
+          ...(retry != null &&
+          typeof retry.at === 'number' &&
+          (retry.account === null || typeof retry.account === 'string')
+            ? { retryAfterUsageRefusal: { account: retry.account, at: retry.at } }
+            : {}),
           ...(theQuestionItAsks(stored.asks) ?? {}),
           ...(unansweredQuestion === undefined ? {} : { unansweredQuestion }),
           ...(isAStoredId(stored.messageAct) ? { messageAct: stored.messageAct } : {}),

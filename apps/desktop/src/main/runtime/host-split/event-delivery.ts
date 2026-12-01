@@ -72,6 +72,11 @@ interface EventDeliveryHost {
   keepAWindowFirstSeen(): void
   keepWhatALimitCut(session: HostedSession, turn: OpenTurn, limit: TurnLimit): void
   keepWhatItsProgramCut(session: HostedSession): void
+  settleUsageRefusableInput(
+    session: HostedSession,
+    event: Extract<RuntimeEvent, { type: 'turn' }>,
+    at: number,
+  ): void
   lookAtTheLimitAgain(provider: Provider): void
   markItsProvidersReset(session: HostedSession, at: number): RuntimeEventMessage[]
   noteStaleEvent(session: HostedSession): void
@@ -646,6 +651,8 @@ export class EventDelivery {
     // ordering holds by POSITION rather than by the fact that {@link runFlush} happens to await
     // first, which is a fact a later edit is free to change.
     if (event.type === 'turn') {
+      if (!endsOnlyProviderWork(event))
+        keepGoing(() => this.host.settleUsageRefusableInput(session, event, at), undefined)
       if (event.state === 'completed' || event.state === 'interrupted') {
         session.questionWakeDue = { at, completed: event.state === 'completed' }
       } else delete session.questionWakeDue

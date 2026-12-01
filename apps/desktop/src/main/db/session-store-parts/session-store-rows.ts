@@ -115,6 +115,7 @@ export interface WaitingMessage {
   readonly drives?: string
   readonly about?: string
   readonly providerFailureHolder?: string
+  readonly retryAfterUsageRefusal?: { readonly account: string | null; readonly at: number }
   readonly asks?: TheQuestionItAsks
   readonly unansweredQuestion?: TheQuestionItAsks
   readonly messageAct?: string
