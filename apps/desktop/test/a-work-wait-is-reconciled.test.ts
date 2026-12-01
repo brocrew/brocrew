@@ -88,7 +88,6 @@ describe('a work wait is reconciled without a window', () => {
       ),
     )
   }
-
   const notices = (owner: string) =>
     store
       .events(owner)
@@ -237,7 +236,6 @@ describe('a work wait is reconciled without a window', () => {
     db.close()
     for (const folder of [userData, root]) rmSync(folder, { recursive: true, force: true })
   })
-
   const waitContext = {
     host: () => host,
     replaceHost: (value: RuntimeHost) => {
