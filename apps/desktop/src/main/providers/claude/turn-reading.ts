@@ -98,7 +98,7 @@ const contentOf = (record: Json): unknown =>
  * Not a tool's answer, not the harness speaking in the user's name (`isMeta`, a compaction's
  * summary, an array of text blocks alone), not a sub-agent's.
  */
-function isHandedOver(record: Json): boolean {
+export function isHandedOver(record: Json): boolean {
   if (record['isMeta'] === true || record['isCompactSummary'] === true) return false
   if (record['isSidechain'] === true) return false
   const content = contentOf(record)

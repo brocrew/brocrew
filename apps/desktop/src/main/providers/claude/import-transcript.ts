@@ -11,6 +11,8 @@ import {
 } from '@brobot2/runtime/claude'
 import { wrapUnknown, type RuntimeEvent } from '@brobot2/runtime'
 import { isPlainRecord, isRecord } from '@brobot2/runtime/wire-values'
+import { textOf } from '../../archive/turn-reading'
+import { isHandedOver } from './turn-reading'
 
 type Record_ = Record<string, unknown>
 
@@ -146,6 +148,8 @@ function userEvents(record: Record_, state: ImportState): TranscriptEvent[] {
     return content.trim() === '' ? [] : [userTurn(record, content)]
   }
   if (!Array.isArray(content)) return []
+  // Text beside an image is the person's own prompt, read as live turn reading reads it.
+  if (isHandedOver(record)) return [userTurn(record, textOf(content))]
 
   const events: TranscriptEvent[] = []
   let injected = false
