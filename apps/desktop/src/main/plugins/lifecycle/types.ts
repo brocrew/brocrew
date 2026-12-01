@@ -60,6 +60,7 @@ export interface LifecycleOptions {
     legacyRepoList?: { bytes: Uint8Array; sha256: string; appVersion: string }
     names: Readonly<Record<string, string>>
   }>
+  hasAppLease?: () => boolean
   runtime: LifecycleRuntime
   /** Synchronous central broker/consumer admission revocation, before any await. */
   deny(pluginId: string): void
@@ -102,6 +103,8 @@ export interface Running {
   run: LifecycleRun
   package: VerifiedPluginPackage
   ended: boolean
+  broker?: { keepWhenIdle(): boolean; confirmExit(): void }
+  onStopProof?: () => void
   exitProven?: boolean
   revocation?: Promise<void>
   priorityClamped?: boolean | null

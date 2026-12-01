@@ -172,6 +172,12 @@ export async function pluginProviderFixture(
   })
   await new Promise<void>((resolve) => http.listen(0, '127.0.0.1', resolve))
   const url = `http://127.0.0.1:${(http.address() as AddressInfo).port}/mcp`
+  const server = createPrivatePluginPort({
+    url,
+    credential,
+    diagnostic: options.diagnostic,
+    completionReceipts: options.completionReceipts,
+  })
   const broker = createPluginToolBroker({
     binding: { pluginId: 'fern', installId: 'fixture-install', epoch: 'fixture-epoch' },
     reservedNamespace: 'brobot',
@@ -189,18 +195,14 @@ export async function pluginProviderFixture(
         additionalProperties: false,
       },
     })),
-    server: createPrivatePluginPort({
-      url,
-      credential,
-      diagnostic: options.diagnostic,
-      completionReceipts: options.completionReceipts,
-    }),
+    server,
     audit: (event) => audit.push(event),
   })
   const routes: Awaited<ReturnType<typeof openManagedPluginRoute>>[] = []
   const workspace = broker.owner.attach('fictional-workspace')
   return {
     broker,
+    server,
     credential,
     seen,
     audit,

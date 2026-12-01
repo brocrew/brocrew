@@ -32,6 +32,7 @@ import { PluginSupervisorError } from '../supervisor/protocol'
 import { downloadPluginArchive } from './download'
 import { LifecycleEffects, type Effect } from './files'
 import { bounded, PluginWorkQueue } from './plugin-work'
+import { ToolHostWork, proveToolStop, waitForToolStop } from './tool-host-work'
 import { PluginPackageVault } from './vault'
 import type {
   LifecycleOptions,
@@ -68,10 +69,12 @@ export class PluginLifecycleController {
   private readonly runs = new Map<string, Running>()
   private readonly pluginWork = new PluginWorkQueue(() => this.draining && pending())
   private readonly attachmentChecks = new WeakMap<object, WorkspaceAdmissionCheck>()
-  private toolRestarts = new Map<
-    string,
-    { runId: string | undefined; work: Promise<void>; restartAfter: boolean }
-  >()
+  readonly toolHosts = new ToolHostWork(
+    this.runs,
+    this.pluginWork,
+    () => this.options.hasAppLease?.() !== false,
+    (id, runId, stopped, restart) => this.cyclePluginTools(id, runId, stopped, restart),
+  )
   private toolRestartBlocks = new Map<string, symbol>()
   private readonly attempted = new Set<string>()
   private readonly localOperations = new Set<string>()
@@ -717,10 +720,13 @@ export class PluginLifecycleController {
     })
     const running: Running = { run, installId: install.installId, package: checked, ended: false }
     this.runs.set(install.pluginId, running)
+    // The last lease can disappear while the host is being started.
+    if (this.options.hasAppLease?.() === false)
+      this.toolHosts.stopIdlePluginTools(install.pluginId, run.runId)
     this.agentScopeChanged()
     const ended = (proven: boolean) => {
       if (this.runs.get(install.pluginId) !== running) return
-      if (proven) running.exitProven = true
+      if (proven) proveToolStop(running)
       if (running.ended) return
       running.ended = true
       const diagnostic = run.startupDiagnostic?.()
@@ -757,7 +763,7 @@ export class PluginLifecycleController {
         () => ended(false),
       )
       .catch(() => undefined)
-    if (this.draining) this.stopForDrain(running)
+    if (this.draining) this.stopForDrain(install.pluginId, running)
     const connection = await run.ready()
     if (connection.priorityClamped !== undefined)
       running.priorityClamped =
@@ -1103,94 +1109,60 @@ export class PluginLifecycleController {
   /** Supervisor-only plugin repair. It does not mutate installations, profiles or other leases.
    * The callback belongs to the retained broker for runId; it runs only after exact physical exit. */
   restartPluginTools(id: string, runId: string | undefined, stopped: () => void): Promise<void> {
-    return this.cyclePluginTools(id, runId, stopped, true)
+    return this.toolHosts.restart(id, runId, stopped)
   }
-  /** Last-app fallback for a plugin that cannot prove cancelled calls ended. */
-  stopPluginTools(id: string, runId: string | undefined, stopped: () => void): Promise<void> {
-    return this.cyclePluginTools(id, runId, stopped, false)
-  }
-  private cyclePluginTools(
+  private async cyclePluginTools(
     id: string,
     runId: string | undefined,
     stopped: () => void,
     restartAfter: boolean,
   ): Promise<void> {
-    const prior = this.toolRestarts.get(id)
-    if (prior) {
-      if (runId !== undefined && prior.runId !== runId)
-        return Promise.reject(new PluginSupervisorError('unavailable'))
-      return prior.work.then(() =>
-        prior.restartAfter === restartAfter
-          ? stopped()
-          : this.cyclePluginTools(id, undefined, stopped, restartAfter),
-      )
-    }
-    const work = this.withPlugin(id, async () => {
-      const install = this.current(id),
-        running = this.runs.get(id)
-      if (
-        !install ||
-        (runId !== undefined && running?.run.runId !== runId) ||
-        (running && running.installId !== install.installId) ||
-        (this.blocks.has(id) && this.blocks.get(id) !== this.toolRestartBlocks.get(id))
-      )
-        return refuse()
-      const token = this.block(id)
-      this.toolRestartBlocks.set(id, token)
-      this.cleanup.add(id)
-      // Prevent the intentional exit watcher from starting a competing revocation.
-      if (running) running.ended = true
-      if (running && !running.exitProven) {
-        try {
-          // Either exact stop or the retained positive exit witness is sufficient.
-          // A rejected exit witness cannot turn a still-pending stop into success.
-          const exited = running.run.exited.catch(() => new Promise<void>(() => {}))
-          await bounded(() =>
-            Promise.race([Promise.resolve().then(() => running.run.stop()), exited]),
-          )
-        } catch (error) {
-          // Keep the exact identity after a timeout. A later positive witness is
-          // a wakeup only; the bridge and this method recheck every admission fence.
-          void running.run.exited
-            .then(() => {
-              if (
-                !this.draining &&
-                this.runs.get(id) === running &&
-                this.current(id)?.installId === install.installId &&
-                this.blocks.get(id) === token
-              )
-                this.options.onHostExit?.(id, running.run.runId)
-            })
-            .catch(() => undefined)
-          throw error
-        }
-        running.exitProven = true
-      }
+    const install = this.current(id),
+      running = this.runs.get(id)
+    if (
+      !install ||
+      (runId !== undefined && running?.run.runId !== runId) ||
+      (running && running.installId !== install.installId) ||
+      (this.blocks.has(id) && this.blocks.get(id) !== this.toolRestartBlocks.get(id))
+    )
+      return refuse()
+    const token = this.block(id)
+    this.toolRestartBlocks.set(id, token)
+    this.cleanup.add(id)
+    const current = () =>
+      !this.draining &&
+      this.runs.get(id) === running &&
+      this.blocks.get(id) === token &&
+      this.current(id)?.installId === install.installId
+    const finish = async () => {
+      if (!current()) return pending()
       stopped()
-      // Exact host/descendant exit can now discharge the retained broker's execution barrier.
       await this.revoke(install)
-      if (this.draining || this.runs.get(id) !== running || this.blocks.get(id) !== token)
-        return pending()
+      if (!current()) return pending()
       this.runs.delete(id)
-      this.agentScopeChanged()
       this.attempted.delete(id)
-      if (restartAfter) {
-        await this.ensureRunning(
-          install,
-          running?.package ?? (await this.vault.load(this.descriptor(install))),
-        )
-        if (this.draining || this.blocks.get(id) !== token) return pending()
-        this.given(install)
+      this.agentScopeChanged()
+      const hasDemand = restartAfter || [...this.workspaces.values()].some((one) => one.live)
+      if (hasDemand && this.options.hasAppLease?.() !== false) {
+        const pkg = running?.package ?? (await this.vault.load(this.descriptor(install)))
+        if (this.options.hasAppLease?.() !== false) {
+          await this.ensureRunning(install, pkg)
+          if (this.draining || this.blocks.get(id) !== token) return pending()
+          this.given(install)
+        }
       }
       this.cleanup.delete(id)
       if (this.blocks.get(id) === token) this.blocks.delete(id)
-      this.agentScopeChanged()
       if (this.toolRestartBlocks.get(id) === token) this.toolRestartBlocks.delete(id)
-    }).finally(() => {
-      if (this.toolRestarts.get(id)?.work === work) this.toolRestarts.delete(id)
-    })
-    this.toolRestarts.set(id, { runId, work, restartAfter })
-    return work
+      this.agentScopeChanged()
+    }
+    if (running) running.ended = true
+    if (running && !running.exitProven) {
+      await waitForToolStop(running, () => {
+        void this.withPlugin(id, finish).catch(() => undefined)
+      })
+    }
+    await finish()
   }
   private async stop(id: string, operationId: string): Promise<void> {
     const run = this.runs.get(id)
@@ -1530,7 +1502,7 @@ export class PluginLifecycleController {
       }
     })
   }
-  private stopForDrain(running: Running): void {
+  private stopForDrain(id: string, running: Running): void {
     if (this.drainStops.has(running)) return
     const stopped = (async () => {
       const [, exit] = await Promise.allSettled([
@@ -1544,6 +1516,9 @@ export class PluginLifecycleController {
           }),
         })
       await running.revocation
+      const repair = this.toolRestartBlocks.get(id)
+      if (repair && this.runs.get(id) === running && this.blocks.get(id) === repair)
+        this.cleanup.delete(id)
     })()
     void stopped.catch(() => undefined)
     this.drainStops.set(running, stopped)
@@ -1554,7 +1529,7 @@ export class PluginLifecycleController {
     for (const call of this.profileCalls.values()) call.abort()
     // The supervisor bounds its caller's wait while retaining this exact cleanup barrier.
     this.drainWork ??= (async () => {
-      for (const running of this.runs.values()) this.stopForDrain(running)
+      for (const [id, running] of this.runs) this.stopForDrain(id, running)
       // Work already admitted may start another run. Stop it before waiting for its readiness.
       await this.pluginWork.settled()
       const results = await Promise.allSettled(this.drainStops.values())
