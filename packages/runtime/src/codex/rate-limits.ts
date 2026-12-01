@@ -1,3 +1,4 @@
+import { limitWindowFromNotice } from '@brobot2/shared'
 import type { RuntimeEvent, TurnLimit } from '../events'
 import { isRecord, readField, readNumber, readString } from '../wire-values'
 
@@ -9,39 +10,119 @@ import { isRecord, readField, readNumber, readString } from '../wire-values'
  */
 const RATE_LIMIT_WARN_PERCENT = 90
 
+/** One window slot of a bucket, as the provider last reported it. */
+interface CodexWindow {
+  readonly slot: 'primary' | 'secondary'
+  /** False when the provider sent no window in this slot. */
+  readonly present: boolean
+  /** A percentage, or undefined when not reported. */
+  readonly usedPercent: number | undefined
+  /** Epoch seconds, or `0` when absent or unusable. */
+  readonly resetsAt: number
+  readonly durationMins: number | undefined
+}
+
 /**
- * The user-facing line for a rate-limit snapshot that is constraining the session, or `null` for the
- * routine heartbeat.
+ * One bucket's held snapshot, decoded once: what the notice, the turn's wall, expiry and the usage
+ * reading all read. Both slots are always listed, so the fullest window is chosen as before even
+ * when one slot is missing.
+ */
+interface CodexBucket {
+  readonly reached: string
+  readonly spendControl: boolean
+  readonly limitName: string
+  readonly limitId: string
+  readonly windows: readonly CodexWindow[]
+}
+
+function decodeCodexBucket(snapshot: Record<string, unknown>): CodexBucket {
+  return {
+    reached: readString(snapshot, 'rateLimitReachedType'),
+    spendControl: readField(snapshot, 'spendControlReached') === true,
+    limitName: readString(snapshot, 'limitName'),
+    limitId: readString(snapshot, 'limitId'),
+    windows: (['primary', 'secondary'] as const).map((slot) => {
+      const window = readField(snapshot, slot)
+      const resetsAt = readNumber(window, 'resetsAt')
+      return {
+        slot,
+        present: isRecord(window),
+        usedPercent: readNumber(window, 'usedPercent'),
+        resetsAt: resetsAt !== undefined && resetsAt > 0 ? resetsAt : 0,
+        durationMins: readNumber(window, 'windowDurationMins'),
+      }
+    }),
+  }
+}
+
+/** A limit notice: the words a person reads, with the same fact typed beside them for the readers. */
+type LimitNotice = Extract<RuntimeEvent, { type: 'error' }>
+
+/** Compose a notice from what follows its phrase, so the fact's window is the key the words give. */
+function notice(
+  phrase: 'is rate-limited' | 'has reached its spend control' | 'is approaching its rate limit',
+  after: string,
+  resetsAt: number,
+  usedPercent: number | null,
+): LimitNotice {
+  return {
+    type: 'error',
+    message: `codex ${phrase}${after}`,
+    fatal: false,
+    providerLimit: {
+      provider: 'codex',
+      window: limitWindowFromNotice(after),
+      standing: phrase === 'is approaching its rate limit' ? 'about-to-stop' : 'stopped',
+      resetsAt: resetsAt > 0 ? resetsAt * 1000 : null,
+      usedPercent,
+    },
+  }
+}
+
+/**
+ * The notice for a rate-limit snapshot that is constraining the session, or `null` for the routine
+ * heartbeat.
  *
  * Pure and per-frame: a `null` field means "not reported here", never "reset"; {@link RateLimitWatch}
  * does the merging across frames. `credits` is not a gate, because a zero balance is normal. One
  * window (the fullest) supplies both the percentage and the reset, so the sentence never mixes
- * windows. `qualify` names the bucket (`limitName`/`limitId`) only when naming distinguishes
- * something; see {@link RateLimitWatch.qualifies}.
+ * windows. A frame judged alone never names its bucket.
  */
-export function rateLimitPressure(snapshot: unknown, qualify = false): string | null {
+export function rateLimitPressure(snapshot: unknown): LimitNotice | null {
   if (!isRecord(snapshot)) return null
-  const reached = readString(snapshot, 'rateLimitReachedType')
-  // The window the sentence is about: the fuller one, if any.
-  const worst = fullestWindow(snapshot)
-  const resets = windowResetsAt(worst?.window)
-  const when = resets > 0 ? `; resets ${new Date(resets * 1000).toISOString()}` : ''
-  // The bucket's own display name, else its id, else nothing.
-  const named = readString(snapshot, 'limitName') || readString(snapshot, 'limitId')
-  const where = qualify && named ? ` on the ${named} limit` : ''
+  return bucketPressure(decodeCodexBucket(snapshot), false)
+}
+
+/**
+ * {@link rateLimitPressure} for a decoded bucket. `qualify` names the bucket (`limitName`/`limitId`)
+ * only when naming distinguishes something; see {@link RateLimitWatch.qualifies}.
+ */
+function bucketPressure(bucket: CodexBucket, qualify: boolean): LimitNotice | null {
+  // The window the sentence is about: the fuller one.
+  const worst = fullestWindow(bucket)
+  const when = worst.resetsAt > 0 ? `; resets ${new Date(worst.resetsAt * 1000).toISOString()}` : ''
+  const where = bucketWhere(bucket, qualify)
   // The wall, as the provider reports it.
-  if (reached) {
-    return `codex is rate-limited (${reached})${where} — the turn may stall until it resets${when}`
+  if (bucket.reached) {
+    const after = ` (${bucket.reached})${where} — the turn may stall until it resets${when}`
+    return notice('is rate-limited', after, worst.resetsAt, null)
   }
-  if (readField(snapshot, 'spendControlReached') === true) {
-    return `codex has reached its spend control${where} — the turn may stall until it resets${when}`
+  if (bucket.spendControl) {
+    const after = `${where} — the turn may stall until it resets${when}`
+    return notice('has reached its spend control', after, worst.resetsAt, null)
   }
   // The approach: the fuller window carries it.
-  if (!worst || worst.used < RATE_LIMIT_WARN_PERCENT) return null
-  return (
-    `codex is approaching its rate limit${where} — ${Math.round(worst.used)}% of ` +
-    `${windowName(worst.window)} used${when}`
-  )
+  const used = worst.usedPercent ?? -1
+  if (used < RATE_LIMIT_WARN_PERCENT) return null
+  const figure = Math.round(used)
+  const after = `${where} — ${figure}% of ${windowName(worst)} used${when}`
+  return notice('is approaching its rate limit', after, worst.resetsAt, figure)
+}
+
+/** ` on the X limit`: the bucket's own display name, else its id, when naming distinguishes it. */
+function bucketWhere(bucket: CodexBucket, qualify: boolean): string {
+  const named = bucket.limitName || bucket.limitId
+  return qualify && named ? ` on the ${named} limit` : ''
 }
 
 /**
@@ -139,19 +220,15 @@ export class RateLimitWatch {
     const key = this.mainKey()
     const snapshot = key === null ? undefined : this.buckets.get(key)?.snapshot
     if (snapshot === undefined) return { provider: 'codex' }
-    const window =
-      readString(snapshot, 'rateLimitReachedType') ||
-      readString(snapshot, 'limitName') ||
-      readString(snapshot, 'limitId')
-    const full = [readField(snapshot, 'primary'), readField(snapshot, 'secondary')].filter(
-      (one) => (readNumber(one, 'usedPercent') ?? 0) >= 100,
-    )
+    const bucket = decodeCodexBucket(snapshot)
+    const window = bucket.reached || bucket.limitName || bucket.limitId
+    const full = bucket.windows.filter((one) => (one.usedPercent ?? 0) >= 100)
     const resets =
       this.ordinaryUsageAllowed === false || window.endsWith('_credits_depleted')
         ? 0
         : full.length > 0
-          ? Math.max(...full.map(windowResetsAt))
-          : windowResetsAt(fullestWindow(snapshot)?.window)
+          ? Math.max(...full.map((one) => one.resetsAt))
+          : fullestWindow(bucket).resetsAt
     return {
       provider: 'codex',
       ...(window === '' ? {} : { window }),
@@ -171,7 +248,7 @@ export class RateLimitWatch {
    * a baseline; the others are held so a later rolling frame merges into a real snapshot, but a
    * rolling frame for any bucket does speak.
    */
-  seed(response: unknown, now: number = Date.now(), askedAt: number = now): string[] {
+  seed(response: unknown, now: number = Date.now(), askedAt: number = now): LimitNotice[] {
     const top = readField(response, 'rateLimits')
     const primary = readString(top, 'limitId')
     if (primary !== '') this.primaryLimitId = primary
@@ -212,10 +289,10 @@ export class RateLimitWatch {
   }
 
   /**
-   * Take one `rateLimits` payload; answer with the line to show, or `null` for nothing new. `now` is
-   * in milliseconds and injectable for tests.
+   * Take one `rateLimits` payload; answer with the notice to show, or `null` for nothing new. `now`
+   * is in milliseconds and injectable for tests.
    */
-  observe(incoming: unknown, now: number = Date.now()): string | null {
+  observe(incoming: unknown, now: number = Date.now()): LimitNotice | null {
     if (!isRecord(incoming)) {
       this.lastObserved = null
       return null
@@ -225,14 +302,14 @@ export class RateLimitWatch {
     this.lastObserved = { key, frame: incoming }
     // Over the cap: judged alone, with no merged memory.
     if (key === null) {
-      const line = rateLimitPressure(incoming)
-      if (line === null) {
+      const said = rateLimitPressure(incoming)
+      if (said === null) {
         this.overflowSaid = null
         return null
       }
-      if (line === this.overflowSaid) return null
-      this.overflowSaid = line
-      return line
+      if (said.message === this.overflowSaid) return null
+      this.overflowSaid = said.message
+      return said
     }
     const bucket = this.buckets.get(key) ?? { snapshot: {}, said: null }
     bucket.snapshot = mergeSparse(bucket.snapshot, incoming)
@@ -245,19 +322,20 @@ export class RateLimitWatch {
     return this.speak(key, bucket)
   }
 
-  /** The line this bucket has to show now, deduped against its last one. */
-  private speak(key: string, bucket: RateLimitBucket): string | null {
-    const line = this.isMain(key)
-      ? mainLimitPressure(bucket.snapshot, this.qualifies(key), this.ordinaryUsageAllowed)
-      : rateLimitPressure(bucket.snapshot, this.qualifies(key))
+  /** The notice this bucket has to show now, deduped against its last one. */
+  private speak(key: string, bucket: RateLimitBucket): LimitNotice | null {
+    const decoded = decodeCodexBucket(bucket.snapshot)
+    const said = this.isMain(key)
+      ? mainLimitPressure(decoded, this.qualifies(key), this.ordinaryUsageAllowed)
+      : bucketPressure(decoded, this.qualifies(key))
     // Quiet clears the memory of what was said, so a returning wall is not deduped against an ended one.
-    if (line === null) {
+    if (said === null) {
       bucket.said = null
       return null
     }
-    if (line === bucket.said) return null
-    bucket.said = line
-    return line
+    if (said.message === bucket.said) return null
+    bucket.said = said.message
+    return said
   }
 
   /** Whether this bucket's sentence must name itself: only for a non-main bucket when several are held. */
@@ -301,42 +379,37 @@ export class RateLimitWatch {
     for (const [key, bucket] of this.buckets) {
       // Not the main limit while the provider says usage is not allowed; a reset passing is the forbidden inference.
       if (this.ordinaryUsageAllowed === false && this.isMain(key)) continue
-      if (snapshotExpired(bucket.snapshot, now)) this.buckets.delete(key)
+      if (snapshotExpired(decodeCodexBucket(bucket.snapshot), now)) this.buckets.delete(key)
     }
   }
 }
 
-/** {@link rateLimitPressure} for the main limit, where `ordinaryUsageAllowed` decides the wall whenever it is set. */
+/** {@link bucketPressure} for the main limit, where `ordinaryUsageAllowed` decides the wall whenever it is set. */
 function mainLimitPressure(
-  snapshot: Record<string, unknown>,
+  bucket: CodexBucket,
   qualify: boolean,
   ordinaryUsageAllowed: boolean | null,
-): string | null {
-  if (ordinaryUsageAllowed === null) return rateLimitPressure(snapshot, qualify)
+): LimitNotice | null {
+  if (ordinaryUsageAllowed === null) return bucketPressure(bucket, qualify)
   if (ordinaryUsageAllowed === false) {
     // No reset time, so nothing downstream ends the wall by one; spelled `is rate-limited` so it reads as stopped.
-    const reached = readString(snapshot, 'rateLimitReachedType') || 'included usage not allowed'
-    const named = readString(snapshot, 'limitName') || readString(snapshot, 'limitId')
-    const where = qualify && named ? ` on the ${named} limit` : ''
-    return `codex is rate-limited (${reached})${where} — turns may stall until codex says usage is allowed again`
+    const reached = bucket.reached || 'included usage not allowed'
+    const after = ` (${reached})${bucketWhere(bucket, qualify)} — turns may stall until codex says usage is allowed again`
+    return notice('is rate-limited', after, 0, null)
   }
   // Allowed: no wall whatever the marker says; an approach or spend control still speaks.
-  const withoutWall = { ...snapshot, rateLimitReachedType: null }
-  return rateLimitPressure(withoutWall, qualify)
+  return bucketPressure({ ...bucket, reached: '' }, qualify)
 }
 
 /**
- * True once every window this snapshot holds says its reset has passed. A window with no usable
- * `resetsAt` blocks expiry, and a snapshot with no window cannot expire.
+ * True once every window this bucket holds says its reset has passed. A window with no usable
+ * `resetsAt` blocks expiry, and a bucket with no window cannot expire.
  */
-function snapshotExpired(snapshot: Record<string, unknown>, now: number): boolean {
-  const windows = [readField(snapshot, 'primary'), readField(snapshot, 'secondary')].filter(
-    (window) => isRecord(window),
-  )
+function snapshotExpired(bucket: CodexBucket, now: number): boolean {
+  const windows = bucket.windows.filter((window) => window.present)
   if (windows.length === 0) return false
-  const resets = windows.map(windowResetsAt)
-  if (resets.some((at) => at === 0)) return false
-  return resets.every((at) => at * 1000 <= now)
+  if (windows.some((window) => window.resetsAt === 0)) return false
+  return windows.every((window) => window.resetsAt * 1000 <= now)
 }
 
 /**
@@ -378,17 +451,10 @@ function copyRecord(value: Record<string, unknown>): Record<string, unknown> {
   return copy
 }
 
-/** The fuller of a snapshot's two windows, the one that stopped the turn. */
-function fullestWindow(snapshot: unknown): { window: unknown; used: number } | undefined {
-  return [readField(snapshot, 'primary'), readField(snapshot, 'secondary')]
-    .map((window) => ({ window, used: readNumber(window, 'usedPercent') ?? -1 }))
-    .sort((a, b) => b.used - a.used)[0]
-}
-
-/** A window's `resetsAt` in epoch seconds, or `0` when absent or unusable. */
-function windowResetsAt(window: unknown): number {
-  const at = readNumber(window, 'resetsAt')
-  return at !== undefined && at > 0 ? at : 0
+/** The fuller of a bucket's two windows, the one that stopped the turn; the primary on a tie. */
+function fullestWindow(bucket: CodexBucket): CodexWindow {
+  const [primary, secondary] = bucket.windows as readonly [CodexWindow, CodexWindow]
+  return (secondary.usedPercent ?? -1) > (primary.usedPercent ?? -1) ? secondary : primary
 }
 
 /** One metered bucket's held snapshot, and the bucket the provider calls its main one, if known. */
@@ -402,29 +468,27 @@ export interface UsageBucket {
  * Windows are named as {@link windowName} names them, with the bucket's name when it is not the main
  * one. `usedPercent` is a percentage; `resetsAt` is in seconds and converted to ms.
  */
-export function rateLimitUsage(bucket: UsageBucket | null): RuntimeEvent | null {
-  if (bucket === null || !isRecord(bucket.snapshot)) return null
-  const { snapshot, mainLimitId } = bucket
+export function rateLimitUsage(held: UsageBucket | null): RuntimeEvent | null {
+  if (held === null || !isRecord(held.snapshot)) return null
+  const { mainLimitId } = held
+  const bucket = decodeCodexBucket(held.snapshot)
   // The name must not move between frames, so it uses the frame's `limitName`, else the bucket id
   // when the provider named another bucket its main one, never the held-bucket count.
-  const id = readString(snapshot, 'limitId')
+  const id = bucket.limitId
   const named =
-    readString(snapshot, 'limitName') ||
-    (mainLimitId !== null && id !== '' && id !== mainLimitId ? id : '')
-  const readings = (['primary', 'secondary'] as const).flatMap((slot) => {
-    const window = readField(snapshot, slot)
-    if (!isRecord(window)) return []
+    bucket.limitName || (mainLimitId !== null && id !== '' && id !== mainLimitId ? id : '')
+  const readings = bucket.windows.flatMap((window) => {
+    if (!window.present) return []
     const said = windowName(window)
-    const name = said === 'this window' ? `its ${slot} window` : said
-    const used = readNumber(window, 'usedPercent')
-    const resets = windowResetsAt(window)
+    const name = said === 'this window' ? `its ${window.slot} window` : said
+    const used = window.usedPercent
     // A window with no number is no reading.
-    if ((used === undefined || used < 0) && resets === 0) return []
+    if ((used === undefined || used < 0) && window.resetsAt === 0) return []
     return [
       {
         window: (named ? `${name} (${named})` : name).slice(0, 120),
         usedPercent: used !== undefined && used >= 0 ? used : null,
-        resetsAt: resets > 0 ? resets * 1000 : null,
+        resetsAt: window.resetsAt > 0 ? window.resetsAt * 1000 : null,
       },
     ]
   })
@@ -432,8 +496,8 @@ export function rateLimitUsage(bucket: UsageBucket | null): RuntimeEvent | null 
 }
 
 /** How to say a `windowDurationMins`, e.g. "a 7-day window"; "this window" when the length is unreported. */
-function windowName(window: unknown): string {
-  const mins = readNumber(window, 'windowDurationMins')
+function windowName(window: CodexWindow): string {
+  const mins = window.durationMins
   if (mins === undefined || mins <= 0) return 'this window'
   if (mins % 1440 === 0) return `a ${mins / 1440}-day window`
   if (mins % 60 === 0) return `a ${mins / 60}-hour window`

@@ -33,9 +33,7 @@ export function seedRateLimitBaseline(
         RATE_LIMIT_READ,
       ),
     )
-    for (const line of rateLimits.seed(response, Date.now(), askedAt)) {
-      emit({ type: 'error', message: line, fatal: false })
-    }
+    for (const notice of rateLimits.seed(response, Date.now(), askedAt)) emit(notice)
     for (const bucket of rateLimits.heldReadings()) {
       const usage = rateLimitUsage(bucket)
       if (usage !== null) emit(usage)

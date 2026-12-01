@@ -171,7 +171,7 @@ export function normalizeNotification(
       const usage = rateLimitUsage(watch ? watch.lastReading() : { snapshot, mainLimitId: null })
       // The quiet half returns chatter directly because nothing follows this switch.
       const said: RuntimeEvent[] = pressure
-        ? [{ type: 'error', message: pressure, fatal: false }]
+        ? [pressure]
         : [wrapUnknown('codex', { method, params }, 'lifecycle', method)]
       return usage === null ? said : [...said, usage]
     }

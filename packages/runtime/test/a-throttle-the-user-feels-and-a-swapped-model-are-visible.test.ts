@@ -129,6 +129,13 @@ describe('a throttle the user is FEELING becomes visible; the heartbeat stays qu
       type: 'error',
       message: line,
       fatal: false,
+      providerLimit: {
+        provider: 'codex',
+        window: 'rate_limit_reached',
+        standing: 'stopped',
+        resetsAt: 1_787_224_622_000,
+        usedPercent: null,
+      },
     })
     // ⚠️ It fires at 0% used, too — the wall is the provider's report, not our arithmetic. Without
     // this, a gate that only ever read `usedPercent` would pass every line above.
@@ -322,7 +329,7 @@ describe('a throttle the user is FEELING becomes visible; the heartbeat stays qu
       const line = later.observe(
         { ...WALL, primary: { usedPercent: 100, windowDurationMins: 300, resetsAt } },
         resetsAt * 1000 + 1,
-      )
+      )?.message
       expect(line, 'the window reset, so the same wall is a new fact').toContain('rate-limited')
     })
 
@@ -387,14 +394,18 @@ describe('a throttle the user is FEELING becomes visible; the heartbeat stays qu
     const SPARSE_92 = { primary: { usedPercent: 92, windowDurationMins: 300, resetsAt: LATER } }
 
     const watched = (watch: RateLimitWatch, rateLimits: unknown, now?: number): string => {
-      const line = now === undefined ? watch.observe(rateLimits) : watch.observe(rateLimits, now)
-      return line ?? ''
+      const said = now === undefined ? watch.observe(rateLimits) : watch.observe(rateLimits, now)
+      return said?.message ?? ''
     }
+
+    /** The words of each notice a read gave. */
+    const lines = (notices: readonly { message: string }[]): string[] =>
+      notices.map((notice) => notice.message)
 
     it('⛔ 1 · no baseline · a user already at the wall is told so, before any frame downgrades it', () => {
       const watch = new RateLimitWatch()
       // §2's choice, from the user's side: the state that already exists is fetched and SPOKEN.
-      expect(watch.seed(baseline(AT_THE_WALL))).toEqual([
+      expect(lines(watch.seed(baseline(AT_THE_WALL)))).toEqual([
         `codex is rate-limited (rate_limit_reached) — the turn may stall until it resets; resets ${iso(LATER)}`,
       ])
       // …and the sparse frame that used to be the first thing this session ever heard can no
@@ -585,7 +596,7 @@ describe('a throttle the user is FEELING becomes visible; the heartbeat stays qu
 
       it('`false` is a wall even at 50%, said with NO reset time — and the person’s queue reads it as stopped', () => {
         const watch = new RateLimitWatch()
-        expect(watch.seed(read(AT_HALF, false))).toEqual([NOT_ALLOWED])
+        expect(lines(watch.seed(read(AT_HALF, false)))).toEqual([NOT_ALLOWED])
         expect(watch.awaitingTheProvidersWord(), 'the runtime re-reads before a turn').toBe(true)
         // ⛔ No `; resets …`: the queue would end the wall by it, which is the forbidden inference.
         expect(NOT_ALLOWED).not.toContain('resets')
@@ -595,7 +606,7 @@ describe('a throttle the user is FEELING becomes visible; the heartbeat stays qu
         const passed = { ...AT_THE_WALL, primary: { ...AT_THE_WALL.primary, resetsAt: PAST } }
         // ⚑ The paired positive: with no field, a wall whose reset is past is dropped, as before.
         expect(new RateLimitWatch().seed(baseline(passed))).toEqual([])
-        expect(new RateLimitWatch().seed(read(passed, false))).toEqual([
+        expect(lines(new RateLimitWatch().seed(read(passed, false)))).toEqual([
           'codex is rate-limited (rate_limit_reached) — turns may stall until codex says usage is allowed again',
         ])
       })
@@ -622,7 +633,7 @@ describe('a throttle the user is FEELING becomes visible; the heartbeat stays qu
       })
 
       it('`true` says no wall for the main limit, and an approach still speaks', () => {
-        expect(new RateLimitWatch().seed(read(AT_THE_WALL, true))).toEqual([
+        expect(lines(new RateLimitWatch().seed(read(AT_THE_WALL, true)))).toEqual([
           `codex is approaching its rate limit — 100% of a 7-day window used; resets ${iso(LATER)}`,
         ])
       })
@@ -640,7 +651,7 @@ describe('a throttle the user is FEELING becomes visible; the heartbeat stays qu
       })
 
       it('`null` keeps today’s reading exactly', () => {
-        expect(new RateLimitWatch().seed(read(AT_THE_WALL, null))).toEqual([
+        expect(lines(new RateLimitWatch().seed(read(AT_THE_WALL, null)))).toEqual([
           `codex is rate-limited (rate_limit_reached) — the turn may stall until it resets; resets ${iso(LATER)}`,
         ])
       })
@@ -648,7 +659,7 @@ describe('a throttle the user is FEELING becomes visible; the heartbeat stays qu
 
     it('⚑ a server that fills only the backward-compatible view still seeds one bucket', () => {
       const watch = new RateLimitWatch()
-      expect(watch.seed({ rateLimits: AT_THE_WALL, rateLimitsByLimitId: null })).toEqual([
+      expect(lines(watch.seed({ rateLimits: AT_THE_WALL, rateLimitsByLimitId: null }))).toEqual([
         `codex is rate-limited (rate_limit_reached) — the turn may stall until it resets; resets ${iso(LATER)}`,
       ])
       // A response with nothing in it seeds nothing and says nothing — and does not throw.
@@ -667,7 +678,7 @@ describe('a throttle the user is FEELING becomes visible; the heartbeat stays qu
         primary: { usedPercent: 95, windowDurationMins: 300, resetsAt: LATER },
       })
       const watch = new RateLimitWatch()
-      expect(watch.seed(response)).toEqual([
+      expect(lines(watch.seed(response))).toEqual([
         `codex is approaching its rate limit — 95% of a 5-hour window used; resets ${iso(LATER)}`,
       ])
       const byId = (
