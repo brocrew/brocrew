@@ -2,10 +2,7 @@ import type { LedgerWalk } from '../../shared/question-contracts'
 import type { RuntimeEvent } from '@brobot2/runtime'
 import type { Provider } from '@brobot2/shared'
 
-import {
-  PROVIDER_WALL_LOOKBACK_MS,
-  type ProviderLimitSeen,
-} from '../../shared/provider-limit'
+import { PROVIDER_WALL_LOOKBACK_MS, type ProviderLimitSeen } from '../../shared/provider-limit'
 import type {
   ConversationProviderBlock,
   LastKnownProviderBlock,
