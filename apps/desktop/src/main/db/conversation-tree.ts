@@ -25,38 +25,50 @@ export interface TiedOutside {
   readonly with: string
   readonly how:
     'gave-it-work' | 'holds-work-it-gave' | 'added-files-to-its-work' | 'gave-it-a-piece-below'
+  /** The title of the work that ties them, the first of its kind; `null` where it has none. */
+  readonly title: string | null
+}
+
+interface Tied {
+  readonly id: string | null
+  readonly title: string | null
 }
 
 export function whatTiesTheTreeOutside(db: AppDatabase, tree: readonly string[]): TiedOutside[] {
   const inTree = new Set(tree)
   const ties: TiedOutside[] = []
-  const add = (conversation: string, outside: string | null, how: TiedOutside['how']): void => {
-    if (outside !== null && !inTree.has(outside)) ties.push({ conversation, with: outside, how })
+  const add = (conversation: string, { id, title }: Tied, how: TiedOutside['how']): void => {
+    if (id !== null && !inTree.has(id)) ties.push({ conversation, with: id, how, title })
   }
+  // One row for each conversation tied to, with the title of the earliest such work: SQLite takes a
+  // bare column beside `min()` from the row that holds the minimum.
   const givers = db.prepare(
-    `SELECT DISTINCT given_by_session_id AS id FROM work
-      WHERE owner_session_id = ? AND given_by_session_id IS NOT NULL`,
+    `SELECT given_by_session_id AS id, title, min(created_at) FROM work
+      WHERE owner_session_id = ? AND given_by_session_id IS NOT NULL
+      GROUP BY given_by_session_id`,
   )
   const holders = db.prepare(
-    `SELECT DISTINCT owner_session_id AS id FROM work WHERE given_by_session_id = ?`,
+    `SELECT owner_session_id AS id, title, min(created_at) FROM work
+      WHERE given_by_session_id = ? GROUP BY owner_session_id`,
   )
   const filesAddedOutside = db.prepare(
-    `SELECT DISTINCT work.owner_session_id AS id FROM work_resource
-       JOIN work ON work.id = work_resource.work_id
-      WHERE work_resource.added_by_session_id = ?`,
+    `SELECT work.owner_session_id AS id, work.title AS title, min(work_resource.created_at)
+       FROM work_resource JOIN work ON work.id = work_resource.work_id
+      WHERE work_resource.added_by_session_id = ?
+      GROUP BY work.owner_session_id`,
   )
   const piecesBelow = db.prepare(
-    `SELECT DISTINCT below.owner_session_id AS id FROM work AS mine
-       JOIN work AS below ON below.parent_id = mine.id
-      WHERE mine.owner_session_id = ?`,
+    `SELECT below.owner_session_id AS id, below.title AS title, min(below.created_at)
+       FROM work AS mine JOIN work AS below ON below.parent_id = mine.id
+      WHERE mine.owner_session_id = ?
+      GROUP BY below.owner_session_id`,
   )
   for (const conversation of tree) {
-    const ids = (statement: typeof givers): (string | null)[] =>
-      (statement.all(conversation) as { id: string | null }[]).map(({ id }) => id)
-    for (const id of ids(givers)) add(conversation, id, 'gave-it-work')
-    for (const id of ids(holders)) add(conversation, id, 'holds-work-it-gave')
-    for (const id of ids(filesAddedOutside)) add(conversation, id, 'added-files-to-its-work')
-    for (const id of ids(piecesBelow)) add(conversation, id, 'gave-it-a-piece-below')
+    const tied = (statement: typeof givers): Tied[] => statement.all(conversation) as Tied[]
+    for (const one of tied(givers)) add(conversation, one, 'gave-it-work')
+    for (const one of tied(holders)) add(conversation, one, 'holds-work-it-gave')
+    for (const one of tied(filesAddedOutside)) add(conversation, one, 'added-files-to-its-work')
+    for (const one of tied(piecesBelow)) add(conversation, one, 'gave-it-a-piece-below')
   }
   return ties
 }
