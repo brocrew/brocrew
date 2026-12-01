@@ -38,6 +38,30 @@ describe('automatic initial service recovery', () => {
     }
     return { ...f, attach, lease, supervisor, advance }
   }
+  it("a recovered start keeps no earlier start's diagnostic on a card the service reports", async () => {
+    const f = await failingStart()
+    try {
+      f.attach.mockResolvedValue(f.lease as never)
+      await f.advance(1000)
+      expect(seams.connect).toHaveBeenCalledOnce()
+      // The service itself reports this card, as it does for a plugin still cleaning up.
+      f.peer.catalogue.mockResolvedValue([
+        {
+          id: f.pkg.release.id,
+          name: f.pkg.release.id,
+          installed: false,
+          state: 'Unavailable',
+          unavailableReason: 'cleanup-pending',
+        },
+      ])
+      const [card] = await f.controller.catalogue(true)
+      expect(card).toMatchObject({ state: 'Unavailable', unavailableReason: 'cleanup-pending' })
+      expect(card?.startupDiagnostic).toBeUndefined()
+    } finally {
+      await f.controller.close()
+      await f.supervisor.quit()
+    }
+  })
   it('recovers from one failed start without a page and admits usable routes once', async () => {
     const f = await failingStart()
     try {
