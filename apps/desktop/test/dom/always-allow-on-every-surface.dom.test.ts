@@ -504,6 +504,9 @@ describe('§5 · the paint — *Always allow* is outlined, at 972 px', () => {
       expect([...always.classList], name).not.toContain('approve')
       // Chromium keeps the pointer across mounts. Measure the resting outline.
       await userEvent.unhover(document.body)
+      expect(m.host.matches(':hover'), `${name}: the pointer rests on the card it measures`).toBe(
+        false,
+      )
       const paint = paintOf(always)
       expect(paint.fill, `${name}: Always allow is filled`).toBe(NO_FILL)
       expect(paint.border, `${name}: Always allow has no border to read`).not.toBe(NO_FILL)
