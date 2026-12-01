@@ -154,7 +154,8 @@ export function buildFileToolDefs(): ToolDef[] {
         const waiting = tab.pendingDownloads.shift()
         let savedFile: string | undefined
         const save = async () => {
-          const download = waiting?.download ??
+          const download =
+            waiting?.download ??
             (await waitForDownload(
               tab.page,
               ms,

@@ -52,7 +52,10 @@ it('cancelled wait_for_download ends its capture before another download', async
   await vi.waitFor(() => expect(f.active()).toBe(true))
   cancel.abort()
   const ended = await Promise.race([
-    pending.then(() => true, () => true),
+    pending.then(
+      () => true,
+      () => true,
+    ),
     new Promise<false>((resolve) => setTimeout(() => resolve(false), 100)),
   ])
   await pending.catch(() => undefined)
