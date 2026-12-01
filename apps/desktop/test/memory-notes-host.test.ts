@@ -509,7 +509,7 @@ describe('318 · the host says what appeared while the turn ran', () => {
       const state = createTranscript()
       for (const event of replayed) applyEvent(state, event)
       const drawn = state.items.filter((item) => item.kind === 'memoryNote')
-      expect(drawn.map((item) => item.finished)).toEqual([false])
+      expect(drawn.map((item) => item.check)).toEqual(['unfinished'])
     } finally {
       db.close()
       rmSync(dir, { recursive: true, force: true })
@@ -762,8 +762,16 @@ describe('318 · a memory note is bounded on the way back out of the ledger', ()
     expect((store.events('sess_m')[2]!.event as MemoryNoteEvent).notes).toEqual([
       { path: '/homes/codex/memories/extensions/ad_hoc/notes/ok.md', bytes: 3, text: 'hi' },
     ])
-    // A row stored without an outcome may have been compared against an older listing.
-    expect((store.events('sess_m')[2]!.event as MemoryNoteEvent).check).toBe('unfinished')
+    // A row stored without an outcome replays without one: a missing flag proves nothing.
+    expect((store.events('sess_m')[2]!.event as MemoryNoteEvent).check).toBeUndefined()
+    // An unknown value is read as no flag, never as an outcome.
+    store.append(
+      'sess_m',
+      3,
+      { type: 'memory_note', check: 'perhaps', notes: [{ path: '/n/ok.md', text: 'hi' }] } as never,
+      4,
+    )
+    expect((store.events('sess_m')[3]!.event as MemoryNoteEvent).check).toBeUndefined()
     db.close()
   })
 })
