@@ -50,6 +50,42 @@ describe('same-agent conversations share a card under their recorded parent', ()
     expect(cards.filter((node) => node.parent !== null)).toHaveLength(3)
   })
 
+  it('groups the same profile beneath one displayed parent at every depth', () => {
+    const cards = forestNodes(
+      viewOf([
+        conv('gallery', null),
+        conv('rowan-one', 'gallery', { identity: 'rowan' }),
+        conv('rowan-two', 'gallery', { identity: 'rowan' }),
+        conv('mira', 'gallery'),
+        conv('niko-one', 'rowan-one', { identity: 'niko', updatedAt: 10 }),
+        conv('niko-two', 'rowan-one', { identity: 'niko', updatedAt: 20 }),
+        conv('niko-three', 'rowan-two', { identity: 'niko', updatedAt: 30 }),
+        task('niko-three', 'piece', 'W1.1', 'Check the gallery', 'rowan-two'),
+        conv('niko-workshop', 'mira', { identity: 'niko' }),
+        conv('inez-one', 'niko-one', { identity: 'inez' }),
+        conv('inez-two', 'niko-three', { identity: 'inez' }),
+      ]),
+      true,
+    )
+    const rowan = cards.find((card) => card.row.identity === 'rowan')!
+    const underRowan = cards.filter((card) => card.parent === rowan.row.conversation)
+    expect(underRowan).toHaveLength(1)
+    const niko = underRowan[0]!
+    expect(niko.members!.map((member) => [member.row.conversation, member.parent])).toEqual([
+      ['niko-three', 'rowan-two'],
+      ['niko-two', 'rowan-one'],
+      ['niko-one', 'rowan-one'],
+    ])
+    expect(waitsOnIt(niko)).toBe(true)
+    const underNiko = cards.filter((card) => card.parent === niko.row.conversation)
+    expect(underNiko).toHaveLength(1)
+    expect(underNiko[0]!.members!.map((member) => member.row.conversation).sort()).toEqual([
+      'inez-one',
+      'inez-two',
+    ])
+    expect(cards.find((card) => card.row.conversation === 'niko-workshop')?.parent).toBe('mira')
+  })
+
   it('keeps context parents separate even if their identities match admitted siblings', () => {
     const view = viewOf([
       conv('aster', null),

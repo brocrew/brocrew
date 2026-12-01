@@ -12,123 +12,102 @@ export interface GraphNode {
   readonly waitingOnParent?: boolean
   /** 0 for a conversation a person started (or whose starter this reading did not draw). */
   readonly generation: number
-  /** The conversation that started it, or `null` for a node in the first generation. */
+  /** The parent card, or the original parent conversation for a group member. */
   readonly parent: string | null
 }
 
-interface Building {
-  readonly row: ForestRow
-  readonly tasks: ForestRow[]
-  readonly children: Building[]
-  parent: Building | null
-  readonly generation: number
-  members?: readonly GraphNode[]
-  waitingOnParent?: boolean
-}
-
-/** Rebuild parent links from the pre-order rows without recursion. */
-function buildForest(view: ForestView, grouped = false): { all: Building[]; roots: Building[] } {
-  const all: Building[] = []
-  const roots: Building[] = []
-  // ⛔ **The stack holds the open ancestors** — a conversation row at depth d closes every open
-  // row at depth ≥ d, and its parent is what is left on top.
-  const open: Building[] = []
-  let last: Building | null = null
+function conversationCards(view: ForestView): GraphNode[] {
+  const cards: GraphNode[] = []
+  const open: GraphNode[] = []
+  let tasks: ForestRow[] | null = null
   for (const row of view.rows) {
     if (row.kind === 'a-task') {
-      // ⚑ **A task belongs to the conversation row before it** — the fold emits each conversation's
-      // tasks straight after it, and before any child.
-      last?.tasks.push(row)
+      tasks?.push(row)
       continue
     }
     while (open.length > 0 && open[open.length - 1]!.row.depth >= row.depth) open.pop()
-    const parent = open[open.length - 1] ?? null
-    const node: Building = {
+    const parent = open[open.length - 1]
+    tasks = []
+    const card: GraphNode = {
       row,
-      tasks: [],
-      children: [],
-      parent,
-      generation: parent === null ? 0 : parent.generation + 1,
+      tasks,
+      parent: parent?.row.conversation ?? null,
+      generation: parent === undefined ? 0 : parent.generation + 1,
     }
-    if (parent === null) roots.push(node)
-    else parent.children.push(node)
-    all.push(node)
-    open.push(node)
-    last = node
+    cards.push(card)
+    open.push(card)
   }
+  return cards
+}
 
-  if (!grouped) return { all, roots }
+function groupCards(conversations: readonly GraphNode[]): GraphNode[] {
+  const generations: GraphNode[][] = []
+  for (const node of conversations) (generations[node.generation] ??= []).push(node)
 
-  const buckets = new Map<string, Building[]>()
-  for (const node of all) {
-    if (node.row.identity === null || node.row.conversationRow?.context) continue
-    const parent = node.parent?.row.conversation ?? node.row.conversationRow?.parentNotDrawn ?? null
-    const key = JSON.stringify([parent, node.row.identity])
-    const bucket = buckets.get(key)
-    if (bucket) bucket.push(node)
-    else buckets.set(key, [node])
-  }
-  const replacement = new Map<Building, Building>()
-  for (const [key, bucket] of buckets) {
-    if (bucket.length < 2) continue
-    const members = bucket
-      .map(asGraphNode)
-      .sort(
+  const groups = new Map<string, { anchor: string; card: GraphNode }>()
+  // A generation's cards must be known before deciding which children share a parent.
+  for (const generation of generations) {
+    const buckets = new Map<string, GraphNode[]>()
+    for (const node of generation) {
+      if (node.row.identity === null || node.row.conversationRow?.context) continue
+      const parent =
+        node.parent === null
+          ? (node.row.conversationRow?.parentNotDrawn ?? null)
+          : (groups.get(node.parent)?.anchor ?? node.parent)
+      const key = JSON.stringify([parent, node.row.identity])
+      const bucket = buckets.get(key)
+      if (bucket) bucket.push(node)
+      else buckets.set(key, [node])
+    }
+
+    for (const [key, members] of buckets) {
+      if (members.length < 2) continue
+      members.sort(
         (a, b) =>
           (b.row.conversationRow?.updatedAt ?? 0) - (a.row.conversationRow?.updatedAt ?? 0) ||
           b.row.conversation.localeCompare(a.row.conversation),
       )
-    const latest = members[0]!
-    const group: Building = {
-      ...bucket[0]!,
-      row: { ...latest.row, conversation: `group:${key}`, key: `group:${key}` },
-      tasks: [],
-      children: [],
-      members,
-      waitingOnParent: members.some(waitsOnIt),
+      const latest = members[0]!
+      const id = `group:${key}`
+      // Use an original ID so a deeper card's key stays short and independent of recency.
+      const anchor = members.reduce(
+        (first, member) => (member.row.conversation < first ? member.row.conversation : first),
+        latest.row.conversation,
+      )
+      const group = {
+        anchor,
+        card: {
+          ...latest,
+          row: { ...latest.row, conversation: id, key: id },
+          tasks: [],
+          members,
+          waitingOnParent: members.some(waitsOnIt),
+        },
+      }
+      for (const member of members) groups.set(member.row.conversation, group)
     }
-    for (const member of bucket) replacement.set(member, group)
   }
-  const groupedNodes: Building[] = []
-  const groupedRoots: Building[] = []
-  const seen = new Set<Building>()
-  for (const original of all) {
-    const node = replacement.get(original) ?? {
-      ...original,
-      children: [],
-      waitingOnParent: waitsOnIt(asGraphNode(original)),
-    }
-    replacement.set(original, node)
-    if (seen.has(node)) continue
-    seen.add(node)
-    groupedNodes.push(node)
-  }
-  for (const original of all) {
-    const node = replacement.get(original)!
-    if (!seen.delete(node)) continue
-    const parent = original.parent === null ? null : replacement.get(original.parent)!
-    // The original parent relation is retained even when its card groups several conversations.
-    node.parent = parent
-    if (parent) parent.children.push(node)
-    else groupedRoots.push(node)
-  }
-  return { all: groupedNodes, roots: groupedRoots }
-}
 
-function asGraphNode(node: Building): GraphNode {
-  return {
-    row: node.row,
-    tasks: node.tasks,
-    generation: node.generation,
-    parent: node.parent?.row.conversation ?? null,
-    ...(node.members ? { members: node.members } : {}),
-    ...(node.waitingOnParent === undefined ? {} : { waitingOnParent: node.waitingOnParent }),
+  const drawn = new Map<string, GraphNode>()
+  for (const original of conversations) {
+    const card = groups.get(original.row.conversation)?.card ?? original
+    if (drawn.has(card.row.conversation)) continue
+    drawn.set(card.row.conversation, {
+      ...card,
+      parent:
+        original.parent === null
+          ? null
+          : (groups.get(original.parent)?.card.row.conversation ?? original.parent),
+      waitingOnParent: card.waitingOnParent ?? waitsOnIt(original),
+    })
   }
+  return [...drawn.values()]
 }
 
 /** Cards and parent links without placement, for a library to lay out. */
 export function forestNodes(view: ForestView, grouped = false): GraphNode[] {
-  return buildForest(view, grouped).all.map(asGraphNode)
+  const cards = conversationCards(view)
+  return grouped ? groupCards(cards) : cards
 }
 
 /**
