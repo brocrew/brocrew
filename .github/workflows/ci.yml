@@ -153,15 +153,9 @@ jobs:
       - *test-node
       - *test-install
 
-      # The `dom` vitest project (083) runs real components in real Chromium, and it runs on the
-      # DEFAULT test path deliberately — a harness gated out of the gate is debt, not coverage.
-      # `playwright@1.62.1` has NO postinstall script (verified in the pnpm store), so
-      # `pnpm install` never fetches a browser under any `onlyBuiltDependencies` setting. Without
-      # this step the DOM job would die before its first test. `--with-deps`
-      # because the binary alone is not enough on ubuntu-latest: chromium needs libnss3, libgbm1
-      # and friends.
+      # The runner has Chromium libraries and fonts; avoid runtime apt mirror downloads.
       - name: Install the Chromium the DOM tests run in
-        run: pnpm --filter @brobot2/desktop exec playwright install --with-deps chromium
+        run: pnpm --filter @brobot2/desktop exec playwright install chromium
 
       - name: Four of the sixteen DOM groups, each in its own browser
         run: |
