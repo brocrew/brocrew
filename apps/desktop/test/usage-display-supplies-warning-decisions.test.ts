@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest'
-import { usageWarnings } from '../src/shared/provider-limit'
+import { readProviderLimit, usageWarnings } from '../src/shared/provider-limit'
+import { limitMeaning, wallMeaning } from '../src/main/usage-readings/limit-meaning'
 import { warningWindow } from '../src/main/usage-readings/usage-period'
 import { usageForDisplay } from '../src/main/usage-readings/usage-display'
 import type { ProviderUsageReading } from '../src/shared/runtime-ipc'
@@ -97,5 +98,35 @@ it.each(['Fictional warning identity', 'slot on the Fern limit', ''])(
     expect(selected?.reading).toBe(row)
     expect(selected?.wall.window).toBe(identity)
     expect(row.window).toBe('its primary window')
+  },
+)
+
+it.each([
+  ['claude', 'seven_day', 'seven_day', undefined],
+  ['codex', 'a 7-day window', 'a 7-day window', warningWindow],
+  ['codex', 'its primary window', 'this window', warningWindow],
+  [
+    'codex',
+    'a 5-hour window on the Fern limit',
+    'a 5-hour window on the Fern limit',
+    warningWindow,
+  ],
+] as const)(
+  'a %s warning for %j carries the reading’s figure as a typed fact, its words unchanged',
+  (provider, window, key, identity) => {
+    const [selected] = usageWarnings({ [provider]: [reading(window, 96.4)] }, [], NOW, identity)
+    const wall = selected!.wall
+    expect(wall).toMatchObject({
+      provider,
+      window: key,
+      standing: 'about-to-stop',
+      resetsAt: NOW + HOUR,
+      usedPercent: 96,
+      at: NOW,
+    })
+    const legacy = readProviderLimit(wall.said, NOW)!
+    expect(legacy.standing).toBe('about-to-stop')
+    expect(legacy.resetsAt).toBe(wall.resetsAt)
+    expect(wallMeaning(wall)).toEqual(limitMeaning(wall.said))
   },
 )
