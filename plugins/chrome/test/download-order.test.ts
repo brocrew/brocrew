@@ -6,6 +6,7 @@ import type { BrowserContext, Page } from 'playwright-core'
 import { FakeDownload, harness } from './fakes.js'
 import { buildToolDefs, createAgentChromeTools } from '../src/tools/index.js'
 import { ChromeBrowser } from '../src/browser/chromeBrowser.js'
+import { waitForDownload } from '../src/tools/downloads.js'
 const fixtures: ReturnType<typeof harness>[] = []
 const routedBrowsers: ChromeBrowser[] = []
 afterEach(async () => {
@@ -40,6 +41,21 @@ async function setup() {
   return { h, page, tabId: opened.tabId, active: () => active, download }
 }
 const flush = () => new Promise<void>((resolve) => setImmediate(resolve))
+it.each(['close', 'crash'] as const)(
+  'releases the download observer when its page emits %s',
+  async (event) => {
+    const f = await setup()
+    const before = Object.fromEntries(
+      ['download', 'close', 'crash'].map((name) => [name, f.page.listenerCount(name)]),
+    )
+    const pending = waitForDownload(f.page as never, 30_000, () => true)
+    expect(f.page.listenerCount('download')).toBe(before.download + 1)
+    f.page.emit(event)
+    await expect(pending).rejects.toThrow('tab closed')
+    for (const name of ['download', 'close', 'crash'])
+      expect(f.page.listenerCount(name)).toBe(before[name])
+  },
+)
 it('cancelled wait_for_download ends its capture before another download', async () => {
   const f = await setup()
   const tool = createAgentChromeTools(f.h.deps).find(

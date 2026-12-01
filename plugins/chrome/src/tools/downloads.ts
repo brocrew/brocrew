@@ -36,11 +36,14 @@ export function waitForDownload(
       done = true
       clearTimeout(timer)
       page.off('download', arrived)
+      page.off('close', pageGone)
+      page.off('crash', pageGone)
       signal?.removeEventListener('abort', abort)
       if (error !== undefined) reject(error)
       else resolve(download!)
     }
     const abort = () => finish(signal?.reason)
+    const pageGone = () => finish(new ToolError('the tab closed before its download arrived'))
     const arrived = (download: Download) => {
       void Promise.resolve()
         .then(() => accepts(download))
@@ -53,6 +56,8 @@ export function waitForDownload(
       ms,
     )
     page.on('download', arrived)
+    page.on('close', pageGone)
+    page.on('crash', pageGone)
     if (signal?.aborted) abort()
     else signal?.addEventListener('abort', abort, { once: true })
   })
