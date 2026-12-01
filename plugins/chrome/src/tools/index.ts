@@ -46,6 +46,7 @@ import {
 import type { ToolDef, ToolDeps } from './common.js'
 import { clickElement } from './clickInput.js'
 import { openTab } from './openTab.js'
+import { runMouseAction } from './mouseInput.js'
 import { buildFileToolDefs } from './fileTools.js'
 import { buildProfileToolDefs } from './profileTools.js'
 import { buildShowTabDefs } from './showTab.js'
@@ -840,26 +841,9 @@ export function buildToolDefs(): ToolDef[] {
         )
           throw new ToolError('button is only for click, double_click and drag')
         const button = (a.button as 'left' | 'right' | 'middle' | undefined) ?? 'left'
-        const { notes } = await onTab(deps, a, async ({ page }) => {
-          const run = async (): Promise<void> => {
-            deps.signal?.throwIfAborted()
-            if (action === 'move') await page.mouse.move(x, y)
-            else if (action === 'click') await page.mouse.click(x, y, { button })
-            else if (action === 'double_click') await page.mouse.dblclick(x, y, { button })
-            else if (action === 'drag') {
-              await page.mouse.move(x, y)
-              await page.mouse.down({ button })
-              await page.mouse.move(x2 as number, y2 as number, {
-                steps: 10,
-              })
-              await page.mouse.up({ button })
-            } else {
-              await page.mouse.move(x, y)
-              await page.mouse.wheel(x2 ?? 0, y2 ?? 0)
-            }
-          }
-          await raceTimeout(run(), timeoutOf(a))
-        })
+        const { notes } = await onTab(deps, a, ({ page }) =>
+          runMouseAction(page, action, x, y, x2, y2, button, timeoutOf(a), deps.signal),
+        )
         return withNotes({ ok: true }, notes)
       },
     },
