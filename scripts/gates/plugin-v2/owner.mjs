@@ -91,7 +91,9 @@ export async function install(root, diagnostic = {}) {
     // Node invokes the setup action's pinned PNPM entry directly, with no shell/cmd wrapper.
     readDependency(entry, path.dirname(path.dirname(entry)), 8 * 1024 * 1024)
     await verifyPnpm(entry, root, records)
-    await command(process.execPath, [entry, 'install', '--frozen-lockfile'], root, records, {
+    const args = [entry, 'install', '--frozen-lockfile']
+    if (process.platform === 'win32') args.push('--config.package-import-method=copy')
+    await command(process.execPath, args, root, records, {
       cwd: path.join(root, 'repo'),
       ms: 900000,
     })

@@ -53,7 +53,7 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+        run: pnpm install --frozen-lockfile --config.package-import-method=copy
       - name: The plugin host's Windows tests
         run: pnpm exec vitest run apps/desktop/test/plugin-windows-host.test.ts
       - name: Install the Chrome package's locked dependencies
@@ -179,7 +179,7 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+        run: pnpm install --frozen-lockfile --config.package-import-method=copy
       - name: Install, start, configure and remove WhatsApp in the packaged app
         env:
           PLUGIN_GATE_OUT: ${{ runner.temp }}/plugin-windows-whatsapp

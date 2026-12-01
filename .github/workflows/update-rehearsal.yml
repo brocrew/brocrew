@@ -49,6 +49,8 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup-desktop
+        env:
+          npm_config_package_import_method: copy
       - name: Build once, then package A and B
         shell: bash
         env:

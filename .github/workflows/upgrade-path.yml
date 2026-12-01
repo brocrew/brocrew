@@ -233,6 +233,8 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup-desktop
+        env:
+          npm_config_package_import_method: copy
 
       - name: The check's own rules fail what they should
         run: pnpm exec vitest run --project scripts scripts/test/upgrade-path.test.mjs scripts/test/upgrade-state-preservation.test.mjs scripts/test/the-jobs-a-beta-made-are-carried-through-an-upgrade.test.mjs scripts/test/skill-catalogue-upgrade-evidence.test.mjs scripts/test/upgrade-candidate-evidence.test.mjs
