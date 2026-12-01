@@ -1,0 +1,47 @@
+name: QW Windows rehearsal installers
+on:
+  push:
+    branches: ['oneoff/qw-windows-installers-00425e4c']
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: 00425e4c8344cdb672f29407246fe1588e1fbd2b
+          persist-credentials: false
+      - uses: ./.github/actions/setup-desktop
+      - name: Build the two unsigned rehearsal installers
+        shell: bash
+        run: |
+          set -euo pipefail
+          source_sha="$(git rev-parse HEAD)"
+          test "$source_sha" = 00425e4c8344cdb672f29407246fe1588e1fbd2b
+          test "$(node scripts/update-rehearsal-feed.mjs version a)" = 0.0.98
+          test "$(node scripts/update-rehearsal-feed.mjs version b)" = 0.0.99
+          pnpm --filter @brobot2/desktop run build
+          for variant in a b; do
+            version="$(node scripts/update-rehearsal-feed.mjs version "$variant")"
+            dist="apps/desktop/dist-rehearsal/$variant"
+            mapfile -t feed < <(node scripts/update-rehearsal-feed.mjs builder-args local '')
+            pnpm --filter @brobot2/desktop exec electron-builder --win nsis --x64 --config electron-builder.yml \
+              -c.extraMetadata.version="$version" -c.extraMetadata.rehearsalMarker="$variant-$source_sha" "${feed[@]}" \
+              -c.directories.output="dist-rehearsal/$variant" --publish never
+            node scripts/update-rehearsal-feed.mjs check-package local '' "$version" "$dist" "$dist/win-unpacked/resources/app-update.yml"
+          done
+          printf 'source %s\n' "$source_sha" > apps/desktop/dist-rehearsal/SHA256SUMS
+          (cd apps/desktop/dist-rehearsal && sha256sum {a,b}/BroCrew-Setup-*-x64.exe) >> apps/desktop/dist-rehearsal/SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qw-unsigned-installers-00425e4c
+          path: |
+            apps/desktop/dist-rehearsal/SHA256SUMS
+            apps/desktop/dist-rehearsal/*/BroCrew-Setup-*-x64.exe
+            apps/desktop/dist-rehearsal/*/BroCrew-Setup-*-x64.exe.blockmap
+            apps/desktop/dist-rehearsal/*/latest.yml
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
