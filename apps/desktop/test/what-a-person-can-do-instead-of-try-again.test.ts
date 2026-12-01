@@ -1,20 +1,12 @@
-import { neutralHostDeps } from './lib/host-fixture'
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { mkdirSync } from 'node:fs'
+import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { type AgentRuntime } from '@brobot2/runtime'
 import { FakeProviderSessions, FakeRuntime } from '@brobot2/runtime/testing'
 import type { Provider } from '@brobot2/shared'
-import { type AppDatabase, openDatabase } from '../src/main/db/connection'
-import { applyMigrations } from '../src/main/db/migrate'
-import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost, type RuntimeEventSink } from '../src/main/runtime/runtime-host'
 import * as unavailable from '../src/main/runtime/session-unavailable'
-
-const here = dirname(fileURLToPath(import.meta.url))
-const migrationsFolder = join(here, '../src/main/db/migrations')
+import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
 
 const TRY_AGAIN = /try again/i
 
@@ -84,25 +76,19 @@ describe('the four sentences say what happens and what a person can do', () => {
 })
 
 describe('what a person reads at the door', () => {
+  const scratch = hostsOverAScratchDatabase('brobot2-716-f5-')
   let userData: string
-  let db: AppDatabase
-  let store: SessionStore
   let host: RuntimeHost
   /** When set, every start and resume waits for this — a provider that does not answer. */
   let stall: Promise<never> | null
   let counter: number
 
   beforeEach(() => {
-    userData = mkdtempSync(join(tmpdir(), 'brobot2-716-f5-'))
-    db = openDatabase(join(userData, 'brobot2.sqlite'))
-    applyMigrations(db, migrationsFolder)
-    store = createSessionStore(db)
+    ;({ dir: userData } = scratch)
     stall = null
     counter = 0
     const sessions = new FakeProviderSessions()
-    host = new RuntimeHost({
-      store,
-      ...neutralHostDeps(() => userData),
+    host = scratch.host({
       createRuntime: (provider: Provider): AgentRuntime => {
         const real = new FakeRuntime(provider, { sessions })
         return {
@@ -135,11 +121,8 @@ describe('what a person reads at the door', () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {})
   })
 
-  afterEach(async () => {
+  afterEach(() => {
     vi.restoreAllMocks()
-    await host.closeAll()
-    db.close()
-    rmSync(userData, { recursive: true, force: true })
   })
 
   it('a REOPEN whose agent did not answer is told to send its message again, not to start it', async () => {

@@ -1,27 +1,18 @@
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { FakeRuntime } from '@brobot2/runtime/testing'
-import type { Provider } from '@brobot2/shared'
-import { type AppDatabase, openDatabase } from '../src/main/db/connection'
-import { applyMigrations } from '../src/main/db/migrate'
-import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
+import { join } from 'node:path'
+import { beforeEach, describe, expect, it } from 'vitest'
+import type { SessionStore } from '../src/main/db/session-store'
 import {
   RuntimeHost,
   type RuntimeEventSink,
   type CallerIdentity,
 } from '../src/main/runtime/runtime-host'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { profileHome } from '../src/main/connections/homes'
 import { agentCallerId } from '../src/main/runtime/agent-tools'
 import { DEFAULT_PROFILE_ID, type RuntimeEventMessage } from '../src/shared/runtime-ipc'
-import { fixtureProviderConfig, syntheticProviderHome, neutralHostDeps } from './lib/host-fixture'
-
-const here = dirname(fileURLToPath(import.meta.url))
-const migrationsFolder = join(here, '../src/main/db/migrations')
+import { hostsOverAScratchDatabase, syntheticHomesUnder } from './lib/hosts-over-a-scratch-database'
 
 /**
  * 🔴 **590 · a folder approved that no agent can work in.**
@@ -69,6 +60,7 @@ const migrationsFolder = join(here, '../src/main/db/migrations')
  * ⛔ **Real host, real SQLite ledger, real migrations.** The only double is the provider.
  */
 describe('590 · a folder approved that no agent can work in', () => {
+  const scratch = hostsOverAScratchDatabase('brobot2-590-', { now: () => tick() })
   class PersonSink implements RuntimeEventSink {
     readonly aPersonIsBehindIt = true
     readonly messages: RuntimeEventMessage[] = []
@@ -88,43 +80,22 @@ describe('590 · a folder approved that no agent can work in', () => {
   let workspace: string
   /** 🔴 **A repository OUTSIDE the workspace** — the whole subject of this file. */
   let repo: string
-  let db: AppDatabase
   let host: RuntimeHost
   let store: SessionStore
   let window: PersonSink
-  let counter: number
   let clock: number
   const tick = (): number => clock++
 
   beforeEach(() => {
-    userData = mkdtempSync(join(tmpdir(), 'brobot2-590-'))
-    workspace = mkdtempSync(join(tmpdir(), 'brobot2-590-ws-'))
-    repo = mkdtempSync(join(tmpdir(), 'brobot2-590-repo-'))
-    db = openDatabase(join(userData, 'brobot2.sqlite'))
-    applyMigrations(db, migrationsFolder)
+    ;({ dir: userData, store } = scratch)
+    workspace = scratch.folder('brobot2-590-ws-')
+    repo = scratch.folder('brobot2-590-repo-')
     clock = 4_000_000
-    store = createSessionStore(db, tick)
-    counter = 0
-    host = new RuntimeHost({
-      store,
-      ...neutralHostDeps(() => userData),
-      createRuntime: (provider: Provider) => new FakeRuntime(provider),
-      prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
-      newSessionId: () => `sess_${++counter}`,
+    host = scratch.host({
+      ...syntheticHomesUnder(() => userData),
       now: tick,
-      readProviderConfig: fixtureProviderConfig,
     })
     window = new PersonSink('webContents:1')
-  })
-
-  afterEach(async () => {
-    await host.closeAll()
-    db.close()
-    rmSync(userData, { recursive: true, force: true })
-    rmSync(workspace, { recursive: true, force: true })
-    rmSync(repo, { recursive: true, force: true })
   })
 
   const personOpens = async (profileId: string): Promise<string> => {

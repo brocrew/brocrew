@@ -1,22 +1,16 @@
-import { fixtureProviderConfig, neutralHostDeps, pushable, RecordingSink } from './lib/host-fixture'
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { fixtureProviderConfig, pushable, RecordingSink } from './lib/host-fixture'
+import { mkdirSync } from 'node:fs'
+import { join } from 'node:path'
+import { beforeEach, describe, expect, it } from 'vitest'
 import type { RuntimeEvent, StartOptions } from '@brobot2/runtime'
 import { FakeRuntime } from '@brobot2/runtime/testing'
 import type { Provider } from '@brobot2/shared'
-import { type AppDatabase, openDatabase } from '../src/main/db/connection'
-import { applyMigrations } from '../src/main/db/migrate'
-import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
+import type { SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { pollUntil } from './helpers/test-timing'
+import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
 
 /** What a restart of this app would stop, read by the updater so an update never installs mid-turn. */
-
-const here = dirname(fileURLToPath(import.meta.url))
-const migrationsFolder = join(here, '../src/main/db/migrations')
 
 const waitFor = (predicate: () => boolean, what: string) =>
   pollUntil(predicate, what, { attempts: 400, intervalMs: 5 })
@@ -25,8 +19,8 @@ const WORKING = { type: 'status', state: 'working' } as RuntimeEvent
 const IDLE = { type: 'status', state: 'idle' } as RuntimeEvent
 
 describe('what a restart of this app would stop', () => {
+  const scratch = hostsOverAScratchDatabase('brobot2-restart-')
   let userData: string
-  let db: AppDatabase
   let store: SessionStore
   let host: RuntimeHost
   let runtime: FakeRuntime
@@ -34,16 +28,11 @@ describe('what a restart of this app would stop', () => {
   const streams = new Map<string, (event: RuntimeEvent) => void>()
 
   beforeEach(() => {
-    userData = mkdtempSync(join(tmpdir(), 'brobot2-restart-'))
-    db = openDatabase(join(userData, 'brobot2.sqlite'))
-    applyMigrations(db, migrationsFolder)
-    store = createSessionStore(db)
+    ;({ dir: userData, store } = scratch)
     runtime = new FakeRuntime('claude')
     streams.clear()
     counter = 0
-    host = new RuntimeHost({
-      store,
-      ...neutralHostDeps(() => userData),
+    host = scratch.host({
       createRuntime: () => runtime,
       prepareProviderHome: (provider: Provider) => {
         const home = join(userData, 'provider-homes', provider)
@@ -56,12 +45,6 @@ describe('what a restart of this app would stop', () => {
       closeDrainTimeoutMs: 40,
       readProviderConfig: fixtureProviderConfig,
     })
-  })
-
-  afterEach(async () => {
-    await host.closeAll()
-    db.close()
-    rmSync(userData, { recursive: true, force: true })
   })
 
   /** The window that holds the conversations, and sends to them. */
