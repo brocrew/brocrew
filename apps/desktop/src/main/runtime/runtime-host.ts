@@ -7718,10 +7718,10 @@ export class RuntimeHost implements LiveHost {
 
   /**
    * ⚑ **D-017 · R3 — take one message out of what waits for a conversation's next start**: what a
-   * stop handed on ({@link heldAtAStop}), else its still-open `message_queued` row, rebuilt. ⚑ The
-   * entry, so its ending carries its own words, files and authorship; `undefined` when nothing by
-   * that id waits — it went out, or it already has an ending. ⛔ It writes nothing: the caller writes
-   * the ending it owes.
+   * stop handed on ({@link heldAtAStop}), else its still-open `message_queued` row, rebuilt
+   * ({@link whatItsLedgerHoldsForItsStart}). ⚑ The entry, so its ending carries its own words, files
+   * and authorship; `undefined` when nothing by that id waits — it went out, or it already has an
+   * ending. ⛔ It writes nothing: the caller writes the ending it owes.
    */
   private whatWaitsForItsStart(sessionId: string, messageId: string): QueuedMessage | undefined {
     const handedOn = this.heldAtAStop.get(sessionId)
@@ -7732,26 +7732,22 @@ export class RuntimeHost implements LiveHost {
       if (handedOn.length === 0) this.heldAtAStop.delete(sessionId)
       return held
     }
-    try {
-      const row = this.deps.store
-        .messagesWaitingIn(sessionId)
-        .find((one) => one.messageId === messageId)
-      return row === undefined ? undefined : this.rebuiltFromItsRow(row)
-    } catch (error) {
-      console.warn(
-        `runtime host could not read what waits for ${sessionId}'s next start: ${errorMessage(error)}`,
-      )
-      return undefined
-    }
+    return this.whatItsLedgerHoldsForItsStart(sessionId).find((one) => one.id === messageId)
   }
 
   /**
-   * Every message a conversation's ledger still holds for its next start, rebuilt: after a relaunch
-   * its row is all that holds one. A ledger that cannot be read holds none here (warned).
+   * Every message a conversation's ledger still holds for its next start, rebuilt, read as its start
+   * reads them: one its provider accepted while the receipt could not be written went out, though
+   * its row is still open. After a relaunch the row is all that holds one. A ledger that cannot be
+   * read holds none here (warned).
    */
   private whatItsLedgerHoldsForItsStart(sessionId: string): QueuedMessage[] {
+    const accepted = this.acceptedWithoutReceipt.get(sessionId)
     try {
-      return this.deps.store.messagesWaitingIn(sessionId).map((row) => this.rebuiltFromItsRow(row))
+      return this.deps.store
+        .messagesWaitingIn(sessionId)
+        .filter((row) => accepted?.has(row.messageId) !== true)
+        .map((row) => this.rebuiltFromItsRow(row))
     } catch (error) {
       console.warn(
         `runtime host could not read what waits for ${sessionId}'s next start: ${errorMessage(error)}`,
