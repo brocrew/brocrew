@@ -128,7 +128,7 @@ describe('a committed change is announced at its commit', () => {
     let release!: () => void
     removal.held = new Promise<void>((resolve) => (release = resolve))
 
-    const deleting = host.deleteConversation(root, ['records'])
+    const deleting = host.deleteConversation(root, ['records'], world.window)
     await vi.waitFor(() => expect(removal.started).toBeGreaterThan(0))
     await loopTurns()
     const beforeRemoval = [...announced]

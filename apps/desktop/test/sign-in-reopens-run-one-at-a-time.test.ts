@@ -643,7 +643,7 @@ describe('sign-in reopens share a yielding queue', () => {
     expect(decided.has(second.id)).toBe(true)
 
     const warned = vi.spyOn(console, 'warn')
-    expect(await host.deleteConversation(second.id, ['records'])).toMatchObject({
+    expect(await host.deleteConversation(second.id, ['records'], sink)).toMatchObject({
       done: true,
       removed: ['records'],
     })
@@ -676,7 +676,7 @@ describe('sign-in reopens share a yielding queue', () => {
     expect(kept.aReopenIsBeingDecidedFor.has(only.id)).toBe(true)
 
     const warned = vi.spyOn(console, 'warn')
-    expect(await host.deleteConversation(only.id, ['records'])).toMatchObject({
+    expect(await host.deleteConversation(only.id, ['records'], sink)).toMatchObject({
       done: true,
       removed: ['records'],
     })

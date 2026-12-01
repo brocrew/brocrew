@@ -261,7 +261,7 @@ describe('deleting a conversation', () => {
     expect(verdict.cannot.join(' ')).toContain('recovery copies')
 
     // The note left unticked stays; everything ticked goes.
-    const done = await host.deleteConversation(root, ['records', `files:${root}`])
+    const done = await host.deleteConversation(root, ['records', `files:${root}`], world.window)
     expect(done).toEqual({
       done: true,
       removed: [`files:${root}`, 'records'],
@@ -294,7 +294,7 @@ describe('deleting a conversation', () => {
     const sent = host.startAndSend(root, 'still waiting', world.window)
     try {
       await entered.promise
-      const deleting = host.deleteConversation(root, ['records', `files:${root}`])
+      const deleting = host.deleteConversation(root, ['records', `files:${root}`], world.window)
       let closed = false
       const closing = host.closeAll().then(() => {
         closed = true
@@ -393,7 +393,7 @@ describe('deleting a conversation', () => {
     await host.archiveConversation(root)
     const files = itsFiles(world.store.recordedOne(root)?.providerSessionId ?? '')
     const before = readFileSync(files.transcript)
-    expect(await host.deleteConversation(root, ['records'])).toMatchObject({
+    expect(await host.deleteConversation(root, ['records'], world.window)).toMatchObject({
       done: true,
       removed: ['records'],
     })
@@ -491,14 +491,14 @@ describe('deleting a conversation', () => {
     }
     world.db.exec(`CREATE TRIGGER fictional_question_ending_fault BEFORE ${write}
       BEGIN SELECT RAISE(ABORT, 'fictional question ending fault'); END`)
-    const failed = await host.deleteConversation(root, ['records'])
+    const failed = await host.deleteConversation(root, ['records'], world.window)
     world.db.exec('DROP TRIGGER fictional_question_ending_fault')
 
     expect(failed).toMatchObject({ done: true, removed: [], recordsKept: expect.any(String) })
     expect(world.store.recordedOne(root)).not.toBeNull()
     expect(world.ledger(asker)).not.toContainEqual(ending)
 
-    expect(await host.deleteConversation(root, ['records'])).toMatchObject({
+    expect(await host.deleteConversation(root, ['records'], world.window)).toMatchObject({
       done: true,
       removed: ['records'],
       recordsKept: null,
@@ -533,7 +533,7 @@ describe('deleting a conversation', () => {
     const reopening = host.reopenForAPerson(asker, world.window, null)
     try {
       await entered.promise
-      const deleting = host.deleteConversation(root, ['records'])
+      const deleting = host.deleteConversation(root, ['records'], world.window)
       await Promise.race([deleting, new Promise<void>((resolve) => setImmediate(resolve))])
       expect(world.store.recordedOne(root)).not.toBeNull()
       expect(world.countOf(asker, 'question_recipient_ended')).toBe(0)
@@ -558,11 +558,11 @@ describe('deleting a conversation', () => {
 
   it('refuses a list that changed since it was read, and an empty one', async () => {
     const root = await world.open(host, 'claude', 'pm')
-    expect(await host.deleteConversation(root, ['note:/nowhere.md'])).toMatchObject({
+    expect(await host.deleteConversation(root, ['note:/nowhere.md'], world.window)).toMatchObject({
       done: false,
       refusal: expect.stringContaining('read it again'),
     })
-    expect(await host.deleteConversation(root, [])).toMatchObject({ done: false })
+    expect(await host.deleteConversation(root, [], world.window)).toMatchObject({ done: false })
     expect(world.store.recordedOne(root)).not.toBeNull()
   })
 })

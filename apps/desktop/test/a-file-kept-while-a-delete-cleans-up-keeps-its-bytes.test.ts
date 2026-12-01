@@ -45,7 +45,7 @@ describe('a file kept while a delete cleans up keeps its bytes', () => {
     await loopTurns()
     let release!: () => void
     removal.held = new Promise<void>((resolve) => (release = resolve))
-    const deleting = host.deleteConversation(gone, ['records'])
+    const deleting = host.deleteConversation(gone, ['records'], world.window)
     await vi.waitFor(() => expect(removal.started).toBeGreaterThan(0))
     // The records are gone, so nothing names gone's copy of the notes any more.
     expect(world.store.recordedOne(gone)).toBeNull()

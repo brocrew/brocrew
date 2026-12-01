@@ -462,7 +462,7 @@ describe('a restart wakes what it stopped in the background', () => {
     restartsAt(local(9, 28, 12, 0))
     await waitFor(() => spacings().length === 1, 'the first spacing to be armed')
 
-    expect(await host.deleteConversation(a, ['records'])).toMatchObject({
+    expect(await host.deleteConversation(a, ['records'], window)).toMatchObject({
       done: true,
       removed: ['records'],
     })

@@ -236,7 +236,7 @@ export const NULL_SESSION_STORE: SessionStore = {
   spawnedBy: () => ({ rows: [], walk: 'no-ledger', ledgers: 0, rowsUnread: 0 }),
   startedHereCounts: () => [],
   conversationTree: () => [],
-  whatTiesTheTreeOutside: () => [],
+  piecesHeldOutsideBelow: () => [],
   providerSessionsOf: () => [],
   deleteTheTree: () => {
     throw new Error('there is no database to delete a conversation from')

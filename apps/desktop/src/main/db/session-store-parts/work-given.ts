@@ -11,8 +11,8 @@ import type { AppDatabase } from '../connection'
 import {
   conversationTree,
   deleteTheTree,
+  piecesHeldOutsideBelow,
   providerSessionsOf,
-  whatTiesTheTreeOutside,
 } from '../conversation-tree'
 import { createDigestWindowRead } from '../digest-window-read'
 import { FOLD_TERM } from '../fold-index'
@@ -118,7 +118,7 @@ type WorkGivenMethods = Pick<
   | 'workThisOneGaveOut'
   | 'workThisOneWasGiven'
   | 'conversationTree'
-  | 'whatTiesTheTreeOutside'
+  | 'piecesHeldOutsideBelow'
   | 'providerSessionsOf'
   | 'deleteTheTree'
   | 'spawnedBy'
@@ -719,8 +719,8 @@ export function createWorkGivenPart(deps: WorkGivenPartDeps) {
       return conversationTree(db, root)
     },
 
-    whatTiesTheTreeOutside(tree) {
-      return whatTiesTheTreeOutside(db, tree)
+    piecesHeldOutsideBelow(tree) {
+      return piecesHeldOutsideBelow(db, tree)
     },
 
     providerSessionsOf(conversation) {

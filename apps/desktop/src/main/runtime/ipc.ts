@@ -1079,6 +1079,7 @@ export async function executeRuntimeCommand(
       return host.deleteConversation(
         command.sessionId,
         command.parts,
+        sink,
       ) satisfies Answer<'deleteConversation'>
     case 'setDefaultApprovalMode':
       // ⛔ **`requireAPerson`, and `noPersonBehindIt`'s sentence is true of it without stretching**:

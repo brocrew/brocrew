@@ -1,3 +1,4 @@
+import { RecordingSink } from './lib/host-fixture'
 import { ClaudeQueryDouble } from './lib/scripted-claude-query'
 import { neutralHostDeps } from './lib/host-fixture'
 import { pollUntil } from './helpers/test-timing'
@@ -649,7 +650,8 @@ describe('D-004 · R101 — a login renewed elsewhere reopens the conversation i
       let closing: Promise<void> | undefined
       try {
         if (action === 'archive') await host.archiveConversation(sessionId)
-        else if (action === 'delete') await host.deleteConversation(sessionId, ['records'])
+        else if (action === 'delete')
+          await host.deleteConversation(sessionId, ['records'], new RecordingSink('webContents:1'))
         else closing = host.closeAll()
       } finally {
         release()
@@ -1155,7 +1157,9 @@ describe('D-004 · R101 — a login renewed elsewhere reopens the conversation i
     let shutdown: Promise<void> | undefined
     try {
       await began
-      expect(await host.deleteConversation(sessionId, ['records'])).toMatchObject({
+      expect(
+        await host.deleteConversation(sessionId, ['records'], new RecordingSink('webContents:1')),
+      ).toMatchObject({
         done: true,
         removed: ['records'],
       })

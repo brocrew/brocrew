@@ -625,7 +625,7 @@ describe('D-024 · a profile reads across its own conversations', () => {
     // The person deletes Carol's conversation before Ali asks for the next page.
     await host.close(carol, window)
     await host.archiveConversation(carol)
-    expect(await host.deleteConversation(carol, ['records'])).toMatchObject({ done: true })
+    expect(await host.deleteConversation(carol, ['records'], window)).toMatchObject({ done: true })
 
     // Ali's two older files still exist, and the id the first page gave must still lead to them.
     const next = await callOn(ali, 'find_files', {
@@ -666,7 +666,9 @@ describe('D-024 · a profile reads across its own conversations', () => {
       deleted = true
       await host.close(carol, window)
       await host.archiveConversation(carol)
-      expect(await host.deleteConversation(carol, ['records'])).toMatchObject({ done: true })
+      expect(await host.deleteConversation(carol, ['records'], window)).toMatchObject({
+        done: true,
+      })
     }
     let first: Record<string, unknown>
     try {

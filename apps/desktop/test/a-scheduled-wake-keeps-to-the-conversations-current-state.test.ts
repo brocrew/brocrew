@@ -68,7 +68,7 @@ describe('scheduled wakes keep to the conversation’s current state', () => {
       const outcome =
         action === 'archive'
           ? await world.host.archiveConversation(id)
-          : await world.host.deleteConversation(id, ['records'])
+          : await world.host.deleteConversation(id, ['records'], world.window)
       expect(outcome).toMatchObject({ done: true })
       world.clock = DUE + 60_000
       expect(world.clearTimeoutSpy).toHaveBeenCalledWith(armed)

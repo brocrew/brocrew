@@ -989,7 +989,6 @@ import {
   type SetAsideFor,
   SET_ASIDE_FOR,
   type BringingBack,
-  tieInWords,
 } from './host-split/reopens'
 import {
   DEFAULT_INTERRUPT_WAIT_MS,
@@ -17542,8 +17541,7 @@ export class RuntimeHost implements LiveHost {
    * What deleting a conversation would remove, for a person to tick before it does: its records
    * (with the helpers below it, whose rows hang off its own), each conversation's own provider files
    * in its agent's folder, and the memory notes Claude Code stamped as theirs. A helper is deleted
-   * only with the conversation at the top of its tree; a tree tied to a conversation outside it
-   * refuses the delete, and archiving is offered instead.
+   * only with the conversation at the top of its tree.
    */
   deleteVerdict(sessionId: string): DeleteVerdict {
     const refused = (refusal: string): DeleteVerdict => ({ ok: false, refusal })
@@ -17565,17 +17563,6 @@ export class RuntimeHost implements LiveHost {
       )
     }
     const tree = this.deps.store.conversationTree(sessionId)
-    const [tie] = this.deps.store.whatTiesTheTreeOutside(tree)
-    if (tie !== undefined) {
-      const here =
-        tie.conversation === sessionId ? name(sessionId) : `its helper ${name(tie.conversation)}`
-      const other = name(tie.with)
-      return refused(
-        `${name(sessionId)} can’t be deleted: ${tieInWords(tie.how, here, other)}, and those ` +
-          `records are ${other}’s as much as its own. Archive ${name(sessionId)} instead; that ` +
-          'keeps everything.',
-      )
-    }
     const parts: DeletePart[] = []
     const helpers = tree
       .slice(1)
@@ -17685,15 +17672,20 @@ export class RuntimeHost implements LiveHost {
    * go first; the records go only when every ticked file went, so a file left behind can still be
    * found and deleted. The records' going ends the questions others asked it
    * ({@link QuestionRecipientEndedEvent}); a conversation whose records stay carries on as after
-   * any stop.
+   * any stop. Each piece a conversation outside the tree holds below its work is first taken back,
+   * as `by` takes work back, then goes with the records.
    */
-  deleteConversation(sessionId: string, ticked: readonly string[]): Promise<DeleteOutcome> {
-    if (!ticked.includes('records')) return this.deleteSelectedParts(sessionId, ticked)
+  deleteConversation(
+    sessionId: string,
+    ticked: readonly string[],
+    by: Caller,
+  ): Promise<DeleteOutcome> {
+    if (!ticked.includes('records')) return this.deleteSelectedParts(sessionId, ticked, by)
     let stopWaiting!: () => void
     const quitReachedProviderBound = new Promise<void>((resolve) => {
       stopWaiting = resolve
     })
-    const deletion = this.deleteSelectedParts(sessionId, ticked, quitReachedProviderBound)
+    const deletion = this.deleteSelectedParts(sessionId, ticked, by, quitReachedProviderBound)
     this.recordDeletions.set(deletion, stopWaiting)
     const settled = () => this.recordDeletions.delete(deletion)
     void deletion.then(settled, settled)
@@ -17702,9 +17694,62 @@ export class RuntimeHost implements LiveHost {
 
   private readonly recordDeletions = new Map<Promise<DeleteOutcome>, () => void>()
 
+  /**
+   * Each piece a conversation outside `tree` holds below the tree's work, taken back as `by` takes
+   * work back ({@link takeBackPiece}), deepest first, so its holder is told in that door's words
+   * before the delete removes it with the tree. A piece that has ended is left as it is. What that
+   * door waits for, a holder still starting, a brief on its way or a start a question's copy waits
+   * on, is waited out and the piece asked again; any other refusal throws, and the records stay.
+   */
+  private async takeBackWhatHangsBelow(
+    tree: readonly string[],
+    by: Caller,
+    quit?: Promise<void>,
+  ): Promise<void> {
+    for (const piece of this.deps.store.piecesHeldOutsideBelow(tree)) {
+      for (;;) {
+        const taken = await this.takeBackPiece({ piece }, by)
+        if (taken.ok) break
+        const { rail } = taken.refused
+        if (
+          rail === 'that-piece-was-already-answered' ||
+          rail === 'that-piece-was-already-closed' ||
+          rail === 'that-piece-was-already-taken-back'
+        )
+          break
+        const row = this.pieceNamed(piece)
+        if (row === null) break
+        const waits =
+          rail === 'that-conversation-has-not-started'
+            ? this.settledForAPersonsWrite(row.owner)
+            : rail === 'that-work-is-being-sent'
+              ? (this.slots.get(row.owner)?.session?.flushing ?? Promise.resolve())
+              : rail === 'a-conversation-with-its-questions-is-starting'
+                ? this.untilTheCopiesCanBeEnded(row)
+                : null
+        if (waits === null)
+          throw new Error(`${row.label} below it could not be taken back: ${rail}`)
+        const waited = waits.then(() => true)
+        if (!(await (quit === undefined ? waited : Promise.race([waited, quit.then(() => false)]))))
+          throw new Error('A conversation holding work below it did not settle before quit.')
+      }
+    }
+  }
+
+  /** Whether a piece held outside `tree` below its work is still open. */
+  private anOpenPieceHangsBelow(tree: readonly string[]): boolean {
+    return this.deps.store.piecesHeldOutsideBelow(tree).some((piece) => {
+      const row = this.pieceNamed(piece)
+      if (row === null) return false
+      const held = this.deps.store.piecesOwnedBy(row.owner).find((one) => one.piece === piece)
+      return held !== undefined && TASK_IS_OPEN[held.state]
+    })
+  }
+
   private async deleteSelectedParts(
     sessionId: string,
     ticked: readonly string[],
+    by: Caller,
     quitReachedProviderBound?: Promise<void>,
   ): Promise<DeleteOutcome> {
     if (this.startupRepairs.size > 0) {
@@ -17829,12 +17874,15 @@ export class RuntimeHost implements LiveHost {
       let givenFromOutside: readonly PieceAConversationGave[]
       try {
         for (;;) {
+          await this.takeBackWhatHangsBelow(tree, by, quitReachedProviderBound)
           const result = this.deps.store.atomically(() => {
             const questions = this.questionsOthersAskedOf(sessionId)
             const settling = [...new Set(questions.map(({ asker }) => asker))].filter(
               (asker) => this.startupRepairs.has(asker) || this.slots.get(asker)?.session === null,
             )
             if (settling.length > 0) return { settling } as const
+            // A piece below it given while the delete waited, still open, is taken back first.
+            if (this.anOpenPieceHangsBelow(tree)) return { takingBack: true } as const
 
             const endings = questions.map(({ asker, requestId, recipient }) =>
               this.ledgerWrites.appendInTheTransaction(asker, {
@@ -17867,6 +17915,7 @@ export class RuntimeHost implements LiveHost {
             givenFromOutside = result.given
             break
           }
+          if ('takingBack' in result) continue
 
           // A starting asker has reserved its first ordinal. Read the questions again after it
           // settles, since it may have answered or withdrawn one while the delete was waiting.

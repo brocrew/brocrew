@@ -135,7 +135,7 @@ describe('a link resolves only its recorded target', () => {
     ])
       expect(host.resolveLink(target!)).toEqual(deleted(kind))
     const root = world.store.rootOf(conversation)!
-    expect((await host.deleteConversation(conversation, ['records'])).done).toBe(true)
+    expect((await host.deleteConversation(conversation, ['records'], world.window)).done).toBe(true)
     expect(host.resolveLink(conversationLink(conversation))).toEqual(deleted())
     expect(host.resolveLink(pieceLink(root.piece))).toEqual(deleted('piece'))
     expect(host.resolveLink(root.label)).toEqual(deleted('piece'))

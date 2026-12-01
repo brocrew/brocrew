@@ -2,7 +2,6 @@ import { providerAuthPolicies } from '../../providers/index'
 import type { ProviderAuthPolicy } from '../../providers/auth-policy'
 import { SUPPORTED_PROVIDERS, ResumeError } from '@brobot2/runtime'
 import { type Provider } from '@brobot2/shared'
-import type { TiedOutside } from '../../db/conversation-tree'
 import { PROVIDER_NAME } from '../../../shared/runtime-ipc'
 import type { TranscriptEvent } from '../../../shared/conversation-events'
 import { unavailableOf } from '../session-unavailable'
@@ -218,16 +217,6 @@ interface BringingBack {
   readonly saying: string
 }
 
-/** What ties `here`, a conversation of a tree, to `other` outside it, as a clause. */
-function tieInWords(how: TiedOutside['how'], here: string, other: string): string {
-  switch (how) {
-    case 'holds-work-it-gave':
-      return `${other} holds work that ${here} gave it`
-    case 'gave-it-a-piece-below':
-      return `${other} holds work that hangs below ${here}’s`
-  }
-}
-
 export {
   A_REOPEN_WAITS_FOR,
   A_TURN_THAT_DID_NOTHING_HOLDS,
@@ -243,7 +232,6 @@ export {
   THE_ROWS_A_REFUSED_TURN_IS_READ_IN,
   theProviderLostIt,
   theSignInChanged,
-  tieInWords,
   WHAT_A_REOPEN_ADDS,
   type WhatAReopenWaitsFor,
   whyNoSettingForItsNextStart,

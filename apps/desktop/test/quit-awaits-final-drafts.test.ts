@@ -1,3 +1,4 @@
+import { RecordingSink } from './lib/host-fixture'
 import Database from 'better-sqlite3'
 import { EventEmitter } from 'node:events'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
@@ -265,7 +266,7 @@ it('waits for reader exit and the final frame commit before checkpointing the sa
       },
     })
     vi.spyOn(host, 'close').mockImplementationOnce(() => allowDelete.promise)
-    deletion = host.deleteConversation('to-delete', ['records'])
+    deletion = host.deleteConversation('to-delete', ['records'], new RecordingSink('webContents:1'))
     return { db, closeAllSessions: () => host.closeAll(), closeWriter: () => checkedClose(db) }
   })
   const connection = new Database(file, { readonly: true })

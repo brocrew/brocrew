@@ -48,7 +48,7 @@ describe('worker pools follow whole-tree lifecycle decisions', () => {
     const host = world.aHost()
     const survivor = world.kept(identity)?.workerPools?.find((one) => one.giver === other)
     expect(host.deleteVerdict(worker)).toMatchObject({ ok: false })
-    expect(await host.deleteConversation(giver, ['records'])).toMatchObject({
+    expect(await host.deleteConversation(giver, ['records'], world.window)).toMatchObject({
       done: true,
       removed: ['records'],
       recordsKept: null,
@@ -68,7 +68,7 @@ describe('worker pools follow whole-tree lifecycle decisions', () => {
     const before = world.kept(identity)
     const deleting = vi.spyOn(world.store, 'deleteTheTree')
     world.writesFail = 'workerPools'
-    expect(await host.deleteConversation(giver, ['records'])).toEqual({
+    expect(await host.deleteConversation(giver, ['records'], world.window)).toEqual({
       done: false,
       refusal: 'Nothing was deleted: this app could not record which workers it was removing.',
     })
@@ -86,7 +86,7 @@ describe('worker pools follow whole-tree lifecycle decisions', () => {
       expect(world.kept(identity)?.workerPools?.[0]?.removing).toBe(true)
       throw new Error('fictional SQLite fault')
     })
-    expect(await host.deleteConversation(giver, ['records'])).toMatchObject({
+    expect(await host.deleteConversation(giver, ['records'], world.window)).toMatchObject({
       done: true,
       removed: [],
       recordsKept: expect.stringContaining('couldn’t delete its records'),
@@ -97,7 +97,7 @@ describe('worker pools follow whole-tree lifecycle decisions', () => {
     await host.closeAll()
     const next = world.aHost()
     expect(world.kept(identity)).toEqual(before)
-    expect(await next.deleteConversation(giver, ['records'])).toMatchObject({
+    expect(await next.deleteConversation(giver, ['records'], world.window)).toMatchObject({
       done: true,
       recordsKept: null,
     })
@@ -113,7 +113,7 @@ describe('worker pools follow whole-tree lifecycle decisions', () => {
       world.writesFail = 'all'
       return result
     })
-    expect(await host.deleteConversation(giver, ['records'])).toMatchObject({
+    expect(await host.deleteConversation(giver, ['records'], world.window)).toMatchObject({
       done: true,
       recordsKept: null,
     })
@@ -139,7 +139,7 @@ describe('worker pools follow whole-tree lifecycle decisions', () => {
     const deleting = vi.spyOn(world.store, 'deleteTheTree')
     for (const root of [giver, successor]) {
       expect(host.deleteVerdict(root)).toMatchObject({ ok: true })
-      expect(await host.deleteConversation(root, ['records'])).toEqual({
+      expect(await host.deleteConversation(root, ['records'], world.window)).toEqual({
         done: false,
         refusal: 'This conversation shares workers with another conversation. Archive it instead.',
       })
@@ -179,7 +179,7 @@ describe('worker pools follow whole-tree lifecycle decisions', () => {
     expect(verdict.ok).toBe(true)
     if (!verdict.ok) throw new Error(verdict.refusal)
     expect(verdict.parts.find((one) => one.id === `files:${giver}`)?.paths).toContain(transcript)
-    expect(await host.deleteConversation(giver, [`files:${giver}`])).toMatchObject({
+    expect(await host.deleteConversation(giver, [`files:${giver}`], world.window)).toMatchObject({
       done: true,
       removed: [`files:${giver}`],
       recordsKept: null,
@@ -188,7 +188,7 @@ describe('worker pools follow whole-tree lifecycle decisions', () => {
     expect(world.store.recordedOne(giver)).not.toBeNull()
     expect(world.store.recordedOne(worker)).not.toBeNull()
     expect(world.kept(identity)).toEqual(before)
-    expect(await host.deleteConversation(giver, ['records'])).toEqual({
+    expect(await host.deleteConversation(giver, ['records'], world.window)).toEqual({
       done: false,
       refusal: 'This conversation shares workers with another conversation. Archive it instead.',
     })

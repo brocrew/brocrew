@@ -7,15 +7,16 @@ import { type AppDatabase, openDatabase } from '../src/main/db/connection'
 import {
   conversationTree,
   deleteTheTree,
+  piecesHeldOutsideBelow,
   providerSessionsOf,
-  whatTiesTheTreeOutside,
 } from '../src/main/db/conversation-tree'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 
 /**
- * A conversation's tree, what ties it to conversations outside, and its delete, on a real database
- * with every migration: the rows go together, below first, and nothing outside the tree changes.
+ * A conversation's tree, the pieces held outside it below its work, and its delete, on a real
+ * database with every migration: the rows go together, below first, with the pieces held outside
+ * below them, and nothing else outside the tree changes.
  */
 
 const migrations = join(dirname(fileURLToPath(import.meta.url)), '../src/main/db/migrations')
@@ -119,43 +120,27 @@ describe('a conversation tree', () => {
   })
 })
 
-describe('what ties a tree to conversations outside it', () => {
-  it('is nothing for a tree used only by itself, and words to the root are no tie', () => {
+describe('the pieces held outside a tree below its work', () => {
+  it('are none for a tree whose work only it holds, or that holds work given from outside', () => {
     aConversation('a')
     aConversation('b', 'a')
     aConversation('z')
     aPiece('w_b', 'b', 'a', rootPieceOf('a'), 'c'.repeat(64))
-    store.append('a', 0, { type: 'user_turn', text: 'hi', relayedFrom: 'z' }, 1)
-    expect(whatTiesTheTreeOutside(db, ['a', 'b'])).toEqual([])
+    aPiece('w_b2', 'b', 'z', rootPieceOf('z'), 'd'.repeat(64))
+    expect(piecesHeldOutsideBelow(db, ['a', 'b'])).toEqual([])
   })
 
-  it('is no tie for work given from outside, or words and questions to a helper from outside', () => {
+  it('are every one at any depth, deepest first, through its own pieces too', () => {
     aConversation('a')
     aConversation('b', 'a')
     aConversation('z')
-    aPiece('w_b', 'b', 'z', rootPieceOf('z'), 'd'.repeat(64))
-    store.append('b', 0, { type: 'user_turn', text: 'hi', relayedFrom: 'z' }, 1)
-    store.append('z', 0, { type: 'request_routed', requestId: 'r', to: 'an-agent', parent: 'b' }, 1)
-    expect(whatTiesTheTreeOutside(db, ['a', 'b'])).toEqual([])
-  })
-
-  it('is no tie for files it added to outside work', () => {
-    aConversation('a')
-    aConversation('z')
-    aPiece('w_z', 'z', null, rootPieceOf('z'), 'f'.repeat(64))
-    db.prepare(`UPDATE work_resource SET added_by_session_id = 'a' WHERE id = 'res_w_z'`).run()
-    expect(whatTiesTheTreeOutside(db, ['a'])).toEqual([])
-  })
-
-  it('names work it gave outside, which also hangs below its own', () => {
-    aConversation('a')
-    aConversation('b', 'a')
-    aConversation('z')
-    aPiece('w_z', 'z', 'a', rootPieceOf('a'), 'e'.repeat(64))
-    expect(whatTiesTheTreeOutside(db, ['a', 'b'])).toEqual([
-      { conversation: 'a', with: 'z', how: 'holds-work-it-gave' },
-      { conversation: 'a', with: 'z', how: 'gave-it-a-piece-below' },
-    ])
+    aConversation('y')
+    // a gives b a piece, b gives z one under it, z gives y one under that.
+    aPiece('w_b', 'b', 'a', rootPieceOf('a'), 'c'.repeat(64))
+    aPiece('w_z', 'z', 'b', 'w_b', 'd'.repeat(64))
+    aPiece('w_y', 'y', 'z', 'w_z', 'e'.repeat(64))
+    aPiece('w_y2', 'y', null, rootPieceOf('y'), 'f'.repeat(64))
+    expect(piecesHeldOutsideBelow(db, ['a', 'b'])).toEqual(['w_y', 'w_z'])
   })
 })
 

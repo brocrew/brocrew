@@ -18,39 +18,27 @@ export function conversationTree(db: AppDatabase, root: string): string[] {
 }
 
 /**
- * Something outside a tree that one of its conversations is tied to, so it isn't only the tree's.
- * Work given to the tree from outside, and files the tree added to outside work, don't tie it: a
- * delete ends that work for its giver, and leaves each file with its work, as that work's holder's.
+ * Every piece a conversation outside `tree` holds below the tree's work, at any depth, deepest
+ * first. A delete takes each back for its holder, then removes it with the tree.
  */
-export interface TiedOutside {
-  /** The conversation in the tree. */
-  readonly conversation: string
-  /** The conversation outside it. */
-  readonly with: string
-  readonly how: 'holds-work-it-gave' | 'gave-it-a-piece-below'
-}
-
-export function whatTiesTheTreeOutside(db: AppDatabase, tree: readonly string[]): TiedOutside[] {
-  const inTree = new Set(tree)
-  const ties: TiedOutside[] = []
-  const add = (conversation: string, outside: string | null, how: TiedOutside['how']): void => {
-    if (outside !== null && !inTree.has(outside)) ties.push({ conversation, with: outside, how })
-  }
-  const holders = db.prepare(
-    `SELECT DISTINCT owner_session_id AS id FROM work WHERE given_by_session_id = ?`,
-  )
-  const piecesBelow = db.prepare(
-    `SELECT DISTINCT below.owner_session_id AS id FROM work AS mine
-       JOIN work AS below ON below.parent_id = mine.id
-      WHERE mine.owner_session_id = ?`,
-  )
-  for (const conversation of tree) {
-    const ids = (statement: typeof holders): (string | null)[] =>
-      (statement.all(conversation) as { id: string | null }[]).map(({ id }) => id)
-    for (const id of ids(holders)) add(conversation, id, 'holds-work-it-gave')
-    for (const id of ids(piecesBelow)) add(conversation, id, 'gave-it-a-piece-below')
-  }
-  return ties
+export function piecesHeldOutsideBelow(db: AppDatabase, tree: readonly string[]): string[] {
+  const rows = db
+    .prepare(
+      `WITH RECURSIVE tree(id) AS (SELECT value FROM json_each(?)),
+       below(id, owner, depth) AS (
+         SELECT child.id, child.owner_session_id, 1 FROM work AS child
+           JOIN work AS mine ON child.parent_id = mine.id
+          WHERE mine.owner_session_id IN (SELECT id FROM tree)
+         UNION ALL
+         SELECT child.id, child.owner_session_id, below.depth + 1 FROM work AS child
+           JOIN below ON child.parent_id = below.id
+       )
+       SELECT id, max(depth) AS depth FROM below
+        WHERE owner NOT IN (SELECT id FROM tree)
+        GROUP BY id ORDER BY depth DESC, id`,
+    )
+    .all(JSON.stringify(tree)) as { id: string }[]
+  return rows.map(({ id }) => id)
 }
 
 /** A file kept for a piece, as `resources/<sha256>/<name>` names it. */
@@ -147,16 +135,24 @@ export function deleteTheTree(db: AppDatabase, tree: readonly string[]): TreeDel
   const run = db.transaction((): TreeDeleted => {
     for (const id of tree) committed.whole(id, 'deleted')
     keepWithWhoWasSentThem(db, ids, committed)
+    // The tree's own pieces, and those held outside it below them, which go with them.
+    const pieces = JSON.stringify([
+      ...(
+        db
+          .prepare(`SELECT id FROM work WHERE owner_session_id IN (SELECT value FROM json_each(?))`)
+          .all(ids) as { id: string }[]
+      ).map(({ id }) => id),
+      ...piecesHeldOutsideBelow(db, tree),
+    ])
     const kept = db
       .prepare(
         `SELECT DISTINCT sha256, name FROM work_resource
-          WHERE work_id IN (SELECT id FROM work WHERE owner_session_id IN (SELECT value FROM json_each(?)))`,
+          WHERE work_id IN (SELECT value FROM json_each(?))`,
       )
-      .all(ids) as KeptFileName[]
-    db.prepare(
-      `DELETE FROM work_resource
-        WHERE work_id IN (SELECT id FROM work WHERE owner_session_id IN (SELECT value FROM json_each(?)))`,
-    ).run(ids)
+      .all(pieces) as KeptFileName[]
+    db.prepare(`DELETE FROM work_resource WHERE work_id IN (SELECT value FROM json_each(?))`).run(
+      pieces,
+    )
     // A file the tree added to outside work stays with it, as its holder's, as a sent file does.
     const addedOutside = db
       .prepare(
@@ -170,18 +166,12 @@ export function deleteTheTree(db: AppDatabase, tree: readonly string[]): TreeDel
     for (const { id, piece } of addedOutside) committed.kept(piece, id)
     const leaves = db.prepare(
       `DELETE FROM work
-        WHERE owner_session_id IN (SELECT value FROM json_each(?))
+        WHERE id IN (SELECT value FROM json_each(?))
           AND NOT EXISTS (SELECT 1 FROM work AS below WHERE below.parent_id = work.id)`,
     )
-    while (leaves.run(ids).changes > 0) {
-      // Each round removes the pieces nothing is below, until none of the tree's is left.
+    while (leaves.run(pieces).changes > 0) {
+      // Each round removes the pieces nothing is below, until none of them is left.
     }
-    const left = db
-      .prepare(
-        `SELECT count(*) AS n FROM work WHERE owner_session_id IN (SELECT value FROM json_each(?))`,
-      )
-      .get(ids) as { n: number }
-    if (left.n > 0) throw new Error('a piece of work outside this conversation hangs below its own')
     db.prepare(
       `DELETE FROM starred_conversation
         WHERE library_id IN (SELECT id FROM provider_session WHERE id IN (SELECT value FROM json_each(?)))`,

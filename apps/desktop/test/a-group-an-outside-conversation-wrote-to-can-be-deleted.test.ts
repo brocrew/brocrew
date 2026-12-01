@@ -39,7 +39,9 @@ describe('a group an outside conversation wrote to', () => {
     return verdict.ok ? 'ok' : verdict.refusal
   }
   const deletes = async (id: string) =>
-    expect(await world.host.deleteConversation(id, ['records'])).toMatchObject({ done: true })
+    expect(await world.host.deleteConversation(id, ['records'], world.window)).toMatchObject({
+      done: true,
+    })
 
   it.each([
     ['had been read', true],

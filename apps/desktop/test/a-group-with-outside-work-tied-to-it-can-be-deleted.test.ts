@@ -59,7 +59,7 @@ function inThe(world: ToolWatchingWorld) {
     return verdict.ok ? 'ok' : verdict.refusal
   }
   const deletes = async (id: string) => {
-    const deleted = await world.host.deleteConversation(id, ['records'])
+    const deleted = await world.host.deleteConversation(id, ['records'], world.window)
     expect(deleted, JSON.stringify(deleted)).toMatchObject({ done: true, left: [] })
   }
   /** What `reader`'s own tools read of its records: its tasks and its own transcript. */

@@ -75,7 +75,7 @@ describe('a sent file outlives its sender’s delete', () => {
     return path !== undefined && existsSync(path) ? readFileSync(path, 'utf8') : said
   }
   const deletes = async (id: string) => {
-    const deleted = await world.host.deleteConversation(id, ['records'])
+    const deleted = await world.host.deleteConversation(id, ['records'], world.window)
     expect(deleted, JSON.stringify(deleted)).toMatchObject({ done: true, left: [] })
   }
 

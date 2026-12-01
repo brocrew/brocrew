@@ -207,7 +207,7 @@ describe('scheduled jobs after missed runs and conversation changes', () => {
       const result =
         disposition === 'archived'
           ? await host.archiveConversation(id)
-          : await host.deleteConversation(id, ['records'])
+          : await host.deleteConversation(id, ['records'], window)
       expect(result).toMatchObject({ done: true })
 
       clock = DUE

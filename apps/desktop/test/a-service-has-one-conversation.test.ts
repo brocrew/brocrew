@@ -396,7 +396,7 @@ describe('a service’s one conversation', () => {
       world.anAgent('caller', 'nothing kept')
       const host = world.aHost()
       expect(host.deleteVerdict(svc.conversation)).toMatchObject({ ok: true })
-      const done = await host.deleteConversation(svc.conversation, ['records'])
+      const done = await host.deleteConversation(svc.conversation, ['records'], world.window)
       expect(done).toMatchObject({ done: true, recordsKept: null })
       expect(world.store.recordedOne(svc.conversation)).toBeNull()
       expect(world.kept(svc.id)).toEqual({ kind: 'service', identityCreatedAt: svc.createdAt })
@@ -411,7 +411,7 @@ describe('a service’s one conversation', () => {
       const host = world.aHost()
       world.writesFail = 'removing'
       const warned = vi.spyOn(console, 'warn').mockImplementation(() => {})
-      const done = await host.deleteConversation(svc.conversation, ['records'])
+      const done = await host.deleteConversation(svc.conversation, ['records'], world.window)
       expect(done).toEqual({
         done: false,
         refusal: 'Not deleted: the services list could not be saved.',
@@ -427,7 +427,7 @@ describe('a service’s one conversation', () => {
 
     it('cut off after its records went is settled at the next start: the service has none', async () => {
       const svc = aServiceGivenNothing()
-      await world.aHost().deleteConversation(svc.conversation, ['records'])
+      await world.aHost().deleteConversation(svc.conversation, ['records'], world.window)
       expect(world.store.recordedOne(svc.conversation)).toBeNull()
       // A crash between the note that it is going and the one that it is gone leaves the first.
       writeProfileExecution(world.db, {
@@ -489,7 +489,7 @@ describe('a service’s one conversation', () => {
       })
       const warned = vi.spyOn(console, 'warn').mockImplementation(() => {})
       const host = world.aHost()
-      expect(await host.deleteConversation('sess_made', ['records'])).toMatchObject({
+      expect(await host.deleteConversation('sess_made', ['records'], world.window)).toMatchObject({
         done: false,
       })
       expect(world.store.recordedOne('sess_made')).not.toBeNull()
@@ -513,7 +513,7 @@ describe('a service’s one conversation', () => {
       world.loseTheKept()
       const warned = vi.spyOn(console, 'warn').mockImplementation(() => {})
       const host = world.aHost()
-      expect(await host.deleteConversation(svc.conversation, ['records'])).toEqual({
+      expect(await host.deleteConversation(svc.conversation, ['records'], world.window)).toEqual({
         done: false,
         refusal:
           'This may be a service’s conversation, and which agents are services can’t be read, so ' +

@@ -79,7 +79,7 @@ import type {
   NewAgent,
   LedgerStatus,
 } from '../../../shared/runtime-ipc'
-import { type ProviderSessionOf, type TiedOutside, type TreeDeleted } from '../conversation-tree'
+import { type ProviderSessionOf, type TreeDeleted } from '../conversation-tree'
 import { type ForestStore } from '../forest-store'
 import { type QuestionCopySlice } from '../question-copies'
 import type { CheckpointRow } from '../window-fold-checkpoint'
@@ -674,8 +674,8 @@ export interface SessionStore extends OwnNotesStore, WorkLedgerRead, ForestStore
   startedHereCounts(): readonly (readonly [conversation: string, count: number])[]
   /** A conversation and every conversation below it (`conversation-tree.ts`): itself first. */
   conversationTree(root: string): string[]
-  /** What ties a tree's conversations to conversations outside it (`conversation-tree.ts`). */
-  whatTiesTheTreeOutside(tree: readonly string[]): TiedOutside[]
+  /** Every piece held outside a tree below its work, deepest first (`conversation-tree.ts`). */
+  piecesHeldOutsideBelow(tree: readonly string[]): string[]
   /** Every provider session a conversation had, by the ids its provider's files are named by. */
   providerSessionsOf(conversation: string): ProviderSessionOf[]
   /** Deletes every row of a tree's conversations, in one transaction (`conversation-tree.ts`). */
