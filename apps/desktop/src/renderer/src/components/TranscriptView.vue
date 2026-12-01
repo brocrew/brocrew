@@ -77,7 +77,7 @@ const shown = computed(() => visibleItems(props.items, logging.state.value?.debu
 const working = computed(() => workingLine(props.turnRunning, shown.value))
 
 /**
- * 🔴 **696 · the taken-back go-aheads that may still say *carry on*** — over `props.items`, every
+ * 🔴 **the taken-back go-aheads that may still say *carry on*** — over `props.items`, every
  * item and not the mode's list, for {@link heldIds}' neighbour's reason: what came after a row is a
  * fact about the conversation, and flipping the transcript mode must not change it.
  */
@@ -86,12 +86,8 @@ const mayCarryOn = computed(() =>
 )
 
 /**
- * 🔴 **587 · what the list DRAWS, which is no longer one row per item** — see `tool-runs.ts`.
- *
- * ⚠️ **Folded from {@link shown} and not from `props.items`, so the mode decides first.** A run is a
- * span of CONSECUTIVE members, and `debug` shows rows `normal` hides (a superseded `TaskCreate`,
- * `028`) — so folding before the filter would group calls a reader cannot see between calls they
- * can, and the two modes would disagree about what is next to what.
+ * Fold consecutive tool calls after filtering by transcript mode, so hidden calls cannot change
+ * adjacency in the rows the reader sees.
  */
 const rows = computed<readonly TranscriptRow[]>(() => transcriptRows(shown.value))
 
@@ -99,12 +95,12 @@ const rows = computed<readonly TranscriptRow[]>(() => transcriptRows(shown.value
  * ⚑ **Assistant messages a person has already replied after** (provider follow-ups 1) — a message of
  * theirs, sent or held, follows it. Read from the TRANSCRIPT rather than kept on the card, so a
  * re-render, a switch away and back, or a reopen cannot offer a question's choices again
- * (`061`'s rule: no submitted state in a component ref). See {@link repliedAfter}.
+ * (no submitted state in a component ref). See {@link repliedAfter}.
  */
 const answeredAssistantIds = computed(() => repliedAfter(shown.value))
 
 /**
- * ⚑ **506 · the held ids as a set, built once per fold rather than once per row.**
+ * ⚑ **the held ids as a set, built once per fold rather than once per row.**
  *
  * ⛔ **`null` and not an empty set when the prop is absent**, because the two answer different
  * questions — see {@link held}. `where-the-work-is.ts` is the one place that difference is read.
@@ -117,7 +113,7 @@ const heldIds = computed<ReadonlySet<string> | null>(() =>
 )
 
 /**
- * 🔴 **562 · every document this transcript was HANDED, so a sentence naming one can open it** —
+ * 🔴 **every document this transcript was HANDED, so a sentence naming one can open it** —
  * see `the-document-a-report-names.ts`, where the roster and the work report's own press are the
  * same predicate.
  *
@@ -136,7 +132,7 @@ const documentsNamed = computed<readonly string[]>(() =>
 )
 
 /**
- * How many rows sit above the newest compaction boundary — the **summarised-out** region (087).
+ * How many rows sit above the newest compaction boundary — the **summarised-out** region.
  *
  * Everything before the last boundary is context the model no longer sees verbatim, and it reads
  * that way: `--faint` and reduced opacity. Quiet rather than struck through, because those turns
@@ -157,26 +153,8 @@ const faded = computed(() => {
 })
 
 /**
- * What each row is keyed on. `itemKey` rather than `item.id`, so a card is the SAME component
- * across a re-fold instead of a new one that has forgotten what was typed into it (064) — the rule
- * itself, and why, is in `lib/transcript.ts`.
- */
-/**
- * Whether this row reads as summarised-out — **and a card still waiting on you never does.**
- *
- * ⚠️ **Review finding 3, and it is the inverse of the rule 087 was written to protect.** 063 exists
- * because a question that fails to reach the user is a defect we paid to fix, and 080 built five
- * traces so one can never hide. Compaction can happen while a permission is still open — nothing
- * stops it — and the unguarded fade then rendered that card at 50% opacity: the traces still fired,
- * but the one affordance for ANSWERING it looked exactly like settled history. This feature was not
- * allowed to raise the attention channel; it was even less allowed to lower it.
- */
-/**
- * ⚠️ **Takes the ROW and reads its own index** (587), where it took an item and the `v-for`'s.
- *
- * ⛔ **A run cannot be the exception this makes.** `isAwaitingAnswer` is about a card holding a
- * question open across a compaction, and no tool row has ever been one — so the guard is asked only
- * of the arm that can answer it, rather than of a shape that would always say no.
+ * Dim rows above the newest compaction, except an item whose card still awaits an answer.
+ * A grouped tool run cannot carry that exception.
  */
 const dimmed = (row: TranscriptRow): boolean =>
   row.at < faded.value && !(row.kind === 'item' && isAwaitingAnswer(row.item))
@@ -233,11 +211,8 @@ const older = useOlderHistory({
   load: async () => {
     await props.loadOlder?.()
   },
-  // ⛔ **Asking for older messages IS releasing the follow** (299 §2, from 297 4b). Both write
-  // `node.scrollTop` after their own `nextTick` and nothing ordered them; on the BUTTON path
-  // `stuck` can still be true — the control is inside this container and a short filtered window
-  // makes it clickable without a scroll ever happening — and the follow then threw the reader to
-  // the newest line on the one gesture that means the opposite.
+  // Release the follow before the older-page anchor writes scrollTop. The Load earlier button can
+  // be reachable while the follow is still armed, even without a scroll.
   releaseFollow,
 })
 
@@ -258,77 +233,25 @@ function onScroll(): void {
 }
 
 /**
- * Back to the newest page, then to the bottom of it.
+ * Jump to the newest page, then its bottom. The normal follow only moves a reader already there.
+ * Older paging releases the follow before restoring an anchor. Focus scrolling lets the scroll
+ * event release it, and the follow avoids same-value writes that could cancel that smooth scroll.
  *
- * The scroll is set explicitly rather than left to the follow, because the follow only re-anchors
- * for a reader who was ALREADY at the bottom — and someone pressing this is, by definition, not.
- *
- * ## ⚠️ Where this sits in the `scrollTop` write order (313, on 299 §2)
- *
- * ⛔ **Four things in this component move the scroll** — {@link useStickToBottom}'s follow,
- * {@link useOlderHistory}'s anchor restore, this line, and {@link focusItem}'s smooth
- * `scrollIntoView`. ⚠️ **This said *three*, and *313 adds no fourth*** (`704` H-6): `focusItem` is
- * `037`'s and was already the fourth when 313 counted — it moves the box without assigning
- * `scrollTop`, which is how a count by that property missed it. 299 ordered
- * the first two by having `loadOlder` call `releaseFollow()` before anything else, because they
- * wanted OPPOSITE things: the anchor wanted to stay put and the follow wanted the newest line.
- *
- * ⚑ **`focusItem` releases nothing either.** Its smooth scroll dispatches `scroll` frame by frame,
- * so `onScroll` releases the follow once the box leaves the bottom. ⚑ **UI-011 · on the first
- * frame, while `stuck` is still true, the follow's own same-value write cancelled it** (the mount's
- * pin and the resize observer's first call); the follow now writes only where the box is not at
- * its end, so a press lands where it pressed.
- *
- * ⚑ **This one deliberately does NOT release, and the reason is that it is not in that conflict.**
- * Both writers here want the same end state — the bottom — so whichever lands last lands on
- * `scrollHeight` either way. The two cases in full:
- *
- *  - the ordinary one: the reader scrolled up, so `stuck` is already false, the watcher returns at
- *    its own guard, and this is the only writer. ⚑ **UI-010** — and on a window that still holds
- *    the tail, the store returns at its own `atTail` guard, nothing is re-read, and this line is
- *    the whole press.
- *  - the one 313 makes reachable for the first time: a window off the tail whose filtered content
- *    does not fill the viewport, so no scroll ever happened and `stuck` is still true. The watcher
- *    fires on the swapped items and writes `scrollHeight`; this writes `scrollHeight`. They agree.
- *
- * ⚠️ **And the follow re-arms itself, which is why nothing here has to re-arm it.** Assigning
- * `scrollTop` dispatches a `scroll` event, `useStickToBottom.onScroll` recomputes `stuck` from the
- * position it just landed on, and a reader who pressed *jump to latest* is following the tail again
- * — which is what they asked for.
- *
- * ⚑ **Measured rather than assumed, and it is a FRAME and not a tick.** In the dom project's real
- * Chromium the event had not fired after `await nextTick()` and had fired after one
- * `requestAnimationFrame`. So the follow is re-armed on the next frame, and for that one frame a
- * live event would not be followed.
- *
- * ⚠️ **And only when the assignment CHANGES the value** — a scroll event is not dispatched for a
- * write that moves nothing. The case that reaches is a newest page whose filtered content does not
- * fill the viewport: `scrollTop` is 0 before and after, no event fires, and `stuck` stays false
- * until the reader touches the box. ⛔ **Not worth another writer**: the cost is that a live event
- * does not auto-follow on a screen with no scrollbar, where nothing is hidden by not following, and
- * closing it by reaching into `useStickToBottom` from here would put back exactly the unordered
- * pair 299 spent a dispatch removing.
+ * Jumping and the follow both want the bottom. The resulting scroll event rearms the follow on the
+ * next frame. A zero-to-zero scroll on a page that fits does not fire that event. No content is
+ * hidden in that case, so keep one owner of the follow state.
  */
 const jumping = ref(false)
 
 async function jumpBack(): Promise<void> {
-  // ⛔ **One at a time, for the reason `useOlderHistory` has a `loading` ref** (313, review finding).
-  // The store's own guard is `if (!record || record.window.atTail) return`, read BEFORE it awaits
-  // `bridge.latestHistory` — so it cannot deduplicate a second press during the read. Two presses
-  // meant two 2,500-event reads and two re-folds, and a fold is quadratic in its own length
-  // (`transcript-window.ts`: 172 ms at 400 turns, 2,646 ms at 1,600). ⚠️ This bar is a permanent
-  // fixture on an idle session since 313, where it used to be transient, so the second press is now
-  // easy rather than theoretical.
+  // Keep one jump in flight. The store's at-tail check precedes its await and cannot deduplicate
+  // a second press during the read and fold.
   if (jumping.value) return
   jumping.value = true
   try {
     await props.jumpToLatest?.()
     await nextTick()
-    // ⛔ **Only if it actually worked** (313, review finding). `session-store.jumpToLatest` returns
-    // `Promise<void>` and swallows its own outcome — a refused IPC during a quit, or a record with
-    // no meta, leaves the window exactly as it was. Scrolling anyway threw the reader to the bottom
-    // of the STALE window: not where they were reading, not the latest, and with the bar still
-    // there because `atTail` never moved. `atTail` is the receipt, and it is already a prop.
+    // atTail is the receipt. A refused history read leaves the old window and scroll where they were.
     if (props.atTail) {
       const node = el.value
       if (node) node.scrollTop = node.scrollHeight
@@ -339,7 +262,7 @@ async function jumpBack(): Promise<void> {
 }
 
 /**
- * Bring one entry into view and mark which one it was (037) — how the session panel gets you back
+ * Bring one entry into view and mark which one it was — how the session panel gets you back
  * to the thing it is telling you about.
  *
  * Returns whether it found it, and the caller is expected to care. The panel only ever asks for
@@ -418,35 +341,13 @@ defineExpose({ focusItem })
       </p>
     </div>
 
-    <!-- One wrapper per ROW, carrying an item id (037). It is what {@link focusItem} scrolls to,
-         and it is a wrapper rather than an attribute passed to each component because attribute
-         fallthrough would depend on all ten of them keeping a single root element — a rule nothing
-         here enforces and one that would fail silently, in the one place where failing silently
-         means a control that does nothing when pressed.
-
-         ⚠️ **And since `587` a row is not always an item**: a run of settled tool calls is one
-         wrapper over several of them (`tool-runs.ts`), so the id it carries is its FIRST call's.
-         ⛔ Nothing navigates to the others, because `session-panel.ts` only ever emits a tool id
-         for a sub-agent home or a workflow home and `joinsARun` excludes both.
-
-         ⛔ **`data-ordinal` is the ledger's own number for the event that built the row** (299 §2).
-         `data-item` is a per-fold counter and a prepend renumbers every one of them, so it cannot
-         identify a row across the very gesture that needs one identified — which is what
-         `useOlderHistory` anchors on. Absent on a row folded without an ordinal, and its selector
-         skips those. -->
+    <!-- Focus finds the row wrapper by item id. The wrapper gives every entry that target without
+         requiring component attribute fallthrough. Scroll anchoring uses the stable ledger ordinal
+         because a prepend renumbers the per-fold ids. Rows without an ordinal cannot be anchors. -->
     <template v-for="row in rows" :key="rowKey(row, keyOf)">
-      <!-- 🔴 **587 · a run of settled tool calls is ONE quiet line** (`EXT-013` §3.1).
-
-           ⛔ **Its own `.entry`, not a branch inside the one below**, and that is what keeps the
-           chain's narrowing honest: `row.item` exists on one arm of the union and nowhere else, and
-           a `v-if` sharing a wrapper with forty `v-else-if`s would be asking the compiler to carry
-           that narrowing the length of the file.
-
-           ⚠️ **`data-item` names the run's FIRST member and `data-ordinal` its LAST, and they differ on
-           purpose.** `focusItem` addresses a row by `data-item`, so the run answers to the call it
-           starts at; `useOlderHistory` re-finds its scroll anchor by `data-ordinal` AFTER a prepend,
-           and a prepend is the one gesture that can give a run a new first member — the last member
-           is the end that a prepend cannot move. -->
+      <!-- EXT-013: settled calls can share one row. Focus uses the first member's id and the scroll
+           anchor uses the last member's ordinal, which stays stable when a prepend extends the run.
+           A separate wrapper keeps the run and item types distinct. -->
       <div
         v-if="row.kind === 'run'"
         class="entry"
@@ -509,11 +410,8 @@ defineExpose({ focusItem })
           v-else-if="row.item.kind === 'appNotice' || row.item.kind === 'continuation'"
           :item="row.item"
         />
-        <!-- 🔴 Also BroBot's words, and about something else entirely (406). Work this conversation
-           gave out came back — a reply, or the notice that nothing is driving it — and until this
-           entry both were drawn as the person's own bubble. Its own component rather than the one
-           above for the reason that one is its own: the AUTHORSHIP is the same and the SUBJECT is
-           not, and "sent for you" is false of every report. -->
+        <!-- This report is about work the conversation gave out. It is app-authored, not sent on
+             the reader's behalf. -->
         <WorkReportEntry
           v-else-if="row.item.kind === 'workReport'"
           :item="row.item"
@@ -525,14 +423,8 @@ defineExpose({ focusItem })
           @open-conversation="(sessionId) => $emit('openConversation', sessionId)"
           @open-document="(resourceId) => $emit('openDocument', resourceId)"
         />
-        <!-- 🔴 Words another conversation wrote, carried here (413). Its own component rather than
-           either of the two above for the reason they are each other's: the AUTHORSHIP is the same
-           and the SUBJECT is not, and "sent for you" is the opposite of true here — nobody pressed
-           anything and the words are not being sent on the reader's behalf. This is how work is
-           handed over, so it is also the commonest of the three. -->
-        <!-- ⚑ **658 · and to WHOM** — `ownAgent` since `667`: the name this conversation's own rows
-             are headed with where there is one, so *"Ada to BroBot"* cannot name the recipient
-             differently from the agent's replies, and *this conversation* where there is none. -->
+        <!-- These words were carried from another conversation. Use this conversation's own name
+             for the recipient, with the same fallback as its other rows. -->
         <RelayedEntry
           v-else-if="row.item.kind === 'relayed'"
           :item="row.item"
@@ -545,9 +437,7 @@ defineExpose({ focusItem })
           @open-conversation="(sessionId) => $emit('openConversation', sessionId)"
           @open-document="(resourceId) => $emit('openDocument', resourceId)"
         />
-        <!-- Typed but not sent (077). Its own component, never a variant of the bubble above: the
-           two must not be confusable at a glance, which is the transcript half of the dispatch's
-           "must not show a message as sent before it was". -->
+        <!-- A queued message has its own entry so it cannot look like a message already sent. -->
         <QueuedMessage
           v-else-if="row.item.kind === 'queued'"
           :item="row.item"
@@ -666,7 +556,7 @@ defineExpose({ focusItem })
           @sign-in="$emit('signIn')"
           @retry-sign-in="$emit('retrySignIn')"
         />
-        <!-- The one durable fact a compaction leaves (087). Above it, the conversation fades — see
+        <!-- The one durable fact a compaction leaves. Above it, the conversation fades — see
            `faded`. It renders in BOTH modes: the toggle is for whispers, and this is the reason the
            agent will not remember what it was told an hour ago. -->
         <CompactionEntry
@@ -674,7 +564,7 @@ defineExpose({ focusItem })
           :item="row.item"
           :who="props.who"
         />
-        <!-- The harsher sibling of the row above (199): the model did not summarize what is above
+        <!-- The harsher sibling of the row above: the model did not summarize what is above
            this line, it lost it, and the provider is answering from a different conversation. Both
            modes, for the same reason the compaction boundary is in both. -->
         <ConversationResetEntry
@@ -682,7 +572,7 @@ defineExpose({ focusItem })
           :item="row.item"
           :who="props.who"
         />
-        <!-- The picture, where it was made (067). The click travels up rather than opening anything
+        <!-- The picture, where it was made. The click travels up rather than opening anything
            here: this component holds no state, and an overlay is state. -->
         <ImageEntry
           v-else-if="row.item.kind === 'image'"
