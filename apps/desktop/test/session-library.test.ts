@@ -22,6 +22,7 @@ import {
   type LibraryQuery,
 } from '../src/main/library/session-library'
 import type { UserHomeDiscovery, UserHomeSession } from '../src/main/adopt/user-homes'
+import { aRecordedSession } from './lib/a-recorded-session'
 import type { ProviderDescription } from '../src/main/adopt/discover-sessions'
 
 /**
@@ -854,27 +855,7 @@ describe('214 §1 · a restored bundle is counted as itself', () => {
    * word its own chip argues is false about it. `onlyHere` ("rescued history — the provider deleted
    * its file") was wrong about it in the other direction: nothing was deleted, it was never here.
    */
-  const row = (over: Partial<RecordedSession> = {}): RecordedSession => ({
-    sessionId: 'sess_1',
-    provider: 'claude',
-    providerSessionId: 'th_1',
-    cwd: '/work/alpha',
-    status: 'idle',
-    profileId: 'default',
-    adoptedAt: null,
-    hasTranscript: true,
-    lastEnding: 'completed',
-    foundInUserHome: false,
-    restoredFromBundle: false,
-    derived: 'current',
-    createdAt: 1_000,
-    updatedAt: 2_000,
-    unresumableReason: null,
-    // ⚑ D-017 · R10 — it has a provider id (`th_1`), so its provider named it.
-    neverStarted: false,
-    child: null,
-    ...over,
-  })
+  const row = aRecordedSession
   const deps = (rows: RecordedSession[]): LibraryDeps => ({
     recorded: () => rows,
     userHomeSessions: () => ({ found: [], skipped: [] }),
@@ -910,39 +891,30 @@ describe('214 §1 · a restored bundle is counted as itself', () => {
     expect(page.counts.imported).toBe(1)
     expect(page.counts.restored).toBe(0)
   })
+
+  it('⚑ a restored or ours record that offers Import is counted and filtered as not imported', async () => {
+    // 715 with 778: one rule for the row's Import, the Not imported filter and its count.
+    const home: UserHomeSession = {
+      ...{ provider: 'claude', sessionId: 'th_2', cwd: '/work/alpha', path: '/home/th_2.jsonl' },
+      ...{ bytes: 1, createdAt: 1_000, updatedAt: 2_000, profileId: null },
+    }
+    const lost = { providerSessionId: 'th_2', hasTranscript: false }
+    const rows = [row(), row({ sessionId: 'sess_2', ...lost, restoredFromBundle: true })]
+    const library = { ...deps(rows), userHomeSessions: () => ({ found: [home], skipped: [] }) }
+    const page = await readLibrary(library)
+    const only = await readLibrary(library, { filters: { notImported: true } })
+    expect(page.entries.find((entry) => entry.recordId === 'sess_2')?.origin).toBe('restored')
+    expect([page.counts.notImported, only.entries.map((entry) => entry.recordId)]).toEqual([
+      1,
+      ['sess_2'],
+    ])
+  })
 })
 
 describe('narrowing the library (121)', () => {
-  /** A recorded row, in the shape `recorded()` hands back. */
-  const row = (over: Partial<RecordedSession> = {}): RecordedSession => ({
-    sessionId: 'sess_1',
-    provider: 'claude',
-    providerSessionId: null,
-    cwd: '/work/alpha',
-    status: 'idle',
-    profileId: 'default',
-    adoptedAt: null,
-    hasTranscript: true,
-    // 222 — the same discipline: the store derives it from the turn table on the way out, so a
-    // fixture states it rather than inferring it from `status`.
-    lastEnding: 'completed',
-    // ⚠️ **Set here rather than derived from the two fields above** (154). `session-store.ts`
-    // computes it from `adopted_at` and `profile_id` on the way out; a test helper that worked it
-    // out a second time would be the duplicate `032` just removed, wearing a fixture's clothes.
-    foundInUserHome: false,
-    // The same rule for 214 §1's second provenance: the store computes it from `restored_at`, and
-    // a fixture that inferred it would be that duplicate again.
-    restoredFromBundle: false,
-    derived: 'current',
-    createdAt: 1_000,
-    updatedAt: 2_000,
-    unresumableReason: null,
-    // ⚑ D-017 · R10 — stated, not derived, for `foundInUserHome`'s reason above; the library reads
-    // no such field, and a row here is an ordinary one its provider named.
-    neverStarted: false,
-    child: null,
-    ...over,
-  })
+  /** A recorded row, in the shape `recorded()` hands back, that no provider has named yet. */
+  const row = (over: Partial<RecordedSession> = {}): RecordedSession =>
+    aRecordedSession({ providerSessionId: null, ...over })
 
   const from = (
     rows: RecordedSession[],
@@ -1141,8 +1113,8 @@ describe('narrowing the library (121)', () => {
      * exercised from one half alone.
      *
      * ⚠️ **`notImported` is unreachable in a recorded-only fixture, and finding that out is why
-     * this fixture has homes in it.** `recordedEntry` gives every row we hold a `recordId`, so
-     * `recordId === null` — the whole predicate — is a fact only the discovery loop can produce.
+     * this fixture has homes in it.** `recordedEntry` gives every row we hold a `recordId` and
+     * `onDisk: false`, so being not imported is a fact only the discovery loop can produce.
      * The first version of this test asserted three rows for it and got none. In the same way
      * `onDisk` is false for every recorded-only row and true for every row a home offered, so a
      * fixture from one source would have made that toggle either always-on or always-off.
@@ -1171,13 +1143,14 @@ describe('narrowing the library (121)', () => {
       held('rotated', { unresumableReason: 'the token was rotated', updatedAt: 4_000 }),
       held('empty', { hasTranscript: false, updatedAt: 3_000 }),
       // Recorded, adopted out of the user's own home, and the provider has since deleted the file:
-      // no home offers it, so it lands in the second loop with `onDisk: false`.
+      // no home offers it (`onDisk: false`), and unreadable with nothing to import (card 715).
       row({
         sessionId: 'sess_gone',
         providerSessionId: 'thread-gone',
         cwd: 'gone',
         adoptedAt: 5,
         profileId: null,
+        hasTranscript: false,
         updatedAt: 2_000,
       }),
     ]
@@ -1205,11 +1178,11 @@ describe('narrowing the library (121)', () => {
 
     it('each one selects on its own field, and only on its own field', async () => {
       // Five predicates, five different answers, on one fixture and in one order.
-      expect(await selected({ notImported: true })).toEqual(['unimported'])
+      expect(await selected({ notImported: true })).toEqual(['empty', 'unimported'])
       expect(await selected({ unresumable: true })).toEqual(['rotated', 'unimported'])
       expect(await selected({ behind: true })).toEqual(['stale'])
       expect(await selected({ offDisk: true })).toEqual(['gone'])
-      expect(await selected({ unreadable: true })).toEqual(['empty', 'unimported'])
+      expect(await selected({ unreadable: true })).toEqual(['empty', 'gone', 'unimported'])
 
       // ⚠️ The paired positive for every narrow answer above: with nothing set, all six are here.
       // Without it, each assertion is equally consistent with a filter that had simply stopped
@@ -1246,10 +1219,9 @@ describe('narrowing the library (121)', () => {
     it('they AND with each other: a row failing one is excluded', async () => {
       // Nothing here is both — `stale` is behind and readable, `empty` is unreadable and current.
       expect(await selected({ behind: true, unreadable: true })).toEqual([])
-      // …and each half alone still matches, so the empty answer above is the AND rather than a
-      // filter that stopped working.
+      // …and each half alone still matches, so the empty answer above is the AND, not a dead filter.
       expect(await selected({ behind: true })).toEqual(['stale'])
-      expect(await selected({ unreadable: true })).toEqual(['empty', 'unimported'])
+      expect(await selected({ unreadable: true })).toEqual(['empty', 'gone', 'unimported'])
     })
 
     it('⛔ an imported, reopenable row is NOT unresumable — the `??` that said it was', async () => {

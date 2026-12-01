@@ -472,7 +472,7 @@ export interface LibraryFilters {
   origin?: LibraryOrigin
   /** Only children, or only the conversations a person started. */
   kind?: LibraryKind
-  /** Only rows with no record of ours: `recordId === null`. What the Import control is for. */
+  /** Only rows still only the provider's (`isNotImported`). What the Import control is for. */
   notImported?: boolean
   /** Only rows the reopen list refuses: `unresumableReason !== null`. */
   unresumable?: boolean

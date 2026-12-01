@@ -13,7 +13,7 @@ import type {
   LibraryPage,
   LibraryQuery,
 } from '../../shared/runtime-ipc'
-import { DEFAULT_PROFILE_ID, foldProfileName } from '../../shared/runtime-ipc'
+import { DEFAULT_PROFILE_ID, foldProfileName, isNotImported } from '../../shared/runtime-ipc'
 import { libraryProviderId } from '../../shared/runtime-ipc-parts/library-vocabulary'
 
 export type { LibraryCounts, LibraryEntry, LibraryFilters, LibraryPage, LibraryQuery }
@@ -460,7 +460,7 @@ export function passesFilters(entry: LibraryEntry, filters: LibraryFilters | und
   if (filters.kind === 'top' && entry.child !== null) return false
   // ⛔ The five, and they are five. `readable`, `onDisk` and `derived` are three independent facts
   // and a row can be any combination of them — see {@link LibraryFilters}.
-  if (filters.notImported === true && entry.recordId !== null) return false
+  if (filters.notImported === true && !isNotImported(entry)) return false
   if (filters.unresumable === true && entry.unresumableReason === null) return false
   if (filters.behind === true && !isBehind(entry.derived)) return false
   if (filters.offDisk === true && entry.onDisk) return false
@@ -486,6 +486,9 @@ function tally(entries: LibraryEntry[]): LibraryCounts {
   const byProvider = new Map<Provider, number>()
   for (const entry of entries) {
     byProvider.set(entry.provider, (byProvider.get(entry.provider) ?? 0) + 1)
+    // Whatever its origin, a row that offers Import is counted where the filter lists it.
+    const notImported = isNotImported(entry)
+    if (notImported) counts.notImported += 1
     if (entry.origin === 'ours') {
       counts.ours += 1
       continue
@@ -500,8 +503,7 @@ function tally(entries: LibraryEntry[]): LibraryCounts {
       continue
     }
     counts.userHome += 1
-    if (entry.recordId === null) counts.notImported += 1
-    else counts.imported += 1
+    if (!notImported) counts.imported += 1
     if (entry.recordId !== null && !entry.onDisk) counts.onlyHere += 1
   }
   // Busiest first, and ties broken by name so the menu does not reorder itself between two reads
