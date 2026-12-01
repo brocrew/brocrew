@@ -101,11 +101,16 @@ export function noteNamesIn(dir: string | null): ReadonlySet<string> | null {
 }
 
 /**
- * What appeared since {@link noteNamesIn} was last taken, as an event and the new snapshot.
+ * What appeared since `before` was listed, as the check's outcome and the new snapshot.
  *
- * ⛔ **The snapshot comes back even when the event does not.** A caller that only stored the names
- * on the turns that produced a row would re-report every note it had already reported as soon as one
- * more arrived.
+ * The event comes back for every watched folder, with no notes when none appeared, so a finished
+ * check that found nothing is recorded rather than left looking like one that never ran.
+ * `openedFresh` says whether `before` was listed when this turn opened; when it was not, the notes
+ * may predate the turn and the check is `unfinished`.
+ *
+ * ⛔ **The snapshot comes back with every event.** A caller that only stored the names on the turns
+ * that produced notes would re-report every note it had already reported as soon as one more
+ * arrived.
  *
  * ⚠️ **`names` is the WHOLE listing, not the union of the old set and the new notes.** A note the
  * agent deleted has to leave the snapshot, or the day it is written again nothing would be said.
@@ -113,26 +118,33 @@ export function noteNamesIn(dir: string | null): ReadonlySet<string> | null {
 export function notesThatAppeared(
   dir: string | null,
   before: ReadonlySet<string>,
+  openedFresh: boolean,
 ): { event: MemoryNoteEvent | null; names: ReadonlySet<string> } {
   if (dir === null) return { event: null, names: new Set() }
   const read = adHocNotes(dir)
-  // ⛔ **A store we could not list changes nothing** — not the row, and not the snapshot. See
-  // {@link noteNamesIn}: an empty listing kept as a snapshot is how a transient refusal turns into
-  // a burst of rows about files written days ago.
-  if (read.refused !== null) return { event: null, names: before }
+  // ⛔ **A store we could not list keeps the snapshot** — see {@link noteNamesIn}: an empty listing
+  // kept as a snapshot is how a transient refusal turns into a burst of rows about files written
+  // days ago. The check did not finish, and the row says so.
+  if (read.refused !== null) {
+    return { event: { type: 'memory_note', check: 'unfinished', notes: [] }, names: before }
+  }
   const listed = read.names
   const names = new Set(listed)
   // Already newest-first out of `adHocNotes`, and the filter keeps that order: the note a person
   // just asked for is the one they are looking for.
   const fresh = listed.filter((name) => !before.has(name))
-  if (fresh.length === 0) return { event: null, names }
   const shown = fresh.slice(0, MEMORY_NOTES_PER_EVENT)
   const dropped = fresh.length - shown.length
   const notes = shown.map((name) => readNote(join(dir, name)))
   return {
     // Spread so an ordinary event carries no `dropped` key at all — the same absent-is-a-fact
     // shape `file_change` and `provider_commands` use for their own caps.
-    event: { type: 'memory_note', notes, ...(dropped > 0 ? { dropped } : {}) },
+    event: {
+      type: 'memory_note',
+      check: openedFresh ? 'finished' : 'unfinished',
+      notes,
+      ...(dropped > 0 ? { dropped } : {}),
+    },
     names,
   }
 }

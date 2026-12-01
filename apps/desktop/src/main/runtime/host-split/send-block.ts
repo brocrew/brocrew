@@ -847,7 +847,9 @@ export class SendBlock {
       // ⛔ **A store we could not list leaves the snapshot ALONE** (review). `noteNamesIn` answers
       // `null` for a refusal, and taking that as an empty store is how one transient `EMFILE` at a
       // turn boundary would publish a profile's whole memory as this turn's news.
-      session.memoryNotes = noteNamesIn(session.memoryNoteDir) ?? session.memoryNotes
+      const opening = noteNamesIn(session.memoryNoteDir)
+      session.memoryNotes = opening ?? session.memoryNotes
+      session.memoryNotesListedAtOpening = opening !== null
       // ⚑ From here a turn of OURS is open, so an ending is a turn's ending and the row's sentence
       // — "between the start and the end of this turn" — is true of the window it names.
       session.turnOpened = true
