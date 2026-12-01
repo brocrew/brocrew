@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { chromium, type Browser } from 'playwright-core'
 import { clickElement } from '../src/tools/clickInput.js'
-import type { ToolDeps } from '../src/tools/common.js'
+import { waitForCondition, type ToolDeps } from '../src/tools/common.js'
 
 const enabled = process.env.BROCREW_CHROME_NATIVE_ABORT_TEST === '1'
 describe.skipIf(!enabled)('native Playwright action cancellation in an isolated browser', () => {
@@ -45,5 +45,21 @@ describe.skipIf(!enabled)('native Playwright action cancellation in an isolated 
     await new Promise((resolve) => setTimeout(resolve, 150))
     expect(await page.evaluate(() => (window as Window & { clicks?: number }).clicks)).toBe(0)
     expect(await page.locator('#target').count()).toBe(1)
+  })
+
+  it('ends a native condition wait on caller abort and keeps the page usable', async () => {
+    browser = await chromium.launch({ headless: true, args: ['--no-sandbox'] })
+    const page = await browser.newPage()
+    await page.setContent('<title>Still here</title><div>fictional</div>')
+    const stop = new AbortController()
+    const waiting = waitForCondition(
+      (timeout, signal) => page.getByText('never appears').waitFor({ timeout, signal }),
+      stop.signal,
+      Date.now() + 10_000,
+    )
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    stop.abort()
+    await expect(waiting).rejects.toBeDefined()
+    expect(await page.title()).toBe('Still here')
   })
 })
