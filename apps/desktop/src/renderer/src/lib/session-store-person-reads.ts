@@ -1,21 +1,9 @@
-import type { PersonsQuestionsRead } from '../../../shared/persons-questions-read'
 import type { ClientSessionApi } from '../../../shared/client-session-api'
 import { readPersonsQueue } from './read-persons-queue'
-import type {
-  LedgerWalk,
-  PersonsDecision,
-  PersonsQuestion,
-} from '../../../shared/question-contracts'
-import type { McpServerRequestForAPerson } from '../../../shared/conversation-events'
+import type { LedgerWalk, PersonsDecision } from '../../../shared/question-contracts'
 import type { WhatEachConversationIsWaitingOn, WorkGivenOut } from '../../../shared/task-contracts'
 import type { WhoCalledWhom } from '../../../shared/who-called-whom'
-import type { ProviderLimitSeen } from '../../../shared/provider-limit'
 import type { LimitsDisplayAnswer } from '../../../shared/limits-display'
-import type { StalledWork } from '../../../shared/stalled-work'
-import type { StoppedWorkForAPerson } from '../../../shared/stopped-work'
-import type { WorkIncident } from '../../../shared/work-incidents'
-import type { WaitingOnWhoWrote } from '../../../shared/waiting-on-who-wrote'
-import type { InstructionAskWaiting } from '../../../shared/own-instructions'
 import type { RecentActivityReading } from '../../../shared/recent-activity'
 import type { WorkspaceReading } from '../../../shared/workspace-reading'
 import type { WhatIsBeingDone } from '../../../shared/what-is-being-done'
@@ -29,16 +17,8 @@ export function createPersonReads(
 ): Pick<
   SessionStore,
   | 'personsQueue'
-  | 'questionsForAPerson'
   | 'decisionsForAPerson'
-  | 'limitsForAPerson'
   | 'readLimitsDisplay'
-  | 'stalledWorkForAPerson'
-  | 'stoppedWorkForAPerson'
-  | 'workIncidentsForAPerson'
-  | 'waitingOnWhoWroteForAPerson'
-  | 'instructionAsksForAPerson'
-  | 'mcpServerRequestsForAPerson'
   | 'readWorkspace'
   | 'whatIsBeingDone'
   | 'whatEachConversationIsWaitingOn'
@@ -60,14 +40,6 @@ export function createPersonReads(
      */
     personsQueue: () => readPersonsQueue(bridge),
 
-    async questionsForAPerson(): Promise<PersonsQuestionsRead<PersonsQuestion> | null> {
-      try {
-        return await bridge.questionsForAPerson()
-      } catch {
-        return null
-      }
-    },
-
     /**
      * ⚑ **The second read whose refusal is a VALUE** (403) — the note above, unchanged.
      *
@@ -83,81 +55,9 @@ export function createPersonReads(
       }
     },
 
-    /**
-     * ⚑ **The fifth read whose refusal is a VALUE** (533) — the notes above, with one difference.
-     *
-     * ⛔ **`null`, never `[]`**, and here the all-clear is about the WORLD rather than about a
-     * person's workload: an empty list says no provider has walled, which is the sentence `533` §0
-     * measured this app being unable to make honestly.
-     */
-    async limitsForAPerson(): Promise<LedgerWalk<ProviderLimitSeen> | null> {
-      try {
-        return await bridge.limitsForAPerson()
-      } catch {
-        return null
-      }
-    },
     async readLimitsDisplay(): Promise<LimitsDisplayAnswer | null> {
       try {
         return await bridge.readLimitsDisplay()
-      } catch {
-        return null
-      }
-    },
-    /**
-     * ⚑ **The sixth read whose refusal is a VALUE** (557) — the notes above, with the sharpest
-     * all-clear of them.
-     *
-     * ⛔ **`null`, never `[]`**: an empty list is the claim *nothing has stopped with nobody to
-     * tell*, and a dropped call answering it would restate the defect this read exists to close.
-     */
-    async stalledWorkForAPerson(): Promise<LedgerWalk<StalledWork> | null> {
-      try {
-        return await bridge.stalledWorkForAPerson()
-      } catch {
-        return null
-      }
-    },
-    async stoppedWorkForAPerson(): Promise<LedgerWalk<StoppedWorkForAPerson> | null> {
-      try {
-        return await bridge.stoppedWorkForAPerson()
-      } catch {
-        return null
-      }
-    },
-    async workIncidentsForAPerson(): Promise<LedgerWalk<WorkIncident> | null> {
-      try {
-        return await bridge.workIncidentsForAPerson()
-      } catch {
-        return null
-      }
-    },
-    /**
-     * ⚑ **F097 — a read whose refusal is a VALUE**, for the notes above: `null`, never `[]`, because
-     * empty would claim nobody's agent is waiting on their reply.
-     */
-    async waitingOnWhoWroteForAPerson(): Promise<LedgerWalk<WaitingOnWhoWrote> | null> {
-      try {
-        return await bridge.waitingOnWhoWroteForAPerson()
-      } catch {
-        return null
-      }
-    },
-    /**
-     * ⚑ **D-017 · R19 — a read whose refusal is a VALUE**, for the notes above: `null`, never `[]`,
-     * because empty would claim no agent is waiting on a person's word about its rules.
-     */
-    async instructionAsksForAPerson(): Promise<readonly InstructionAskWaiting[] | null> {
-      try {
-        return await bridge.instructionAsksForAPerson()
-      } catch {
-        return null
-      }
-    },
-    /** A read whose refusal is a value, for its neighbour's reason. */
-    async mcpServerRequestsForAPerson(): Promise<readonly McpServerRequestForAPerson[] | null> {
-      try {
-        return await bridge.mcpServerRequestsForAPerson()
       } catch {
         return null
       }

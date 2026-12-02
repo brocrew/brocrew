@@ -62,7 +62,7 @@ export function allocate(
   }
 }
 
-export function byteLength(text: string): number {
+function byteLength(text: string): number {
   return Buffer.byteLength(text, 'utf8')
 }
 
@@ -162,7 +162,7 @@ export function conversationBlockCost(
     : byteLength(conversationBlock(thisConversation.text)) + byteLength(BLOCK_SEPARATOR)
 }
 
-export function blockHeader(item: Pick<InjectedInstruction, 'path' | 'kind'>): string {
+function blockHeader(item: Pick<InjectedInstruction, 'path' | 'kind'>): string {
   return `Contents of ${item.path} (${scopeWording(item.kind)}):${BLOCK_SEPARATOR}`
 }
 

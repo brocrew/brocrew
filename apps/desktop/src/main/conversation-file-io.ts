@@ -95,7 +95,7 @@ export async function removeFromHome(
   return left
 }
 
-export function isThere(path: string): boolean {
+function isThere(path: string): boolean {
   try {
     lstatSync(path)
     return true

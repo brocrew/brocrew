@@ -1,4 +1,4 @@
-import type { HistoryOnlyGate, InstalledFile, PreservedFile } from '../../shared/recovery'
+import type { HistoryOnlyGate, PreservedFile } from '../../shared/recovery'
 import {
   COPY_FILE,
   DATABASE_FILE,
@@ -9,7 +9,7 @@ import {
   preservedAsRecorded,
 } from './layout'
 
-export type { HistoryOnlyGate, InstalledFile, PreservedFile }
+export type { HistoryOnlyGate, PreservedFile }
 
 export const MANIFEST_FORMAT = 'brobot-checkpoint'
 export const JOURNAL_FORMAT = 'brobot-restore'

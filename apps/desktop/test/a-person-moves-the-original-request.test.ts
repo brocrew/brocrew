@@ -817,9 +817,7 @@ describe('a person moves the stored request', () => {
     const reason =
       rail === 'move-offer-is-held'
         ? 'This request is still being recorded, so it cannot be offered for a move yet.'
-        : rail === 'move-offer-needs-a-person'
-          ? 'That conversation is unavailable until a person restores it, so this request cannot be offered for a move.'
-          : 'This request cannot be offered for a move.'
+        : 'This request cannot be offered for a move.'
     expect(answered.structured).toEqual({
       outcome: 'refused',
       rail,

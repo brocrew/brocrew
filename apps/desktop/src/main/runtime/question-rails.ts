@@ -228,46 +228,8 @@ export const QUESTION_RAILS = [
    * `document-registry-unavailable` shape `425` withdrew.**
    */
   'no-open-work-by-that-name',
-  /**
-   * 🔴 **611 · nothing spawned this conversation, so there is no parent to pass it to**
-   * (HO-088 §3.2).
-   *
-   * ⛔ **It fires on ONE argument and one topology**: `who_answers: 'the-parent'` from a
-   * conversation `SessionStore.parentOf` answers `null` for — a top-level conversation, which is
-   * what BroBot itself is. ⚑ **The remedy is the other member of the vocabulary**, and it is a real act
-   * rather than a pointer: the same question, passed to a person, which is the last hop of
-   * `HO-088` §6's chain.
-   *
-   * ⚠️ **`permanent`, and the claim is exact.** Nothing in this app re-parents a conversation —
-   * its parent is written once inside `createTx` and no path rewrites it — so the identical
-   * call never lands. ⛔ **It is refused rather than silently redirected to the person**: the PO
-   * ruled the app routes what the agent declared and infers nothing, and quietly sending a question
-   * somewhere the caller did not name is that rule broken in the direction that costs most.
-   */
-  'nobody-to-pass-it-up-to',
-  /**
-   * 🔴 **611 · this app does not hold the words to carry** (HO-088 §3.1).
-   *
-   * ⛔ **Passing a question up means repeating it VERBATIM**, and the words are read out of the
-   * original asker's own ledger rather than taken from the caller — see
-   * `RuntimeHost.passQuestionUp`. ⚠️ **When that read comes up empty there is nothing to repeat**:
-   * a `.brobot` bundle whose payload this build cannot parse, or a row `toPersistedEvents` skipped.
-   * ⚑ It is the same null `list_questions` already reports as *"this app does not hold the words
-   * for this one"*, reaching the other verb.
-   *
-   * ⛔ **Refused rather than summarised.** *"A question reworded at every hop arrives as something
-   * nobody asked"* — and a hop that invents the words because it could not find them is the worst
-   * case of that, because nothing downstream could tell.
-   *
-   * ⚠️ **`permanent`.** The words are gone from the ledger; no later state of the world puts them
-   * back, and a caller that wants the decision anyway has `ask_question`, which is its OWN question
-   * in its own words rather than a claim about somebody else's.
-   */
-  'this-app-does-not-hold-those-words',
   // 🔴 **D-009 · F012** — asking an agent this caller may not name, or itself.
   'no-agent-you-can-ask-by-that-name',
-  // 🔴 **D-009 · F012** — ruling 2: *only a question to your parent can be passed further up*.
-  'a-question-asked-of-you-by-name-is-yours',
   // 🔴 **D-009 · F012** — withdrawing a question this caller did not ask, or that has ended.
   'no-open-question-you-asked-by-that-name',
   /**
@@ -296,7 +258,6 @@ export const QUESTION_RAILS = [
   'no-conversation-gave-this-work',
   'move-offer-not-available',
   'move-offer-is-held',
-  'move-offer-needs-a-person',
 ] as const
 
 export type QuestionRail = (typeof QUESTION_RAILS)[number]
@@ -305,7 +266,6 @@ export type QuestionRail = (typeof QUESTION_RAILS)[number]
 const PERMANENCE: Readonly<Record<QuestionRail, RailPermanence>> = {
   'move-offer-not-available': 'permanent',
   'move-offer-is-held': 'while-this-holds',
-  'move-offer-needs-a-person': 'until-a-person-changes-it',
   // 🔴 **`permanent` since `424`** — see the rail's own note, and HO-023 §2.1.
   'no-question-by-that-name': 'permanent',
   'a-person-answers-this-one': 'permanent',
@@ -317,12 +277,8 @@ const PERMANENCE: Readonly<Record<QuestionRail, RailPermanence>> = {
   'that-conversation-did-not-ask-that': 'permanent',
   // 🔴 **437** — see the rail's own note: work does not reopen, so the identical call never lands.
   'no-open-work-by-that-name': 'permanent',
-  // 🔴 **611** — nothing re-parents a conversation, and the words are not coming back.
-  'nobody-to-pass-it-up-to': 'permanent',
-  'this-app-does-not-hold-those-words': 'permanent',
   // ⚑ **D-009** — each is changed by the call, never by the world: another id, another verb.
   'no-agent-you-can-ask-by-that-name': 'permanent',
-  'a-question-asked-of-you-by-name-is-yours': 'permanent',
   'no-open-question-you-asked-by-that-name': 'permanent',
   // ⚑ **D-016** — changed by the call: name a piece. See each rail's own note.
   'name-the-piece-you-ask-about': 'permanent',
@@ -373,7 +329,6 @@ export function questionRetryableOf(rail: QuestionRail): boolean {
 const REMEDY: Readonly<Record<QuestionRail, RefusalRemedy | null>> = {
   'move-offer-not-available': null,
   'move-offer-is-held': 'make-the-same-call-when-this-settles',
-  'move-offer-needs-a-person': null,
   'no-question-by-that-name': null,
   'a-person-answers-this-one': null,
   'person-addressed-request': null,
@@ -388,19 +343,7 @@ const REMEDY: Readonly<Record<QuestionRail, RefusalRemedy | null>> = {
   // true of every one. See the rail's own note, and `425`'s withdrawn
   // `document-registry-unavailable`.
   'no-open-work-by-that-name': null,
-  // 🔴 **611 · NULL, and the reason is `425` §3.1's biconditional rather than a shortage of
-  // acts.** ⛔ **Every rail this app can retry carries an act, and no rail it cannot retry
-  // pretends to** — this one is `permanent`, because nothing re-parents a conversation, so the
-  // identical call never lands. ⚑ **The other end is in the SENTENCE**, which is where a next
-  // call belongs on a permanent rail: *"a person is the other end it can go to."* ⚠️ A remedy
-  // here would be `no-question-by-that-name`'s refusal one door over — *finding another id is not
-  // making this id answerable* — with the id swapped for a recipient.
-  'nobody-to-pass-it-up-to': null,
-  // ⛔ **Null.** There is nothing to do about words the ledger no longer holds, and pointing a
-  // caller at `ask_question` would be telling it to invent the question it could not carry.
-  'this-app-does-not-hold-those-words': null,
   'no-agent-you-can-ask-by-that-name': null,
-  'a-question-asked-of-you-by-name-is-yours': null,
   'no-open-question-you-asked-by-that-name': null,
   // ⚑ **D-016 · null, by the biconditional** — permanent; the act is in the sentence.
   'name-the-piece-you-ask-about': null,
@@ -511,8 +454,6 @@ const QUESTION_SENTENCES: Readonly<Record<QuestionRail, string>> = {
   'move-offer-not-available': 'This request cannot be offered for a move.',
   'move-offer-is-held':
     'This request is still being recorded, so it cannot be offered for a move yet.',
-  'move-offer-needs-a-person':
-    'That conversation is unavailable until a person restores it, so this request cannot be offered for a move.',
   // ⚠️ **The middle clause is new** (424): a request id belongs to the request it was raised for,
   // so the one in the refused call does not become answerable here however long a caller waits.
   'no-question-by-that-name':
@@ -538,19 +479,10 @@ const QUESTION_SENTENCES: Readonly<Record<QuestionRail, string>> = {
   // ⛔ And it names none of the folded causes — see the rail's note on why that is the point.
   'no-open-work-by-that-name':
     'you hold no open piece by that name, so nothing was asked and nobody was told. list_tasks names the pieces you hold, and a question has to name one of those; sending that name again will never succeed.',
-  // ⚑ **611 · it states a fact about THIS call and names the act left.** ⛔ It does not explain
-  // spawning, provenance or what a parent is — the class of sentence HO-015 §2 keeps out of a
-  // refusal.
-  'nobody-to-pass-it-up-to':
-    'nothing started this conversation, so there is no parent for that question to go to and nothing was sent. Pass it to a person with a-person instead; sending it to the parent again will never succeed.',
-  'this-app-does-not-hold-those-words':
-    'nothing can be passed up: this app no longer holds the question’s original words. Nothing was sent, and retrying this id cannot recover them.',
   // ⚑ **D-016 · commit 7 · R1 — *id or piece label*, one answer for both**: a label that names no
   // piece, or one whose owner the caller may not ask, reaches this sentence exactly as an unknown id.
   'no-agent-you-can-ask-by-that-name':
     'there is no other agent by that id or piece label that you can ask, so nothing was asked and nobody was told. list_agents names the agents you can ask; asking by that name again will never succeed.',
-  'a-question-asked-of-you-by-name-is-yours':
-    'that question was asked of you by name, so it is yours to answer — or to say you cannot, with answer_question and cannot_answer — and it cannot be passed on. Nothing was sent; passing it on again will never succeed.',
   'no-open-question-you-asked-by-that-name':
     'you have no open question by that id — you did not ask it, or it has ended — so nothing was withdrawn. Use the id ask_question returned; withdrawing this one again will never succeed.',
   // ⚑ **D-016 · the act first, inside the cut** — and no *never*: see the rail's own note.

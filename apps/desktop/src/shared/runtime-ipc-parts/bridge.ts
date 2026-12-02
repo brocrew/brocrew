@@ -1,4 +1,3 @@
-import type { PersonsQuestionsRead } from '../persons-questions-read'
 import type { AgentIdentity } from '../agent-identity-contracts'
 import type {
   AgentMemoryAmended,
@@ -11,7 +10,6 @@ import type {
 import type { AgentRemoved } from '../agent-roster'
 import type { RulesBaseline } from '../agent-rules'
 import type { ArchiveOutcome, DeleteOutcome, DeleteVerdict } from '../conversation-archive'
-import type { McpServerRequestForAPerson } from '../conversation-events'
 import type {
   AllConversationTasksInput,
   AllConversationTasksResult,
@@ -45,21 +43,16 @@ import type {
   SessionSettingChanged,
 } from '../model-choice-contracts'
 import type { DecideMoveRequestInput, MoveRequestAck } from '../move-contracts'
-import type {
-  AgentInstructionsReading,
-  InstructionAskWaiting,
-  InstructionUnread,
-} from '../own-instructions'
+import type { AgentInstructionsReading, InstructionUnread } from '../own-instructions'
 import type { OwnNotesReading, OwnNotesUnread, OwnNotesWrite } from '../own-notes'
 import type { PersonsQueueAnswer } from '../persons-published'
-import type { WorkClosedByAPerson, WorkRetitled, WorkTakenBackByAPerson } from '../piece-called'
+import type { WorkClosedByAPerson, WorkTakenBackByAPerson } from '../piece-called'
 import type {
   ProviderLaunchChoices,
   ResolveProviderLaunchInput,
   ResolvedProviderLaunch,
 } from '../provider-launch'
-import type { ProviderLimitSeen } from '../provider-limit'
-import type { LedgerWalk, PersonsDecision, PersonsQuestion } from '../question-contracts'
+import type { LedgerWalk, PersonsDecision } from '../question-contracts'
 import type { RecentActivityReading } from '../recent-activity'
 import type { RuntimeChangeMessage } from './change-notices'
 import type {
@@ -70,15 +63,11 @@ import type {
   MethodLibrary,
 } from '../saved-method-library'
 import type { SkillsReply, SkillsRequest } from '../skills-window'
-import type { StalledWork } from '../stalled-work'
-import type { StoppedWorkForAPerson } from '../stopped-work'
 import type { WhatEachConversationIsWaitingOn, WorkGivenOut } from '../task-contracts'
 import type { ForestListed, ForestNodesPage, ForestReading, ForestScope } from '../the-whole-forest'
-import type { WaitingOnWhoWrote } from '../waiting-on-who-wrote'
 import type { WhatIsBeingDone } from '../what-is-being-done'
 import type { WhatTheModelGot, WhatThisAgentWasGiven } from '../what-this-agent-was-given'
 import type { WhoCalledWhom } from '../who-called-whom'
-import type { WorkIncident } from '../work-incidents'
 import type { WorkspaceReading } from '../workspace-reading'
 import type { AgentIdentities, NewAgent } from './identity'
 import type {
@@ -137,7 +126,6 @@ import type {
   CancelQueuedMessageInput,
   CreateSessionInput,
   CreatedSession,
-  CwdVerdict,
   EarlierHistoryInput,
   EndPlanModeInput,
   FirstMessageAnswer,
@@ -296,34 +284,11 @@ export interface RuntimeBridge {
    * another window"*, *"nobody is holding it"* — instead of a value that means all three.
    *
    * ⚠️ **This member is the one a new verb is most likely to be missing**, and the paragraph under
-   * {@link RuntimeBridge.questionsForAPerson} says why: there is no census over this interface, so a
+   * {@link RuntimeBridge.workGivenBy} says why: there is no census over this interface, so a
    * verb can land in the union, the zod row, the quit ruling, the host and the preload and still be
    * a type error at `window.api.runtime`. `401` measured exactly that.
    */
   release(input: SessionInput): Promise<ReleasedSession>
-  /**
-   * 🔴 **What a PERSON has been left holding** (398, criterion 11) — every open routed question
-   * that is a person's to answer, with the chain that says who is waiting on whom.
-   *
-   * ⚠️ **612 · it said *"a deadline has already escalated"*** (HO-088 §3.1). ⛔ **No deadline
-   * escalates anything.** A row is here because its asker addressed it to a person (`611`), because
-   * a parent passed it up, or — for a ledger written before `612` — because a deadline once did.
-   *
-   * ⛔ **The member `398` built everywhere but here** (401). The command, the zod row, the quit
-   * ruling, the host method and the preload binding all landed at `87222b1`; this interface did
-   * not, so `window.api.runtime.questionsForAPerson()` was a type error and the datum stopped at
-   * the preload. ⚠️ **There is no census over this interface's members** — the three exhaustive
-   * tables are keyed by `RuntimeCommandKind`, which the verb already joined — so nothing went red
-   * over the gap and nothing would have.
-   *
-   * ⚠️ **A poll, and it has to be.** Nothing pushes it: the row is written into the ASKER's
-   * ledger, a spawned child is owned by no window so its sink is a discard, and the renderer's fold
-   * draws nothing for `request_routed` at all. See `persons-queue.ts`.
-   *
-   * ⚑ **612 · the three facts are unchanged and their SUBJECT moved** — it was `request_escalated`
-   * until `HO-088` §3.1 removed the only thing that wrote one.
-   */
-  questionsForAPerson(): Promise<PersonsQuestionsRead<PersonsQuestion>>
   /**
    * 🔴 **What a person has been left holding that nobody else may touch** (403) — every open
    * routed request refused entry to the question channel, with the one hop that says who is frozen.
@@ -337,40 +302,8 @@ export interface RuntimeBridge {
    * `respondUserInput`, after `claim` if nobody holds the conversation. See `persons-queue.ts`.
    */
   decisionsForAPerson(): Promise<LedgerWalk<PersonsDecision>>
-  /**
-   * 🔴 **Which providers have stopped taking work, or are about to** (533).
-   *
-   * ⛔ **A poll, and for its three siblings' reason plus a sharper one.** The row is a non-fatal
-   * `error` published into ONE conversation's ledger: a person in another conversation, or on
-   * Home, is told by nothing at all — and `533` §0 is two measured runs in which nobody was told.
-   *
-   * ⚠️ **It never acts, and there is nothing here to act on.** A wall ends when the PROVIDER
-   * says so — its clock, or its next answer (`586`, `HO-080` §1) — never when a person presses
-   * anything; what this buys is the difference between *an agent that stopped* and *an agent that
-   * is stuck*.
-   */
-  limitsForAPerson(): Promise<LedgerWalk<ProviderLimitSeen>>
   readLimitsDisplay(): Promise<LimitsDisplayAnswer>
   onLimitsDisplayChanged(listener: (message: LimitsDisplayChanged) => void): () => void
-  /**
-   * ⚑ **D-017 · R19 — every instruction ask nobody has answered, whichever conversation made it** —
-   * a poll, for its siblings' reason: the row is in the asker's ledger, and no window need hold it.
-   */
-  instructionAsksForAPerson(): Promise<readonly InstructionAskWaiting[]>
-  /** Every agent's request to register an MCP server that waits on a person, oldest first. */
-  mcpServerRequestsForAPerson(): Promise<readonly McpServerRequestForAPerson[]>
-  /**
-   * 🔴 **What has stopped with nobody left to tell** (557).
-   *
-   * ⛔ **A poll, and for its four siblings' reason plus the one that made it necessary.** The push
-   * that exists writes into a LIVE conversation's mailbox; a giver this app is not running has no
-   * mailbox, and HO-018 §2.2 left no sweep to catch it later. ⚠️ **So the only thing that can ask
-   * on a person's behalf is a window**, and this is it asking.
-   *
-   * ⚑ **It never acts.** HO-018's principle is that the parent decides — wait, interrupt,
-   * re-assign or end — and a person reading this goes to the conversation holding the work.
-   */
-  stalledWorkForAPerson(): Promise<LedgerWalk<StalledWork>>
   /** This run's publisher, which every stamped answer and notice names. */
   currentEpoch(): Promise<PublicationEpoch>
   /** The person's queue as one stamped publication: eight parts, each with its own coverage. */
@@ -378,15 +311,6 @@ export interface RuntimeBridge {
   /** Both halves of the listing as one stamped publication. */
   listConversations(): Promise<ListingAnswer>
   listRecentConversations(): Promise<readonly RecentConversation[]>
-  stoppedWorkForAPerson(): Promise<LedgerWalk<StoppedWorkForAPerson>>
-  /** The open pieces no other list shows a person, with what is wrong with each. */
-  workIncidentsForAPerson(): Promise<LedgerWalk<WorkIncident>>
-  /**
-   * 🔴 **F097 · the work whose agent answered a person and waits on their next words** — a poll,
-   * for its siblings' reason: the wait is folded from the holder's ledger, and no window need hold
-   * it. ⚑ **It never acts**: a person reading it goes to the conversation holding the work.
-   */
-  waitingOnWhoWroteForAPerson(): Promise<LedgerWalk<WaitingOnWhoWrote>>
   digest(from: number, to: number): Promise<DigestReading>
   recentActivity(input: { from: number; to: number }): Promise<RecentActivityReading>
   /**
@@ -710,15 +634,6 @@ export interface RuntimeBridge {
    */
   profiles(): Promise<string[]>
   /**
-   * **Would the launch accept this folder** (203, from 195 H4) — the typed half of 076 §3's picker.
-   *
-   * {@link ChosenCwd} answers for a folder that was CHOSEN; nothing answered for one that was
-   * TYPED, so `cwdRefusal` was cleared on every keystroke and `launchBlocked` never weighed the
-   * folder at all. A blank path answers `ok` with an empty `path`: blank means the workspace
-   * default, and there is no resolved directory to show for a folder nobody named.
-   */
-  checkCwd(path: string): Promise<CwdVerdict>
-  /**
    * ⚑ **Bring an identity into existence** (419) — see the command's own note for why a person's
    * door and an agent's tool are two doors rather than one with a caller check.
    *
@@ -771,14 +686,6 @@ export interface RuntimeBridge {
     profileId: string
     displayName: string | null
   }): Promise<AgentIdentity | null>
-  /**
-   * Rename a piece a person gave — a root, or work its owner took on for them (D-016 · commit 7 ·
-   * R4) — by its label or its id. See {@link RuntimeCommandResults.retitleWork}.
-   *
-   * ⛔ **Every surface moves**: a rename is announced on `runtime:changed`'s `work` subject, and every
-   * list that names the conversation reads the newest title. Nobody is told.
-   */
-  retitleWork(input: { piece: string; title: string }): Promise<WorkRetitled>
   readConversationIdentity(input: { sessionId: string }): Promise<ConversationIdentity | null>
   readConversationIdentities(
     input: ConversationIdentityBatchInput,

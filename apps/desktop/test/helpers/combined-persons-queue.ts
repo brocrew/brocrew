@@ -1,6 +1,7 @@
 import type { PersonsQueue } from '../../src/shared/persons-published'
 
-const readers = {
+/** The host reader behind each part of the person's queue. */
+const readersOfThePersonsQueue = {
   questions: 'questionsForAPerson',
   decisions: 'decisionsForAPerson',
   stalled: 'stalledWorkForAPerson',
@@ -14,11 +15,14 @@ let sequence = 0
 
 /** The combined publication, backed by the fixture's mutable and deferred readers. */
 export async function combinedPersonsQueue(
-  source: Record<(typeof readers)[keyof typeof readers], () => Promise<unknown>>,
+  source: Record<
+    (typeof readersOfThePersonsQueue)[keyof typeof readersOfThePersonsQueue],
+    () => Promise<unknown>
+  >,
 ): Promise<PersonsQueue> {
   const parts = Object.fromEntries(
     await Promise.all(
-      Object.entries(readers).map(async ([part, reader]) => {
+      Object.entries(readersOfThePersonsQueue).map(async ([part, reader]) => {
         const value = await source[reader]()
         return [
           part,

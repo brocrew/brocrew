@@ -90,7 +90,6 @@ export function agentToolsFor(
   const theModels = theModelsSaid(lists)
   const theEfforts = theEffortsSaid(lists)
 
-  const guarded = async (run: () => Promise<AgentToolAnswer>): Promise<AgentToolAnswer> => run()
   /**
    * **657 · `give_work`'s own classification of a launch that did not complete** — see
    * {@link aLaunchThatDidNotStart}. Per tool and by type: what it does not recognise it rethrows.
@@ -133,29 +132,29 @@ export function agentToolsFor(
   const { readerInputs, readerFieldRefusal } = readerFields()
 
   const tools: (AgentToolDefinition & { readonly name: ToolName })[] = [
-    createListAgentsTool(host, by, me, readerInputs, readerFieldRefusal, guarded),
-    createGetAgentStatusTool(host, by, me, readerInputs, readerFieldRefusal, guarded),
+    createListAgentsTool(host, by, me, readerInputs, readerFieldRefusal),
+    createGetAgentStatusTool(host, by, me, readerInputs, readerFieldRefusal),
     createGiveWorkTool(host, by, theModels, theEfforts, launchedOrSaid),
-    createMessageAgentTool(host, by, me, guarded),
-    createReadDocumentTool(host, readerInputs, readerFieldRefusal, guarded),
-    createReplyToParentTool(host, by, me, guarded, replyInput),
-    createListTasksTool(host, by, me, readerInputs, readerFieldRefusal, guarded),
-    createAnswerQuestionTool(host, by, me, guarded),
-    createInterruptAgentTool(host, by, me, guarded),
-    createListQuestionsTool(host, me, readerInputs, readerFieldRefusal, guarded),
-    createCreateAgentTool(host, by, me, theModels, theEfforts, guarded),
-    createWithdrawTaskTool(host, by, guarded),
-    createAskQuestionTool(host, by, guarded),
-    createListProfilesTool(host, by, me, guarded),
-    createProposeAgentRulesTool(host, by, me, guarded),
-    createWithdrawQuestionTool(host, by, guarded),
-    createReadTranscriptTool(host, by, me, readerInputs, readerFieldRefusal, guarded),
-    createUpdateWorkTool(host, by, guarded),
-    createTakeOnWorkTool(host, by, guarded),
-    createSearchWorkTool(host, me, guarded),
-    createFindFilesTool(host, me, readerInputs, readerFieldRefusal, guarded),
-    createRequestMcpServerTool(host, me, guarded),
-    createRequestActionTool(host, by, guarded),
+    createMessageAgentTool(host, by, me),
+    createReadDocumentTool(host, readerInputs, readerFieldRefusal),
+    createReplyToParentTool(host, by, me, replyInput),
+    createListTasksTool(host, by, me, readerInputs, readerFieldRefusal),
+    createAnswerQuestionTool(host, by, me),
+    createInterruptAgentTool(host, by, me),
+    createListQuestionsTool(host, me, readerInputs, readerFieldRefusal),
+    createCreateAgentTool(host, by, me, theModels, theEfforts),
+    createWithdrawTaskTool(host, by),
+    createAskQuestionTool(host, by),
+    createListProfilesTool(host, by, me),
+    createProposeAgentRulesTool(host, by, me),
+    createWithdrawQuestionTool(host, by),
+    createReadTranscriptTool(host, by, me, readerInputs, readerFieldRefusal),
+    createUpdateWorkTool(host, by),
+    createTakeOnWorkTool(host, by),
+    createSearchWorkTool(host, me),
+    createFindFilesTool(host, me, readerInputs, readerFieldRefusal),
+    createRequestMcpServerTool(host, me),
+    createRequestActionTool(host, by),
   ]
 
   const recordsWhatItRefused = (
@@ -194,12 +193,12 @@ export function agentToolsFor(
             readAt: Date.now(),
           }),
       ),
-      createSearchPastWorkTool(host, me, guarded),
-      createReadAgentRulesTool(host, by, me, guarded),
-      createWriteAgentRulesTool(host, by, me, guarded),
-      createReadOwnNotesTool(host, by, me, guarded),
-      createWriteOwnNotesTool(host, by, me, guarded),
-      createCompactAgentTool(host, by, me, guarded),
+      createSearchPastWorkTool(host, me),
+      createReadAgentRulesTool(host, by, me),
+      createWriteAgentRulesTool(host, by, me),
+      createReadOwnNotesTool(host, by, me),
+      createWriteOwnNotesTool(host, by, me),
+      createCompactAgentTool(host, by, me),
       createRenameConversationTool(host, me),
     ].map((definition) => {
       const tool = recordsWhatItRefused(definition)

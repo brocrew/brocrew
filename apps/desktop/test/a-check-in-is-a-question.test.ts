@@ -219,52 +219,6 @@ describe('§2 · 🔴 every tool the factory text names is a tool this app publi
 describe('§3 · ⛔ the refusal names a performable act — in the caller’s own vocabulary', () => {
   const sentenceOf = (rail: (typeof TOOL_REFUSALS)[number]): string => refuseTool(rail, {}).reason
 
-  it('🔴 `that-is-work-you-hold` names BOTH verbs, and says what each does to the work', () => {
-    // ⛔ **`HO-096` §2.2's shape, copied rather than its principle** — the model refusal is
-    // *"it can shorten the summary and put the long form in a file it names"*: an act, performable,
-    // in the caller's own words.
-    const said = sentenceOf('that-is-work-you-hold')
-    expect(said).toContain('ask_question')
-    expect(said).toContain('reply_to_parent')
-    expect(said).toContain('stays yours and stays open')
-    expect(said).toContain('ends it')
-    // ⚠️ **It says what was NOT done**, which every sentence in this table says and which a caller
-    // must never have to guess.
-    expect(said).toContain('nothing was sent')
-  })
-
-  it('⛔ …and every verb it names is one this app publishes — criterion 4', () => {
-    // 🔴 **The brief's criterion 4: the remedy is REACHABLE BY THE REFUSED CALLER, not merely
-    // present in the string.** ⚠️ `a-priced-cost-can-name-a-remedy-that-does-not-exist` is the
-    // failure this is measured against, and `402` is the same shape one layer down: a refusal
-    // telling a worker to use a tool only a manager holds is a remedy that does not exist.
-    const said = sentenceOf('that-is-work-you-hold')
-    const named = [...new Set(said.match(/\b[a-z][a-z0-9]*(?:_[a-z0-9]+)+\b/g) ?? [])]
-    expect(named.length, 'the sentence named no verb at all').toBeGreaterThan(1)
-    for (const word of named) {
-      expect(TOOL_NAMES as readonly string[], `\`${word}\` is no tool of ours`).toContain(word)
-    }
-    // ⚑ **Two verbs, and each is reachable by the caller standing in front of this refusal.**
-    // ⛔ `ask_question` declares `beyondItsRails: 'nothing-its-rails-do-not-cover'` and
-    // `reply_to_parent` has shipped in the worker text since `393` — neither asks a grant.
-    // ⚠️ **D-016 · the sentence no longer names `message_agent`**: it says what a follow-up is
-    // about (a piece given to somebody else) in words, so no gated verb is named at all — `402`'s
-    // defect is a template instructing an identity whose grant the template never saw.
-    expect(named.sort()).toEqual(['ask_question', 'reply_to_parent'])
-  })
-
-  it('⚠️ the remedy FIELD is null, and the biconditional is what decided it', () => {
-    // ⛔ **`REFUSAL_REMEDIES`: *"a rail carries an act if and only if this app can retry it."***
-    // The sentence tells the caller what to do instead; the remedy field would promise this call
-    // could be replayed, and it cannot.
-    expect(TOOL_PERMANENCE['that-is-work-you-hold']).toBe('permanent')
-    expect(toolRemedyOf('that-is-work-you-hold')).toBeNull()
-    // ⚑ **The control**: a rail that IS retryable carries one, so the null above is the
-    // biconditional rather than a table nobody filled in.
-    expect(TOOL_PERMANENCE['that-work-is-being-sent']).toBe('while-this-holds')
-    expect(toolRemedyOf('that-work-is-being-sent')).not.toBeNull()
-  })
-
   it('🔴 relay 1’s table, pinned: the rails that carried no act are permanent and silent', () => {
     // Assert that `no-task-you-gave-that-agent` carries a remedy; callers need an actionable
     // way to recover from this refusal.
@@ -279,11 +233,8 @@ describe('§3 · ⛔ the refusal names a performable act — in the caller’s o
     // `its-work-has-stalled` carries the act in `SPAWN_RAILS`. So the retryable half of the run's
     // table has no rail left in this one, and what is pinned is the half that remains.
     //
-    // An unknown piece and a piece held by the caller remain separate outcomes.
-    for (const rail of ['no-piece-by-that-name', 'that-is-work-you-hold'] as const) {
-      expect(TOOL_PERMANENCE[rail]).toBe('permanent')
-      expect(toolRemedyOf(rail)).toBeNull()
-    }
+    expect(TOOL_PERMANENCE['no-piece-by-that-name']).toBe('permanent')
+    expect(toolRemedyOf('no-piece-by-that-name')).toBeNull()
   })
 
   it('⛔ the refusal the PO called correct-and-useless still fires where it is the truth', () => {
@@ -300,7 +251,6 @@ describe('§4 · ⚑ the vocabulary is closed, and the new member declares every
     // ⚠️ **The exhaustive `Record`s are compile errors and this is the runtime half** — a rail
     // added to the union with a table left short cannot reach here, and a rail whose SENTENCE is
     // empty compiles perfectly.
-    expect(TOOL_REFUSALS).toContain('that-is-work-you-hold')
     for (const rail of TOOL_REFUSALS) {
       expect(TOOL_PERMANENCE[rail], `${rail} has no permanence`).toBeTruthy()
       expect(refuseTool(rail, {}).reason.length, `${rail} has no sentence`).toBeGreaterThan(30)

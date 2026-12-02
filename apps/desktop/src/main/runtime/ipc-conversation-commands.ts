@@ -257,35 +257,15 @@ export const conversationCommands = [
   // conversation back comes from the channel the ask arrived on. ⚠️ The shorthand reuses the
   // hoisted `sessionId` bound above, so this row adds no field to the wire's string census.
   z.object({ kind: z.literal('release'), sessionId }),
-  // 398 · no fields, so nothing to validate beyond the discriminant — which is also why the bridge
-  // census answers `nothing` for it rather than `plain-by-construction`.
-  z.object({ kind: z.literal('questionsForAPerson') }),
   // 403 · no fields either, and the same census answer. ⚑ Two verbs rather than one with a
   // selector, because the two populations carry two different guarantees — see the union member.
   z.object({ kind: z.literal('decisionsForAPerson') }),
-  z.object({ kind: z.literal('limitsForAPerson') }),
   z.object({ kind: z.literal('readLimitsDisplay') }),
-  // ⚑ **D-017 · R19** — no fields, and the same census answer as its siblings.
-  z.object({ kind: z.literal('instructionAsksForAPerson') }),
-  // No fields, and the same census answer as its siblings.
-  z.object({ kind: z.literal('mcpServerRequestsForAPerson') }),
-  // 557 · no fields either, and the same census answer. ⚑ Its own verb rather than a selector on
-  // any of the above: a stall is not a request and writes no `request_routed` row — see the union
-  // member, and `555` §3.1 for the hole it closes.
-  z.object({ kind: z.literal('stalledWorkForAPerson') }),
-  // Work whose holder stopped with it: no fields, as its neighbour.
-  z.object({ kind: z.literal('stoppedWorkForAPerson') }),
   // This run's publisher, and the person's queue as one publication: no fields, as their neighbours.
   z.object({ kind: z.literal('currentEpoch') }),
   z.object({ kind: z.literal('personsQueue') }),
   z.object({ kind: z.literal('listConversations') }),
   z.object({ kind: z.literal('listRecentConversations') }),
-  // Open work no other list shows: no fields, as its neighbour.
-  z.object({ kind: z.literal('workIncidentsForAPerson') }),
-  // ⚑ **F097** · no fields, and the same census answer as its siblings. ⚑ Its own verb rather than a
-  // selector on the stall read: one is a person's to read and nobody's to answer, this one theirs to
-  // answer — see the union member.
-  z.object({ kind: z.literal('waitingOnWhoWroteForAPerson') }),
   // 438 · the two numbers are a WINDOW a person chose. ⛔ `int()` because they are epoch
   // milliseconds and a fractional one is not a moment, it is a typo. ⚠️ **The SPAN is not bounded
   // here and cannot be**: a `.refine` returns a `ZodEffects`, which may not be a member of a
@@ -492,7 +472,7 @@ export const conversationCommands = [
   // one kind, a union on the field that says which of three. ⛔ **Strict, every arm**
   // (`z.strictObject`, D-020's rule): a field nobody declared — or a second scope's field beside
   // the first — is a REFUSAL, not a silent strip. ⚑ `piece` is a label or an id the window drew,
-  // `.max(200)` as `retitleWork`'s is; a conversation is a `sessionId`.
+  // `.max(200)` like every other id here; a conversation is a `sessionId`.
   z.strictObject({
     kind: z.literal('searchWork'),
     conversation: sessionId,

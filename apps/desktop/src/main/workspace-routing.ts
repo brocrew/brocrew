@@ -1,5 +1,5 @@
 import { writeAtomicallySync } from '@brobot2/runtime/atomic-write'
-import { mkdirSync, readFileSync, statSync } from 'node:fs'
+import { readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   claimPackagedWorkspace,
@@ -8,6 +8,7 @@ import {
   readWorkspacePolicy,
   routingFailure,
   routingPath,
+  withWorkspaceListWrite,
   withinWorkspace as within,
   WorkspaceRoutingError,
 } from './workspace-routing-store'
@@ -69,12 +70,13 @@ export function workspaceRouting(
     if (legacy) {
       entries(legacy.value, legacyPath)
       try {
-        mkdirSync(root, { recursive: true })
-        try {
-          writeAtomicallySync(listFile, legacy.text, { exclusive: true })
-        } catch (error) {
-          if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error
-        }
+        withWorkspaceListWrite(listFile, () => {
+          try {
+            writeAtomicallySync(listFile, legacy.text, { exclusive: true })
+          } catch (error) {
+            if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error
+          }
+        })
       } catch (error) {
         return routingFailure('list-seed-failed', listFile, legacyPath, error)
       }

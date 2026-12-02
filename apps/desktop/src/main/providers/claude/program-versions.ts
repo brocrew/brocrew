@@ -141,7 +141,7 @@ function claudeMissing(error: unknown): ProviderVersion {
 }
 
 /** `-1`, `0` or `1` as `a` is older than, the same as or newer than `b` — numbers, part by part. */
-export function versionOrder(a: string, b: string): number {
+function versionOrder(a: string, b: string): number {
   const parts = (version: string): number[] =>
     version.split(/[.+-]/, 3).map((part) => Number.parseInt(part, 10) || 0)
   const [x, y] = [parts(a), parts(b)]
@@ -153,7 +153,7 @@ export function versionOrder(a: string, b: string): number {
 }
 
 /** How `version` stands against what this build was tested with. */
-export function standingOf(
+function standingOf(
   version: string,
   tested: { readonly oldest: string; readonly newest: string } = CLAUDE_CODE_TESTED,
 ): 'tested' | 'older-than-tested' | 'newer-than-tested' {

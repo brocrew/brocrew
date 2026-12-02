@@ -129,23 +129,10 @@ export type RuntimeCommand =
    */
   | ({ kind: 'release' } & SessionInput)
   /**
-   * 🔴 **What is waiting on a person, with the chain that explains why** (398, criterion 11).
-   *
-   * ⛔ **No arguments, and there is nothing it could take.** A person is not inside one family, so
-   * there is no id that would narrow this without turning *"what is waiting on ME"* into *"what is
-   * waiting under that conversation"* — which is {@link RuntimeHost.questionsWaitingOn}, a parent's
-   * question, already answered by a tool.
-   *
-   * ⚠️ **It reads and it rules nothing.** Answering is still `respondUserInput` on the child, where
-   * the card actually is; this says what a person has been left holding, which is the half that did
-   * not exist. ⛔ Nothing is claimed, nothing is taken over, and calling it twice costs two reads.
-   */
-  | { kind: 'questionsForAPerson' }
-  /**
    * 🔴 **What only a person may settle, and never travelled to anybody** (403, from `402` F1).
    *
    * ⛔ **A second verb rather than an argument to the one above**, because the two carry different
-   * guarantees. {@link questionsForAPerson} is *a question a parent failed to answer in time*, and
+   * guarantees. `RuntimeHost.questionsForAPerson` is *a question a parent failed to answer in time*, and
    * criterion 10's negative rides on its being unable to return a permission. This is *a request
    * no parent was ever allowed to be asked*. ⚑ Widening the first would have widened every
    * question its predicate answers; see `RuntimeHost.decisionsForAPerson`.
@@ -153,52 +140,7 @@ export type RuntimeCommand =
    * ⚠️ **No arguments, for the same reason as above**: a person is not inside one family.
    */
   | { kind: 'decisionsForAPerson' }
-  /**
-   * 🔴 **Which providers have walled, and when work comes back** (533, HO-052 §4).
-   *
-   * ⛔ **A FOURTH verb in the one look, and the first that is not a thing a person owes.** Two real
-   * runs, two days, both providers: each hit a weekly limit and the only record was a non-fatal
-   * `error` row in a transcript nobody was reading. ⚑ The PO ruled it belongs where everything else
-   * that needs him belongs — so it arrives on the same poll and is drawn by the same surfaces, and
-   * it is carried BESIDE the queue's rows rather than as one, because a wall cannot be answered.
-   *
-   * ⚠️ **No arguments, for its three siblings' reason and one of its own**: a limit is a fact about
-   * a PROVIDER's account, not about a conversation and not about a project. ⛔ Not even the
-   * instant — `RuntimeHost.limitsForAPerson` reads the host's clock, so a window cannot keep a wall
-   * standing by being wrong about the time.
-   */
-  | { kind: 'limitsForAPerson' }
   | { kind: 'readLimitsDisplay' }
-  /**
-   * ⚑ **D-017 · R19 — every ask an agent made against an identity's instructions that nobody has
-   * answered, across every conversation** — the one thing *Waiting on you* owes a person that the
-   * reads beside it do not carry. ⚠️ No arguments, for its siblings' reason: a person is not inside
-   * one conversation, and what a window holds decides nothing here.
-   */
-  | { kind: 'instructionAsksForAPerson' }
-  /** Every agent's request to register an MCP server that waits on a person, oldest first. */
-  | { kind: 'mcpServerRequestsForAPerson' }
-  /**
-   * 🔴 **Work that has stopped with nobody left to tell** (557, HO-018 §2.1 · criterion 4).
-   *
-   * ⛔ **A FIFTH verb in the one look, and the second that is not a thing a person owes an answer
-   * to.** `555` §3.1 measured that HO-062 §2's *the task stalls and the parent is told* holds only
-   * while the giver is LIVE in the host — and HO-018 §2.2 removed the timeout, so a giver never
-   * relaunched was told by nothing. ⚑ This is the recipient of last resort, and it is a READ:
-   * nothing here decides that work has failed.
-   *
-   * ⚠️ **No arguments, for its four siblings' reason**: a person is not inside one family, so the
-   * walk is every conversation this app has ever given work to. ⛔ Not the instant either — the
-   * rows carry {@link StalledWork.stalledAt} and the window words the age against its own clock,
-   * exactly as it does for a question's.
-   */
-  | { kind: 'stalledWorkForAPerson' }
-  /**
-   * Work a conversation gave whose holder has stopped with it, its giver told: what *Waiting on
-   * you* draws to look at or hand back ({@link StoppedWorkForAPerson}). ⚑ No arguments, for its
-   * siblings' reason: a person is not inside one family.
-   */
-  | { kind: 'stoppedWorkForAPerson' }
   /** This run's publisher, which every stamped answer and notice names. No arguments. */
   | { kind: 'currentEpoch' }
   /** The person's queue as one stamped publication ({@link PersonsQueueAnswer}). No arguments. */
@@ -206,21 +148,6 @@ export type RuntimeCommand =
   /** Both halves of the listing as one stamped publication ({@link ListingAnswer}). No arguments. */
   | { kind: 'listConversations' }
   | { kind: 'listRecentConversations' }
-  /**
-   * The open pieces no other list shows a person, with what is wrong with each
-   * ({@link WorkIncident}). ⚑ No arguments, for its siblings' reason.
-   */
-  | { kind: 'workIncidentsForAPerson' }
-  /**
-   * 🔴 **F097 · the work whose agent answered a person, and waits on their next words** — a piece a
-   * conversation gave whose holder's latest turn a person's own words opened and that ended with it
-   * open. ⚑ Owed by a person, so *Waiting on you* draws it and the rail's badge counts it.
-   *
-   * ⚠️ **No arguments, for its siblings' reason**: a person is not inside one family, so the walk is
-   * every conversation this app has ever given work to. ⛔ Not the instant either — the rows carry
-   * {@link WaitingOnWhoWrote.answeredAt} and the window words the age against its own clock.
-   */
-  | { kind: 'waitingOnWhoWroteForAPerson' }
   /**
    * 🔴 **The digest: what every placed conversation's ledger recorded inside a window a person
    * chose** (438, HO-025 §2 criterion 16).
@@ -233,7 +160,7 @@ export type RuntimeCommand =
    * ⚠️ **Half-open `[from, to)`**, so two adjacent windows cannot both contain a row stamped on
    * the boundary.
    *
-   * ⚑ **It reads and it rules nothing** — {@link questionsForAPerson}'s note, one surface over.
+   * ⚑ **It reads and it rules nothing** — as `personsQueue` does, one surface over.
    * Every act a digest line might invite is somewhere else, and this dispatch moved none of them.
    */
   | { kind: 'digest'; from: number; to: number }
@@ -470,19 +397,6 @@ export type RuntimeCommand =
   | ({ kind: 'signInProvider' } & ProviderProfileInput)
   | ({ kind: 'cancelProviderSignIn' } & ProviderProfileInput)
   /**
-   * **Would the launch accept this folder** (203, from 195 H4) — the typed half of 076 §3's picker.
-   *
-   * ⛔ **Answered by asking the launch itself**, not by a second copy of the rule: `RuntimeHost`
-   * runs the very `resolveCwd` a `createSession` would run. 076 §3 already refused a second
-   * statement of this rule — *"two statements of one rule, the friendlier one drifting, and the
-   * drift landing in a security check"* — and the same argument applies one layer up.
-   *
-   * ⚠️ **Advisory, and the host stays the authority.** A folder can be deleted between the answer
-   * and the press, so this is what stops the app OFFERING a gesture it knows cannot work; it is not
-   * what makes the launch safe. That is the ordering fix in `startSession`.
-   */
-  | { kind: 'checkCwd'; path: string }
-  /**
    * 🔴 **Every agent identity** (355, HO-008 §3 · P0b).
    *
    * ⚑ **The read half of the door `341` deliberately left out.** It listed the reasons: *"an agent
@@ -570,15 +484,6 @@ export type RuntimeCommand =
    * a slug with no row answers `null`.
    */
   | { kind: 'setAgentDisplayName'; profileId: string; displayName: string | null }
-  /**
-   * 🔴 **D-016 · commit 7 · R4 — a person renames a piece a person gave**: a root, or work its owner
-   * took on for them. It writes `work_retitled` with `by: null` into the owner's ledger; the newest
-   * title wins everywhere, and nobody is told. ⛔ A piece a conversation gave is that conversation's
-   * to name: refused.
-   *
-   * ⚑ `piece` is its label (`W1`) or its id; `title` is what the person typed, trimmed main-side.
-   */
-  | { kind: 'retitleWork'; piece: string; title: string }
   | { kind: 'readConversationIdentity'; sessionId: string }
   | ({ kind: 'readConversationIdentities' } & ConversationIdentityBatchInput)
   | ({ kind: 'readConversationTasks' } & ConversationTaskPageInput)

@@ -7,17 +7,17 @@ import type { BundlePublish, InstructionInputs, SessionLaunchRead } from '../ins
 
 import { theProfileFileOf, composeSystemHint, BLOCK_SEPARATOR } from '../instruction-composition'
 
-export const NOTE_PROVIDER_READS_ITS_OWN =
+const NOTE_PROVIDER_READS_ITS_OWN =
   'BroCrew appends nothing for this provider — it reads its own instruction files, and the list ' +
   'below is the one it reported.'
 
-export const NOTE_SENDS_THIS_CONVERSATIONS_TEXT =
+const NOTE_SENDS_THIS_CONVERSATIONS_TEXT =
   'BroCrew sends this provider how to use its tools and what is true of this conversation in ' +
   'front of a message: the whole of it the first time, and again after the conversation is ' +
   'compacted; otherwise only what changed — it reads its own instruction files, and the list ' +
   'below is the one it reported.'
 
-export function codexMemoryNote(
+function codexMemoryNote(
   read: CodexMemoryRead,
   bundle: BundlePublish | undefined,
   /** Whether this conversation's own text was composed and sent. */
@@ -58,7 +58,7 @@ export function codexMemoryNote(
   return parts.join(' ')
 }
 
-export function readSessionInstructions(inputs: InstructionInputs): SessionLaunchRead {
+function readSessionInstructions(inputs: InstructionInputs): SessionLaunchRead {
   const injected: InjectedInstruction[] = []
   const refused: RefusedInstruction[] = []
   if (inputs.bundle?.ok === false)

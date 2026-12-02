@@ -2,7 +2,6 @@ import { type AConversation } from '../../../shared/last-exchange'
 import { type AgentCard } from '../agent-directory'
 import { type RootOnTheBoard } from '../work-records'
 import {
-  type AgentToolAnswer,
   type AgentToolDefinition,
   agentToolHandlerInput,
   toolArgumentsAtHandler,
@@ -306,7 +305,6 @@ export function createListTasksTool(
   me: string,
   readerInputs: ReturnType<typeof readerFields>['readerInputs'],
   readerFieldRefusal: ReturnType<typeof readerFields>['readerFieldRefusal'],
-  guarded: (run: () => Promise<AgentToolAnswer>) => Promise<AgentToolAnswer>,
 ): AgentToolDefinition & { readonly name: ToolName } {
   return {
     name: 'list_tasks',
@@ -326,652 +324,656 @@ export function createListTasksTool(
         agentToolHandlerInput(schema),
       ]),
     ),
-    call: (args) =>
-      guarded(async () => {
-        args = toolArgumentsAtHandler(args)
-        const named = args.piece
-        const conversation = args.conversation
-        if (conversation !== undefined && named !== undefined)
-          return readerFieldRefusal('list_tasks', args, [
-            'conversation and piece cannot be given together',
-          ])!
-        if (conversation === undefined && args.cursor !== undefined)
-          return readerFieldRefusal('list_tasks', args, ['cursor needs conversation'])!
-        if (named !== undefined && (typeof named !== 'string' || named.length === 0)) {
-          return readerFieldRefusal('list_tasks', args, [
-            'piece, when given, must be a label or an id',
-          ])!
-        }
-        if (named === undefined && (args.more !== undefined || args.after !== undefined)) {
-          return readerFieldRefusal('list_tasks', args, ['more and after need piece.'])!
-        }
-        const section = TASK_RECORD_SECTIONS.find((one) => one === args.more)
-        if (args.more !== undefined && section === undefined) {
-          return readerFieldRefusal('list_tasks', args, [
-            'more must be children, files or exchanges',
-          ])!
-        }
-        const made = args.made
-        if (made !== undefined && typeof made !== 'boolean') {
-          return readerFieldRefusal('list_tasks', args, [
-            'made, when given, must be true or false',
-          ])!
-        }
-        if (made === true && named !== undefined) {
-          return readerFieldRefusal('list_tasks', args, [
-            'made and piece cannot be given together',
-          ])!
-        }
-        if (made === true && conversation !== undefined)
-          return readerFieldRefusal('list_tasks', args, [
-            'made and conversation cannot be given together',
-          ])!
-        const asked = theListingAsked(args.state, args.limit)
-        if ('problems' in asked) {
-          return readerFieldRefusal('list_tasks', args, asked.problems)!
-        }
-        if (
-          (args.state !== undefined || args.limit !== undefined) &&
-          (named !== undefined || made === true)
-        ) {
-          return readerFieldRefusal('list_tasks', args, [
-            'state and limit are for the board: they cannot be given with piece or made',
-          ])!
-        }
-        const fieldRefusal = readerFieldRefusal('list_tasks', args)
-        if (fieldRefusal !== null) return fieldRefusal
-        if (typeof conversation === 'string') {
-          const listed = host.listConversationTasks({
-            conversation,
-            listing: asked.listing,
-            limit: asked.limit,
-            ...(typeof args.cursor === 'string' ? { cursor: args.cursor } : {}),
-          })
-          if (!listed.ok) {
-            if (listed.reason === 'invalid-cursor')
-              return readerFieldRefusal('list_tasks', args, [
-                'cursor must be the next value from this conversation and state',
-              ])!
-            return refusalAnswer(refuseTool('no-such-agent', { agent: conversation }))
-          }
-          const { tasks, next, ended, rowsUnread, ledgersSkipped } = listed
-          return answer(
-            {
-              outcome: 'ok',
-              conversation: listed.conversation,
-              tasks,
-              next,
-              ended,
-              rows_unread: rowsUnread,
-            },
-            [
-              listed.line,
-              ...tasks.map(
-                (task) =>
-                  `- task ${pieceLine(task.label, task.title)}${task.state === null ? '' : ` · ${task.state}`}`,
-              ),
-              ...(asked.listing === 'open' && ended > 0
-                ? [`${String(ended)} ended: list_tasks with conversation and state: ended.`]
-                : []),
-              ...(next === null
-                ? []
-                : [`Next page: list_tasks with conversation, the same state, and cursor: ${next}`]),
-              ...(rowsUnread === 0 ? [] : [unreadRowsSentence(rowsUnread)]),
-              ...(ledgersSkipped === 0 ? [] : [skippedRecordsSentence(ledgersSkipped)]),
-            ].join('\n'),
-          )
-        }
-        if (made === true) {
-          // **D-024 · R3 — what this conversation's profile made**, newest first, each with the
-          // piece it was kept on and when; the rest counted. Named by its id, which
-          // `read_document` takes, and its file's name — a resource's one address.
-          const listed = host.madeByItsProfile(me)
-          if (listed.is === 'no-profile') {
-            return answer(
-              { outcome: 'ok', made: [], more: 0 },
-              'this app cannot name the profile this conversation runs as, so it lists no files',
-            )
-          }
-          return answer(
-            {
-              outcome: 'ok',
-              made: listed.made.map((one) => ({
-                resource: one.resource.resource,
-                name: one.resource.name,
-                title: one.resource.title,
-                piece: one.resource.piece,
-                label: one.label,
-                piece_title: one.title,
-                kept_at: one.resource.createdAt,
-              })),
-              more: listed.more,
-            },
-            listed.made.length === 0
-              ? 'your profile has made no files'
-              : [
-                  [
-                    'files your profile made, newest first:',
-                    // **D-026 · a title is said only when the name does not already say it**:
-                    // a file with no heading is titled by its name, which `res_… (name)` says.
-                    ...listed.made.map(
-                      (one) =>
-                        `  ${resourcesNamed([one.resource])}${
-                          one.resource.title === null || one.resource.title === one.resource.name
-                            ? ''
-                            : ` · ${one.resource.title}`
-                        } — on ${pieceLine(one.label, one.title)}, ${clockTime(one.resource.createdAt)}`,
-                    ),
-                  ].join('\n'),
-                  // **The rest counted, and where they are**: a file older than these is on the
-                  // record of the piece it was kept on, and nowhere else.
-                  ...(listed.more === 0
-                    ? []
-                    : [
-                        `${listed.more === 1 ? '1 older one is' : `${String(listed.more)} older ones are`} not listed: find_files finds them, or list_tasks naming the piece one was kept on.`,
-                      ]),
-                  READ_ONE_WITH_READ_DOCUMENT,
-                ].join('\n\n'),
-          )
-        }
-        /**
-         * **724 · `720` F-C — the name of each conversation that asked a turn to stop**, once
-         * per asker per call — the words the pushed notice uses ({@link theStallAndItsAsk}).
-         * **D-016 · commit 7 · R3 — by the piece each owns** ({@link namedByItsWorkOnce}):
-         * nothing on the line names the asker, nor the senders a record quotes.
-         */
-        const called = namedByItsWorkOnce(host)
-        /**
-         * The conversation holding a row is read through {@link AgentToolHost.agentCard} and
-         * memoised per id. The fold does not own live state; a `PieceRow` carrying a live field
-         * would be a derivation that is not a function of its ledger.
-         */
-        const seen = new Map<string, AgentCard | null>()
-        const cardOf = (row: PieceRow): AgentCard | null => {
-          const held = seen.get(row.owner)
-          if (held !== undefined) return held
-          const card = host.agentCard(row.owner, by, me) ?? null
-          seen.set(row.owner, card)
-          return card
-        }
-        const ownerIs = (row: PieceRow): AgentCard['state'] | null => cardOf(row)?.state ?? null
-        const ownerFacts = (row: PieceRow): Readonly<Record<string, unknown>> => {
-          const card = cardOf(row)
-          if (card === null) return {}
-          return {
-            owner: card.agent,
-            ...(card.whose.is === 'an-identity-this-app-holds'
-              ? { profile: card.whose.profile, name: card.whose.name }
-              : {}),
-          }
-        }
-        const ownerWords = (row: PieceRow): string => {
-          const card = cardOf(row)
-          return card?.whose.is === 'an-identity-this-app-holds'
-            ? ` · ${whoseText(card.whose)}`
-            : ''
-        }
-        const servicePieces = new Map<string, string | null | undefined>()
-        const servicePieceOf = (owner: string): string | null | undefined => {
-          if (!servicePieces.has(owner)) servicePieces.set(owner, host.servicePieceForStatus(owner))
-          return servicePieces.get(owner)
-        }
-        /**
-         * What an open row's holder's turn is stopped on until a person answers it, as its card
-         * says it.
-         */
-        const stopOf = (row: PieceRow): AgentCard['stoppedOnAPerson'] => {
-          if (!TASK_IS_OPEN[row.state] || row.owner === me) return null
-          const stop = cardOf(row)?.stoppedOnAPerson ?? null
-          if (stop === null) return null
-          const activeServicePiece = servicePieceOf(row.owner)
-          if (activeServicePiece !== undefined && activeServicePiece !== row.piece) return null
-          return stop
-        }
-        /**
-         * **Why what is held for a row's holder waits** — the words a receipt says when it
-         * holds something for that conversation ({@link AgentToolHost.whyWhatIsHeldWaits}),
-         * memoised per holder, and said only where this caller sees the holder's card. Beside a
-         * stop the line already says ({@link stopOf}), only what else holds the words.
-         */
-        const waits = new Map<string, string | null>()
-        const heldBecause = (row: PieceRow): string | null => {
-          // A row the caller holds itself is about its own conversation: nothing to say here.
-          if (!TASK_IS_OPEN[row.state] || row.owner === me || ownerIs(row) === null) return null
-          const known = waits.get(row.owner)
-          if (known !== undefined) return known
-          const why = host.whyWhatIsHeldWaits(
-            row.owner,
-            (cardOf(row)?.stoppedOnAPerson ?? null) !== null,
-          )
-          waits.set(row.owner, why)
-          return why
-        }
-        /** Each holder's name, once per call — `null` for what the caller holds. */
-        const holders = new Map<string, string>()
-        const heldByName = (row: PieceRow): string | null => {
-          if (row.owner === me) return null
-          const known = holders.get(row.owner)
-          if (known !== undefined) return known
-          const name = host.nameByItsWork(row.owner)
-          holders.set(row.owner, name)
-          return name
-        }
-        const line = (row: PieceRow, includeDetail = true): string =>
-          pieceText(
-            row,
-            ownerIs(row),
-            called,
-            me,
-            heldBecause(row),
-            stopOf(row),
-            heldByName(row),
-            includeDetail,
-          )
-        const payload = (row: PieceRow): Readonly<Record<string, unknown>> =>
-          piecePayload(row, ownerIs(row), heldBecause(row), stopOf(row))
-        const unreadLines = (rowsUnread: number, ledgersSkipped: number | undefined): string[] => [
-          ...(rowsUnread === 0 ? [] : [unreadRowsSentence(rowsUnread)]),
-          ...whenSkipped(ledgersSkipped, skippedRecordsSentence),
-        ]
-        if (named === undefined) {
-          // **No argument names anybody, and no rails.** A conversation is told about its own
-          // work, and `me` is minted by this toolset rather than supplied —
-          // `RuntimeHost.pieceBoard` says why neither half replaces the other.
-          const everyPiece = host.pieceBoard(me)
-          // An open piece an archived conversation holds is put away with it: named in one
-          // line, and not listed.
-          const putAway = everyPiece.gave.filter(
-            (row) => TASK_IS_OPEN[row.state] && host.whenItWasArchived(row.owner) !== null,
-          )
-          const board =
-            putAway.length === 0
-              ? everyPiece
-              : { ...everyPiece, gave: everyPiece.gave.filter((row) => !putAway.includes(row)) }
-          const heldForMe = host.answersHeldFor(me)
-          /** Why a piece that is over is still this caller's to read, or `null`. */
-          const notRead = (row: PieceRow): AnswerNotRead | null => {
-            if (TASK_IS_OPEN[row.state]) return null
-            if (row.answerReachedNobody) return 'reached-nobody'
-            return heldForMe.has(row.piece) ? 'held-for-you' : null
-          }
-          const listedFrom = (rows: readonly PieceRow[], itsAnswersAreMine: boolean) =>
-            listedOf(rows, asked, {
-              open: (row) => TASK_IS_OPEN[row.state],
-              // Only of the work it GAVE: an answer is its giver's to read.
-              kept: (row) => itsAnswersAreMine && notRead(row) !== null,
-              endedAt: (row) => row.endedAt,
-            })
-          const hold = listedFrom(board.hold, false)
-          const gave = listedFrom(board.gave, true)
-          const whole = (row: PieceRow, flagged: boolean) => {
-            const unread = flagged ? notRead(row) : null
-            return {
-              payload:
-                unread === null ? payload(row) : { ...payload(row), answer_not_read: unread },
-              // Said before the line's own words, which end on its answer's.
-              text: (includeDetail: boolean) =>
-                unread === null
-                  ? line(row, includeDetail)
-                  : `  ${ANSWER_NOT_READ_SAID[unread]}:\n${line(row, includeDetail)}`,
-            }
-          }
-          const ended = (row: PieceRow) => ({
-            payload: { ...endedPiecePayload(row), ...ownerFacts(row) },
-            text: endedPieceText(row) + ownerWords(row),
-          })
-          const listedRows = (rows: typeof hold, flagged: boolean) => [
-            ...rows.whole.map((row) => whole(row, flagged)),
-            ...rows.ended.map((row) => {
-              const result = ended(row)
-              return { payload: result.payload, text: () => result.text }
-            }),
-          ]
-          const holdRows = listedRows(hold, false)
-          const gaveRows = listedRows(gave, true)
-          // A root has no state: it is its conversation's own work, listed with what is open.
-          const root = asked.listing === 'ended' ? null : board.root
-          const notListed = {
-            you_hold: countedBy(hold.rest, howAPieceEnded),
-            you_gave: countedBy(gave.rest, howAPieceEnded),
-          }
-          /** What a half says when it lists nothing: that it holds none, or none of this kind. */
-          const none = (
-            any: boolean,
-            words: { readonly none: string; readonly open: string; readonly ended: string },
-          ): string => {
-            if (!any) return words.none
-            return asked.listing === 'ended' ? words.ended : words.open
-          }
-          const rest = [
-            ...(hold.rest.length === 0
-              ? []
-              : [`of the work you hold, ${countsSaid(notListed.you_hold)}`]),
-            ...(gave.rest.length === 0
-              ? []
-              : [`of the work you gave, ${countsSaid(notListed.you_gave)}`]),
-          ]
-          /** What the half the caller holds says when it lists nothing, or `null`. */
-          const holdsNone =
-            root === null && holdRows.length === 0
-              ? none(board.root !== null || board.hold.length > 0, {
-                  none: 'you hold no work',
-                  open: 'you hold no open work',
-                  ended: 'no work you hold has ended',
-                })
-              : null
-          // **484 · the short form**: a line a piece — label, title, holder, state, and when its
-          // status was set (or, with none, when it was given).
-          const shortOf = (rows: readonly PieceRow[], over: readonly PieceRow[], gave: boolean) => [
-            ...rows.map((row) => {
-              const unread = gave ? notRead(row) : null
-              const holder = heldByName(row)
-              return `${unread === null ? '' : `  ${ANSWER_NOT_READ_SAID[unread]}:\n`}  ${pieceLine(row.label, row.title)} · ${row.state}${holder === null ? '' : ` · ${heldBy(holder)}`} · ${row.statusLine === null ? `given ${clockTime(row.givenAt)}` : `status at ${clockTime(row.statusLine.at)}`}`
-            }),
-            ...over.map((row) => ended(row).text),
-          ]
-          const short = [
-            holdsNone ??
-              [
-                'work you hold:',
-                ...(root === null ? [] : [rootText(root, me, false)]),
-                ...shortOf(hold.whole, hold.ended, false),
-              ].join('\n'),
-            ...(gaveRows.length === 0
-              ? []
-              : [['work you gave:', ...shortOf(gave.whole, gave.ended, true)].join('\n')]),
-            ...(rest.length === 0 ? [] : [`not listed: ${rest.join('; ')}.`]),
-            ...(putAway.length === 0
-              ? []
-              : [
-                  `put away with archived conversations: ${putAway.map((row) => row.label).join(', ')}.`,
-                ]),
-            ...unreadLines(board.rowsUnread, board.ledgersSkipped),
-          ].join('\n\n')
-          const boardText = (includeDetail: boolean) =>
-            [
-              holdsNone ??
-                [
-                  'work you hold:',
-                  ...(root === null ? [] : [rootText(root, me, includeDetail)]),
-                  ...holdRows.map((one) => one.text(includeDetail)),
-                ].join('\n'),
-              ...(gaveRows.length > 0
-                ? [['work you gave:', ...gaveRows.map((one) => one.text(includeDetail))].join('\n')]
-                : // The line about what is put away says it, when open work you gave is.
-                  putAway.length > 0 && asked.listing !== 'ended'
-                  ? []
-                  : [
-                      none(board.gave.length > 0, {
-                        none: 'you have not given anybody work',
-                        open: 'no work you gave is open',
-                        ended: 'no work you gave has ended',
-                      }),
-                    ]),
-              ...(rest.length === 0
-                ? []
-                : [`not listed: ${rest.join('; ')}. ${HOW_TO_LIST_MORE_PIECES}`]),
-              ...(putAway.length === 0
-                ? []
-                : [
-                    `put away with archived conversations, and not listed: ${putAway
-                      .map((row) => row.label)
-                      .join(
-                        ', ',
-                      )}. Name one to read its record; list_agents with archived: true names the conversations.`,
-                  ]),
-              ...unreadLines(board.rowsUnread, board.ledgersSkipped),
-            ].join('\n\n')
-          return answerList(
-            {
-              outcome: 'ok',
-              listed: asked.listing,
-              you_hold: [
-                ...(root === null ? [] : [rootPayload(root)]),
-                ...holdRows.map((one) => one.payload),
-              ],
-              you_gave: gaveRows.map((one) => one.payload),
-              // The open pieces you gave that archived conversations hold, by label.
-              held_by_archived: putAway.map((row) => row.label),
-              // What the lists leave out, counted by how each ended (or `open`, when only the
-              // ended ones were asked for). Always present: `{}` says nothing was left out.
-              not_listed: notListed,
-              // **671 · R18 — the count, IN the payload and not only in a log** (the PM's
-              // words). Always present, so `0` is a measurement a model can read.
-              rows_unread: board.rowsUnread,
-            },
-            boardText(true),
-            () => boardText(false),
-            short,
-          )
-        }
-        const continuedPiece = args.after === undefined ? null : host.pieceIdForAddress(named)
-        const position =
-          continuedPiece !== null && section !== undefined && typeof args.after === 'string'
-            ? taskRecordPosition(continuedPiece, section, args.after)
-            : null
-        if (args.after !== undefined && position === null) {
-          return readerFieldRefusal('list_tasks', args, [
-            'after needs the next value from the last page for this piece and list',
-          ])!
-        }
-        const record = host.pieceRecord(me, named, taskRecordSelection(section, position))
-        if (record.is === 'no-piece-by-that-name') {
-          return refusalAnswer(refuseTool('no-piece-by-that-name', { piece: named }))
-        }
-        const task = record.is === 'a-root' ? record.root : record.piece
-        const childPayload = (row: PieceRow): Readonly<Record<string, unknown>> => ({
-          ...ownerFacts(row),
-          piece: row.piece,
-          label: row.label,
-          title: row.title,
-          state: row.state,
-          status_line: statusLinePayload(row.statusLine),
+    call: async (args) => {
+      args = toolArgumentsAtHandler(args)
+      const named = args.piece
+      const conversation = args.conversation
+      if (conversation !== undefined && named !== undefined)
+        return readerFieldRefusal('list_tasks', args, [
+          'conversation and piece cannot be given together',
+        ])!
+      if (conversation === undefined && args.cursor !== undefined)
+        return readerFieldRefusal('list_tasks', args, ['cursor needs conversation'])!
+      if (named !== undefined && (typeof named !== 'string' || named.length === 0)) {
+        return readerFieldRefusal('list_tasks', args, [
+          'piece, when given, must be a label or an id',
+        ])!
+      }
+      if (named === undefined && (args.more !== undefined || args.after !== undefined)) {
+        return readerFieldRefusal('list_tasks', args, ['more and after need piece.'])!
+      }
+      const section = TASK_RECORD_SECTIONS.find((one) => one === args.more)
+      if (args.more !== undefined && section === undefined) {
+        return readerFieldRefusal('list_tasks', args, [
+          'more must be children, files or exchanges',
+        ])!
+      }
+      const made = args.made
+      if (made !== undefined && typeof made !== 'boolean') {
+        return readerFieldRefusal('list_tasks', args, ['made, when given, must be true or false'])!
+      }
+      if (made === true && named !== undefined) {
+        return readerFieldRefusal('list_tasks', args, ['made and piece cannot be given together'])!
+      }
+      if (made === true && conversation !== undefined)
+        return readerFieldRefusal('list_tasks', args, [
+          'made and conversation cannot be given together',
+        ])!
+      const asked = theListingAsked(args.state, args.limit)
+      if ('problems' in asked) {
+        return readerFieldRefusal('list_tasks', args, asked.problems)!
+      }
+      if (
+        (args.state !== undefined || args.limit !== undefined) &&
+        (named !== undefined || made === true)
+      ) {
+        return readerFieldRefusal('list_tasks', args, [
+          'state and limit are for the board: they cannot be given with piece or made',
+        ])!
+      }
+      const fieldRefusal = readerFieldRefusal('list_tasks', args)
+      if (fieldRefusal !== null) return fieldRefusal
+      if (typeof conversation === 'string') {
+        const listed = host.listConversationTasks({
+          conversation,
+          listing: asked.listing,
+          limit: asked.limit,
+          ...(typeof args.cursor === 'string' ? { cursor: args.cursor } : {}),
         })
-        const children =
-          record.children.length === 0
-            ? []
-            : [
-                'pieces given under it:',
-                ...record.children.map((row) => line(row) + ownerWords(row)),
-              ]
-        // **D-023 · R1 — a root's resources are listed as any piece's are**, with their roles.
-        const resources = record.resources.map((one) => ({
-          resource: one.resource,
-          name: one.name,
-          role: one.role,
-          bytes: one.bytes,
-          sha256: one.sha256,
-          title: one.title,
-          summary: one.summary,
-        }))
-        /**
-         * Its resources by what each is to it: the inputs it was handed, what was made for it, and
-         * what its answer handed back (the reply's ids, {@link PieceRow.resources}).
-         */
-        const resourcesByRole = (handedBack: readonly string[]): string[] => {
-          if (record.resources.length === 0) return []
-          /** `res_… (name)`, {@link resourcesNamed}'s one spelling, a file at a time. */
-          const fileNamed = (one: (typeof record.resources)[number]): string =>
-            resourcesNamed([one])
-          const back = new Set(handedBack)
-          const inputs = record.resources.filter((one) => one.role === 'input')
-          const answered = record.resources.filter(
-            (one) => one.role !== 'input' && back.has(one.resource),
-          )
-          const made = record.resources.filter(
-            (one) => one.role !== 'input' && !back.has(one.resource),
-          )
-          return [
-            [
-              ...(inputs.length === 0 ? [] : [itsInputs(inputs.map(fileNamed))]),
-              ...(made.length === 0 ? [] : [whatWasMadeForIt(made.map(fileNamed))]),
-              ...(answered.length === 0 ? [] : [handedBackWithItsAnswer(answered.map(fileNamed))]),
-              READ_ONE_WITH_READ_DOCUMENT,
-            ].join(' '),
-          ]
+        if (!listed.ok) {
+          if (listed.reason === 'invalid-cursor')
+            return readerFieldRefusal('list_tasks', args, [
+              'cursor must be the next value from this conversation and state',
+            ])!
+          return refusalAnswer(refuseTool('no-such-agent', { agent: conversation }))
         }
-        const nameOf = (who: AConversation): string => called(who.conversation, who.about ?? null)
-        const exchangePage =
-          record.is === 'a-piece' && record.pagedExchange !== undefined
-            ? taskRecordExchangePage(record.pagedExchange, section === undefined, position)
-            : null
-        const childPage = record.pages?.children
-        const filePage = record.pages?.files
-        const pages = {
-          children: {
-            remaining: childPage?.remaining ?? 0,
-            next:
-              childPage?.through != null && childPage.remaining > 0
-                ? taskRecordNext(task.piece, { section: 'children', after: childPage.through })
-                : null,
-          },
-          files: {
-            remaining: filePage?.remaining ?? 0,
-            next:
-              filePage?.through != null && filePage.remaining > 0
-                ? taskRecordNext(task.piece, { section: 'files', after: filePage.through })
-                : null,
-          },
-          exchanges: {
-            remaining: exchangePage?.remaining ?? 0,
-            next:
-              exchangePage !== null && exchangePage.remaining > 0
-                ? taskRecordNext(task.piece, { section: 'exchanges', after: exchangePage.through })
-                : null,
-          },
-        }
-        const moreLines = TASK_RECORD_SECTIONS.flatMap((kind) => {
-          const { remaining, next } = pages[kind]
-          const rows = kind === 'exchanges' ? 'parts of the last exchange' : kind
-          return next === null
-            ? []
-            : [
-                `and ${String(remaining)} more ${rows}: list_tasks with piece, more: ${kind}, after: ${next}`,
-              ]
-        })
-        if (section !== undefined) {
-          const exchangeParts = exchangePage?.rows ?? []
-          const pageRows = {
-            children: record.children.map(childPayload),
-            files: resources,
-            exchanges: exchangeParts.map((part) => ({
-              kind: part.kind,
-              body: part.body,
-              part: part.part,
-              ...(part.from === undefined ? {} : { from: senderPayload(part.from) }),
-              ...wordsPayload(part.words),
-            })),
-          }
-          const pageText = {
-            children,
-            files: resourcesByRole(record.is === 'a-root' ? [] : record.piece.resources),
-            exchanges: exchangeParts.map((part) => {
-              const from =
-                part.from === undefined ? 'Answer' : `From ${fromClause(part.from, nameOf)}`
-              const words = 'text' in part.words ? part.words.text : '(words could not be read)'
-              return `${from} · part ${String(part.part)}:\n${words}`
-            }),
-          }
-          return answer(
-            {
-              outcome: 'ok',
-              piece: task.piece,
-              label: task.label,
-              [section]: pageRows[section],
-              ...pages[section],
-              ...(exchangePage?.restarted === true ? { restarted: true } : {}),
-              rows_unread: record.rowsUnread,
-            },
-            [
-              ...(exchangePage?.restarted === true
-                ? [
-                    'The last exchange has changed since your last page, so this starts again from its beginning.',
-                  ]
-                : []),
-              ...pageText[section],
-              ...moreLines,
-              ...unreadLines(record.rowsUnread, record.ledgersSkipped),
-            ].join('\n\n'),
-          )
-        }
-        if (record.is === 'a-root') {
-          // **R1 — a root is its title, its status line, its children and its resources**: its
-          // state is its conversation's, which `get_agent_status` says.
-          const itsLine = rootText(record.root, me).trimStart()
-          const unread = unreadLines(record.rowsUnread, record.ledgersSkipped)
-          return answer(
-            {
-              outcome: 'ok',
-              ...rootPayload(record.root),
-              owner: record.root.owner,
-              children: record.children.map(childPayload),
-              resources,
-              pages,
-              rows_unread: record.rowsUnread,
-            },
-            [
-              itsLine,
-              ...(children.length === 0 ? [] : [children.join('\n')]),
-              ...resourcesByRole([]),
-              ...moreLines,
-              ...unread,
-            ].join('\n\n'),
-            // **484 · the short form**: its line and the counts.
-            [itsLine, ...unread].join('\n\n'),
-          )
-        }
-        const piece = record.piece
-        const lastExchange = exchangePage?.preview ?? record.lastExchange
-        const openQuestions =
-          record.openQuestions.length === 0
-            ? []
-            : [
-                `Questions its owner asked about this piece that are still open: ${record.openQuestions.join(', ')}.`,
-              ]
-        // Its line (state, status, done condition) and brief open both forms; the counts close them.
-        const itsLineAndBrief = [line(piece).trimStart(), `Its brief:\n${piece.brief}`]
-        const unread = unreadLines(record.rowsUnread, record.ledgersSkipped)
-        // **484 · the short form**: those, and its open questions.
-        const short = [...itsLineAndBrief, ...openQuestions, ...unread].join('\n\n')
+        const { tasks, next, ended, rowsUnread, ledgersSkipped } = listed
         return answer(
           {
             outcome: 'ok',
-            ...payload(piece),
-            brief: piece.brief,
-            last_exchange: {
-              received:
-                lastExchange.received === null ? null : receivedPayload(lastExchange.received),
-              answer: lastExchange.answer === null ? null : wordsPayload(lastExchange.answer),
-              ...(lastExchange.sinceThenItsProviderStartedATurn === true
-                ? { since_then_its_provider_started_a_turn: true }
-                : {}),
-            },
-            open_questions: record.openQuestions,
+            conversation: listed.conversation,
+            tasks,
+            next,
+            ended,
+            rows_unread: rowsUnread,
+          },
+          [
+            listed.line,
+            ...tasks.map(
+              (task) =>
+                `- task ${pieceLine(task.label, task.title)}${task.state === null ? '' : ` · ${task.state}`}`,
+            ),
+            ...(asked.listing === 'open' && ended > 0
+              ? [`${String(ended)} ended: list_tasks with conversation and state: ended.`]
+              : []),
+            ...(next === null
+              ? []
+              : [`Next page: list_tasks with conversation, the same state, and cursor: ${next}`]),
+            ...(rowsUnread === 0 ? [] : [unreadRowsSentence(rowsUnread)]),
+            ...(ledgersSkipped === 0 ? [] : [skippedRecordsSentence(ledgersSkipped)]),
+          ].join('\n'),
+        )
+      }
+      if (made === true) {
+        // **D-024 · R3 — what this conversation's profile made**, newest first, each with the
+        // piece it was kept on and when; the rest counted. Named by its id, which
+        // `read_document` takes, and its file's name — a resource's one address.
+        const listed = host.madeByItsProfile(me)
+        if (listed.is === 'no-profile') {
+          return answer(
+            { outcome: 'ok', made: [], more: 0 },
+            'this app cannot name the profile this conversation runs as, so it lists no files',
+          )
+        }
+        return answer(
+          {
+            outcome: 'ok',
+            made: listed.made.map((one) => ({
+              resource: one.resource.resource,
+              name: one.resource.name,
+              title: one.resource.title,
+              piece: one.resource.piece,
+              label: one.label,
+              piece_title: one.title,
+              kept_at: one.resource.createdAt,
+            })),
+            more: listed.more,
+          },
+          listed.made.length === 0
+            ? 'your profile has made no files'
+            : [
+                [
+                  'files your profile made, newest first:',
+                  // **D-026 · a title is said only when the name does not already say it**:
+                  // a file with no heading is titled by its name, which `res_… (name)` says.
+                  ...listed.made.map(
+                    (one) =>
+                      `  ${resourcesNamed([one.resource])}${
+                        one.resource.title === null || one.resource.title === one.resource.name
+                          ? ''
+                          : ` · ${one.resource.title}`
+                      } — on ${pieceLine(one.label, one.title)}, ${clockTime(one.resource.createdAt)}`,
+                  ),
+                ].join('\n'),
+                // **The rest counted, and where they are**: a file older than these is on the
+                // record of the piece it was kept on, and nowhere else.
+                ...(listed.more === 0
+                  ? []
+                  : [
+                      `${listed.more === 1 ? '1 older one is' : `${String(listed.more)} older ones are`} not listed: find_files finds them, or list_tasks naming the piece one was kept on.`,
+                    ]),
+                READ_ONE_WITH_READ_DOCUMENT,
+              ].join('\n\n'),
+        )
+      }
+      /**
+       * **724 · `720` F-C — the name of each conversation that asked a turn to stop**, once
+       * per asker per call — the words the pushed notice uses ({@link theStallAndItsAsk}).
+       * **D-016 · commit 7 · R3 — by the piece each owns** ({@link namedByItsWorkOnce}):
+       * nothing on the line names the asker, nor the senders a record quotes.
+       */
+      const called = namedByItsWorkOnce(host)
+      /**
+       * The conversation holding a row is read through {@link AgentToolHost.agentCard} and
+       * memoised per id. The fold does not own live state; a `PieceRow` carrying a live field
+       * would be a derivation that is not a function of its ledger.
+       */
+      const seen = new Map<string, AgentCard | null>()
+      const cardOf = (row: PieceRow): AgentCard | null => {
+        const held = seen.get(row.owner)
+        if (held !== undefined) return held
+        const card = host.agentCard(row.owner, by, me) ?? null
+        seen.set(row.owner, card)
+        return card
+      }
+      const ownerIs = (row: PieceRow): AgentCard['state'] | null => cardOf(row)?.state ?? null
+      const ownerFacts = (row: PieceRow): Readonly<Record<string, unknown>> => {
+        const card = cardOf(row)
+        if (card === null) return {}
+        return {
+          owner: card.agent,
+          ...(card.whose.is === 'an-identity-this-app-holds'
+            ? { profile: card.whose.profile, name: card.whose.name }
+            : {}),
+        }
+      }
+      const ownerWords = (row: PieceRow): string => {
+        const card = cardOf(row)
+        return card?.whose.is === 'an-identity-this-app-holds' ? ` · ${whoseText(card.whose)}` : ''
+      }
+      const servicePieces = new Map<string, string | null | undefined>()
+      const servicePieceOf = (owner: string): string | null | undefined => {
+        if (!servicePieces.has(owner)) servicePieces.set(owner, host.servicePieceForStatus(owner))
+        return servicePieces.get(owner)
+      }
+      /**
+       * What an open row's holder's turn is stopped on until a person answers it, as its card
+       * says it.
+       */
+      const stopOf = (row: PieceRow): AgentCard['stoppedOnAPerson'] => {
+        if (!TASK_IS_OPEN[row.state] || row.owner === me) return null
+        const stop = cardOf(row)?.stoppedOnAPerson ?? null
+        if (stop === null) return null
+        const activeServicePiece = servicePieceOf(row.owner)
+        if (activeServicePiece !== undefined && activeServicePiece !== row.piece) return null
+        return stop
+      }
+      /**
+       * **Why what is held for a row's holder waits** — the words a receipt says when it
+       * holds something for that conversation ({@link AgentToolHost.whyWhatIsHeldWaits}),
+       * memoised per holder, and said only where this caller sees the holder's card. Beside a
+       * stop the line already says ({@link stopOf}), only what else holds the words.
+       */
+      const waits = new Map<string, string | null>()
+      const heldBecause = (row: PieceRow): string | null => {
+        // A row the caller holds itself is about its own conversation: nothing to say here.
+        if (!TASK_IS_OPEN[row.state] || row.owner === me || ownerIs(row) === null) return null
+        const known = waits.get(row.owner)
+        if (known !== undefined) return known
+        const why = host.whyWhatIsHeldWaits(
+          row.owner,
+          (cardOf(row)?.stoppedOnAPerson ?? null) !== null,
+        )
+        waits.set(row.owner, why)
+        return why
+      }
+      /** Each holder's name, once per call — `null` for what the caller holds. */
+      const holders = new Map<string, string>()
+      const heldByName = (row: PieceRow): string | null => {
+        if (row.owner === me) return null
+        const known = holders.get(row.owner)
+        if (known !== undefined) return known
+        const name = host.nameByItsWork(row.owner)
+        holders.set(row.owner, name)
+        return name
+      }
+      const line = (row: PieceRow, includeDetail = true): string =>
+        pieceText(
+          row,
+          ownerIs(row),
+          called,
+          me,
+          heldBecause(row),
+          stopOf(row),
+          heldByName(row),
+          includeDetail,
+        )
+      const payload = (row: PieceRow): Readonly<Record<string, unknown>> =>
+        piecePayload(row, ownerIs(row), heldBecause(row), stopOf(row))
+      const unreadLines = (rowsUnread: number, ledgersSkipped: number | undefined): string[] => [
+        ...(rowsUnread === 0 ? [] : [unreadRowsSentence(rowsUnread)]),
+        ...whenSkipped(ledgersSkipped, skippedRecordsSentence),
+      ]
+      if (named === undefined) {
+        // **No argument names anybody, and no rails.** A conversation is told about its own
+        // work, and `me` is minted by this toolset rather than supplied —
+        // `RuntimeHost.pieceBoard` says why neither half replaces the other.
+        const everyPiece = host.pieceBoard(me)
+        // An open piece an archived conversation holds is put away with it: named in one
+        // line, and not listed.
+        const putAway = everyPiece.gave.filter(
+          (row) => TASK_IS_OPEN[row.state] && host.whenItWasArchived(row.owner) !== null,
+        )
+        const board =
+          putAway.length === 0
+            ? everyPiece
+            : {
+                ...everyPiece,
+                gave: everyPiece.gave.filter((row) => !putAway.includes(row)),
+              }
+        const heldForMe = host.answersHeldFor(me)
+        /** Why a piece that is over is still this caller's to read, or `null`. */
+        const notRead = (row: PieceRow): AnswerNotRead | null => {
+          if (TASK_IS_OPEN[row.state]) return null
+          if (row.answerReachedNobody) return 'reached-nobody'
+          return heldForMe.has(row.piece) ? 'held-for-you' : null
+        }
+        const listedFrom = (rows: readonly PieceRow[], itsAnswersAreMine: boolean) =>
+          listedOf(rows, asked, {
+            open: (row) => TASK_IS_OPEN[row.state],
+            // Only of the work it GAVE: an answer is its giver's to read.
+            kept: (row) => itsAnswersAreMine && notRead(row) !== null,
+            endedAt: (row) => row.endedAt,
+          })
+        const hold = listedFrom(board.hold, false)
+        const gave = listedFrom(board.gave, true)
+        const whole = (row: PieceRow, flagged: boolean) => {
+          const unread = flagged ? notRead(row) : null
+          return {
+            payload: unread === null ? payload(row) : { ...payload(row), answer_not_read: unread },
+            // Said before the line's own words, which end on its answer's.
+            text: (includeDetail: boolean) =>
+              unread === null
+                ? line(row, includeDetail)
+                : `  ${ANSWER_NOT_READ_SAID[unread]}:\n${line(row, includeDetail)}`,
+          }
+        }
+        const ended = (row: PieceRow) => ({
+          payload: { ...endedPiecePayload(row), ...ownerFacts(row) },
+          text: endedPieceText(row) + ownerWords(row),
+        })
+        const listedRows = (rows: typeof hold, flagged: boolean) => [
+          ...rows.whole.map((row) => whole(row, flagged)),
+          ...rows.ended.map((row) => {
+            const result = ended(row)
+            return { payload: result.payload, text: () => result.text }
+          }),
+        ]
+        const holdRows = listedRows(hold, false)
+        const gaveRows = listedRows(gave, true)
+        // A root has no state: it is its conversation's own work, listed with what is open.
+        const root = asked.listing === 'ended' ? null : board.root
+        const notListed = {
+          you_hold: countedBy(hold.rest, howAPieceEnded),
+          you_gave: countedBy(gave.rest, howAPieceEnded),
+        }
+        /** What a half says when it lists nothing: that it holds none, or none of this kind. */
+        const none = (
+          any: boolean,
+          words: {
+            readonly none: string
+            readonly open: string
+            readonly ended: string
+          },
+        ): string => {
+          if (!any) return words.none
+          return asked.listing === 'ended' ? words.ended : words.open
+        }
+        const rest = [
+          ...(hold.rest.length === 0
+            ? []
+            : [`of the work you hold, ${countsSaid(notListed.you_hold)}`]),
+          ...(gave.rest.length === 0
+            ? []
+            : [`of the work you gave, ${countsSaid(notListed.you_gave)}`]),
+        ]
+        /** What the half the caller holds says when it lists nothing, or `null`. */
+        const holdsNone =
+          root === null && holdRows.length === 0
+            ? none(board.root !== null || board.hold.length > 0, {
+                none: 'you hold no work',
+                open: 'you hold no open work',
+                ended: 'no work you hold has ended',
+              })
+            : null
+        // **484 · the short form**: a line a piece — label, title, holder, state, and when its
+        // status was set (or, with none, when it was given).
+        const shortOf = (rows: readonly PieceRow[], over: readonly PieceRow[], gave: boolean) => [
+          ...rows.map((row) => {
+            const unread = gave ? notRead(row) : null
+            const holder = heldByName(row)
+            return `${unread === null ? '' : `  ${ANSWER_NOT_READ_SAID[unread]}:\n`}  ${pieceLine(row.label, row.title)} · ${row.state}${holder === null ? '' : ` · ${heldBy(holder)}`} · ${row.statusLine === null ? `given ${clockTime(row.givenAt)}` : `status at ${clockTime(row.statusLine.at)}`}`
+          }),
+          ...over.map((row) => ended(row).text),
+        ]
+        const short = [
+          holdsNone ??
+            [
+              'work you hold:',
+              ...(root === null ? [] : [rootText(root, me, false)]),
+              ...shortOf(hold.whole, hold.ended, false),
+            ].join('\n'),
+          ...(gaveRows.length === 0
+            ? []
+            : [['work you gave:', ...shortOf(gave.whole, gave.ended, true)].join('\n')]),
+          ...(rest.length === 0 ? [] : [`not listed: ${rest.join('; ')}.`]),
+          ...(putAway.length === 0
+            ? []
+            : [
+                `put away with archived conversations: ${putAway.map((row) => row.label).join(', ')}.`,
+              ]),
+          ...unreadLines(board.rowsUnread, board.ledgersSkipped),
+        ].join('\n\n')
+        const boardText = (includeDetail: boolean) =>
+          [
+            holdsNone ??
+              [
+                'work you hold:',
+                ...(root === null ? [] : [rootText(root, me, includeDetail)]),
+                ...holdRows.map((one) => one.text(includeDetail)),
+              ].join('\n'),
+            ...(gaveRows.length > 0
+              ? [['work you gave:', ...gaveRows.map((one) => one.text(includeDetail))].join('\n')]
+              : // The line about what is put away says it, when open work you gave is.
+                putAway.length > 0 && asked.listing !== 'ended'
+                ? []
+                : [
+                    none(board.gave.length > 0, {
+                      none: 'you have not given anybody work',
+                      open: 'no work you gave is open',
+                      ended: 'no work you gave has ended',
+                    }),
+                  ]),
+            ...(rest.length === 0
+              ? []
+              : [`not listed: ${rest.join('; ')}. ${HOW_TO_LIST_MORE_PIECES}`]),
+            ...(putAway.length === 0
+              ? []
+              : [
+                  `put away with archived conversations, and not listed: ${putAway
+                    .map((row) => row.label)
+                    .join(
+                      ', ',
+                    )}. Name one to read its record; list_agents with archived: true names the conversations.`,
+                ]),
+            ...unreadLines(board.rowsUnread, board.ledgersSkipped),
+          ].join('\n\n')
+        return answerList(
+          {
+            outcome: 'ok',
+            listed: asked.listing,
+            you_hold: [
+              ...(root === null ? [] : [rootPayload(root)]),
+              ...holdRows.map((one) => one.payload),
+            ],
+            you_gave: gaveRows.map((one) => one.payload),
+            // The open pieces you gave that archived conversations hold, by label.
+            held_by_archived: putAway.map((row) => row.label),
+            // What the lists leave out, counted by how each ended (or `open`, when only the
+            // ended ones were asked for). Always present: `{}` says nothing was left out.
+            not_listed: notListed,
+            // **671 · R18 — the count, IN the payload and not only in a log** (the PM's
+            // words). Always present, so `0` is a measurement a model can read.
+            rows_unread: board.rowsUnread,
+          },
+          boardText(true),
+          () => boardText(false),
+          short,
+        )
+      }
+      const continuedPiece = args.after === undefined ? null : host.pieceIdForAddress(named)
+      const position =
+        continuedPiece !== null && section !== undefined && typeof args.after === 'string'
+          ? taskRecordPosition(continuedPiece, section, args.after)
+          : null
+      if (args.after !== undefined && position === null) {
+        return readerFieldRefusal('list_tasks', args, [
+          'after needs the next value from the last page for this piece and list',
+        ])!
+      }
+      const record = host.pieceRecord(me, named, taskRecordSelection(section, position))
+      if (record.is === 'no-piece-by-that-name') {
+        return refusalAnswer(refuseTool('no-piece-by-that-name', { piece: named }))
+      }
+      const task = record.is === 'a-root' ? record.root : record.piece
+      const childPayload = (row: PieceRow): Readonly<Record<string, unknown>> => ({
+        ...ownerFacts(row),
+        piece: row.piece,
+        label: row.label,
+        title: row.title,
+        state: row.state,
+        status_line: statusLinePayload(row.statusLine),
+      })
+      const children =
+        record.children.length === 0
+          ? []
+          : ['pieces given under it:', ...record.children.map((row) => line(row) + ownerWords(row))]
+      // **D-023 · R1 — a root's resources are listed as any piece's are**, with their roles.
+      const resources = record.resources.map((one) => ({
+        resource: one.resource,
+        name: one.name,
+        role: one.role,
+        bytes: one.bytes,
+        sha256: one.sha256,
+        title: one.title,
+        summary: one.summary,
+      }))
+      /**
+       * Its resources by what each is to it: the inputs it was handed, what was made for it, and
+       * what its answer handed back (the reply's ids, {@link PieceRow.resources}).
+       */
+      const resourcesByRole = (handedBack: readonly string[]): string[] => {
+        if (record.resources.length === 0) return []
+        /** `res_… (name)`, {@link resourcesNamed}'s one spelling, a file at a time. */
+        const fileNamed = (one: (typeof record.resources)[number]): string => resourcesNamed([one])
+        const back = new Set(handedBack)
+        const inputs = record.resources.filter((one) => one.role === 'input')
+        const answered = record.resources.filter(
+          (one) => one.role !== 'input' && back.has(one.resource),
+        )
+        const made = record.resources.filter(
+          (one) => one.role !== 'input' && !back.has(one.resource),
+        )
+        return [
+          [
+            ...(inputs.length === 0 ? [] : [itsInputs(inputs.map(fileNamed))]),
+            ...(made.length === 0 ? [] : [whatWasMadeForIt(made.map(fileNamed))]),
+            ...(answered.length === 0 ? [] : [handedBackWithItsAnswer(answered.map(fileNamed))]),
+            READ_ONE_WITH_READ_DOCUMENT,
+          ].join(' '),
+        ]
+      }
+      const nameOf = (who: AConversation): string => called(who.conversation, who.about ?? null)
+      const exchangePage =
+        record.is === 'a-piece' && record.pagedExchange !== undefined
+          ? taskRecordExchangePage(record.pagedExchange, section === undefined, position)
+          : null
+      const childPage = record.pages?.children
+      const filePage = record.pages?.files
+      const pages = {
+        children: {
+          remaining: childPage?.remaining ?? 0,
+          next:
+            childPage?.through != null && childPage.remaining > 0
+              ? taskRecordNext(task.piece, {
+                  section: 'children',
+                  after: childPage.through,
+                })
+              : null,
+        },
+        files: {
+          remaining: filePage?.remaining ?? 0,
+          next:
+            filePage?.through != null && filePage.remaining > 0
+              ? taskRecordNext(task.piece, {
+                  section: 'files',
+                  after: filePage.through,
+                })
+              : null,
+        },
+        exchanges: {
+          remaining: exchangePage?.remaining ?? 0,
+          next:
+            exchangePage !== null && exchangePage.remaining > 0
+              ? taskRecordNext(task.piece, {
+                  section: 'exchanges',
+                  after: exchangePage.through,
+                })
+              : null,
+        },
+      }
+      const moreLines = TASK_RECORD_SECTIONS.flatMap((kind) => {
+        const { remaining, next } = pages[kind]
+        const rows = kind === 'exchanges' ? 'parts of the last exchange' : kind
+        return next === null
+          ? []
+          : [
+              `and ${String(remaining)} more ${rows}: list_tasks with piece, more: ${kind}, after: ${next}`,
+            ]
+      })
+      if (section !== undefined) {
+        const exchangeParts = exchangePage?.rows ?? []
+        const pageRows = {
+          children: record.children.map(childPayload),
+          files: resources,
+          exchanges: exchangeParts.map((part) => ({
+            kind: part.kind,
+            body: part.body,
+            part: part.part,
+            ...(part.from === undefined ? {} : { from: senderPayload(part.from) }),
+            ...wordsPayload(part.words),
+          })),
+        }
+        const pageText = {
+          children,
+          files: resourcesByRole(record.is === 'a-root' ? [] : record.piece.resources),
+          exchanges: exchangeParts.map((part) => {
+            const from =
+              part.from === undefined ? 'Answer' : `From ${fromClause(part.from, nameOf)}`
+            const words = 'text' in part.words ? part.words.text : '(words could not be read)'
+            return `${from} · part ${String(part.part)}:\n${words}`
+          }),
+        }
+        return answer(
+          {
+            outcome: 'ok',
+            piece: task.piece,
+            label: task.label,
+            [section]: pageRows[section],
+            ...pages[section],
+            ...(exchangePage?.restarted === true ? { restarted: true } : {}),
+            rows_unread: record.rowsUnread,
+          },
+          [
+            ...(exchangePage?.restarted === true
+              ? [
+                  'The last exchange has changed since your last page, so this starts again from its beginning.',
+                ]
+              : []),
+            ...pageText[section],
+            ...moreLines,
+            ...unreadLines(record.rowsUnread, record.ledgersSkipped),
+          ].join('\n\n'),
+        )
+      }
+      if (record.is === 'a-root') {
+        // **R1 — a root is its title, its status line, its children and its resources**: its
+        // state is its conversation's, which `get_agent_status` says.
+        const itsLine = rootText(record.root, me).trimStart()
+        const unread = unreadLines(record.rowsUnread, record.ledgersSkipped)
+        return answer(
+          {
+            outcome: 'ok',
+            ...rootPayload(record.root),
+            owner: record.root.owner,
             children: record.children.map(childPayload),
             resources,
             pages,
             rows_unread: record.rowsUnread,
           },
           [
-            ...itsLineAndBrief,
-            // **D-016 · commit 7 · R3 — its holder by its NAME**: the piece names the conversation.
-            transcriptText(
-              host.whatToCallTheConversation(piece.owner),
-              lastExchange,
-              [],
-              null,
-              nameOf,
-              (words) => ('text' in words ? words.text : '(words could not be read)'),
-            ),
-            ...(lastExchange.received === null ? [] : ['Older exchanges: read_transcript.']),
-            ...openQuestions,
+            itsLine,
             ...(children.length === 0 ? [] : [children.join('\n')]),
-            ...resourcesByRole(piece.resources),
+            ...resourcesByRole([]),
             ...moreLines,
             ...unread,
           ].join('\n\n'),
-          short,
+          // **484 · the short form**: its line and the counts.
+          [itsLine, ...unread].join('\n\n'),
         )
-      }),
+      }
+      const piece = record.piece
+      const lastExchange = exchangePage?.preview ?? record.lastExchange
+      const openQuestions =
+        record.openQuestions.length === 0
+          ? []
+          : [
+              `Questions its owner asked about this piece that are still open: ${record.openQuestions.join(', ')}.`,
+            ]
+      // Its line (state, status, done condition) and brief open both forms; the counts close them.
+      const itsLineAndBrief = [line(piece).trimStart(), `Its brief:\n${piece.brief}`]
+      const unread = unreadLines(record.rowsUnread, record.ledgersSkipped)
+      // **484 · the short form**: those, and its open questions.
+      const short = [...itsLineAndBrief, ...openQuestions, ...unread].join('\n\n')
+      return answer(
+        {
+          outcome: 'ok',
+          ...payload(piece),
+          brief: piece.brief,
+          last_exchange: {
+            received:
+              lastExchange.received === null ? null : receivedPayload(lastExchange.received),
+            answer: lastExchange.answer === null ? null : wordsPayload(lastExchange.answer),
+            ...(lastExchange.sinceThenItsProviderStartedATurn === true
+              ? { since_then_its_provider_started_a_turn: true }
+              : {}),
+          },
+          open_questions: record.openQuestions,
+          children: record.children.map(childPayload),
+          resources,
+          pages,
+          rows_unread: record.rowsUnread,
+        },
+        [
+          ...itsLineAndBrief,
+          // **D-016 · commit 7 · R3 — its holder by its NAME**: the piece names the conversation.
+          transcriptText(
+            host.whatToCallTheConversation(piece.owner),
+            lastExchange,
+            [],
+            null,
+            nameOf,
+            (words) => ('text' in words ? words.text : '(words could not be read)'),
+          ),
+          ...(lastExchange.received === null ? [] : ['Older exchanges: read_transcript.']),
+          ...openQuestions,
+          ...(children.length === 0 ? [] : [children.join('\n')]),
+          ...resourcesByRole(piece.resources),
+          ...moreLines,
+          ...unread,
+        ].join('\n\n'),
+        short,
+      )
+    },
   }
 }

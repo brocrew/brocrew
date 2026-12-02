@@ -11,14 +11,7 @@ afterEach(() => {
 
 const readers = [
   'personsQueue',
-  'questionsForAPerson',
   'decisionsForAPerson',
-  'stalledWorkForAPerson',
-  'stoppedWorkForAPerson',
-  'workIncidentsForAPerson',
-  'waitingOnWhoWroteForAPerson',
-  'instructionAsksForAPerson',
-  'mcpServerRequestsForAPerson',
   'readWorkspace',
   'whatIsBeingDone',
   'whatEachConversationIsWaitingOn',

@@ -1,9 +1,7 @@
-import type { PersonsQuestionsRead } from '../persons-questions-read'
 import type { AgentIdentity } from '../agent-identity-contracts'
 import type { AgentMemoryAmended, AgentMemoryReading, MemoryChecked } from '../agent-memory'
 import type { AgentRemoved } from '../agent-roster'
 import type { ArchiveOutcome, DeleteOutcome, DeleteVerdict } from '../conversation-archive'
-import type { McpServerRequestForAPerson } from '../conversation-events'
 import type {
   AllConversationTasksResult,
   ConversationTaskPageResult,
@@ -31,17 +29,12 @@ import type {
   SessionSettingChanged,
 } from '../model-choice-contracts'
 import type { MoveRequestAck } from '../move-contracts'
-import type {
-  AgentInstructionsReading,
-  InstructionAskWaiting,
-  InstructionUnread,
-} from '../own-instructions'
+import type { AgentInstructionsReading, InstructionUnread } from '../own-instructions'
 import type { OwnNotesReading, OwnNotesUnread } from '../own-notes'
 import type { PersonsQueueAnswer } from '../persons-published'
-import type { WorkClosedByAPerson, WorkRetitled, WorkTakenBackByAPerson } from '../piece-called'
+import type { WorkClosedByAPerson, WorkTakenBackByAPerson } from '../piece-called'
 import type { ProviderLaunchChoices, ResolvedProviderLaunch } from '../provider-launch'
-import type { ProviderLimitSeen } from '../provider-limit'
-import type { LedgerWalk, PersonsDecision, PersonsQuestion } from '../question-contracts'
+import type { LedgerWalk, PersonsDecision } from '../question-contracts'
 import type { RecentActivityReading } from '../recent-activity'
 import type {
   MethodBody,
@@ -50,15 +43,11 @@ import type {
   MethodLibrary,
 } from '../saved-method-library'
 import type { SkillsReply } from '../skills-window'
-import type { StalledWork } from '../stalled-work'
-import type { StoppedWorkForAPerson } from '../stopped-work'
 import type { WhatEachConversationIsWaitingOn, WorkGivenOut } from '../task-contracts'
 import type { ForestNodesPage, ForestReading } from '../the-whole-forest'
-import type { WaitingOnWhoWrote } from '../waiting-on-who-wrote'
 import type { WhatIsBeingDone } from '../what-is-being-done'
 import type { WhatTheModelGot, WhatThisAgentWasGiven } from '../what-this-agent-was-given'
 import type { WhoCalledWhom } from '../who-called-whom'
-import type { WorkIncident } from '../work-incidents'
 import type { WorkspaceReading } from '../workspace-reading'
 import type { RuntimeCommandKind } from './commands'
 import type { AgentIdentities } from './identity'
@@ -104,7 +93,6 @@ import type {
   AnswerAck,
   ApprovalModeDisclosure,
   CreatedSession,
-  CwdVerdict,
   FirstMessageAnswer,
   HistoryWindow,
   ProcessMemory,
@@ -248,48 +236,16 @@ export interface RuntimeCommandResults {
    */
   release: ReleasedSession
   /**
-   * ⚑ **Every open question a deadline has already escalated**, oldest escalation first — see
-   * {@link PersonsQuestion}.
-   *
-   * ⛔ **A {@link LedgerWalk} since `453`, and `rows: []` is no longer the whole answer.** Empty
-   * with `every-conversation-that-routed` is *nothing is overdue*; empty with `no-ledger` is *this
-   * app has no database*. ⚠️ Those were the same bytes and a surface drew the first sentence over
-   * both.
-   */
-  questionsForAPerson: PersonsQuestionsRead<PersonsQuestion>
-  /**
    * ⚑ **Every open request that never travelled**, oldest routing first — see
    * {@link PersonsDecision}. ⛔ A {@link LedgerWalk} since `453`, for
-   * {@link questionsForAPerson}'s reason.
+   * `RuntimeHost.questionsForAPerson`'s reason.
    */
   decisionsForAPerson: LedgerWalk<PersonsDecision>
-  /**
-   * ⚑ **Every provider wall still standing, strongest first** — see {@link ProviderLimitSeen}.
-   * ⛔ Already folded to one row per provider and window: the window draws what it is handed and
-   * decides nothing about what counts as one wall.
-   */
-  limitsForAPerson: LedgerWalk<ProviderLimitSeen>
   readLimitsDisplay: LimitsDisplayAnswer
-  /** ⚑ **D-017 · R19 — every instruction ask nobody has answered, oldest first.** */
-  instructionAsksForAPerson: readonly InstructionAskWaiting[]
-  mcpServerRequestsForAPerson: readonly McpServerRequestForAPerson[]
-  /**
-   * ⚑ **Every piece of work that has stopped with nobody left to tell, oldest first** — see
-   * {@link StalledWork}. ⛔ Already narrowed to the rows no agent can be told about: the window
-   * draws what it is handed and decides nothing about who was told.
-   */
-  stalledWorkForAPerson: LedgerWalk<StalledWork>
   currentEpoch: PublicationEpoch
   personsQueue: PersonsQueueAnswer
   listConversations: ListingAnswer
   listRecentConversations: readonly RecentConversation[]
-  stoppedWorkForAPerson: LedgerWalk<StoppedWorkForAPerson>
-  workIncidentsForAPerson: LedgerWalk<WorkIncident>
-  /**
-   * ⚑ **F097 · every piece of work waiting on the person who wrote to its holder, oldest first** —
-   * see {@link WaitingOnWhoWrote}. ⛔ Already the fold's own wait: the window draws what it is handed.
-   */
-  waitingOnWhoWroteForAPerson: LedgerWalk<WaitingOnWhoWrote>
   /**
    * ⚑ **One reading for one window**, with the window echoed back and the standing limit of any
    * window beside it — see {@link DigestReading}.
@@ -420,13 +376,6 @@ export interface RuntimeCommandResults {
    */
   profiles: string[]
   /**
-   * Whether a launch would accept this folder (203, from 195 H4).
-   *
-   * ⚠️ **`ok: true` with an empty `path` is the BLANK answer** — the profile's own home — and it is
-   * a different fact from a resolved directory.
-   */
-  checkCwd: CwdVerdict
-  /**
    * ⚑ **The identity that now exists, read back out of the row** (419) — the same shape
    * `agentIdentities` returns one of, so the surface that lists them and the surface that makes one
    * meet one type. ⛔ A collision THROWS and never resolves to null: there is no useful *there was
@@ -467,12 +416,6 @@ export interface RuntimeCommandResults {
    * the column now says rather than what was typed.
    */
   setAgentDisplayName: AgentIdentity | null
-  /**
-   * ⚑ **D-016 · commit 7 · R4 — the piece as it now stands, or the rail that refused the rename** —
-   * see {@link WorkRetitled}. ⛔ Every refusal the HOST makes is a value with its sentence;
-   * `requireAPerson` still throws (a caller no person is behind).
-   */
-  retitleWork: WorkRetitled
   readConversationIdentity: ConversationIdentity | null
   readConversationIdentities: readonly ConversationIdentity[]
   readConversationTasks: ConversationTaskPageResult

@@ -4,7 +4,6 @@ import { type AgentCard, type PieceOnTheCard, type WhoseConversation } from '../
 import { type AgentRecord } from '../host-split/host-command-contracts'
 import { PROFILES_PER_PAGE, type ProfileReport } from '../agent-records'
 import {
-  type AgentToolAnswer,
   type AgentToolDefinition,
   agentToolHandlerInput,
   toolArgumentsAtHandler,
@@ -504,7 +503,6 @@ export function createListAgentsTool(
   me: string,
   readerInputs: ReturnType<typeof readerFields>['readerInputs'],
   readerFieldRefusal: ReturnType<typeof readerFields>['readerFieldRefusal'],
-  guarded: (run: () => Promise<AgentToolAnswer>) => Promise<AgentToolAnswer>,
 ): AgentToolDefinition & { readonly name: ToolName } {
   return {
     name: 'list_agents',
@@ -527,97 +525,75 @@ export function createListAgentsTool(
         agentToolHandlerInput(schema),
       ]),
     ),
-    call: (args) =>
-      guarded(async () => {
-        args = toolArgumentsAtHandler(args)
-        if (args.archived !== undefined && typeof args.archived !== 'boolean') {
-          return readerFieldRefusal('list_agents', args, [
-            'archived, when given, must be true or false',
-          ])!
-        }
-        const fieldRefusal = readerFieldRefusal('list_agents', args)
-        if (fieldRefusal !== null) return fieldRefusal
-        const parsed = z.object(readerInputs.list_agents).safeParse(args)
-        if (!parsed.success) {
-          return readerFieldRefusal('list_agents', args, [
-            'use a profile slug, calendar dates in YYYY-MM-DD, and a cursor from list_agents',
-          ])!
-        }
-        const filters = parsed.data
-        const archivedOnly = filters.archived === true
-        if (filters.from !== undefined && filters.to !== undefined && filters.from > filters.to) {
-          return readerFieldRefusal('list_agents', args, ['from must be on or before to'])!
-        }
-        const after =
-          filters.cursor === undefined
-            ? undefined
-            : readDirectoryCursor(filters.cursor, filters, archivedOnly)
-        if (after === null) {
-          return readerFieldRefusal('list_agents', args, [
-            'Use the next value returned by list_agents as cursor, with the same filters.',
-          ])!
-        }
-        const input = { ...filters, after }
-        const empty =
-          'No more matching conversations. list_profiles names every agent this app holds.'
-        const more = (notListed: number | null, next: string | undefined): string => {
-          if (next === undefined) return ''
-          const count = notListed === null ? 'See ' : `${String(notListed)} `
-          return `\n${count}more conversations: list_agents with the same filters and cursor ${next}.`
-        }
-        const listed = (
-          lines: readonly string[],
-          next: string | undefined,
-          notListed: number | null,
-        ) =>
-          (lines.join('\n') ||
-            (next === undefined ? empty : 'No matching conversations on this page.')) +
-          more(notListed, next)
-        if (archivedOnly) {
-          const { archived, notListed, readAt, next } = host.archivedVisibleTo(by, me, input)
-          const rows = archived.map((one) => ({
-            ...one,
-            called: host.nameByItsWork(one.card.agent),
-          }))
-          const render = (text: (card: AgentCard, called: string) => string) =>
-            listed(
-              rows.map(
-                ({ card, archivedAt, called }) =>
-                  text(card, called) + archivedSaid(archivedAt, readAt),
-              ),
-              next,
-              notListed,
-            )
-          return answerList(
-            {
-              outcome: 'ok',
-              archived: archived.map(({ card, archivedAt }) => ({
-                ...cardPayload(card),
-                archived_at: clockTimeFrom(archivedAt, readAt),
-                archived_by: ARCHIVED_BY,
-              })),
-              count: archived.length,
-              notListed,
-              ...(next === undefined ? {} : { next }),
-            },
-            render(fullCardText),
-            () => render(cardText),
-            render(shortCardText),
-          )
-        }
-        const { agents, notListed, next } = host.agentsVisibleTo(by, me, input)
-        const rows = agents.map((card) => ({ card, called: host.nameByItsWork(card.agent) }))
+    call: async (args) => {
+      args = toolArgumentsAtHandler(args)
+      if (args.archived !== undefined && typeof args.archived !== 'boolean') {
+        return readerFieldRefusal('list_agents', args, [
+          'archived, when given, must be true or false',
+        ])!
+      }
+      const fieldRefusal = readerFieldRefusal('list_agents', args)
+      if (fieldRefusal !== null) return fieldRefusal
+      const parsed = z.object(readerInputs.list_agents).safeParse(args)
+      if (!parsed.success) {
+        return readerFieldRefusal('list_agents', args, [
+          'use a profile slug, calendar dates in YYYY-MM-DD, and a cursor from list_agents',
+        ])!
+      }
+      const filters = parsed.data
+      const archivedOnly = filters.archived === true
+      if (filters.from !== undefined && filters.to !== undefined && filters.from > filters.to) {
+        return readerFieldRefusal('list_agents', args, ['from must be on or before to'])!
+      }
+      const after =
+        filters.cursor === undefined
+          ? undefined
+          : readDirectoryCursor(filters.cursor, filters, archivedOnly)
+      if (after === null) {
+        return readerFieldRefusal('list_agents', args, [
+          'Use the next value returned by list_agents as cursor, with the same filters.',
+        ])!
+      }
+      const input = { ...filters, after }
+      const empty =
+        'No more matching conversations. list_profiles names every agent this app holds.'
+      const more = (notListed: number | null, next: string | undefined): string => {
+        if (next === undefined) return ''
+        const count = notListed === null ? 'See ' : `${String(notListed)} `
+        return `\n${count}more conversations: list_agents with the same filters and cursor ${next}.`
+      }
+      const listed = (
+        lines: readonly string[],
+        next: string | undefined,
+        notListed: number | null,
+      ) =>
+        (lines.join('\n') ||
+          (next === undefined ? empty : 'No matching conversations on this page.')) +
+        more(notListed, next)
+      if (archivedOnly) {
+        const { archived, notListed, readAt, next } = host.archivedVisibleTo(by, me, input)
+        const rows = archived.map((one) => ({
+          ...one,
+          called: host.nameByItsWork(one.card.agent),
+        }))
         const render = (text: (card: AgentCard, called: string) => string) =>
           listed(
-            rows.map(({ card, called }) => text(card, called)),
+            rows.map(
+              ({ card, archivedAt, called }) =>
+                text(card, called) + archivedSaid(archivedAt, readAt),
+            ),
             next,
             notListed,
           )
         return answerList(
           {
             outcome: 'ok',
-            agents: agents.map(cardPayload),
-            count: agents.length,
+            archived: archived.map(({ card, archivedAt }) => ({
+              ...cardPayload(card),
+              archived_at: clockTimeFrom(archivedAt, readAt),
+              archived_by: ARCHIVED_BY,
+            })),
+            count: archived.length,
             notListed,
             ...(next === undefined ? {} : { next }),
           },
@@ -625,7 +601,28 @@ export function createListAgentsTool(
           () => render(cardText),
           render(shortCardText),
         )
-      }),
+      }
+      const { agents, notListed, next } = host.agentsVisibleTo(by, me, input)
+      const rows = agents.map((card) => ({ card, called: host.nameByItsWork(card.agent) }))
+      const render = (text: (card: AgentCard, called: string) => string) =>
+        listed(
+          rows.map(({ card, called }) => text(card, called)),
+          next,
+          notListed,
+        )
+      return answerList(
+        {
+          outcome: 'ok',
+          agents: agents.map(cardPayload),
+          count: agents.length,
+          notListed,
+          ...(next === undefined ? {} : { next }),
+        },
+        render(fullCardText),
+        () => render(cardText),
+        render(shortCardText),
+      )
+    },
   }
 }
 
@@ -643,7 +640,6 @@ export function createGetAgentStatusTool(
   me: string,
   readerInputs: ReturnType<typeof readerFields>['readerInputs'],
   readerFieldRefusal: ReturnType<typeof readerFields>['readerFieldRefusal'],
-  guarded: (run: () => Promise<AgentToolAnswer>) => Promise<AgentToolAnswer>,
 ): AgentToolDefinition & { readonly name: ToolName } {
   return {
     name: 'get_agent_status',
@@ -671,96 +667,93 @@ export function createGetAgentStatusTool(
         agentToolHandlerInput(schema),
       ]),
     ),
-    call: (args) =>
-      guarded(async () => {
-        args = toolArgumentsAtHandler(args)
-        if (typeof args.agent !== 'string' || args.agent.length === 0) {
-          return readerFieldRefusal('get_agent_status', args, ['agent is required'])!
-        }
-        const fieldRefusal = readerFieldRefusal('get_agent_status', args)
-        if (fieldRefusal !== null) return fieldRefusal
-        // **D-016 · commit 7 · R1 — a label names its piece's owner**, before any rail reads the
-        // target; one that names nothing reads as an unknown id below.
-        const agent = host.theConversationAddressed(args.agent, by, me, 'reading')
-        const status = host.agentStatus(agent, by, me)
-        if (status === null) return refusalAnswer(refuseTool('no-such-agent', { agent }))
-        const { card, failures, questionFailure, failureEvidence } = status
-        const conversation = host.nameByItsWork(card.agent)
-        const diagnosisConversation = conversation.replace(/^conversation /, 'Conversation ')
-        let newest: (typeof failures)[number] | undefined
-        for (const one of failures) {
-          if (newest === undefined || one.failure.turnOrdinal > newest.failure.turnOrdinal)
-            newest = one
-        }
-        const failureToSay = newest?.failure ?? questionFailure
-        const diagnosis =
-          failureToSay === null
-            ? undefined
-            : `${providerFailureDiagnosis(diagnosisConversation, failureToSay.message, false)} Recorded failed turn ${String(failureToSay.turnOrdinal)}.`
-        const unknownDiagnosis =
-          failureEvidence === undefined
-            ? []
-            : [
-                'Cause unknown.',
-                failureEvidence.checkedTurnEndings === 0
-                  ? 'No recent turn ending could be checked.'
-                  : `Checked ${String(failureEvidence.checkedTurnEndings)} recent turn ${failureEvidence.checkedTurnEndings === 1 ? 'ending' : 'endings'}.`,
-                ...(failureEvidence.exceededPartLimit === undefined
-                  ? []
-                  : [
-                      `A turn exceeded the ${String(failureEvidence.exceededPartLimit)}-part limit.`,
-                    ]),
-              ]
-        // **When its last turn ran, and what opened it** — so a giver reading *nothing has
-        // started since* can tell whether its own held words were what that turn took.
-        const last = host.whatOpenedItsLastTurn(card.agent)
-        const called = namedByItsWorkOnce(host)
-        const named = (who: AConversation): string =>
-          who.conversation === me ? 'you' : called(who.conversation, who.about ?? null)
-        // Who asked a stop: by name, the caller as `you`, never by id; `''` when no row says.
-        const askedBy = (by: WhoStoppedIt | null, asker: string | null): string =>
-          by === null
-            ? ''
-            : askedByClause({
-                by,
-                asker:
-                  by === 'an-agent' && asker !== null
-                    ? named({ conversation: asker, profile: null })
-                    : null,
-              })
-        const archivedAt = host.whenItWasArchived(card.agent)
-        const archived = archivedAt === null ? '' : archivedSaid(archivedAt, last.readAt)
-        // **484 · the short form**: who, its state and context, a stop on a person, and a failure;
-        // the work it holds and its last turn are in the file.
-        const short = [
-          shortCardText(card, conversation) + theStopOnAPerson(card.stoppedOnAPerson) + archived,
-          ...(diagnosis === undefined ? [] : [diagnosis]),
-        ].join('\n\n')
-        return answer(
-          {
-            outcome: 'ok',
-            agent: cardPayload(card),
-            ...(failures.length === 0 ? {} : { provider_turn_failures: failures }),
-            ...(questionFailure === null ? {} : { provider_question_failure: questionFailure }),
-            ...(archivedAt === null
-              ? {}
-              : {
-                  archived_at: clockTimeFrom(archivedAt, last.readAt),
-                  archived_by: ARCHIVED_BY,
-                }),
-            ...(last.took === null ? {} : { last_turn_took: receivedPayload(last.took) }),
-          },
-          [
-            cardText(card, conversation, (piece) =>
-              pieceOnTheCardText(piece, piece.piece === newest?.piece ? diagnosis : undefined),
-            ) + archived,
-            ...(questionFailure !== null && diagnosis !== undefined ? [diagnosis] : []),
-            ...(unknownDiagnosis.length === 0 ? [] : [unknownDiagnosis.join(' ')]),
-            ...theLastTurnSaid(card.lastEndedTurn, last, named, askedBy, card.lastAskToStop),
-          ].join('\n\n'),
-          short,
-        )
-      }),
+    call: async (args) => {
+      args = toolArgumentsAtHandler(args)
+      if (typeof args.agent !== 'string' || args.agent.length === 0) {
+        return readerFieldRefusal('get_agent_status', args, ['agent is required'])!
+      }
+      const fieldRefusal = readerFieldRefusal('get_agent_status', args)
+      if (fieldRefusal !== null) return fieldRefusal
+      // **D-016 · commit 7 · R1 — a label names its piece's owner**, before any rail reads the
+      // target; one that names nothing reads as an unknown id below.
+      const agent = host.theConversationAddressed(args.agent, by, me, 'reading')
+      const status = host.agentStatus(agent, by, me)
+      if (status === null) return refusalAnswer(refuseTool('no-such-agent', { agent }))
+      const { card, failures, questionFailure, failureEvidence } = status
+      const conversation = host.nameByItsWork(card.agent)
+      const diagnosisConversation = conversation.replace(/^conversation /, 'Conversation ')
+      let newest: (typeof failures)[number] | undefined
+      for (const one of failures) {
+        if (newest === undefined || one.failure.turnOrdinal > newest.failure.turnOrdinal)
+          newest = one
+      }
+      const failureToSay = newest?.failure ?? questionFailure
+      const diagnosis =
+        failureToSay === null
+          ? undefined
+          : `${providerFailureDiagnosis(diagnosisConversation, failureToSay.message, false)} Recorded failed turn ${String(failureToSay.turnOrdinal)}.`
+      const unknownDiagnosis =
+        failureEvidence === undefined
+          ? []
+          : [
+              'Cause unknown.',
+              failureEvidence.checkedTurnEndings === 0
+                ? 'No recent turn ending could be checked.'
+                : `Checked ${String(failureEvidence.checkedTurnEndings)} recent turn ${failureEvidence.checkedTurnEndings === 1 ? 'ending' : 'endings'}.`,
+              ...(failureEvidence.exceededPartLimit === undefined
+                ? []
+                : [`A turn exceeded the ${String(failureEvidence.exceededPartLimit)}-part limit.`]),
+            ]
+      // **When its last turn ran, and what opened it** — so a giver reading *nothing has
+      // started since* can tell whether its own held words were what that turn took.
+      const last = host.whatOpenedItsLastTurn(card.agent)
+      const called = namedByItsWorkOnce(host)
+      const named = (who: AConversation): string =>
+        who.conversation === me ? 'you' : called(who.conversation, who.about ?? null)
+      // Who asked a stop: by name, the caller as `you`, never by id; `''` when no row says.
+      const askedBy = (by: WhoStoppedIt | null, asker: string | null): string =>
+        by === null
+          ? ''
+          : askedByClause({
+              by,
+              asker:
+                by === 'an-agent' && asker !== null
+                  ? named({ conversation: asker, profile: null })
+                  : null,
+            })
+      const archivedAt = host.whenItWasArchived(card.agent)
+      const archived = archivedAt === null ? '' : archivedSaid(archivedAt, last.readAt)
+      // **484 · the short form**: who, its state and context, a stop on a person, and a failure;
+      // the work it holds and its last turn are in the file.
+      const short = [
+        shortCardText(card, conversation) + theStopOnAPerson(card.stoppedOnAPerson) + archived,
+        ...(diagnosis === undefined ? [] : [diagnosis]),
+      ].join('\n\n')
+      return answer(
+        {
+          outcome: 'ok',
+          agent: cardPayload(card),
+          ...(failures.length === 0 ? {} : { provider_turn_failures: failures }),
+          ...(questionFailure === null ? {} : { provider_question_failure: questionFailure }),
+          ...(archivedAt === null
+            ? {}
+            : {
+                archived_at: clockTimeFrom(archivedAt, last.readAt),
+                archived_by: ARCHIVED_BY,
+              }),
+          ...(last.took === null ? {} : { last_turn_took: receivedPayload(last.took) }),
+        },
+        [
+          cardText(card, conversation, (piece) =>
+            pieceOnTheCardText(piece, piece.piece === newest?.piece ? diagnosis : undefined),
+          ) + archived,
+          ...(questionFailure !== null && diagnosis !== undefined ? [diagnosis] : []),
+          ...(unknownDiagnosis.length === 0 ? [] : [unknownDiagnosis.join(' ')]),
+          ...theLastTurnSaid(card.lastEndedTurn, last, named, askedBy, card.lastAskToStop),
+        ].join('\n\n'),
+        short,
+      )
+    },
   }
 }
 
@@ -768,7 +761,6 @@ export function createListProfilesTool(
   host: Pick<AgentToolHost, 'agentRecord' | 'nameByItsWork' | 'profilesVisibleTo'>,
   by: Caller,
   me: string,
-  guarded: (run: () => Promise<AgentToolAnswer>) => Promise<AgentToolAnswer>,
 ): AgentToolDefinition & { readonly name: ToolName } {
   return {
     name: 'list_profiles',
@@ -791,126 +783,125 @@ export function createListProfilesTool(
         z.string().optional().describe('The next value from list_profiles. Leave out profile.'),
       ),
     },
-    call: (args) =>
-      guarded(async () => {
-        if (args.profile !== undefined) {
-          if (typeof args.profile !== 'string' || args.profile.trim().length === 0) {
-            return refusalAnswer(
-              refuseTool('malformed-request', {
-                problems: ['profile, when given, must name an agent list_profiles lists'],
-              }),
-            )
-          }
-          if (args.cursor !== undefined) {
-            return refusalAnswer(
-              refuseTool('malformed-request', {
-                problems: ['Use profile to read one record, or cursor to continue the roster.'],
-              }),
-            )
-          }
-          // **F009 · one agent's record** — its conversations through this caller's reach.
-          const read = host.agentRecord(args.profile.trim(), by, me)
-          if (read.is === 'no-agent-by-that-name') {
-            return refusalAnswer(
-              refuseTool('no-agent-by-that-name', { profile: args.profile.trim() }),
-            )
-          }
-          return answer(
-            { outcome: 'ok', ...agentRecordPayload(read.record) },
-            [
-              agentRecordText(read.record, me, (id) => host.nameByItsWork(id)),
-              // `list_tasks`' two sentences, for the pieces this read could be short of.
-              ...(read.record.rowsUnread === 0 ? [] : [unreadRowsSentence(read.record.rowsUnread)]),
-              ...whenSkipped(read.record.ledgersSkipped, skippedRecordsSentence),
-            ].join('\n\n'),
-          )
-        }
-        const cursor = args.cursor
-        if (cursor !== undefined && (typeof cursor !== 'string' || !isPathSegment(cursor))) {
+    call: async (args) => {
+      if (args.profile !== undefined) {
+        if (typeof args.profile !== 'string' || args.profile.trim().length === 0) {
           return refusalAnswer(
             refuseTool('malformed-request', {
-              problems: ['Use the next value returned by list_profiles as cursor.'],
+              problems: ['profile, when given, must name an agent list_profiles lists'],
             }),
           )
         }
-        const reading = host.profilesVisibleTo(cursor)
-        const profiles = reading.profiles.map((report) => ({
-          profile: report.profile,
-          ...(report.displayName === null ? {} : { display_name: report.displayName }),
-          ...(report.provider === null ? {} : { provider: report.provider }),
-          // **D-042 · R6 — its default, so a giver knows before it calls** (`677`'s inbox 8).
-          // **Not called `model_choice`**: `the-rails-before-anything-can-reach-them.test.ts` bans
-          // that word from this toolset so no tool can come to name the person's door, and a READ is
-          // no reason to weaken that ban.
-          ...(report.defaultModel === null ? {} : { default_model: report.defaultModel }),
-          ...(report.isAService === true ? { kind: 'service' } : {}),
-        }))
-        const head = [
-          EVERY_AGENT_THIS_APP_HOLDS,
-          ...(reading.next === undefined
-            ? []
-            : [`More profiles: pass ${reading.next} as cursor to list_profiles.`]),
-        ]
-        const providers = Object.keys(reading.usage) as Provider[]
-        // **484 · the short form**: who each profile is, and each provider's usage; what each runs
-        // on and the window history are in the file.
-        const short = [
-          ...head,
-          ...reading.profiles.map((report) => profileText(report, false)),
-          ...providers.map((provider) =>
-            providerUsageText(provider, reading.usage[provider], reading.readAt),
-          ),
-        ].join('\n')
-        return answer(
-          {
-            outcome: 'ok',
-            profiles,
-            count: reading.count,
-            count_covers: EVERY_AGENT_THIS_APP_HOLDS,
-            ...(reading.next === undefined ? {} : { next: reading.next }),
-            // **F096 — each provider's newest usage reading, per window**.
-            provider_usage: providerUsagePayload(reading.usage, reading.readAt),
-            // **F096 — which windows each provider has reported, first and last**: kept when
-            // the readings are forgotten, so it says whether a window comes at all.
-            usage_windows_seen: Object.fromEntries(
-              (Object.keys(reading.windowsSeen) as Provider[]).map((provider) => [
-                provider,
-                reading.windowsSeen[provider].map((one) => ({
-                  window: one.window,
-                  first_seen: clockTimeFrom(one.first, reading.readAt),
-                  last_seen: clockTimeFrom(one.last, reading.readAt),
-                })),
-              ]),
-            ),
-          },
-          // **FIRST, because it is the only line guaranteed to survive the cut.** A
-          // person never sees this payload: `tool_result` carries a summary of at most 200
-          // characters and `ToolEntry.vue` draws that.
-          [
-            ...head,
-            ...reading.profiles.map((report) => profileText(report)),
-            ...providers.flatMap((provider) => {
-              // Which windows it has reported, first and last, as the description promises.
-              const seen = reading.windowsSeen[provider] ?? []
-              return [
-                providerUsageText(provider, reading.usage[provider], reading.readAt),
-                ...(seen.length === 0
-                  ? []
-                  : [
-                      windowsReported(
-                        PROVIDER_NAME[provider],
-                        seen.map((one) => ({
-                          window: usageLimitWords(provider, one.window) ?? one.window,
-                          first: clockTimeFrom(one.first, reading.readAt),
-                          last: clockTimeFrom(one.last, reading.readAt),
-                        })),
-                      ),
-                    ]),
-              ]
+        if (args.cursor !== undefined) {
+          return refusalAnswer(
+            refuseTool('malformed-request', {
+              problems: ['Use profile to read one record, or cursor to continue the roster.'],
             }),
-          ].join('\n'),
-          short,
+          )
+        }
+        // **F009 · one agent's record** — its conversations through this caller's reach.
+        const read = host.agentRecord(args.profile.trim(), by, me)
+        if (read.is === 'no-agent-by-that-name') {
+          return refusalAnswer(
+            refuseTool('no-agent-by-that-name', { profile: args.profile.trim() }),
+          )
+        }
+        return answer(
+          { outcome: 'ok', ...agentRecordPayload(read.record) },
+          [
+            agentRecordText(read.record, me, (id) => host.nameByItsWork(id)),
+            // `list_tasks`' two sentences, for the pieces this read could be short of.
+            ...(read.record.rowsUnread === 0 ? [] : [unreadRowsSentence(read.record.rowsUnread)]),
+            ...whenSkipped(read.record.ledgersSkipped, skippedRecordsSentence),
+          ].join('\n\n'),
         )
-      }),
+      }
+      const cursor = args.cursor
+      if (cursor !== undefined && (typeof cursor !== 'string' || !isPathSegment(cursor))) {
+        return refusalAnswer(
+          refuseTool('malformed-request', {
+            problems: ['Use the next value returned by list_profiles as cursor.'],
+          }),
+        )
+      }
+      const reading = host.profilesVisibleTo(cursor)
+      const profiles = reading.profiles.map((report) => ({
+        profile: report.profile,
+        ...(report.displayName === null ? {} : { display_name: report.displayName }),
+        ...(report.provider === null ? {} : { provider: report.provider }),
+        // **D-042 · R6 — its default, so a giver knows before it calls** (`677`'s inbox 8).
+        // **Not called `model_choice`**: `the-rails-before-anything-can-reach-them.test.ts` bans
+        // that word from this toolset so no tool can come to name the person's door, and a READ is
+        // no reason to weaken that ban.
+        ...(report.defaultModel === null ? {} : { default_model: report.defaultModel }),
+        ...(report.isAService === true ? { kind: 'service' } : {}),
+      }))
+      const head = [
+        EVERY_AGENT_THIS_APP_HOLDS,
+        ...(reading.next === undefined
+          ? []
+          : [`More profiles: pass ${reading.next} as cursor to list_profiles.`]),
+      ]
+      const providers = Object.keys(reading.usage) as Provider[]
+      // **484 · the short form**: who each profile is, and each provider's usage; what each runs
+      // on and the window history are in the file.
+      const short = [
+        ...head,
+        ...reading.profiles.map((report) => profileText(report, false)),
+        ...providers.map((provider) =>
+          providerUsageText(provider, reading.usage[provider], reading.readAt),
+        ),
+      ].join('\n')
+      return answer(
+        {
+          outcome: 'ok',
+          profiles,
+          count: reading.count,
+          count_covers: EVERY_AGENT_THIS_APP_HOLDS,
+          ...(reading.next === undefined ? {} : { next: reading.next }),
+          // **F096 — each provider's newest usage reading, per window**.
+          provider_usage: providerUsagePayload(reading.usage, reading.readAt),
+          // **F096 — which windows each provider has reported, first and last**: kept when
+          // the readings are forgotten, so it says whether a window comes at all.
+          usage_windows_seen: Object.fromEntries(
+            (Object.keys(reading.windowsSeen) as Provider[]).map((provider) => [
+              provider,
+              reading.windowsSeen[provider].map((one) => ({
+                window: one.window,
+                first_seen: clockTimeFrom(one.first, reading.readAt),
+                last_seen: clockTimeFrom(one.last, reading.readAt),
+              })),
+            ]),
+          ),
+        },
+        // **FIRST, because it is the only line guaranteed to survive the cut.** A
+        // person never sees this payload: `tool_result` carries a summary of at most 200
+        // characters and `ToolEntry.vue` draws that.
+        [
+          ...head,
+          ...reading.profiles.map((report) => profileText(report)),
+          ...providers.flatMap((provider) => {
+            // Which windows it has reported, first and last, as the description promises.
+            const seen = reading.windowsSeen[provider] ?? []
+            return [
+              providerUsageText(provider, reading.usage[provider], reading.readAt),
+              ...(seen.length === 0
+                ? []
+                : [
+                    windowsReported(
+                      PROVIDER_NAME[provider],
+                      seen.map((one) => ({
+                        window: usageLimitWords(provider, one.window) ?? one.window,
+                        first: clockTimeFrom(one.first, reading.readAt),
+                        last: clockTimeFrom(one.last, reading.readAt),
+                      })),
+                    ),
+                  ]),
+            ]
+          }),
+        ].join('\n'),
+        short,
+      )
+    },
   }
 }

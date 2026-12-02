@@ -77,7 +77,6 @@ export function createProposeAgentRulesTool(
   host: Pick<AgentToolHost, 'proposeAgentRules'>,
   by: Caller,
   me: string,
-  guarded: (run: () => Promise<AgentToolAnswer>) => Promise<AgentToolAnswer>,
 ): AgentToolDefinition & { readonly name: ToolName } {
   return {
     name: 'propose_agent_rules',
@@ -104,53 +103,52 @@ export function createProposeAgentRulesTool(
         .describe('Why these rules. The person reads this beside the proposed change.'),
     } satisfies Readonly<Record<keyof ProposeRulesArguments, z.ZodType>>,
     beyondItsRails: 'nothing-its-rails-do-not-cover',
-    call: (args) =>
-      guarded(async () => {
-        const problems: string[] = []
-        const agent = args[RULES_AGENT_ARGUMENT]
-        const rules = args[RULES_TEXT_ARGUMENT]
-        const why = args[RULES_WHY_ARGUMENT]
-        const version = args['current_version']
-        if (typeof version !== 'number' || !Number.isSafeInteger(version) || version < 0)
-          problems.push('current_version must be the version returned by read_agent_rules')
-        if (typeof agent !== 'string' || !isPathSegment(agent)) {
-          problems.push(`${RULES_AGENT_ARGUMENT} is required and must be ${PATH_SEGMENT_RULE}`)
-        }
-        if (typeof rules !== 'string' || rules.length > OWN_INSTRUCTIONS_CHARS) {
-          problems.push(
-            `${RULES_TEXT_ARGUMENT} is required and must be at most ${String(OWN_INSTRUCTIONS_CHARS)} characters`,
-          )
-        }
-        if (typeof why !== 'string' || why.trim() === '' || why.length > OWN_INSTRUCTIONS_CHARS)
-          problems.push(
-            `${RULES_WHY_ARGUMENT} is required and must say why within ${String(OWN_INSTRUCTIONS_CHARS)} characters`,
-          )
-        if (args['already_agreed'] !== undefined)
-          problems.push('already_agreed is not supported; leave it out')
-        if (problems.length > 0) return refusalAnswer(refuseTool('malformed-request', { problems }))
-        const outcome = host.proposeAgentRules(
-          me,
-          {
-            about: agent as string,
-            text: rules as string,
-            why: (why as string).trim(),
-            relaying: false,
-            expectedVersion: version as number,
-          },
-          by,
+    call: async (args) => {
+      const problems: string[] = []
+      const agent = args[RULES_AGENT_ARGUMENT]
+      const rules = args[RULES_TEXT_ARGUMENT]
+      const why = args[RULES_WHY_ARGUMENT]
+      const version = args['current_version']
+      if (typeof version !== 'number' || !Number.isSafeInteger(version) || version < 0)
+        problems.push('current_version must be the version returned by read_agent_rules')
+      if (typeof agent !== 'string' || !isPathSegment(agent)) {
+        problems.push(`${RULES_AGENT_ARGUMENT} is required and must be ${PATH_SEGMENT_RULE}`)
+      }
+      if (typeof rules !== 'string' || rules.length > OWN_INSTRUCTIONS_CHARS) {
+        problems.push(
+          `${RULES_TEXT_ARGUMENT} is required and must be at most ${String(OWN_INSTRUCTIONS_CHARS)} characters`,
         )
-        if (!outcome.ok) return refusalAnswer(refuseTool(outcome.rail, outcome.detail))
-        return answer(
-          {
-            outcome: 'ok',
-            agent,
-            wrote: outcome.wrote,
-            request: outcome.askId,
-            reason: `put in front of a person; nothing is written for ${String(agent)} unless they approve it, and they may not be looking at it now`,
-          },
-          RULES_PUT_BEFORE_A_PERSON,
+      }
+      if (typeof why !== 'string' || why.trim() === '' || why.length > OWN_INSTRUCTIONS_CHARS)
+        problems.push(
+          `${RULES_WHY_ARGUMENT} is required and must say why within ${String(OWN_INSTRUCTIONS_CHARS)} characters`,
         )
-      }),
+      if (args['already_agreed'] !== undefined)
+        problems.push('already_agreed is not supported; leave it out')
+      if (problems.length > 0) return refusalAnswer(refuseTool('malformed-request', { problems }))
+      const outcome = host.proposeAgentRules(
+        me,
+        {
+          about: agent as string,
+          text: rules as string,
+          why: (why as string).trim(),
+          relaying: false,
+          expectedVersion: version as number,
+        },
+        by,
+      )
+      if (!outcome.ok) return refusalAnswer(refuseTool(outcome.rail, outcome.detail))
+      return answer(
+        {
+          outcome: 'ok',
+          agent,
+          wrote: outcome.wrote,
+          request: outcome.askId,
+          reason: `put in front of a person; nothing is written for ${String(agent)} unless they approve it, and they may not be looking at it now`,
+        },
+        RULES_PUT_BEFORE_A_PERSON,
+      )
+    },
   }
 }
 
@@ -158,7 +156,6 @@ export function createReadAgentRulesTool(
   host: Pick<AgentToolHost, 'readAgentRules'>,
   by: Caller,
   me: string,
-  guarded: (run: () => Promise<AgentToolAnswer>) => Promise<AgentToolAnswer>,
 ): AgentToolDefinition & { readonly name: ToolName } {
   return {
     name: 'read_agent_rules' as const,
@@ -169,7 +166,7 @@ export function createReadAgentRulesTool(
     },
     beyondItsRails: 'nothing-its-rails-do-not-cover' as const,
     call: (args: Record<string, unknown>) =>
-      guarded(async () => {
+      (async () => {
         const agent = args['agent']
         if (typeof agent !== 'string' || !isPathSegment(agent))
           return refusalAnswer(
@@ -180,7 +177,7 @@ export function createReadAgentRulesTool(
         const outcome = await host.readAgentRules(me, agent, by)
         if (!outcome.ok) return refusalAnswer(refuseTool(outcome.rail, outcome.detail))
         return answer({ outcome: 'ok', ...outcome.result }, JSON.stringify(outcome.result))
-      }),
+      })(),
   }
 }
 
@@ -199,7 +196,6 @@ export function createWriteAgentRulesTool(
   host: Pick<AgentToolHost, 'writeAgentRules'>,
   by: Caller,
   me: string,
-  guarded: (run: () => Promise<AgentToolAnswer>) => Promise<AgentToolAnswer>,
 ): AgentToolDefinition & { readonly name: ToolName } {
   return {
     name: 'write_agent_rules' as const,
@@ -221,7 +217,7 @@ export function createWriteAgentRulesTool(
     },
     beyondItsRails: 'nothing-its-rails-do-not-cover' as const,
     call: (args: Record<string, unknown>) =>
-      guarded(async () => {
+      (async () => {
         const input = rulesWriteQuery.safeParse(args)
         if (!input.success) return malformedQueryAnswer(input.error.issues)
         const value = input.data
@@ -248,7 +244,7 @@ export function createWriteAgentRulesTool(
           { outcome: 'ok', ...receipt },
           `Saved rules for ${receipt.profile} as version ${receipt.version}. ${receipt.author.name} wrote this, replacing version ${receipt.previousVersion}. A person can see and undo it in the agent's profile, under Standing rules.`,
         )
-      }),
+      })(),
   }
 }
 
@@ -256,7 +252,6 @@ export function createReadOwnNotesTool(
   host: Pick<AgentToolHost, 'readOwnNotes'>,
   by: Caller,
   me: string,
-  guarded: (run: () => Promise<AgentToolAnswer>) => Promise<AgentToolAnswer>,
 ): AgentToolDefinition & { readonly name: ToolName } {
   return {
     name: 'read_own_notes' as const,
@@ -266,13 +261,13 @@ export function createReadOwnNotesTool(
     handlerOwnsMissingInput: true,
     beyondItsRails: 'nothing-its-rails-do-not-cover' as const,
     call: (args: Record<string, unknown>) =>
-      guarded(async () => {
+      (async () => {
         const input = notesReadQuery.safeParse(args)
         if (!input.success) return malformedQueryAnswer(input.error.issues)
         const outcome = await host.readOwnNotes(me, input.data.agent, by)
         if (!outcome.ok) return refusalAnswer(refuseTool(outcome.rail, outcome.detail))
         return answer({ outcome: 'ok', ...outcome.result }, JSON.stringify(outcome.result))
-      }),
+      })(),
   }
 }
 
@@ -280,7 +275,6 @@ export function createWriteOwnNotesTool(
   host: Pick<AgentToolHost, 'writeOwnNotes'>,
   by: Caller,
   me: string,
-  guarded: (run: () => Promise<AgentToolAnswer>) => Promise<AgentToolAnswer>,
 ): AgentToolDefinition & { readonly name: ToolName } {
   return {
     name: 'write_own_notes' as const,
@@ -300,7 +294,7 @@ export function createWriteOwnNotesTool(
     handlerOwnsMissingInput: true,
     beyondItsRails: 'nothing-its-rails-do-not-cover' as const,
     call: (args: Record<string, unknown>) =>
-      guarded(async () => {
+      (async () => {
         const input = notesWriteQuery.safeParse(args)
         if (!input.success) return malformedQueryAnswer(input.error.issues)
         const value = input.data
@@ -319,6 +313,6 @@ export function createWriteOwnNotesTool(
           { outcome: 'ok', ...receipt },
           `Saved your own notes as version ${receipt.version}, replacing version ${receipt.previousVersion}. They load after the standing rules at your next start. A person can see and undo this change in your profile, under Own notes. All conversations of your profile share this page.`,
         )
-      }),
+      })(),
   }
 }

@@ -349,8 +349,6 @@ export const TOOL_REFUSALS = [
   'theme-too-large',
   // Unknown conversations and conversations outside the call’s reach share this answer.
   'no-such-agent',
-  // The profile names several reachable conversations; the call must name one.
-  'that-agent-has-several-conversations',
   'malformed-request',
   'agent-cannot-take-a-message',
   // A reservation’s launch is still in flight, excluding a reservation already closing.
@@ -390,9 +388,6 @@ export const TOOL_REFUSALS = [
   'its-questions-could-not-all-be-read',
   // Only the person and the profile that created the agent write its standing rules directly.
   'may-not-write-rules',
-  // A follow-up named open work the caller holds. Use a tracked question or hand the work back;
-  // ended work falls back to the giver lookup’s refusal.
-  'that-is-work-you-hold',
   // The call names the caller’s own root for a follow-up, brief or close. Ask the person
   // and answer in the conversation; keeping files on that root remains allowed.
   'that-is-your-own-work',
@@ -407,12 +402,8 @@ export const TOOL_REFUSALS = [
   'that-conversation-could-not-be-woken-just-now',
   // No piece available to the call matches this name.
   'no-piece-by-that-name',
-  // The giver names an agent-given piece; the holder can name work a person gave it.
-  'the-giver-names-a-piece',
   // The piece ended, so status, brief, close and kept-file changes are refused. Its title may change.
   'that-piece-has-ended',
-  // The caller did not give the piece it is trying to rebrief or give a new done condition.
-  'the-giver-briefs-a-piece',
   // The piece already closed. Another ending has nothing to do.
   'that-piece-was-already-closed',
   // The caller has no person-given root under which to take on work.
@@ -422,13 +413,6 @@ export const TOOL_REFUSALS = [
   'no-agent-by-that-name',
   // The requested name or address is registered. A request adds a server and never edits one.
   'server-already-registered',
-  // Another request already asks for this server name; it clears when that request is decided.
-  'server-already-asked-for',
-  // This conversation or the app has reached its waiting-request limit; decisions release capacity.
-  'too-many-server-requests',
-  // The brief is still queued at a service and has reached nobody. Change it with update_work
-  // without losing its queue position; a follow-up can be sent after handover.
-  'that-piece-is-still-queued',
 ] as const
 
 export type ToolRefusal = (typeof TOOL_REFUSALS)[number]

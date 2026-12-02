@@ -153,8 +153,8 @@ const launchKey = z.string().min(1).max(200)
  * fact about a folder rather than about the thing chosen.
  *
  * {@link MAX_PATH_CHARS} is `PATH_MAX` on macOS with room to spare, the same bound
- * `importBundleFile` and `checkCwd` hold — one constant now rather than the literal written out four
- * times (221 §3).
+ * `importBundleFile` holds — one constant now rather than a literal written out in each schema
+ * (221 §3).
  */
 const attachments = z
   .array(

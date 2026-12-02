@@ -793,12 +793,7 @@ describe('611 · a question names who it is for', () => {
       expect(store.questionsRaisedIn(pm).size).toBe(0)
     })
 
-    it('⛔ the two new rails are in the vocabulary, permanent, and carry no remedy', () => {
-      for (const rail of ['nobody-to-pass-it-up-to', 'this-app-does-not-hold-those-words']) {
-        expect([...QUESTION_RAILS], rail).toContain(rail)
-      }
-      // ⚑ **Distinct sentences across the whole vocabulary** — `374`'s rule, re-asked because two
-      // members joined it.
+    it('⛔ every rail in the vocabulary is distinct', () => {
       const sentences = new Set<string>()
       for (const rail of QUESTION_RAILS) sentences.add(rail)
       expect(sentences.size).toBe(QUESTION_RAILS.length)

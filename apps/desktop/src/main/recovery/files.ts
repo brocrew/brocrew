@@ -27,8 +27,6 @@ import {
   stagedRoot,
 } from './layout'
 
-export type { Step }
-
 /** Called before a journaled step's work begins. A test throws from it to stop there. */
 export type BeforeStep = (step: Step) => void
 

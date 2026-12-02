@@ -127,27 +127,13 @@ const SAMPLES: Record<RuntimeCommandKind, RuntimeCommand> = {
   attachOpen: { kind: 'attachOpen' },
   claim: { kind: 'claim', sessionId: SESSION },
   release: { kind: 'release', sessionId: SESSION },
-  // 398 · no arguments: a person is not inside one family, so there is no id that narrows it.
-  questionsForAPerson: { kind: 'questionsForAPerson' },
   // 403 · no arguments either, and for the same reason: a person is not inside one family.
   decisionsForAPerson: { kind: 'decisionsForAPerson' },
-  // 533 · no arguments either, and for a reason of its own: a wall is a fact about a PROVIDER's
-  // account, so there is no conversation, no project and no instant that narrows it.
-  limitsForAPerson: { kind: 'limitsForAPerson' },
   readLimitsDisplay: { kind: 'readLimitsDisplay' },
-  // D-017 · R19 · no arguments either, for its neighbours' reason: a person is not inside one
-  // family, and an identity's instructions are asked about from any conversation.
-  instructionAsksForAPerson: { kind: 'instructionAsksForAPerson' },
-  mcpServerRequestsForAPerson: { kind: 'mcpServerRequestsForAPerson' },
-  stalledWorkForAPerson: { kind: 'stalledWorkForAPerson' },
-  stoppedWorkForAPerson: { kind: 'stoppedWorkForAPerson' },
   currentEpoch: { kind: 'currentEpoch' },
   personsQueue: { kind: 'personsQueue' },
   listConversations: { kind: 'listConversations' },
   listRecentConversations: { kind: 'listRecentConversations' },
-  workIncidentsForAPerson: { kind: 'workIncidentsForAPerson' },
-  // F097 · no arguments either, for its neighbours' reason: a person is not inside one family.
-  waitingOnWhoWroteForAPerson: { kind: 'waitingOnWhoWroteForAPerson' },
   digest: { kind: 'digest', from: 0, to: 1 },
   recentActivity: { kind: 'recentActivity', from: 0, to: 1 },
   workGivenBy: { kind: 'workGivenBy', sessionId: SESSION },
@@ -220,7 +206,6 @@ const SAMPLES: Record<RuntimeCommandKind, RuntimeCommand> = {
   reprovisionProviderAuth: { kind: 'reprovisionProviderAuth', provider: 'claude' },
   signInProvider: { kind: 'signInProvider', provider: 'claude' },
   cancelProviderSignIn: { kind: 'cancelProviderSignIn', provider: 'claude' },
-  checkCwd: { kind: 'checkCwd', path: '/tmp' },
   skills: { kind: 'skills', request: { operation: 'list', offset: 0 } },
   agentIdentities: { kind: 'agentIdentities' },
   // 419 · ⚠️ **A name nothing has created**: a sample that got PAST the quit door would still be a
@@ -239,10 +224,6 @@ const SAMPLES: Record<RuntimeCommandKind, RuntimeCommand> = {
   // changes nothing if it ever did land.
   setAgentProvider: { kind: 'setAgentProvider', profileId: 'pm', provider: null },
   setAgentDisplayName: { kind: 'setAgentDisplayName', profileId: 'pm', displayName: null },
-  // D-016 · R4 · ⚠️ **A label no piece can have** — numbering starts at 1, so `W0` names nothing in any
-  // store — `createAgent`'s rule: a sample that got past the quit door would still be refused
-  // `no-piece-by-that-name` rather than writing a title anywhere.
-  retitleWork: { kind: 'retitleWork', piece: 'W0', title: 'Build the pages' },
   readConversationIdentity: { kind: 'readConversationIdentity', sessionId: SESSION },
   readConversationIdentities: { kind: 'readConversationIdentities', sessionIds: [SESSION] },
   readConversationTasks: { kind: 'readConversationTasks', sessionId: SESSION },
@@ -400,7 +381,6 @@ const ANSWERED_DURING_A_QUIT: ReadonlySet<RuntimeCommandKind> = new Set([
   // What this run is called: nothing is read.
   'currentEpoch',
   'profiles',
-  'checkCwd',
   'checkProviderAuth',
   'reprovisionProviderHomes',
   'reprovisionProviderAuth',
@@ -517,10 +497,6 @@ const NEEDS_A_PERSON = new Set<RuntimeCommandKind>([
   'removeApiKey',
   // ⚑ …and only a person's press checks one, which asks the provider over the network.
   'checkApiKey',
-  // 🔴 **D-016 · R4 · a person's rename of a piece a person gave**, gated on `setAgentDisplayName`'s
-  // argument — `ipc.ts`' `requireAPerson`, with that rename as its precedent. ⛔ An agent names its
-  // own work with `update_work`, whose rails are its own; no toolset carries this verb.
-  'retitleWork',
   'takeBackWork',
   'closeWork',
 ])

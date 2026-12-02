@@ -94,7 +94,7 @@ export function readInstructionFile(path: string, cap = INSTRUCTION_FILE_CAP): I
   }
 }
 
-export function isAbsent(error: unknown): boolean {
+function isAbsent(error: unknown): boolean {
   return (error as NodeJS.ErrnoException | null)?.code === 'ENOENT'
 }
 
@@ -202,7 +202,7 @@ export function safeStat(path: string): Stats | null {
   }
 }
 
-export function resolves(path: string): boolean {
+function resolves(path: string): boolean {
   return safeStat(path) !== null
 }
 

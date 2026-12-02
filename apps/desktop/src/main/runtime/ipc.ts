@@ -398,21 +398,8 @@ export async function executeRuntimeCommand(
       // wait for, and adding one would open a window in which a session could be torn down between
       // being attached and being reported.
       return host.attachOpenSessions(sink) satisfies Answer<'attachOpen'>
-    case 'questionsForAPerson':
-      // ⛔ **A read, and it takes no sink and no owner** (398). Every other verb in this switch acts
-      // on one conversation and is gated by who holds it; this one asks what has been left waiting
-      // on a PERSON, which is a question about the app rather than about a session. ⚠️ There is
-      // nothing here to entitle: a window that can reach this IPC channel is already a surface a
-      // person is sitting at — and it is on no agent's toolset. ⚑ **D-046 · it carries each
-      // question's words**, which the person it is waiting on is the one to read; a window may
-      // already read any conversation they sit in. ⛔ And never a refused request's: the store's
-      // reader leaves out by name every request only a person may settle at its card — a
-      // permission, a grant, a consent, a secret, a server's form — so none of their words cross.
-      return host.readForWindow(() =>
-        host.questionsForAPerson(),
-      ) satisfies Answer<'questionsForAPerson'>
     case 'decisionsForAPerson':
-      // ⛔ **A read, and it takes no sink and no owner** (403) — `questionsForAPerson`'s note: ids,
+      // ⛔ **A read, and it takes no sink and no owner** (403): ids,
       // one named hop, the line and the vocabulary's own sentence for the refusal. A row whose
       // conversation no window holds also carries the request as its card draws it, so the person
       // it waits on can read and answer it there. This read is on no agent's toolset, so a parent
@@ -420,34 +407,8 @@ export async function executeRuntimeCommand(
       return host.readForWindow(() =>
         host.decisionsForAPerson(),
       ) satisfies Answer<'decisionsForAPerson'>
-    case 'limitsForAPerson':
-      // ⛔ **A read, and it takes no sink and no owner** (533) — `questionsForAPerson`'s note, and
-      // this is the NARROWEST payload of them. ⚠️ Nothing of a conversation
-      // crosses here at all: every field is the provider's own statement about the provider's own
-      // account — which provider, which metered window, when it resets, and the sentence the
-      // adapter already wrote (⚑ F096: or, for a window near its limit, this app's own sentence from
-      // the provider's own usage figure — `wallsFromUsage`). ⛔ No request text, no prompt, no
-      // assignment, and not even the id of the conversation the line was recorded in.
-      return host.readLimitsForWindow() satisfies Answer<'limitsForAPerson'>
     case 'readLimitsDisplay':
       return host.readLimitsDisplay() satisfies Answer<'readLimitsDisplay'>
-    case 'instructionAsksForAPerson':
-      // ⛔ **A read, and it takes no sink and no owner** — `questionsForAPerson`'s note. ⚑ The asks
-      // are what `agentInstructions` already hands the window for one identity, for every one.
-      return host.instructionAsksForAPerson() satisfies Answer<'instructionAsksForAPerson'>
-    case 'mcpServerRequestsForAPerson':
-      // A read, and it takes no sink and no owner, as its neighbour above.
-      return host.mcpServerRequestsForAPerson() satisfies Answer<'mcpServerRequestsForAPerson'>
-    case 'stalledWorkForAPerson':
-      // This read sends the window the assignment text, piece number, holder and giver names,
-      // what stopped the work and who asked for the stop. It sends no request text, prompt or
-      // transcript, and nothing the person could not already read on the Work tab.
-      // The store walk uses no worker snapshot, so it waits for no routing read.
-      return host.stalledWorkForAPerson() satisfies Answer<'stalledWorkForAPerson'>
-    case 'stoppedWorkForAPerson':
-      // A read, and it takes no sink and no owner, as its neighbour above. It reads no routing, so
-      // it waits for no window snapshot.
-      return host.stoppedWorkForAPerson() satisfies Answer<'stoppedWorkForAPerson'>
     case 'currentEpoch':
       // A read of what this run is called, which every stamped answer names; no sink and no owner.
       return host.currentEpoch() satisfies Answer<'currentEpoch'>
@@ -461,23 +422,13 @@ export async function executeRuntimeCommand(
       return host.listConversations() satisfies Answer<'listConversations'>
     case 'listRecentConversations':
       return host.listRecentConversations() satisfies Answer<'listRecentConversations'>
-    case 'workIncidentsForAPerson':
-      // A read, and it takes no sink and no owner, as its neighbours. It sends each piece's label,
-      // title, holder and giver names and what is wrong with it; no brief and no transcript.
-      return host.workIncidentsForWindow() satisfies Answer<'workIncidentsForAPerson'>
-    case 'waitingOnWhoWroteForAPerson':
-      // This read sends the window the piece's label, title, holder name and the moment its turn
-      // ended. It sends no brief, prompt, transcript or the person's own words.
-      // The store walk uses no worker snapshot, so it waits for no routing read.
-      return host.waitingOnWhoWroteForAPerson() satisfies Answer<'waitingOnWhoWroteForAPerson'>
     case 'recentActivity':
       return host.recentActivity({
         from: command.from,
         to: command.to,
       }) satisfies Answer<'recentActivity'>
     case 'digest':
-      // ⛔ **A read, and it takes no sink and no owner** (438) — `questionsForAPerson`'s note, a
-      // third time. ⚠️ **No request text, no prompt and no assignment text crosses here**: the
+      // ⛔ **A read, and it takes no sink and no owner** (438). ⚠️ **No request text, no prompt and no assignment text crosses here**: the
       // payload is composed sentences about counts, an agent's own report of how its work went,
       // and a list of what could not be answered. ⚑ Synchronous, like its neighbours, so there is
       // no `await`: the host folds rows it has already read.
@@ -728,11 +679,6 @@ export async function executeRuntimeCommand(
         command.provider,
         command.profileId ?? DEFAULT_PROFILE_ID,
       )) satisfies Answer<'cancelProviderSignIn'>
-    case 'checkCwd':
-      // No sink and no session: this is a question about a directory, asked before there is a
-      // conversation to own. Synchronous host-side — it is a `stat` — and returned without an
-      // `await` for the same reason `profiles` is.
-      return host.checkCwd(command.path) satisfies Answer<'checkCwd'>
     case 'skills':
       return (await host.skillsForAPerson(command.request)) satisfies Answer<'skills'>
     case 'agentIdentities':
@@ -763,12 +709,6 @@ export async function executeRuntimeCommand(
         command.profileId,
         command.displayName,
       ) satisfies Answer<'setAgentDisplayName'>
-    case 'retitleWork':
-      return host.retitleForAPerson(
-        command.piece,
-        command.title,
-        sink,
-      ) satisfies Answer<'retitleWork'>
     case 'readConversationIdentity':
       return host.readConversationIdentity(
         command.sessionId,

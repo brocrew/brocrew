@@ -1046,14 +1046,9 @@ describe('437 · a question a worker can ask its parent', () => {
         // `679`'s review: `no-question-by-that-name` said nobody was waiting on a live id.
         'that-conversation-did-not-ask-that',
         'no-open-work-by-that-name',
-        // ⚑ **611 · the pass-up door's two, appended** (HO-088 §3.2) — one for a conversation
-        // nothing spawned, one for words this app no longer holds.
-        'nobody-to-pass-it-up-to',
-        'this-app-does-not-hold-those-words',
-        // ⚑ **D-009 · F012's three, appended** — an agent the caller may not ask, a question asked of
-        // it by name passed on, and a withdrawal of a question it did not ask.
+        // ⚑ **D-009 · F012's, appended** — an agent the caller may not ask, and a withdrawal of a
+        // question it did not ask.
         'no-agent-you-can-ask-by-that-name',
-        'a-question-asked-of-you-by-name-is-yours',
         'no-open-question-you-asked-by-that-name',
         // ⚑ **D-016 · an ask that names no piece, appended** — several held and none named, or none
         // held at all; `no-open-work-by-that-name` now answers a NAMED piece only.
@@ -1062,7 +1057,6 @@ describe('437 · a question a worker can ask its parent', () => {
         'no-conversation-gave-this-work',
         'move-offer-not-available',
         'move-offer-is-held',
-        'move-offer-needs-a-person',
       ])
     })
   })

@@ -20,6 +20,8 @@ import {
   escalationChain,
   readingSentence,
 } from '../src/shared/questions'
+import { createSessionStore } from '../src/renderer/src/lib/session-store'
+import { everythingOverTheWire } from './lib/the-wire'
 import { ACTIVITY_READ_EVERY_MS } from '../src/renderer/src/lib/recent-activity'
 import { homeAttention } from '../src/renderer/src/lib/home-attention'
 import {
@@ -34,9 +36,7 @@ import {
   whatThisAnswerDoes,
 } from '../src/renderer/src/lib/user-input-offer'
 import type { AttentionRequest } from '../src/renderer/src/lib/attention'
-import { createSessionStore } from '../src/renderer/src/lib/session-store'
 import type { PermissionDecision, RuntimeBridge } from '../src/shared/runtime-ipc'
-import { everythingOverTheWire } from './lib/the-wire'
 import type { ChannelRefusal } from '@brobot2/runtime'
 import { askedOfTheParent, routedProviderQuestion } from './helpers/queue-fixtures'
 
@@ -649,13 +649,9 @@ describe('§6 · the third population reaches every summary Home makes', () => {
   })
 })
 
-/** A bridge with both person-facing reads on it, carried over the wire as the app's is. */
-function bridgeThat(
-  answer: () => Promise<readonly PersonsQuestion[]>,
-  decisions: () => Promise<readonly PersonsDecision[]> = () => Promise.resolve([]),
-): RuntimeBridge {
+/** A bridge with the decisions read on it, carried over the wire as the app's is. */
+function bridgeThat(decisions: () => Promise<readonly PersonsDecision[]>): RuntimeBridge {
   return everythingOverTheWire({
-    questionsForAPerson: answer,
     decisionsForAPerson: decisions,
     onEvent: () => () => {},
     onLiveness: () => () => {},
@@ -664,41 +660,17 @@ function bridgeThat(
 
 describe('a read that did not answer is not an all-clear', () => {
   /**
-   * 🔴 **The one degrading read in the store whose failure is `null` rather than the empty thing.**
-   * ⛔ Every other one answers `[]` because empty and unknown mean the same to its caller; here
-   * *"nothing is waiting on you"* is the strongest claim this app makes about somebody's workload,
-   * and a dropped IPC call must not be able to make it.
-   */
-  it('🔴 a refused read is `null`, and an empty one is `[]`', async () => {
-    const refused = createSessionStore(
-      bridgeThat(() => Promise.reject(new Error('the host is gone'))),
-    )
-    await expect(refused.questionsForAPerson()).resolves.toBeNull()
-
-    const empty = createSessionStore(bridgeThat(() => Promise.resolve([])))
-    await expect(empty.questionsForAPerson()).resolves.toEqual([])
-  })
-
-  /**
-   * 🔴 **The same property, on the read `403` added — and it had none** (from the review).
-   *
-   * ⛔ **`catch { return [] }` in `SessionStore.decisionsForAPerson` would have passed every test
+   * 🔴 **`catch { return [] }` in `SessionStore.decisionsForAPerson` would have passed every test
    * in this repo.** The store's own docblock calls the claim it prevents *"stronger still"* —
    * a person is the ONLY party who may settle one of these rows, so an empty list drawn out of a
    * dropped IPC call names nobody else who could pick it up. ⚑ A safety sentence with no test is
    * a comment; this is the test.
    */
-  it('🔴 the second read degrades the same way, and it is asserted rather than assumed', async () => {
+  it('🔴 a refused read is `null`, and an empty one is `[]`', async () => {
     const refused = createSessionStore(
-      bridgeThat(
-        () => Promise.resolve([]),
-        () => Promise.reject(new Error('the host is gone')),
-      ),
+      bridgeThat(() => Promise.reject(new Error('the host is gone'))),
     )
     await expect(refused.decisionsForAPerson()).resolves.toBeNull()
-    // ⚑ **The paired positive, on the SAME store**: the other read still answers, so the refusal
-    // is about the verb rather than about a bridge that rejects everything.
-    await expect(refused.questionsForAPerson()).resolves.toEqual([])
 
     const empty = createSessionStore(bridgeThat(() => Promise.resolve([])))
     await expect(empty.decisionsForAPerson()).resolves.toEqual([])

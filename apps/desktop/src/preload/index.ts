@@ -2,9 +2,8 @@ import { command } from './runtime-command'
 import { loggingClient } from '../shared/logging'
 import type { ResolveProviderLaunchInput } from '../shared/provider-launch'
 import type { DecideMoveRequestInput, MoveRequestAck } from '../shared/move-contracts'
-import type { LedgerWalk, PersonsDecision, PersonsQuestion } from '../shared/question-contracts'
+import type { LedgerWalk, PersonsDecision } from '../shared/question-contracts'
 import type { WhatEachConversationIsWaitingOn, WorkGivenOut } from '../shared/task-contracts'
-import type { McpServerRequestForAPerson } from '../shared/conversation-events'
 import type {
   ConversationIdentityBatchInput,
   ConversationTitleHistoryInput,
@@ -72,16 +71,11 @@ import {
 } from '../shared/page-performance'
 import type { ExternalMcpServerReach, ExternalMcpServerRow } from '../shared/external-mcp'
 
-import type { ProviderLimitSeen } from '../shared/provider-limit'
 import {
   LIMITS_DISPLAY_CHANGED_CHANNEL,
   type LimitsDisplayAnswer,
   type LimitsDisplayChanged,
 } from '../shared/limits-display'
-import type { StalledWork } from '../shared/stalled-work'
-import type { StoppedWorkForAPerson } from '../shared/stopped-work'
-import type { WorkIncident } from '../shared/work-incidents'
-import type { WaitingOnWhoWrote } from '../shared/waiting-on-who-wrote'
 import type { WhoCalledWhom } from '../shared/who-called-whom'
 import type { WorkspaceReading } from '../shared/workspace-reading'
 import type { WhatIsBeingDone } from '../shared/what-is-being-done'
@@ -174,12 +168,10 @@ import {
   type SetApprovalModeInput,
   type SetSessionSettingInput,
   type UnresumableSessionInfo,
-  type CwdVerdict,
   type AgentIdentities,
   type AgentIdentity,
   type NewAgent,
 } from '../shared/runtime-ipc'
-import type { InstructionAskWaiting } from '../shared/own-instructions'
 import type {
   MemoryAmendmentAsked,
   MemoryUndoAsked,
@@ -294,15 +286,6 @@ const runtime: RuntimeBridge = Object.freeze({
   release: (input: SessionInput): Promise<ReleasedSession> =>
     command({ kind: 'release', ...input }),
   /**
-   * What a PERSON has been left holding (398, criterion 11) — every routed question a deadline has
-   * already escalated, with the chain that says who is waiting on whom.
-   *
-   * ⚠️ **A read that names no conversation.** Answering one is unchanged and is still
-   * `respondUserInput` on the child, where the card is.
-   */
-  questionsForAPerson: (): Promise<LedgerWalk<PersonsQuestion>> =>
-    command({ kind: 'questionsForAPerson' }),
-  /**
    * What only a person may settle (403) — every open routed request that never travelled, with
    * the one hop that names the conversation frozen on it.
    *
@@ -311,17 +294,6 @@ const runtime: RuntimeBridge = Object.freeze({
    */
   decisionsForAPerson: (): Promise<LedgerWalk<PersonsDecision>> =>
     command({ kind: 'decisionsForAPerson' }),
-  /**
-   * Which providers have walled, and when work comes back (533) — every limit still standing,
-   * folded to one row per provider and window before it crosses.
-   *
-   * ⚠️ **The THIRD reader of the one look, and the only one that is not a thing a person owes.**
-   * A wall ends when the provider says so — its clock, or its next answer (`586`) — never when a
-   * person presses anything; what this carries is the difference between an agent that stopped and
-   * an agent that is stuck.
-   */
-  limitsForAPerson: (): Promise<LedgerWalk<ProviderLimitSeen>> =>
-    command({ kind: 'limitsForAPerson' }),
   readLimitsDisplay: (): Promise<LimitsDisplayAnswer> => command({ kind: 'readLimitsDisplay' }),
   onLimitsDisplayChanged: (listener: (message: LimitsDisplayChanged) => void): (() => void) => {
     const handler = (_event: Electron.IpcRendererEvent, message: LimitsDisplayChanged): void =>
@@ -329,13 +301,6 @@ const runtime: RuntimeBridge = Object.freeze({
     ipcRenderer.on(LIMITS_DISPLAY_CHANGED_CHANNEL, handler)
     return () => ipcRenderer.removeListener(LIMITS_DISPLAY_CHANGED_CHANNEL, handler)
   },
-  /**
-   * ⚠️ **The FOURTH reader of the one look, and the second that is not a thing a person owes an
-   * answer to** (557). ⛔ It carries what nothing else can reach: work that stopped while the
-   * conversation that gave it out was not running, which `555` §3.1 measured is told to nobody.
-   */
-  stalledWorkForAPerson: (): Promise<LedgerWalk<StalledWork>> =>
-    command({ kind: 'stalledWorkForAPerson' }),
   /** This run's publisher, which every stamped answer and notice names. */
   currentEpoch: (): Promise<PublicationEpoch> => command({ kind: 'currentEpoch' }),
   /** The person's queue as one stamped publication: eight parts, each with its own coverage. */
@@ -343,27 +308,6 @@ const runtime: RuntimeBridge = Object.freeze({
   /** Both halves of the listing as one stamped publication. */
   listConversations: (): Promise<ListingAnswer> => command({ kind: 'listConversations' }),
   listRecentConversations: () => command({ kind: 'listRecentConversations' }),
-  /** Work whose holder stopped with it, its giver told: to look at or hand back. */
-  stoppedWorkForAPerson: (): Promise<LedgerWalk<StoppedWorkForAPerson>> =>
-    command({ kind: 'stoppedWorkForAPerson' }),
-  /** The open pieces no other list shows a person, with what is wrong with each. */
-  workIncidentsForAPerson: (): Promise<LedgerWalk<WorkIncident>> =>
-    command({ kind: 'workIncidentsForAPerson' }),
-  /**
-   * ⚑ **F097 · the work whose agent answered a person and waits on their next words** — owed by a
-   * person, so *Waiting on you* lists it and the rail's badge counts it.
-   */
-  waitingOnWhoWroteForAPerson: (): Promise<LedgerWalk<WaitingOnWhoWrote>> =>
-    command({ kind: 'waitingOnWhoWroteForAPerson' }),
-  /**
-   * ⚑ **D-017 · R19 — every ask against an identity's instructions nobody has answered**, whichever
-   * conversation made it: *Waiting on you* reads it here, never from the conversations it holds.
-   */
-  instructionAsksForAPerson: (): Promise<readonly InstructionAskWaiting[]> =>
-    command({ kind: 'instructionAsksForAPerson' }),
-  /** Every agent's request to register an MCP server that waits on a person. */
-  mcpServerRequestsForAPerson: (): Promise<readonly McpServerRequestForAPerson[]> =>
-    command({ kind: 'mcpServerRequestsForAPerson' }),
   /**
    * The work this conversation gave out (508) — every piece, wherever it went, with the walk that
    * says how many ledgers were read and how many rows could not be.
@@ -534,9 +478,6 @@ const runtime: RuntimeBridge = Object.freeze({
   // Which profiles exist (167) — the launcher's menu. Re-asked after a launch, because starting a
   // session in a name that was typed is what brings that profile into existence.
   profiles: (): Promise<string[]> => command({ kind: 'profiles' }),
-  // Would the launch accept this folder (203). The typed half of 076 §3's picker — `chooseCwd`
-  // answers for a folder that was CHOSEN, and until now nothing answered for one that was typed.
-  checkCwd: (path: string): Promise<CwdVerdict> => command({ kind: 'checkCwd', path }),
   // ⚑ **`plain-by-construction` on both halves** (419, and 363's two questions): this wrapper builds
   // the outer literal itself, and every field it did NOT build — the slug, the display name and the
   // provider — is a `string | null`. ⛔ A fourth field of some other shape would make it
@@ -556,10 +497,6 @@ const runtime: RuntimeBridge = Object.freeze({
   // above is.
   setAgentDisplayName: (input: { profileId: string; displayName: string | null }) =>
     command({ kind: 'setAgentDisplayName', ...input }),
-  // D-016 · commit 7 · R4 · ⚑ `{ kind, ...input }` and two primitives — a label or id and a title —
-  // so it is `plain-by-construction` on both halves of `363`'s question, as its neighbour above is.
-  retitleWork: (input: { piece: string; title: string }) =>
-    command({ kind: 'retitleWork', ...input }),
   readConversationIdentity: (input: SessionInput) =>
     command({ kind: 'readConversationIdentity', ...input }),
   readConversationIdentities: ({ sessionIds }: ConversationIdentityBatchInput) =>

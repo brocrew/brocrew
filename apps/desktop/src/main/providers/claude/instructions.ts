@@ -60,13 +60,13 @@ export function projectInstructionChain(cwd: string, home = homedir()): string[]
   return chain
 }
 
-export function kindFor(path: string, workspaceFile: string | undefined): InjectedInstructionKind {
+function kindFor(path: string, workspaceFile: string | undefined): InjectedInstructionKind {
   return workspaceFile !== undefined && realPath(path) === realPath(workspaceFile)
     ? 'workspace-instructions'
     : 'project-memory'
 }
 
-export function claudeMemoryLoaded(read: ClaudeMemoryRead): MemoryLoadedEvent | null {
+function claudeMemoryLoaded(read: ClaudeMemoryRead): MemoryLoadedEvent | null {
   const index = read.memory.find((item) => item.reach === 'prompt')
   if (index === undefined) return null
   // `lookedAt` is carried from the read, not re-taken: the clock here would date the row at the end
@@ -100,12 +100,7 @@ function claudeMemoryNote(read: ClaudeMemoryRead): string {
   return parts.join(' ')
 }
 
-export function noteFor(
-  chain: string[],
-  home: string,
-  memory: string,
-  dropped: string | null,
-): string {
+function noteFor(chain: string[], home: string, memory: string, dropped: string | null): string {
   const where =
     chain.length === 0
       ? `no directory was searched: this session's working directory is ${home} or above it, and ` +
@@ -131,7 +126,7 @@ export function noteFor(
   )
 }
 
-export function readSessionInstructions(inputs: InstructionInputs): SessionLaunchRead {
+function readSessionInstructions(inputs: InstructionInputs): SessionLaunchRead {
   const injected: InjectedInstruction[] = []
   const refused: RefusedInstruction[] = []
   if (inputs.bundle?.ok === false)

@@ -1,6 +1,5 @@
 import { ASKED_TO_STOP } from '../../../shared/how-work-stopped'
 import {
-  type AgentToolAnswer,
   type AgentToolDefinition,
   agentToolHandlerInput,
   toolArgumentsAtHandler,
@@ -184,7 +183,6 @@ export function createAnswerQuestionTool(
   >,
   by: Caller,
   me: string,
-  guarded: (run: () => Promise<AgentToolAnswer>) => Promise<AgentToolAnswer>,
 ): AgentToolDefinition & { readonly name: ToolName } {
   return {
     name: 'answer_question',
@@ -253,7 +251,7 @@ export function createAnswerQuestionTool(
       ),
     ),
     call: (args) =>
-      guarded(async () => {
+      (async () => {
         args = toolArgumentsAtHandler(args)
         const { question } = args
         const askedBy = args[ASKED_BY_ARGUMENT]
@@ -470,7 +468,7 @@ export function createAnswerQuestionTool(
           (stopped === null ? said : `${said} ${stopped.said}`) +
             (answered.overflow === undefined ? '' : outboundOverflowSaid(answered.overflow)),
         )
-      }).then(sendAnswer),
+      })().then(sendAnswer),
   }
 }
 
@@ -479,7 +477,6 @@ export function createListQuestionsTool(
   me: string,
   readerInputs: ReturnType<typeof readerFields>['readerInputs'],
   readerFieldRefusal: ReturnType<typeof readerFields>['readerFieldRefusal'],
-  guarded: (run: () => Promise<AgentToolAnswer>) => Promise<AgentToolAnswer>,
 ): AgentToolDefinition & { readonly name: ToolName } {
   return {
     name: 'list_questions',
@@ -501,128 +498,125 @@ export function createListQuestionsTool(
         agentToolHandlerInput(schema),
       ]),
     ),
-    call: (args) =>
-      guarded(async () => {
-        args = toolArgumentsAtHandler(args)
-        const asked = theListingAsked(args.state, args.limit)
-        if ('problems' in asked) {
-          return readerFieldRefusal('list_questions', args, asked.problems)!
-        }
-        const fieldRefusal = readerFieldRefusal('list_questions', args)
-        if (fieldRefusal !== null) return fieldRefusal
-        // **No argument names anybody, and no rails**, as for `list_tasks`' board: there is
-        // nobody to name, so nobody to refuse. `me` is minted by this toolset from the session
-        // it was built for and cannot be handed another — which is the entitlement, and it is
-        // structural rather than checked.
-        // **676 · the counted read** — `RuntimeHost.questionsListedFor`.
-        const listed = host.questionsListedFor(me)
-        const waiting = listed.questions
-        const open = waiting.filter((one) => REQUEST_IS_OPEN[one.request.state])
-        const yours = open.filter(answerableByYou)
-        // **Counted independently of `yours`, so the two halves are separable** — a change to
-        // one must not silently move the other.
-        const aPersons = open.filter((one) => !answerableByYou(one))
-        // **Requests are counted; CONVERSATIONS are what is frozen, and they are not the same
-        // number** (the review caught it). `402` measured three permissions on ONE worker — the
-        // first version of this clause would have said *"those conversations are frozen"* about
-        // three, and the whole reason the clause exists is that the number above it was wrong.
-        const frozen = new Set(aPersons.map((one) => one.request.askedBy)).size
-        const listing = listedOf(waiting, asked, {
-          open: (one) => REQUEST_IS_OPEN[one.request.state],
-          kept: () => false,
-          endedAt: (one) => one.request.endedAt,
-        })
-        const notListed = countedBy(listing.rest, (one) => one.request.state)
-        // What is waiting, counted whichever listing was asked for: it is the half a model
-        // reads first.
-        const standing = `${
-          yours.length === 0
-            ? 'nothing is waiting on you'
-            : `${String(yours.length)} waiting on you`
-        }${
-          aPersons.length === 0
-            ? ''
-            : // **The child is FROZEN, and saying so is the point of the clause.** A
-              // parent told only that something is *"a person's"* has no reason to stop
-              // waiting on the work; `open` means nothing in the ledger has ended it and
-              // the provider is still holding the tool call. It names no actor and no
-              // deadline — HO-018's principle is that the parent decides what to do.
-              `; ${String(aPersons.length)} waiting on a person, not on you — ${
-                frozen === 1 ? 'that conversation is' : `those ${String(frozen)} conversations are`
-              } frozen until somebody decides`
-        }`
-        const notListedLine =
-          listing.rest.length === 0 ? [] : [`not listed: ${countsSaid(notListed)}.`]
-        const unread = [
-          ...(listed.rowsUnread === 0 ? [] : [unreadQuestionRowsSentence(listed.rowsUnread)]),
-          ...whenSkipped(listed.ledgersSkipped, skippedQuestionRecordsSentence),
-        ]
-        // **484 · the short form**: who asked, about what, and since when; the words are in the file.
-        const short = [
-          listing.whole.length === 0 ? `${standing}.` : `${standing}:`,
-          ...listing.whole.map(
-            (one) =>
-              `${questionLine(one)} · asked ${clockTime(one.request.at)}${
-                one.words === null ? '' : `\n    ${subjectOf(one.words)}`
-              }`,
-          ),
-          ...(listing.ended.length === 0
-            ? []
-            : ['over, newest first:', ...listing.ended.map(endedQuestionLine)]),
-          ...notListedLine,
+    call: async (args) => {
+      args = toolArgumentsAtHandler(args)
+      const asked = theListingAsked(args.state, args.limit)
+      if ('problems' in asked) {
+        return readerFieldRefusal('list_questions', args, asked.problems)!
+      }
+      const fieldRefusal = readerFieldRefusal('list_questions', args)
+      if (fieldRefusal !== null) return fieldRefusal
+      // **No argument names anybody, and no rails**, as for `list_tasks`' board: there is
+      // nobody to name, so nobody to refuse. `me` is minted by this toolset from the session
+      // it was built for and cannot be handed another — which is the entitlement, and it is
+      // structural rather than checked.
+      // **676 · the counted read** — `RuntimeHost.questionsListedFor`.
+      const listed = host.questionsListedFor(me)
+      const waiting = listed.questions
+      const open = waiting.filter((one) => REQUEST_IS_OPEN[one.request.state])
+      const yours = open.filter(answerableByYou)
+      // **Counted independently of `yours`, so the two halves are separable** — a change to
+      // one must not silently move the other.
+      const aPersons = open.filter((one) => !answerableByYou(one))
+      // **Requests are counted; CONVERSATIONS are what is frozen, and they are not the same
+      // number** (the review caught it). `402` measured three permissions on ONE worker — the
+      // first version of this clause would have said *"those conversations are frozen"* about
+      // three, and the whole reason the clause exists is that the number above it was wrong.
+      const frozen = new Set(aPersons.map((one) => one.request.askedBy)).size
+      const listing = listedOf(waiting, asked, {
+        open: (one) => REQUEST_IS_OPEN[one.request.state],
+        kept: () => false,
+        endedAt: (one) => one.request.endedAt,
+      })
+      const notListed = countedBy(listing.rest, (one) => one.request.state)
+      // What is waiting, counted whichever listing was asked for: it is the half a model
+      // reads first.
+      const standing = `${
+        yours.length === 0 ? 'nothing is waiting on you' : `${String(yours.length)} waiting on you`
+      }${
+        aPersons.length === 0
+          ? ''
+          : // **The child is FROZEN, and saying so is the point of the clause.** A
+            // parent told only that something is *"a person's"* has no reason to stop
+            // waiting on the work; `open` means nothing in the ledger has ended it and
+            // the provider is still holding the tool call. It names no actor and no
+            // deadline — HO-018's principle is that the parent decides what to do.
+            `; ${String(aPersons.length)} waiting on a person, not on you — ${
+              frozen === 1 ? 'that conversation is' : `those ${String(frozen)} conversations are`
+            } frozen until somebody decides`
+      }`
+      const notListedLine =
+        listing.rest.length === 0 ? [] : [`not listed: ${countsSaid(notListed)}.`]
+      const unread = [
+        ...(listed.rowsUnread === 0 ? [] : [unreadQuestionRowsSentence(listed.rowsUnread)]),
+        ...whenSkipped(listed.ledgersSkipped, skippedQuestionRecordsSentence),
+      ]
+      // **484 · the short form**: who asked, about what, and since when; the words are in the file.
+      const short = [
+        listing.whole.length === 0 ? `${standing}.` : `${standing}:`,
+        ...listing.whole.map(
+          (one) =>
+            `${questionLine(one)} · asked ${clockTime(one.request.at)}${
+              one.words === null ? '' : `\n    ${subjectOf(one.words)}`
+            }`,
+        ),
+        ...(listing.ended.length === 0
+          ? []
+          : ['over, newest first:', ...listing.ended.map(endedQuestionLine)]),
+        ...notListedLine,
+        ...unread,
+      ].join('\n')
+      return answer(
+        {
+          outcome: 'ok',
+          listed: asked.listing,
+          questions: [
+            ...listing.whole.map(questionPayload),
+            // One that is over carries how it ended and none of its words.
+            ...listing.ended.map(endedQuestionPayload),
+          ],
+          // What the list leaves out, counted by state. Always present: `{}` says nothing
+          // was left out.
+          not_listed: notListed,
+          // **676 · the count, IN the payload** — `list_tasks`' `rows_unread`, one tool over.
+          // Always present, so `0` is a measurement. Not yet in the words: that sentence
+          // is `675`'s to write (brief §5.2; the response's GAP table).
+          rows_unread: listed.rowsUnread,
+        },
+        [
+          waiting.length === 0
+            ? 'no conversation you started has asked you anything'
+            : [
+                ...(asked.listing === 'ended'
+                  ? [`${standing}.`]
+                  : [
+                      listing.whole.length === 0 ? `${standing}.` : `${standing}:`,
+                      // Each open question's own words under its line: its parts, their
+                      // options, and the id and `asked_by` to quote.
+                      ...listing.whole.map((one) =>
+                        one.words === null
+                          ? questionLine(one)
+                          : `${questionLine(one)}\n${one.words
+                              .split('\n')
+                              .map((said) => (said === '' ? said : `    ${said}`))
+                              .join('\n')}`,
+                      ),
+                    ]),
+                ...(listing.ended.length === 0
+                  ? asked.listing === 'ended'
+                    ? ['no question asked of you is over']
+                    : []
+                  : ['over, newest first:', ...listing.ended.map(endedQuestionLine)]),
+                ...(listing.rest.length === 0
+                  ? []
+                  : [`not listed: ${countsSaid(notListed)}. ${HOW_TO_LIST_MORE_QUESTIONS}`]),
+              ].join('\n'),
+          // **676 · the count in the words too, whichever branch answered** — an empty list is
+          // exactly when a torn routing may be the question that is missing.
           ...unread,
-        ].join('\n')
-        return answer(
-          {
-            outcome: 'ok',
-            listed: asked.listing,
-            questions: [
-              ...listing.whole.map(questionPayload),
-              // One that is over carries how it ended and none of its words.
-              ...listing.ended.map(endedQuestionPayload),
-            ],
-            // What the list leaves out, counted by state. Always present: `{}` says nothing
-            // was left out.
-            not_listed: notListed,
-            // **676 · the count, IN the payload** — `list_tasks`' `rows_unread`, one tool over.
-            // Always present, so `0` is a measurement. Not yet in the words: that sentence
-            // is `675`'s to write (brief §5.2; the response's GAP table).
-            rows_unread: listed.rowsUnread,
-          },
-          [
-            waiting.length === 0
-              ? 'no conversation you started has asked you anything'
-              : [
-                  ...(asked.listing === 'ended'
-                    ? [`${standing}.`]
-                    : [
-                        listing.whole.length === 0 ? `${standing}.` : `${standing}:`,
-                        // Each open question's own words under its line: its parts, their
-                        // options, and the id and `asked_by` to quote.
-                        ...listing.whole.map((one) =>
-                          one.words === null
-                            ? questionLine(one)
-                            : `${questionLine(one)}\n${one.words
-                                .split('\n')
-                                .map((said) => (said === '' ? said : `    ${said}`))
-                                .join('\n')}`,
-                        ),
-                      ]),
-                  ...(listing.ended.length === 0
-                    ? asked.listing === 'ended'
-                      ? ['no question asked of you is over']
-                      : []
-                    : ['over, newest first:', ...listing.ended.map(endedQuestionLine)]),
-                  ...(listing.rest.length === 0
-                    ? []
-                    : [`not listed: ${countsSaid(notListed)}. ${HOW_TO_LIST_MORE_QUESTIONS}`]),
-                ].join('\n'),
-            // **676 · the count in the words too, whichever branch answered** — an empty list is
-            // exactly when a torn routing may be the question that is missing.
-            ...unread,
-          ].join('\n'),
-          short,
-        )
-      }),
+        ].join('\n'),
+        short,
+      )
+    },
   }
 }

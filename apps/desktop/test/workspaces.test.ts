@@ -1,4 +1,6 @@
-import { spawn } from 'node:child_process'
+import Database from 'better-sqlite3'
+import { build } from 'esbuild'
+import { execFile, spawn } from 'node:child_process'
 import {
   chmodSync,
   existsSync,
@@ -13,8 +15,11 @@ import {
   utimesSync,
   writeFileSync,
 } from 'node:fs'
+import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import { promisify } from 'node:util'
 import { afterEach, describe, expect, it } from 'vitest'
 import { NESTED_USERDATA_SIGNS } from '../../../scripts/lib/clean-base.mjs'
 import { pinTheDataFolder, workspaceOf, type PinnableApp } from '../src/main/data-folder'
@@ -97,6 +102,77 @@ describe('§1 · the list', () => {
     // ⚑ Written whole: nothing is left beside it.
     expect(readdirSync(root).filter((name) => name.endsWith('.tmp'))).toEqual([])
   })
+
+  it(
+    'keeps registrations from two processes waiting on the same list',
+    { timeout: 15_000 },
+    async () => {
+      const root = aFolder()
+      const file = join(root, 'workspaces.json')
+      const paths = [aWorkspace(root, 'first'), aWorkspace(root, 'second')]
+      const desktop = fileURLToPath(new URL('..', import.meta.url))
+      const sqlite = pathToFileURL(createRequire(import.meta.url).resolve('better-sqlite3')).href
+      const { outputFiles } = await build({
+        stdin: {
+          contents: `
+          import { writeFileSync } from 'node:fs'
+          import { rememberWorkspace } from './src/main/workspaces'
+          const [file, path, at, ready] = process.argv.slice(2)
+          writeFileSync(ready, '')
+          rememberWorkspace(file, path, Number(at))
+        `,
+          resolveDir: desktop,
+        },
+        banner: {
+          js: `import { createRequire } from 'node:module'; const require = createRequire(${JSON.stringify(import.meta.url)});`,
+        },
+        bundle: true,
+        format: 'esm',
+        platform: 'node',
+        plugins: [
+          {
+            name: 'use-desktop-sqlite',
+            setup(build) {
+              build.onResolve({ filter: /^better-sqlite3$/ }, () => ({
+                path: sqlite,
+                external: true,
+              }))
+            },
+          },
+        ],
+        write: false,
+      })
+      const worker = join(root, 'register-workspace.mjs')
+      writeFileSync(worker, outputFiles[0]!.text)
+      const ready = paths.map((path) => join(path, 'ready'))
+      const lock = new Database(`${file}.write-lock.sqlite`)
+      lock.exec('BEGIN IMMEDIATE')
+      const launch = promisify(execFile)
+      const finished = Promise.allSettled(
+        paths.map((path, index) =>
+          launch(process.execPath, [worker, file, path, String(index + 1), ready[index]!], {
+            cwd: desktop,
+            timeout: 10_000,
+          }),
+        ),
+      )
+      let results: Awaited<typeof finished>
+      try {
+        await expect.poll(() => ready.every(existsSync), { timeout: 5_000 }).toBe(true)
+        expect(readWorkspaceList(file)).toEqual([])
+      } finally {
+        lock.close()
+        results = await finished
+      }
+      for (const result of results) {
+        if (result.status === 'rejected') throw result.reason
+      }
+      expect(readWorkspaceList(file)).toHaveLength(2)
+      expect(readWorkspaceList(file)).toEqual(
+        expect.arrayContaining(paths.map((path, index) => ({ path, lastOpenedAt: index + 1 }))),
+      )
+    },
+  )
 
   it('⚑ a symlinked spelling is the same folder; a folder that is not there, by its spelling', () => {
     const root = aFolder()

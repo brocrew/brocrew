@@ -433,9 +433,6 @@ describe('425 · a refusal carries its remedy', () => {
           'TOOL_REFUSALS · theme-exists',
           'TOOL_REFUSALS · theme-unknown',
           'TOOL_REFUSALS · theme-too-large',
-          // ⚑ **The twenty-first**: a message about a piece still queued at a service; the same
-          // message once it is handed over.
-          'TOOL_REFUSALS · that-piece-is-still-queued',
           // A piece that cannot end with the copies passed up of its questions, at a take-back, a
           // close and a reply: the same call once the start has landed, or the read passes.
           'REPLY_RAILS · a-conversation-with-its-questions-is-starting',
@@ -446,7 +443,8 @@ describe('425 · a refusal carries its remedy', () => {
       )
       // ⚑ One fewer — `its-work-has-stalled` went, so a give is no longer refused over a stall;
       // services added two. Four more: a piece that cannot end with the copies of its questions.
-      expect(carrying).toHaveLength(24)
+      // Card 524: one fewer, `that-piece-is-still-queued`, which nothing produced.
+      expect(carrying).toHaveLength(23)
     })
 
     it('🔴 the named rails with no remedy are independently not retryable', () => {
@@ -538,9 +536,10 @@ describe('425 · a refusal carries its remedy', () => {
       // names the stall.
       // ⚑ Four more — a piece that cannot end with the copies of its questions, two words at two
       // vocabularies.
+      // ⚑ Card 524: one fewer, `that-piece-is-still-queued`, which nothing produced.
       const retryable = everyRail().filter((one) => one.permanence === 'while-this-holds')
       // ⚑ Two fewer — a long summary and a long answer are kept as files, never refused.
-      expect(retryable).toHaveLength(24)
+      expect(retryable).toHaveLength(23)
       expect(retryable.filter((one) => one.remedy === null)).toEqual([])
     })
 
@@ -629,22 +628,6 @@ describe('425 · a refusal carries its remedy', () => {
       // wrong**: *ask instead* is genuinely open to this caller, and its SENTENCE says so — but a
       // `RefusalRemedy` means *the thing you were trying to do is waiting on something*, and
       // asking is a different act with a different outcome (`may-not-assign-work`'s own ruling).
-      // ⚑ **Sixty-seven since `611` gave the pass-up door its own two rails** (HO-088 §3.2):
-      // `nobody-to-pass-it-up-to` and `this-app-does-not-hold-those-words`, which could not be one
-      // rail because they carry different news — the first means *that end does not exist for this
-      // conversation and the other one does*, the second means *the words are gone and nothing
-      // will bring them back*. ⛔ Both are `permanent`, so the biconditional decided both `null`
-      // before the table was written. ⚠️ **And `nobody-to-pass-it-up-to` is the one where a remedy
-      // was tempting and still wrong**: *pass it to a person instead* is genuinely open to this
-      // caller, and its SENTENCE says so — but a `RefusalRemedy` means *the thing you were trying
-      // to do is waiting on something*, and naming the other end is a different call.
-      // ⚑ **Sixty-eight since `628` split `that-is-work-you-hold` off** (`HO-095` §3.2). ⛔ It is
-      // `permanent` — a `message_agent` naming work the caller HOLDS can never become the right
-      // call — so the biconditional decided the `null` before the table was written. ⚠️ **And it
-      // is the third row on this list where a remedy was tempting and still wrong**: *ask with
-      // `ask_question` instead* is genuinely open to this caller, and its SENTENCE names it — but
-      // a `RefusalRemedy` means *the thing you were trying to do is waiting on something*, and
-      // asking is a different call that keeps the work rather than sending it.
       // ⚑ **Sixty-nine since `657` answered a failed launch** — `agent-did-not-start` is a person's
       // to change (a Close, a sign-in, a missing binary), so the biconditional decided its `null`.
       // ⚑ **Seventy since `661` gave the answer doors `the-conversation-that-asked-has-ended`**
@@ -707,15 +690,15 @@ describe('425 · a refusal carries its remedy', () => {
       // ⚑ **+1**, `until-a-person-changes-it` and so `null`: `SPAWN_RAILS`' `its-provider-is-not-chosen`
       // (an agent with no provider saved whose conversations ran on both) — its sentence names a
       // person's choice on its sheet, or another agent.
-      // ⚑ **+3**, `request_mcp_server`'s: `server-already-registered` (`permanent`), and
-      // `server-already-asked-for` and `too-many-server-requests` (`until-a-person-changes-it`: the
-      // person deciding what waits clears them) — each sentence says what to do instead.
-      // ⚑ **+2**, the move offer's two that carry no act.
+      // ⚑ **+1**, `request_mcp_server`'s `server-already-registered` (`permanent`); its sentence says
+      // what to do instead.
+      // ⚑ **+1**, the move offer's one that carries no act.
       // R03 removes the permanent ancestry-only read refusal; a known conversation is readable.
       // Two provider choices cannot be cleared by retrying: a fixed service and a full pool.
       // `the-conversation-that-asked-has-gone` left with the forced question route.
       // R-07 removes `resource-bytes-changed`, which nothing produced.
-      expect(quiet).toHaveLength(70)
+      // Card 524 · −10: the unproduced words, six in `TOOL_REFUSALS` and four in `QUESTION_RAILS`.
+      expect(quiet).toHaveLength(60)
       for (const [rail, permanence] of [
         ['service-provider-is-fixed', 'permanent'],
         ['its-provider-is-fixed', 'permanent'],
@@ -724,11 +707,13 @@ describe('425 · a refusal carries its remedy', () => {
           expect.objectContaining({ vocabulary: 'SPAWN_RAILS', rail, permanence, remedy: null }),
         )
       }
-      for (const rail of ['move-offer-not-available', 'move-offer-needs-a-person']) {
-        expect(quiet).toContainEqual(
-          expect.objectContaining({ vocabulary: 'QUESTION_RAILS', rail, remedy: null }),
-        )
-      }
+      expect(quiet).toContainEqual(
+        expect.objectContaining({
+          vocabulary: 'QUESTION_RAILS',
+          rail: 'move-offer-not-available',
+          remedy: null,
+        }),
+      )
       expect(quiet.filter((one) => one.rail === 'result-document-not-returned')).toMatchObject([
         { rail: 'result-document-not-returned', permanence: 'permanent', remedy: null },
       ])
@@ -801,8 +786,6 @@ describe('425 · a refusal carries its remedy', () => {
           'TOOL_REFUSALS · work-record-unavailable',
           // ⚑ **D-016** — a give held behind a start that did not happen: the same give, once it has.
           'TOOL_REFUSALS · the-start-it-waited-on-did-not-happen',
-          // A message about a piece queued at a service: the same message, once it is handed over.
-          'TOOL_REFUSALS · that-piece-is-still-queued',
           // A piece that cannot end with the copies passed up of its questions, at a take-back, a
           // close and a reply: the same call once the start has landed, or the read passes.
           'REPLY_RAILS · a-conversation-with-its-questions-is-starting',
@@ -933,7 +916,8 @@ describe('425 · a refusal carries its remedy', () => {
       // `the-conversation-that-asked-has-gone` left with the forced question route.
       // R-07 removes `resource-bytes-changed`, which nothing produced. Two more go with card 102:
       // `summary-too-long` and `answer-too-long`, because long words are kept as files.
-      expect(walked).toHaveLength(94)
+      // Card 524 · −11: the words nothing produced.
+      expect(walked).toHaveLength(83)
       expect(everyRail().some((one) => one.rail === 'not-a-conversation-below-you')).toBe(false)
       expect(walked).toEqual(everyRail().map((one) => `${one.vocabulary} · ${one.rail}`))
     })
@@ -1242,6 +1226,47 @@ describe('425 · a refusal carries its remedy', () => {
             retryable: false,
           }).text,
         ).not.toContain(permanence)
+      }
+    })
+
+    it('⚑ a stored row naming a word card 524 removed reads as it was written', () => {
+      // Rows written before card 524 keep these words. Nothing decodes a rail against a table, so
+      // each draws exactly as a live word with the same recorded facts does.
+      const removed: readonly (readonly [string, string, string, string | null])[] = [
+        ['message_agent', 'that-is-work-you-hold', 'permanent', null],
+        ['message_agent', 'that-agent-has-several-conversations', 'permanent', null],
+        ['update_work', 'the-giver-names-a-piece', 'permanent', null],
+        ['update_work', 'the-giver-briefs-a-piece', 'permanent', null],
+        ['request_mcp_server', 'server-already-asked-for', 'until-a-person-changes-it', null],
+        ['request_mcp_server', 'too-many-server-requests', 'until-a-person-changes-it', null],
+        [
+          'message_agent',
+          'that-piece-is-still-queued',
+          'while-this-holds',
+          'make-the-same-call-when-this-settles',
+        ],
+        ['ask_question', 'nobody-to-pass-it-up-to', 'permanent', null],
+        ['ask_question', 'this-app-does-not-hold-those-words', 'permanent', null],
+        ['ask_question', 'a-question-asked-of-you-by-name-is-yours', 'permanent', null],
+        ['ask_question', 'move-offer-needs-a-person', 'until-a-person-changes-it', null],
+      ]
+      for (const [tool, rail, permanence, remedy] of removed) {
+        const row = (named: string): ToolRefusedEvent =>
+          ({
+            type: 'tool_refused',
+            tool,
+            rail: named,
+            permanence,
+            retryable: permanence === 'while-this-holds',
+            remedy,
+          }) as ToolRefusedEvent
+        expect(
+          everyRail().some((one) => one.rail === rail),
+          rail,
+        ).toBe(false)
+        const drawn = theNoticeFor(row(rail)).text
+        expect(drawn, rail).toContain(`refused: ${tool} · ${rail} · `)
+        expect(drawn, rail).toBe(theNoticeFor(row('a-rail')).text.replace('a-rail', rail))
       }
     })
   })

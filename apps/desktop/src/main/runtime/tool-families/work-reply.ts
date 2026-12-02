@@ -2,7 +2,6 @@ import { toolFieldProblems } from './field-problems'
 import { sendResourcesInput } from './send-resources'
 import { whereTheReplyWent } from './delivery'
 import {
-  type AgentToolAnswer,
   type AgentToolDefinition,
   agentToolHandlerInput,
   toolArgumentsAtHandler,
@@ -34,7 +33,6 @@ export function createReplyToParentTool(
   host: Pick<AgentToolHost, 'maySaveMemory' | 'replyTaskChoice' | 'replyToParent'>,
   by: Caller,
   me: string,
-  guarded: (run: () => Promise<AgentToolAnswer>) => Promise<AgentToolAnswer>,
   replyInput: ReturnType<typeof replyFields>,
 ): AgentToolDefinition & { readonly name: ToolName } {
   return {
@@ -52,7 +50,7 @@ export function createReplyToParentTool(
       Object.entries(replyInput).map(([field, schema]) => [field, agentToolHandlerInput(schema)]),
     ),
     call: (args) =>
-      guarded(async () => {
+      (async () => {
         args = toolArgumentsAtHandler(args)
         // **An addressing argument is REFUSED, never overridden** (HO-015 §1.3, and `371`'s
         // defect said out loud). `371` shipped a `parentSessionId` that was silently taken and
@@ -217,7 +215,7 @@ export function createReplyToParentTool(
           },
           `${replied.label} answered · ${whereTheReplyWent(replied)}${kept}${main}${saveMethod}${overflow}`,
         )
-      }).then(sendAnswer),
+      })().then(sendAnswer),
   }
 }
 

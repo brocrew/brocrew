@@ -36,8 +36,7 @@ const SCRIPTS = join(REPO, 'scripts')
 describe('PLACEABLE is the wire, not a list beside it', () => {
   /**
    * The `createSession` arm of `runtimeCommandSchema`, sliced at its own literal rather than grepped
-   * whole-file: half these field names appear on other arms (`cwd` on `checkCwd`, `model` on
-   * `setSessionSetting`), so a file-wide census would pass over a `createSession` that lost one.
+   * whole-file: half these field names appear on other arms (`model` on `setSessionSetting`, for one), so a file-wide census would pass over a `createSession` that lost one.
    */
   const arm = (() => {
     const at = IPC.indexOf("z.literal('createSession')")

@@ -1,7 +1,6 @@
 import { pieceLine } from '../../../shared/piece-called'
 import { ASKED_TO_STOP } from '../../../shared/how-work-stopped'
 import {
-  type AgentToolAnswer,
   type AgentToolDefinition,
   agentToolHandlerInput,
   toolArgumentsAtHandler,
@@ -28,7 +27,6 @@ export function createCompactAgentTool(
   host: Pick<AgentToolHost, 'compactConversation' | 'theConversationAddressed'>,
   by: Caller,
   me: string,
-  guarded: (run: () => Promise<AgentToolAnswer>) => Promise<AgentToolAnswer>,
 ): AgentToolDefinition & { readonly name: 'compact_agent' } {
   return {
     name: 'compact_agent',
@@ -47,77 +45,74 @@ export function createCompactAgentTool(
           ),
       ),
     },
-    call: (args) =>
-      guarded(async () => {
-        const { agent, reason } = toolArgumentsAtHandler(args)
-        if (typeof agent !== 'string' || !agent.trim()) {
-          return refusalAnswer(refuseTool('malformed-request', { problems: ['agent is required'] }))
-        }
-        if (reason !== undefined && typeof reason !== 'string') {
-          return refusalAnswer(
-            refuseTool('malformed-request', { problems: ['reason must be text'] }),
-          )
-        }
-        const conversation = host.theConversationAddressed(agent, by, me, 'interrupting')
-        const given = reason?.trim()
-        const result = await host.compactConversation({
-          conversation,
-          agent: me,
-          ...(given ? { reason: given } : {}),
-        })
-        if (result.ok) {
-          if (result.empty)
-            return answer(
-              { outcome: 'ok', agent: result.conversation, requested: false },
-              `Nothing to compact yet: ${result.display} has no history.`,
-            )
+    call: async (args) => {
+      const { agent, reason } = toolArgumentsAtHandler(args)
+      if (typeof agent !== 'string' || !agent.trim()) {
+        return refusalAnswer(refuseTool('malformed-request', { problems: ['agent is required'] }))
+      }
+      if (reason !== undefined && typeof reason !== 'string') {
+        return refusalAnswer(refuseTool('malformed-request', { problems: ['reason must be text'] }))
+      }
+      const conversation = host.theConversationAddressed(agent, by, me, 'interrupting')
+      const given = reason?.trim()
+      const result = await host.compactConversation({
+        conversation,
+        agent: me,
+        ...(given ? { reason: given } : {}),
+      })
+      if (result.ok) {
+        if (result.empty)
           return answer(
-            {
-              outcome: 'ok',
-              agent: result.conversation,
-              requested: true,
-              ...(result.queued ? { queued: true } : {}),
-              ...(result.afterTurn ? { afterTurn: true } : {}),
-            },
-            (result.afterTurn
-              ? `Compaction queued for ${result.display}: it runs when its current turn ends.`
-              : result.queued
-                ? `Compaction queued for ${result.display}: it runs as soon as that conversation is running and free.`
-                : `Compaction requested for ${result.display}.`) +
-              (result.note === undefined ? '' : ` ${result.note}`),
+            { outcome: 'ok', agent: result.conversation, requested: false },
+            `Nothing to compact yet: ${result.display} has no history.`,
           )
-        }
-        if (result.refusal === 'no-such-agent') {
-          return refusalAnswer(refuseTool('no-such-agent', { agent }))
-        }
-        let text: string
-        switch (result.refusal) {
-          case 'compaction-target-busy':
-            text = `Not compacted: ${result.display} is busy. Wait until it is idle, then try again.`
-            break
-          case 'compaction-not-possible':
-            text = `Not compacted: ${result.reason}`
-            break
-          case 'compaction-target-not-running':
-            text = `Not compacted: this app could not read provider history it can resume for ${result.display}. Read the conversation's record with read_transcript.`
-            break
-          case 'compaction-request-failed':
-            text = `Not compacted: ${result.display} could not start compaction. See its status and try again when it is idle.`
-            break
-        }
         return answer(
           {
-            outcome: 'refused',
-            rail: result.refusal,
-            reason: text,
-            permanence: 'while-this-holds',
-            retryable: true,
-            remedy: null,
-            detail: { agent },
+            outcome: 'ok',
+            agent: result.conversation,
+            requested: true,
+            ...(result.queued ? { queued: true } : {}),
+            ...(result.afterTurn ? { afterTurn: true } : {}),
           },
-          text,
+          (result.afterTurn
+            ? `Compaction queued for ${result.display}: it runs when its current turn ends.`
+            : result.queued
+              ? `Compaction queued for ${result.display}: it runs as soon as that conversation is running and free.`
+              : `Compaction requested for ${result.display}.`) +
+            (result.note === undefined ? '' : ` ${result.note}`),
         )
-      }),
+      }
+      if (result.refusal === 'no-such-agent') {
+        return refusalAnswer(refuseTool('no-such-agent', { agent }))
+      }
+      let text: string
+      switch (result.refusal) {
+        case 'compaction-target-busy':
+          text = `Not compacted: ${result.display} is busy. Wait until it is idle, then try again.`
+          break
+        case 'compaction-not-possible':
+          text = `Not compacted: ${result.reason}`
+          break
+        case 'compaction-target-not-running':
+          text = `Not compacted: this app could not read provider history it can resume for ${result.display}. Read the conversation's record with read_transcript.`
+          break
+        case 'compaction-request-failed':
+          text = `Not compacted: ${result.display} could not start compaction. See its status and try again when it is idle.`
+          break
+      }
+      return answer(
+        {
+          outcome: 'refused',
+          rail: result.refusal,
+          reason: text,
+          permanence: 'while-this-holds',
+          retryable: true,
+          remedy: null,
+          detail: { agent },
+        },
+        text,
+      )
+    },
   }
 }
 
@@ -163,7 +158,6 @@ export function createMessageAgentTool(
   >,
   by: Caller,
   me: string,
-  guarded: (run: () => Promise<AgentToolAnswer>) => Promise<AgentToolAnswer>,
 ): AgentToolDefinition & { readonly name: ToolName } {
   return {
     name: 'message_agent',
@@ -218,7 +212,7 @@ export function createMessageAgentTool(
       ),
     ),
     call: (args) =>
-      guarded(async () => {
+      (async () => {
         args = toolArgumentsAtHandler(args)
         const problems: z.core.$ZodIssue[] = []
         const problem = (field: keyof MessageAgentArguments, message: string): void => {
@@ -426,7 +420,7 @@ export function createMessageAgentTool(
         } catch (error) {
           return whatADeliveryMet(error, agent, 'message_agent')
         }
-      }).then(sendAnswer),
+      })().then(sendAnswer),
   }
 }
 
@@ -434,7 +428,6 @@ export function createInterruptAgentTool(
   host: Pick<AgentToolHost, 'interruptAgent' | 'nameByItsWork' | 'theConversationAddressed'>,
   by: Caller,
   me: string,
-  guarded: (run: () => Promise<AgentToolAnswer>) => Promise<AgentToolAnswer>,
 ): AgentToolDefinition & { readonly name: ToolName } {
   return {
     name: 'interrupt_agent',
@@ -463,76 +456,56 @@ export function createInterruptAgentTool(
           "Why, optional. The conversation reads it with your name; without one it reads 'no reason given'.",
         ),
     },
-    call: (args) =>
-      guarded(async () => {
-        const { agent, reason } = args
-        if (typeof agent !== 'string') {
-          return refusalAnswer(refuseTool('malformed-request', { problems: ['agent is required'] }))
+    call: async (args) => {
+      const { agent, reason } = args
+      if (typeof agent !== 'string') {
+        return refusalAnswer(refuseTool('malformed-request', { problems: ['agent is required'] }))
+      }
+      if (reason !== undefined && typeof reason !== 'string') {
+        return refusalAnswer(refuseTool('malformed-request', { problems: ['reason must be text'] }))
+      }
+      const addressed = host.theConversationAddressed(agent, by, me, 'interrupting')
+      // **Every refusal arrives as a value, so there is no catch** (395): an interrupt that
+      // failed for any other reason is a bug, and reporting one as a refusal would tell a model a
+      // person could fix it.
+      const outcome = await host.interruptAgent(addressed, by, reason)
+      if (!outcome.ok) {
+        // **Two vocabularies meet here and neither is rewritten.** `'no-such-agent'` is
+        // `TOOL_REFUSALS`' word — the same one every door gives about an id no conversation has
+        // — and everything else is an `INTERRUPT_RAILS` payload carried unchanged.
+        if (outcome.refusal === 'no-such-agent') {
+          return refusalAnswer(refuseTool(outcome.refusal, { agent: addressed }))
         }
-        if (reason !== undefined && typeof reason !== 'string') {
-          return refusalAnswer(
-            refuseTool('malformed-request', { problems: ['reason must be text'] }),
-          )
-        }
-        const addressed = host.theConversationAddressed(agent, by, me, 'interrupting')
-        // **Every refusal arrives as a value, so there is no catch** (395): an interrupt that
-        // failed for any other reason is a bug, and reporting one as a refusal would tell a model a
-        // person could fix it.
-        const outcome = await host.interruptAgent(addressed, by, reason)
-        if (!outcome.ok) {
-          // **Two vocabularies meet here and neither is rewritten.** `'no-such-agent'` is
-          // `TOOL_REFUSALS`' word — the same one every door gives about an id no conversation has
-          // — and everything else is an `INTERRUPT_RAILS` payload carried unchanged.
-          if (outcome.refusal === 'no-such-agent') {
-            return refusalAnswer(refuseTool(outcome.refusal, { agent: addressed }))
-          }
-          const carried = carryInterruptRefusal(outcome.refusal)
+        const carried = carryInterruptRefusal(outcome.refusal)
+        return answer(
+          carried,
+          outcome.refusal.detail.approval === undefined
+            ? `refused (${outcome.refusal.rail}): ${outcome.refusal.reason}`
+            : outcome.refusal.reason,
+        )
+      }
+      const now = agentStateWords(outcome.state)
+      // **D-016 · commit 7 · R3 — named by the piece it owns**; the payload keeps its id.
+      const called = host.nameByItsWork(outcome.agent)
+      // **F084 · what the stop ended, and what is still running in its background, named**, on
+      // either arm: a caller stopping work to free the machine reads what still uses it and the
+      // one door that ends it from here — the agent itself, asked. Branches of their own, so
+      // the two ordinary answers below stay as they were.
+      // Absent when the stopped turn had not ended within the wait: unknown, so not said.
+      const endedNow =
+        outcome.ended === undefined || outcome.ended.length === 0
+          ? ''
+          : ` The stop ended ${theStoppedWork(outcome.ended)}.`
+      const runsOn =
+        outcome.stillRunning.length === 0
+          ? ''
+          : ` It still has ${theStoppedWork(outcome.stillRunning)} running in the background, which a stop does not end; to end that, ask it with message_agent.`
+      const leftRunning = endedNow === '' && runsOn === '' ? null : `${endedNow}${runsOn}`
+      if (!outcome.asked) {
+        if (outcome.reopening === true) {
           return answer(
-            carried,
-            outcome.refusal.detail.approval === undefined
-              ? `refused (${outcome.refusal.rail}): ${outcome.refusal.reason}`
-              : outcome.refusal.reason,
-          )
-        }
-        const now = agentStateWords(outcome.state)
-        // **D-016 · commit 7 · R3 — named by the piece it owns**; the payload keeps its id.
-        const called = host.nameByItsWork(outcome.agent)
-        // **F084 · what the stop ended, and what is still running in its background, named**, on
-        // either arm: a caller stopping work to free the machine reads what still uses it and the
-        // one door that ends it from here — the agent itself, asked. Branches of their own, so
-        // the two ordinary answers below stay as they were.
-        // Absent when the stopped turn had not ended within the wait: unknown, so not said.
-        const endedNow =
-          outcome.ended === undefined || outcome.ended.length === 0
-            ? ''
-            : ` The stop ended ${theStoppedWork(outcome.ended)}.`
-        const runsOn =
-          outcome.stillRunning.length === 0
-            ? ''
-            : ` It still has ${theStoppedWork(outcome.stillRunning)} running in the background, which a stop does not end; to end that, ask it with message_agent.`
-        const leftRunning = endedNow === '' && runsOn === '' ? null : `${endedNow}${runsOn}`
-        if (!outcome.asked) {
-          if (outcome.reopening === true) {
-            return answer(
-              { outcome: 'ok', agent: outcome.agent, asked: false, reopening: true, state: now },
-              `${called} had no turn running. Its sign-in changed after it started, so this app is reopening it on the current one now, which stops its background work. It reads who stopped it and why, and what is held for it goes in as it starts.`,
-            )
-          }
-          if (leftRunning !== null) {
-            return answer(
-              {
-                outcome: 'ok',
-                agent: outcome.agent,
-                asked: false,
-                state: now,
-                still_running: outcome.stillRunning,
-              },
-              `${called} had no turn running, so nothing was interrupted and it was not asked anything. Its state now: ${now}.${leftRunning}`,
-            )
-          }
-          return answer(
-            { outcome: 'ok', agent: outcome.agent, asked: false, state: now },
-            `${called} had no turn running, so nothing was interrupted and it was not asked anything. Its state now: ${now}.`,
+            { outcome: 'ok', agent: outcome.agent, asked: false, reopening: true, state: now },
+            `${called} had no turn running. Its sign-in changed after it started, so this app is reopening it on the current one now, which stops its background work. It reads who stopped it and why, and what is held for it goes in as it starts.`,
           )
         }
         if (leftRunning !== null) {
@@ -540,18 +513,35 @@ export function createInterruptAgentTool(
             {
               outcome: 'ok',
               agent: outcome.agent,
-              asked: true,
+              asked: false,
               state: now,
-              ...(outcome.ended === undefined ? {} : { ended: outcome.ended }),
               still_running: outcome.stillRunning,
             },
-            `${called} was ${ASKED_TO_STOP}. Its state now: ${now}.${leftRunning}`,
+            `${called} had no turn running, so nothing was interrupted and it was not asked anything. Its state now: ${now}.${leftRunning}`,
           )
         }
         return answer(
-          { outcome: 'ok', agent: outcome.agent, asked: true, state: now },
-          `${called} was ${ASKED_TO_STOP}. Its state now: ${now}.`,
+          { outcome: 'ok', agent: outcome.agent, asked: false, state: now },
+          `${called} had no turn running, so nothing was interrupted and it was not asked anything. Its state now: ${now}.`,
         )
-      }),
+      }
+      if (leftRunning !== null) {
+        return answer(
+          {
+            outcome: 'ok',
+            agent: outcome.agent,
+            asked: true,
+            state: now,
+            ...(outcome.ended === undefined ? {} : { ended: outcome.ended }),
+            still_running: outcome.stillRunning,
+          },
+          `${called} was ${ASKED_TO_STOP}. Its state now: ${now}.${leftRunning}`,
+        )
+      }
+      return answer(
+        { outcome: 'ok', agent: outcome.agent, asked: true, state: now },
+        `${called} was ${ASKED_TO_STOP}. Its state now: ${now}.`,
+      )
+    },
   }
 }

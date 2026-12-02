@@ -12487,8 +12487,8 @@ async function main() {
     // refusal, where a typed folder is checked by the same `checkSessionCwd` a launch runs, so a
     // person learns the path is refused before pressing send.
     //
-    // The rule is not gone: `checkCwd` is still on the wire and still enforced at launch
-    // (`runtime-host.ts`'s `resolveCwd`).
+    // The rule is not gone: the host's folder check and `resolveCwd` still enforce it at launch
+    // (`runtime-host.ts`).
     return notPerformed(
       'cwd-input and cwd-choose were deleted by 417 (HO-022 §2), and the project sheet — the ' +
         'other surface that asked at choose-time — went with projects at D-016; the refusal is ' +

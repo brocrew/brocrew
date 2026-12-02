@@ -56,7 +56,6 @@ export const TOOL_PERMANENCE: Readonly<Record<ToolRefusal, RailPermanence>> = {
   // **D-017 · R12 — and it no longer overstates**: it is said only about an id no conversation
   // has, and nothing makes an id exist.
   'no-such-agent': 'permanent',
-  'that-agent-has-several-conversations': 'permanent',
   // Permanent for THIS request: the same arguments will be malformed forever.
   'malformed-request': 'permanent',
   'agent-cannot-take-a-message': 'until-a-person-changes-it',
@@ -103,12 +102,7 @@ export const TOOL_PERMANENCE: Readonly<Record<ToolRefusal, RailPermanence>> = {
   'its-questions-could-not-all-be-read': 'while-this-holds',
   // Who created an agent never changes, so the same call is refused for good.
   'may-not-write-rules': 'permanent',
-  // **628 · `permanent`, and it is `that-agent-is-you`'s row one object over.** A
-  // `message_agent` naming work this caller HOLDS can never become the right call however long
-  // anybody waits: the direction is wrong, not the world. *Change the call, not the world* — and
-  // the call to change it to is named in the sentence.
-  'that-is-work-you-hold': 'permanent',
-  // **D-016** — the same row for the caller's own root.
+  // **D-016** — the caller's own root: the direction is wrong, so waiting cannot change it.
   'that-is-your-own-work': 'permanent',
   // **663 · a stop in flight** — the same call once it has landed, `that-conversation-has-not-
   // started`'s shape on the other side of a run.
@@ -119,11 +113,9 @@ export const TOOL_PERMANENCE: Readonly<Record<ToolRefusal, RailPermanence>> = {
   // a process slot or memory something else lets go of. The identical wake then succeeds with
   // nobody acting (`apps/desktop/test/a-shortage-that-clears-by-itself.test.ts`, walked to `ok`).
   'that-conversation-could-not-be-woken-just-now': 'while-this-holds',
-  // **D-016 · the name, the piece's giver and whether it has ended do not change by waiting.**
+  // **D-016 · the name and whether the piece has ended do not change by waiting.**
   'no-piece-by-that-name': 'permanent',
-  'the-giver-names-a-piece': 'permanent',
   'that-piece-has-ended': 'permanent',
-  'the-giver-briefs-a-piece': 'permanent',
   // **Permanent: closed is terminal too**, as taken back is.
   'that-piece-was-already-closed': 'permanent',
   // **D-016 · commit 6 — a conversation never gains a root.**
@@ -132,11 +124,6 @@ export const TOOL_PERMANENCE: Readonly<Record<ToolRefusal, RailPermanence>> = {
   // **F009 — the name is the call's**: the same name names nothing the next time either.
   'no-agent-by-that-name': 'permanent',
   'server-already-registered': 'permanent',
-  // The person deciding the waiting request, or requests, is what clears these two.
-  'server-already-asked-for': 'until-a-person-changes-it',
-  'too-many-server-requests': 'until-a-person-changes-it',
-  // Once the piece is handed over, the same message reaches the service.
-  'that-piece-is-still-queued': 'while-this-holds',
 }
 
 const TOOL_REMEDY: Readonly<Record<ToolRefusal, RefusalRemedy | null>> = {
@@ -146,7 +133,6 @@ const TOOL_REMEDY: Readonly<Record<ToolRefusal, RefusalRemedy | null>> = {
   'theme-too-large': 'change-what-you-sent-and-call-again',
   'theme-is-built-in': null,
   'no-such-agent': null,
-  'that-agent-has-several-conversations': null,
   'malformed-request': null,
   'agent-cannot-take-a-message': null,
   // **650 · the arm split out of the fold above carries the word that fold never could.**
@@ -204,9 +190,7 @@ const TOOL_REMEDY: Readonly<Record<ToolRefusal, RefusalRemedy | null>> = {
   // **D-016 · not retryable, so none carries an act** — the biconditional; each sentence names
   // the call that is right instead.
   'no-piece-by-that-name': null,
-  'the-giver-names-a-piece': null,
   'that-piece-has-ended': null,
-  'the-giver-briefs-a-piece': null,
   // **Nothing: the caller already did this**, as for a piece it took back itself.
   'that-piece-was-already-closed': null,
   // **D-016 · commit 6 · not retryable, so it carries no act** — the biconditional; the sentence
@@ -215,14 +199,10 @@ const TOOL_REMEDY: Readonly<Record<ToolRefusal, RefusalRemedy | null>> = {
   'work-record-unavailable': 'make-the-same-call-when-this-settles',
   // **F009 · permanent, so no act** — the sentence names the door that lists every agent.
   'no-agent-by-that-name': null,
-  // Not retryable, so no act: the sentences say what to do instead.
+  // Not retryable, so no act: the sentence says what to do instead.
   'server-already-registered': null,
-  'server-already-asked-for': null,
-  'too-many-server-requests': null,
-  'that-is-work-you-hold': null,
   // **D-016 · null, for the same reason** — permanent; the act is in the sentence.
   'that-is-your-own-work': null,
-  'that-piece-is-still-queued': 'make-the-same-call-when-this-settles',
 }
 
 /** **What a caller may do instead, or `null` because this app knows of nothing** (425). */
@@ -265,10 +245,6 @@ export const TOOL_SENTENCES: Readonly<Record<ToolRefusal, string>> = {
   ...THEME_TOOL_REASONS,
   'no-such-agent':
     'no conversation available to this call goes by that id or piece label, so nothing was done. list_agents names the conversations this app can run; list_profiles names every agent this app holds.',
-  // **D-017 · R12** — the act first, inside the cut; then which kinds of conversation this is.
-  // The detail carries every label; the refusal sentence names up to five.
-  'that-agent-has-several-conversations':
-    'make the same call with agent set to one of that agent\u2019s conversations, by a label the detail lists. It has more than one you can reach, so nothing was done.',
   'malformed-request':
     'the arguments did not match what this tool accepts, so nothing was done. The problems are listed in the detail: fix each one and call this tool again.',
   // **It says who can change it, because nothing the caller does will** (424). The old sentence
@@ -334,8 +310,6 @@ export const TOOL_SENTENCES: Readonly<Record<ToolRefusal, string>> = {
     "that piece wasn't taken back or closed: its question records could not be read. Check that record, then retry this call.",
   'may-not-write-rules':
     'Only the person and the profile that created an agent can change its standing rules. Propose the change with propose_agent_rules. Nothing was written.',
-  'that-is-work-you-hold':
-    'that is a piece you are HOLDING, so nothing was sent. To ask about it, call ask_question naming that piece; to hand it back finished, call reply_to_parent. A follow-up is about a piece you gave to somebody else; with ask_question the work stays yours and stays open, and reply_to_parent ends it.',
   // **D-016 · the act first, inside the cut** — and it names no verb that refuses a root. Said
   // at `message_agent` and at `update_work`, so it says *nothing was done*, true at both, and names
   // the acts of both doors and no other (D-023 · R2).
@@ -355,17 +329,12 @@ export const TOOL_SENTENCES: Readonly<Record<ToolRefusal, string>> = {
   // **D-016 · the act first, inside the cut** — where the right label is.
   'no-piece-by-that-name':
     'no piece by that name is available to this call, so nothing was done. Check its label or id with search_work or list_tasks.',
-  // **D-016 · it says what the caller MAY do**: the status line is its, and the name is its giver's.
-  'the-giver-names-a-piece':
-    'the one that gave you that piece names it, so its title was not changed. To have it called something else, ask it; you may set its status line.',
   // **D-016 · said about a status line, a new brief, a close and kept files**, so it says nothing
   // was changed, which is true of each. **F059** — `update_work` says which ending, when and by
   // whom ({@link anEndedPieceSaid}); this sentence is its fallback for a state that function does
   // not name, which no ended piece reaches today.
   'that-piece-has-ended':
     'that piece has ended — answered, closed or taken back — so nothing was changed: its last word stands. Only its title may still be changed.',
-  'the-giver-briefs-a-piece':
-    'only the conversation that gave you that piece can change its brief or done condition. Ask with ask_question to change the brief or done condition. Nothing was changed.',
   // **It says the caller did this**, as `that-piece-was-already-taken-back` does.
   'that-piece-was-already-closed':
     'that piece was already closed, so nothing was done. No further action on this piece is owed.',
@@ -376,15 +345,9 @@ export const TOOL_SENTENCES: Readonly<Record<ToolRefusal, string>> = {
   // **F009 · the act first, inside the cut** — spell a name the roster holds.
   'no-agent-by-that-name':
     'name an agent by the profile list_profiles gives it: no agent has that profile, so there is no record to read. list_profiles without profile names every agent.',
-  // The general forms; `request_mcp_server` says each with the name and numbers it met.
+  // The general form; `request_mcp_server` says it with the name it met.
   'server-already-registered':
     'ask the person with ask_question (a-person) to grant it to your profile if you need that server: one by that name or at that address is already registered, and a request cannot change a registered server, so nothing was asked.',
-  'server-already-asked-for':
-    'wait for the person to decide the request already waiting for a server by that name, so nothing new was asked. The conversation that made it is told when they decide.',
-  'too-many-server-requests':
-    'wait until one is decided: as many server requests as may wait are already waiting on the person, so nothing was asked.',
-  'that-piece-is-still-queued':
-    'Not sent: that piece is still queued. Change its brief with update_work.',
 }
 
 /**

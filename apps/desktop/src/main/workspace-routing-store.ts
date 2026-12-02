@@ -1,5 +1,6 @@
 import { writeAtomicallySync } from '@brobot2/runtime/atomic-write'
 import { isInside } from '@brobot2/shared/paths'
+import Database from 'better-sqlite3'
 import { createHash } from 'node:crypto'
 import {
   closeSync,
@@ -15,6 +16,24 @@ import {
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
 // Spelled with its extension: scripts and tests load this file in plain Node.
 import { workspaceKeySpelling } from './same-folder.ts'
+
+/** All list writers lock the same SQLite file before reading or replacing the JSON. */
+export function withWorkspaceListWrite(file: string, write: () => void): void {
+  mkdirSync(dirname(file), { recursive: true })
+  const lock = new Database(`${file}.write-lock.sqlite`)
+  try {
+    while (!lock.inTransaction) {
+      try {
+        lock.exec('BEGIN IMMEDIATE')
+      } catch (error) {
+        if (!(error instanceof Database.SqliteError) || error.code !== 'SQLITE_BUSY') throw error
+      }
+    }
+    write()
+  } finally {
+    lock.close()
+  }
+}
 
 export const WORKSPACE_LIST_REFUSAL = "BroCrew couldn't read its list of workspaces."
 export const WORKSPACE_POLICY_FILE = 'workspace-policy.json'

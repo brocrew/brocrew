@@ -1,7 +1,6 @@
 import { toolFieldProblems } from './field-problems'
 import { DONE } from '../agent-tool-answer-words'
 import {
-  type AgentToolAnswer,
   type AgentToolDefinition,
   agentToolHandlerInput,
   toolArgumentsAtHandler,
@@ -36,7 +35,6 @@ import { LONG_TEXT_SAID } from '../../../shared/text-budgets'
 export function createAskQuestionTool(
   host: Pick<AgentToolHost, 'raiseAQuestion' | 'questionDestination'>,
   by: Caller,
-  guarded: (run: () => Promise<AgentToolAnswer>) => Promise<AgentToolAnswer>,
 ): AgentToolDefinition & { readonly name: ToolName } {
   return {
     name: 'ask_question',
@@ -100,7 +98,7 @@ export function createAskQuestionTool(
       ),
     ),
     call: (args) =>
-      guarded(async () => {
+      (async () => {
         args = toolArgumentsAtHandler(args)
         // **The SAME list `reply_to_parent` refuses, shared rather than copied** (437). A
         // second list would be a rail with a typo in it the day either was extended.
@@ -246,14 +244,13 @@ export function createAskQuestionTool(
           },
           (delivery?.said ?? personReceipt) + overflowSaid,
         )
-      }).then(sendAnswer),
+      })().then(sendAnswer),
   }
 }
 
 export function createWithdrawQuestionTool(
   host: Pick<AgentToolHost, 'withdrawQuestion'>,
   by: Caller,
-  guarded: (run: () => Promise<AgentToolAnswer>) => Promise<AgentToolAnswer>,
 ): AgentToolDefinition & { readonly name: ToolName } {
   return {
     name: 'withdraw_question',
@@ -269,24 +266,23 @@ export function createWithdrawQuestionTool(
         .string()
         .describe('The request id, exactly as ask_question or request_action returned it.'),
     },
-    call: (args) =>
-      guarded(async () => {
-        const question = args.question
-        if (typeof question !== 'string' || question.length === 0) {
-          return refusalAnswer(
-            refuseTool('malformed-request', { problems: ['question is required'] }),
-          )
-        }
-        const withdrawn = host.withdrawQuestion({ requestId: question }, by)
-        if (!withdrawn.ok) {
-          const carried = carryQuestionRefusal(withdrawn.refusal)
-          return answer(carried, `refused (${withdrawn.refusal.rail}): ${withdrawn.refusal.reason}`)
-        }
-        return answer(
-          { outcome: 'ok', question: withdrawn.question },
-          // The id the call named is not said back.
-          DONE,
+    call: async (args) => {
+      const question = args.question
+      if (typeof question !== 'string' || question.length === 0) {
+        return refusalAnswer(
+          refuseTool('malformed-request', { problems: ['question is required'] }),
         )
-      }),
+      }
+      const withdrawn = host.withdrawQuestion({ requestId: question }, by)
+      if (!withdrawn.ok) {
+        const carried = carryQuestionRefusal(withdrawn.refusal)
+        return answer(carried, `refused (${withdrawn.refusal.rail}): ${withdrawn.refusal.reason}`)
+      }
+      return answer(
+        { outcome: 'ok', question: withdrawn.question },
+        // The id the call named is not said back.
+        DONE,
+      )
+    },
   }
 }

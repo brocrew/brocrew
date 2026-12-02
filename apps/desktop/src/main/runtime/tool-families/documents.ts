@@ -13,7 +13,6 @@ import {
   type Words,
 } from '../../../shared/last-exchange'
 import {
-  type AgentToolAnswer,
   type AgentToolDefinition,
   agentToolHandlerInput,
   toolArgumentsAtHandler,
@@ -365,7 +364,6 @@ export function createReadDocumentTool(
   host: Pick<AgentToolHost, 'readResource'>,
   readerInputs: ReturnType<typeof readerFields>['readerInputs'],
   readerFieldRefusal: ReturnType<typeof readerFields>['readerFieldRefusal'],
-  guarded: (run: () => Promise<AgentToolAnswer>) => Promise<AgentToolAnswer>,
 ): AgentToolDefinition & { readonly name: ToolName } {
   return {
     name: 'read_document',
@@ -389,44 +387,40 @@ export function createReadDocumentTool(
         agentToolHandlerInput(schema),
       ]),
     ),
-    call: (args) =>
-      guarded(async () => {
-        args = toolArgumentsAtHandler(args)
-        const { resource } = args
-        if (typeof resource !== 'string' || resource.length === 0) {
-          return readerFieldRefusal('read_document', args, ['resource is required'])!
-        }
-        const fieldRefusal = readerFieldRefusal('read_document', args)
-        if (fieldRefusal !== null) return fieldRefusal
-        // **Nothing here asks who may read what** — the module note's rule. What arrives is a
-        // `RESOURCE_RAILS` refusal already in `341`'s shape, so it is carried rather than
-        // translated: the store's absence, an id that names nothing, and the byte rails.
-        const read = host.readResource(resource)
-        if (!read.ok) {
-          return answer(
-            { ...read.refusal },
-            `refused (${read.refusal.rail}): ${read.refusal.reason}`,
-          )
-        }
-        const content = read.content
-        return answer(
-          {
-            outcome: 'ok',
-            resource: read.resource.resource,
-            piece: read.resource.piece,
-            name: read.resource.name,
-            role: read.resource.role,
-            sha256: read.resource.sha256,
-            form: read.form,
-            content: {
-              path: content.path,
-              mimeType: content.mimeType,
-              bytes: content.bytes,
-            },
+    call: async (args) => {
+      args = toolArgumentsAtHandler(args)
+      const { resource } = args
+      if (typeof resource !== 'string' || resource.length === 0) {
+        return readerFieldRefusal('read_document', args, ['resource is required'])!
+      }
+      const fieldRefusal = readerFieldRefusal('read_document', args)
+      if (fieldRefusal !== null) return fieldRefusal
+      // **Nothing here asks who may read what** — the module note's rule. What arrives is a
+      // `RESOURCE_RAILS` refusal already in `341`'s shape, so it is carried rather than
+      // translated: the store's absence, an id that names nothing, and the byte rails.
+      const read = host.readResource(resource)
+      if (!read.ok) {
+        return answer({ ...read.refusal }, `refused (${read.refusal.rail}): ${read.refusal.reason}`)
+      }
+      const content = read.content
+      return answer(
+        {
+          outcome: 'ok',
+          resource: read.resource.resource,
+          piece: read.resource.piece,
+          name: read.resource.name,
+          role: read.resource.role,
+          sha256: read.resource.sha256,
+          form: read.form,
+          content: {
+            path: content.path,
+            mimeType: content.mimeType,
+            bytes: content.bytes,
           },
-          `Kept file: ${pathSaid(content.path)}\nType: ${content.mimeType}. Size: ${content.bytes} bytes.`,
-        )
-      }),
+        },
+        `Kept file: ${pathSaid(content.path)}\nType: ${content.mimeType}. Size: ${content.bytes} bytes.`,
+      )
+    },
   }
 }
 
@@ -439,7 +433,6 @@ export function createReadTranscriptTool(
   me: string,
   readerInputs: ReturnType<typeof readerFields>['readerInputs'],
   readerFieldRefusal: ReturnType<typeof readerFields>['readerFieldRefusal'],
-  guarded: (run: () => Promise<AgentToolAnswer>) => Promise<AgentToolAnswer>,
 ): AgentToolDefinition & { readonly name: ToolName } {
   return {
     /** Read a known conversation without sending or starting anything. */
@@ -454,165 +447,168 @@ export function createReadTranscriptTool(
         agentToolHandlerInput(schema),
       ]),
     ),
-    call: (args) =>
-      guarded(async () => {
-        args = toolArgumentsAtHandler(args)
-        const problems: string[] = []
-        const agent = args.agent
-        if (typeof agent !== 'string' || agent.length === 0) problems.push('agent is required')
-        const turnsBack = args.turns_back ?? TURNS_BACK_DEFAULT
-        if (
-          typeof turnsBack !== 'number' ||
-          !Number.isInteger(turnsBack) ||
-          turnsBack < 1 ||
-          turnsBack > TURNS_BACK_MAX
-        ) {
-          problems.push(`turns_back must be a whole number from 1 to ${String(TURNS_BACK_MAX)}`)
-        }
-        const search = args.search
-        if (search !== undefined && (typeof search !== 'string' || search.trim() === '')) {
-          problems.push('search, when given, must be some words')
-        }
-        const nameGiven = (field: 'from' | 'about'): string | undefined => {
-          const value = args[field]
-          if (value === undefined) return undefined
-          if (typeof value === 'string' && value.trim() !== '') return value.trim()
-          problems.push(`${field}, when given, must name it`)
-          return undefined
-        }
-        const from = nameGiven('from')
-        const about = nameGiven('about')
-        const timeOf = (field: 'since' | 'until'): number | undefined => {
-          const value = args[field]
-          if (value === undefined) return undefined
-          const dateOnly = typeof value === 'string' && ISO_DATE.safeParse(value).success
-          const at =
-            typeof value === 'string' && (dateOnly || ISO_DATE_TIME.safeParse(value).success)
-              ? // A date alone for `until` is the whole of that day, as the other readers take it.
-                Date.parse(value) + (field === 'until' && dateOnly ? 86_399_999 : 0)
-              : Number.NaN
-          if (Number.isNaN(at)) problems.push(`${field}, when given, must be an ISO 8601 time`)
-          return at
-        }
-        const since = timeOf('since')
-        const until = timeOf('until')
-        const before = args.before
-        if (
-          before !== undefined &&
-          (typeof before !== 'number' || !Number.isInteger(before) || before < 0)
-        ) {
-          problems.push('before, when given, must be a turn’s place, as an answer names it')
-        }
-        const kind = args.kind
-        if (kind !== undefined && kind !== 'received' && kind !== 'answers') {
-          problems.push('kind, when given, must be one of received, answers')
-        }
-        if (problems.length > 0 || typeof agent !== 'string' || typeof turnsBack !== 'number') {
-          return readerFieldRefusal('read_transcript', args, problems)!
-        }
-        const fieldRefusal = readerFieldRefusal('read_transcript', args)
-        if (fieldRefusal !== null) return fieldRefusal
-        // A known piece label names its owner for this read.
-        const addressed = host.theConversationAddressed(agent, by, me, 'reading')
-        const read = host.readTranscript(addressed, {
-          back: turnsBack,
-          search: typeof search === 'string' ? search.trim() : null,
-          ...(from === undefined ? {} : { from }),
-          ...(since === undefined ? {} : { since }),
-          ...(until === undefined ? {} : { until }),
-          ...(typeof before === 'number' ? { before } : {}),
-          ...(about === undefined ? {} : { about }),
-          ...(kind === 'received' || kind === 'answers' ? { kind } : {}),
-        })
-        if (!read.ok) {
-          return refusalAnswer(
-            refuseTool(
-              read.refusal,
-              read.field === undefined
-                ? { agent: addressed }
-                : { [read.field]: read.field === 'from' ? from : about },
+    call: async (args) => {
+      args = toolArgumentsAtHandler(args)
+      const problems: string[] = []
+      const agent = args.agent
+      if (typeof agent !== 'string' || agent.length === 0) problems.push('agent is required')
+      const turnsBack = args.turns_back ?? TURNS_BACK_DEFAULT
+      if (
+        typeof turnsBack !== 'number' ||
+        !Number.isInteger(turnsBack) ||
+        turnsBack < 1 ||
+        turnsBack > TURNS_BACK_MAX
+      ) {
+        problems.push(`turns_back must be a whole number from 1 to ${String(TURNS_BACK_MAX)}`)
+      }
+      const search = args.search
+      if (search !== undefined && (typeof search !== 'string' || search.trim() === '')) {
+        problems.push('search, when given, must be some words')
+      }
+      const nameGiven = (field: 'from' | 'about'): string | undefined => {
+        const value = args[field]
+        if (value === undefined) return undefined
+        if (typeof value === 'string' && value.trim() !== '') return value.trim()
+        problems.push(`${field}, when given, must name it`)
+        return undefined
+      }
+      const from = nameGiven('from')
+      const about = nameGiven('about')
+      const timeOf = (field: 'since' | 'until'): number | undefined => {
+        const value = args[field]
+        if (value === undefined) return undefined
+        const dateOnly = typeof value === 'string' && ISO_DATE.safeParse(value).success
+        const at =
+          typeof value === 'string' && (dateOnly || ISO_DATE_TIME.safeParse(value).success)
+            ? // A date alone for `until` is the whole of that day, as the other readers take it.
+              Date.parse(value) + (field === 'until' && dateOnly ? 86_399_999 : 0)
+            : Number.NaN
+        if (Number.isNaN(at)) problems.push(`${field}, when given, must be an ISO 8601 time`)
+        return at
+      }
+      const since = timeOf('since')
+      const until = timeOf('until')
+      const before = args.before
+      if (
+        before !== undefined &&
+        (typeof before !== 'number' || !Number.isInteger(before) || before < 0)
+      ) {
+        problems.push('before, when given, must be a turn’s place, as an answer names it')
+      }
+      const kind = args.kind
+      if (kind !== undefined && kind !== 'received' && kind !== 'answers') {
+        problems.push('kind, when given, must be one of received, answers')
+      }
+      if (problems.length > 0 || typeof agent !== 'string' || typeof turnsBack !== 'number') {
+        return readerFieldRefusal('read_transcript', args, problems)!
+      }
+      const fieldRefusal = readerFieldRefusal('read_transcript', args)
+      if (fieldRefusal !== null) return fieldRefusal
+      // A known piece label names its owner for this read.
+      const addressed = host.theConversationAddressed(agent, by, me, 'reading')
+      const read = host.readTranscript(addressed, {
+        back: turnsBack,
+        search: typeof search === 'string' ? search.trim() : null,
+        ...(from === undefined ? {} : { from }),
+        ...(since === undefined ? {} : { since }),
+        ...(until === undefined ? {} : { until }),
+        ...(typeof before === 'number' ? { before } : {}),
+        ...(about === undefined ? {} : { about }),
+        ...(kind === 'received' || kind === 'answers' ? { kind } : {}),
+      })
+      if (!read.ok) {
+        return refusalAnswer(
+          refuseTool(
+            read.refusal,
+            read.field === undefined
+              ? { agent: addressed }
+              : { [read.field]: read.field === 'from' ? from : about },
+          ),
+        )
+      }
+      const filtered =
+        search !== undefined ||
+        from !== undefined ||
+        since !== undefined ||
+        until !== undefined ||
+        before !== undefined ||
+        about !== undefined ||
+        kind !== undefined
+      const shownKind = kind === 'received' || kind === 'answers' ? kind : undefined
+      // **D-016 · commit 7 · R3 — each sender by the piece it owns**, never by its id; the
+      // subject keeps its agent's name — the caller just named it, and the words say *its*.
+      const called = namedByItsWorkOnce(host)
+      const named = (who: AConversation): string => called(who.conversation, who.about ?? null)
+      const head = host.nameByItsWork(addressed)
+      const whole = [
+        head,
+        filtered
+          ? matchedTurnsText(
+              read.name,
+              read.turns,
+              read.matched,
+              named,
+              olderTurnsWayOn(turnsBack, read.turns),
+              shownKind,
+            )
+          : transcriptText(
+              read.name,
+              read.lastExchange,
+              read.turns,
+              read.older ? olderTurnsWayOn(turnsBack, read.turns) : null,
+              named,
             ),
-          )
-        }
-        const filtered =
-          search !== undefined ||
-          from !== undefined ||
-          since !== undefined ||
-          until !== undefined ||
-          before !== undefined ||
-          about !== undefined ||
-          kind !== undefined
-        const shownKind = kind === 'received' || kind === 'answers' ? kind : undefined
-        // **D-016 · commit 7 · R3 — each sender by the piece it owns**, never by its id; the
-        // subject keeps its agent's name — the caller just named it, and the words say *its*.
-        const called = namedByItsWorkOnce(host)
-        const named = (who: AConversation): string => called(who.conversation, who.about ?? null)
-        const head = host.nameByItsWork(addressed)
-        const whole = [
-          head,
-          filtered
-            ? matchedTurnsText(
+      ].join('\n\n')
+      // The short form, and the folder its path names, only for a reply too long to go whole.
+      const short =
+        whole.length <= SHORT_REPLY_CHARACTERS
+          ? undefined
+          : [
+              head,
+              shortTranscriptText(
                 read.name,
                 read.turns,
                 read.matched,
                 named,
-                olderTurnsWayOn(turnsBack, read.turns),
+                read.readAt,
+                SHORT_REPLY_CHARACTERS - head.length - 2 - roomForTheReplyPath(),
                 shownKind,
-              )
-            : transcriptText(
-                read.name,
-                read.lastExchange,
-                read.turns,
-                read.older ? olderTurnsWayOn(turnsBack, read.turns) : null,
-                named,
               ),
-        ].join('\n\n')
-        // The short form, and the folder its path names, only for a reply too long to go whole.
-        const short =
-          whole.length <= SHORT_REPLY_CHARACTERS
-            ? undefined
-            : [
-                head,
-                shortTranscriptText(
-                  read.name,
-                  read.turns,
-                  read.matched,
-                  named,
-                  read.readAt,
-                  SHORT_REPLY_CHARACTERS - head.length - 2 - roomForTheReplyPath(),
-                  shownKind,
-                ),
-              ].join('\n\n')
-        return answer(
-          {
-            outcome: 'ok',
-            agent: addressed,
-            name: read.name,
-            last_exchange: {
-              received:
-                read.lastExchange.received === null
-                  ? null
-                  : receivedPayload(read.lastExchange.received),
-              answer:
-                read.lastExchange.answer === null ? null : wordsPayload(read.lastExchange.answer),
-              ...(read.lastExchange.sinceThenItsProviderStartedATurn === true
-                ? { since_then_its_provider_started_a_turn: true }
-                : {}),
-            },
-            turns: read.turns.map((turn) => ({
-              // **F080** — a turn its provider started names no message, and says so.
-              ...('startedByItsProvider' in turn
-                ? { started_by_its_provider: { after: turn.startedByItsProvider.after } }
-                : { received: receivedPayload(turn.received) }),
-              said: turn.said === null ? null : wordsPayload(turn.said),
-            })),
-            older: read.older,
-            matched: read.matched,
+            ].join('\n\n')
+      return answer(
+        {
+          outcome: 'ok',
+          agent: addressed,
+          name: read.name,
+          last_exchange: {
+            received:
+              read.lastExchange.received === null
+                ? null
+                : receivedPayload(read.lastExchange.received),
+            answer:
+              read.lastExchange.answer === null ? null : wordsPayload(read.lastExchange.answer),
+            ...(read.lastExchange.sinceThenItsProviderStartedATurn === true
+              ? { since_then_its_provider_started_a_turn: true }
+              : {}),
           },
-          whole,
-          short,
-        )
-      }),
+          turns: read.turns.map((turn) => ({
+            // **F080** — a turn its provider started names no message, and says so.
+            ...('startedByItsProvider' in turn
+              ? {
+                  started_by_its_provider: {
+                    after: turn.startedByItsProvider.after,
+                  },
+                }
+              : { received: receivedPayload(turn.received) }),
+            said: turn.said === null ? null : wordsPayload(turn.said),
+          })),
+          older: read.older,
+          matched: read.matched,
+        },
+        whole,
+        short,
+      )
+    },
   }
 }
 
@@ -621,7 +617,6 @@ export function createFindFilesTool(
   me: string,
   readerInputs: ReturnType<typeof readerFields>['readerInputs'],
   readerFieldRefusal: ReturnType<typeof readerFields>['readerFieldRefusal'],
-  guarded: (run: () => Promise<AgentToolAnswer>) => Promise<AgentToolAnswer>,
 ): AgentToolDefinition & { readonly name: ToolName } {
   return {
     name: 'find_files',
@@ -647,138 +642,139 @@ export function createFindFilesTool(
         agentToolHandlerInput(schema),
       ]),
     ),
-    call: (args) =>
-      guarded(async () => {
-        args = toolArgumentsAtHandler(args)
-        const problems: string[] = []
-        const where = args.where ?? 'tree'
-        if (where !== 'tree' && where !== 'everywhere') {
-          problems.push(`where, when given, must be one of ${FIND_WHERE_INPUT.members.join(', ')}`)
-        }
-        const said = args.words
-        const words =
-          typeof said === 'string'
-            ? [
-                ...new Set(
-                  said
-                    .toLowerCase()
-                    .split(/\s+/)
-                    .filter((word) => word.length > 0),
-                ),
-              ]
-            : []
-        if (said !== undefined && (typeof said !== 'string' || words.length === 0)) {
-          problems.push('words, when given, must hold at least one word')
-        }
-        if (words.length > MOST_WORDS_FOUND) {
-          problems.push(`words holds at most ${String(MOST_WORDS_FOUND)} words`)
-        }
-        const olderThan = args.older_than
-        if (olderThan !== undefined && (typeof olderThan !== 'string' || olderThan.length === 0)) {
-          problems.push('older_than, when given, must be the older_than an earlier answer gave')
-        }
-        if (problems.length > 0) {
-          return readerFieldRefusal('find_files', args, problems)!
-        }
-        const fieldRefusal = readerFieldRefusal('find_files', args)
-        if (fieldRefusal !== null) return fieldRefusal
-        const found = await host.findKeptFiles(me, {
-          where: where === 'everywhere' ? 'everywhere' : 'tree',
-          words,
-          olderThan: typeof olderThan === 'string' ? olderThan : null,
-        })
-        if (!found.ok) {
-          // **The argument is what is wrong, and the answer says how to mend it**: the id came
-          // from an earlier answer of this tool, not from a reply or a piece record.
-          return readerFieldRefusal('find_files', args, [
-            `older_than names no file this app keeps: pass the id an earlier find_files answer gave, or leave it out to start from the newest`,
-          ])!
-        }
-        const scope = where === 'everywhere' ? 'kept anywhere' : 'on your tree'
-        const lines = found.files.map((one) => foundFileLine(one, found.readAt))
-        // The searched words are not quoted back. The cursor is said only on an empty page, which
-        // would otherwise claim that nothing is kept.
-        const before = olderThan === undefined ? '' : ` before ${String(olderThan)}`
-        const head =
-          words.length > 0
-            ? found.files.length === 0
-              ? noFileHoldsThoseWords(`${scope}${before}`)
-              : filesHoldingThoseWords(scope)
-            : found.files.length === 0
-              ? `No files are ${scope}${before}.`
-              : `Files ${scope}, newest first:`
-        const notes = [
-          ...(found.textUnread === 0
-            ? []
-            : [
-                `The text of ${found.textUnread === 1 ? '1 file' : `${String(found.textUnread)} files`} could not be read, so only ${found.textUnread === 1 ? 'its' : 'their'} names and pieces were searched.`,
-              ]),
-          ...(found.goOnFrom === null
-            ? []
-            : [
-                `${
-                  found.older >= OLDER_FILES_COUNTED
-                    ? `${OLDER_FILES_COUNTED.toLocaleString('en-US')} or more older files were`
-                    : found.older === 1
-                      ? '1 older file was'
-                      : `${found.older.toLocaleString('en-US')} older files were`
-                } not ${words.length === 0 ? 'listed' : 'looked through'}: call find_files again with older_than: ${found.goOnFrom}${where === 'everywhere' ? ', where: everywhere' : ''}${words.length === 0 ? '' : ' and the same words'} to go on.`,
-              ]),
-        ]
-        const after = found.files.length === 0 ? [] : [READ_ONE_WITH_READ_DOCUMENT]
-        const whole = [[head, ...lines].join('\n'), ...notes, ...after].join('\n\n')
-        // The short form only for a reply too long to go whole: a line a file, and how to go on.
-        const count = found.files.length
-        const short =
-          whole.length <= SHORT_REPLY_CHARACTERS
-            ? undefined
-            : shortList(
-                (shown) =>
-                  `${head}\n${
-                    shown === count
-                      ? `${String(count)} ${count === 1 ? 'file' : 'files'}, each cut short:`
-                      : `${String(count)} files; the first ${String(shown)}, each cut short:`
-                  }`,
-                found.files.map((one) => foundFileFirstLine(one, found.readAt)),
-                [...notes, ...after],
-              )
-        return answer(
-          {
-            outcome: 'ok',
-            where,
-            ...(words.length === 0 ? {} : { words }),
-            files: found.files.map((one) => ({
-              resource: one.file.resourceId,
-              name: one.file.name,
-              title: one.file.title,
-              role: one.file.role,
-              piece: one.file.piece,
-              label: one.file.label,
-              piece_title: one.file.pieceTitle,
-              added_by:
-                one.file.addedBy === null
-                  ? null
-                  : { name: one.file.addedBy.name, profile: one.file.addedBy.identity },
-              kept_at: one.file.keptAt,
-              ...(one.foundIn.length === 0 ? {} : { found_in: one.foundIn }),
-              ...(one.excerpt === null ? {} : { excerpt: one.excerpt }),
-            })),
-            looked: found.looked,
-            older: found.older,
-            older_than: found.goOnFrom,
-            ...(found.textUnread === 0 ? {} : { text_unread: found.textUnread }),
-          },
-          whole,
-          short,
-        )
-      }),
+    call: async (args) => {
+      args = toolArgumentsAtHandler(args)
+      const problems: string[] = []
+      const where = args.where ?? 'tree'
+      if (where !== 'tree' && where !== 'everywhere') {
+        problems.push(`where, when given, must be one of ${FIND_WHERE_INPUT.members.join(', ')}`)
+      }
+      const said = args.words
+      const words =
+        typeof said === 'string'
+          ? [
+              ...new Set(
+                said
+                  .toLowerCase()
+                  .split(/\s+/)
+                  .filter((word) => word.length > 0),
+              ),
+            ]
+          : []
+      if (said !== undefined && (typeof said !== 'string' || words.length === 0)) {
+        problems.push('words, when given, must hold at least one word')
+      }
+      if (words.length > MOST_WORDS_FOUND) {
+        problems.push(`words holds at most ${String(MOST_WORDS_FOUND)} words`)
+      }
+      const olderThan = args.older_than
+      if (olderThan !== undefined && (typeof olderThan !== 'string' || olderThan.length === 0)) {
+        problems.push('older_than, when given, must be the older_than an earlier answer gave')
+      }
+      if (problems.length > 0) {
+        return readerFieldRefusal('find_files', args, problems)!
+      }
+      const fieldRefusal = readerFieldRefusal('find_files', args)
+      if (fieldRefusal !== null) return fieldRefusal
+      const found = await host.findKeptFiles(me, {
+        where: where === 'everywhere' ? 'everywhere' : 'tree',
+        words,
+        olderThan: typeof olderThan === 'string' ? olderThan : null,
+      })
+      if (!found.ok) {
+        // **The argument is what is wrong, and the answer says how to mend it**: the id came
+        // from an earlier answer of this tool, not from a reply or a piece record.
+        return readerFieldRefusal('find_files', args, [
+          `older_than names no file this app keeps: pass the id an earlier find_files answer gave, or leave it out to start from the newest`,
+        ])!
+      }
+      const scope = where === 'everywhere' ? 'kept anywhere' : 'on your tree'
+      const lines = found.files.map((one) => foundFileLine(one, found.readAt))
+      // The searched words are not quoted back. The cursor is said only on an empty page, which
+      // would otherwise claim that nothing is kept.
+      const before = olderThan === undefined ? '' : ` before ${String(olderThan)}`
+      const head =
+        words.length > 0
+          ? found.files.length === 0
+            ? noFileHoldsThoseWords(`${scope}${before}`)
+            : filesHoldingThoseWords(scope)
+          : found.files.length === 0
+            ? `No files are ${scope}${before}.`
+            : `Files ${scope}, newest first:`
+      const notes = [
+        ...(found.textUnread === 0
+          ? []
+          : [
+              `The text of ${found.textUnread === 1 ? '1 file' : `${String(found.textUnread)} files`} could not be read, so only ${found.textUnread === 1 ? 'its' : 'their'} names and pieces were searched.`,
+            ]),
+        ...(found.goOnFrom === null
+          ? []
+          : [
+              `${
+                found.older >= OLDER_FILES_COUNTED
+                  ? `${OLDER_FILES_COUNTED.toLocaleString('en-US')} or more older files were`
+                  : found.older === 1
+                    ? '1 older file was'
+                    : `${found.older.toLocaleString('en-US')} older files were`
+              } not ${words.length === 0 ? 'listed' : 'looked through'}: call find_files again with older_than: ${found.goOnFrom}${where === 'everywhere' ? ', where: everywhere' : ''}${words.length === 0 ? '' : ' and the same words'} to go on.`,
+            ]),
+      ]
+      const after = found.files.length === 0 ? [] : [READ_ONE_WITH_READ_DOCUMENT]
+      const whole = [[head, ...lines].join('\n'), ...notes, ...after].join('\n\n')
+      // The short form only for a reply too long to go whole: a line a file, and how to go on.
+      const count = found.files.length
+      const short =
+        whole.length <= SHORT_REPLY_CHARACTERS
+          ? undefined
+          : shortList(
+              (shown) =>
+                `${head}\n${
+                  shown === count
+                    ? `${String(count)} ${count === 1 ? 'file' : 'files'}, each cut short:`
+                    : `${String(count)} files; the first ${String(shown)}, each cut short:`
+                }`,
+              found.files.map((one) => foundFileFirstLine(one, found.readAt)),
+              [...notes, ...after],
+            )
+      return answer(
+        {
+          outcome: 'ok',
+          where,
+          ...(words.length === 0 ? {} : { words }),
+          files: found.files.map((one) => ({
+            resource: one.file.resourceId,
+            name: one.file.name,
+            title: one.file.title,
+            role: one.file.role,
+            piece: one.file.piece,
+            label: one.file.label,
+            piece_title: one.file.pieceTitle,
+            added_by:
+              one.file.addedBy === null
+                ? null
+                : {
+                    name: one.file.addedBy.name,
+                    profile: one.file.addedBy.identity,
+                  },
+            kept_at: one.file.keptAt,
+            ...(one.foundIn.length === 0 ? {} : { found_in: one.foundIn }),
+            ...(one.excerpt === null ? {} : { excerpt: one.excerpt }),
+          })),
+          looked: found.looked,
+          older: found.older,
+          older_than: found.goOnFrom,
+          ...(found.textUnread === 0 ? {} : { text_unread: found.textUnread }),
+        },
+        whole,
+        short,
+      )
+    },
   }
 }
 
 export function createSearchPastWorkTool(
   host: Pick<AgentToolHost, 'searchPastWork'>,
   me: string,
-  guarded: (run: () => Promise<AgentToolAnswer>) => Promise<AgentToolAnswer>,
 ): AgentToolDefinition & { readonly name: ToolName } {
   return {
     name: 'search_past_work' as const,
@@ -786,7 +782,7 @@ export function createSearchPastWorkTool(
     beyondItsRails: 'nothing-its-rails-do-not-cover' as const,
     input: pastWorkSearchQuery.shape,
     call: (args: Record<string, unknown>) =>
-      guarded(async () => {
+      (async () => {
         const input = pastWorkSearchQuery.safeParse(args)
         const found = input.success
           ? ((await host.searchPastWork?.(
@@ -798,7 +794,11 @@ export function createSearchPastWorkTool(
                 ? { from: input.data.from, to: input.data.to }
                 : input.data.from === undefined && input.data.to === undefined
                   ? undefined
-                  : { from: input.data.from, to: input.data.to, includeWork: true },
+                  : {
+                      from: input.data.from,
+                      to: input.data.to,
+                      includeWork: true,
+                    },
             )) ?? {
               ok: false as const,
               reason: 'unavailable' as const,
@@ -854,6 +854,6 @@ export function createSearchPastWorkTool(
           whole,
           short,
         )
-      }),
+      })(),
   }
 }

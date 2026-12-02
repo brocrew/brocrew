@@ -20,12 +20,9 @@ import {
   type PersonsQueueView,
   type WaitingOnWhoWroteView,
 } from '../../src/renderer/src/lib/persons-queue'
-import { createSessionStore } from '../../src/renderer/src/lib/session-store'
 import { OPEN_THE_CONVERSATION } from '../../src/renderer/src/lib/taking-over'
-import type { RuntimeBridge } from '../../src/shared/runtime-ipc'
 
 import type { WaitingOnWhoWrote } from '../../src/shared/waiting-on-who-wrote'
-import { everythingOverTheWire } from '../lib/the-wire'
 import { mount, unmountAll, visible, type Mounted } from './harness'
 
 /**
@@ -372,23 +369,3 @@ describe('§6 · the overlay’s corner counts it, lists it, and leaves before i
 })
 
 /* -------------------------------------------------------------- §7 · the store read */
-
-/** A bridge with exactly `waitingOnWhoWroteForAPerson` on it — the asks' test's pattern. */
-function bridgeFor(answer: () => Promise<LedgerWalk<WaitingOnWhoWrote>>): RuntimeBridge {
-  return everythingOverTheWire({
-    waitingOnWhoWroteForAPerson: answer,
-    onEvent: () => () => {},
-    onLiveness: () => () => {},
-  }) as unknown as RuntimeBridge
-}
-
-describe('§7 · a refused read is a value, never an empty list', () => {
-  it('a refused read is null, and an answered one is handed on whole', async () => {
-    const refused = createSessionStore(
-      bridgeFor(() => Promise.reject(new Error('the host is gone'))),
-    )
-    await expect(refused.waitingOnWhoWroteForAPerson()).resolves.toBeNull()
-    const answered = createSessionStore(bridgeFor(() => Promise.resolve(walkOf([aPieceWaiting()]))))
-    await expect(answered.waitingOnWhoWroteForAPerson()).resolves.toEqual(walkOf([aPieceWaiting()]))
-  })
-})

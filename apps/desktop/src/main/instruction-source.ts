@@ -13,7 +13,7 @@ import { readTextFile, realPathOf } from './read-text-file'
  * Limit an on-demand instruction read; truncation reports the original byte count so the viewer
  * can disclose that it is showing only part of the file.
  */
-export const MAX_INSTRUCTION_BYTES = 512 * 1024
+const MAX_INSTRUCTION_BYTES = 512 * 1024
 
 /** What one instruction file reads as, or why it did not. */
 export type InstructionSourceResult =

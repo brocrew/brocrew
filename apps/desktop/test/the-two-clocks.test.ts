@@ -528,13 +528,16 @@ describe('398 · 612 · the two clocks this app had, and the nothing that replac
       const passed = aHistoricalForward(pm, worker, raised.id)
 
       const { executeRuntimeCommand } = await import('../src/main/runtime/ipc')
-      const answered = (await executeRuntimeCommand(host, window, {
-        kind: 'questionsForAPerson',
+      const queue = (await executeRuntimeCommand(host, window, {
+        kind: 'personsQueue',
       })) as {
-        rows: { request: { requestId: string }; sentence: string }[]
-        walk: string
-        ledgers: number
+        questions: {
+          rows: { request: { requestId: string }; sentence: string }[]
+          walk: string
+          ledgers: number
+        } | null
       }
+      const answered = queue.questions!
       // ⚑ **612 · the row on the wire is the PASSER's** — see §6's chain test.
       expect(answered.rows.map((one) => one.request.requestId)).toEqual([passed])
       expect(answered.rows[0]?.sentence).toContain('waiting on you')

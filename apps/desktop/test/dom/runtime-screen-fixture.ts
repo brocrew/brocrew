@@ -1,5 +1,8 @@
 import { combinedPersonsQueue } from '../helpers/combined-persons-queue'
 import { expect, vi } from 'vitest'
+import type { LedgerWalk, PersonsQuestion } from '../../src/shared/question-contracts'
+import type { WorkIncident } from '../../src/shared/work-incidents'
+import type { PersonsQuestionsRead } from '../../src/shared/persons-questions-read'
 import { readingOf } from './forest-fixture'
 import { createSessionStore, type SessionStore } from '../../src/renderer/src/lib/session-store'
 import { createAgentStore } from '../../src/renderer/src/lib/agent-store'
@@ -179,11 +182,13 @@ export const runtime = {
   resolveProviderLaunch: async (input: Parameters<RuntimeBridge['resolveProviderLaunch']>[0]) =>
     resolveProviderLaunch(input, null),
   providerVersions: vi.fn(async () => []),
-  questionsForAPerson: vi.fn<RuntimeBridge['questionsForAPerson']>(async () => walk()),
+  questionsForAPerson: vi.fn<() => Promise<PersonsQuestionsRead<PersonsQuestion>>>(async () =>
+    walk(),
+  ),
   decisionsForAPerson: vi.fn(async () => walk()),
   stalledWorkForAPerson: vi.fn(async () => walk()),
   stoppedWorkForAPerson: vi.fn(async () => walk()),
-  workIncidentsForAPerson: vi.fn<RuntimeBridge['workIncidentsForAPerson']>(async () => walk()),
+  workIncidentsForAPerson: vi.fn<() => Promise<LedgerWalk<WorkIncident>>>(async () => walk()),
   waitingOnWhoWroteForAPerson: vi.fn(async () => walk()),
   instructionAsksForAPerson: vi.fn(async () => []),
   mcpServerRequestsForAPerson: vi.fn(async () => []),

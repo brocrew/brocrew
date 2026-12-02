@@ -16,14 +16,11 @@ describe('221 §3 · and the wire still refuses past the bound', () => {
     expect(runtimeCommandSchema.safeParse(answer('n'.repeat(1_281))).success).toBe(false)
   })
 
-  it('🔴 accepts a value AT the ceiling and refuses one past it, on all three fields', () => {
+  it('🔴 accepts a value AT the ceiling and refuses one past it, on both fields', () => {
     const ok = (command: unknown): boolean => runtimeCommandSchema.safeParse(command).success
 
     expect(ok({ kind: 'listLibrary', query: 'q'.repeat(LIBRARY_QUERY_MAX) })).toBe(true)
     expect(ok({ kind: 'listLibrary', query: 'q'.repeat(LIBRARY_QUERY_MAX + 1) })).toBe(false)
-
-    expect(ok({ kind: 'checkCwd', path: '/'.repeat(MAX_PATH_CHARS) })).toBe(true)
-    expect(ok({ kind: 'checkCwd', path: '/'.repeat(MAX_PATH_CHARS + 1) })).toBe(false)
 
     const bundle = (path: string) => ({ kind: 'importBundleFile', path })
     expect(ok(bundle('/'.repeat(MAX_PATH_CHARS)))).toBe(true)

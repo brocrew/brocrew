@@ -20,11 +20,8 @@ import {
   type PersonsQueueRow,
   type PersonsQueueView,
 } from '../../src/renderer/src/lib/persons-queue'
-import { createSessionStore } from '../../src/renderer/src/lib/session-store'
 import type { InstructionAskWaiting } from '../../src/shared/own-instructions'
-import type { RuntimeBridge } from '../../src/shared/runtime-ipc'
 
-import { everythingOverTheWire } from '../lib/the-wire'
 import { mount, unmountAll, type Mounted } from './harness'
 
 /**
@@ -336,28 +333,5 @@ describe('§5 · Waiting on you and the overlay corner draw the same asks', () =
     await nextTick()
     expect(inFlow.host.querySelector('[data-cy="persons-queue"]')).toBeNull()
     expect(inFlow.host.querySelector('[data-cy="persons-queue-asks"]')).toBeNull()
-  })
-})
-
-/* -------------------------------------------------------------- §6 · the store read */
-
-/** A bridge with exactly `instructionAsksForAPerson` on it — `persons-queue.test.ts` §7's pattern. */
-function bridgeForAsks(answer: () => Promise<readonly InstructionAskWaiting[]>): RuntimeBridge {
-  return everythingOverTheWire({
-    instructionAsksForAPerson: answer,
-    onEvent: () => () => {},
-    onLiveness: () => () => {},
-  }) as unknown as RuntimeBridge
-}
-
-describe('§6 · a refused read for instruction asks is a value, never an empty list', () => {
-  it('a refused read for instruction asks is null, and an empty one is []', async () => {
-    const refused = createSessionStore(
-      bridgeForAsks(() => Promise.reject(new Error('the host is gone'))),
-    )
-    await expect(refused.instructionAsksForAPerson()).resolves.toBeNull()
-
-    const empty = createSessionStore(bridgeForAsks(() => Promise.resolve([])))
-    await expect(empty.instructionAsksForAPerson()).resolves.toEqual([])
   })
 })

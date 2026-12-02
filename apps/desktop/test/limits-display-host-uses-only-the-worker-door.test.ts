@@ -137,7 +137,7 @@ describe('the window display door is independent of current and admission facts'
   })
 
   it('projects worker display diagnostics after validation without changing canonical rows', async () => {
-    const { host, reader, canonical, sink } = fixture()
+    const { host, reader, canonical } = fixture()
     const wall = {
       provider: 'claude' as const,
       window: 'seven_day',
@@ -160,7 +160,7 @@ describe('the window display door is independent of current and admission facts'
     expect(condition?.said).toEqual([wall.said])
     expect(wall).not.toHaveProperty('meaning')
     expect(canonical).not.toHaveBeenCalled()
-    const legacy = executeRuntimeCommand(host, sink, { kind: 'limitsForAPerson' })
+    const legacy = host.readLimitsForWindow()
     await drain()
     reader.finish([wall])
     expect(await legacy).toMatchObject({
@@ -169,9 +169,9 @@ describe('the window display door is independent of current and admission facts'
     expect(canonical).not.toHaveBeenCalled()
   })
 
-  it('the legacy limits IPC also awaits the worker without reading its writer', async () => {
-    const { host, reader, sink, canonical } = fixture()
-    const answer = executeRuntimeCommand(host, sink, { kind: 'limitsForAPerson' })
+  it('the host’s legacy limits read also awaits the worker without reading its writer', async () => {
+    const { host, reader, canonical } = fixture()
+    const answer = host.readLimitsForWindow()
     await drain()
     expect(reader.calls).toHaveLength(1)
     expect(canonical).not.toHaveBeenCalled()

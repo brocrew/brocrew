@@ -16,7 +16,7 @@ import type {
 import { DEFAULT_PROFILE_ID, foldProfileName, isNotImported } from '../../shared/runtime-ipc'
 import { libraryProviderId } from '../../shared/runtime-ipc-parts/library-vocabulary'
 
-export type { LibraryCounts, LibraryEntry, LibraryFilters, LibraryPage, LibraryQuery }
+export type { LibraryEntry, LibraryFilters, LibraryPage, LibraryQuery }
 
 /**
  * The session library (047) — three sources, one list.

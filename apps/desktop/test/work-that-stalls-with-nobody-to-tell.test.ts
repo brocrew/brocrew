@@ -6,7 +6,6 @@ import { describe, expect, it, vi } from 'vitest'
 import type { AgentToolset } from '@brobot2/runtime'
 import { createSessionStore } from '../src/main/db/session-store'
 import type { RuntimeHost } from '../src/main/runtime/runtime-host'
-import { runtimeCommandSchema } from '../src/main/runtime/ipc'
 import { agentToolsFor } from '../src/main/runtime/agent-tools'
 import { WALK_COVERS } from '../src/shared/questions'
 import {
@@ -390,60 +389,36 @@ describe('557 · work that stalls with nobody left to tell', () => {
   })
 
   describe('§3 · SOMETHING a person can read names the work, and the roster is derived', () => {
-    const readersForAPerson = (): string[] => {
-      type Node = {
-        def: {
-          type: string
-          shape?: Record<string, Node>
-          options?: Node[]
-          values?: readonly string[]
-        }
-      }
-      const kindsOf = (node: Node): string[] => {
-        if (node.def.options !== undefined) return node.def.options.flatMap(kindsOf)
-        const literal = node.def.shape?.kind
-        return literal?.def.values === undefined ? [] : [...literal.def.values]
-      }
-      return kindsOf(runtimeCommandSchema as unknown as Node).filter((kind) =>
-        kind.endsWith('ForAPerson'),
+    /** The parts of the person's queue, as a window polls them, that name `task`. */
+    const partsNaming = async (task: string): Promise<string[]> => {
+      const queue = await world.host.personsQueue()
+      if ('refused' in queue) throw new Error(`the person's queue was refused: ${queue.refused}`)
+      const unread = Object.entries(queue).find(
+        ([part, value]) => part !== 'published' && value === null,
       )
+      if (unread) throw new Error(`the person's queue could not read ${unread[0]}`)
+      return Object.entries(queue)
+        .filter(([part, value]) => part !== 'published' && JSON.stringify(value).includes(task))
+        .map(([part]) => part)
     }
 
-    const everythingAPersonCanRead = (on: RuntimeHost, kinds: readonly string[]): string =>
-      kinds
-        .map((kind) => {
-          const read = (on as unknown as Record<string, () => unknown>)[kind]
-          if (typeof read !== 'function') throw new Error(`no host reader for ${kind}`)
-          return JSON.stringify(read.call(on))
-        })
-        .join('\n')
-
-    it('🔴 work that stalled with nobody to tell is NAMED by one of the readers a window polls', async () => {
-      const kinds = readersForAPerson()
-      expect(kinds.length).toBeGreaterThanOrEqual(4)
+    it('🔴 work that stalled with nobody to tell is NAMED by a part of the queue a window polls', async () => {
       const { told, nobody } = await aStallEachWay()
-      const answers = everythingAPersonCanRead(world.host, kinds)
-
-      expect(answers, 'no reader a window polls names the stalled work').toContain(nobody.task)
-      const theOthers = everythingAPersonCanRead(
-        world.host,
-        kinds.filter((kind) => kind !== 'stoppedWorkForAPerson'),
-      )
-      expect(theOthers, 'a person is told about work an agent already heard about').not.toContain(
-        told.task,
-      )
-      const stopped = JSON.stringify(world.host.stoppedWorkForAPerson())
-      expect(stopped).toContain(told.task)
-      expect(stopped).not.toContain(nobody.task)
+      expect(
+        await partsNaming(nobody.task),
+        'no part a window polls names the stalled work',
+      ).toContain('stalled')
+      expect(
+        (await partsNaming(told.task)).filter((part) => part !== 'stopped'),
+        'a person is told about work an agent already heard about',
+      ).toEqual([])
+      expect(await partsNaming(told.task)).toContain('stopped')
+      expect(await partsNaming(nobody.task)).not.toContain('stopped')
     })
 
-    it('⚠️ exactly one of those readers names it, and it is the one whose walk says so', async () => {
+    it('⚠️ exactly one part names it, and it is the one whose walk says so', async () => {
       const { nobody } = await aStallEachWay()
-      const kinds = readersForAPerson()
-      const naming = kinds.filter((kind) =>
-        everythingAPersonCanRead(world.host, [kind]).includes(nobody.task),
-      )
-      expect(naming).toEqual(['stalledWorkForAPerson'])
+      expect(await partsNaming(nobody.task)).toEqual(['stalled'])
     })
   })
 

@@ -1,5 +1,5 @@
 import { AGENT_TOOL_SERVER, type ToolName } from './catalog'
-import { type AgentToolAnswer, type AgentToolDefinition } from '@brobot2/runtime'
+import { type AgentToolDefinition } from '@brobot2/runtime'
 import { type AgentToolHost } from './host'
 import { type Caller } from '../conversation-caller'
 import { HELD_FORMS_WITH_EXTENSIONS_SAID } from '../../../shared/documents'
@@ -49,7 +49,6 @@ function aServerRequestRefusal(
 export function createRequestMcpServerTool(
   host: Pick<AgentToolHost, 'requestMcpServer'>,
   me: string,
-  guarded: (run: () => Promise<AgentToolAnswer>) => Promise<AgentToolAnswer>,
 ): AgentToolDefinition & { readonly name: ToolName } {
   return {
     name: 'request_mcp_server',
@@ -81,62 +80,60 @@ export function createRequestMcpServerTool(
         .optional()
         .describe('Optional: the label of your piece of work this is for.'),
     } satisfies Readonly<Record<keyof RequestMcpServerArguments, z.ZodType>>,
-    call: (args) =>
-      guarded(async () => {
-        const problems: string[] = []
-        const { name, url, reaches, piece } = args
-        if (typeof name !== 'string') {
-          problems.push('name is required: a short name for the server')
-        } else {
-          const bad = externalMcpNameRefusal(name, AGENT_TOOL_SERVER)
-          if (bad !== null) problems.push(bad)
-        }
-        if (typeof url !== 'string') {
-          problems.push('url is required: the server’s full address')
-        } else if (url.length > MCP_SERVER_URL_CHARS) {
-          problems.push(`url must be at most ${String(MCP_SERVER_URL_CHARS)} characters`)
-        } else {
-          const bad = externalMcpUrlRefusal(url)
-          if (bad !== null) problems.push(bad)
-        }
-        if (
-          typeof reaches !== 'string' ||
-          reaches.trim().length === 0 ||
-          reaches.length > PREVIEW_CHARS
-        ) {
-          problems.push(
-            `reaches is required: what the server can read and do, at most ${String(PREVIEW_CHARS)} characters`,
-          )
-        }
-        if (piece !== undefined && (typeof piece !== 'string' || piece.length === 0)) {
-          problems.push('piece must name a piece of work you hold, or be left out')
-        }
-        if (problems.length > 0) {
-          return refusalAnswer(refuseTool('malformed-request', { problems }))
-        }
-        const asked = host.requestMcpServer(me, {
-          name: name as string,
-          url: url as string,
-          reaches: (reaches as string).trim(),
-          piece: typeof piece === 'string' ? piece : null,
-        })
-        if (!asked.ok) {
-          const refused = refuseTool(asked.rail, asked.detail)
-          const reason = aServerRequestRefusal(asked.rail, asked.detail)
-          return refusalAnswer(reason === null ? refused : { ...refused, reason })
-        }
-        return answer(
-          { outcome: 'ok', request: asked.requestId },
-          `Put in front of the person as request ${asked.requestId}. Nothing is registered unless they approve it, and they may not be looking now. Carry on with what you can; you will be told when they decide.`,
+    call: async (args) => {
+      const problems: string[] = []
+      const { name, url, reaches, piece } = args
+      if (typeof name !== 'string') {
+        problems.push('name is required: a short name for the server')
+      } else {
+        const bad = externalMcpNameRefusal(name, AGENT_TOOL_SERVER)
+        if (bad !== null) problems.push(bad)
+      }
+      if (typeof url !== 'string') {
+        problems.push('url is required: the server’s full address')
+      } else if (url.length > MCP_SERVER_URL_CHARS) {
+        problems.push(`url must be at most ${String(MCP_SERVER_URL_CHARS)} characters`)
+      } else {
+        const bad = externalMcpUrlRefusal(url)
+        if (bad !== null) problems.push(bad)
+      }
+      if (
+        typeof reaches !== 'string' ||
+        reaches.trim().length === 0 ||
+        reaches.length > PREVIEW_CHARS
+      ) {
+        problems.push(
+          `reaches is required: what the server can read and do, at most ${String(PREVIEW_CHARS)} characters`,
         )
-      }),
+      }
+      if (piece !== undefined && (typeof piece !== 'string' || piece.length === 0)) {
+        problems.push('piece must name a piece of work you hold, or be left out')
+      }
+      if (problems.length > 0) {
+        return refusalAnswer(refuseTool('malformed-request', { problems }))
+      }
+      const asked = host.requestMcpServer(me, {
+        name: name as string,
+        url: url as string,
+        reaches: (reaches as string).trim(),
+        piece: typeof piece === 'string' ? piece : null,
+      })
+      if (!asked.ok) {
+        const refused = refuseTool(asked.rail, asked.detail)
+        const reason = aServerRequestRefusal(asked.rail, asked.detail)
+        return refusalAnswer(reason === null ? refused : { ...refused, reason })
+      }
+      return answer(
+        { outcome: 'ok', request: asked.requestId },
+        `Put in front of the person as request ${asked.requestId}. Nothing is registered unless they approve it, and they may not be looking now. Carry on with what you can; you will be told when they decide.`,
+      )
+    },
   }
 }
 
 export function createRequestActionTool(
   host: Pick<AgentToolHost, 'requestAnAction'>,
   by: Caller,
-  guarded: (run: () => Promise<AgentToolAnswer>) => Promise<AgentToolAnswer>,
 ): AgentToolDefinition & { readonly name: ToolName } {
   return {
     name: 'request_action',
@@ -164,7 +161,7 @@ export function createRequestActionTool(
         ),
     },
     call: (args) =>
-      guarded(async () => {
+      (async () => {
         const piece = args['piece']
         const action = args['action']
         const paths = args['resources']
@@ -198,6 +195,6 @@ export function createRequestActionTool(
           `The to-do is under Waiting on you as ${asked.question}. The person answers Done or Can’t do it, and the answer reaches you as a message; they may not be looking now. Carry on from here.` +
             asked.overflowSaid,
         )
-      }).then(sendAnswer),
+      })().then(sendAnswer),
   }
 }

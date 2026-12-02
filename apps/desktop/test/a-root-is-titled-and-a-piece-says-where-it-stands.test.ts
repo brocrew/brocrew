@@ -687,6 +687,17 @@ describe('D-016 · a root is titled, and a piece says where it stands', () => {
         () => events(ali).some((event) => event.type === 'turn'),
         'Ali’s brief to run and end',
       )
+      // ⚑ Ali's turn ended with W5.1.1 open, so Ada is told it still needs attention, and answers.
+      // Ada's piece is read twice below and must read the same both times, so its holder's turn on
+      // that notice ends first: mid-turn, she reads active (541), and after it, waiting on Ana.
+      await waitFor(() => {
+        const seen = events(ada)
+        const told = seen.findIndex(
+          (event) =>
+            event.type === 'user_turn' && event.appNotice === 'a-work-wait-needs-attention',
+        )
+        return told >= 0 && seen.slice(told + 1).some((event) => event.type === 'turn')
+      }, 'Ada’s turn on the notice that W5.1.1 still needs attention to end')
 
       // ⚑ The labels: the root, the child under it, the grandchild under the child.
       const brobotsRoot = theRootOf(brobot)

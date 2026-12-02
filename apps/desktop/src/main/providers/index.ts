@@ -26,7 +26,7 @@ import type {
   ProviderConnectionOperations,
 } from './module'
 
-export type { ProviderModule, ProviderModules } from './module'
+export type { ProviderModules } from './module'
 
 /** Declared registration facts only; listing never constructs or probes a provider. */
 export function providerCatalogue(): readonly ProviderDescriptor[] {

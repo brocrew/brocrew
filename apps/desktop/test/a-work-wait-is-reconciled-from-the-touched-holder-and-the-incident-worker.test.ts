@@ -7,7 +7,6 @@ import { openDatabase } from '../src/main/db/connection'
 import { WindowReadEngine } from '../src/main/db/window-read-engine'
 import { type WindowStoreReader } from '../src/main/database/window-read-protocol'
 import { WINDOW_READ_BOUNDS, WindowReadUnavailable } from '../src/main/database/window-reads'
-import { executeRuntimeCommand } from '../src/main/runtime/ipc'
 import { type RuntimeHostDeps } from '../src/main/runtime/runtime-host'
 import { agentToolsFor } from '../src/main/runtime/agent-tools'
 import {
@@ -523,7 +522,7 @@ describe('a work wait is reconciled without a window', () => {
     })
     const read = vi.fn<WindowStoreReader['read']>(async (query) => engine.read(query))
     deps.windowReader = { read, close: async () => {} }
-    const look = () => executeRuntimeCommand(host, window, { kind: 'workIncidentsForAPerson' })
+    const look = () => host.workIncidentsForWindow()
     try {
       expect(await look()).toMatchObject({ rows: [{ piece: work.piece }], rowsUnread: 0 })
       record(owner, {
@@ -596,7 +595,7 @@ describe('a work wait is reconciled without a window', () => {
       engine,
       read,
       main,
-      look: () => executeRuntimeCommand(host, window, { kind: 'workIncidentsForAPerson' }),
+      look: () => host.workIncidentsForWindow(),
       close() {
         delete deps.windowReader
         engine.close()
@@ -698,7 +697,7 @@ describe('a work wait is reconciled without a window', () => {
       ;(host as unknown as { launches: { closeAdmission(): void } }).launches.closeAdmission()
       reject(new WindowReadUnavailable('failed'))
       await expect(pending).rejects.toThrow(WindowReadUnavailable)
-      await expect(fixture.look()).rejects.toThrow(/shutting down/)
+      await expect(fixture.look()).rejects.toThrow(WindowReadUnavailable)
       delete (host as unknown as { deps: RuntimeHostDeps }).deps.windowReader
       await expect(host.workIncidentsForWindow()).rejects.toThrow(WindowReadUnavailable)
       expect(fixture.main).not.toHaveBeenCalled()

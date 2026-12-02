@@ -22,6 +22,7 @@ import {
 } from './data-folder'
 import { PROVIDER_HOMES_DIRNAME } from './connections/homes'
 import { insideBySpelling, samePath } from './same-folder'
+import { withWorkspaceListWrite } from './workspace-routing-store'
 
 /**
  * Packaged and development builds keep separate lists beside their workspaces. Hidden copies
@@ -125,7 +126,7 @@ function writeWhole(file: string, content: string): void {
 const STALE_TEMPORARY_MS = 60_000
 
 function writeWorkspaceList(file: string, workspaces: readonly ListRow[], now: number): void {
-  writeWhole(file, `${JSON.stringify({ version: LIST_VERSION, workspaces }, null, 2)}\n`)
+  writeAtomicallySync(file, `${JSON.stringify({ version: LIST_VERSION, workspaces }, null, 2)}\n`)
   const name = basename(file)
   try {
     for (const entry of readdirSync(dirname(file))) {
@@ -160,17 +161,21 @@ export function asStartedOn(folder: string, platform: NodeJS.Platform = process.
  * it is (the caller logs it).
  */
 export function rememberWorkspace(file: string, path: string, now: number): void {
-  const others = readToRewrite(file).filter((one) => !samePath(one.path, path))
-  writeWorkspaceList(file, [{ path, lastOpenedAt: now }, ...others], now)
+  withWorkspaceListWrite(file, () => {
+    const others = readToRewrite(file).filter((one) => !samePath(one.path, path))
+    writeWorkspaceList(file, [{ path, lastOpenedAt: now }, ...others], now)
+  })
 }
 
 /** Take `path` off the list. Its folder is left as it is. */
 export function forgetWorkspace(file: string, path: string, now: number): void {
-  writeWorkspaceList(
-    file,
-    readToRewrite(file).filter((one) => !samePath(one.path, path)),
-    now,
-  )
+  withWorkspaceListWrite(file, () => {
+    writeWorkspaceList(
+      file,
+      readToRewrite(file).filter((one) => !samePath(one.path, path)),
+      now,
+    )
+  })
 }
 
 /**

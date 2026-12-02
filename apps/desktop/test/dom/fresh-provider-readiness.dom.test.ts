@@ -41,6 +41,12 @@ vi.mock('../../src/renderer/src/composables/useModelLists', () => ({ useModelLis
 
 const ABSENT: AuthState = { state: 'absent', why: 'no-login', reason: 'No fictional sign-in.' }
 const READY: AuthState = { state: 'usable', login: 'account', expiresAt: null }
+const walk = () => ({
+  rows: [],
+  walk: 'every-conversation-that-routed' as const,
+  ledgers: 0,
+  rowsUnread: 0,
+})
 const identities: AgentIdentities = {
   identities: [],
   use: [],
@@ -49,12 +55,6 @@ const identities: AgentIdentities = {
   defaultApprovalModeChosen: true,
   externalMcpServers: [],
 }
-const walk = () => ({
-  rows: [],
-  walk: 'every-conversation-that-routed' as const,
-  ledgers: 0,
-  rowsUnread: 0,
-})
 const settle = (): Promise<void> => settleTicks(nextTick, { rounds: 5, timerMs: 0 })
 function catalogue(provider: Provider, ready: boolean): ModelList {
   return {
@@ -199,14 +199,7 @@ function fixture(claudeReady = false, holdFirstUsage = false) {
         launchFacts(await window.api.runtime.modelList(input), await checkAuth(input)),
       resolveProviderLaunch: async (input) => resolveProviderLaunch(input, null),
       providerUsage: usage,
-      questionsForAPerson: async () => walk(),
       decisionsForAPerson: async () => walk(),
-      stalledWorkForAPerson: async () => walk(),
-      stoppedWorkForAPerson: async () => walk(),
-      workIncidentsForAPerson: async () => walk(),
-      waitingOnWhoWroteForAPerson: async () => walk(),
-      instructionAsksForAPerson: async () => [],
-      mcpServerRequestsForAPerson: async () => [],
       readLimitsDisplay: async () => ({ is: 'unavailable', databaseEpoch: 1, signInEpoch: 1 }),
       readWorkspace: async () => ({ readAt: 1, needsYou: { counted: 'in-full', count: 0 } }),
       whatEachConversationIsWaitingOn: async () => ({

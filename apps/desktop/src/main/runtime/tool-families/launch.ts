@@ -357,7 +357,6 @@ export function createCreateAgentTool(
   me: string,
   theModels: string,
   theEfforts: string,
-  guarded: (run: () => Promise<AgentToolAnswer>) => Promise<AgentToolAnswer>,
 ): AgentToolDefinition & { readonly name: ToolName } {
   const notCreated = (refusal: PublishedRefusal): AgentToolAnswer => {
     const reason = `Not sent: ${refusal.reason}`
@@ -419,137 +418,136 @@ export function createCreateAgentTool(
         'What kind of agent it is, set when it is made. Leave it out for normal.',
       ).optional(),
     } satisfies Readonly<Record<keyof CreateAgentArguments, z.ZodType>>,
-    call: (args) =>
-      guarded(async () => {
-        // **Every problem at once, never the first one** (325). A model that has to discover
-        // three malformed arguments one round trip at a time is a model spending three turns on
-        // one call, and the refusal is permanent for each of them anyway.
-        const problems: string[] = []
-        const slug = args[CREATE_SLUG_ARGUMENT]
-        if (typeof slug !== 'string' || !isPathSegment(slug)) {
-          problems.push(`${CREATE_SLUG_ARGUMENT} is required and must be ${PATH_SEGMENT_RULE}`)
-        }
-        const provider = args[CREATE_PROVIDER_ARGUMENT]
-        if (provider !== undefined && !providerSchema.safeParse(provider).success) {
-          problems.push(
-            `${CREATE_PROVIDER_ARGUMENT} must be one of ${providerSchema.options.join(', ')}, or left out`,
-          )
-        }
-        const rules = args[CREATE_RULES_ARGUMENT]
-        if (
-          rules !== undefined &&
-          (typeof rules !== 'string' || rules.length > OWN_INSTRUCTIONS_CHARS)
-        ) {
-          problems.push(
-            `${CREATE_RULES_ARGUMENT} must be a string of at most ${String(OWN_INSTRUCTIONS_CHARS)} characters, or left out`,
-          )
-        }
-        // **D-042 · the default's two halves, shaped as the give's door shapes them.**
-        const model = args[CREATE_MODEL_ARGUMENT]
-        if (
-          model !== undefined &&
-          (typeof model !== 'string' || model.trim() === '' || model.length > 120)
-        ) {
-          problems.push(
-            `${CREATE_MODEL_ARGUMENT} must be a model's name of at most 120 characters, or left out`,
-          )
-        }
-        const effort = args[CREATE_EFFORT_ARGUMENT]
-        if (
-          effort !== undefined &&
-          (typeof effort !== 'string' || effort.trim() === '' || effort.length > 60)
-        ) {
-          problems.push(
-            `${CREATE_EFFORT_ARGUMENT} must be an effort's name of at most 60 characters, or left out`,
-          )
-        }
-        const kind = args[CREATE_KIND_ARGUMENT]
-        if (kind !== undefined && kind !== 'normal' && kind !== 'service') {
-          problems.push(`${CREATE_KIND_ARGUMENT} must be one of normal, service, or left out`)
-        }
-        if (problems.length > 0) {
-          return notCreated(refuseTool('malformed-request', { problems }))
-        }
-        // Resolve the model for an effort-only default before creating the agent.
-        let itsDefault: AgentModelChoice | null = null
-        if (model !== undefined || effort !== undefined) {
-          const judged = await host.judgeTheDefaultItNames(
-            me,
-            provider === undefined ? null : (provider as Provider),
-            {
-              ...(model === undefined ? {} : { model: model as string }),
-              ...(effort === undefined ? {} : { effort: effort as string }),
-            },
-          )
-          if (!judged.ok) return notCreated(judged.refusal)
-          itsDefault = judged.chosen
-        }
-        const said: NewAgent = {
-          slug: slug as string,
-          // **584 · ALWAYS null from this door, and that is the ruling rather than a default**
-          // (`HO-078` §5). There is no argument to read: the app assigns the name inside
-          // `SessionStore.createAgentIdentity`, which falls through to `human-names.ts` for
-          // exactly this value. **`NewAgent` keeps the field because the PERSON's door still
-          // fills it** — `NewAgent.vue` sends what somebody typed — so the two creation doors
-          // differ in what they may say rather than in what the store does with it.
-          displayName: null,
-          provider: provider === undefined ? null : (provider as Provider),
-          ...(kind === 'service' ? { asAService: true as const } : {}),
-        }
-        // **618 · `null` and not `undefined` across the boundary**, so the host's parameter is
-        // required and there is no default for a call site to fall through
-        // (`a-default-no-call-site-reaches`): *nobody sent any* is a value this door computes,
-        // once, from the only argument that can say it.
-        const outcome = await host.createAgentFor(
+    call: async (args) => {
+      // **Every problem at once, never the first one** (325). A model that has to discover
+      // three malformed arguments one round trip at a time is a model spending three turns on
+      // one call, and the refusal is permanent for each of them anyway.
+      const problems: string[] = []
+      const slug = args[CREATE_SLUG_ARGUMENT]
+      if (typeof slug !== 'string' || !isPathSegment(slug)) {
+        problems.push(`${CREATE_SLUG_ARGUMENT} is required and must be ${PATH_SEGMENT_RULE}`)
+      }
+      const provider = args[CREATE_PROVIDER_ARGUMENT]
+      if (provider !== undefined && !providerSchema.safeParse(provider).success) {
+        problems.push(
+          `${CREATE_PROVIDER_ARGUMENT} must be one of ${providerSchema.options.join(', ')}, or left out`,
+        )
+      }
+      const rules = args[CREATE_RULES_ARGUMENT]
+      if (
+        rules !== undefined &&
+        (typeof rules !== 'string' || rules.length > OWN_INSTRUCTIONS_CHARS)
+      ) {
+        problems.push(
+          `${CREATE_RULES_ARGUMENT} must be a string of at most ${String(OWN_INSTRUCTIONS_CHARS)} characters, or left out`,
+        )
+      }
+      // **D-042 · the default's two halves, shaped as the give's door shapes them.**
+      const model = args[CREATE_MODEL_ARGUMENT]
+      if (
+        model !== undefined &&
+        (typeof model !== 'string' || model.trim() === '' || model.length > 120)
+      ) {
+        problems.push(
+          `${CREATE_MODEL_ARGUMENT} must be a model's name of at most 120 characters, or left out`,
+        )
+      }
+      const effort = args[CREATE_EFFORT_ARGUMENT]
+      if (
+        effort !== undefined &&
+        (typeof effort !== 'string' || effort.trim() === '' || effort.length > 60)
+      ) {
+        problems.push(
+          `${CREATE_EFFORT_ARGUMENT} must be an effort's name of at most 60 characters, or left out`,
+        )
+      }
+      const kind = args[CREATE_KIND_ARGUMENT]
+      if (kind !== undefined && kind !== 'normal' && kind !== 'service') {
+        problems.push(`${CREATE_KIND_ARGUMENT} must be one of normal, service, or left out`)
+      }
+      if (problems.length > 0) {
+        return notCreated(refuseTool('malformed-request', { problems }))
+      }
+      // Resolve the model for an effort-only default before creating the agent.
+      let itsDefault: AgentModelChoice | null = null
+      if (model !== undefined || effort !== undefined) {
+        const judged = await host.judgeTheDefaultItNames(
           me,
-          said,
-          by,
-          rules === undefined ? null : (rules as string),
-          itsDefault,
-        )
-        if (!outcome.ok) return notCreated(refuseTool(outcome.rail, outcome.detail))
-        const named = outcome.identity.displayName
-        const serviceAddress =
-          outcome.serviceConversation === undefined
-            ? undefined
-            : host.addressOf(outcome.serviceConversation)
-        // **618 · what the RULES did, computed from the outcome and said in both halves**
-        // (`a-report-must-be-computed-from-the-outcome`, and `489`/HO-031 §2.6's one
-        // composition).
-        //
-        // **A key that is ALWAYS there, never an absent one meaning *none*.** An answer whose
-        // *nothing was written* is the absence of a field is
-        // `an-unenumerated-state-counts-as-success` — a caller reading its own argument back
-        // instead of this app's answer is exactly the drift this pair exists to stop.
-        //
-        // **Whether rules were written is READ off the outcome rather than off the argument.**
-        // The version number (1 on every path this door can take) is not said.
-        const wrote = outcome.rules
-        return answer(
+          provider === undefined ? null : (provider as Provider),
           {
-            outcome: 'ok',
-            agent: outcome.identity.slug,
-            identity: outcome.identity.id,
-            ...(named === null ? {} : { display_name: named }),
-            rules: wrote === null ? 'none-given' : 'written',
-            ...(outcome.defaultModel === null ? {} : { default_model: outcome.defaultModel }),
-            ...(serviceAddress === undefined ? {} : { conversation: serviceAddress }),
+            ...(model === undefined ? {} : { model: model as string }),
+            ...(effort === undefined ? {} : { effort: effort as string }),
           },
-          // Read off the outcome, never echoing the call: the name this app chose, that nothing
-          // was started, its default, and whether its rules are saved.
-          `${named === null ? CREATED_UNDER_ITS_PROFILE_NAME : createdAndNamed(named)}${
-            serviceAddress === undefined
-              ? ' It is not running and has been sent nothing.'
-              : ` Its shared conversation is recorded: ${conversationLine(serviceAddress, named ?? profileLabel(outcome.identity.slug))}. It is not running. No work was sent.`
-          }${
-            // **D-042 · R2 — the default it now has, read back**.
-            outcome.defaultModel === null
-              ? ''
-              : outcome.serviceConversation === undefined
-                ? ` Its new conversations start on ${aPairInWords(outcome.defaultModel)}.`
-                : ` Its default is ${aPairInWords(outcome.defaultModel)}.`
-          }${wrote === null ? '' : ` ${ITS_RULES_ARE_SAVED}`}`,
         )
-      }),
+        if (!judged.ok) return notCreated(judged.refusal)
+        itsDefault = judged.chosen
+      }
+      const said: NewAgent = {
+        slug: slug as string,
+        // **584 · ALWAYS null from this door, and that is the ruling rather than a default**
+        // (`HO-078` §5). There is no argument to read: the app assigns the name inside
+        // `SessionStore.createAgentIdentity`, which falls through to `human-names.ts` for
+        // exactly this value. **`NewAgent` keeps the field because the PERSON's door still
+        // fills it** — `NewAgent.vue` sends what somebody typed — so the two creation doors
+        // differ in what they may say rather than in what the store does with it.
+        displayName: null,
+        provider: provider === undefined ? null : (provider as Provider),
+        ...(kind === 'service' ? { asAService: true as const } : {}),
+      }
+      // **618 · `null` and not `undefined` across the boundary**, so the host's parameter is
+      // required and there is no default for a call site to fall through
+      // (`a-default-no-call-site-reaches`): *nobody sent any* is a value this door computes,
+      // once, from the only argument that can say it.
+      const outcome = await host.createAgentFor(
+        me,
+        said,
+        by,
+        rules === undefined ? null : (rules as string),
+        itsDefault,
+      )
+      if (!outcome.ok) return notCreated(refuseTool(outcome.rail, outcome.detail))
+      const named = outcome.identity.displayName
+      const serviceAddress =
+        outcome.serviceConversation === undefined
+          ? undefined
+          : host.addressOf(outcome.serviceConversation)
+      // **618 · what the RULES did, computed from the outcome and said in both halves**
+      // (`a-report-must-be-computed-from-the-outcome`, and `489`/HO-031 §2.6's one
+      // composition).
+      //
+      // **A key that is ALWAYS there, never an absent one meaning *none*.** An answer whose
+      // *nothing was written* is the absence of a field is
+      // `an-unenumerated-state-counts-as-success` — a caller reading its own argument back
+      // instead of this app's answer is exactly the drift this pair exists to stop.
+      //
+      // **Whether rules were written is READ off the outcome rather than off the argument.**
+      // The version number (1 on every path this door can take) is not said.
+      const wrote = outcome.rules
+      return answer(
+        {
+          outcome: 'ok',
+          agent: outcome.identity.slug,
+          identity: outcome.identity.id,
+          ...(named === null ? {} : { display_name: named }),
+          rules: wrote === null ? 'none-given' : 'written',
+          ...(outcome.defaultModel === null ? {} : { default_model: outcome.defaultModel }),
+          ...(serviceAddress === undefined ? {} : { conversation: serviceAddress }),
+        },
+        // Read off the outcome, never echoing the call: the name this app chose, that nothing
+        // was started, its default, and whether its rules are saved.
+        `${named === null ? CREATED_UNDER_ITS_PROFILE_NAME : createdAndNamed(named)}${
+          serviceAddress === undefined
+            ? ' It is not running and has been sent nothing.'
+            : ` Its shared conversation is recorded: ${conversationLine(serviceAddress, named ?? profileLabel(outcome.identity.slug))}. It is not running. No work was sent.`
+        }${
+          // **D-042 · R2 — the default it now has, read back**.
+          outcome.defaultModel === null
+            ? ''
+            : outcome.serviceConversation === undefined
+              ? ` Its new conversations start on ${aPairInWords(outcome.defaultModel)}.`
+              : ` Its default is ${aPairInWords(outcome.defaultModel)}.`
+        }${wrote === null ? '' : ` ${ITS_RULES_ARE_SAVED}`}`,
+      )
+    },
   }
 }

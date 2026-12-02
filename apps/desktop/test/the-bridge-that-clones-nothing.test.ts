@@ -202,47 +202,16 @@ const HOW_EACH_VERB_IS_BUILT: Record<RuntimeCommandKind, VerbRow> = {
   attachOpen: { how: 'nothing' },
   claim: { how: 'plain-by-construction' },
   release: { how: 'plain-by-construction' },
-  // ⛔ **398 · `nothing`, and both halves of `363`'s question are answered by the same fact.** The
-  // command is `{ kind: 'questionsForAPerson' }` and carries no payload at all: the call site builds
-  // the whole literal, and there is no field it did not build because there are no fields. ⚠️ **Not
-  // `plain-by-construction`**, which is the answer that would compile — that word claims a payload
-  // exists and is primitive, and here the honest statement is that none crosses.
-  questionsForAPerson: { how: 'nothing' },
   // ⛔ **403 · `nothing`, its neighbour's answer for its neighbour's reason.** The command is
   // `{ kind: 'decisionsForAPerson' }` and carries no payload at all — the call site builds the
   // whole literal, and there is no field it did not build because there are no fields.
   decisionsForAPerson: { how: 'nothing' },
-  // ⛔ **533 · its third sibling, and the same answer**: `{ kind: 'limitsForAPerson' }` carries no
-  // payload at all, so the call site builds the whole object literal and there is nothing to clone.
-  // ⚠️ **Not `plain-by-construction`**, which is the answer that would compile: that word claims a
-  // payload exists and is primitive, and here the honest statement is that none crosses.
-  limitsForAPerson: { how: 'nothing' },
   readLimitsDisplay: { how: 'nothing' },
-  // ⛔ **557 · its fourth sibling, and the same answer**: `{ kind: 'stalledWorkForAPerson' }` carries
-  // no payload at all, so the call site builds the whole object literal and there is nothing to
-  // clone. ⚠️ **Not `plain-by-construction`**, for `limitsForAPerson`'s stated reason: that word
-  // claims a payload exists and is primitive, and here none crosses.
-  stalledWorkForAPerson: { how: 'nothing' },
-  // Work whose holder stopped with it: `{ kind: 'stoppedWorkForAPerson' }` carries no payload either.
-  stoppedWorkForAPerson: { how: 'nothing' },
   // This run's publisher and the stamped queue: `{ kind }` alone, no payload either.
   currentEpoch: { how: 'nothing' },
   personsQueue: { how: 'nothing' },
   listConversations: { how: 'nothing' },
   listRecentConversations: { how: 'nothing' },
-  // Open work no other list shows: `{ kind: 'workIncidentsForAPerson' }` carries no payload either.
-  workIncidentsForAPerson: { how: 'nothing' },
-  // ⛔ **F097 · its sixth sibling, and the same answer**: the preload writes
-  // `{ kind: 'waitingOnWhoWroteForAPerson' }` and nothing else, so the call site builds the whole
-  // object literal and there is nothing to clone.
-  waitingOnWhoWroteForAPerson: { how: 'nothing' },
-  // ⛔ **D-017 · R19 · its fifth sibling, and the same answer**: the preload writes
-  // `{ kind: 'instructionAsksForAPerson' }` and nothing else, so the call site builds the whole
-  // object literal and there is nothing to clone. ⚠️ **Not `plain-by-construction`**, for
-  // `limitsForAPerson`'s stated reason: that word claims a payload exists, and here none crosses.
-  instructionAsksForAPerson: { how: 'nothing' },
-  // The agents' requests to register an MCP server: `{ kind }` and nothing else, the same answer.
-  mcpServerRequestsForAPerson: { how: 'nothing' },
   // ⛔ **567 · `nothing`, and it is the cleanest case in this table**: `{ kind: 'readWorkspace' }`
   // has no field at all beyond the discriminant, so there is nothing for the call site to build and
   // nothing for it to hand over.
@@ -474,7 +443,6 @@ const HOW_EACH_VERB_IS_BUILT: Record<RuntimeCommandKind, VerbRow> = {
   reprovisionProviderHomes: { how: 'plain-by-construction' },
   reprovisionProviderAuth: { how: 'plain-by-construction' },
   signInProvider: { how: 'plain-by-construction' },
-  checkCwd: { how: 'plain-by-construction' },
   // 419. ⛔ **`plain-by-construction`, and it earns the label on BOTH halves** (363, 365): the
   // preload builds the outer literal itself (`{ kind, ...input }`), and every field it did not build
   // — `slug`, `displayName`, `provider` — is a `string | null`. ⚠️ A fourth field of some other kind
@@ -606,11 +574,6 @@ const HOW_EACH_VERB_IS_BUILT: Record<RuntimeCommandKind, VerbRow> = {
   // also the reason `ipc.ts` takes a `z.enum` rather than a `z.string()` — the vocabulary is this
   // app's own code on both sides of the wire.
   setDefaultApprovalMode: { how: 'plain-by-construction' },
-  // D-016 · R4. ⛔ **`plain-by-construction` on both halves**, for `setAgentDisplayName`'s reason:
-  // the preload builds `{ kind, ...input }` itself, and the one call site — `RuntimeScreen`'s rename
-  // in place — writes `{ piece: named.label, title }` itself, a label read off the row and the title
-  // the field held: two strings.
-  retitleWork: { how: 'plain-by-construction' },
   readConversationIdentity: { how: 'plain-by-construction' },
   readConversationIdentities: { how: 'plain-by-construction' },
   readConversationTasks: { how: 'plain-by-construction' },

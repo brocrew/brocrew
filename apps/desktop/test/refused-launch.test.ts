@@ -169,9 +169,9 @@ describe('203 · a refused launch provisions nothing (195 H4)', () => {
     )
   })
 
-  describe('the launcher can ask the question before the press (203)', () => {
-    const check = (host: RuntimeHost, path: string): Promise<CwdVerdict> =>
-      executeRuntimeCommand(host, new NullSink(), { kind: 'checkCwd', path }) as Promise<CwdVerdict>
+  describe("the host's folder check answers before the press (203)", () => {
+    const check = async (host: RuntimeHost, path: string): Promise<CwdVerdict> =>
+      host.checkCwd(path)
 
     it('⛔ answers exactly what the launch answers, over the same corpus', async () => {
       // The anti-drift pairing, and the reason `checkCwd` calls `resolveCwd` rather than sharing a

@@ -105,9 +105,7 @@ it('renames the open conversation through the conversation command without retit
     previousTitle: initial.title,
     previousAuthor: null,
   }))
-  const retitle = vi.fn<RuntimeBridge['retitleWork']>()
   window.api.runtime.renameConversation = rename
-  window.api.runtime.retitleWork = retitle
   // A window wide enough for the title row, whatever the app's narrowest width.
   await page.viewport(1200, 800)
   const m = await mountWith([row(sessionId, task)])
@@ -132,7 +130,6 @@ it('renames the open conversation through the conversation command without retit
     conversation: sessionId,
     title: ' Edit launch notes ',
   })
-  expect(retitle).not.toHaveBeenCalled()
   expect(read).toHaveBeenCalledExactlyOnceWith({ sessionId })
   settleRead({
     ...initial,

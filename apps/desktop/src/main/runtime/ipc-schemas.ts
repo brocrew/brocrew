@@ -9,8 +9,6 @@ import { providerSchema } from '@brobot2/shared'
 import { type RuntimeCommand } from '../../shared/runtime-ipc'
 // ⚑ **516 · the one bound this file needs from the registry's own module.** The RULES stay at the
 // door — see {@link externalMcpServerName} for why a validator must not hold half of them.
-// ⚑ **D-016 · commit 7 · R4 — a title's bound**, the one `give_work` and `update_work` hold.
-import { PIECE_TITLE_CHARS } from '../../shared/piece-called'
 import { MEMORY_EDIT } from '../../shared/agent-memory'
 import { OWN_NOTES_REASON_PROBLEM } from '../../shared/own-notes'
 import {
@@ -29,7 +27,6 @@ import {
   externalMcpServerId,
 } from './ipc-input'
 import { conversationCommands } from './ipc-conversation-commands'
-import { MAX_PATH_CHARS } from '../../shared/text-budgets'
 
 export const runtimeCommandSchema = z.discriminatedUnion('kind', [
   ...conversationCommands,
@@ -69,16 +66,6 @@ export const runtimeCommandSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('reprovisionProviderAuth'), provider: providerSchema, profileId }),
   z.object({ kind: z.literal('signInProvider'), provider: providerSchema, profileId }),
   z.object({ kind: z.literal('cancelProviderSignIn'), provider: providerSchema, profileId }),
-  /**
-   * Would the launch accept this folder (203). Bounded like every other renderer-supplied string
-   * here; NOT `isPathSegment`, because this one is a whole path and is meant to be — it is the same
-   * value `createSession.cwd` carries, asked about a keystroke earlier.
-   *
-   * ⚠️ **A blank path is a legitimate question and not an empty one**: it means "the workspace
-   * default", which the launcher's placeholder says, so `.min(1)` would refuse the case the field
-   * spends most of its life in.
-   */
-  z.object({ kind: z.literal('checkCwd'), path: z.string().max(MAX_PATH_CHARS) }),
   // ⛔ **508 · the SHARED `sessionId` schema and never a fresh `z.string()`.** `wire-bounds.test.ts`
   // asserts an exact, ordered list of every `z.string()` between the `sessionId` declaration and
   // this union's `satisfies` — a hard equality, not a floor — so a new unbounded string here is a
@@ -191,21 +178,6 @@ export const runtimeCommandSchema = z.discriminatedUnion('kind', [
     profileId: profileId.unwrap(),
     displayName: agentDisplayName.nullable(),
   }),
-  /**
-   * 🔴 **D-016 · commit 7 · R4 — a person renames a piece a person gave.**
-   *
-   * ⚑ **`piece` is `.max(200)` like every other id here** — a label (`W1`) or an id the row a person
-   * pressed carries. ⛔ **The title's length is bounded HERE, by {@link PIECE_TITLE_CHARS}**, and
-   * the header's field carries the same constant as its `maxlength` (221 §3: the control carries the
-   * schema's own bound, so no person can type past it) — `agentDisplayName`'s rule above. ⚑ A BLANK
-   * title is the host's to judge, since the field can send one: it answers that as a value with a
-   * person's sentence, never as a wire error.
-   */
-  z.object({
-    kind: z.literal('retitleWork'),
-    piece: z.string().min(1).max(200),
-    title: z.string().max(PIECE_TITLE_CHARS),
-  }),
   z.object({ kind: z.literal('readConversationIdentity'), sessionId }),
   z.object({
     kind: z.literal('readConversationIdentities'),
@@ -240,7 +212,7 @@ export const runtimeCommandSchema = z.discriminatedUnion('kind', [
     conversation: z.string(),
     text: z.string(),
   }),
-  // ⚑ A person takes back the piece a service is on, by its label or its id: `retitleWork`'s bound.
+  // ⚑ A person takes back the piece a service is on, by its label or its id, `.max(200)` like every other id here.
   z.object({
     kind: z.literal('takeBackWork'),
     piece: z.string().min(1).max(200),

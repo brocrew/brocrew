@@ -44,7 +44,7 @@ type QuitRuling = 'refused' | 'answered'
  * things was checked in the source:
  *
  *  - **it touches no database at all** — `capabilities` returns a constant table, `profiles` is a
- *    `readdir`, `checkCwd` is a path check, `providerUsage` hands back readings held in memory, and
+ *    `readdir`, `providerUsage` hands back readings held in memory, and
  *    the four credential commands work on provider homes on disk. None of them reads
  *    `deps.store`, directly or below.
  *  - **the host refuses it FIRST, in a better sentence than this door has** — `createSession`, whose
@@ -82,7 +82,6 @@ const DURING_A_QUIT: Record<RuntimeCommandKind, QuitRuling> = {
   capabilities: 'answered',
   providerCatalogue: 'answered',
   profiles: 'answered',
-  checkCwd: 'answered',
   // ⚑ Forgets which window looks at a conversation, held in memory only.
   stopLooking: 'answered',
 
@@ -129,9 +128,6 @@ const DURING_A_QUIT: Record<RuntimeCommandKind, QuitRuling> = {
   // the process. ⚑ A person told their rename took effect, in the moment nothing will draw it
   // again, would be told about a write rather than about a consequence.
   setAgentDisplayName: 'refused',
-  // D-016 · commit 7 · R4. ⛔ **Refused, with `setAgentDisplayName` as the precedent**: a person
-  // naming work, while the surfaces that would draw the new title are going away with the process.
-  retitleWork: 'refused',
   readConversationIdentity: 'refused',
   readConversationIdentities: 'refused',
   readConversationTasks: 'refused',
@@ -139,7 +135,7 @@ const DURING_A_QUIT: Record<RuntimeCommandKind, QuitRuling> = {
   readConversationTitleHistory: 'refused',
   renameConversation: 'refused',
   setCurrentRules: 'refused',
-  // ⛔ Refused, with `retitleWork` as the precedent: a person acting on work, while the service that
+  // ⛔ Refused, with `setAgentDisplayName` as the precedent: a person acting on work, while the service that
   // would go on to its next piece is closing with the process.
   takeBackWork: 'refused',
   // ⛔ Refused, with `takeBackWork` as the precedent: a person ending work while the conversations
@@ -296,37 +292,12 @@ const DURING_A_QUIT: Record<RuntimeCommandKind, QuitRuling> = {
   // `unwatched` for a slot one step from `not-running`, which is a truthful answer to a question
   // nobody should be able to ask. ⚠️ `refused` is also the cheap side to be wrong on.
   release: 'refused',
-  // ⛔ **398 · `refused`, and it is the reading that costs nothing to be wrong about.** It reads
-  // `deps.store` — three statements and two folds — which is the one thing this door exists to keep
-  // out of a quit. ⚠️ The `answered` case would have to be argued from *"a read is harmless"*, and
-  // this table's own note says why that argument is not available here: the ruling is per COMMAND
-  // and per what the source was checked to touch, never per a category like "read commands".
-  questionsForAPerson: 'refused',
   // ⛔ **403 · `refused`, for its neighbour's reason exactly.** One `SELECT DISTINCT` and a fold
   // per candidate ledger — a store read, which is the one thing this door exists to keep out of a
   // quit. ⚠️ And there is nothing a person could do with the answer during a quit: the window that
   // asked is going away, and the row it names is durable and will be there at the next launch.
   decisionsForAPerson: 'refused',
-  // ⛔ **533 · `refused`, for its two neighbours' reason exactly.** One indexed read over the
-  // error rows of the last month plus a count — a store read, which is the one thing this door
-  // exists to keep out of a quit. ⚠️ And there is nothing a person could do with the answer while
-  // the window is going away: a wall ends on the provider's own word — its clock, or its next
-  // answer (`586`) — the rows it was read from are durable, and the next launch reads the same ones.
-  limitsForAPerson: 'refused',
   readLimitsDisplay: 'refused',
-  // ⛔ **D-017 · R19 · `refused`, for its neighbours' reason exactly**: a store read, and the asks
-  // are durable rows the next launch reads again.
-  instructionAsksForAPerson: 'refused',
-  // Refused for its neighbours' reason: a store read of durable rows the next launch reads again.
-  mcpServerRequestsForAPerson: 'refused',
-  // ⛔ **557 · `refused`, for its four neighbours' reason exactly.** It reads `deps.store` — one
-  // indexed candidate query plus a piece fold per ledger — which is the one thing this door exists
-  // to keep out of a quit. ⚠️ And nothing is lost by refusing it during one: the rows are durable,
-  // nothing about a stall changes because a window went away, and the next launch reads the same
-  // ones.
-  stalledWorkForAPerson: 'refused',
-  // ⛔ `refused`, for its neighbour's reason: a store walk, over rows the next launch reads again.
-  stoppedWorkForAPerson: 'refused',
   // ⛔ `refused`, for its neighbours' reason: store walks the next launch reads again.
   personsQueue: 'refused',
   // ⛔ `refused`, for the listing pair's reason; answered at its stamp, as the queue is.
@@ -334,11 +305,6 @@ const DURING_A_QUIT: Record<RuntimeCommandKind, QuitRuling> = {
   listRecentConversations: 'refused',
   // Answered: it reads nothing but what this run is called.
   currentEpoch: 'answered',
-  // ⛔ `refused`, for its neighbour's reason: a store walk, over rows the next launch reads again.
-  workIncidentsForAPerson: 'refused',
-  // ⛔ **F097 · `refused`, for its neighbour's reason exactly**: one indexed candidate query plus a
-  // piece fold per ledger — a store read — and the wait is durable rows the next launch reads again.
-  waitingOnWhoWroteForAPerson: 'refused',
   // ⛔ **438 · `refused`, and its two neighbours' reading exactly.** It reads `deps.store` — one
   // statement plus a count — which is the one thing this door exists to keep out of a
   // quit. ⚠️ Ruled per COMMAND and on what the source was checked to touch, never on the category

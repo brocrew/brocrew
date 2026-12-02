@@ -1,24 +1,12 @@
-import type { PersonsQuestionsRead } from '../../../shared/persons-questions-read'
 import type { PersonsQueueAnswer } from '../../../shared/persons-published'
 import type { MoveRequestAck } from '../../../shared/move-contracts'
-import type {
-  LedgerWalk,
-  PersonsDecision,
-  PersonsQuestion,
-} from '../../../shared/question-contracts'
-import type { McpServerRequestForAPerson } from '../../../shared/conversation-events'
+import type { LedgerWalk, PersonsDecision } from '../../../shared/question-contracts'
 import type { WhatEachConversationIsWaitingOn, WorkGivenOut } from '../../../shared/task-contracts'
 import type { WhatAPickBecame } from '../../../shared/model-choice-contracts'
 import type { HandedPath } from '../../../shared/attachment-contracts'
 import type { ComputedRef, Ref } from 'vue'
 import type { WhoCalledWhom } from '../../../shared/who-called-whom'
-import type { ProviderLimitSeen } from '../../../shared/provider-limit'
 import type { LimitsDisplayAnswer } from '../../../shared/limits-display'
-import type { StalledWork } from '../../../shared/stalled-work'
-import type { StoppedWorkForAPerson } from '../../../shared/stopped-work'
-import type { WorkIncident } from '../../../shared/work-incidents'
-import type { WaitingOnWhoWrote } from '../../../shared/waiting-on-who-wrote'
-import type { InstructionAskWaiting } from '../../../shared/own-instructions'
 import type { RecentActivityReading } from '../../../shared/recent-activity'
 import type { WorkspaceReading } from '../../../shared/workspace-reading'
 import type { WhatIsBeingDone } from '../../../shared/what-is-being-done'
@@ -279,78 +267,17 @@ export interface SessionStore {
    * pressed something.
    */
   release(sessionId: string): Promise<ReleasedSession>
-  /**
-   * 🔴 **What has been escalated to a PERSON, across every conversation this database holds**
-   * (401, criterion 11) — not just the ones this window is running.
-   *
-   * ⛔ **`null` is *the read did not answer*, and it is not `[]`.** Empty means nothing is overdue,
-   * which is the ordinary state and the one a surface may say *"nothing"* about; a refusal means
-   * this window does not know, and a caller that folded the two would draw an all-clear out of a
-   * failed IPC call. ⚑ `086`'s rule on the one read where the wrong default is a false all-clear.
-   *
-   * ⚠️ **A read that names no conversation, and one this store does not keep.** The answer is a
-   * snapshot of a fold over the whole ledger; nothing pushes it and nothing invalidates it, so the
-   * caller owns both the cadence and the last answer — see `persons-queue.ts`.
-   */
-  questionsForAPerson(): Promise<PersonsQuestionsRead<PersonsQuestion> | null>
   /** One publication with independent coverage for every queue part. */
   personsQueue(): Promise<PersonsQueueAnswer | null>
   /**
    * 🔴 **What only a person may settle** (403) — every open routed request that never travelled,
    * across every conversation this database holds.
    *
-   * ⛔ **`null` is *the read did not answer*, for {@link questionsForAPerson}'s reason exactly.**
+   * ⛔ **`null` is *the read did not answer*, for `RuntimeHost.questionsForAPerson`'s reason exactly.**
    * The two populations are drawn by one surface and the false all-clear is the same sentence.
    */
   decisionsForAPerson(): Promise<LedgerWalk<PersonsDecision> | null>
-  /**
-   * 🔴 **Which providers have walled** (533) — every limit still standing, across every
-   * conversation this database holds, already folded to one row per provider and window.
-   *
-   * ⛔ **`null` is *the read did not answer*, for {@link questionsForAPerson}'s reason with the
-   * sign flipped.** Its three neighbours refuse `[]` because empty would claim a person owes
-   * nothing; this refuses it because empty would claim **every provider is still working** — and a
-   * person acting on that is a person who plans his afternoon around agents that are not going to
-   * run.
-   */
-  limitsForAPerson(): Promise<LedgerWalk<ProviderLimitSeen> | null>
   readLimitsDisplay(): Promise<LimitsDisplayAnswer | null>
-  /**
-   * 🔴 **Work that has stopped with nobody left to tell** (557) — the recipient of last resort.
-   *
-   * ⛔ **`null` is *the read did not answer*, and the all-clear it refuses is the sharpest of the
-   * five.** An empty list says *every piece of work that stopped has reached somebody*; a dropped
-   * call that answered `[]` would draw exactly the silence `555` §3.1 measured, with the app now
-   * asserting it.
-   */
-  stalledWorkForAPerson(): Promise<LedgerWalk<StalledWork> | null>
-  /**
-   * Work whose holder stopped with it, its giver told: to look at or hand back. `null` is the read
-   * did not answer: empty would claim no helper has stopped.
-   */
-  stoppedWorkForAPerson(): Promise<LedgerWalk<StoppedWorkForAPerson> | null>
-  /**
-   * Open work no other list shows: a wait that names nothing, a piece that stopped, a recovery.
-   * `null` is the read did not answer: empty would claim nothing needs a look.
-   */
-  workIncidentsForAPerson(): Promise<LedgerWalk<WorkIncident> | null>
-  /**
-   * 🔴 **F097 · the work whose agent answered a person and waits on their next words.** ⛔ **`null`
-   * is *the read did not answer***, for {@link questionsForAPerson}'s reason exactly: empty would
-   * claim no agent is waiting on a person's reply.
-   */
-  waitingOnWhoWroteForAPerson(): Promise<LedgerWalk<WaitingOnWhoWrote> | null>
-  /**
-   * ⚑ **D-017 · R19 — every ask against an identity's instructions that nobody has answered**,
-   * whichever conversation made it. ⛔ **`null` is *the read did not answer***, for
-   * {@link questionsForAPerson}'s reason exactly: empty would claim a person owes nothing here.
-   */
-  instructionAsksForAPerson(): Promise<readonly InstructionAskWaiting[] | null>
-  /**
-   * Every agent's request to register an MCP server that waits on a person. `null` is the read did
-   * not answer, never no request.
-   */
-  mcpServerRequestsForAPerson(): Promise<readonly McpServerRequestForAPerson[] | null>
   /**
    * 🔴 **How much is open and how much needs a person, as of ONE stated moment** (571, over
    * `567`'s read) — see {@link WorkspaceReading}, which carries the whole argument.
@@ -360,7 +287,7 @@ export interface SessionStore {
    * that came back uncounted is omitted from a reading that still has a {@link
    * WorkspaceReading.readAt}, while a read that did not come back at all produces no reading —
    * *"so the previous one stands entire, timestamp included"*. ⚑ The caller keeps its last good
-   * answer for that reason, exactly as its `…ForAPerson` neighbours above do.
+   * answer for that reason.
    *
    * ⚠️ **The refusal may not be `{ counted: 'not-at-all' }`**, which is the tempting default and
    * would be a lie in the shape of honesty: it dates a scope this window never measured with a

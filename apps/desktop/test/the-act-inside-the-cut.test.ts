@@ -563,8 +563,6 @@ const ACT: Readonly<Record<string, string>> = {
   'REPLY_RAILS|result-document-not-returned': 'must be a Markdown file or page listed in resources',
   // ⚑ **D-017 · R12** — said only about an id no conversation has; the act names what reaches.
   'TOOL_REFUSALS|no-such-agent': 'list_agents names the conversations this app can run',
-  'TOOL_REFUSALS|that-agent-has-several-conversations':
-    'make the same call with agent set to one of that agent\u2019s conversations',
   'TOOL_REFUSALS|malformed-request': 'The problems are listed in the detail',
   'TOOL_REFUSALS|malformed-request/task-choice': 'Name the task in piece',
   'TOOL_REFUSALS|agent-cannot-take-a-message':
@@ -600,8 +598,6 @@ const ACT: Readonly<Record<string, string>> = {
   'TOOL_REFUSALS|agent-did-not-start/its-sign-in-or-settings':
     'Ask a person to sign in on the Codex card in Providers',
   'TOOL_REFUSALS|agent-name-taken': 'Choose a different name, or use the agent that exists',
-  // ⚑ **D-016 · commit 3** — the task words became piece words, and a new piece is a give.
-  'TOOL_REFUSALS|that-piece-is-still-queued': 'Change its brief with update_work',
   'TOOL_REFUSALS|that-piece-was-already-answered':
     'Read the reply first; for genuinely new work, give it with give_work',
   'TOOL_REFUSALS|no-piece-by-that-name': 'Check its label or id with search_work or list_tasks',
@@ -610,19 +606,12 @@ const ACT: Readonly<Record<string, string>> = {
   'TOOL_REFUSALS|that-is-your-own-work':
     'ask a person with ask_question naming it, and answer the person here when it is done',
   'TOOL_REFUSALS|the-start-it-waited-on-did-not-happen': 'Give it again: that starts a new one',
-  'TOOL_REFUSALS|the-giver-names-a-piece':
-    'To have it called something else, ask it; you may set its status line',
   // ⚑ A status line, a new brief, a close or kept files is what was refused (D-016 · commit 5); the
   // title is the one thing `update_work` still changes on an ended piece.
   'TOOL_REFUSALS|that-piece-has-ended': 'Only its title may still be changed',
   'TOOL_REFUSALS|that-piece-has-ended/how-it-ended': 'read its answer with list_tasks',
   // ⚑ **D-016 · commit 5** — said at `withdraw_task` and at `update_work`'s close; the act is the same.
   'TOOL_REFUSALS|that-work-is-being-sent': 'make this call again once it has gone',
-  // ⚑ **D-016 · commit 5 · a new word chose an act** — the owner asks, since only a giver briefs and
-  // closes; what the owner may do itself comes after it, past the cut. ⚑ **Commit 6** — *Ask*, not
-  // *Ask it*: a piece a person gave has no giving conversation, and its question goes to a person.
-  'TOOL_REFUSALS|the-giver-briefs-a-piece':
-    'Ask with ask_question to change the brief or done condition',
   // An agent request goes through give_work; an unavailable work read can be retried.
   'TOOL_REFUSALS|no-work-of-your-own': 'Use give_work',
   'TOOL_REFUSALS|work-record-unavailable': 'Try again',
@@ -633,15 +622,11 @@ const ACT: Readonly<Record<string, string>> = {
   // ends at 195 of 200).
   'TOOL_REFUSALS|server-already-registered':
     'ask the person with ask_question (a-person) to grant it to your profile',
-  'TOOL_REFUSALS|server-already-asked-for': 'wait for the person to decide',
-  'TOOL_REFUSALS|too-many-server-requests': 'wait until one is decided',
   'TOOL_REFUSALS|may-not-write-rules': 'Propose the change with propose_agent_rules',
   'TOOL_REFUSALS|may-not-write-rules/its-own':
     'Propose the change with propose_agent_rules, or keep it in your own notes',
   'TOOL_REFUSALS|may-not-write-rules/its-creator': 'Propose the change with propose_agent_rules',
   'TOOL_REFUSALS|may-not-write-rules/a-person-only': 'Propose the change with propose_agent_rules',
-  'TOOL_REFUSALS|that-is-work-you-hold':
-    'call ask_question naming that piece; to hand it back finished, call reply_to_parent',
   'TOOL_REFUSALS|that-conversation-is-still-stopping': 'Make the same call again in a moment',
   // ⚑ **D-017** — *Sending* again, not *Waking*: a delivery starts a stopped conversation.
   'TOOL_REFUSALS|that-conversation-could-not-be-resumed':
@@ -699,11 +684,8 @@ const ACT: Readonly<Record<string, string>> = {
   'QUESTION_RAILS|name-the-piece-you-ask-about': 'ask again naming it as piece',
   'QUESTION_RAILS|no-piece-to-ask-about': 'A question to another agent needs no piece',
   'QUESTION_RAILS|no-conversation-gave-this-work': 'use who_answers: a-person',
-  'QUESTION_RAILS|nobody-to-pass-it-up-to': 'Pass it to a person with a-person instead',
-  // ⚑ **D-009 · F012's three**, each with its act inside the cut.
+  // ⚑ **D-009 · F012's two**, each with its act inside the cut.
   'QUESTION_RAILS|no-agent-you-can-ask-by-that-name': 'list_agents names the agents you can ask',
-  'QUESTION_RAILS|a-question-asked-of-you-by-name-is-yours':
-    'it is yours to answer — or to say you cannot, with answer_question and cannot_answer',
   'QUESTION_RAILS|no-open-question-you-asked-by-that-name/1': 'Use the id ask_question returned',
   // ⚑ **F020** — the caller's own question, answered or declined: the act is to read the answer.
   'QUESTION_RAILS|no-open-question-you-asked-by-that-name/2': 'stop here and read its answer',
@@ -778,8 +760,6 @@ const NO_ACT: Readonly<Record<string, string>> = {
     'the request cannot be offered; the sentence names no repeatable act',
   'QUESTION_RAILS|move-offer-is-held':
     'the current request is being recorded; the separate remedy names when to repeat the call',
-  'QUESTION_RAILS|move-offer-needs-a-person':
-    'restoring availability belongs to a person; this sentence gives the caller no act',
   'TOOL_REFUSALS|theme-invalid':
     'the remedy is in separate problem lines, not an act in this sentence',
   'TOOL_REFUSALS|that-piece-was-already-taken-back':
@@ -794,8 +774,6 @@ const NO_ACT: Readonly<Record<string, string>> = {
   // These endings say why no further answer is owed; none offers a repeatable act.
   'QUESTION_RAILS|question-has-already-ended':
     'the question ended, so no further answer is owed or repeatable',
-  'QUESTION_RAILS|this-app-does-not-hold-those-words':
-    'the original words are gone, so the same id cannot be passed up',
 }
 
 /**

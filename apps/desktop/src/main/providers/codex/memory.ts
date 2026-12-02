@@ -68,8 +68,6 @@ export function readCodexAgentMemory(providerHome: string): CodexMemoryRead {
   }
 }
 
-export { newestMemoryNotes as adHocNotes } from '../instruction-io'
-
 export const memory = createMemoryPolicy(readCodexAgentMemory, {
   editableFolders: (home) => [codexAdHocNotesDir(home)],
   entryOrigin: (kind) => (kind === 'agent-memory' ? 'the-provider' : 'an-agent'),

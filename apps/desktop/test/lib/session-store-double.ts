@@ -6,7 +6,6 @@ import type { PersistedEventInfo, TranscriptEvent } from '../../src/shared/conve
 import { allProviderCapabilities } from '@brobot2/runtime'
 import { runtimeCommandSchema } from '../../src/main/runtime/ipc'
 import { asTheWireWouldCarry } from './the-wire'
-import { RETITLE_SAID } from '../../src/shared/piece-called'
 import type {
   CreatedSession,
   ResumedSession,
@@ -34,7 +33,7 @@ import type {
  * ## What this changes
  *
  * Every command method now builds the SAME payload the preload builds — `{ kind: <method name>,
- * ...input }`, which is one-to-one for every method but `checkCwd` — and parses it with the real
+ * ...input }`, which is one-to-one for every method — and parses it with the real
  * `runtimeCommandSchema` before the fake answers. ⛔ **A store test can no longer assert a shape the
  * wire rejects**, and that protects every test in this file, not the one that found it.
  *
@@ -60,9 +59,8 @@ function throughTheWire(impl: RuntimeBridge): RuntimeBridge {
     if (typeof member !== 'function' || subscriptions.has(name)) continue
     const answer = member as (...args: unknown[]) => unknown
     checked[name] = (...args: unknown[]) => {
-      // `checkCwd(path)` is the one bridge method whose argument is not the command body — the
-      // preload spells it `command({ kind: 'checkCwd', path })`. Every other method is `...input`.
-      const body = name === 'checkCwd' ? { path: args[0] } : ((args[0] as object | undefined) ?? {})
+      // Every bridge method's one argument is the command body (`...input`).
+      const body = (args[0] as object | undefined) ?? {}
       // 🔴 **The CLONE first, because that is the order the real wire runs them in** (361 §2). A
       // renderer serialises before main has seen anything, so a payload that cannot be cloned is
       // refused by `ipcRenderer.invoke` and `runtimeCommandSchema` never gets a look at it. Running
@@ -228,20 +226,6 @@ function fakeBridge() {
         handover: 'attached',
       } satisfies ResumedSession
     },
-    // ⚑ **401's read, faked as the empty answer.** ⛔ Empty is the ORDINARY answer — nothing is
-    // overdue — and the store's own surface turns a REFUSAL into `null` instead, which is the
-    // difference this fake cannot express and `persons-queue.test.ts` drives directly.
-    questionsForAPerson: async () => {
-      calls.push('questionsForAPerson')
-      // ⚑ **453 · a walk that opened every ledger and found nothing**, which is what `[]` meant
-      // here before the shape carried it. See `LedgerWalk`.
-      return {
-        rows: [],
-        walk: 'every-conversation-that-routed' as const,
-        ledgers: 0,
-        rowsUnread: 0,
-      }
-    },
     // ⚑ **403's second read, faked the same way and for the same reason.** ⛔ Empty is the
     // ORDINARY answer — nothing is waiting on a person — and the store turns a REFUSAL into
     // `null`, which is the difference `persons-queue.test.ts` drives directly.
@@ -261,37 +245,6 @@ function fakeBridge() {
     // which is what keeps a dropped call from claiming every provider is still taking work.
     readLimitsDisplay: async () => ({ is: 'unavailable', databaseEpoch: 1, signInEpoch: 1 }),
     onLimitsDisplayChanged: () => () => {},
-    limitsForAPerson: async () => {
-      calls.push('limitsForAPerson')
-      return {
-        rows: [],
-        walk: 'every-provider-wall-recently-recorded' as const,
-        ledgers: 0,
-        rowsUnread: 0,
-      }
-    },
-    // ⚑ **557's read, faked the same way and for the same reason.** ⛔ An empty list here is the
-    // claim *nothing has stopped with nobody to tell*, which is exactly why the store under test
-    // turns a REFUSAL into `null` rather than into these bytes.
-    stalledWorkForAPerson: async () => {
-      calls.push('stalledWorkForAPerson')
-      return {
-        rows: [],
-        walk: 'every-conversation-that-was-given-work' as const,
-        ledgers: 0,
-        rowsUnread: 0,
-      }
-    },
-    // ⚑ Open work no other list shows, faked the same way: empty is the ordinary answer.
-    workIncidentsForAPerson: async () => {
-      calls.push('workIncidentsForAPerson')
-      return {
-        rows: [],
-        walk: 'every-conversation-that-was-given-work' as const,
-        ledgers: 0,
-        rowsUnread: 0,
-      }
-    },
     // This run's publisher and the stamped queue: the window does not read them yet.
     currentEpoch: async () => ({ run: 'fictional-run', n: 0 }),
     personsQueue: async () => {
@@ -299,39 +252,6 @@ function fakeBridge() {
     },
     listConversations: async () => {
       throw new Error('the stamped listing is not read by this store yet')
-    },
-    // ⚑ Work whose holder stopped with it, faked the same way: empty is the ordinary answer.
-    stoppedWorkForAPerson: async () => {
-      calls.push('stoppedWorkForAPerson')
-      return {
-        rows: [],
-        walk: 'every-conversation-that-was-given-work' as const,
-        ledgers: 0,
-        rowsUnread: 0,
-      }
-    },
-    // ⚑ **F097's read, faked the same way and for the same reason.** ⛔ Empty is the ORDINARY answer
-    // — no agent is waiting on a person's reply — and the store turns a REFUSAL into `null`.
-    waitingOnWhoWroteForAPerson: async () => {
-      calls.push('waitingOnWhoWroteForAPerson')
-      return {
-        rows: [],
-        walk: 'every-conversation-that-was-given-work' as const,
-        ledgers: 0,
-        rowsUnread: 0,
-      }
-    },
-    // ⚑ **D-017 · R19's sixth read, faked the same way and for the same reason.** ⛔ Empty is the
-    // ORDINARY answer — no agent has asked to change an identity's instructions — and the store
-    // turns a REFUSAL into `null`, which is what keeps a dropped call from drawing an all-clear.
-    instructionAsksForAPerson: async () => {
-      calls.push('instructionAsksForAPerson')
-      return []
-    },
-    // The agents' requests to register an MCP server, faked the same way: empty is the ordinary answer.
-    mcpServerRequestsForAPerson: async () => {
-      calls.push('mcpServerRequestsForAPerson')
-      return []
     },
     // ⚑ **438's read, faked the same way and for the same reason again.** ⛔ A digest that walked
     // no conversation and saw nothing is the ORDINARY answer on a database with none; the store
@@ -669,7 +589,6 @@ function fakeBridge() {
     // 167 — the launcher's menu. Nothing in this file drives it; the entry exists so the stub is a
     // whole `RuntimeBridge` rather than one with a hole in it.
     profiles: async () => ['default'],
-    checkCwd: async (path) => ({ ok: true, path }),
     // 419 — this file's store never asks, and a stub that answered with an identity would be
     // inventing one that nothing created.
     createAgent: async () => {
@@ -830,11 +749,6 @@ function fakeBridge() {
       reason: 'No matching conversation.',
     }),
     setCurrentRules: async () => ({ ok: false as const, reason: 'Conversation not found.' }),
-    retitleWork: async () => ({
-      ok: false as const,
-      rail: 'no-piece-by-that-name' as const,
-      reason: RETITLE_SAID['no-piece-by-that-name'],
-    }),
     takeBackWork: async () => ({
       ok: false as const,
       rail: 'not-a-stopped-piece' as const,

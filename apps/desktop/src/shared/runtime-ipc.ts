@@ -931,14 +931,14 @@ export function nothingToSendYet(canAttach: boolean): string {
  * enums and booleans behind menus and checkboxes; a model or an effort comes from a list the
  * provider gave us. ⚑ **A bound is only reachable when a person can TYPE or PASTE past it.**
  *
- * Three fields could, and they share two numbers:
+ * Two fields could, and they hold two numbers:
  *
  *  - **`listLibrary.query`** — a plain search box with no `maxlength`. 200 characters is one paste
  *    away, and the answer was `query: Too big: expected string to have <=200 characters` on the
  *    library page.
- *  - **`checkCwd.path`** and **`importBundleFile.path`** — two typed/pasted path fields at
- *    `PATH_MAX`. Reachable only by a paste longer than any path can be, which is why they are named
- *    here rather than counted as defects.
+ *  - **`importBundleFile.path`** — a typed/pasted path field at `PATH_MAX`. Reachable only by a
+ *    paste longer than any path can be, which is why it is named here rather than counted as a
+ *    defect.
  *
  * ⛔ **The fix is the control, not a nicer message.** `169` §1's rule: when one rule is spelled in
  * two places they drift, so the constant the schema holds is the constant the input carries. A

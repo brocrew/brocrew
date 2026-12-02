@@ -60,9 +60,7 @@ import {
  */
 const stubbed = (): { api?: unknown } => window as unknown as { api?: unknown }
 stubbed().api = {
-  runtime: {
-    checkCwd: async () => ({ ok: true, path: '/work/brobot2' }),
-  },
+  runtime: {},
   chooseCwd: async () => null,
 }
 

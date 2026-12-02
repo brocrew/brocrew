@@ -19,7 +19,7 @@ import { bodyOf, checkKeyModelList, KEY_CHECK_TIMEOUT_MS, refusedAt, succeeded }
  * Code login: on a Mac it is not read for this; on Windows its file is, and an expired one counts,
  * since a start renews it. Linux, where the tests run, answers as a Mac does.
  */
-export function aLoginRunsWithoutAKey(
+function aLoginRunsWithoutAKey(
   platform: NodeJS.Platform = process.platform,
   readClaudeLogin: () => string | null = () => claudeCredentialsFileReader()(),
 ): boolean {

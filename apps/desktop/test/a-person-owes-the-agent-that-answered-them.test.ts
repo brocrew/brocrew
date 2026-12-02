@@ -5,7 +5,6 @@ import type { AgentState } from '../src/shared/agent-state-contracts'
 import type { PieceRow } from '../src/shared/task-contracts'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { type SessionStore } from '../src/main/db/session-store'
-import { executeRuntimeCommand } from '../src/main/runtime/ipc'
 import { giverStallNotices, RuntimeHost, THE_APP_ITSELF } from './helpers/giver-notice-host'
 import { agentToolsFor } from '../src/main/runtime/agent-tools'
 import type { RuntimeStatesMessage } from '../src/shared/runtime-ipc'
@@ -198,14 +197,10 @@ describe('an answered turn preserves work without inventing a person request', (
     })
     expect(stallNoticesIn(brobot)).toHaveLength(1)
 
-    // The list and count agree through the host and the window command.
+    // The list and the count agree through the host.
     const listed = host.waitingOnWhoWroteForAPerson()
     expect(listed).toMatchObject({ walk: 'no-ledger', ledgers: 0, rowsUnread: 0 })
     expect(listed.rows).toEqual([])
-    const throughTheDoor = await executeRuntimeCommand(host, window, {
-      kind: 'waitingOnWhoWroteForAPerson',
-    })
-    expect(throughTheDoor).toEqual(listed)
     expect(host.readWorkspace().needsYou).toEqual({ counted: 'in-full', count: 0 })
   })
 

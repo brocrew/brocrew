@@ -7,7 +7,6 @@ import {
 } from './delivery'
 import { type WaitOnAsked } from '../host-split/host-command-contracts'
 import {
-  type AgentToolAnswer,
   type AgentToolDefinition,
   agentToolHandlerInput,
   toolArgumentsAtHandler,
@@ -154,7 +153,6 @@ interface TakeOnWorkArguments {
 export function createWithdrawTaskTool(
   host: Pick<AgentToolHost, 'takeBackPiece' | 'whatToCallTheConversation' | 'whyWhatIsHeldWaits'>,
   by: Caller,
-  guarded: (run: () => Promise<AgentToolAnswer>) => Promise<AgentToolAnswer>,
 ): AgentToolDefinition & { readonly name: ToolName } {
   return {
     name: 'withdraw_task',
@@ -189,89 +187,85 @@ export function createWithdrawTaskTool(
           'Why you are withdrawing this task. The holder reads it with your name if it received the first brief. A conversation giver other than you reads it too. Leave it out when you have no reason to add.',
         ),
     } satisfies Readonly<Record<keyof WithdrawTaskArguments, z.ZodType>>,
-    call: (args) =>
-      guarded(async () => {
-        const piece = args[WITHDRAW_PIECE_ARGUMENT]
-        const reason = args[WITHDRAW_REASON_ARGUMENT]
-        if (typeof piece !== 'string' || piece.length === 0) {
-          return refusalAnswer(
-            refuseTool('malformed-request', {
-              problems: [`${WITHDRAW_PIECE_ARGUMENT} is required`],
-            }),
-          )
-        }
-        if (reason !== undefined && typeof reason !== 'string') {
-          return refusalAnswer(
-            refuseTool('malformed-request', { problems: ['reason must be text or left out'] }),
-          )
-        }
-        const words = reason?.trim() ? reason : undefined
-        const outcome = await host.takeBackPiece({ piece, ...(words ? { reason: words } : {}) }, by)
-        if (!outcome.ok && 'ended' in outcome.refused) {
-          const refused = outcome.refused
-          const { nextSteps, ...ended } = refused.ended
-          const payload = {
-            ...refuseTool(refused.rail, takeBackDetail(piece, { ...refused, ended })),
-            reason: anEndedPieceSaid(refused.ended, refused.readAt),
-          }
-          return nextSteps === undefined ? refusalAnswer(payload) : answer(payload, payload.reason)
-        }
-        if (
-          !outcome.ok &&
-          outcome.refused.rail === 'a-conversation-with-its-questions-is-starting'
-        ) {
-          return refusalAnswer({
-            ...refuseTool(outcome.refused.rail, takeBackDetail(piece, outcome.refused)),
-            reason: aPieceNotEndedWhileAQuestionStarts(outcome.refused.label, 'work-withdrawn'),
-          })
-        }
-        if (!outcome.ok && outcome.refused.rail === 'its-questions-could-not-all-be-read') {
-          return refusalAnswer({
-            ...refuseTool(outcome.refused.rail, takeBackDetail(piece, outcome.refused)),
-            reason: aPieceNotEndedItsQuestionsUnread(
-              outcome.refused.label,
-              'work-withdrawn',
-              outcome.refused.unreadQuestion,
-            ),
-          })
-        }
-        if (!outcome.ok) {
-          return refusalAnswer(
-            refuseTool(outcome.refused.rail, takeBackDetail(piece, outcome.refused)),
-          )
-        }
-        const owner = host.whatToCallTheConversation(outcome.owner)
-        return answer(
-          {
-            outcome: 'ok',
-            piece: outcome.piece,
-            label: outcome.label,
-            state: 'withdrawn',
-            // **Reported because the two arms differ in a way the caller can act on**: words
-            // that never went out are words nobody has read.
-            tookBackTheMessage: outcome.tookBackTheMessage,
-            // **591 · the same rule one fact over** — see {@link TakeBackOutcome.endedQuestions}.
-            endedQuestions: outcome.endedQuestions,
-            // **D-022 · R3** — see {@link TakeBackOutcome.delivery}.
-            delivery: outcome.delivery,
-            ...(outcome.delivery === 'not-delivered' ? { whyNotTold: outcome.whyNotTold } : {}),
-            ...(outcome.askedItsTurnToStop ? { askedItsTurnToStop: true } : {}),
-          },
-          `${outcome.label} is taken back — ${owner} no longer owes it${
-            outcome.tookBackTheMessage
-              ? ', and the message carrying it was taken back before it was sent'
-              : ''
-          }${theQuestionsItEnded(outcome.endedQuestions)}${
-            outcome.askedItsTurnToStop ? '; its turn was asked to stop' : ''
-          }. ${whatReachedItsHolder(
-            owner,
-            outcome.label,
-            outcome,
-            outcome.askedItsTurnToStop || outcome.atAService ? 'a-stop-asked' : 'a-stop',
-            host.whyWhatIsHeldWaits(outcome.owner),
-          )}`,
+    call: async (args) => {
+      const piece = args[WITHDRAW_PIECE_ARGUMENT]
+      const reason = args[WITHDRAW_REASON_ARGUMENT]
+      if (typeof piece !== 'string' || piece.length === 0) {
+        return refusalAnswer(
+          refuseTool('malformed-request', {
+            problems: [`${WITHDRAW_PIECE_ARGUMENT} is required`],
+          }),
         )
-      }),
+      }
+      if (reason !== undefined && typeof reason !== 'string') {
+        return refusalAnswer(
+          refuseTool('malformed-request', { problems: ['reason must be text or left out'] }),
+        )
+      }
+      const words = reason?.trim() ? reason : undefined
+      const outcome = await host.takeBackPiece({ piece, ...(words ? { reason: words } : {}) }, by)
+      if (!outcome.ok && 'ended' in outcome.refused) {
+        const refused = outcome.refused
+        const { nextSteps, ...ended } = refused.ended
+        const payload = {
+          ...refuseTool(refused.rail, takeBackDetail(piece, { ...refused, ended })),
+          reason: anEndedPieceSaid(refused.ended, refused.readAt),
+        }
+        return nextSteps === undefined ? refusalAnswer(payload) : answer(payload, payload.reason)
+      }
+      if (!outcome.ok && outcome.refused.rail === 'a-conversation-with-its-questions-is-starting') {
+        return refusalAnswer({
+          ...refuseTool(outcome.refused.rail, takeBackDetail(piece, outcome.refused)),
+          reason: aPieceNotEndedWhileAQuestionStarts(outcome.refused.label, 'work-withdrawn'),
+        })
+      }
+      if (!outcome.ok && outcome.refused.rail === 'its-questions-could-not-all-be-read') {
+        return refusalAnswer({
+          ...refuseTool(outcome.refused.rail, takeBackDetail(piece, outcome.refused)),
+          reason: aPieceNotEndedItsQuestionsUnread(
+            outcome.refused.label,
+            'work-withdrawn',
+            outcome.refused.unreadQuestion,
+          ),
+        })
+      }
+      if (!outcome.ok) {
+        return refusalAnswer(
+          refuseTool(outcome.refused.rail, takeBackDetail(piece, outcome.refused)),
+        )
+      }
+      const owner = host.whatToCallTheConversation(outcome.owner)
+      return answer(
+        {
+          outcome: 'ok',
+          piece: outcome.piece,
+          label: outcome.label,
+          state: 'withdrawn',
+          // **Reported because the two arms differ in a way the caller can act on**: words
+          // that never went out are words nobody has read.
+          tookBackTheMessage: outcome.tookBackTheMessage,
+          // **591 · the same rule one fact over** — see {@link TakeBackOutcome.endedQuestions}.
+          endedQuestions: outcome.endedQuestions,
+          // **D-022 · R3** — see {@link TakeBackOutcome.delivery}.
+          delivery: outcome.delivery,
+          ...(outcome.delivery === 'not-delivered' ? { whyNotTold: outcome.whyNotTold } : {}),
+          ...(outcome.askedItsTurnToStop ? { askedItsTurnToStop: true } : {}),
+        },
+        `${outcome.label} is taken back — ${owner} no longer owes it${
+          outcome.tookBackTheMessage
+            ? ', and the message carrying it was taken back before it was sent'
+            : ''
+        }${theQuestionsItEnded(outcome.endedQuestions)}${
+          outcome.askedItsTurnToStop ? '; its turn was asked to stop' : ''
+        }. ${whatReachedItsHolder(
+          owner,
+          outcome.label,
+          outcome,
+          outcome.askedItsTurnToStop || outcome.atAService ? 'a-stop-asked' : 'a-stop',
+          host.whyWhatIsHeldWaits(outcome.owner),
+        )}`,
+      )
+    },
   }
 }
 
@@ -281,7 +275,6 @@ export function createUpdateWorkTool(
     'updateWork' | 'setCurrentRules' | 'whatToCallTheConversation' | 'whyWhatIsHeldWaits'
   >,
   by: Caller,
-  guarded: (run: () => Promise<AgentToolAnswer>) => Promise<AgentToolAnswer>,
 ): AgentToolDefinition & { readonly name: ToolName } {
   return {
     name: 'update_work',
@@ -390,280 +383,268 @@ export function createUpdateWorkTool(
         .optional()
         .describe('Previous name for current_goal; still accepted.'),
     } satisfies Readonly<Record<keyof UpdateWorkArguments, z.ZodType>>,
-    call: (args) =>
-      guarded(async () => {
-        const piece = args[UPDATE_PIECE_ARGUMENT]
-        const title = args[UPDATE_TITLE_ARGUMENT]
-        const status = args[UPDATE_STATUS_ARGUMENT]
-        const on = args[UPDATE_ON_ARGUMENT]
-        const brief = args[UPDATE_BRIEF_ARGUMENT]
-        const condition = args[UPDATE_DONE_ARGUMENT]
-        const close = args[UPDATE_CLOSE_ARGUMENT]
-        const paths = args[UPDATE_RESOURCES_ARGUMENT]
-        const rules =
-          args[UPDATE_RULES_ARGUMENT] === undefined
-            ? args[UPDATE_OLD_RULES_ARGUMENT]
-            : args[UPDATE_RULES_ARGUMENT]
-        const problems: string[] = []
-        if (
-          rules !== undefined &&
-          (typeof rules !== 'string' || rules.trim().length > CURRENT_RULES_CHARS)
-        ) {
-          problems.push(
-            `${UPDATE_RULES_ARGUMENT} must be text of at most ${String(CURRENT_RULES_CHARS)} characters, or empty to clear it`,
-          )
-        }
-        if (piece !== undefined && (typeof piece !== 'string' || piece.length === 0)) {
-          problems.push(`${UPDATE_PIECE_ARGUMENT} must be a piece's label or id, or left out`)
-        }
-        // **Trimmed, and a blank one is none** — a title or line a person reads beside a label.
-        const said = (value: unknown, most: number | null, argument: string): string | null => {
-          if (value === undefined) return null
-          const trimmed = typeof value === 'string' ? value.trim() : ''
-          if (trimmed === '' || (most !== null && trimmed.length > most)) {
-            problems.push(
-              most === null
-                ? `${argument} must say something`
-                : `${argument} must be a line of 1 to ${String(most)} characters`,
-            )
-            return null
-          }
-          return trimmed
-        }
-        const newTitle = said(title, PIECE_TITLE_CHARS, UPDATE_TITLE_ARGUMENT)
-        const newStatus = said(
-          status,
-          close === true ? null : PREVIEW_CHARS,
-          UPDATE_STATUS_ARGUMENT,
+    call: async (args) => {
+      const piece = args[UPDATE_PIECE_ARGUMENT]
+      const title = args[UPDATE_TITLE_ARGUMENT]
+      const status = args[UPDATE_STATUS_ARGUMENT]
+      const on = args[UPDATE_ON_ARGUMENT]
+      const brief = args[UPDATE_BRIEF_ARGUMENT]
+      const condition = args[UPDATE_DONE_ARGUMENT]
+      const close = args[UPDATE_CLOSE_ARGUMENT]
+      const paths = args[UPDATE_RESOURCES_ARGUMENT]
+      const rules =
+        args[UPDATE_RULES_ARGUMENT] === undefined
+          ? args[UPDATE_OLD_RULES_ARGUMENT]
+          : args[UPDATE_RULES_ARGUMENT]
+      const problems: string[] = []
+      if (
+        rules !== undefined &&
+        (typeof rules !== 'string' || rules.trim().length > CURRENT_RULES_CHARS)
+      ) {
+        problems.push(
+          `${UPDATE_RULES_ARGUMENT} must be text of at most ${String(CURRENT_RULES_CHARS)} characters, or empty to clear it`,
         )
-        // **A new brief is kept VERBATIM**, as `give_work`'s is: it is sent as a message of its
-        // own, whole.
-        if (brief !== undefined && (typeof brief !== 'string' || brief.trim() === '')) {
-          problems.push(`${UPDATE_BRIEF_ARGUMENT} must say something`)
-        }
-        if (condition !== undefined) {
-          if (typeof condition !== 'string' || condition.trim() === '')
-            problems.push(WORK_FIELD_WORDS.blank)
-        }
-        if (close !== undefined && typeof close !== 'boolean') {
-          problems.push(`${UPDATE_CLOSE_ARGUMENT} must be true or false, or absent`)
-        }
-        if (Object.hasOwn(args, UPDATE_WAITING_ARGUMENT)) {
+      }
+      if (piece !== undefined && (typeof piece !== 'string' || piece.length === 0)) {
+        problems.push(`${UPDATE_PIECE_ARGUMENT} must be a piece's label or id, or left out`)
+      }
+      // **Trimmed, and a blank one is none** — a title or line a person reads beside a label.
+      const said = (value: unknown, most: number | null, argument: string): string | null => {
+        if (value === undefined) return null
+        const trimmed = typeof value === 'string' ? value.trim() : ''
+        if (trimmed === '' || (most !== null && trimmed.length > most)) {
           problems.push(
-            `${UPDATE_WAITING_ARGUMENT} is replaced by ${UPDATE_ON_ARGUMENT}, which names what ends the wait. Send one of: on: {person: "<question id>"} after asking a person with ask_question or request_action; on: {agent: "W1.2"} for another piece, or on: {agent: "<question id>"} for a question to an agent; on: {time: "2026-10-15T09:00:00Z"}; on: {event: "<job or background task id>"}`,
+            most === null
+              ? `${argument} must say something`
+              : `${argument} must be a line of 1 to ${String(most)} characters`,
+          )
+          return null
+        }
+        return trimmed
+      }
+      const newTitle = said(title, PIECE_TITLE_CHARS, UPDATE_TITLE_ARGUMENT)
+      const newStatus = said(status, close === true ? null : PREVIEW_CHARS, UPDATE_STATUS_ARGUMENT)
+      // **A new brief is kept VERBATIM**, as `give_work`'s is: it is sent as a message of its
+      // own, whole.
+      if (brief !== undefined && (typeof brief !== 'string' || brief.trim() === '')) {
+        problems.push(`${UPDATE_BRIEF_ARGUMENT} must say something`)
+      }
+      if (condition !== undefined) {
+        if (typeof condition !== 'string' || condition.trim() === '')
+          problems.push(WORK_FIELD_WORDS.blank)
+      }
+      if (close !== undefined && typeof close !== 'boolean') {
+        problems.push(`${UPDATE_CLOSE_ARGUMENT} must be true or false, or absent`)
+      }
+      if (Object.hasOwn(args, UPDATE_WAITING_ARGUMENT)) {
+        problems.push(
+          `${UPDATE_WAITING_ARGUMENT} is replaced by ${UPDATE_ON_ARGUMENT}, which names what ends the wait. Send one of: on: {person: "<question id>"} after asking a person with ask_question or request_action; on: {agent: "W1.2"} for another piece, or on: {agent: "<question id>"} for a question to an agent; on: {time: "2026-10-15T09:00:00Z"}; on: {event: "<job or background task id>"}`,
+        )
+      }
+      const waitsOn = whatTheWaitNames(on, problems)
+      if (waitsOn !== null && status === undefined) {
+        problems.push(
+          `${UPDATE_ON_ARGUMENT} needs ${UPDATE_STATUS_ARGUMENT}: a line saying what it waits for`,
+        )
+      } else if (waitsOn !== null && brief !== undefined) {
+        problems.push(
+          `${UPDATE_ON_ARGUMENT} and ${UPDATE_BRIEF_ARGUMENT} contradict each other: a new brief ends a wait on purpose`,
+        )
+      }
+      if (
+        paths !== undefined &&
+        (!Array.isArray(paths) || !paths.every((one) => typeof one === 'string' && one.length > 0))
+      ) {
+        problems.push(`${UPDATE_RESOURCES_ARGUMENT} must be a list of paths, or absent`)
+      }
+      const closes = close === true
+      const keeps = Array.isArray(paths) && paths.length > 0
+      const actsOnAPiece =
+        title !== undefined ||
+        status !== undefined ||
+        brief !== undefined ||
+        condition !== undefined ||
+        closes ||
+        keeps
+      if (!actsOnAPiece && rules === undefined) {
+        problems.push(
+          `say ${UPDATE_TITLE_ARGUMENT}, ${UPDATE_STATUS_ARGUMENT}, ${UPDATE_BRIEF_ARGUMENT}, ${UPDATE_DONE_ARGUMENT}, ${UPDATE_CLOSE_ARGUMENT}, ${UPDATE_RESOURCES_ARGUMENT}, ${UPDATE_RULES_ARGUMENT}, or several`,
+        )
+      }
+      if (closes && (brief !== undefined || condition !== undefined)) {
+        problems.push(
+          brief !== undefined
+            ? `${UPDATE_CLOSE_ARGUMENT} and ${UPDATE_BRIEF_ARGUMENT} contradict each other: a piece you close is given no new brief`
+            : "close and definition_of_done can't go together: a closed piece takes no new done condition.",
+        )
+      }
+      if ((brief !== undefined || closes) && piece === undefined) {
+        problems.push(
+          `${UPDATE_PIECE_ARGUMENT} is required to give a new brief or to close: name the piece`,
+        )
+      }
+      if (problems.length > 0) {
+        return refusalAnswer(refuseTool('malformed-request', { problems }))
+      }
+      // Current rules belong to the caller's conversation, not to a piece: written after the
+      // piece's update succeeds, so a refused update leaves them as they were.
+      const newRules = typeof rules === 'string' ? rules.trim() : null
+      const rulesSaved =
+        newRules === ''
+          ? 'Your current goal is cleared.'
+          : 'Your current goal is saved; every turn’s footer shows it.'
+      if (newRules !== null && !actsOnAPiece) {
+        await host.setCurrentRules(newRules, by)
+        return answer({ outcome: 'ok' }, rulesSaved)
+      }
+      const updated = await host.updateWork(
+        {
+          piece: typeof piece === 'string' ? piece : null,
+          title: newTitle,
+          status: newStatus,
+          on: waitsOn,
+          definitionOfDone: typeof condition === 'string' ? condition : null,
+          brief: typeof brief === 'string' ? brief : null,
+          close: closes,
+          resources: Array.isArray(paths) ? (paths as string[]) : [],
+        },
+        by,
+      )
+      if (!updated.ok) {
+        // **A file that could not be kept is carried whole** — `carryReplyRefusal`'s
+        // `'outcome' in refusal` arm: a `ResourceRefusal` is already `341`-shaped.
+        if ('resourceRefusal' in updated) {
+          const { resourceRefusal } = updated
+          return answer(
+            { ...resourceRefusal },
+            `refused (${resourceRefusal.rail}): ${resourceRefusal.reason}`,
           )
         }
-        const waitsOn = whatTheWaitNames(on, problems)
-        if (waitsOn !== null && status === undefined) {
-          problems.push(
-            `${UPDATE_ON_ARGUMENT} needs ${UPDATE_STATUS_ARGUMENT}: a line saying what it waits for`,
-          )
-        } else if (waitsOn !== null && brief !== undefined) {
-          problems.push(
-            `${UPDATE_ON_ARGUMENT} and ${UPDATE_BRIEF_ARGUMENT} contradict each other: a new brief ends a wait on purpose`,
-          )
+        if (updated.rail === 'that-piece-has-ended') {
+          const { nextSteps, ...detail } = updated.detail
+          const payload = {
+            ...refuseTool(updated.rail, detail),
+            reason: anEndedPieceSaid(updated.detail, updated.readAt),
+          }
+          return nextSteps === undefined ? refusalAnswer(payload) : answer(payload, payload.reason)
         }
-        if (
-          paths !== undefined &&
-          (!Array.isArray(paths) ||
-            !paths.every((one) => typeof one === 'string' && one.length > 0))
-        ) {
-          problems.push(`${UPDATE_RESOURCES_ARGUMENT} must be a list of paths, or absent`)
-        }
-        const closes = close === true
-        const keeps = Array.isArray(paths) && paths.length > 0
-        const actsOnAPiece =
-          title !== undefined ||
-          status !== undefined ||
-          brief !== undefined ||
-          condition !== undefined ||
-          closes ||
-          keeps
-        if (!actsOnAPiece && rules === undefined) {
-          problems.push(
-            `say ${UPDATE_TITLE_ARGUMENT}, ${UPDATE_STATUS_ARGUMENT}, ${UPDATE_BRIEF_ARGUMENT}, ${UPDATE_DONE_ARGUMENT}, ${UPDATE_CLOSE_ARGUMENT}, ${UPDATE_RESOURCES_ARGUMENT}, ${UPDATE_RULES_ARGUMENT}, or several`,
+        if (updated.rail === 'malformed-request' && typeof updated.detail.taskChoice === 'string') {
+          const taskChoice = updated.detail.taskChoice
+          return answer(
+            { ...refuseTool(updated.rail, updated.detail), reason: taskChoice },
+            taskChoice,
           )
         }
-        if (closes && (brief !== undefined || condition !== undefined)) {
-          problems.push(
-            brief !== undefined
-              ? `${UPDATE_CLOSE_ARGUMENT} and ${UPDATE_BRIEF_ARGUMENT} contradict each other: a piece you close is given no new brief`
-              : "close and definition_of_done can't go together: a closed piece takes no new done condition.",
-          )
+        if (updated.rail === 'a-conversation-with-its-questions-is-starting') {
+          return refusalAnswer({
+            ...refuseTool(updated.rail, { ...updated.detail }),
+            reason: aPieceNotEndedWhileAQuestionStarts(updated.detail.label, 'work-closed'),
+          })
         }
-        if ((brief !== undefined || closes) && piece === undefined) {
-          problems.push(
-            `${UPDATE_PIECE_ARGUMENT} is required to give a new brief or to close: name the piece`,
-          )
+        if (updated.rail === 'its-questions-could-not-all-be-read') {
+          return refusalAnswer({
+            ...refuseTool(updated.rail, { ...updated.detail }),
+            reason: aPieceNotEndedItsQuestionsUnread(
+              updated.detail.label,
+              'work-closed',
+              updated.detail.unreadQuestion,
+            ),
+          })
         }
-        if (problems.length > 0) {
-          return refusalAnswer(refuseTool('malformed-request', { problems }))
-        }
-        // Current rules belong to the caller's conversation, not to a piece: written after the
-        // piece's update succeeds, so a refused update leaves them as they were.
-        const newRules = typeof rules === 'string' ? rules.trim() : null
-        const rulesSaved =
-          newRules === ''
-            ? 'Your current goal is cleared.'
-            : 'Your current goal is saved; every turn’s footer shows it.'
-        if (newRules !== null && !actsOnAPiece) {
+        return refusalAnswer(refuseTool(updated.rail, updated.detail))
+      }
+      let rulesSaid: string | null = null
+      if (newRules !== null) {
+        try {
           await host.setCurrentRules(newRules, by)
-          return answer({ outcome: 'ok' }, rulesSaved)
+          rulesSaid = rulesSaved
+        } catch {
+          // The piece's update already landed, so this answer still says so.
+          rulesSaid = 'Your current goal was not saved; send current_goal again.'
         }
-        const updated = await host.updateWork(
-          {
-            piece: typeof piece === 'string' ? piece : null,
-            title: newTitle,
-            status: newStatus,
-            on: waitsOn,
-            definitionOfDone: typeof condition === 'string' ? condition : null,
-            brief: typeof brief === 'string' ? brief : null,
-            close: closes,
-            resources: Array.isArray(paths) ? (paths as string[]) : [],
-          },
-          by,
-        )
-        if (!updated.ok) {
-          // **A file that could not be kept is carried whole** — `carryReplyRefusal`'s
-          // `'outcome' in refusal` arm: a `ResourceRefusal` is already `341`-shaped.
-          if ('resourceRefusal' in updated) {
-            const { resourceRefusal } = updated
-            return answer(
-              { ...resourceRefusal },
-              `refused (${resourceRefusal.rail}): ${resourceRefusal.reason}`,
-            )
-          }
-          if (updated.rail === 'that-piece-has-ended') {
-            const { nextSteps, ...detail } = updated.detail
-            const payload = {
-              ...refuseTool(updated.rail, detail),
-              reason: anEndedPieceSaid(updated.detail, updated.readAt),
-            }
-            return nextSteps === undefined
-              ? refusalAnswer(payload)
-              : answer(payload, payload.reason)
-          }
-          if (
-            updated.rail === 'malformed-request' &&
-            typeof updated.detail.taskChoice === 'string'
-          ) {
-            const taskChoice = updated.detail.taskChoice
-            return answer(
-              { ...refuseTool(updated.rail, updated.detail), reason: taskChoice },
-              taskChoice,
-            )
-          }
-          if (updated.rail === 'a-conversation-with-its-questions-is-starting') {
-            return refusalAnswer({
-              ...refuseTool(updated.rail, { ...updated.detail }),
-              reason: aPieceNotEndedWhileAQuestionStarts(updated.detail.label, 'work-closed'),
-            })
-          }
-          if (updated.rail === 'its-questions-could-not-all-be-read') {
-            return refusalAnswer({
-              ...refuseTool(updated.rail, { ...updated.detail }),
-              reason: aPieceNotEndedItsQuestionsUnread(
-                updated.detail.label,
-                'work-closed',
-                updated.detail.unreadQuestion,
+      }
+      const owner = host.whatToCallTheConversation(updated.owner)
+      // No echo of the title, status line or brief the call sent. The label is said only when
+      // the call did not spell it exactly; what reached the holder always follows.
+      const lead =
+        typeof piece === 'string' && piece === updated.label
+          ? DONE
+          : doneWithThePiece(updated.label)
+      const lines = [
+        ...(updated.closed === null &&
+        updated.delivery !== 'not-delivered' &&
+        updated.delivery !== 'after-it-ended'
+          ? [lead]
+          : []),
+        ...(updated.definitionOfDone == null
+          ? []
+          : [`The done condition for ${updated.label} changed.`]),
+        ...(updated.kept.length === 0
+          ? []
+          : [keptResources(updated.kept.map((one) => one.resource))]),
+        ...(updated.overflow ?? []).map((one) => sendOverflowSaid(one).trim()),
+        ...(updated.closed === null
+          ? []
+          : [
+              `${updated.label} is closed — ${owner} no longer owes it${
+                updated.closed.tookBackTheMessage
+                  ? ', and the message carrying its brief was taken back before it was sent'
+                  : ''
+              }${theQuestionsItEnded(updated.closed.endedQuestions)}${
+                updated.askedItsTurnToStop ? '; its turn was asked to stop' : ''
+              }.`,
+            ]),
+        ...(updated.delivery === null
+          ? []
+          : [
+              whatReachedItsHolder(
+                owner,
+                updated.label,
+                updated,
+                updated.closed !== null
+                  ? updated.askedItsTurnToStop || updated.atAService
+                    ? 'a-stop-asked'
+                    : 'a-stop'
+                  : updated.rebriefed
+                    ? 'a-new-brief'
+                    : 'its-inputs',
+                host.whyWhatIsHeldWaits(updated.owner),
               ),
-            })
-          }
-          return refusalAnswer(refuseTool(updated.rail, updated.detail))
-        }
-        let rulesSaid: string | null = null
-        if (newRules !== null) {
-          try {
-            await host.setCurrentRules(newRules, by)
-            rulesSaid = rulesSaved
-          } catch {
-            // The piece's update already landed, so this answer still says so.
-            rulesSaid = 'Your current goal was not saved; send current_goal again.'
-          }
-        }
-        const owner = host.whatToCallTheConversation(updated.owner)
-        // No echo of the title, status line or brief the call sent. The label is said only when
-        // the call did not spell it exactly; what reached the holder always follows.
-        const lead =
-          typeof piece === 'string' && piece === updated.label
-            ? DONE
-            : doneWithThePiece(updated.label)
-        const lines = [
-          ...(updated.closed === null &&
-          updated.delivery !== 'not-delivered' &&
-          updated.delivery !== 'after-it-ended'
-            ? [lead]
-            : []),
-          ...(updated.definitionOfDone == null
-            ? []
-            : [`The done condition for ${updated.label} changed.`]),
-          ...(updated.kept.length === 0
-            ? []
-            : [keptResources(updated.kept.map((one) => one.resource))]),
-          ...(updated.overflow ?? []).map((one) => sendOverflowSaid(one).trim()),
+            ]),
+        ...(rulesSaid === null ? [] : [rulesSaid]),
+      ]
+      return answer(
+        {
+          outcome: 'ok',
+          piece: updated.piece,
+          label: updated.label,
+          ...(updated.title === null ? {} : { title: updated.title }),
+          ...(updated.status === null ? {} : { status: updated.status }),
+          // **Absent, never false** — the file's idiom for what a call did not do.
+          ...(updated.rebriefed ? { rebriefed: true } : {}),
+          ...(updated.kept.length === 0 ? {} : { resources: updated.kept }),
           ...(updated.closed === null
-            ? []
-            : [
-                `${updated.label} is closed — ${owner} no longer owes it${
-                  updated.closed.tookBackTheMessage
-                    ? ', and the message carrying its brief was taken back before it was sent'
-                    : ''
-                }${theQuestionsItEnded(updated.closed.endedQuestions)}${
-                  updated.askedItsTurnToStop ? '; its turn was asked to stop' : ''
-                }.`,
-              ]),
-          ...(updated.delivery === null
-            ? []
-            : [
-                whatReachedItsHolder(
-                  owner,
-                  updated.label,
-                  updated,
-                  updated.closed !== null
-                    ? updated.askedItsTurnToStop || updated.atAService
-                      ? 'a-stop-asked'
-                      : 'a-stop'
-                    : updated.rebriefed
-                      ? 'a-new-brief'
-                      : 'its-inputs',
-                  host.whyWhatIsHeldWaits(updated.owner),
-                ),
-              ]),
-          ...(rulesSaid === null ? [] : [rulesSaid]),
-        ]
-        return answer(
-          {
-            outcome: 'ok',
-            piece: updated.piece,
-            label: updated.label,
-            ...(updated.title === null ? {} : { title: updated.title }),
-            ...(updated.status === null ? {} : { status: updated.status }),
-            // **Absent, never false** — the file's idiom for what a call did not do.
-            ...(updated.rebriefed ? { rebriefed: true } : {}),
-            ...(updated.kept.length === 0 ? {} : { resources: updated.kept }),
-            ...(updated.closed === null
-              ? {}
-              : {
-                  state: 'closed',
-                  tookBackTheMessage: updated.closed.tookBackTheMessage,
-                  endedQuestions: updated.closed.endedQuestions,
-                  ...(updated.askedItsTurnToStop ? { askedItsTurnToStop: true } : {}),
-                }),
-            // **D-022 · R3** — see {@link UpdateWorkOutcome.delivery}: in the vocabulary the
-            // giver's piece verbs share.
-            ...(updated.delivery === null ? {} : { delivery: AS_A_DELIVERY[updated.delivery] }),
-            ...(updated.delivery === 'not-delivered' ? { whyNotTold: updated.whyNotTold } : {}),
-          },
-          lines.join(' '),
-        )
-      }),
+            ? {}
+            : {
+                state: 'closed',
+                tookBackTheMessage: updated.closed.tookBackTheMessage,
+                endedQuestions: updated.closed.endedQuestions,
+                ...(updated.askedItsTurnToStop ? { askedItsTurnToStop: true } : {}),
+              }),
+          // **D-022 · R3** — see {@link UpdateWorkOutcome.delivery}: in the vocabulary the
+          // giver's piece verbs share.
+          ...(updated.delivery === null ? {} : { delivery: AS_A_DELIVERY[updated.delivery] }),
+          ...(updated.delivery === 'not-delivered' ? { whyNotTold: updated.whyNotTold } : {}),
+        },
+        lines.join(' '),
+      )
+    },
   }
 }
 
 export function createTakeOnWorkTool(
   host: Pick<AgentToolHost, 'takeOnWork'>,
   by: Caller,
-  guarded: (run: () => Promise<AgentToolAnswer>) => Promise<AgentToolAnswer>,
 ): AgentToolDefinition & { readonly name: ToolName } {
   return {
     name: 'take_on_work',
@@ -702,54 +683,52 @@ export function createTakeOnWorkTool(
         agentToolHandlerInput(schema),
       ]),
     ),
-    call: (args) =>
-      guarded(async () => {
-        args = toolArgumentsAtHandler(args)
-        // **Handed to the door VERBATIM**, `give_work`'s rule: its schema is `.strict()`, so a
-        // key it does not know is refused BY NAME only while this layer strips nothing.
-        const taken = await host.takeOnWork(args, by)
-        if (!taken.ok) {
-          if ('resourceRefusal' in taken)
-            return answer(
-              { ...taken.resourceRefusal },
-              `refused (${taken.resourceRefusal.rail}): ${taken.resourceRefusal.reason}`,
-            )
-          const refused = refuseTool(taken.rail, taken.detail)
-          return refusalAnswer(refused)
-        }
-        return answer(
-          {
-            outcome: 'ok',
-            piece: taken.piece,
-            label: taken.label,
-            title: taken.title,
-            under: taken.root,
-            notice: taken.notice,
-            queued: taken.queued,
-          },
-          [
-            tookOnForPerson(taken.label, taken.root),
-            ...(taken.notice === null
-              ? []
-              : [
-                  taken.notice === 'sent'
-                    ? 'The giver was told.'
-                    : taken.notice === 'held'
-                      ? 'The note is waiting for the giver.'
-                      : 'The giver could not be told.',
-                ]),
-            ...(taken.queued ? ['The work is queued.'] : []),
-            ...(taken.overflow ?? []).map((one) => sendOverflowSaid(one).trim()),
-          ].join(' '),
-        )
-      }),
+    call: async (args) => {
+      args = toolArgumentsAtHandler(args)
+      // **Handed to the door VERBATIM**, `give_work`'s rule: its schema is `.strict()`, so a
+      // key it does not know is refused BY NAME only while this layer strips nothing.
+      const taken = await host.takeOnWork(args, by)
+      if (!taken.ok) {
+        if ('resourceRefusal' in taken)
+          return answer(
+            { ...taken.resourceRefusal },
+            `refused (${taken.resourceRefusal.rail}): ${taken.resourceRefusal.reason}`,
+          )
+        const refused = refuseTool(taken.rail, taken.detail)
+        return refusalAnswer(refused)
+      }
+      return answer(
+        {
+          outcome: 'ok',
+          piece: taken.piece,
+          label: taken.label,
+          title: taken.title,
+          under: taken.root,
+          notice: taken.notice,
+          queued: taken.queued,
+        },
+        [
+          tookOnForPerson(taken.label, taken.root),
+          ...(taken.notice === null
+            ? []
+            : [
+                taken.notice === 'sent'
+                  ? 'The giver was told.'
+                  : taken.notice === 'held'
+                    ? 'The note is waiting for the giver.'
+                    : 'The giver could not be told.',
+              ]),
+          ...(taken.queued ? ['The work is queued.'] : []),
+          ...(taken.overflow ?? []).map((one) => sendOverflowSaid(one).trim()),
+        ].join(' '),
+      )
+    },
   }
 }
 
 export function createSearchWorkTool(
   host: Pick<AgentToolHost, 'searchWork'>,
   me: string,
-  guarded: (run: () => Promise<AgentToolAnswer>) => Promise<AgentToolAnswer>,
 ): AgentToolDefinition & { readonly name: ToolName } {
   return {
     name: 'search_work',
@@ -762,36 +741,35 @@ export function createSearchWorkTool(
       from: conversationSearchQuery.shape.from.describe('Last active from'),
       to: conversationSearchQuery.shape.to.describe('Last active until'),
     },
-    call: (args) =>
-      guarded(async () => {
-        const input = conversationSearchQuery.safeParse(args)
-        if (!input.success) {
-          const refused = workSearchRefusal('invalid')
-          return answer(refused, `refused (${refused.rail}): ${refused.reason}`)
-        }
-        const found = (await host.searchWork?.(me, input.data)) ?? {
-          ok: false as const,
-          reason: 'unavailable' as const,
-        }
-        if (!found.ok) {
-          const refused = workSearchRefusal(found.reason)
-          return answer(refused, `refused (${refused.rail}): ${refused.reason}`)
-        }
-        const whole = workSearchInWords(found.page)
-        // The short form only for a reply too long to go whole: a line a conversation, and how to go on.
-        const matched = found.page.hits.length
-        const short =
-          whole.length <= SHORT_REPLY_CHARACTERS
-            ? undefined
-            : shortList(
-                (shown) =>
-                  shown === matched
-                    ? `${String(matched)} ${matched === 1 ? 'conversation matches' : 'conversations match'}, each cut short:`
-                    : `${String(matched)} conversations match; the first ${String(shown)}, each cut short:`,
-                workSearchHitLines(found.page),
-                workSearchNotes(found.page),
-              )
-        return answer({ outcome: 'ok', ...found.page }, whole, short)
-      }),
+    call: async (args) => {
+      const input = conversationSearchQuery.safeParse(args)
+      if (!input.success) {
+        const refused = workSearchRefusal('invalid')
+        return answer(refused, `refused (${refused.rail}): ${refused.reason}`)
+      }
+      const found = (await host.searchWork?.(me, input.data)) ?? {
+        ok: false as const,
+        reason: 'unavailable' as const,
+      }
+      if (!found.ok) {
+        const refused = workSearchRefusal(found.reason)
+        return answer(refused, `refused (${refused.rail}): ${refused.reason}`)
+      }
+      const whole = workSearchInWords(found.page)
+      // The short form only for a reply too long to go whole: a line a conversation, and how to go on.
+      const matched = found.page.hits.length
+      const short =
+        whole.length <= SHORT_REPLY_CHARACTERS
+          ? undefined
+          : shortList(
+              (shown) =>
+                shown === matched
+                  ? `${String(matched)} ${matched === 1 ? 'conversation matches' : 'conversations match'}, each cut short:`
+                  : `${String(matched)} conversations match; the first ${String(shown)}, each cut short:`,
+              workSearchHitLines(found.page),
+              workSearchNotes(found.page),
+            )
+      return answer({ outcome: 'ok', ...found.page }, whole, short)
+    },
   }
 }

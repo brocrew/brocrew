@@ -398,7 +398,7 @@ describe('canonical window worker folds and independent live-store reads', () =>
     anotherQuestion()
     const direct = directHost.questionsForAPerson()
     expect(direct.rows).toHaveLength(1)
-    expect(await executeRuntimeCommand(host, sink, { kind: 'questionsForAPerson' })).toEqual(direct)
+    expect(await host.readForWindow(() => host.questionsForAPerson())).toEqual(direct)
     expect(writer.routedRequestsOf).not.toHaveBeenCalled()
     expect(writer.questionsAPersonMustAnswer).not.toHaveBeenCalled()
   })
@@ -749,34 +749,6 @@ describe('canonical window worker folds and independent live-store reads', () =>
     expect(order).toEqual(['answer', 'write'])
   })
 
-  it.each(['stalledWorkForAPerson', 'waitingOnWhoWroteForAPerson'] as const)(
-    '%s still answers while all window snapshot caller permits are held',
-    async (kind) => {
-      let finish!: (answer: WindowReadResult) => void
-      const read = vi.fn(
-        () =>
-          new Promise<WindowReadResult>((resolve) => {
-            finish = resolve
-          }),
-      )
-      const { host } = hostWith({ read, close: async () => {} })
-      const expected = host[kind]()
-      const callers = Array.from({ length: WINDOW_READ_BOUNDS.callers }, () =>
-        host.readForWindow(() => host.questionsForAPerson()),
-      )
-      // A caller past the bound joins the pending read; this verb does not wait on it.
-      const joined = host.readForWindow(() => host.questionsForAPerson())
-      try {
-        await expect(executeRuntimeCommand(host, sink, { kind })).resolves.toEqual(expected)
-        expect(read).toHaveBeenCalledOnce()
-      } finally {
-        finish(engine.read({ kind: 'routes' }))
-        await Promise.all(callers)
-      }
-      expect(await joined).toEqual(host.questionsForAPerson())
-    },
-  )
-
   it('callers past the bound join the pending read, and permits are released', async () => {
     let finish!: (answer: WindowReadResult) => void
     const read = vi.fn(
@@ -837,7 +809,6 @@ describe('canonical window worker folds and independent live-store reads', () =>
     const theSnapshotReads = [
       'listResumable',
       'listUnresumable',
-      'questionsForAPerson',
       'decisionsForAPerson',
       'readWorkspace',
       'whatEachConversationIsWaitingOn',
