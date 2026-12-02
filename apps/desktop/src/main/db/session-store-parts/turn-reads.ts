@@ -1,6 +1,7 @@
 import { serializeSessionRef, storedQuestionsParsed } from '@brobot2/runtime'
 import type { SessionStatus } from '@brobot2/shared'
 import type { TranscriptEvent } from '../../../shared/conversation-events'
+import { firstHumanMessageOf } from '../../../shared/human-turn-answer'
 import type { UserTurnEvent } from '../../../shared/human-answer-contracts'
 import { moveOfferOf } from '../../../shared/move-request'
 import type { RaisedQuestion, RoutedRequest } from '../../../shared/question-contracts'
@@ -16,6 +17,7 @@ import { createLedgerHistoryRead } from '../../database/sqlite/ledger/history'
 import { committedChangesOf, committedRowOf } from '../../database/committed-changes'
 import type { AppDatabase, AppStatement } from '../connection'
 import { FOLD_TERM } from '../fold-index'
+import { prepareFirstPersonOpening } from '../human-answer-reader'
 import { newEventId, newTurnId } from '../ids'
 import { createLedgerFoldState, type SnapshotFoldAnswers } from '../ledger-fold-state'
 import type { EventRow, PersistedEvent } from '../ledger-row-types'
@@ -82,6 +84,7 @@ export function createTurnReadsPart(deps: TurnReadsPartDeps) {
     `INSERT INTO events (id, session_id, ordinal, type, payload, created_at, turn_id, generation)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
   )
+  const firstPersonOpening = prepareFirstPersonOpening(db)
   const insertTurn = db.prepare(
     `INSERT INTO turn (id, session_id, ordinal, prompt, opened_at, generation)
      VALUES (?, ?, ?, ?, ?, ?)`,
@@ -364,12 +367,12 @@ export function createTurnReadsPart(deps: TurnReadsPartDeps) {
         already !== undefined &&
         selectAProviderTurnsOpening.get(already.id) !== undefined &&
         selectTheTurnsOpening.get(already.id, sessionId, generation) === undefined
-      if (
-        (event.type === 'user_turn' || event.type === 'provider_turn') &&
-        !joinsTheProvidersTurn
-      ) {
+      let nth = -1
+      const opensATurn =
+        (event.type === 'user_turn' || event.type === 'provider_turn') && !joinsTheProvidersTurn
+      if (opensATurn) {
         if (already) closeTurn(sessionId, at, 'unknown', already.id)
-        const nth = (selectTurnCount.get(sessionId, generation) as { n: number }).n
+        nth = (selectTurnCount.get(sessionId, generation) as { n: number }).n
         const prompt = event.type === 'user_turn' ? event.text : ''
         insertTurn.run(newTurnId(), sessionId, nth, prompt, at, generation)
       }
@@ -388,7 +391,13 @@ export function createTurnReadsPart(deps: TurnReadsPartDeps) {
       )
       // A rolled-back write still invalidates a live allocator; it never publishes a floor.
       ledgerWrites.set(sessionId, { ordinal, generation })
-      committed.appended(committedRowOf(sessionId, generation, ordinal, event))
+      const row = committedRowOf(sessionId, generation, ordinal, event, nth)
+      const namesIt =
+        event.type === 'user_turn' &&
+        !event.attribution &&
+        firstHumanMessageOf(event)?.trim() &&
+        firstPersonOpening(sessionId, generation)?.ordinal === ordinal
+      committed.appended(namesIt ? { ...row, opensItsConversation: true } : row)
 
       // ⚑ **Card 836 · a stop is not activity.** The provider's `session: ended` and `status: ended`
       // close a run, whoever asked for it; the rail's order and "ago" and an agent's "last active"

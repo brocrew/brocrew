@@ -198,6 +198,7 @@ export class GivenWork {
     const at = this.host.now()
     const inputs = inputsWithOverflow(kept.files, overflow)
     const briefText = textWithOverflowResource(brief.inline, brief.overflow?.file.resource)
+    const unnamed = this.host.deps().store.defaultConversationTitle(session.id) === null
     const taken = await this.host.workRecords().takeOnWork({
       owner: session.id,
       under: parent,
@@ -229,6 +230,7 @@ export class GivenWork {
     session.ordinal = Math.max(session.ordinal, entry.ordinal + 1)
     this.host.emitOurs(session, entry)
     this.host.theWorldMoved('work')
+    if (unnamed) this.host.theWorldMoved('conversations')
     let notice: 'sent' | 'held' | 'not-delivered' | null = null
     if (giver !== null) {
       try {

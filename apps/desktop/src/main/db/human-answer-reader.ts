@@ -8,6 +8,22 @@ import type {
 import { HUMAN_CONTEXT_TERM, HUMAN_FINAL_TERM } from './human-answer-index'
 import { firstHumanMessageOf, humanPromptOf } from '../../shared/human-turn-answer'
 
+export function prepareFirstPersonOpening(db: Pick<AppDatabase, 'prepare'>) {
+  // The earliest possible person turn stands. An old unmarked row yields no title, even if a
+  // later turn has a stamp. Imported conversations and workers can also own a root.
+  const firstPersonOpening = db.prepare(
+    `SELECT ordinal, payload, created_at FROM events INDEXED BY events_human_prompt_idx
+     WHERE session_id = @session AND generation = @generation
+       AND (${HUMAN_CONTEXT_TERM}) AND type = 'user_turn'
+       AND json_type(payload, '$.attribution') IS NULL
+       AND EXISTS (SELECT 1 FROM provider_session
+         WHERE id = @session AND parent_session_id IS NULL AND adopted_at IS NULL)
+     ORDER BY ordinal LIMIT 1`,
+  )
+  return (session: string, generation: number): EventRow | undefined =>
+    firstPersonOpening.get({ session, generation }) as EventRow | undefined
+}
+
 export function createHumanAnswerReader(
   db: Pick<AppDatabase, 'prepare'>,
   selectLastTurn: Pick<AppStatement, 'get'>,
@@ -23,17 +39,7 @@ export function createHumanAnswerReader(
   ): ReadonlyMap<number, HumanFinalContext>
 } {
   type HumanPromptRow = EventRow & { turn_id: string | null }
-  // The earliest possible person turn stands. An old unmarked row yields no title, even if a
-  // later turn has a stamp. Imported conversations and workers can also own a root.
-  const firstPersonOpening = db.prepare(
-    `SELECT ordinal, payload, created_at FROM events INDEXED BY events_human_prompt_idx
-     WHERE session_id = @session AND generation = @generation
-       AND (${HUMAN_CONTEXT_TERM}) AND type = 'user_turn'
-       AND json_type(payload, '$.attribution') IS NULL
-       AND EXISTS (SELECT 1 FROM provider_session
-         WHERE id = @session AND parent_session_id IS NULL AND adopted_at IS NULL)
-     ORDER BY ordinal LIMIT 1`,
-  )
+  const firstPersonOpening = prepareFirstPersonOpening(db)
   const latestHumanPrompt = db.prepare(
     `SELECT ordinal, payload, created_at, turn_id FROM events INDEXED BY events_human_prompt_idx
      WHERE session_id = ? AND generation = ? AND (${HUMAN_CONTEXT_TERM}) AND type = 'user_turn'
@@ -99,7 +105,7 @@ export function createHumanAnswerReader(
 
   return {
     firstPersonOpening(sessionId, generation) {
-      const row = firstPersonOpening.get({ session: sessionId, generation }) as EventRow | undefined
+      const row = firstPersonOpening(sessionId, generation)
       if (row === undefined) return null
       const opening = toPersistedEvents([row])[0]
       return opening?.event.type === 'user_turn' ? firstHumanMessageOf(opening.event) : null
