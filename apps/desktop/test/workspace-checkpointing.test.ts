@@ -85,7 +85,7 @@ it('reuses the SQLite WAL during sustained writes with repeated reader snapshots
     expect(peakWal, 'Peak WAL across the steady write and reader cycles').toBeLessThanOrEqual(
       WAL_SIZE_LIMIT_BYTES,
     )
-    expect(writer.pragma('wal_autocheckpoint', { simple: true })).toBe(1000)
+    expect(writer.pragma('wal_autocheckpoint', { simple: true })).toBe(250)
   } finally {
     reader?.close()
     await entry.stopCheckpointing?.()

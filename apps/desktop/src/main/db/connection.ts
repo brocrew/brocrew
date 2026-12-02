@@ -9,6 +9,13 @@ export type AppStatement = Database.Statement
 /** The size the write-ahead log is cut back to once checkpointed. */
 export const WAL_SIZE_LIMIT_BYTES = 8 * 1024 * 1024
 
+/**
+ * How many log pages a commit may leave before SQLite checkpoints on it. SQLite's 1000 left commits
+ * on Windows pausing 200–360 ms while they checkpointed; 250 checkpoints a quarter as much at a time,
+ * more often (cards 852 and 359's trim, W4.1430.294.24).
+ */
+const WAL_AUTOCHECKPOINT_PAGES = 250
+
 function walBytes(file: string): number {
   return statSync(`${file}-wal`, { throwIfNoEntry: false })?.size ?? 0
 }
@@ -36,6 +43,7 @@ export function openDatabase(
       `The write-ahead log could not be cut back when the database opened: ${error instanceof Error ? error.message : String(error)}`,
     )
   }
+  db.pragma(`wal_autocheckpoint = ${WAL_AUTOCHECKPOINT_PAGES}`)
   db.pragma('foreign_keys = ON')
   observeDatabaseMemory(db, 'writer')
   return db
