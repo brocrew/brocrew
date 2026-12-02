@@ -405,7 +405,7 @@ describe('§1 · the rules', () => {
     })
   })
 
-  it('a failure is said in plain words, its first line only — and no release yet is up to date', async () => {
+  it('a failure is said in plain words — and no release yet is up to date', async () => {
     const broken = anUpdater({
       check: async () => {
         throw new Error('the feed answered 404\nHeaders: {"server": "x"}')
@@ -413,7 +413,7 @@ describe('§1 · the rules', () => {
     })
     expect((await broken.updates.checkNow()).state).toEqual({
       kind: 'error',
-      message: 'BroCrew could not check for updates: the feed answered 404',
+      message: "BroCrew couldn't check for updates.",
       at: 1_000,
     })
     const none = anUpdater({
@@ -445,7 +445,7 @@ describe('§1 · the rules', () => {
       whyACheckFailed(
         coded('HttpError: 404 \n"method: GET url: …/releases.atom"', 'HTTP_ERROR_404'),
       ),
-    ).toBe('its releases could not be found (404)')
+    ).toBe("BroCrew couldn't check for updates.")
     expect(
       whyACheckFailed(
         coded(
@@ -453,12 +453,46 @@ describe('§1 · the rules', () => {
           'ERR_UPDATER_CHANNEL_FILE_NOT_FOUND',
         ),
       ),
-    ).toBe('the newest release has no update file for this computer')
+    ).toBe("BroCrew couldn't check for updates.")
     expect(whyACheckFailed(new Error('net::ERR_INTERNET_DISCONNECTED'))).toBe(
-      'it could not reach its releases (net::ERR_INTERNET_DISCONNECTED)',
+      "BroCrew couldn't reach its releases.",
     )
-    expect(whyACheckFailed(new Error('x'.repeat(500)))).toHaveLength(200)
+    expect(whyACheckFailed(new Error('x'.repeat(500)))).toBe("BroCrew couldn't check for updates.")
   })
+
+  const failure = (message: string, code?: string): Error =>
+    Object.assign(new Error(message), code === undefined ? {} : { code })
+  it.each([
+    [
+      'download',
+      failure(`sha512 checksum mismatch, expected ${'A'.repeat(88)}`, 'ERR_CHECKSUM_MISMATCH'),
+      'The download was damaged.',
+    ],
+    ['download', failure('net::ERR_CONNECTION_RESET'), "BroCrew couldn't reach its releases."],
+    ['download', failure('read ECONNRESET', 'ECONNRESET'), "BroCrew couldn't reach its releases."],
+    [
+      'download',
+      failure('ENOSPC: no space left on device', 'ENOSPC'),
+      "The download didn't finish.",
+    ],
+    ['check', failure('net::ERR_INTERNET_DISCONNECTED'), "BroCrew couldn't reach its releases."],
+    ['check', failure('HttpError: 404', 'HTTP_ERROR_404'), "BroCrew couldn't check for updates."],
+  ] as const)(
+    'a failed %s says what kind of failure it was in plain words, and the log keeps the updater’s line',
+    async (doing, error, says) => {
+      const lines: string[] = []
+      const u = anUpdater({
+        log: (line) => lines.push(line),
+        ...(doing === 'check'
+          ? { check: () => Promise.reject(error) }
+          : { download: () => Promise.reject(error) }),
+      })
+      await u.updates.checkNow()
+      const after = doing === 'check' ? u.updates.snapshot() : await u.updates.download()
+      expect(after.state).toEqual({ kind: 'error', message: says, at: 1_000 })
+      expect(lines.some((line) => line.includes(error.message.slice(0, 40)))).toBe(true)
+    },
+  )
 
   it('a download is told once per whole percent, not once per chunk', async () => {
     const win = anUpdater({

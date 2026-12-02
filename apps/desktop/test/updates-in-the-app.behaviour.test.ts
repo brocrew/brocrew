@@ -286,7 +286,7 @@ it('shows a failed check and lets a later person-requested check recover', async
   const failed = await ask<UpdatesSnapshot>(UPDATES_CHANNELS.checkNow)
   expect(failed.state).toMatchObject({
     kind: 'error',
-    message: expect.stringContaining('The fictional feed is unavailable'),
+    message: "BroCrew couldn't check for updates.",
   })
   fake.fail = null
   expect((await ask<UpdatesSnapshot>(UPDATES_CHANNELS.checkNow)).state).toMatchObject({
@@ -331,7 +331,7 @@ it('keeps a failed Mac download from becoming installable', async () => {
   await ask(UPDATES_CHANNELS.checkNow)
   expect((await ask<UpdatesSnapshot>(UPDATES_CHANNELS.download)).state).toMatchObject({
     kind: 'error',
-    message: expect.stringContaining('fictional download failure'),
+    message: "The download didn't finish.",
   })
   await ask(UPDATES_CHANNELS.restartWhenQuiet)
   expect(fake.nativeInstalls).toBe(0)
@@ -377,7 +377,7 @@ it('shows a native preparation error after ZIP download and never offers Restart
   fake.native.emit('error', new Error('fictional Squirrel signature failure'))
   expect((await downloading).state).toMatchObject({
     kind: 'error',
-    message: expect.stringContaining('fictional Squirrel signature failure'),
+    message: "The download didn't finish.",
   })
   expect(fake.sent.some((one) => one.state.kind === 'ready')).toBe(false)
   expect(fake.native.listenerCount('update-downloaded')).toBe(0)

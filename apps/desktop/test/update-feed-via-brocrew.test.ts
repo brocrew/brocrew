@@ -715,7 +715,7 @@ describe('the public update feed', () => {
     await updates!.checkNow()
     expect((await updates!.download()).state).toMatchObject({
       kind: 'error',
-      message: expect.stringMatching(/checksum|sha512/i),
+      message: 'The download was damaged.',
     })
     expect(asked.filter((row) => row.download).map((row) => row.url.origin)).toEqual([
       'https://brocrew.app',
@@ -731,7 +731,7 @@ describe('the public update feed', () => {
     await updates!.checkNow()
     expect((await updates!.download()).state).toMatchObject({
       kind: 'error',
-      message: expect.stringContaining('not signed'),
+      message: 'The download was damaged.',
     })
     expect(verify).toHaveBeenCalledOnce()
     expect(updater.install).not.toHaveBeenCalled()
@@ -744,7 +744,7 @@ describe('the public update feed', () => {
     await updates!.checkNow()
     expect((await updates!.download()).state).toMatchObject({
       kind: 'error',
-      message: expect.stringMatching(/checksum|sha512/i),
+      message: 'The download was damaged.',
     })
     const sent = asked.find((row) => row.download)!
     expect(sent.url.pathname).toBe(`/update/BroCrew-${VERSION}-arm64-mac.zip`)

@@ -87,28 +87,57 @@ function firstLineOf(error: unknown): string {
   return line.length > LONGEST_REASON ? `${line.slice(0, LONGEST_REASON - 1)}…` : line
 }
 
+/** The network failures Node names by their code. */
+const UNREACHABLE = new Set([
+  'ENOTFOUND',
+  'EAI_AGAIN',
+  'ECONNREFUSED',
+  'ECONNRESET',
+  'ETIMEDOUT',
+  'ENETUNREACH',
+  'EHOSTUNREACH',
+])
+
 /**
- * Why a check failed, in plain words — or null when it did not fail at all: there is no release
- * yet (electron-updater's `ERR_UPDATER_LATEST_VERSION_NOT_FOUND` or
- * `ERR_UPDATER_NO_PUBLISHED_VERSIONS`), so this is the newest there is.
+ * What kind of failure an update error is, read from its type: electron-updater's code, Node's
+ * code, or Chromium's network error, which carries no code and is named `net::ERR_*` instead.
  */
-export function whyACheckFailed(error: unknown): string | null {
-  const code =
-    typeof error === 'object' && error !== null ? (error as { code?: unknown }).code : undefined
+function failureOf(error: unknown): 'no-release' | 'damaged' | 'unreachable' | 'other' {
+  const { code, message } =
+    typeof error === 'object' && error !== null
+      ? (error as { code?: unknown; message?: unknown })
+      : {}
   if (
     code === 'ERR_UPDATER_LATEST_VERSION_NOT_FOUND' ||
     code === 'ERR_UPDATER_NO_PUBLISHED_VERSIONS'
   )
-    return null
-  if (code === 'ERR_UPDATER_CHANNEL_FILE_NOT_FOUND') {
-    return 'the newest release has no update file for this computer'
-  }
-  if (code === 'HTTP_ERROR_404') return 'its releases could not be found (404)'
-  const line = firstLineOf(error)
-  const unreachable = /net::ERR_[A-Z_]+|ENOTFOUND|EAI_AGAIN|ECONNREFUSED|ECONNRESET|ETIMEDOUT/.exec(
-    line,
-  )
-  return unreachable === null ? line : `it could not reach its releases (${unreachable[0]})`
+    return 'no-release'
+  // The file that came is not the one released: its checksum, or on Windows its signature.
+  if (code === 'ERR_CHECKSUM_MISMATCH' || code === 'ERR_UPDATER_INVALID_SIGNATURE') return 'damaged'
+  const network =
+    typeof code === 'string'
+      ? UNREACHABLE.has(code)
+      : typeof message === 'string' && message.startsWith('net::ERR_')
+  return network ? 'unreachable' : 'other'
+}
+
+const UNREACHABLE_SAYS = "BroCrew couldn't reach its releases."
+
+/**
+ * What a failed check tells the person — or null when it did not fail at all: there is no release
+ * yet, so this is the newest there is. The updater's own words go to the log.
+ */
+export function whyACheckFailed(error: unknown): string | null {
+  const failure = failureOf(error)
+  if (failure === 'no-release') return null
+  return failure === 'unreachable' ? UNREACHABLE_SAYS : "BroCrew couldn't check for updates."
+}
+
+/** What a failed download tells the person. The updater's own words go to the log. */
+function whyADownloadFailed(error: unknown): string {
+  const failure = failureOf(error)
+  if (failure === 'damaged') return 'The download was damaged.'
+  return failure === 'unreachable' ? UNREACHABLE_SAYS : "The download didn't finish."
 }
 
 /** A line for the log: what the state now is. */
@@ -176,9 +205,13 @@ export function createUpdates(deps: UpdatesDeps): Updates {
     deps.log(`updates: ${said(next)}`)
     deps.publish(snapshot())
   }
-  const failed = (doing: string, why: string): void => {
-    become({ kind: 'error', message: `BroCrew could not ${doing}: ${why}`, at: deps.now() })
+  /** A failure: the person reads `says`, and the log keeps the updater's own first line. */
+  const failed = (doing: string, error: unknown, says: string): void => {
+    deps.log(`updates: could not ${doing}: ${firstLineOf(error)}`)
+    become({ kind: 'error', message: says, at: deps.now() })
   }
+  const restartFailedWith = (error: unknown): void =>
+    failed('restart to update', error, `BroCrew could not restart to update: ${firstLineOf(error)}`)
   /** The automatic check: only when the switch is on now, only from rest, and never a download. */
   const automatically = (): void => {
     cancelCheck = null
@@ -209,7 +242,7 @@ export function createUpdates(deps: UpdatesDeps): Updates {
       found = null
       const why = whyACheckFailed(error)
       if (why === null) become({ kind: 'idle', checkedAt: deps.now(), upToDate: true })
-      else failed('check for updates', why)
+      else failed('check for updates', error, why)
     }
     return snapshot()
   }
@@ -243,7 +276,7 @@ export function createUpdates(deps: UpdatesDeps): Updates {
       await deps.download(offered, progress)
       become({ kind: 'ready', version: offered.version, how: 'restart', path: null })
     } catch (error) {
-      failed(`download ${offered.version}`, firstLineOf(error))
+      failed(`download ${offered.version}`, error, whyADownloadFailed(error))
     }
     return snapshot()
   }
@@ -302,7 +335,7 @@ export function createUpdates(deps: UpdatesDeps): Updates {
       } catch (error) {
         if (choice !== restartChoice) return
         restartChosen = false
-        failed('restart to update', firstLineOf(error))
+        restartFailedWith(error)
       }
     }
     cancelLook?.()
@@ -349,7 +382,7 @@ export function createUpdates(deps: UpdatesDeps): Updates {
     restartFailed: (error) => {
       if (stopped || (state.kind !== 'ready' && state.kind !== 'waiting-to-restart')) return
       cancelRestart()
-      failed('restart to update', firstLineOf(error))
+      restartFailedWith(error)
     },
     set,
   }
