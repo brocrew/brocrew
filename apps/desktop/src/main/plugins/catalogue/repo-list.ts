@@ -13,7 +13,6 @@ import { PluginSupervisorError } from '../supervisor/protocol'
 import { readLocalRelease } from './local'
 import {
   downloadPluginBytes,
-  assertPluginArchiveUrl,
   PLUGIN_LIST_URL,
   PLUGIN_LIST_V2_URL,
   PluginDownloadError,
@@ -59,11 +58,10 @@ const RepoListV2 = RepoList.extend({
   format: z.literal(2),
   entries: z
     .array(
-      RepoList.shape.entries.element
-        .extend({ authors: PluginAuthors.optional(), legacy: z.literal(true).optional() })
-        .refine((entry) =>
-          entry.legacy ? entry.authors === undefined : entry.authors !== undefined,
-        ),
+      RepoList.shape.entries.element.extend({
+        authors: PluginAuthors.optional(),
+        legacy: z.literal(true).optional(),
+      }),
     )
     .max(PLUGIN_LIMITS.catalogueEntries),
 })
@@ -86,7 +84,6 @@ export function parseRepoPluginList(input: Uint8Array, target: PluginTarget, app
   for (const entry of list.entries) {
     if (new Set(entry.targets.map((one) => one.os + '/' + one.cpu)).size !== entry.targets.length)
       return fail()
-    for (const one of entry.targets) assertPluginArchiveUrl(one.url)
   }
   const view = (version: string) => {
     const releases = list.entries.flatMap((entry) => {

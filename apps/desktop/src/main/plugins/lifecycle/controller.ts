@@ -225,7 +225,7 @@ export class PluginLifecycleController {
     const proof = this.options.catalogue,
       catalogue = this.catalogue()
     const release = catalogue.entries.find((entry) => entry.id === id)
-    if (!release?.authors) throw new PluginSupervisorError('policy-refused')
+    if (!release) throw new PluginSupervisorError('policy-refused')
     let bytes: Uint8Array | undefined
     const checked = await this.vault
       .load(release, catalogue)
@@ -261,11 +261,7 @@ export class PluginLifecycleController {
           throw new PluginSupervisorError(pluginDownloadFailure(error), { cause: error })
         throw error
       })
-    if (
-      this.options.catalogue !== proof ||
-      checked.manifest.format !== 2 ||
-      JSON.stringify(checked.manifest.authors) !== JSON.stringify(release.authors)
-    )
+    if (this.options.catalogue !== proof || checked.manifest.format !== 2)
       throw new PluginSupervisorError('policy-refused')
     return { proof, release, checked, bytes }
   }
@@ -367,7 +363,7 @@ export class PluginLifecycleController {
     if (this.catalogue().entries.find((e) => e.id === id)?.archive.sha256 !== releaseDigest)
       throw new PluginSupervisorError('policy-refused')
     const checked = await this.mutationPackage(id, transfer)
-    if (checked.release.archive.sha256 !== releaseDigest || !checked.release.authors)
+    if (checked.release.archive.sha256 !== releaseDigest)
       throw new PluginSupervisorError('policy-refused')
     return this.mutationFence(async () => {
       transfer?.signal.throwIfAborted()
@@ -802,7 +798,7 @@ export class PluginLifecycleController {
     const offered = this.catalogue().entries.find((release) => release.id === id)
     if (
       this.requiresPreparedMutations() &&
-      (!offered?.authors ||
+      (!offered ||
         (expectedReleaseDigest !== undefined && offered.archive.sha256 !== expectedReleaseDigest))
     )
       return refuse()
@@ -852,9 +848,8 @@ export class PluginLifecycleController {
           return refuse()
         if (
           this.requiresPreparedMutations() &&
-          (!release.authors ||
-            (expectedReleaseDigest !== undefined &&
-              release.archive.sha256 !== expectedReleaseDigest))
+          expectedReleaseDigest !== undefined &&
+          release.archive.sha256 !== expectedReleaseDigest
         )
           return refuse()
         const bytes = preflight
@@ -972,7 +967,7 @@ export class PluginLifecycleController {
     this.requirePreparation(id, 'update', prepared)
     if (
       this.requiresPreparedMutations() &&
-      !this.catalogue().entries.find((release) => release.id === id)?.authors
+      !this.catalogue().entries.find((release) => release.id === id)
     )
       return refuse()
     const checking = this.mutationPreflight(id, operationId, transfer)
@@ -1018,7 +1013,6 @@ export class PluginLifecycleController {
           )
         )
           return refuse()
-        if (this.requiresPreparedMutations() && !release.authors) return refuse()
         const bytes = preflight
           ? preflight.bytes
           : await (this.options.download ?? downloadPluginArchive)(

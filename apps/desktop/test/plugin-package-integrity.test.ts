@@ -111,6 +111,37 @@ describe('unsigned catalogue and package integrity', () => {
       verifier().verifyCatalogue(fixture.bytes).verifyPackage('different', '1.0', fixture.archive),
     ).toThrow(PluginVerificationError)
   })
+  it('refuses a release whose version or platform list differs from the manifest', () => {
+    const fixture = packageFixture()
+    const other = (release: object) =>
+      catalogueBytes({ format: 1, entries: [{ ...fixture.release, ...release }] })
+    const version = other({ version: '9.9.9' })
+    expect(() =>
+      verifier()
+        .verifyCatalogue(version.bytes)
+        .verifyPackage(fixture.release.id, '9.9.9', fixture.archive),
+    ).toThrow(expect.objectContaining({ code: 'invalid' }))
+    const platforms = other({
+      platforms: [...fixture.release.platforms, { os: 'win32', cpu: 'arm64' }],
+    })
+    expect(() =>
+      verifier()
+        .verifyCatalogue(platforms.bytes)
+        .verifyPackage(fixture.release.id, fixture.release.version, fixture.archive),
+    ).toThrow(expect.objectContaining({ code: 'invalid' }))
+  })
+  it('admits a package whose catalogue source commit differs from its manifest', () => {
+    const fixture = packageFixture()
+    const other = catalogueBytes({
+      format: 1,
+      entries: [{ ...fixture.release, sourceCommit: 'b'.repeat(40) }],
+    })
+    expect(
+      verifier()
+        .verifyCatalogue(other.bytes)
+        .verifyPackage(fixture.release.id, fixture.release.version, fixture.archive).manifest.id,
+    ).toBe(fixture.release.id)
+  })
   it('checks manifest identity against the selected descriptor', () => {
     const fixture = packageFixture()
     const wrong = catalogueBytes({ format: 1, entries: [{ ...fixture.release, id: 'different' }] })
@@ -124,7 +155,6 @@ describe('unsigned catalogue and package integrity', () => {
 
 describe('strict catalogue and manifest profiles', () => {
   it.each([
-    (value: ReturnType<typeof packageFixture>['catalogue']) => ({ ...value, format: 2 }),
     (value: ReturnType<typeof packageFixture>['catalogue']) => ({ ...value, key: 'untrusted' }),
     (value: ReturnType<typeof packageFixture>['catalogue']) => ({
       ...value,
@@ -321,8 +351,10 @@ describe('ASCII package namespace in manifest and archive', () => {
     ['reserved basename', ['dist/CON.mjs', 'dist/allowed.mjs']],
     ['ASCII case filenames', ['dist/recipe.mjs', 'dist/RECIPE.mjs']],
     ['ASCII case parents', ['Store/first.mjs', 'store/second.mjs']],
-    ['leading dot', ['dist/.hidden', 'dist/visible']],
-    ['plus sign', ['node_modules/fictional+recipe/index.mjs', 'dist/visible']],
+    ['Unicode case aliases', ['\u0130.mjs', 'i\u0307.mjs']],
+    ['composed and decomposed spellings', ['caf\u00e9.mjs', 'cafe\u0301.mjs']],
+    ['ordinary and final sigma, one name on NTFS', ['\u03c3.mjs', '\u03c2.mjs']],
+    ['sharp s and capital sharp s, one name on APFS', ['\u00df.mjs', '\u1e9e.mjs']],
   ] as const)('refuses %s in both inventories', (_label, paths) => {
     const files = payload()
     paths.forEach((path, index) => files.set(path, Buffer.from(`distinct inert payload ${index}`)))
@@ -337,16 +369,16 @@ describe('ASCII package namespace in manifest and archive', () => {
     )
   })
 
-  it.each(['\u0130.mjs', 'i\u0307.mjs', '\u00df.mjs', '\u1e9e.mjs'])(
-    'refuses even an isolated non-ASCII component %s',
+  it.each(['\u0130.mjs', 'i\u0307.mjs', '\u00df.mjs', '\u1e9e.mjs', 'dist/.hidden', 'a+b.mjs'])(
+    'accepts a single non-ASCII, dot-leading or plus-sign name %s',
     (path) => {
       const files = payload()
       files.set(path, Buffer.from('inert'))
-      expect(() => parsePluginManifest(Buffer.from(JSON.stringify(manifestFor(files))))).toThrow(
-        expect.objectContaining({ code: 'path' }),
-      )
-      expect(() => readPluginArchive(tar([{ path, body: Buffer.from('inert') }]), 'tar')).toThrow(
-        expect.objectContaining({ code: 'path' }),
+      expect(
+        parsePluginManifest(Buffer.from(JSON.stringify(manifestFor(files)))).files,
+      ).toHaveLength(files.size)
+      expect(readPluginArchive(tar([{ path, body: Buffer.from('inert') }]), 'tar').has(path)).toBe(
+        true,
       )
     },
   )
@@ -369,7 +401,7 @@ describe('bounded archive extraction without filesystem effects', () => {
       ).toThrow(PluginVerificationError)
     },
   )
-  it.each(['../escape', '/escape', 'C:/escape', 'a:stream', 'NUL', 'a\\escape', 'e\u0301'])(
+  it.each(['../escape', '/escape', 'C:/escape', 'a:stream', 'NUL', 'a\\escape'])(
     'refuses an archive path %s',
     (path) => {
       expect(() => readPluginArchive(tar([{ path }]), 'tar')).toThrow(PluginVerificationError)
@@ -432,11 +464,6 @@ describe('bounded archive extraction without filesystem effects', () => {
     ).toThrow(PluginVerificationError)
   })
 
-  it('refuses a filename BOM under the ASCII-only rule', () => {
-    expect(() =>
-      readPluginArchive(tar([{ path: '\ufeffplugin.json', body: Buffer.from('{}') }]), 'tar'),
-    ).toThrow(expect.objectContaining({ code: 'path' }))
-  })
   it('bounds header-declared expansion and entry counts before retaining payloads', () => {
     const huge = tar([{ path: 'huge' }])
     huge.write((PLUGIN_LIMITS.expandedBytes + 1).toString(8).padStart(11, '0') + '\0', 124)

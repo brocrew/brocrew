@@ -9,8 +9,9 @@ import {
 } from './plugin-package-fixtures'
 
 // The archive helper the Chrome test fixture and the plugin smoke checks share verifies an archive
-// against a catalogue entry it builds for it. The entry must be in the archive's own format: a
-// format-2 package names its authors, and the verifier refuses one whose entry does not.
+// against a catalogue entry it builds for it. The entry is in the archive's own format: a format-2
+// package's entry names its authors. R-19 removed the veto on a format-2 entry without authors, so
+// such an entry still verifies the same archive.
 const chromeManifest = () => ({
   ...manifestFor(),
   id: 'chrome',
@@ -32,16 +33,16 @@ describe('a Chrome archive is verified in its own format', () => {
     expect(release).not.toHaveProperty('authors')
   })
 
-  it('⛔ a format-2 entry without its authors is still refused', () => {
+  it('a format-2 entry without its authors still verifies the archive (R-19)', () => {
     const { archive } = preparedPackageFixture(chromeManifest())
     const { release } = verifyChromeUiArchive(archive)
     const { authors, ...withoutAuthors } = release
     expect(authors).toEqual(['fern-makers'])
     const verifier = createRepoAwarePluginVerifier({ target: { os: 'darwin', cpu: 'arm64' } })
-    expect(() =>
-      verifier
-        .verifyCatalogue(catalogueBytes({ format: 2, entries: [withoutAuthors] }).bytes)
-        .verifyPackage('chrome', release.version, archive),
-    ).toThrow(expect.objectContaining({ code: 'invalid' }))
+    const verified = verifier
+      .verifyCatalogue(catalogueBytes({ format: 2, entries: [withoutAuthors] }).bytes)
+      .verifyPackage('chrome', release.version, archive)
+    expect(verified.manifest.format).toBe(2)
+    expect(verified.manifest.id).toBe('chrome')
   })
 })

@@ -27,39 +27,11 @@ export function pluginDownloadFailure(error: unknown) {
 export const PLUGIN_LIST_URL =
   'https://raw.githubusercontent.com/brocrew/brocrew/main/plugins/catalogue.json'
 export const PLUGIN_LIST_V2_URL = PLUGIN_LIST_URL.replace('catalogue.json', 'catalogue-v2.json')
-const catalogueUrl = (url: string) => url === PLUGIN_LIST_URL || url === PLUGIN_LIST_V2_URL
-const releasePath = /^\/brocrew\/[A-Za-z0-9_.-]+\/releases\/download\/[^/]+\/[^/]+$/
-export function assertPluginArchiveUrl(value: string): void {
-  const url = allowed(value, true)
-  if (url.hostname !== 'github.com' || !releasePath.test(url.pathname) || url.search) invalid()
-}
 const invalid = (): never => {
   throw new PluginDownloadError('integrity')
 }
-function allowed(value: string, initial: boolean): URL {
-  const url = new URL(value)
-  if (
-    url.protocol !== 'https:' ||
-    url.username ||
-    url.password ||
-    url.hash ||
-    (url.port && url.port !== '443') ||
-    ![
-      'github.com',
-      'release-assets.githubusercontent.com',
-      'objects.githubusercontent.com',
-      'raw.githubusercontent.com',
-    ].includes(url.hostname)
-  )
-    return invalid()
-  if (url.hostname === 'raw.githubusercontent.com' && !catalogueUrl(url.href)) return invalid()
-  if (url.hostname === 'github.com' && (!releasePath.test(url.pathname) || url.search))
-    return invalid()
-  if (initial && url.hostname !== 'github.com' && !catalogueUrl(url.href)) return invalid()
-  return url
-}
-/** Shared catalogue/archive transport. Three redirects, credential-free HTTPS:443, exact hosts,
- * archive byte-stall timing (or an explicit catalogue deadline), no implicit redirects or decompression.
+/** Shared catalogue/archive transport. Three redirects, archive byte-stall timing (or an explicit
+ * catalogue deadline), no implicit redirects or decompression; the bytes must match the catalogue.
  */
 export async function downloadPluginBytes(options: {
   url: string
@@ -92,10 +64,9 @@ export async function downloadPluginBytes(options: {
   if (options.signal?.aborted) cancelled()
   watch()
   const work = async () => {
-    let url = allowed(options.url, true)
+    let url = new URL(options.url)
     options.onProgress?.(0)
     let reportedAt = performance.now()
-    const releaseChain = url.hostname === 'github.com'
     for (let hops = 0; hops <= 3; hops++) {
       if (signal.aborted) throw new PluginDownloadError('transport')
       const response = await (options.fetch ?? fetch)(url, {
@@ -110,12 +81,7 @@ export async function downloadPluginBytes(options: {
         if (hops === 3) return invalid()
         const location = response.headers.get('location')
         if (!location) return invalid()
-        const next = allowed(new URL(location, url).href, false)
-        if (
-          releaseChain ? next.hostname === 'raw.githubusercontent.com' : next.href !== options.url
-        )
-          return invalid()
-        url = next
+        url = new URL(location, url)
         continue
       }
       if (response.status !== 200 || !response.body)

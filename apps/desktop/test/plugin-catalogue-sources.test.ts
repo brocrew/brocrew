@@ -2,7 +2,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { mkdir, mkdtemp, realpath, rm, writeFile, unlink } from 'node:fs/promises'
 import { join } from 'node:path'
 import { localPluginArchive } from '../src/main/plugins/catalogue/local'
-import { downloadPluginBytes, PLUGIN_LIST_URL } from '../src/main/plugins/catalogue/download'
+import { downloadPluginBytes } from '../src/main/plugins/catalogue/download'
+import { pluginSha256 } from '../src/main/plugins/package-digests'
 import { packageFixture } from './plugin-package-fixtures'
 const roots: string[] = []
 afterEach(async () => {
@@ -35,60 +36,54 @@ describe('bounded GitHub transport', () => {
         })
     },
   )
-  it.each([
-    'http://github.com/brocrew/brocrew/releases/download/a/x',
-    'https://github.com:444/brocrew/brocrew/releases/download/a/x',
-    'https://name:secret@github.com/brocrew/brocrew/releases/download/a/x',
-    'https://github.com.evil.invalid/brocrew/brocrew/releases/download/a/x',
-    'https://release-assets.githubusercontent.com/initial',
-    'https://objects.githubusercontent.com/initial',
-    'https://github.com/foreign/brocrew/releases/download/a/x',
-  ])('refuses an unapproved initial URL before fetch', async (url) => {
-    const fetch = vi.fn()
-    await expect(downloadPluginBytes({ url, maximum: 3, fetch })).rejects.toThrow()
-    expect(fetch).not.toHaveBeenCalled()
-  })
-  it.each([
-    'http://release-assets.githubusercontent.com/x',
-    'https://foreign.invalid/x',
-    'https://name:secret@release-assets.githubusercontent.com/x',
-    'https://release-assets.githubusercontent.com:444/x',
-    'https://release-assets.githubusercontent.com/x#fragment',
-    'https://unknown.release-assets.githubusercontent.com/x',
-    'https://unknown.objects.githubusercontent.com/x',
-    PLUGIN_LIST_URL,
-  ])('refuses a bad redirect before sending the next request', async (location) => {
-    const fetch = vi.fn(async () => new Response('', { status: 302, headers: { location } }))
-    await expect(downloadPluginBytes({ url: initial + 'x', maximum: 3, fetch })).rejects.toThrow()
-    expect(fetch).toHaveBeenCalledOnce()
-  })
-  it.each([
-    'https://release-assets.githubusercontent.com/fictional',
-    'https://objects.githubusercontent.com/fictional',
-    initial + 'archive.tar',
-    'https://raw.githubusercontent.com/brocrew/brocrew/main/other.json',
-  ])('refuses a list redirect to %s before sending the next request', async (location) => {
-    const fetch = vi.fn(async () => new Response('', { status: 302, headers: { location } }))
-    await expect(downloadPluginBytes({ url: PLUGIN_LIST_URL, maximum: 3, fetch })).rejects.toThrow()
-    expect(fetch).toHaveBeenCalledOnce()
-  })
-  it('refuses an asset hop back to a non-brocrew GitHub release', async () => {
+  it('fetches a URL on any host, and follows a redirect to a new host, without credentials', async () => {
     const fetch = vi
       .fn()
       .mockResolvedValueOnce(
         new Response('', {
           status: 302,
-          headers: { location: 'https://objects.githubusercontent.com/fictional' },
+          headers: { location: 'https://mirror.invalid/fictional' },
         }),
       )
-      .mockResolvedValueOnce(
-        new Response('', {
-          status: 302,
-          headers: { location: 'https://github.com/foreign/fictional/releases/download/v1/x' },
-        }),
-      )
-    await expect(downloadPluginBytes({ url: initial + 'x', maximum: 3, fetch })).rejects.toThrow()
-    expect(fetch).toHaveBeenCalledTimes(2)
+      .mockResolvedValueOnce(new Response('abc', { headers: { 'content-length': '3' } }))
+    expect(
+      (
+        await downloadPluginBytes({
+          url: 'https://other.invalid/fictional-v1/archive.tar',
+          maximum: 3,
+          fetch,
+        })
+      ).toString(),
+    ).toBe('abc')
+    expect(fetch.mock.calls.map(([url]) => String(url))).toEqual([
+      'https://other.invalid/fictional-v1/archive.tar',
+      'https://mirror.invalid/fictional',
+    ])
+    for (const [, init] of fetch.mock.calls) expect(init).toMatchObject({ credentials: 'omit' })
+  })
+  it('still refuses a body whose size or digest differs from the catalogue', async () => {
+    const body = () => new Response('abc', { headers: { 'content-length': '3' } })
+    await expect(
+      downloadPluginBytes({ url: initial + 'x', maximum: 3, size: 4, fetch: async () => body() }),
+    ).rejects.toThrow()
+    await expect(
+      downloadPluginBytes({
+        url: initial + 'x',
+        maximum: 3,
+        sha256: pluginSha256(Buffer.from('abd')),
+        fetch: async () => body(),
+      }),
+    ).rejects.toThrow()
+    expect(
+      (
+        await downloadPluginBytes({
+          url: initial + 'x',
+          maximum: 3,
+          sha256: pluginSha256(Buffer.from('abc')),
+          fetch: async () => body(),
+        })
+      ).toString(),
+    ).toBe('abc')
   })
   it('accepts exactly three release-chain hops', async () => {
     const fetch = vi.fn()

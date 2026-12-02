@@ -30,13 +30,12 @@ describe('fixed repository plugin list, no signing key', () => {
   })
   it.each([
     'https://github.com/foreign/plugin/releases/download/v1/a.tar',
-    'https://raw.githubusercontent.com/brocrew/brocrew/main/plugins/catalogue.json',
-    'https://github.com/brocrew/plugin/archive/main.tar.gz',
-    'https://person:madeup@github.com/brocrew/plugin/releases/download/v1/a.tar',
-  ])('refuses an archive outside the brocrew release-asset policy before any download', (url) => {
+    'https://mirror.invalid/plugin/a.tar',
+  ])('reads an archive URL on any host; the bytes are checked against the digest later', (url) => {
     const list = repoListFor(packageFixture().release)
     list.entries[0]!.targets[0]!.url = url
-    expect(() => parseRepoPluginList(Buffer.from(JSON.stringify(list)), target, '1.0.0')).toThrow()
+    const parsed = parseRepoPluginList(Buffer.from(JSON.stringify(list)), target, '1.0.0')
+    expect(parsed.releases[0]?.archive.url).toBe(url)
   })
   it('validates unsigned catalogue metadata and refuses malformed bytes', () => {
     const bytes = packageFixture().bytes

@@ -104,11 +104,6 @@ describe('portable plugin package paths', () => {
     'a<b',
     'a>b',
     'a"b',
-    'cafe\u0301',
-    'café',
-    'node_modules/recipe+extra/index.js',
-    '.hidden',
-    'parent/.hidden',
     'a'.repeat(256),
   ])('refuses an unsafe portable name: %s', (path) => {
     expect(() => pluginPackagePath(path)).toThrow(PluginVerificationError)
@@ -121,10 +116,24 @@ describe('portable plugin package paths', () => {
     )
   })
 
+  it('accepts non-ASCII names, plus signs and dotfiles', () => {
+    for (const path of [
+      'café/recipe.js',
+      'node_modules/recipe+extra/index.js',
+      '.hidden',
+      'a/.env',
+    ])
+      expect(pluginPackagePath(path)).toBe(path)
+  })
+
   it.each([
     [
       ['dist/recipe.js', 'file'],
       ['dist/recipe.js', 'file'],
+    ],
+    [
+      ['café.js', 'file'],
+      ['cafe\u0301.js', 'file'],
     ],
     [
       ['Dist/a.js', 'file'],

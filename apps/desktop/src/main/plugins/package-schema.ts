@@ -82,9 +82,10 @@ export const PluginAuthors = z
       new Set(authors).size === authors.length &&
       authors.join(',') === [...authors].sort().join(','),
   )
-const versionedRelease = release
-  .extend({ authors: PluginAuthors.optional(), legacy: z.literal(true).optional() })
-  .refine((entry) => (entry.legacy ? entry.authors === undefined : entry.authors !== undefined))
+const versionedRelease = release.extend({
+  authors: PluginAuthors.optional(),
+  legacy: z.literal(true).optional(),
+})
 const versionedCatalogue = z.strictObject({
   format: z.literal(2),
   entries: z.array(versionedRelease).max(PLUGIN_LIMITS.catalogueEntries),

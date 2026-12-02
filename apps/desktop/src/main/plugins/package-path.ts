@@ -1,10 +1,10 @@
 import { refusePlugin } from './verification-error'
 
-const DEVICE = /^(?:CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9])(?:\.|$)/i
+const DEVICE = /^(?:CON|PRN|AUX|NUL|COM[0-9¹²³]|LPT[0-9¹²³]|CONIN\$|CONOUT\$)(?:\.|$)/i
 
-/** Curated package paths use an ASCII-only namespace. */
+/** Names must extract the same on every platform: no backslash, colon, Windows-reserved or control characters. */
 export function pluginPackagePath(value: string): string {
-  if (value === '' || Buffer.byteLength(value, 'utf8') > 1024 || !/^[A-Za-z0-9._@/-]+$/.test(value))
+  if (value === '' || Buffer.byteLength(value, 'utf8') > 1024 || /[\\:<>"|?*\p{Cc}]/u.test(value))
     refusePlugin('path')
   const parts = value.split('/')
   for (const part of parts) {
@@ -12,8 +12,7 @@ export function pluginPackagePath(value: string): string {
       part === '' ||
       part === '.' ||
       part === '..' ||
-      part.startsWith('.') ||
-      part.endsWith('.') ||
+      /[. ]$/.test(part) ||
       Buffer.byteLength(part, 'utf8') > 255 ||
       DEVICE.test(part)
     )
@@ -37,7 +36,7 @@ export class PluginPackagePaths {
     let node = this.root
     for (const part of parts) {
       if (node.kind === 'file') refusePlugin('path')
-      const key = part.toLowerCase()
+      const key = part.normalize('NFC').toLowerCase().toUpperCase().toLowerCase()
       let child = node.children.get(key)
       if (child === undefined) {
         child = { spelling: part, children: new Map() }
