@@ -16,6 +16,7 @@ import { PLUGIN_SCHEME } from './plugins/ui/assets'
 import { installPluginUiRpc } from './plugins/ui/host'
 import { ipcMain } from './app-ipc'
 import startStorageWorker from './storage.worker?nodeWorker'
+import startCheckpointWorker from './checkpoint.worker?nodeWorker'
 import startRecoveryVerifier from './recovery-verify.worker?nodeWorker'
 import { verifyInAWorker } from './recovery/copy-check'
 import { StorageService } from './storage/service'
@@ -1742,7 +1743,9 @@ const lifetime = createAppLifetime({
   },
   closeDatabase: async () => {
     if (db === null) return
-    await closeWorkspaceDatabase(db, storageWorker)
+    await closeWorkspaceDatabase(db, (options) =>
+      withWorkerMemory('storage', () => startCheckpointWorker(options)),
+    )
     db = null
   },
   stopCommands: () => stopOrphanedCommands(app.getPath('userData')),

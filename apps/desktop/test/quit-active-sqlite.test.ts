@@ -10,7 +10,11 @@ it.each(['success', 'sign-in failure', 'session failure'])(
   async (mode) => {
     const root = mkdtempSync(join(tmpdir(), 'fictional-quit-iterate-'))
     try {
-      const storage = await bundleAWorker('src/main/storage.worker.ts', root, 'storage.cjs')
+      const checkpoint = await bundleAWorker(
+        'src/main/checkpoint.worker.ts',
+        root,
+        'checkpoint.cjs',
+      )
       const child = await bundleAWorker(
         'test/fixtures/quit-active-sqlite.child.ts',
         root,
@@ -19,7 +23,7 @@ it.each(['success', 'sign-in failure', 'session failure'])(
       const result = await new Promise<{ stdout: string; stderr: string }>((resolve, reject) => {
         execFile(
           process.execPath,
-          [child, root, mode, storage],
+          [child, root, mode, checkpoint],
           { timeout: 90_000, killSignal: 'SIGKILL' },
           (error, stdout, stderr) => {
             if (error)
