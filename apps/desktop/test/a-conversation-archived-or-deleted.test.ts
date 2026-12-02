@@ -90,7 +90,7 @@ describe('archiving a conversation', () => {
     expect(await recordIds('left-out')).toEqual(expect.arrayContaining([root, helper]))
   })
 
-  it('delivers the person’s message through the window and leaves the conversation archived', async () => {
+  it('delivers the person’s message through the window and brings the conversation back', async () => {
     const root = await world.open(host, 'claude', 'pm')
     await host.archiveConversation(root)
     expect(listed()).not.toContain(root)
@@ -101,8 +101,7 @@ describe('archiving a conversation', () => {
       () => world.turnsOf(root).some((event) => event.text === 'one more thing'),
       'the message in the restored provider session',
     )
-    expect(listed()).not.toContain(root)
-    expect(await forest()).not.toContain(root)
+    expect(listed()).toContain(root)
     expect(world.ledger(root)).toContainEqual({ type: 'reopened' })
   })
 

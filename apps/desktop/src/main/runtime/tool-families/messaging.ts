@@ -170,7 +170,7 @@ export function createMessageAgentTool(
      * names it.
      */
     description:
-      `Send a message to an existing conversation, by any of its labels. To give work, use give_work; to ask something and get the answer back, use ask_question. piece names the task it is about, if any. Hand files with resources. ${LONG_TEXT_SAID} It is held until that conversation is free, then delivered with whatever else is held for it, oldest first (a person’s command goes on its own). A message leaves an archived conversation archived. With interrupt: true, the turn that conversation is running is also asked to stop, so the message need not wait for its work to finish; give the reason in the message — the conversation is told who stopped it and why. ` +
+      `Send a message to an existing conversation, by any of its labels. To give work, use give_work; to ask something and get the answer back, use ask_question. piece names the task it is about, if any. Hand files with resources. ${LONG_TEXT_SAID} It is held until that conversation is free, then delivered with whatever else is held for it, oldest first (a person’s command goes on its own). A message to an archived conversation brings it back. With interrupt: true, the turn that conversation is running is also asked to stop, so the message need not wait for its work to finish; give the reason in the message — the conversation is told who stopped it and why. ` +
       theRuleOfAStopForWords(undefined, 'it') +
       ' Use interrupt only for something it must know before it goes on. The answer names the conversation by its address and title and says what was recorded and whether it was delivered, held, or could not start. If nothing was recorded, it says Not sent and why.',
 

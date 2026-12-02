@@ -320,8 +320,8 @@ export class FinalizeAndArchive {
   /**
    * Archives a conversation and every conversation below it. What runs in them is stopped as the
    * app stops a conversation; every record and file is kept. They are left out of the rail, Team and
-   * the person's queue. Automatic wakes stay parked. A direct message or question can still be
-   * delivered while the conversation stays archived. The person or a new recorded give restores it.
+   * the person's queue. Automatic wakes stay parked. A message, an answer, a question or a give
+   * that starts it brings it back. Reading it leaves it archived.
    */
   async archiveConversation(sessionId: string): Promise<ArchiveOutcome> {
     if (this.deps.store.recordedOne(sessionId) === null) {
@@ -395,6 +395,17 @@ export class FinalizeAndArchive {
     this.carryOnAfterTheStop(archived, NEWER_WORDS_AFTER_THE_ARCHIVE)
     this.host.theWorldMoved('conversations')
     this.host.announceStarredRecordsChanged(archived)
+  }
+
+  /**
+   * A delivery that starts an archived conversation brings it back first. A restore that is
+   * refused, a conversation being set aside or a failed write, leaves it archived and the delivery
+   * goes on.
+   */
+  restoreArchiveForADelivery(conversation: string): void {
+    if (!this.host.archived().has(conversation)) return
+    if (this.deps.store.recordedOne(conversation) === null) return
+    this.restoreArchivedConversations([conversation])
   }
 
   /** Removes an eligible archive mark in the give's transaction and publishes after commit. */

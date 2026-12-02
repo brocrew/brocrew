@@ -95,6 +95,7 @@ export interface DeliveryAndWindowHost {
     page?: 'handed-on' | 'not-read',
     restoreArchive?: boolean,
   ): Promise<ResumedSession>
+  restoreArchiveForADelivery(conversation: string): void
   runsNow(sessionId: string): boolean
   settleBeforeUse(owner: string): Promise<void>
   settleTeardown(sessionId: string, untilGone?: boolean): Promise<void>
@@ -395,6 +396,13 @@ export class DeliveryAndWindow {
   ensureRunning(sessionId: string, window: RuntimeEventSink | null): Promise<string> {
     if (this.host.startupRepairs().has(sessionId)) {
       return this.host.settleBeforeUse(sessionId).then(() => this.ensureRunning(sessionId, window))
+    }
+    // ⚑ A conversation put away that a delivery starts comes back from the archive first, as a
+    // committed give brings its destination back: an answer, a message and a question all work in
+    // sight, never out of it. ⚠️ Before this start is made, so what the restore carries on with is
+    // the start this delivery then joins.
+    if (!this.host.runsNow(sessionId) && !this.host.startsInFlight().has(sessionId)) {
+      this.host.restoreArchiveForADelivery(sessionId)
     }
     const inFlight = this.host.startsInFlight().get(sessionId)
     if (inFlight === undefined && this.host.runsNow(sessionId)) {

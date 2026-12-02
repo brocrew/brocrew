@@ -242,23 +242,23 @@ describe('a profile name reaches its one conversation', () => {
     expect(self).toMatchObject({ outcome: 'ok', agent: caller })
   })
 
-  it('reaches the chosen archived conversation by its label and keeps both archived', async () => {
+  it('reaches the chosen archived conversation by its label and brings back only the one it starts', async () => {
     const { worker, callerTools } = await aWorld()
     expect(await host.archiveConversation(worker)).toMatchObject({ done: true })
     const another = await personOpens('worker')
     expect(await host.archiveConversation(another)).toMatchObject({ done: true })
-    const workerArchived = host.whenItWasArchived(worker)
     const anotherArchived = host.whenItWasArchived(another)
     expect(await callOn(callerTools, 'message_agent', aNote('W1.1'))).toMatchObject({
       outcome: 'ok',
       agent: worker,
     })
+    expect(host.whenItWasArchived(worker)).toBeNull()
+    expect(host.whenItWasArchived(another)).toBe(anotherArchived)
     expect(await callOn(callerTools, 'ask_question', aQuestion('W3'))).toMatchObject({
       outcome: 'ok',
       agent: another,
     })
-    expect(host.whenItWasArchived(worker)).toBe(workerArchived)
-    expect(host.whenItWasArchived(another)).toBe(anotherArchived)
+    expect(host.whenItWasArchived(another)).toBeNull()
   })
 
   it('uses the same address for an interrupting Message and a plain one', async () => {

@@ -839,10 +839,9 @@ describe('explicit outbound sends', () => {
     }
   })
 
-  it('keeps an archived recipient archived and reports the first failed wake of a recorded question', async () => {
+  it('brings an archived recipient back and reports the first failed wake of a recorded question', async () => {
     expect(await host.archiveConversation(target)).toMatchObject({ done: true })
-    const archivedAt = host.whenItWasArchived(target)
-    expect(archivedAt).toEqual(expect.any(Number))
+    expect(host.whenItWasArchived(target)).toEqual(expect.any(Number))
     await host.close(target, world.window)
     world.resumesFailFor = 'outbound-target'
     const asked = await send('ask_question', {
@@ -860,7 +859,8 @@ describe('explicit outbound sends', () => {
     )
     expect(held.map((row) => row.text).join('\n')).toContain(receipt.recorded.id)
     expect(asked.text).toContain(`Question ${receipt.recorded.id} is recorded`)
-    expect(host.whenItWasArchived(target)).toBe(archivedAt)
+    // As a committed give does, it stays out of the archive when the start fails.
+    expect(host.whenItWasArchived(target)).toBeNull()
   })
 
   it.each([false, true])(

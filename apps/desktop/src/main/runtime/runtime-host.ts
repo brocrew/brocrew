@@ -13623,6 +13623,8 @@ export class RuntimeHost implements LiveHost {
 
   private makeDeliveryAndWindow(): DeliveryAndWindow {
     return new DeliveryAndWindow({
+      restoreArchiveForADelivery: (conversation) =>
+        this.finalizeAndArchive.restoreArchiveForADelivery(conversation),
       aPersonsWindowMayTakeIt: (...args) => this.aPersonsWindowMayTakeIt(...args),
       aRefusalAPersonReads: (...args) => this.aRefusalAPersonReads(...args),
       acceptedWithoutReceipt: () => this.acceptedWithoutReceipt,
@@ -18504,6 +18506,8 @@ export class RuntimeHost implements LiveHost {
   }
 
   private readonly firstMessageStarts = new FirstMessageStarts(() => this.deps, {
+    restoreArchiveForADelivery: (conversation) =>
+      this.finalizeAndArchive.restoreArchiveForADelivery(conversation),
     slots: () => this.slots,
     startsInFlight: () => this.startsInFlight,
     ownedWaits: () => this.ownedWaits,

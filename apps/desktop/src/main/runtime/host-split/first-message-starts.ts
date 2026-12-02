@@ -67,6 +67,7 @@ interface FirstMessageStartsHost {
   ): ResumedSession | null
   aPersonsWindowTakesIt(sessionId: string, window: RuntimeEventSink | null): ResumedSession | null
   stateMayHaveMoved(conversation: string): void
+  restoreArchiveForADelivery(conversation: string): void
   close(sessionId: string, by: Caller): Promise<void>
   resumeSession(
     sessionId: string,
@@ -182,6 +183,9 @@ export class FirstMessageStarts {
             })
           }
         }
+        // ⚑ A person's first message starts a conversation that was put away: it comes back from
+        // the archive as a give brings it back, before the start it then joins.
+        this.host.restoreArchiveForADelivery(at)
         const running =
           this.host.attachHeldSession(at, sink, 'attach') ??
           this.host.attachHeldSession(at, sink, 'claim')

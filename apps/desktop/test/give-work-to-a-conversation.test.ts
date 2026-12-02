@@ -263,7 +263,7 @@ describe('give_work goes to the conversation the giver names', () => {
     expect([lead, sibling.owner].map((id) => host.whenItWasArchived(id))).toEqual(originalMarks)
   })
 
-  it('delivers messages and questions while archived and restores only after a committed give', async () => {
+  it('brings an archived conversation back for a message, a question and a committed give, never a refused one', async () => {
     await anAgentCalledPm()
     const lead = await personOpens('lead', 'auto')
     const first = await host.giveWork(
@@ -276,9 +276,13 @@ describe('give_work goes to the conversation the giver names', () => {
     const give = tools.find((tool) => tool.name === 'give_work')!
     const message = tools.find((tool) => tool.name === 'message_agent')!
     const ask = tools.find((tool) => tool.name === 'ask_question')!
-    expect(await host.archiveConversation(to)).toMatchObject({ done: true })
-    const archivedAt = host.whenItWasArchived(to)
-    expect(archivedAt).toEqual(expect.any(Number))
+    const archive = async () => {
+      expect(await host.archiveConversation(to)).toMatchObject({ done: true })
+      const archivedAt = host.whenItWasArchived(to)
+      expect(archivedAt).toEqual(expect.any(Number))
+      return archivedAt
+    }
+    await archive()
 
     const waitForEcho = (words: string) =>
       waitFor(
@@ -297,7 +301,8 @@ describe('give_work goes to the conversation the giver names', () => {
     })
     expect(said.structured).toMatchObject({ outcome: 'ok' })
     await waitForEcho('Check whether the hotel is open')
-    expect(host.whenItWasArchived(to)).toBe(archivedAt)
+    expect(host.whenItWasArchived(to)).toBeNull()
+    await archive()
 
     const asked = await ask.call({
       who_answers: 'an-agent',
@@ -308,10 +313,11 @@ describe('give_work goes to the conversation the giver names', () => {
     const question = asked.structured?.question
     if (typeof question !== 'string') throw new Error('the question has no id')
     await waitForEcho('What are the hotel opening hours?')
-    expect(host.whenItWasArchived(to)).toBe(archivedAt)
+    expect(host.whenItWasArchived(to)).toBeNull()
 
     host.claimSession(to, window)
     await host.close(to, window)
+    const archivedAt = await archive()
     providerSessionFileMissing = true
     db.exec(`
       CREATE TEMP TRIGGER reject_archived_task BEFORE INSERT ON events
