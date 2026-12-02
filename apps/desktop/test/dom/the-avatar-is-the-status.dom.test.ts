@@ -18,7 +18,7 @@ import type { ListedConversation } from '../../src/renderer/src/lib/conversation
 import { agentStateWords } from '../../src/shared/agent-state'
 import type { AgentIdentities, AgentIdentity } from '../../src/shared/runtime-ipc'
 import type { ConversationAtWork, WhatIsBeingDone } from '../../src/shared/what-is-being-done'
-import { assertDrawn, clipsOf, describeCarrier, drawnReady, lineCount, sweep } from './drawn'
+import { assertDrawn, describeCarrier, drawnReady, sweep } from './drawn'
 import { mount, unmountAll, visible, type Mounted } from './harness'
 import { aRoster, aUse, anIdentity } from './identity-fixture'
 
