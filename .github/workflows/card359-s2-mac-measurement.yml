@@ -1,0 +1,61 @@
+name: Card 359 S2 Mac quit measurement
+on:
+  push:
+    branches: ['oneoff/card359-s2-mac-313daa3e-hidden']
+permissions:
+  contents: read
+jobs:
+  measure:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: probe-source
+          persist-credentials: false
+          sparse-checkout: scripts/oneoff/card359
+      - name: Copy the probe outside the product checkout and check its pin
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/card359-scripts"
+          cp probe-source/scripts/oneoff/card359/measure-quit.mjs "$RUNNER_TEMP/card359-scripts/"
+          echo "61fc0ba0d53fbca7e5732af69de71895f871d9e17b118c83effcf1dc5bd711ce  $RUNNER_TEMP/card359-scripts/measure-quit.mjs" | shasum -a 256 -c -
+      - uses: actions/checkout@v7
+        with:
+          ref: 313daa3e7f79455151f102611742462f5f8c5176
+          path: product
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: product/package.json
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: product/.nvmrc
+          cache: pnpm
+          cache-dependency-path: product/pnpm-lock.yaml
+      - name: Build and measure the pinned app
+        shell: bash
+        working-directory: product
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = arm64
+          test "$(git rev-parse HEAD)" = 313daa3e7f79455151f102611742462f5f8c5176
+          test "$(git rev-parse 'HEAD^{tree}')" = d0ae9ab2d1cacfbdf316fef55599e3934e0b5f19
+          probe="$RUNNER_TEMP/card359-scripts/measure-quit.mjs"
+          evidence="$RUNNER_TEMP/card359-evidence"
+          mkdir -p "$evidence"
+          pnpm install --frozen-lockfile
+          node "$probe" prepare "$PWD" "$evidence"
+          pnpm --filter @brobot2/desktop run prepare:plugin-node
+          pnpm --filter @brobot2/desktop run build
+          pnpm --filter @brobot2/desktop run rebuild:electron
+          node "$probe" run "$PWD" "$evidence"
+      - name: Keep the raw measurement and app logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: card359-s2-mac-313daa3e
+          path: ${{ runner.temp }}/card359-evidence
+          if-no-files-found: warn
+          retention-days: 7
