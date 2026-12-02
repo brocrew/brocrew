@@ -136,7 +136,7 @@ describe('the workflows · run on a public repository, whatever it is named, and
   const pluginGuard = "    if: github.repository == 'brocrew/brocrew'"
   const recoveryGuard = `    if: >-
       github.event_name == 'workflow_dispatch' && github.repository == 'brocrew/brocrew' &&
-      github.ref == 'refs/heads/recover/final039-publication'`
+      startsWith(github.ref, 'refs/tags/v') && endsWith(github.ref, '-mac-signing-check.recovery')`
   const checkWorkflowGuards = (yaml, restricted = null) => {
     let ordinary = yaml
     if (restricted !== null) {
@@ -222,7 +222,7 @@ describe('the workflows · run on a public repository, whatever it is named, and
       "    needs: visibility\n    if: needs.visibility.outputs.public == 'true'\n",
     )
     const restrictions = {
-      release: ['verify-final039', recoveryGuard],
+      release: ['verify-recovery', recoveryGuard],
       'plugin-review': ['review', pluginGuard],
     }
     for (const workflow of [
@@ -265,18 +265,18 @@ describe('the workflows · run on a public repository, whatever it is named, and
     expect(() => checkWorkflowGuards(duplicateReview, restricted)).toThrow()
   })
 
-  it('allows only the exact Final039 verification guard in release.yml', () => {
+  it('allows only the exact recovery verification guard in release.yml', () => {
     const yaml = read('.github/workflows/release.yml')
-    const restricted = ['verify-final039', recoveryGuard]
+    const restricted = ['verify-recovery', recoveryGuard]
     const repository = "github.repository == 'brocrew/brocrew'"
     expect(() => checkWorkflowGuards(yaml, restricted)).not.toThrow()
     for (const changed of [
       yaml.replace(recoveryGuard, '    if: true'),
       yaml.replace(recoveryGuard, recoveryGuard.replace(repository, 'true')),
       yaml.replace(recoveryGuard, recoveryGuard.replace('workflow_dispatch', 'push')),
-      yaml.replace(recoveryGuard, recoveryGuard.replace('recover/final039-publication', 'main')),
-      yaml.replace('  verify-final039:\n', '  ordinary-release-check:\n'),
-      `${yaml}\n  verify-final039:\n${recoveryGuard}\n    steps: []\n`,
+      yaml.replace(recoveryGuard, recoveryGuard.replace('-mac-signing-check.recovery', '')),
+      yaml.replace('  verify-recovery:\n', '  ordinary-release-check:\n'),
+      `${yaml}\n  verify-recovery:\n${recoveryGuard}\n    steps: []\n`,
       yaml.replace('  plan:\n', `  plan:\n    if: ${repository}\n`),
       yaml.replace('      - id: runs\n', `      - id: runs\n        if: ${repository}\n`),
     ]) {

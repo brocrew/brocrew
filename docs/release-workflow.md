@@ -49,6 +49,15 @@ A release is one run of `.github/workflows/release.yml`, started by a version ta
 
 If a job fails, nothing is public. Use "Re-run failed jobs" for a flaky step: re-running a build re-runs the upgrade test and the draft after it. A source fix needs a new version tag. Re-running the draft replaces an earlier draft of the same version; a version that is already published is never replaced.
 
+**When the builds signed but a test harness was at fault.** A rerun can't help here, because it uses the workflow and scripts frozen at the tag's commit, so a harness fixed on main is never picked up. Instead:
+
+1. Land the harness fix on main.
+2. Run the upgrade path on main over the original signed files. Dispatch `upgrade-path.yml` with `original_run_id`, both artifact IDs, the candidate and predecessor SHAs, and the release version.
+3. Push `vX.Y.Z-mac-signing-check.recovery` on a main commit that has this workflow. That tag starts nothing by itself.
+4. Dispatch `release.yml` on that tag with `original_run` and `mac_upgrade_run`. Add `windows_upgrade_run` if the original run's own Windows upgrade failed.
+
+The run checks the original release run, its two signed files, the corrected upgrade runs and their receipts, and the published predecessor. It then drafts and publishes those original files behind the same `release` approval. Nothing is rebuilt, re-signed or retagged.
+
 Operate one release at a time: approve only the newest run, so an older run cannot move "latest" backward.
 
 ## Settings this relies on

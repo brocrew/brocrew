@@ -12,15 +12,27 @@ name: Release
 on:
   push:
     tags: ['v*', '!v*-mac-signing-check.*']
+  # Publishes a failed release run's original signed files once corrected upgrade runs pass on them.
+  # Dispatch it on a `vX.Y.Z-mac-signing-check.recovery` tag; see scripts/lib/original-release-recovery.mjs.
   workflow_dispatch:
+    inputs:
+      original_run:
+        description: The release run whose signed builds are published
+        type: string
+        required: true
+      mac_upgrade_run:
+        description: A passing upgrade-path run on main over the original Mac files
+        type: string
+        required: true
+      windows_upgrade_run:
+        description: A passing upgrade-path run on main over the original Windows files; empty when the original run's own Windows upgrade passed
+        type: string
 
 permissions:
   contents: read
 
 concurrency:
-  group: >-
-    release-${{ github.event_name == 'workflow_dispatch' &&
-    github.ref == 'refs/heads/recover/final039-publication' && 'refs/tags/v0.2.39' || github.ref }}
+  group: release-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -363,57 +375,70 @@ jobs:
           DRAFT_ASSETS: ${{ needs.draft.outputs.assets }}
         run: &publish-release node scripts/publish-release.mjs
 
-  verify-final039:
-    name: Verify the original Final039 assets and corrected upgrades
+  verify-recovery:
+    name: Verify the original signed files and the corrected upgrades
     if: >-
       github.event_name == 'workflow_dispatch' && github.repository == 'brocrew/brocrew' &&
-      github.ref == 'refs/heads/recover/final039-publication'
+      startsWith(github.ref, 'refs/tags/v') && endsWith(github.ref, '-mac-signing-check.recovery')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       contents: read
       actions: read
     outputs:
-      tag: ${{ steps.runs.outputs.tag }}
-      source: ${{ steps.runs.outputs.source }}
-      version: ${{ steps.runs.outputs.version }}
-      predecessor: ${{ steps.runs.outputs.predecessor }}
-      original-run: ${{ steps.runs.outputs.originalRun }}
-      original-artifacts: ${{ steps.runs.outputs.originalArtifacts }}
+      verified: ${{ steps.runs.outputs.verified }}
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - id: runs
         uses: actions/github-script@v8
+        env:
+          ORIGINAL_RUN: ${{ inputs.original_run }}
+          MAC_UPGRADE_RUN: ${{ inputs.mac_upgrade_run }}
+          WINDOWS_UPGRADE_RUN: ${{ inputs.windows_upgrade_run }}
         with:
           script: |
-            const { verifyFinal039Runs } = require('./scripts/lib/final039-recovery.mjs')
-            const verified = await verifyFinal039Runs(github, context.repo)
-            for (const [key, value] of Object.entries(verified)) core.setOutput(key, value)
-            core.info(JSON.stringify(verified))
+            const { verifyRecoveryRuns } = require('./scripts/lib/original-release-recovery.mjs')
+            const verified = await verifyRecoveryRuns(github, context.repo, {
+              ref: context.ref,
+              originalRun: process.env.ORIGINAL_RUN,
+              macUpgradeRun: process.env.MAC_UPGRADE_RUN,
+              windowsUpgradeRun: process.env.WINDOWS_UPGRADE_RUN,
+            })
+            core.setOutput('verified', JSON.stringify(verified))
+            core.info(JSON.stringify(verified, null, 2))
       - uses: actions/download-artifact@v4
         with:
-          pattern: upgrade-path-*-${{ steps.runs.outputs.correctedAttempt }}
-          run-id: ${{ steps.runs.outputs.correctedRun }}
+          name: upgrade-path-mac-${{ fromJSON(steps.runs.outputs.verified).macAttempt }}
+          run-id: ${{ fromJSON(steps.runs.outputs.verified).macRun }}
           github-token: ${{ github.token }}
-          path: upgrade-evidence
+          path: upgrade-evidence/mac
+      - uses: actions/download-artifact@v4
+        with:
+          name: upgrade-path-windows-${{ fromJSON(steps.runs.outputs.verified).windowsAttempt }}
+          run-id: ${{ fromJSON(steps.runs.outputs.verified).windowsRun }}
+          github-token: ${{ github.token }}
+          path: upgrade-evidence/windows
       - uses: actions/github-script@v8
         env:
-          ATTEMPT: ${{ steps.runs.outputs.correctedAttempt }}
+          VERIFIED: ${{ steps.runs.outputs.verified }}
+          WINDOWS_UPGRADE_RUN: ${{ inputs.windows_upgrade_run }}
         with:
           script: |
             const { readFileSync } = require('node:fs')
-            const { verifyFinal039UpgradeReceipt } = require('./scripts/lib/final039-recovery.mjs')
-            for (const platform of ['mac', 'windows']) {
-              const file = `upgrade-evidence/upgrade-path-${platform}-${process.env.ATTEMPT}/original-assets.json`
-              verifyFinal039UpgradeReceipt(JSON.parse(readFileSync(file, 'utf8')), platform)
-              core.info(`${platform}: original artifact binding verified`)
-            }
+            const { verifyUpgradeReceipt, verifyUpgradeSummaries } = require('./scripts/lib/original-release-recovery.mjs')
+            const verified = JSON.parse(process.env.VERIFIED)
+            const read = (path) => JSON.parse(readFileSync(`upgrade-evidence/${path}.json`, 'utf8'))
+            verifyUpgradeReceipt(read('mac/original-assets'), verified, 'mac')
+            if (process.env.WINDOWS_UPGRADE_RUN)
+              verifyUpgradeReceipt(read('windows/original-assets'), verified, 'windows')
+            verifyUpgradeSummaries(read('windows/summary'), read('mac/summary'), verified)
+            core.info('The original files and both corrected upgrades are verified.')
 
-  recover-final039:
-    name: Draft and publish Final039 with the original signed assets
-    needs: verify-final039
+  recover:
+    name: Draft and publish the release with its original signed files
+    needs: verify-recovery
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: release
@@ -429,8 +454,8 @@ jobs:
           install: 'false'
       - uses: actions/download-artifact@v4
         with:
-          artifact-ids: ${{ needs.verify-final039.outputs.original-artifacts }}
-          run-id: ${{ needs.verify-final039.outputs.original-run }}
+          artifact-ids: ${{ fromJSON(needs.verify-recovery.outputs.verified).originalArtifacts }}
+          run-id: ${{ fromJSON(needs.verify-recovery.outputs.verified).originalRun }}
           github-token: ${{ github.token }}
           merge-multiple: true
           path: release
@@ -439,17 +464,17 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-          VERSION: ${{ needs.verify-final039.outputs.version }}
-          RELEASE_SOURCE: ${{ needs.verify-final039.outputs.source }}
-          RECOVERY_PREDECESSOR: ${{ needs.verify-final039.outputs.predecessor }}
+          VERSION: ${{ fromJSON(needs.verify-recovery.outputs.verified).version }}
+          RELEASE_SOURCE: ${{ fromJSON(needs.verify-recovery.outputs.verified).source }}
+          RECOVERY_PREDECESSOR: ${{ fromJSON(needs.verify-recovery.outputs.verified).predecessor }}
           BROCREW_WINDOWS_SIGNED: 'true'
         run: *draft-release
       - env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-          TAG: ${{ needs.verify-final039.outputs.tag }}
-          RECOVERY_PREDECESSOR: ${{ needs.verify-final039.outputs.predecessor }}
-          RELEASE_SOURCE: ${{ needs.verify-final039.outputs.source }}
+          TAG: ${{ fromJSON(needs.verify-recovery.outputs.verified).tag }}
+          RECOVERY_PREDECESSOR: ${{ fromJSON(needs.verify-recovery.outputs.verified).predecessor }}
+          RELEASE_SOURCE: ${{ fromJSON(needs.verify-recovery.outputs.verified).source }}
           DRAFT_ID: ${{ steps.draft.outputs.id }}
           DRAFT_ASSETS: ${{ steps.draft.outputs.assets }}
         run: *publish-release
