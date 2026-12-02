@@ -215,14 +215,12 @@ it('keeps a successor visible while a settings read is observing its predecessor
   expect(inspect).toHaveBeenCalledTimes(2)
 })
 
-it('returns Settings with the existing badge when process inspection exceeds its budget', async () => {
+it('returns Settings with the existing badge while a slow process list runs, then remembers the result', async () => {
   const f = fixture()
+  vi.spyOn(chromeLiveness, 'inspectChrome').mockReturnValue('ended')
   const { observer } = observeDepartedFern(f)
-  let signal: AbortSignal | undefined
-  vi.spyOn(chromeLiveness, 'readChromeProcessList').mockImplementation((observing) => {
-    signal = observing
-    return new Promise((resolve) => observing.addEventListener('abort', () => resolve(null)))
-  })
+  const listing = Promise.withResolvers<string | null>()
+  const list = vi.spyOn(chromeLiveness, 'readChromeProcessList').mockReturnValue(listing.promise)
   const server = await startAgentChrome(f.config, {
     store: observer,
     browser: new FakeBrowser(observer.dirOf),
@@ -230,12 +228,51 @@ it('returns Settings with the existing badge when process inspection exceeds its
   })
   clean.push(() => server.close())
   const port = (server.httpServer.address() as { port: number }).port
-  const response = await fetch(`http://127.0.0.1:${port}/v1/configuration`, {
-    headers: { authorization: 'Bearer ' + 'a'.repeat(64) },
+  const read = async () => {
+    const response = await fetch(`http://127.0.0.1:${port}/v1/configuration`, {
+      headers: { authorization: 'Bearer ' + 'a'.repeat(64) },
+    })
+    expect(response.status).toBe(200)
+    return (await response.json()).profiles[0]
+  }
+  // The listing outlasts the read's wait: Settings answers with the badge it already had.
+  expect(await read()).toMatchObject({ inUseIn: 'Alpha', open: false })
+  // A read while that listing still runs neither waits nor starts another one.
+  const started = performance.now()
+  expect(await read()).toMatchObject({ inUseIn: 'Alpha' })
+  expect(performance.now() - started).toBeLessThan(1000)
+  expect(list).toHaveBeenCalledOnce()
+  listing.resolve('fictional listing')
+  await vi.waitFor(async () => expect((await read()).inUseIn).toBeUndefined())
+  // The ended lease is remembered: later reads look at no process again.
+  await read()
+  await read()
+  expect(list).toHaveBeenCalledOnce()
+})
+it('a process list that never answers is stopped after its bound, and a later read observes again', async () => {
+  vi.spyOn(chromeLiveness, 'inspectChrome').mockReturnValue('ended')
+  const { observer } = observeDepartedFern(fixture())
+  const signals: AbortSignal[] = []
+  const list = vi.spyOn(chromeLiveness, 'readChromeProcessList').mockImplementation((signal) => {
+    signals.push(signal)
+    // The first listing hangs, as when Windows' process query stops answering.
+    if (signals.length > 1) return Promise.resolve('fictional listing')
+    return new Promise((resolve) => signal.addEventListener('abort', () => resolve(null)))
   })
-  expect(response.status).toBe(200)
-  expect((await response.json()).profiles[0]).toMatchObject({ inUseIn: 'Alpha', open: false })
-  expect(signal?.aborted).toBe(true)
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  try {
+    expect((await observer.shared.observeViews())('fern').inUseIn).toBe('Alpha')
+    expect((await observer.shared.observeViews())('fern').inUseIn).toBe('Alpha')
+    expect(list).toHaveBeenCalledOnce()
+    vi.advanceTimersByTime(60_000)
+    expect(signals[0]!.aborted).toBe(true)
+    await new Promise((resolve) => setImmediate(resolve))
+    // The slot is free again: the next read observes afresh and the stale lease clears.
+    expect((await observer.shared.observeViews())('fern').inUseIn).toBeUndefined()
+    expect(list).toHaveBeenCalledTimes(2)
+  } finally {
+    vi.useRealTimers()
+  }
 })
 it('shared tool listing includes profiles with the enabled flag off', async () => {
   const f = fixture()

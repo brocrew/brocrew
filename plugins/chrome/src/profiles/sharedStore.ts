@@ -102,6 +102,9 @@ const displayLabel = (s: string) =>
   )
     .slice(0, 80)
     .join('') || 'another'
+// A hung process list must not hold the one lease observation slot for the run. Well above the
+// ~23 s one Windows process list took on a busy hosted machine (0.4–0.6 s on a normal one).
+const LEASE_OBSERVATION_MS = 60_000
 export function createSharedProfileStore(
   o: SharedStoreOptions,
 ): ProfileStore & { shared: SharedProfileAccess } {
@@ -311,6 +314,9 @@ export function createSharedProfileStore(
     })
   const migrationHolds = new Map<string, 'chrome-unknown'>()
   const pendingDisk = new Map<string, { release(): boolean | void }>()
+  // Another run's lease seen ended stays ended (owner and Chrome gone; a new run takes a new token).
+  const endedLeases = new Set<string>()
+  let observing: Promise<void> | undefined
   const admissionSnapshot = (name: string): SharedProfileAdmission => {
     const lp = localRecord(name)
     const r = read()
@@ -457,13 +463,16 @@ export function createSharedProfileStore(
     },
     view,
     async observeViews(disconnected) {
+      // Re-read the registry for the view. A successor's token cannot inherit an observation.
+      const known = (name: string) => view(name, endedLeases)
       const candidates = read().profiles.flatMap(({ name, lease }) =>
-        lease && lease.runId !== runId ? [{ name, lease }] : [],
+        lease && lease.runId !== runId && !endedLeases.has(lease.token) ? [{ name, lease }] : [],
       )
-      if (!candidates.length || disconnected?.aborted) return view
-      // This optional observation must leave time for the host's 5 s Settings read.
-      const budget = AbortSignal.timeout(2000)
-      const signal = disconnected ? AbortSignal.any([budget, disconnected]) : budget
+      if (!candidates.length || disconnected?.aborted || observing) return known
+      // One observation at a time; it outlives the read that started it, and later reads use it.
+      const stop = new AbortController()
+      const bound = setTimeout(() => stop.abort(), LEASE_OBSERVATION_MS)
+      bound.unref?.()
       const probe = endedProfileLeases(
         candidates,
         {
@@ -471,14 +480,20 @@ export function createSharedProfileStore(
           ownerState: o.ownerState ?? ownerStateAsync,
           chromeState: o.chromeState,
         },
-        signal,
+        stop.signal,
       )
-      const ended = await untilAbort(probe, signal).catch((error) => {
-        if (!signal.aborted) throw error
-        return undefined
-      })
-      // Re-read the registry for the view. A successor's token cannot inherit this observation.
-      return (name) => view(name, ended)
+        .then((ended) => ended.forEach((token) => endedLeases.add(token)))
+        .catch(() => undefined)
+        .finally(() => {
+          clearTimeout(bound)
+          observing = undefined
+        })
+      observing = probe
+      // This optional observation must leave time for the host's 5 s Settings read.
+      const budget = AbortSignal.timeout(2000)
+      const wait = disconnected ? AbortSignal.any([budget, disconnected]) : budget
+      await untilAbort(probe, wait).catch(() => undefined)
+      return known
     },
     confirmation(name) {
       const r = read()
