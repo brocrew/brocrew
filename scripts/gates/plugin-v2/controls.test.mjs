@@ -195,7 +195,7 @@ test('the service stop entry sends one stop-if-idle request and nothing else', (
 })
 
 const serviceOptions = { global: '/g', records: [], root: '/r' }
-function serviceClock(answers, censuses) {
+function serviceClock(answers, censuses, reports = true) {
   let now = 0
   const log = { asked: 0, lines: [] }
   return {
@@ -205,7 +205,7 @@ function serviceClock(answers, censuses) {
       twoEmptyCensuses: async (_global, _records, _root, seen) => {
         const next = censuses.shift()
         now += next.takes
-        seen?.(next.sees ?? [])
+        if (reports) seen?.(next.sees ?? [])
         return next.empty
       },
       now: () => now,
@@ -227,13 +227,13 @@ test('the service receipt shape is the same for the Review and the reload journe
   assert.throws(() => serviceReceipt({ ...proof, stoppedBy: 'expired' }))
   assert.throws(() => serviceReceipt(undefined))
 })
-test('the service must be gone when the second empty census finishes, not when it started', async () => {
+test('without a first-sample report the service must be gone when the census round finishes, not when it started', async () => {
   const yes = { running: true, stopping: true }
-  const inTime = serviceClock([yes], [{ takes: 59000, empty: true }])
+  const inTime = serviceClock([yes], [{ takes: 59000, empty: true }], false)
   const proof = await serviceStopsAfterQuit(serviceOptions, 0, inTime.deps)
   assert.equal(proof.goneMs, 59000)
   assert.equal(proof.stoppedBy, 'stopped on request, not by expiry')
-  const late = serviceClock([yes], [{ takes: 60001, empty: true }])
+  const late = serviceClock([yes], [{ takes: 60001, empty: true }], false)
   await assert.rejects(serviceStopsAfterQuit(serviceOptions, 0, late.deps))
   const slowNotEmpty = serviceClock(
     [yes],
@@ -241,6 +241,7 @@ test('the service must be gone when the second empty census finishes, not when i
       { takes: 30000, empty: false },
       { takes: 31000, empty: true },
     ],
+    false,
   )
   await assert.rejects(serviceStopsAfterQuit(serviceOptions, 0, slowNotEmpty.deps))
 })
@@ -835,5 +836,74 @@ test('the stop census log is Windows only and can neither change the proof nor h
   const late = broken(serviceClock([yes], [{ takes: 61000, empty: false, sees }]))
   await assert.rejects(serviceStopsAfterQuit(serviceOptions, 0, late.deps), (error) =>
     /expression evaluated to a falsy value|ERR_ASSERTION/.test(`${error.code} ${error.message}`),
+  )
+})
+function sampledClock(rounds) {
+  let now = 0
+  const log = { lines: [] }
+  return {
+    log,
+    deps: {
+      ask: async () => ({ running: true, stopping: true }),
+      twoEmptyCensuses: async (_global, _records, _root, seen) => {
+        const round = rounds.shift()
+        for (const sample of round.samples) {
+          now += sample.takes
+          seen?.(sample.sees ?? [])
+        }
+        return round.empty
+      },
+      now: () => now,
+      wait: async (ms) => {
+        now += ms
+      },
+      log: (line) => log.lines.push(line),
+      platform: 'win32',
+    },
+  }
+}
+test('the gone time is the end of the first empty sample; the second sample only confirms', async () => {
+  const gone = async (rounds) =>
+    (await serviceStopsAfterQuit(serviceOptions, 0, sampledClock(rounds).deps)).goneMs
+  // Two 23.5 s samples (hosted Windows): gone by 23.5 s, not 47 s.
+  assert.equal(await gone([{ empty: true, samples: [{ takes: 23500 }, { takes: 23400 }] }]), 23500)
+  // A slow sampler cannot fail the bound by itself: the first sample ends in time.
+  assert.equal(await gone([{ empty: true, samples: [{ takes: 30000 }, { takes: 31000 }] }]), 30000)
+  // The first sample ending after 60 s is too late, empty or not.
+  await assert.rejects(
+    serviceStopsAfterQuit(
+      serviceOptions,
+      0,
+      sampledClock([{ empty: true, samples: [{ takes: 60001 }, { takes: 1 }] }]).deps,
+    ),
+  )
+  // A first sample that saw a process earns nothing; the next round's first sample counts.
+  const proc = [{ pid: 7, name: 'node.exe' }]
+  assert.equal(
+    await gone([
+      { empty: false, samples: [{ takes: 20000, sees: proc }] },
+      { empty: true, samples: [{ takes: 20000 }, { takes: 20000 }] },
+    ]),
+    40500,
+  )
+  // An empty first sample followed by a second sample that saw a process (they came back) earns
+  // nothing either: the round fails and the next round is measured.
+  assert.equal(
+    await gone([
+      { empty: false, samples: [{ takes: 1000 }, { takes: 1000, sees: proc }] },
+      { empty: true, samples: [{ takes: 1000 }, { takes: 1000 }] },
+    ]),
+    3500,
+  )
+  // The bound is checked before every round, so repeated failures still end at 60 s.
+  await assert.rejects(
+    serviceStopsAfterQuit(
+      serviceOptions,
+      0,
+      sampledClock([
+        { empty: false, samples: [{ takes: 61000, sees: proc }] },
+        { empty: true, samples: [{ takes: 1 }, { takes: 1 }] },
+      ]).deps,
+    ),
   )
 })

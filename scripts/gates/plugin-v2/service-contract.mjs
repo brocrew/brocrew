@@ -106,10 +106,25 @@ export async function serviceStopsAfterQuit(options, quitAt, deps = live) {
 async function serviceGone(options, quitAt, deps, seen, acknowledgedMs) {
   for (;;) {
     demand(deps.now() - quitAt <= SERVICE_BOUNDS_MS.gone)
-    const empty = await deps.twoEmptyCensuses(options.global, options.records, options.root, seen)
-    // The bound applies when the second empty census has finished, not when it began.
-    const goneMs = Math.round(deps.now() - quitAt)
+    // A sample reads the process list at some moment inside its run, so an empty sample proves the
+    // processes were gone by the END of that sample, not by its start. The time that counts is the
+    // end of the round's first sample; the second sample only confirms they stayed gone, so a slow
+    // sampler (about 24 s a sample on hosted Windows) cannot fail the bound by itself. If no first
+    // sample was reported, the end of the round is used: later, never earlier.
+    let firstSampleEnd
+    let samples = 0
+    const observe = (census) => {
+      if (samples++ === 0) firstSampleEnd = deps.now()
+      seen(census)
+    }
+    const empty = await deps.twoEmptyCensuses(
+      options.global,
+      options.records,
+      options.root,
+      observe,
+    )
     if (empty) {
+      const goneMs = Math.round((firstSampleEnd ?? deps.now()) - quitAt)
       demand(goneMs <= SERVICE_BOUNDS_MS.gone)
       return {
         heldWhileRunning: true,
