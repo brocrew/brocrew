@@ -34,6 +34,45 @@ export function publicFeedUnchanged(text) {
   )
 }
 
+const record = (value) => value !== null && typeof value === 'object' && !Array.isArray(value)
+
+export function computerSettingsKept(beforeBytes, afterBytes) {
+  let before, after
+  try {
+    before = JSON.parse(beforeBytes.toString('utf8'))
+    after = JSON.parse(afterBytes.toString('utf8'))
+  } catch {
+    requireEvidence(false, 'Computer update settings are not valid JSON.')
+  }
+  requireEvidence(record(before) && record(after), 'Computer update settings are not objects.')
+  requireEvidence(
+    record(before.updates) && typeof before.updates.checkAutomatically === 'boolean',
+    'The original update choice is missing.',
+  )
+  for (const key of Object.keys(before))
+    requireEvidence(
+      Object.hasOwn(after, key) && isDeepStrictEqual(after[key], before[key]),
+      `Computer setting changed: ${key}.`,
+    )
+  requireEvidence(
+    Object.keys(after).every((key) => Object.hasOwn(before, key) || key === 'windows'),
+    'Computer settings gained an unexpected field.',
+  )
+  if (Object.hasOwn(after, 'windows')) {
+    const windows = after.windows
+    requireEvidence(record(windows) && Object.keys(windows).length > 0, 'Window placement is invalid.')
+    for (const place of Object.values(windows))
+      requireEvidence(
+        record(place) &&
+          isDeepStrictEqual(Object.keys(place).sort(), ['height', 'width', 'x', 'y']) &&
+          ['x', 'y', 'width', 'height'].every((key) => Number.isFinite(place[key])) &&
+          place.width > 0 &&
+          place.height > 0,
+        'Window placement is invalid.',
+      )
+  }
+}
+
 export function nativeRestartRecorded(stdout, stderr, version, updateNow) {
   const installChosen =
     updateNow === undefined

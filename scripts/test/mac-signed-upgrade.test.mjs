@@ -13,6 +13,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
   publicFeedUnchanged,
+  computerSettingsKept,
   nativeRestartRecorded,
   fixturePermissions,
   permissionsKept,
@@ -22,6 +23,22 @@ import {
 
 const source = 'a'.repeat(40),
   tree = 'b'.repeat(40)
+test('the upgrade keeps every prior computer setting and accepts valid new window placement', () => {
+  const before = { updates: { checkAutomatically: false }, attention: { signals: false } }
+  const place = { x: 10, y: 20, width: 1200, height: 840 }
+  const bytes = (value) => Buffer.from(JSON.stringify(value))
+  computerSettingsKept(bytes(before), bytes({ ...before, windows: { '/fictional/Default': place } }))
+  for (const after of [
+    { ...before, updates: { checkAutomatically: true }, windows: { '/fictional/Default': place } },
+    { updates: before.updates, windows: { '/fictional/Default': place } },
+    { ...before, windows: { '/fictional/Default': { ...place, width: 0 } } },
+    { ...before, windows: { '/fictional/Default': { ...place, extra: 1 } } },
+    { ...before, windows: {} },
+    { ...before, other: true, windows: { '/fictional/Default': place } },
+  ])
+    assert.throws(() => computerSettingsKept(bytes(before), bytes(after)))
+  assert.throws(() => computerSettingsKept(bytes(before), Buffer.from('{bad json')))
+})
 test('the installed public feed remains public rather than rewritten to a sandbox', () => {
   publicFeedUnchanged(
     "owner: brocrew\nrepo: brocrew\nprovider: github\nupdaterCacheDirName: '@brobot2desktop-updater'\n",
