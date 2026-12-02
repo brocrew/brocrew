@@ -218,4 +218,21 @@ describe('parallel workers beside their agent', () => {
     expect(m.all('team-worker-group')).toHaveLength(0)
     expect(m.q('team-conversation-legacy').textContent).toContain('W90.1')
   })
+
+  it('Team gives a live conversation the shared list lacks one open target in the same list', async () => {
+    const { m, props, opened } = await team()
+    const live = activity(workerRows())
+    props.beingDone = {
+      ...live,
+      conversations: [
+        ...live.conversations,
+        { ...live.conversations[0]!, conversation: 'live-elsewhere' },
+      ],
+    }
+    await nextTick()
+    expect(m.all('team-conversation-go-live-elsewhere')).toHaveLength(1)
+    expect(m.all('team-conversation-go-recipe-2')).toHaveLength(1)
+    m.q('team-conversation-go-live-elsewhere').click()
+    expect(opened).toEqual(['live-elsewhere'])
+  })
 })
