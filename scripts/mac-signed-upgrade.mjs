@@ -150,7 +150,7 @@ const settingFieldsChanged = (before, after) => {
     if (isDeepStrictEqual(oldValue, newValue)) return
     if (object(oldValue) && object(newValue)) {
       for (const key of [...new Set([...Object.keys(oldValue), ...Object.keys(newValue)])].sort()) {
-        const next = `${path}/${key.replaceAll('~', '~0').replaceAll('/', '~1)}`
+        const next = `${path}/${key.replaceAll('~', '~0').replaceAll('/', '~1')}`
         if (!Object.hasOwn(oldValue, key)) fields.push({ path: next, change: 'added' })
         else if (!Object.hasOwn(newValue, key)) fields.push({ path: next, change: 'removed' })
         else visit(oldValue[key], newValue[key], next)
