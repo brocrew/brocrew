@@ -50,7 +50,6 @@ import {
   assertHostedMac,
   assertOwnedProcess,
   dataPreserved,
-  hash,
   packagedRegistryFile,
   nativeTranscriptsPresent,
   recoveryOrder,
@@ -68,6 +67,7 @@ import { CHECKPOINT_LINE, resultLine, startOrder } from './lib/upgrade-path.mjs'
 import { completedProofCopy, proofManifests } from './lib/recovery-measurement.mjs'
 import {
   candidateNames,
+  computerSettingsKept,
   publicFeedUnchanged,
   fixturePermissions,
   permissionsKept,
@@ -305,9 +305,10 @@ async function checkRetention(
     JSON.parse(await readFile(registry, 'utf8')),
     workspaces.map((one) => one.data),
   )
-  requireEvidence(
-    hash(await readFile(settings)) === hash(settingsBefore),
-    'Computer update settings changed.',
+  computerSettingsKept(
+    settingsBefore,
+    await readFile(settings),
+    join(evidence, `${active.stage}-settings-field-diff.json`),
   )
   if (resumed) await checkNativePrefixes(natives, data)
   else

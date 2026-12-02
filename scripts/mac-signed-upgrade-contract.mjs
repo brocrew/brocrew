@@ -1,5 +1,5 @@
 // 695-visible: these checks read the visible journey's results; this module never launches it.
-import { lstatSync, readdirSync } from 'node:fs'
+import { lstatSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { requireEvidence, STATE_FILES } from './lib/mac-update-test.mjs'
@@ -32,6 +32,72 @@ export function publicFeedUnchanged(text) {
       fields.url === undefined,
     'The app does not retain its public GitHub feed.',
   )
+}
+
+const record = (value) => value !== null && typeof value === 'object' && !Array.isArray(value)
+
+function settingFieldsChanged(before, after) {
+  const fields = []
+  const visit = (oldValue, newValue, path = '') => {
+    if (isDeepStrictEqual(oldValue, newValue)) return
+    if (record(oldValue) && record(newValue)) {
+      for (const key of [...new Set([...Object.keys(oldValue), ...Object.keys(newValue)])].sort()) {
+        const next = `${path}/${key.replaceAll('~', '~0').replaceAll('/', '~1')}`
+        if (!Object.hasOwn(oldValue, key)) fields.push({ path: next, change: 'added' })
+        else if (!Object.hasOwn(newValue, key)) fields.push({ path: next, change: 'removed' })
+        else visit(oldValue[key], newValue[key], next)
+      }
+    } else fields.push({ path: path || '/', change: 'changed' })
+  }
+  visit(before, after)
+  return { changedFieldCount: fields.length, changedFields: fields.slice(0, 100) }
+}
+
+/** Every earlier computer setting kept as it was; only valid window places may be added. */
+export function computerSettingsKept(beforeBytes, afterBytes, fieldDiffFile) {
+  let before, after
+  try {
+    before = JSON.parse(beforeBytes.toString('utf8'))
+    after = JSON.parse(afterBytes.toString('utf8'))
+  } catch {
+    requireEvidence(false, 'Computer update settings are not valid JSON.')
+  }
+  if (fieldDiffFile && !beforeBytes.equals(afterBytes))
+    try {
+      writeFileSync(fieldDiffFile, JSON.stringify(settingFieldsChanged(before, after), null, 2))
+    } catch {
+      console.error('Settings field diagnostic unavailable.')
+    }
+  requireEvidence(record(before) && record(after), 'Computer update settings are not objects.')
+  requireEvidence(
+    record(before.updates) && typeof before.updates.checkAutomatically === 'boolean',
+    'The original update choice is missing.',
+  )
+  for (const key of Object.keys(before))
+    requireEvidence(
+      Object.hasOwn(after, key) && isDeepStrictEqual(after[key], before[key]),
+      `Computer setting changed: ${key}.`,
+    )
+  requireEvidence(
+    Object.keys(after).every((key) => Object.hasOwn(before, key) || key === 'windows'),
+    'Computer settings gained an unexpected field.',
+  )
+  if (Object.hasOwn(after, 'windows')) {
+    const windows = after.windows
+    requireEvidence(
+      record(windows) && Object.keys(windows).length > 0,
+      'Window placement is invalid.',
+    )
+    for (const place of Object.values(windows))
+      requireEvidence(
+        record(place) &&
+          isDeepStrictEqual(Object.keys(place).sort(), ['height', 'width', 'x', 'y']) &&
+          ['x', 'y', 'width', 'height'].every((key) => Number.isFinite(place[key])) &&
+          place.width > 0 &&
+          place.height > 0,
+        'Window placement is invalid.',
+      )
+  }
 }
 
 export function nativeRestartRecorded(stdout, stderr, version, updateNow) {
