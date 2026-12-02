@@ -42,8 +42,17 @@ export function useStickToBottom(signal: () => unknown, thresholdPx = 40) {
    */
   const endInView = ref(true)
 
+  /**
+   * After a gesture released the follow: whether the end has left the view since, or `null` when
+   * nothing released it. While the end has not left, no scroll re-arms the follow: a jump's first
+   * frames still sit near the end, and a scroll event the follow's own pin queued can arrive after
+   * the release. Once it has left, arriving at the end again re-arms it, wherever the end now is.
+   */
+  let leftTheEnd: boolean | null = null
+
   function measure(node: HTMLElement): boolean {
     endInView.value = node.scrollHeight - node.scrollTop - node.clientHeight <= thresholdPx
+    if (!endInView.value && leftTheEnd === false) leftTheEnd = true
     return endInView.value
   }
 
@@ -51,7 +60,10 @@ export function useStickToBottom(signal: () => unknown, thresholdPx = 40) {
   function onScroll(): void {
     const node = el.value
     if (!node) return
-    stuck = measure(node)
+    const atEnd = measure(node)
+    if (leftTheEnd === false) return
+    if (atEnd) leftTheEnd = null
+    stuck = atEnd
   }
 
   /**
@@ -74,6 +86,8 @@ export function useStickToBottom(signal: () => unknown, thresholdPx = 40) {
    */
   function release(): void {
     stuck = false
+    leftTheEnd = false
+    if (el.value) measure(el.value)
   }
 
   /**
@@ -133,5 +147,23 @@ export function useStickToBottom(signal: () => unknown, thresholdPx = 40) {
   })
   onBeforeUnmount(() => resized?.disconnect())
 
-  return { el, onScroll, release, endInView: readonly(endInView) }
+  // A box drawn again, such as a folded card opened, has not been left yet: it starts at its end.
+  // The first box is anchored by the mount and the signal, so only a later one is.
+  let drawn = false
+  watch(
+    el,
+    (box) => {
+      if (!box) return
+      if (drawn) {
+        stuck = true
+        leftTheEnd = null
+        toNewest()
+      }
+      drawn = true
+    },
+    { flush: 'post' },
+  )
+
+  // A picture's height is known only once its file has loaded, and nothing else says it grew.
+  return { el, onScroll, release, grew: toNewest, endInView: readonly(endInView) }
 }

@@ -10,6 +10,7 @@ import {
   tailAbsence,
   tailDroppedNote,
 } from '../lib/command-tail'
+import { useStickToBottom } from '../composables/useStickToBottom'
 import { ANSWER_NOT_HELD } from '../lib/tool-answer'
 import { TOOL_OUTCOME_WORD, didNotPlainlySucceed, toolOutcome, toolTook } from '../lib/tool-outcome'
 import type { ToolItem, TranscriptItem } from '../lib/transcript'
@@ -327,6 +328,9 @@ const absence = computed(() =>
 const droppedNote = computed(() =>
   props.tail && props.tail.dropped > 0 ? tailDroppedNote(props.tail.dropped) : null,
 )
+
+/** The live output keeps its newest line in view, as the transcript does, until the reader scrolls up. */
+const { el: tailBox, onScroll: followTail } = useStickToBottom(() => props.tail?.text)
 </script>
 
 <template>
@@ -443,7 +447,12 @@ const droppedNote = computed(() =>
           <p v-if="droppedNote" class="tail-cut" :data-cy="`tool-tail-dropped-${item.id}`">
             {{ droppedNote }}
           </p>
-          <pre class="tail-text" :data-cy="`tool-tail-text-${item.id}`">{{ props.tail?.text }}</pre>
+          <pre
+            ref="tailBox"
+            class="tail-text"
+            :data-cy="`tool-tail-text-${item.id}`"
+            @scroll="followTail"
+            >{{ props.tail?.text }}</pre>
         </template>
       </div>
       <!-- The provider's own sentence about how detached work ended (248), after the receipt of
