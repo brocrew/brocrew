@@ -211,11 +211,7 @@ ready()`
     expect(focus.indexOf('if (presentation.hidden)')).toBeGreaterThan(-1)
     expect(focus.indexOf('if (presentation.hidden)')).toBeLessThan(focus.indexOf('existing.show()'))
     expect(focus.indexOf('if (presentation.hidden)')).toBeLessThan(focus.indexOf('app.focus('))
-    const announce = bodyAfter('announce: (message) =>')
-    expect(announce.indexOf('if (presentation.hidden)')).toBeGreaterThan(-1)
-    expect(announce.indexOf('if (presentation.hidden)')).toBeLessThan(
-      announce.indexOf('dialog.showMessageBox'),
-    )
+    expect(bodyAfter('void runAsSoleInstance(')).not.toContain('dialog.')
   })
 
   it('every picker goes through the one door, and that door answers a hidden launch itself', () => {

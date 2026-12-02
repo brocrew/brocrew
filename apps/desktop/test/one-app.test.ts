@@ -16,11 +16,7 @@ import type { SessionStore } from '../src/main/db/session-store'
 import type { RuntimeHost, RuntimeHostDeps } from '../src/main/runtime/runtime-host'
 import { joinLiveHosts, workRunningElsewhere } from '../src/main/runtime/live-hosts'
 import { describeUnavailable } from '../src/main/runtime/session-unavailable'
-import {
-  SECOND_LAUNCH_NOTICE,
-  STOOD_DOWN_NOTICE,
-  runAsSoleInstance,
-} from '../src/main/single-instance'
+import { STOOD_DOWN_NOTICE, runAsSoleInstance } from '../src/main/single-instance'
 
 /** What a caught rejection actually says — never `String(error)`, which prints `[object Object]`. */
 const errorText = (error: unknown): string =>
@@ -52,7 +48,6 @@ it('starts immediately from the OS lock without waiting for another ownership an
     requestLock: () => true,
     onSecondLaunch: () => {},
     focusExisting: () => {},
-    announce: () => {},
     standDown: () => {},
     start,
     log: () => {},
@@ -75,7 +70,6 @@ describe('one app per data folder', () => {
         log,
         onSecondLaunch,
         focusExisting: () => {},
-        announce: () => {},
       }),
     ).toBe('already-running')
     expect(start).not.toHaveBeenCalled()
@@ -83,10 +77,9 @@ describe('one app per data folder', () => {
     expect(log).toHaveBeenCalledWith(STOOD_DOWN_NOTICE)
     expect(standDown).toHaveBeenCalledOnce()
   })
-  it('focuses the existing window on a second launch', async () => {
+  it('a second launch on a running workspace (a switch from the chooser) only brings its window forward', async () => {
     let second!: () => void
     const focusExisting = vi.fn()
-    const announce = vi.fn()
     await runAsSoleInstance({
       requestLock: () => true,
       start: () => {},
@@ -96,11 +89,9 @@ describe('one app per data folder', () => {
         second = handler
       },
       focusExisting,
-      announce,
     })
     second()
     expect(focusExisting).toHaveBeenCalledOnce()
-    expect(announce).toHaveBeenCalledWith(SECOND_LAUNCH_NOTICE)
   })
   describe('work another live host is running', () => {
     let dir: string

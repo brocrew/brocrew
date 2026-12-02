@@ -339,7 +339,7 @@ describe('§5 · the wiring in main', () => {
     expect(ended).toMatch(
       /if \(presentation\.hidden\) \{[\s\S]*if \(!keepTheRecoveryWindowHidden\) \{\s+startFailed = true/,
     )
-    expect(body('  focusExisting: () => {', '  announce: (message) => {')).toContain(
+    expect(body('  focusExisting: () => {', '  standDown: () =>')).toContain(
       'if (startFailed) return',
     )
   })

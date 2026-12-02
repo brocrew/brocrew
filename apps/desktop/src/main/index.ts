@@ -1789,17 +1789,6 @@ void runAsSoleInstance({
     existing.focus()
     app.focus({ steal: true })
   },
-  announce: (message) => {
-    if (startFailed) return
-    if (presentation.hidden) {
-      console.info(`${KEPT_OUT_OF_SIGHT} ${message}`)
-      return
-    }
-    const [existing] = BrowserWindow.getAllWindows()
-    void (existing === undefined
-      ? dialog.showMessageBox({ type: 'info', message })
-      : dialog.showMessageBox(existing, { type: 'info', message }))
-  },
   standDown: () => app.exit(0),
   start,
   log: sayAtOnce,

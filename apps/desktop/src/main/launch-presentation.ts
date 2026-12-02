@@ -18,7 +18,7 @@ import { sameFolder } from './same-folder'
  * | its page | renders, answers CDP | ⚑ the same |
  * | background throttling | Chromium's default | **off** — timers keep a shown window's pace |
  * | its title | `BroBot2` — or, since `724`, `BroBot2 — <folder>` on a userData that is not the default ({@link windowTitleFor}) | **`BroBot2 — test`**, and the page's `<title>` may not overwrite it |
- * | a second launch against it | brings it forward, focuses the app, says so in a sheet | ⚑ does none of those: it logs |
+ * | a second launch against it | brings it forward, focuses the app | ⚑ does neither: it logs |
  * | a folder/file picker | a native dialog | ⚑ none — answered *cancelled*, and logged |
  * | the Dock and ⌘Tab | an `Electron`/`BroBot2` icon | ⚑ none — `app.dock.hide()` at ready (`index.ts`) |
  * | an uncaught main-process error | Electron's own error box | ⚑ none — logged (`index.ts`) |
