@@ -16907,6 +16907,12 @@ export class RuntimeHost implements LiveHost {
     ensureRunning: (sessionId, window) => this.ensureRunning(sessionId, window),
     forgetItsWakeUp: (conversation) => this.forgetItsWakeUp(conversation),
     handOnWhatItHeld: (session) => this.handOnWhatItHeld(session),
+    hasRunnableMessagesWaitingIn: (sessionId) => {
+      const accepted = this.acceptedWithoutReceipt.get(sessionId)
+      return this.deps.store
+        .messagesWaitingIn(sessionId)
+        .some((row) => !accepted?.has(row.messageId) && isRunnableHeldMessage(row))
+    },
     moveTheListing: () => this.moveTheListing(),
     moveThePersons: () => this.moveThePersons(),
     now: () => this.now(),

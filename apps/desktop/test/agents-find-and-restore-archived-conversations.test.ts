@@ -139,6 +139,47 @@ describe('an archived conversation in an agent’s lists', () => {
 })
 
 describe('the person’s Restore', () => {
+  it.each([false, true])(
+    'starts to deliver held messages on Restore (restarted: %s)',
+    async (restarted) => {
+      const { archivedConversationsIn } = await import('../src/main/archived-file')
+      await host.closeAll()
+      const launch = () => world.buildHost(false, { archived: archivedConversationsIn(world.db) })
+      host = launch()
+      const owner = await world.open(host, 'claude', 'holder', { approvalMode: 'ask' })
+      await host.send(owner, 'First fictional turn', world.window)
+      await waitFor(
+        () => world.ledger(owner).some((event) => event.type === 'permission_request'),
+        'the first turn to pause',
+      )
+      const notes = ['Fictional note one', 'Fictional note two']
+      for (const note of notes)
+        expect(await host.queueMessage(owner, note, world.window)).toMatchObject({
+          outcome: 'queued',
+        })
+      expect(await host.archiveConversation(owner)).toMatchObject({ done: true })
+      expect(world.store.messagesWaitingIn(owner).map((message) => message.text)).toEqual(notes)
+
+      if (restarted) {
+        await host.closeAll()
+        host = launch()
+      }
+      expect(host.whenItWasArchived(owner)).toEqual(expect.any(Number))
+      const previousStarts = world.end.handed.length
+      expect(host.restoreConversation(owner)).toEqual({ done: true, conversations: [owner] })
+      await waitFor(
+        () => world.end.handed.slice(previousStarts).some(({ sends }) => sends.length > 0),
+        'Restore to start the provider for its held messages',
+      )
+      const sent = world.end.handed
+        .slice(previousStarts)
+        .flatMap(({ sends }) => sends)
+        .join('\n')
+      expect(notes.map((note) => sent.split(note).length - 1)).toEqual([1, 1])
+      expect(sent.indexOf(notes[0]!)).toBeLessThan(sent.indexOf(notes[1]!))
+    },
+  )
+
   it('waits for an archive to settle before restoring the conversation', async () => {
     const { helper } = await aGiverAndItsHelper()
     const { handle } = world.end.newest()

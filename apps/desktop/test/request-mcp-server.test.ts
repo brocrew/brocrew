@@ -960,7 +960,7 @@ describe('the person decides an agent’s MCP server request', () => {
     expect(world.store.messagesWaitingIn(asker)).toHaveLength(1)
     expect(world.store.externalMcpServers()).toHaveLength(1)
     expect(host.restoreConversation(asker)).toMatchObject({ done: true })
-    await host.resumeSession(asker, world.window)
+    // Restore starts it for the notice it held across the restart; nothing else has to.
     await expect.poll(notice).toContain(`The person approved request ${id}`)
     expect(world.launches.at(-1)?.options.externalMcp?.servers).toMatchObject([
       { name: 'fictional-notes', url: server.url },
