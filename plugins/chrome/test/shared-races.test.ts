@@ -36,13 +36,13 @@ function fixture() {
       path.join(root, 'bin/chrome-process-birth.exe'),
     )
   }
-  const open = () =>
+  const open = (nativeChromeState = false) =>
     createSharedProfileStore({
       home,
       shared,
       workspaceId: 'alpha',
       workspaceLabel: 'Alpha',
-      chromeState: () => 'ended',
+      ...(nativeChromeState ? {} : { chromeState: () => 'ended' as const }),
     })
   const start = (command: string, id: string, local = path.join(root, id), boundary = '') => {
     const child = spawn(
@@ -125,8 +125,11 @@ it('two separate processes cannot acquire one lease; after owner exit exactly on
   expect([b, c].filter((one) => one.text().startsWith('acquired'))).toHaveLength(1)
   expect([b, c].filter((one) => one.text().startsWith('refused'))).toHaveLength(1)
   const winner = [b, c].find((one) => one.text().startsWith('acquired'))!
+  const observer = f.open(true)
+  expect((await observer.shared.observeViews())('fern').inUseIn).toBeDefined()
   winner.child.kill('SIGKILL')
   await winner.done
+  expect((await observer.shared.observeViews())('fern').inUseIn).toBeUndefined()
   const lease = a.shared.acquire('fern')
   expect(() => a.shared.acquire('fern')).toThrow()
   lease.release()

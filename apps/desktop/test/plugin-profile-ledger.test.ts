@@ -211,7 +211,7 @@ describe.skipIf(process.platform === 'win32')(
       expect(route.statuses).toEqual([200])
       expect(succeeded).toBe(true)
       expect(route.launches).toEqual([{ profile: 'birch' }])
-      expect(route.snapshot()).toMatchObject({ name: 'birch', open: true })
+      expect(await route.snapshot()).toMatchObject({ name: 'birch', open: true })
       expect(await f.controller.profileRevision(f.handle, 'chrome', active.installId)).toBe(1)
       const reopened = await reopenLifecycleFixture(f)
       expect(await new PluginProfileLedger(f.root).revision(active.installId)).toBe(1)
@@ -226,7 +226,7 @@ describe.skipIf(process.platform === 'win32')(
       const route = await chromeAdminRouteFixture(f.parent)
       vi.stubGlobal('fetch', route.request)
       const client = await settingsClient(f, closers, async () => ({
-        profiles: [route.snapshot()],
+        profiles: [await route.snapshot()],
         tabs: [],
       }))
       const screen = await client.screen('chrome')
@@ -253,7 +253,7 @@ describe.skipIf(process.platform === 'win32')(
       await invoke('read', { surface: 'chrome' }, 0)
       for (const [index, enabled] of [false, true].entries()) {
         await invoke('proposeConfig', { action: 'set-enabled', profile: 'birch', enabled }, index)
-        expect(route.snapshot().enabled).toBe(enabled)
+        expect((await route.snapshot()).enabled).toBe(enabled)
         expect(route.statuses).toEqual(Array(index + 1).fill(200))
         const refreshed = invoke('read', { surface: 'chrome' }, index).then(
           (value) => ({ ok: true, value }),

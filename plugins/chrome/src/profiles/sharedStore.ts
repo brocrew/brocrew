@@ -14,7 +14,7 @@ import {
   FLAG_NAMES,
 } from './store.js'
 import type { ProfileStore } from './store.js'
-import { durableJson, identity, ownerState, withSharedLock } from './sharedLock.js'
+import { durableJson, identity, ownerState, ownerStateAsync, withSharedLock } from './sharedLock.js'
 import type { ProcessIdentity, Liveness } from './sharedLock.js'
 import type {
   HelperSwitch,
@@ -24,6 +24,8 @@ import type {
 } from './sharedTypes.js'
 import { readVolumeIdentity } from './volumeIdentity.js'
 import { inspectChrome, type ChromeState } from './chromeLiveness.js'
+import { endedProfileLeases } from './profileUsage.js'
+import { untilAbort } from '../browser/waitForBrowser.js'
 import { blocking } from '../blockingStep.js'
 import { directoryStat, readJson, same, type FileIdentity } from './fileIdentity.js'
 export { inspectChrome } from './chromeLiveness.js'
@@ -351,6 +353,32 @@ export function createSharedProfileStore(
       ]),
     }
   }
+  const view = (name: string, ended?: ReadonlySet<string>): Record<string, unknown> => {
+    const r = read()
+    const lp = localRecord(name)
+    if (lp)
+      return {
+        shared: false,
+        migration: lp.temporary
+          ? undefined
+          : (migrationOf(r, lp)?.migration?.error ??
+            migrationHolds.get(lp.name) ??
+            'qualification-required'),
+      }
+    const p = raw(r, name)
+    const lease = p.lease && !ended?.has(p.lease.token) ? p.lease : undefined
+    return {
+      shared: true,
+      profileId: p.id,
+      globalRevision: r.revision,
+      onIn: onIn(r, p),
+      inUseIn: lease?.label,
+      status: p.state,
+      migratedFrom: p.migratedFrom,
+      appliesAtNextLaunch: !!lease,
+      deleteConfirmation: confirmation(r, p),
+    }
+  }
   const shared: SharedProfileAccess = {
     acquire(name) {
       const pending = pendingDisk.get(name)
@@ -427,30 +455,30 @@ export function createSharedProfileStore(
     authorization(name) {
       return admissionSnapshot(name).authorization
     },
-    view(name) {
-      const r = read()
-      const lp = localRecord(name)
-      if (lp)
-        return {
-          shared: false,
-          migration: lp.temporary
-            ? undefined
-            : (migrationOf(r, lp)?.migration?.error ??
-              migrationHolds.get(lp.name) ??
-              'qualification-required'),
-        }
-      const p = raw(r, name)
-      return {
-        shared: true,
-        profileId: p.id,
-        globalRevision: r.revision,
-        onIn: onIn(r, p),
-        inUseIn: p.lease?.label,
-        status: p.state,
-        migratedFrom: p.migratedFrom,
-        appliesAtNextLaunch: !!p.lease,
-        deleteConfirmation: confirmation(r, p),
-      }
+    view,
+    async observeViews(disconnected) {
+      const candidates = read().profiles.flatMap(({ name, lease }) =>
+        lease && lease.runId !== runId ? [{ name, lease }] : [],
+      )
+      if (!candidates.length || disconnected?.aborted) return view
+      // This optional observation must leave time for the host's 5 s Settings read.
+      const budget = AbortSignal.timeout(2000)
+      const signal = disconnected ? AbortSignal.any([budget, disconnected]) : budget
+      const probe = endedProfileLeases(
+        candidates,
+        {
+          dirOf: sharedDir,
+          ownerState: o.ownerState ?? ownerStateAsync,
+          chromeState: o.chromeState,
+        },
+        signal,
+      )
+      const ended = await untilAbort(probe, signal).catch((error) => {
+        if (!signal.aborted) throw error
+        return undefined
+      })
+      // Re-read the registry for the view. A successor's token cannot inherit this observation.
+      return (name) => view(name, ended)
     },
     confirmation(name) {
       const r = read()

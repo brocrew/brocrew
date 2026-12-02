@@ -4,16 +4,26 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { randomUUID } from 'node:crypto'
-import { execFileSync } from 'node:child_process'
+import { execFile, execFileSync } from 'node:child_process'
+import { promisify } from 'node:util'
 import { blocking } from '../blockingStep.js'
 import { retry, writeAtomicallySync } from '../../../shared/atomic-file.js'
 import { privateFolder } from '../privatePaths.js'
-import { windowsBirthOf } from './windowsBirth.js'
+import { windowsBirthOf, windowsBirthOfAsync } from './windowsBirth.js'
 export type Liveness = 'alive' | 'gone' | 'unknown'
 export interface ProcessIdentity {
   pid: number
   birth: string
 }
+const birthArgs = (pid: number) => ['-p', String(pid), '-o', 'lstart=']
+// Keep the same process birth spelling across workspaces and inspection paths.
+const birthOptions = () => ({
+  encoding: 'utf8' as const,
+  timeout: 2000,
+  windowsHide: true,
+  env: { ...process.env, LC_ALL: 'C', LANG: 'C', TZ: 'UTC' },
+})
+const runBirthQuery = promisify(execFile)
 export function birthOf(pid: number): string | undefined {
   try {
     if (process.platform === 'win32') return windowsBirthOf(pid)
@@ -21,30 +31,45 @@ export function birthOf(pid: number): string | undefined {
       const stat = fs.readFileSync(`/proc/${pid}/stat`, 'utf8')
       return stat.slice(stat.lastIndexOf(') ') + 2).split(' ')[19]
     }
-    const args = ['-p', String(pid), '-o', 'lstart=']
     const out = blocking('process-birth', () =>
-      execFileSync('ps', args, {
-        encoding: 'utf8',
-        // This read runs in the synchronous registry mutex. Bound the time it can delay
-        // all registry work and Stop. An unanswered lookup leaves the contender in place.
-        timeout: 2000,
-        windowsHide: true,
-        env: { ...process.env, LC_ALL: 'C', LANG: 'C', TZ: 'UTC' },
-      }),
+      execFileSync('ps', birthArgs(pid), birthOptions()),
     ).trim()
     return out || undefined
   } catch {
     return undefined
   }
 }
-export function ownerState(owner: ProcessIdentity): Liveness {
+function pidState(pid: number): Liveness {
   try {
-    process.kill(owner.pid, 0)
+    process.kill(pid, 0)
+    return 'alive'
   } catch (e) {
     return (e as NodeJS.ErrnoException).code === 'ESRCH' ? 'gone' : 'unknown'
   }
-  const birth = birthOf(owner.pid)
+}
+function compareBirth(owner: ProcessIdentity, birth: string | undefined): Liveness {
   return birth === undefined ? 'unknown' : birth === owner.birth ? 'alive' : 'gone'
+}
+export function ownerState(owner: ProcessIdentity): Liveness {
+  const state = pidState(owner.pid)
+  return state === 'alive' ? compareBirth(owner, birthOf(owner.pid)) : state
+}
+export async function ownerStateAsync(
+  owner: ProcessIdentity,
+  signal: AbortSignal,
+): Promise<Liveness> {
+  const state = pidState(owner.pid)
+  if (state !== 'alive') return state
+  const { pid } = owner
+  try {
+    if (process.platform === 'win32')
+      return compareBirth(owner, await windowsBirthOfAsync(pid, signal))
+    if (process.platform === 'linux') return compareBirth(owner, birthOf(pid))
+    const { stdout } = await runBirthQuery('ps', birthArgs(pid), { ...birthOptions(), signal })
+    return compareBirth(owner, stdout.trim() || undefined)
+  } catch {
+    return 'unknown'
+  }
 }
 export const identity = (): ProcessIdentity => {
   const birth = process.platform === 'win32' ? windowsBirthOf(process.pid) : birthOf(process.pid)

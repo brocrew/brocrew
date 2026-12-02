@@ -7,9 +7,21 @@ import {
   parseCimRows,
   BROWSER_EXE,
   WINDOWS_LIST_SCRIPT,
+  realRun,
 } from '../browser/processes.js'
 
 export type ChromeState = 'ended' | 'live' | 'unknown'
+const PROCESS_LIST_TIMEOUT_MS = 10000
+const listingCommand = (win: boolean): [string, string[]] =>
+  win
+    ? ['powershell', ['-NoProfile', '-NonInteractive', '-Command', WINDOWS_LIST_SCRIPT]]
+    : ['ps', ['-axo', 'pid=,command=']]
+
+export function readChromeProcessList(signal: AbortSignal): Promise<string | null> {
+  const [file, args] = listingCommand(process.platform === 'win32')
+  return realRun(file, args, signal).catch(() => null)
+}
+
 /** A successful complete process listing AND absent native lock is required for an ended proof.
  * Inspection errors and a native lock with no provable owner remain unknown. */
 export function inspectChrome(
@@ -18,17 +30,21 @@ export function inspectChrome(
 ): ChromeState {
   try {
     const win = (inspection.platform ?? process.platform) === 'win32'
+    const [file, args] = listingCommand(win)
     const text = inspection.list
       ? inspection.list()
       : blocking('process-list', () =>
           execFileSync(
-            win ? 'powershell' : 'ps',
-            win
-              ? ['-NoProfile', '-NonInteractive', '-Command', WINDOWS_LIST_SCRIPT]
-              : ['-axo', 'pid=,command='],
+            file,
+            args,
             // These synchronous lease and migration callers cannot handle Stop while the child
             // runs. Bound that blockage. A failed listing leaves the lease and files in place.
-            { encoding: 'utf8', timeout: 10000, maxBuffer: 16 * 1024 * 1024, windowsHide: true },
+            {
+              encoding: 'utf8',
+              timeout: PROCESS_LIST_TIMEOUT_MS,
+              maxBuffer: 16 * 1024 * 1024,
+              windowsHide: true,
+            },
           ),
         )
     if (!text?.trim()) return 'unknown'

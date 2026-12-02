@@ -58,37 +58,33 @@ export async function chromeAdminRouteFixture(directory) {
       logger: { info() {}, warn() {} },
     },
   )
+  async function dispatch(handler, request) {
+    let status, body
+    const response = Object.assign(new EventEmitter(), {
+      locals: {},
+      status(value) {
+        status = value
+        return response
+      },
+      json(value) {
+        body = value
+      },
+    })
+    await handler(request, response, (error) => {
+      throw error
+    })
+    return { status, body }
+  }
   return {
     launches,
     statuses,
-    snapshot() {
-      let body
-      const response = {
-        locals: {},
-        status() {
-          return response
-        },
-        json(value) {
-          body = value
-        },
-      }
-      reads.get('/v1/profiles')({}, response)
+    async snapshot() {
+      const { body } = await dispatch(reads.get('/v1/profiles'), {})
       return body.profiles[0]
     },
     async request(url, init) {
       if (new URL(url, 'http://127.0.0.1').pathname.endsWith('/configuration') && !init?.method) {
-        let status, body
-        const response = {
-          locals: {},
-          status(value) {
-            status = value
-            return response
-          },
-          json(value) {
-            body = value
-          },
-        }
-        await reads.get('/v1/configuration')({}, response)
+        const { status, body } = await dispatch(reads.get('/v1/configuration'), {})
         return Response.json(body, { status })
       }
       if (
@@ -99,21 +95,14 @@ export async function chromeAdminRouteFixture(directory) {
       )
         throw new Error('unexpected fictional route')
       const path = new URL(url, 'http://127.0.0.1').pathname.replace(/^\/v1/, '')
-      let status, body
-      const response = Object.assign(new EventEmitter(), {
-        locals: {},
-        status(value) {
-          status = value
-          return response
-        },
-        json(value) {
-          body = value
-        },
-      })
       const kind = path.endsWith('/flags') ? 'flags' : 'open'
-      await routes.get(
+      const handler = routes.get(
         path === '/configuration' ? '/v1/configuration' : '/v1/profiles/:name/' + kind,
-      )({ params: { name: 'birch' }, body: JSON.parse(init.body) }, response)
+      )
+      const { status, body } = await dispatch(handler, {
+        params: { name: 'birch' },
+        body: JSON.parse(init.body),
+      })
       statuses.push(status)
       return new Response(JSON.stringify(body), { status })
     },

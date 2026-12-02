@@ -39,6 +39,7 @@ export interface SharedProfileAccess {
   identity(name: string): string
   authorization(name: string): string
   view(name: string): Record<string, unknown>
+  observeViews(signal?: AbortSignal): Promise<SharedProfileAccess['view']>
   confirmation(name: string): string
   remove(name: string, confirmation: string): void
   restoreName(name: string): string

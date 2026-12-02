@@ -6,6 +6,7 @@ import { loadConfig } from '../src/config.js'
 import { sharedProfilesRelease, sharedProfilesReleased } from '../src/sharedProfilesRelease.js'
 import { createConfiguredProfileStore } from '../src/index.js'
 import { createSharedProfileStore } from '../src/profiles/sharedStore.js'
+import * as chromeLiveness from '../src/profiles/chromeLiveness.js'
 import { startAgentChrome } from '../src/app.js'
 import { silentLogger } from '../src/logger.js'
 import { FakeBrowser } from './fakes.js'
@@ -105,6 +106,133 @@ it('fresh admin warning binds the immutable identity/revision; agent bearer cann
   expect((await remove((await read()).deleteConfirmation)).status).toBe(409)
   lease.release()
   expect((await remove((await read()).deleteConfirmation)).status).toBe(200)
+})
+
+it.each(['/v1/profiles', '/v1/configuration'])(
+  '%s reflects profile quit and crash without hiding orphan Chrome',
+  async (route) => {
+    const f = fixture()
+    const ownerHome = path.join(f.root, 'beta')
+    fs.mkdirSync(ownerHome)
+    let ownerState: 'alive' | 'gone' = 'alive'
+    let chromeState: 'live' | 'ended' | 'unknown' = 'live'
+    const owner = createSharedProfileStore({
+      home: ownerHome,
+      shared: f.shared,
+      workspaceId: 'beta',
+      workspaceLabel: 'QA Beta',
+      processIdentity: { pid: 314159, birth: 'fictional-owner-birth' },
+      chromeState: () => chromeState,
+    })
+    let unreadable = false
+    const observer = createSharedProfileStore({
+      home: f.home,
+      shared: f.shared,
+      workspaceId: 'alpha',
+      workspaceLabel: 'QA Alpha',
+      ownerState: () => ownerState,
+      chromeState: (dir) => {
+        if (unreadable && path.basename(dir) === 'fern') throw new Error('fictional lookup failed')
+        return chromeState
+      },
+    })
+    owner.create('fern', 'panel')
+    owner.create('cedar', 'panel')
+    const server = await startAgentChrome(f.config, {
+      store: observer,
+      browser: new FakeBrowser(observer.dirOf),
+      logger: silentLogger,
+    })
+    clean.push(() => server.close())
+    const url = `http://127.0.0.1:${(server.httpServer.address() as { port: number }).port}${route}`
+    const read = async (name = 'fern') => {
+      const response = await fetch(url, { headers: { authorization: 'Bearer ' + 'a'.repeat(64) } })
+      expect(response.status).toBe(200)
+      return (await response.json()).profiles.find(
+        (profile: { name: string }) => profile.name === name,
+      )
+    }
+
+    const quit = owner.shared.acquire('fern')
+    expect(await read()).toMatchObject({ inUseIn: 'QA Beta', open: false })
+    chromeState = 'ended'
+    expect(quit.release()).toBe(true)
+    expect(await read()).toMatchObject({ open: false })
+    expect((await read()).inUseIn).toBeUndefined()
+
+    owner.shared.acquire('fern')
+    owner.shared.acquire('cedar')
+    chromeState = 'live'
+    ownerState = 'gone'
+    expect(await read()).toMatchObject({ inUseIn: 'QA Beta', open: false })
+    chromeState = 'unknown'
+    expect((await read()).inUseIn).toBe('QA Beta')
+    chromeState = 'ended'
+    const registry = path.join(f.shared, 'registry.json')
+    const before = fs.readFileSync(registry, 'utf8')
+    unreadable = true
+    expect(await read()).toMatchObject({ inUseIn: 'QA Beta', open: false })
+    expect(await read('cedar')).toMatchObject({ appliesAtNextLaunch: false, open: false })
+    unreadable = false
+    expect(await read()).toMatchObject({ open: false, appliesAtNextLaunch: false })
+    expect((await read()).inUseIn).toBeUndefined()
+    expect(fs.readFileSync(registry, 'utf8')).toBe(before)
+
+    const successor = observer.shared.acquire('fern')
+    ownerState = 'alive'
+    expect((await read()).inUseIn).toBe('QA Alpha')
+    successor.release()
+  },
+)
+
+function observeDepartedFern(f: ReturnType<typeof fixture>) {
+  const observer = createSharedProfileStore({
+    home: f.home,
+    shared: f.shared,
+    workspaceId: 'observer',
+    workspaceLabel: 'QA Observer',
+    ownerState: () => 'gone',
+  })
+  f.store.create('fern', 'panel')
+  const predecessor = f.store.shared.acquire('fern')
+  return { observer, predecessor }
+}
+
+it('keeps a successor visible while a settings read is observing its predecessor', async () => {
+  const { observer, predecessor } = observeDepartedFern(fixture())
+  const listing = Promise.withResolvers<string | null>()
+  vi.spyOn(chromeLiveness, 'readChromeProcessList').mockReturnValue(listing.promise)
+  vi.spyOn(chromeLiveness, 'inspectChrome').mockReturnValue('ended')
+  const view = observer.shared.observeViews()
+  await vi.waitFor(() => expect(chromeLiveness.readChromeProcessList).toHaveBeenCalledOnce())
+  predecessor.release()
+  const successor = observer.shared.acquire('fern')
+  listing.resolve('fictional listing')
+  expect((await view)('fern').inUseIn).toBe('QA Observer')
+  successor.release()
+})
+
+it('returns Settings with the existing badge when process inspection exceeds its budget', async () => {
+  const f = fixture()
+  const { observer } = observeDepartedFern(f)
+  let signal: AbortSignal | undefined
+  vi.spyOn(chromeLiveness, 'readChromeProcessList').mockImplementation((observing) => {
+    signal = observing
+    return new Promise((resolve) => observing.addEventListener('abort', () => resolve(null)))
+  })
+  const server = await startAgentChrome(f.config, {
+    store: observer,
+    browser: new FakeBrowser(observer.dirOf),
+    logger: silentLogger,
+  })
+  clean.push(() => server.close())
+  const port = (server.httpServer.address() as { port: number }).port
+  const response = await fetch(`http://127.0.0.1:${port}/v1/configuration`, {
+    headers: { authorization: 'Bearer ' + 'a'.repeat(64) },
+  })
+  expect(response.status).toBe(200)
+  expect((await response.json()).profiles[0]).toMatchObject({ inUseIn: 'Alpha', open: false })
+  expect(signal?.aborted).toBe(true)
 })
 it('shared tool listing includes profiles with the enabled flag off', async () => {
   const f = fixture()

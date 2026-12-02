@@ -94,13 +94,16 @@ export function registerAdminRoutes(app: Express, deps: AdminDeps): void {
     )
   }
   const fail = (res: Response, status: number, error: string): void => send(res, status, { error })
-  const view = (name: string): Record<string, unknown> | undefined => {
+  const view = (
+    name: string,
+    sharedView = store.shared?.view,
+  ): Record<string, unknown> | undefined => {
     const rec = store.get(name)
     if (!rec) return undefined
     const s = browser.state(name)
     return {
       ...rec,
-      ...store.shared?.view(name),
+      ...sharedView?.(name),
       ...(rec.deleting ? { status: 'deleting' } : {}),
       open: s !== null,
       helperOff: rec.helper === 'off',
@@ -139,12 +142,27 @@ export function registerAdminRoutes(app: Express, deps: AdminDeps): void {
       })),
     )
   }
+  const profiles = async (res: Response) => {
+    const lifetime = new AbortController()
+    const disconnected = () => lifetime.abort()
+    res.once('close', disconnected)
+    try {
+      const sharedView = await store.shared?.observeViews(lifetime.signal)
+      return store.list().map((p) => view(p.name, sharedView))
+    } finally {
+      res.off('close', disconnected)
+    }
+  }
   app.get('/v1/tabs', async (_req, res) => send(res, 200, { tabs: await tabs() }))
-  app.get('/v1/profiles', (_req, res) =>
-    send(res, 200, { profiles: store.list().map((p) => view(p.name)) }),
+  app.get('/v1/profiles', (_req, res, next) =>
+    profiles(res)
+      .then((records) => send(res, 200, { profiles: records }))
+      .catch(next),
   )
-  app.get('/v1/configuration', async (_req, res) =>
-    send(res, 200, { profiles: store.list().map((p) => view(p.name)), tabs: await tabs() }),
+  app.get('/v1/configuration', (_req, res, next) =>
+    Promise.all([profiles(res), tabs()])
+      .then(([records, currentTabs]) => send(res, 200, { profiles: records, tabs: currentTabs }))
+      .catch(next),
   )
   app.post('/v1/configuration', async (req, res) => {
     const { payload, configRevision } = req.body ?? {}
