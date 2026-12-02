@@ -151,12 +151,15 @@ describe('what the Providers screen reads from the host', () => {
     })
 
     it('⛔ a sparse reading is not a reset: a field the provider left out keeps what it last said', async () => {
+      // Resets still ahead of the reading, as a reset that has passed is not carried on.
+      const reset = Date.now() + 9_000_000
+      const later = Date.now() + 12_000_000
       const handle = await open()
-      await reading(handle, [{ window: 'a 7-day window', usedPercent: 74, resetsAt: 9_000 }])
+      await reading(handle, [{ window: 'a 7-day window', usedPercent: 74, resetsAt: reset }])
       await reading(handle, [{ window: 'a 7-day window', usedPercent: 80, resetsAt: null }])
-      expect(host.providerUsage().claude).toMatchObject([{ usedPercent: 80, resetsAt: 9_000 }])
-      await reading(handle, [{ window: 'a 7-day window', usedPercent: null, resetsAt: 12_000 }])
-      expect(host.providerUsage().claude).toMatchObject([{ usedPercent: 80, resetsAt: 12_000 }])
+      expect(host.providerUsage().claude).toMatchObject([{ usedPercent: 80, resetsAt: reset }])
+      await reading(handle, [{ window: 'a 7-day window', usedPercent: null, resetsAt: later }])
+      expect(host.providerUsage().claude).toMatchObject([{ usedPercent: 80, resetsAt: later }])
     })
 
     it('⛔ no more than sixteen windows a provider, and one already held is still updated past the bound', async () => {

@@ -20,6 +20,7 @@ import {
   type KeptUsage,
 } from '../src/main/provider-usage-file'
 import { ProviderDouble, anOpenGate } from './lib/provider-double'
+import { readingSays } from '../src/renderer/src/lib/usage-limit'
 
 /**
  * # F096 · a provider's usage is kept — the cap, and a reset that alone moved
@@ -119,6 +120,32 @@ describe('F096 · a provider’s usage, kept at its edges', () => {
       await pump()
     }
     const kept = () => usageKeptIn(db).read().readings
+
+    it.each(['claude', 'codex'] as const)(
+      '%s does not date a new usage figure against the previous window after that window reset',
+      async (provider) => {
+        const handle = await open(provider)
+        const nativeWindow = provider === 'claude' ? 'five_hour' : 'a 5-hour window'
+        const reset = clock + 3_600_000
+        await reading(handle, [{ window: nativeWindow, usedPercent: 90, resetsAt: reset }])
+        expect(host.providerUsage()[provider][0]).toMatchObject({
+          usedPercent: 90,
+          resetsAt: reset,
+        })
+
+        clock += 60_000
+        await reading(handle, [{ window: nativeWindow, usedPercent: 0, resetsAt: null }])
+        expect(host.providerUsage()[provider][0]).toMatchObject({ usedPercent: 0, resetsAt: reset })
+
+        clock = reset + 60_000
+        await reading(handle, [{ window: nativeWindow, usedPercent: 95, resetsAt: null }])
+        const fresh = host.providerUsage()[provider][0]!
+        expect(fresh).toMatchObject({ usedPercent: 95, at: clock })
+        expect(kept()[provider][0]).toMatchObject({ usedPercent: 95, at: clock })
+        expect.soft(readingSays(fresh, clock)).not.toContain('was 95%')
+        expect.soft(fresh.warning).not.toBeNull()
+      },
+    )
 
     it('⛔ §1 · past sixteen windows, the readings refuse a new one — though the windows seen take it', async () => {
       const handle = await open()

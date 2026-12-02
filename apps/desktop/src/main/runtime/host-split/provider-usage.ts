@@ -261,7 +261,14 @@ export class ProviderUsage {
           ? found
           : undefined
       const usedPercent = reading.usedPercent ?? before?.usedPercent ?? null
-      const resetsAt = reading.resetsAt ?? before?.resetsAt ?? null
+      // 🔴 **833 · a reset that has passed is not carried onto a reading taken after it**: that
+      // reading would read as taken before its own window's reset ({@link providerUsage}), and lose
+      // its warning.
+      const resetsAt =
+        reading.resetsAt ??
+        (before?.resetsAt !== undefined && before.resetsAt !== null && before.resetsAt <= at
+          ? null
+          : (before?.resetsAt ?? null))
       const account =
         by.account ?? (by.signIn === null ? undefined : (before?.account ?? sameSignIn))
       if (
