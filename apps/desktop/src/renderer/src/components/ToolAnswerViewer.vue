@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import type { ToolAnswer } from '../../../shared/runtime-ipc'
 import {
   answerAbsence,
@@ -17,6 +17,8 @@ import DocumentViewerFrame from './DocumentViewerFrame.vue'
 import SegmentedControl from './SegmentedControl.vue'
 import PaperSheet from './PaperSheet.vue'
 import MarkdownWords from './MarkdownWords.vue'
+import PrintedText from './PrintedText.vue'
+import { answerIsPrinted } from '../lib/command-tail'
 import type { PathsHere } from '../composables/useMessagePaths'
 
 /**
@@ -102,6 +104,12 @@ const VIEWS = [
  * see {@link partHeading}, where the ordering makes that claim and nothing else does.
  */
 const pretty = computed(() => parts.value.map((part) => asPrettyJson(part.text)))
+const printed = computed(() => !!props.call && answerIsPrinted(props.call))
+/** A path press in printed output that did not work, said under the part it was pressed in. */
+const shortFormFailure = ref<string | null>(null)
+const partFailures = ref<Record<number, string | null>>({})
+// The parts are drawn again on the way back from Raw, so what was said about the old ones goes.
+watch(view, () => (partFailures.value = {}))
 const raw = computed(() => (props.answer === null ? '' : rawAnswer(props.answer)))
 
 /** The call's own card with the answer in its `answer` slot, or the answer alone. */
@@ -149,7 +157,27 @@ const frame = computed(() =>
             data-cy="tool-answer-short-form"
           >
             <p class="short-form-head">{{ SHORT_FORM_KEPT }}</p>
-            <MarkdownWords class="short-form-body" :text="props.shortForm" :paths="props.paths" />
+            <PrintedText
+              v-if="printed"
+              class="short-form-body"
+              :text="props.shortForm"
+              :paths="props.paths"
+              @failure="(why) => (shortFormFailure = why)"
+            />
+            <MarkdownWords
+              v-else
+              class="short-form-body"
+              :text="props.shortForm"
+              :paths="props.paths"
+            />
+            <p
+              v-if="printed && shortFormFailure"
+              class="message-path-failure"
+              role="status"
+              data-cy="message-path-failure"
+            >
+              {{ shortFormFailure }}
+            </p>
           </section>
 
           <template v-if="!absence">
@@ -175,9 +203,18 @@ const frame = computed(() =>
                         partSizeNote(part)
                       }}</span>
                     </p>
-                    <!-- JSON stays data; prose uses the same Markdown component as the conversation. -->
+                    <!-- A command's output stays as printed; JSON stays data; prose uses the same
+                         Markdown component as the conversation. -->
+                    <PrintedText
+                      v-if="printed"
+                      class="part-body json"
+                      :data-cy="`tool-answer-body-${index}`"
+                      :text="part.text"
+                      :paths="props.paths"
+                      @failure="(why) => (partFailures[index] = why)"
+                    />
                     <pre
-                      v-if="pretty[index] !== null"
+                      v-else-if="pretty[index] !== null"
                       class="part-body json"
                       :data-cy="`tool-answer-body-${index}`"
                       >{{ pretty[index] }}</pre>
@@ -188,6 +225,14 @@ const frame = computed(() =>
                       :text="part.text"
                       :paths="props.paths"
                     />
+                    <p
+                      v-if="printed && partFailures[index]"
+                      class="message-path-failure"
+                      role="status"
+                      data-cy="message-path-failure"
+                    >
+                      {{ partFailures[index] }}
+                    </p>
                     <!-- ⛔ **A COUNT, never an ellipsis** (092) — and it says the END is missing, which is
                          the opposite end from a command's tail and is stated rather than left to guess. -->
                     <p

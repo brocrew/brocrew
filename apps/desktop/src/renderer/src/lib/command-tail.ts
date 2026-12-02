@@ -105,3 +105,8 @@ export function commandIsLive(item: ToolItem): boolean {
   if (item.background !== undefined) return backgroundState(item.background) === 'running'
   return item.result === null && item.unfinished !== true
 }
+
+/** A command's answer is what it printed, shown as printed like its live output; other answers are words. */
+export function answerIsPrinted(item: Pick<ToolItem, 'run'>): boolean {
+  return item.run?.kind === 'command'
+}

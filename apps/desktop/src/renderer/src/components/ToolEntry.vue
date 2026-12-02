@@ -3,10 +3,17 @@ import type { PathsHere } from '../composables/useMessagePaths'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import type { CapabilityStatus, ChildWorkInput, CommandTail } from '../../../shared/runtime-ipc'
 import { BACKGROUND_SENTENCE, BACKGROUND_WORD, backgroundState } from '../lib/background-work'
-import { commandIsLive, outputStandingFor, tailAbsence, tailDroppedNote } from '../lib/command-tail'
+import {
+  answerIsPrinted,
+  commandIsLive,
+  outputStandingFor,
+  tailAbsence,
+  tailDroppedNote,
+} from '../lib/command-tail'
 import { ANSWER_NOT_HELD } from '../lib/tool-answer'
 import { TOOL_OUTCOME_WORD, didNotPlainlySucceed, toolOutcome, toolTook } from '../lib/tool-outcome'
 import type { ToolItem, TranscriptItem } from '../lib/transcript'
+import PrintedText from './PrintedText.vue'
 import SubAgentEntry from './SubAgentEntry.vue'
 import WorkflowEntry from './WorkflowEntry.vue'
 import MarkdownWords from './MarkdownWords.vue'
@@ -218,6 +225,10 @@ const took = computed(() => toolTook(props.item, props.item.at))
  * See `command-tail.ts`, where the one answer lives.
  */
 const live = computed(() => commandIsLive(props.item))
+
+const printed = computed(() => answerIsPrinted(props.item))
+/** A path press in the printed answer that did not work, said under the box. */
+const printedFailure = ref<string | null>(null)
 
 /**
  * ⛔ **May this card offer to stop this command** (300) — and the gate is deliberately NOT just
@@ -449,7 +460,26 @@ const droppedNote = computed(() =>
       <slot name="answer">
         <template v-if="item.result">
           <p class="cap">what it answered</p>
+          <template v-if="printed">
+            <PrintedText
+              class="text tool-body"
+              :class="item.result.ok ? 'out-ok' : 'out-bad'"
+              data-cy="tool-output"
+              :text="item.result.summary"
+              :paths="props.paths"
+              @failure="(why) => (printedFailure = why)"
+            />
+            <p
+              v-if="printedFailure"
+              class="message-path-failure"
+              role="status"
+              data-cy="message-path-failure"
+            >
+              {{ printedFailure }}
+            </p>
+          </template>
           <MarkdownWords
+            v-else
             class="text tool-body"
             :class="item.result.ok ? 'out-ok' : 'out-bad'"
             data-cy="tool-output"
