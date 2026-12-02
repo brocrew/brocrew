@@ -62,7 +62,14 @@ const windowsProcesses = () => {
     ),
   )
 }
-const pluginProcesses = (root) => rowsOf(powershell(sampleScript(root)))
+function pluginProcesses(root) {
+  const output = powershell(
+    `$ErrorActionPreference='Stop'; try { ${sampleScript(root)} } catch { exit 1 }; Write-Output 'CENSUS_COMPLETE'`,
+  ).trim()
+  const lines = output.split(/\r?\n/)
+  if (lines.pop() !== 'CENSUS_COMPLETE') throw new Error('plugin process census did not finish')
+  return rowsOf(lines.join('\n'))
+}
 const macPlistValue = (bundle, key) =>
   run('/usr/bin/plutil', ['-extract', key, 'raw', join(bundle, 'Contents', 'Info.plist')]).trim()
 function bundlesOfTheApp() {

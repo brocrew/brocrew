@@ -268,14 +268,15 @@ export async function twoEmptyCensuses(
   envRoot = root,
   seen = () => {},
   step = () => {},
+  sample = samples,
 ) {
   step('first-process-sample')
-  const first = await samples(root, records, envRoot)
+  const first = await sample(root, records, envRoot)
   seen(first)
   if (first.length !== 0) return false
   await delay(250)
   step('second-process-sample')
-  const second = await samples(root, records, envRoot)
+  const second = await sample(root, records, envRoot)
   seen(second)
   return second.length === 0
 }

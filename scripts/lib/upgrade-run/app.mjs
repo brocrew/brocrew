@@ -3,6 +3,7 @@ import { startupLogEvidence } from '../upgrade-retention.mjs'
 import { keepPluginDrainEvidence, sleep, until } from '../update-rehearsal-app.mjs'
 import { closeSync, existsSync, openSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { twoEmptyCensuses } from '../../gates/plugin-v2/processes.mjs'
 import { ownerStopped, pluginRoutesRetired } from '../upgrade-plugin-owner.mjs'
 import {
   FAIL_LINE,
@@ -51,6 +52,8 @@ async function launch(stage, port, options = {}) {
   ]
   const at = Date.now()
   const launchedMono = performance.now()
+  const serviceLog = join(appRoot, 'plugins', 'service.log')
+  const pluginLogOffset = existsSync(serviceLog) ? readFileSync(serviceLog, 'utf8').length : 0
   if (os === 'windows' || hidden) {
     const fd = openSync(log, 'a')
     const child = spawn(installedProgram, debugging, {
@@ -58,7 +61,7 @@ async function launch(stage, port, options = {}) {
       env: { ...process.env, ...claudeRouteEnv() },
     })
     closeSync(fd)
-    setRunning({ stage, pid: child.pid, port, log, launchedAt: at, launchedMono })
+    setRunning({ stage, pid: child.pid, port, log, launchedAt: at, launchedMono, pluginLogOffset })
   } else {
     run('/usr/bin/open', [
       '-n',
@@ -73,7 +76,7 @@ async function launch(stage, port, options = {}) {
       '--args',
       ...debugging,
     ])
-    setRunning({ stage, pid: null, port, log, launchedAt: at, launchedMono })
+    setRunning({ stage, pid: null, port, log, launchedAt: at, launchedMono, pluginLogOffset })
   }
   const root = `http://127.0.0.1:${String(port)}`
   if (beforeConnect) {
@@ -471,6 +474,7 @@ async function quit(stage) {
     90_000,
   )
   check(Boolean(ended), `${stage}: the app closed when asked`, { pid })
+  const appZeroAt = Date.now()
   const pluginOwner = join(appRoot, 'plugins', 'supervisor', 'owner.json')
   const pluginState = () => {
     try {
@@ -493,7 +497,7 @@ async function quit(stage) {
     routesReleased = Boolean(
       await until(() => {
         const log = readFileSync(join(appRoot, 'plugins', 'service.log'), 'utf8')
-        return pluginRoutesRetired(log, pid, owner.epoch).released || null
+        return pluginRoutesRetired(log.slice(running.pluginLogOffset), owner.epoch).released || null
       }, 10_000),
     )
     check(
@@ -501,7 +505,7 @@ async function quit(stage) {
       `${stage}: the app's routes ended while its plugin owner may stay warm`,
       { epoch: owner.epoch, phase: owner.phase, routesReleased },
     )
-    lastCandidateQuit = { epoch: owner.epoch, at: Date.now(), stage: running.stage }
+    lastCandidateQuit = { epoch: owner.epoch, at: appZeroAt, stage: running.stage }
     if (!warmOrStopped || !routesReleased)
       keepPluginDrainEvidence(join(appRoot, 'plugins'), running.stage, { evidence, keep, say })
   } else {
@@ -543,32 +547,48 @@ async function finalPluginStop() {
   )
   const stopped = await until(() => {
     try {
-      return ownerStopped(
+      const natural = ownerStopped(
         JSON.parse(readFileSync(ownerPath, 'utf8')),
         JSON.parse(readFileSync(stopPath, 'utf8')),
         epoch,
-      ) || null
+      )
+      return natural ? { observedMs: Date.now() - at } : null
     } catch (error) {
       if (error.code === 'ENOENT') return null
       throw error
     }
   }, Math.max(0, at + 660_000 - Date.now()), 5_000)
-  check(Boolean(stopped), 'the final candidate plugin owner stopped after its idle grace', {
-    epoch,
-    elapsedMs: Date.now() - at,
-    boundMs: 660_000,
-  })
-  const first = pluginProcesses(root)
-  const firstEmptyAt = Date.now()
-  await sleep(250)
-  const second = pluginProcesses(root)
-  keep('candidate-final-plugin-processes.json', { epoch, before, first, second })
   check(
-    first.length === 0 && second.length === 0 && firstEmptyAt - at <= 690_000,
-    'the final plugin service and its children left no process after the grace',
-    { first, second, firstEmptyMs: firstEmptyAt - at, boundMs: 690_000 },
+    stopped !== null && stopped.observedMs >= 590_000 && stopped.observedMs <= 660_000,
+    'the final candidate plugin owner stopped by natural idle expiry within its grace bound',
+    {
+    epoch,
+    observedMs: stopped?.observedMs ?? null,
+    graceMs: 600_000,
+    boundMs: 660_000,
+    },
   )
-  if (!stopped || first.length || second.length)
+  const samples = []
+  let empty = false
+  while (!empty && Date.now() - at <= 690_000) {
+    empty = await twoEmptyCensuses(
+      root,
+      [],
+      root,
+      (rows) => samples.push({ rows, endedMs: Date.now() - at }),
+      () => {},
+      pluginProcesses,
+    )
+    if (!empty) await sleep(500)
+  }
+  keep('candidate-final-plugin-processes.json', { epoch, before, samples })
+  const finalSamples = samples.slice(-2)
+  check(
+    empty && finalSamples.length === 2 && finalSamples.every((one) => one.endedMs <= 690_000),
+    'the final plugin service and its children left no process after the grace',
+    { samples, boundMs: 690_000 },
+  )
+  if (!stopped || !empty || finalSamples.some((one) => one.endedMs > 690_000))
     keepPluginDrainEvidence(root, lastCandidateQuit.stage, { evidence, keep, say })
 }
 
