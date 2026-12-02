@@ -3,10 +3,18 @@ import type { PathsHere } from '../composables/useMessagePaths'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import type { CapabilityStatus, ChildWorkInput, CommandTail } from '../../../shared/runtime-ipc'
 import { BACKGROUND_SENTENCE, BACKGROUND_WORD, backgroundState } from '../lib/background-work'
-import { commandIsLive, outputStandingFor, tailAbsence, tailDroppedNote } from '../lib/command-tail'
+import {
+  answerIsPrinted,
+  commandIsLive,
+  outputStandingFor,
+  tailAbsence,
+  tailDroppedNote,
+} from '../lib/command-tail'
+import { useStickToBottom } from '../composables/useStickToBottom'
 import { ANSWER_NOT_HELD } from '../lib/tool-answer'
 import { TOOL_OUTCOME_WORD, didNotPlainlySucceed, toolOutcome, toolTook } from '../lib/tool-outcome'
 import type { ToolItem, TranscriptItem } from '../lib/transcript'
+import PrintedText from './PrintedText.vue'
 import SubAgentEntry from './SubAgentEntry.vue'
 import WorkflowEntry from './WorkflowEntry.vue'
 import MarkdownWords from './MarkdownWords.vue'
@@ -219,6 +227,10 @@ const took = computed(() => toolTook(props.item, props.item.at))
  */
 const live = computed(() => commandIsLive(props.item))
 
+const printed = computed(() => answerIsPrinted(props.item))
+/** A path press in the printed answer that did not work, said under the box. */
+const printedFailure = ref<string | null>(null)
+
 /**
  * ⛔ **May this card offer to stop this command** (300) — and the gate is deliberately NOT just
  * "there is a key".
@@ -316,6 +328,9 @@ const absence = computed(() =>
 const droppedNote = computed(() =>
   props.tail && props.tail.dropped > 0 ? tailDroppedNote(props.tail.dropped) : null,
 )
+
+/** The live output keeps its newest line in view, as the transcript does, until the reader scrolls up. */
+const { el: tailBox, onScroll: followTail } = useStickToBottom(() => props.tail?.text)
 </script>
 
 <template>
@@ -432,7 +447,12 @@ const droppedNote = computed(() =>
           <p v-if="droppedNote" class="tail-cut" :data-cy="`tool-tail-dropped-${item.id}`">
             {{ droppedNote }}
           </p>
-          <pre class="tail-text" :data-cy="`tool-tail-text-${item.id}`">{{ props.tail?.text }}</pre>
+          <pre
+            ref="tailBox"
+            class="tail-text"
+            :data-cy="`tool-tail-text-${item.id}`"
+            @scroll="followTail"
+            >{{ props.tail?.text }}</pre>
         </template>
       </div>
       <!-- The provider's own sentence about how detached work ended (248), after the receipt of
@@ -449,7 +469,26 @@ const droppedNote = computed(() =>
       <slot name="answer">
         <template v-if="item.result">
           <p class="cap">what it answered</p>
+          <template v-if="printed">
+            <PrintedText
+              class="text tool-body"
+              :class="item.result.ok ? 'out-ok' : 'out-bad'"
+              data-cy="tool-output"
+              :text="item.result.summary"
+              :paths="props.paths"
+              @failure="(why) => (printedFailure = why)"
+            />
+            <p
+              v-if="printedFailure"
+              class="message-path-failure"
+              role="status"
+              data-cy="message-path-failure"
+            >
+              {{ printedFailure }}
+            </p>
+          </template>
           <MarkdownWords
+            v-else
             class="text tool-body"
             :class="item.result.ok ? 'out-ok' : 'out-bad'"
             data-cy="tool-output"

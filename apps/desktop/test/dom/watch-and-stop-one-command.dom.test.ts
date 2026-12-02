@@ -302,6 +302,67 @@ describe('watching one running command (300 · gap 3)', () => {
       "conversation A's output is on screen under conversation B",
     ).toBeNull()
   })
+
+  it('keeps the newest printed line in view as the output grows past its box', async () => {
+    vi.useFakeTimers()
+    const printed = Array.from({ length: 60 }, (_, at) => `tick-${at + 1}\n`)
+    const view = mount(
+      paneWith({ onReadCommandOutput: () => Promise.resolve(tail(printed.join(''))) }),
+      {},
+      { width: 1100, height: 900 },
+    )
+    await nextTick()
+    toggle(view).click()
+    await nextTick()
+    await vi.advanceTimersByTimeAsync(0)
+    await nextTick()
+    const box = found(view, 'tool-tail-text')!
+    expect(box.scrollHeight, 'the output fits its box, so nothing is measured').toBeGreaterThan(
+      box.clientHeight + 100,
+    )
+    const hidden = (): number => box.scrollHeight - box.scrollTop - box.clientHeight
+    expect(hidden(), 'the newest line is below the bottom of the output box').toBeLessThanOrEqual(1)
+
+    printed.push(...Array.from({ length: 20 }, (_, at) => `tock-${at + 1}\n`))
+    await vi.advanceTimersByTimeAsync(1_000)
+    await nextTick()
+    expect(box.textContent).toContain('tock-20')
+    expect(hidden(), 'the box stayed where it was as new lines arrived').toBeLessThanOrEqual(1)
+  })
+
+  it('leaves a reader who scrolled the output up, and opens again at its newest line', async () => {
+    vi.useFakeTimers()
+    const printed = Array.from({ length: 60 }, (_, at) => `tick-${at + 1}\n`)
+    const view = mount(
+      paneWith({ onReadCommandOutput: () => Promise.resolve(tail(printed.join(''))) }),
+      {},
+      { width: 1100, height: 900 },
+    )
+    const read = async (): Promise<void> => {
+      await nextTick()
+      await vi.advanceTimersByTimeAsync(1_000)
+      await nextTick()
+    }
+    await nextTick()
+    toggle(view).click()
+    await read()
+    const scrolled = found(view, 'tool-tail-text')!
+    scrolled.scrollTop = 0
+    scrolled.dispatchEvent(new Event('scroll'))
+    printed.push('tock-1\n')
+    await read()
+    expect(scrolled.scrollTop, 'the reader was pulled back to the newest line').toBe(0)
+
+    toggle(view).click()
+    await nextTick()
+    toggle(view).click()
+    await read()
+    const reopened = found(view, 'tool-tail-text')!
+    expect(
+      reopened.scrollHeight - reopened.scrollTop - reopened.clientHeight,
+      'the opened card shows its oldest lines',
+    ).toBeLessThanOrEqual(1)
+  })
 })
 
 describe('stopping one command from the conversation (300 · gap 5)', () => {

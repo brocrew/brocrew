@@ -192,6 +192,7 @@ const {
   el,
   onScroll: followBottom,
   release: releaseFollow,
+  grew,
   endInView,
 } = useStickToBottom(() => {
   const last = shown.value.at(-1)
@@ -276,15 +277,15 @@ async function jumpBack(): Promise<void> {
 function focusAnsweredQuestion(itemId: string): void {
   // Start the jump after opening the notice has changed the stream's layout.
   releaseFollow()
-  void nextTick(() => {
-    releaseFollow()
-    focusItem(itemId, 'instant')
-  })
+  void nextTick(() => focusItem(itemId, 'instant'))
 }
 
 function focusItem(itemId: string, behavior: ScrollBehavior = 'smooth'): boolean {
   const node = el.value?.querySelector<HTMLElement>(`.entry[data-item="${itemId}"]`)
   if (!node) return false
+  // A jump leaves the end, so the next streamed line must not pull the reader back before the
+  // scroll's first frame says so.
+  releaseFollow()
   // Centred rather than top-aligned: a permission card is usually a reply to something just above
   // it, and landing with that context on screen is the difference between "here it is" and "here
   // is a card, scroll up to find out why".
@@ -315,7 +316,7 @@ defineExpose({ focusItem })
 </script>
 
 <template>
-  <section ref="el" class="stream" data-cy="transcript" @scroll="onScroll">
+  <section ref="el" class="stream" data-cy="transcript" @scroll="onScroll" @load.capture="grew">
     <!-- INSIDE the scroll container, and first, so it moves with the content it belongs to: a
          "load earlier" pinned outside would sit still while the conversation slid under it.
          Rendered only when there IS something older — an always-present control that does nothing
