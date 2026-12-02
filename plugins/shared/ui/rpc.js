@@ -20,7 +20,8 @@ window.createPluginUiRpc = (getRevision, isClosed) => {
     const request = pending.get(packet.requestId)
     if (!request) return
     pending.delete(packet.requestId)
-    if (!packet.ok) request.reject(new Error('unavailable'))
+    if (!packet.ok)
+      request.reject(new Error(typeof packet.error === 'string' ? packet.error : 'unavailable'))
     else request.resolve(packet.data)
   })
   function close() {

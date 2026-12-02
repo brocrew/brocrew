@@ -11,7 +11,7 @@ import {
   checkDescription,
   isProfileName,
 } from '../profiles/store.js'
-import { ProfileInUseElsewhereError } from '../profiles/sharedStore.js'
+import { ProfileInUseElsewhereError, RESERVED_PROFILE_NAME } from '../profiles/sharedStore.js'
 import type { ProfileStore } from '../profiles/store.js'
 import type { WindowTasks } from '../windows.js'
 import { bareUrl } from '../tabs.js'
@@ -197,6 +197,8 @@ export function registerAdminRoutes(app: Express, deps: AdminDeps): void {
       if (res.locals.configuration && !(e instanceof ProfileStoreError)) throw e
       if (e instanceof ProfileStoreError && /description/.test(e.message))
         return fail(res, 400, ADMIN_ERRORS.description)
+      if (e instanceof ProfileStoreError && e.message === RESERVED_PROFILE_NAME)
+        return fail(res, 400, RESERVED_PROFILE_NAME)
       return e instanceof ProfileStoreError && /already exists/.test(e.message)
         ? fail(res, 409, ADMIN_ERRORS.exists)
         : fail(res, 400, ADMIN_ERRORS.failed)

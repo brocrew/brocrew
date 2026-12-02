@@ -11,6 +11,7 @@ const {
 let deleting = null
 let deletionError = ''
 let deletionPending = false
+let createAttempt = null
 let lastSnapshot = null
 // Cards the person opened; every redraw keeps them open.
 const expanded = new Set()
@@ -29,26 +30,47 @@ const RENAME_ERRORS = {
   duplicate: 'Another profile already uses that name.',
   deleting: 'This profile is being deleted. Try again after deletion finishes.',
 }
+const CREATE_REFUSALS = new Set([
+  'A profile with that name already exists.',
+  'Profile names are 1-32 characters of a-z, 0-9 and dash.',
+  'Profile name is invalid or reserved.',
+])
 const UNAVAILABLE = 'Plugin unavailable. Try again.'
 // eslint-disable-next-line no-control-regex -- The same characters the plugin refuses in a name.
 const CONTROL = /[\u0000-\u0008\u000b-\u001f\u007f]/
 const status = document.querySelector('#status')
+const createName = document.querySelector('#name')
 function say(words, tone) {
   status.textContent = words
   status.dataset.tone = tone
+}
+function clearCreateAttempt() {
+  const message = createAttempt?.message
+  if (message && status.textContent === message) say('Running', 'live')
+  createAttempt = null
 }
 function text(tag, value) {
   const node = document.createElement(tag)
   node.textContent = value
   return node
 }
-async function propose(payload, afterSuccess) {
+async function propose(payload, attempt) {
+  if (!attempt) clearCreateAttempt()
   try {
     await rpc('proposeConfig', payload)
-    afterSuccess?.()
+    if (attempt && createAttempt === attempt) {
+      clearCreateAttempt()
+      if (createName.value === attempt.name) createName.value = ''
+    }
     await refresh()
-  } catch {
-    say(UNAVAILABLE, 'warn')
+  } catch (error) {
+    if (!attempt) return say(UNAVAILABLE, 'warn')
+    if (createAttempt !== attempt || createName.value !== attempt.name) return
+    const message = error instanceof Error ? error.message : ''
+    attempt.message = CREATE_REFUSALS.has(message)
+      ? message
+      : 'Couldn’t confirm profile creation. Try again.'
+    say(attempt.message, 'warn')
   }
 }
 function refocus(key) {
@@ -268,7 +290,8 @@ function draw(snapshot) {
   if (snapshot === refusedOn) say(UNAVAILABLE, 'warn')
   else {
     refusedOn = null
-    say('Running', 'live')
+    if (createAttempt?.message) say(createAttempt.message, 'warn')
+    else say('Running', 'live')
   }
   if (renaming && !snapshot.profiles.some((p) => p.name === renaming.profile)) {
     renaming = null
@@ -504,14 +527,16 @@ async function refresh() {
     window.settingsLoadState.fail()
   }
 }
+createName.addEventListener('input', () => {
+  if (createAttempt && createName.value !== createAttempt.name) clearCreateAttempt()
+})
 document.querySelector('#create').addEventListener('submit', (event) => {
   event.preventDefault()
-  const input = document.querySelector('#name')
-  const submittedName = input.value
-  if (input.checkValidity())
-    void propose({ action: 'create-profile', profile: submittedName }, () => {
-      if (input.value === submittedName) input.value = ''
-    })
+  if (!createName.checkValidity()) return
+  clearCreateAttempt()
+  const attempt = { name: createName.value, message: '' }
+  createAttempt = attempt
+  void propose({ action: 'create-profile', profile: attempt.name }, attempt)
 })
 const timer = setInterval(() => {
   if (!closed && !composing && !hasPending()) void refresh()

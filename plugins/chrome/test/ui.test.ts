@@ -81,7 +81,7 @@ function screen(withTimers = false) {
           channel: 'brocrew-plugin-ui:v1',
           requestId: packet.requestId,
           ok,
-          data: result,
+          ...(ok ? { data: result } : { error: result }),
         },
       })
     },
@@ -283,21 +283,61 @@ it.each([true, false])(
   },
 )
 
-it.each([true, false])(
-  'clears the created profile name only after a successful reply (success=%s)',
-  async (success) => {
+it.each([
+  { label: 'success', success: true, error: undefined, message: 'Running' },
+  {
+    label: 'duplicate',
+    success: false,
+    error: 'A profile with that name already exists.',
+    message: 'A profile with that name already exists.',
+  },
+  {
+    label: 'bad name',
+    success: false,
+    error: 'Profile names are 1-32 characters of a-z, 0-9 and dash.',
+    message: 'Profile names are 1-32 characters of a-z, 0-9 and dash.',
+  },
+  {
+    label: 'reserved name',
+    name: 'local-fern',
+    success: false,
+    error: 'Profile name is invalid or reserved.',
+    message: 'Profile name is invalid or reserved.',
+  },
+  {
+    label: 'call failure',
+    success: false,
+    error: 'Plugin unavailable. Try again.',
+    message: 'Couldn’t confirm profile creation. Try again.',
+  },
+  {
+    label: 'internal error',
+    success: false,
+    error: 'EIO opening /fictional/profile/registry.json',
+    message: 'Couldn’t confirm profile creation. Try again.',
+  },
+])(
+  'reports Create profile $label without clearing an unconfirmed name',
+  async ({ success, error, message, name = 'fern' }) => {
     const view = screen()
-    view.reply({ configRevision: 1, profiles: [], tabs: [] })
+    const snapshot = { configRevision: 1, profiles: [], tabs: [] }
+    view.reply(snapshot)
     await settle()
+    view.tick()
+    const poll = view.packets.at(-1)
     const input = view.nodes.get('#name')!
-    input.value = 'fern'
+    input.value = name
     view.nodes.get('#create')!.listeners.get('submit')!({ preventDefault() {} })
     const create = view.packets.at(-1)!
-    expect(create.payload).toEqual({ action: 'create-profile', profile: 'fern' })
-    expect(input.value).toBe('fern')
-    view.reply(undefined, undefined, create, success)
+    expect(create.payload).toEqual({ action: 'create-profile', profile: name })
+    expect(input.value).toBe(name)
+    view.reply(error, undefined, create, success)
     await settle()
-    expect(input.value).toBe(success ? '' : 'fern')
+    expect(input.value).toBe(success ? '' : name)
+    expect(view.nodes.get('#status')!.textContent).toBe(message)
+    view.reply(snapshot, undefined, poll)
+    await settle()
+    expect(view.nodes.get('#status')!.textContent).toBe(message)
     if (success) {
       expect(view.packets.at(-1)?.method).toBe('read')
       // A follow-up refresh failure does not undo an acknowledged creation.
@@ -330,6 +370,64 @@ async function profileView({ configRevision = 1, enabled = true, open = false } 
   const row = () => view.nodes.get('#profiles')!.children[0] as unknown as Drawn
   return { view, snapshot, row }
 }
+
+it.each(['before', 'after'])('clears a Create refusal after editing %s its reply', async (when) => {
+  const { view, snapshot, row } = await profileView()
+  const input = view.nodes.get('#name')!
+  const status = view.nodes.get('#status')!
+  const edit = () => {
+    input.value = 'birch'
+    input.listeners.get('input')?.({})
+  }
+  view.nodes.get('#create')!.listeners.get('submit')!({ preventDefault() {} })
+  const create = view.packets.at(-1)!
+  if (when === 'before') edit()
+  const duplicate = 'A profile with that name already exists.'
+  view.reply(duplicate, undefined, create, false)
+  await settle()
+  if (when === 'after') {
+    expect(status.textContent).toBe(duplicate)
+    edit()
+  }
+  expect(status.textContent).toBe('Running')
+  row().children[0].children[2].children[1].listeners.get('click')!({})
+  const open = view.packets.at(-1)!
+  expect(open.payload).toEqual({ action: 'open-window', profile: 'fern' })
+  view.reply({}, undefined, open)
+  await settle()
+  view.reply(snapshot, undefined, view.packets.at(-1))
+  await settle()
+  expect(status.textContent).toBe('Running')
+  expect(input.value).toBe('birch')
+  view.events.get('pagehide')!({})
+})
+
+it('refreshes after an older Create success without clearing a newer attempt at the same name', async () => {
+  const { view, snapshot } = await profileView()
+  const input = view.nodes.get('#name')!
+  const submit = view.nodes.get('#create')!.listeners.get('submit')!
+  submit({ preventDefault() {} })
+  const older = view.packets.at(-1)!
+  input.value = 'birch'
+  input.listeners.get('input')!({})
+  input.value = 'fern'
+  input.listeners.get('input')!({})
+  submit({ preventDefault() {} })
+  const newer = view.packets.at(-1)!
+
+  view.reply({}, undefined, older)
+  await settle()
+  expect(input.value).toBe('fern')
+  const refresh = view.packets.at(-1)!
+  expect(refresh.method).toBe('read')
+  view.reply(snapshot, undefined, refresh)
+  const duplicate = 'A profile with that name already exists.'
+  view.reply(duplicate, undefined, newer, false)
+  await settle()
+  expect(view.nodes.get('#status')!.textContent).toBe(duplicate)
+  expect(input.value).toBe('fern')
+  view.events.get('pagehide')!({})
+})
 
 const words = (node: Drawn): string[] => [node.textContent, ...node.children.flatMap(words)]
 async function settle() {

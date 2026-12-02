@@ -76,16 +76,35 @@ it('config uses only supplied capability, binds workspace identity and keeps fil
     f.config.shared,
   )
 })
-it('fresh admin warning binds the immutable identity/revision; agent bearer cannot delete', async () => {
-  const f = fixture()
+async function serve(f: ReturnType<typeof fixture>) {
   const server = await startAgentChrome(f.config, {
     store: f.store,
     browser: f.browser,
     logger: silentLogger,
   })
   clean.push(() => server.close())
+  const port = (server.httpServer.address() as { port: number }).port
+  return `http://127.0.0.1:${port}/v1`
+}
+it('returns the reserved-name refusal from shared profile creation', async () => {
+  const f = fixture()
+  const url = await serve(f)
+  const response = await fetch(url + '/configuration', {
+    method: 'POST',
+    headers: { authorization: 'Bearer ' + 'a'.repeat(64), 'content-type': 'application/json' },
+    body: JSON.stringify({
+      configRevision: 0,
+      payload: { action: 'create-profile', profile: 'local-fern' },
+    }),
+  })
+  expect(response.status).toBe(400)
+  expect(await response.json()).toEqual({ error: 'Profile name is invalid or reserved.' })
+  expect(f.store.get('local-fern')).toBeUndefined()
+})
+it('fresh admin warning binds the immutable identity/revision; agent bearer cannot delete', async () => {
+  const f = fixture()
   f.store.create('fern', 'panel')
-  const url = `http://127.0.0.1:${(server.httpServer.address() as { port: number }).port}/v1/profiles`
+  const url = (await serve(f)) + '/profiles'
   const read = async () =>
     (await (await fetch(url, { headers: { authorization: 'Bearer ' + 'a'.repeat(64) } })).json())
       .profiles[0]

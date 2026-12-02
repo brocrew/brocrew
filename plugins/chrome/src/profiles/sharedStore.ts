@@ -28,8 +28,8 @@ import { endedProfileLeases } from './profileUsage.js'
 import { untilAbort } from '../browser/waitForBrowser.js'
 import { blocking } from '../blockingStep.js'
 import { directoryStat, readJson, same, type FileIdentity } from './fileIdentity.js'
-export { inspectChrome } from './chromeLiveness.js'
-export { ProfileInUseElsewhereError } from './store.js'
+export { inspectChrome, ProfileInUseElsewhereError }
+export const RESERVED_PROFILE_NAME = 'Profile name is invalid or reserved.'
 interface Workspace {
   label: string
   lastSeenAt: string
@@ -581,7 +581,7 @@ export function createSharedProfileStore(
     },
     create(name, createdBy, opts = {}) {
       if (!isProfileName(name) || name.startsWith('local-'))
-        throw new ProfileStoreError('Profile name is invalid or reserved.')
+        throw new ProfileStoreError(RESERVED_PROFILE_NAME)
       return transaction((r) => {
         if (
           r.profiles.some((p) => p.name === name) ||
