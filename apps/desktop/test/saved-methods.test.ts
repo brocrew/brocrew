@@ -170,7 +170,15 @@ describe('the index a launch reads', () => {
   })
 
   it('sends many methods from a long folder, whose path counts once and not on every line', () => {
-    const folder = aStore({ 'rotate-log.md': METHOD })
+    // A folder long enough that repeating it 50 times passes the limit, whatever the temp root is.
+    const scratchRoot = scratch('saved-methods')
+    const plain = savedMethodsFolder(scratchRoot, 'fictional-writer')
+    const folder = savedMethodsFolder(
+      join(scratchRoot, 'p'.repeat(Math.max(1, 90 - Buffer.byteLength(plain) - 1))),
+      'fictional-writer',
+    )
+    mkdirSync(folder, { recursive: true })
+    writeFileSync(join(folder, 'rotate-log.md'), METHOD)
     const lines = Array.from(
       { length: 50 },
       (_, at) => `- Method ${String(at)} | when it applies | verified 2026-10-12 | rotate-log.md`,
