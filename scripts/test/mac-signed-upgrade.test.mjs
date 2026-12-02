@@ -27,7 +27,10 @@ test('the upgrade keeps every prior computer setting and accepts valid new windo
   const before = { updates: { checkAutomatically: false }, attention: { signals: false } }
   const place = { x: 10, y: 20, width: 1200, height: 840 }
   const bytes = (value) => Buffer.from(JSON.stringify(value))
-  computerSettingsKept(bytes(before), bytes({ ...before, windows: { '/fictional/Default': place } }))
+  computerSettingsKept(
+    bytes(before),
+    bytes({ ...before, windows: { '/fictional/Default': place } }),
+  )
   for (const after of [
     { ...before, updates: { checkAutomatically: true }, windows: { '/fictional/Default': place } },
     { updates: before.updates, windows: { '/fictional/Default': place } },

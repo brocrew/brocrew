@@ -60,7 +60,10 @@ export function computerSettingsKept(beforeBytes, afterBytes) {
   )
   if (Object.hasOwn(after, 'windows')) {
     const windows = after.windows
-    requireEvidence(record(windows) && Object.keys(windows).length > 0, 'Window placement is invalid.')
+    requireEvidence(
+      record(windows) && Object.keys(windows).length > 0,
+      'Window placement is invalid.',
+    )
     for (const place of Object.values(windows))
       requireEvidence(
         record(place) &&
