@@ -247,6 +247,7 @@ const tailParts = computed(() =>
           v-for="piece in props.row.pieces ?? []"
           :key="piece.key"
           class="rail-worker-piece"
+          compact
           :title="[piece.lead, piece.text].filter(Boolean).join(' ')"
           :data-cy="piece.cy"
           :text="piece.text"
@@ -472,7 +473,12 @@ const tailParts = computed(() =>
   color: var(--muted);
   white-space: nowrap;
 }
+/* A worker's work title: one line in the row's own small type, the whole title on the hover. */
 .rail-copy .rail-worker-piece {
+  margin-top: var(--space-1);
+  color: var(--row-muted, var(--muted));
+  font-size: var(--type-caption);
+  line-height: var(--leading-normal);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;

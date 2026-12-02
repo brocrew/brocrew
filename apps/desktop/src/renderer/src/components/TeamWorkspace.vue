@@ -6,18 +6,10 @@ import { computed, ref } from 'vue'
 import AgentBookButton from './AgentBookButton.vue'
 import type { AgentIdentities } from '../../../shared/runtime-ipc'
 import type { WhatIsBeingDone } from '../../../shared/what-is-being-done'
-import { workByConversation } from '../lib/working-together'
 import type { AgentStore } from '../lib/agent-store'
 import { AGENT_REMOVAL_MEANS } from '../../../shared/agent-roster'
 import { activityWords } from '../lib/agent-state'
-import {
-  groupWorkers,
-  workerLabel,
-  workerState,
-  workerSubtitles,
-  workerDescription,
-  type ListedConversation,
-} from '../lib/conversation-list'
+import { workerDescription, type ListedConversation } from '../lib/conversation-list'
 import {
   doingSays,
   doingTone,
@@ -26,7 +18,6 @@ import {
   type TeamFilter,
   type TeamMemberView,
 } from '../lib/team-roster'
-import { useWhoCalledWhom } from '../composables/useWhoCalledWhom'
 import { useAgentStore } from '../composables/useAgentStore'
 import { useMinuteClock } from '../composables/useMinuteClock'
 import AgentState from './AgentState.vue'
@@ -55,10 +46,8 @@ import { useProviderNames } from '../composables/useProviderNames'
  * the moment anything else mounts the component
  * ([[a-number-can-survive-the-death-of-its-derivation]]).
  */
-const cast = useWhoCalledWhom()
 const nameOf = useProviderNames(useClientProviders())
 const names = computed(() => providerNamesIn(nameOf))
-const workByHolder = computed(() => workByConversation(cast.forest.value))
 const props = withDefaults(
   defineProps<{
     agents: AgentIdentities | null
@@ -219,22 +208,30 @@ function shelfOf(slug: string): ReturnType<typeof theirConversations> {
   return theirConversations(props.conversations, slug, held.value, names.value)
 }
 
-function workersOf(slug: string) {
-  return groupWorkers(
-    (shelfOf(slug) ?? []).filter((row) => row.worker),
-    (row) => row.conversation,
-  )
+/** The line under a name says what the list below it cannot: never run, starting, not read yet. */
+function doingNeedsItsLine(what: TeamMemberView['doing']): boolean {
+  return what.it === 'never-run' || what.it === 'starting' || what.it === 'not-read'
 }
-function activityOf(member: TeamMemberView, conversation: string) {
-  return member.atWork.find((row) => row.conversation === conversation)
-}
-function otherActivity(member: TeamMemberView) {
-  const workers = new Set(
-    (shelfOf(member.identity.slug) ?? [])
-      .filter((row) => row.worker)
-      .map((row) => row.conversation),
-  )
-  return member.atWork.filter((row) => !workers.has(row.conversation))
+
+/** Everything a conversation's row says on its hover: its title, its state, what it does, where. */
+function conversationHint(
+  member: TeamMemberView,
+  row: NonNullable<ReturnType<typeof shelfOf>>[number],
+): string {
+  const activity = member.atWork.find((one) => one.conversation === row.conversation)
+  const doing = activity
+    ? `${activity.doing ? activityWords(activity.doing) : 'Nothing published'} · ${activity.since}`
+    : null
+  return [
+    row.named ?? member.heading,
+    row.worker ? workerDescription(row.worker, props.agents?.identities ?? null) : null,
+    row.detail ?? row.word,
+    doing,
+    row.says,
+    row.place,
+  ]
+    .filter(Boolean)
+    .join('\n')
 }
 
 /**
@@ -414,6 +411,7 @@ function pressForest(row: ForestRow): void {
                   >
                 </p>
                 <p
+                  v-if="doingNeedsItsLine(member.doing)"
                   class="team-now"
                   :class="doingTone(member.doing)"
                   :data-doing="member.doing.it"
@@ -428,237 +426,131 @@ function pressForest(row: ForestRow): void {
               </div>
             </div>
 
-            <ul
-              v-for="group in workersOf(member.identity.slug)"
-              :key="group.key"
-              class="shelf-rows team-workers"
-              data-cy="team-worker-group"
-              :data-identity="group.worker!.identity"
-              :data-giver="group.worker!.giver"
-              :aria-label="member.heading"
+            <p v-if="shelfOf(member.identity.slug) === null" class="shelf-quiet">
+              The list of conversations has not answered yet.
+            </p>
+            <p
+              v-else-if="shelfOf(member.identity.slug)!.length === 0 && !member.neverRun"
+              class="shelf-quiet"
             >
-              <li
-                v-for="row in group.rows"
-                :key="row.conversation"
-                class="shelf-row"
-                :data-cy="`team-worker-${row.conversation}`"
-              >
-                <div class="shelf-body">
-                  <ConversationRow
-                    id-prefix="team"
-                    :row="{
-                      id: row.conversation,
-                      facets: null,
-                      plateLabel: workerLabel(member.heading, row.worker, row.namingPiece),
-                      head: 'worker',
-                      title: workerLabel(member.heading, row.worker, row.namingPiece),
-                      titleHint: [
-                        workerLabel(member.heading, row.worker, row.namingPiece),
-                        workerDescription(row.worker!, props.agents?.identities ?? null),
-                      ].join('\n'),
-                      topWord: workerState(row.word, row.namingPiece),
-                      topWordHint: row.detail,
-                      status: { place: row.place, tail: row.says ? [row.says] : [] },
-                      pieces: workerSubtitles(
-                        row.conversation,
-                        row.namingPiece,
-                        workByHolder.get(row.conversation) ?? [],
-                      ),
-                    }"
-                    :cy="{ title: `team-worker-name-${row.conversation}` }"
-                  />
-                  <template v-if="activityOf(member, row.conversation)">
-                    <p
-                      v-if="activityOf(member, row.conversation)!.doing"
-                      class="team-doing"
-                      :class="activityOf(member, row.conversation)!.doing!.tone"
-                      :data-cy="`team-doing-${row.conversation}`"
-                    >
-                      <span class="dot"></span
-                      ><span class="doing-word">{{
-                        activityWords(activityOf(member, row.conversation)!.doing!)
-                      }}</span
-                      ><span class="doing-since"
-                        >· {{ activityOf(member, row.conversation)!.since }}</span
-                      >
-                    </p>
-                    <p v-else class="team-silent" :data-cy="`team-quiet-${row.conversation}`">
-                      Nothing published · {{ activityOf(member, row.conversation)!.since }}
-                    </p>
-                  </template>
-                </div>
-                <button
-                  class="band-act"
-                  type="button"
-                  :data-cy="`team-worker-go-${row.conversation}`"
-                  :title="row.detail"
-                  :aria-description="row.detail"
-                  @click="emit('openConversation', row.conversation)"
-                >
-                  {{ row.action }}<svg class="icon"><use href="#i-arrow" /></svg>
-                </button>
-              </li>
-            </ul>
-
-            <ul
-              v-if="otherActivity(member).length > 0"
-              class="team-at-work"
-              :data-cy="`team-at-work-${member.identity.slug}`"
-            >
-              <li v-for="one in otherActivity(member)" :key="one.conversation" class="at-work-row">
-                <p
-                  v-if="one.doing"
-                  class="team-doing"
-                  :class="one.doing.tone"
-                  :data-doing="one.doing.doing"
-                  :data-cy="`team-doing-${one.conversation}`"
-                >
-                  <span class="dot"></span>
-                  <span class="doing-word">{{ activityWords(one.doing) }}</span>
-                  <span class="doing-since">· {{ one.since }}</span>
-                </p>
-                <p v-else class="team-silent" :data-cy="`team-quiet-${one.conversation}`">
-                  Nothing published · {{ one.since }}
-                </p>
-                <button
-                  class="band-act"
-                  type="button"
-                  :data-cy="`team-go-${one.conversation}`"
-                  @click="emit('openConversation', one.conversation)"
-                >
-                  Open the conversation
-                  <svg class="icon"><use href="#i-arrow" /></svg>
-                </button>
-              </li>
-            </ul>
-
-            <details
-              v-if="!member.neverRun || props.focusedIdentity === member.identity.id"
-              :open="props.focusedIdentity === member.identity.id"
-              class="card-more their-more"
+              No conversation on the list runs as it.
+            </p>
+            <ol
+              v-else-if="shelfOf(member.identity.slug)!.length > 0"
+              class="team-conversations"
+              :aria-label="`Conversations of ${member.heading}`"
               :data-cy="`team-shelf-${member.identity.slug}`"
             >
-              <summary :data-cy="`team-conversations-${member.identity.slug}`">
-                Conversations
-              </summary>
-              <div class="more-body">
-                <p v-if="shelfOf(member.identity.slug) === null" class="shelf-quiet">
-                  The list of conversations has not answered yet.
-                </p>
-                <p v-else-if="shelfOf(member.identity.slug)!.length === 0" class="shelf-quiet">
-                  No conversation on the list runs as it.
-                </p>
-                <ol v-else class="shelf-rows" :aria-label="`Conversations of ${member.heading}`">
-                  <li
-                    v-for="row in shelfOf(member.identity.slug)!"
-                    :key="row.conversation"
-                    class="shelf-row"
-                    :data-cy="`team-conversation-${row.conversation}`"
-                  >
-                    <div class="shelf-body">
-                      <ConversationRow
-                        form="compact"
-                        id-prefix="team-shelf"
-                        :row="{
-                          id: row.conversation,
-                          facets: null,
-                          plateLabel: row.named ?? member.heading,
-                          head: 'plain',
-                          title: row.named ?? member.heading,
-                          status: {
-                            word: row.word,
-                            detail: row.detail,
-                            place: row.place,
-                            tail: row.says ? [row.says] : [],
-                          },
-                        }"
-                      />
-                    </div>
+              <li
+                v-for="row in shelfOf(member.identity.slug)!"
+                :key="row.conversation"
+                class="team-conversation"
+                :data-cy="`team-conversation-${row.conversation}`"
+              >
+                <ConversationRow
+                  form="compact"
+                  id-prefix="team-shelf"
+                  :row="{
+                    id: row.conversation,
+                    facets: null,
+                    plateLabel: row.named ?? member.heading,
+                    head: 'plain',
+                    title: row.named ?? member.heading,
+                    status: {
+                      word: row.word === 'idle' ? null : row.word,
+                      detail: row.detail,
+                      tail: row.says ? [row.says] : [],
+                      hint: conversationHint(member, row),
+                    },
+                  }"
+                >
+                  <template #title>
                     <button
-                      class="band-act"
+                      class="team-open"
                       type="button"
-                      :data-cy="`team-conversation-go-${row.conversation}`"
-                      :title="row.detail"
+                      :title="conversationHint(member, row)"
                       :aria-description="row.detail"
+                      :data-cy="`team-conversation-go-${row.conversation}`"
                       @click="emit('openConversation', row.conversation)"
                     >
-                      {{ row.action }}
-                      <svg class="icon"><use href="#i-arrow" /></svg>
+                      {{ row.named ?? member.heading }}
                     </button>
-                  </li>
-                </ol>
-              </div>
-            </details>
+                  </template>
+                </ConversationRow>
+              </li>
+            </ol>
 
-            <AgentBookButton
-              :profile-slug="member.identity.slug"
-              :data-cy="`team-shapes-${member.identity.slug}`"
-              @open="(profile) => emit('openShapes', profile)"
-            />
+            <div class="card-foot">
+              <AgentBookButton
+                :profile-slug="member.identity.slug"
+                :data-cy="`team-shapes-${member.identity.slug}`"
+                @open="(profile) => emit('openShapes', profile)"
+              />
 
-            <details class="card-more">
-              <summary :data-cy="`team-more-${member.identity.slug}`">
-                Details, name and removal
-              </summary>
-              <div class="more-body">
-                <p class="more-fact">
-                  <span class="more-key">Engine</span>
-                  <ProviderLabel
-                    v-if="member.use.runsOn.provider !== null"
-                    :provider="member.use.runsOn.provider"
-                    :data-cy="`team-provider-${member.identity.slug}`"
-                  />
-                  <span v-else :data-cy="`team-provider-${member.identity.slug}`">{{
-                    agentProviderSays(member.use.runsOn, names)
-                  }}</span>
-                </p>
-                <p class="more-fact">
-                  <span class="more-key">Recorded</span>
-                  <span :data-cy="`team-recorded-${member.identity.slug}`"
-                    >{{ member.use.conversations }} conversation{{
-                      member.use.conversations === 1 ? '' : 's'
-                    }}</span
+              <details class="card-more">
+                <summary :data-cy="`team-more-${member.identity.slug}`">
+                  Details
+                </summary>
+                <div class="more-body">
+                  <p class="more-fact">
+                    <span class="more-key">Engine</span>
+                    <ProviderLabel
+                      v-if="member.use.runsOn.provider !== null"
+                      :provider="member.use.runsOn.provider"
+                      :data-cy="`team-provider-${member.identity.slug}`"
+                    />
+                    <span v-else :data-cy="`team-provider-${member.identity.slug}`">{{
+                      agentProviderSays(member.use.runsOn, names)
+                    }}</span>
+                  </p>
+                  <p class="more-fact">
+                    <span class="more-key">Recorded</span>
+                    <span :data-cy="`team-recorded-${member.identity.slug}`"
+                      >{{ member.use.conversations }} conversation{{
+                        member.use.conversations === 1 ? '' : 's'
+                      }}</span
+                    >
+                  </p>
+                  <div class="team-actions">
+                    <input
+                      class="bb-input"
+                      :value="draftFor(member.identity.slug, member.identity.displayName)"
+                      maxlength="200"
+                      :aria-label="`Display name for ${member.heading}`"
+                      @input="
+                        draftNames[member.identity.slug] = ($event.target as HTMLInputElement).value
+                      "
+                    />
+                    <button
+                      class="bb-button"
+                      type="button"
+                      :disabled="busy === member.identity.slug"
+                      :data-cy="`team-rename-${member.identity.slug}`"
+                      @click="rename(member.identity.slug, member.identity.displayName)"
+                    >
+                      Save name
+                    </button>
+                    <button
+                      class="bb-button"
+                      type="button"
+                      :disabled="!member.canRemove || busy === member.identity.slug"
+                      :title="member.canRemove ? 'Remove identity' : member.heldSays.join('; ')"
+                      :data-cy="`team-remove-${member.identity.slug}`"
+                      @click="remove(member.identity.slug)"
+                    >
+                      Remove
+                    </button>
+                  </div>
+                  <p
+                    v-if="!member.canRemove"
+                    class="team-refusal"
+                    :data-cy="`team-removal-refusal-${member.identity.slug}`"
                   >
-                </p>
-                <div class="team-actions">
-                  <input
-                    class="bb-input"
-                    :value="draftFor(member.identity.slug, member.identity.displayName)"
-                    maxlength="200"
-                    :aria-label="`Display name for ${member.heading}`"
-                    @input="
-                      draftNames[member.identity.slug] = ($event.target as HTMLInputElement).value
-                    "
-                  />
-                  <button
-                    class="bb-button"
-                    type="button"
-                    :disabled="busy === member.identity.slug"
-                    :data-cy="`team-rename-${member.identity.slug}`"
-                    @click="rename(member.identity.slug, member.identity.displayName)"
-                  >
-                    Save name
-                  </button>
-                  <button
-                    class="bb-button"
-                    type="button"
-                    :disabled="!member.canRemove || busy === member.identity.slug"
-                    :title="member.canRemove ? 'Remove identity' : member.heldSays.join('; ')"
-                    :data-cy="`team-remove-${member.identity.slug}`"
-                    @click="remove(member.identity.slug)"
-                  >
-                    Remove
-                  </button>
+                    This cannot be removed yet: {{ member.heldSays.join('; ') }}.
+                  </p>
                 </div>
-                <p
-                  v-if="!member.canRemove"
-                  class="team-refusal"
-                  :data-cy="`team-removal-refusal-${member.identity.slug}`"
-                >
-                  This cannot be removed yet: {{ member.heldSays.join('; ') }}.
-                </p>
-              </div>
-            </details>
+              </details>
+            </div>
           </article>
         </section>
         <p class="team-removal-means" data-cy="team-removal-means">{{ AGENT_REMOVAL_MEANS }}</p>
