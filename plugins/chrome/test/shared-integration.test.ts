@@ -199,17 +199,20 @@ function observeDepartedFern(f: ReturnType<typeof fixture>) {
 }
 
 it('keeps a successor visible while a settings read is observing its predecessor', async () => {
+  // The store captures its lease-release inspector during construction.
+  const inspect = vi.spyOn(chromeLiveness, 'inspectChrome').mockReturnValue('ended')
   const { observer, predecessor } = observeDepartedFern(fixture())
   const listing = Promise.withResolvers<string | null>()
   vi.spyOn(chromeLiveness, 'readChromeProcessList').mockReturnValue(listing.promise)
-  vi.spyOn(chromeLiveness, 'inspectChrome').mockReturnValue('ended')
   const view = observer.shared.observeViews()
   await vi.waitFor(() => expect(chromeLiveness.readChromeProcessList).toHaveBeenCalledOnce())
-  predecessor.release()
+  expect(predecessor.release()).toBe(true)
   const successor = observer.shared.acquire('fern')
   listing.resolve('fictional listing')
   expect((await view)('fern').inUseIn).toBe('QA Observer')
-  successor.release()
+  expect(inspect).toHaveBeenCalledOnce()
+  expect(successor.release()).toBe(true)
+  expect(inspect).toHaveBeenCalledTimes(2)
 })
 
 it('returns Settings with the existing badge when process inspection exceeds its budget', async () => {
