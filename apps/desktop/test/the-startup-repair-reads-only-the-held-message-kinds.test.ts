@@ -19,9 +19,9 @@ afterEach(() => {
   root = undefined
 })
 
-type Row = { type: string; payload?: unknown; raw?: string }
+type Row = { type: string; payload?: unknown; raw?: string; ordinal?: number; generation?: number }
 
-function world(ledgers: Record<string, { status?: string; rows: Row[] }>) {
+function world(ledgers: Record<string, { status?: string; active?: number; rows: Row[] }>) {
   root = mkdtempSync(join(tmpdir(), 'repair-kinds-'))
   const db = openDatabase(join(root, 'a.sqlite'))
   applyMigrations(db, migrations)
@@ -29,15 +29,20 @@ function world(ledgers: Record<string, { status?: string; rows: Row[] }>) {
     db.prepare(
       `INSERT INTO provider_session (id, provider, cwd, status, created_at, updated_at) VALUES (?, 'claude', '/', ?, 0, 0)`,
     ).run(id, ledger.status ?? 'idle')
+    if (ledger.active !== undefined)
+      db.prepare(
+        `INSERT INTO derived_generation (session_id, active, normalizer_version, derived_through, highest, updated_at) VALUES (?, ?, 1, 0, ?, 0)`,
+      ).run(id, ledger.active, ledger.active)
     ledger.rows.forEach((row, i) =>
       db
         .prepare(
-          `INSERT INTO events (id, session_id, ordinal, type, payload, created_at) VALUES (?, ?, ?, ?, ?, 0)`,
+          `INSERT INTO events (id, session_id, generation, ordinal, type, payload, created_at) VALUES (?, ?, ?, ?, ?, ?, 0)`,
         )
         .run(
           `${id}-${i}`,
           id,
-          i + 1,
+          row.generation ?? ledger.active ?? 0,
+          row.ordinal ?? i + 1,
           row.type,
           row.raw ?? JSON.stringify({ type: row.type, ...(row.payload as object) }),
         ),
@@ -113,5 +118,26 @@ it('leaves a conversation that is running alone', () => {
   expect(store.settleStrandedMessages(1_000, new Set(['live']))).toBe(1)
   expect(abandoned('live')).toEqual([])
   expect(abandoned('idle')).toEqual(['i1'])
+  db.close()
+})
+
+it('reads the active generation, and settles in the order the rows were stored', () => {
+  const { db, store, abandoned } = world({
+    gen: {
+      active: 2,
+      rows: [
+        // An older generation's waiting message is not this ledger's.
+        { ...queued('stale'), generation: 1, ordinal: 1 },
+        // Stored out of ordinal order: the repair settles in stored order.
+        { ...queued('late'), ordinal: 6 },
+        { ...queued('early'), ordinal: 2 },
+        { ...queued('ended'), ordinal: 4 },
+        { ...unqueued('ended'), ordinal: 5 },
+      ],
+    },
+  })
+  expect(store.settleStrandedMessages(1_000, new Set())).toBe(2)
+  expect(abandoned('gen')).toEqual(['late', 'early'])
+  expect(store.settleStrandedMessages(2_000, new Set())).toBe(0)
   db.close()
 })
