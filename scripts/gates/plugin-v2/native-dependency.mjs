@@ -104,23 +104,41 @@ export function materializeNative(root, input, expectedDigest, platform, arch) {
     },
   }
 }
-// The same strict check as demand(below(...)); a failure names both paths so a hosted run says why.
-function demandBelow(repo, file, what) {
+// What the resolver returned, as it was before the gate's own real-path call, for a failure message.
+// Node's require.resolve may already have followed a symbolic link, so symlink=false does not rule
+// out an earlier link made by the package manager. Best effort, never throws.
+function describe(before) {
+  try {
+    const s = fs.lstatSync(before)
+    const to = s.isSymbolicLink() ? ` symlink-to=${fs.readlinkSync(before)}` : ''
+    const folder = fs.realpathSync.native(path.dirname(before))
+    return ` resolver-path=${before} symlink=${s.isSymbolicLink()} links=${s.nlink}${to} folder-real-path=${folder}`
+  } catch (error) {
+    return ` (could not describe ${before}: ${error?.message})`
+  }
+}
+// The same strict check as demand(below(...)); a failure names both paths and what the resolver
+// returned (see describe) so a hosted run says more about why.
+function demandBelow(repo, file, what, before) {
   if (!below(repo, file))
-    throw new Error(`The ${what} is not under the repo copy. repo=${repo} ${what}=${file}`)
+    throw new Error(
+      `The ${what} is not under the repo copy. repo=${repo} ${what}=${file}${describe(before)}`,
+    )
 }
 export function prepareNativeEsbuild({ root, repo, manifest, resolveNative, platform, arch }) {
   nativeEsbuildTarget(platform, arch)
+  const unresolvedManifest = manifest
   manifest = fs.realpathSync.native(manifest)
-  demandBelow(repo, manifest, 'esbuild package.json')
+  demandBelow(repo, manifest, 'esbuild package.json', unresolvedManifest)
   const toolRead = readDependency(manifest, path.dirname(manifest), 128 * 1024)
   const tool = JSON.parse(toolRead.bytes),
     target = nativeEsbuildTarget(platform, arch)
   demand(
     tool.version === '0.28.1' && tool.optionalDependencies?.[target.packageName] === tool.version,
   )
-  const nativeManifest = fs.realpathSync.native(resolveNative(target.packageName + '/package.json'))
-  demandBelow(repo, nativeManifest, 'native package.json')
+  const resolvedNative = resolveNative(target.packageName + '/package.json')
+  const nativeManifest = fs.realpathSync.native(resolvedNative)
+  demandBelow(repo, nativeManifest, 'native package.json', resolvedNative)
   const metaRead = readDependency(nativeManifest, path.dirname(nativeManifest), 128 * 1024)
   const meta = JSON.parse(metaRead.bytes)
   demand(meta.name === target.packageName && meta.version === tool.version)

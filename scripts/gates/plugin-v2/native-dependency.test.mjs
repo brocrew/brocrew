@@ -134,4 +134,40 @@ test('a package.json outside the repo copy still fails and the message names bot
         }),
       (error) => error.message.includes(repo) && error.message.includes(native),
     )
+    // The message also says how the file was reached: not a symbolic link, one link.
+    assert.throws(
+      () =>
+        prepareNativeEsbuild({
+          root,
+          repo,
+          manifest: inside,
+          resolveNative: () => native,
+          platform: 'darwin',
+          arch: 'arm64',
+        }),
+      (error) =>
+        error.message.includes(`resolver-path=${native} symlink=false links=1`) &&
+        error.message.includes('folder-real-path='),
+    )
+    // Reached through a symbolic link into the outside folder: the message names its target.
+    const via = path.join(repo, 'via.json')
+    try {
+      fs.symlinkSync(native, via)
+    } catch {
+      return // Creating a symbolic link is not allowed here; the plain cases above stand.
+    }
+    assert.throws(
+      () =>
+        prepareNativeEsbuild({
+          root,
+          repo,
+          manifest: inside,
+          resolveNative: () => via,
+          platform: 'darwin',
+          arch: 'arm64',
+        }),
+      (error) =>
+        error.message.includes(`resolver-path=${via} symlink=true`) &&
+        error.message.includes(`symlink-to=${native}`),
+    )
   }))
