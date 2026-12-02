@@ -207,7 +207,6 @@ describe('give_work goes to the conversation the giver names', () => {
     const given = await answerOn(agentToolsFor(host, lead), 'give_work', {
       ...task('Book the hotel'),
       to: root.label,
-      conversation_title: 'A title only for a new conversation',
     })
     expect(given.structured).toMatchObject({
       outcome: 'ok',

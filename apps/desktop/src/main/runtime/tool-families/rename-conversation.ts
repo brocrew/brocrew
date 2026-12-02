@@ -16,7 +16,7 @@ export function createRenameConversationTool(
     name: 'rename_conversation',
     handlerOwnsMissingInput: true,
     description:
-      'Rename a conversation, by any of its labels or its id. Name it after the job, not the task: short, distinguishing word first ("DEV-100012", "Lisbon trip, March"). Rename it as the job grows. Rename conversations you hold or gave work to, and never change a title the person set: if it should change, ask the person with ask_question. Every title is kept in the conversation’s history with who set it, so the person can see and restore an earlier one. To retitle a task, use update_work.',
+      'Rename a conversation, by any of its labels or its id. Name it after the job, not the task: short, distinguishing word first ("DEV-100012", "Lisbon trip, March"). Rename it as the job grows. Rename conversations you hold or gave work to. Your turn says when the person set the title; change it only if the job no longer fits. Every title is kept in the conversation’s history with who set it, so the person can see and restore an earlier one. To retitle a task, use update_work.',
     beyondItsRails: 'nothing-its-rails-do-not-cover',
     input: {
       conversation: agentToolHandlerInput(

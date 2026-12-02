@@ -66,7 +66,7 @@ export interface Giving {
    * between its first keep and its rows, and a delete's cleanup then finds no row naming them.
    */
   readonly inputBytes: readonly BytesToKeep[]
-  /** The job a give to a new conversation names; written as that conversation's first title. */
+  /** The job's new title: a new conversation's first, or an existing one's replacement. */
   readonly conversationTitle?: string
 }
 

@@ -159,7 +159,7 @@ interface GiveWorkArguments {
   readonly folder?: string
   /** "new", or the address of the conversation that continues the job. */
   readonly to?: string
-  /** The job's name, for a new conversation. */
+  /** The job's name: required for a new conversation; a new title for an existing one. */
   readonly conversation_title?: string
   /** The caller's own task to hang this under, by label or id. */
   readonly under?: string
@@ -226,7 +226,7 @@ export function createGiveWorkTool(
           .string()
           .optional()
           .describe(
-            'With to: "new", the new conversation’s title: the job, not this task, short, distinguishing word first ("DEV-78078", "Lisbon trip, March"). Required with to: "new"; leave it out otherwise.',
+            'With to: "new", the new conversation’s title: the job, not this task, short, distinguishing word first ("DEV-78078", "Lisbon trip, March"). Required with to: "new". With an existing conversation, leave it out unless the job has outgrown its title; then give the new one.',
           ),
         under: z
           .string()

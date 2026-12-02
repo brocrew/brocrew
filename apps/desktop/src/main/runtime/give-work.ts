@@ -1,5 +1,6 @@
 import type { Provider } from '@brobot2/shared'
 import { newWorkId } from '../db/ids'
+import { aConversationTitle } from '../../shared/conversation-title'
 import type { SessionStore } from '../db/session-store'
 import type { GivenFolder } from '../../shared/work-folders'
 import type { ItsProvider } from '../../shared/agent-roster'
@@ -118,6 +119,15 @@ export interface GiveWorkHost {
   ) => Extract<SendRecipientState, { kind: 'cannot-run' }>
 }
 
+/**
+ * The new title a give to an existing conversation names, when it differs from the one it has: the
+ * job has outgrown it. Whoever set the old title, it is replaced in the same write as the give.
+ */
+function retitled(named: unknown, current: string | undefined): { conversationTitle?: string } {
+  const title = aConversationTitle(named)
+  return title === null || title === current ? {} : { conversationTitle: title }
+}
+
 /** A give a caller made, judged and carried out: `give_work`'s behaviour. */
 export class GiveWork {
   constructor(private readonly host: GiveWorkHost) {}
@@ -197,7 +207,11 @@ export class GiveWork {
       givenFolder: this.theFolderItGave(asked.folder, goes),
       inputs: inputsWithOverflow(kept.files, overflow),
       inputBytes,
-      ...(goes.to === 'a-new-conversation' ? { conversationTitle: goes.title } : {}),
+      ...(goes.to === 'a-new-conversation'
+        ? { conversationTitle: goes.title }
+        : goes.to === 'the-one-it-has'
+          ? retitled(asked.conversation_title, store.conversationTitle(goes.conversation)?.title)
+          : {}),
     }
     const inputs = giving.inputs.map(({ resource, name }) => ({ resource, name }))
     const gaveNothing = (error: unknown): never => {

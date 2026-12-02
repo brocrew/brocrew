@@ -507,7 +507,7 @@ export const giveRequestSchema = z
     folder: z.string().optional(),
     /** "new" for a new conversation, or the address of the conversation that continues the job. */
     to: z.string().trim().min(1).max(200).optional(),
-    /** The job's name, for a new conversation. */
+    /** The job's name: a new conversation's title, or the new title of an existing one. */
     conversation_title: z.string().optional(),
     /**
      * The caller's own task to hang this under, by label or id — inferred: the one open task that

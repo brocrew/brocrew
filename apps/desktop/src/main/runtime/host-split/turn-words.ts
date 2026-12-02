@@ -158,7 +158,11 @@ ${this.whatThisAppAddsAtItsEnd(session, currentPiece)}`
         ...facts,
         ...this.profileFactsAtHand(session, now),
         person: aPersonStartedIt,
-        conversation: this.host.nameByItsWork(session.id),
+        conversation: `${this.host.nameByItsWork(session.id)}${
+          this.deps.store.conversationTitle(session.id)?.author.kind === 'person'
+            ? ' (title set by the person)'
+            : ''
+        }`,
         now,
       },
       session.turnBlockSnapshot,
