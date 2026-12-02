@@ -229,7 +229,7 @@ async function screens() {
       ['Claude', short, activity?.textContent, railLine.dataset.place].filter(Boolean).join(' · '),
     )
     // An idle row says no word on a Team card, so the cleared limit reads as nothing there.
-    expect(teamSays).toBe(word === 'clear' ? '' : short)
+    expect(teamSays).toBe(word === 'clear' ? undefined : short)
     const list = rail.value!.theOneList
     expect(list).not.toBeNull()
     const facts = list!.find((one) => one.sessionId === record.sessionId)!

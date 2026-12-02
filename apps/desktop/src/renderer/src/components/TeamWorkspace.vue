@@ -501,9 +501,7 @@ function pressForest(row: ForestRow): void {
               />
 
               <details class="card-more">
-                <summary :data-cy="`team-more-${member.identity.slug}`">
-                  Details
-                </summary>
+                <summary :data-cy="`team-more-${member.identity.slug}`">Details</summary>
                 <div class="more-body">
                   <p class="more-fact">
                     <span class="more-key">Engine</span>
