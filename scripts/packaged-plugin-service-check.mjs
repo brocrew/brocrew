@@ -8,11 +8,14 @@ import { fileURLToPath } from 'node:url'
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 /** A run's own folder name, long enough that its plugin root cannot hold the service's sockets. */
 const DEEP_NAME = `ps-${'d'.repeat(130)}-`
+/** On macOS the user temporary folder is long enough to push an older service's owner socket past its 100-byte limit. */
+const SHORT_PARENT = '/private/tmp'
 export async function checkPackagedPluginService(resources, packages, { deepRoot = false } = {}) {
   if (deepRoot && process.platform !== 'darwin')
     throw new Error('The deep-root check is for macOS, where the sockets move to the cache folder')
   resources = await realpath(resources)
-  const scratch = await realpath(await mkdtemp(join(tmpdir(), deepRoot ? DEEP_NAME : 'ps-')))
+  const parent = process.platform === 'darwin' && !deepRoot ? SHORT_PARENT : tmpdir()
+  const scratch = await realpath(await mkdtemp(join(parent, deepRoot ? DEEP_NAME : 'ps-')))
   const req = createRequire(join(root, 'apps/desktop/package.json'))
   const { build } = req(req.resolve('esbuild', { paths: [req.resolve('vite')] }))
   const harness = join(scratch, 'check.cjs')
