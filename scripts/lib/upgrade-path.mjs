@@ -1113,6 +1113,21 @@ export function pluginOwnerNaturallyStopped(record, stop, epoch) {
   )
 }
 
+export function pluginNaturalDrainAt(log, epoch) {
+  const line = log
+    .split('\n')
+    .find(
+      (one) =>
+        one.includes('(drain) drain {') &&
+        one.includes("state: 'waiting'") &&
+        one.includes(`epoch: '${epoch}'`) &&
+        /reason: '(released|lease-expired)'/.test(one),
+    )
+  const stamped = /^\[([\d-]+ [\d:.]+)\]/.exec(line ?? '')?.[1]
+  const at = stamped ? new Date(stamped.replace(' ', 'T')).getTime() : NaN
+  return Number.isFinite(at) ? at : null
+}
+
 async function collectRecoveryProofCases({ result, cases, phase, closed, check, state }) {
   const steps = [
     ['upgrade', 'proof candidate upgrade'],

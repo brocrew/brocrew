@@ -10,6 +10,7 @@ import {
   LAUNCH_SETUP_PROVIDERS,
   pluginOwnerQuiescence,
   pluginOwnerNaturallyStopped,
+  pluginNaturalDrainAt,
   launchSetupExpected,
   READY_LINE,
   requireEvidence,
@@ -490,11 +491,11 @@ async function quit(stage) {
       pluginOwnerQuiescence({ ...owner, phase: 'stopped' }) === 'stopped' &&
       owner.phase === 'accepting' &&
       (candidateEpoch === null || owner.epoch === candidateEpoch)
-    check(
-      ownerReady,
-      `${stage}: the same plugin owner stays warm after the app quit`,
-      { epoch: owner.epoch, phase: owner.phase, previousEpoch: candidateEpoch },
-    )
+    check(ownerReady, `${stage}: the same plugin owner stays warm after the app quit`, {
+      epoch: owner.epoch,
+      phase: owner.phase,
+      previousEpoch: candidateEpoch,
+    })
     candidateEpoch ??= owner.epoch
     lastCandidateQuit = { epoch: owner.epoch, at: quitRequestedAt, stage: running.stage }
     if (!ownerReady)
@@ -528,15 +529,13 @@ async function finalPluginStop() {
   const beforePhase = JSON.parse(readFileSync(ownerPath, 'utf8')).phase
   check(
     Date.now() - at >= 600_000 || (beforePhase === 'accepting' && before.length > 0),
-    'the warm plugin owner has a live process after the final app quit',
+    'a plugin-root process is present while the owner record is accepting',
     { epoch, phase: beforePhase, processes: before },
   )
   await sleep(Math.max(0, at + 590_000 - Date.now()))
   const warmRecord = JSON.parse(readFileSync(ownerPath, 'utf8'))
   check(
-    warmRecord.epoch === epoch &&
-      warmRecord.phase === 'accepting' &&
-      Date.now() - at < 600_000,
+    warmRecord.epoch === epoch && warmRecord.phase === 'accepting' && Date.now() - at < 600_000,
     'the final plugin owner stays warm through the idle grace',
     { epoch, phase: warmRecord.phase, observedMs: Date.now() - at },
   )
@@ -557,12 +556,18 @@ async function finalPluginStop() {
     Math.max(0, at + 660_000 - Date.now()),
     5_000,
   )
+  const drainAt = pluginNaturalDrainAt(readFileSync(join(root, 'service.log'), 'utf8'), epoch)
   check(
-    stopped !== null && stopped.observedMs >= 600_000 && stopped.observedMs <= 660_000,
+    stopped !== null &&
+      stopped.observedMs <= 660_000 &&
+      drainAt !== null &&
+      drainAt - at >= 600_000 &&
+      drainAt - at <= 660_000,
     'the final candidate plugin owner stopped by natural idle expiry within its grace bound',
     {
       epoch,
       observedMs: stopped?.observedMs ?? null,
+      drainMs: drainAt === null ? null : drainAt - at,
       graceMs: 600_000,
       boundMs: 660_000,
     },

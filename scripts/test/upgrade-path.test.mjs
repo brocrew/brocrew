@@ -921,14 +921,28 @@ describe('plugin owner quiescence across a packaged upgrade quit', () => {
   it('requires the same epoch and a natural stop reason', () => {
     const epoch = '11111111-1111-4111-8111-111111111111'
     const owner = { version: 1, epoch, phase: 'stopped' }
-    expect(upgradeRules.pluginOwnerNaturallyStopped(owner, { epoch, reason: 'released' }, epoch)).toBe(
-      true,
-    )
+    expect(
+      upgradeRules.pluginOwnerNaturallyStopped(owner, { epoch, reason: 'released' }, epoch),
+    ).toBe(true)
     expect(
       upgradeRules.pluginOwnerNaturallyStopped(owner, { epoch, reason: 'shutdown' }, epoch),
     ).toBe(false)
     expect(
-      upgradeRules.pluginOwnerNaturallyStopped(owner, { epoch: 'different', reason: 'released' }, epoch),
+      upgradeRules.pluginOwnerNaturallyStopped(
+        owner,
+        { epoch: 'different', reason: 'released' },
+        epoch,
+      ),
     ).toBe(false)
+  })
+  it('dates the natural drain from the matching owner trace', () => {
+    const epoch = '11111111-1111-4111-8111-111111111111'
+    const line = (reason, id = epoch) =>
+      `[2026-12-02 23:06:08.000] [info]  (drain) drain { state: 'waiting', epoch: '${id}', reason: '${reason}' }`
+    expect(upgradeRules.pluginNaturalDrainAt(line('released'), epoch)).toBe(
+      new Date('2026-12-02T23:06:08').getTime(),
+    )
+    expect(upgradeRules.pluginNaturalDrainAt(line('shutdown'), epoch)).toBe(null)
+    expect(upgradeRules.pluginNaturalDrainAt(line('released', 'different'), epoch)).toBe(null)
   })
 })
