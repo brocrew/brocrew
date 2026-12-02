@@ -2,6 +2,7 @@ import { spawnSync } from 'node:child_process'
 import { existsSync, lstatSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
+import { sampleScript } from '../../gates/plugin-v2/processes.mjs'
 import {
   appExeIn,
   bundleIn,
@@ -61,6 +62,7 @@ const windowsProcesses = () => {
     ),
   )
 }
+const pluginProcesses = (root) => rowsOf(powershell(sampleScript(root)))
 const macPlistValue = (bundle, key) =>
   run('/usr/bin/plutil', ['-extract', key, 'raw', join(bundle, 'Contents', 'Info.plist')]).trim()
 function bundlesOfTheApp() {
@@ -207,6 +209,7 @@ export {
   run,
   appsEntries,
   windowsProcesses,
+  pluginProcesses,
   bundlesOfTheApp,
   samePath,
   alive,

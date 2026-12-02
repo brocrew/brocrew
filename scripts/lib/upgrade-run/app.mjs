@@ -3,6 +3,7 @@ import { startupLogEvidence } from '../upgrade-retention.mjs'
 import { keepPluginDrainEvidence, sleep, until } from '../update-rehearsal-app.mjs'
 import { closeSync, existsSync, openSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { ownerStopped, pluginRoutesRetired } from '../upgrade-plugin-owner.mjs'
 import {
   FAIL_LINE,
   NOTHING_RAN_LIMIT,
@@ -29,7 +30,7 @@ import {
   installedProgram,
   setRunning,
 } from './settings.mjs'
-import { run, windowsProcesses, alive } from './system.mjs'
+import { run, windowsProcesses, pluginProcesses, alive } from './system.mjs'
 import { claudeRouteEnv } from './models.mjs'
 
 async function launch(stage, port, options = {}) {
@@ -458,9 +459,11 @@ async function verdict(stage) {
 }
 
 const wholeLog = (stage, options) => startupLogEvidence(evidence, check, holds, stage, options)
+let lastCandidateQuit = null
 
 async function quit(stage) {
   const { pid } = running
+  const candidateQuit = os === 'windows' && running.stage.startsWith('candidate-')
   if (os === 'windows') spawnSync('taskkill', ['/PID', String(pid)], { windowsHide: true })
   else process.kill(pid, 'SIGTERM')
   const ended = await until(
@@ -476,21 +479,97 @@ async function quit(stage) {
       return error.code === 'ENOENT' ? 'not-exercised' : 'not-stopped'
     }
   }
-  await until(() => pluginState() !== 'not-stopped' || null, 60_000)
-  const plugins = pluginState()
-  check(
-    plugins !== 'not-stopped',
-    `${stage}: no plugin service is left stopping after the app quit`,
-    {
-      pluginOwner: plugins,
-      installedPluginDrainExercised: plugins !== 'not-exercised',
-    },
-  )
-  if (os === 'windows' && plugins === 'not-stopped') {
-    keepPluginDrainEvidence(join(appRoot, 'plugins'), running.stage, { evidence, keep, say })
+  let plugins
+  let routesReleased = true
+  let ownerReady = true
+  if (candidateQuit) {
+    const owner = JSON.parse(readFileSync(pluginOwner, 'utf8'))
+    plugins = pluginOwnerQuiescence(owner)
+    const warmOrStopped =
+      owner.version === 1 &&
+      typeof owner.epoch === 'string' &&
+      (owner.phase === 'accepting' || plugins === 'stopped')
+    ownerReady = warmOrStopped
+    routesReleased = Boolean(
+      await until(() => {
+        const log = readFileSync(join(appRoot, 'plugins', 'service.log'), 'utf8')
+        return pluginRoutesRetired(log, pid, owner.epoch).released || null
+      }, 10_000),
+    )
+    check(
+      warmOrStopped && routesReleased,
+      `${stage}: the app's routes ended while its plugin owner may stay warm`,
+      { epoch: owner.epoch, phase: owner.phase, routesReleased },
+    )
+    lastCandidateQuit = { epoch: owner.epoch, at: Date.now(), stage: running.stage }
+    if (!warmOrStopped || !routesReleased)
+      keepPluginDrainEvidence(join(appRoot, 'plugins'), running.stage, { evidence, keep, say })
+  } else {
+    await until(() => pluginState() !== 'not-stopped' || null, 60_000)
+    plugins = pluginState()
+    check(
+      plugins !== 'not-stopped',
+      `${stage}: no plugin service is left stopping after the app quit`,
+      {
+        pluginOwner: plugins,
+        installedPluginDrainExercised: plugins !== 'not-exercised',
+      },
+    )
+    if (os === 'windows' && plugins === 'not-stopped')
+      keepPluginDrainEvidence(join(appRoot, 'plugins'), running.stage, { evidence, keep, say })
   }
   await stop()
-  return Boolean(ended) && plugins !== 'not-stopped'
+  return (
+    Boolean(ended) &&
+    ownerReady &&
+    routesReleased &&
+    (candidateQuit || plugins !== 'not-stopped')
+  )
+}
+
+async function finalPluginStop() {
+  if (os !== 'windows') return
+  must(lastCandidateQuit !== null, 'a candidate plugin owner was observed before final stop')
+  const root = join(appRoot, 'plugins')
+  const ownerPath = join(root, 'supervisor', 'owner.json')
+  const stopPath = join(root, 'supervisor', 'owner-stop.json')
+  const { epoch, at } = lastCandidateQuit
+  const before = pluginProcesses(root)
+  const beforePhase = JSON.parse(readFileSync(ownerPath, 'utf8')).phase
+  check(
+    Date.now() - at >= 600_000 || beforePhase !== 'accepting' || before.length > 0,
+    'the warm plugin owner has a live process after the final app quit',
+    { epoch, phase: beforePhase, processes: before },
+  )
+  const stopped = await until(() => {
+    try {
+      return ownerStopped(
+        JSON.parse(readFileSync(ownerPath, 'utf8')),
+        JSON.parse(readFileSync(stopPath, 'utf8')),
+        epoch,
+      ) || null
+    } catch (error) {
+      if (error.code === 'ENOENT') return null
+      throw error
+    }
+  }, Math.max(0, at + 660_000 - Date.now()), 5_000)
+  check(Boolean(stopped), 'the final candidate plugin owner stopped after its idle grace', {
+    epoch,
+    elapsedMs: Date.now() - at,
+    boundMs: 660_000,
+  })
+  const first = pluginProcesses(root)
+  const firstEmptyAt = Date.now()
+  await sleep(250)
+  const second = pluginProcesses(root)
+  keep('candidate-final-plugin-processes.json', { epoch, before, first, second })
+  check(
+    first.length === 0 && second.length === 0 && firstEmptyAt - at <= 690_000,
+    'the final plugin service and its children left no process after the grace',
+    { first, second, firstEmptyMs: firstEmptyAt - at, boundMs: 690_000 },
+  )
+  if (!stopped || first.length || second.length)
+    keepPluginDrainEvidence(root, lastCandidateQuit.stage, { evidence, keep, say })
 }
 
 async function stop() {
@@ -551,6 +630,7 @@ export {
   verdict,
   wholeLog,
   quit,
+  finalPluginStop,
   stop,
   phase,
 }
