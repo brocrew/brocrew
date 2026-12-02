@@ -62,7 +62,7 @@ import type { LaunchChoices } from '../lib/launch-choices'
 // 🔴 **UI-012 · the one model picker, and the lists it reads** — see `lib/model-lists.ts`.
 import { theFormSends, type PickedModel } from '../lib/model-lists'
 import { useModelLists } from '../composables/useModelLists'
-import { CHANGEABLE_LIVE_IN } from '../lib/front-door-words'
+import { CHANGEABLE_LIVE_IN, launchFailureWords } from '../lib/front-door-words'
 import { joiningTheBox, shouldRestoreDraft } from '../lib/drafts'
 import type { SendBlock } from '../lib/composer-notice'
 import { createSignInGesture } from '../lib/sign-in-gesture'
@@ -249,7 +249,7 @@ const signInHere = createSignInGesture({
   fact: (pair) => signInFact(pair, signInClient),
   words: {
     signedIn: (pair) => `Signed in to ${providerName(pair.provider) ?? 'this provider'}.`,
-    unchanged: 'Both sign-ins expired. Sign in again.',
+    unchanged: 'Sign-in expired.',
   },
   stillAsking,
   checkWhileBusy: 'drop',
@@ -276,7 +276,11 @@ watch([() => props.defaultProvider, profileId], () => {
   if (signInHere.busy !== 'idle') return
   signInHere.auth = null
   signInHere.notice = null
+  signInHere.noticeSummary = null
 })
+
+/** The short problem and next step for the last failed start, where its reason establishes them. */
+const launchSummary = computed(() => launchFailureWords(props.refusedAs) ?? undefined)
 
 /** Whether the foot's blocking group has anything in it — see {@link blockingGroupShows}. */
 const blockingShowing = computed(() =>
@@ -817,6 +821,7 @@ watch(
               v-if="props.error"
               :data-cy="props.team ? 'start-as-agent-refused' : undefined"
               :error="props.error"
+              :summary="launchSummary"
               :text-cy="props.team ? 'start-as-agent-error' : 'command-error'"
             />
             <SignInPanel
@@ -826,6 +831,7 @@ watch(
               :reprovision="reprovisionCapability"
               :busy="signInHere.busy"
               :notice="signInHere.notice"
+              :notice-summary="signInHere.noticeSummary"
               offer-providers
               @open-providers="emit('open-providers')"
               @check="checkAuth()"
@@ -916,11 +922,7 @@ watch(
                   </button>
                 </div>
                 <p v-if="launchMode" class="note" data-cy="first-approval-description">
-                  {{
-                    launchMode === 'ask'
-                      ? 'Asks when an action needs permission.'
-                      : 'Runs without asking. Use it only where you trust the agent with your files.'
-                  }}
+                  {{ launchMode === 'ask' ? 'Asks before acting.' : 'Runs without asking.' }}
                 </p>
               </div>
             </div>

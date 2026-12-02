@@ -7,7 +7,7 @@ import {
 } from '../../../shared/runtime-ipc'
 import { MAX_HANDED_PATHS } from '../../../shared/text-budgets'
 import type { useClientApi } from '../client-provider/injection'
-import type { DraftHanding } from '../lib/drafts'
+import type { DraftAttachmentVerdict, DraftHanding } from '../lib/drafts'
 
 /**
  * The files a person hands to a message from the composer: the paperclip, a drop, a paste, and
@@ -20,7 +20,7 @@ export function useComposerHanding(input: {
   canType: ComputedRef<boolean>
   cwd: () => string
   staged: ComputedRef<readonly HandedPath[]>
-  acquire: (work: () => Promise<readonly DroppedPathVerdict[] | null>) => Promise<void>
+  acquire: (work: () => Promise<readonly DraftAttachmentVerdict[] | null>) => Promise<void>
 }) {
   const { composer, handing, canAttach, canType, cwd, staged, acquire } = input
 
@@ -92,7 +92,9 @@ export function useComposerHanding(input: {
     await acquire(async () => {
       const verdicts = await classify(paths)
       // The general sentence goes last, so a refusal that names a path is the one shown.
-      return pathless === 0 ? verdicts : [...verdicts, { refusal: pathlessRefusal(pathless) }]
+      return pathless === 0
+        ? verdicts
+        : [...verdicts, { refusal: pathlessRefusal(), summary: pathlessRefusal() }]
     })
   }
 
@@ -141,17 +143,24 @@ export function useComposerHanding(input: {
           ? []
           : room > 0
             ? [await composer.pasteImage({ cwd: cwd() })]
-            : [{ refusal: noRoomForPastedImage() }]
+            : [{ refusal: noRoomForPastedImage(), summary: noRoomForPastedImage() }]
       const verdicts = await classify(paths)
       // The clipboard holds one picture; any others are refused out loud.
       const extra =
-        pathless > 1 && !carriesText ? [{ refusal: onlyOnePastedImage(pathless - 1) }] : []
+        pathless > 1 && !carriesText
+          ? [
+              {
+                refusal: onlyOnePastedImage(pathless - 1),
+                summary: onlyOnePastedImage(pathless - 1),
+              },
+            ]
+          : []
       return [...verdicts, ...image, ...extra]
     })
   }
 
-  function pathlessRefusal(count: number): string {
-    return count === 1 ? 'Not a file. Drop files or folders.' : 'Drop files or folders.'
+  function pathlessRefusal(): string {
+    return 'Not a file. Drop files or folders.'
   }
 
   /** Takes one file back, from the live list, so a drop still resolving cannot put it back. */

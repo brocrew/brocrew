@@ -57,10 +57,8 @@ describe('whyNotAKey', () => {
     expect(whyNotAKey(`  ${KEY}\n`)).toBeNull()
     expect(whyNotAKey('')).toContain('Enter the key')
     expect(whyNotAKey('   ')).toContain('Enter the key')
-    expect(whyNotAKey('sk-ant fake not a key')).toContain(
-      'Paste the key without spaces or line breaks.',
-    )
-    expect(whyNotAKey('sk-ant\nfake')).toContain('without spaces or line breaks')
+    expect(whyNotAKey('sk-ant fake not a key')).toBe('Paste the key without spaces.')
+    expect(whyNotAKey('sk-ant\nfake')).toBe('Paste the key without spaces.')
     expect(whyNotAKey('sk-ünïcode')).toContain('does not look like an API key')
     expect(whyNotAKey('a'.repeat(API_KEY_MAX_LENGTH + 1))).toContain('does not look like')
     expect(whyNotAKey('a'.repeat(API_KEY_MAX_LENGTH))).toBeNull()
@@ -126,9 +124,7 @@ describe('ApiKeys', () => {
 
   it('a key that is refused is not kept', async () => {
     const keys = await ApiKeys.open(userData)
-    expect(await keys.set('claude', 'has space')).toContain(
-      'Paste the key without spaces or line breaks.',
-    )
+    expect(await keys.set('claude', 'has space')).toBe('Paste the key without spaces.')
     expect(existsSync(fileOf())).toBe(false)
   })
 
@@ -176,7 +172,7 @@ it.skipIf(process.platform === 'win32')(
     writeFileSync(fileOf(), '{ not json', { mode: 0o600 })
     const keys = await ApiKeys.open(userData, () => 77)
     chmodSync(userData, 0o500)
-    expect(await keys.set('codex', 'sk-codex-fern')).toContain("Couldn't save the key. Try again.")
+    expect(await keys.set('codex', 'sk-codex-fern')).toBe('Couldn’t save the key. Try again.')
     chmodSync(userData, 0o700)
     expect(readFileSync(fileOf(), 'utf8')).toBe('{ not json')
     for (const provider of ['claude', 'codex'] as const)
@@ -242,7 +238,7 @@ describe('askTheProvider', () => {
       if (!answer.ok) said.push(answer.reason)
     }
     expect(said[0]).toContain('Anthropic did not accept this key')
-    expect(said[1]).toContain('knows this key but refused the check’s request')
+    expect(said[1]).toBe('Key refused for this check. Check key permissions.')
     expect(said[2]).toContain('answered 429')
     expect(said[3]).toContain('answered 500')
     const refusedOpenAI = await askTheProvider('codex', KEY, answering(401))
@@ -257,7 +253,9 @@ describe('askTheProvider', () => {
     const answer = await askTheProvider('codex', KEY, down)
     expect(answer).toEqual({
       ok: false,
-      reason: expect.stringContaining('could not reach OpenAI to check the key'),
+      reason: expect.stringContaining(
+        "Couldn't reach OpenAI. Check your connection and try again.",
+      ),
     })
     expect(JSON.stringify(answer)).not.toContain(KEY)
     expect(JSON.stringify(answer)).not.toContain('ENOTFOUND')
@@ -303,7 +301,7 @@ describe('askTheProvider', () => {
         const answer = await askTheProvider('claude', KEY, listThenAnswer(status, body))
         expect(answer, String(status)).toMatchObject({ ok: false, cannotPay: true })
         if (!answer.ok) {
-          expect(answer.reason).toContain('can’t pay for a request')
+          expect(answer.reason).toBe('This key’s account can’t pay. Add credit or replace the key.')
           expect(answer.reason).not.toContain('credit balance is too low')
         }
       }

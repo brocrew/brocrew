@@ -296,7 +296,7 @@ describe('696 §1–§5 · what a person reads about a model choice under R31', 
     if (held === null) throw new Error('nothing held')
     expect(aChoiceIsInForce(held, 'codex')).toBe(false)
     expect(aChoiceForAnotherProviderSays(held, 'codex')).toBe(
-      'It is for Claude, and this agent runs on Codex, so no launch reads it: another agent that starts this one, or whose message starts it, does so as though nobody had chosen. Its picker picks a Codex model in its place, and Clear takes it away.',
+      'This model is for Claude; unused. Clear it.',
     )
     expect(heldReachesSays(held, 'codex')).toBeNull()
 
@@ -350,19 +350,7 @@ describe('696 §1–§5 · what a person reads about a model choice under R31', 
     expect(heldReachesSays(saved.held, null)).toMatch(
       /^Its new conversations start on this, on Claude/,
     )
-    // The sheet names a default, not a guarantee about a conversation with an explicit choice.
-    expect(providerTakesEffectNextTime(runsOn)).not.toContain('use this default’s conversation')
-    expect(providerTakesEffectNextTime(runsOn)).toContain(
-      'Changing it starts nothing; existing work stays put.',
-    )
-    expect(providerTakesEffectNextTime(runsOn)).toMatch(
-      /^Default for new work without a chosen provider or model: Codex\. /,
-    )
-    // A door can also say where the person chooses another provider without changing the default.
-    expect(providerTakesEffectNextTime(runsOn)).not.toContain('unless you choose')
-    expect(providerTakesEffectNextTime(runsOn, true)).toContain(
-      'Codex, unless you choose another where you start it.',
-    )
+    expect(providerTakesEffectNextTime()).toBe('For new conversations only.')
 
     // ⚑ THE CONTROL, where the readings diverge — the same held choice beside a provider of its own
     // (Codex) is read by nothing, so the menus are the agent's own.
@@ -386,9 +374,7 @@ describe('696 §1–§5 · what a person reads about a model choice under R31', 
       cleared: { provider: 'claude', model: 'opus', effort: 'high' },
     })
     if (!moved.ok || moved.cleared === null) throw new Error('nothing cleared')
-    expect(whatTheProviderPressCleared(moved.cleared, 'codex')).toBe(
-      'The model and effort chosen for it — “opus” at high effort on Claude — were cleared: a choice is always for its own provider, and its provider is now Codex.',
-    )
+    expect(whatTheProviderPressCleared()).toBe('Model cleared: provider changed.')
     // ⚑ And it IS gone — the sentence reports a write, not a guess.
     expect(await heldBy('worker')).toBeNull()
 

@@ -338,38 +338,35 @@ describe('UI-012 · a pick in a conversation', () => {
   })
 
   // ⚑ D-048 · the prediction went: the host answers what the pick became, and the words say that.
-  it('🔴 what a pick became is said from the host’s answer, in the provider’s name', () => {
-    expect(whatAPickBecameSays({ itsAgentsDefault: true, theLastPick: true }, 'Claude')).toBe(
-      'This conversation, this agent’s default for new conversations, and your last pick for Claude.',
+  it('🔴 what a pick became is said from the host’s answer', () => {
+    expect(whatAPickBecameSays({ itsAgentsDefault: true, theLastPick: true })).toBe(
+      "Also sets this agent's default.",
     )
     expect(
-      whatAPickBecameSays(
-        {
-          itsAgentsDefault: false,
-          theLastPick: true,
-          because: 'its-agent-runs-on-another-provider',
-        },
-        'Claude',
-      ),
-    ).toBe(
-      'This conversation, and your last pick for Claude. This agent runs on another provider, so its default stays as it is.',
-    )
+      whatAPickBecameSays({
+        itsAgentsDefault: false,
+        theLastPick: true,
+        because: 'its-agent-runs-on-another-provider',
+      }),
+    ).toBe('This conversation only.')
     expect(
-      whatAPickBecameSays(
-        { itsAgentsDefault: false, theLastPick: false, because: 'the-list-does-not-hold-it' },
-        'Codex',
-      ),
-    ).toBe('This conversation only: Codex’s list doesn’t have it.')
+      whatAPickBecameSays({
+        itsAgentsDefault: false,
+        theLastPick: false,
+        because: 'the-list-does-not-hold-it',
+      }),
+    ).toBe('This conversation only.')
   })
-  it('uses supplied acknowledgement names and grammatical unread context', () => {
-    expect(whatAPickBecameSays({ itsAgentsDefault: true, theLastPick: true }, 'Fern')).toBe(
-      'This conversation, this agent’s default for new conversations, and your last pick for Fern.',
+  it('acknowledges scope without depending on a provider name', () => {
+    expect(whatAPickBecameSays({ itsAgentsDefault: true, theLastPick: true })).toBe(
+      "Also sets this agent's default.",
     )
     expect(
-      whatAPickBecameSays(
-        { itsAgentsDefault: false, theLastPick: false, because: 'the-list-could-not-be-read' },
-        undefined,
-      ),
-    ).toBe('This conversation only: this provider’s list couldn’t be read.')
+      whatAPickBecameSays({
+        itsAgentsDefault: false,
+        theLastPick: false,
+        because: 'the-list-could-not-be-read',
+      }),
+    ).toBe('This conversation only.')
   })
 })

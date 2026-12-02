@@ -5,6 +5,7 @@ import {
   type SetSessionSettingInput,
 } from '../../../shared/runtime-ipc'
 import { LEAVE_PLAN_UNAVAILABLE } from '../lib/plan-mode'
+import { YOLO_MEANS } from '../lib/approval-mode'
 
 /**
  * A conversation's plan and approval mode, and what is queued for its next message, as the agent
@@ -29,13 +30,11 @@ export const CHANGES_APPLY_NEXT = 'Changes apply from your next message.'
 const PLAN_OFF_WORD = 'Plan off'
 const PLANNING_WORD = 'Planning'
 
-const NOT_A_SAFETY_GATE =
-  'It is not a safety gate — a planning agent still runs commands; approvals are what gate those.'
+const NOT_A_SAFETY_GATE = 'Commands can still run.'
 
 /** The words a fixed conversation's controls say instead of offering a change. */
-export const FIXED_SAYS =
-  'This conversation’s settings can’t be changed from this window, so they are shown as they are.'
-const RECORDED_PLAN_SAYS = "Plan first isn't available here."
+export const FIXED_SAYS = "Settings can't change from this window."
+const RECORDED_PLAN_SAYS = "Plan first isn't available on a recorded conversation."
 
 interface PlanControl {
   /** What the chip shows: whether the conversation plans now, never what was asked for. */
@@ -97,8 +96,8 @@ export function useConversationControls(
     const pending = settings.pendingPlanMode
     const planningTitle =
       pending === false
-        ? 'This conversation is planning, and you have asked it to stop — that takes effect from your next message.'
-        : `This conversation is planning: it proposes what it intends to do before acting. ${LEAVE_PLAN_UNAVAILABLE} ${NOT_A_SAFETY_GATE}`
+        ? 'Planning stops from your next message.'
+        : `${LEAVE_PLAN_UNAVAILABLE} ${NOT_A_SAFETY_GATE}`
     const text = (word: string, state: PlanControl['state'], title: string): PlanControl => ({
       word,
       state,
@@ -114,11 +113,7 @@ export function useConversationControls(
     }
     // The plan itself holds the go-ahead below the transcript, so the chip offers no second exit.
     if (session.planNeedsGoAhead) {
-      return text(
-        PLANNING_WORD,
-        'deferred',
-        'This conversation is planning. Below the transcript you can start work on the plan, or leave planning without approving it — both stop the proposing, and only the first says anything to the agent.',
-      )
+      return text(PLANNING_WORD, 'deferred', 'Review the plan below to start work.')
     }
     if (settings.planMode) {
       return text(PLANNING_WORD, pending === false ? 'stopping' : 'planning', planningTitle)
@@ -127,7 +122,7 @@ export function useConversationControls(
       return text(
         PLAN_OFF_WORD,
         'starting',
-        `Plan first is asked for, from your next message. ${NOT_A_SAFETY_GATE}`,
+        `Plans first from your next message. ${NOT_A_SAFETY_GATE}`,
       )
     }
     return {
@@ -135,7 +130,7 @@ export function useConversationControls(
       state: 'off',
       canTurnOn: true,
       pending: false,
-      title: `Ask this conversation to work out what it intends to do and propose it, before acting. Applies from your next message. ${NOT_A_SAFETY_GATE}`,
+      title: `Plans first. Applies from your next message. ${NOT_A_SAFETY_GATE}`,
       label: 'Plan first is off. Turn it on from your next message',
     }
   })
@@ -147,13 +142,9 @@ export function useConversationControls(
     const pending = session.pendingApprovalMode
     const auto = mode === 'auto'
     const word = modeWord(mode)
-    const nowSays = auto
-      ? 'This session runs commands and edits files without asking, except what the provider’s own plan mode asks while it plans.'
-      : 'This session asks what its provider’s own CLI asks by default.'
+    const nowSays = auto ? YOLO_MEANS : 'Asks before acting.'
     const now = pending
-      ? `${nowSays} You have asked it to ${pending === 'auto' ? 'stop asking' : 'start asking again'} — that ` +
-        'takes effect from your next message, because neither provider can change the mode of a turn ' +
-        'that is already running.'
+      ? `${nowSays} ${modeWord(pending)} starts with your next message.`
       : `${nowSays} ${CHANGES_APPLY_NEXT}`
     // Indexed by the session's provider, never compared to one.
     const capabilities = sources.capabilities()

@@ -806,6 +806,7 @@ export function createSessionStore(bridge: ClientSessionApi): SessionStore {
       const providerReadAt = providerBlocks.beginRead()
       // ⚑ **D-017b · the last refusal said beside the box is the last message's**, not this one's.
       starting.error = null
+      starting.errorRefusedAs = null
       unseenRefusals.delete(sessionId)
       starting.handover += 1
       try {
@@ -861,6 +862,7 @@ export function createSessionStore(bridge: ClientSessionApi): SessionStore {
           adoptHandover(running, refusal.running, providerReadAt)
           if (this.isLive(went ?? sessionId)) {
             running.error = said
+            running.errorRefusedAs = said === null ? null : refusal.launch
             return {
               sent: false,
               refusal,
@@ -873,7 +875,10 @@ export function createSessionStore(bridge: ClientSessionApi): SessionStore {
         // on screen says why the words came back.
         keepForTheirReturn(starting, sessionId, said)
         if (starting.meta === null) letGoUnlessAnotherHandOver(starting, sessionId)
-        else starting.error = said
+        else {
+          starting.error = said
+          starting.errorRefusedAs = said === null ? null : refusal.launch
+        }
         return { sent: false, refusal, openHere: false }
       } finally {
         starting.handover -= 1

@@ -145,7 +145,7 @@ export interface ModelFieldWorld {
  * control offers instead is that control's own sentence — see {@link ModelField.message}.
  */
 function comingWithTheProfile(): string {
-  return 'Models appear after this agent first starts.'
+  return 'Models show after the first start.'
 }
 
 /**
@@ -186,7 +186,7 @@ export function modelField(world: ModelFieldWorld): ModelField {
       state: 'asking',
       // ⚠️ Present tense and no blame. A slow probe that looked like an absent list is one of the
       // four things the old `null` said, and it is the one that resolves on its own.
-      message: `Asking ${world.provider} what it can run…`,
+      message: `Loading ${world.provider}'s models…`,
     }
   }
   if (held.ok) {
@@ -197,7 +197,7 @@ export function modelField(world: ModelFieldWorld): ModelField {
           state: 'empty',
           // ⚠️ **"listed none", never "could not be asked"** — the trap this dispatch was warned
           // about, and the one 058's review already drew upstream. We could ask, and it said none.
-          message: `${world.provider} listed no models for this profile, so there is no menu.`,
+          message: `${world.provider} listed no models.`,
         }
   }
   // ⚑ **Reachable even though the guard above covers the launcher's own case**: the HOST answers
@@ -211,24 +211,19 @@ export function modelField(world: ModelFieldWorld): ModelField {
       ...silent,
       state: 'closing',
       // A fact about US. The provider is not implicated and the sentence must not implicate it.
-      message: `BroCrew is closing, so ${world.provider} was not asked what it can run.`,
+      message: 'BroCrew is closing.',
     }
   }
-  // ⚑ **The provider's own diagnostic, which is the only copy of it** — 098's rule, on the path that
-  // never had it. A reason in a `console.warn` is a reason nobody in front of the app can act on,
-  // and this branch has been logging one since 058.
-  //
-  // ⚠️ **A blank one drops the colon rather than dangling one.** `errorMessage` has never returned
-  // an empty string here, so this is a shape the type allows and the producer does not — and a
-  // sentence ending in *"what it can run: "* is worse than the same sentence without a clause.
-  const said = held.detail.trim()
+  const said = held.detail
   const notSetUp = world.ready === false || held.setupRequired === true
   return {
     state: 'refused',
     choices: null,
     message: notSetUp
       ? `${world.provider} isn't set up. Set it up in Settings → Providers.`
-      : `${world.provider} didn't answer. Try again.`,
+      : held.tooSlow === true
+        ? "Models didn't load in time. Try again."
+        : `Couldn't load ${world.provider}'s models. Try again.`,
     tone: 'warn',
     remedy: null,
     detail: said,

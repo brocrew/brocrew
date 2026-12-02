@@ -1,11 +1,7 @@
 import type { AgentModelChoice } from '../../../shared/model-choice-contracts'
 import type { AgentIdentity, Provider } from '../../../shared/runtime-ipc'
 import { PROVIDER_NAME, agentName } from '../../../shared/runtime-ipc'
-import {
-  aChoiceInWords,
-  aChoiceIsInForce,
-  whatAModelChoiceReaches,
-} from '../../../shared/model-choice'
+import { aChoiceIsInForce, whatAModelChoiceReaches } from '../../../shared/model-choice'
 
 type ProviderNames = Readonly<Partial<Record<Provider, string>>>
 const nameOf = (provider: Provider, names: ProviderNames | undefined): string =>
@@ -62,12 +58,7 @@ export function aChoiceForAnotherProviderSays(
 ): string | null {
   // ⚠️ `aChoiceIsInForce` already answers yes for `null`; the first test is here to narrow the type.
   if (itsProvider === null || aChoiceIsInForce(choice, itsProvider)) return null
-  return (
-    `It is for ${nameOf(choice.provider, names)}, and this agent runs on ` +
-    `${nameOf(itsProvider, names)}, so no launch reads it: another agent that starts this one, or ` +
-    'whose message starts it, does so as though nobody had chosen. Its picker picks a ' +
-    `${names !== undefined && names[itsProvider] === undefined ? 'provider' : nameOf(itsProvider, names)} model in its place, and Clear takes it away.`
-  )
+  return `This model is for ${nameOf(choice.provider, names)}; unused. Clear it.`
 }
 
 /**
@@ -111,54 +102,14 @@ export function theStandInNamed<C extends { readonly standIn: string | null }>(
     : { ...choice, standIn: agentName(choice.standIn, identities) }
 }
 
-/**
- * 🔴 **`696` · what the provider press CLEARED, in words** — `682`'s `R31b`: *"`setAgentProvider`
- * moving an identity to another provider clears its choice in the same act, and its answer says
- * so."* ⚑ The answer's `modelChoiceCleared` rendered, after the door has written it (HO-029 §3) —
- * never predicted.
- *
- * ⚑ **It names what was taken**, whole ({@link aChoiceInWords}), so a person who moves the provider
- * back knows what to choose again; and **why**, in the door's own clause (`not-its-provider`'s *"a
- * choice is always for its own provider"*). ⚠️ **"Its provider is now X"** — the column — and not
- * *"it now runs on X"* (review): a conversation already running keeps its provider, and a spawner
- * may still name another once no choice holds it.
- */
-export function whatTheProviderPressCleared(
-  cleared: AgentModelChoice,
-  nowOn: Provider,
-  names?: ProviderNames,
-): string {
-  return (
-    `The model and effort chosen for it — ${aChoiceInWords(cleared, names)} — were cleared: a choice ` +
-    `is always for its own provider, and its provider is now ${nameOf(nowOn, names)}.`
-  )
+/** Acknowledges the model choice cleared by the completed provider change. */
+export function whatTheProviderPressCleared(): string {
+  return 'Model cleared: provider changed.'
 }
 
-/**
- * 🔴 **712 · R56 (`696` L2) — what the provider press WILL clear, said before it** — or `null` when
- * nothing is held (or the choice has not been read: *not known* is not *nothing clears*).
- *
- * ⚑ **R56:** *"When moving an agent's provider will clear a model choice a person made, the provider
- * control says so before the press, in words. It keeps saying what it cleared after the press
- * (HO-029 §3)."* ⚑ The after half is {@link whatTheProviderPressCleared}, from the door's answer.
- *
- * ⛔ **The condition is main's, read off `setAgentProviderTx`, not guessed from a catalogue**: the
- * door clears a held choice whenever the new provider is a provider and not the choice's own —
- * *whether that provider offers the model* is never asked — and a move to no provider saved keeps
- * it. ⚑ So the sentence names the one provider that keeps it and the one option that does, and
- * nothing it would have to predict. ⚠️ **A prediction about a write, and said as one**: another
- * window may move the choice between this read and the press; the after-press line is the record.
- */
-export function whatAProviderPressWouldClear(
-  held: AgentModelChoice | null,
-  names?: ProviderNames,
-): string | null {
-  if (held === null) return null
-  return (
-    `Moving it to a provider other than ${nameOf(held.provider, names)} clears the model and ` +
-    `effort chosen for it — ${aChoiceInWords(held, names)}: a choice is always for its own provider. ` +
-    'Leaving no provider saved keeps it.'
-  )
+/** A held model choice can be cleared by selecting another provider. */
+export function whatAProviderPressWouldClear(held: AgentModelChoice | null): string | null {
+  return held === null ? null : 'Another provider clears this model.'
 }
 
 /**

@@ -16,13 +16,8 @@ import type { AgentModelChoice } from '../src/shared/model-choice-contracts'
 it.each(['claude', 'codex'] as const)(
   'explains new gives and existing work after a %s default change',
   (provider) => {
-    const said = providerTakesEffectNextTime(provider)
-    // No launch on change; the default applies only where no provider was chosen; holders keep work.
-    expect(said).toContain('Changing it starts nothing')
-    expect(said).toContain(
-      `without a chosen provider or model: ${provider === 'claude' ? 'Claude' : 'Codex'}`,
-    )
-    expect(said).toContain('existing work stays put.')
+    const said = providerTakesEffectNextTime()
+    expect(said, provider).toBe('For new conversations only.')
   },
 )
 
@@ -39,23 +34,20 @@ it('distinguishes absent native presentation context from explicit unread select
   expect(heldReachesSays(held, 'claude', names)).toBe(whatAModelChoiceReaches(held, names))
   expect(heldReachesSays(held, 'codex', names)).toBeNull()
   expect(aChoiceForAnotherProviderSays(held, 'codex', names)).toContain(
-    'It is for Fern, and this agent runs on Birch',
+    'This model is for Fern; unused. Clear it.',
   )
   expect(aChoiceForAnotherProviderSays(held, 'codex', {})).not.toMatch(/Claude|Codex/)
-  expect(whatTheProviderPressCleared(held, 'codex', names)).toContain('on Fern')
-  expect(whatTheProviderPressCleared(held, 'codex', names)).toContain('now Birch')
-  expect(whatAProviderPressWouldClear(held, names)).toContain('other than Fern')
-  expect(whatAProviderPressWouldClear(null, names)).toBeNull()
+  expect(whatTheProviderPressCleared()).toBe('Model cleared: provider changed.')
+  expect(whatAProviderPressWouldClear(held)).toBe('Another provider clears this model.')
+  expect(whatAProviderPressWouldClear(null)).toBeNull()
   expect(held).toEqual({ provider: 'claude', model: 'held-model', effort: 'high' })
 })
 
 it('uses supplied counted names and keeps no-provider and service branches intact', () => {
   const counts = { claude: 2, codex: 1 }
-  expect(aProviderNotChosenSays('Worker', counts, names)).toContain('Fern (2) and Birch (1)')
-  expect(aProviderNotChosenSays('Worker', counts, {})).toContain(
-    'the provider (2) and the provider (1)',
-  )
-  expect(aProviderNotChosenSays('Worker', counts)).toContain('Claude (2) and Codex (1)')
+  expect(aProviderNotChosenSays('Worker')).toBe('Worker has no provider. Choose one.')
+  expect(aProviderNotChosenSays('Worker')).toBe('Worker has no provider. Choose one.')
+  expect(aProviderNotChosenSays(null)).toBe('This agent has no provider. Choose one.')
   expect(noProviderSavedSays(null, names)).toBe('Not chosen yet')
   expect(
     noProviderSavedSays(
@@ -66,14 +58,7 @@ it('uses supplied counted names and keeps no-provider and service branches intac
   expect(noProviderSavedSays({ provider: 'claude', from: 'its-conversations' }, names)).toBe(
     'Not saved: its conversations ran on Fern',
   )
-  expect(providerTakesEffectNextTime('claude', true, false, names)).toContain(
-    'Fern, unless you choose another where you start it',
-  )
-  expect(providerTakesEffectNextTime('claude', true, false, {})).toContain(
-    'Default for new work without a chosen provider or model: the provider',
-  )
-  expect(providerTakesEffectNextTime('claude', true, true, names)).toBe(
-    providerTakesEffectNextTime('claude', true, true),
-  )
+  expect(providerTakesEffectNextTime()).toBe('For new conversations only.')
+  expect(providerTakesEffectNextTime(true)).toMatch(/^New work goes to one service conversation/)
   expect(counts).toEqual({ claude: 2, codex: 1 })
 })

@@ -21,7 +21,7 @@ import { RuntimeHost } from '../src/main/runtime/runtime-host'
 import type { RuntimeEventSink } from '../src/main/runtime/runtime-host'
 import { executeRuntimeCommand, noPersonBehindIt } from '../src/main/runtime/ipc'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
-import { CHANGEABLE_LIVE_IN, LAUNCH_APPROVAL_BOUND } from '../src/renderer/src/lib/front-door-words'
+import { LAUNCH_APPROVAL_BOUND } from '../src/renderer/src/lib/front-door-words'
 import { DEFAULT_PROFILE_ID } from '../src/shared/runtime-ipc'
 
 /**
@@ -381,16 +381,8 @@ describe('500 · the setting he should only ever make once', () => {
      * names the two things a person most needs: that it is not one conversation, and where a single
      * conversation's own mode changes instead.
      */
-    it('⛔ the bound says it is every conversation, and points at the per-conversation door', () => {
-      expect(LAUNCH_APPROVAL_BOUND).toContain(
-        'Default for new conversations; open ones keep their mode.',
-      )
-      expect(LAUNCH_APPROVAL_BOUND).toContain('Default for new conversations')
-      expect(LAUNCH_APPROVAL_BOUND).toContain('open ones keep their mode')
-      // ⚑ **The tab's own label, read off `DRAWER_TABS` and never typed** — `CHANGEABLE_LIVE_IN`'s
-      // rule, which is what makes renaming the tab rename this sentence.
-      expect(LAUNCH_APPROVAL_BOUND).toContain(CHANGEABLE_LIVE_IN)
-      expect(CHANGEABLE_LIVE_IN).toContain('Agent')
+    it('the short bound names new conversations', () => {
+      expect(LAUNCH_APPROVAL_BOUND).toBe('Applies to new conversations.')
     })
   })
 })

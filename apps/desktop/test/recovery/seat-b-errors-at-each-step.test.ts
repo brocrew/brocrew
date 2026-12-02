@@ -101,8 +101,8 @@ function expectWorded(verdict: StartupVerdict, said: string): void {
   expect(START_FAILURES, said).toContain(verdict.reason)
   const words = failedWords(verdict)
   expect(words.heading.length, said).toBeGreaterThan(0)
-  expect(words.body.length, said).toBeGreaterThan(1)
-  expect(words.body.at(-1), said).toBe(verdict.canRetry ? 'Try again.' : words.body.at(-1))
+  expect(words.body.length, said).toBeLessThanOrEqual(2)
+  expect(words.heading.length, said).toBeLessThan(80)
   expect(
     words.actions.map((action) => action.kind),
     said,

@@ -102,14 +102,14 @@ describe('one status vocabulary and one tightest limit line', () => {
       })?.words,
     ).toBe('Needs setup')
   })
-  it('quotes a failed login check rather than turning it into a setup instruction', () => {
+  it('says a failed login check as a short problem, not a setup instruction or the raw reason', () => {
     expect(
       providerRowDetail(
         { ...facts, auth: { state: 'unknown', reason: 'Fictional bridge did not answer.' } },
         [],
         NOW,
       ),
-    ).toBe('Fictional bridge did not answer.')
+    ).toBe("Couldn't check the sign-in.")
   })
   it('uses the highest percentage without mutating the windows', () => {
     const readings = [

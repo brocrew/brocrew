@@ -5,6 +5,7 @@ import { theListedRow } from '../../../shared/model-choice'
 import type { modelListSays } from '../lib/provider-card-says'
 import { inTheListsSpelling, theFormStartsOn, type ModelLists } from '../lib/model-lists'
 import CardSection from './CardSection.vue'
+import ErrorDetails from './ErrorDetails.vue'
 import LoadingCards from './LoadingCards.vue'
 
 /** A provider card's Models part: what new conversations start on, the list, and a person's own. */
@@ -35,11 +36,7 @@ const startsOn = computed(() => {
   return pair.effort === null ? model : `${model} · ${pair.effort}`
 })
 /** Read-only: change the last-picked pair on the new-conversation form, not app-wide. */
-const startsOnWhy = computed(() =>
-  list.value?.lastPicked != null
-    ? 'the last one you picked. Pick another on the new-conversation form to change it.'
-    : 'until you pick another on the new-conversation form.',
-)
+const startsOnWhy = computed(() => (list.value?.lastPicked != null ? '(your last pick).' : ''))
 
 const adding = ref(false)
 const addName = ref('')
@@ -94,8 +91,8 @@ function readModelsAgain(): void {
     <template #title>Models</template>
     <p v-if="list" class="line starts-on" data-cy="provider-starts-on">
       <svg class="icon" aria-hidden="true"><use href="#i-spark" /></svg>
-      New conversations start on <strong>{{ startsOn }}</strong>
-      <span class="quiet"> — {{ startsOnWhy }}</span>
+      Starts on <strong>{{ startsOn }}</strong>
+      <span v-if="startsOnWhy" class="quiet"> {{ startsOnWhy }}</span>
     </p>
     <LoadingCards v-if="held === null || held.state === 'asking'" :count="2" />
     <p
@@ -103,7 +100,6 @@ function readModelsAgain(): void {
       class="line"
       :class="{ warn: listSays.tone === 'warn' }"
       data-cy="provider-models-said"
-      :title="'detail' in listSays ? listSays.detail : undefined"
     >
       {{ listSays.message }}
       <strong v-if="listSays.remedy">{{ listSays.remedy }}</strong>
@@ -116,6 +112,10 @@ function readModelsAgain(): void {
         Try again
       </button>
     </p>
+    <ErrorDetails
+      v-if="listSays && 'detail' in listSays && listSays.detail"
+      :detail="listSays.detail"
+    />
     <ul v-if="list && list.models.length > 0" class="models" data-cy="provider-model-rows">
       <li
         v-for="row in list.models"

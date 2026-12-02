@@ -1,3 +1,5 @@
+import type { AuthState } from '../../../shared/runtime-ipc'
+
 /**
  * ⛔ **What this app says about a credential — the two gestures, in the exact words its buttons
  * use** (310).
@@ -37,4 +39,15 @@ export const SIGN_IN_HERE = 'Sign in for all agents'
  * ⚠️ **A postponement rather than a fix**, and the panel says so beside it. Any surface that points
  * here inherits that: it must not present this as the answer where {@link SIGN_IN_HERE} is on offer.
  */
-export const COPY_MACHINE_SIGN_IN = 'Copy my machine sign-in'
+export const COPY_MACHINE_SIGN_IN = "Copy this computer's sign-in"
+
+/** A short problem from the supplied sign-in state; diagnostic text stays in Details. */
+export function signInProblem(state: AuthState | null): string {
+  if (state === null || state.state === 'usable') return ''
+  if (state.state === 'stale') return 'Sign-in no longer works.'
+  if (state.state === 'absent' && state.why === 'expired') return 'Sign-in expired.'
+  if (state.state === 'unknown' || (state.state === 'absent' && state.why === 'unreadable')) {
+    return "Couldn't check the sign-in."
+  }
+  return 'Not signed in.'
+}

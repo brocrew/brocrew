@@ -358,9 +358,7 @@ describe('§3 · `PromptComposer` says, while `busy`, that Stop joins the ask th
       stopUnanswered: CODEX_STOP_JOINS,
     })
     // ⛔ `main` 5f406f2f: *"… · ⇧⌘↵ to interrupt and send now"*.
-    expect(titlesOf(html, 'interrupt-send-prompt')[0]).toContain(
-      `Stop and send — the turn is ${ASKED_TO_STOP}; this is sent once it has ended, or comes back to you if it has not within seconds`,
-    )
+    expect(titlesOf(html, 'interrupt-send-prompt')[0]).toContain('Stop and send')
     expect(footOf(html)).not.toContain('has not answered')
   })
 

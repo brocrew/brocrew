@@ -235,7 +235,7 @@ export function registerRootProviderCases(RuntimeScreen: Component) {
     const screen = await placedProviderScreen(resolve)
     useOverlays().open({ kind: 'agentProfile', profileSlug: 'editor', section: 'settings' })
     await expect.poll(() => screen.all('capabilities-sheet').length).toBe(1)
-    expect(screen.q('capabilities-provider-note').textContent).toContain('Claude')
+    expect(screen.q('capabilities-provider-note').textContent).toBe('For new conversations only.')
     screen.q('capabilities-start-conversation').click()
     await expect.poll(() => screen.all('start-as-agent').length).toBe(1)
     await expect.poll(() => screen.q('start-as-agent').textContent).toContain('Default: Claude')

@@ -562,6 +562,7 @@ const fileManager = fileManagerHere()
         :reprovision="props.reprovisionCapability ?? PENDING_CAPABILITY"
         :busy="props.profileSignIn.busy"
         :notice="props.profileSignIn.notice"
+        :notice-summary="props.profileSignIn.noticeSummary"
         @check="props.profileSignIn.check()"
         @reprovision="props.profileSignIn.copyMachineSignIn()"
         @sign-in="props.profileSignIn.signIn()"

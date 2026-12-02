@@ -42,6 +42,7 @@ import ProviderMark from './ProviderMark.vue'
 import ProviderOptions from './ProviderOptions.vue'
 import OverlayHost from './OverlayHost.vue'
 import LoadingCards from './LoadingCards.vue'
+import ErrorDetails from './ErrorDetails.vue'
 
 /**
  * # W4.10 · the Providers screen — one card per provider
@@ -437,6 +438,10 @@ const runningOf = (provider: Provider) => {
       <p v-else-if="descriptors.length === 0" data-cy="provider-catalogue-empty" role="status">
         No providers are available.
       </p>
+      <ErrorDetails
+        v-if="props.descriptors === undefined && catalogueState.state === 'unread'"
+        :detail="catalogueState.why"
+      />
       <div class="provider-list">
         <button
           v-for="descriptor in descriptors"

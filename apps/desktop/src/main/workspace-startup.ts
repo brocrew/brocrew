@@ -13,7 +13,11 @@ export class WorkspaceUnavailable extends Error {
 
 /** A configured launch opens existing data, without recreating a missing workspace. */
 export class ExistingWorkspace {
-  constructor(private readonly root: string) {}
+  private readonly root: string
+
+  constructor(root: string) {
+    this.root = root
+  }
 
   assertDatabase(): void {
     const path = join(this.root, 'brobot2.sqlite')

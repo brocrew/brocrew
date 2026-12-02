@@ -363,9 +363,7 @@ it('uses CLI-owned browser sign-in and automatically retries a warming model cat
   expect(m.q('provider-models-said').textContent).not.toContain('Try again')
   await vi.waitFor(() => expect(m.all('provider-model-row')).toHaveLength(1))
   expect(modelList).toHaveBeenCalledTimes(3)
-  await vi.waitFor(() =>
-    expect(m.q('provider-auth-notice').textContent).toBe('The supplied native sign-in completed.'),
-  )
+  await vi.waitFor(() => expect(m.q('provider-auth-notice').textContent).toBe('Signed in.'))
 })
 
 it('shows a persistent catalogue failure only after the bounded post-Check retries', async () => {

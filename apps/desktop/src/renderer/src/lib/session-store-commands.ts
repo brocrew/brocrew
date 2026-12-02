@@ -125,6 +125,7 @@ export function createSessionCommands(
     commandsInFlight.set(record, (commandsInFlight.get(record) ?? 0) + 1)
     record.busy = true
     record.error = null
+    record.errorRefusedAs = null
     // 🔴 **739 · `737` F-6 — counted until it answers or its bound passes, whichever is first**, and
     // counted down exactly once: by the bound (then {@link SessionRecord.unanswered} says so until
     // the late answer takes it back) or by the answer.
@@ -184,6 +185,7 @@ export function createSessionCommands(
    */
   function noteFailure(record: SessionRecord, cause: unknown): void {
     record.error = readableError(cause)
+    record.errorRefusedAs = null
   }
 
   /**

@@ -607,7 +607,7 @@ describe('§1 · 701 · `692` F-a, D-017b — through a real host, a real ledger
     await letItSettle()
     // ⚑ Started once — the refusal needs the provider's own list — and stopped again.
     expect(launched.length - atRelaunch).toBe(1)
-    expect(store.get(id!)?.error ?? '').toContain('/usage')
+    expect(store.get(id!)?.error ?? '').toContain('Commands take no attachments.')
     expect(restored).toEqual([id])
     await nextTick()
     expect(drafts.read(draftKey(id!))).toBe('/usage')

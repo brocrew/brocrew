@@ -6,6 +6,7 @@ import type {
   HistoryWindow,
   RuntimeEventMessage,
   SessionLiveness,
+  LaunchRefusal,
 } from '../../../shared/runtime-ipc'
 import { agentName, HELD_ELSEWHERE, providerName } from '../../../shared/runtime-ipc'
 import type { AgentIdentity } from '../../../shared/runtime-ipc'
@@ -84,6 +85,7 @@ export interface SessionRecord {
   busy: boolean
   /** The last failure from a command for this session. */
   error: string | null
+  errorRefusedAs?: LaunchRefusal | null
 
   unanswered: number
   phase: SessionPhase

@@ -318,8 +318,19 @@ const FAILURES: Readonly<Record<StartFailure, string>> = {
 
 const OPEN_NOT_NEEDED: StartupVerdict = { kind: 'open', checkpoint: 'not-needed' }
 
-function failed(reason: StartFailure, canRetry: boolean, detail?: string): StartupVerdict {
-  return { kind: 'failed', reason, canRetry, ...(detail === undefined ? {} : { detail }) }
+function failed(
+  reason: StartFailure,
+  canRetry: boolean,
+  detail?: string,
+  summary?: string,
+): StartupVerdict {
+  return {
+    kind: 'failed',
+    reason,
+    canRetry,
+    ...(detail === undefined ? {} : { detail }),
+    ...(summary === undefined ? {} : { summary }),
+  }
 }
 
 function notTheOnlyApp(ownership: Exclude<Ownership, 'sole'>): StartupVerdict {
@@ -414,6 +425,7 @@ async function decide(
       "There is not enough free space to check this workspace's data. Checking it needs a copy " +
         `of it, about ${inWords(database.needed)}, and ${inWords(database.free)} is free on its ` +
         'disk. Free some space, then try again.',
+      `Not enough disk space (${inWords(database.needed)} needed). Free some space, then try again.`,
     )
   }
   if (database.kind === 'unreadable') {
@@ -507,6 +519,7 @@ async function decide(
         true,
         `There isn't enough free space for a recovery copy: it needs about ` +
           `${inWords(error.needed)}, and ${inWords(error.free)} is free.`,
+        `Not enough disk space (${inWords(error.needed)} needed). Free some space, then try again.`,
       )
     }
     return error instanceof CheckpointFailed

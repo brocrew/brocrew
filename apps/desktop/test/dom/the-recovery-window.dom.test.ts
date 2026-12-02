@@ -44,7 +44,9 @@ async function open(
 }
 
 function labels(view: Mounted): string[] {
-  return [...view.host.querySelectorAll('button')].map((b) => b.textContent?.trim() ?? '')
+  return [...view.host.querySelectorAll('button')]
+    .filter((button) => button.checkVisibility())
+    .map((b) => b.textContent?.trim() ?? '')
 }
 
 const failed = (reason: StartFailure, canRetry: boolean): StartupVerdict => ({
@@ -66,14 +68,14 @@ describe('newer data', () => {
     })
     const date = copyDate(COPY_AT)
     const restore = view.q('recovery-restore')
-    expect(restore.textContent?.trim()).toBe(`Restore the copy from ${date}`)
+    expect(restore.textContent?.trim()).toBe(`Read the copy from ${date}`)
     expect(view.host.textContent).toContain('BroCrew 0.2.0 or later')
     expect(view.host.textContent).not.toContain('checkpoint-7')
     restore.click()
     await settle()
     expect(bridge.calls).toContainEqual({ call: 'restore', checkpointId: 'checkpoint-7' })
     // The verdict the restore answered is what the window draws next.
-    expect(view.q('recovery-banner').textContent).toContain('Read-only history')
+    expect(view.q('recovery-banner').textContent).toContain('Read-only copy.')
   })
 
   it('draws progress while the restore runs', async () => {
@@ -103,7 +105,7 @@ describe('newer data', () => {
     const { view } = await open({ verdict: NEWER_WITHOUT_A_COPY })
     expect(view.all('recovery-restore')).toHaveLength(0)
     expect(labels(view)).toEqual(['Close'])
-    expect(view.host.textContent).toContain('open the workspace with the newer version of BroCrew')
+    expect(view.host.textContent).toContain('Open it with the newer version of BroCrew.')
   })
 })
 
@@ -118,10 +120,10 @@ describe('the history window', () => {
   it('says what it is in a banner, and lists the copy’s conversations', async () => {
     const { view } = await open(script)
     const banner = view.q('recovery-banner')
-    expect(banner.textContent).toContain(`Read-only history from the copy of ${copyDate(COPY_AT)}`)
-    expect(banner.textContent).toContain('agents are stopped')
-    expect(banner.textContent).toContain(
-      'return to the newer data, then open it with the newer version of BroCrew',
+    expect(banner.textContent).toContain('Read-only copy.')
+    expect(view.q('recovery-return').textContent).toBe('Return to the newer data')
+    expect(view.q('recovery-body').textContent).toContain(
+      `You're reading a recovery copy from ${copyDate(COPY_AT)}.`,
     )
     const rows = view.all('recovery-conversation')
     expect(rows.map((row) => row.querySelector('.row-title')?.textContent)).toEqual([
@@ -224,7 +226,9 @@ describe('history reads and a changing verdict', () => {
     expect(bridge.calls.filter((c) => c.call === 'transcript')).toEqual([])
     held.release()
     await settle()
-    expect(view.q('recovery-heading').textContent).toContain('This workspace needs a newer BroCrew')
+    expect(view.q('recovery-heading').textContent).toContain(
+      'This workspace needs a newer BroCrew.',
+    )
   })
 
   it('a transcript that answers after the verdict changed is dropped', async () => {
@@ -347,7 +351,7 @@ describe('recorded rows whose controls need what this window lacks', () => {
     expect(view.q('queued-state').textContent).toContain('not sent')
 
     // The question is settled with the copy's note, and none of its choices can be pressed.
-    expect(view.q('user-input-answered').textContent).toContain('history from a copy')
+    expect(view.q('user-input-answered').textContent).toContain('Read-only copy.')
     const choices = view.all('user-input-choice-beam') as HTMLButtonElement[]
     expect(choices).toHaveLength(2)
     expect(choices.every((choice) => choice.disabled)).toBe(true)
@@ -378,7 +382,10 @@ describe('the failure screen', () => {
           .map((el) => el.textContent?.trim())
           .join(' ')
         if (canRetry) seen.add(words.replace('Try again.', ''))
-        expect(view.q('recovery-detail').textContent).toBe(`The coordinator stopped: ${reason}.`)
+        const shown = view.q('error-details-text').textContent ?? ''
+        if (reason === 'replaced-outside')
+          expect(shown).toMatch(/^It was changed after its copy from /)
+        else expect(shown).toBe(`The coordinator stopped: ${reason}.`)
         expect(view.all('recovery-retry')).toHaveLength(canRetry ? 1 : 0)
         expect(view.all('recovery-close')).toHaveLength(1)
         view.unmount()
@@ -395,7 +402,9 @@ describe('the failure screen', () => {
     view.q('recovery-retry').click()
     await settle()
     expect(bridge.calls).toContainEqual({ call: 'retry' })
-    expect(view.q('recovery-heading').textContent).toContain('This workspace needs a newer BroCrew')
+    expect(view.q('recovery-heading').textContent).toContain(
+      'This workspace needs a newer BroCrew.',
+    )
   })
 
   it('a start that failed after the data opened says so, quotes the error, and offers Try again', async () => {
@@ -409,23 +418,39 @@ describe('the failure screen', () => {
     })
     expect(view.q('recovery-heading').textContent).toContain("BroCrew couldn't finish starting")
     const body = view.all('recovery-body').map((el) => el.textContent?.trim())
-    expect(body.join(' ')).toContain('Its data opened; something else failed.')
-    expect(body.join(' ')).not.toContain("couldn't read")
-    expect(body.at(-1)).toBe('Try again.')
-    expect(view.q('recovery-detail').textContent).toBe(
+    expect(body).toEqual(['Its data opened; something else failed.'])
+    expect(view.q('recovery-retry').textContent).toBe('Try again')
+    expect(view.q('error-details-text').textContent).toBe(
       'listen EADDRINUSE: address already in use 127.0.0.1:9555',
     )
     expect(labels(view)).toEqual(['Try again', 'Close'])
   })
 
-  it('names the two kinds of change from outside differently', async () => {
+  it('gives the short next step for both kinds of outside change', async () => {
     const journal = await open({
       verdict: { kind: 'failed', reason: 'replaced-outside', canRetry: false, where: 'journal' },
     })
-    expect(journal.view.host.textContent).toContain('while a restore was unfinished')
+    expect(journal.view.q('recovery-heading').textContent).toBe('Changed outside BroCrew.')
+    expect(journal.view.q('recovery-body').textContent).toBe(
+      'Nothing was deleted. Open it with the version that changed it.',
+    )
+    expect(journal.view.q('error-details-text').textContent).toContain(
+      'while a restore was unfinished',
+    )
     journal.view.unmount()
-    const gate = await open({ verdict: failed('replaced-outside', false) })
-    expect(gate.view.host.textContent).toContain(`after its copy from ${copyDate(COPY_AT)}`)
+    const gate = await open({
+      verdict: {
+        kind: 'failed',
+        reason: 'replaced-outside',
+        canRetry: false,
+        where: 'gate',
+        checkpointCreatedAt: COPY_AT,
+      },
+    })
+    expect(gate.view.host.textContent).toContain('Open it with the version that changed it.')
+    expect(gate.view.q('error-details-text').textContent).toContain(
+      `after its copy from ${copyDate(COPY_AT)}`,
+    )
   })
 })
 
@@ -468,7 +493,7 @@ describe('starting up', () => {
     expect(labels(view)).toEqual([])
     bridge.deliver({ ...HISTORY_ONLY })
     await settle()
-    expect(view.q('recovery-banner').textContent).toContain('Read-only history')
+    expect(view.q('recovery-banner').textContent).toContain('Read-only copy.')
     expect(view.all('recovery-conversation')).toHaveLength(0)
   })
 })
@@ -488,9 +513,11 @@ describe('who else is using the workspace', () => {
         ownership: 'unknown',
       },
     })
-    expect(words(view)).toContain('Another BroCrew may be using this workspace')
+    expect(words(view)).toContain('Another BroCrew may be using this workspace.')
     expect(words(view)).not.toMatch(/Another copy of BroCrew (is using|has)/)
-    expect(words(view)).toContain('If another copy of BroCrew is open on this workspace')
+    expect(words(view)).toContain(
+      'If another copy of BroCrew is open on this workspace, close it, then try again.',
+    )
     expect(labels(view)).toEqual(['Try again', 'Close'])
   })
 
@@ -505,12 +532,10 @@ describe('who else is using the workspace', () => {
         },
       })
       expect(view.q('recovery-heading').textContent).toContain(
-        'Another copy of BroCrew is using this workspace',
+        'Another BroCrew is using this workspace.',
       )
       expect(words(view)).toContain(
-        canRetry
-          ? 'Close the other copy of BroCrew, then try again.'
-          : 'Close the other copy of BroCrew, then open this one again.',
+        canRetry ? 'Close it, then try again.' : 'Close it, then restart BroCrew.',
       )
       expect(labels(view)).toEqual(canRetry ? ['Try again', 'Close'] : ['Close'])
       view.unmount()
@@ -523,6 +548,31 @@ describe('who else is using the workspace', () => {
     })
     expect(view.q('recovery-heading').textContent).toContain('the return to the newer data')
     expect(view.host.textContent).not.toContain('the restore')
+  })
+
+  it('says what is kept when it is, and what to do when nothing can help', async () => {
+    const rolled = await open({
+      verdict: {
+        kind: 'failed',
+        reason: 'restore-failed',
+        canRetry: true,
+        during: 'restore',
+      },
+    })
+    expect(words(rolled.view)).toContain('Nothing was deleted.')
+    rolled.view.unmount()
+    const unreadable = await open({
+      verdict: { kind: 'failed', reason: 'recovery-unreadable', canRetry: false, detail: 'x' },
+    })
+    expect(words(unreadable.view)).toContain(
+      'If a newer version of BroCrew has used this workspace, open it with that one. If not, leave data unchanged.',
+    )
+    unreadable.view.unmount()
+    const stuck = await open({
+      verdict: { kind: 'failed', reason: 'database-unreadable', canRetry: false },
+    })
+    expect(words(stuck.view)).toContain('Nothing was changed.')
+    expect(words(stuck.view)).toContain('ask whoever helps you with BroCrew')
   })
 })
 
@@ -552,7 +602,7 @@ describe('Close, and the edges', () => {
   it('opened outside BroBot, it says so instead of breaking', async () => {
     const view = mount(RecoveryApp, { bridge: null }, { width: 800, height: 600 })
     await settle()
-    expect(view.q('recovery-no-bridge').textContent).toContain('Open recovery in BroCrew')
+    expect(view.q('recovery-no-bridge').textContent).toContain('Open this from BroCrew.')
     expect(view.host.querySelectorAll('button')).toHaveLength(0)
   })
 })

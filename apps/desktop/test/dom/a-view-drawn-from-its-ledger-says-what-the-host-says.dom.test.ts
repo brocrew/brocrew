@@ -392,7 +392,7 @@ describe('what the header and the drawer say of a view drawn from its ledger', (
       expect(fixed.picker, `${name}: the model picker`).toBe(false)
       expect(fixed.mode.dataset.changeable, `${name}: the approval mode`).toBe('false')
       expect((fixed.mode as HTMLInputElement).disabled, name).toBe(true)
-      expect(fixed.mode.closest('label')?.title, `${name}: why`).toContain('can’t be changed')
+      expect(fixed.mode.closest('label')?.title, `${name}: why`).toContain("Settings can't change")
     }
   })
 })

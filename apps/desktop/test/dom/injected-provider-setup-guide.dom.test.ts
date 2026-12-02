@@ -86,7 +86,7 @@ afterEach(() => {
   Reflect.deleteProperty(window, 'api')
 })
 
-it('the real Providers screen displays selected tool, command and instructions rather than ambient guidance', async () => {
+it('the real Providers screen displays selected tool, command and supplied instructions rather than ambient guidance', async () => {
   const out = fixture()
   const m = surface(ProvidersScreen, out.api, screenProps())
   await settle()
@@ -95,10 +95,11 @@ it('the real Providers screen displays selected tool, command and instructions r
   m.q('setup-sign-in').click()
   await settle()
   expect(m.q('setup-command').textContent).toBe(fern.signInCommand)
-  expect(m.q('provider-card').textContent).toContain(fern.signInInstructions)
+  expect(m.q('setup-instructions').textContent?.trim()).toBe(fern.signInInstructions)
   m.q('provider-inline-setup').querySelector<HTMLButtonElement>('.setup-heading > button')!.click()
   await settle()
-  expect(m.q('provider-card').textContent).toContain(fern.tool)
+  expect(m.host.querySelector('[data-cy="provider-inline-setup"]')).toBeNull()
+  expect(m.q('provider-card').textContent).toContain('Set up Fern')
   expect(m.q('provider-card').textContent).not.toContain('Ambient')
 })
 

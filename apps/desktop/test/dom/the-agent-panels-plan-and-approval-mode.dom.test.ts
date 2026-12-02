@@ -78,7 +78,7 @@ describe('plan first, beside the model and effort', () => {
     // Beside the model and effort, in the same row of the strip.
     expect(plan.parentElement).toBe(m.q('card-run-effort').parentElement)
     expect(plan.title).toContain('Applies from your next message.')
-    expect(plan.title).toContain('not a safety gate')
+    expect(plan.title).toContain('Commands can still run.')
 
     plan.click()
     await settle()
@@ -107,7 +107,7 @@ describe('plan first, beside the model and effort', () => {
     const there = deferred.m.q('card-run-plan')
     expect(there.tagName).toBe('SPAN')
     expect(there.dataset.state).toBe('deferred')
-    expect(there.title).toContain('start work on the plan')
+    expect(there.title).toBe('Review the plan below to start work.')
   })
 
   it('a queued start is not pressed twice, and the chip keeps what runs', async () => {

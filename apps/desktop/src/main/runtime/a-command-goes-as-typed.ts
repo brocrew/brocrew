@@ -125,28 +125,9 @@ export function mightBeAPersonsCommand(
   )
 }
 
-/**
- * 🔴 **The sentence a person reads when a command carries attachments** (`R42`'s fourth clause).
- *
- * ⚑ **It names the command and ends on the fact they need**: nothing was sent. ⚠️ **Where the words
- * go next differs by door**: a send hands them back to the box (`019`); a held message that met this
- * at its flush is ended with this as its reason, and its row offers them back. ⚑ **It says what to do
- * rather than only what is wrong** — `239`'s rule that the way forward is stated in the refusal.
- *
- * ⛔ **`listed` decides how much it claims**: a command the provider's list named IS one; a word the
- * host judged only by its shape — no list could be had, or the list was cut short — merely reads
- * as one, and the sentence says so rather than calling `/etc` a command. ⚠️ **One sentence for both
- * of those causes, so it names neither**: *could not confirm it* is true of a list that never came
- * and of one that came without this name's row (708's second review).
- */
-export function aCommandTakesNoAttachments(word: string, listed: boolean): string {
-  const what = listed
-    ? `${word} is a command`
-    : `${word} reads as a command (this conversation's command list could not confirm it)`
-  return (
-    `${what}, and a command takes no attachments — remove them to run it, or send them in a ` +
-    `message of their own. Nothing has been sent.`
-  )
+/** The existing command refusal tells the person how to remove its attachments. */
+export function aCommandTakesNoAttachments(): string {
+  return 'Commands take no attachments. Remove them.'
 }
 
 /**
@@ -162,7 +143,7 @@ export class ACommandTakesNoAttachments extends Error {
     readonly word: string,
     readonly listed: boolean,
   ) {
-    super(aCommandTakesNoAttachments(word, listed))
+    super(aCommandTakesNoAttachments())
     this.name = 'ACommandTakesNoAttachments'
   }
 }

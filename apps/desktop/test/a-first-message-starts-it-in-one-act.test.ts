@@ -360,7 +360,7 @@ describe('735, D-017b · a person’s message continues a conversation in one ac
       const refused = notSentOf(await host.startAndSend(id, '/usage', window, [notes]))
 
       expect(refused.refusedBy).toBe('after-the-start')
-      expect(refused.said).toContain('/usage')
+      expect(refused.said).toBe('Commands take no attachments. Remove them.')
       // ⚑ **D-017b · the send's own words, and nothing about a process** (`05` rule 5): it said
       // *"…was stopped again, so it is still open, with nothing running in it"*.
       expect(refused.said).not.toMatch(/running|stopped|started/i)
@@ -467,7 +467,7 @@ describe('735, D-017b · a person’s message continues a conversation in one ac
       const refused = notSentOf(await host.startAndSend(id, '/usage', window, [notes]))
 
       expect(refused.refusedBy).toBe('after-the-start')
-      expect(refused.said).toContain('/usage')
+      expect(refused.said).toBe('Commands take no attachments. Remove them.')
       expect(refused.said).not.toMatch(/running|stopped|started/i)
       expect(refused.running).toBeNull()
       await letItSettle()

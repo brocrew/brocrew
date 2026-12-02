@@ -30,33 +30,22 @@ export function modelPickerSection(
   const held = lists.held(provider, profileId)
   const list = held?.state === 'answered' ? held.list : null
   const name = suppliedName ?? 'This provider'
-  const field =
-    held?.state === 'unread'
-      ? {
-          message:
-            ready === false
-              ? `${name} isn't set up. Set it up in Settings → Providers.`
-              : `${name} didn't answer. Try again.`,
-          tone: 'warn' as const,
-          remedy: null,
-          detail: held.why,
-          retry: ready !== false,
-          notSetUp: ready === false,
-        }
-      : modelField({
-          catalogue:
-            list === null
-              ? null
-              : (list.notAsked ?? {
-                  ok: true,
-                  models: list.models.filter((row) => row.addedBy === 'the-provider'),
-                }),
-          ready,
-          profileExists: true,
-          provider: name,
-          signIn: capabilities?.[provider]?.signIn ?? PENDING,
-          reprovision: capabilities?.[provider]?.reprovisionAuth ?? PENDING,
-        })
+  const field = modelField({
+    catalogue:
+      held?.state === 'unread'
+        ? { ok: false, reason: 'refused', detail: held.why }
+        : list === null
+          ? null
+          : (list.notAsked ?? {
+              ok: true,
+              models: list.models.filter((row) => row.addedBy === 'the-provider'),
+            }),
+    ready,
+    profileExists: true,
+    provider: name,
+    signIn: capabilities?.[provider]?.signIn ?? PENDING,
+    reprovision: capabilities?.[provider]?.reprovisionAuth ?? PENDING,
+  })
   const current = startsOn?.provider === provider ? startsOn.model : null
   return {
     provider,

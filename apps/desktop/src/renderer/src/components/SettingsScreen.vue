@@ -251,8 +251,8 @@ async function tabKey(event: KeyboardEvent, current: SettingsTab): Promise<void>
           <p>
             {{
               props.store.identities.value?.defaultApprovalMode === 'auto'
-                ? 'Runs without asking. Use it only where you trust the agent with your files.'
-                : 'Asks when an action needs permission.'
+                ? 'Runs without asking.'
+                : 'Asks before acting.'
             }}
           </p>
           <p v-if="approvalError" role="alert">{{ approvalError }}</p>

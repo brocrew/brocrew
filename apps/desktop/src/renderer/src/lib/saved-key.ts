@@ -12,11 +12,11 @@ export function keyCantBeRead(status: ApiKeyStatus | null | undefined): boolean 
  */
 export function unreadableKeySays(
   status: ApiKeyStatus,
-  name: string,
+  _name: string,
   loginBehindTheKey: boolean,
 ): string {
   if (status.unreadableReason !== undefined) return status.unreadableReason
   return loginBehindTheKey
-    ? `This computer can’t read it, so ${name} won’t start. Save it again, or remove it to use the sign-in.`
-    : `This computer can’t read it, so ${name} won’t start. Save it again.`
+    ? "Saved key can't be read. Save it again or remove it to use the sign-in."
+    : "Saved key can't be read. Save it again."
 }

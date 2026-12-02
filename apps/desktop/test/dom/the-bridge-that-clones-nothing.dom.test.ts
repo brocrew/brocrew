@@ -187,7 +187,12 @@ describe('cancelling a sign-in reaches the host (361 §1, the defect)', () => {
     // did until `361`, because `cancelSignIn` was the one gesture in the panel with no `catch` and
     // its rejection became an unhandled one. ⚠️ A cancel that could not be delivered has to say so,
     // or the sign-in it did not stop goes on looking cancelled.
-    expect(m.q('sign-in-notice').textContent ?? '').toContain('no sign-in is running')
+    expect(m.q('sign-in-notice').textContent ?? '').toContain("Couldn't cancel sign-in")
+    expect(
+      [...m.host.querySelectorAll('[data-cy="error-details-text"]')]
+        .map((one) => one.textContent)
+        .join(' '),
+    ).toContain('no sign-in is running')
   })
 })
 

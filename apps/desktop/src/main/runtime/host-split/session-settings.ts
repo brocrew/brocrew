@@ -1,7 +1,6 @@
 import { type Caller, aPersonIsAsking } from '../conversation-caller'
 import {
   type ApprovalModeDisclosure,
-  PROVIDER_NAME,
   type ProviderConfigInfo,
   type RuntimeChangeMessage,
 } from '../../../shared/runtime-ipc'
@@ -322,7 +321,7 @@ export class SessionSettings {
         // stopped planning, was never persisted as such, and never said anything — the half-gesture
         // that ruling exists to prevent. Nothing has moved at this line.
         if (!named.on) {
-          throw new Error('Ending plan mode is the go-ahead: send it as a message.')
+          throw new Error('To end planning, send a message.')
         }
         await session.handle.setPlanMode(true)
         await this.host.recordCommand(
@@ -388,16 +387,12 @@ export class SessionSettings {
     if (change.kind === 'reasoningEffort' && change.effort !== undefined) {
       return { named: { kind: 'reasoningEffort', effort: change.effort }, list }
     }
-    const said = (model: string, effort: string | null | undefined): string | null => {
+    const said = (effort: string | null | undefined): string | null => {
       if (effort !== undefined) return effort
-      throw new Error(
-        list.notAsked === null
-          ? `${PROVIDER_NAME[provider]} names no default effort “${model}” offers, so nothing was changed: choose an effort by name`
-          : `${PROVIDER_NAME[provider]} could not be asked which efforts “${model}” offers, so nothing was changed: choose an effort by name`,
-      )
+      throw new Error("Couldn't read the default. Choose an effort by name.")
     }
     const effortOf = (model: string): string | null =>
-      said(model, this.host.modelCatalogues().theEffortOfAModelNamedAlone(list, provider, model))
+      said(this.host.modelCatalogues().theEffortOfAModelNamedAlone(list, provider, model))
     const runs = this.host.thePairItRunsOn(sessionId)
     if (change.kind === 'reasoningEffort') {
       return {
@@ -410,11 +405,7 @@ export class SessionSettings {
       this.host.modelCatalogues().theProvidersDefaultIn(list, provider, runs?.effort ?? undefined)
         ?.model
     if (model === undefined) {
-      throw new Error(
-        list.notAsked === null
-          ? `${PROVIDER_NAME[provider]} names no default model and effort, so nothing was changed: choose a model by name`
-          : `${PROVIDER_NAME[provider]} could not be asked which model is its default, so nothing was changed: choose a model by name`,
-      )
+      throw new Error("Couldn't read the default. Choose a model by name.")
     }
     const itsRow = theListedRow(list.rows, model)
     const effort = runs?.effort ?? null
@@ -427,7 +418,7 @@ export class SessionSettings {
         ? (effort ?? effortOf(model))
         : effort !== null && theEffortsOf(itsRow).includes(effort)
           ? effort
-          : said(model, theEffortWhenNoneIsNamed(itsRow, list.rows))
+          : said(theEffortWhenNoneIsNamed(itsRow, list.rows))
     return {
       named:
         follows === effort ? { kind: 'model', model } : { kind: 'model', model, effort: follows },

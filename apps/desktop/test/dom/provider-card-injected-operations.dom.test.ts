@@ -177,7 +177,11 @@ it('uses injected key operations, clears the draft before completion and keeps s
   out.m.q('provider-key-check').click()
   await settle()
   expect(out.api.checkApiKey).toHaveBeenCalledExactlyOnceWith({ provider: 'claude' })
-  expect(out.m.q('provider-key-said').textContent).toBe('Fern supplied refusal.')
+  expect(out.m.q('provider-key-said').textContent?.trim()).toBe('Key check failed. Try again.')
+  expect(
+    out.m.host.querySelector('[data-cy="provider-key"] [data-cy="error-details-text"]')
+      ?.textContent,
+  ).toBe('Fern supplied refusal.')
   out.m.q('provider-key-remove').click()
   await settle()
   expect(out.api.removeApiKey).toHaveBeenCalledExactlyOnceWith({ provider: 'claude' })

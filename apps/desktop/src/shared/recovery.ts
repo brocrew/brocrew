@@ -28,7 +28,9 @@ export type StartupVerdict =
       readonly checkpointCreatedAt?: string
       /** Which journaled operation failed, when one did. */
       readonly during?: 'restore' | 'return'
-      /** The check's own sentence, shown small so a person can quote it. */
+      /** A short problem and action supplied by a typed out-of-space result. */
+      readonly summary?: string
+      /** The check's complete diagnostic, available behind Details. */
       readonly detail?: string
     }
 

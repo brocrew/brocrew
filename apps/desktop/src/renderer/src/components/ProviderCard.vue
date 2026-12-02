@@ -19,6 +19,7 @@ import { localFormat } from '../../../shared/local-time'
 import { modelListSays, resourcesSays } from '../lib/provider-card-says'
 import type { ModelLists } from '../lib/model-lists'
 import { readableError } from '../lib/session-record'
+import { signInProblem } from '../lib/credential-words'
 import { usageTitle } from '../lib/usage-limit'
 import { useModelLists } from '../composables/useModelLists'
 import type { ProviderSetupSays } from '../lib/provider-setup'
@@ -32,6 +33,7 @@ import { modelsAfterConnection } from '../lib/models-after-connection'
 import { useProviderSetup } from '../composables/useProviderSetup'
 import { useProviderCardUsage } from '../composables/useProviderCardUsage'
 import ProviderInstall from './ProviderInstall.vue'
+import ErrorDetails from './ErrorDetails.vue'
 import ProviderSetupProgress from './ProviderSetupProgress.vue'
 import ProviderConnections from './ProviderConnections.vue'
 import LoadingCards from './LoadingCards.vue'
@@ -121,7 +123,11 @@ const nativeSetup = useProviderSetup(
     if (!cardOpen) return
     await aPersonChecksAgain(false)
     if (operation === 'signIn' && auth.value?.state === 'usable')
-      noticeSays(nativeSetup.state.value?.completedSignInMessage ?? 'Signed in.', false)
+      noticeSays(
+        nativeSetup.state.value?.completedSignInMessage ?? 'Signed in.',
+        false,
+        'Signed in.',
+      )
   },
 )
 const programMissing = computed(() => props.version?.program?.standing === 'missing')
@@ -177,12 +183,14 @@ const access =
   )
 const { auth, authBusy, asked, withGesture, check } = access
 const authNotice = ref<string | null>(null)
+const authNoticeSummary = ref<string | null>(null)
 /** Whether the notice above warns or refuses, rather than saying how a gesture is going. */
 const authNoticeWarns = ref(false)
 
 /** The notice a login gesture answers with, and whether it warns. */
-function noticeSays(text: string | null, warns: boolean): void {
+function noticeSays(text: string | null, warns: boolean, summary?: string): void {
   authNotice.value = text
+  authNoticeSummary.value = text === null ? null : (summary ?? text)
   authNoticeWarns.value = warns
 }
 /** A person's Check again: the login, and the program and its version with it. */
@@ -200,7 +208,11 @@ async function aPersonChecksAgain(publishChange = true): Promise<void> {
     await Promise.all([props.readVersions(), check(probe)])
   }
   if (probe && provider === props.provider && auth.value?.state === 'usable')
-    noticeSays(descriptor.value?.signIn.manualProbeSuccess ?? 'Sign-in works.', false)
+    noticeSays(
+      descriptor.value?.signIn.manualProbeSuccess ?? 'Sign-in works.',
+      false,
+      'Sign-in works.',
+    )
   if (cardOpen && provider === props.provider && auth.value?.state === 'usable') {
     if (publishChange) emit('authChanged', DEFAULT_PROFILE_ID)
     await refreshConnectedModels()
@@ -215,8 +227,9 @@ async function copyMachineSignIn(): Promise<void> {
       noticeSays(
         outcome === 'replaced'
           ? 'Copied your machine sign-in into this profile.'
-          : 'Both sign-ins expired. Sign in again.',
+          : 'Sign-in expired.',
         outcome !== 'replaced',
+        outcome === 'replaced' ? 'Sign-in copied.' : "Sign-in wasn't copied.",
       )
     } catch (error) {
       noticeSays(readableError(error), true)
@@ -232,7 +245,11 @@ async function signInHere(): Promise<boolean> {
   }
   let connected = false
   await withGesture('signing-in', async () => {
-    noticeSays('Finish signing in in your browser, then come back.', false)
+    noticeSays(
+      'Finish signing in in your browser, then come back.',
+      false,
+      'Finish signing in in your browser.',
+    )
     try {
       const result = await client.signInProvider(asked())
       if (result.success || auth.value?.state !== 'usable') auth.value = result.state
@@ -242,6 +259,7 @@ async function signInHere(): Promise<boolean> {
           ? (result.presentation?.message ?? 'Signed in.')
           : (result.detail ?? 'The sign-in did not complete.'),
         !result.success,
+        result.success ? 'Signed in.' : "Couldn't sign in. Try again.",
       )
     } catch (error) {
       noticeSays(readableError(error), true)
@@ -260,7 +278,7 @@ async function cancelSignIn(): Promise<void> {
   try {
     await client.cancelProviderSignIn(asked())
   } catch (error) {
-    noticeSays(readableError(error), true)
+    noticeSays(readableError(error), true, "Couldn't cancel sign-in. Try again.")
   }
 }
 
@@ -312,7 +330,6 @@ const apiKey = useProviderKey(
   client,
   () => props.provider,
   () => name.value,
-  () => props.capabilities,
 )
 const {
   authHint,
@@ -327,7 +344,6 @@ const {
   keyStatus,
   loginBehindTheKey,
   readKey,
-  renewalSends,
   saveKey,
 } = apiKey
 
@@ -490,7 +506,9 @@ async function checkSetup(): Promise<void> {
       setupCheckFailure.value =
         auth.value?.state === 'usable'
           ? 'The provider program is not ready. Check its version below.'
-          : 'Not connected. Sign in or check your API key.'
+          : canSetUpSignIn.value
+            ? 'Not connected. Sign in.'
+            : 'Not connected. Add an API key.'
   } finally {
     setupChecking.value = false
   }
@@ -621,12 +639,7 @@ defineExpose({ beginSetup })
         @cancel="nativeSetup.cancel()"
       />
       <p v-if="!programMissing && !configured && !settingUp" class="line">
-        {{
-          props.version?.program?.from === 'carried'
-            ? `${name} is included.`
-            : `Set up ${props.setup?.tool ?? name}.`
-        }}
-        Sign in or use an API key.
+        Set up {{ name }}: Sign in or use an API key.
       </p>
       <p
         v-if="atItsLimit && !programMissing"
@@ -688,7 +701,7 @@ defineExpose({ beginSetup })
           class="bb-button"
           data-cy="setup-sign-in"
           :disabled="setupBusy || !canSetUpSignIn"
-          :title="!canSetUpSignIn && signIn.state !== 'available' ? signIn.reason : undefined"
+          :title="!canSetUpSignIn ? 'Sign-in unavailable.' : undefined"
           @click="setupSignIn"
         >
           Sign in
@@ -712,10 +725,8 @@ defineExpose({ beginSetup })
         </button>
       </div>
       <div v-if="setupExternal && props.setup" class="setup-command">
-        <p class="line">
-          Run this command in {{ props.setup.shell }}. Follow its sign-in, then come back here.
-        </p>
-        <p v-if="props.setup.signInInstructions" class="line">
+        <p class="line">Run this in {{ props.setup.shell }}, then come back.</p>
+        <p v-if="props.setup.signInInstructions" class="line" data-cy="setup-instructions">
           {{ props.setup.signInInstructions }}
         </p>
         <code data-cy="setup-command">{{ props.setup.signInCommand }}</code>
@@ -735,9 +746,10 @@ defineExpose({ beginSetup })
           data-cy="setup-key-input"
       /></label>
       <p v-if="setupKey || keyStatus?.set" class="line quiet">{{ checkSpends }}</p>
-      <p v-if="signIn.state !== 'available' && !setupKey && !props.setup" class="line quiet">
-        {{ signIn.reason }}
-      </p>
+      <template v-if="signIn.state !== 'available' && !setupKey && !props.setup">
+        <p class="line quiet">Sign-in unavailable.</p>
+        <ErrorDetails :detail="signIn.reason" />
+      </template>
       <ProviderSetupProgress
         v-if="nativeSignIn"
         :progress="nativeSetup.state.value?.progress ?? ''"
@@ -759,14 +771,19 @@ defineExpose({ beginSetup })
         </button>
       </div>
       <p v-if="authNotice" class="line" :class="{ warn: authNoticeWarns }" role="status">
-        {{ authNotice }}
+        {{ authNoticeSummary }}
       </p>
+      <ErrorDetails v-if="authNotice && authNoticeSummary !== authNotice" :detail="authNotice" />
       <p v-if="setupCheckFailure" class="line warn" role="status">
         {{ setupCheckFailure }}
       </p>
       <p v-if="keySaid" class="line" :class="{ warn: keySaid.tone === 'warn' }" role="status">
-        {{ keySaid.text }}
+        {{ keySaid.summary ?? keySaid.text }}
       </p>
+      <ErrorDetails
+        v-if="keySaid?.summary && keySaid.summary !== keySaid.text"
+        :detail="keySaid.text"
+      />
     </section>
 
     <CardSection
@@ -825,13 +842,10 @@ defineExpose({ beginSetup })
       <p v-else-if="auth === null" class="line quiet">Asking {{ name }}…</p>
       <template v-else>
         <div v-if="nativeSignIn" class="native-sign-in">
-          <p
-            v-if="auth.state === 'stale' || auth.state === 'unknown'"
-            class="line"
-            data-cy="provider-auth-result"
-          >
-            {{ auth.reason }}
+          <p class="line" data-cy="provider-auth-result">
+            {{ signInProblem(auth) }}
           </p>
+          <ErrorDetails :detail="auth.reason" />
           <p class="line">Sign in with {{ props.setup?.tool ?? name }}.</p>
           <div class="actions">
             <button
@@ -874,6 +888,7 @@ defineExpose({ beginSetup })
           :reprovision="reprovision"
           :busy="authBusy"
           :notice="authNotice"
+          :notice-summary="authNoticeSummary"
           @check="aPersonChecksAgain()"
           @reprovision="copyMachineSignIn"
           @sign-in="signInHere"
@@ -888,11 +903,12 @@ defineExpose({ beginSetup })
         class="line quiet"
         data-cy="provider-auth-notice"
       >
-        {{ authNotice }}
+        {{ authNoticeSummary }}
       </p>
-      <p v-if="renewalSends !== null" class="line quiet" data-cy="provider-login-renewal">
-        {{ renewalSends }}
-      </p>
+      <ErrorDetails
+        v-if="auth?.state === 'usable' && authNotice && authNoticeSummary !== authNotice"
+        :detail="authNotice"
+      />
     </CardSection>
 
     <ProviderKeyPart
@@ -953,7 +969,7 @@ defineExpose({ beginSetup })
     />
   </article>
   <LoadingCards v-else-if="catalogueState.state === 'loading'" :count="1" />
-  <p v-else data-cy="provider-catalogue-status" role="status">
+  <div v-else data-cy="provider-catalogue-status" role="status">
     {{
       catalogueState.state === 'unread'
         ? "Couldn't load providers."
@@ -962,7 +978,8 @@ defineExpose({ beginSetup })
     <button v-if="catalogueState.state === 'unread'" type="button" @click="catalogue.read()">
       Try again
     </button>
-  </p>
+    <ErrorDetails v-if="catalogueState.state === 'unread'" :detail="catalogueState.why" />
+  </div>
 </template>
 
 <style scoped src="./ProviderCard.css"></style>

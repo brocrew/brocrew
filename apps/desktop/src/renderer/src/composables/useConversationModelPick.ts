@@ -69,7 +69,7 @@ export function useConversationModelPick(
     const press = ++presses
     const answer = await sources.pickModel()?.(pick)
     if (press === presses && asked === sources.session()?.sessionId && answer) {
-      became.value = whatAPickBecameSays(answer, sources.providerName(session.provider))
+      became.value = whatAPickBecameSays(answer)
     }
     return null
   }

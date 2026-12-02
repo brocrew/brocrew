@@ -167,8 +167,8 @@ describe('§2 · the second door a person starts a conversation from', () => {
   it('shows the same short approval wording at both entry points', async () => {
     await page.viewport(REAL.width, REAL.height)
     const descriptions = {
-      ask: 'Asks when an action needs permission.',
-      auto: 'Runs without asking. Use it only where you trust the agent with your files.',
+      ask: 'Asks before acting.',
+      auto: 'Runs without asking.',
     }
     for (const mode of ['ask', 'auto'] as const) {
       const team = openSheet({ defaultApprovalMode: mode })

@@ -4,14 +4,13 @@ import { CHANGEABLE_LIVE_IN, providerIsFixed } from '../src/renderer/src/lib/fro
 import { SUPPORTED_PROVIDERS } from '../../../packages/runtime/src'
 import { providerName } from '../src/shared/runtime-ipc'
 
-describe('"model and approvals you can change later, in the Agent tab" — the two live controls', () => {
-  it('and the sentence names them together, once, for every provider', () => {
+describe('the short provider summary and settings destination', () => {
+  it('the short sentence names each provider and its fixed choice', () => {
     for (const provider of SUPPORTED_PROVIDERS) {
       const said = providerIsFixed(provider)
       expect(said).toContain(providerName(provider))
       expect(said, 'the wire id reached a sentence a person reads').not.toContain(provider)
-      expect(said).toContain(CHANGEABLE_LIVE_IN)
-      expect(said.split(CHANGEABLE_LIVE_IN)).toHaveLength(2)
+      expect(said).toBe(`Runs on ${providerName(provider)}. Can't change later.`)
     }
   })
 

@@ -2,6 +2,7 @@
 import type { useProviderKey } from '../composables/useProviderKey'
 import { fullTime } from '../lib/clock'
 import CardSection from './CardSection.vue'
+import ErrorDetails from './ErrorDetails.vue'
 
 /** A provider card's API key part: the saved key, or the field to paste one. */
 const props = defineProps<{
@@ -82,9 +83,7 @@ const {
       </div>
     </template>
     <template v-else>
-      <p v-if="!keyEditing" class="line quiet" data-cy="provider-key-none">
-        No API key saved. A saved key overrides sign-in.
-      </p>
+      <p v-if="!keyEditing" class="line quiet" data-cy="provider-key-none">No API key.</p>
       <form class="key-form" @submit.prevent="saveKey">
         <input
           v-model="keyDraft"
@@ -109,8 +108,12 @@ const {
       data-cy="provider-key-said"
       role="status"
     >
-      {{ keySaid.text }}
+      {{ keySaid.summary ?? keySaid.text }}
     </p>
+    <ErrorDetails
+      v-if="keySaid?.summary && keySaid.summary !== keySaid.text"
+      :detail="keySaid.text"
+    />
   </CardSection>
 </template>
 

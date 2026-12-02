@@ -1,6 +1,5 @@
 import { computed, ref, watch } from 'vue'
-import type { Provider, ProviderCapabilityMap } from '../../../shared/runtime-ipc'
-import { fullTime } from '../lib/clock'
+import type { Provider } from '../../../shared/runtime-ipc'
 import type { ProviderAccess } from '../lib/provider-access'
 import { keyCantBeRead as theKeyCantBeRead, unreadableKeySays } from '../lib/saved-key'
 import { readableError } from '../lib/session-record'
@@ -12,7 +11,6 @@ export function useProviderKey(
   client: ReturnType<typeof useClientProviders>,
   provider: () => Provider,
   name: () => string,
-  capabilities: () => ProviderCapabilityMap | null,
 ) {
   const { auth } = access
 
@@ -21,20 +19,24 @@ export function useProviderKey(
   const keyCantBeRead = computed(() => theKeyCantBeRead(keyStatus.value))
   const keyDraft = ref('')
   const keyBusy = ref(false)
-  const keySaid = ref<{ text: string; tone: 'note' | 'warn' } | null>(null)
+  const keySaid = ref<{ text: string; summary?: string; tone: 'note' | 'warn' } | null>(null)
   const keyEditing = ref(false)
 
+  const couldntRead = (text: string) => ({
+    text,
+    summary: "Couldn't read the key. Try again.",
+    tone: 'warn' as const,
+  })
   watch(
     access.keyError,
     (error) => {
-      if (error !== null) keySaid.value = { text: error, tone: 'warn' }
+      if (error !== null) keySaid.value = couldntRead(error)
     },
     { immediate: true },
   )
   async function readKey(): Promise<void> {
     await access.readKey()
-    if (access.keyError.value !== null)
-      keySaid.value = { text: access.keyError.value, tone: 'warn' }
+    if (access.keyError.value !== null) keySaid.value = couldntRead(access.keyError.value)
   }
 
   /**
@@ -53,16 +55,25 @@ export function useProviderKey(
       const changed = await client.setApiKey({ provider: provider(), key })
       keyStatus.value = changed
       if (changed.refused !== undefined) {
-        keySaid.value = { text: `The key wasn’t saved. ${changed.refused}`, tone: 'warn' }
+        keySaid.value = {
+          text: `The key wasn’t saved. ${changed.refused}`,
+          summary: "Couldn't save the key. Try again.",
+          tone: 'warn',
+        }
       } else {
         keyEditing.value = false
         keySaid.value = {
-          text: changed.notice ?? `Key saved. ${name()}’s new conversations start on it.`,
+          text: changed.notice ?? 'Key saved. New conversations use it.',
+          summary: 'Key saved. New conversations use it.',
           tone: 'note',
         }
       }
     } catch (error) {
-      keySaid.value = { text: readableError(error), tone: 'warn' }
+      keySaid.value = {
+        text: readableError(error),
+        summary: "Couldn't save the key. Try again.",
+        tone: 'warn',
+      }
     } finally {
       keyBusy.value = false
     }
@@ -76,15 +87,16 @@ export function useProviderKey(
       const changed = await client.removeApiKey({ provider: provider() })
       keyStatus.value = changed
       keySaid.value = {
-        text:
-          changed.notice ??
-          (loginBehindTheKey.value
-            ? `Key removed. ${name()}’s new conversations start on its sign-in again.`
-            : 'Key removed.'),
+        text: changed.notice ?? 'Key removed.',
+        summary: 'Key removed.',
         tone: 'note',
       }
     } catch (error) {
-      keySaid.value = { text: readableError(error), tone: 'warn' }
+      keySaid.value = {
+        text: readableError(error),
+        summary: "Couldn't remove the key. Try again.",
+        tone: 'warn',
+      }
     } finally {
       keyBusy.value = false
     }
@@ -107,9 +119,7 @@ export function useProviderKey(
     const status = keyStatus.value
     if (status === null) return ''
     if (status.unreadableReason === undefined && status.inUse) {
-      return loginBehindTheKey.value
-        ? `It outranks the sign-in: ${name()}’s new conversations start on the key.`
-        : `${name()}’s conversations start on this key.`
+      return 'Key saved. New conversations use it.'
     }
     return unreadableKeySays(status, name(), loginBehindTheKey.value)
   })
@@ -118,19 +128,7 @@ export function useProviderKey(
   const checkSpends = computed(() =>
     keyStatus.value?.aCheckSpendsAToken === true
       ? `Checking sends ${name()} “Hi”, which costs a tiny amount.`
-      : `Checking only asks ${name()} for its model list, which costs nothing.`,
-  )
-
-  /**
-   * What a start sends when the provider renews an expired login with a short message. Said only
-   * while no key is saved, since a saved key is what a start runs on then.
-   */
-  const renewalSends = computed(() =>
-    capabilities()?.[provider()]?.loginRenewalMessage?.state === 'available' &&
-    keyStatus.value !== null &&
-    !keyStatus.value.set
-      ? `When this login has expired, starting a conversation renews it by sending ${name()} “ok”, with the instruction “Reply with: ok”.`
-      : null,
+      : 'Free check.',
   )
 
   /** ⚑ One real request to the provider — a few seconds, so the button says it is checking. */
@@ -144,15 +142,16 @@ export function useProviderKey(
       const said = await client.checkApiKey({ provider: provider() })
       keySaid.value = said.ok
         ? {
-            text:
-              said.answeredARequest === true
-                ? `The key works, and its account can pay: ${name()} answered a one-token request on it.`
-                : `The key works: ${name()} answered.`,
+            text: 'Key works.',
             tone: 'note',
           }
-        : { text: said.reason, tone: 'warn' }
+        : { text: said.reason, summary: 'Key check failed. Try again.', tone: 'warn' }
     } catch (error) {
-      keySaid.value = { text: readableError(error), tone: 'warn' }
+      keySaid.value = {
+        text: readableError(error),
+        summary: 'Key check failed. Try again.',
+        tone: 'warn',
+      }
     } finally {
       keyBusy.value = false
       keyChecking.value = false
@@ -161,9 +160,8 @@ export function useProviderKey(
   }
 
   /**
-   * The saved key's account can't pay, said where the key is, with the ways out: credit for that
-   * account, another key, or the login, where removing the key leaves one this provider runs on.
-   * `null` while nothing has been refused.
+   * The saved key's account can't pay, said where the key is, with the ways out: credit,
+   * another key, or the login where removing the key leaves one this provider runs on. `null` while nothing has been refused.
    */
   const keyRefusedSays = computed<string | null>(() => {
     const refused = keyStatus.value?.set === true ? keyStatus.value.refusedForBilling : undefined
@@ -172,11 +170,7 @@ export function useProviderKey(
       refused.aLoginRunsWithoutIt && loginBehindTheKey.value
         ? ', or remove it to run on the sign-in'
         : ''
-    return (
-      `A request on this key was refused at ${fullTime(refused.at)}: the account the key belongs ` +
-      `to can’t pay for it. Add credit to that account, or replace the key${login}. This clears once ` +
-      `a turn or a check on the key works.`
-    )
+    return `This key's account can't pay. Add credit or replace the key${login}.`
   })
 
   function cancelKeyEdit(): void {
@@ -201,7 +195,6 @@ export function useProviderKey(
     loginBehindTheKey,
     readKey,
     removeKey,
-    renewalSends,
     saveKey,
   }
 }

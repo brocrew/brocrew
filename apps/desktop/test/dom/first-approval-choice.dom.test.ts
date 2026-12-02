@@ -74,9 +74,7 @@ it.each(['ask', 'auto'] as const)(
     expect(send.disabled).toBe(false)
     assertDrawn(m.q('first-approval-description'), 'chosen mode description')
     expect(m.q('first-approval-description').textContent).toContain(
-      mode === 'ask'
-        ? 'Asks when an action needs permission.'
-        : 'Runs without asking. Use it only where you trust the agent with your files.',
+      mode === 'ask' ? 'Asks before acting.' : 'Runs without asking.',
     )
     send.click()
     await settle()
@@ -145,9 +143,7 @@ it.each(['ask', 'auto'] as const)(
     )
     expect(m.q('choose-' + mode).getAttribute('aria-pressed')).toBe('true')
     expect(m.q('first-approval-description').textContent).toContain(
-      mode === 'ask'
-        ? 'Asks when an action needs permission.'
-        : 'Runs without asking. Use it only where you trust the agent with your files.',
+      mode === 'ask' ? 'Asks before acting.' : 'Runs without asking.',
     )
     expect((m.q('send-prompt') as HTMLButtonElement).disabled).toBe(false)
     const next = mode === 'ask' ? 'auto' : 'ask'
@@ -156,9 +152,7 @@ it.each(['ask', 'auto'] as const)(
     expect(m.q('choose-' + next).getAttribute('aria-pressed')).toBe('true')
     expect(m.q('choose-' + mode).getAttribute('aria-pressed')).toBe('false')
     expect(m.q('first-approval-description').textContent).toContain(
-      next === 'ask'
-        ? 'Asks when an action needs permission.'
-        : 'Runs without asking. Use it only where you trust the agent with your files.',
+      next === 'ask' ? 'Asks before acting.' : 'Runs without asking.',
     )
     expect(save).not.toHaveBeenCalled()
     m.q('send-prompt').click()
@@ -179,7 +173,7 @@ it('a switch moves at once and returns to the saved state on refusal', async () 
     pendingLine: null,
     changeable: true,
     label: 'Approval mode',
-    now: 'Asks when an action needs permission.',
+    now: 'Asks before acting.',
     note: '',
     reach: '',
     next: 'auto',

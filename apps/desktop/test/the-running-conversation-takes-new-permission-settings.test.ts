@@ -216,7 +216,7 @@ describe('RuntimeHost — changing a setting mid-conversation (076)', () => {
     expect(created.planNeedsGoAhead).toBe(true)
     await expect(
       host.setSessionSetting(created.sessionId, { kind: 'planMode', on: false as true }, sink),
-    ).rejects.toThrow(/go-ahead/)
+    ).rejects.toThrow(/send a message/)
     expect(writes, 'nothing was recorded').toEqual([])
     // ⚠️ **Asserted on the QUEUED value, not the running one**, and a mutation is what taught me the
     // difference. `settings.planMode` is what the last turn ran with, and it does not move until a

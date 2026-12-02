@@ -338,9 +338,7 @@ describe('the composer renders as a multi-line field', () => {
     expect(html).toContain('data-cy="interrupt-session"')
     // The foot says the words are not sent yet; Stop and send's title says what it does.
     expect(html).toContain('Not sent yet · Queue sends it when Codex finishes')
-    expect(html).toContain(
-      'Stop and send — the turn is asked to stop; this is sent once it has ended, or comes back to you if it has not within seconds',
-    )
+    expect(html).toContain('Stop and send (')
   })
 
   /**

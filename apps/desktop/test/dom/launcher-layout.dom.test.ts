@@ -477,11 +477,11 @@ describe('the notes are one grammar in two registers (101 §7)', () => {
     expect(before(m.q('composer-band'), m.q('model-picker-face'))).toBe(true)
     expect(before(m.q('composer-band'), m.q('choose-ask'))).toBe(true)
 
-    // 2 · the error's text is the adapter's sentence and nothing else — seven live-smoke steps read
-    // exactly this element's `textContent`, and a heading folded into it would change all of them.
+    // No reason names a remedy, so the host's own sentence is the visible text.
     expect(m.q('command-error').textContent?.trim()).toBe(
       'codex exited before it started: no such file or directory (cwd)',
     )
+    expect(m.all('error-details')).toHaveLength(0)
   })
 })
 

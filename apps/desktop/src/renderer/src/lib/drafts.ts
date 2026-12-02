@@ -8,6 +8,8 @@ import { reactive, shallowReactive, watch, type WatchStopHandle } from 'vue'
 import { alreadyStagedAs, type DroppedPathVerdict } from '../../../shared/runtime-ipc'
 import { MAX_HANDED_PATHS } from '../../../shared/text-budgets'
 
+export type DraftAttachmentVerdict = DroppedPathVerdict & { readonly summary?: string }
+
 /**
  * What you have typed but not sent, kept per conversation (019).
  *
@@ -55,13 +57,17 @@ export function draftSlot(sessionId: string | null): string {
  */
 export function stageVerdicts(
   base: readonly HandedPath[],
-  verdicts: readonly DroppedPathVerdict[],
-): { next: HandedPath[]; refusal: string | null } {
+  verdicts: readonly DraftAttachmentVerdict[],
+): { next: HandedPath[]; refusal: string | null; refusalSummary?: string } {
   const next = [...base]
   let refusal: string | null = null
+  let refusalSummary: string | undefined
   for (const verdict of verdicts) {
     if ('refusal' in verdict) {
-      refusal ??= verdict.refusal
+      if (refusal === null) {
+        refusal = verdict.refusal
+        refusalSummary = verdict.summary
+      }
       continue
     }
     // 🔴 **744 · a path RESTORED as missing and attached again is THERE now** — the fresh record takes
@@ -76,7 +82,10 @@ export function stageVerdicts(
     // ⛔ The ceiling refuses OUT LOUD rather than silently keeping the first ten (106): dropping
     // twelve files and being told about ten is worse than being told twelve is too many.
     if (next.length >= MAX_HANDED_PATHS) {
-      refusal ??= `one message can carry ${MAX_HANDED_PATHS} attachments — the rest were not added`
+      if (refusal === null) {
+        refusal = `Max ${MAX_HANDED_PATHS} attachments. The rest weren't added.`
+        refusalSummary = refusal
+      }
       continue
     }
     // Main returns canonical paths; deduplicate those exact spellings without folding case.
@@ -90,7 +99,7 @@ export function stageVerdicts(
     }
     next.push(verdict.handed)
   }
-  return { next, refusal }
+  return { next, refusal, ...(refusalSummary === undefined ? {} : { refusalSummary }) }
 }
 
 /**
@@ -118,6 +127,7 @@ export interface DraftHanding {
   stage(next: readonly HandedPath[]): void
   /** The first thing that went wrong here, or `null`. Survives leaving and returning, like the rest. */
   readonly refusal: string | null
+  readonly refusalSummary?: string | null
   /** Say why — or clear it. */
   refuse(why: string | null): void
   /**
@@ -130,7 +140,7 @@ export interface DraftHanding {
    * @param work what to ask main; `null` means the gesture was CANCELLED and changes nothing at all
    *   — not even the refusal already on screen, which is the picker's standing rule.
    */
-  acquire(work: () => Promise<readonly DroppedPathVerdict[] | null>): Promise<void>
+  acquire(work: () => Promise<readonly DraftAttachmentVerdict[] | null>): Promise<void>
   /** Whether anything is on its way into this draft. */
   readonly acquiring: boolean
   /**
@@ -190,7 +200,7 @@ export function createAttachmentBook(): AttachmentBook {
   const open = shallowReactive(new Map<string, readonly Promise<boolean>[]>())
   /** What each wait in progress waits for: it grows when more begins in that draft. */
   const waits = new Map<string, Set<Promise<boolean>[]>>()
-  const refusals = reactive(new Map<string, string>())
+  const refusals = reactive(new Map<string, { words: string; summary: string | null }>())
   /** ⚠️ Not reactive: handles are identities, not data. See {@link AttachmentBook.handing}. */
   const handles = new Map<string, DraftHanding>()
   const hidden = shallowReactive(new Map<string, HandedPath[]>())
@@ -200,9 +210,9 @@ export function createAttachmentBook(): AttachmentBook {
     if (handed.length === 0) attached.delete(key)
     else attached.set(key, [...handed])
   }
-  const refuse = (key: string, why: string | null): void => {
+  const refuse = (key: string, why: string | null, summary?: string): void => {
     if (why === null) refusals.delete(key)
-    else refusals.set(key, why)
+    else refusals.set(key, { words: why, summary: summary ?? null })
   }
 
   function handing(key: string): DraftHanding {
@@ -227,10 +237,13 @@ export function createAttachmentBook(): AttachmentBook {
           })),
         )
         write(key, staged.next)
-        if (staged.refusal !== null) refuse(key, staged.refusal)
+        if (staged.refusal !== null) refuse(key, staged.refusal, staged.refusalSummary)
       },
       get refusal() {
-        return refusals.get(key) ?? null
+        return refusals.get(key)?.words ?? null
+      },
+      get refusalSummary() {
+        return refusals.get(key)?.summary ?? null
       },
       refuse: (why) => refuse(key, why),
       get acquiring() {
@@ -258,9 +271,9 @@ export function createAttachmentBook(): AttachmentBook {
           const remaining = verdicts.filter(
             (verdict) => !('handed' in verdict && reattached.has(verdict.handed.path)),
           )
-          const { next, refusal } = stageVerdicts(base, remaining)
+          const { next, refusal, refusalSummary } = stageVerdicts(base, remaining)
           write(key, next)
-          refuse(key, refusal)
+          refuse(key, refusal, refusalSummary)
           return refusal === null
         })()
         open.set(key, [...(open.get(key) ?? []), run])
@@ -406,9 +419,7 @@ export interface DraftBook {
  * repository mounts that component, so a sentence written there is a sentence no test can read.
  */
 export function attachmentsNotRestored(count: number): string {
-  return count === 1
-    ? `One attachment from that message could not be put back — this message already carries ${MAX_HANDED_PATHS}.`
-    : `${count} attachments from that message could not be put back — this message already carries ${MAX_HANDED_PATHS}.`
+  return `${count} ${count === 1 ? 'attachment' : 'attachments'} not restored: limit reached.`
 }
 
 /**

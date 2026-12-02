@@ -80,7 +80,9 @@ describe('one refusal box at both launch doors', () => {
       const box = boxes[0]!
       expect(box.hasAttribute(REFUSAL_SCOPE!), `${door}: drawn by LaunchRefusalBox`).toBe(true)
       expect(box.textContent, `${door}: its heading`).toContain('The launch didn’t start')
+      // No reason names a remedy here, so the host's own sentence is the visible text.
       expect(place.querySelector(`[data-cy="${sentence}"]`)?.textContent?.trim()).toBe(REFUSED)
+      expect(box.querySelector('[data-cy="error-details-text"]'), `${door}: no Details`).toBeNull()
       unmountAll()
     }
   })

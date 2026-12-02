@@ -458,7 +458,7 @@ describe('685 §2 · a choice held for ANOTHER provider', () => {
     const { m } = await control('codex', 'codex')
     expect(words(m.q('agent-model-not-in-force'))).toBe('not in force')
     expect(words(m.q('agent-model-other-provider'))).toBe(
-      'It is for Claude, and this agent runs on Codex, so no launch reads it: another agent that starts this one, or whose message starts it, does so as though nobody had chosen. Its picker picks a Codex model in its place, and Clear takes it away.',
+      'This model is for Claude; unused. Clear it.',
     )
     // 🔴 **`691` · and no sentence claiming the choice holds its launches** — main reads nothing of
     // a choice not in force (`R31b`), so *"its new conversations start on this, on Claude"*
@@ -608,7 +608,7 @@ describe('685 §5 · an agent that has never run, and no list', () => {
     await press(m, 'model-picker-face')
     expect(m.all('model-picker-said')).toHaveLength(1)
     // ⚑ W4.78 · the words too: *nothing was asked* is not *it listed none* (685 M7).
-    expect(words(m.q('model-picker-said'))).toBe('Models appear after this agent first starts.')
+    expect(words(m.q('model-picker-said'))).toBe('Models show after the first start.')
     expect(rows(m)).toEqual([])
     expect(takeIsDead(m)).toBe(true)
     await press(m, 'model-picker-cancel')
@@ -730,7 +730,7 @@ describe('685 §7 · where it is — beside the provider choice on the agent’s
     await page.viewport(700, 900)
     const m = await mountedAgentSheet()
     expect(words(m.q('agent-model-other-provider'))).toBe(
-      'It is for Claude, and this agent runs on Codex, so no launch reads it: another agent that starts this one, or whose message starts it, does so as though nobody had chosen. Its picker picks a Codex model in its place, and Clear takes it away.',
+      'This model is for Claude; unused. Clear it.',
     )
     // ⛔ `691` · …and the sheet draws no sentence claiming it holds (see §2's pair).
     expect(m.all('agent-model-reaches')).toHaveLength(0)

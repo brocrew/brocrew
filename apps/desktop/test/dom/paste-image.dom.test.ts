@@ -1,4 +1,5 @@
 import { registerPastedAttachmentLabelCases } from './pasted-attachment-label-cases'
+import { press, form } from './composer-test-gestures'
 import type { HandedPath } from '../../src/shared/attachment-contracts'
 import { afterEach, describe, expect, it } from 'vitest'
 import { defineComponent, h, nextTick, ref, type Component } from 'vue'
@@ -192,24 +193,6 @@ async function type(view: Mounted, words: string): Promise<void> {
   field.value = words
   field.dispatchEvent(new Event('input', { bubbles: true }))
   await nextTick()
-}
-
-/**
- * Press Send.
- *
- * ⚠️ **The button's `disabled` is asserted first, and that is not decoration.** A disabled button
- * swallows a click in silence, so *"no message was emitted"* would pass over a press that never
- * happened — which is the vacuous shape `258` spent an angle on.
- */
-async function press(view: Mounted): Promise<void> {
-  const button = view.q('send-prompt') as HTMLButtonElement
-  expect(button.disabled, 'the Send button was dark — the press proved nothing').toBe(false)
-  button.click()
-  await nextTick()
-}
-
-function form(view: Mounted): HTMLElement {
-  return view.q('composer-band').querySelector('form')!
 }
 
 /**
@@ -426,7 +409,12 @@ describe('when a paste cannot become an attachment (254 §2)', () => {
 
     await paste(view, screenshot())
 
-    expect(view.q('attach-refused').textContent).toContain(NO_IMAGE_ON_CLIPBOARD)
+    expect(view.q('attach-refused').querySelector('.notice-words > span')?.textContent).toBe(
+      "Couldn't add the attachment.",
+    )
+    const details = view.q('attach-refused').querySelector('details') as HTMLDetailsElement
+    expect(details.open).toBe(false)
+    expect(details.querySelector('pre')?.textContent).toBe(NO_IMAGE_ON_CLIPBOARD)
     expect(view.all('attached-file')).toEqual([])
   })
 
@@ -507,7 +495,7 @@ describe('when a paste cannot become an attachment (254 §2)', () => {
 
     expect(bridge.pasted, 'a file was written into a message that had no room for it').toEqual([])
     expect(view.q('attach-refused').textContent).toContain(noRoomForPastedImage())
-    expect(view.q('attach-refused').textContent).toContain('nothing was written')
+    expect(view.q('attach-refused').textContent).toBe(noRoomForPastedImage())
   })
 
   it('🔴 …and a composer that is already full SAYS SO — it does not swallow the gesture', async () => {
@@ -536,7 +524,7 @@ describe('when a paste cannot become an attachment (254 §2)', () => {
     const refused = view.q('attach-refused')
     expect(visible(refused)).toBe(true)
     expect(refused.textContent).toContain(noRoomForPastedImage())
-    expect(refused.textContent).toContain('nothing was written')
+    expect(refused.textContent).toBe(noRoomForPastedImage())
     // ⛔ **…and a Finder-copied FILE at the ceiling is refused BY NAME rather than as "a picture"**
     // (found reviewing this dispatch's own diff). ⚠️ **This is a behaviour change beyond the
     // finding and it is deliberate**: letting the gesture through means main is asked to `stat`
@@ -561,7 +549,9 @@ describe('when a paste cannot become an attachment (254 §2)', () => {
       bridge.asked,
       'the path was dropped without a word instead of being judged',
     ).toHaveLength(1)
-    expect(full.q('attach-refused').textContent).toContain(`can carry ${MAX_HANDED_PATHS}`)
+    expect(full.q('attach-refused').textContent).toBe(
+      `Max ${MAX_HANDED_PATHS} attachments. The rest weren't added.`,
+    )
 
     // ⚑ **The paired negative**: a mount that cannot attach at all is still silent, which is the
     // fact `canStage` was conflating this one with. A composer with no paperclip has no ceiling to

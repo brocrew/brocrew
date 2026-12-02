@@ -21,7 +21,7 @@ const SEND_KEY = sendKeyLabel(PLATFORM)
 const INTERRUPT_KEY = interruptKeyLabel(PLATFORM)
 
 /** The sentences, verbatim. */
-const TITLE = `Stop and send — the turn is asked to stop; this is sent once it has ended, or comes back to you if it has not within seconds (${INTERRUPT_KEY})`
+const TITLE = `Stop and send (${INTERRUPT_KEY})`
 /** The foot while words wait in the box during a turn; the same line whether or not something already waits. */
 const FOOT = 'Not sent yet · Queue sends it when Codex finishes'
 const FOOT_WAITING = FOOT

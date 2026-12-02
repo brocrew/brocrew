@@ -242,11 +242,8 @@ describe('putting a refused message back (216)', () => {
   })
 
   it('⛔ …and the sentence names the number, in both grammatical numbers', () => {
-    expect(attachmentsNotRestored(1)).toContain('One attachment')
-    expect(attachmentsNotRestored(3)).toContain('3 attachments')
-    for (const count of [1, 3]) {
-      expect(attachmentsNotRestored(count)).toContain(String(MAX_HANDED_PATHS))
-    }
+    expect(attachmentsNotRestored(1)).toBe('1 attachment not restored: limit reached.')
+    expect(attachmentsNotRestored(3)).toBe('3 attachments not restored: limit reached.')
   })
 })
 

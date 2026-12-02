@@ -209,12 +209,12 @@ it('names the held/default choice and the before/after clear without changing th
   const f = fixture(undefined, held)
   const view = await mountedCapabilitiesSheet(f)
   await vi.waitFor(() =>
-    expect(view.q('capabilities-provider-will-clear').textContent).toContain('other than Fern'),
+    expect(view.q('capabilities-provider-will-clear').textContent).toContain(
+      'Another provider clears this model.',
+    ),
   )
   expect(view.q('capabilities-provider-select').textContent).toContain('Birch')
-  expect(view.q('capabilities-provider-note').textContent).toContain(
-    'without a chosen provider or model: Fern',
-  )
+  expect(view.q('capabilities-provider-note').textContent).toContain('For new conversations only.')
   expect(view.q('agent-model-reaches').textContent).toContain('on Fern')
   await change(view.q('capabilities-provider-select'), 'codex')
   await vi.waitFor(() =>
@@ -224,9 +224,11 @@ it('names the held/default choice and the before/after clear without changing th
     }),
   )
   await vi.waitFor(() =>
-    expect(view.q('capabilities-provider-cleared').textContent).toContain('on Fern'),
+    expect(view.q('capabilities-provider-cleared').textContent).toBe(
+      'Model cleared: provider changed.',
+    ),
   )
-  expect(view.q('capabilities-provider-cleared').textContent).toContain('now Birch')
+  expect(view.q('capabilities-provider-select').textContent).toContain('Birch')
   expect(view.host.querySelector('[data-cy="capabilities-provider-will-clear"]')).toBeNull()
   expect(f.rawCatalogue).not.toHaveBeenCalled()
 })
@@ -245,9 +247,10 @@ it('uses both supplied names for a held choice that is not in force', async () =
     {},
   )
   await vi.waitFor(() =>
-    expect(view.q('agent-model-other-provider').textContent).toContain('It is for Fern'),
+    expect(view.q('agent-model-other-provider').textContent).toContain(
+      'This model is for Fern; unused. Clear it.',
+    ),
   )
-  expect(view.q('agent-model-other-provider').textContent).toContain('runs on Birch')
   expect(view.q('agent-model-held').textContent).toContain('on Fern')
   expect(view.q('agent-model-not-in-force').textContent).toContain('not in force')
   expect(view.host.querySelector('[data-cy="agent-model-reaches"]')).toBeNull()
@@ -277,12 +280,16 @@ it('refreshes an already cleared choice notice when the selected catalogue answe
   )
   const view = await mountedCapabilitiesSheet(f)
   await vi.waitFor(() =>
-    expect(view.q('capabilities-provider-will-clear').textContent).toContain('the provider'),
+    expect(view.q('capabilities-provider-will-clear').textContent).toBe(
+      'Another provider clears this model.',
+    ),
   )
   expect(view.q('capabilities-provider-select').textContent).toContain('Provider 2 (name not read)')
   await change(view.q('capabilities-provider-select'), 'codex')
   await vi.waitFor(() =>
-    expect(view.q('capabilities-provider-cleared').textContent).toContain('now the provider'),
+    expect(view.q('capabilities-provider-cleared').textContent).toBe(
+      'Model cleared: provider changed.',
+    ),
   )
   expect(f.setAgentProvider).toHaveBeenCalledExactlyOnceWith({
     profileId: 'worker',
@@ -290,9 +297,11 @@ it('refreshes an already cleared choice notice when the selected catalogue answe
   })
   answer(f.catalogue)
   await vi.waitFor(() =>
-    expect(view.q('capabilities-provider-cleared').textContent).toContain('now Birch'),
+    expect(view.q('capabilities-provider-select').textContent).toContain('Birch'),
   )
-  expect(view.q('capabilities-provider-cleared').textContent).toContain('on Fern')
+  expect(view.q('capabilities-provider-cleared').textContent).toBe(
+    'Model cleared: provider changed.',
+  )
   expect(f.setAgentProvider).toHaveBeenCalledTimes(1)
   expect(view.host.querySelector('[data-cy="capabilities-provider-will-clear"]')).toBeNull()
 })

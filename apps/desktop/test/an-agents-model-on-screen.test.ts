@@ -520,7 +520,7 @@ describe('685 · a person chooses each agent’s model and effort — over the r
     const said = await agents.modelChoiceFor('worker')
     if (said === null || said.held === null) throw new Error('no choice read back')
     expect(aChoiceForAnotherProviderSays(said.held, 'codex')).toBe(
-      'It is for Claude, and this agent runs on Codex, so no launch reads it: another agent that starts this one, or whose message starts it, does so as though nobody had chosen. Its picker picks a Codex model in its place, and Clear takes it away.',
+      'This model is for Claude; unused. Clear it.',
     )
     // ⚑ The controls: its own provider, and no provider of its own, add nothing.
     expect(aChoiceForAnotherProviderSays(said.held, 'claude')).toBeNull()

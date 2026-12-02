@@ -383,7 +383,7 @@ export class ProviderCredentials {
       console.warn(
         `runtime host could not bring ${provider}'s homes in line with its API key: ${errorMessage(error)}`,
       )
-      return 'Key saved. The provider picks it up at its next start.'
+      return 'Saved. Applies from the next conversation.'
     }
   }
 

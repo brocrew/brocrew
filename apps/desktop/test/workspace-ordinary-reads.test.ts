@@ -106,8 +106,11 @@ it('keeps the parser cause and filename through startup presentation', () => {
   expect(error).toBeInstanceOf(Error)
   const failure = error as Error
   expect(failure.cause).toBeInstanceOf(SyntaxError)
-  expect(workspaceLaunchMessage(error)).toContain(file)
-  expect(workspaceLaunchMessage(error)).toContain((failure.cause as Error).message)
+  expect(workspaceLaunchMessage(error)).toBe(
+    "BroCrew couldn't read its list of workspaces. Try again.",
+  )
+  expect(failure.message).toContain(file)
+  expect(failure.message).toContain((failure.cause as Error).message)
 })
 
 it('retains the actual read denial and file through startup presentation', () => {
@@ -119,8 +122,11 @@ it('retains the actual read denial and file through startup presentation', () =>
   } catch (caught) {
     error = caught
   }
-  expect(workspaceLaunchMessage(error)).toContain(fault.file)
-  expect(workspaceLaunchMessage(error)).toContain('EACCES')
+  expect(workspaceLaunchMessage(error)).toBe(
+    "BroCrew couldn't read its list of workspaces. Try again.",
+  )
+  expect((error as Error).message).toContain(fault.file)
+  expect((error as Error).message).toContain('EACCES')
   expect((error as Error).cause).toMatchObject({ code: 'EACCES' })
 })
 
@@ -132,7 +138,10 @@ it('names the genuinely missing database and operating system cause', () => {
   } catch (caught) {
     error = caught
   }
-  expect(workspaceLaunchMessage(error)).toContain(file)
-  expect(workspaceLaunchMessage(error)).toContain('ENOENT')
+  expect(workspaceLaunchMessage(error)).toBe(
+    "BroCrew couldn't open this workspace. Choose another workspace.",
+  )
+  expect((error as Error).message).toContain(file)
+  expect((error as Error).message).toContain('ENOENT')
   expect((error as Error).cause).toMatchObject({ code: 'ENOENT' })
 })

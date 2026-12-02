@@ -298,11 +298,9 @@ async function choose(
  * ⚑ **Standing rule 5 — the sentence, pinned BY NAME once, beside the function that builds it.**
  * Every other assertion in §1 derives its words from `whatAProviderPressWouldClear`.
  */
-const WILL_CLEAR_OPUS_HIGH =
-  'Moving it to a provider other than Claude clears the model and effort chosen for it — “opus” at high effort on Claude: a choice is always for its own provider. Leaving no provider saved keeps it.'
+const WILL_CLEAR_OPUS_HIGH = 'Another provider clears this model.'
 /** ⚑ `696`'s after-press sentence, unchanged by `712` — pinned by name as the r31 file pins it. */
-const CLEARED_OPUS_HIGH_NOW_CODEX =
-  'The model and effort chosen for it — “opus” at high effort on Claude — were cleared: a choice is always for its own provider, and its provider is now Codex.'
+const CLEARED_OPUS_HIGH_NOW_CODEX = 'Model cleared: provider changed.'
 
 describe('712 §1 · R56 — the provider row says what a press would clear, BEFORE the press', () => {
   it('🔴 a held Claude choice: the line is there before any press, after the select, in the note’s register — and a press to Codex takes it and says what it took', async () => {
@@ -331,9 +329,7 @@ describe('712 §1 · R56 — the provider row says what a press would clear, BEF
     expect(m.all('capabilities-provider-will-clear')).toHaveLength(0)
     const cleared = m.q('capabilities-provider-cleared')
     expect(visible(cleared)).toBe(true)
-    expect(said(cleared)).toBe(
-      whatTheProviderPressCleared({ provider: 'claude', model: 'opus', effort: 'high' }, 'codex'),
-    )
+    expect(said(cleared)).toBe(whatTheProviderPressCleared())
     expect(said(cleared)).toBe(CLEARED_OPUS_HIGH_NOW_CODEX)
     expect(said(m.q('model-picker-face'))).toBe('Nobody has chosen')
     expect(m.all('agent-model-held')).toHaveLength(0)

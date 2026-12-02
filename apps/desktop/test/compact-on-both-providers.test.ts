@@ -707,7 +707,7 @@ describe('713 §2 · R59 at every door, on a double that compacts on request', (
   it('⛔ with a file it is refused at EVERY door, before anything moves — `R42`’s sentence, one command over', async () => {
     const { id, handle } = await busyCodex()
     const file = await attachment()
-    const sentence = aCommandTakesNoAttachments('/compact', true)
+    const sentence = aCommandTakesNoAttachments()
     await expect(app.host.send(id, '/compact', app.window, [file])).rejects.toThrow(sentence)
     await expect(app.host.queueMessage(id, '/compact', app.window, [file])).rejects.toThrow(
       sentence,

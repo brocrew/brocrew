@@ -31,7 +31,7 @@ export async function checkKeyModelList(
   }
   const unreachable: ApiKeyCheck = {
     ok: false,
-    reason: `BroCrew could not reach ${issuer} to check the key. Check this computer’s connection and try again.`,
+    reason: `Couldn't reach ${issuer}. Check your connection and try again.`,
   }
   let listed: Response
   try {
@@ -72,7 +72,7 @@ export function refusedAt(issuer: string, status: number): ApiKeyCheck {
     // agents may still run on it. The check cannot tell, and says only that.
     return {
       ok: false,
-      reason: `${issuer} knows this key but refused the check’s request, which needs permission to list models. Agents may still run on it; if they do not, check its permissions in your ${issuer} account.`,
+      reason: 'Key refused for this check. Check key permissions.',
     }
   }
   return {

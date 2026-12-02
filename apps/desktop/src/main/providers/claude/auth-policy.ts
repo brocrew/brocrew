@@ -6,7 +6,7 @@ import type { ProviderAuthPolicy } from '@brobot2/runtime/provider-module'
 export const authPolicy: ProviderAuthPolicy = {
   refusalWords,
   remembersRejectedMachineLogin: {
-    says: 'Claude refused the current sign-in. Sign in again, or check it with Claude Code.',
+    says: 'Claude refused this sign-in. Sign in again.',
     aCheckEndsIt: true,
   },
   launchRefusal: (error) => (error instanceof ClaudeUnavailableError ? 'program' : null),

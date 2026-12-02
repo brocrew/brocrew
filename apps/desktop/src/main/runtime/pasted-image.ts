@@ -213,7 +213,7 @@ export function pngSize(png: Buffer): PastedImage | null {
  * multiplied by its scale factors, and only then calls `toPNG()`.
  */
 export function tooManyPixels(width: number, height: number): string | null {
-  return width * height > MAX_PASTED_IMAGE_PIXELS ? pastedImageTooManyPixels(width, height) : null
+  return width * height > MAX_PASTED_IMAGE_PIXELS ? pastedImageTooManyPixels() : null
 }
 
 /**
@@ -268,7 +268,7 @@ async function writeOne(root: string, png: Buffer, cwd: string): Promise<Dropped
   // behind at all — not an empty folder, and certainly not a partial file somebody could later
   // attach. ⚠️ `length` is the encoded size, which is the number that lands on the disk and the one
   // {@link pastedImageTooBig} quotes.
-  if (png.length > MAX_PASTED_IMAGE_BYTES) return { refusal: pastedImageTooBig(png.length) }
+  if (png.length > MAX_PASTED_IMAGE_BYTES) return { refusal: pastedImageTooBig() }
   // ⚠️ **An unreadable buffer is a refusal rather than a file.** `nativeImage` answers with nothing
   // for a clipboard holding an image it cannot decode, and a 0-byte `.png` staged as an attachment
   // would spend a whole turn to learn that. ⚑ {@link pngSize} is the same question asked precisely:

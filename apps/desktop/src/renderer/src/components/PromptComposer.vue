@@ -2,11 +2,7 @@
 import type { HandedPath } from '../../../shared/attachment-contracts'
 
 import type { SendIntent } from '../lib/session-store'
-import {
-  hasSomethingToSend,
-  nothingToSendYet,
-  type DroppedPathVerdict,
-} from '../../../shared/runtime-ipc'
+import { hasSomethingToSend, nothingToSendYet } from '../../../shared/runtime-ipc'
 
 /**
  * The composer's state is DERIVED from the session, never set by hand: a composer that could be
@@ -90,7 +86,8 @@ export { MISSING_ON_RESTORE } from './AttachmentChips.vue'
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
-import { createAttachmentBook, type DraftHanding } from '../lib/drafts'
+import { createAttachmentBook, type DraftHanding, type DraftAttachmentVerdict } from '../lib/drafts'
+import ErrorDetails from './ErrorDetails.vue'
 import { A_STOP_ASKS_THE_TURN } from '../lib/stop-unanswered'
 import { A_STOP_THEN_THIS_IS_SENT } from '../lib/stop-unanswered'
 import { isOnlyAStopWord } from '../lib/a-stop-word'
@@ -227,7 +224,9 @@ const acquiringNow = computed(() => props.handing.acquiring)
  * ⛔ **Reserve the slot BEFORE the first await, then stage what comes back** — in the DRAFT rather
  * than in this component. See {@link DraftHanding.acquire}.
  */
-async function acquire(work: () => Promise<readonly DroppedPathVerdict[] | null>): Promise<void> {
+async function acquire(
+  work: () => Promise<readonly DraftAttachmentVerdict[] | null>,
+): Promise<void> {
   await props.handing.acquire(work)
 }
 
@@ -417,6 +416,7 @@ const {
 })
 
 interface ComposerNotice extends SendBlock {
+  detail?: string
   key: string
   /** The answer to a press the person just made, rather than a standing reason. */
   answer: boolean
@@ -433,7 +433,10 @@ const notices = computed<ComposerNotice[]>(() => [
     : [
         {
           key: 'attach-refused',
-          words: attachRefusal.value,
+          words: props.handing.refusalSummary ?? "Couldn't add the attachment.",
+          ...(props.handing.refusalSummary === attachRefusal.value
+            ? {}
+            : { detail: attachRefusal.value }),
           answer: true,
           dismiss: () => {
             attachRefusal.value = null
@@ -553,7 +556,10 @@ defineExpose({
             :role="notice.answer ? 'alert' : undefined"
             :data-cy="notice.answer ? notice.key : 'send-blocked'"
           >
-            <span class="notice-words">{{ notice.words }}</span>
+            <div class="notice-words">
+              <span>{{ notice.words }}</span>
+              <ErrorDetails v-if="notice.detail" :detail="notice.detail" />
+            </div>
             <button
               v-if="notice.fix"
               type="button"
@@ -633,8 +639,12 @@ defineExpose({
                 : !canType
                   ? // This reason also applies to the launcher, where no conversation exists yet.
                     'Not right now — this is busy'
-                  : // The paperclip also describes what can be pasted.
-                    'Attach files, folders or pictures'
+                  : // ⚑ **The paste has no control of its own, so the one control there IS names it**
+                    // (254 §2). A gesture nothing on screen mentions is a gesture only the person who
+                    // built it knows about — `213` is the dispatch about exactly that, from the other
+                    // end. ⚠️ The two existing assertions match on the prefix, deliberately left
+                    // intact so this reads as an addition rather than a replacement.
+                    'Attach files'
           "
           data-cy="attach-path"
           @click="attach"
@@ -659,7 +669,7 @@ defineExpose({
           :disabled="!canType || (voiceActive && voicePhase !== 'listening')"
           :aria-label="voicePhase === 'listening' ? 'Stop recording' : 'Dictate'"
           :aria-pressed="voicePhase === 'listening'"
-          title="Voice stays on this Mac. Review before sending."
+          title="Voice stays on this Mac."
           data-cy="voice-mic"
           @click="voicePhase === 'listening' ? voice.stop() : voice.start()"
         >
@@ -708,7 +718,7 @@ defineExpose({
             v-else-if="busyChoices && canInterrupt && props.stopAndSend"
             class="interrupt-send-button"
             type="button"
-            :title="`Stop and send — ${A_STOP_THEN_THIS_IS_SENT} (${interruptKey})`"
+            :title="`${A_STOP_THEN_THIS_IS_SENT} (${interruptKey})`"
             data-cy="interrupt-send-prompt"
             @click="send(true)"
           >

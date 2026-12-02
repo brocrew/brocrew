@@ -94,6 +94,9 @@ function tag(html: string, cy: string): string {
   const found = html.match(new RegExp(`<[^>]+data-cy="${cy}"[^>]*>`))?.[0] ?? ''
   expect(found, `nothing with data-cy="${cy}" was rendered`).not.toBe('')
   return found
+    .replace(/&#39;/g, "'")
+    .replace(/&quot;/g, '"')
+    .replace(/&amp;/g, '&')
 }
 
 const text = (html: string): string =>
@@ -166,8 +169,8 @@ describe('the live settings, on the agent card (076)', () => {
     })
     const deferred = tag(planning, 'card-run-plan')
     expect(deferred).toContain('data-state="deferred"')
-    expect(deferred).toContain('start work on the plan')
-    expect(deferred).toContain('leave planning without approving it')
+    expect(deferred).toContain('Review the plan below to start work.')
+    expect(deferred).toContain('title="Review the plan below to start work."')
     expect(deferred, 'the chip offers an exit the plan already has').toMatch(/^<span/)
     expect(text(element(planning, 'card-run-plan'))).toBe('Planning')
 
@@ -220,8 +223,7 @@ describe('the live settings, on the agent card (076)', () => {
     // ⚠️ The positive and the negative are on the SAME string.
     const html = await render({ session: meta() })
     const plan = tag(html, 'card-run-plan')
-    expect(plan).toContain('approvals are what gate those')
-    expect(plan).toContain('not a safety gate')
+    expect(plan).toContain('Commands can still run.')
     expect(plan).toContain('Applies from your next message.')
     expect(plan.toLowerCase()).not.toContain('cannot run')
     expect(plan.toLowerCase()).not.toContain('will not run')
@@ -256,7 +258,7 @@ describe('the live settings, on the agent card (076)', () => {
     const html = await render({ session: meta(), recorded: true })
     const chip = tag(html, 'card-run-plan')
     expect(chip).toMatch(/^<span/)
-    expect(chip).toContain('available here')
+    expect(chip).toContain("Plan first isn't available on a recorded conversation.")
     expect(text(element(html, 'card-run-plan'))).toBe('Plan off')
   })
 })

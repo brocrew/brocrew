@@ -25,6 +25,7 @@ import { ROLE_PROPERTIES } from '../lib/text-roles'
 import { useClientProviders } from '../client-provider/injection'
 import { useProviderNames } from '../composables/useProviderNames'
 import { useModelLists } from '../composables/useModelLists'
+import ErrorDetails from './ErrorDetails.vue'
 
 /**
  * ⚑ **One component, mounted wherever a model is chosen** — the new-conversation form, a
@@ -683,9 +684,12 @@ async function focusAddOpen(provider: Provider): Promise<void> {
               v-if="section.ready !== true && section.field.retry"
               class="said"
               data-cy="model-picker-said"
-              :title="section.field.detail"
               >{{ section.field.message }}</span
             >
+            <ErrorDetails
+              v-if="section.ready !== true && section.field.retry && section.field.detail"
+              :detail="section.field.detail"
+            />
             <button
               v-if="section.ready !== true && section.field.retry"
               type="button"
@@ -711,13 +715,13 @@ async function focusAddOpen(provider: Provider): Promise<void> {
             class="said"
             :class="{ warn: section.field.tone === 'warn' }"
             data-cy="model-picker-said"
-            :title="section.field.detail"
           >
             {{ section.field.message }}
             <strong v-if="section.field.remedy" data-cy="model-picker-remedy">{{
               section.field.remedy
             }}</strong>
           </p>
+          <ErrorDetails v-if="section.field.detail" :detail="section.field.detail" />
           <button
             v-if="section.field.retry"
             type="button"

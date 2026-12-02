@@ -494,6 +494,7 @@ describe('§3 · `710` F-9 — a refused start is drawn where the person pressed
     expect(m.q('start-as-agent-error').textContent?.trim()).toBe(
       'Claude is not signed in on this machine.',
     )
+    expect(m.all('error-details-text')).toHaveLength(0)
     expect(visible(m.q('start-as-agent-refused'))).toBe(true)
     expect((m.q('prompt-input') as HTMLTextAreaElement).value).toBe('Plan the migration.')
   })

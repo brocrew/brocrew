@@ -551,7 +551,7 @@ export function claudeSetup(
       ? { command: 'irm https://claude.ai/install.ps1 | iex', docs }
       : { command: 'curl -fsSL https://claude.ai/install.sh | bash', docs },
     signInCommand: claudeCommandIn(program, platform),
-    signInInstructions: `If Claude Code opens at its interactive prompt, type /login there, not in ${windows ? 'PowerShell' : 'Terminal'}. Finish signing in in your browser, then return to BroCrew and check the sign-in again.`,
+    signInInstructions: 'Type /login in Claude Code, then come back.',
     platform: windows ? 'Windows' : 'macOS',
     shell: windows ? 'PowerShell' : 'Terminal',
   }

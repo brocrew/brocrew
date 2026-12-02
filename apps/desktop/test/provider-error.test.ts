@@ -356,15 +356,14 @@ describe('the version floor, said so a person can act on it', () => {
     runs: '2.1.218',
   } as const
 
-  it('one line: the model, the floor, the version this app runs — and what to do HERE', () => {
+  it('one short line names the model and the update remedy', () => {
     const state = feed(
       createTranscript(),
       { type: 'user_turn', text: 'hello' },
       eventForDisplay({ type: 'error', message: NOTICE, fatal: false, refusal: REFUSAL }),
     )
     expect(notices(state)).toEqual([
-      'claude-opus-5-5[1m] needs Claude Code 2.1.280 or newer, and this app runs Claude Code ' +
-        '2.1.218. Update Claude Code, or choose another model for this conversation.',
+      'claude-opus-5-5[1m] needs newer Claude Code. Update Claude Code.',
     ])
     // The provider's own advice is not quoted: it names a command and another app.
     expect(notices(state).join('\n')).not.toContain('claude update')

@@ -333,7 +333,9 @@ describe('696 §2 · the held row says where the choice stands', () => {
     ).getBoundingClientRect()
     const box = mark.getBoundingClientRect()
     expect(Math.abs(box.top - provider.top)).toBeLessThan(provider.height)
-    expect(words(m.q('agent-model-other-provider'))).toContain('so no launch reads it')
+    expect(words(m.q('agent-model-other-provider'))).toBe(
+      'This model is for Claude; unused. Clear it.',
+    )
     // ⚑ D-042 · *"no provenance for a choice nothing reads"* is retired with the provenance itself:
     // a held default carries no `standIn`, so the row has no list to draw for any choice.
   })
@@ -436,9 +438,7 @@ describe('696 §4 · the provider press says what the same act cleared', () => {
     await pick(m, 'capabilities-provider-select', 'codex')
     const cleared = m.q('capabilities-provider-cleared')
     expect(visible(cleared)).toBe(true)
-    expect(words(cleared)).toBe(
-      'The model and effort chosen for it — “opus” at high effort on Claude — were cleared: a choice is always for its own provider, and its provider is now Codex.',
-    )
+    expect(words(cleared)).toBe('Model cleared: provider changed.')
     // ⚑ In the provider block, after the select that did it.
     const select = m.q('capabilities-provider-select')
     expect(m.q('capabilities-provider').contains(cleared)).toBe(true)
@@ -457,11 +457,9 @@ describe('696 §4 · the provider press says what the same act cleared', () => {
       clears: false,
     })
     const m = await theSheet()
-    expect(words(m.q('capabilities-provider-note'))).toMatch(
-      /^Default for new work without a chosen provider or model: Claude, unless you choose another where you start it\. /,
-    )
+    expect(words(m.q('capabilities-provider-note'))).toBe('For new conversations only.')
     // The new-conversation picker also offers a provider when starting as this identity.
-    expect(words(m.q('capabilities-provider-note'))).toContain('unless you choose')
+    expect(m.q('capabilities-provider-select')).toBeDefined()
     await pick(m, 'capabilities-provider-select', '')
     expect(m.all('capabilities-provider-cleared')).toHaveLength(0)
     expect(words(m.q('model-picker-face'))).toBe('opus · high')
@@ -472,9 +470,7 @@ describe('696 §4b · BroBot’s own sheet names the front door’s provider men
   it('🔴 *unless you choose another provider where you start it* — BroBot’s identity, which the front door starts and asks about', async () => {
     reset({ slug: 'brobot', itsProvider: 'codex' })
     const m = await theSheet()
-    expect(words(m.q('capabilities-provider-note'))).toMatch(
-      /^Default for new work without a chosen provider or model: Codex, unless you choose another where you start it\. /,
-    )
+    expect(words(m.q('capabilities-provider-note'))).toBe('For new conversations only.')
   })
 
   it('a service describes its first give without promising a person start', async () => {

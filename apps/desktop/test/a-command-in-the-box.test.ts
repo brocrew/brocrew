@@ -134,27 +134,12 @@ describe('§1 · `708` H-3a — the composer asks the host’s question of the w
 
 /* ================================================================ §2 · the sentence */
 
-describe('§2 · the composer’s sentence is the host’s, less the part only a press makes true', () => {
-  for (const listed of [true, false]) {
-    it(`🔴 listed: ${String(listed)} — the host says the same words and then *Nothing has been sent.*`, () => {
-      const before = aCommandTakesNoAttachmentsYet({ word: '/compact', listed })
-      expect(aCommandTakesNoAttachments('/compact', listed)).toBe(
-        `${before} Nothing has been sent.`,
-      )
-      // ⚑ Rule 5 — the clause that carries `R42`'s fourth clause, by name.
-      expect(before).toContain('a command takes no attachments')
-      // ⛔ …and nothing has been tried, so the composer does not say it was not sent.
-      expect(before).not.toContain('Nothing has been sent')
-    })
-  }
-
-  it('⚑ `listed` decides how much it claims — a word no list confirms only *reads as* one', () => {
-    expect(aCommandTakesNoAttachmentsYet({ word: '/compact', listed: true })).toMatch(
-      /^\/compact is a command, /,
+describe('the composer and host explain the existing attachment refusal', () => {
+  it.each([true, false])('keeps the action short for listed=%s', (listed) => {
+    expect(aCommandTakesNoAttachmentsYet(), String(listed)).toBe(
+      "Commands can't carry files. Remove them.",
     )
-    expect(aCommandTakesNoAttachmentsYet({ word: '/clear', listed: false })).toMatch(
-      /^\/clear reads as a command \(this conversation's command list could not confirm it\), /,
-    )
+    expect(aCommandTakesNoAttachments()).toBe('Commands take no attachments. Remove them.')
   })
 })
 

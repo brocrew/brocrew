@@ -69,7 +69,6 @@ const BUSY_FOOT_TAIL =
   'is working — type to queue a message. Esc is Stop: the turn is asked to stop.'
 const FROZEN_FOOT =
   "Answer the request above to continue. A message won't answer it, but Esc is Stop: the turn is asked to stop."
-const PENDING_TAIL = 'that is already running.'
 
 /** ⚑ Who the pane says is working — `agentName` over the meta's profile, as the pane asks it. */
 const WHO = agentName(CODEX_META.profileId, null)
@@ -252,9 +251,7 @@ describe('§3 · the approval mode, on the agent card, while a mode waits for th
     expect(m.q('card-approval-pending').textContent?.trim()).toBe(
       'Auto starts with your next message.',
     )
-    expect(said).toBe(
-      `This session asks what its provider’s own CLI asks by default. You have asked it to stop asking — that takes effect from your next message, because neither provider can change the mode of a turn ${PENDING_TAIL}`,
-    )
+    expect(said).toBe('Asks before acting. Auto starts with your next message.')
     expect(said).not.toMatch(/Stop|interrupt/)
   })
 
@@ -264,8 +261,6 @@ describe('§3 · the approval mode, on the agent card, while a mode waits for th
       drawerTab: 'open',
     })
     expect(m.q('card-approval').dataset.pending).toBe('')
-    expect(approvalSays(m)).toBe(
-      'This session asks what its provider’s own CLI asks by default. Changes apply from your next message.',
-    )
+    expect(approvalSays(m)).toBe('Asks before acting. Changes apply from your next message.')
   })
 })

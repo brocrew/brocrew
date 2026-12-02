@@ -21,7 +21,7 @@ if (
     resolve(specifier, context, nextResolve) {
       if (
         context.parentURL?.startsWith(source) &&
-        /^\.\/(workspace-routing-store|same-folder)$/.test(specifier)
+        /^\.\/(workspace-routing-store|workspace-startup|same-folder)$/.test(specifier)
       )
         return nextResolve(`${specifier}.ts`, context)
       return nextResolve(specifier, context)

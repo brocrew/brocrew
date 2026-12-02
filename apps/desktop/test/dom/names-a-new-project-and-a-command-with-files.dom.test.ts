@@ -290,7 +290,7 @@ const sendButton = (m: Mounted): HTMLButtonElement => m.q('send-prompt') as HTML
 const foot = (m: Mounted): string =>
   words(m.all('send-blocked')[0]?.querySelector('.notice-words') ?? m.q('composer-hint'))
 
-const LISTED = aCommandTakesNoAttachmentsYet({ word: '/compact', listed: true })
+const LISTED = aCommandTakesNoAttachmentsYet()
 
 describe('§3 · `708` H-3a — a command with files is said BEFORE the press', () => {
   it('🔴 `/compact` with a file: Send is dark, and the foot and the button say why — the press does nothing', async () => {
@@ -301,7 +301,7 @@ describe('§3 · `708` H-3a — a command with files is said BEFORE the press', 
     expect(send.title).toBe(LISTED)
     expect(foot(m)).toBe(LISTED)
     // ⚑ Rule 5 — the clause `R42` rules, by name, where the person reads it.
-    expect(foot(m)).toContain('a command takes no attachments')
+    expect(foot(m)).toBe("Commands can't carry files. Remove them.")
     send.click()
     await settle()
     expect(sent).toEqual([])
@@ -318,7 +318,7 @@ describe('§3 · `708` H-3a — a command with files is said BEFORE the press', 
 
   it('🔴 by alias, and while a turn runs: Queue is dark with the reason, interrupt-and-send gives way, the stop stays', async () => {
     const { m } = await composer({ draft: '/usage', files: [FILE], state: 'working' })
-    const said = aCommandTakesNoAttachmentsYet({ word: '/usage', listed: true })
+    const said = aCommandTakesNoAttachmentsYet()
     expect(foot(m)).toBe(said)
     const queue = m.q('queue-prompt') as HTMLButtonElement
     expect(queue.disabled).toBe(true)
@@ -335,7 +335,7 @@ describe('§3 · `708` H-3a — a command with files is said BEFORE the press', 
         ev({ type: 'provider_commands', commands: [{ name: 'compact' }], prefix: '/', dropped: 4 }),
       ],
     })
-    expect(foot(m)).toBe(aCommandTakesNoAttachmentsYet({ word: '/clear', listed: false }))
+    expect(foot(m)).toBe(aCommandTakesNoAttachmentsYet())
     expect(sendButton(m).disabled).toBe(true)
   })
 
@@ -354,7 +354,7 @@ describe('§3 · `708` H-3a — a command with files is said BEFORE the press', 
   })
 
   it('⛔ NO list in this window: the composer does not guess — and the host’s refusal, when it comes, still draws', async () => {
-    const hosts = aCommandTakesNoAttachments('/compact', false)
+    const hosts = aCommandTakesNoAttachments()
     const { m } = await composer({ draft: '/compact', files: [FILE], events: [], error: hosts })
     expect(sendButton(m).disabled, 'a gate on a list this window does not hold').toBe(false)
     expect(foot(m)).not.toContain('takes no attachments')
@@ -453,7 +453,7 @@ const ENDINGS: readonly { name: string; item: Held }[] = [
       id: 'q1',
       text: '/compact keep the schema notes',
       outcome: 'abandoned',
-      detail: aCommandTakesNoAttachments('/compact', false),
+      detail: aCommandTakesNoAttachments(),
       at: 1_700_000_000_000,
     } as Held,
   },
@@ -489,7 +489,7 @@ const LONG_HEADING: { name: string; item: Held; ownAgent: string } = {
     relayedFrom: 'sess_pm',
     relayedFromProfile: 'web-frontend-pm',
     says: 'follow-up',
-    detail: aCommandTakesNoAttachments('/compact', false),
+    detail: aCommandTakesNoAttachments(),
     at: 1_700_000_000_000,
   } as Held,
   ownAgent: 'project-manager-ledger',

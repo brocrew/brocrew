@@ -72,7 +72,7 @@ export function useProviderCardUsage(props: Readonly<UsageProps>, name: Readonly
     }
     if (props.limitsRead === false) {
       return {
-        text: 'BroCrew couldn’t read usage warnings just now. It tries again when something changes.',
+        text: 'Usage unavailable.',
         title: null,
         tone: 'warn',
       }

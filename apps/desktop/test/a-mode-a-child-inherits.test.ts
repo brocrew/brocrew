@@ -20,6 +20,7 @@ import {
 import type { CallerIdentity } from '../src/main/runtime/runtime-host'
 import { agentCallerId } from '../src/main/runtime/agent-tools'
 import { giveFactsForTest as factsWith } from './lib/give-facts-fixture'
+import { YOLO_MEANS, YOLO_MEANS_FOR_AGENTS_IT_STARTS } from '../src/renderer/src/lib/approval-mode'
 
 const HERE = fileURLToPath(new URL('.', import.meta.url))
 const REPO = join(HERE, '../../..')
@@ -130,6 +131,16 @@ describe('§3 · the table and the two sentences a person reads say the same thi
     const note = claude.state === 'available' ? (claude.note ?? '') : ''
     expect(note).toContain('nothing is sandboxed in either mode')
     expect(note).toContain('What this mode removes is the card')
+  })
+})
+
+describe('the selected mode describes tool reach and newly started agents', () => {
+  it('keeps both short facts without provider-specific prose', () => {
+    expect(YOLO_MEANS).toBe('Runs without asking. It can reach all your files.')
+    expect(YOLO_MEANS_FOR_AGENTS_IT_STARTS).toBe('Agents it starts also run without asking.')
+    for (const provider of SUPPORTED_PROVIDERS) {
+      expect(YOLO_MEANS_FOR_AGENTS_IT_STARTS).not.toMatch(new RegExp(provider, 'i'))
+    }
   })
 })
 

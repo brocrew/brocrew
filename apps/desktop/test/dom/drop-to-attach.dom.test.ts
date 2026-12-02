@@ -448,6 +448,7 @@ describe('what a drop actually stages (218 §2, acceptance 3/4)', () => {
 
     expect(staged()).toHaveLength(10)
     expect(view.q('attach-refused').textContent).toContain('10 attachments')
+    expect(view.q('attach-refused').querySelector('details')).toBeNull()
   })
 
   it('⛔ …and at the ceiling a drop is not invited, but is taken and says why, like a paste', async () => {
@@ -462,7 +463,7 @@ describe('what a drop actually stages (218 §2, acceptance 3/4)', () => {
 
     await dropOn(view, dropped('x.md', '/work/alpha/x.md'))
     expect(staged()).toHaveLength(10)
-    expect(view.q('attach-refused').textContent).toContain('one message can carry 10 attachments')
+    expect(view.q('attach-refused').textContent).toContain('Max 10 attachments')
   })
 })
 
@@ -523,7 +524,14 @@ describe('a drop with no usable path (218 §2, acceptance 5)', () => {
     // ⚠️ One sentence on screen, and it is the one that names something. Three refusals stacked
     // under a composer is not three times as useful.
     expect(view.all('attach-refused')).toHaveLength(1)
-    expect(view.q('attach-refused').textContent).toContain('there is nothing at')
+    expect(view.q('attach-refused').querySelector('.notice-words > span')?.textContent).toBe(
+      "Couldn't add the attachment.",
+    )
+    const details = view.q('attach-refused').querySelector('details') as HTMLDetailsElement
+    expect(details.open).toBe(false)
+    expect(details.querySelector('pre')?.textContent).toBe(
+      'there is nothing at /work/alpha/gone.md',
+    )
   })
 
   it('⛔ a successful drop CLEARS a refusal left by an earlier one', async () => {

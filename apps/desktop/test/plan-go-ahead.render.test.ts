@@ -197,7 +197,7 @@ describe('the copy never says plan mode was stopping the agent (acceptance 6)', 
       // `ExitPlanMode` request; a client-side switch would be the rival exit 076 was written about,
       // and a Claude session resumes with `permissionMode:'plan'` regardless of what we recorded, so
       // "left planning" would come back planning. Stated in words the settings control renders.
-      expect(LEAVE_PLAN_UNAVAILABLE).toMatch(/own plan-approval request/i)
+      expect(LEAVE_PLAN_UNAVAILABLE).toMatch(/provider's plan request/i)
       expect(LEAVE_PLAN_UNAVAILABLE).not.toMatch(/coming soon|not yet|unsupported/i)
     })
   })

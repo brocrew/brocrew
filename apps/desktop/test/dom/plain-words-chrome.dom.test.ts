@@ -100,6 +100,9 @@ it('explains the provider connection and the empty API key in plain words', asyn
   await settle()
   assertDrawn(m.q('providers-screen'), 'Providers page', m.host)
   expect(m.host.textContent).toContain('Connect an AI service to start.')
+  expect(m.q('providers-per-workspace').textContent?.trim()).toBe(
+    'Keys are saved for this workspace only.',
+  )
   // Each provider's existing explanation is now read inside its selected drawer.
   for (const provider of ['claude', 'codex']) {
     const row = m.host.querySelector<HTMLButtonElement>(
@@ -115,9 +118,7 @@ it('explains the provider connection and the empty API key in plain words', asyn
     const empty = m.all('provider-key-none')
     expect(empty).toHaveLength(1)
     assertDrawn(empty[0]!, `${provider} empty API key explanation`, m.host)
-    expect(empty[0]!.textContent?.replace(/\s+/g, ' ').trim()).toBe(
-      'No API key saved. A saved key overrides sign-in.',
-    )
+    expect(empty[0]!.textContent?.replace(/\s+/g, ' ').trim()).toBe('No API key.')
     m.q('provider-drawer').querySelector<HTMLButtonElement>('.drawer-close')!.click()
     await settle()
     expect(m.all('provider-card')).toHaveLength(0)
@@ -147,7 +148,7 @@ it.each(['claude', 'codex'] as const)('names %s in each sign-in state', async (p
     expect(m.q('sign-in-heading').textContent).toBe(words)
     expect(m.q('sign-in-start').textContent?.trim()).toBe('Sign in for all agents')
     expect(m.q('sign-in-caveat').textContent?.replace(/\s+/g, ' ').trim()).toBe(
-      'Sign in to keep this login separate. A copy may stop working when either one refreshes.',
+      'Sign in here to keep this login separate.',
     )
     unmountAll()
   }

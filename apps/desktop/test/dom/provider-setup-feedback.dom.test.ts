@@ -39,8 +39,7 @@ const PROGRAM: ProviderVersion = {
   },
 }
 const COMMAND = "& 'C:\\Users\\Example O''Tester\\.local\\bin\\claude.exe'"
-const INSTRUCTIONS =
-  'If Claude Code opens at its interactive prompt, type /login there, not in PowerShell. Finish signing in in your browser, then return to BroCrew and check the sign-in again.'
+const INSTRUCTIONS = 'Type /login in Claude Code, then come back.'
 
 const settled = async () => {
   for (let i = 0; i < 6; i++) {
@@ -190,7 +189,11 @@ describe('setup feedback follows the latest facts', () => {
     await begin(out.m)
     out.m.q('setup-sign-in').click()
     await settled()
-    expect(words(out.m.q('provider-auth-notice'))).toBe('Fable has connected this workspace.')
+    expect(words(out.m.q('provider-auth-notice'))).toBe('Signed in.')
+    const completion = out.m.q('provider-auth-notice').nextElementSibling as HTMLDetailsElement
+    expect(completion.open).toBe(false)
+    completion.open = true
+    expect(completion.textContent).toContain('Fable has connected this workspace.')
     out.m.unmount()
     const failed = card('codex')
     failed.runtime.signInProvider.mockResolvedValueOnce({
@@ -204,11 +207,13 @@ describe('setup feedback follows the latest facts', () => {
     failed.m.q('setup-sign-in').click()
     await settled()
     expect(words(failed.m.q('provider-inline-setup').querySelector('[role="status"]')!)).toBe(
-      'The fictional sign-in was cancelled.',
+      "Couldn't sign in. Try again.",
     )
     expect(
-      words(failed.m.q('provider-inline-setup').querySelector('[role="status"]')!),
-    ).not.toContain('Do not show success')
+      failed.m.q('provider-inline-setup').querySelector('[data-cy="error-details-text"]')
+        ?.textContent,
+    ).toBe('The fictional sign-in was cancelled.')
+    expect(failed.m.q('provider-inline-setup').textContent).not.toContain('Do not show success')
   })
 
   it.each([ABSENT, UNKNOWN, EXPIRED])(
@@ -256,7 +261,10 @@ describe('setup feedback follows the latest facts', () => {
     check.click()
     await settled()
     expect(out.runtime.checkProviderAuth).toHaveBeenCalledTimes(checks + 1)
-    expect(words(out.m.q('provider-auth-notice'))).toBe('Signed in to Codex.')
+    expect(words(out.m.q('provider-auth-notice'))).toBe('Signed in.')
+    expect(out.m.q('provider-auth-notice').nextElementSibling?.textContent).toContain(
+      'Signed in to Codex.',
+    )
   })
 
   it('clears the inline failure when a login-change check becomes usable', async () => {
@@ -292,7 +300,7 @@ describe('setup feedback follows the latest facts', () => {
     expect(out.m.q('install-program').textContent).toContain('Install')
   })
 
-  it('explains the interactive login step without changing the quoted PowerShell command', async () => {
+  it('shows the supplied login instruction beside the quoted PowerShell command', async () => {
     const out = card()
     await settled()
     await begin(out.m)
@@ -302,7 +310,7 @@ describe('setup feedback follows the latest facts', () => {
     out.m.q('setup-copy').click()
     await settled()
     expect(out.copied).toEqual([COMMAND])
-    expect(words(out.m.q('provider-inline-setup'))).toContain(INSTRUCTIONS)
+    expect(words(out.m.q('setup-instructions'))).toBe(INSTRUCTIONS)
     expect(out.runtime.signInProvider).not.toHaveBeenCalled()
   })
 })

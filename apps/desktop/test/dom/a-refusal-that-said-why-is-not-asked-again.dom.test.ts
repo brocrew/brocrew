@@ -89,6 +89,10 @@ const SAID: Readonly<Record<LaunchRefusal, string>> = {
   launch:
     "This conversation's agent did not answer within 15s, so BroBot2 stopped waiting and shut it down. No conversation was made: start it again. If it keeps not answering, its provider is not responding on this machine.",
 }
+/** ⚑ The one reason whose remedy the reason itself establishes: it gets a short summary. */
+const SHOWN: Readonly<Partial<Record<LaunchRefusal, string>>> = {
+  cancelled: 'Stopped before it opened. Start again.',
+}
 /** ⚑ A failure main has no word for — what `the-bridge-that-clones-nothing.dom.test.ts` fails with. */
 const UNWORDED = 'codex exited before it started: no such file or directory (cwd)'
 
@@ -180,23 +184,56 @@ const headingOf = (m: Mounted): string =>
 
 /* ================================================================ §1 · one refusal */
 
+async function machineRefusalIsNotCheckedAgain(
+  m: Mounted,
+  checks: unknown[],
+  refusedWith: ReturnType<typeof theLauncher>['refusedWith'],
+): Promise<void> {
+  await refusedWith('machine', SAID.machine)
+  expect(checks).toHaveLength(1)
+  expect(panelOf(m)).toBeNull()
+  // The host's sentence carries its own remedy (close an app or a conversation, then start again).
+  expect(m.q('command-error').textContent?.trim()).toBe(SAID.machine)
+  expect(m.all('error-details')).toHaveLength(0)
+}
+
 describe('§1 · `716` F-1 — after a refusal that said why, the launcher does not ask the provider', () => {
   /**
    * 🔴 **The subject — RED on `main`**, which asked after every failed start whatever the refusal
    * was: one `checkProviderAuth`, and *"Could not check this profile’s sign-in"* under the sentence.
    */
   it('🔴 `program`, `folder`, `machine`, `launch`: the refusal’s own box, no check asked, no sign-in panel', async () => {
-    for (const word of ['program', 'folder', 'machine', 'launch'] as const) {
+    // The broad `launch` reason also carries the no-model case, whose remedy only the sentence says.
+    const NO_MODEL =
+      'This conversation did not open: Codex could not be asked which models it offers, and nothing names a model for it, so no conversation was made. Name a model, or start it again once Codex answers.'
+    const cases = [
+      ['program', SAID.program],
+      ['folder', SAID.folder],
+      ['machine', SAID.machine],
+      ['launch', SAID.launch],
+      ['launch', NO_MODEL],
+    ] as const
+    for (const [word, said] of cases) {
       const { m, checks, refusedWith } = theLauncher([COULD_NOT_CHECK])
-      await refusedWith(word, SAID[word])
-      // ⚑ The positive the negatives stand beside: the refusal IS drawn, in main's words.
+      await refusedWith(word, said)
       expect(visible(m.q('launch-blocked')), word).toBe(true)
-      expect(m.q('command-error').textContent?.trim(), word).toBe(SAID[word])
+      // Each of these can carry a remedy only the host's sentence says (install, reinstall, choose a
+      // model, a permission or space to fix, an app to close): it stays visible, with no summary over
+      // it and nothing behind Details.
+      expect(m.q('command-error').textContent?.trim(), word).toBe(said)
+      expect(m.all('error-details'), word).toHaveLength(0)
       // 🔴 …and it is the only box: nothing was asked, nothing said twice.
       expect(checks, word).toEqual([])
       expect(panelOf(m), word).toBeNull()
       unmountAll()
     }
+    // `cancelled` is the one reason whose remedy the reason itself establishes: a short summary, the
+    // host's sentence behind Details.
+    const { m, refusedWith } = theLauncher([COULD_NOT_CHECK])
+    await refusedWith('cancelled', SAID.cancelled)
+    expect(m.q('command-error').textContent).toContain(SHOWN.cancelled)
+    expect(m.q('error-details-text').textContent?.trim()).toBe(SAID.cancelled)
+    unmountAll()
   })
 
   /** ⚑ **THE CONTROL — green on `main`**: the one word whose panel is the fix. */
@@ -222,7 +259,9 @@ describe('§1 · `716` F-1 — after a refusal that said why, the launcher does 
       expect(checks, name).toHaveLength(1)
       expect(visible(m.q('sign-in-panel')), name).toBe(true)
       expect(headingOf(m), name).toBe("Couldn't check this agent's Codex sign-in")
+      // No reason, so no remedy is known: the host's own sentence is the visible text.
       expect(m.q('command-error').textContent?.trim(), name).toBe(UNWORDED)
+      expect(m.q('command-error').querySelector('details'), name).toBeNull()
       unmountAll()
     }
   })
@@ -243,10 +282,7 @@ describe('§2 · what an EARLIER check left on the screen, when a later refusal 
     expect(checks).toHaveLength(1)
     expect(headingOf(m)).toBe("Couldn't check this agent's Codex sign-in")
 
-    await refusedWith('machine', SAID.machine)
-    expect(checks).toHaveLength(1)
-    expect(panelOf(m)).toBeNull()
-    expect(m.q('command-error').textContent?.trim()).toBe(SAID.machine)
+    await machineRefusalIsNotCheckedAgain(m, checks, refusedWith)
   })
 
   /**
@@ -286,7 +322,9 @@ describe('§2 · what an EARLIER check left on the screen, when a later refusal 
     await refusedWith('machine', SAID.machine)
     expect(checks).toHaveLength(2)
     expect(panelOf(m)).toBeNull()
+    // The host's sentence carries its own remedy (close an app or a conversation, then start again).
     expect(m.q('command-error').textContent?.trim()).toBe(SAID.machine)
+    expect(m.all('error-details')).toHaveLength(0)
   })
 
   /**
@@ -301,10 +339,7 @@ describe('§2 · what an EARLIER check left on the screen, when a later refusal 
     expect(checks).toHaveLength(1)
     expect(panelOf(m)).toBeNull()
 
-    await refusedWith('machine', SAID.machine)
-    expect(checks).toHaveLength(1)
-    expect(panelOf(m)).toBeNull()
-    expect(m.q('command-error').textContent?.trim()).toBe(SAID.machine)
+    await machineRefusalIsNotCheckedAgain(m, checks, refusedWith)
   })
 
   /**
@@ -363,7 +398,9 @@ describe('§2 · what an EARLIER check left on the screen, when a later refusal 
     await refusedWith('machine', SAID.machine)
     await release(COULD_NOT_CHECK)
     expect(panelOf(m)).toBeNull()
+    // The host's sentence carries its own remedy (close an app or a conversation, then start again).
     expect(m.q('command-error').textContent?.trim()).toBe(SAID.machine)
+    expect(m.all('error-details')).toHaveLength(0)
     expect(checks).toHaveLength(1)
   })
 

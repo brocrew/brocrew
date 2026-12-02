@@ -77,10 +77,7 @@ const INTERRUPT_KEY = interruptKeyLabel(navigator.platform)
  * ⚑ R43's clause, the draw's, and its sentences — verbatim ONCE; each subject composes them too.
  * ⚠️ `739` review round 1: the host's limit is in the clause, so the title carries it.
  */
-const THE_LIMIT = 'or comes back to you if it has not within seconds'
-const STOP_THEN_SENT =
-  'the turn is asked to stop; this is sent once it has ended, or comes back to you if it has not within seconds'
-const TITLE = `Stop and send — the turn is asked to stop; this is sent once it has ended, or comes back to you if it has not within seconds (${INTERRUPT_KEY})`
+const TITLE = `Stop and send (${INTERRUPT_KEY})`
 const PLAIN_STOP_TITLE = 'Stop — the turn is asked to stop (Esc)'
 
 /** ⚑ Who the pane says is working — `agentName` over the meta's profile, as the pane asks it. */
@@ -155,7 +152,7 @@ describe('§1 · a running Codex conversation with a draft: Stop and send says t
     expect(stopAndSendTitle(m)).toBe(TITLE)
     const foot = m.q('composer-hint')
     expect(text(foot)).toBe(NOT_SENT)
-    expect(stopAndSendTitle(m)).toContain(THE_LIMIT)
+    expect(stopAndSendTitle(m)).toBe(TITLE)
     expect(keyHints(foot)).toEqual([])
     expect(visible(foot)).toBe(true)
     assertDrawn(foot, 'the busy foot with a draft', m.host)
@@ -163,9 +160,8 @@ describe('§1 · a running Codex conversation with a draft: Stop and send says t
     // ⚑ rule 5 — composed from the module's clause, and that from `737`'s and `ASKED_TO_STOP`.
     const { asks, sent } = await theClauses()
     expect(asks).toBe(`the turn is ${ASKED_TO_STOP}`)
-    expect(sent).toBe(`${asks}; this is sent once it has ended, ${THE_LIMIT}`)
-    expect(sent).toBe(STOP_THEN_SENT)
-    expect(stopAndSendTitle(m)).toBe(`Stop and send — ${sent} (${INTERRUPT_KEY})`)
+    expect(sent).toBe('Stop and send')
+    expect(stopAndSendTitle(m)).toBe(`${sent} (${INTERRUPT_KEY})`)
   })
 
   it('⚑ THE CONTROL — the same conversation with NO draft: plain Stop keeps its title and Queue waits for content', async () => {
@@ -200,8 +196,7 @@ describe('§2 · with a message already waiting, the foot and Stop and send are 
       assertDrawn(foot, `the foot with a message waiting (not yours: ${String(notYours)})`, m.host)
       // ⚑ …and the button is the same Stop and send.
       expect(stopAndSendTitle(m)).toBe(TITLE)
-      const { sent } = await theClauses()
-      expect(stopAndSendTitle(m)).toBe(`Stop and send — ${sent} (${INTERRUPT_KEY})`)
+      expect(stopAndSendTitle(m)).toBe(TITLE)
       unmountAll()
     }
   })

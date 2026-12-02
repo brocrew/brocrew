@@ -518,7 +518,7 @@ describe('708 · R42 — a person’s command goes to the provider exactly as ty
       const id = await personOpens()
       const file = await attachment()
       await expect(host.send(id, '/compact', window, [file])).rejects.toThrow(
-        aCommandTakesNoAttachments('/compact', true),
+        aCommandTakesNoAttachments(),
       )
       expect(providerHeard(id)).toEqual([])
       expect(ledger(id).some((event) => event.type === 'user_turn')).toBe(false)
@@ -537,7 +537,7 @@ describe('708 · R42 — a person’s command goes to the provider exactly as ty
         'the first turn to hold on its card',
       )
       await expect(host.queueMessage(id, '/compact', window, [await attachment()])).rejects.toThrow(
-        aCommandTakesNoAttachments('/compact', true),
+        aCommandTakesNoAttachments(),
       )
       expect(ledger(id).some((event) => event.type === 'message_queued')).toBe(false)
     })
@@ -569,7 +569,7 @@ describe('708 · R42 — a person’s command goes to the provider exactly as ty
       const ended = ledger(id).find((event) => event.type === 'message_unqueued')
       expect(ended).toMatchObject({
         reason: 'abandoned',
-        detail: aCommandTakesNoAttachments('/frobnicate', true),
+        detail: aCommandTakesNoAttachments(),
       })
       // ⛔ **Exactly ONE ending** (`234` §1), still one after a settle — an ending that did not take the
       // message would flush it again and again, each time ending it anew.
@@ -601,7 +601,7 @@ describe('708 · R42 — a person’s command goes to the provider exactly as ty
         await waitFor(() => lists() > before, 'the moved list to be recorded')
       }
       await expect(host.send(id, '/frobnicate', window, [file])).rejects.toThrow(
-        aCommandTakesNoAttachments('/frobnicate', true),
+        aCommandTakesNoAttachments(),
       )
       expect(gatePassed, 'the gate refused it — this arm measures nothing').toBe(true)
       expect(providerHeard(id)).toEqual([])
@@ -621,7 +621,7 @@ describe('708 · R42 — a person’s command goes to the provider exactly as ty
       )
       await expect(
         host.sendInterrupting(id, '/compact', window, [await attachment()]),
-      ).rejects.toThrow(aCommandTakesNoAttachments('/compact', true))
+      ).rejects.toThrow(aCommandTakesNoAttachments())
       expect(handleOf(id).status()).toBe(held)
       expect(
         ledger(id).some((event) => event.type === 'turn' && event.state === 'interrupted'),
@@ -654,7 +654,7 @@ describe('708 · R42 — a person’s command goes to the provider exactly as ty
         await waitFor(() => lists() > before, 'the moved list to be recorded')
       }
       await expect(host.sendInterrupting(id, '/frobnicate now', window, [file])).rejects.toThrow(
-        aCommandTakesNoAttachments('/frobnicate', true),
+        aCommandTakesNoAttachments(),
       )
       expect(moved, 'the list never moved — this arm measures nothing').toBe(true)
       expect(double.status()).toBe('waiting_permission')
@@ -719,7 +719,7 @@ describe('708 · R42 — a person’s command goes to the provider exactly as ty
       const id = await personOpens()
       handleOf(id).commandsAnswer = { prefix: '/', commands: [{ name: 'compact' }], dropped: 4 }
       const refusal = host.send(id, '/deploy-docs', window, [await attachment()])
-      await expect(refusal).rejects.toThrow(aCommandTakesNoAttachments('/deploy-docs', false))
+      await expect(refusal).rejects.toThrow(aCommandTakesNoAttachments())
       await expect(refusal).rejects.not.toThrow('could not be had')
       expect(providerHeard(id)).toEqual([])
     })
@@ -728,7 +728,7 @@ describe('708 · R42 — a person’s command goes to the provider exactly as ty
       const id = await personOpens()
       handleOf(id).commandsAnswer = 'refuses'
       await expect(host.send(id, '/etc', window, [await attachment()])).rejects.toThrow(
-        aCommandTakesNoAttachments('/etc', false),
+        aCommandTakesNoAttachments(),
       )
       expect(providerHeard(id)).toEqual([])
     })
@@ -879,17 +879,9 @@ describe('708 · the rule itself — `a-command-goes-as-typed.ts`, with nothing 
     expect(mightBeAPersonsCommand('/compact', null, '/')).toBe(false)
   })
 
-  it('⚑ the sentence names the command, says what to do, and ends on the fact they need', () => {
-    const said = aCommandTakesNoAttachments('/compact', true)
-    expect(said.startsWith('/compact is a command')).toBe(true)
-    expect(said).toContain('takes no attachments')
-    expect(said).toContain('remove them to run it')
-    expect(said.endsWith('Nothing has been sent.')).toBe(true)
-    // ⛔ …and it claims only what was known: a word judged by its shape merely READS as one.
-    const judged = aCommandTakesNoAttachments('/etc', false)
-    expect(judged.startsWith('/etc reads as a command')).toBe(true)
-    expect(judged).not.toContain('/etc is a command')
-    expect(judged.endsWith('Nothing has been sent.')).toBe(true)
+  it('the command refusal gives the attachment action for both recognition paths', () => {
+    expect(aCommandTakesNoAttachments()).toBe('Commands take no attachments. Remove them.')
+    expect(aCommandTakesNoAttachments()).toBe('Commands take no attachments. Remove them.')
   })
 
   it('⛔ the probes send the PRODUCT’s frame — their copy is the bytes `messageNamingItsSender` writes', () => {

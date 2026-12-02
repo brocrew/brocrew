@@ -324,9 +324,7 @@ export function codexAuth(paths: ProviderHomePaths, seams: CodexAuthSeams): Home
         }
       }
       if (failed === 0) return null
-      return failed === homes.length
-        ? 'BroCrew could not update Codex’s login in any profile yet; each is updated when it next starts.'
-        : `BroCrew could not update Codex’s login in ${String(failed)} of ${String(homes.length)} profiles yet; each is updated when it next starts.`
+      return 'Saved. Applies from the next conversation.'
     },
   }
 }

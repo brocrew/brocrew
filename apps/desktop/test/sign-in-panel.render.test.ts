@@ -90,11 +90,11 @@ describe('SignInPanel — the two ways out, and the difference between them (098
     )
   })
 
-  it('⚠️ says out loud that copying does not end the sharing — the sentence 098 exists for', async () => {
+  it('keeps the short choice visible and the copying consequence on its action', async () => {
     const html = await render({ ...base, state: STALE })
     expect(html).toContain('data-cy="sign-in-caveat"')
-    expect(html).toMatch(/Sign in to keep this login separate/)
-    expect(html).toMatch(/A copy may stop working when either one refreshes/)
+    expect(html).toContain('Sign in here to keep this login separate.')
+    expect(html).toMatch(/title="Copying.*either sign-in may stop working when the other refreshes/)
   })
 
   it('asks the capability rather than the provider — Codex offers it, Claude explains why not', async () => {
@@ -113,7 +113,7 @@ describe('SignInPanel — the two ways out, and the difference between them (098
     })
     expect(claude).not.toContain('data-cy="sign-in-start"')
     expect(claude).toContain('data-cy="sign-in-unavailable"')
-    expect(claude).toContain('machine login')
+    expect(claude).toContain('With no API key saved')
   })
 
   it('⚠️ never offers a remedy the host would refuse — the copy button is its own capability', async () => {
@@ -129,7 +129,7 @@ describe('SignInPanel — the two ways out, and the difference between them (098
     })
     expect(claude).not.toContain('data-cy="sign-in-reprovision"')
     expect(claude).toContain('data-cy="sign-in-no-copy"')
-    expect(claude).toContain('starting a Claude conversation renews it')
+    expect(claude).toContain('Claude uses this computer')
     // And the choice-between-two-remedies sentence is withheld, because there is no choice here.
     expect(claude).not.toContain('data-cy="sign-in-caveat"')
 

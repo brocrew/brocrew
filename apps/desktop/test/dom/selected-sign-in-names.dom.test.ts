@@ -172,7 +172,10 @@ it.each(['card', 'launcher', 'pane'] as const)(
     const { m } = await caller(kind, out)
     await settle()
     expect(m.q('sign-in-heading').textContent).toBe('Sign in to use Fern with this agent')
-    expect(m.q('sign-in-reason').textContent).toBe(absent.reason)
+    expect(m.q('sign-in-reason').textContent).toBe('Not signed in.')
+    expect(
+      m.q('sign-in-panel').querySelector('[data-cy="error-details-text"]')?.textContent,
+    ).toContain(absent.reason)
     expect(m.q('sign-in-heading').textContent).not.toContain('Claude')
     expect((m.q('sign-in-check') as HTMLButtonElement).disabled).toBe(false)
     const before = out.transport.checkProviderAuth.mock.calls.length
@@ -246,7 +249,16 @@ it.each([
   const m = mount(defineComponent({ setup: () => () => h(SignInPanel, props) }), {})
   await settle()
   expect(m.q('sign-in-heading').textContent).toBe(heading)
-  expect(m.q('sign-in-reason').textContent).toBe('Exact selected reason.')
+  expect(
+    m.q('sign-in-panel').querySelector('[data-cy="error-details-text"]')?.textContent,
+  ).toContain('Exact selected reason.')
+  expect(m.q('sign-in-reason').textContent).toBe(
+    state === 'stale'
+      ? 'Sign-in no longer works.'
+      : state === 'unknown'
+        ? "Couldn't check the sign-in."
+        : 'Not signed in.',
+  )
   props.displayName = 'Willow'
   await settle()
   expect(m.q('sign-in-heading').textContent).toBe(heading.replace('Fern', 'Willow'))
@@ -275,7 +287,10 @@ it('updates a real card heading when the live provider key changes', async () =>
   props.provider = 'codex'
   await settle()
   expect(m.q('sign-in-heading').textContent).toBe('Sign in to use Birch with this agent')
-  expect(m.q('sign-in-reason').textContent).toBe(absent.reason)
+  expect(m.q('sign-in-reason').textContent).toBe('Not signed in.')
+  expect(
+    m.q('sign-in-panel').querySelector('[data-cy="error-details-text"]')?.textContent,
+  ).toContain(absent.reason)
 })
 
 it('does not read names for an unmounted SSR setup, then reads once on mount', async () => {

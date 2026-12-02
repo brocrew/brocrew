@@ -72,20 +72,7 @@ export function aCommandInTheBox(text: string, commands: CommandRegistry): AComm
     : null
 }
 
-/**
- * 🔴 **The sentence beside the dark Send** — why it is dark, and what would light it.
- *
- * ⚠️ **The host's sentence LESS its last clause** — the host's is said AFTER a press and ends
- * *"Nothing has been sent."*; this one is said BEFORE any press, when nothing has been tried, so it
- * cannot say that. ⚑ Everything else is the host's word for word — the rule's clause, *a command
- * takes no attachments*, and the remedy — and `listed` decides how much it claims exactly as the
- * host's does: a word the list could only fail to rule out *reads as* a command.
- * `a-command-in-the-box.test.ts` §2 asserts the host's sentence IS this one and that clause, so the
- * two cannot drift apart.
- */
-export function aCommandTakesNoAttachmentsYet(command: ACommandInTheBox): string {
-  const what = command.listed
-    ? `${command.word} is a command`
-    : `${command.word} reads as a command (this conversation's command list could not confirm it)`
-  return `${what}, and a command takes no attachments — remove them to run it, or send them in a message of their own.`
+/** The existing disabled Send control explains how to remove the files. */
+export function aCommandTakesNoAttachmentsYet(): string {
+  return "Commands can't carry files. Remove them."
 }

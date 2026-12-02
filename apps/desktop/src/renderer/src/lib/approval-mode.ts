@@ -19,6 +19,11 @@
 
 import { YOLO_LABEL } from '../../../shared/runtime-ipc'
 
+/** Describes the selected mode without adding another permission rule. */
+export const YOLO_MEANS = 'Runs without asking. It can reach all your files.'
+
+export const YOLO_MEANS_FOR_AGENTS_IT_STARTS = 'Agents it starts also run without asking.'
+
 /**
  * How an approval mode reads in a LIST rather than in a sentence (171 §2).
  *

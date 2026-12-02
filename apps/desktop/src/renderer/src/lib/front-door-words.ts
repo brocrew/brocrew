@@ -1,8 +1,29 @@
 import { PROVIDER_NAME, providerName, type Provider } from '../../../shared/runtime-ipc'
-import type { ItsProvider, StartedOn } from '../../../shared/agent-roster'
+import type { LaunchRefusal } from '../../../shared/runtime-ipc'
+import type { ItsProvider } from '../../../shared/agent-roster'
 import { DRAWER_TABS, TAB_OF_THE_SETTINGS } from './drawer'
 
 type ProviderNames = Readonly<Partial<Record<Provider, string>>>
+
+/**
+ * The short problem and next step for the one reason whose remedy the reason itself establishes.
+ * Every other reason can carry a remedy only the host's own sentence says (a saved key to prepare,
+ * a permission or space to fix, another app to close, a program to install, a model to choose), so
+ * they say nothing here and that sentence stays visible.
+ */
+const LAUNCH_REFUSAL_WORDS: Partial<Record<LaunchRefusal, string>> = {
+  cancelled: 'Stopped before it opened. Start again.',
+}
+
+export function launchFailureWords(reason: LaunchRefusal | null | undefined): string | null {
+  return reason == null ? null : (LAUNCH_REFUSAL_WORDS[reason] ?? null)
+}
+
+export function recordFailureWords(record: {
+  errorRefusedAs?: LaunchRefusal | null
+}): string | null {
+  return launchFailureWords(record.errorRefusedAs)
+}
 
 export function providerNamesIn(lookup: (provider: Provider) => string | undefined): ProviderNames {
   return Object.fromEntries(
@@ -87,7 +108,7 @@ export const CHANGEABLE_LIVE_IN = SETTINGS_TAB ? `the ${SETTINGS_TAB.label} tab`
  * see {@link FOLDED_ON_THE_FRONT_DOOR} for which prose folded and which had to stay.
  */
 export function providerIsFixed(provider: Provider, names?: ProviderNames): string {
-  return `${nameOf(provider, names)} stays fixed. Change model and approvals in ${CHANGEABLE_LIVE_IN}.`
+  return `Runs on ${nameOf(provider, names)}. Can't change later.`
 }
 
 /**
@@ -118,26 +139,13 @@ export function providerIsFixed(provider: Provider, names?: ProviderNames): stri
  * from the choice. A new-conversation door may override this default locally; this sheet reports
  * the identity's default rather than a choice made in that door.
  *
- * @param provider what a launch as this identity WOULD run on today, resolved by
- *   `providerForALaunch` — never the raw column, because *nobody has said* is not a thing to print.
- * @param aDoorAsks whether the start door offers a provider choice. Without this flag, the helper
- *   does not promise one.
  * @param isService whether gives keep the service's single conversation.
  */
-export function providerTakesEffectNextTime(
-  provider: Provider,
-  aDoorAsks = false,
-  isService = false,
-  names?: ProviderNames,
-): string {
+export function providerTakesEffectNextTime(isService = false): string {
   if (isService) {
     return 'New work goes to one service conversation, started by the first accepted give. Changing the default keeps its provider; existing work stays put.'
   }
-  return (
-    `Default for new work without a chosen provider or model: ${nameOf(provider, names)}` +
-    (aDoorAsks ? ', unless you choose another where you start it. ' : '. ') +
-    'Changing it starts nothing; existing work stays put.'
-  )
+  return 'For new conversations only.'
 }
 
 /**
@@ -149,7 +157,7 @@ export function providerTakesEffectNextTime(
  * ⚠️ **It names where a conversation's OWN mode changes**, because the two are different acts and a
  * person who wants to change only this one should not have to press this.
  */
-export const LAUNCH_APPROVAL_BOUND = `Default for new conversations; open ones keep their mode. Change one in ${CHANGEABLE_LIVE_IN}.`
+export const LAUNCH_APPROVAL_BOUND = 'Applies to new conversations.'
 
 /**
  * # ⛔ What a `Record` here does NOT buy, said out loud (579 review)
@@ -186,27 +194,13 @@ export function agentProviderSays(runsOn: ItsProvider, names: ProviderNames): st
     : nameOf(runsOn.provider, names)
 }
 
-/** How many of an agent's conversations started on each provider: "Claude (2) and Codex (1)". */
-function startedOnSaid(startedOn: StartedOn, names?: ProviderNames): string {
-  return (Object.keys(startedOn) as Provider[])
-    .filter((provider) => startedOn[provider] > 0)
-    .map((provider) => `${nameOf(provider, names)} (${String(startedOn[provider])})`)
-    .join(' and ')
-}
+// The former count wording listed conversations per provider; the short no-provider line omits it.
 
 /**
  * An agent whose conversations ran on both providers, with none saved: no agent can start a new
  * conversation with it until a person chooses, and this is where a person reads that. `name` is
  * the agent's, or null where the sentence stands on its own sheet.
  */
-export function aProviderNotChosenSays(
-  name: string | null,
-  startedOn: StartedOn,
-  names?: ProviderNames,
-): string {
-  const who = name ?? 'this agent'
-  return (
-    `Choose a provider for ${who}: its conversations ran on ${startedOnSaid(startedOn, names)}, so no ` +
-    `agent can start a new conversation with it until a person chooses one on its sheet.`
-  )
+export function aProviderNotChosenSays(name: string | null): string {
+  return `${name ?? 'This agent'} has no provider. Choose one.`
 }

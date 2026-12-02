@@ -75,8 +75,7 @@ export const CLAUDE_CAPABILITIES: ProviderCapabilities = {
    */
   reprovisionAuth: {
     state: 'absent',
-    reason:
-      'There is nothing to copy — with no API key saved, Claude sessions read your machine login directly. If it has expired, starting a Claude conversation renews it.',
+    reason: "Nothing to copy. With no API key saved, Claude uses this computer's login.",
     checkedAgainst:
       '`codex/auth.ts` (015): `provisionCodexAuth` copies ONLY the Codex `auth.json`; the Claude bridge is `claudeKeychainTokenProvider`, which re-reads the macOS Keychain on every launch and persists nothing. Verified on this machine with `security find-generic-password`: exactly one `Claude Code-credentials` item, machine-wide, and no Claude credential file in any profile folder we provision.',
   },

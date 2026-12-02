@@ -215,19 +215,21 @@ describe('355 · the capabilities sheet', () => {
     it('⛔ it says a running conversation does not move, and names what the next one starts on', async () => {
       const { m } = await openSheet()
       await vi.waitFor(() =>
-        expect(m.q('capabilities-provider-note').textContent).toContain('Codex'),
+        expect(m.q('capabilities-provider-note').textContent).toContain(
+          'For new conversations only.',
+        ),
       )
       const said = m.q('capabilities-provider-note').textContent ?? ''
-      expect(said).toContain('Codex')
-      expect(said).toContain('Changing it starts nothing; existing work stays put')
+      expect(said).toContain('For new conversations only.')
 
       const { m: other } = await openSheet({ runsOn: 'claude' })
       await vi.waitFor(() =>
-        expect(other.q('capabilities-provider-note').textContent).toContain('Claude'),
+        expect(other.q('capabilities-provider-note').textContent).toContain(
+          'For new conversations only.',
+        ),
       )
       const elsewhere = other.q('capabilities-provider-note').textContent ?? ''
-      expect(elsewhere).toContain('Claude')
-      expect(elsewhere).not.toBe(said)
+      expect(elsewhere).toBe(said)
     })
 
     /**

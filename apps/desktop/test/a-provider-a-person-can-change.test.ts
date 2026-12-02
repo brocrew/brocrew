@@ -28,7 +28,6 @@ import {
   DEFAULT_PROFILE_ID,
   PROVIDER_NAME,
   SEEDED_PROVIDERS,
-  providerName,
   seededProviderFor,
   type AgentIdentity,
 } from '../src/shared/runtime-ipc'
@@ -323,13 +322,10 @@ describe('433 §A · the provider a person can change', () => {
   describe('§4 · the app SAYS that changing it means a new conversation', () => {
     it('⛔ every clause of it, and the provider named the way a person reads it', () => {
       for (const provider of Object.keys(PROVIDER_NAME) as Provider[]) {
-        const said = providerTakesEffectNextTime(provider)
-        expect(said).toContain(providerName(provider))
-        expect(said, 'the wire id reached a sentence a person reads').not.toContain(provider)
-        expect(said).toContain('Changing it starts nothing; existing work stays put')
-        expect(said).toContain('Default for new work')
+        const said = providerTakesEffectNextTime()
+        expect(said, provider).toBe('For new conversations only.')
       }
-      expect(providerTakesEffectNextTime('claude')).not.toBe(providerTakesEffectNextTime('codex'))
+      expect(providerTakesEffectNextTime()).toBe('For new conversations only.')
     })
   })
 })

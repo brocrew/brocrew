@@ -239,7 +239,15 @@ describe('every other part opens for what it has to say', () => {
       await settle()
       expect(open.key, `refused: ${String(refused)}`).toBe(refused)
       expect(revealed.includes('key')).toBe(refused)
-      if (refused) expect(m.q('provider-key-said').textContent).toContain('wasn’t saved')
+      if (refused) {
+        expect(m.q('provider-key-said').textContent?.trim()).toBe(
+          "Couldn't save the key. Try again.",
+        )
+        expect(
+          m.q('provider-key-said').parentElement?.querySelector('[data-cy="error-details-text"]')
+            ?.textContent,
+        ).toContain('wasn’t saved')
+      }
       unmountAll()
     }
   })
@@ -296,7 +304,7 @@ describe('every other part opens for what it has to say', () => {
     await settle()
     expect(revealed).toContain('usage')
     expect(open.usage).toBe(true)
-    expect(m.q('provider-usage-says').textContent).toContain('couldn’t read usage warnings')
+    expect(m.q('provider-usage-says').textContent).toContain('Usage unavailable.')
   })
 
   it('⛔ Usage: a window running ahead of its time is a pace note, and leaves the fold as it is', async () => {

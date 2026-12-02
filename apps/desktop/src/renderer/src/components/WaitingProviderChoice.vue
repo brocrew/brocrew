@@ -13,12 +13,7 @@ const emit = defineEmits<{ open: [slug: string] }>()
 <template>
   <div class="provider-not-chosen" :data-cy="`waiting-provider-not-chosen-${agent.slug}`">
     <p class="usage-says">
-      {{
-        aProviderNotChosenSays(
-          agentName(agent.slug, identities?.identities ?? null),
-          agent.startedOn,
-        )
-      }}
+      {{ aProviderNotChosenSays(agentName(agent.slug, identities?.identities ?? null)) }}
     </p>
     <button
       type="button"

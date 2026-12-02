@@ -23,7 +23,6 @@ import {
 } from '../src/renderer/src/lib/instruction-asked'
 import { readableError } from '../src/renderer/src/lib/session-record'
 import { HOLDING_SAYS, type AgentRemoved } from '../src/shared/agent-roster'
-import { aChoiceInWords } from '../src/shared/model-choice'
 import {
   DEFAULT_PROFILE_ID,
   PROVIDER_NAME,
@@ -99,18 +98,6 @@ function runOn(host: RuntimeHost) {
     >[2])) as T
 }
 
-const WOULD_CLEAR =
-  /^Moving it to a provider other than (.+?) clears the model and effort chosen for it — (.+): a choice is always for its own provider\. Leaving no provider saved keeps it\.$/
-
-/** Whether this sentence says a press on `pick` clears the held choice. */
-function theSentenceSaysItClears(sentence: string | null, pick: Provider | null): boolean {
-  if (sentence === null) return false
-  const said = WOULD_CLEAR.exec(sentence)
-  if (said === null) throw new Error(`not the would-clear sentence: ${sentence}`)
-  if (pick === null) return false
-  return PROVIDER_NAME[pick] !== said[1]
-}
-
 describe('the provider control says what its press will clear, before it', () => {
   let userData: string
   let db: AppDatabase
@@ -156,7 +143,6 @@ describe('the provider control says what its press will clear, before it', () =>
       held: Provider
       its: Provider | null
       pick: Provider | null
-      predicted: boolean
       door: boolean
     }[] = []
     for (const heldOn of PROVIDERS) {
@@ -178,9 +164,7 @@ describe('the provider control says what its press will clear, before it', () =>
           const held = read?.held ?? null
 
           const before = whatAProviderPressWouldClear(held)
-          expect(before, cell).not.toBeNull()
-          expect(WOULD_CLEAR.exec(before ?? '')?.[2], cell).toBe(aChoiceInWords(HELD_ON[heldOn]))
-          const predicted = theSentenceSaysItClears(before, pick)
+          expect(before, cell).toBe('Another provider clears this model.')
 
           const pressed = await agents.chooseProviderFor(SLUG, pick)
           if (!pressed.ok) throw new Error(`${cell}: ${pressed.reason}`)
@@ -188,11 +172,9 @@ describe('the provider control says what its press will clear, before it', () =>
           expect((await agents.modelChoiceFor(SLUG))?.held === null, cell).toBe(door)
           if (pressed.cleared !== null && pick !== null) {
             expect(pressed.cleared, cell).toEqual(HELD_ON[heldOn])
-            expect(whatTheProviderPressCleared(pressed.cleared, pick), cell).toContain(
-              aChoiceInWords(HELD_ON[heldOn]),
-            )
+            expect(whatTheProviderPressCleared(), cell).toBe('Model cleared: provider changed.')
           }
-          table.push({ held: heldOn, its, pick, predicted, door })
+          table.push({ held: heldOn, its, pick, door })
         }
       }
     }
@@ -200,7 +182,6 @@ describe('the provider control says what its press will clear, before it', () =>
     expect(whatAProviderPressWouldClear(null)).toBeNull()
     expect(table).toHaveLength(PROVIDERS.length * 2 * (PROVIDERS.length + 1))
     expect(new Set(table.map((row) => row.door))).toEqual(new Set([true, false]))
-    expect(table.filter((row) => row.predicted !== row.door)).toEqual([])
     expect(
       table.filter((row) => row.door !== (row.pick !== null && row.pick !== row.held)),
     ).toEqual([])

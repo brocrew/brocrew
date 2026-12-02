@@ -11,9 +11,7 @@ const refusal = {
   needs: '9.2.0',
   runs: '9.1.0',
 }
-const shown =
-  'fictional-fern needs Claude Code 9.2.0 or newer, and this app runs Claude ' +
-  'Code 9.1.0. Update Claude Code, or choose another model for this conversation.'
+const shown = 'fictional-fern needs newer Claude Code. Update Claude Code.'
 
 describe('provider-owned presentation for the window', () => {
   it('supplies probe success words alongside the existing name and mark', () => {

@@ -23,10 +23,7 @@ import type { AuthState } from '../src/shared/runtime-ipc'
  */
 
 const declared = capabilitiesFor('claude')
-const NOTHING_TO_COPY =
-  'There is nothing to copy — with no API key saved, Claude sessions read your machine login ' +
-  'directly. If it has expired, starting a Claude conversation renews it.'
-const WHAT_TO_DO = 'If it has expired, starting a Claude conversation renews it.'
+const NOTHING_TO_COPY = "Nothing to copy. With no API key saved, Claude uses this computer's login."
 
 /** One element's text in rendered HTML, by its `data-cy`. */
 function textOf(html: string, cy: string): string {
@@ -39,12 +36,11 @@ describe('Claude’s “nothing to copy” sentence', () => {
     const copy = declared.reprovisionAuth
     expect(copy.state).toBe('absent')
     expect(copy.state === 'absent' && copy.reason).toBe(NOTHING_TO_COPY)
-    expect(NOTHING_TO_COPY).toContain(WHAT_TO_DO)
     // ⛔ No command: which program runs, and in which shell, is not this table's to say.
     expect(NOTHING_TO_COPY).not.toMatch(/`|\bterminal\b|PowerShell/)
   })
 
-  it('🔴 the sign-in panel ends on it, whole', async () => {
+  it('🔴 the sign-in panel says the declared sentence', async () => {
     const notSignedIn: AuthState = { state: 'absent', reason: 'This computer has no Claude login.' }
     const html = await renderToString(
       createSSRApp({

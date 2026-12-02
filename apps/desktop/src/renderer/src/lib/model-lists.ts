@@ -440,25 +440,6 @@ export async function pickInAConversation(
  * that name no model start on it) and the person's last pick on this provider, or it does not, and
  * the sentence says why in plain words.
  */
-export function whatAPickBecameSays(
-  became: WhatAPickBecame,
-  suppliedName: string | undefined,
-): string {
-  const name = suppliedName ?? 'this provider'
-  if (became.itsAgentsDefault) {
-    return `This conversation, this agent’s default for new conversations, and your last pick for ${name}.`
-  }
-  const lastPick = became.theLastPick ? `, and your last pick for ${name}` : ''
-  switch (became.because) {
-    case 'its-agent-runs-on-another-provider':
-      return `This conversation${lastPick}. This agent runs on another provider, so its default stays as it is.`
-    case 'it-names-no-agent':
-      return `This conversation${lastPick}. No agent’s default changes.`
-    case 'the-list-does-not-hold-it':
-      return `This conversation only: ${name}’s list doesn’t have it.`
-    case 'the-list-could-not-be-read':
-      return `This conversation only: ${name}’s list couldn’t be read.`
-    case 'no-model-is-named':
-      return 'This conversation only.'
-  }
+export function whatAPickBecameSays(became: WhatAPickBecame): string {
+  return became.itsAgentsDefault ? "Also sets this agent's default." : 'This conversation only.'
 }

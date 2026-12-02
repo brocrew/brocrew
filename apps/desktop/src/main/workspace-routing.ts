@@ -1,6 +1,7 @@
 import { writeAtomicallySync } from '@brobot2/runtime/atomic-write'
 import { readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
+import { WorkspaceUnavailable } from './workspace-startup'
 import {
   claimPackagedWorkspace,
   packagedWorkspaceOwners,
@@ -18,6 +19,14 @@ export const PACKAGED_WORKSPACE_LIST = 'packaged-workspaces.json'
 export const OTHER_BUILD_REFUSAL = 'This workspace opens in the BroCrew app in Applications.'
 export const PACKAGED_WORKSPACE_REFUSAL = "This workspace can't be opened in this app."
 export function workspaceLaunchMessage(error: unknown): string {
+  if (error instanceof WorkspaceUnavailable) {
+    console.error(error)
+    return "BroCrew couldn't open this workspace. Choose another workspace."
+  }
+  if (error instanceof WorkspaceRoutingError) {
+    console.error(error)
+    return "BroCrew couldn't read its list of workspaces. Try again."
+  }
   return error instanceof Error ? error.message : String(error)
 }
 interface Entry {

@@ -181,9 +181,7 @@ describe('the Agent panel’s model and effort open the model picker', () => {
     // The effort a person had is kept where the new model offers it, as the picker always does.
     expect(picks).toEqual([{ provider: 'claude', model: 'sonnet', effort: 'high' }])
     expect(panel(m), 'Take left the picker open').toBeNull()
-    expect(m.q('card-pick-became').textContent?.trim()).toBe(
-      'This conversation, this agent’s default for new conversations, and your last pick for Claude.',
-    )
+    expect(m.q('card-pick-became').textContent?.trim()).toBe("Also sets this agent's default.")
     expect(document.activeElement, 'focus did not come back to the model').toBe(
       m.q('card-run-model'),
     )

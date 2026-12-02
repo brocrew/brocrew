@@ -4,7 +4,8 @@ import type { AuthState, CapabilityStatus } from '../../../shared/runtime-ipc'
 // ⛔ **The labels are shared rather than written here** (310). 310's model field points a person at
 // one of these two gestures when a catalogue probe is refused, and it must do so in the button's own
 // words — see `credential-words.ts` for why a second phrasing would be a second gesture.
-import { COPY_MACHINE_SIGN_IN, SIGN_IN_HERE } from '../lib/credential-words'
+import { COPY_MACHINE_SIGN_IN, SIGN_IN_HERE, signInProblem } from '../lib/credential-words'
+import ErrorDetails from './ErrorDetails.vue'
 
 /**
  * What to do about a profile whose provider sign-in will not run a turn (098).
@@ -51,6 +52,7 @@ const props = defineProps<{
   busy: 'idle' | 'checking' | 'copying' | 'signing-in'
   /** The outcome of the last gesture, in the words of whoever produced it. Never a credential. */
   notice: string | null
+  noticeSummary?: string | null
   /** ⚑ W4.10 · offer the Providers screen, where a key can be added — off where this IS that screen. */
   offerProviders?: boolean
 }>()
@@ -88,10 +90,7 @@ const heading = computed(() => {
   }
 })
 
-/** The provider's own reason, which is the only copy of it. */
-const reason = computed(() =>
-  props.state && props.state.state !== 'usable' ? props.state.reason : '',
-)
+const reason = computed(() => signInProblem(props.state))
 
 const canSignIn = computed(() => props.signIn.state === 'available')
 const canReprovision = computed(() => props.reprovision.state === 'available')
@@ -115,6 +114,14 @@ const reprovisionNote = computed(() =>
  * decision the user is not being asked to make — and on Claude, where neither applies, it would be
  * describing a mechanism that does not exist here at all.
  */
+const details = computed(() =>
+  [
+    props.state && props.state.state !== 'usable' ? props.state.reason : '',
+    canSignIn.value ? '' : signInNote.value,
+  ]
+    .filter(Boolean)
+    .join('\n\n'),
+)
 const explainsTheChoice = computed(() => canSignIn.value && canReprovision.value)
 const idle = computed(() => props.busy === 'idle')
 </script>
@@ -152,6 +159,11 @@ const idle = computed(() => props.busy === 'idle')
         type="button"
         class="sign-in-secondary"
         data-cy="sign-in-reprovision"
+        :title="
+          explainsTheChoice
+            ? 'Copying your computer’s existing sign-in is quicker, but either sign-in may stop working when the other refreshes.'
+            : undefined
+        "
         :disabled="!idle"
         @click="emit('reprovision')"
       >
@@ -177,22 +189,24 @@ const idle = computed(() => props.busy === 'idle')
       </button>
     </div>
 
-    <!-- ⚠️ **The sentence this feature exists to say.** A copy is not a fix, it is a postponement,
-         and a user who is not told that will be back here in a fortnight wondering why. It is shown
-         beside the button rather than after pressing it, because it should change which button they
-         press. -->
     <p v-if="explainsTheChoice" class="sign-in-caveat" data-cy="sign-in-caveat">
-      Sign in to keep this login separate. A copy may stop working when either one refreshes.
+      Sign in here to keep this login separate.
     </p>
     <!-- ⚠️ When a remedy is NOT on offer, the provider's own reason takes its place. The renderer
          owns no copy of its own for this, so a reason that goes stale is fixed in one place — and
          the two are shown separately because they are two different facts (098 review). -->
-    <p v-if="!canSignIn" class="sign-in-caveat" data-cy="sign-in-unavailable">{{ signInNote }}</p>
+    <p v-if="!canSignIn" class="sign-in-caveat" data-cy="sign-in-unavailable">
+      Sign-in unavailable.
+    </p>
     <p v-if="!canReprovision" class="sign-in-caveat" data-cy="sign-in-no-copy">
       {{ reprovisionNote }}
     </p>
 
-    <p v-if="notice" class="sign-in-notice" data-cy="sign-in-notice">{{ notice }}</p>
+    <ErrorDetails v-if="details" :detail="details" />
+    <p v-if="notice" class="sign-in-notice" data-cy="sign-in-notice">
+      {{ noticeSummary ?? notice }}
+    </p>
+    <ErrorDetails v-if="notice && noticeSummary && noticeSummary !== notice" :detail="notice" />
   </section>
 </template>
 

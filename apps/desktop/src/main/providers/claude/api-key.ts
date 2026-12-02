@@ -93,19 +93,19 @@ async function checkClaudeKey(key: string, fetchFor: typeof fetch = fetch): Prom
     return {
       ok: false,
       cannotPay: true,
-      reason: `${issuer} knows this key, but the account it belongs to can’t pay for a request. Add credit to that account in the ${issuer} console, or save another key.`,
+      reason: 'This key’s account can’t pay. Add credit or replace the key.',
     }
   }
   if (asked.status === 429) {
     return {
       ok: false,
-      reason: `${issuer} accepted the key but is limiting requests on it right now, so the check could not tell whether its account can pay. Try again in a moment.`,
+      reason: 'Too many requests right now. Try again.',
     }
   }
   if (asked.status === 403) {
     return {
       ok: false,
-      reason: `${issuer} knows this key but refused the check’s one-token request, so agents may not run on it either. Check its permissions in your ${issuer} account.`,
+      reason: 'Key refused for this check. Check key permissions.',
     }
   }
   return refusedAt(issuer, asked.status)

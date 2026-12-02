@@ -81,11 +81,11 @@ describe('the sheet says it first', () => {
 
     await vi.waitFor(() =>
       expect(m.q('capabilities-provider-not-chosen').textContent).toContain(
-        'Claude (2) and Codex (1)',
+        'This agent has no provider. Choose one.',
       ),
     )
     expect(m.q('capabilities-provider-not-chosen').textContent?.trim()).toBe(
-      'Choose a provider for this agent: its conversations ran on Claude (2) and Codex (1), so no agent can start a new conversation with it until a person chooses one on its sheet.',
+      'This agent has no provider. Choose one.',
     )
     expect(m.all('capabilities-provider-note')).toEqual([])
     const empty = m.q('capabilities-provider-select').querySelector('option[value=""]')
@@ -110,10 +110,12 @@ describe('the sheet says it first', () => {
     await nextTick()
 
     await vi.waitFor(() =>
-      expect(m.q('capabilities-provider-note').textContent).toContain('Claude'),
+      expect(m.q('capabilities-provider-note').textContent).toContain(
+        'For new conversations only.',
+      ),
     )
     expect(m.all('capabilities-provider-not-chosen')).toEqual([])
-    expect(m.q('capabilities-provider-note').textContent).toContain('Claude')
+    expect(m.q('capabilities-provider-note').textContent).toContain('For new conversations only.')
     const empty = m.q('capabilities-provider-select').querySelector('option[value=""]')
     expect(empty?.textContent?.trim()).toBe('Not saved: its conversations ran on Claude')
   })
@@ -155,7 +157,7 @@ describe('"Waiting on you" counts it as a person’s to settle, with a door to i
     })
 
     expect(m.q('waiting-provider-not-chosen-ana').textContent).toContain(
-      'Choose a provider for Ana: its conversations ran on Claude (2) and Codex (1)',
+      'Ana has no provider. Choose one.',
     )
     expect(m.all('waiting-provider-not-chosen-ida')).toEqual([])
     // ⚑ A person's to settle: counted in the group and in what they owe.

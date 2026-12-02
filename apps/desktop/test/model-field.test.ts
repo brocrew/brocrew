@@ -64,8 +64,7 @@ describe('310 §2 · the model field says WHICH silence it is in', () => {
     const field = modelField(world({ catalogue: null, profileExists: false }))
     expect(field.state).toBe('no-profile')
     expect(field.choices).toBeNull()
-    expect(field.message).toContain('Models appear after this agent first starts')
-    expect(field.message).toContain('after this agent first starts')
+    expect(field.message).toBe('Models show after the first start.')
     // ⛔ **It must not read as an error**, which is the half that decides whether a person reports
     // a healthy provider as broken.
     expect(field.tone, 'this is the normal path, not a fault').toBe('note')
@@ -84,7 +83,7 @@ describe('310 §2 · the model field says WHICH silence it is in', () => {
     expect(fromHost.state).toBe('no-profile')
     expect(fromHost.message).toBe(fromLauncher.message)
     expect(fromHost.message, 'and it is a real sentence, not two empty strings').toContain(
-      'Models appear after this agent first starts',
+      'Models show after the first start.',
     )
   })
 
@@ -92,7 +91,7 @@ describe('310 §2 · the model field says WHICH silence it is in', () => {
     const field = modelField(world({ catalogue: null, profileExists: true }))
     expect(field.state).toBe('asking')
     expect(field.choices).toBeNull()
-    expect(field.message).toContain('Asking codex')
+    expect(field.message).toBe("Loading codex's models…")
     expect(field.tone).toBe('note')
     expect(field.remedy).toBeNull()
   })
@@ -123,7 +122,7 @@ describe('310 §2 · the model field says WHICH silence it is in', () => {
       }),
     )
     expect(field.state).toBe('refused')
-    expect(field.message).toBe("codex didn't answer. Try again.")
+    expect(field.message).toBe("Couldn't load codex's models. Try again.")
     expect(field.detail).toBe('network failed at /fictional/socket')
     expect(field.retry).toBe(true)
     expect(field.remedy).toBeNull()
@@ -207,6 +206,6 @@ it('does not infer setup from native-looking diagnostic words without a supplied
   )
   expect(field.notSetUp).toBe(false)
   expect(field.retry).toBe(true)
-  expect(field.message).toBe("codex didn't answer. Try again.")
+  expect(field.message).toBe("Couldn't load codex's models. Try again.")
   expect(field.detail).toBe('auth.json not found; not logged in')
 })

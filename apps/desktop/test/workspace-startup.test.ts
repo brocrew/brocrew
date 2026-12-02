@@ -250,7 +250,7 @@ it('configured startup: removal after the pin stat exits before recovery, themes
     }
   }
   expect(await startup(fake)).toEqual({
-    lines: [expect.stringContaining(join(workspace, 'brobot2.sqlite'))],
+    lines: ["BroCrew couldn't open this workspace. Choose another workspace."],
     exits: [1],
     databaseStarts: 0,
     exists: false,
@@ -262,7 +262,7 @@ it('configured startup: removal after recovery also refuses before themes can re
   const fake = app()
   pinTheDataFolder(fake)
   expect(await startup(fake, () => rmSync(workspace, { recursive: true }))).toEqual({
-    lines: [expect.stringContaining(join(workspace, 'brobot2.sqlite'))],
+    lines: ["BroCrew couldn't open this workspace. Choose another workspace."],
     exits: [1],
     databaseStarts: 0,
     exists: false,
@@ -275,7 +275,7 @@ it('configured startup: removal at the theme mkdir never recreates its parent', 
     if (file === join(workspace, 'themes')) rmSync(workspace, { recursive: true })
   }
   expect(await startup(fake)).toEqual({
-    lines: [expect.stringContaining(join(workspace, 'brobot2.sqlite'))],
+    lines: ["BroCrew couldn't open this workspace. Choose another workspace."],
     exits: [1],
     databaseStarts: 0,
     exists: false,
@@ -285,7 +285,7 @@ it('configured startup: removal at the theme mkdir never recreates its parent', 
 it('configured startup refuses an absent database before creating the hidden theme library', async () => {
   rmSync(join(workspace, 'brobot2.sqlite'))
   expect(await startup(app())).toEqual({
-    lines: [expect.stringContaining(join(workspace, 'brobot2.sqlite'))],
+    lines: ["BroCrew couldn't open this workspace. Choose another workspace."],
     exits: [1],
     databaseStarts: 0,
     exists: true,

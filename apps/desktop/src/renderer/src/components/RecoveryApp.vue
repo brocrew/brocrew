@@ -16,6 +16,7 @@ import { readOnlyTranscript } from '../lib/read-only-transcript'
 import TranscriptView from './TranscriptView.vue'
 import IconSprite from './IconSprite.vue'
 import ProgressBar from './ProgressBar.vue'
+import ErrorDetails from './ErrorDetails.vue'
 import appIcon from '../../../../build/logo-256.png'
 import MessageLinks from './MessageLinks.vue'
 import LoadingCards from './LoadingCards.vue'
@@ -83,7 +84,6 @@ const describedBy = computed(() => {
   const at = words.value
   if (!at) return undefined
   const ids = at.body.map((_, index) => `recovery-body-${index}`)
-  if (at.detail) ids.push('recovery-detail')
   return ids.join(' ') || undefined
 })
 
@@ -187,7 +187,7 @@ async function loadConversations(): Promise<void> {
 }
 
 /** The words that settle a card left waiting in the copy. */
-const READ_ONLY_NOTE = 'This is history from a copy. Agents are stopped, so nothing can answer.'
+const READ_ONLY_NOTE = 'Read-only copy.'
 
 async function choose(conversation: HistoryConversation): Promise<void> {
   const recovery = bridge.value
@@ -291,19 +291,19 @@ const messagePaths = useMessagePaths(
                 :aria-label="busy ?? undefined"
               />
             </div>
-            <p v-if="trouble" class="trouble" data-cy="recovery-trouble">
-              Couldn't finish. Restart BroCrew.
-              <span class="detail">{{ trouble }}</span>
-            </p>
+            <div v-if="trouble" class="trouble" data-cy="recovery-trouble">
+              <p>That didn't finish. Restart BroCrew.</p>
+              <ErrorDetails :detail="trouble" />
+            </div>
           </div>
         </header>
 
         <div class="history-body">
           <nav class="list" aria-label="Conversations in the copy" data-cy="recovery-conversations">
-            <p v-if="listTrouble" class="quiet" data-cy="recovery-list-trouble">
-              Couldn't read conversations in this copy.
-              <span class="detail">{{ listTrouble }}</span>
-            </p>
+            <div v-if="listTrouble" class="quiet" data-cy="recovery-list-trouble">
+              <span>That didn't finish. Restart BroCrew.</span>
+              <ErrorDetails :detail="listTrouble" />
+            </div>
             <LoadingCards v-else-if="conversations === null" :count="3" />
             <p v-else-if="conversations.length === 0" class="quiet" data-cy="recovery-list-empty">
               This copy holds no conversations.
@@ -335,10 +335,10 @@ const messagePaths = useMessagePaths(
                 }}</strong>
                 <span class="row-meta">{{ who }}</span>
               </header>
-              <p v-if="chosen.trouble" class="quiet" data-cy="recovery-reader-trouble">
-                Couldn't read this saved conversation.
-                <span class="detail">{{ chosen.trouble }}</span>
-              </p>
+              <div v-if="chosen.trouble" class="quiet" data-cy="recovery-reader-trouble">
+                <span>That didn't finish. Restart BroCrew.</span>
+                <ErrorDetails :detail="chosen.trouble" />
+              </div>
               <LoadingCards v-else-if="chosen.transcript === null" :count="2" />
               <p
                 v-else-if="chosen.transcript.items.length === 0"
@@ -427,9 +427,11 @@ const messagePaths = useMessagePaths(
             >
               {{ line }}
             </p>
-            <p v-if="words.detail" id="recovery-detail" class="detail" data-cy="recovery-detail">
-              {{ words.detail }}
-            </p>
+            <ErrorDetails
+              v-if="words.detail && verdict?.kind !== 'newer'"
+              :detail="words.detail"
+              data-cy="recovery-detail"
+            />
             <div
               v-if="busy || verdict?.kind === 'working'"
               class="progress"
@@ -443,12 +445,13 @@ const messagePaths = useMessagePaths(
                 :aria-label="busy ?? words.heading"
               />
             </div>
-            <p v-if="trouble" class="trouble" data-cy="recovery-trouble">
-              Couldn't finish. Restart BroCrew.
-              <span class="detail">{{ trouble }}</span>
-            </p>
+            <div v-if="trouble" class="trouble" data-cy="recovery-trouble">
+              <p>That didn't finish. Restart BroCrew.</p>
+              <ErrorDetails :detail="trouble" />
+            </div>
           </div>
           <footer class="dialog-foot">
+            <ErrorDetails v-if="words.detail && verdict?.kind === 'newer'" :detail="words.detail" />
             <button
               v-for="action in words.actions"
               :key="action.kind"
@@ -469,8 +472,8 @@ const messagePaths = useMessagePaths(
             <h1 ref="heading" tabindex="-1" class="bb-title" data-cy="recovery-heading">
               BroCrew couldn't check this workspace
             </h1>
-            <p>Close BroCrew and open it again.</p>
-            <p class="detail" data-cy="recovery-detail">{{ trouble }}</p>
+            <p>Restart BroCrew.</p>
+            <ErrorDetails :detail="trouble" data-cy="recovery-detail" />
           </div>
           <footer class="dialog-foot">
             <button
@@ -590,23 +593,6 @@ const messagePaths = useMessagePaths(
 }
 
 /* The coordinator's own sentence: small, and selectable so it can be quoted. */
-.detail {
-  display: block;
-  color: var(--muted);
-  font-family: var(--font-mono);
-  font-size: var(--type-caption);
-  overflow-wrap: anywhere;
-  user-select: text;
-}
-
-.dialog-body .detail {
-  padding: var(--space-4) var(--space-5);
-  border-radius: var(--radius-sm);
-  background: var(--code-bg);
-  color: var(--muted);
-  font-size: var(--type-caption);
-}
-
 .progress {
   display: grid;
   color: var(--text-soft);

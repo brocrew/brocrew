@@ -3,7 +3,7 @@ import type { ProviderRefusal } from '@brobot2/runtime'
 import { refusalForDisplay } from '../src/claude/refusal-presentation'
 
 describe('Claude supplies its refusal advice', () => {
-  it('uses the model and versions actually reported with an update remedy', () => {
+  it('uses the reported model with a short update remedy', () => {
     expect(
       refusalForDisplay({
         is: 'model-needs-a-newer-cli',
@@ -11,10 +11,7 @@ describe('Claude supplies its refusal advice', () => {
         needs: '9.2.0',
         runs: '9.1.0',
       }),
-    ).toBe(
-      'fictional-fern needs Claude Code 9.2.0 or newer, and this app runs Claude ' +
-        'Code 9.1.0. Update Claude Code, or choose another model for this conversation.',
-    )
+    ).toBe('fictional-fern needs newer Claude Code. Update Claude Code.')
   })
 
   it('states the reported output limit without repeating native environment advice', () => {

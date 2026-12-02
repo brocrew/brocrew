@@ -276,9 +276,7 @@ watch(
 )
 /** ⚑ **712 · R56 — what a press would clear, said before it** — see {@link whatAProviderPressWouldClear}. */
 const providerWillClear = computed(() =>
-  heldChoice.value === undefined
-    ? null
-    : whatAProviderPressWouldClear(heldChoice.value, names.value),
+  heldChoice.value === undefined ? null : whatAProviderPressWouldClear(heldChoice.value),
 )
 
 /**
@@ -433,10 +431,10 @@ const settingsReady = computed(
               data-cy="capabilities-provider-not-chosen"
               role="status"
             >
-              {{ aProviderNotChosenSays(null, runsOnNow.startedOn, names) }}
+              {{ aProviderNotChosenSays(null) }}
             </p>
             <p v-else class="identity-note" data-cy="capabilities-provider-note">
-              {{ providerTakesEffectNextTime(props.runsOn, true, isService, names) }}
+              {{ providerTakesEffectNextTime(isService) }}
             </p>
             <!-- 🔴 **712 · R56 — what the press WOULD take, before it** — see `providerWillClear`.
              ⚑ Beside the select it is about, and gone while a press is in flight. -->
@@ -454,9 +452,7 @@ const settingsReady = computed(
               data-cy="capabilities-provider-cleared"
               role="status"
             >
-              {{
-                whatTheProviderPressCleared(providerCleared.choice, providerCleared.nowOn, names)
-              }}
+              {{ whatTheProviderPressCleared() }}
             </p>
             <p
               v-if="providerRefusal"

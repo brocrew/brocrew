@@ -11,9 +11,8 @@ export const VOICE_ERRORS = {
   unavailable: 'Voice input could not start. Restart BroCrew and try again.',
   busy: 'Voice input is already in use. Stop it in the other window first.',
   local: 'Local speech recognition is not available for your Mac’s language.',
-  microphone: 'Allow BroCrew in System Settings → Privacy & Security → Microphone, then try again.',
-  speech:
-    'Allow BroCrew in System Settings → Privacy & Security → Speech Recognition, then try again.',
+  microphone: 'Microphone not allowed.',
+  speech: 'Speech recognition not allowed.',
   audio: 'The microphone could not start. Check your input device and try again.',
   recognition: 'Speech could not be transcribed on this Mac. Try again.',
   empty: 'No speech was recognized. Try again.',

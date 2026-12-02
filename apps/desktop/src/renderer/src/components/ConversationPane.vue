@@ -39,6 +39,8 @@ import PromptComposer from './PromptComposer.vue'
 import ConversationMain from './ConversationMain.vue'
 import SessionDrawer from './SessionDrawer.vue'
 import SignInPanel from './SignInPanel.vue'
+import ErrorDetails from './ErrorDetails.vue'
+import { recordFailureWords } from '../lib/front-door-words'
 import ProviderSetupProgress from './ProviderSetupProgress.vue'
 import SessionHeader from './SessionHeader.vue'
 import SessionShelf from './SessionShelf.vue'
@@ -64,6 +66,9 @@ const props = defineProps<ConversationPaneProps>()
 const emit = defineEmits<ConversationPaneEmits>()
 
 const { paneBody, fit } = useDrawerFit()
+
+/** The short problem for a failed command, with the original error behind Details. */
+const errorWords = computed(() => recordFailureWords(props.record))
 
 /** The fold on SCREEN: the movable reading window. Rendering, and nothing else. */
 const transcript = computed(() => props.record.transcript)
@@ -454,8 +459,9 @@ onUnmounted(() => {
         <!-- This session's own failures, next to the session they belong to rather than at the top
              of the app, where they would be indistinguishable from another chat's. -->
         <p v-if="props.record.error" class="pane-error" data-cy="session-error">
-          {{ props.record.error }}
+          {{ errorWords ?? props.record.error }}
         </p>
+        <ErrorDetails v-if="props.record.error && errorWords" :detail="props.record.error" />
         <ProviderSetupProgress
           v-if="signInRefused && signInTarget === props.record.sessionId"
           :progress="signInSetup.state.value?.progress ?? ''"
@@ -487,6 +493,7 @@ onUnmounted(() => {
             "
             :busy="profileSignIn.busy"
             :notice="profileSignIn.notice"
+            :notice-summary="profileSignIn.noticeSummary"
             @check="profileSignIn.check(true)"
             @reprovision="profileSignIn.copyMachineSignIn()"
             @sign-in="profileSignIn.signIn()"

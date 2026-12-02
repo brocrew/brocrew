@@ -194,7 +194,11 @@ describe('Claude recovery in the real Providers drawer', () => {
       probe: true,
     })
     expect(m.q('provider-standing').innerText).not.toBe('Ready')
-    expect(m.q('provider-auth-result').innerText).toContain('could not be verified')
+    expect(m.q('provider-auth-result').innerText).toBe("Couldn't check the sign-in.")
+    expect(
+      m.q('provider-auth-result').parentElement?.querySelector('[data-cy="error-details-text"]')
+        ?.textContent,
+    ).toContain('could not be verified')
     expect((m.q('native-sign-in') as HTMLButtonElement).disabled).toBe(false)
   })
 
@@ -212,7 +216,12 @@ describe('Claude recovery in the real Providers drawer', () => {
     await settle()
     expect(api.check.mock.calls.filter(([input]) => input.probe === true)).toHaveLength(1)
     expect(m.q('provider-standing').innerText).toBe('Ready')
-    expect(m.q('provider-auth-notice').innerText).toBe('Claude sign-in works.')
+    expect(m.q('provider-auth-notice').innerText).toBe('Sign-in works.')
+    expect(
+      m
+        .q('provider-auth-notice')
+        .nextElementSibling?.querySelector('[data-cy="error-details-text"]')?.textContent,
+    ).toBe('Claude sign-in works.')
   })
 
   it('shows a pending check once and restores recovery controls when it ends', async () => {

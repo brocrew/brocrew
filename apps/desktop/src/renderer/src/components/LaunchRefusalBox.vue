@@ -1,7 +1,11 @@
 <script setup lang="ts">
+import ErrorDetails from './ErrorDetails.vue'
+
 /** The box both launch surfaces show when the host refuses a launch, with the host's own words. */
 defineProps<{
   error: string
+  /** The short problem and next step; the host's own words then sit behind Details. */
+  summary?: string
   /** The test hook on the sentence, which each surface already names. */
   textCy: string
 }>()
@@ -12,7 +16,8 @@ defineProps<{
     <p class="b-head">
       <svg class="icon"><use href="#i-alert" /></svg>The launch didn’t start
     </p>
-    <p class="b-body" :data-cy="textCy">{{ error }}</p>
+    <p class="b-body" :data-cy="textCy">{{ summary ?? error }}</p>
+    <ErrorDetails v-if="summary && summary !== error" :detail="error" />
   </div>
 </template>
 

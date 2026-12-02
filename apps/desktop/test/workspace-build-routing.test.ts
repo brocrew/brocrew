@@ -237,7 +237,10 @@ it.each([false, true])(
       },
       pinTheDataFolder,
       updateReopenAtLaunch: null,
-      workspaceLaunchMessage,
+      workspaceLaunchMessage: (error: unknown) => {
+        events.push(['detail', error])
+        return workspaceLaunchMessage(error)
+      },
       dialog: {
         showErrorBox: (title: string, line: string) => {
           events.push(['show', title, line])
@@ -250,7 +253,13 @@ it.each([false, true])(
       runInNewContext(source.slice(start, end) + '\ncontinueStartup()', context),
     ).toThrow(exited)
     expect(events).toEqual([
-      ['show', 'BroCrew', expect.stringContaining(join(config, WORKSPACE_POLICY_FILE))],
+      [
+        'detail',
+        expect.objectContaining({
+          message: expect.stringContaining(join(config, WORKSPACE_POLICY_FILE)),
+        }),
+      ],
+      ['show', 'BroCrew', "BroCrew couldn't read its list of workspaces. Try again."],
       ['exit', 1],
     ])
     expect(a.set).toEqual([])
@@ -394,9 +403,12 @@ it.each(['invalid-json', 'malformed-policy', 'malformed-list', 'file-too-large']
       }
       expect(caught).toBeInstanceOf(WorkspaceRoutingError)
       expect(caught).toMatchObject({ reason, file, path: offending })
-      expect(workspaceLaunchMessage(caught)).toContain(file)
+      expect(workspaceLaunchMessage(caught)).toBe(
+        "BroCrew couldn't read its list of workspaces. Try again.",
+      )
+      expect((caught as Error).message).toContain(file)
       if (reason !== 'invalid-json')
-        expect(workspaceLaunchMessage(caught)).toContain(reason.replaceAll('-', ' '))
+        expect((caught as Error).message).toContain(reason.replaceAll('-', ' '))
       else expect((caught as Error).cause).toBeInstanceOf(SyntaxError)
       expect(log.mock.calls.flat().join(' ')).toContain(file)
       expect(log.mock.calls.flat().join(' ')).toContain(offending)

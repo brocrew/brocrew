@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import ErrorDetails from './ErrorDetails.vue'
+
 defineProps<{ progress: string; authUrl: string | null; error: string | null }>()
 </script>
 
@@ -14,7 +16,10 @@ defineProps<{ progress: string; authUrl: string | null; error: string | null }>(
       data-cy="native-sign-in-link"
       >Open sign-in page</a
     >
-    <p v-if="error" class="line warn" role="alert" data-cy="native-sign-in-error">{{ error }}</p>
+    <p v-if="error" class="line warn" role="alert" data-cy="native-sign-in-error">
+      Sign-in failed. Try again.
+    </p>
+    <ErrorDetails v-if="error" :detail="error" />
   </div>
 </template>
 

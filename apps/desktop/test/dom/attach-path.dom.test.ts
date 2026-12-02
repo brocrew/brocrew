@@ -87,7 +87,7 @@ describe('the attach control (216 §2)', () => {
 
     const button = view.q('attach-path')
     expect(visible(button)).toBe(true)
-    expect(button.getAttribute('title')).toContain('Attach files, folders')
+    expect(button.getAttribute('title')).toBe('Attach files')
   })
 
   it('⚑ …and it is ABSENT wherever the mount does not opt in — the default is OFF', () => {

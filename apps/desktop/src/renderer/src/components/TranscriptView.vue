@@ -648,11 +648,7 @@ defineExpose({ focusItem })
     </div>
 
     <p v-if="shown.length === 0" class="empty" data-cy="transcript-empty">
-      {{
-        items.length === 0
-          ? 'No messages yet — say something below.'
-          : 'Nothing to show yet — this view hides lifecycle events and provider chatter.'
-      }}
+      {{ items.length === 0 ? 'No messages yet.' : 'Nothing to show yet.' }}
     </p>
   </section>
 </template>

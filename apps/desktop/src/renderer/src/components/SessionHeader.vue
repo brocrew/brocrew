@@ -13,6 +13,7 @@ import ActivityPill from './ActivityPill.vue'
 import { fullTime } from '../lib/clock'
 import { handBackOffer } from '../lib/handing-it-back'
 import { basenameOf } from '../lib/paths'
+import { YOLO_MEANS } from '../lib/approval-mode'
 import type { SessionHeaderProps } from '../lib/session-header-props'
 import ConversationTitleEditor from './ConversationTitleEditor.vue'
 
@@ -180,30 +181,12 @@ const providerDetail = computed(() => {
  */
 /* Plan mode is the Agent panel's: this bar states none of it. */
 
-/**
- * 🔴 **What yolo does on THIS provider, on the pill that announces it** (367, HO-011 §3.2).
- *
- * ⛔ **The differing half is DECLARED by the adapter and rendered blind here.** Indexing the
- * declared map by the provider is not the same thing as recognising one, and no provider name
- * appears here.
- *
- * ⚠️ **The pill's own words carry the half that is true of BOTH and this carries the rest.** `364`
- * measured that the two modes differ in kind — one drops an OS sandbox, the other never had one and
- * drops the card — so a title that said one thing to both would be false for at least one of them.
- *
- * ⚑ **A title, and the pill text is what actually changed.** §2 of `367` is explicit that a tooltip
- * is not a disclosure; the reach clause is IN the pill, and this is the sentence for the person who
- * hovers it after reading that clause.
- */
 const yoloTitle = computed(() => {
   const session = props.session
-  if (session?.approvalMode === 'ask') return "Uses the provider's approval rules."
+  if (session?.approvalMode === 'ask') return 'Asks before acting. Change it in Agent.'
   const status = session ? props.capabilities?.[session.provider]?.approvals : undefined
   const declared = status?.state === 'available' ? status.note : undefined
-  return `Auto. This session runs commands and edits files without asking, except what the provider’s own plan mode asks while it plans, and nothing this app configures confines them. ${declared ?? ''} Change it in the drawer’s Agent tab.`.replace(
-    /\s+/g,
-    ' ',
-  )
+  return `${YOLO_MEANS} ${declared ?? ''} Change it in Agent.`.replace(/\s+/g, ' ')
 })
 
 const pendingMarker = computed(() => {
@@ -378,30 +361,7 @@ const panelToggleName = computed(() =>
         silent {{ silentFor }}s
       </span>
 
-      <!-- Show the compact YOLO marker only in automatic approval mode. Changes belong on the
-           agent card; `data-mode` retains the enum read by live checks. Keep the marker to
-           {@link YOLO_LABEL} without extra reach or confirmation clauses.
-
-           ⚑ **What the clauses said, and where each fact is now.** *"Nothing is asked"* is `171`'s
-           and is about the PROMPT; *"nothing is confined"* is `367`'s and is about REACH — `364`
-           measured it on both providers and it is the same answer in this mode, no sandbox and the
-           login's own scope, which is why it was provider-blind. ⛔ **Both survive in
-           {@link yoloTitle} in plain words** — *"runs commands and edits files without asking, and
-           nothing this app configures confines them"* — together with the half the ADAPTER declares.
-
-           🔴 **And the argument that makes this more than obedience.** `171 §3`'s own rule is that
-           the consequence must be said **where the mode is CHOSEN** — and this pill is not that
-           place. ⚑ The two surfaces where a person chooses it, the front door's `launch-approval`
-           and the agent card's `CardApproval`, both render the whole of `YOLO_MEANS` plus the adapter's note,
-           visibly and unfolded, and `a-mode-that-says-what-it-does.dom.test.ts` §3 still pins them.
-           ⛔ **What is left here is a REMINDER of a mode you set deliberately**, on the one bar
-           `EXT-010` §1.2 says is fighting for horizontal space.
-
-           ⚠️ **What this costs, stated plainly:** the reach is no longer readable at a glance — it
-           takes a hover. ⚑ **What it buys:** 185px back on the bar, and the mark reads as a state
-           word rather than as a sentence competing with the standing.
-           ⚑ **Both live smoke steps read this pill with `/YOLO/`**, a regex over the trimmed text,
-           so the shorter mark does not move them. -->
+      <!-- Mode changes belong on the agent card; the header shows the confirmed mode. -->
       <span
         v-if="session"
         class="liveness auto yolo-mark"

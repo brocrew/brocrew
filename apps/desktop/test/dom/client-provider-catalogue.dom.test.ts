@@ -131,9 +131,11 @@ it('shows unread state and retries the same supplied read without native rows', 
   const m = screen({ ...client(), providerCatalogue: read })
   await settle()
   expect(m.all('provider-row')).toHaveLength(0)
-  // Card 481 (P23): the failed read is said in one line, without the raw reason.
   expect(m.q('provider-catalogue-status').textContent).toContain("Couldn't load providers.")
-  expect(m.q('provider-catalogue-status').textContent).not.toContain('fictional catalogue offline')
+  const details = m.q('provider-catalogue-status').nextElementSibling as HTMLDetailsElement
+  expect(details.open).toBe(false)
+  details.open = true
+  expect(details.textContent).toContain('fictional catalogue offline')
   m.q('provider-catalogue-status').querySelector('button')!.click()
   await settle()
   expect(read).toHaveBeenCalledTimes(2)
@@ -213,7 +215,10 @@ it('fulfills the current setup request after an unread catalogue is retried', as
   const m = screen({ ...client(), providerCatalogue: read }, props)
   await settle()
   expect(m.q('provider-catalogue-status').textContent).toContain("Couldn't load providers.")
-  expect(m.q('provider-catalogue-status').textContent).not.toContain('fictional first read failed')
+  const failureDetails = m.q('provider-catalogue-status').nextElementSibling as HTMLDetailsElement
+  expect(failureDetails.open).toBe(false)
+  failureDetails.open = true
+  expect(failureDetails.textContent).toContain('fictional first read failed')
   props.setupProvider = 'claude'
   await settle()
   m.q('provider-catalogue-status').querySelector('button')!.click()

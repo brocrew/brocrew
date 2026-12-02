@@ -5,6 +5,7 @@ import type {
   ProviderVersion,
 } from '../../../shared/runtime-ipc'
 import { A_STANDING_WARNS } from '../../../shared/runtime-ipc'
+import { signInProblem } from './credential-words'
 import { keyCantBeRead } from './saved-key'
 import { readingSays, readingStatus } from './usage-limit'
 
@@ -54,7 +55,9 @@ export function providerRowDetail(
       : 'Sign in or use an API key.'
   }
   if (standing.tone === 'unknown')
-    return facts.auth?.state === 'unknown' ? facts.auth.reason : "Couldn't check this provider."
+    return facts.auth?.state === 'unknown'
+      ? signInProblem(facts.auth)
+      : "Couldn't check this provider."
   if (facts.atItsLimit !== null) return facts.atItsLimit
   const tightest =
     readings?.reduce<ProviderUsageReading | null>(

@@ -206,30 +206,23 @@ describe('writing the clipboard’s picture down (254 §2)', () => {
     expect(inside.handed.outsideCwd).toBe(false)
   })
 
-  it('🔴 an image past the ceiling is REFUSED with both numbers, and NOTHING is written', async () => {
+  it('🔴 an image past the ceiling is refused with the attachment action, and NOTHING is written', async () => {
     // ⛔ `106`: a cap is fine, a silent cap is not — and the refusal has to happen before the write,
     // or a refused paste leaves a file behind that somebody could later attach.
-    // ⚠️ **Twice the ceiling, not one byte over** (found by the review). At `MAX + 1` both halves of
-    // the sentence round to the identical `32 MB`, so `toContain('32 MB')` was satisfied by the
-    // ceiling alone and a message that had dropped the actual size would have passed.
     const huge = Buffer.alloc(MAX_PASTED_IMAGE_BYTES * 2)
 
     const verdict = await writePastedImage(root, huge, cwd)
 
     expect('refusal' in verdict).toBe(true)
     if (!('refusal' in verdict)) return
-    // ⛔ **The literal sentence, not `pastedImageTooBig(...)` compared against itself** — that only
-    // ever proved WHICH function was called, never what it says.
-    expect(verdict.refusal).toContain('that picture is 64 MB')
-    expect(verdict.refusal).toContain('BroCrew writes at most 32 MB')
-    expect(verdict.refusal).toContain('attach the file')
+    expect(verdict.refusal).toBe('Picture too large. Attach it as a file.')
     // ⚑ …and the builder really is the thing that produced it, so the two cannot drift apart.
-    expect(verdict.refusal).toBe(pastedImageTooBig(huge.length))
+    expect(verdict.refusal).toBe(pastedImageTooBig())
     // ⚑ Not even the directory: a refusal leaves the disk exactly as it found it.
     expect(() => statSync(root)).toThrow()
   })
 
-  it('🔴 a picture too LARGE to encode is refused before the encode, in megapixels', async () => {
+  it('🔴 a picture too LARGE to encode is refused before the encode with the attachment action', async () => {
     // ⛔ **The bound that comes before `toPNG()`** (review). The byte ceiling is checked on the
     // ENCODED buffer, so it bounds the disk and nothing else: a 20,000 × 20,000 canvas is gigabytes
     // of allocate-and-encode in the process that owns every live session, and the refusal it would
@@ -237,9 +230,7 @@ describe('writing the clipboard’s picture down (254 §2)', () => {
     expect(tooManyPixels(1512, 982)).toBeNull()
     expect(tooManyPixels(6016, 3384), 'a Pro Display XDR is refused').toBeNull()
     const refusal = tooManyPixels(20_000, 20_000)
-    expect(refusal).toContain('20000 × 20000')
-    expect(refusal).toContain('400 megapixels')
-    expect(refusal).toContain('40 megapixels')
+    expect(refusal).toBe('Picture too large. Attach it as a file.')
     // ⚑ The boundary itself, both sides, so the comparison is not off by one.
     expect(tooManyPixels(MAX_PASTED_IMAGE_PIXELS, 1)).toBeNull()
     expect(tooManyPixels(MAX_PASTED_IMAGE_PIXELS + 1, 1)).not.toBeNull()

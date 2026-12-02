@@ -11,7 +11,7 @@ export interface RecoveryWords {
   readonly heading: string
   /** Paragraphs, in reading order. */
   readonly body: readonly string[]
-  /** The coordinator's own sentence, drawn small and selectable under the words. */
+  /** Diagnostic detail, available on demand. */
   readonly detail?: string
   readonly actions: readonly RecoveryAction[]
 }
@@ -63,24 +63,20 @@ export function newerWords(
   if (verdict.offers === null) {
     return {
       heading,
-      body: [
-        "A newer version of BroCrew has changed this workspace's data, and there is no copy this version can read.",
-        `To keep working, open the workspace with ${openWith}.`,
-      ],
+      body: [`Open it with ${openWith}.`],
       actions: [CLOSE],
     }
   }
   const date = copyDate(verdict.offers.createdAt, now)
   return {
     heading,
-    body: [
-      `A newer version of BroCrew has changed this workspace's data. To keep working, open it with ${openWith}.`,
-      `Or restore the copy from ${date} to read its history. Agents stay stopped, nothing after that date appears, and the newer data is kept. Project files and provider sign-ins are not changed.`,
-    ],
+    body: [`Open it with ${openWith}.`],
+    detail:
+      'Agents stay stopped and nothing after that date appears. The newer data is kept. Project files and provider sign-ins are not changed.',
     actions: [
       {
         kind: 'restore',
-        label: `Restore the copy from ${date}`,
+        label: `Read the copy from ${date}`,
         checkpointId: verdict.offers.id,
       },
       CLOSE,
@@ -93,20 +89,13 @@ function historyOnlyWords(
   verdict: Extract<StartupVerdict, { kind: 'history-only' }>,
   now?: number,
 ): RecoveryWords {
-  const date = copyDate(verdict.gate.checkpointCreatedAt, now)
   return {
-    heading: `Read-only history from the copy of ${date}`,
+    heading: 'Read-only copy.',
     body: [
-      'Read-only history; agents are stopped.',
-      'To keep working, return to the newer data, then open it with the newer version of BroCrew.',
+      `You're reading a recovery copy from ${copyDate(verdict.gate.checkpointCreatedAt, now)}.`,
     ],
     actions: [{ kind: 'return', label: 'Return to the newer data' }, CLOSE],
   }
-}
-
-/** What to do after a failure that may pass: try again, or open BroBot again later. */
-function tryAgainOr(canRetry: boolean, otherwise: string): string {
-  return canRetry ? 'Try again.' : otherwise
 }
 
 /** Where to turn when nothing in the window can help, pointing at the detail when there is one. */
@@ -116,100 +105,77 @@ function askForHelp(detail: string | undefined): string {
     : "Leave the workspace's data folder as it is, and ask whoever helps you with BroCrew."
 }
 
-/** The heading and opening sentences for each reason, before what to do next. */
+function lowerFirst(text: string): string {
+  return text.charAt(0).toLowerCase() + text.slice(1)
+}
+
+/** The short problem and next step for each startup failure, with facts kept for the details. */
 function failureFacts(
   verdict: Extract<StartupVerdict, { kind: 'failed' }>,
   now?: number,
-): { heading: string; facts: string[]; next: string } {
-  const { reason, canRetry, detail } = verdict
-  switch (reason) {
+): { heading: string; body: string[]; more?: string } {
+  const { canRetry, detail } = verdict
+  const help = canRetry ? [] : [askForHelp(detail)]
+  switch (verdict.reason) {
     case 'not-the-only-app-on-this-folder':
-      // Only a known other owner is named as a fact; an unconfirmed one is said as just that.
       if (verdict.ownership === 'taken') {
         return {
-          heading: 'Another copy of BroCrew is using this workspace',
-          facts: ['So this one didn’t open the workspace’s data.'],
-          next: canRetry
-            ? 'Close the other copy of BroCrew, then try again.'
-            : 'Close the other copy of BroCrew, then open this one again.',
+          heading: 'Another BroCrew is using this workspace.',
+          body: [canRetry ? 'Close it, then try again.' : 'Close it, then restart BroCrew.'],
         }
       }
       return {
         heading: 'Another BroCrew may be using this workspace.',
-        facts: [],
-        next: canRetry
-          ? 'If another copy of BroCrew is open on this workspace, close it, then try again.'
-          : 'If another copy of BroCrew is open on this workspace, close it, then open BroCrew again.',
+        body: [
+          canRetry
+            ? 'If another copy of BroCrew is open on this workspace, close it, then try again.'
+            : 'If another copy of BroCrew is open on this workspace, close it, then restart BroCrew.',
+        ],
       }
     case 'database-unreadable':
       return {
-        heading: "BroCrew couldn't read this workspace's data",
-        facts: ["Couldn't read workspace data. Nothing changed."],
-        next: askForHelp(detail),
+        heading: "Can't read this workspace's data.",
+        body: ['Nothing was changed.', askForHelp(detail)],
       }
     case 'recovery-unreadable':
       return {
-        heading: "BroCrew couldn't read its record of a restore",
-        facts: ["Couldn't read the restore record. Nothing changed."],
-        next: `If a newer version of BroCrew has used this workspace, open it with that one. If not, ${lowerFirst(askForHelp(detail))}`,
+        heading: "Can't read the restore record.",
+        body: [
+          `If a newer version of BroCrew has used this workspace, open it with that one. If not, ${lowerFirst(askForHelp(detail))}`,
+        ],
       }
     case 'checkpoint-failed':
-      return {
-        heading: "BroCrew couldn't make a checked copy",
-        facts: ["Couldn't back up. Nothing changed."],
-        next: tryAgainOr(canRetry, askForHelp(detail)),
-      }
+      return { heading: "Couldn't back up before updating.", body: ['Nothing changed.', ...help] }
     case 'migration-failed':
-      return {
-        heading: "BroCrew couldn't update this workspace's data",
-        facts: ["Couldn't update this workspace."],
-        next: tryAgainOr(canRetry, askForHelp(detail)),
-      }
+      return { heading: "Couldn't update this workspace.", body: help }
     case 'restore-failed': {
       const what = verdict.during === 'return' ? 'the return to the newer data' : 'the restore'
       return {
-        heading: `BroCrew couldn't finish ${what}`,
-        facts: [
-          `BroCrew couldn't finish ${what}, so it stopped before changing anything else. Nothing was deleted.`,
-        ],
-        next: tryAgainOr(canRetry, askForHelp(detail)),
+        heading: `Couldn't finish ${what}.`,
+        body: ['It stopped before changing anything else. Nothing was deleted.', ...help],
       }
     }
     case 'replaced-outside': {
-      const heading = "This workspace's data was changed outside BroCrew"
-      const next = 'Open the workspace with the version of BroCrew that changed it.'
-      if (verdict.where === 'journal') {
-        return {
-          heading,
-          facts: [
-            "It was changed while a restore was unfinished, so BroCrew didn't open it. Nothing was deleted: the newer data is kept.",
-          ],
-          next,
-        }
+      const more =
+        verdict.where === 'journal'
+          ? 'It was changed while a restore was unfinished.'
+          : verdict.where === 'gate'
+            ? verdict.checkpointCreatedAt
+              ? `It was changed after its copy from ${copyDate(verdict.checkpointCreatedAt, now)} was restored.`
+              : 'It was changed after a copy of it was restored.'
+            : undefined
+      return {
+        heading: 'Changed outside BroCrew.',
+        body: ['Nothing was deleted. Open it with the version that changed it.'],
+        ...(more === undefined ? {} : { more }),
       }
-      if (verdict.where === 'gate') {
-        const since = verdict.checkpointCreatedAt
-          ? `after its copy from ${copyDate(verdict.checkpointCreatedAt, now)} was restored`
-          : 'after a copy of it was restored'
-        return {
-          heading,
-          facts: [`It was changed ${since}, so BroCrew didn't open it. Nothing was deleted.`],
-          next,
-        }
-      }
-      return { heading, facts: ["BroCrew didn't open it. Nothing was deleted."], next }
     }
     case 'start-failed':
       return {
-        heading: "BroCrew couldn't finish starting",
-        facts: ['Its data opened; something else failed.'],
-        next: tryAgainOr(canRetry, askForHelp(detail)),
+        heading: "BroCrew couldn't finish starting.",
+        body: ['Its data opened; something else failed.', ...help],
       }
   }
-}
-
-function lowerFirst(text: string): string {
-  return text.charAt(0).toLowerCase() + text.slice(1)
 }
 
 /** A start that stopped before anything else ran. */
@@ -217,11 +183,12 @@ export function failedWords(
   verdict: Extract<StartupVerdict, { kind: 'failed' }>,
   now?: number,
 ): RecoveryWords {
-  const { heading, facts, next } = failureFacts(verdict, now)
+  const { heading, body, more } = failureFacts(verdict, now)
+  const detail = [more, verdict.detail].filter((part) => part !== undefined).join('\n')
   return {
-    heading,
-    body: [...facts, next],
-    ...(verdict.detail ? { detail: verdict.detail } : {}),
+    heading: verdict.summary ?? heading,
+    body: verdict.summary ? [] : body,
+    ...(detail === '' ? {} : { detail }),
     actions: verdict.canRetry ? [TRY_AGAIN, CLOSE] : [CLOSE],
   }
 }
@@ -269,4 +236,4 @@ export function recoveryWords(verdict: StartupVerdict, now?: number): RecoveryWo
 }
 
 /** What the window says when it is opened anywhere but inside BroBot. */
-export const NO_BRIDGE_WORDS = 'Open recovery in BroCrew.'
+export const NO_BRIDGE_WORDS = 'Open this from BroCrew.'

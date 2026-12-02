@@ -133,8 +133,13 @@ it('offers plain retry wording for other failures and retries the same provider'
   const codex = m.q('model-picker-choose-codex') as HTMLInputElement
   expect(codex.disabled).toBe(true)
   expect(codex.closest('label')?.textContent).toContain('Codex · Checking…')
-  expect(m.q('model-picker-said').textContent?.trim()).toBe("Codex didn't answer. Try again.")
-  expect(m.q('model-picker-said').title).toContain('/fictional/socket')
+  expect(m.q('model-picker-said').textContent?.trim()).toBe(
+    "Couldn't load Codex's models. Try again.",
+  )
+  expect(m.q('model-picker-said').title).toBe('')
+  const detail = m.q('error-details') as HTMLDetailsElement
+  expect(detail.open).toBe(false)
+  expect(detail.querySelector('pre')?.textContent).toBe('transport failure at /fictional/socket')
   m.q('model-picker-retry').click()
   await settle()
   expect(modelList.mock.calls.filter(([body]) => body.provider === 'codex')).toHaveLength(2)

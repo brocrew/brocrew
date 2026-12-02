@@ -23,6 +23,7 @@ export interface ProfileSignIn {
   readonly busy: SignInPhase
   /** What the last gesture said, in the words of whoever produced it. Never a credential. */
   readonly notice: string | null
+  readonly noticeSummary?: string | null
   check(probe?: boolean): Promise<void>
   signIn(): Promise<void>
   copyMachineSignIn(): Promise<void>
@@ -106,6 +107,9 @@ export function useProfileSignIn(
     },
     get notice() {
       return gesture.notice
+    },
+    get noticeSummary() {
+      return gesture.noticeSummary
     },
     check: (probe = false) => gesture.check(undefined, probe),
     signIn: () => gesture.signIn(),

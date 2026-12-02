@@ -96,6 +96,7 @@ export interface SignInGesture {
   busy: SignInPhase
   /** What the last gesture said, in the words of whoever produced it. Never a credential. */
   notice: string | null
+  noticeSummary: string | null
   /** The answer this surface draws, or `null` when it has none. */
   auth: AuthState | null
   /** The pair the gesture in flight was started for. */
@@ -148,6 +149,7 @@ export function createSignInGesture(options: SignInGestureOptions): SignInGestur
       if (!current(asked)) {
         gesture.auth = null
         gesture.notice = null
+        gesture.noticeSummary = null
       }
       const again = checkAgain
       checkAgain = false
@@ -159,6 +161,7 @@ export function createSignInGesture(options: SignInGestureOptions): SignInGestur
   const gesture: SignInGesture = reactive({
     busy: 'idle' as SignInPhase,
     notice: null as string | null,
+    noticeSummary: null as string | null,
     auth: null as AuthState | null,
     get running() {
       return running
@@ -183,6 +186,7 @@ export function createSignInGesture(options: SignInGestureOptions): SignInGestur
     async signIn() {
       await withGesture('signing-in', async (asked) => {
         gesture.notice = SIGN_IN_WORDS.finishInTheBrowser
+        gesture.noticeSummary = 'Finish signing in in your browser.'
         try {
           const result = await options.bridge().signInProvider(literal(asked))
           learned(asked, ticketFor(options.fact(asked)), result.state, result.state, true)
@@ -190,22 +194,32 @@ export function createSignInGesture(options: SignInGestureOptions): SignInGestur
             gesture.notice = result.success
               ? options.words.signedIn(asked)
               : (result.detail ?? SIGN_IN_WORDS.didNotComplete)
+            gesture.noticeSummary = result.success ? 'Signed in.' : "Couldn't sign in. Try again."
           }
         } catch (error) {
-          if (current(asked)) gesture.notice = readableError(error)
+          if (current(asked)) {
+            gesture.notice = readableError(error)
+            gesture.noticeSummary = null
+          }
         }
       })
     },
     async copyMachineSignIn() {
       await withGesture('copying', async (asked) => {
         gesture.notice = null
+        gesture.noticeSummary = null
         try {
           const outcome = await options.bridge().reprovisionProviderAuth(literal(asked))
           if (current(asked)) {
             gesture.notice = outcome === 'replaced' ? SIGN_IN_WORDS.copied : options.words.unchanged
+            gesture.noticeSummary =
+              outcome === 'replaced' ? 'Sign-in copied.' : 'Sign-in unchanged.'
           }
         } catch (error) {
-          if (current(asked)) gesture.notice = readableError(error)
+          if (current(asked)) {
+            gesture.notice = readableError(error)
+            gesture.noticeSummary = null
+          }
         }
       })
     },
@@ -214,6 +228,7 @@ export function createSignInGesture(options: SignInGestureOptions): SignInGestur
         await options.bridge().cancelProviderSignIn(literal(running ?? options.pair()))
       } catch (error) {
         gesture.notice = readableError(error)
+        gesture.noticeSummary = "Couldn't cancel sign-in. Try again."
       }
     },
   })

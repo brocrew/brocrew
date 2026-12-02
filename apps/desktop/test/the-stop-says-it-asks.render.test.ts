@@ -69,10 +69,9 @@ const BUSY_FOOT =
   'Codex is working — type to queue a message. Esc is Stop: the turn is asked to stop.'
 const FROZEN_FOOT =
   "Answer the request above to continue. A message won't answer it, but Esc is Stop: the turn is asked to stop."
-const ASKS_NOW_PENDING_AUTO =
-  'This session asks what its provider’s own CLI asks by default. You have asked it to stop asking — that takes effect from your next message, because neither provider can change the mode of a turn that is already running.'
+const ASKS_NOW_PENDING_AUTO = 'Asks before acting. Auto starts with your next message.'
 const AUTO_NOW_PENDING_ASK =
-  'This session runs commands and edits files without asking, except what the provider’s own plan mode asks while it plans. You have asked it to start asking again — that takes effect from your next message, because neither provider can change the mode of a turn that is already running.'
+  'Runs without asking. It can reach all your files. Ask starts with your next message.'
 
 /**
  * ⛔ **The old claims** — each says a press ENDS the turn, which R43 made false. The first four are
@@ -266,14 +265,14 @@ describe('§2 · `frozen`: the Stop instead of answering, in R43’s words', () 
  * Stop to press — so no clause about the turn is true in every state that reaches the title.
  */
 describe('§3 · the approval mode: a pending mode says what the mode does, and nothing a press would do', () => {
-  it('🔴 `ask` with `auto` pending — the title ends at *…a turn that is already running.*', async () => {
+  it('🔴 `ask` with `auto` pending — the title names the pending mode and its next-message timing', async () => {
     const title = await approvalTitle({ approvalMode: 'ask', pendingApprovalMode: 'auto' })
     expect(title).toBe(ASKS_NOW_PENDING_AUTO)
     expect(oldClaimsIn(title)).toEqual([])
     expect(title).not.toMatch(/Stop|interrupt/)
   })
 
-  it('🔴 `auto` with `ask` pending — the same last sentence', async () => {
+  it('🔴 `auto` with `ask` pending — the pending mode and its next-message timing', async () => {
     const title = await approvalTitle({ approvalMode: 'auto', pendingApprovalMode: 'ask' })
     expect(title).toBe(AUTO_NOW_PENDING_ASK)
     expect(title).not.toMatch(/Stop|interrupt/)
@@ -281,10 +280,10 @@ describe('§3 · the approval mode: a pending mode says what the mode does, and 
 
   it('⚑ THE CONTROL — no pending mode: the mode and when a change applies, no running turn and no Stop', async () => {
     expect(await approvalTitle({ approvalMode: 'ask', pendingApprovalMode: null })).toBe(
-      'This session asks what its provider’s own CLI asks by default. Changes apply from your next message.',
+      'Asks before acting. Changes apply from your next message.',
     )
     expect(await approvalTitle({ approvalMode: 'auto', pendingApprovalMode: null })).toBe(
-      'This session runs commands and edits files without asking, except what the provider’s own plan mode asks while it plans. Changes apply from your next message.',
+      'Runs without asking. It can reach all your files. Changes apply from your next message.',
     )
   })
 
@@ -384,7 +383,7 @@ describe('§5 · the words beside the Stop are untouched (scope)', () => {
     ])
     // ⚑ The pair's title and the foot are real sentences, so the negatives below are about them.
     const [title] = titlesOf(html, 'interrupt-send-prompt')
-    expect(title?.length ?? 0).toBeGreaterThan(20)
+    expect(title).toBe(`Stop and send (${INTERRUPT_KEY})`)
     expect(footOf(html)).toBe('Not sent yet · Queue sends it when Codex finishes')
     // ⚑ …and none of them is the busy Stop's own sentence, which this draw did not move.
     expect(title).not.toBe(BUSY_TITLE)
@@ -421,16 +420,11 @@ describe('§5b · interrupt-and-send, which `739` moved: its title is Stop and s
    */
   it('🔴 `busy` with a draft: the pair’s title says Stop and send in R43’s words, with the host’s limit', async () => {
     const html = await composer({ state: 'busy', draft: 'no, do this instead' })
-    const STOP_THEN_SENT = `${THE_TURN_IS_ASKED_TO_STOP}; this is sent once it has ended, or comes back to you if it has not within seconds`
-    expect(titlesOf(html, 'interrupt-send-prompt')).toEqual([
-      `Stop and send — ${STOP_THEN_SENT} (${INTERRUPT_KEY})`,
-    ])
+    expect(titlesOf(html, 'interrupt-send-prompt')).toEqual([`Stop and send (${INTERRUPT_KEY})`])
     // The foot no longer explains the keys; it says the words are not sent yet.
     expect(footOf(html)).toBe('Not sent yet · Queue sends it when Codex finishes')
     const queued = await composer({ state: 'busy', draft: 'no, do this instead', hasQueued: true })
-    expect(titlesOf(queued, 'interrupt-send-prompt')).toEqual([
-      `Stop and send — ${STOP_THEN_SENT} (${INTERRUPT_KEY})`,
-    ])
+    expect(titlesOf(queued, 'interrupt-send-prompt')).toEqual([`Stop and send (${INTERRUPT_KEY})`])
   })
 })
 
@@ -486,7 +480,7 @@ describe('§6 · the clause has one spelling, and the composer reads it — the 
   it('⚑ THE CONTROL — the stripper leaves the code: the Stop and the approval control are still in it', () => {
     expect(codeOnly(source(COMPOSER))).toContain('data-cy="interrupt-session"')
     expect(codeOnly(source(APPROVAL))).toContain('data-cy="card-approval"')
-    expect(codeOnly(source(CONTROLS))).toContain('You have asked it to')
+    expect(codeOnly(source(CONTROLS))).toContain('YOLO_MEANS')
     expect(codeOnly(source(MODULE))).toContain('export function stopJoinsThatAsk(')
     // ⚑ …and it does strip: a template comment on both trees is gone from the code.
     const aComment = 'A turn frozen on a card is the one a'

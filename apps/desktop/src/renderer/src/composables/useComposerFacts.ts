@@ -170,7 +170,7 @@ export function useComposerFacts(
     const command = aCommandInTheBox(props.draft, control.value.commands)
     if (command !== null && props.handing.staged.length > 0)
       reasons.push({
-        words: aCommandTakesNoAttachmentsYet(command),
+        words: aCommandTakesNoAttachmentsYet(),
         fix: { label: 'Remove attachments', press: () => props.handing.stage([]) },
       })
     return reasons

@@ -228,7 +228,7 @@ describe('§1 · 25cca325 · the API key field — the key leaves the field as i
     const door = held<ApiKeyChanged>()
     const { m, runtime } = theCard({ setApiKey: () => door.promise })
     await settled()
-    expect(text(m.q('provider-key-none'))).toBe('No API key saved. A saved key overrides sign-in.')
+    expect(text(m.q('provider-key-none'))).toBe('No API key.')
 
     await typeKey(m, `  ${FAKE}  `)
     saveButton(m).click()
@@ -242,7 +242,10 @@ describe('§1 · 25cca325 · the API key field — the key leaves the field as i
     door.answer({ ...NO_KEY, refused: 'An API key has no spaces or line breaks.' })
     await settled()
     const said = m.q('provider-key-said')
-    expect(text(said)).toBe('The key wasn’t saved. An API key has no spaces or line breaks.')
+    expect(text(said)).toBe("Couldn't save the key. Try again.")
+    expect(
+      m.host.querySelector('[data-cy="provider-key"] [data-cy="error-details-text"]')?.textContent,
+    ).toBe('The key wasn’t saved. An API key has no spaces or line breaks.')
     expect(said.classList.contains('warn')).toBe(true)
     expect(m.all('provider-key-none')).toHaveLength(1)
     expect(m.all('provider-key-set')).toHaveLength(0)
@@ -261,14 +264,10 @@ describe('§1 · 25cca325 · the API key field — the key leaves the field as i
     saveButton(m).click()
     await settled()
     expect(runtime.setApiKey).toHaveBeenCalledTimes(1)
-    expect(text(m.q('provider-key-said'))).toBe(
-      'Key saved. Claude’s new conversations start on it.',
-    )
+    expect(text(m.q('provider-key-said'))).toBe('Key saved. New conversations use it.')
     expect(m.q('provider-key-said').classList.contains('warn')).toBe(false)
     expect(visible(m.q('provider-key-set'))).toBe(true)
-    expect(text(m.q('provider-key-in-use'))).toBe(
-      'It outranks the sign-in: Claude’s new conversations start on the key.',
-    )
+    expect(text(m.q('provider-key-in-use'))).toBe('Key saved. New conversations use it.')
     expect(m.host.innerHTML).not.toContain('sk-ant-fake')
   })
 
@@ -279,7 +278,10 @@ describe('§1 · 25cca325 · the API key field — the key leaves the field as i
     await typeKey(m, FAKE)
     saveButton(m).click()
     await settled()
-    expect(text(m.q('provider-key-said'))).toBe(notice)
+    expect(text(m.q('provider-key-said'))).toBe('Key saved. New conversations use it.')
+    expect(
+      m.host.querySelector('[data-cy="provider-key"] [data-cy="error-details-text"]')?.textContent,
+    ).toBe(notice)
   })
 
   it('⛔ a blank key is not sent', async () => {
@@ -299,7 +301,7 @@ describe('§1 · 25cca325 · the API key field — the key leaves the field as i
     await settled()
     const line = m.q('provider-key-in-use')
     expect(text(line)).toBe(
-      'This computer can’t read it, so Claude won’t start. Save it again, or remove it to use the sign-in.',
+      "Saved key can't be read. Save it again or remove it to use the sign-in.",
     )
     expect(line.classList.contains('warn')).toBe(true)
   })
@@ -323,7 +325,10 @@ describe('§1 · 25cca325 · the API key field — the key leaves the field as i
     await settled()
     expect(runtime.checkApiKey).toHaveBeenCalledTimes(1)
     expect(text(button)).toBe('Check it works')
-    expect(text(m.q('provider-key-said'))).toBe('Anthropic did not accept this key.')
+    expect(text(m.q('provider-key-said'))).toBe('Key check failed. Try again.')
+    expect(
+      m.host.querySelector('[data-cy="provider-key"] [data-cy="error-details-text"]')?.textContent,
+    ).toBe('Anthropic did not accept this key.')
     expect(m.q('provider-key-said').classList.contains('warn')).toBe(true)
   })
 
@@ -333,9 +338,7 @@ describe('§1 · 25cca325 · the API key field — the key leaves the field as i
     m.q('provider-key-remove').click()
     await settled()
     expect(runtime.removeApiKey).toHaveBeenCalledWith({ provider: 'claude' })
-    expect(text(m.q('provider-key-said'))).toBe(
-      'Key removed. Claude’s new conversations start on its sign-in again.',
-    )
+    expect(text(m.q('provider-key-said'))).toBe('Key removed.')
     expect(m.all('provider-key-none')).toHaveLength(1)
   })
 })
@@ -352,7 +355,11 @@ describe('§2 · 25cca325 · while a key is saved, a sign-in is not offered, and
     expect(m.all('sign-in-panel')).toHaveLength(1)
     expect(m.all('sign-in-start')).toHaveLength(0)
     expect(m.all('sign-in-reprovision')).toHaveLength(0)
-    expect(text(m.q('sign-in-unavailable'))).toBe(
+    expect(text(m.q('sign-in-unavailable'))).toBe('Sign-in unavailable.')
+    const details = m.q('sign-in-panel').querySelector('details')!
+    expect(details.open).toBe(false)
+    details.open = true
+    expect(details.textContent).toContain(
       'An API key is saved for Claude, and it is what Claude runs on.',
     )
   })
@@ -363,12 +370,18 @@ describe('§2 · 25cca325 · while a key is saved, a sign-in is not offered, and
       apiKeyStatus: async () => ({ ...A_KEY, inUse: false }),
     })
     await settled()
-    expect(text(m.q('sign-in-unavailable'))).toBe('An API key is saved for Claude.')
+    expect(text(m.q('sign-in-unavailable'))).toBe('Sign-in unavailable.')
+    const details = m.q('sign-in-panel').querySelector('details')!
+    expect(details.open).toBe(false)
+    details.open = true
+    expect(details.textContent).toContain('An API key is saved for Claude.')
   })
 
   it('⚑ the control: no key saved — Sign in and Copy are both offered, and the field is pointed at', async () => {
     const { m } = theCard({ checkProviderAuth: async () => SIGNED_OUT })
     await settled()
+    expect(text(m.q('provider-key-none'))).toBe('No API key.')
+    expect(visible(keyInput(m))).toBe(true)
     expect(m.all('sign-in-start')).toHaveLength(1)
     expect(m.all('sign-in-reprovision')).toHaveLength(1)
     expect(m.all('sign-in-unavailable')).toHaveLength(0)
@@ -415,7 +428,10 @@ describe('§3 · 25cca325 · a login notice that lands while a copy is out is no
     expect(text(m.q('provider-account'))).toBe(
       'Runs on your Claude login (someone@example.com, Max plan).',
     )
-    expect(text(m.q('provider-auth-notice'))).toBe('Copied your machine sign-in into this profile.')
+    expect(text(m.q('provider-auth-notice'))).toBe('Sign-in copied.')
+    expect(m.q('provider-auth-notice').nextElementSibling?.textContent).toContain(
+      'Copied your machine sign-in into this profile.',
+    )
     expect(authChanged).toEqual([DEFAULT_PROFILE_ID])
   })
 
@@ -591,7 +607,7 @@ describe('§5 · 5d5a991a · the card says what new conversations start on in th
     )
     await settled()
     const line = text(m.q('provider-starts-on'))
-    expect(line).toContain('New conversations start on claude-opus-5-5[1m] · high')
+    expect(line).toContain('Starts on claude-opus-5-5[1m] · high')
     expect(line).not.toContain('[1M]')
   })
 
@@ -601,7 +617,7 @@ describe('§5 · 5d5a991a · the card says what new conversations start on in th
       { list: { ...LIST, lastPicked: { model: 'Claude-Haiku-9', effort: null } } },
     )
     await settled()
-    expect(text(m.q('provider-starts-on'))).toContain('New conversations start on Claude-Haiku-9 —')
+    expect(text(m.q('provider-starts-on'))).toContain('Starts on Claude-Haiku-9')
   })
 })
 
@@ -621,11 +637,11 @@ describe('§5 · a saved key whose account can’t pay is not ready', () => {
     await settled()
     expect(standingShown(m)).toBe('Needs setup')
     const line = text(m.q('provider-key-refused'))
-    expect(line).toContain('the account the key belongs to can’t pay for it')
-    expect(line).toContain(
-      'Add credit to that account, or replace the key, or remove it to run on the sign-in.',
+    expect(line).toBe(
+      "This key's account can't pay. Add credit or replace the key, or remove it to run on the sign-in.",
     )
-    expect(line).toContain('This clears once a turn or a check on the key works.')
+    expect(m.q('provider-key-replace').hasAttribute('disabled')).toBe(false)
+    expect(m.q('provider-key-check').hasAttribute('disabled')).toBe(false)
   })
 
   it('🔴 where no login runs without the key, removing it is not offered', async () => {
@@ -635,7 +651,7 @@ describe('§5 · a saved key whose account can’t pay is not ready', () => {
     })
     await settled()
     const line = text(m.q('provider-key-refused'))
-    expect(line).toContain('Add credit to that account, or replace the key.')
+    expect(line).toBe("This key's account can't pay. Add credit or replace the key.")
     expect(line).not.toContain('remove it')
   })
 
@@ -676,39 +692,31 @@ describe('§5 · a saved key whose account can’t pay is not ready', () => {
     expect(button.title).toBe('')
     button.click()
     await settled()
-    expect(text(m.q('provider-key-said'))).toBe(
-      'The key works, and its account can pay: Claude answered a one-token request on it.',
-    )
+    expect(text(m.q('provider-key-said'))).toBe('Key works.')
   })
 })
 
 describe('what the app sends to a provider is said where a person sees it', () => {
-  const RENEWAL =
-    'When this login has expired, starting a conversation renews it by sending Claude “ok”, with the instruction “Reply with: ok”.'
-
   it('a Codex key check says it only asks for the model list', async () => {
     const { m } = theCard(
       { apiKeyStatus: async () => ({ ...A_KEY, provider: 'codex' }) },
       { provider: 'codex' },
     )
     await settled()
-    expect(text(m.q('provider-key-check-sends'))).toBe(
-      'Checking only asks Codex for its model list, which costs nothing.',
-    )
+    expect(text(m.q('provider-key-check-sends'))).toBe('Free check.')
   })
 
-  it('a Claude login with no key saved says a start renews it with one short message', async () => {
+  it('the login omits the renewal explanation', async () => {
     const { m } = theCard()
     await settled()
-    expect(text(m.q('provider-login-renewal'))).toBe(RENEWAL)
-    expect(visible(m.q('provider-login-renewal'))).toBe(true)
+    expect(m.host.querySelector('[data-cy="provider-login-renewal"]')).toBeNull()
   })
 
   it.each([
     ['claude', false],
     ['codex', true],
   ] as const)(
-    'renewal disclosure follows %s’s capability rather than its name',
+    'the renewal explanation is omitted for %s with either capability',
     async (provider, renews) => {
       const capabilities = {
         ...CAPS,
@@ -723,13 +731,7 @@ describe('what the app sends to a provider is said where a person sees it', () =
       )
       await settled()
       const line = m.host.querySelector('[data-cy="provider-login-renewal"]')
-      if (renews) {
-        expect(line).not.toBeNull()
-        expect(visible(line!)).toBe(true)
-        expect(text(line!)).toContain(
-          'renews it by sending Codex “ok”, with the instruction “Reply with: ok”',
-        )
-      } else expect(line).toBeNull()
+      expect(line).toBeNull()
     },
   )
 

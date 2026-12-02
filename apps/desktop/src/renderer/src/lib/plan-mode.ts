@@ -238,4 +238,4 @@ export const LEAVE_PLAN_TITLE =
  * rather than shown as a disabled button with no explanation, which is the same silence in nicer
  * clothes.
  */
-export const LEAVE_PLAN_UNAVAILABLE = 'Use the provider’s own plan-approval request.'
+export const LEAVE_PLAN_UNAVAILABLE = "End planning through the provider's plan request."

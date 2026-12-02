@@ -602,17 +602,21 @@ it.each(['launch', 'sign-in'] as const)(
         .toBe(true)
       answer.resolve({ refused: { reason: word, said: 'The fictional launch did not open.' } })
       await expect.poll(() => screen.all('cancel-launch').length).toBe(0)
+      // Both words can carry a remedy only the host's sentence says (a key to prepare, a model to
+      // choose): the sentence stays visible, with no summary over it and nothing behind Details.
       await expect
         .poll(() => screen.q('command-error').textContent)
         .toBe('The fictional launch did not open.')
+      expect(screen.q('command-error').nextElementSibling?.tagName).not.toBe('DETAILS')
       expect(screen.all('command-error')).toHaveLength(1)
       expect(sessions.launchRefusal.value).toBe(word)
       if (word === 'sign-in') {
         await expect.poll(() => check.mock.calls.length).toBe(1)
         await expect.poll(() => screen.all('sign-in-panel').length).toBe(1)
-        expect(screen.q('sign-in-reason').textContent).toBe(
-          'The fictional sign-in check could not answer.',
-        )
+        expect(screen.q('sign-in-reason').textContent).toBe("Couldn't check the sign-in.")
+        expect(
+          screen.q('sign-in-panel').querySelector('[data-cy="error-details-text"]')?.textContent,
+        ).toContain('The fictional sign-in check could not answer.')
         expect(screen.q('sign-in-open-providers')).toBeTruthy()
       } else {
         await nextTick()
@@ -662,7 +666,8 @@ it('keeps the launching sheet busy, says its refusal once and returns its typed 
   await expect.poll(() => input.value).toBe(words)
   expect(useOverlays().overlay.value).toBe(overlay)
   expect(m.all('start-as-agent-error')).toHaveLength(1)
-  expect(m.q('start-as-agent-error').textContent).toBe('The fictional launch was refused.')
+  expect(m.q('start-as-agent-error').textContent?.trim()).toBe('The fictional launch was refused.')
+  expect(m.all('error-details-text')).toHaveLength(0)
   expect(
     m.all('toast').filter((toast) => toast.textContent?.includes('fictional launch')),
   ).toHaveLength(0)

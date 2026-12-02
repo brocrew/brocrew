@@ -37,13 +37,6 @@ import { mount, unmountAll, type Mounted } from './harness'
 
 afterEach(unmountAll)
 
-/** The `auto` sentence an adapter declares — read from the declaration, never restated here. */
-function declaredNote(provider: 'claude' | 'codex'): string {
-  const status = capabilitiesFor(provider).approvals
-  if (status.state !== 'available') throw new Error(`${provider}.approvals is not available`)
-  return status.note ?? ''
-}
-
 const SESSION = (over: Partial<CreatedSession> = {}): CreatedSession =>
   ({
     sessionId: 'sess_1',
@@ -86,6 +79,11 @@ const SESSION = (over: Partial<CreatedSession> = {}): CreatedSession =>
     hasACommander: false,
     ...over,
   }) as CreatedSession
+
+function declaredNote(provider: 'claude' | 'codex'): string {
+  const status = capabilitiesFor(provider).approvals
+  return status.state === 'available' ? (status.note ?? '') : ''
+}
 
 const header = (session: CreatedSession, box = { width: 1200, height: 808 }): Mounted =>
   mount(
@@ -165,7 +163,7 @@ const header = (session: CreatedSession, box = { width: 1200, height: 808 }): Mo
  * asking it to POINT**, and §3 goes on asking the surfaces that must.
  */
 describe('§2 · wherever a session in that mode appears — the mark NAMES it and points', () => {
-  it('⛔ the mark is one word, and the two clauses it dropped are in its title', async () => {
+  it('⛔ the mark stays one word, with a short description in its title', async () => {
     const m = header(SESSION())
     await nextTick()
     const pill = m.q('session-approval-indicator')
@@ -174,24 +172,10 @@ describe('§2 · wherever a session in that mode appears — the mark NAMES it a
     // over its trimmed text, so that is what has to survive.
     expect(said, 'the mark grew a clause again without this file being told').toBe('Auto')
 
-    // 🔴 **The reversal's price, paid in the title rather than left unpaid.** ⛔ Both facts, in a
-    // person's words, on the element a person hovers.
     const title = pill.getAttribute('title') ?? ''
-    expect(title, "the prompt half — 171's clause").toContain('without asking')
-    // 🔴 **The NEGATION, not the verb.** ⛔ `367 M13` replaces *"nothing this app configures
-    // confines them"* with *"this app confines them"* — the opposite claim, and `168 H1`'s defect
-    // verbatim — and a `toContain('confines them')` is satisfied by it. ⚠️ The row SURVIVED that
-    // shape in `the-conversation-header.test.ts` and the same weak assertion had been written
-    // here in the same hour; both are corrected.
-    expect(title, "the reach half — 367's clause").toContain(
-      'nothing this app configures confines them',
-    )
-    expect(title, 'the tooltip claims a boundary this app does not have').not.toMatch(
-      /this app confines them/,
-    )
-    // ⚠️ **…and the ADAPTER's half is there too**, which is the one that differs by provider and
-    // the one this file's §3 exists for.
-    expect(title.length, 'the title is a stub').toBeGreaterThan(120)
+    expect(title).toContain('Runs without asking. It can reach all your files.')
+    expect(title).toContain(declaredNote('claude'))
+    expect(title).toContain('Change it in Agent.')
   })
 
   it('⚑ …and an `ask` session has no pill at all, which is what makes the pill news', async () => {
@@ -200,7 +184,7 @@ describe('§2 · wherever a session in that mode appears — the mark NAMES it a
     const m = header(SESSION({ approvalMode: 'ask', approvalNote: 'approvals: ask' }))
     await nextTick()
     expect(m.q('session-approval-indicator').textContent?.trim()).toBe('Ask')
-    expect(m.q('session-approval-indicator').title).toContain("Uses the provider's approval rules.")
+    expect(m.q('session-approval-indicator').title).toContain('Asks before acting.')
     expect(m.q('session-approval-indicator').title).not.toContain('without asking')
     expect(m.all('conversation-title'), 'the header itself rendered').toHaveLength(1)
     // ⚑ **563 · and the header is READ, not counted.** ⛔ `toHaveLength(1)` says an element is in
@@ -210,7 +194,7 @@ describe('§2 · wherever a session in that mode appears — the mark NAMES it a
     expect(m.q('conversation-title').textContent?.trim()).toBe('work')
   })
 
-  it('🔴 the tooltip carries the PROVIDER’s sentence, and it differs between them', async () => {
+  it('🔴 each provider adds its own declared reach to the short description of automatic mode', async () => {
     const onClaude = header(SESSION({ provider: 'claude' }))
     await nextTick()
     const claudeTitle = onClaude.q('session-approval-indicator').getAttribute('title') ?? ''
@@ -219,11 +203,11 @@ describe('§2 · wherever a session in that mode appears — the mark NAMES it a
     await nextTick()
     const codexTitle = onCodex.q('session-approval-indicator').getAttribute('title') ?? ''
 
+    expect(claudeTitle).toContain('Runs without asking. It can reach all your files.')
     expect(claudeTitle).toContain(declaredNote('claude'))
     expect(codexTitle).toContain(declaredNote('codex'))
-    expect(claudeTitle).not.toBe(codexTitle)
-    // ⛔ It still says where to change it — the tooltip's original job, which a rewrite could drop.
-    expect(claudeTitle).toContain('in the drawer’s Agent tab')
+    expect(claudeTitle).toContain('Change it in Agent.')
+    expect(codexTitle).not.toBe(claudeTitle)
   })
 
   /**

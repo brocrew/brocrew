@@ -833,8 +833,7 @@ export const HELD_ELSEWHERE =
   'This conversation is already open in another window. Switch to that window to carry on with it.'
 
 /** ⚑ `already-starting`'s sentence. */
-export const A_FIRST_MESSAGE_IS_STARTING_IT =
-  'Previous message pending. Nothing sent; try again shortly.'
+export const A_FIRST_MESSAGE_IS_STARTING_IT = "The previous message hasn't gone in. Send again."
 
 /**
  * The reasoning levels BOTH providers accept under the same names (024) — re-exported, not
@@ -1021,13 +1020,9 @@ export const NO_IMAGE_ON_CLIPBOARD =
  */
 export const MAX_PASTED_IMAGE_BYTES = 32 * 1024 * 1024
 
-/** ⛔ Said out loud, with both numbers — `106`: a cap is fine, a silent one is not. */
-export function pastedImageTooBig(bytes: number): string {
-  const mb = (value: number): string => `${Math.round((value / (1024 * 1024)) * 10) / 10} MB`
-  return (
-    `that picture is ${mb(bytes)} and BroCrew writes at most ${mb(MAX_PASTED_IMAGE_BYTES)} — ` +
-    'save it somewhere yourself and attach the file'
-  )
+/** The action for a picture that exceeds the paste size. */
+export function pastedImageTooBig(): string {
+  return 'Picture too large. Attach it as a file.'
 }
 
 /**
@@ -1053,10 +1048,7 @@ export function onlyOnePastedImage(extra: number): string {
  * so, because `106`'s rule is that the person is told what did not happen.
  */
 export function noRoomForPastedImage(): string {
-  return (
-    `one message can carry ${MAX_HANDED_PATHS} attachments — the picture was not added, and ` +
-    'nothing was written'
-  )
+  return `Up to ${MAX_HANDED_PATHS} attachments per message.`
 }
 
 /**
@@ -1077,13 +1069,9 @@ export function noRoomForPastedImage(): string {
  */
 export const MAX_PASTED_IMAGE_PIXELS = 40_000_000
 
-/** ⛔ Said with both numbers, in megapixels, because the person cannot count bytes on a screen. */
-export function pastedImageTooManyPixels(width: number, height: number): string {
-  const mp = (value: number): string => `${Math.round((value / 1_000_000) * 10) / 10} megapixels`
-  return (
-    `that picture is ${width} × ${height} — ${mp(width * height)}, and BroCrew re-encodes at most ` +
-    `${mp(MAX_PASTED_IMAGE_PIXELS)} — save it somewhere yourself and attach the file`
-  )
+/** The same action applies when the picture exceeds the pixel size. */
+export function pastedImageTooManyPixels(): string {
+  return 'Picture too large. Attach it as a file.'
 }
 
 /**
