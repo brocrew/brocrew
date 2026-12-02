@@ -1,10 +1,4 @@
 [
-  "no-circular|apps/desktop/src/main/runtime/agent-tools.ts|apps/desktop/src/main/runtime/runtime-host.ts",
-  "no-circular|apps/desktop/src/main/runtime/agent-tools.ts|apps/desktop/src/main/runtime/spawn-rails.ts",
-  "no-circular|apps/desktop/src/main/runtime/runtime-host.ts|apps/desktop/src/main/runtime/agent-tools.ts",
-  "no-circular|apps/desktop/src/main/runtime/runtime-host.ts|apps/desktop/src/main/runtime/digest.ts",
-  "no-circular|apps/desktop/src/main/runtime/runtime-host.ts|apps/desktop/src/main/runtime/spawn-rails.ts",
-  "no-circular|apps/desktop/src/main/runtime/spawn-rails.ts|apps/desktop/src/main/runtime/runtime-host.ts",
   "not-to-unresolvable|scripts/gates/plugin-v2/reload-source/fixture.mjs|../../../apps/desktop/src/main/adopt/discover-sessions.ts",
   "not-to-unresolvable|scripts/gates/plugin-v2/reload-source/fixture.mjs|../../../apps/desktop/src/main/db/connection.ts",
   "not-to-unresolvable|scripts/gates/plugin-v2/reload-source/fixture.mjs|../../../apps/desktop/src/main/db/migrate.ts",
