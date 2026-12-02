@@ -324,20 +324,24 @@ async function checkRetention(
   )
   const settingsAfter = await readFile(settings)
   if (hash(settingsAfter) !== hash(settingsBefore)) {
-    await writeFile(
-      join(evidence, `${active.stage}-settings-field-diff.json`),
-      JSON.stringify(
-        {
-          workspace: currentWorkspace.name,
-          ...settingFieldsChanged(
-            JSON.parse(settingsBefore.toString('utf8')),
-            JSON.parse(settingsAfter.toString('utf8')),
-          ),
-        },
-        null,
-        2,
-      ),
-    )
+    try {
+      await writeFile(
+        join(evidence, `${active.stage}-settings-field-diff.json`),
+        JSON.stringify(
+          {
+            workspace: currentWorkspace.name,
+            ...settingFieldsChanged(
+              JSON.parse(settingsBefore.toString('utf8')),
+              JSON.parse(settingsAfter.toString('utf8')),
+            ),
+          },
+          null,
+          2,
+        ),
+      )
+    } catch {
+      console.error('Settings field diagnostic unavailable.')
+    }
   }
   requireEvidence(hash(settingsAfter) === hash(settingsBefore), 'Computer update settings changed.')
   if (resumed) await checkNativePrefixes(natives, data)
