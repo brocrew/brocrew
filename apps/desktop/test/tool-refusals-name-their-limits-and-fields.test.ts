@@ -8,12 +8,8 @@ import {
   type ToolName,
 } from '../src/main/runtime/agent-tools'
 import { answerInWords } from '../src/main/runtime/agent-tool-answer-words'
-import { refuseReply } from '../src/main/runtime/reply-rails'
 import type { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { aServiceWorld, type AServiceWorld } from './helpers/a-service-world'
-
-const remedy =
-  'Put the rest in a Markdown file, a page, an image, a PDF or any other file and name its path in resources; the piece stays open. Nothing was shortened for you.'
 
 describe('tool refusals name their limits and fields without keeping caller text', () => {
   let world: AServiceWorld
@@ -82,14 +78,6 @@ describe('tool refusals name their limits and fields without keeping caller text
     expect(yes.structured).toMatchObject({ outcome: 'ok', resources: [] })
     const reply = world.ledger(worker).find((event) => event.type === 'work_replied')
     expect(reply?.summary).toBe(summary)
-  })
-
-  it('uses the shared-limit fallback when no measured length is available', () => {
-    for (const was of [undefined, Number.NaN, Infinity, -1, 1.5]) {
-      expect(
-        refuseReply('summary-too-long', { ...(was === undefined ? {} : { was }) }).reason,
-      ).toBe(`Not handed back: the summary exceeds 1,280 characters. ${remedy}`)
-    }
   })
 
   const problems: { name: string; args: Record<string, unknown>; expected: string }[] = [

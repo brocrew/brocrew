@@ -7,7 +7,7 @@ import { callOn } from './helpers/call-tool'
 import { agentToolsFor } from '../src/main/runtime/agent-tools'
 import { TURN_BLOCK_WORDS } from '../src/main/runtime/what-this-app-adds-to-a-turn'
 import type { RuntimeHost } from '../src/main/runtime/runtime-host'
-import { CURRENT_RULES_CHARS } from '../src/shared/conversation-title'
+import { CURRENT_RULES_CHARS } from '../src/shared/text-budgets'
 
 // Every turn here runs within a minute of the rules being set.
 const HEADING = TURN_BLOCK_WORDS.currentRules('agent', 'just now')

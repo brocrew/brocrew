@@ -533,17 +533,16 @@ export interface MessageSentEvent {
    */
   onBehalfOfAPerson: boolean
   /**
-   * 🔴 **The words the sender gave `message_agent`, verbatim up to `REPLY_SUMMARY_LIMIT` UTF-16
+   * 🔴 **The words the sender gave `message_agent`, verbatim up to `PREVIEW_CHARS` UTF-16
    * units** (671 · `658` G1) — never summarised, never re-wrapped.
    *
    * ## ⛔ Why THAT bound, and why not a new one
    *
    * ⚠️ **The message has no limit of its own to derive from**: `message_agent`'s `text` is a bare
    * `z.string()` and so is the command wire's (`wire-bounds.test.ts`'s table has no length for it).
-   * ⚑ **`REPLY_SUMMARY_LIMIT` (`reply-summary-limit.ts`, 1,280, measured by `353` §6.2) is the bound this
-   * app already puts on every OTHER string one agent writes into another conversation** — a
-   * reply's summary, an `ask_question` question and `pass_question_up`'s context. `message_agent`
-   * has no bound of its own, so its receipt takes the family's number rather than a fourth.
+   * ⚑ **`PREVIEW_CHARS` (`shared/text-budgets.ts`, 1,280) is how much of a long text any row
+   * holds**; the whole text is kept elsewhere, so this receipt takes that number rather than a new
+   * one.
    * ⚠️ **Not the only unbounded door, and the first draft said it was** (`671`'s review):
    * `answer_question`'s free-text answers reached the asker's conversation unbounded too, and `676`
    * F4 cut and marked them the way this receipt is. ⚠️ **`676`'s search found a third that is still

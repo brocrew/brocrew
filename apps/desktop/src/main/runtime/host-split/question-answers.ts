@@ -25,7 +25,6 @@ import type { AnswerWithItsStop, TheStopItsWordsAsked } from '../message-records
 import { aQuestionKey, type AnswerDelivery } from './deliveries'
 import { answerToForward, type UserInputQuestion, isOfferedLabel } from '@brobot2/runtime'
 import {
-  INLINE_TEXT_LIMIT,
   answerTextForFile,
   answerPreview,
   type ReadableSendOverflow,
@@ -39,6 +38,7 @@ import { errorMessage } from '@brobot2/runtime/wire-values'
 import type { SendFacts, sendReceipt } from '../send-receipt'
 import type { TheWordsOfAQuestion, SessionSlot } from './session-slot'
 import type { RuntimeChangeMessage } from '../../../shared/runtime-ipc'
+import { INLINE_TEXT_CHARS } from '../../../shared/text-budgets'
 
 /** What QuestionAnswers reaches in RuntimeHost, each read only when called. */
 interface QuestionAnswersHost {
@@ -593,7 +593,7 @@ export class QuestionAnswers {
     }
     const measured = oneAgentsAnswer(input.answers, questions)
     const prepared =
-      measured.units <= INLINE_TEXT_LIMIT
+      measured.units <= INLINE_TEXT_CHARS
         ? null
         : await this.host.prepareTextForSend(
             speaking,
@@ -746,27 +746,11 @@ export class QuestionAnswers {
  * 🔴 **One agent's answer, with its OWN words measured as ONE answer** (676 · F4, `671` §7's review
  * finding).
  *
- * ## ⛔ Why a bound, and why this one
+ * ## The whole answer, never each string (`676`'s review)
  *
- * ⚠️ **`answer_question`'s free text reached the asking conversation UNBOUNDED** — a door of the
- * family `REPLY_SUMMARY_LIMIT` bounds: a string one agent writes into ANOTHER conversation (a
- * reply's summary, `ask_question`'s question and options, `pass_question_up`'s context). ⚑ **The
- * same number, not a new one**, so the family has one bound and no member drifts from it.
- *
- * ## 🔴 The WHOLE answer, never each string (`676`'s review)
- *
- * ⛔ **Bounding each string on its own** let ten strings of 1,280 units reach the asker as a
- * 12,800-unit turn — *"an unbounded list defeats the one bound this door applies"*, `ask_question`'s
- * own sentence about its options, which it bounds by their TOTAL. ⚑ So `units` is the total of the
- * answerer's own words across every part that is delivered.
- *
- * ## 🔴 Refused, never cut
- *
- * ⛔ **`676` cut the words at the bound and marked the cut**, after the question was closed — so the
- * rest could not go the same way, and an answerer that did not re-send it as a note left it in its
- * own conversation only. ⚑ The host refuses an answer whose `units` is over the bound
- * (`answer-too-long`) before anything is written, as `reply_to_parent` refuses a long summary; what
- * this returns is delivered whole.
+ * ⚑ `units` is the total of the answerer's own words across every part that is delivered, so ten
+ * strings cannot pass as ten short ones. Past `INLINE_TEXT_CHARS` the whole answer is kept as a
+ * file and the asker is given its start and a pointer to the file; nothing is refused or lost.
  *
  * ## ⛔ What is NOT the answerer's words, and so is not counted
  *

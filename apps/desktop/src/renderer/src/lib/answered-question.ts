@@ -2,6 +2,7 @@ import type { AnsweredQuestion } from '../../../shared/human-answer-contracts'
 import { answeredQuestionFields } from '../../../shared/answered-question-fields'
 
 import type { TranscriptItem } from './transcript-message-contracts'
+import { PREVIEW_CHARS } from '../../../shared/text-budgets'
 
 export function readAnsweredQuestion(value: unknown): AnsweredQuestion | undefined {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return undefined
@@ -18,7 +19,7 @@ export function readAnsweredQuestion(value: unknown): AnsweredQuestion | undefin
     ) ||
     typeof one.answer !== 'string' ||
     !one.answer ||
-    one.answer.length > 1280 ||
+    one.answer.length > PREVIEW_CHARS ||
     (one.cannotAnswer !== undefined && one.cannotAnswer !== true) ||
     (one.clipped !== undefined && one.clipped !== true)
   )

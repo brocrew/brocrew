@@ -1,5 +1,6 @@
 import type { MoveOffer, MoveOrigin, MoveReceipt } from './move-contracts'
 import { linkTargetId } from './links'
+import { PREVIEW_CHARS } from './text-budgets'
 
 export const MOVE_IT = 'Move it'
 export const DO_IT_HERE = 'Do it here'
@@ -18,7 +19,7 @@ const record = (value: unknown): value is Record<string, unknown> =>
 const name = (value: unknown): value is string =>
   typeof value === 'string' && value.length > 0 && value.length <= 200
 const label = (value: unknown): value is string =>
-  typeof value === 'string' && value.length > 0 && value.length <= 1280
+  typeof value === 'string' && value.length > 0 && value.length <= PREVIEW_CHARS
 const ordinal = (value: unknown): value is number =>
   typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
 

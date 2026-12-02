@@ -6,7 +6,7 @@ import type { QueuedMessage } from '../queued-message'
 import type { FactsAQueueCarries, Told } from '../message-records'
 import { type TurnOrigin, THE_PERSON_AT_A_WINDOW } from '../turn-origin'
 import type { AgentMessageKind } from '../../../shared/task-contracts'
-import { REPLY_SUMMARY_LIMIT } from '../../../shared/reply-summary-limit'
+import { PREVIEW_CHARS } from '../../../shared/text-budgets'
 import {
   type Caller,
   THE_APP_ITSELF,
@@ -89,8 +89,8 @@ export class SendNotices {
         ...(messageId === null ? {} : { messageId }),
         ...(about === null ? {} : { piece: about.piece, label: about.label }),
         onBehalfOfAPerson,
-        text: words.slice(0, this.host.headOf(words, REPLY_SUMMARY_LIMIT)),
-        ...(words.length > REPLY_SUMMARY_LIMIT ? { clipped: true as const } : {}),
+        text: words.slice(0, this.host.headOf(words, PREVIEW_CHARS)),
+        ...(words.length > PREVIEW_CHARS ? { clipped: true as const } : {}),
       })
   }
 

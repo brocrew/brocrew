@@ -22,9 +22,6 @@ export interface ConversationTitledEvent {
   readonly author: ConversationTitleAuthor
 }
 
-/** The most characters a conversation's current rules may hold: a few short lines. */
-export const CURRENT_RULES_CHARS = 320
-
 /**
  * A conversation's current rules: a few short lines every turn's footer prints, written by its own
  * agent with `update_work` or by a person from the window. The newest record stands; empty text

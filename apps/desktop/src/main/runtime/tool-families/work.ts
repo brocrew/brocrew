@@ -19,8 +19,6 @@ import { WORK_FIELD_WORDS } from '../../../shared/work-fields'
 import { sendOverflowSaid } from '../send-overflow'
 import { HELD_FORMS_WITH_EXTENSIONS_SAID } from '../../../shared/documents'
 import { PIECE_TITLE_CHARS } from '../../../shared/piece-called'
-import { REPLY_SUMMARY_LIMIT } from '../../../shared/reply-summary-limit'
-import { CURRENT_RULES_CHARS } from '../../../shared/conversation-title'
 import type { ToolName } from './catalog'
 import {
   WORK_SEARCH_WORDS,
@@ -38,6 +36,7 @@ import { SHORT_REPLY_CHARACTERS, shortList } from './long-replies'
 import { refuseTool } from './refusals'
 import { conversationSearchQuery } from '../../../shared/work-search'
 import { z } from 'zod'
+import { CURRENT_RULES_CHARS, LONG_TEXT_SAID, PREVIEW_CHARS } from '../../../shared/text-budgets'
 
 interface WithdrawTaskArguments {
   /** The piece being taken back — its label or its id. */
@@ -323,7 +322,7 @@ export function createUpdateWorkTool(
         .string()
         .optional()
         .describe(
-          `A status line of at most ${String(REPLY_SUMMARY_LIMIT)} characters, or the reason for closing. A long close reason is kept in a file. Refused on an ended piece.`,
+          `A status line of at most ${String(PREVIEW_CHARS)} characters, or the reason for closing. A long close reason is kept in a file. Refused on an ended piece.`,
         ),
       on: z
         .looseObject({
@@ -360,13 +359,13 @@ export function createUpdateWorkTool(
         .string()
         .optional()
         .describe(
-          'The new done condition. Anything over 2,000 characters arrives as a file the reader is pointed to. The giver normally maintains it. Omit it to keep the current condition.',
+          `The new done condition. ${LONG_TEXT_SAID} The giver normally maintains it. Omit it to keep the current condition.`,
         ),
       brief: z
         .string()
         .optional()
         .describe(
-          'A new brief for a named task. The giver normally maintains it. Anything over 2,000 characters arrives as a file the reader is pointed to. A root’s brief stays as recorded. The holder is told about work a conversation gave. If the first brief is held, the new brief rides with it. Refused with close.',
+          `A new brief for a named task. The giver normally maintains it. ${LONG_TEXT_SAID} A root’s brief stays as recorded. The holder is told about work a conversation gave. If the first brief is held, the new brief rides with it. Refused with close.`,
         ),
       close: z
         .boolean()
@@ -434,7 +433,7 @@ export function createUpdateWorkTool(
         const newTitle = said(title, PIECE_TITLE_CHARS, UPDATE_TITLE_ARGUMENT)
         const newStatus = said(
           status,
-          close === true ? null : REPLY_SUMMARY_LIMIT,
+          close === true ? null : PREVIEW_CHARS,
           UPDATE_STATUS_ARGUMENT,
         )
         // **A new brief is kept VERBATIM**, as `give_work`'s is: it is sent as a message of its

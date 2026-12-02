@@ -624,6 +624,7 @@ export type {
   ProviderProgramCopy,
   ProviderProgramUpdate,
 } from '@brobot2/runtime/provider-module'
+import { MAX_HANDED_PATHS } from './text-budgets'
 
 /**
  * Whether a program's standing is a warning to a person: missing, unreadable, or older than the
@@ -850,16 +851,6 @@ export function pastedImageLabel(image: PastedImage | undefined): string {
 }
 
 /**
- * ⛔ **How many paths one message may carry.**
- *
- * A bound because this crosses a process boundary, like every other array on this wire. It is
- * generous for the gesture — attaching more than a handful of things to one message is a different
- * feature (a workspace), not this one — and it is a refusal with a sentence rather than a silent
- * truncation.
- */
-export const MAX_HANDED_PATHS = 10
-
-/**
  * ⛔ **Is there anything to send? — the ONE rule, held by the composer AND by the wire** (221 §1).
  *
  * ## What went wrong
@@ -961,22 +952,6 @@ export function nothingToSendYet(canAttach: boolean): string {
  * carry these constants and that the schema still refuses past them.
  */
 export const LIBRARY_QUERY_MAX = 200
-
-/**
- * `PATH_MAX` on macOS with room to spare — the ceiling every BOUNDED path-shaped field on this wire
- * holds.
- *
- * ⚠️ **One constant for three schema fields (`attachments[].path`, `importBundleFile.path`,
- * `checkCwd.path`), the two length guards in `handed-path.ts`, and the two path inputs.** It was the
- * literal `4096` written out in `ipc.ts` three times and again as a private const in
- * `handed-path.ts`, whose comment already claimed *"the same ceiling the wire schema holds a fresh
- * path to"* — a sentence a reader has to verify rather than a fact the code holds.
- *
- * ⛔ **`createSession.cwd` is NOT bounded and is left that way** (221 §3). An unbounded field can put
- * no schema message on a screen, so bounding it would create exactly the refusal this section
- * removes; the launcher's folder input carries this ceiling regardless.
- */
-export const MAX_PATH_CHARS = 4096
 
 /**
  * ⚠️ **How long an identity's display name may be, on the wire and on the surface** (419).

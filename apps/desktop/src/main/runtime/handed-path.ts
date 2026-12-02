@@ -3,12 +3,8 @@ import { lstat, realpath, stat } from 'node:fs/promises'
 import { isTheSameFile, type FileIdentity } from '@brobot2/runtime'
 import { expandHome } from './scratch-cwd'
 import { isAbsolute, relative, sep, win32 } from 'node:path'
-import {
-  MAX_HANDED_PATHS,
-  MAX_PATH_CHARS,
-  quotedLiteral,
-  type DroppedPathVerdict,
-} from '../../shared/runtime-ipc'
+import { quotedLiteral, type DroppedPathVerdict } from '../../shared/runtime-ipc'
+import { MAX_HANDED_PATHS, MAX_PATH_CHARS } from '../../shared/text-budgets'
 
 /**
  * ⛔ **A refusal, and whether the thing is still THERE** (232, found reviewing this diff).

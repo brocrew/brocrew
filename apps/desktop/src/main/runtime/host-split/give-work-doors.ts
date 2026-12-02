@@ -4,11 +4,11 @@ import {
   type PreparedSendFiles,
   keepTasklessSendFiles,
   type PreparedSendText,
-  INLINE_TEXT_LIMIT,
   keepTasklessSendText,
   keepSendOverflow,
   textWithOverflowResource,
 } from '../send-overflow'
+import { INLINE_TEXT_CHARS } from '../../../shared/text-budgets'
 import { refuseResource } from '../../resources/resources'
 import { type SendFacts, sendReceipt } from '../send-receipt'
 import type { ContextReading } from '@brobot2/runtime'
@@ -67,7 +67,7 @@ export class GiveWorkDoors {
     text: string,
     piece?: string,
   ): Promise<PreparedSendText> {
-    if (text.length <= INLINE_TEXT_LIMIT) return { ok: true, text }
+    if (text.length <= INLINE_TEXT_CHARS) return { ok: true, text }
     const on = this.taskForSendAttachment(sender, piece)
     const root = this.host.deps().resourcesRoot?.()
     if (on === undefined) {

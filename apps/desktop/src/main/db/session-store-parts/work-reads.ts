@@ -18,7 +18,6 @@ import type { PieceRow } from '../../../shared/task-contracts'
 import { composeWhatEachPieceIsWaitingOn } from '../../../shared/task-wait-vocabulary'
 import { theWaitItMarks } from '../../../shared/wait-mark'
 import { TASK_IS_OPEN } from '../../../shared/work-report-contracts'
-import { WORK_BRIEF_CHARS } from '../../../shared/work-fields'
 import { serviceRegistrationOf } from '../../service-registration'
 import type { AppDatabase } from '../connection'
 import { agentIdentityRowId } from '../identity'
@@ -39,6 +38,7 @@ import type { createLedgerEventsPart } from './ledger-events'
 import type { createAgentIdentitiesPart } from './agent-identities'
 import type { createPieceFoldsPart } from './piece-folds'
 import type { createWorkSettlingPart } from './work-settling'
+import { INLINE_TEXT_CHARS } from '../../../shared/text-budgets'
 
 type FromTurnReads = Pick<
   ReturnType<typeof createTurnReadsPart>,
@@ -334,7 +334,7 @@ export function createWorkReadsPart(deps: WorkReadsPartDeps) {
       payload?.type !== 'work_rebriefed' ||
       payload.piece !== root.id ||
       typeof payload.definitionOfDone !== 'string' ||
-      payload.definitionOfDone.length > WORK_BRIEF_CHARS ||
+      payload.definitionOfDone.length > INLINE_TEXT_CHARS ||
       payload.definitionOfDone.trim() === ''
     )
       throw new Error('unread done condition')

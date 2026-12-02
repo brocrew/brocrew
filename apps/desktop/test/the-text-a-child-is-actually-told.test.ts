@@ -36,7 +36,6 @@ import {
 } from '../src/main/runtime/factory-text'
 import { BUNDLE_LEAF, publishProfileBundle } from '../src/main/runtime/profile-bundle'
 import { TOOL_NAMES } from '../src/main/runtime/agent-tools'
-import { REPLY_SUMMARY_LIMIT } from '../src/shared/reply-summary-limit'
 import { theConversationCalled } from '../src/shared/piece-called'
 import {
   AGENTS_FILENAME,
@@ -59,6 +58,7 @@ import {
   RecordingSink as Sink,
 } from './lib/host-fixture'
 import { callOn } from './helpers/call-tool'
+import { PREVIEW_CHARS } from '../src/shared/text-budgets'
 
 const PROJECT_MANAGER_PROFILE_ID = 'project-manager'
 
@@ -390,7 +390,7 @@ describe('§1 · one instruction set', () => {
     }
     expect(every.every((said) => said.length > 500)).toBe(true)
     expect(NOT_IN_THE_FACTORY_TEXT.length).toBeGreaterThan(0)
-    for (const said of every) expect(said).not.toContain(String(REPLY_SUMMARY_LIMIT))
+    for (const said of every) expect(said).not.toContain(String(PREVIEW_CHARS))
   })
 
   it('⚑ …and the reply sentence S2 was held for DID ship, naming a tool that exists', () => {

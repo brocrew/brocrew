@@ -181,12 +181,12 @@ export interface ToolItem {
  * 🔴 **658 · What one of this app's two messaging tools DID, read off the host's own row.**
  *
  * ⛔ **The arguments are the model's, and both adapters bound them at 200 characters** — a reply's
- * summary may run to 1,280. The host's row is whole: `work_replied` carries a reply's words and
+ * summary may run to 2,000 before the rest is kept as a file. The host's row is whole: `work_replied` carries a reply's words and
  * outcome, `message_sent` a message's recipient, kind and delivery. ⚑ **So the row lands on the call
  * that produced it**, and the card draws the row.
  *
  * ⚑ **678 · the row carries a MESSAGE's words too** — `message_sent.text`, cut at
- * `REPLY_SUMMARY_LIMIT` and `clipped` when cut. ⚠️ A row written before `671` carries none, and only
+ * `PREVIEW_CHARS` and `clipped` when cut. ⚠️ A row written before `671` carries none, and only
  * then does the card fall back to what survived the arguments' 200-character bound
  * (`outgoing-card.ts`).
  *

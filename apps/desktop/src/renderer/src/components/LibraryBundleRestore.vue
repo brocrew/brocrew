@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { BUNDLE_SUFFIX, MAX_PATH_CHARS } from '../../../shared/runtime-ipc'
+import { BUNDLE_SUFFIX } from '../../../shared/runtime-ipc'
 import { useClientApi } from '../client-provider/injection'
 import { useBundleImport } from '../lib/bundle-import'
+import { MAX_PATH_CHARS } from '../../../shared/text-budgets'
 
 const props = defineProps<{
   /** Read the library again once a bundle has been restored. */

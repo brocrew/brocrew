@@ -85,7 +85,7 @@ export function isRailPermanence(said: unknown): said is RailPermanence {
  * ends it.
  *
  * ⚠️ **It has to read in TWO places and that is what rules out the shorter forms.** The transcript
- * draws it beside the rail — *`summary-too-long · only while the reason lasts · retrying may work`*
+ * draws it beside the rail — *`that-work-is-being-sent · only while the reason lasts · retrying may work`*
  * — and the digest draws it with no rail in sight: *"How long each is expected to hold: 1 · this
  * call can never succeed; 1 · until somebody changes it; 1 · only while the reason lasts."* ⛔ So
  * *"only while that is true"* was rejected: `that` has a referent on the first surface and none on
@@ -216,12 +216,18 @@ export const REFUSAL_REMEDIES = [
    * ⚠️ **It promises no provider verb.** Writing a file is a thing every provider we run can do,
    * and the remedy requires the ARTIFACT rather than a way of making it — `422` §3's rule, and the
    * reason this is not *"use the Write tool"*.
+   *
+   * ⚠️ No rail gives it any more: a long summary is kept whole as a file. The word stays because
+   * older `tool_refused` rows store it and are read back.
    */
   'shorten-the-summary-and-attach-the-long-form',
   /**
    * ⚑ **The answer was too long for one answer; the question is still open.** The same act as the
    * summary's, said of an answer: it carries no file of its own, so the long form's path goes in its
    * words.
+   *
+   * ⚠️ No rail gives it any more: a long answer is kept whole as a file. The word stays because
+   * older `tool_refused` rows store it and are read back.
    */
   'shorten-the-answer-or-put-the-long-form-in-a-file',
   /**

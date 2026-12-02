@@ -107,7 +107,7 @@ describe('the answer stays the answer it was', () => {
 
   it('says its words once, however many times it is asked', () => {
     const before = answered(
-      refuseReply('summary-too-long', { piece: 'W1.2', label: 'W1.2', limit: 1280, was: 2582 }),
+      refuseReply('piece-already-ended', { piece: 'W1.2', label: 'W1.2', state: 'answered' }),
     )
     const once = answerInWords(before, context)
     expect(answerInWords(once, context).text).toBe(once.text)
@@ -273,7 +273,9 @@ describe('permanence, true on every rail of its class', () => {
       `${NEVER} ${FIX_IT_AND_CALL_AGAIN}`,
     )
     expect(permanenceInWords('spawning-disabled', 'until-a-person-changes-it')).toBe(UNTIL)
-    expect(permanenceInWords('summary-too-long', 'while-this-holds')).toBe(WHILE)
+    expect(
+      permanenceInWords('a-conversation-with-its-questions-is-starting', 'while-this-holds'),
+    ).toBe(WHILE)
     expect(FIX_IT_AND_CALL_AGAIN).toBe('Fix it and call again.')
   })
 
@@ -322,9 +324,6 @@ describe('permanence, true on every rail of its class', () => {
 
   it('never promises an identical retry, where the caller has to change its call or its file', () => {
     const lasting = [
-      answered(
-        refuseReply('summary-too-long', { piece: 'W1.2', label: 'W1.2', limit: 1280, was: 2582 }),
-      ),
       answered(refuseResource('resource-too-large', { bytes: 30_000_000, limit: 10_485_760 })),
       answered(refuseTool('that-conversation-has-not-started', { agent: 'sess_typed' })),
     ]
@@ -465,13 +464,6 @@ describe('each actionable detail, in words', () => {
         }),
       ),
       ` W1.3 was answered done at ${at}. Its reply handed in res_a, res_b. ${NEVER}`,
-    ],
-    [
-      'a long summary whose reason already states its length and limit',
-      answered(
-        refuseReply('summary-too-long', { piece: 'W1.2', label: 'W1.2', limit: 1280, was: 2582 }),
-      ),
-      ` ${WHILE}`,
     ],
     [
       "what kind of thing is a person's",

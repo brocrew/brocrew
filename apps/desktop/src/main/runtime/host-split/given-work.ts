@@ -58,7 +58,7 @@ import { NOTHING_IN_THE_BACKGROUND, NOTHING_SCHEDULED } from '../../../shared/ag
 import type { ToolRefusal } from '../agent-tools'
 import { onItsWayOut } from './session-slot'
 import type { TheTurnOnAPiece } from './hosted-session'
-import { REPLY_SUMMARY_LIMIT } from '../../../shared/reply-summary-limit'
+import { PREVIEW_CHARS } from '../../../shared/text-budgets'
 import type { ResourceRole } from '../../../shared/documents'
 import { givenByAConversation } from '../../../shared/tasks'
 import { QUEUED_NEVER_TOLD } from './services-and-records'
@@ -753,7 +753,7 @@ export class GivenWork {
     const statusLine =
       closeReason === null
         ? newStatus
-        : closeReason.inline.slice(0, this.host.headOf(closeReason.inline, REPLY_SUMMARY_LIMIT))
+        : closeReason.inline.slice(0, this.host.headOf(closeReason.inline, PREVIEW_CHARS))
     // A long done condition keeps its first part on the row and its whole text as the kept file.
     const newCondition = done === null ? null : done.inline
 

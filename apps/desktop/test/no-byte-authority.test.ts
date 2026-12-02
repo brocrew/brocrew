@@ -11,7 +11,7 @@ import {
   outsideWorkingDirectory,
   recheckHandedPaths,
 } from '../src/main/runtime/handed-path'
-import { MAX_HANDED_PATHS } from '../src/shared/runtime-ipc'
+import { MAX_HANDED_PATHS } from '../src/shared/text-budgets'
 
 describe('what the message actually carries', () => {
   it('the path travels as WORDS, because at the pin nothing else reaches the model', () => {

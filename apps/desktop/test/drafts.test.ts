@@ -9,7 +9,7 @@ import {
   NEW_CONVERSATION,
   liveDraftSlots,
 } from '../src/renderer/src/lib/drafts'
-import { MAX_HANDED_PATHS } from '../src/shared/runtime-ipc'
+import { MAX_HANDED_PATHS } from '../src/shared/text-budgets'
 
 /**
  * Per-conversation drafts (Slice 2 · 019) — the fix for cross-thread draft bleed.

@@ -294,23 +294,6 @@ export const QUESTION_RAILS = [
    */
   'no-piece-to-ask-about',
   'no-conversation-gave-this-work',
-  /**
-   * 🔴 **An answer — or a reason it cannot be given — longer than an answer may carry**, refused
-   * before anything is recorded: the question stays open and the same caller answers it again.
-   *
-   * ⛔ **Until now the words were cut and marked after the question was closed**, so the rest could
-   * not go the same way: one answerer re-sent it as a note, another never did, and the rest of its
-   * answer lived only in its own conversation. ⚑ `summary-too-long`'s rule, one door over: nothing
-   * is shortened for the caller, and it decides what the shorter answer says.
-   *
-   * ⚠️ **Measured as `REPLY_SUMMARY_LIMIT` measures** — UTF-16 units over the answerer's OWN words
-   * (`RuntimeHost`'s `oneAgentsAnswer`): an offered label is the asker's words, and a part the
-   * question never asked is not delivered, so neither is counted. ⚑ `cannot_answer` is measured
-   * whole, on the same bound.
-   *
-   * ⚠️ **`while-this-holds`**: the identical intent succeeds the moment the words are shorter.
-   */
-  'answer-too-long',
   'move-offer-not-available',
   'move-offer-is-held',
   'move-offer-needs-a-person',
@@ -345,7 +328,6 @@ const PERMANENCE: Readonly<Record<QuestionRail, RailPermanence>> = {
   'name-the-piece-you-ask-about': 'permanent',
   'no-piece-to-ask-about': 'permanent',
   'no-conversation-gave-this-work': 'permanent',
-  'answer-too-long': 'while-this-holds',
 }
 
 export function questionPermanenceOf(rail: QuestionRail): RailPermanence {
@@ -424,7 +406,6 @@ const REMEDY: Readonly<Record<QuestionRail, RefusalRemedy | null>> = {
   'name-the-piece-you-ask-about': null,
   'no-piece-to-ask-about': null,
   'no-conversation-gave-this-work': null,
-  'answer-too-long': 'shorten-the-answer-or-put-the-long-form-in-a-file',
 }
 
 /** ⛔ **What a caller may do instead, or `null` because this app knows of nothing** (425). */
@@ -488,15 +469,6 @@ export interface QuestionRefusalDetail {
   askers?: readonly string[]
   /** ⚑ **D-009** — the agent id a question was addressed to, echoed back on a refusal about it. */
   agent?: string
-  /**
-   * Which words were too long — the parts' `answers`, or the `cannot_answer` reason. Present only
-   * on `answer-too-long`.
-   */
-  argument?: 'answers' | 'cannot_answer'
-  /** How long those words may be, in UTF-16 units. Present only on `answer-too-long`. */
-  limit?: number
-  /** How long the ones that arrived were, in the same units. Present only on `answer-too-long`. */
-  was?: number
 }
 
 /**
@@ -588,25 +560,6 @@ const QUESTION_SENTENCES: Readonly<Record<QuestionRail, string>> = {
     'you hold no open piece of work that has reached you, so nothing was asked. A question to another agent needs no piece; otherwise do the work here until you hold a piece to ask about.',
   'no-conversation-gave-this-work':
     'no conversation gave you this work. If you meant to ask the person, use who_answers: a-person.',
-  // ⚑ The act first, inside the cut. ⚠️ The words' length and the limit are said by
-  // {@link answerTooLongSentence} whenever the detail holds them; this is the sentence without them.
-  'answer-too-long':
-    'shorten your answer, or put the long form in a file and name its full path in your answer. It is longer than an answer may be, so nothing was sent or shortened; the question is still waiting for your answer.',
-}
-
-/**
- * ⚑ **`answer-too-long`, with the length and the limit in the words** — what to do first, then the
- * two numbers, then what became of the call. ⚠️ Each from the detail, so the sentence and the data
- * a model reads beside it cannot disagree; without them it is the rail's own sentence.
- */
-function answerTooLongSentence(detail: QuestionRefusalDetail): string {
-  if (detail.was === undefined || detail.limit === undefined) {
-    return QUESTION_SENTENCES['answer-too-long']
-  }
-  const after = 'so nothing was sent or shortened; the question is still waiting for your answer.'
-  return detail.argument === 'cannot_answer'
-    ? `shorten your reason, or put the long form in a file and name its full path in cannot_answer. It is ${String(detail.was)} units long and a reason may be at most ${String(detail.limit)}, ${after}`
-    : `shorten your answer, or put the long form in a file and name its full path in your answer. Your own words in it are ${String(detail.was)} units long and an answer may carry at most ${String(detail.limit)}, ${after}`
 }
 
 /**
@@ -689,11 +642,9 @@ export function refuseQuestion(
     permanence,
     retryable: permanence === 'while-this-holds',
     reason: refusalReason(
-      rail === 'answer-too-long'
-        ? answerTooLongSentence(detail)
-        : rail === 'no-open-question-you-asked-by-that-name'
-          ? aQuestionThatEndedSentence(detail)
-          : QUESTION_SENTENCES[rail],
+      rail === 'no-open-question-you-asked-by-that-name'
+        ? aQuestionThatEndedSentence(detail)
+        : QUESTION_SENTENCES[rail],
     ),
     remedy: questionRemedyOf(rail),
     detail,
@@ -785,8 +736,8 @@ export type AnswerOutcome =
        * 🔴 **The parts the caller answered that the question never asked**, which did not reach the
        * asker (`RuntimeHost`'s `oneAgentsAnswer`). ⛔ Not delivery vocabulary — the paragraph above
        * still holds — but a fact about the WORDS, which the caller would otherwise believe all went.
-       * ⚑ Nothing that reaches the asker is cut: an answer over the bound is refused
-       * (`answer-too-long`). Always present, so an empty list is a measurement.
+       * ⚑ Nothing that reaches the asker is lost: a long answer is kept whole as a file. Always
+       * present, so an empty list is a measurement.
        */
       readonly notAsked: readonly string[]
       readonly overflow?: ReadableSendOverflow

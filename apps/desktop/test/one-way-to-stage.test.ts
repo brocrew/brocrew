@@ -7,7 +7,7 @@ import {
   classifyHandedPath,
   tooManyDropped,
 } from '../src/main/runtime/handed-path'
-import { MAX_HANDED_PATHS } from '../src/shared/runtime-ipc'
+import { MAX_HANDED_PATHS } from '../src/shared/text-budgets'
 
 describe('classifying paths that arrived by drop', () => {
   let scratch = ''

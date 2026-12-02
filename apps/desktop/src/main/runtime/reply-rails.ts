@@ -1,5 +1,4 @@
 import type { SendReceipt } from '../../shared/tool-outcome'
-import { REPLY_SUMMARY_LIMIT } from '../../shared/reply-summary-limit'
 import { workStateWord } from '../../shared/work-state-words'
 import type { SendOverflow } from './send-overflow'
 import type {
@@ -110,19 +109,6 @@ export const REPLY_RAILS = [
    * the next one, and that is the difference between *said nothing yet* and *finished*.
    */
   'piece-already-ended',
-  /**
-   * ⛔ **The summary is longer than a reply may be** (HO-006 §4.4, `353` §6.2).
-   *
-   * ⚑ **A structural refusal, and the remedy is in the sentence**: write the body to a file of a
-   * kind this app holds (`HELD_FORMS_SAID`, since `736`, `733` F-4) and hand it in as a resource.
-   * HO-007 S2: *"no silent truncation or erasure anywhere on this path"* — so nothing here shortens
-   * anything, and the agent decides what the header says.
-   *
-   * ⚠️ **`while-this-holds`**: the identical intent succeeds the moment the argument is shorter,
-   * which is *"change the call, not the world"*. ⛔ `permanent` would tell a model that its reply can
-   * never land.
-   */
-  'summary-too-long',
   'result-document-not-returned',
   /**
    * The piece could not be handed back because a conversation holding a copy passed up of a question
@@ -148,7 +134,6 @@ const PERMANENCE: Readonly<Record<ReplyRail, RailPermanence>> = {
   'no-piece-by-that-name': 'permanent',
   'a-person-gave-that-piece': 'permanent',
   'piece-already-ended': 'permanent',
-  'summary-too-long': 'while-this-holds',
   'result-document-not-returned': 'permanent',
   'a-conversation-with-its-questions-is-starting': 'while-this-holds',
   'its-questions-could-not-all-be-read': 'while-this-holds',
@@ -161,22 +146,15 @@ export function replyPermanenceOf(rail: ReplyRail): RailPermanence {
 /**
  * **Would the identical call ever succeed on its own?**
  *
- * ⛔ **Derived, never written twice.** ⚠️ **`summary-too-long` is retryable here since `424`**, and
- * the note used to carry a population count instead. The clause that survives is the reason: a
- * reply is refused for things the CALLER can fix — and for every other row, fixing it means a
- * different call rather than a later one.
+ * ⛔ **Derived, never written twice.** A reply is retryable only while something it waits on
+ * settles; every other row needs a different call rather than a later one.
  */
 export function replyRetryableOf(rail: ReplyRail): boolean {
   return replyPermanenceOf(rail) === 'while-this-holds'
 }
 
 /**
- * 🔴 **425 · what the caller may do instead — `summary-too-long` has the answer** (HO-023 §2.2).
- *
- * ⛔ **`summary-too-long` is the clean case for the whole dispatch**: the refusal is about the
- * CALLER's own words, the caller can change them, and the act needs nothing from anybody else. ⚑ The
- * remedy names the artifact and not a way of making one — `422` §3 — so it stays true on a provider
- * whose file-writing tool is called something else.
+ * 🔴 **425 · what the caller may do instead** (HO-023 §2.2).
  *
  * ⚠️ **`no-piece-by-that-name` gets NOTHING, and that is the hard line in this table.** `422` §1
  * row 8 measured the fold (as a task id): a name that names nothing, one in somebody else's ledger,
@@ -192,7 +170,6 @@ const REMEDY: Readonly<Record<ReplyRail, RefusalRemedy | null>> = {
   'no-piece-by-that-name': null,
   'a-person-gave-that-piece': null,
   'piece-already-ended': null,
-  'summary-too-long': 'shorten-the-summary-and-attach-the-long-form',
   'result-document-not-returned': null,
   'a-conversation-with-its-questions-is-starting': 'make-the-same-call-when-this-settles',
   'its-questions-could-not-all-be-read': 'make-the-same-call-when-this-settles',
@@ -261,10 +238,6 @@ export interface ReplyRefusalDetail {
    * category (`asked_to_stop_by.by`). ⛔ Never an id: see this interface's note.
    */
   called?: string
-  /** How long a summary may be. Present only on `summary-too-long`. */
-  limit?: number
-  /** How long the one that arrived was, in the same units. Present only on `summary-too-long`. */
-  was?: number
 }
 
 /** 🔴 **A refusal, as a payload rather than a throw** — `341`'s shape, carried over MCP unchanged. */
@@ -277,19 +250,6 @@ export interface ReplyRefusal {
   readonly remedy: RefusalRemedy | null
   readonly detail: ReplyRefusalDetail
 }
-
-/**
- * The sentence for each rail.
- *
- * ⚠️ **A refusal INSTRUCTS or STATES A FACT ABOUT THIS CALL; it does not describe how the system
- * works** (HO-015 §2, standing). ⛔ None of these says where a piece comes from, who the giver is,
- * or how a reply is routed — the class of sentence the PO named as *"one mistake made eight
- * times"*. What each says is what happened to THIS call and what would make it succeed.
- *
- * A long summary names its measured length and the shared limit, never the caller's text. The
- * file remedy is rendered from the store's held-form list.
- */
-const LONG_SUMMARY_REMEDY = `Put the rest in ${HELD_FORMS_SAID} and name its path in resources; the piece stays open. Nothing was shortened for you.`
 
 const UNKEPT_FILE_KIND_NAMES: Readonly<Record<string, string>> = {
   '.zsh': 'a .zsh file',
@@ -314,6 +274,14 @@ export function replyUnkeptFileReason(path: unknown): string {
   return `This app does not keep ${kind}. It keeps ${HELD_FORMS_SAID}. Name its full path in summary instead of resources; keep the file where it is. Nothing was kept or recorded.`
 }
 
+/**
+ * The sentence for each rail.
+ *
+ * ⚠️ **A refusal INSTRUCTS or STATES A FACT ABOUT THIS CALL; it does not describe how the system
+ * works** (HO-015 §2, standing). ⛔ None of these says where a piece comes from, who the giver is,
+ * or how a reply is routed — the class of sentence the PO named as *"one mistake made eight
+ * times"*. What each says is what happened to THIS call and what would make it succeed.
+ */
 const REPLY_SENTENCES: Readonly<Record<ReplyRail, string>> = {
   'result-document-not-returned':
     'The main result document must be a Markdown file or page listed in resources. Nothing was recorded.',
@@ -327,22 +295,12 @@ const REPLY_SENTENCES: Readonly<Record<ReplyRail, string>> = {
     'that is this conversation’s own work — its root, which never ends — so there is nothing to reply about and nothing was recorded: answer the person here, in your own words. Work you took on with take_on_work is finished with reply_to_parent naming its piece.',
   'piece-already-ended':
     'stop work on that piece; no further reply is owed. It has ended, so nothing was recorded or changed. The detail says how it ended; retrying this piece cannot work.',
-  // ⚑ 736 · `733` F-4 — the kinds rendered from the store's own list (`HELD_FORMS_SAID`).
-  'summary-too-long': `Not handed back: the summary exceeds ${REPLY_SUMMARY_LIMIT.toLocaleString('en-US')} characters. ${LONG_SUMMARY_REMEDY}`,
   // Said with the piece's label when the detail holds it ({@link aPieceNotEndedWhileAQuestionStarts}).
   'a-conversation-with-its-questions-is-starting':
     "that piece wasn't handed back: a conversation with a question about it is still starting. Try again in a moment.",
   // Said with the piece's label when the detail holds it ({@link aPieceNotEndedItsQuestionsUnread}).
   'its-questions-could-not-all-be-read':
     "that piece wasn't handed back: its question records could not be read. Check that record, then retry this call.",
-}
-
-function longSummarySentence(detail: ReplyRefusalDetail): string {
-  const was = detail.was
-  if (was === undefined || !Number.isSafeInteger(was) || was < 0) {
-    return REPLY_SENTENCES['summary-too-long']
-  }
-  return `Not handed back: the summary is ${was.toLocaleString('en-US')} characters; the most is ${REPLY_SUMMARY_LIMIT.toLocaleString('en-US')}, so cut at least ${Math.max(0, was - REPLY_SUMMARY_LIMIT).toLocaleString('en-US')}. ${LONG_SUMMARY_REMEDY}`
 }
 
 /**
@@ -385,17 +343,11 @@ export function refuseReply(rail: ReplyRail, detail: ReplyRefusalDetail = {}): R
     reason: refusalReason(
       rail === 'piece-already-ended'
         ? endedPieceSentence(detail)
-        : rail === 'summary-too-long'
-          ? longSummarySentence(detail)
-          : rail === 'a-conversation-with-its-questions-is-starting' && detail.label !== undefined
-            ? aPieceNotEndedWhileAQuestionStarts(detail.label, 'work-replied')
-            : rail === 'its-questions-could-not-all-be-read' && detail.label !== undefined
-              ? aPieceNotEndedItsQuestionsUnread(
-                  detail.label,
-                  'work-replied',
-                  detail.unreadQuestion,
-                )
-              : REPLY_SENTENCES[rail],
+        : rail === 'a-conversation-with-its-questions-is-starting' && detail.label !== undefined
+          ? aPieceNotEndedWhileAQuestionStarts(detail.label, 'work-replied')
+          : rail === 'its-questions-could-not-all-be-read' && detail.label !== undefined
+            ? aPieceNotEndedItsQuestionsUnread(detail.label, 'work-replied', detail.unreadQuestion)
+            : REPLY_SENTENCES[rail],
     ),
     remedy: replyRemedyOf(rail),
     detail,
@@ -411,10 +363,8 @@ export function refuseReply(rail: ReplyRail, detail: ReplyRefusalDetail = {}): R
  * file's header on why that is stronger than an ordered check. ⚑ **`root` is whether the name named
  * the caller's own root** (D-016), which is never a folded piece (R1) and so never `piece`.
  *
- * ⚠️ **The order is piece, then shape**, and it is the useful way round rather than the cheap one. A
- * caller holding a name that names nothing learns that first, because telling it about a summary
- * bound for a piece that does not exist would send it to rewrite a string that was never the
- * problem. ⛔ It leaks nothing either way: both questions are asked of the caller's own rows.
+ * A summary of any length is admitted: past the inline budget it is kept whole as a file
+ * (`RuntimeHost.replyToParent`).
  */
 export function admitReply(
   /** The piece as the call named it — a label or an id — echoed on every refusal. */

@@ -6,10 +6,10 @@ import { HELD_FORMS_WITH_EXTENSIONS_SAID } from '../../../shared/documents'
 import { externalMcpNameRefusal, externalMcpUrlRefusal } from '../../../shared/external-mcp'
 import { MCP_SERVER_URL_CHARS } from '../../../shared/mcp-server-requests'
 import { PATH_SEGMENT_SHAPE_RULE } from '../../../shared/profile-name'
-import { REPLY_SUMMARY_LIMIT } from '../../../shared/reply-summary-limit'
 import { type ToolRefusal, refuseTool } from './refusals'
 import { answer, refusalAnswer, refusedAsk, sendAnswer } from './answers'
 import { z } from 'zod'
+import { LONG_TEXT_SAID, PREVIEW_CHARS } from '../../../shared/text-budgets'
 
 /** Every argument `request_mcp_server` advertises, as a type its advertisement satisfies. */
 interface RequestMcpServerArguments {
@@ -74,7 +74,7 @@ export function createRequestMcpServerTool(
       reaches: z
         .string()
         .describe(
-          `What this server can read and do, in your own words, at most ${REPLY_SUMMARY_LIMIT.toLocaleString('en-US')} characters. The person reads this before deciding.`,
+          `What this server can read and do, in your own words, at most ${PREVIEW_CHARS.toLocaleString('en-US')} characters. The person reads this before deciding.`,
         ),
       piece: z
         .string()
@@ -102,10 +102,10 @@ export function createRequestMcpServerTool(
         if (
           typeof reaches !== 'string' ||
           reaches.trim().length === 0 ||
-          reaches.length > REPLY_SUMMARY_LIMIT
+          reaches.length > PREVIEW_CHARS
         ) {
           problems.push(
-            `reaches is required: what the server can read and do, at most ${String(REPLY_SUMMARY_LIMIT)} characters`,
+            `reaches is required: what the server can read and do, at most ${String(PREVIEW_CHARS)} characters`,
           )
         }
         if (piece !== undefined && (typeof piece !== 'string' || piece.length === 0)) {
@@ -154,7 +154,7 @@ export function createRequestActionTool(
       action: z
         .string()
         .describe(
-          `What the person should do, in plain words. Anything over 2,000 characters arrives as a file the reader is pointed to. It shows under Waiting on you with Markdown: **bold**, lists, \`code\` for ids and paths, and links to files.`,
+          `What the person should do, in plain words. ${LONG_TEXT_SAID} It shows under Waiting on you with Markdown: **bold**, lists, \`code\` for ids and paths, and links to files.`,
         ),
       resources: z
         .array(z.string())

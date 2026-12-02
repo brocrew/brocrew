@@ -2,8 +2,6 @@ import { isAbsolute } from 'node:path'
 import { z } from 'zod'
 import {
   PATH_SEGMENT_RULE,
-  MAX_HANDED_PATHS,
-  MAX_PATH_CHARS,
   PATH_SEGMENT_MAX_LENGTH,
   AGENT_DISPLAY_NAME_CHARS,
   NOTHING_TO_SEND,
@@ -16,6 +14,7 @@ import { ownNotesTextFits, OWN_NOTES_TEXT_PROBLEM } from '../../shared/own-notes
 // `no-byte-authority.test.ts` measures. ⛔ The cap the wire bound is derived from is the one the
 // guarded reader enforces, and importing it is how the two cannot drift.
 import { INSTRUCTION_FILE_CAP } from './instructions'
+import { MAX_HANDED_PATHS, MAX_PATH_CHARS } from '../../shared/text-budgets'
 
 /**
  * The field decoders the runtime command union is built from, and the sentence a rejected

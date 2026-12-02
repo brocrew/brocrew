@@ -3,7 +3,6 @@ import type { HandedPath } from '../../../shared/attachment-contracts'
 
 import type { SendIntent } from '../lib/session-store'
 import {
-  MAX_HANDED_PATHS,
   hasSomethingToSend,
   nothingToSendYet,
   type DroppedPathVerdict,
@@ -101,6 +100,7 @@ import { useClientApi } from '../client-provider/injection'
 import type { SendBlock } from '../lib/composer-notice'
 import AttachmentChips from './AttachmentChips.vue'
 import { useComposerHanding } from '../composables/useComposerHanding'
+import { MAX_HANDED_PATHS } from '../../../shared/text-budgets'
 
 /** The one place a conversation is spoken to — and the place that says why you cannot speak. */
 const props = withDefaults(

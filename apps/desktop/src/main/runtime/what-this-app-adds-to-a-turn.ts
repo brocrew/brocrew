@@ -1,9 +1,9 @@
 import { MAX_INSTANT, clockTimeFrom } from '../../shared/clock'
-import { CURRENT_RULES_CHARS, type CurrentRules } from '../../shared/conversation-title'
+import { type CurrentRules } from '../../shared/conversation-title'
 import { localFields, localFormat } from '../../shared/local-time'
 import type { PieceRow } from '../../shared/task-contracts'
-import { WORK_BRIEF_CHARS } from '../../shared/work-fields'
 import { providerFailureDiagnosis } from '../../shared/work-reconciliation'
+import { CURRENT_RULES_CHARS, INLINE_TEXT_CHARS } from '../../shared/text-budgets'
 
 /**
  * 🔴 **The block of this app's own words at the end of what a turn hands its agent.**
@@ -247,7 +247,7 @@ function extraLines(facts: ExtraTurnFacts, now: number): string[] {
       const label = [...row.label].length <= TURN_LABEL_POINTS ? row.label : row.piece
       if (row.providerTurnFailure !== undefined) {
         const conversation = row.conversation.replace(/^conversation /, 'Conversation ')
-        const cause = oneLine(row.providerTurnFailure.message, WORK_BRIEF_CHARS)
+        const cause = oneLine(row.providerTurnFailure.message, INLINE_TEXT_CHARS)
         lines.push(
           `- ${providerFailureDiagnosis(conversation, cause)} · task ${label} · recorded failed turn ${String(row.providerTurnFailure.turnOrdinal)}`,
         )

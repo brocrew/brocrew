@@ -46,6 +46,7 @@ import { foldEvent as foldToolEvent } from './tool-events'
 import { foldEvent as foldSessionEvent } from './session-events'
 import type { HumanFinalContext } from '../../../../shared/human-answer-contracts'
 import type { ErrorFacts } from '../../../../shared/error-facts'
+import { PREVIEW_CHARS } from '../../../../shared/text-budgets'
 
 export function foldEvent(
   state: TranscriptState,
@@ -554,7 +555,7 @@ export function foldEvent(
         toConversation: event.to,
         ...(typeof event.toLabel === 'string' &&
         event.toLabel.length > 0 &&
-        event.toLabel.length <= 1280 &&
+        event.toLabel.length <= PREVIEW_CHARS &&
         !/\bsess_[\w-]+/.test(event.toLabel)
           ? { toLabel: event.toLabel }
           : {}),
