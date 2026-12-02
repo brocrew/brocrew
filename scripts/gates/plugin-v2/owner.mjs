@@ -241,6 +241,24 @@ export async function run(root) {
     demand(native.recheck() === launch.program)
     await command(launch.program, launch.args, root, records, { cwd: repo })
     demand(native.recheck() === launch.program)
+    // The same pinned tool bundles the one-request service stop used after the app quits.
+    const stopper = path.join(root, 'service-stop.cjs')
+    const stopLaunch = esbuildInvocation(
+      native.program,
+      [
+        path.join(repo, 'scripts/gates/plugin-v2/service-stop-entry.ts'),
+        '--bundle',
+        '--platform=node',
+        '--format=cjs',
+        `--outfile=${stopper}`,
+        '--log-level=error',
+      ],
+      readFile(native.program, 64 * 1024 * 1024),
+      process.platform,
+      process.arch,
+    )
+    await command(stopLaunch.program, stopLaunch.args, root, records, { cwd: repo })
+    demand(native.recheck() === stopLaunch.program)
     summary.buildTool.copyUnchangedAfterExecution = true
     try {
       await command(process.execPath, [network, root, a.appVersion], root, records, { cwd: repo })
@@ -296,7 +314,7 @@ export async function run(root) {
     restored.restore()
     restored = undefined
     summary.phase = 'journey'
-    await journey({ root, app, global: path.join(root, 'global'), records }, summary)
+    await journey({ root, app, global: path.join(root, 'global'), records, stopper }, summary)
     demand(inventory(app) === summary.packageSha256)
     summary.platformMeasured = true
     summary.phase = 'cleanup'

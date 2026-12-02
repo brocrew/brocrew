@@ -19,3 +19,13 @@ Run the bounded source controls with:
 ```sh
 node --test --test-concurrency=1 scripts/gates/plugin-v2/controls.test.mjs scripts/gates/plugin-v2/source-binding.test.mjs scripts/gates/plugin-v2/reload-controls.test.mjs scripts/gates/plugin-v2/native-dependency.test.mjs
 ```
+
+## The plugin service after the app quits
+
+The plugin service stays up for a 600-second idle grace after the last app quits, so the next launch can rejoin it (`supervisor/entry.ts`). The journey proves that contract instead of waiting for the expiry:
+
+1. While the app runs it holds a lease, so a `stop-if-idle` request is refused (`{ stopping: false }`).
+2. Right after the final quit no lease remains, so the same request is accepted (`{ stopping: true }`) within 10 s. The request is repeated while the app is still shutting down. Both quits in the journey wait for the app **process** to exit cleanly (code 0, no signal, no fallback signal), not for its output pipes to close. In the card 955 and later Plugin Review Windows runs the journey failed at its first quit with a `Gate deadline` and `closed: false`, before any plugin was configured or removed; that shows the app handle's `close` event did not arrive, not whether the process had exited. The likely cause is that the surviving plugin service holds the output pipes the gate gave the app (a hypothesis, not yet shown on a Windows lane): Node reports `exit` and `close` separately, and `close` also waits for the pipes. Waiting for `exit` is sound either way. The service is asked to stop first at the final quit, and the app handle must still close afterwards (`cleanup.directClosed` is unchanged).
+3. The service and the plugin servers it owns are gone within 60 s of the quit.
+
+`summary.service` records `heldWhileRunning`, `noLeaseAfterQuit`, the two measured times and both bounds, and the receipt refuses anything outside them. The two-empty-samples cleanup check afterwards is unchanged. The natural 600-second expiry is covered by the supervisor tests with a fake clock, not here. This journey makes no agent request, so "an agent's old route cannot do work" stays covered by `plugin-agent-last-lease.test.ts`.

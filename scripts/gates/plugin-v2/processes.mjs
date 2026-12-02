@@ -118,6 +118,11 @@ export function launch(program, args, options, records) {
       resolve({ code, signal })
     }),
   )
+  // 'exit' is the process ending; 'close' also waits for its output pipes, which a surviving
+  // descendant can hold open after the app itself is gone (suspected for the plugin service, card 955).
+  record.exit = new Promise((resolve) =>
+    child.once('exit', (code, signal) => resolve({ code, signal })),
+  )
   record.start = new Promise((resolve, reject) => {
     child.once('spawn', resolve)
     child.once('error', reject)
@@ -256,6 +261,24 @@ export async function stopAll(records, stopOne = stop) {
   )
   return attempts.every((result) => result.status === 'fulfilled') && records.every((r) => r.closed)
 }
+/** One empty census, a short pause, then a second empty census. `seen` receives each census. */
+export async function twoEmptyCensuses(
+  root,
+  records,
+  envRoot = root,
+  seen = () => {},
+  step = () => {},
+) {
+  step('first-process-sample')
+  const first = await samples(root, records, envRoot)
+  seen(first)
+  if (first.length !== 0) return false
+  await delay(250)
+  step('second-process-sample')
+  const second = await samples(root, records, envRoot)
+  seen(second)
+  return second.length === 0
+}
 export async function cleanup(root, records, diagnostic = {}) {
   diagnostic.step = 'stop-direct-children'
   const stopped = await stopAll(records)
@@ -264,16 +287,16 @@ export async function cleanup(root, records, diagnostic = {}) {
   diagnostic.samples = []
   // Discovered descendants are observed only. Unknown/surviving children retain all scratch.
   for (let i = 0; i < 20; i++) {
-    diagnostic.step = 'first-process-sample'
-    const first = await samples(root, records)
-    diagnostic.samples.push(first)
-    if (first.length === 0) {
-      await delay(250)
-      diagnostic.step = 'second-process-sample'
-      const second = await samples(root, records)
-      diagnostic.samples.push(second)
-      if (second.length === 0) return { directClosed, twoEmptySamples: true }
-    }
+    if (
+      await twoEmptyCensuses(
+        root,
+        records,
+        root,
+        (s) => diagnostic.samples.push(s),
+        (step) => (diagnostic.step = step),
+      )
+    )
+      return { directClosed, twoEmptySamples: true }
     await delay(500)
   }
   return { directClosed, twoEmptySamples: false }
@@ -313,16 +336,33 @@ export async function startApp({ root, app, workspace, global, records, evaluate
   r.cdp.evaluate = (body) => bounded(evaluate(body), evaluateMs)
   return r
 }
-export async function quit(r) {
+/** Ask the app to quit. It does not wait for the process. */
+export async function requestQuit(r) {
   try {
     await bounded(r.cdp.send('Browser.close'), 5000)
   } catch {
     // CDP may already be disconnected; continue closing the process.
   }
   r.cdp?.close()
+}
+export async function quit(r) {
+  await requestQuit(r)
+  await finishQuit(r)
+}
+/** Failure and mid-journey path: wait, then fall back to a signal on this held handle only. */
+export async function finishQuit(r) {
   try {
     await bounded(r.close, 20000)
   } catch {
     await stop(r)
   }
+}
+/**
+ * Success path: the app process must exit on its own, with code 0 and no signal, and no fallback
+ * signal is sent. This waits for the process to end, not for its pipes to close: the plugin service
+ * outlives the app by design and may hold those pipes (a hypothesis from card 955, Windows).
+ */
+export async function finishQuitCleanly(r) {
+  const result = await bounded(r.exit, 20000)
+  demand(result.code === 0 && result.signal === null)
 }

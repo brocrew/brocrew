@@ -7,7 +7,8 @@ import path from 'node:path'
 import os from 'node:os'
 import vm from 'node:vm'
 import { readOwnedFile, rootWitness } from './owned-files.mjs'
-import { sampleScript, stopAll, environment } from './processes.mjs'
+import { sampleScript, stopAll, environment, finishQuitCleanly } from './processes.mjs'
+import { serviceHeldByApp, serviceStopsAfterQuit } from './service-contract.mjs'
 import { assertAccessLabels } from './journey.mjs'
 import { waitForLaunchProviders } from '../../lib/update-rehearsal-app.mjs'
 import { pressInPlugins } from '../plugin-packaged/cdp.mjs'
@@ -73,10 +74,10 @@ test('stage drain retries transient descendants and refuses persistent or failed
   const source = fs.readFileSync(new URL('./processes.mjs', import.meta.url), 'utf8')
   const body = source
     .slice(
-      source.indexOf('export async function cleanup('),
+      source.indexOf('export async function twoEmptyCensuses('),
       source.indexOf('async function port()'),
     )
-    .replace('export ', '')
+    .replaceAll('export ', '')
   const exercise = async (answers, stop = true) => {
     const diagnostic = {}
     let calls = 0
@@ -184,6 +185,103 @@ test('projection drops the fixture source and restores the app source exactly', 
     assert.equal(fs.readFileSync(composition, 'utf8'), originalComposition)
   }))
 
+test('the service stop entry sends one stop-if-idle request and nothing else', () => {
+  const source = fs.readFileSync(new URL('./service-stop-entry.ts', import.meta.url), 'utf8')
+  assert.equal(source.match(/supervisorRequest\(/g).length, 1)
+  assert.match(source, /\{ kind: 'stop-if-idle' \}/)
+  assert.doesNotMatch(source, /kind: '(hello|renew|release|hold|agent-routes)'/)
+  assert.match(source, /new SupervisorStorage\(root, \[workspace\], false\)/)
+  assert.match(source, /typeof reply\?\.stopping !== 'boolean'/)
+})
+
+const serviceOptions = { global: '/g', records: [], root: '/r' }
+function serviceClock(answers, censuses) {
+  let now = 0
+  const log = { asked: 0 }
+  return {
+    log,
+    deps: {
+      ask: async () => answers[Math.min(log.asked++, answers.length - 1)],
+      twoEmptyCensuses: async () => {
+        const next = censuses.shift()
+        now += next.takes
+        return next.empty
+      },
+      now: () => now,
+      wait: async (ms) => {
+        now += ms
+      },
+    },
+  }
+}
+test('the service must be gone when the second empty census finishes, not when it started', async () => {
+  const yes = { running: true, stopping: true }
+  const inTime = serviceClock([yes], [{ takes: 59000, empty: true }])
+  const proof = await serviceStopsAfterQuit(serviceOptions, 0, inTime.deps)
+  assert.equal(proof.goneMs, 59000)
+  const late = serviceClock([yes], [{ takes: 60001, empty: true }])
+  await assert.rejects(serviceStopsAfterQuit(serviceOptions, 0, late.deps))
+  const slowNotEmpty = serviceClock(
+    [yes],
+    [
+      { takes: 30000, empty: false },
+      { takes: 31000, empty: true },
+    ],
+  )
+  await assert.rejects(serviceStopsAfterQuit(serviceOptions, 0, slowNotEmpty.deps))
+})
+test('only a boolean answer counts as the service answering the stop request', async () => {
+  for (const bad of [
+    { error: 'failed' },
+    { running: false },
+    { running: true },
+    { running: true, stopping: 'false' },
+    { running: true, stopping: null },
+  ]) {
+    await assert.rejects(
+      serviceHeldByApp(serviceOptions, serviceClock([bad], []).deps),
+      JSON.stringify(bad),
+    )
+    await assert.rejects(
+      serviceStopsAfterQuit(
+        serviceOptions,
+        0,
+        serviceClock([bad], [{ takes: 1, empty: true }]).deps,
+      ),
+      JSON.stringify(bad),
+    )
+  }
+  await assert.doesNotReject(
+    serviceHeldByApp(serviceOptions, serviceClock([{ running: true, stopping: false }], []).deps),
+  )
+  await assert.rejects(
+    serviceHeldByApp(serviceOptions, serviceClock([{ running: true, stopping: true }], []).deps),
+  )
+  const refusedThenAccepted = serviceClock(
+    [
+      { running: true, stopping: false },
+      { running: true, stopping: false },
+      { running: true, stopping: true },
+    ],
+    [{ takes: 10, empty: true }],
+  )
+  const proof = await serviceStopsAfterQuit(serviceOptions, 0, refusedThenAccepted.deps)
+  assert.equal(proof.acknowledgedMs, 1000)
+  const neverAccepted = serviceClock([{ running: true, stopping: false }], [])
+  await assert.rejects(serviceStopsAfterQuit(serviceOptions, 0, neverAccepted.deps))
+})
+test('the final quit passes only on a clean exit of the app itself', async () => {
+  const closed = (code, signal) => ({ exit: Promise.resolve({ code, signal }) })
+  await assert.doesNotReject(finishQuitCleanly(closed(0, null)))
+  // The plugin service can hold the app's output pipes: the process has exited, 'close' never fires.
+  await assert.doesNotReject(
+    finishQuitCleanly({ ...closed(0, null), close: new Promise(() => {}) }),
+  )
+  await assert.rejects(finishQuitCleanly(closed(1, null)))
+  await assert.rejects(finishQuitCleanly(closed(null, 'SIGTERM')))
+  await assert.rejects(finishQuitCleanly(closed(null, 'SIGKILL')))
+})
+
 test('passive network observation preserves both download APIs and native responses', async () => {
   const source = fs.readFileSync(new URL('./network-entry.ts', import.meta.url), 'utf8')
   const start = source.indexOf('  globalThis.fetch = async ')
@@ -231,6 +329,14 @@ test('missing runtime/package/consent/management/drain evidence fails closed', (
     platformMeasured: true,
     packageSha256: 'a'.repeat(64),
     cleanup: { directClosed: true, twoEmptySamples: true },
+    service: {
+      heldWhileRunning: true,
+      noLeaseAfterQuit: true,
+      acknowledgedMs: 400,
+      goneMs: 6200,
+      acknowledgeBoundMs: 10000,
+      goneBoundMs: 60000,
+    },
     measurement: { platform: 'darwin', arch: 'arm64' },
     plugins: { chrome: { ...p }, whatsapp: { ...p } },
     unmodifiedNetwork: networkFixture(),
@@ -249,6 +355,14 @@ test('missing runtime/package/consent/management/drain evidence fails closed', (
   for (const changed of [
     { ...s, packageSha256: null },
     { ...s, cleanup: { directClosed: true, twoEmptySamples: false } },
+    { ...s, service: undefined },
+    { ...s, service: { ...s.service, heldWhileRunning: false } },
+    { ...s, service: { ...s.service, noLeaseAfterQuit: false } },
+    { ...s, service: { ...s.service, acknowledgedMs: 10001 } },
+    { ...s, service: { ...s.service, goneMs: 60001 } },
+    { ...s, service: { ...s.service, goneMs: 100 } },
+    { ...s, service: { ...s.service, goneBoundMs: 600000 } },
+    { ...s, service: { ...s.service, extra: true } },
     { ...s, plugins: { ...s.plugins, chrome: { ...p, confirmed: false } } },
     { ...s, plugins: { ...s.plugins, whatsapp: { ...p, bridgeObserved: false } } },
     { ...s, unmodifiedNetwork: { ...s.unmodifiedNetwork, hops: [] } },

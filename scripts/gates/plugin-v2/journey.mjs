@@ -1,5 +1,6 @@
 import path from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
+import { performance } from 'node:perf_hooks'
 import { waitForLaunchProviders } from '../../lib/update-rehearsal-app.mjs'
 import {
   openPlugins,
@@ -8,7 +9,8 @@ import {
   waitFor,
 } from '../plugin-packaged/cdp.mjs'
 import { demand, readFile } from './contract.mjs'
-import { startApp, quit, samples } from './processes.mjs'
+import { startApp, quit, requestQuit, finishQuitCleanly, samples } from './processes.mjs'
+import { serviceHeldByApp, serviceStopsAfterQuit, stopServiceQuietly } from './service-contract.mjs'
 import { printPluginDiagnostics } from './diagnostics.mjs'
 
 const selector = (id, cy) => `[data-plugin="${id}"] [data-cy="${cy}"]`
@@ -125,6 +127,14 @@ async function configure(run, id) {
 }
 export async function journey(options, summary) {
   const { root, global, records } = options
+  const service = {
+    root,
+    global,
+    records,
+    workspace: path.join(root, 'workspace'),
+    stopper: options.stopper,
+  }
+  let quitDone = false
   const expected = JSON.parse(readFile(path.join(root, 'expected.json')))
   let run = await startApp({ ...options, workspace: path.join(root, 'workspace') })
   try {
@@ -188,7 +198,9 @@ export async function journey(options, summary) {
         p.bridgeObserved = true
       }
     }
-    await quit(run)
+    // The service stays up for its idle grace and the next launch rejoins it; wait for the app only.
+    await requestQuit(run)
+    await finishQuitCleanly(run)
     run = await startApp({ ...options, workspace: path.join(root, 'workspace') })
     await waitForLaunchProviders(run.cdp)
     await openPlugins(run.cdp)
@@ -201,11 +213,25 @@ export async function journey(options, summary) {
       await waitFor(async () => !(await cards(run)).find((c) => c.id === id)?.installed, 90000)
       summary.plugins[id].removed = true
     }
+    // The final quit: the app must hold the service's lease until now and not after.
+    await serviceHeldByApp(service)
+    const quitAt = performance.now()
+    // Ask the service to stop before waiting for the app's handle, so that proof never depends on
+    // that wait (on Windows the handle did not close in time while the service was up, card 955).
+    await requestQuit(run)
+    summary.service = await serviceStopsAfterQuit(service, quitAt)
+    await finishQuitCleanly(run)
+    quitDone = true
   } catch (error) {
-    await pluginWitness(run)
-    printPluginDiagnostics(root, records)
+    if (!quitDone) {
+      await pluginWitness(run)
+      printPluginDiagnostics(root, records)
+    }
     throw error
   } finally {
-    await quit(run)
+    if (!quitDone) {
+      await quit(run)
+      await stopServiceQuietly(service)
+    }
   }
 }

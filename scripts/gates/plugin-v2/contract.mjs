@@ -72,11 +72,33 @@ export function networkReceipt(net) {
     demand(net.hops.filter((h) => h.request === key).at(-1)?.status === 200)
   return net
 }
+/** The service outlives the app by design; after quit it must stop on request, within a bound. */
+function serviceReceipt(service) {
+  demand(
+    service &&
+      Object.keys(service).sort().join(',') ===
+        'acknowledgeBoundMs,acknowledgedMs,goneBoundMs,goneMs,heldWhileRunning,noLeaseAfterQuit',
+  )
+  demand(service.heldWhileRunning === true && service.noLeaseAfterQuit === true)
+  demand(service.acknowledgeBoundMs === 10000 && service.goneBoundMs === 60000)
+  demand(
+    Number.isInteger(service.acknowledgedMs) &&
+      service.acknowledgedMs >= 0 &&
+      service.acknowledgedMs <= service.acknowledgeBoundMs,
+  )
+  demand(
+    Number.isInteger(service.goneMs) &&
+      service.goneMs >= service.acknowledgedMs &&
+      service.goneMs <= service.goneBoundMs,
+  )
+  return service
+}
 export function receipt(value) {
   demand(value?.schema === 1 && value.scope === 'synthetic-v2-review')
   demand(value.publicBinary === false && value.publication === false)
   demand(value.packageSha256 === null || /^[a-f0-9]{64}$/.test(value.packageSha256))
   demand(value.cleanup?.directClosed === true && value.cleanup?.twoEmptySamples === true)
+  serviceReceipt(value.service)
   for (const id of ['chrome', 'whatsapp']) {
     const p = value.plugins?.[id]
     demand(
