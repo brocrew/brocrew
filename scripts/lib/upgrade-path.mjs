@@ -1104,6 +1104,15 @@ export function pluginOwnerQuiescence(value) {
     : 'not-stopped'
 }
 
+export function pluginOwnerNaturallyStopped(record, stop, epoch) {
+  return (
+    pluginOwnerQuiescence(record) === 'stopped' &&
+    record.epoch === epoch &&
+    stop?.epoch === epoch &&
+    (stop.reason === 'released' || stop.reason === 'lease-expired')
+  )
+}
+
 async function collectRecoveryProofCases({ result, cases, phase, closed, check, state }) {
   const steps = [
     ['upgrade', 'proof candidate upgrade'],

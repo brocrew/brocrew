@@ -918,4 +918,17 @@ describe('plugin owner quiescence across a packaged upgrade quit', () => {
       expect(upgradeRules.pluginOwnerQuiescence(record)).toBe('not-stopped')
     },
   )
+  it('requires the same epoch and a natural stop reason', () => {
+    const epoch = '11111111-1111-4111-8111-111111111111'
+    const owner = { version: 1, epoch, phase: 'stopped' }
+    expect(upgradeRules.pluginOwnerNaturallyStopped(owner, { epoch, reason: 'released' }, epoch)).toBe(
+      true,
+    )
+    expect(
+      upgradeRules.pluginOwnerNaturallyStopped(owner, { epoch, reason: 'shutdown' }, epoch),
+    ).toBe(false)
+    expect(
+      upgradeRules.pluginOwnerNaturallyStopped(owner, { epoch: 'different', reason: 'released' }, epoch),
+    ).toBe(false)
+  })
 })
