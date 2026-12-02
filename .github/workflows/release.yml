@@ -455,3 +455,118 @@ jobs:
           DRAFT_ID: ${{ steps.draft.outputs.id }}
           DRAFT_ASSETS: ${{ steps.draft.outputs.assets }}
         run: *publish-release
+
+  verify-final042:
+    name: Bind the original 0.2.42 signed builds and both passing upgrades
+    if: >-
+      github.event_name == 'workflow_dispatch' && github.repository == 'brocrew/brocrew' &&
+      github.ref == 'refs/tags/v0.2.42-mac-signing-check.recovery'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      tag: ${{ steps.runs.outputs.tag }}
+      source: ${{ steps.runs.outputs.source }}
+      version: ${{ steps.runs.outputs.version }}
+      predecessor: ${{ steps.runs.outputs.predecessor }}
+      original-run: ${{ steps.runs.outputs.originalRun }}
+      original-artifacts: ${{ steps.runs.outputs.originalArtifacts }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - id: runs
+        uses: actions/github-script@v8
+        with:
+          script: |
+            const { verifyFinal042Runs } = require('./scripts/lib/final042-recovery.mjs')
+            const verified = await verifyFinal042Runs(github, context.repo)
+            for (const [key, value] of Object.entries(verified)) core.setOutput(key, value)
+      - uses: actions/download-artifact@v4
+        with:
+          name: upgrade-path-mac-${{ steps.runs.outputs.correctedAttempt }}
+          run-id: ${{ steps.runs.outputs.correctedRun }}
+          github-token: ${{ github.token }}
+          path: upgrade-evidence/mac
+      - uses: actions/download-artifact@v4
+        with:
+          name: upgrade-path-windows-${{ steps.runs.outputs.windowsAttempt }}
+          run-id: ${{ steps.runs.outputs.windowsRun }}
+          github-token: ${{ github.token }}
+          path: upgrade-evidence/windows
+      - uses: actions/github-script@v8
+        with:
+          script: |
+            const { readFileSync } = require('node:fs')
+            const { verifyFinal042UpgradeReceipt, verifyFinal042UpgradeSummaries } = require('./scripts/lib/final042-recovery.mjs')
+            const read = (path) => JSON.parse(readFileSync(`upgrade-evidence/${path}.json`, 'utf8'))
+            verifyFinal042UpgradeReceipt(read('mac/original-assets'), 'mac')
+            verifyFinal042UpgradeReceipt(read('windows/original-assets'), 'windows')
+            verifyFinal042UpgradeSummaries(
+              read('windows/summary'),
+              read('mac/summary'),
+              read('windows/candidate-final-plugin-processes'),
+            )
+
+  draft-final042:
+    name: Draft 0.2.42 with the original signed assets
+    needs: verify-final042
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      actions: read
+    outputs:
+      id: ${{ steps.draft.outputs.id }}
+      assets: ${{ steps.draft.outputs.assets }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-desktop
+        with:
+          install: 'false'
+      - uses: actions/download-artifact@v4
+        with:
+          artifact-ids: ${{ needs.verify-final042.outputs.original-artifacts }}
+          run-id: ${{ needs.verify-final042.outputs.original-run }}
+          github-token: ${{ github.token }}
+          merge-multiple: true
+          path: release
+      - name: Draft with the original signed files
+        id: draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          VERSION: ${{ needs.verify-final042.outputs.version }}
+          RELEASE_SOURCE: ${{ needs.verify-final042.outputs.source }}
+          RECOVERY_PREDECESSOR: ${{ needs.verify-final042.outputs.predecessor }}
+          BROCREW_WINDOWS_SIGNED: 'true'
+        run: *draft-release
+
+  publish-final042:
+    name: Publish the recovered 0.2.42 draft once approved
+    needs: [verify-final042, draft-final042]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-desktop
+        with:
+          install: 'false'
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ needs.verify-final042.outputs.tag }}
+          RECOVERY_PREDECESSOR: ${{ needs.verify-final042.outputs.predecessor }}
+          RELEASE_SOURCE: ${{ needs.verify-final042.outputs.source }}
+          DRAFT_ID: ${{ needs.draft-final042.outputs.id }}
+          DRAFT_ASSETS: ${{ needs.draft-final042.outputs.assets }}
+        run: *publish-release
