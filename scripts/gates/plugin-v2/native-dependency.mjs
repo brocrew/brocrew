@@ -32,10 +32,19 @@ const identity = (s) =>
     ]),
   )
 
+// A file the package manager hard-links (its store and node_modules, link count 2) has two names, and
+// on hosted Windows the real-path call has answered with the store's name for the node_modules one
+// (the failure card 955's native-path diagnostic showed). A folder has one name. So a file's stable
+// name is the real path of its folder plus its own name; the file itself must not be a symbolic link,
+// which the lstat below refuses.
+function heldPath(file) {
+  return path.join(fs.realpathSync.native(path.dirname(file)), path.basename(file))
+}
 export function readDependency(file, packageRoot, maximum, io = fs) {
   demand(path.isAbsolute(file) && path.isAbsolute(packageRoot) && below(packageRoot, file))
   demand(
-    io.realpathSync.native(file) === file && io.realpathSync.native(packageRoot) === packageRoot,
+    io.realpathSync.native(path.dirname(file)) === path.dirname(file) &&
+      io.realpathSync.native(packageRoot) === packageRoot,
   )
   const parents = []
   for (let p = path.dirname(file); ; p = path.dirname(p)) {
@@ -128,7 +137,7 @@ function demandBelow(repo, file, what, before) {
 export function prepareNativeEsbuild({ root, repo, manifest, resolveNative, platform, arch }) {
   nativeEsbuildTarget(platform, arch)
   const unresolvedManifest = manifest
-  manifest = fs.realpathSync.native(manifest)
+  manifest = heldPath(manifest)
   demandBelow(repo, manifest, 'esbuild package.json', unresolvedManifest)
   const toolRead = readDependency(manifest, path.dirname(manifest), 128 * 1024)
   const tool = JSON.parse(toolRead.bytes),
@@ -137,14 +146,14 @@ export function prepareNativeEsbuild({ root, repo, manifest, resolveNative, plat
     tool.version === '0.28.1' && tool.optionalDependencies?.[target.packageName] === tool.version,
   )
   const resolvedNative = resolveNative(target.packageName + '/package.json')
-  const nativeManifest = fs.realpathSync.native(resolvedNative)
+  const nativeManifest = heldPath(resolvedNative)
   demandBelow(repo, nativeManifest, 'native package.json', resolvedNative)
   const metaRead = readDependency(nativeManifest, path.dirname(nativeManifest), 128 * 1024)
   const meta = JSON.parse(metaRead.bytes)
   demand(meta.name === target.packageName && meta.version === tool.version)
   const expected = NATIVE_DIGESTS[platform + '/' + arch]
   demand(tool['esbuild.binaryHashes']?.[target.packageName + '/' + target.subpath] === expected)
-  const binary = fs.realpathSync.native(resolveNative(target.packageName + '/' + target.subpath))
+  const binary = heldPath(resolveNative(target.packageName + '/' + target.subpath))
   const input = readDependency(binary, path.dirname(nativeManifest), 64 * 1024 * 1024)
   const copy = materializeNative(root, input, expected, platform, arch)
   return {

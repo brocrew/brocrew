@@ -149,25 +149,109 @@ test('a package.json outside the repo copy still fails and the message names bot
         error.message.includes(`resolver-path=${native} symlink=false links=1`) &&
         error.message.includes('folder-real-path='),
     )
-    // Reached through a symbolic link into the outside folder: the message names its target.
+    // A symbolic link standing in for the file is still refused: the reader will not hold a link.
     const via = path.join(repo, 'via.json')
     try {
       fs.symlinkSync(native, via)
     } catch {
       return // Creating a symbolic link is not allowed here; the plain cases above stand.
     }
-    assert.throws(
-      () =>
-        prepareNativeEsbuild({
-          root,
-          repo,
-          manifest: inside,
-          resolveNative: () => via,
-          platform: 'darwin',
-          arch: 'arm64',
-        }),
-      (error) =>
-        error.message.includes(`resolver-path=${via} symlink=true`) &&
-        error.message.includes(`symlink-to=${native}`),
+    assert.throws(() =>
+      prepareNativeEsbuild({
+        root,
+        repo,
+        manifest: inside,
+        resolveNative: () => via,
+        platform: 'darwin',
+        arch: 'arm64',
+      }),
     )
+  }))
+test('a hard-linked file whose real path answers its other name is still held by its folder name', () =>
+  scratch((root) => {
+    const repo = path.join(root, 'repo'),
+      store = path.join(root, 'store')
+    fs.mkdirSync(path.join(repo, 'pkg'), { recursive: true })
+    fs.mkdirSync(store)
+    const inRepo = path.join(repo, 'pkg', 'package.json'),
+      otherName = path.join(store, 'f7-hash')
+    fs.writeFileSync(inRepo, '{"name":"@esbuild/darwin-arm64","version":"0.28.1"}')
+    fs.linkSync(inRepo, otherName)
+    // On hosted Windows the real-path call answered the store's name for the node_modules name.
+    const native = fs.realpathSync.native
+    const quirk = Object.assign((p, ...rest) => fs.realpathSync(p, ...rest), {
+      native: (p, ...rest) => (p === inRepo ? otherName : native(p, ...rest)),
+    })
+    const io = { ...fs, realpathSync: quirk }
+    // The reader checks the folder, which has one name, so it holds the file under that quirk.
+    assert.equal(
+      JSON.parse(readDependency(inRepo, path.dirname(inRepo), 1024, io).bytes).version,
+      '0.28.1',
+    )
+    assert.equal(path.join(native(path.dirname(inRepo)), path.basename(inRepo)), inRepo)
+    // A symbolic link standing in for the file is refused even when its target is a valid file in the repo.
+    const target = path.join(repo, 'pkg', 'target.json')
+    fs.writeFileSync(target, '{}')
+    const link = path.join(repo, 'pkg', 'link.json')
+    try {
+      fs.symlinkSync(target, link)
+      assert.throws(() => readDependency(link, path.dirname(link), 1024))
+    } catch (error) {
+      if (error?.code !== 'EPERM') throw error
+    }
+    // A folder that is itself a link is still refused.
+    const alias = path.join(root, 'alias')
+    try {
+      fs.symlinkSync(path.join(repo, 'pkg'), alias)
+    } catch {
+      return // Creating a symbolic link is not allowed here.
+    }
+    assert.throws(() => readDependency(path.join(alias, 'package.json'), alias, 1024))
+  }))
+test('prepareNativeEsbuild passes both under-the-repo checks when the real path answers the store name', () =>
+  scratch((root) => {
+    const repo = path.join(root, 'repo'),
+      store = path.join(root, 'store')
+    fs.mkdirSync(path.join(repo, 'tool'), { recursive: true })
+    fs.mkdirSync(path.join(repo, 'native'))
+    fs.mkdirSync(store)
+    const tool = path.join(repo, 'tool', 'package.json'),
+      nativeInRepo = path.join(repo, 'native', 'package.json'),
+      storeName = path.join(store, 'f7-hash')
+    fs.writeFileSync(
+      tool,
+      JSON.stringify({
+        version: '0.28.1',
+        optionalDependencies: { '@esbuild/darwin-arm64': '0.28.1' },
+        'esbuild.binaryHashes': {
+          '@esbuild/darwin-arm64/bin/esbuild': NATIVE_DIGESTS['darwin/arm64'],
+        },
+      }),
+    )
+    fs.writeFileSync(nativeInRepo, '{"name":"@esbuild/darwin-arm64","version":"0.28.1"}')
+    fs.linkSync(nativeInRepo, storeName)
+    const reachedTheBinary = 'reached the binary resolver'
+    const real = fs.realpathSync.native
+    fs.realpathSync.native = (p, ...rest) => (p === nativeInRepo ? storeName : real(p, ...rest))
+    try {
+      assert.throws(
+        () =>
+          prepareNativeEsbuild({
+            root,
+            repo,
+            manifest: tool,
+            resolveNative: (name) => {
+              if (name.endsWith('/package.json')) return nativeInRepo
+              throw new Error(reachedTheBinary)
+            },
+            platform: 'darwin',
+            arch: 'arm64',
+          }),
+        // Both under-the-repo checks, the native package.json read, its name and version and the
+        // pinned digest all passed: only the sentinel at the binary resolver call ends it.
+        (error) => error.message === reachedTheBinary,
+      )
+    } finally {
+      fs.realpathSync.native = real
+    }
   }))
