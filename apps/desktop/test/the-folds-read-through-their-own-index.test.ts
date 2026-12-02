@@ -71,9 +71,9 @@ describe('F071 · the ledger folds read through their own index', () => {
     it('⛔ every statement that names the index carries the same list', () => {
       const reads = throughTheIndex()
       const kindReads = reads.filter((sql) => sql.includes('events_kind_owner_idx'))
-      // The keyed schedule read joins the fourteen existing type-index reads.
+      // The keyed schedule read joins the fifteen existing type-index reads.
       expect(kindReads.filter(isOwnerSchedule)).toHaveLength(1)
-      expect(kindReads.filter((sql) => !isOwnerSchedule(sql))).toHaveLength(14)
+      expect(kindReads.filter((sql) => !isOwnerSchedule(sql))).toHaveLength(15)
       // The routed read sorts row ids through the index and reads each payload by row id (card
       // 397); both routed reads drop sent and given in the parse, not in SQL (card 801).
       expect(
@@ -81,14 +81,15 @@ describe('F071 · the ledger folds read through their own index', () => {
       ).toHaveLength(0)
       const keyed = kindReads.filter((sql) => sql.includes('SELECT rowid AS row, ordinal'))
       expect(keyed).toHaveLength(1)
-      // The waiting messages, and whether a window's kept messages moved.
+      // The waiting messages, the startup repair's held messages, and whether a window's kept
+      // messages moved.
       expect(
         kindReads.filter(
           (sql) =>
             sql.includes('AS message_id') ||
             sql.includes("type IN ('message_queued', 'message_unqueued')"),
         ),
-      ).toHaveLength(2)
+      ).toHaveLength(3)
       const workers = reads.filter((sql) => sql.includes('substr(payload, 1, 4097)'))
       expect(workers).toHaveLength(1)
       expect(workers[0]).toContain("type = 'replaced_by'")

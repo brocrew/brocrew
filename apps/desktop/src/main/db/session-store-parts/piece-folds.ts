@@ -186,7 +186,9 @@ export function createPieceFoldsPart(deps: PieceFoldsPartDeps) {
       ) === undefined)
 
   const selectEveryConversationAndStatus = db.prepare(`SELECT id, status FROM provider_session`)
-  const selectHeldMessageRowsOf = db.prepare(
+  // One seek per kind through the kind index, merged in ordinal order: the read follows the held
+  // messages, not the length of the conversation.
+  const heldRows = (kind: 'message_queued' | 'message_unqueued' | 'launched') =>
     `SELECT rowid AS row, type, ordinal,
             json_valid(payload) AS valid,
             CASE WHEN json_valid(payload) THEN json_extract(payload, '$.messageId') END AS message_id,
@@ -195,12 +197,17 @@ export function createPieceFoldsPart(deps: PieceFoldsPartDeps) {
             CASE WHEN type = 'message_queued' AND json_valid(payload)
                  THEN json_extract(payload, '$.text') END AS text,
             CASE WHEN type = 'message_queued' AND json_valid(payload) THEN payload END AS payload
-       FROM events
-        INDEXED BY events_fold_idx
-      WHERE ${FOLD_TERM} AND session_id = ?
+       FROM events INDEXED BY events_kind_owner_idx
+      WHERE ${FOLD_TERM} AND session_id = @session
         AND generation = COALESCE(
-              (SELECT d.active FROM derived_generation d WHERE d.session_id = ?), 0)
-        AND type IN ('message_queued', 'message_unqueued', 'launched')
+              (SELECT d.active FROM derived_generation d WHERE d.session_id = @session), 0)
+        AND type = '${kind}'`
+  const selectHeldMessageRowsOf = db.prepare(
+    `${heldRows('message_queued')}
+      UNION ALL
+      ${heldRows('message_unqueued')}
+      UNION ALL
+      ${heldRows('launched')}
       ORDER BY ordinal`,
   )
   theFoldIndexHolds(selectHeldMessageRowsOf)
@@ -225,7 +232,7 @@ export function createPieceFoldsPart(deps: PieceFoldsPartDeps) {
       yield () => {
         const heldHere: typeof stranded = []
         const tornHere: typeof torn = []
-        const rows = selectHeldMessageRowsOf.all(conversation.id, conversation.id) as {
+        const rows = selectHeldMessageRowsOf.all({ session: conversation.id }) as {
           row: number
           type: string
           ordinal: number
