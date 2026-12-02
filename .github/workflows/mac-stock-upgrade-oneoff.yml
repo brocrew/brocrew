@@ -1,0 +1,64 @@
+name: Signed Mac upgrade through the local proxy
+on:
+  push:
+    branches: [oneoff/mac-stock-upgrade-00dcfbf5]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  upgrade:
+    if: github.repository == 'brocrew/brocrew'
+    runs-on: macos-15
+    timeout-minutes: 65
+    env:
+      PREDECESSOR_SOURCE: e2664a0cd66a2717bb44699d61cc45aed1a59b54
+      CANDIDATE_SOURCE: 00dcfbf5b27bddead991eebb67c5c7d7a9a4b656
+      CANDIDATE_RUN: '46838316912'
+      CANDIDATE_ARTIFACT: '15583797461'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: 00dcfbf5b27bddead991eebb67c5c7d7a9a4b656
+          persist-credentials: false
+      - name: Verify disposable runner and original package references
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$(uname -m)" = arm64
+          test "$(git rev-parse HEAD)" = "$CANDIDATE_SOURCE"
+          mkdir -p evidence predecessor
+          gh api "repos/$GITHUB_REPOSITORY/commits/v0.2.41" --jq .sha > evidence/predecessor-source.txt
+          test "$(cat evidence/predecessor-source.txt)" = "$PREDECESSOR_SOURCE"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$CANDIDATE_ARTIFACT" > evidence/candidate-artifact.json
+          jq -e --arg run "$CANDIDATE_RUN" --arg sha "$CANDIDATE_SOURCE" '
+            .expired == false and
+            .workflow_run.id == ($run | tonumber) and
+            .workflow_run.head_sha == $sha
+          ' evidence/candidate-artifact.json
+          gh release download v0.2.41 --repo "$GITHUB_REPOSITORY" \
+            --pattern BroCrew-0.2.41-arm64.dmg --pattern latest-mac.yml --dir predecessor
+      - uses: ./.github/actions/setup-desktop
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ env.CANDIDATE_RUN }}
+          artifact-ids: ${{ env.CANDIDATE_ARTIFACT }}
+          merge-multiple: true
+          path: candidate
+      - name: Run the stock signed upgrade rehearsal
+        run: >-
+          node scripts/mac-signed-upgrade.mjs
+          --predecessor predecessor --predecessor-source "$PREDECESSOR_SOURCE"
+          --candidate candidate --candidate-source "$CANDIDATE_SOURCE"
+          --evidence evidence
+      - name: Keep the upgrade evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mac-proxy-upgrade-evidence
+          path: evidence
+          if-no-files-found: warn
+          retention-days: 14
