@@ -73,12 +73,13 @@ export function networkReceipt(net) {
   return net
 }
 /** The service outlives the app by design; after quit it must stop on request, within a bound. */
-function serviceReceipt(service) {
+export function serviceReceipt(service) {
   demand(
     service &&
       Object.keys(service).sort().join(',') ===
-        'acknowledgeBoundMs,acknowledgedMs,goneBoundMs,goneMs,heldWhileRunning,noLeaseAfterQuit',
+        'acknowledgeBoundMs,acknowledgedMs,goneBoundMs,goneMs,heldWhileRunning,noLeaseAfterQuit,stoppedBy',
   )
+  demand(service.stoppedBy === 'stopped on request, not by expiry')
   demand(service.heldWhileRunning === true && service.noLeaseAfterQuit === true)
   demand(service.acknowledgeBoundMs === 10000 && service.goneBoundMs === 60000)
   demand(

@@ -2,7 +2,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { demand, readFile } from './contract.mjs'
+import { demand, readFile, serviceReceipt } from './contract.mjs'
 import { verifyOperation } from './verify-operation.mjs'
 import { assertMainAppBehavior } from './reload-source/contract.mjs'
 
@@ -39,6 +39,7 @@ export function verifyReload(sourceSha, catalogueBytes, bytes) {
   )
   assertMainAppBehavior(value.journey?.behavior)
   demand(value.journey.nativeDatabaseClosed === true && value.journey.nativeAppClosed === true)
+  serviceReceipt(value.journey.service)
   const ipc = value.journey.nativeIpc
   demand(
     ipc &&

@@ -1,6 +1,5 @@
 import path from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
-import { performance } from 'node:perf_hooks'
 import { waitForLaunchProviders } from '../../lib/update-rehearsal-app.mjs'
 import {
   openPlugins,
@@ -9,8 +8,8 @@ import {
   waitFor,
 } from '../plugin-packaged/cdp.mjs'
 import { demand, readFile } from './contract.mjs'
-import { startApp, quit, requestQuit, finishQuitCleanly, samples } from './processes.mjs'
-import { serviceHeldByApp, serviceStopsAfterQuit, stopServiceQuietly } from './service-contract.mjs'
+import { startApp, requestQuit, finishQuitCleanly, samples } from './processes.mjs'
+import { quitAppAndProveServiceStops, closeAfterFailure } from './service-contract.mjs'
 import { printPluginDiagnostics } from './diagnostics.mjs'
 
 const selector = (id, cy) => `[data-plugin="${id}"] [data-cy="${cy}"]`
@@ -213,14 +212,7 @@ export async function journey(options, summary) {
       await waitFor(async () => !(await cards(run)).find((c) => c.id === id)?.installed, 90000)
       summary.plugins[id].removed = true
     }
-    // The final quit: the app must hold the service's lease until now and not after.
-    await serviceHeldByApp(service)
-    const quitAt = performance.now()
-    // Ask the service to stop before waiting for the app's handle, so that proof never depends on
-    // that wait (on Windows the handle did not close in time while the service was up, card 955).
-    await requestQuit(run)
-    summary.service = await serviceStopsAfterQuit(service, quitAt)
-    await finishQuitCleanly(run)
+    summary.service = await quitAppAndProveServiceStops(service, run)
     quitDone = true
   } catch (error) {
     if (!quitDone) {
@@ -229,9 +221,6 @@ export async function journey(options, summary) {
     }
     throw error
   } finally {
-    if (!quitDone) {
-      await quit(run)
-      await stopServiceQuietly(service)
-    }
+    if (!quitDone) await closeAfterFailure(service, run)
   }
 }

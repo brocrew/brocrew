@@ -8,8 +8,16 @@
 import { performance } from 'node:perf_hooks'
 import { setTimeout as delay } from 'node:timers/promises'
 import { demand } from './contract.mjs'
-import { command, twoEmptyCensuses } from './processes.mjs'
+import {
+  command,
+  twoEmptyCensuses,
+  requestQuit,
+  finishQuit,
+  finishQuitCleanly,
+} from './processes.mjs'
 
+/** The receipt says how the service ended: this gate asks it to stop; it never waits for the 600 s expiry. */
+const SERVICE_STOPPED_BY = 'stopped on request, not by expiry'
 const SERVICE_BOUNDS_MS = Object.freeze({ acknowledge: 10000, gone: 60000 })
 
 async function ask(options) {
@@ -53,6 +61,7 @@ export async function serviceStopsAfterQuit(options, quitAt, deps = live) {
       return {
         heldWhileRunning: true,
         noLeaseAfterQuit: true,
+        stoppedBy: SERVICE_STOPPED_BY,
         acknowledgedMs,
         goneMs,
         acknowledgeBoundMs: SERVICE_BOUNDS_MS.acknowledge,
@@ -62,11 +71,61 @@ export async function serviceStopsAfterQuit(options, quitAt, deps = live) {
     await deps.wait(500)
   }
 }
-/** Best effort after a failed journey, so the scratch folder can be cleaned. Never a proof. */
-export async function stopServiceQuietly(options) {
+/**
+ * The one way both journeys end an app run: the app must hold the service's lease until now; the
+ * service is asked to stop (and must be gone in time) before the gate waits for the app process,
+ * so that proof never depends on that wait (card 955); then the app must exit cleanly by itself.
+ */
+export async function quitAppAndProveServiceStops(options, run) {
+  await serviceHeldByApp(options)
+  const quitAt = performance.now()
+  await requestQuit(run)
+  const proof = await serviceStopsAfterQuit(options, quitAt)
+  await finishQuitCleanly(run)
+  return proof
+}
+/**
+ * After a failed journey, let cleanup proceed. The app is asked to quit first, because while it
+ * holds its lease the service refuses a stop; then the service is asked to stop, retrying for the
+ * same bound as the proof until it accepts (or reports it is not running); then the app is waited
+ * for with the one existing close wait (the quit request is not repeated). Each part is tried on its
+ * own, so one failing cannot skip the others. Never a proof. It
+ * never throws: the journey's own error stays the one reported, and a cleanup problem is printed
+ * as secondary.
+ *
+ * The 10 s limits when a stop request may START, not how long one lasts: an ask is a child process
+ * that is waited for up to 30 s and then signalled (processes.mjs), and the app wait likewise ends
+ * in a signal on that one handle. No overall maximum is claimed here.
+ */
+export async function closeAfterFailure(
+  options,
+  run,
+  steps = { ask, requestQuit, finishQuit, now: () => performance.now(), wait: delay },
+) {
+  const secondary = (what, why) => console.error(`Secondary cleanup error: ${what}:`, why)
   try {
-    await ask(options)
-  } catch {
-    // The failure that brought us here is already recorded.
+    await steps.requestQuit(run)
+  } catch (error) {
+    secondary('asking the app to quit', error?.message ?? String(error))
+  }
+  const started = steps.now()
+  let accepted = false
+  let last = 'no answer'
+  while (!accepted && steps.now() - started <= SERVICE_BOUNDS_MS.acknowledge) {
+    try {
+      const reply = await steps.ask(options)
+      if (reply?.running === false) accepted = true
+      else if (reply?.running === true && reply.stopping === true) accepted = true
+      else last = JSON.stringify(reply)
+    } catch (error) {
+      last = error?.message ?? String(error)
+    }
+    if (!accepted) await steps.wait(500)
+  }
+  if (!accepted) secondary('the plugin service did not accept a stop', last)
+  try {
+    await steps.finishQuit(run)
+  } catch (error) {
+    secondary('closing the app', error?.message ?? String(error))
   }
 }

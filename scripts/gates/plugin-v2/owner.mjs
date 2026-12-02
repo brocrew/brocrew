@@ -5,7 +5,8 @@ import { createRequire } from 'node:module'
 import { verifySource } from './source-binding.mjs'
 import { stageSource } from './staging.mjs'
 import { esbuildInvocation } from './tool-entry.mjs'
-import { prepareNativeEsbuild, readDependency } from './native-dependency.mjs'
+import { readDependency } from './native-dependency.mjs'
+import { prepareNative, bundleServiceStopper } from './service-stopper.mjs'
 import { demand, hosted, hash, readFile, below, receipt, networkReceipt } from './contract.mjs'
 import { command, privateRoot, cleanup, cancellation } from './processes.mjs'
 import { project } from './projection.mjs'
@@ -201,17 +202,7 @@ export async function run(root) {
         'held-fictional-child-closed',
     )
     summary.phase = 'network'
-    const req = createRequire(path.join(repo, 'apps/desktop/package.json'))
-    const manifest = req.resolve('esbuild/package.json', { paths: [req.resolve('vite')] })
-    const nativeRequire = createRequire(manifest)
-    const native = prepareNativeEsbuild({
-      root,
-      repo,
-      manifest,
-      resolveNative: (name) => nativeRequire.resolve(name),
-      platform: process.platform,
-      arch: process.arch,
-    })
+    const native = prepareNative(root, repo)
     const network = path.join(root, 'unmodified-network.cjs')
     // Hold only the pinned-digest, new owned single-link native copy. No wrapper/service.
     const launch = esbuildInvocation(
@@ -242,23 +233,7 @@ export async function run(root) {
     await command(launch.program, launch.args, root, records, { cwd: repo })
     demand(native.recheck() === launch.program)
     // The same pinned tool bundles the one-request service stop used after the app quits.
-    const stopper = path.join(root, 'service-stop.cjs')
-    const stopLaunch = esbuildInvocation(
-      native.program,
-      [
-        path.join(repo, 'scripts/gates/plugin-v2/service-stop-entry.ts'),
-        '--bundle',
-        '--platform=node',
-        '--format=cjs',
-        `--outfile=${stopper}`,
-        '--log-level=error',
-      ],
-      readFile(native.program, 64 * 1024 * 1024),
-      process.platform,
-      process.arch,
-    )
-    await command(stopLaunch.program, stopLaunch.args, root, records, { cwd: repo })
-    demand(native.recheck() === stopLaunch.program)
+    const stopper = await bundleServiceStopper({ root, repo, records, native })
     summary.buildTool.copyUnchangedAfterExecution = true
     try {
       await command(process.execPath, [network, root, a.appVersion], root, records, { cwd: repo })

@@ -345,10 +345,6 @@ export async function requestQuit(r) {
   }
   r.cdp?.close()
 }
-export async function quit(r) {
-  await requestQuit(r)
-  await finishQuit(r)
-}
 /** Failure and mid-journey path: wait, then fall back to a signal on this held handle only. */
 export async function finishQuit(r) {
   try {

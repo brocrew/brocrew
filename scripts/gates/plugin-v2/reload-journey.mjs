@@ -1,12 +1,14 @@
 import path from 'node:path'
 import { demand, readFile } from './contract.mjs'
-import { startApp, quit, bounded } from './processes.mjs'
+import { startApp, bounded } from './processes.mjs'
+import { quitAppAndProveServiceStops, closeAfterFailure } from './service-contract.mjs'
 import { waitFor } from '../plugin-packaged/cdp.mjs'
 import { assertMainAppBehavior, RELOAD_JOURNEY_WAIT_MS } from './reload-source/contract.mjs'
 
-export async function reloadJourney({ root, app, records }) {
+export async function reloadJourney({ root, app, records, stopper }) {
   const token = readFile(path.join(root, 'gate-token'), 64).toString()
   const workspace = path.join(root, 'reload-workspace')
+  const service = { root, global: path.join(root, 'reload-global'), records, workspace, stopper }
   let run
   try {
     run = await startApp({
@@ -115,7 +117,7 @@ export async function reloadJourney({ root, app, records }) {
       }
       throw error
     }
-    await quit(run)
+    const serviceProof = await quitAppAndProveServiceStops(service, run)
     run = undefined
     const db = JSON.parse(readFile(path.join(root, 'reload-native-db-closed.json'), 4096))
     demand(
@@ -136,8 +138,10 @@ export async function reloadJourney({ root, app, records }) {
       },
       nativeDatabaseClosed: true,
       nativeAppClosed: true,
+      service: serviceProof,
     }
   } finally {
-    if (run) await quit(run)
+    // On success run is cleared above; after any failure, close what is open without hiding the cause.
+    if (run) await closeAfterFailure(service, run)
   }
 }

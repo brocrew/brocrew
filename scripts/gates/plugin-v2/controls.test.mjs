@@ -8,14 +8,14 @@ import os from 'node:os'
 import vm from 'node:vm'
 import { readOwnedFile, rootWitness } from './owned-files.mjs'
 import { sampleScript, stopAll, environment, finishQuitCleanly } from './processes.mjs'
-import { serviceHeldByApp, serviceStopsAfterQuit } from './service-contract.mjs'
+import { serviceHeldByApp, serviceStopsAfterQuit, closeAfterFailure } from './service-contract.mjs'
 import { assertAccessLabels } from './journey.mjs'
 import { waitForLaunchProviders } from '../../lib/update-rehearsal-app.mjs'
 import { pressInPlugins } from '../plugin-packaged/cdp.mjs'
 import { stageSource } from './staging.mjs'
 import { esbuildInvocation, nativeEsbuildTarget } from './tool-entry.mjs'
 import { fileURLToPath } from 'node:url'
-import { hash, hosted, receipt } from './contract.mjs'
+import { hash, hosted, receipt, serviceReceipt } from './contract.mjs'
 import { project } from './projection.mjs'
 import { verifyOperation } from './verify-operation.mjs'
 import { projectDiagnostics } from './diagnostics.mjs'
@@ -214,11 +214,22 @@ function serviceClock(answers, censuses) {
     },
   }
 }
+test('the service receipt shape is the same for the Review and the reload journeys', async () => {
+  const proof = await serviceStopsAfterQuit(
+    serviceOptions,
+    0,
+    serviceClock([{ running: true, stopping: true }], [{ takes: 100, empty: true }]).deps,
+  )
+  assert.deepEqual(serviceReceipt(proof), proof)
+  assert.throws(() => serviceReceipt({ ...proof, stoppedBy: 'expired' }))
+  assert.throws(() => serviceReceipt(undefined))
+})
 test('the service must be gone when the second empty census finishes, not when it started', async () => {
   const yes = { running: true, stopping: true }
   const inTime = serviceClock([yes], [{ takes: 59000, empty: true }])
   const proof = await serviceStopsAfterQuit(serviceOptions, 0, inTime.deps)
   assert.equal(proof.goneMs, 59000)
+  assert.equal(proof.stoppedBy, 'stopped on request, not by expiry')
   const late = serviceClock([yes], [{ takes: 60001, empty: true }])
   await assert.rejects(serviceStopsAfterQuit(serviceOptions, 0, late.deps))
   const slowNotEmpty = serviceClock(
@@ -269,6 +280,84 @@ test('only a boolean answer counts as the service answering the stop request', a
   assert.equal(proof.acknowledgedMs, 1000)
   const neverAccepted = serviceClock([{ running: true, stopping: false }], [])
   await assert.rejects(serviceStopsAfterQuit(serviceOptions, 0, neverAccepted.deps))
+})
+test('both journeys end the app through one sequence: lease, quit, stop the service, then the app exit', () => {
+  const read = (name) => fs.readFileSync(new URL(name, import.meta.url), 'utf8')
+  const contract = read('./service-contract.mjs')
+  const at = (text) => contract.indexOf(text, contract.indexOf('quitAppAndProveServiceStops'))
+  const order = [
+    'serviceHeldByApp(options)',
+    'requestQuit(run)',
+    'serviceStopsAfterQuit(options, quitAt)',
+    'finishQuitCleanly(run)',
+  ].map(at)
+  assert.ok(order.every((n) => n > 0) && order.every((n, i) => i === 0 || n > order[i - 1]))
+  assert.match(
+    read('./journey.mjs'),
+    /summary\.service = await quitAppAndProveServiceStops\(service, run\)/,
+  )
+  assert.match(
+    read('./reload-journey.mjs'),
+    /serviceProof = await quitAppAndProveServiceStops\(service, run\)/,
+  )
+  assert.match(read('./reload-journey.mjs'), /service: serviceProof/)
+  assert.match(read('./verify-reload.mjs'), /serviceReceipt\(value\.journey\.service\)/)
+})
+function cleanupSteps(answers, fail = {}) {
+  let now = 0
+  const calls = []
+  return {
+    calls,
+    steps: {
+      requestQuit: async () => {
+        calls.push('requestQuit')
+        if (fail.requestQuit) throw new Error('cdp gone')
+      },
+      ask: async () => {
+        calls.push('ask')
+        now += fail.askTakes ?? 0
+        const next =
+          answers[Math.min(calls.filter((c) => c === 'ask').length - 1, answers.length - 1)]
+        if (next instanceof Error) throw next
+        return next
+      },
+      finishQuit: async () => {
+        calls.push('quit')
+        if (fail.quit) throw new Error('handle never closed')
+      },
+      now: () => now,
+      wait: async (ms) => {
+        now += ms
+      },
+    },
+  }
+}
+test('after a failure the app is asked to quit first, then the service stop is retried until accepted, then the app is waited for', async () => {
+  const refused = { running: true, stopping: false }
+  const accepted = { running: true, stopping: true }
+  const retried = cleanupSteps([refused, { error: 'failed' }, refused, accepted])
+  await closeAfterFailure(serviceOptions, {}, retried.steps)
+  assert.deepEqual(retried.calls, ['requestQuit', 'ask', 'ask', 'ask', 'ask', 'quit'])
+  const none = cleanupSteps([{ running: false }])
+  await closeAfterFailure(serviceOptions, {}, none.steps)
+  assert.deepEqual(none.calls, ['requestQuit', 'ask', 'quit'])
+})
+test('a slow stop request is not started again past the 10 s start limit, and the app is still waited for', async () => {
+  const slow = cleanupSteps([{ running: true, stopping: false }], { askTakes: 30000 })
+  await closeAfterFailure(serviceOptions, {}, slow.steps)
+  assert.deepEqual(slow.calls, ['requestQuit', 'ask', 'quit'])
+})
+test('after a failure nothing is thrown whichever part fails, and the other parts still run', async () => {
+  const never = cleanupSteps([{ running: true, stopping: false }])
+  await assert.doesNotReject(closeAfterFailure(serviceOptions, {}, never.steps))
+  assert.equal(never.calls.filter((c) => c === 'ask').length, 21)
+  assert.equal(never.calls.at(-1), 'quit')
+  const throws = cleanupSteps([new Error('no owner')], { quit: true })
+  await assert.doesNotReject(closeAfterFailure(serviceOptions, {}, throws.steps))
+  assert.equal(throws.calls.at(-1), 'quit')
+  const noCdp = cleanupSteps([{ running: true, stopping: true }], { requestQuit: true })
+  await assert.doesNotReject(closeAfterFailure(serviceOptions, {}, noCdp.steps))
+  assert.deepEqual(noCdp.calls, ['requestQuit', 'ask', 'quit'])
 })
 test('the final quit passes only on a clean exit of the app itself', async () => {
   const closed = (code, signal) => ({ exit: Promise.resolve({ code, signal }) })
@@ -332,6 +421,7 @@ test('missing runtime/package/consent/management/drain evidence fails closed', (
     service: {
       heldWhileRunning: true,
       noLeaseAfterQuit: true,
+      stoppedBy: 'stopped on request, not by expiry',
       acknowledgedMs: 400,
       goneMs: 6200,
       acknowledgeBoundMs: 10000,
@@ -363,6 +453,8 @@ test('missing runtime/package/consent/management/drain evidence fails closed', (
     { ...s, service: { ...s.service, goneMs: 100 } },
     { ...s, service: { ...s.service, goneBoundMs: 600000 } },
     { ...s, service: { ...s.service, extra: true } },
+    { ...s, service: { ...s.service, stoppedBy: 'expired' } },
+    { ...s, service: { ...s.service, stoppedBy: undefined } },
     { ...s, plugins: { ...s.plugins, chrome: { ...p, confirmed: false } } },
     { ...s, plugins: { ...s.plugins, whatsapp: { ...p, bridgeObserved: false } } },
     { ...s, unmodifiedNetwork: { ...s.unmodifiedNetwork, hops: [] } },

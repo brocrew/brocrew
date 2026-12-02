@@ -8,6 +8,7 @@ import { stage, observe, owned, bin, inventory } from './owner.mjs'
 import { command, cleanup, cancellation } from './processes.mjs'
 import { projectReload, RELOAD_MARKER, RELOAD_CHANNEL } from './reload-projection.mjs'
 import { reloadJourney } from './reload-journey.mjs'
+import { prepareNative, bundleServiceStopper } from './service-stopper.mjs'
 
 const route = path.dirname(fileURLToPath(import.meta.url))
 const readJSON = (p) => JSON.parse(readFile(p))
@@ -160,6 +161,13 @@ export async function runReload(root) {
       manifestSha256: input.manifestSha256,
       files: modules.map(({ name, sha256, bytes }) => ({ name, sha256, bytes })),
     }
+    phase = 'service-stopper'
+    const stopper = await bundleServiceStopper({
+      root,
+      repo,
+      records,
+      native: prepareNative(root, repo),
+    })
     const appData = path.join(root, 'a')
     fs.mkdirSync(appData, { mode: 0o700 })
     projected = projectReload(repo, {
@@ -203,7 +211,7 @@ export async function runReload(root) {
     projected.restore()
     projected = undefined
     phase = 'native-reload-journey'
-    result.journey = await reloadJourney({ root, app, records })
+    result.journey = await reloadJourney({ root, app, records, stopper })
     phase = 'unchanged-package-inventory'
     demand(inventory(app) === result.packageSha256)
   } catch (error) {
@@ -228,6 +236,7 @@ export async function runReload(root) {
     result.passed =
       !result.failure &&
       result.packageSha256 !== null &&
+      result.journey?.service?.heldWhileRunning === true &&
       result.journey?.nativeDatabaseClosed === true &&
       result.journey?.nativeAppClosed === true &&
       result.cleanup.directClosed === true &&
