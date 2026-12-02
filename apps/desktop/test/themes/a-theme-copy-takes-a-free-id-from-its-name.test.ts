@@ -1,6 +1,7 @@
 import { readFile, readdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { THEME_WORDS } from '../../src/renderer/src/lib/theme-words'
 import {
   childTheme,
   cleanLibrary,
@@ -80,6 +81,21 @@ describe('theme copies', () => {
       'theme',
       'theme-2',
     ])
+    await cleanLibrary(fixture)
+  })
+
+  it('copies a theme whose name is as long as a name may be, with the name Duplicate gives it', async () => {
+    const name = 'Fictional night sky over a quiet harbour town, drawn in blue'
+    expect(name).toHaveLength(60)
+    await putTheme(fixture.library, 'harbour', { ...childTheme('harbour'), name })
+    const store = fixture.store()
+    await store.start()
+    const copy = await store.duplicate('harbour', THEME_WORDS.copyName(name))
+    expect(copy).toMatchObject({ outcome: 'ok' })
+    const copied = store.raw((copy as { id: string }).id)!.name
+    expect(copied).toMatch(/^Fictional night sky .* copy$/)
+    const again = await store.duplicate('harbour', THEME_WORDS.copyName(copied))
+    expect(again).toMatchObject({ outcome: 'ok' })
     await cleanLibrary(fixture)
   })
 })

@@ -1,6 +1,9 @@
 /** The `format` a theme file declares; the only one this build reads. */
 export const THEME_FORMAT = 1
 
+/** The longest name a theme may have, in UTF-16 code units as the check counts them. */
+export const THEME_NAME_MAX = 60
+
 /** A spec for one value in `theme.json`. */
 export type Spec =
   | { readonly kind: 'colour'; readonly css?: string; readonly says: string }
@@ -130,7 +133,7 @@ export const THEME_SCHEMA: Readonly<Record<string, Spec>> = {
     says: 'Always 1.',
   },
   id: { kind: 'text', max: 40, says: 'The folder name: lowercase letters, digits and hyphens.' },
-  name: { kind: 'text', max: 60, says: 'The name a person sees.' },
+  name: { kind: 'text', max: THEME_NAME_MAX, says: 'The name a person sees.' },
   author: { kind: 'text', max: 60, says: 'Who made it.' },
   description: { kind: 'text', max: 280, says: 'One or two sentences about the look.' },
   extends: { kind: 'text', max: 40, says: 'A built-in theme every unset setting comes from.' },
