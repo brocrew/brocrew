@@ -10315,7 +10315,15 @@ export class RuntimeHost implements LiveHost {
   }
 
   private async prepareReconciliationPieces(holders: ReadonlySet<string>) {
-    const query: WindowReadQuery = { kind: 'reconciliation-folds', holders: [...holders] }
+    const cuts = [...holders].flatMap((holder): [string, string][] => {
+      const cut = this.unsentCutOf(holder)
+      return cut === undefined ? [] : [[holder, cut.turn]]
+    })
+    const query: WindowReadQuery = {
+      kind: 'reconciliation-folds',
+      holders: [...holders],
+      ...(cuts.length === 0 ? {} : { cuts }),
+    }
     const read = await this.windowReads.readAtStamp(query)
     if (read === undefined) return undefined
     const { result } = read
@@ -10346,6 +10354,12 @@ export class RuntimeHost implements LiveHost {
       )
   }
 
+  /** A holder's cut whose words have not been sent: its recovery reads what that turn drove. */
+  private unsentCutOf(owner: string): CutRecord | undefined {
+    const cut = this.cutsAreReadable ? this.cutsKept.cuts[owner] : undefined
+    return cut?.state === 'sent' ? undefined : cut
+  }
+
   /** Recovery reads the wake's own receipt and the work its cut turn actually drove. */
   private recoveryForPiece(
     work: WorkRow,
@@ -10361,10 +10375,9 @@ export class RuntimeHost implements LiveHost {
       }
       return pieces
     }
-    const cut = this.cutsAreReadable ? this.cutsKept.cuts[work.owner] : undefined
+    const cut = this.unsentCutOf(work.owner)
     if (
       cut !== undefined &&
-      cut.state !== 'sent' &&
       this.deps.store.theNewestTurn(work.owner) === cut.turn &&
       piecesOn(cut.turn).includes(work.piece)
     ) {

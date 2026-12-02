@@ -77,8 +77,9 @@ function reconciliationWorkFromOpenPieces(
 
 /**
  * The store reads the host makes for one reconciliation group beyond its piece folds — each
- * holder's provider-failure episode, receipts and notice progress, and what its waits name — made
- * in the same snapshot. A read that fails here is left out, so the host makes it itself.
+ * holder's provider-failure episode, receipts and notice progress, what its waits name, and the
+ * pieces its unsent cut's turn drove — made in the same snapshot. A read that fails here is left
+ * out, so the host makes it itself.
  */
 function recordReconciliationReads(store: SessionStore, checkCancelled: () => void) {
   const all: RecordedRead[] = []
@@ -117,7 +118,20 @@ function recordReconciliationReads(store: SessionStore, checkCancelled: () => vo
       sessionId: string,
       pieces: ReturnType<SessionStore['openPiecesOf']>,
       work: ReturnType<SessionStore['reconciliationWork']>,
+      cutTurn: string | undefined,
     ): void {
+      // Read from the incident fold the snapshot keeps (kept only when told of unread rows), so a
+      // later sweep does not fold it again; offered only for the newest turn, read at its cut. An
+      // open turn is left to the host: its direct read keeps main's own piece fold, which the turn
+      // words read when at hand.
+      if (cutTurn !== undefined)
+        record(['reconciliationDrivenByTurn', sessionId, cutTurn], () => {
+          if (typeof store.reconciliationCut(sessionId, cutTurn) !== 'number')
+            throw new WindowReadUnavailable()
+          const { newestTurn, driven } = store.reconciliationPieces(sessionId, rowsUnreadOnce())
+          if (newestTurn !== cutTurn || driven === null) throw new WindowReadUnavailable()
+          return driven
+        })
       const episode = record(['providerFailureEpisode', sessionId], () =>
         store.providerFailureEpisode(sessionId),
       )
@@ -385,6 +399,7 @@ export class WindowReadEngine {
         result = { kind: 'reconciliation-owners', owners: store.reconciliationOwners(true) }
       } else if (query.kind === 'reconciliation-folds') {
         const reads = recordReconciliationReads(store, checkCancelled)
+        const cuts = new Map(query.cuts)
         result = {
           kind: 'reconciliation-folds',
           owners: query.holders.map((sessionId) => {
@@ -399,7 +414,7 @@ export class WindowReadEngine {
               piecesSkipped,
               noted,
             )
-            reads.forHolder(sessionId, pieces, work)
+            reads.forHolder(sessionId, pieces, work, cuts.get(sessionId))
             return {
               sessionId,
               pieces: pieces.map(withoutBrief),

@@ -62,6 +62,8 @@ export const windowReadQuery = z.discriminatedUnion('kind', [
       kind: z.literal('reconciliation-folds'),
       holders: conversationIds,
       reuse: foldReuse.optional(),
+      /** Each holder whose unsent cut the host recovers, with the cut turn. */
+      cuts: z.array(z.tuple([conversationId, z.string()])).optional(),
     })
     .strict(),
   z.object({ kind: z.literal('reconciliation-owners') }).strict(),

@@ -7,6 +7,7 @@ import { registerTimedWaitDeadlineCase } from './helpers/timed-wait-deadline-cas
 import { registerPacedReminderQuitCase } from './helpers/paced-reminder-quit-case'
 import { registerTimedWaitWithAPersonRequestCase } from './helpers/timed-wait-with-a-person-request-case'
 import { registerLimitCutResumeTimeCase } from './helpers/limit-cut-resume-time-case'
+import { registerPendingCutSweepCase } from './helpers/pending-cut-sweep-case'
 import { registerStaleGiverReminderCase } from './helpers/stale-giver-reminder-case'
 import { registerReconciliationPersistedReadCases } from './helpers/reconciliation-persisted-read-cases'
 import { registerUndeliveredHolderNoticeCase } from './helpers/undelivered-holder-notice-case'
@@ -76,6 +77,11 @@ describe('a work wait is reconciled without a window', () => {
   registerUndeliveredHolderNoticeCase(waitContext, tick)
   registerCircularWaitCases(waitContext)
   registerLimitCutResumeTimeCase(
+    waitContext,
+    () => clock,
+    () => db,
+  )
+  registerPendingCutSweepCase(
     waitContext,
     () => clock,
     () => db,

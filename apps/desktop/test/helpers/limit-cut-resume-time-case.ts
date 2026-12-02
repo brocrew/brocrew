@@ -3,13 +3,8 @@ import type { Provider } from '@brobot2/shared'
 import type { AppDatabase } from '../../src/main/db/connection'
 import type { SessionStore } from '../../src/main/db/session-store'
 import type { RuntimeHost } from '../../src/main/runtime/runtime-host'
-import {
-  NO_CUTS_KEPT,
-  turnsTheAppCutIn,
-  type CutRecord,
-} from '../../src/main/turns-the-app-cut-file'
 import type { TranscriptEvent } from '../../src/shared/conversation-events'
-import { DEFAULT_PROFILE_ID } from '../../src/shared/runtime-ipc'
+import { keepAPendingLimitCut } from './pending-cut-sweep-case'
 
 interface LimitCutContext {
   host(): RuntimeHost
@@ -49,22 +44,7 @@ export function registerLimitCutResumeTimeCase(
       fatal: false,
     } as TranscriptEvent)
     await context.host().closeAll()
-    const cut: CutRecord = {
-      turn,
-      generation: store.theActiveGeneration(owner),
-      kind: 'limit',
-      cutAt: clock(),
-      at: clock(),
-      provider: 'claude',
-      profile: DEFAULT_PROFILE_ID,
-      // A pending limit cut always knows its sign-in: one that does not is declined.
-      expected: 'fictional-sign-in',
-      noticeId: 'fictional-cut-notice',
-      aPersonStartedIt: false,
-      state: 'pending',
-      resetsAt: itsOwnReset,
-    }
-    turnsTheAppCutIn(db()).write({ ...NO_CUTS_KEPT, cuts: { [owner]: cut } })
+    keepAPendingLimitCut(db(), store, { owner, turn, at: clock(), resetsAt: itsOwnReset })
     context.replaceHost(context.build())
     record(owner, {
       type: 'work_reconciliation',

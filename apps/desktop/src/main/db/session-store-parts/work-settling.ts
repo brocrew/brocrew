@@ -112,6 +112,7 @@ type WorkSettlingMethods = Pick<
   | 'reconciliationReceiptsForOwner'
   | 'reconciliationRecovery'
   | 'reconciliationDrivenByTurn'
+  | 'reconciliationCut'
   | 'reconciliationPieces'
   | 'reconciliationReceipts'
   | 'queuedPromptProgress'
@@ -752,6 +753,9 @@ export function createWorkSettlingPart(deps: WorkSettlingPartDeps) {
       if (unread.count !== 0 || unread.ledgersSkipped !== 0)
         throw new Error('the cut work could not be read')
       return piecesThatDrove(owner, folded, this.recordedTurnOpening(owner, turn))
+    },
+    reconciliationCut(owner, turn) {
+      return reconciliationCut(owner, turn)
     },
     reconciliationPieces(owner, unread) {
       if (!oneSnapshot)

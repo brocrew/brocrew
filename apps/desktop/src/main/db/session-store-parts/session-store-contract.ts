@@ -499,6 +499,8 @@ export interface SessionStore extends OwnNotesStore, WorkLedgerRead, ForestStore
   reconciliationReceiptsForOwner(owner: string): readonly HolderReconciliationReceipt[]
   reconciliationRecovery(owner: string): WorkRecoveryEvent | null
   reconciliationDrivenByTurn(owner: string, turn: string): readonly string[]
+  /** Where recovery reads `turn` to: its ending row, `undefined` while open, `null` if not current. */
+  reconciliationCut(owner: string, turn: string): number | null | undefined
   reconciliationPieces(
     owner: string,
     unread?: RowsUnread,

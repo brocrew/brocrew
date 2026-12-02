@@ -223,7 +223,12 @@ export class WindowIncidentReads {
         if (key === 'reconciliationDrivenByTurn')
           return (owner: string, turn: string) => {
             const row = history(owner)
-            if (row === undefined) return store.reconciliationDrivenByTurn(owner, turn)
+            if (row === undefined) {
+              const read = recorded([key, owner, turn])
+              return read === undefined
+                ? store.reconciliationDrivenByTurn(owner, turn)
+                : (read.value as ReturnType<SessionStore['reconciliationDrivenByTurn']>)
+            }
             if (turn !== row.newestTurn) throw new WindowReadUnavailable()
             return valueOf(row.driven)
           }

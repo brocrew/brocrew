@@ -168,6 +168,7 @@ export const NULL_SESSION_STORE: SessionStore = {
   reconciliationReceiptsForOwner: () => [],
   reconciliationRecovery: () => null,
   reconciliationDrivenByTurn: () => [],
+  reconciliationCut: () => null,
   reconciliationPieces: () => ({ pieces: [], newestTurn: null, driven: [] }),
   reconciliationReceipts: () => [],
   queuedPromptProgress: () => 'missing',
