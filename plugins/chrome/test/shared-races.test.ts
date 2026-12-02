@@ -36,13 +36,13 @@ function fixture() {
       path.join(root, 'bin/chrome-process-birth.exe'),
     )
   }
-  const open = (nativeChromeState = false) =>
+  const open = () =>
     createSharedProfileStore({
       home,
       shared,
       workspaceId: 'alpha',
       workspaceLabel: 'Alpha',
-      ...(nativeChromeState ? {} : { chromeState: () => 'ended' as const }),
+      chromeState: () => 'ended',
     })
   const start = (command: string, id: string, local = path.join(root, id), boundary = '') => {
     const child = spawn(
@@ -125,7 +125,8 @@ it('two separate processes cannot acquire one lease; after owner exit exactly on
   expect([b, c].filter((one) => one.text().startsWith('acquired'))).toHaveLength(1)
   expect([b, c].filter((one) => one.text().startsWith('refused'))).toHaveLength(1)
   const winner = [b, c].find((one) => one.text().startsWith('acquired'))!
-  const observer = f.open(true)
+  // These workers hold reservations without starting Chrome. Owner liveness is still native.
+  const observer = f.open()
   expect((await observer.shared.observeViews())('fern').inUseIn).toBeDefined()
   winner.child.kill('SIGKILL')
   await winner.done
