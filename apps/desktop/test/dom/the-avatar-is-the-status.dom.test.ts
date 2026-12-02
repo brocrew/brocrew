@@ -418,7 +418,10 @@ describe('§3 · the conversations list', () => {
    * above is its positive control: the same card draws rows when the list holds some.
    */
   it('⛔ a list with none of theirs says so, and draws no row', async () => {
-    const { m } = await room({ conversations: LIST.filter((row) => row.identity !== 'ada') })
+    const { m } = await room({
+      conversations: LIST.filter((row) => row.identity !== 'ada'),
+      beingDone: done([]),
+    })
     const card = cardOf(m, 'ada')
     const quiet = card.querySelector<HTMLElement>('.shelf-quiet')
     expect(quiet, 'an empty list draws no sentence at all').not.toBeNull()
@@ -431,7 +434,7 @@ describe('§3 · the conversations list', () => {
    * ⛔ **A list that has not answered is not an empty one** (`086`: *not read* is not *none*).
    */
   it('⛔ a list that has not answered says so, and not that there is nothing', async () => {
-    const { m } = await room({ conversations: null })
+    const { m } = await room({ conversations: null, beingDone: done([]) })
     const card = cardOf(m, 'ada')
     const quiet = card.querySelector<HTMLElement>('.shelf-quiet')
     expect(quiet, 'an unanswered list draws no sentence at all').not.toBeNull()
