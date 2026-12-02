@@ -192,7 +192,9 @@ describe('parallel workers beside their agent', () => {
         expect(button.title).toContain(`W90.${i}`)
         assertDrawn(button, 'the conversation’s open control', m.host)
         button.click()
-        expect(m.q(`team-conversation-recipe-${i}`).textContent).toMatch(/active|W90/)
+        expect(m.q(`team-conversation-recipe-${i}`).querySelector('small')?.textContent).toBe(
+          'active',
+        )
         expect(m.all(`team-go-recipe-${i}`)).toHaveLength(0)
       }
       expect(opened).toEqual(Array.from({ length: count }, (_, i) => `recipe-${i + 1}`))
@@ -204,7 +206,9 @@ describe('parallel workers beside their agent', () => {
     props.conversations = conversationList({ resumable: workerRows(3, true), unresumable: [] })
     props.beingDone = activity(workerRows(3, true))
     await nextTick()
-    expect(m.q('team-conversation-recipe-2').textContent).toContain('idle · answered')
+    // An idle row says no word; the ended work is said on its hover.
+    expect(m.q('team-conversation-recipe-2').querySelector('small')?.textContent).toBe('')
+    expect(m.q('team-conversation-go-recipe-2').title).toContain('idle · answered')
     assertDrawn(m.q('team-conversation-go-recipe-2'), 'the retained worker title', m.host)
   })
 

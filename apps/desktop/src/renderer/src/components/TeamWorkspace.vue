@@ -236,7 +236,7 @@ function conversationHint(
     row.named ?? member.heading,
     row.worker ? workerLabel(member.heading, row.worker, row.namingPiece) : null,
     row.worker ? workerDescription(row.worker, props.agents?.identities ?? null) : null,
-    row.detail ?? row.word,
+    row.detail ?? workerState(row.word, row.namingPiece),
     doing,
     row.says,
     row.place,
@@ -471,7 +471,7 @@ function pressForest(row: ForestRow): void {
                     head: 'plain',
                     title: row.named ?? member.heading,
                     status: {
-                      word: quietIdle(workerState(row.word, row.namingPiece)),
+                      word: quietIdle(row.word),
                       detail: row.detail,
                       tail: row.says ? [row.says] : [],
                     },
