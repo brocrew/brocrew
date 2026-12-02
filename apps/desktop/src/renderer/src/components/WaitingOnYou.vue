@@ -250,19 +250,21 @@ const intro = computed(() => {
 
 /**
  * The list on screen. Until the person picks one, the first list with something in it, chosen
- * once the reads have something to say, so the page never switches lists by itself afterwards.
+ * once the reads have something to say, so the page never switches lists by itself afterwards. A
+ * read that came up short has not said that nothing is there.
  */
 const picked = ref<Pill | null>(null)
 const shown = computed<Pill>(() => picked.value ?? 'questions')
+const anyShort = computed(() => PILLS.some((pill) => short.value[pill.id]))
 watch(
-  [owed, aged, loading],
+  [owed, aged, loading, anyShort],
   () => {
     if (picked.value !== null) return
     const first =
       PILLS.find((pill) => owed.value[pill.id] > 0) ??
       PILLS.find((pill) => aged.value[pill.id].length > 0)
     if (first !== undefined) picked.value = first.id
-    else if (!loading.value) picked.value = 'questions'
+    else if (!loading.value && !anyShort.value) picked.value = 'questions'
   },
   { immediate: true },
 )

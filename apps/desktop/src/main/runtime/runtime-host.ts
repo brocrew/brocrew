@@ -181,6 +181,7 @@ import {
 } from '../db/conversation-address'
 import { theWorkReplyEvent } from './reply-commit'
 import type { WorkReplies } from '../database/work-replies'
+import type { WindowWriterStamp } from '../database/window-writer-stamp'
 import type { WorkRecords } from '../database/work-records'
 import { sqliteWorkReplies } from '../database/sqlite/ledger/work-replies'
 import type { KeptResources } from '../database/kept-resources'
@@ -10375,14 +10376,20 @@ export class RuntimeHost implements LiveHost {
       const initial = this.initialReconciliation
       if (this.deps.windowReader !== undefined && initial !== undefined)
         await this.windowReads.withSlot(() => initial)
+      // Archiving writes, so a snapshot asked for at this revision or later holds every move
+      // before it; the archive filter then matches it if nothing moved since.
+      const archived = {
+        from: this.windowReads.sample({ kind: 'routes' }),
+        moves: this.archived.moves(),
+      }
       if (this.deps.windowReader !== undefined) {
         try {
           return await this.incidentsForWindow(() =>
-            this.personsQueueAssembled(this.stampedIncidents()),
+            this.personsQueueAssembled(this.stampedIncidents(), archived),
           )
         } catch (error) {
           if (this.launches.closed) throw error
-          return await this.readForWindow(() => this.personsQueueAssembled(null))
+          return await this.readForWindow(() => this.personsQueueAssembled(null, archived))
         }
       }
       let incidents: StampedIncidents | null = null
@@ -10391,7 +10398,7 @@ export class RuntimeHost implements LiveHost {
       } catch (error) {
         if (this.launches.closed) throw error
       }
-      return await this.readForWindow(() => this.personsQueueAssembled(incidents))
+      return await this.readForWindow(() => this.personsQueueAssembled(incidents, archived))
     } catch (error) {
       return this.personsQueueRefused(errorMessage(error))
     }
@@ -10505,7 +10512,10 @@ export class RuntimeHost implements LiveHost {
     this.moveThePersons()
   }
 
-  private personsQueueAssembled(incidents: StampedIncidents | null): PersonsQueueAnswer {
+  private personsQueueAssembled(
+    incidents: StampedIncidents | null,
+    archived: { readonly from: WindowWriterStamp | null; readonly moves: number },
+  ): PersonsQueueAnswer {
     const part = <T>(read: () => T): T | null => {
       try {
         return read()
@@ -10546,7 +10556,14 @@ export class RuntimeHost implements LiveHost {
         published: {
           epoch: this.publicationEpoch,
           seq,
-          covers: personsCoverage(parts, this.windowReads.overtaken),
+          covers: personsCoverage(
+            parts,
+            this.windowReads.overtaken,
+            this.archived.moves() === archived.moves &&
+              archived.from !== null &&
+              this.windowReads.overtakenFrom?.writer === archived.from.writer &&
+              this.windowReads.overtakenFrom.revision >= archived.from.revision,
+          ),
         },
       }
     }
@@ -20415,10 +20432,17 @@ interface StampedIncidents {
   readonly live: string
 }
 
-/** Each part's coverage under one stamp: complete, partial with the rows it holds, or refused. */
+/**
+ * Each part's coverage under one stamp: complete, partial with the rows it holds, or refused.
+ * Questions and decisions are read from the worker's snapshot and filtered only by what is
+ * archived, so a later write that overtook the snapshot leaves them complete while the archive
+ * filter still matches the snapshot: the next look reads the write. The other parts mix that
+ * snapshot with live state, so an overtaken snapshot leaves them partial.
+ */
 function personsCoverage(
   parts: Omit<PersonsQueue, 'published'>,
   overtaken: boolean,
+  archiveMatches: boolean,
 ): Record<PersonsPart, Coverage> {
   const covers = {} as Record<PersonsPart, Coverage>
   for (const part of PERSONS_PARTS) {
@@ -20427,7 +20451,8 @@ function personsCoverage(
     covers[part] =
       value === null
         ? { population: 'persons', scope: part, complete: false, ids: [] }
-        : !overtaken && everyRowWasRead(value)
+        : (!overtaken || (archiveMatches && (part === 'questions' || part === 'decisions'))) &&
+            everyRowWasRead(value)
           ? { population: 'persons', scope: part, complete: true }
           : {
               population: 'persons',

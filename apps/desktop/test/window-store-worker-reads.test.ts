@@ -11,6 +11,7 @@ import { createSessionStore, type SessionStore } from '../src/main/db/session-st
 import { rowsUnreadOnce } from '../src/main/db/rows-unread'
 import { WindowReadEngine } from '../src/main/db/window-read-engine'
 import { WindowRoutingReads } from '../src/main/db/window-routing-reads'
+import { archivedInMemory } from '../src/main/database/sqlite/workspace/archived'
 import { windowIncidentCases } from './helpers/window-incident-cases'
 import { windowLooksOnly } from './helpers/window-looks-only'
 import {
@@ -320,21 +321,24 @@ describe('canonical window worker folds and independent live-store reads', () =>
 
   const anotherQuestion = () => recordEscalatedQuestion('second', 'Another fictional option?')
 
-  function recordEscalatedQuestion(requestId: string, prompt: string) {
-    row('alpha', 'question_asked', {
+  function recordEscalatedQuestion(requestId: string, prompt: string, asker = 'alpha') {
+    row(asker, 'question_asked', {
       type: 'question_asked',
       requestId,
       prompt,
       questions: [{ id: 'part', prompt: 'Which option?', options: [] }],
     })
-    row('alpha', 'request_routed', {
+    row(asker, 'request_routed', {
       type: 'request_routed',
       requestId,
       to: 'the-parent',
       parent: 'beta',
     })
-    row('alpha', 'request_escalated', { type: 'request_escalated', requestId })
+    row(asker, 'request_escalated', { type: 'request_escalated', requestId })
   }
+
+  const open = (id: string) =>
+    store.create({ id, provider: 'codex', cwd: directory, approvalMode: 'ask', profileId: 'x' })
 
   const sink = {
     ownerId: 'fictional-window',
@@ -438,8 +442,6 @@ describe('canonical window worker folds and independent live-store reads', () =>
     let last: Awaited<ReturnType<typeof engine.read>> | undefined
     const read = async (query: WindowReadQuery) => (rewrite?.(), (last = engine.read(query)))
     const { host } = hostWith({ read, close: async () => {} }, true)
-    const open = (id: string) =>
-      store.create({ id, provider: 'codex', cwd: directory, approvalMode: 'ask', profileId: 'x' })
     open('gamma')
     row('gamma', 'status', { type: 'status', state: 'idle' })
     anotherQuestion()
@@ -551,18 +553,23 @@ describe('canonical window worker folds and independent live-store reads', () =>
     expect(console.warn).not.toHaveBeenCalled()
   })
 
-  async function queueWithWritesAfterSnapshot(write: () => void) {
+  async function queueWithWritesAfterSnapshot(
+    write: (reads: number) => void,
+    extra: Partial<RuntimeHostDeps> = {},
+  ) {
     const read = vi.fn(async (query: WindowReadQuery) => {
       const answer = engine.read(query)
-      write()
+      write(read.mock.calls.length)
       return answer
     })
-    const { host } = hostWith({ read, close: async () => {} }, true)
+    const { host } = hostWith({ read, close: async () => {} }, true, extra)
     anotherQuestion()
-    const queue = await host.personsQueue()
-    if ('refused' in queue) throw new Error(queue.refused)
-    expect(queue.questions?.rows).toHaveLength(1)
-    return { queue, read }
+    const look = async () => {
+      const queue = await host.personsQueue()
+      if ('refused' in queue) throw new Error(queue.refused)
+      return queue
+    }
+    return { queue: await look(), read, look }
   }
 
   it('keeps a complete queue when only tool transcript events arrive during the read', async () => {
@@ -575,11 +582,34 @@ describe('canonical window worker folds and independent live-store reads', () =>
     expect(read).toHaveBeenCalledOnce()
   })
 
-  it('a queue composed from overtaken snapshots covers nothing completely', async () => {
-    const { queue } = await queueWithWritesAfterSnapshot(() => {
-      row('alpha', 'request_escalated', { type: 'request_escalated', requestId: 'second' })
+  it('questions read from an overtaken snapshot are complete, and the next look reads the write', async () => {
+    const { queue, read, look } = await queueWithWritesAfterSnapshot((reads) => {
+      row('beta', 'status', { type: 'status', state: 'working' })
+      if (reads === 2) recordEscalatedQuestion('third', 'A third fictional option?')
     })
-    for (const covers of Object.values(queue.published.covers)) expect(covers.complete).toBe(false)
+    expect(read).toHaveBeenCalledTimes(2)
+    expect(queue.questions?.rows.map((one) => one.request.requestId)).toEqual(['second'])
+    const { questions, decisions, ...mixed } = queue.published.covers
+    expect([questions.complete, decisions.complete]).toEqual([true, true])
+    for (const covers of Object.values(mixed)) expect(covers.complete).toBe(false)
+    const next = await look()
+    expect(next.questions?.rows.map((one) => one.request.requestId)).toEqual(['second', 'third'])
+  })
+
+  it('a question archived before the snapshot, then resolved and restored, stays partial', async () => {
+    const archived = archivedInMemory()
+    open('gamma')
+    const cycle = (reads: number) => {
+      row('beta', 'status', { type: 'status', state: 'working' })
+      if (reads === 2) {
+        row('gamma', 'request_resolved', { type: 'request_resolved', id: 'g' })
+        return archived.remove(['gamma'])
+      }
+      archived.add(['gamma'], 4242)
+      recordEscalatedQuestion('g', 'Fictional?', 'gamma')
+    }
+    const { queue } = await queueWithWritesAfterSnapshot(cycle, { archived })
+    expect(queue.published.covers.questions.complete).toBe(false)
   })
 
   it('a post-write joiner rejects the shared older snapshot and joins the fresh retry', async () => {

@@ -18,6 +18,8 @@ export interface ArchivedConversations {
   remove(ids: readonly string[]): void
   /** Removes the stored marks in the caller’s transaction. Call the result after commit. */
   removeInTransaction(ids: readonly string[]): () => void
+  /** How many times the set has changed; it only grows. */
+  moves(): number
 }
 
 const INSERT =
@@ -66,10 +68,11 @@ function keptIn(
   add: (ids: readonly string[], at: number) => void,
   remove: (ids: readonly string[]) => void,
 ): ArchivedConversations {
+  let moves = 0
   const removeInTransaction = (ids: readonly string[]): (() => void) => {
     remove(ids)
     return () => {
-      for (const id of ids) archived.delete(id)
+      for (const id of ids) if (archived.delete(id)) moves++
     }
   }
   return {
@@ -78,11 +81,16 @@ function keptIn(
     archivedAt: (id) => archived.get(id) ?? null,
     add(ids, at) {
       add(ids, at)
-      for (const id of ids) if (!archived.has(id)) archived.set(id, at)
+      for (const id of ids) {
+        if (archived.has(id)) continue
+        archived.set(id, at)
+        moves++
+      }
     },
     remove(ids) {
       removeInTransaction(ids)()
     },
     removeInTransaction,
+    moves: () => moves,
   }
 }

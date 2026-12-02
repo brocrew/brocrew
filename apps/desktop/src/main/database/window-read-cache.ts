@@ -78,11 +78,14 @@ class WindowReadCache {
     reject: (error: WindowReadUnavailable) => void
   }> = []
   /**
-   * True while a window answer is composed from a worker snapshot a writer overtook: its facts are
-   * older than the current versions, so nothing kept at those versions is read or written, and what
-   * it publishes covers nothing completely.
+   * While a window answer is composed from a worker snapshot a writer overtook, the writer stamp it
+   * was asked for at: its facts are older than the current versions, so nothing kept at those
+   * versions is read or written.
    */
-  overtaken = false
+  overtakenFrom: WindowWriterStamp | undefined
+  get overtaken(): boolean {
+    return this.overtakenFrom !== undefined
+  }
   private windowFoldKept: { readonly stamp: WindowWriterStamp; readonly token: string } | undefined
   /** When the last incidents read was asked: the worker's kept readings are as of then or later. */
   private windowIncidentsAskedAt: WindowWriterStamp | undefined
@@ -384,11 +387,11 @@ class WindowReadCache {
         if (result.kind === 'publication' && result.states !== null)
           this.windowRoutesKept = { stamp, result: result.states }
         if (current) return compose(result)
-        this.overtaken = true
+        this.overtakenFrom = origin
         try {
           return compose(result)
         } finally {
-          this.overtaken = false
+          this.overtakenFrom = undefined
         }
       }
     }

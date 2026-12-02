@@ -402,6 +402,24 @@ describe('work that needs you', () => {
     expect(intro(m)).toBe('1 thing needs you.')
   })
 
+  it('a first look that came back short does not keep the page off the work that arrives', async () => {
+    supply({ lastLookAnswered: { todos: true, incidents: false } })
+    const m = await waitingOnYou()
+    supply({ incidents: [incident()] })
+    await settle()
+    expect(m.q('waiting-pill-work').getAttribute('aria-selected')).toBe('true')
+    expect(m.all('waiting-incidents-work_31')).toHaveLength(1)
+  })
+
+  it('the control: a list the person picked stays open when work arrives', async () => {
+    supply({ lastLookAnswered: { todos: true, incidents: false } })
+    const m = await waitingOnYou()
+    m.q('waiting-pill-questions').click()
+    supply({ incidents: [incident()] })
+    await settle()
+    expect(m.q('waiting-pill-questions').getAttribute('aria-selected')).toBe('true')
+  })
+
   it('the control: a recovery is not counted as owed', async () => {
     supply({ incidents: [recovery()] })
     const m = await waitingOnYou()
