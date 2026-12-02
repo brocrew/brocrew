@@ -40,14 +40,16 @@ it('reports file identity across a rename and replacement on this platform', () 
       const fd = fs.openSync(file, 'r')
       let opened
       let openedBig
+      let post
+      let postBig
       try {
         opened = fs.fstatSync(fd)
         openedBig = fs.fstatSync(fd, { bigint: true })
+        post = fs.statSync(file)
+        postBig = fs.statSync(file, { bigint: true })
       } finally {
         fs.closeSync(fd)
       }
-      const post = fs.statSync(file)
-      const postBig = fs.statSync(file, { bigint: true })
       const sample = {
         before: metadata(before, beforeBig),
         renamedOriginal: metadata(oldNow, oldBig),
