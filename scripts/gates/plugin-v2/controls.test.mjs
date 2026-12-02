@@ -197,20 +197,23 @@ test('the service stop entry sends one stop-if-idle request and nothing else', (
 const serviceOptions = { global: '/g', records: [], root: '/r' }
 function serviceClock(answers, censuses) {
   let now = 0
-  const log = { asked: 0 }
+  const log = { asked: 0, lines: [] }
   return {
     log,
     deps: {
       ask: async () => answers[Math.min(log.asked++, answers.length - 1)],
-      twoEmptyCensuses: async () => {
+      twoEmptyCensuses: async (_global, _records, _root, seen) => {
         const next = censuses.shift()
         now += next.takes
+        seen?.(next.sees ?? [])
         return next.empty
       },
       now: () => now,
       wait: async (ms) => {
         now += ms
       },
+      log: (line) => log.lines.push(line),
+      platform: 'win32',
     },
   }
 }
@@ -780,5 +783,57 @@ test('launch synchronization rejects a late Providers read and bounds a stalled 
   await assert.rejects(
     waitForLaunchProviders({ evaluate: async () => new Promise(() => {}) }, { waitMs: 10 }),
     /Launch provider decision did not settle/,
+  )
+})
+test('the stop census names each process and when it was last seen, and still logs when the bound fails', async () => {
+  const yes = { running: true, stopping: true }
+  const slow = { pid: 7, name: 'chrome.exe' }
+  const service = { pid: 5, name: 'node.exe' }
+  const ok = serviceClock(
+    [yes],
+    [
+      { takes: 2000, empty: false, sees: [service, slow] },
+      { takes: 38000, empty: false, sees: [slow] },
+      { takes: 1000, empty: true },
+    ],
+  )
+  const proof = await serviceStopsAfterQuit(serviceOptions, 0, ok.deps)
+  assert.equal(proof.goneMs, 42000) // each retry waits 500 ms
+  assert.deepEqual(ok.log.lines, [
+    'Service stop census ends, ms after the quit: 2000, 40500, 42000',
+    '  pid 5 node.exe: first seen 2000 ms, last seen 2000 ms',
+    '  pid 7 chrome.exe: first seen 2000 ms, last seen 40500 ms',
+  ])
+  const failing = serviceClock([yes], [{ takes: 61000, empty: false, sees: [slow] }])
+  await assert.rejects(serviceStopsAfterQuit(serviceOptions, 0, failing.deps))
+  assert.match(failing.log.lines.join('\n'), /pid 7 chrome\.exe: first seen 61000 ms/)
+})
+test('the stop census log is Windows only and can neither change the proof nor hide its error', async () => {
+  const yes = { running: true, stopping: true }
+  const sees = [{ pid: 7, name: 'chrome.exe' }]
+  const mac = serviceClock([yes], [{ takes: 100, empty: true, sees }])
+  mac.deps.platform = 'darwin'
+  await serviceStopsAfterQuit(serviceOptions, 0, mac.deps)
+  assert.deepEqual(mac.log.lines, [])
+  const broken = (clock) => {
+    clock.deps.log = () => {
+      throw new Error('the log sink failed')
+    }
+    return clock
+  }
+  const good = broken(serviceClock([yes], [{ takes: 100, empty: true, sees }]))
+  assert.equal((await serviceStopsAfterQuit(serviceOptions, 0, good.deps)).goneMs, 100)
+  const unreadable = [
+    {
+      get pid() {
+        throw new Error('unreadable census')
+      },
+    },
+  ]
+  const odd = serviceClock([yes], [{ takes: 100, empty: true, sees: unreadable }])
+  assert.equal((await serviceStopsAfterQuit(serviceOptions, 0, odd.deps)).goneMs, 100)
+  const late = broken(serviceClock([yes], [{ takes: 61000, empty: false, sees }]))
+  await assert.rejects(serviceStopsAfterQuit(serviceOptions, 0, late.deps), (error) =>
+    /expression evaluated to a falsy value|ERR_ASSERTION/.test(`${error.code} ${error.message}`),
   )
 })

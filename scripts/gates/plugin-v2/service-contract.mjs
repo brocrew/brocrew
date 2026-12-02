@@ -34,7 +34,52 @@ async function ask(options) {
 const answered = (reply) =>
   reply?.running === true && typeof reply.stopping === 'boolean' ? reply.stopping : undefined
 
-const live = { ask, twoEmptyCensuses, now: () => performance.now(), wait: delay }
+const live = {
+  ask,
+  twoEmptyCensuses,
+  now: () => performance.now(),
+  wait: delay,
+  log: console.log,
+  platform: process.platform,
+}
+
+/**
+ * Names every process the stop census sees and when, so a slow stop says which process was slow.
+ * Windows only: there the census name is the executable's name; elsewhere it is the whole command
+ * line. Best effort and only a log: it changes no bound and no receipt, and nothing it does (reading
+ * a census, printing) can fail the proof or hide the proof's own error. "Last seen" is the end of
+ * the last census that saw the process, so it is accurate to one census (seconds on Windows), not
+ * to the exit itself.
+ */
+function stopLog(quitAt, deps) {
+  const rows = new Map()
+  const ends = []
+  const quietly = (work) => {
+    try {
+      work()
+    } catch {
+      // A diagnostic must never decide the result.
+    }
+  }
+  const on = deps.platform === 'win32'
+  return {
+    seen: (census) =>
+      on &&
+      quietly(() => {
+        const at = Math.round(deps.now() - quitAt)
+        ends.push(at)
+        for (const { pid, name } of census)
+          rows.set(pid, { first: at, ...rows.get(pid), name, last: at })
+      }),
+    print: () =>
+      on &&
+      quietly(() => {
+        deps.log(`Service stop census ends, ms after the quit: ${ends.join(', ') || 'none'}`)
+        for (const [pid, r] of rows)
+          deps.log(`  pid ${pid} ${r.name}: first seen ${r.first} ms, last seen ${r.last} ms`)
+      }),
+  }
+}
 
 /** While the app runs: it holds a lease, so a stop request must be refused. */
 export async function serviceHeldByApp(options, deps = live) {
@@ -51,9 +96,17 @@ export async function serviceStopsAfterQuit(options, quitAt, deps = live) {
   }
   const acknowledgedMs = Math.round(deps.now() - quitAt)
   demand(stopping === true && acknowledgedMs <= SERVICE_BOUNDS_MS.acknowledge)
+  const census = stopLog(quitAt, deps)
+  try {
+    return await serviceGone(options, quitAt, deps, census.seen, acknowledgedMs)
+  } finally {
+    census.print() // Also when the bound fails: that is when the log is needed.
+  }
+}
+async function serviceGone(options, quitAt, deps, seen, acknowledgedMs) {
   for (;;) {
     demand(deps.now() - quitAt <= SERVICE_BOUNDS_MS.gone)
-    const empty = await deps.twoEmptyCensuses(options.global, options.records, options.root)
+    const empty = await deps.twoEmptyCensuses(options.global, options.records, options.root, seen)
     // The bound applies when the second empty census has finished, not when it began.
     const goneMs = Math.round(deps.now() - quitAt)
     if (empty) {
