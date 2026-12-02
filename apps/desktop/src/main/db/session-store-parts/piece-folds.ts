@@ -311,6 +311,15 @@ export function createPieceFoldsPart(deps: PieceFoldsPartDeps) {
   }
   const piecesKept = keptUntilItsLedgerGrows(foldPiecesKept, carryThePiecesForward(false), 'pieces')
   const piecesOfSession = (owner: string, noteSkip?: SkipNote) => piecesKept(owner, noteSkip).answer
+  // A given read without an unread counter keeps the folds it makes here, under their own key and
+  // fold: the shared keeper is read at hand for turn words, and a given read must not change them.
+  const piecesGivenKept = keptUntilItsLedgerGrows(
+    (owner: string, noteSkip?: SkipNote) => foldPiecesKept(owner, noteSkip),
+    carryThePiecesForward(false),
+    'pieces-given',
+  )
+  const piecesGivenUncounted = (owner: string) =>
+    piecesKept(owner, undefined, (cold) => piecesGivenKept(cold, () => {})).answer
   const turnBlockPiecesKept = keptUntilItsLedgerGrows(
     (owner, noteSkip) => foldPiecesKept(owner, noteSkip, true),
     carryThePiecesForward(true),
@@ -757,7 +766,11 @@ export function createPieceFoldsPart(deps: PieceFoldsPartDeps) {
 
   function piecesGivenBySession(giver: string, unread?: RowsUnread): readonly PieceRow[] {
     return (selectOwnersGivenWorkBy.all(giver) as GivenWorkRow[])
-      .flatMap((row) => [...piecesOfSession(row.id, unread?.in(row.id))])
+      .flatMap((row) => [
+        ...(unread === undefined
+          ? piecesGivenUncounted(row.id)
+          : piecesOfSession(row.id, unread.in(row.id))),
+      ])
       .filter((piece) => piece.giver === giver)
       .sort((left, right) => left.givenAt - right.givenAt || (left.piece < right.piece ? -1 : 1))
   }

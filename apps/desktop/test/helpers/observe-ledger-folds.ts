@@ -29,8 +29,8 @@ export function observeLedgerFolds(): Plugin {
         "noteFold(snapshotKey, 'carried')\n            keep(sessionId, { generation, newest, answer })\n            return answer",
       )
       replace(
-        'if (noteSkip === undefined) return fold(sessionId)',
-        "noteFold(snapshotKey, 'rebuilt')\n      if (noteSkip === undefined) return fold(sessionId)",
+        'if (noteSkip === undefined) return (unkept ?? fold)(sessionId)',
+        "noteFold(snapshotKey, 'rebuilt')\n      if (noteSkip === undefined) return (unkept ?? fold)(sessionId)",
       )
       const counter = fileURLToPath(new URL('./observed-fold-counts.ts', import.meta.url))
       return { code: `import { noteFold } from ${JSON.stringify(counter)}\n${source}`, map: null }

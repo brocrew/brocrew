@@ -145,7 +145,9 @@ export function createLedgerFoldState(
     fold: (sessionId: string, noteSkip?: SkipNote) => T,
     carriedForward?: CarriedForward<T>,
     snapshotKey?: string,
-  ): ((sessionId: string, noteSkip?: SkipNote) => T) & { forget(sessionId: string): void } {
+  ): ((sessionId: string, noteSkip?: SkipNote, unkept?: (sessionId: string) => T) => T) & {
+    forget(sessionId: string): void
+  } {
     const folded = ((snapshotKey === undefined ? undefined : snapshotAnswers?.get(snapshotKey)) ??
       new Map()) as Map<string, KeptFold<T>>
     if (snapshotKey !== undefined) snapshotAnswers?.set(snapshotKey, folded)
@@ -168,7 +170,8 @@ export function createLedgerFoldState(
         ? { answer: held.answer }
         : null
     })
-    const read = (sessionId: string, noteSkip?: SkipNote): T => {
+    // `unkept` answers in place of a fold this read would make and not keep, leaving all it keeps.
+    const read = (sessionId: string, noteSkip?: SkipNote, unkept?: (sessionId: string) => T): T => {
       if (!theFoldsMayBeKept()) return fold(sessionId, noteSkip)
       const { generation, newest } = foldHead(sessionId)
       const held = folded.get(sessionId)
@@ -192,7 +195,7 @@ export function createLedgerFoldState(
           folded.delete(sessionId)
         }
       }
-      if (noteSkip === undefined) return fold(sessionId)
+      if (noteSkip === undefined) return (unkept ?? fold)(sessionId)
       let readEveryRow = true
       const answer = fold(sessionId, (ordinal, cause) => {
         readEveryRow = false
