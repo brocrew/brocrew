@@ -104,10 +104,15 @@ export function materializeNative(root, input, expectedDigest, platform, arch) {
     },
   }
 }
+// The same strict check as demand(below(...)); a failure names both paths so a hosted run says why.
+function demandBelow(repo, file, what) {
+  if (!below(repo, file))
+    throw new Error(`The ${what} is not under the repo copy. repo=${repo} ${what}=${file}`)
+}
 export function prepareNativeEsbuild({ root, repo, manifest, resolveNative, platform, arch }) {
   nativeEsbuildTarget(platform, arch)
   manifest = fs.realpathSync.native(manifest)
-  demand(below(repo, manifest))
+  demandBelow(repo, manifest, 'esbuild package.json')
   const toolRead = readDependency(manifest, path.dirname(manifest), 128 * 1024)
   const tool = JSON.parse(toolRead.bytes),
     target = nativeEsbuildTarget(platform, arch)
@@ -115,7 +120,7 @@ export function prepareNativeEsbuild({ root, repo, manifest, resolveNative, plat
     tool.version === '0.28.1' && tool.optionalDependencies?.[target.packageName] === tool.version,
   )
   const nativeManifest = fs.realpathSync.native(resolveNative(target.packageName + '/package.json'))
-  demand(below(repo, nativeManifest))
+  demandBelow(repo, nativeManifest, 'native package.json')
   const metaRead = readDependency(nativeManifest, path.dirname(nativeManifest), 128 * 1024)
   const meta = JSON.parse(metaRead.bytes)
   demand(meta.name === target.packageName && meta.version === tool.version)

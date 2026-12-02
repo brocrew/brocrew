@@ -4,7 +4,12 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import os from 'node:os'
-import { readDependency, materializeNative, NATIVE_DIGESTS } from './native-dependency.mjs'
+import {
+  readDependency,
+  materializeNative,
+  prepareNativeEsbuild,
+  NATIVE_DIGESTS,
+} from './native-dependency.mjs'
 import { readFile, hash } from './contract.mjs'
 function scratch(work) {
   const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'plugin-native-copy-')))
@@ -86,4 +91,47 @@ test('linked dependency reader refuses before/after FD, path, parent and nlink m
       assert.throws(() => readDependency(file, root, 64, io), sabotage)
     }
     assert.throws(() => readDependency(file, root, 2))
+  }))
+test('a package.json outside the repo copy still fails and the message names both paths', () =>
+  scratch((root) => {
+    const repo = path.join(root, 'repo'),
+      outside = path.join(root, 'store')
+    fs.mkdirSync(repo)
+    fs.mkdirSync(outside)
+    const esbuild = path.join(outside, 'package.json')
+    fs.writeFileSync(esbuild, '{}')
+    assert.throws(
+      () =>
+        prepareNativeEsbuild({
+          root,
+          repo,
+          manifest: esbuild,
+          resolveNative: () => assert.fail('not reached'),
+          platform: 'darwin',
+          arch: 'arm64',
+        }),
+      (error) => error.message.includes(repo) && error.message.includes(esbuild),
+    )
+    const inside = path.join(repo, 'package.json')
+    fs.writeFileSync(
+      inside,
+      JSON.stringify({
+        version: '0.28.1',
+        optionalDependencies: { '@esbuild/darwin-arm64': '0.28.1' },
+      }),
+    )
+    const native = path.join(outside, 'native.json')
+    fs.writeFileSync(native, '{}')
+    assert.throws(
+      () =>
+        prepareNativeEsbuild({
+          root,
+          repo,
+          manifest: inside,
+          resolveNative: () => native,
+          platform: 'darwin',
+          arch: 'arm64',
+        }),
+      (error) => error.message.includes(repo) && error.message.includes(native),
+    )
   }))
