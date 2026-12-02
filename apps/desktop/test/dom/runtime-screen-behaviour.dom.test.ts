@@ -212,8 +212,7 @@ it('opens an exact identity profile and its conversation shelf and can go back',
   transcriptLink(screen).click()
   await expect.poll(() => screen.all('team-open-editor').length).toBe(1)
   expect(screen.q('team-name-editor').textContent).toBe('Editor')
-  expect((screen.q('team-shelf-editor') as HTMLDetailsElement).open).toBe(true)
-  expect(screen.q('team-shelf-editor').textContent).toContain(
+  expect(screen.q('team-card-editor').textContent).toContain(
     'No conversation on the list runs as it.',
   )
   backOf(screen).click()

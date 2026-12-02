@@ -9,7 +9,12 @@ import type { WhatIsBeingDone } from '../../../shared/what-is-being-done'
 import type { AgentStore } from '../lib/agent-store'
 import { AGENT_REMOVAL_MEANS } from '../../../shared/agent-roster'
 import { activityWords } from '../lib/agent-state'
-import { workerDescription, type ListedConversation } from '../lib/conversation-list'
+import {
+  workerDescription,
+  workerLabel,
+  workerState,
+  type ListedConversation,
+} from '../lib/conversation-list'
 import {
   doingSays,
   doingTone,
@@ -208,9 +213,14 @@ function shelfOf(slug: string): ReturnType<typeof theirConversations> {
   return theirConversations(props.conversations, slug, held.value, names.value)
 }
 
-/** The line under a name says what the list below it cannot: never run, starting, not read yet. */
+/** The line under a name says what the rows below it do not; the idle sentence says nothing new. */
 function doingNeedsItsLine(what: TeamMemberView['doing']): boolean {
-  return what.it === 'never-run' || what.it === 'starting' || what.it === 'not-read'
+  return what.it !== 'not-right-now'
+}
+
+/** An idle row says no word: the title alone is the row, and a state is said where there is one. */
+function quietIdle(word: string | undefined): string | null {
+  return word === undefined || word === 'idle' ? null : word
 }
 
 /** Everything a conversation's row says on its hover: its title, its state, what it does, where. */
@@ -224,6 +234,7 @@ function conversationHint(
     : null
   return [
     row.named ?? member.heading,
+    row.worker ? workerLabel(member.heading, row.worker, row.namingPiece) : null,
     row.worker ? workerDescription(row.worker, props.agents?.identities ?? null) : null,
     row.detail ?? row.word,
     doing,
@@ -430,7 +441,10 @@ function pressForest(row: ForestRow): void {
               The list of conversations has not answered yet.
             </p>
             <p
-              v-else-if="shelfOf(member.identity.slug)!.length === 0 && !member.neverRun"
+              v-else-if="
+                shelfOf(member.identity.slug)!.length === 0 &&
+                (!member.neverRun || props.focusedIdentity === member.identity.id)
+              "
               class="shelf-quiet"
             >
               No conversation on the list runs as it.
@@ -457,10 +471,9 @@ function pressForest(row: ForestRow): void {
                     head: 'plain',
                     title: row.named ?? member.heading,
                     status: {
-                      word: row.word === 'idle' ? null : row.word,
+                      word: quietIdle(workerState(row.word, row.namingPiece)),
                       detail: row.detail,
                       tail: row.says ? [row.says] : [],
-                      hint: conversationHint(member, row),
                     },
                   }"
                 >

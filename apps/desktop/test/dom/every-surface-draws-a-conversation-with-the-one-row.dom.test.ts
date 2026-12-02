@@ -274,11 +274,11 @@ const SURFACES: { name: string; draw: () => Promise<Drawn> }[] = [
     name: 'the Team page, a worker',
     draw: async () => {
       const host = await team(workerRows(1))
-      const name = host.querySelector<HTMLElement>('[data-cy="team-worker-name-recipe-1"]')
-      expect(name?.textContent).toContain('Mira')
+      const name = host.querySelector<HTMLElement>('[data-cy="team-conversation-go-recipe-1"]')
+      expect(name?.textContent).toContain('W90.1')
       // The card names the agent's provider in its details.
       const engine = host.querySelector('[data-cy="team-provider-recipe-worker"]')!.parentElement!
-      return { title: name!, form: 'full', provider: { root: engine, id: 'codex' } }
+      return { title: name!, form: 'compact', provider: { root: engine, id: 'codex' } }
     },
   },
   {
@@ -286,8 +286,6 @@ const SURFACES: { name: string; draw: () => Promise<Drawn> }[] = [
     draw: async () => {
       const legacy = { ...workerRows(1)[0]!, sessionId: 'legacy', worker: undefined, named: NAMED }
       const host = await team([legacy])
-      host.querySelector<HTMLDetailsElement>('[data-cy="team-shelf-recipe-worker"]')!.open = true
-      await nextTick()
       return item(host.querySelector('[data-cy="team-conversation-legacy"]')!, 'compact')
     },
   },

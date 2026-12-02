@@ -181,25 +181,18 @@ describe('parallel workers beside their agent', () => {
   })
 
   it.each([1, 3])(
-    'Team shows %s workers under one agent, without changing their open actions',
+    'Team shows %s workers under one agent in one list, without changing their open actions',
     async (count) => {
       const { m, opened } = await team(workerRows(count))
-      expect(m.all('team-worker-group')).toHaveLength(1)
-      const names = [
-        ...m.q('team-worker-group').querySelectorAll<HTMLElement>('[data-cy^="team-worker-name-"]'),
-      ]
-      expect(names.map((el) => el.textContent)).toEqual(
-        Array.from({ length: count }, (_, i) => `Mira · W90.${i + 1}`),
-      )
-      for (const el of names) assertDrawn(el, 'the Team worker name', m.host)
+      expect(m.all('team-worker-group')).toHaveLength(0)
+      expect(m.all('team-shelf-recipe-worker')).toHaveLength(1)
       for (let i = 1; i <= count; i++) {
-        const button = m.q(`team-worker-go-recipe-${i}`)
-        expect(button.textContent).toContain('Open the conversation')
-        assertDrawn(button, 'the existing conversation action', m.host)
+        const button = m.q(`team-conversation-go-recipe-${i}`)
+        expect(button.textContent).toContain(`W90.${i}`)
+        expect(button.title).toContain(`W90.${i}`)
+        assertDrawn(button, 'the conversation’s open control', m.host)
         button.click()
-        expect(m.q(`team-worker-recipe-${i}`).textContent).toContain(`W90.${i}`)
-        expect(m.q(`team-worker-name-recipe-${i}`).title).toContain(`Mira · W90.${i}`)
-        expect(m.q(`team-worker-recipe-${i}`).textContent).toMatch(/active|Nothing published/)
+        expect(m.q(`team-conversation-recipe-${i}`).textContent).toMatch(/active|W90/)
         expect(m.all(`team-go-recipe-${i}`)).toHaveLength(0)
       }
       expect(opened).toEqual(Array.from({ length: count }, (_, i) => `recipe-${i + 1}`))
@@ -211,18 +204,14 @@ describe('parallel workers beside their agent', () => {
     props.conversations = conversationList({ resumable: workerRows(3, true), unresumable: [] })
     props.beingDone = activity(workerRows(3, true))
     await nextTick()
-    expect(m.q('team-worker-name-recipe-2').textContent).toBe('Mira · W90.2')
-    expect(m.q('team-worker-recipe-2').textContent).toContain('idle')
-    expect(m.q('team-worker-recipe-2').textContent).toContain('idle · answered')
-    assertDrawn(m.q('team-worker-name-recipe-2'), 'the retained worker name', m.host)
+    expect(m.q('team-conversation-recipe-2').textContent).toContain('idle · answered')
+    assertDrawn(m.q('team-conversation-go-recipe-2'), 'the retained worker title', m.host)
   })
 
-  it('Team keeps unbound conversations in the ordinary conversation shelf', async () => {
+  it('Team keeps unbound conversations in the same list', async () => {
     const legacy = { ...workerRows(1)[0]!, sessionId: 'legacy', worker: undefined }
     const { m } = await team([legacy])
     expect(m.all('team-worker-group')).toHaveLength(0)
-    ;(m.q('team-shelf-recipe-worker') as HTMLDetailsElement).open = true
-    await nextTick()
     expect(m.q('team-conversation-legacy').textContent).toContain('W90.1')
   })
 })

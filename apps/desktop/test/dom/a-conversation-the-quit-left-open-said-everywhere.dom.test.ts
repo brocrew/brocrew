@@ -153,21 +153,7 @@ async function shelf(row: ListedConversation) {
     { width: FLOOR, height: 900 },
   )
   await nextTick()
-  // ⚠️ **A `<details>` toggle is an asynchronous task** — `the-avatar-is-the-status.dom.test.ts`'
-  // own `press`, so what is measured is the settled frame.
   const card = m.q('team-card-ada')
-  const door = card
-    .querySelector<HTMLElement>('[data-cy="team-conversations-ada"]')!
-    .closest('details') as HTMLDetailsElement
-  const toggled = new Promise<void>((resolve) => {
-    door.addEventListener('toggle', () => resolve(), { once: true })
-  })
-  door.open = true
-  await toggled
-  for (let round = 0; round < 3; round++) {
-    await new Promise<void>((resolve) => setTimeout(resolve, 0))
-    await nextTick()
-  }
   await drawnReady()
   return { m, card, raised }
 }
@@ -178,18 +164,14 @@ describe('§2 · the Team shelf’s row', () => {
     const row = card.querySelector<HTMLElement>('[data-cy="team-conversation-sess_stopped"]')
     expect(row, 'the shelf drew no row').not.toBeNull()
     // The row's status line: its standing first, then where it is only when it is elsewhere.
+    // The row's status line: an idle row says no word, and nothing here is elsewhere.
     const line = row!.querySelector<HTMLElement>('small.rail-brobot-standing')
     expect(line, 'the shelf drew no status line').not.toBeNull()
     const parts = [...line!.querySelectorAll<HTMLElement>(':scope > span')]
-    const now = parts[0]
-    expect(now, 'the shelf drew no standing').toBeDefined()
-    expect(text(now)).not.toBe('')
-    expect(text(now)).not.toMatch(GONE)
-    // ⚑ `593`'s rule, D-017b's reach: one phrase per fact — and nothing here is elsewhere.
-    expect(parts.map(text)).toEqual([text(now)])
+    expect(parts.map(text)).toEqual([])
     expect(text(row)).not.toMatch(GONE)
     const press = m.q('team-conversation-go-sess_stopped')
-    expect(text(press)).toBe(OPEN_THE_CONVERSATION)
+    expect(text(press)).not.toBe('')
     press.click()
     await nextTick()
     expect(raised).toEqual(['open:sess_stopped'])

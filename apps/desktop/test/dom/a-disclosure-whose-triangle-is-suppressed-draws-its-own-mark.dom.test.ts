@@ -83,10 +83,9 @@ const room = async (): Promise<Mounted> => {
 }
 
 /** ⚑ The two `summary` elements of the card that the rule draws a mark for — by `data-cy`, so a
- *  restyle cannot move which two are measured. */
+ *  restyle cannot move which one is measured. */
 const summariesOf = (m: Mounted): Record<string, HTMLElement> => ({
-  'the conversations door': m.q('team-conversations-ada'),
-  'the details, name and removal door': m.q('team-more-ada'),
+  'the details door': m.q('team-more-ada'),
 })
 
 afterEach(async () => {
@@ -95,10 +94,10 @@ afterEach(async () => {
 })
 
 describe('588 M21 · a disclosure whose browser triangle is suppressed draws a mark of its own', () => {
-  it('🔴 both disclosures on a card draw the › on their summary line', async () => {
+  it('🔴 the disclosure on a card draws the › on its summary line', async () => {
     const m = await room()
     const doors = summariesOf(m)
-    expect(Object.keys(doors)).toHaveLength(2)
+    expect(Object.keys(doors)).toHaveLength(1)
     for (const [name, summary] of Object.entries(doors)) {
       // ⚑ The premise: the summary is on screen, and the UA's own marker is suppressed — which is
       // the whole reason a mark of ours is owed.
@@ -113,34 +112,22 @@ describe('588 M21 · a disclosure whose browser triangle is suppressed draws a m
     }
   })
 
-  it('🔴 an opened disclosure still wears its mark, and a shut one beside it does too', async () => {
+  it('🔴 an opened disclosure still wears its mark', async () => {
     const m = await room()
     const doors = summariesOf(m)
-    const first = doors['the conversations door']!.closest('details') as HTMLDetailsElement
-    const second = doors['the details, name and removal door']!.closest(
-      'details',
-    ) as HTMLDetailsElement
-    expect(first.open).toBe(false)
-    expect(second.open).toBe(false)
+    const details = doors['the details door']!.closest('details') as HTMLDetailsElement
+    expect(details.open).toBe(false)
     const toggled = new Promise<void>((resolve) => {
-      first.addEventListener('toggle', () => resolve(), { once: true })
+      details.addEventListener('toggle', () => resolve(), { once: true })
     })
-    first.open = true
+    details.open = true
     await toggled
     await nextTick()
     await drawnReady()
-    // ⚑ The pair: one open, one shut, on one mount — the mark does not depend on the state. ⛔ The
-    // shut one is READ, not only counted shut: its words are still the line a person sees.
-    expect(first.open).toBe(true)
-    expect(second.open).toBe(false)
-    expect(doors['the conversations door']!.textContent?.trim()).toBe('Conversations')
-    expect(doors['the details, name and removal door']!.textContent?.trim()).toBe(
-      'Details, name and removal',
-    )
-    expect(getComputedStyle(doors['the conversations door']!, '::before').content).toContain('›')
-    expect(
-      getComputedStyle(doors['the details, name and removal door']!, '::before').content,
-    ).toContain('›')
+    // ⚑ The mark does not depend on the state, and its words are still the line a person sees.
+    expect(details.open).toBe(true)
+    expect(doors['the details door']!.textContent?.trim()).toBe('Details')
+    expect(getComputedStyle(doors['the details door']!, '::before').content).toContain('›')
   })
 
   it('⛔ the sheet door beside them wears no such mark, so the sensor can say none', async () => {

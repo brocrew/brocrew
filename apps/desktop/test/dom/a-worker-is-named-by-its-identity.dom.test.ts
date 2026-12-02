@@ -142,16 +142,15 @@ describe('Team', () => {
 
   it('titles a worker with the identity’s name, and describes it by its slug', async () => {
     const m = await team(named('Ana'))
-    const name = m.q('team-worker-name-recipe-2')
-    expect(name.textContent).toBe('Ana · W90.2')
-    expect(name.title).toBe('Ana · W90.2\nWorker: recipe-worker (2).')
-    assertDrawn(name, 'the worker’s name on Team', m.host)
+    const name = m.q('team-conversation-go-recipe-2')
+    expect(name.title).toContain('Ana · W90.2\nWorker: recipe-worker (2).')
+    assertDrawn(name, 'the worker’s open control on Team', m.host)
     expect(said(m.host)).not.toContain('aid:recipe-worker')
   })
 
   it('titles it with the slug when the identity has no name', async () => {
     const m = await team(named(null))
-    expect(m.q('team-worker-name-recipe-2').textContent).toBe('recipe-worker · W90.2')
+    expect(m.q('team-conversation-go-recipe-2').title).toContain('recipe-worker · W90.2')
     expect(said(m.host)).not.toContain('aid:recipe-worker')
   })
 })

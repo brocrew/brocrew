@@ -80,30 +80,11 @@ const room = async (conversations: readonly ListedConversation[] | null): Promis
   return m
 }
 
-/** ⚠️ A `<details>` toggle is an asynchronous task; the settled frame is what is measured. */
-const press = async (details: HTMLDetailsElement): Promise<void> => {
-  const toggled = new Promise<void>((resolve) => {
-    details.addEventListener('toggle', () => resolve(), { once: true })
-  })
-  details.open = !details.open
-  await toggled
-  for (let round = 0; round < 3; round++) {
-    await new Promise<void>((resolve) => setTimeout(resolve, 0))
-    await nextTick()
-  }
-  await drawnReady()
-}
-
-/** ⚑ Ada's Conversations disclosure, opened. */
-const opened = async (m: Mounted): Promise<HTMLDetailsElement> => {
-  const details = m
-    .q('team-card-ada')
-    .querySelector<HTMLElement>('[data-cy="team-conversations-ada"]')!
-    .closest('details') as HTMLDetailsElement
-  expect(details, 'the card draws no Conversations disclosure').not.toBeNull()
-  await press(details)
-  expect(details.open).toBe(true)
-  return details
+/** ⚑ Ada's card, where her conversations are listed. */
+const card = (m: Mounted): HTMLElement => {
+  const one = m.q('team-card-ada')
+  expect(one, 'the card draws no conversations').not.toBeNull()
+  return one
 }
 
 /** ⛔ Every side, because a plant may draw a rule on any one of them. */
@@ -127,42 +108,37 @@ afterEach(async () => {
 
 describe('⛔ an empty section is one line and never a box', () => {
   /**
-   * ⚑ **The positive control, alone** — the same disclosure draws a rule on its own top edge, so a
+   * ⚑ **The positive control, alone** — the list of rows draws a rule on its own top edge, so a
    * border here reads as the width the sensor is looking for and not as `0px` for every element.
    */
-  it('⚑ the disclosure draws a 1px rule on its top edge, so the sensor can see a border', async () => {
+  it('⚑ the list draws a 1px rule on its top edge, so the sensor can see a border', async () => {
     const m = await room([listed({ sessionId: 'sess_old' })])
-    const details = await opened(m)
-    expect(visible(details)).toBe(true)
-    expect(widths(details).Top, 'the control no longer draws a border to see').toBe('1px')
-    // ⚠️ **And the shelf that holds rows draws no quiet line at all**, so the two absences below
-    // are absences of the sentence's box and not of the shelf.
-    expect(details.querySelectorAll('.shelf-row')).toHaveLength(1)
-    expect(details.querySelector('.shelf-quiet')).toBeNull()
+    const list = card(m).querySelector<HTMLElement>('.team-conversations')!
+    expect(visible(list)).toBe(true)
+    expect(widths(list).Top, 'the control no longer draws a border to see').toBe('1px')
+    // ⚠️ **And the card that holds rows draws no quiet line at all**, so the two absences below
+    // are absences of the sentence's box and not of the card.
+    expect(card(m).querySelectorAll('.team-conversation')).toHaveLength(1)
+    expect(card(m).querySelector('.shelf-quiet')).toBeNull()
   })
 
   it('⛔ an answered list with none of theirs says one line, drawn without a border on any side', async () => {
     const m = await room([listed({ sessionId: 'sess_ali', identity: 'ali', label: 'Ali' })])
-    const details = await opened(m)
-    const quiet = details.querySelector<HTMLElement>('.shelf-quiet')
+    const quiet = card(m).querySelector<HTMLElement>('.shelf-quiet')
     expect(quiet, 'an empty shelf draws no sentence at all').not.toBeNull()
     expect(visible(quiet!)).toBe(true)
     expect(quiet!.textContent?.trim()).toBe('No conversation on the list runs as it.')
-    expect(details.querySelectorAll('.shelf-row')).toHaveLength(0)
-    // ⚠️ **Read off the same mount as the 1px above** — the disclosure around it still draws its rule.
-    expect(widths(details).Top).toBe('1px')
+    expect(card(m).querySelectorAll('.team-conversation')).toHaveLength(0)
     expect(widths(quiet!), 'the empty line is a box').toEqual(NONE)
   })
 
   it('⛔ a list that has not answered says one line, drawn without a border on any side', async () => {
     const m = await room(null)
-    const details = await opened(m)
-    const quiet = details.querySelector<HTMLElement>('.shelf-quiet')
+    const quiet = card(m).querySelector<HTMLElement>('.shelf-quiet')
     expect(quiet, 'an unanswered shelf draws no sentence at all').not.toBeNull()
     expect(visible(quiet!)).toBe(true)
     expect(quiet!.textContent?.trim()).toBe('The list of conversations has not answered yet.')
-    expect(details.querySelectorAll('.shelf-row')).toHaveLength(0)
-    expect(widths(details).Top).toBe('1px')
+    expect(card(m).querySelectorAll('.team-conversation')).toHaveLength(0)
     expect(widths(quiet!), 'the unanswered line is a box').toEqual(NONE)
   })
 })

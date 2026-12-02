@@ -208,7 +208,6 @@ async function screens() {
   })
   const m = mount(shell, {}, { width: 1700, height: 1100 })
   await settle()
-  ;(m.q(`team-conversations-${slug}`).parentElement as HTMLDetailsElement).open = true
   await vi.waitFor(() => expect(teamWord(m)).toBe('Claude limit'))
   function check(word: 'stop' | 'clear' | 'unavailable') {
     const header = m.q('session-status').textContent!.trim()
@@ -229,7 +228,8 @@ async function screens() {
     expect(railWord).toBe(
       ['Claude', short, activity?.textContent, railLine.dataset.place].filter(Boolean).join(' · '),
     )
-    expect(teamSays).toBe(short)
+    // An idle row says no word on a Team card, so the cleared limit reads as nothing there.
+    expect(teamSays).toBe(word === 'clear' ? '' : short)
     const list = rail.value!.theOneList
     expect(list).not.toBeNull()
     const facts = list!.find((one) => one.sessionId === record.sessionId)!

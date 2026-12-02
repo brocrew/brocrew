@@ -563,7 +563,7 @@ describe('§3 · one derivation', () => {
         'utf8',
       ),
     )
-    const hook = card.indexOf(':data-cy="`team-go-${one.conversation}`"')
+    const hook = card.indexOf(':data-cy="`team-conversation-go-${row.conversation}`"')
     // The control: the press is still in the component, so the negative below reads a real button.
     expect(hook, 'the card no longer draws its press').toBeGreaterThan(-1)
     const button = card.slice(card.lastIndexOf('<button', hook), hook)
