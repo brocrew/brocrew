@@ -223,12 +223,6 @@ function quietIdle(word: string | undefined): string | null {
   return word === undefined || word === 'idle' ? null : word
 }
 
-/** A live conversation the shared list does not carry still gets its one open target in the card's list. */
-function activityOutsideTheList(member: TeamMemberView) {
-  const listed = new Set((shelfOf(member.identity.slug) ?? []).map((row) => row.conversation))
-  return member.atWork.filter((one) => !listed.has(one.conversation))
-}
-
 /** Everything a conversation's row says on its hover: its title, its state, what it does, where. */
 function conversationHint(
   member: TeamMemberView,
@@ -249,6 +243,43 @@ function conversationHint(
   ]
     .filter(Boolean)
     .join('\n')
+}
+
+/** One row of an agent's list: the shared list's conversations, then live ones it does not carry. */
+interface DirectoryRow {
+  conversation: string
+  title: string
+  word: string | null
+  detail: string | undefined
+  says: string | null
+  hint: string
+}
+function directoryRows(member: TeamMemberView): DirectoryRow[] {
+  const listed = shelfOf(member.identity.slug) ?? []
+  const known = new Set(listed.map((row) => row.conversation))
+  return [
+    ...listed.map((row) => ({
+      conversation: row.conversation,
+      title: row.named ?? member.heading,
+      word: quietIdle(row.word),
+      detail: row.detail,
+      says: row.says,
+      hint: conversationHint(member, row),
+    })),
+    ...member.atWork
+      .filter((one) => !known.has(one.conversation))
+      .map((one) => {
+        const doing = one.doing ? activityWords(one.doing) : null
+        return {
+          conversation: one.conversation,
+          title: member.heading,
+          word: doing,
+          detail: undefined,
+          says: null,
+          hint: `${member.heading}\n${doing ?? 'Nothing published'} · ${one.since}`,
+        }
+      }),
+  ]
 }
 
 /**
@@ -448,8 +479,7 @@ function pressForest(row: ForestRow): void {
             </p>
             <p
               v-else-if="
-                shelfOf(member.identity.slug)!.length === 0 &&
-                activityOutsideTheList(member).length === 0 &&
+                directoryRows(member).length === 0 &&
                 (!member.neverRun || props.focusedIdentity === member.identity.id)
               "
               class="shelf-quiet"
@@ -457,17 +487,13 @@ function pressForest(row: ForestRow): void {
               No conversation on the list runs as it.
             </p>
             <ol
-              v-if="
-                (shelfOf(member.identity.slug)?.length ?? 0) +
-                  activityOutsideTheList(member).length >
-                0
-              "
+              v-if="directoryRows(member).length > 0"
               class="team-conversations"
               :aria-label="`Conversations of ${member.heading}`"
               :data-cy="`team-shelf-${member.identity.slug}`"
             >
               <li
-                v-for="row in shelfOf(member.identity.slug)!"
+                v-for="row in directoryRows(member)"
                 :key="row.conversation"
                 class="team-conversation"
                 :data-cy="`team-conversation-${row.conversation}`"
@@ -478,11 +504,11 @@ function pressForest(row: ForestRow): void {
                   :row="{
                     id: row.conversation,
                     facets: null,
-                    plateLabel: row.named ?? member.heading,
+                    plateLabel: row.title,
                     head: 'plain',
-                    title: row.named ?? member.heading,
+                    title: row.title,
                     status: {
-                      word: quietIdle(row.word),
+                      word: row.word,
                       detail: row.detail,
                       tail: row.says ? [row.says] : [],
                     },
@@ -492,47 +518,12 @@ function pressForest(row: ForestRow): void {
                     <button
                       class="team-open"
                       type="button"
-                      :title="conversationHint(member, row)"
+                      :title="row.hint"
                       :aria-description="row.detail"
                       :data-cy="`team-conversation-go-${row.conversation}`"
                       @click="emit('openConversation', row.conversation)"
                     >
-                      {{ row.named ?? member.heading }}
-                    </button>
-                  </template>
-                </ConversationRow>
-              </li>
-              <li
-                v-for="one in activityOutsideTheList(member)"
-                :key="one.conversation"
-                class="team-conversation"
-                :data-cy="`team-conversation-${one.conversation}`"
-              >
-                <ConversationRow
-                  form="compact"
-                  id-prefix="team-shelf"
-                  :row="{
-                    id: one.conversation,
-                    facets: null,
-                    plateLabel: member.heading,
-                    head: 'plain',
-                    title: member.heading,
-                    status: {
-                      word: one.doing ? activityWords(one.doing) : null,
-                      detail: undefined,
-                      tail: [],
-                    },
-                  }"
-                >
-                  <template #title>
-                    <button
-                      class="team-open"
-                      type="button"
-                      :title="`${member.heading}\n${one.doing ? activityWords(one.doing) : 'Nothing published'} · ${one.since}`"
-                      :data-cy="`team-conversation-go-${one.conversation}`"
-                      @click="emit('openConversation', one.conversation)"
-                    >
-                      {{ member.heading }}
+                      {{ row.title }}
                     </button>
                   </template>
                 </ConversationRow>
