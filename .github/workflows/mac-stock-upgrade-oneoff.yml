@@ -18,7 +18,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: 00dcfbf5b27bddead991eebb67c5c7d7a9a4b656
+          ref: ${{ github.sha }}
           persist-credentials: false
       - name: Verify disposable runner and original package references
         shell: bash
@@ -28,7 +28,7 @@ jobs:
           set -euo pipefail
           test "$RUNNER_ENVIRONMENT" = github-hosted
           test "$(uname -m)" = arm64
-          test "$(git rev-parse HEAD)" = "$CANDIDATE_SOURCE"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           mkdir -p evidence predecessor
           gh api "repos/$GITHUB_REPOSITORY/commits/v0.2.41" --jq .sha > evidence/predecessor-source.txt
           test "$(cat evidence/predecessor-source.txt)" = "$PREDECESSOR_SOURCE"

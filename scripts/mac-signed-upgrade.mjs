@@ -143,6 +143,23 @@ let currentWorkspace = null,
 const settings = join(dataRoot, 'settings.json')
 const registry = packagedRegistryFile(dataRoot)
 const exec = promisify(execFile)
+const settingFieldsChanged = (before, after) => {
+  const fields = []
+  const object = (value) => value !== null && typeof value === 'object' && !Array.isArray(value)
+  const visit = (oldValue, newValue, path = '') => {
+    if (isDeepStrictEqual(oldValue, newValue)) return
+    if (object(oldValue) && object(newValue)) {
+      for (const key of [...new Set([...Object.keys(oldValue), ...Object.keys(newValue)])].sort()) {
+        const next = `${path}/${key.replaceAll('~', '~0').replaceAll('/', '~1)}`
+        if (!Object.hasOwn(oldValue, key)) fields.push({ path: next, change: 'added' })
+        else if (!Object.hasOwn(newValue, key)) fields.push({ path: next, change: 'removed' })
+        else visit(oldValue[key], newValue[key], next)
+      }
+    } else fields.push({ path: path || '/', change: 'changed' })
+  }
+  visit(before, after)
+  return { changedFieldCount: fields.length, changedFields: fields.slice(0, 100) }
+}
 const summary = {
   format: 'brocrew-mac-upgrade-proof-v1',
   runId: process.env.GITHUB_RUN_ID,
@@ -305,10 +322,24 @@ async function checkRetention(
     JSON.parse(await readFile(registry, 'utf8')),
     workspaces.map((one) => one.data),
   )
-  requireEvidence(
-    hash(await readFile(settings)) === hash(settingsBefore),
-    'Computer update settings changed.',
-  )
+  const settingsAfter = await readFile(settings)
+  if (hash(settingsAfter) !== hash(settingsBefore)) {
+    await writeFile(
+      join(evidence, `${active.stage}-settings-field-diff.json`),
+      JSON.stringify(
+        {
+          workspace: currentWorkspace.name,
+          ...settingFieldsChanged(
+            JSON.parse(settingsBefore.toString('utf8')),
+            JSON.parse(settingsAfter.toString('utf8')),
+          ),
+        },
+        null,
+        2,
+      ),
+    )
+  }
+  requireEvidence(hash(settingsAfter) === hash(settingsBefore), 'Computer update settings changed.')
   if (resumed) await checkNativePrefixes(natives, data)
   else
     requireEvidence(
