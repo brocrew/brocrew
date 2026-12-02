@@ -130,7 +130,8 @@ async function stream(pages: number, rowsPerSecond: number, run: number): Promis
 
 // A first, unrecorded warm case keeps cold-start effects out of the arms (1 Dec's 3.4 s outlier).
 it('warms the runner', () => stream(1000, 125, -1).then(() => undefined), 120_000)
-const order = [1000, 500, 250, 250, 500, 1000]
+// Confirmation run: today's 1000 against 250 only, four interleaved pairs per rate.
+const order = [1000, 250, 250, 1000, 1000, 250, 250, 1000]
 let run = 0
 for (const rate of [125, 21])
   for (const pages of order) {

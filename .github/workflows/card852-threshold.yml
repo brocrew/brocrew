@@ -9,7 +9,7 @@ permissions:
 jobs:
   measure:
     runs-on: windows-2022
-    timeout-minutes: 45
+    timeout-minutes: 55
     steps:
       - uses: actions/checkout@v7
         with:
@@ -22,7 +22,7 @@ jobs:
           export CARD852_OUT="$(node -p "require('node:path').resolve('card852.jsonl')")"
           export CARD852_SECONDS=90
           pnpm exec vitest run --project desktop apps/desktop/test/card852-threshold.probe.test.ts 2>&1 | tee card852.log
-          node -e "const rows = require('node:fs').readFileSync(process.env.CARD852_OUT, 'utf8').trim().split(/\\r?\\n/).map(JSON.parse); if (rows.length !== 13) throw Error('Expected thirteen rows, got ' + rows.length)"
+          node -e "const rows = require('node:fs').readFileSync(process.env.CARD852_OUT, 'utf8').trim().split(/\\r?\\n/).map(JSON.parse); if (rows.length !== 17) throw Error('Expected seventeen rows, got ' + rows.length)"
       - name: Keep the raw measurement and log
         if: always()
         uses: actions/upload-artifact@v4
