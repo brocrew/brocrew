@@ -251,7 +251,8 @@ async function screens() {
             : ` · Last known: stopped at Claude’s limit · as of ${fullTime(history.asOf)}`),
       )
     } else expect(explanation).toBeNull()
-    expect(go.getAttribute('title')).toBe(explanation)
+    // The hover opens with the whole title, then says the explanation.
+    expect(go.getAttribute('title')).toContain(explanation ?? '')
     if (word === 'clear') expect(facts.providerBlock).toBeNull()
   }
   return {
