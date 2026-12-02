@@ -139,25 +139,42 @@ async function bootRemoval() {
 }
 
 it.each([
-  { state: 'linked' as const, remoteUncertain: false, confirmed: true },
-  { state: 'unlinked' as const, remoteUncertain: false, confirmed: false },
-  { state: 'linked' as const, remoteUncertain: true, confirmed: false },
-  { state: 'unlinked' as const, remoteUncertain: true, confirmed: false },
+  { state: 'linked' as const, remoteUncertain: false, notice: 'WhatsApp’s device was logged out.' },
+  { state: 'unlinked' as const, remoteUncertain: false, notice: null },
+  { state: 'pairing' as const, remoteUncertain: false, notice: null },
+  {
+    state: 'unlinked' as const,
+    remoteUncertain: false,
+    afterRemoteUncertain: true,
+    notice:
+      'Logout was not confirmed. Open Linked devices on your phone and remove this device if it is still listed.',
+  },
+  {
+    state: 'linked' as const,
+    remoteUncertain: true,
+    notice:
+      'Logout was not confirmed. Open Linked devices on your phone and remove this device if it is still listed.',
+  },
+  {
+    state: 'unlinked' as const,
+    remoteUncertain: true,
+    notice:
+      'Logout was not confirmed. Open Linked devices on your phone and remove this device if it is still listed.',
+  },
 ])('keeps phone interpretation inside the package for $state / $remoteUncertain', async (prior) => {
   const f = await bootRemoval()
   f.bridge.state = prior.state
   const status = f.bridge.status.bind(f.bridge)
   vi.spyOn(f.bridge, 'status').mockImplementation(() => ({
     ...status(),
-    removeOnPhone: prior.remoteUncertain,
+    removeOnPhone:
+      f.bridge.unlinked > 0 && 'afterRemoteUncertain' in prior
+        ? prior.afterRemoteUncertain
+        : prior.remoteUncertain,
   }))
   const reply = await f.request()
   expect(reply.status).toBe(200)
-  expect(reply.body.notice).toBe(
-    prior.confirmed
-      ? 'WhatsApp’s device was logged out.'
-      : 'Logout was not confirmed. Open Linked devices on your phone and remove this device if it is still listed.',
-  )
+  expect(reply.body.notice).toBe(prior.notice)
   expect(f.bridge.unlinked).toBe(1)
 })
 it('keeps the preceding app response body and waits for local cleanup', async () => {

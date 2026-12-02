@@ -1236,7 +1236,10 @@ export class PluginLifecycleController {
         void response.body?.cancel().catch(() => undefined)
         return removal.note
       }
-      const reply = z.object({ notice: z.string().optional() }).parse(await response.json())
+      const reply = z
+        .object({ notice: z.string().nullable().optional() })
+        .parse(await response.json())
+      if (reply.notice === null) return undefined
       return reply.notice?.trim() ? reply.notice : removal.note
     } catch {
       return removal.note

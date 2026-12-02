@@ -19,7 +19,7 @@ afterEach(async () => {
 describe.skipIf(process.platform === 'win32')(
   'package removal declarations over inert peers',
   () => {
-    it.each(['notice', 'empty', 'failure', 'timeout', 'absent'] as const)(
+    it.each(['notice', 'no-notice', 'empty', 'failure', 'timeout', 'absent'] as const)(
       'keeps actual local deletion separate from cleanup mode %s',
       async (mode) => {
         const f = await fixture({}, 'whatsapp', { removal })
@@ -34,7 +34,10 @@ describe.skipIf(process.platform === 'win32')(
         const fetch = vi.fn(async () => {
           if (mode === 'failure') throw new Error('fictional cleanup failed')
           if (mode === 'timeout') throw new DOMException('fictional deadline', 'TimeoutError')
-          return Response.json({ notice: mode === 'notice' ? 'Fictional cleanup completed.' : '' })
+          return Response.json({
+            notice:
+              mode === 'notice' ? 'Fictional cleanup completed.' : mode === 'no-notice' ? null : '',
+          })
         })
         vi.stubGlobal('fetch', fetch)
         if (mode === 'absent') {
@@ -44,7 +47,9 @@ describe.skipIf(process.platform === 'win32')(
         }
         await expect(f.controller.uninstall(f.handle, 'whatsapp')).resolves.toEqual({
           data: 'deleted',
-          notice: mode === 'notice' ? 'Fictional cleanup completed.' : note,
+          ...(mode === 'no-notice'
+            ? {}
+            : { notice: mode === 'notice' ? 'Fictional cleanup completed.' : note }),
         })
         expect(f.events).toContain('remove-data whatsapp')
         expect(f.state.inspect().guards[0]?.phase).toBe('removed')

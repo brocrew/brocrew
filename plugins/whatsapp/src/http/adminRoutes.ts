@@ -137,15 +137,21 @@ export function registerAdminRoutes(app: Express, deps: AdminDeps): void {
         before.removeOnPhone === false &&
         after.state === 'unlinked' &&
         after.removeOnPhone === false
+      const noLink =
+        (before.state === 'unlinked' || before.state === 'pairing') &&
+        !before.removeOnPhone &&
+        !after.removeOnPhone
       send(
         res,
         200,
         req.path === '/v1/uninstall'
           ? {}
           : {
-              notice: confirmed
-                ? 'WhatsApp’s device was logged out.'
-                : 'Logout was not confirmed. Open Linked devices on your phone and remove this device if it is still listed.',
+              notice: noLink
+                ? null
+                : confirmed
+                  ? 'WhatsApp’s device was logged out.'
+                  : 'Logout was not confirmed. Open Linked devices on your phone and remove this device if it is still listed.',
             },
       )
     } finally {
