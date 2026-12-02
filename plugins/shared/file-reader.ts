@@ -75,9 +75,9 @@ export function openResolvedFile(
   function refuse(reason: string): never {
     throw new FileError(`This file cannot be used: ${reason}.`)
   }
-  let pre: fs.Stats
+  let pre: fs.Stats | fs.BigIntStats
   try {
-    pre = io.lstatSync(real)
+    pre = win ? io.lstatSync(real, { bigint: true }) : io.lstatSync(real)
   } catch {
     refuse('the file does not exist or cannot be read')
   }
@@ -94,12 +94,12 @@ export function openResolvedFile(
   let fd = -1
   try {
     fd = io.openSync(real, flags)
-    const info = io.fstatSync(fd)
+    const info = win ? io.fstatSync(fd, { bigint: true }) : io.fstatSync(fd)
     if (!info.isFile()) refuse('it is not a regular file')
     if (info.dev !== pre.dev || info.ino !== pre.ino)
       refuse('the file changed while it was being opened')
-    if (info.nlink > 1) refuse('it is a hard-linked file (it has more than one name)')
-    if (info.size > cfg.maxBytes) {
+    if (Number(info.nlink) > 1) refuse('it is a hard-linked file (it has more than one name)')
+    if (Number(info.size) > cfg.maxBytes) {
       refuse(`it is larger than the limit (${Math.round(cfg.maxBytes / 1048576)} MB)`)
     }
     let opened: string | null = null
@@ -109,7 +109,7 @@ export function openResolvedFile(
       /* Continue without this optional result. */
     }
     if (opened !== null && opened !== real) refuse('the file changed while it was being opened')
-    const now = io.statSync(real)
+    const now = win ? io.statSync(real, { bigint: true }) : io.statSync(real)
     if (realpath(real) !== real || now.ino !== info.ino || now.dev !== info.dev) {
       refuse('the file changed while it was being opened')
     }

@@ -96,6 +96,63 @@ describe('shared resolved file opening', () => {
     expect(io.closeSync).toHaveBeenCalledExactlyOnceWith(io.openSync.mock.results[0].value)
     expect(() => fs.fstatSync(io.openSync.mock.results[0].value)).toThrow(/EBADF/)
   })
+  it('uses exact Windows identities to reject a replacement', () => {
+    const { file, io, cfg } = setup()
+    const observations = []
+    for (const method of ['lstatSync', 'fstatSync', 'statSync']) {
+      io[method] = (...args) => {
+        observations.push([method, args.at(-1)?.bigint === true])
+        if (args.at(-1)?.bigint !== true) throw new Error('numeric identity was requested')
+        return fs[method](...args)
+      }
+    }
+    let accepted
+    try {
+      expect(() => {
+        accepted = openResolvedFile(
+          fs.realpathSync(file),
+          {
+            maxBytes: cfg.maxBytes,
+            beforeOpen: () => {
+              fs.renameSync(file, `${file}.old`)
+              fs.writeFileSync(file, 'replacement')
+            },
+          },
+          io,
+          true,
+          LocalFileGuardError,
+        )
+      }).toThrow(
+        new LocalFileGuardError(
+          'This file cannot be used: the file changed while it was being opened.',
+        ),
+      )
+    } finally {
+      accepted?.close()
+    }
+    expect(observations).toEqual([
+      ['lstatSync', true],
+      ['fstatSync', true],
+    ])
+  })
+  it('reads one exact identity at each Windows check for an ordinary file', () => {
+    const { file, io, cfg } = setup()
+    const observations = []
+    for (const method of ['lstatSync', 'fstatSync', 'statSync']) {
+      io[method] = (...args) => {
+        observations.push([method, args.at(-1)?.bigint === true])
+        return fs[method](...args)
+      }
+    }
+    const opened = openResolvedFile(fs.realpathSync(file), cfg, io, true, LocalFileGuardError)
+    opened.close()
+    expect(observations).toEqual([
+      ['lstatSync', true],
+      ['fstatSync', true],
+      ['statSync', true],
+      ['fstatSync', false],
+    ])
+  })
   it('reports hard links before size refusals', () => {
     const { file, io, cfg, open } = setup(Buffer.alloc(0))
     fs.linkSync(file, `${file}.link`)
