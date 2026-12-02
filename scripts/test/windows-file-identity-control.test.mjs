@@ -5,10 +5,29 @@ import { expect, it } from 'vitest'
 
 it('reports file identity across a rename and replacement on this platform', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'fictional-file-identity-'))
-  let numericMatches = 0
-  let firstNumericMatch
+  const same = (left, right) => left.dev === right.dev && left.ino === right.ino
+  const metadata = (stat, bigintStat) => ({
+    dev: stat.dev,
+    ino: stat.ino,
+    bigintDev: String(bigintStat.dev),
+    bigintIno: String(bigintStat.ino),
+    birthtimeMs: stat.birthtimeMs,
+    bigintBirthtimeNs: String(bigintStat.birthtimeNs),
+  })
+  let attemptedPairs = 0
+  let completedPairs = 0
+  let numericPreMatch = 0
+  let numericAccepted = 0
+  let numericPostMismatch = 0
+  let bigintProblem = 0
+  let firstSample
+  let firstNumericPreMatch
+  let firstNumericAccepted
+  let firstNumericPostMismatch
+  let firstBigintProblem
   try {
     for (let index = 0; index < 32; index += 1) {
+      attemptedPairs += 1
       const file = path.join(root, `file-${index}.txt`)
       const old = `${file}.old`
       fs.writeFileSync(file, 'original')
@@ -16,9 +35,8 @@ it('reports file identity across a rename and replacement on this platform', () 
       const beforeBig = fs.lstatSync(file, { bigint: true })
       fs.renameSync(file, old)
       fs.writeFileSync(file, 'replacement')
+      const oldNow = fs.lstatSync(old)
       const oldBig = fs.lstatSync(old, { bigint: true })
-      const replacement = fs.statSync(file)
-      const replacementBig = fs.statSync(file, { bigint: true })
       const fd = fs.openSync(file, 'r')
       let opened
       let openedBig
@@ -28,31 +46,53 @@ it('reports file identity across a rename and replacement on this platform', () 
       } finally {
         fs.closeSync(fd)
       }
-
-      if (before.dev === replacement.dev && before.ino === replacement.ino) {
-        numericMatches += 1
-        firstNumericMatch ??= {
-          before: { dev: before.dev, ino: before.ino, birthtimeMs: before.birthtimeMs },
-          replacement: {
-            dev: replacement.dev,
-            ino: replacement.ino,
-            birthtimeMs: replacement.birthtimeMs,
-          },
-          opened: { dev: opened.dev, ino: opened.ino },
-          bigintInodes: [String(beforeBig.ino), String(replacementBig.ino), String(openedBig.ino)],
-          bigintBirthtimes: [String(beforeBig.birthtimeNs), String(replacementBig.birthtimeNs)],
-        }
+      const post = fs.statSync(file)
+      const postBig = fs.statSync(file, { bigint: true })
+      const sample = {
+        before: metadata(before, beforeBig),
+        renamedOriginal: metadata(oldNow, oldBig),
+        opened: metadata(opened, openedBig),
+        post: metadata(post, postBig),
       }
-      expect(oldBig.dev).toBe(beforeBig.dev)
-      expect(oldBig.ino).toBe(beforeBig.ino)
-      expect(openedBig.dev).toBe(replacementBig.dev)
-      expect(openedBig.ino).toBe(replacementBig.ino)
-      expect(replacementBig.ino).not.toBe(beforeBig.ino)
+      firstSample ??= sample
+      if (same(before, opened)) {
+        numericPreMatch += 1
+        firstNumericPreMatch ??= sample
+      }
+      if (same(before, opened) && same(opened, post)) {
+        numericAccepted += 1
+        firstNumericAccepted ??= sample
+      }
+      if (!same(opened, post)) {
+        numericPostMismatch += 1
+        firstNumericPostMismatch ??= sample
+      }
+      if (!same(beforeBig, oldBig) || !same(openedBig, postBig) || same(beforeBig, openedBig)) {
+        bigintProblem += 1
+        firstBigintProblem ??= sample
+      }
+      completedPairs += 1
     }
   } finally {
     console.log(
-      JSON.stringify({ platform: process.platform, pairs: 32, numericMatches, firstNumericMatch }),
+      JSON.stringify({
+        platform: process.platform,
+        node: process.version,
+        attemptedPairs,
+        completedPairs,
+        numericPreMatch,
+        numericAccepted,
+        numericPostMismatch,
+        bigintProblem,
+        firstSample,
+        firstNumericPreMatch,
+        firstNumericAccepted,
+        firstNumericPostMismatch,
+        firstBigintProblem,
+      }),
     )
     fs.rmSync(root, { recursive: true, force: true })
   }
+  expect(completedPairs).toBe(32)
+  expect(bigintProblem).toBe(0)
 })
