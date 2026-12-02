@@ -19,15 +19,17 @@ import {
 } from '../catalogue/download'
 import { PluginListError } from '../catalogue/list-error'
 import { createContributionRegistry, pluginContributions } from '../contributions'
+import { logInfo } from '../../logging/log'
+import { disclosureChanges, releaseDisclosure } from '../mutation-disclosure'
 import { pluginNodePolicy } from '../node-policy'
 import { newerPluginVersion } from '../catalogue/newer-version'
-import { parseRepoPluginList } from '../catalogue/repo-list'
 import { PluginProfileLedger } from './profile-ledger'
 import { applyPluginConfiguration } from './configuration'
 import { PLUGIN_LIMITS, pluginSha256 } from '../package-digests'
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { createRepoAwarePluginVerifier, type VerifiedPluginPackage } from '../package-verifier'
+import type { PluginRelease } from '../package-schema'
 import { PluginSupervisorError } from '../supervisor/protocol'
 import { downloadPluginArchive } from './download'
 import { LifecycleEffects, type Effect } from './files'
@@ -47,7 +49,9 @@ import type {
   Installation,
   PluginArchiveTransfer,
 } from './types'
-import type { PluginCard, PluginRemovalOutcome } from '../../../shared/plugin-settings'
+import type { PluginRemovalOutcome } from '../../../shared/plugin-settings'
+import { pluginCard } from './plugin-card'
+import { AdmittedCatalogues } from './admitted-catalogues'
 export type { PreparedPluginMutation } from './types'
 
 const refuse = (): never => {
@@ -57,10 +61,6 @@ const pending = (): never => {
   throw new PluginSupervisorError('cleanup-pending')
 }
 const idSchema = z.string().regex(/^[a-z][a-z0-9-]{0,63}$/)
-/** A cause the launch line may name: fixed-vocabulary words, never an error body. */
-const TOOLS_CAUSE = /^[a-z][a-z0-9-]{0,63}(?:: [a-z][a-z0-9-]{0,63})?$/
-const toolsCause = (value: unknown): value is string =>
-  typeof value === 'string' && TOOLS_CAUSE.test(value)
 type WorkspaceAdmission = ReturnType<LifecycleOptions['state']['readWorkspaceAdmission']>
 /** One instance per exclusively owned supervisor. Settings/person authority is never an agent API. */
 export class PluginLifecycleController {
@@ -78,8 +78,11 @@ export class PluginLifecycleController {
   private toolRestartBlocks = new Map<string, symbol>()
   private readonly attempted = new Set<string>()
   private readonly localOperations = new Set<string>()
-  private readonly admittedCatalogues = new Map<string, readonly string[]>()
+  private readonly admittedCatalogues = new AdmittedCatalogues(() => this.options.target)
   private readonly cleanup = new Set<string>()
+  /** Archive digests whose review shows something new; they wait for the person's Update. */
+  private readonly reviewNeeded = new Set<string>()
+  private readonly staging = new Set<string>()
   /** Why an installed plugin could not start at attach, as `stage: cause`, until it next starts. */
   private readonly startFailures = new Map<string, string>()
   private readonly startDiagnostics = new Map<string, PluginStartupDiagnostic>()
@@ -118,12 +121,12 @@ export class PluginLifecycleController {
         required:
           catalogue.format === 2 || catalogue.entries.some((entry) => entry.authors !== undefined),
       })
-      controller.retainCatalogue(
+      controller.admittedCatalogues.retain(
         options.catalogue.bytes,
         catalogue.entries.map((one) => one.id),
       )
-      controller.retainRepoList(options.repoList, options.repoCatalogueSha256)
-      controller.retainLegacyRepoList(options.legacyRepoList)
+      controller.admittedCatalogues.retainRepoList(options.repoList, options.repoCatalogueSha256)
+      controller.admittedCatalogues.retainLegacyRepoList(options.legacyRepoList)
       await options.state.withExclusive(() => controller.recover())
       return controller
     } catch {
@@ -132,43 +135,6 @@ export class PluginLifecycleController {
   }
   catalogueIdentity(): string {
     return pluginSha256(this.options.catalogue.bytes)
-  }
-  private retainCatalogue(bytes: Uint8Array, ids: readonly string[]): void {
-    const digest = pluginSha256(bytes)
-    if (this.admittedCatalogues.has(digest)) return
-    // Never evict a source underneath an attached or returning older app.
-    if (this.admittedCatalogues.size >= 512) throw new PluginSupervisorError('incompatible')
-    this.admittedCatalogues.set(digest, Object.freeze([...new Set(ids)].sort()))
-  }
-  private retainRepoList(source: LifecycleOptions['repoList'], expected: string | undefined): void {
-    if (!source) return
-    if (!expected || pluginSha256(source.bytes) !== source.sha256) return refuse()
-    const parsed = parseRepoPluginList(source.bytes, this.options.target, source.appVersion)
-    if (parsed.sha256 !== expected) return refuse()
-    const fresh = parsed.legacyCatalogues.filter((one) => !this.admittedCatalogues.has(one.sha256))
-    if (this.admittedCatalogues.size + fresh.length > 512)
-      throw new PluginSupervisorError('incompatible')
-    for (const view of fresh)
-      this.retainCatalogue(
-        view.bytes,
-        view.releases.map((one) => one.id),
-      )
-  }
-  private retainLegacyRepoList(source: LifecycleOptions['legacyRepoList']): void {
-    if (!source) return
-    if (pluginSha256(source.bytes) !== source.sha256) return refuse()
-    const parsed = parseRepoPluginList(source.bytes, this.options.target, source.appVersion)
-    if (parsed.format !== 1) return refuse()
-    const fresh = parsed.legacyCatalogues.filter(
-      (view) => !this.admittedCatalogues.has(view.sha256),
-    )
-    if (this.admittedCatalogues.size + fresh.length > 512)
-      throw new PluginSupervisorError('incompatible')
-    for (const view of fresh)
-      this.retainCatalogue(
-        view.bytes,
-        view.releases.map((release) => release.id),
-      )
   }
   /** Only sources actually verified and admitted by this owner identify a legacy client's IDs. */
   legacyCatalogueIds(digest: string): readonly string[] {
@@ -192,9 +158,9 @@ export class PluginLifecycleController {
         if (this.requiresPreparedMutations()) throw new PluginSupervisorError('source-mismatch')
         return refuse()
       }
-      this.retainRepoList(next.repoList, next.repoCatalogueSha256)
-      this.retainLegacyRepoList(next.legacyRepoList)
-      this.retainCatalogue(
+      this.admittedCatalogues.retainRepoList(next.repoList, next.repoCatalogueSha256)
+      this.admittedCatalogues.retainLegacyRepoList(next.legacyRepoList)
+      this.admittedCatalogues.retain(
         next.catalogue.bytes,
         verified.entries.map((one) => one.id),
       )
@@ -377,15 +343,27 @@ export class PluginLifecycleController {
           (!current || !newerPluginVersion(checked.release.version, current.release.version)))
       )
         throw new PluginSupervisorError('policy-refused')
-      return Object.freeze({
-        action,
-        pluginId: id,
-        releaseDigest,
-        catalogueDigest,
-        sequence: this.options.state.inspect().sequence,
-        catalogueRevision: this.catalogueRevision,
-        installId: current?.installId ?? null,
-      })
+      return this.prepared(action, id, releaseDigest, catalogueDigest, current?.installId ?? null)
+    })
+  }
+  /** The proof a mutation carries into its fence: the release, catalogue and state it was made for. */
+  private prepared(
+    action: 'install' | 'update',
+    pluginId: string,
+    releaseDigest: string,
+    catalogueDigest: string,
+    installId: string | null,
+  ): PreparedPluginMutation {
+    const sequence = this.options.state.inspect().sequence
+    const { catalogueRevision } = this
+    return Object.freeze({
+      action,
+      pluginId,
+      releaseDigest,
+      catalogueDigest,
+      sequence,
+      catalogueRevision,
+      installId,
     })
   }
   private descriptor(install: Installation) {
@@ -490,86 +468,16 @@ export class PluginLifecycleController {
       const names = new Set([...releases.map((one) => one.id), ...state.guardIds])
       return {
         evidence: this.options.state.installationEvidence(),
-        cards: [...names].sort().map((id) => {
-          const active = activations.find((one) => one.pluginId === id),
-            release = releases.find((one) => one.id === id)
-          const name = this.options.names[id] ?? id
-          if (
-            typeof name !== 'string' ||
-            !name.length ||
-            name.length > 128 ||
-            /[\r\n\0]/.test(name)
-          )
-            return refuse()
-          return {
-            id,
-            name,
-            ...(active ? { installedVersion: active.release.version } : {}),
-            ...(active &&
-            release &&
-            newerPluginVersion(release.version, active.release.version) &&
-            release.platforms.some(
-              (one) => one.os === this.options.target.os && one.cpu === this.options.target.cpu,
-            )
-              ? { updateVersion: release.version }
-              : {}),
-            ...(this.runs.get(id)?.priorityClamped !== undefined
-              ? { priorityClamped: this.runs.get(id)!.priorityClamped }
-              : {}),
-            ...(!this.cleanup.has(id) &&
-            !this.blocks.has(id) &&
-            this.runs.has(id) &&
-            !this.runs.get(id)!.ended &&
-            (this.options.toolsUnavailable?.(id) || this.options.toolsPending?.(id))
-              ? {
-                  ...(this.options.toolsUnavailable?.(id)
-                    ? { toolsUnavailable: true as const }
-                    : {}),
-                  ...(toolsCause(this.options.toolsPending?.(id))
-                    ? { toolsPending: this.options.toolsPending!(id) }
-                    : {}),
-                  ...(toolsCause(this.options.toolsCause?.(id))
-                    ? { toolsCause: this.options.toolsCause!(id) }
-                    : {}),
-                }
-              : {}),
-            // An installed plugin that failed to start says why on the agents' plugin line.
-            ...(active &&
-            !this.runs.has(id) &&
-            !this.cleanup.has(id) &&
-            !this.blocks.has(id) &&
-            this.startFailures.has(id)
-              ? { toolsCause: this.startFailures.get(id)! }
-              : {}),
-            ...(state.pending?.next?.pluginId === id
-              ? { unavailableReason: 'operation-pending' }
-              : this.startFailures.has(id) || this.startDiagnostics.has(id)
-                ? {
-                    unavailableReason: 'plugin-start',
-                    startupDiagnostic: this.startDiagnostics.get(id),
-                  }
-                : this.cleanup.has(id) || this.blocks.has(id)
-                  ? { unavailableReason: 'cleanup-pending' }
-                  : {}),
-            installed:
-              !!active ||
-              (['uninstall', 'update'].includes(state.pending?.request.consent.action ?? '') &&
-                state.pending?.next?.pluginId === id),
-            state:
-              this.cleanup.has(id) || this.blocks.has(id) || this.startFailures.has(id)
-                ? 'Unavailable'
-                : active
-                  ? this.runs.has(id) && !this.runs.get(id)!.ended
-                    ? 'Running'
-                    : 'Installed'
-                  : release?.platforms.some(
-                        (one) =>
-                          one.os === this.options.target.os && one.cpu === this.options.target.cpu,
-                      )
-                    ? 'Available'
-                    : 'Unavailable',
-          } as PluginCard
-        }),
+        cards: [...names].sort().map((id) =>
+          pluginCard(id, activations, releases, state.pending, {
+            options: this.options,
+            runs: this.runs,
+            cleanup: this.cleanup,
+            blocks: this.blocks,
+            startFailures: this.startFailures,
+            startDiagnostics: this.startDiagnostics,
+          }),
+        ),
         cleanupPending: [...this.cleanup].sort(),
       }
     })
@@ -618,18 +526,26 @@ export class PluginLifecycleController {
       })
   }
   async attach(sink: WorkspaceProjection): Promise<LifecycleWorkspace> {
-    if (
-      !z.uuid().safeParse(sink.workspaceId).success ||
+    const attached = () =>
       [...this.workspaces.values()].some(
         (one) => one.live && one.sink.workspaceId === sink.workspaceId,
       )
+    if (!z.uuid().safeParse(sink.workspaceId).success || attached()) return refuse()
+    await Promise.all(
+      this.options.state
+        .readWorkspaceAdmission()
+        .installations.map(({ pluginId }) =>
+          this.updateWhileStopped(pluginId).catch((error) =>
+            console.warn(`[plugins] ${pluginId}: kept the installed release`, error),
+          ),
+        ),
     )
-      return refuse()
+    if (attached()) return refuse()
     const handle = Object.freeze({}) as LifecycleWorkspace
     const workspace: Workspace = { sink, installs: new Map(), live: true }
     this.workspaces.set(handle, workspace)
     try {
-      // Attaching writes nothing; a plugin with a pending operation never starts its old release.
+      // Only the update above writes; a plugin with a pending operation never starts its old release.
       await Promise.all(
         this.options.state.readWorkspaceAdmission().installations.map((installed) =>
           this.withPlugin(installed.pluginId, async () => {
@@ -943,7 +859,7 @@ export class PluginLifecycleController {
     id: string,
     operationId: string = randomUUID(),
   ): Promise<void> {
-    return this.updateMutation(handle, id, undefined, operationId)
+    return this.updateMutation(this.workspace(handle), id, undefined, operationId)
   }
   async updatePrepared(
     handle: LifecycleWorkspace,
@@ -954,23 +870,82 @@ export class PluginLifecycleController {
   ): Promise<void> {
     if (!prepared || !this.requiresPreparedMutations())
       throw new PluginSupervisorError('policy-refused')
-    return this.updateMutation(handle, id, prepared, operationId, transfer)
+    return this.updateMutation(this.workspace(handle), id, prepared, operationId, transfer)
+  }
+  /**
+   * A plugin this service has not started takes a newer release whose review shows nothing new
+   * (the same authors and permissions), from the vault only; a release not yet there is fetched
+   * in the background for the next stopped start. Otherwise the installed release starts as before.
+   */
+  private async updateWhileStopped(id: string): Promise<void> {
+    const stopped = () => !this.runs.has(id) && !this.attempted.has(id)
+    if (
+      !stopped() ||
+      this.blocks.has(id) ||
+      this.cleanup.has(id) ||
+      !this.requiresPreparedMutations() ||
+      this.options.state.inspect().pending
+    )
+      return
+    const before = this.current(id),
+      catalogue = this.catalogue(),
+      release = catalogue.entries.find((one) => one.id === id)
+    if (
+      !before ||
+      !release ||
+      release.legacy ||
+      this.reviewNeeded.has(release.archive.sha256) ||
+      !newerPluginVersion(release.version, before.release.version) ||
+      !release.platforms.some(
+        (one) => one.os === this.options.target.os && one.cpu === this.options.target.cpu,
+      )
+    )
+      return
+    const inVault = await this.vault.load(release, catalogue).catch(() => null)
+    if (!inVault) return this.stageInBackground(release)
+    const installed = releaseDisclosure(await this.vault.load(this.descriptor(before)))
+    const preflight = await this.mutationPackage(id)
+    const changes = disclosureChanges(releaseDisclosure(preflight.checked), installed)
+    if (changes.authors || changes.permissions) {
+      this.reviewNeeded.add(release.archive.sha256)
+      return
+    }
+    if (!stopped()) return
+    const digest = this.mutationCatalogueDigest()
+    const prepared = this.prepared('update', id, release.archive.sha256, digest, before.installId)
+    await this.updateMutation(null, id, prepared, randomUUID(), undefined, preflight)
+    logInfo('plugins', 'automatic update', {
+      plugin: id,
+      from: before.release.version,
+      to: release.version,
+    })
+  }
+  /** Fetches and verifies a release into the vault without holding anything back; once at a time. */
+  private stageInBackground(release: Readonly<PluginRelease>): void {
+    const digest = release.archive.sha256,
+      proof = this.options.catalogue
+    if (this.staging.has(digest)) return
+    this.staging.add(digest)
+    void (this.options.download ?? downloadPluginArchive)(release, new AbortController().signal)
+      .then((bytes) => this.vault.stage(release, bytes, proof))
+      .catch((error) => console.warn(`[plugins] ${release.id}: release not fetched`, error))
+      .finally(() => this.staging.delete(digest))
   }
   private async updateMutation(
-    handle: LifecycleWorkspace,
+    workspace: Workspace | null,
     id: string,
     prepared: PreparedPluginMutation | undefined,
     operationId: string,
     transfer?: PluginArchiveTransfer,
+    prechecked?: Awaited<ReturnType<PluginLifecycleController['mutationPackage']>>,
   ): Promise<void> {
-    const workspace = this.workspace(handle)
     this.requirePreparation(id, 'update', prepared)
     if (
       this.requiresPreparedMutations() &&
       !this.catalogue().entries.find((release) => release.id === id)
     )
       return refuse()
-    const checking = this.mutationPreflight(id, operationId, transfer)
+    const checking = prechecked ?? this.mutationPreflight(id, operationId, transfer)
     const preflight = checking ? await checking : undefined
     let token: symbol | undefined = this.requiresPreparedMutations() ? undefined : this.block(id)
     try {
@@ -978,6 +953,8 @@ export class PluginLifecycleController {
         transfer?.signal.throwIfAborted()
         this.requirePreparation(id, 'update', prepared)
         if (preflight && this.options.catalogue !== preflight.proof) return refuse()
+        // An update nobody asked for never stops a run that started meanwhile.
+        if (!workspace && (this.runs.has(id) || this.attempted.has(id))) return refuse()
         if (this.requiresPreparedMutations()) token = this.block(id)
         const state = this.options.state.inspect()
         const prior = state.operations.find(
@@ -1029,7 +1006,7 @@ export class PluginLifecycleController {
         // Cache the verified replacement durably before reserving an update. Recovery needs no download.
         if (bytes) await this.vault.stage(release, bytes, this.options.catalogue)
         this.options.fault?.('staged')
-        if (!workspace.live) return refuse()
+        if (workspace && !workspace.live) return refuse()
         const updateState = this.options.state.inspect()
         const operation = this.options.state.prepare({
           operationId,

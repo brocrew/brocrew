@@ -95,9 +95,11 @@ async function setup(installed = false, legacyEntry = false, v1Owner = false) {
     expect(seeded.guards[0]?.release.archiveSha256).toBe(first.release.archive.sha256)
     expect(seeded.guards[0]?.release.version).toBe(first.release.version)
   }
-  offer = next
-  options.catalogue = catalogue(next)
   const controller = await PluginLifecycleController.open(options)
+  // The plugin runs for another workspace, so the newer release waits for the person's Update.
+  if (installed) await controller.attach(projection().sink)
+  offer = next
+  await controller.refreshCatalogue(pluginSha256(catalogue(next).bytes))
   // Exercise the same workspace-handle proxy the real owner uses.
   const key = randomBytes(32).toString('hex')
   const bridge = await servePersonPluginControl({

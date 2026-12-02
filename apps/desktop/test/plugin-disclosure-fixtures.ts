@@ -193,10 +193,12 @@ export async function disclosureFixture(
     expect(seeded.guards[0]?.release.archiveSha256).toBe(first.release.archive.sha256)
     expect(seeded.guards[0]?.release.version).toBe(first.release.version)
   }
-  offered = next
-  ownerOptions.catalogue = { bytes: next.bytes }
   const controller = await PluginLifecycleController.open(ownerOptions),
     key = randomBytes(32).toString('hex')
+  // The plugin runs for another workspace, so the newer release waits for the person's Update.
+  if (options.installed) await controller.attach(projection().sink)
+  offered = next
+  await controller.refreshCatalogue(pluginSha256(next.bytes))
   const bridge = await servePersonPluginControl({
     root: f.root,
     key,
