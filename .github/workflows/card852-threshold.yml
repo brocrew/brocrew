@@ -1,0 +1,35 @@
+# One-off (W4.1430.294.24): card 852's Windows commit pauses on today's main, SQLite's own checkpoint
+# at 1000, 500 and 250 pages, interleaved. Fictional data only; nothing here lands.
+name: Card 852 threshold measurement (one-off)
+on:
+  push:
+    branches: ['oneoff/card852-threshold-*']
+permissions:
+  contents: read
+jobs:
+  measure:
+    runs-on: windows-2022
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-desktop
+      - name: Measure
+        shell: bash
+        run: |
+          set -euo pipefail
+          export CARD852_OUT="$(node -p "require('node:path').resolve('card852.jsonl')")"
+          export CARD852_SECONDS=90
+          pnpm exec vitest run --project desktop apps/desktop/test/card852-threshold.probe.test.ts 2>&1 | tee card852.log
+          node -e "const rows = require('node:fs').readFileSync(process.env.CARD852_OUT, 'utf8').trim().split(/\\r?\\n/).map(JSON.parse); if (rows.length !== 13) throw Error('Expected thirteen rows, got ' + rows.length)"
+      - name: Keep the raw measurement and log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: card852-threshold
+          path: |
+            card852.jsonl
+            card852.log
+          if-no-files-found: warn
+          retention-days: 7
