@@ -4,7 +4,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { spawn } from 'node:child_process'
 import { buildSync } from 'esbuild'
-import { afterEach, expect, it, onTestFailed } from 'vitest'
+import { afterAll, afterEach, beforeAll, expect, it, onTestFailed } from 'vitest'
 import { createProfileStore } from '../src/profiles/store.js'
 import { createSharedProfileStore } from '../src/profiles/sharedStore.js'
 import { identity, ownerState, withSharedLock } from '../src/profiles/sharedLock.js'
@@ -14,6 +14,35 @@ afterEach(() => {
   for (const c of children.splice(0)) if (c.exitCode === null) c.kill('SIGKILL')
   for (const p of roots.splice(0)) fs.rmSync(p, { recursive: true, force: true })
 })
+// The worker bundle and its Windows birth helper are the same for every test: build and copy them
+// once per file. Each test still gets its own registry, homes and barrier files.
+let built: string | undefined
+const workerBundle = () => {
+  if (built) return built
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fictional-shared-race-worker-'))
+  buildSync({
+    entryPoints: [fileURLToPath(new URL('./shared-worker.ts', import.meta.url))],
+    outfile: path.join(dir, 'worker.mjs'),
+    bundle: true,
+    platform: 'node',
+    format: 'esm',
+  })
+  if (process.platform === 'win32') {
+    fs.mkdirSync(path.join(dir, 'bin'))
+    fs.copyFileSync(
+      new URL('../src/profiles/bin/chrome-process-birth.exe', import.meta.url),
+      path.join(dir, 'bin/chrome-process-birth.exe'),
+    )
+  }
+  return (built = path.join(dir, 'worker.mjs'))
+}
+// Built in the hook, under its own limit, so no test pays for it within its 5 s.
+beforeAll(() => {
+  workerBundle()
+})
+afterAll(() => {
+  if (built) fs.rmSync(path.dirname(built), { recursive: true, force: true })
+})
 function fixture() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'fictional-shared-race-'))
   roots.push(root)
@@ -21,21 +50,7 @@ function fixture() {
   const home = path.join(root, 'local')
   fs.mkdirSync(shared)
   fs.mkdirSync(home)
-  const worker = path.join(root, 'worker.mjs')
-  buildSync({
-    entryPoints: [fileURLToPath(new URL('./shared-worker.ts', import.meta.url))],
-    outfile: worker,
-    bundle: true,
-    platform: 'node',
-    format: 'esm',
-  })
-  if (process.platform === 'win32') {
-    fs.mkdirSync(path.join(root, 'bin'))
-    fs.copyFileSync(
-      new URL('../src/profiles/bin/chrome-process-birth.exe', import.meta.url),
-      path.join(root, 'bin/chrome-process-birth.exe'),
-    )
-  }
+  const worker = workerBundle()
   const open = () =>
     createSharedProfileStore({
       home,
