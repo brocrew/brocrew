@@ -1,17 +1,11 @@
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { agentCallerId } from '../src/main/runtime/agent-tools'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { FakeProviderSessions, FakeRuntime } from '@brobot2/runtime/testing'
+import { FakeProviderSessions } from '@brobot2/runtime/testing'
 import { type AgentToolset } from '@brobot2/runtime'
 import type { Provider } from '@brobot2/shared'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { openDatabase, type AppDatabase } from '../src/main/db/connection'
-import { applyMigrations } from '../src/main/db/migrate'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { AppDatabase } from '../src/main/db/connection'
 import {
-  createSessionStore,
   eachOrSkipped,
   ledgersSkippedOf,
   readOrSkip,
@@ -19,16 +13,11 @@ import {
   type SessionStore,
 } from '../src/main/db/session-store'
 import { rowsUnreadOnce } from '../src/shared/rows-unread'
-import { RuntimeHost } from '../src/main/runtime/runtime-host'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
+import type { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { DEFAULT_PROFILE_ID } from '../src/shared/runtime-ipc'
 import { ToolWatchingRuntime } from './lib/provider-double'
-import {
-  fixtureProviderConfig,
-  RecordingSink,
-  syntheticProviderHome,
-  neutralHostDeps,
-} from './lib/host-fixture'
+import { RecordingSink } from './lib/host-fixture'
+import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
 import { callOn } from './helpers/call-tool'
 
 /**
@@ -45,9 +34,6 @@ import { callOn } from './helpers/call-tool'
  * 🔒 The provider is a double, every directory is temporary, and no live app, port, provider home
  * or `auth.json` is touched.
  */
-
-const here = dirname(fileURLToPath(import.meta.url))
-const migrationsDir = join(here, '../src/main/db/migrations')
 
 const NOW = 1_800_000_000_000
 
@@ -143,7 +129,10 @@ describe('D-017 · the two tallies, pure', () => {
 /* ══════════════════ §3 · a torn instruction row is skipped, never the whole read ══════════════════ */
 
 describe('D-017 · the instruction-ask ledger', () => {
-  let userData: string
+  const scratch = hostsOverAScratchDatabase('brobot2-bad-row-asks-', {
+    now: () => tick(),
+    synthetic: true,
+  })
   let workspace: string
   let db: AppDatabase
   let store: SessionStore
@@ -153,31 +142,13 @@ describe('D-017 · the instruction-ask ledger', () => {
   const tick = (): number => clock++
 
   beforeEach(() => {
-    userData = mkdtempSync(join(tmpdir(), 'brobot2-bad-row-asks-'))
-    workspace = mkdtempSync(join(tmpdir(), 'brobot2-bad-row-asks-cwd-'))
-    db = openDatabase(join(userData, 'brobot2.sqlite'))
-    applyMigrations(db, migrationsDir)
+    ;({ db, store } = scratch)
+    workspace = scratch.folder('brobot2-bad-row-asks-cwd-')
     clock = NOW
-    store = createSessionStore(db, tick)
-    host = new RuntimeHost({
-      store,
-      ...neutralHostDeps(() => userData),
-      createRuntime: (provider: Provider) => new FakeRuntime(provider),
-      prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
+    host = scratch.host({
       newSessionId: () => `sess_bad_row_asks_${String(tick())}`,
-      now: tick,
-      readProviderConfig: fixtureProviderConfig,
     })
     window = new RecordingSink('webContents:1')
-  })
-
-  afterEach(async () => {
-    await host.closeAll()
-    db.close()
-    rmSync(userData, { recursive: true, force: true })
-    rmSync(workspace, { recursive: true, force: true })
   })
 
   const personOpens = async (profileId: string): Promise<string> => {
@@ -301,45 +272,26 @@ describe('D-017 · the instruction-ask ledger', () => {
 /* ══════════════════ §4 · the launch sweep's own sentence ══════════════════ */
 
 describe("D-017 · the launch sweep's own sentence", () => {
+  const scratch = hostsOverAScratchDatabase('brobot2-bad-row-sweep-', {
+    now: () => tick(),
+    synthetic: true,
+  })
   let userData: string
-  let db: AppDatabase
   let store: SessionStore
-  let hosts: RuntimeHost[]
   let clock: number
   const tick = (): number => clock++
 
-  const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost({
-      store,
-      ...neutralHostDeps(() => userData),
-      createRuntime: (provider: Provider) => new FakeRuntime(provider),
-      prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
+  const buildHost = (): RuntimeHost =>
+    scratch.host({
       newSessionId: () => `sess_sweep_${String(tick())}`,
-      now: tick,
-      readProviderConfig: fixtureProviderConfig,
     })
-    hosts.push(built)
-    return built
-  }
 
   beforeEach(() => {
-    userData = mkdtempSync(join(tmpdir(), 'brobot2-bad-row-sweep-'))
-    db = openDatabase(join(userData, 'brobot2.sqlite'))
-    applyMigrations(db, migrationsDir)
+    ;({ dir: userData, store } = scratch)
     clock = NOW
-    store = createSessionStore(db, tick)
-    hosts = []
     // ⚑ **The first launch** — nothing has happened yet, standing for the run that will hand out
     // the work below and then die without a graceful quit.
     buildHost()
-  })
-
-  afterEach(async () => {
-    for (const built of hosts) await built.closeAll()
-    db.close()
-    rmSync(userData, { recursive: true, force: true })
   })
 
   it("the launch sweep's line for an ordinary settle carries no skipped-ledger suffix", () => {
@@ -403,6 +355,7 @@ describe("D-017 · the launch sweep's own sentence", () => {
 /* ══════════════════ §5 · a torn ROW inside one ledger is not a skipped LEDGER ══════════════════ */
 
 describe('D-017 · a torn row inside one ledger is not a skipped ledger', () => {
+  const scratch = hostsOverAScratchDatabase('brobot2-bad-row-two-counts-', { now: () => tick() })
   let userData: string
   let db: AppDatabase
   let store: SessionStore
@@ -410,16 +363,8 @@ describe('D-017 · a torn row inside one ledger is not a skipped ledger', () => 
   const tick = (): number => clock++
 
   beforeEach(() => {
-    userData = mkdtempSync(join(tmpdir(), 'brobot2-bad-row-two-counts-'))
-    db = openDatabase(join(userData, 'brobot2.sqlite'))
-    applyMigrations(db, migrationsDir)
+    ;({ dir: userData, db, store } = scratch)
     clock = NOW
-    store = createSessionStore(db, tick)
-  })
-
-  afterEach(() => {
-    db.close()
-    rmSync(userData, { recursive: true, force: true })
   })
 
   /** `two-counts-and-one-moment.test.ts`'s fixture, copied for the one world it needs. */
@@ -481,12 +426,12 @@ describe('D-017 · a torn row inside one ledger is not a skipped ledger', () => 
 /* ══════════════════ §7 · a healthy record never claims it could not be read ══════════════════ */
 
 describe('D-017 · a healthy record never claims it could not be read', () => {
-  let userData: string
+  const scratch = hostsOverAScratchDatabase('brobot2-bad-row-record-', {
+    now: () => tick(),
+    synthetic: true,
+  })
   let root: string
-  let db: AppDatabase
-  let store: SessionStore
   let host: RuntimeHost
-  let hosts: RuntimeHost[]
   let handed: AgentToolset[]
   let issued: FakeProviderSessions
   let counter: number
@@ -494,41 +439,20 @@ describe('D-017 · a healthy record never claims it could not be read', () => {
   let window: RecordingSink
   const tick = (): number => clock++
 
-  const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost({
-      store,
-      ...neutralHostDeps(() => userData),
+  const buildHost = (): RuntimeHost =>
+    scratch.host({
       createRuntime: (provider: Provider) => new ToolWatchingRuntime(provider, handed, issued),
-      prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
       newSessionId: () => `sess_${String(++counter)}`,
-      now: tick,
-      readProviderConfig: fixtureProviderConfig,
     })
-    hosts.push(built)
-    return built
-  }
 
   beforeEach(() => {
-    userData = mkdtempSync(join(tmpdir(), 'brobot2-bad-row-record-'))
-    root = mkdtempSync(join(tmpdir(), 'brobot2-bad-row-record-root-'))
-    db = openDatabase(join(userData, 'brobot2.sqlite'))
-    applyMigrations(db, migrationsDir)
+    root = scratch.folder('brobot2-bad-row-record-root-')
     clock = NOW
-    store = createSessionStore(db, tick)
     counter = 0
-    hosts = []
     handed = []
     issued = new FakeProviderSessions()
     host = buildHost()
     window = new RecordingSink('webContents:1')
-  })
-
-  afterEach(async () => {
-    for (const built of hosts) await built.closeAll()
-    db.close()
-    for (const dir of [userData, root]) rmSync(dir, { recursive: true, force: true })
   })
 
   const personOpens = async (profileId: string): Promise<string> => {

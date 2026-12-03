@@ -1,27 +1,16 @@
 import { ToolWatchingRuntime } from './lib/provider-double'
-import {
-  RecordingSink,
-  neutralHostDeps,
-  syntheticProviderHome,
-  fixtureProviderConfig,
-} from './lib/host-fixture'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { RecordingSink } from './lib/host-fixture'
+import { beforeEach, describe, expect, it } from 'vitest'
 import { FakeProviderSessions } from '@brobot2/runtime/testing'
 import type { AgentToolset } from '@brobot2/runtime'
 import type { Provider } from '@brobot2/shared'
-import { type AppDatabase, openDatabase } from '../src/main/db/connection'
-import { applyMigrations } from '../src/main/db/migrate'
+import type { AppDatabase } from '../src/main/db/connection'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import type { ExternalMcpServerRow } from '../src/shared/external-mcp'
 import type { IdentityUse } from '../src/shared/agent-roster'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
 import type { RuntimeEventSink } from '../src/main/runtime/runtime-host'
 import { executeRuntimeCommand } from '../src/main/runtime/ipc'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { providerForALaunch } from '../src/renderer/src/lib/agent-store'
 import { providerTakesEffectNextTime } from '../src/renderer/src/lib/front-door-words'
 import {
@@ -32,61 +21,39 @@ import {
   type AgentIdentity,
 } from '../src/shared/runtime-ipc'
 import { callOn } from './helpers/call-tool'
+import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
 
 const PROJECT_MANAGER_PROFILE_ID = 'project-manager'
 
-const here = dirname(fileURLToPath(import.meta.url))
-const migrationsFolder = join(here, '../src/main/db/migrations')
-
 describe('433 §A · the provider a person can change', () => {
-  let userData: string
+  const scratch = hostsOverAScratchDatabase('brobot2-provider-', {
+    now: () => tick(),
+    idsAcrossHosts: true,
+    synthetic: true,
+  })
   let root: string
   let db: AppDatabase
   let store: SessionStore
   let host: RuntimeHost
-  let hosts: RuntimeHost[]
   let handed: AgentToolset[]
   let issued: FakeProviderSessions
-  let counter: number
   let clock: number
   let window: RecordingSink
   const tick = (): number => clock++
 
-  const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost({
-      store,
-      ...neutralHostDeps(() => userData),
+  const buildHost = (): RuntimeHost =>
+    scratch.host({
       createRuntime: (provider: Provider) => new ToolWatchingRuntime(provider, handed, issued),
-      prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
-      newSessionId: () => `sess_${++counter}`,
-      now: tick,
-      readProviderConfig: fixtureProviderConfig,
     })
-    hosts.push(built)
-    return built
-  }
 
   beforeEach(() => {
-    userData = mkdtempSync(join(tmpdir(), 'brobot2-provider-'))
-    root = mkdtempSync(join(tmpdir(), 'brobot2-provider-root-'))
-    db = openDatabase(join(userData, 'brobot2.sqlite'))
-    applyMigrations(db, migrationsFolder)
+    ;({ db, store } = scratch)
+    root = scratch.folder('brobot2-provider-root-')
     clock = Date.UTC(2030, 0, 1)
-    store = createSessionStore(db, tick)
-    counter = 0
-    hosts = []
     handed = []
     issued = new FakeProviderSessions()
     host = buildHost()
     window = new RecordingSink('webContents:1')
-  })
-
-  afterEach(async () => {
-    for (const built of hosts) await built.closeAll()
-    db.close()
-    for (const dir of [userData, root]) rmSync(dir, { recursive: true, force: true })
   })
 
   const ask = (

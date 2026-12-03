@@ -1,27 +1,15 @@
 import { newConversationGive } from './lib/give-fixture'
 import { waitFor } from './lib/f093-host'
-import {
-  RecordingSink,
-  syntheticProviderHome,
-  neutralHostDeps,
-  fixtureProviderConfig,
-} from './lib/host-fixture'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { FakeProviderSessions } from '@brobot2/runtime/testing'
-import type { FakeSessionHandle } from '@brobot2/runtime/testing'
+import { RecordingSink, neutralHostDeps } from './lib/host-fixture'
+import { beforeEach, describe, expect, it } from 'vitest'
+import { FakeProviderSessions, type FakeSessionHandle } from '@brobot2/runtime/testing'
 import type { Provider } from '@brobot2/shared'
-import { type AppDatabase, openDatabase } from '../src/main/db/connection'
-import { applyMigrations } from '../src/main/db/migrate'
-import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
+import type { SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost } from './helpers/giver-notice-host'
-import { type ToolName } from '../src/main/runtime/agent-tools'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
+import type { ToolName } from '../src/main/runtime/agent-tools'
 import { ProviderDouble, anOpenGate } from './lib/provider-double'
 import { callAs } from './helpers/call-tool'
+import { hostsOverAScratchDatabase, syntheticHomesUnder } from './lib/hosts-over-a-scratch-database'
 
 /**
  * # 🔴 690 · the wake says only what is true — `675` F-a and F-h, at `resume_agent`
@@ -36,16 +24,13 @@ import { callAs } from './helpers/call-tool'
  * `detail.said` (§1.1), starts a child that errored in place again and delivers (§1.2), and keeps
  * the table's sentence for a message to itself (§2.2).
  */
-const here = dirname(fileURLToPath(import.meta.url))
-const migrationsFolder = join(here, '../src/main/db/migrations')
 
 describe('690 · the wake says only what is true', () => {
+  const scratch = hostsOverAScratchDatabase('brobot2-690-', { now: () => tick() })
   let userData: string
   let root: string
-  let db: AppDatabase
   let store: SessionStore
   let host: RuntimeHost
-  let hosts: RuntimeHost[]
   let handles: FakeSessionHandle[]
   let counter: number
   let clock: number
@@ -53,36 +38,24 @@ describe('690 · the wake says only what is true', () => {
   const tick = (): number => clock++
 
   beforeEach(() => {
-    userData = mkdtempSync(join(tmpdir(), 'brobot2-690-'))
-    root = mkdtempSync(join(tmpdir(), 'brobot2-690-root-'))
-    db = openDatabase(join(userData, 'brobot2.sqlite'))
-    applyMigrations(db, migrationsFolder)
+    ;({ dir: userData, store } = scratch)
+    root = scratch.folder('brobot2-690-root-')
     clock = 6_900_000
-    store = createSessionStore(db, tick)
     counter = 0
-    hosts = []
     handles = []
     const issued = new FakeProviderSessions()
     const gate = anOpenGate()
-    host = new RuntimeHost({
-      store,
-      ...neutralHostDeps(() => userData),
-      createRuntime: (provider: Provider) => new ProviderDouble(provider, handles, issued, gate),
-      prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
-      newSessionId: () => `sess_${++counter}`,
-      now: tick,
-      readProviderConfig: fixtureProviderConfig,
-    })
-    hosts.push(host)
+    host = scratch.track(
+      new RuntimeHost({
+        store,
+        ...neutralHostDeps(() => userData),
+        ...syntheticHomesUnder(() => userData),
+        createRuntime: (provider: Provider) => new ProviderDouble(provider, handles, issued, gate),
+        newSessionId: () => `sess_${++counter}`,
+        now: tick,
+      }),
+    )
     window = new RecordingSink('webContents:1')
-  })
-
-  afterEach(async () => {
-    for (const built of hosts) await built.closeAll()
-    db.close()
-    for (const dir of [userData, root]) rmSync(dir, { recursive: true, force: true })
   })
 
   const callOn = (caller: string, name: ToolName, args: Record<string, unknown> = {}) =>

@@ -1,28 +1,19 @@
 import { waitFor } from './lib/f093-host'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { FakeProviderSessions } from '@brobot2/runtime/testing'
-import type { FakeSessionHandle } from '@brobot2/runtime/testing'
+import { beforeEach, describe, expect, it } from 'vitest'
+import { FakeProviderSessions, type FakeSessionHandle } from '@brobot2/runtime/testing'
 import type { Provider } from '@brobot2/shared'
-import { type AppDatabase, openDatabase } from '../src/main/db/connection'
-import { applyMigrations } from '../src/main/db/migrate'
-import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
+import type { AppDatabase } from '../src/main/db/connection'
+import type { SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { agentToolsFor, type ToolName } from '../src/main/runtime/agent-tools'
 import { RESOURCE_TITLE_CHARS, resourceTitle, resourcesRoot } from '../src/main/resources/resources'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { formOfName, type DocumentForm } from '../src/shared/documents'
 import { ProviderDouble, anOpenGate, type ResumeGate } from './lib/provider-double'
-import {
-  fixtureProviderConfig,
-  RecordingSink,
-  syntheticProviderHome,
-  neutralHostDeps,
-} from './lib/host-fixture'
+import { RecordingSink } from './lib/host-fixture'
+import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
 
 /**
  * # D-026 · R2 — a kept file is titled by what its own bytes say
@@ -398,12 +389,14 @@ describe('D-026 · the rule: a kept file is titled by what its own bytes say', (
 // §2 · the doors
 // ─────────────────────────────────────────────────────────────────────────────────────────────
 
-const here = dirname(fileURLToPath(import.meta.url))
-const migrationsFolder = join(here, '../src/main/db/migrations')
-
 type Answered = { structured: Record<string, unknown>; text: string }
 
 describe('D-026 · the doors: every way a file is kept writes the title its bytes give', () => {
+  const scratch = hostsOverAScratchDatabase('brobot2-d026-titles-', {
+    now: () => tick(),
+    idsAcrossHosts: true,
+    synthetic: true,
+  })
   let userData: string
   let root: string
   let db: AppDatabase
@@ -411,42 +404,23 @@ describe('D-026 · the doors: every way a file is kept writes the title its byte
   let host: RuntimeHost
   let handles: FakeSessionHandle[]
   let issued: FakeProviderSessions
-  let counter: number
   let clock: number
   let window: RecordingSink
   let gate: ResumeGate
   const tick = (): number => clock++
 
   beforeEach(() => {
-    userData = mkdtempSync(join(tmpdir(), 'brobot2-d026-titles-'))
-    root = mkdtempSync(join(tmpdir(), 'brobot2-d026-titles-root-'))
-    db = openDatabase(join(userData, 'brobot2.sqlite'))
-    applyMigrations(db, migrationsFolder)
+    ;({ dir: userData, db, store } = scratch)
+    root = scratch.folder('brobot2-d026-titles-root-')
     clock = 9_260_000
-    store = createSessionStore(db, tick)
-    counter = 0
     handles = []
     issued = new FakeProviderSessions()
     gate = anOpenGate()
     window = new RecordingSink('webContents:1')
-    host = new RuntimeHost({
-      store,
-      ...neutralHostDeps(() => userData),
+    host = scratch.host({
       createRuntime: (provider: Provider) => new ProviderDouble(provider, handles, issued, gate),
-      prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
       resourcesRoot: () => resourcesRoot(userData),
-      newSessionId: () => `sess_${++counter}`,
-      now: tick,
-      readProviderConfig: fixtureProviderConfig,
     })
-  })
-
-  afterEach(async () => {
-    await host.closeAll()
-    db.close()
-    for (const dir of [userData, root]) rmSync(dir, { recursive: true, force: true })
   })
 
   // ───────────────────────────────────────────────────────────────────────────────────────────

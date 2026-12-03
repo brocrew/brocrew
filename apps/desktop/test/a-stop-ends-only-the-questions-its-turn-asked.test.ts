@@ -4,30 +4,17 @@ import { callOn } from './helpers/call-tool'
 import { waitFor } from './lib/f093-host'
 import type { RequestState } from '../src/shared/question-contracts'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 import { FakeProviderSessions, FakeRuntime, type FakeSessionHandle } from '@brobot2/runtime/testing'
 import type { AgentToolset, ResumeOptions, SessionRef, StartOptions } from '@brobot2/runtime'
 import type { Provider } from '@brobot2/shared'
-import { type AppDatabase, openDatabase } from '../src/main/db/connection'
-import { applyMigrations } from '../src/main/db/migrate'
-import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
+import type { SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { theQuestionsAStopEnded } from '../src/main/runtime/turn-origin'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { REQUEST_IS_OPEN } from '../src/shared/questions'
 import { withoutWhatThisAppAdds } from './lib/what-this-app-adds'
-import {
-  fixtureProviderConfig,
-  syntheticProviderHome,
-  neutralHostDeps,
-  RecordingSink,
-} from './lib/host-fixture'
-
-const migrationsFolder = join(dirname(fileURLToPath(import.meta.url)), '../src/main/db/migrations')
+import { RecordingSink } from './lib/host-fixture'
+import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
 
 /**
  * A stop of a conversation's turn ends the questions that turn asked, and every card its provider
@@ -65,17 +52,18 @@ describe('a stop ends only the questions its turn asked, and tells the asker', (
     }
   }
 
-  let userData: string
+  const scratch = hostsOverAScratchDatabase('brobot2-stop-questions-', {
+    now: () => tick(),
+    idsAcrossHosts: true,
+    synthetic: true,
+  })
   let root: string
-  let db: AppDatabase
   let store: SessionStore
   let host: RuntimeHost
-  let hosts: RuntimeHost[]
   let handed: AgentToolset[]
   /** Every handle a start issued, in order: a give's helper is the newest. */
   let started: FakeSessionHandle[]
   let issued: FakeProviderSessions
-  let counter: number
   let clock: number
   /** How far the clock moves at each read: one millisecond, none, or back. */
   let step: number
@@ -86,43 +74,21 @@ describe('a stop ends only the questions its turn asked, and tells the asker', (
     return at
   }
 
-  const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost({
-      store,
-      ...neutralHostDeps(() => userData),
+  const buildHost = (): RuntimeHost =>
+    scratch.host({
       createRuntime: (provider: Provider) => new ToolWatchingRuntime(provider, handed, issued),
-      prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
-      newSessionId: () => `sess_${++counter}`,
-      now: tick,
-      readProviderConfig: fixtureProviderConfig,
     })
-    hosts.push(built)
-    return built
-  }
 
   beforeEach(() => {
-    userData = mkdtempSync(join(tmpdir(), 'brobot2-stop-questions-'))
-    root = mkdtempSync(join(tmpdir(), 'brobot2-stop-questions-root-'))
-    db = openDatabase(join(userData, 'brobot2.sqlite'))
-    applyMigrations(db, migrationsFolder)
+    ;({ store } = scratch)
+    root = scratch.folder('brobot2-stop-questions-root-')
     clock = 9_000_000
     step = 1
-    store = createSessionStore(db, tick)
-    counter = 0
-    hosts = []
     handed = []
     started = []
     issued = new FakeProviderSessions()
     host = buildHost()
     window = new RecordingSink('webContents:1')
-  })
-
-  afterEach(async () => {
-    for (const built of hosts) await built.closeAll()
-    db.close()
-    for (const dir of [userData, root]) rmSync(dir, { recursive: true, force: true })
   })
 
   const personOpens = personOpener(() => ({ host, root, window }), 'ask')

@@ -1,29 +1,17 @@
 import { giveANewWorkerItsFirstTask } from './lib/give-fixture'
 import { ToolWatchingResumeRuntime as ToolWatchingRuntime } from './lib/provider-double'
-import {
-  neutralHostDeps,
-  RecordingSink,
-  syntheticProviderHome,
-  fixtureProviderConfig,
-} from './lib/host-fixture'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { FakeProviderSessions } from '@brobot2/runtime/testing'
+import { RecordingSink } from './lib/host-fixture'
+import { beforeEach, describe, expect, it } from 'vitest'
+import { FakeProviderSessions, type FakeSessionHandle } from '@brobot2/runtime/testing'
 import type { AgentToolset, StartOptions } from '@brobot2/runtime'
-import type { FakeSessionHandle } from '@brobot2/runtime/testing'
 import type { Provider } from '@brobot2/shared'
-import { type AppDatabase, openDatabase } from '../src/main/db/connection'
-import { applyMigrations } from '../src/main/db/migrate'
-import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
+import type { SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
 import type { CallerIdentity } from '../src/main/runtime/runtime-host'
 import { TOOL_REFUSALS, agentCallerId, refuseTool } from '../src/main/runtime/agent-tools'
 import { SPAWN_RAILS, describeRail } from '../src/main/runtime/spawn-rails'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { callOn } from './helpers/call-tool'
+import { hostsOverAScratchDatabase, syntheticHomesUnder } from './lib/hosts-over-a-scratch-database'
 
 /**
  * 🔴 **374 · the rails a message passes.**
@@ -40,16 +28,15 @@ import { callOn } from './helpers/call-tool'
  * this app built for it rather than through an identity the test minted.
  */
 
-const here = dirname(fileURLToPath(import.meta.url))
-const migrationsFolder = join(here, '../src/main/db/migrations')
-
 describe('374 · the rails a message passes', () => {
+  const scratch = hostsOverAScratchDatabase('brobot2-messaging-', {
+    now: () => tick(),
+    idsAcrossHosts: true,
+  })
   let userData: string
   let root: string
-  let db: AppDatabase
   let store: SessionStore
   let host: RuntimeHost
-  let hosts: RuntimeHost[]
   let handed: AgentToolset[]
   let holdNextBrief: boolean
   let lastStartedHandle: FakeSessionHandle
@@ -59,16 +46,14 @@ describe('374 · the rails a message passes', () => {
    * restart would fail as *"never issued by this provider"* — a state of the double, not of the app.
    */
   let issued: FakeProviderSessions
-  let counter: number
   let clock: number
   let window: RecordingSink
   let secondWindow: RecordingSink
   const tick = (): number => clock++
 
-  const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost({
-      store,
-      ...neutralHostDeps(() => userData),
+  const buildHost = (): RuntimeHost =>
+    scratch.host({
+      ...syntheticHomesUnder(() => userData),
       createRuntime: (provider: Provider) =>
         new (class extends ToolWatchingRuntime {
           override async start(options: StartOptions) {
@@ -79,38 +64,19 @@ describe('374 · the rails a message passes', () => {
             return handle
           }
         })(provider, handed, issued),
-      prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
-      newSessionId: () => `sess_${++counter}`,
       now: tick,
-      readProviderConfig: fixtureProviderConfig,
     })
-    hosts.push(built)
-    return built
-  }
 
   beforeEach(() => {
-    userData = mkdtempSync(join(tmpdir(), 'brobot2-messaging-'))
-    root = mkdtempSync(join(tmpdir(), 'brobot2-messaging-root-'))
-    db = openDatabase(join(userData, 'brobot2.sqlite'))
-    applyMigrations(db, migrationsFolder)
+    ;({ dir: userData, store } = scratch)
+    root = scratch.folder('brobot2-messaging-root-')
     clock = 6_000_000
-    store = createSessionStore(db, tick)
-    counter = 0
-    hosts = []
     handed = []
     holdNextBrief = false
     issued = new FakeProviderSessions()
     host = buildHost()
     window = new RecordingSink('webContents:1')
     secondWindow = new RecordingSink('webContents:2')
-  })
-
-  afterEach(async () => {
-    for (const built of hosts) await built.closeAll()
-    db.close()
-    for (const dir of [userData, root]) rmSync(dir, { recursive: true, force: true })
   })
 
   const personOpens = async (

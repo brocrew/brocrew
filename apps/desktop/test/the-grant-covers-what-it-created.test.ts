@@ -1,35 +1,25 @@
 import type { SessionInstructions } from '../src/shared/instruction-contracts'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { fileURLToPath } from 'node:url'
+import { beforeEach, describe, expect, it } from 'vitest'
 import { type AgentToolset } from '@brobot2/runtime'
 import { FakeProviderSessions } from '@brobot2/runtime/testing'
 import type { Provider } from '@brobot2/shared'
-import { type AppDatabase, openDatabase } from '../src/main/db/connection'
-import { applyMigrations } from '../src/main/db/migrate'
-import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
+import type { AppDatabase } from '../src/main/db/connection'
+import type { SessionStore } from '../src/main/db/session-store'
 import {
   agentIdentityRowId,
   identityCreatorColumn,
   readIdentityCreator,
 } from '../src/shared/identity'
 import { RuntimeHost, type RuntimeEventSink } from '../src/main/runtime/runtime-host'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import {
   DEFAULT_PROFILE_ID,
   IDENTITY_ORIGINS,
   type IdentityCreator,
   type RuntimeEventMessage,
 } from '../src/shared/runtime-ipc'
-import { syntheticProviderHome, neutralHostDeps, fixtureProviderConfig } from './lib/host-fixture'
 import { ToolWatchingRuntime } from './lib/provider-double'
 import { callOn } from './helpers/call-tool'
-
-const here = dirname(fileURLToPath(import.meta.url))
-const srcRoot = join(here, '../src')
-const migrationsFolder = join(srcRoot, 'main/db/migrations')
+import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
 
 const NOTHING_INJECTED: SessionInstructions = {
   injected: [],
@@ -94,52 +84,36 @@ const by = (agent: string): IdentityCreator => ({ by: 'an-agent', agent })
  * - **§7** the encoding, and the hazard only a hand-edited database can plant.
  */
 describe('598 · the grant covers what it created', () => {
-  let userData: string
+  const scratch = hostsOverAScratchDatabase('brobot2-598-', {
+    now: () => tick(),
+    idsAcrossHosts: true,
+    synthetic: true,
+  })
   let work: string
   let db: AppDatabase
   let store: SessionStore
   let host: RuntimeHost
   let sessions: FakeProviderSessions
   let handed: AgentToolset[]
-  let counter: number
   let window: Sink
   let clock: number
   const tick = (): number => clock++
 
   beforeEach(() => {
-    userData = mkdtempSync(join(tmpdir(), 'brobot2-598-'))
-    work = mkdtempSync(join(tmpdir(), 'brobot2-598-work-'))
-    db = openDatabase(join(userData, 'brobot2.sqlite'))
-    applyMigrations(db, migrationsFolder)
+    ;({ db, store } = scratch)
+    work = scratch.folder('brobot2-598-work-')
     clock = 6_000_000
-    store = createSessionStore(db, tick)
-    counter = 0
     handed = []
     sessions = new FakeProviderSessions()
     window = new Sink('webContents:1')
-    host = new RuntimeHost({
-      store,
-      ...neutralHostDeps(() => userData),
+    host = scratch.host({
       createRuntime: (provider: Provider) => new ToolWatchingRuntime(provider, handed, sessions),
-      prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
-      newSessionId: () => `sess_${++counter}`,
-      now: tick,
-      readProviderConfig: fixtureProviderConfig,
       readInstructions: () => ({
         instructions: NOTHING_INJECTED,
         systemHint: undefined,
         memoryLoaded: null,
       }),
     })
-  })
-
-  afterEach(async () => {
-    await host.closeAll()
-    db.close()
-    rmSync(userData, { recursive: true, force: true })
-    rmSync(work, { recursive: true, force: true })
   })
 
   const personOpens = async (profileId: string): Promise<string> => {

@@ -1,16 +1,12 @@
 import { openNumberedPmAndGive } from './lib/give-fixture'
 import { waitFor } from './lib/f093-host'
 import type { PersistedEventInfo, TranscriptEvent } from '../src/shared/conversation-events'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 import { FakeProviderSessions, FakeRuntime, FakeSessionHandle } from '@brobot2/runtime/testing'
 import type { AgentToolset, StartOptions } from '@brobot2/runtime'
 import type { Provider } from '@brobot2/shared'
-import { type AppDatabase, openDatabase } from '../src/main/db/connection'
-import { applyMigrations } from '../src/main/db/migrate'
-import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
+import type { AppDatabase } from '../src/main/db/connection'
+import type { SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost, THE_APP_ITSELF } from './helpers/giver-notice-host'
 import { agentToolsFor } from '../src/main/runtime/agent-tools'
 import { sinkOwnerId, WINDOW_CALLER_PREFIX } from '../src/main/runtime/window-caller'
@@ -22,17 +18,11 @@ import {
 } from '../src/main/runtime/turn-origin'
 import { messageNamingThePiece } from '../src/main/runtime/reply-rails'
 import { resourcesRoot } from '../src/main/resources/resources'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { agentName } from '../src/shared/runtime-ipc'
 import { withoutWhatThisAppAdds } from './lib/what-this-app-adds'
-import {
-  syntheticProviderHome,
-  neutralHostDeps,
-  fixtureProviderConfig,
-  migrationsFolder,
-  RecordingSink,
-} from './lib/host-fixture'
+import { neutralHostDeps, RecordingSink } from './lib/host-fixture'
 import { callOn } from './helpers/call-tool'
+import { hostsOverAScratchDatabase, syntheticHomesUnder } from './lib/hosts-over-a-scratch-database'
 
 /**
  * 🔴 **607 · a message from a person says so** — `HO-088` §4, the half `414` left to silence.
@@ -85,13 +75,13 @@ class ProviderDouble extends FakeRuntime {
 }
 
 describe('607 · a message from a person says so', () => {
+  const scratch = hostsOverAScratchDatabase('brobot2-607-', { now: () => tick() })
   let handles: FakeSessionHandle[]
   let userData: string
   let root: string
   let db: AppDatabase
   let store: SessionStore
   let host: RuntimeHost
-  let hosts: RuntimeHost[]
   let issued: FakeProviderSessions
   let counter: number
   let clock: number
@@ -102,43 +92,30 @@ describe('607 · a message from a person says so', () => {
   const tick = (): number => clock++
 
   const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost({
-      store,
-      ...neutralHostDeps(() => userData),
-      resourcesRoot: () => resourcesRoot(userData),
-      createRuntime: (provider: Provider) => new ProviderDouble(provider, handles, issued),
-      prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
-      newSessionId: () => `sess_${++counter}`,
-      now: tick,
-      readProviderConfig: fixtureProviderConfig,
-    })
-    hosts.push(built)
-    return built
+    return scratch.track(
+      new RuntimeHost({
+        store,
+        ...neutralHostDeps(() => userData),
+        ...syntheticHomesUnder(() => userData),
+        resourcesRoot: () => resourcesRoot(userData),
+        createRuntime: (provider: Provider) => new ProviderDouble(provider, handles, issued),
+        newSessionId: () => `sess_${++counter}`,
+        now: tick,
+      }),
+    )
   }
 
   beforeEach(() => {
-    userData = mkdtempSync(join(tmpdir(), 'brobot2-607-'))
-    root = mkdtempSync(join(tmpdir(), 'brobot2-607-root-'))
-    db = openDatabase(join(userData, 'brobot2.sqlite'))
-    applyMigrations(db, migrationsFolder)
+    ;({ dir: userData, db, store } = scratch)
+    root = scratch.folder('brobot2-607-root-')
     clock = 9_000_000
-    store = createSessionStore(db, tick)
     counter = 0
-    hosts = []
     handles = []
     issued = new FakeProviderSessions()
     host = buildHost()
     window = new RecordingSink(sinkOwnerId({ id: 1 }))
     pairs = 0
     heardBefore = new Map()
-  })
-
-  afterEach(async () => {
-    for (const built of hosts) await built.closeAll()
-    db.close()
-    for (const dir of [userData, root]) rmSync(dir, { recursive: true, force: true })
   })
 
   const entries = (sessionId: string): readonly PersistedEventInfo[] => store.events(sessionId)

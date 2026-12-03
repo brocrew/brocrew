@@ -1,23 +1,15 @@
 import { giveToConversation } from './lib/give-fixture'
 import { ToolWatchingResumeRuntime as ToolWatchingRuntime } from './lib/provider-double'
-import { neutralHostDeps, syntheticProviderHome, fixtureProviderConfig } from './lib/host-fixture'
-import { mkdtempSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 import { FakeProviderSessions } from '@brobot2/runtime/testing'
 import type { AgentToolset } from '@brobot2/runtime'
 import type { Provider } from '@brobot2/shared'
-import { type AppDatabase, openDatabase } from '../src/main/db/connection'
-import { applyMigrations } from '../src/main/db/migrate'
-import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
+import type { SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost, type RuntimeEventSink } from '../src/main/runtime/runtime-host'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import type { RuntimeEventMessage } from '../src/shared/runtime-ipc'
 import { callOn } from './helpers/call-tool'
 import { peopleOpener } from './helpers/person-opens-session'
-import { closeAndRemove } from './helpers/scratch-host'
+import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
 
 /**
  * # 🔴 D-016a · the pieces a giver handed out read back in the order a person quotes them
@@ -45,9 +37,6 @@ import { closeAndRemove } from './helpers/scratch-host'
  * `piecesGivenBy` and through `list_tasks`, which is the door an agent quotes the label from.
  */
 
-const here = dirname(fileURLToPath(import.meta.url))
-const migrationsFolder = join(here, '../src/main/db/migrations')
-
 class Window implements RuntimeEventSink {
   readonly aPersonIsBehindIt = true
   readonly messages: RuntimeEventMessage[] = []
@@ -60,45 +49,31 @@ class Window implements RuntimeEventSink {
 }
 
 describe('D-016a · a giver reads its pieces back in the order they were numbered', () => {
-  let userData: string
+  const scratch = hostsOverAScratchDatabase('brobot2-d016a-order-', {
+    now: () => tick(),
+    idsAcrossHosts: true,
+    synthetic: true,
+  })
   let root: string
-  let db: AppDatabase
   let store: SessionStore
   let host: RuntimeHost
   let handed: AgentToolset[]
   let issued: FakeProviderSessions
-  let counter: number
   let clock: number
   let window: Window
   const tick = (): number => clock++
   const { personOpens, bringIdentityIntoBeing } = peopleOpener(() => ({ host, root, window }))
 
   beforeEach(() => {
-    userData = mkdtempSync(join(tmpdir(), 'brobot2-d016a-order-'))
-    root = mkdtempSync(join(tmpdir(), 'brobot2-d016a-order-root-'))
-    db = openDatabase(join(userData, 'brobot2.sqlite'))
-    applyMigrations(db, migrationsFolder)
+    ;({ store } = scratch)
+    root = scratch.folder('brobot2-d016a-order-root-')
     clock = 9_000_000
-    counter = 0
     handed = []
     issued = new FakeProviderSessions()
-    store = createSessionStore(db, tick)
-    host = new RuntimeHost({
-      store,
-      ...neutralHostDeps(() => userData),
+    host = scratch.host({
       createRuntime: (provider: Provider) => new ToolWatchingRuntime(provider, handed, issued),
-      prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
-      newSessionId: () => `sess_${++counter}`,
-      now: tick,
-      readProviderConfig: fixtureProviderConfig,
     })
     window = new Window('webContents:1')
-  })
-
-  afterEach(async () => {
-    await closeAndRemove([host], db, userData, root)
   })
 
   /** ⚑ A PM a person opened, and its own root's label — every piece it gives hangs under it. */
