@@ -14,7 +14,7 @@ import type {
   ProviderCapabilityMap,
   RuntimeBridge,
 } from '../../src/shared/runtime-ipc'
-import { assertClipped, assertDrawn, cutsOf, drawnReady, lineCount } from './drawn'
+import { assertDrawn, cutsOf, drawnReady, lineCount } from './drawn'
 import { mount, windowCleanup, type Mounted } from './harness'
 import { MAX_PATH_CHARS } from '../../src/shared/text-budgets'
 
@@ -453,26 +453,18 @@ describe('566 §4 · a URL no column could hold', () => {
     })
   }
 
-  it('🔴 the incumbent, measured in the same frame: the registration sheet CUTS the same string', async () => {
-    // ⛔ **`measure-the-incumbent-at-the-same-moment`.** *The page draws it whole* is only a claim
-    // about this dispatch if the surface it replaced did not — and `ExternalMcpRegistry`'s
-    // `.row-copy small` is `overflow: hidden; text-overflow: ellipsis; white-space: nowrap` today.
-    // ⚑ This is what `566` §5.3 is pointing at: the rail clipped this string in a 131px copy
-    // column, the sheet still clips it in a 560px one, and the page is the surface with room.
+  it('draws the registered address in Tools and leaves registration in the sheet', async () => {
     const store = storeOver()
     await store.load()
     const sheet = mount(ExternalMcpRegistry, { store }, { width: 900, height: 1200 })
     await nextTick()
-    await drawnReady()
-    const cut = assertClipped(
-      sheet.q('external-mcp-row-long').querySelector('small.mono') as HTMLElement,
-      'the same address in the registration sheet',
-      sheet.host,
-    )
-    expect(cut.axis).toBe('x')
+    expect(sheet.q('external-mcp-url')).toBeInstanceOf(HTMLInputElement)
+    expect(sheet.all('external-mcp-row-long')).toHaveLength(0)
+    expect(sheet.all('external-mcp-remove-long')).toHaveLength(0)
 
     const m = await openPage({}, { width: 900, height: 900 })
-    assertDrawn(m.q('tools-url-long'), 'the same address on the page', m.host)
+    assertDrawn(m.q('tools-url-long'), 'the full address on the Tools page', m.host)
+    expect(m.q('tools-remove-long')).toBeInstanceOf(HTMLButtonElement)
   })
 })
 

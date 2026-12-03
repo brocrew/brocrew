@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { nextTick } from 'vue'
 import CapabilitiesSheet from '../../src/renderer/src/components/CapabilitiesSheet.vue'
 import ExternalMcpRegistry from '../../src/renderer/src/components/ExternalMcpRegistry.vue'
+import ToolsRegister from '../../src/renderer/src/components/ToolsRegister.vue'
 import { createAgentStore, type AgentStore } from '../../src/renderer/src/lib/agent-store'
 import type {
   AgentIdentities,
@@ -140,17 +141,17 @@ describe('external MCP registration', () => {
     )
   })
 
-  it('⛔ every registered row says which it is, including the common one', async () => {
+  it('shows every registered server’s reach in Tools', async () => {
     answers.list = {
       ...answers.list,
       externalMcpServers: [server('kibana', 'everyone'), server('browser', 'restricted', 9001)],
     }
-    const m = await openRegistry()
-    expect(m.q('external-mcp-row-reach-kibana').textContent).toContain('every identity')
-    // ⚠️ **Both drawn, never only the exception.** A list where one state is silence cannot tell
-    // *everyone's* from *this build could not read the column* — which is the value
-    // `foldExternalMcpReach` produces for a row it does not recognise.
-    expect(m.q('external-mcp-row-reach-browser').textContent).toContain('every identity')
+    const store = storeOver()
+    await store.load()
+    const m = mount(ToolsRegister, { store }, { width: 900, height: 1200 })
+    await nextTick()
+    expect(m.q('tools-reach-kibana').textContent).toContain('every identity')
+    expect(m.q('tools-reach-browser').textContent).toContain('every identity')
   })
 })
 

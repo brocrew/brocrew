@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { nextTick } from 'vue'
 import CapabilitiesSheet from '../../src/renderer/src/components/CapabilitiesSheet.vue'
 import ExternalMcpRegistry from '../../src/renderer/src/components/ExternalMcpRegistry.vue'
+import ToolsRegister from '../../src/renderer/src/components/ToolsRegister.vue'
 import SideRail from '../../src/renderer/src/components/SideRail.vue'
 import { createAgentStore, type AgentStore } from '../../src/renderer/src/lib/agent-store'
 import type {
@@ -288,32 +289,28 @@ describe('516 §3 · the registry block', () => {
     answers.removeFails = 'The server could not be removed.'
     const store = storeOver()
     await store.load()
-    const m = mount(ExternalMcpRegistry, { store }, { width: 900, height: 1200 })
-    m.q('external-mcp-remove-jira').click()
+    const m = mount(ToolsRegister, { store }, { width: 900, height: 1200 })
+    m.q('tools-remove-jira').click()
     await new Promise((resolve) => setTimeout(resolve, 0))
     answers.loadFails = 'The registered servers could not be read.'
     await store.load()
     await nextTick()
-    expect(m.q('external-mcp-remove-refusal').textContent?.trim()).toBe(answers.removeFails)
-    expect(m.q('external-mcp-load-error').textContent).toContain(answers.loadFails)
-    expect(getComputedStyle(m.q('external-mcp-remove-refusal')).display).not.toBe('none')
+    expect(m.q('tools-remove-refusal').textContent?.trim()).toBe(answers.removeFails)
+    expect(m.q('tools-load-error').textContent).toContain(answers.loadFails)
+    expect(getComputedStyle(m.q('tools-remove-refusal')).display).not.toBe('none')
   })
 
   it('⛔ Remove names the row, and what it costs is said BEFORE the press', async () => {
-    const m = await openRegistry()
-    expect(m.q('external-mcp-removal-means').textContent).toContain(
-      'remove and add the server again',
-    )
-    m.q('external-mcp-remove-jira').click()
+    const store = storeOver()
+    await store.load()
+    const m = mount(ToolsRegister, { store }, { width: 900, height: 1200 })
+    await nextTick()
+    expect(m.q('tools-removal-means-jira').textContent).toContain('remove and add the server again')
+    m.q('tools-remove-jira').click()
     await new Promise((resolve) => setTimeout(resolve, 0))
     expect(answers.removed.at(-1)).toEqual({ serverId: 'ems:jira' })
     await nextTick()
-    // 🔴 **566 · this line pinned a paragraph that had been FALSE since `524`.** It read *"it
-    // grants nobody until you tick it on an agent's own sheet"* under a pre-selected *available to
-    // every identity* radio; `HO-048` §1 withdrew it, `524` corrected the rail's copy and this one
-    // survived. ⚑ Re-pinned on the clause that replaced it — the same clause the rail used to carry
-    // and the Tools page now does — so the three surfaces cannot come apart without a red.
-    expect(m.q('external-mcp-none').textContent).toContain('No external MCP servers yet.')
+    expect(m.q('tools-none').textContent).toContain('No external MCP servers yet.')
   })
 
   it('⚑ Add is dead while either box is empty, which is the one case this file can answer', async () => {
