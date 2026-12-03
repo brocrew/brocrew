@@ -537,6 +537,28 @@ test('a cycle gives the same keys whichever module it is reported from', () => {
   assert.deepEqual(keys(['b.ts', 'a.ts']), keys(['a.ts', 'b.ts']))
 })
 
+test('the database driver rule is keyed by package file, not by the store folder', () => {
+  const graph = (folder) => ({
+    summary: {
+      violations: [
+        {
+          rule: { name: 'database-driver-stays-inside' },
+          from: 'apps/desktop/src/main/storage.worker.ts',
+          to: `node_modules/.pnpm/${folder}/node_modules/better-sqlite3/lib/index.js`,
+        },
+      ],
+    },
+    modules: [],
+  })
+  assert.deepEqual(depcruiseKeys(graph('better-sqlite3@13.0.1')), [
+    'database-driver-stays-inside|apps/desktop/src/main/storage.worker.ts|better-sqlite3/lib/index.js',
+  ])
+  assert.deepEqual(
+    depcruiseKeys(graph('better-sqlite3@14.0.0')),
+    depcruiseKeys(graph('better-sqlite3@13.0.1')),
+  )
+})
+
 test('knip findings are keyed by type, file and symbol, not by line', () => {
   const report = (line) => ({
     issues: [

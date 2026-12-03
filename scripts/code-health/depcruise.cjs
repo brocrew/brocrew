@@ -57,6 +57,39 @@ module.exports = {
         dependencyTypesNot: ['type-only'],
       },
     },
+    {
+      // The database layer is `main/db` and `main/database`. Its driver is opened only there, apart
+      // from the recovery openers (they must work when the layer cannot open) and the two separate
+      // files, the workspace routing lock and the plugin state fence. Today's other importers are in
+      // the baseline, so the count can only go down.
+      name: 'database-driver-stays-inside',
+      severity: 'error',
+      from: {
+        path: '^apps/desktop/src/',
+        pathNot: [
+          '^apps/desktop/src/main/(db|database)/',
+          '^apps/desktop/src/main/recovery/(copy-check|database-facts|history-reader)\\.ts$',
+          '^apps/desktop/src/main/workspace-routing-store\\.ts$',
+          '^apps/desktop/src/main/plugins/state/fence\\.ts$',
+        ],
+      },
+      to: { path: '(^|/)node_modules/.*better-sqlite3/' },
+    },
+    {
+      // Outside code reaches the layer through its entry, which does not exist yet: every import of
+      // the layer's files from outside is in the baseline until the plan names the entry, and the
+      // count can only go down. Values and types are counted apart.
+      name: 'database-internals-not-imported-by-value',
+      severity: 'error',
+      from: { path: '^apps/desktop/src/', pathNot: '^apps/desktop/src/main/(db|database)/' },
+      to: { path: '^apps/desktop/src/main/(db|database)/', dependencyTypesNot: ['type-only'] },
+    },
+    {
+      name: 'database-internals-not-imported-as-types',
+      severity: 'error',
+      from: { path: '^apps/desktop/src/', pathNot: '^apps/desktop/src/main/(db|database)/' },
+      to: { path: '^apps/desktop/src/main/(db|database)/', dependencyTypes: ['type-only'] },
+    },
     layer('main-not-to-renderer-or-preload', 'main', 'renderer|preload'),
     layer('preload-not-to-main-or-renderer', 'preload', 'main|renderer'),
     layer('renderer-not-to-main-or-preload', 'renderer', 'main|preload'),
