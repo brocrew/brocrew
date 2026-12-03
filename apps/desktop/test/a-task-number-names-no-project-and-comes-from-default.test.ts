@@ -1,5 +1,4 @@
 import { personOpener } from './helpers/person-opens-session'
-import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { FakeProviderSessions, FakeRuntime } from '@brobot2/runtime/testing'
 import type { Provider } from '@brobot2/shared'
@@ -7,7 +6,6 @@ import { type AppDatabase } from '../src/main/db/connection'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { agentToolsFor, type ToolName } from '../src/main/runtime/agent-tools'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { pieceLine } from '../src/shared/piece-called'
 import {
   waitFor,
@@ -15,10 +13,8 @@ import {
   closeHostFixture,
   fixtureFolder,
   fixtureDatabase,
-  fixtureProviderConfig,
   RecordingSink,
-  syntheticProviderHome,
-  neutralHostDeps,
+  numberedFixtureHostPaths,
 } from './lib/host-fixture'
 
 /**
@@ -76,7 +72,6 @@ describe('D-016 · what a giver is told about a piece it gave, through the real 
   let store: SessionStore
   let host: RuntimeHost
   let issued: FakeProviderSessions
-  let counter: number
   let clock: number
   let window: RecordingSink
   const tick = (): number => clock++
@@ -87,18 +82,11 @@ describe('D-016 · what a giver is told about a piece it gave, through the real 
     db = fixtureDatabase(userData)
     clock = 16_000_000
     store = createSessionStore(db, tick)
-    counter = 0
     issued = new FakeProviderSessions()
     host = new RuntimeHost({
       store,
-      ...neutralHostDeps(() => userData),
+      ...numberedFixtureHostPaths(() => userData, tick),
       createRuntime: (provider: Provider) => new FakeRuntime(provider, { sessions: issued }),
-      prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
-      newSessionId: () => `sess_${++counter}`,
-      now: tick,
-      readProviderConfig: fixtureProviderConfig,
     })
     window = new RecordingSink('webContents:1')
   })

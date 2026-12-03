@@ -13,13 +13,10 @@ import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { A_PERSONS_ANSWER_TO_AN_ENDED_QUESTION } from '../src/shared/persons-questions-read'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import {
   RecordingSink,
   closeHostFixtureFailFast,
-  fixtureProviderConfig,
-  syntheticProviderHome,
-  neutralHostDeps,
+  numberedFixtureHostPaths,
 } from './lib/host-fixture'
 import { callOn } from './helpers/call-tool'
 import { waitFor } from './helpers/test-timing'
@@ -83,7 +80,6 @@ describe('an answer a quit cannot lose', () => {
   let launched: Launched[]
   let handed: AgentToolset[]
   let issued: FakeProviderSessions
-  let counter: number
   let clock: number
   let window: RecordingSink
   const tick = (): number => clock++
@@ -91,15 +87,9 @@ describe('an answer a quit cannot lose', () => {
   const buildHost = (): RuntimeHost => {
     const built = new RuntimeHost({
       store,
-      ...neutralHostDeps(() => userData),
+      ...numberedFixtureHostPaths(() => userData, tick),
       createRuntime: (provider: Provider) =>
         new CountingRuntime(provider, launched, handed, issued),
-      prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
-      newSessionId: () => `sess_${++counter}`,
-      now: tick,
-      readProviderConfig: fixtureProviderConfig,
     })
     hosts.push(built)
     return built
@@ -112,7 +102,6 @@ describe('an answer a quit cannot lose', () => {
     applyMigrations(db, migrationsFolder)
     clock = 9_000_000
     store = createSessionStore(db, tick)
-    counter = 0
     hosts = []
     launched = []
     handed = []

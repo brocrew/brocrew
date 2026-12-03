@@ -14,14 +14,8 @@ import { type AppDatabase, openDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost } from './helpers/giver-notice-host'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { undrivenSentence } from '../src/shared/stalled-work'
-import {
-  RecordingSink,
-  syntheticProviderHome,
-  neutralHostDeps,
-  fixtureProviderConfig,
-} from './lib/host-fixture'
+import { RecordingSink, numberedFixtureHostPaths } from './lib/host-fixture'
 import { waitFor } from './helpers/test-timing'
 
 /**
@@ -114,7 +108,6 @@ describe('648 · a task row that lies about its holder', () => {
   let host: RuntimeHost
   let userData: string
   let root: string
-  let counter: number
   let clock: number
   let window: RecordingSink
   let handed: AgentToolset[]
@@ -126,15 +119,9 @@ describe('648 · a task row that lies about its holder', () => {
   const buildHost = (): RuntimeHost => {
     const built = new RuntimeHost({
       store,
-      ...neutralHostDeps(() => userData),
+      ...numberedFixtureHostPaths(() => userData, tick),
       createRuntime: (provider: Provider) =>
         new ToolWatchingRuntime(provider, handed, issued, () => credentialGeneration),
-      prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
-      newSessionId: () => `sess_${++counter}`,
-      now: tick,
-      readProviderConfig: fixtureProviderConfig,
     })
     hosts.push(built)
     return built
@@ -147,7 +134,6 @@ describe('648 · a task row that lies about its holder', () => {
     applyMigrations(db, migrationsFolder)
     clock = 5_000_000
     store = createSessionStore(db, tick)
-    counter = 0
     handed = []
     hosts = []
     issued = new FakeProviderSessions()

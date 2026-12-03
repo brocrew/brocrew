@@ -20,7 +20,6 @@ import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost, THE_APP_ITSELF } from './helpers/giver-notice-host'
 import { type ToolName } from '../src/main/runtime/agent-tools'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { TASK_IS_OPEN } from '../src/shared/work-report-contracts'
 import { applyEvent, createTranscript, type NoticeItem } from '../src/renderer/src/lib/transcript'
 import { ProviderDouble, anOpenGate, type ResumeGate } from './lib/provider-double'
@@ -28,13 +27,7 @@ import {
   aSpawnRefusedAfterItsPipes,
   aSpawnThatRanOutOf,
 } from '../../../packages/runtime/test/fixtures/a-spawn-that-failed'
-import {
-  RecordingSink,
-  syntheticProviderHome,
-  neutralHostDeps,
-  fixtureProviderConfig,
-  fixtureTurnCounts,
-} from './lib/host-fixture'
+import { RecordingSink, fixtureTurnCounts, numberedFixtureHostPaths } from './lib/host-fixture'
 import { callAs } from './helpers/call-tool'
 
 /**
@@ -85,7 +78,6 @@ describe('705 · R39 — a shortage that clears by itself', () => {
   let hosts: RuntimeHost[]
   let handles: FakeSessionHandle[]
   let issued: FakeProviderSessions
-  let counter: number
   let clock: number
   let window: RecordingSink
   let gate: ResumeGate
@@ -94,14 +86,8 @@ describe('705 · R39 — a shortage that clears by itself', () => {
   const buildHost = (): RuntimeHost => {
     const built = new RuntimeHost({
       store,
-      ...neutralHostDeps(() => userData),
+      ...numberedFixtureHostPaths(() => userData, tick),
       createRuntime: (provider: Provider) => new ProviderDouble(provider, handles, issued, gate),
-      prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
-      newSessionId: () => `sess_${++counter}`,
-      now: tick,
-      readProviderConfig: fixtureProviderConfig,
     })
     hosts.push(built)
     return built
@@ -114,7 +100,6 @@ describe('705 · R39 — a shortage that clears by itself', () => {
     applyMigrations(db, migrationsFolder)
     clock = 7_050_000
     store = createSessionStore(db, tick)
-    counter = 0
     hosts = []
     handles = []
     issued = new FakeProviderSessions()

@@ -3,7 +3,6 @@ import { giveNotesToAWorkerOnItsCard } from './lib/give-fixture'
 import { waitFor } from './lib/f093-host'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { rmSync } from 'node:fs'
-import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { FakeProviderSessions } from '@brobot2/runtime/testing'
 import { type AgentToolset } from '@brobot2/runtime'
@@ -12,16 +11,13 @@ import { type AppDatabase } from '../src/main/db/connection'
 import { newAskedQuestionId } from '../src/main/db/ids'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { DEFAULT_PROFILE_ID } from '../src/shared/runtime-ipc'
 import { ToolWatchingResumeRuntime as ToolWatchingRuntime } from './lib/provider-double'
 import {
   fixtureFolder,
   fixtureDatabase,
-  fixtureProviderConfig,
-  syntheticProviderHome,
-  neutralHostDeps,
   RecordingSink,
+  numberedFixtureHostPaths,
 } from './lib/host-fixture'
 import { callOn } from './helpers/call-tool'
 
@@ -40,7 +36,6 @@ describe('an answer an agent passes down says when a person decided it', () => {
   let hosts: RuntimeHost[]
   let order: AgentToolset[]
   let issued: FakeProviderSessions
-  let counter: number
   let clock: number
   let window: RecordingSink
   const tick = (): number => clock++
@@ -48,14 +43,8 @@ describe('an answer an agent passes down says when a person decided it', () => {
   const buildHost = (): RuntimeHost => {
     const built = new RuntimeHost({
       store,
-      ...neutralHostDeps(() => userData),
+      ...numberedFixtureHostPaths(() => userData, tick),
       createRuntime: (provider: Provider) => new ToolWatchingRuntime(provider, order, issued),
-      prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
-      newSessionId: () => `sess_${++counter}`,
-      now: tick,
-      readProviderConfig: fixtureProviderConfig,
     })
     hosts.push(built)
     return built
@@ -67,7 +56,6 @@ describe('an answer an agent passes down says when a person decided it', () => {
     db = fixtureDatabase(userData)
     clock = 9_000_000
     store = createSessionStore(db, tick)
-    counter = 0
     hosts = []
     order = []
     issued = new FakeProviderSessions()

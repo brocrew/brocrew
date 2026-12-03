@@ -1,10 +1,5 @@
 import { newConversationGive } from './lib/give-fixture'
-import {
-  fixtureProviderConfig,
-  RecordingSink,
-  syntheticProviderHome,
-  neutralHostDeps,
-} from './lib/host-fixture'
+import { RecordingSink, numberedFixtureHostPaths } from './lib/host-fixture'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, relative } from 'node:path'
@@ -17,7 +12,6 @@ import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { agentCallerId, agentToolsFor } from '../src/main/runtime/agent-tools'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import {
   MOST_BYTES_OF_ANY_FORM,
   RESOURCE_RAILS,
@@ -37,7 +31,6 @@ describe('one placement rule for kept resources, at both doors', () => {
   let store: SessionStore
   let host: RuntimeHost
   let sessions: FakeProviderSessions
-  let counter: number
   let clock: number
   let window: RecordingSink
   const tick = (): number => clock++
@@ -51,7 +44,6 @@ describe('one placement rule for kept resources, at both doors', () => {
     applyMigrations(db, migrationsFolder)
     clock = Date.UTC(2030, 0, 1)
     store = createSessionStore(db, tick)
-    counter = 0
     sessions = new FakeProviderSessions()
     host = new RuntimeHost(deps())
     window = new RecordingSink('webContents:1')
@@ -60,15 +52,8 @@ describe('one placement rule for kept resources, at both doors', () => {
   const deps = (): ConstructorParameters<typeof RuntimeHost>[0] =>
     ({
       store,
-      ...neutralHostDeps(() => userData),
-      resourcesRoot: () => resourcesRoot(userData),
+      ...numberedFixtureHostPaths(() => userData, tick),
       createRuntime: (provider: Provider) => new FakeRuntime(provider, { sessions }),
-      prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
-      newSessionId: () => `sess_${++counter}`,
-      now: tick,
-      readProviderConfig: fixtureProviderConfig,
     }) satisfies ConstructorParameters<typeof RuntimeHost>[0]
 
   afterEach(async () => {

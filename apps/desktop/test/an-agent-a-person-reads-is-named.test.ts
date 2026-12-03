@@ -1,12 +1,10 @@
-import { fixtureProviderConfig, RecordingSink, syntheticProviderHome } from './lib/host-fixture'
-import { join } from 'node:path'
+import { RecordingSink, syntheticProviderHome, numberedLaunches } from './lib/host-fixture'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { FakeProviderSessions, type FakeSessionHandle } from '@brobot2/runtime/testing'
 import type { Provider } from '@brobot2/shared'
 import type { SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { executeRuntimeCommand } from '../src/main/runtime/ipc'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { ProviderDouble, anOpenGate } from './lib/provider-double'
 import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
 
@@ -17,7 +15,6 @@ describe('an agent a person reads is named', () => {
   let userData: string
   let store: SessionStore
   let host: RuntimeHost
-  let counter: number
   let clock: number
   let window: RecordingSink
   const START = Date.UTC(2030, 0, 1)
@@ -27,18 +24,13 @@ describe('an agent a person reads is named', () => {
     ;({ dir: userData, store } = scratch)
     // ⛔ **Past `0013`'s own wall clock**: its policy row is stamped with the real time.
     clock = START
-    counter = 0
     const handles: FakeSessionHandle[] = []
     const issued = new FakeProviderSessions()
     const gate = anOpenGate()
     host = scratch.host({
       createRuntime: (provider: Provider) => new ProviderDouble(provider, handles, issued, gate),
       prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
-      newSessionId: () => `sess_${++counter}`,
-      now: tick,
-      readProviderConfig: fixtureProviderConfig,
+      ...numberedLaunches(() => userData, tick),
     })
     window = new RecordingSink('webContents:1')
   })

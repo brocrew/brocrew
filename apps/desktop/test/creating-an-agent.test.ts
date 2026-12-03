@@ -11,12 +11,11 @@ import { type AppDatabase, openDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost, type RuntimeEventSink } from '../src/main/runtime/runtime-host'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { executeRuntimeCommand } from '../src/main/runtime/ipc'
 import { TOOL_NAMES } from '../src/main/runtime/agent-tools'
 import { HUMAN_NAMES } from '../src/shared/human-names'
 import { DEFAULT_PROFILE_ID, type RuntimeEventMessage } from '../src/shared/runtime-ipc'
-import { neutralHostDeps, fixtureProviderConfig } from './lib/host-fixture'
+import { neutralHostDeps, numberedLaunches } from './lib/host-fixture'
 import { ToolWatchingRuntime } from './lib/provider-double'
 import { callOn } from './helpers/call-tool'
 
@@ -89,7 +88,6 @@ describe('419 · creating an agent, and the provider it runs on', () => {
   let host: RuntimeHost
   let sessions: FakeProviderSessions
   let handed: AgentToolset[]
-  let counter: number
   let window: Sink
   let clock: number
   const tick = (): number => clock++
@@ -104,11 +102,7 @@ describe('419 · creating an agent, and the provider it runs on', () => {
         mkdirSync(home, { recursive: true })
         return home
       },
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
-      newSessionId: () => `sess_${++counter}`,
-      now: tick,
-      readProviderConfig: fixtureProviderConfig,
+      ...numberedLaunches(() => userData, tick),
       readInstructions: () => ({
         instructions: NOTHING_INJECTED,
         systemHint: undefined,
@@ -123,7 +117,6 @@ describe('419 · creating an agent, and the provider it runs on', () => {
     applyMigrations(db, migrationsFolder)
     clock = 5_000_000
     store = createSessionStore(db, tick)
-    counter = 0
     handed = []
     sessions = new FakeProviderSessions()
     host = buildHost()

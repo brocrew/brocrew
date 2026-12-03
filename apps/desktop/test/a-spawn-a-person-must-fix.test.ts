@@ -19,10 +19,9 @@ import type { Provider } from '@brobot2/shared'
 import type { SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { agentToolsFor } from '../src/main/runtime/agent-tools'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { ProviderDouble, anOpenGate, type ResumeGate } from './lib/provider-double'
 import { aSpawnRefusedAfterItsPipes } from '../../../packages/runtime/test/fixtures/a-spawn-that-failed'
-import { RecordingSink, fixtureProviderConfig } from './lib/host-fixture'
+import { RecordingSink, numberedLaunches } from './lib/host-fixture'
 import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
 
 /**
@@ -83,7 +82,6 @@ describe('710 · R51 — a spawn a person must fix', () => {
   let host: RuntimeHost
   let handles: FakeSessionHandle[]
   let issued: FakeProviderSessions
-  let counter: number
   let clock: number
   let window: RecordingSink
   let gate: ResumeGate
@@ -95,7 +93,6 @@ describe('710 · R51 — a spawn a person must fix', () => {
     ;({ dir: userData, store } = scratch)
     root = scratch.folder('brobot2-710-r51-root-')
     clock = 7_100_000
-    counter = 0
     handles = []
     issued = new FakeProviderSessions()
     gate = anOpenGate()
@@ -109,11 +106,7 @@ describe('710 · R51 — a spawn a person must fix', () => {
         mkdirSync(home, { recursive: true })
         return home
       },
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
-      newSessionId: () => `sess_${++counter}`,
-      now: tick,
-      readProviderConfig: fixtureProviderConfig,
+      ...numberedLaunches(() => userData, tick),
     })
     window = new RecordingSink('webContents:1')
   })

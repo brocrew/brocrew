@@ -3,12 +3,7 @@ import {
   startLocalMcpServer,
   type LocalServer,
 } from '../../../packages/runtime/test/helpers/local-mcp-server'
-import {
-  fixtureProviderConfig,
-  syntheticProviderHome,
-  neutralHostDeps,
-  RecordingSink as Sink,
-} from './lib/host-fixture'
+import { RecordingSink as Sink, numberedFixtureHostPaths } from './lib/host-fixture'
 import { sessionStoreSource } from './lib/session-store-source'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -28,7 +23,6 @@ import { type AppDatabase, openDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { composeProfileBundle, type InstructionContext } from '../src/main/runtime/factory-text'
 import { publishProfileBundle } from '../src/main/runtime/profile-bundle'
 import { readSessionInstructions } from '../src/main/runtime/instructions'
@@ -125,7 +119,6 @@ describe('524 · a server the workspace has', () => {
   let host: RuntimeHost
   let sessions: FakeProviderSessions
   let launches: Launched[]
-  let counter: number
   let window: Sink
   let clock: number
   const tick = (): number => clock++
@@ -137,20 +130,13 @@ describe('524 · a server the workspace has', () => {
     applyMigrations(db, migrationsFolder)
     clock = 6_000_000
     store = createSessionStore(db, tick)
-    counter = 0
     launches = []
     sessions = new FakeProviderSessions()
     const seen: InstructionContext[] = []
     host = new RuntimeHost({
       store,
-      ...neutralHostDeps(() => userData),
+      ...numberedFixtureHostPaths(() => userData, tick),
       createRuntime: (provider: Provider) => new WatchingRuntime(provider, launches, sessions),
-      prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
-      newSessionId: () => `sess_${++counter}`,
-      now: tick,
-      readProviderConfig: fixtureProviderConfig,
       readInstructions: (provider, cwd, providerHome, ctx) => {
         seen.push(ctx)
         const bundle = publishProfileBundle(provider, providerHome, composeProfileBundle(ctx))

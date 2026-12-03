@@ -1,9 +1,4 @@
-import {
-  fixtureProviderConfig,
-  neutralHostDeps,
-  syntheticProviderHome,
-  RecordingSink as Sink,
-} from './lib/host-fixture'
+import { RecordingSink as Sink, numberedFixtureHostPaths } from './lib/host-fixture'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -16,7 +11,6 @@ import { type AppDatabase, openDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost, THE_APP_ITSELF } from './helpers/giver-notice-host'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import {
   DEFAULT_PROFILE_ID,
   type RuntimeChangeMessage,
@@ -111,7 +105,6 @@ describe('§1 · announcements per act, through the real host', () => {
   let handed: { cwd: string; tools: AgentToolset }[]
   let heard: { act: string; what: RuntimeChangeSubject }[]
   let act: string
-  let counter: number
   let clock: number
 
   beforeEach(() => {
@@ -122,21 +115,14 @@ describe('§1 · announcements per act, through the real host', () => {
     clock = 9_000_000
     const tick = (): number => clock++
     store = createSessionStore(db, tick)
-    counter = 0
     handed = []
     heard = []
     act = 'setup'
     const issued = new FakeProviderSessions()
     host = new RuntimeHost({
       store,
-      ...neutralHostDeps(() => userData),
+      ...numberedFixtureHostPaths(() => userData, tick),
       createRuntime: (provider: Provider) => new ToolWatchingRuntime(provider, handed, issued),
-      prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
-      newSessionId: () => `sess_${++counter}`,
-      now: tick,
-      readProviderConfig: fixtureProviderConfig,
       announce: (message: RuntimeChangeMessage) => {
         heard.push({ act, what: message.what })
       },

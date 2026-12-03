@@ -1,6 +1,5 @@
 import { giveParkedWorker } from './lib/give-fixture'
 import { rmSync } from 'node:fs'
-import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { FakeProviderSessions } from '@brobot2/runtime/testing'
 import type { FakeSessionHandle } from '@brobot2/runtime/testing'
@@ -9,7 +8,6 @@ import { type AppDatabase } from '../src/main/db/connection'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost, THE_APP_ITSELF } from '../src/main/runtime/runtime-host'
 import { type ToolName } from '../src/main/runtime/agent-tools'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { ProviderDouble, anOpenGate, type ResumeGate } from './lib/provider-double'
 import {
   waitFor,
@@ -17,9 +15,7 @@ import {
   fixtureFolder,
   fixtureDatabase,
   RecordingSink,
-  syntheticProviderHome,
-  neutralHostDeps,
-  fixtureProviderConfig,
+  numberedFixtureHostPaths,
 } from './lib/host-fixture'
 import { callAs } from './helpers/call-tool'
 
@@ -55,7 +51,6 @@ describe('724 · small true words, for the model and the lists', () => {
   let hosts: RuntimeHost[]
   let handles: FakeSessionHandle[]
   let issued: FakeProviderSessions
-  let counter: number
   let clock: number
   let window: RecordingSink
   let gate: ResumeGate
@@ -64,14 +59,8 @@ describe('724 · small true words, for the model and the lists', () => {
   const buildHost = (): RuntimeHost => {
     const built = new RuntimeHost({
       store,
-      ...neutralHostDeps(() => userData),
+      ...numberedFixtureHostPaths(() => userData, tick),
       createRuntime: (provider: Provider) => new ProviderDouble(provider, handles, issued, gate),
-      prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
-      newSessionId: () => `sess_${++counter}`,
-      now: tick,
-      readProviderConfig: fixtureProviderConfig,
     })
     hosts.push(built)
     return built
@@ -83,7 +72,6 @@ describe('724 · small true words, for the model and the lists', () => {
     db = fixtureDatabase(userData)
     clock = 7_240_000
     store = createSessionStore(db, tick)
-    counter = 0
     hosts = []
     handles = []
     issued = new FakeProviderSessions()

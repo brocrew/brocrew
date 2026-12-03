@@ -14,7 +14,6 @@ import { createSessionStore, type SessionStore } from '../src/main/db/session-st
 import { RuntimeHost, type RuntimeEventSink } from '../src/main/runtime/runtime-host'
 import { executeRuntimeCommand } from '../src/main/runtime/ipc'
 import { agentToolsFor } from '../src/main/runtime/agent-tools'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { createSessionStore as createRendererStore } from '../src/renderer/src/lib/session-store'
 import type { SessionStore as RendererStore } from '../src/renderer/src/lib/session-store'
 import { refold, type SessionRecord } from '../src/renderer/src/lib/session-record'
@@ -22,7 +21,7 @@ import { isAwaitingAnswer, type TranscriptState } from '../src/renderer/src/lib/
 import type { ResumedSession, RuntimeBridge, RuntimeEventMessage } from '../src/shared/runtime-ipc'
 import { everythingOverTheWire } from './lib/the-wire'
 import { claudeOnAResume, type ResumeControl } from './lib/provider-double'
-import { fixtureProviderConfig, syntheticProviderHome, neutralHostDeps } from './lib/host-fixture'
+import { numberedFixtureHostPaths } from './lib/host-fixture'
 import { waitFor } from './helpers/test-timing'
 // ⚑ **673 · Claude's resume shape lives in the shared double now** — moved from here, with the two
 // changes named in its header (`send` passes every argument; a question's ids are renamed too).
@@ -206,22 +205,15 @@ describe('653 · a woken conversation drawn as ended', () => {
   let control: ResumeControl
   /** Lets a paused woken turn go on — kept so the teardown can always release it. */
   let releaseTheTurn: () => void
-  let counter: number
   let clock: number
   const tick = (): number => clock++
 
   const buildHost = (over: SessionStore): RuntimeHost => {
     const built = new RuntimeHost({
       store: over,
-      ...neutralHostDeps(() => userData),
+      ...numberedFixtureHostPaths(() => userData, tick),
       createRuntime: (provider: Provider) =>
         new ClaudeLikeRuntime(provider, toolsets, issued, crash, control),
-      prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
-      newSessionId: () => `sess_${++counter}`,
-      now: tick,
-      readProviderConfig: fixtureProviderConfig,
     })
     hosts.push(built)
     return built
@@ -234,7 +226,6 @@ describe('653 · a woken conversation drawn as ended', () => {
     applyMigrations(db, migrationsFolder)
     clock = 5_000_000
     ledger = createSessionStore(db, tick)
-    counter = 0
     hosts = []
     toolsets = []
     issued = new FakeProviderSessions()

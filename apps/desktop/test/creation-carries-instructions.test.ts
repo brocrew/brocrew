@@ -1,9 +1,4 @@
-import {
-  syntheticProviderHome,
-  neutralHostDeps,
-  fixtureProviderConfig,
-  RecordingSink,
-} from './lib/host-fixture'
+import { RecordingSink, numberedFixtureHostPaths } from './lib/host-fixture'
 import { ToolWatchingRuntime } from './lib/provider-double'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -17,7 +12,6 @@ import { applyMigrations } from '../src/main/db/migrate'
 import { type AppDatabase, openDatabase } from '../src/main/db/connection'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { composeProfileBundle, type InstructionContext } from '../src/main/runtime/factory-text'
 import { publishProfileBundle } from '../src/main/runtime/profile-bundle'
 import { readSessionInstructions } from '../src/main/runtime/instructions'
@@ -73,7 +67,6 @@ describe('618 · creation carries instructions', () => {
   let seen: InstructionContext[]
   /** ⚑ The composed bytes, per launch — what the provider was actually given. */
   let bundles: string[]
-  let counter: number
   let clock: number
   let window: RecordingSink
   const tick = (): number => clock++
@@ -85,22 +78,15 @@ describe('618 · creation carries instructions', () => {
     applyMigrations(db, migrationsFolder)
     clock = Date.UTC(2031, 0, 1)
     store = createSessionStore(db, tick)
-    counter = 0
     handed = []
     seen = []
     bundles = []
     sessions = new FakeProviderSessions()
     host = new RuntimeHost({
       store,
-      ...neutralHostDeps(() => userData),
+      ...numberedFixtureHostPaths(() => userData, tick),
       resourcesRoot: () => join(userData, 'resources'),
       createRuntime: (provider: Provider) => new ToolWatchingRuntime(provider, handed, sessions),
-      prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
-      newSessionId: () => `sess_${++counter}`,
-      now: tick,
-      readProviderConfig: fixtureProviderConfig,
       readInstructions: (provider, cwd, providerHome, ctx) => {
         seen.push(ctx)
         const composed = composeProfileBundle(ctx)

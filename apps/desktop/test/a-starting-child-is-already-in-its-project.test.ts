@@ -1,9 +1,4 @@
-import {
-  fixtureProviderConfig,
-  neutralHostDeps,
-  syntheticProviderHome,
-  RecordingSink as PersonSink,
-} from './lib/host-fixture'
+import { RecordingSink as PersonSink, numberedFixtureHostPaths } from './lib/host-fixture'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -16,7 +11,6 @@ import { type AppDatabase, openDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost, type CallerIdentity } from '../src/main/runtime/runtime-host'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { agentCallerId, agentToolsFor, type ToolName } from '../src/main/runtime/agent-tools'
 
 const here = dirname(fileURLToPath(import.meta.url))
@@ -64,7 +58,6 @@ describe('681 · a starting child is already in its project', () => {
   let host: RuntimeHost
   let store: SessionStore
   let window: PersonSink
-  let counter: number
   let clock: number
   /** ⚑ Holds a launch inside `start` — installed for ONE launch, because it holds from creation. */
   let gate: FakeLaunchGate | null
@@ -80,20 +73,13 @@ describe('681 · a starting child is already in its project', () => {
     applyMigrations(db, migrationsFolder)
     clock = 6_810_000
     store = createSessionStore(db, tick)
-    counter = 0
     gate = null
     sessions = new FakeProviderSessions()
     host = new RuntimeHost({
       store,
-      ...neutralHostDeps(() => userData),
+      ...numberedFixtureHostPaths(() => userData, tick),
       createRuntime: (provider: Provider) =>
         new FakeRuntime(provider, { sessions, ...(gate === null ? {} : { gate }) }),
-      prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
-      newSessionId: () => `sess_${++counter}`,
-      now: tick,
-      readProviderConfig: fixtureProviderConfig,
     })
     window = new PersonSink('webContents:1')
   })
