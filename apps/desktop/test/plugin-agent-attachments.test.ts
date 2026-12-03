@@ -832,20 +832,15 @@ describe.skipIf(process.platform === 'win32')('supervisor socket agent admission
     const { PluginSupervisor } = await import('../src/main/plugins/supervisor/owner')
     const { PluginWorkspaceLease, pluginWorkspaceIdentity } =
       await import('../src/main/plugins/supervisor/client')
-    const { Command, OWNER_WIRE, AGENT_ROUTES_FORMAT_2 } =
-      await import('../src/main/plugins/supervisor/protocol')
+    const { Command } = await import('../src/main/plugins/supervisor/protocol')
     const f = await fixture()
     const owner = await PluginSupervisor.start({ root: f.root, workspaceRoots: [f.workspace] })
-    const calls = vi.fn(async () => [])
-    owner.bindAgentBridge({ routes: calls, revoke: vi.fn() })
+    const calls = vi.fn(async () => ({ servers: [], pending: [], none: [], unknown: false }))
+    owner.bindAgentBridge({ routes: vi.fn(), agentRoutes: calls, revoke: vi.fn() })
     const peer = await PluginWorkspaceLease.attach({
       root: f.root,
       workspaceRoot: f.workspace,
       build: 'fictional-build',
-      wire: {
-        ...OWNER_WIRE,
-        features: OWNER_WIRE.features.filter((one) => one !== AGENT_ROUTES_FORMAT_2),
-      },
       generation: randomUUID(),
     })
     closes.push(async () => {
@@ -857,7 +852,10 @@ describe.skipIf(process.platform === 'win32')('supervisor socket agent admission
       incarnation: randomUUID(),
       occupied: ['person-server'],
     }
-    expect(await peer.agentRoutes(input)).toEqual({ format: 1, value: [] })
+    expect(await peer.agentRoutes(input)).toEqual({
+      format: 2,
+      value: { format: 2, servers: [], pending: [], none: [], unknown: false },
+    })
     expect(calls).toHaveBeenCalledOnce()
     await expect(peer.agentRoutes({ ...input, workspaceId: randomUUID() })).rejects.toThrow(
       'Plugin unavailable',

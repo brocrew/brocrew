@@ -1,13 +1,9 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { WorkspacePluginAttachments } from '../src/main/plugins/attachments'
-import {
-  pluginWorkspaceIdentity,
-  PluginWorkspaceLease,
-  supervisorRequest,
-} from '../src/main/plugins/supervisor/client'
+import { pluginWorkspaceIdentity, supervisorRequest } from '../src/main/plugins/supervisor/client'
 import { SupervisorStorage } from '../src/main/plugins/supervisor/storage'
-import { AGENT_ROUTES_FORMAT_2, OWNER_WIRE } from '../src/main/plugins/supervisor/protocol'
+import { AGENT_ROUTES_FORMAT_2 } from '../src/main/plugins/supervisor/protocol'
 import { deferred, supervisorFixtures } from './plugin-supervisor-fixtures'
 
 const f = supervisorFixtures()
@@ -152,37 +148,6 @@ describe('a routes reply names each plugin when both sides agreed to', () => {
       storage.close()
     }
   }, 15_000)
-
-  it('a lease from a peer without it gets the plain array, read as the complete set', async () => {
-    const target = await f.fixture()
-
-    const owner = await target.start()
-    const lease = await PluginWorkspaceLease.attach({
-      ...target.options,
-      wire: {
-        ...OWNER_WIRE,
-        features: OWNER_WIRE.features.filter((one) => one !== AGENT_ROUTES_FORMAT_2),
-      },
-    })
-    closing.push(() => lease.close())
-    const plain = {
-      name: 'plugin-aster',
-      url: 'http://127.0.0.1:1/aster',
-      capability: 'c'.repeat(64),
-    }
-    const routes = vi.fn(async () => [plain])
-    const agentRoutes = vi.fn(async () => named)
-    owner.bindAgentBridge({ routes, agentRoutes, revoke() {} })
-    expect(lease.features).not.toContain(AGENT_ROUTES_FORMAT_2)
-    const source = new WorkspacePluginAttachments(
-      { agentRoutes: (input) => lease.agentRoutes(input) },
-      pluginWorkspaceIdentity(target.workspaceRoot),
-    ).agent(['brobot'])
-    const read = await source.read()
-    expect(read.servers).toEqual([plain])
-    expect(read.plugins).toBeUndefined()
-    expect(agentRoutes).not.toHaveBeenCalled()
-  })
 
   it('a named reply asked of an owner that cannot give one is refused, never guessed', async () => {
     const target = await f.fixture()

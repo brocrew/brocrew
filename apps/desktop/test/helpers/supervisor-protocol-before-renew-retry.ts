@@ -42,5 +42,3 @@ export const Command = z.discriminatedUnion('kind', [
   }),
 ])
 export type Command = z.infer<typeof Command>
-export const Request = z.strictObject({ epoch: Uuid, nonce: Hex, challenge: Hex, command: Command })
-export type Request = z.infer<typeof Request>

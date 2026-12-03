@@ -17,15 +17,12 @@ import {
   OWNER_LIMITS,
   OWNER_WIRE,
   REQUIRED_OWNER_FEATURES,
-  AGENT_ROUTES_FORMAT_2,
   APP_HELD_CONNECTION,
   OWNER_RECOVERY,
   OwnerDiagnostic,
   pack,
   PluginSupervisorError,
-  LOST_CHANNEL_ENDS,
   refuse,
-  RENEW_RETRY,
   secret,
   unpack,
   type Command,
@@ -647,7 +644,7 @@ export class PluginWorkspaceLease {
             kind: 'renew',
             ...this.identity(),
             counter,
-            ...(this.features.includes(RENEW_RETRY) ? { renewal: this.renewal } : {}),
+            renewal: this.renewal,
           }),
         )
         if (result.counter !== counter) refuse()
@@ -704,7 +701,7 @@ export class PluginWorkspaceLease {
     release?: boolean
   }): Promise<{ readonly format: 1 | 2; readonly value: unknown }> {
     if (this.ended) refuse()
-    const format = this.features.includes(AGENT_ROUTES_FORMAT_2) ? 2 : 1
+    const format = 2
     const value = await supervisorRequest(
       this.storage,
       this.record,
@@ -713,7 +710,7 @@ export class PluginWorkspaceLease {
         ...this.identity(),
         ...input,
         release: input.release ?? false,
-        ...(format === 2 ? { format: 2 as const } : {}),
+        format,
       },
       this.requests.signal,
     )
@@ -909,13 +906,7 @@ export class PluginSupervisorAttachment {
   }
   holdsLease(): boolean {
     const lease = this.lease
-    if (
-      this.ended ||
-      !lease?.standing() ||
-      !lease.features.includes(LOST_CHANNEL_ENDS) ||
-      !this.where
-    )
-      return false
+    if (this.ended || !lease?.standing() || !this.where) return false
     let storage: SupervisorStorage | undefined
     try {
       storage = new SupervisorStorage(this.where.root, [this.where.workspaceRoot], false)

@@ -12,7 +12,6 @@ import {
   compatible,
   OWNER_LIMITS,
   OWNER_WIRE,
-  AGENT_ROUTES_FORMAT_2,
   APP_HELD_CONNECTION,
   OWNER_RECOVERY,
   pack,
@@ -400,10 +399,7 @@ export class PluginSupervisor {
           )
             refuse()
           const bridge = this.agentBridge
-          const named =
-            command.format === 2 && lease.features.includes(AGENT_ROUTES_FORMAT_2)
-              ? bridge.agentRoutes?.bind(bridge)
-              : undefined
+          const named = command.format === 2 ? bridge.agentRoutes?.bind(bridge) : undefined
           if (command.format === 2 && !named) refuse()
           this.sockets.set(socket, lease)
           void (named ?? bridge.routes.bind(bridge))(Object.freeze({ ...lease }), command)
