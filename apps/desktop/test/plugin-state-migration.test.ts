@@ -148,9 +148,10 @@ describe.skipIf(process.platform === 'win32')('migrating the plugin journal once
     )
     for (const [name, digest] of Object.entries(before)) expect(after[name], name).toBe(digest)
     expect(statSync(stateFile(options.root)!).size).toBeLessThan(16 * 1024)
-    // Recovery resolves the migrated pending operation as it would have the journal's.
+    // Recovery resolves the migrated pending operation: an aborted update keeps the old release.
     state.abort(pending.operationId)
-    expect(state.inspect().guards[0]?.phase).toBe('removed')
+    expect(state.inspect().guards[0]).toMatchObject({ pluginId: 'chrome', phase: 'active' })
+    expect(state.committedActivation().entries.map((one) => one.pluginId)).toContain('chrome')
   })
 
   it.each(['the last seal missing', 'a guard-local crash stage left behind'] as const)(

@@ -36,6 +36,7 @@ import { LifecycleEffects, type Effect } from './files'
 import { bounded, PluginWorkQueue } from './plugin-work'
 import { ToolHostWork, proveToolStop, waitForToolStop } from './tool-host-work'
 import { PluginPackageVault } from './vault'
+import { pending, refuse } from './refusals'
 import type {
   LifecycleOptions,
   LifecycleRun,
@@ -54,12 +55,6 @@ import { pluginCard } from './plugin-card'
 import { AdmittedCatalogues } from './admitted-catalogues'
 export type { PreparedPluginMutation } from './types'
 
-const refuse = (): never => {
-  throw new PluginSupervisorError('unavailable')
-}
-const pending = (): never => {
-  throw new PluginSupervisorError('cleanup-pending')
-}
 const idSchema = z.string().regex(/^[a-z][a-z0-9-]{0,63}$/)
 type WorkspaceAdmission = ReturnType<LifecycleOptions['state']['readWorkspaceAdmission']>
 /** One instance per exclusively owned supervisor. Settings/person authority is never an agent API. */
@@ -565,9 +560,8 @@ export class PluginLifecycleController {
             } catch (error) {
               // One plugin that cannot start never hides the others. Its stage and cause reach
               // the agents' plugin line; the real message goes to the person's log.
-              const code = (error as { code?: unknown } | null)?.code
-              const cause =
-                typeof code === 'string' && /^[a-z][a-z0-9-]{0,63}$/.test(code) ? code : 'unknown'
+              const code = idSchema.safeParse((error as { code?: unknown } | null)?.code)
+              const cause = code.success ? code.data : 'unknown'
               this.startFailures.set(installed.pluginId, `${stage}: ${cause}`)
               this.startDiagnostics.set(
                 installed.pluginId,
@@ -645,10 +639,10 @@ export class PluginLifecycleController {
       if (diagnostic) this.startDiagnostics.set(install.pluginId, diagnostic)
       // Intentional exits belong to the drain; unexpected exits must also revoke consumers.
       if (this.draining && proven) return
-      const repairable =
-        !this.blocks.has(install.pluginId) ||
-        this.blocks.get(install.pluginId) === this.toolRestartBlocks.get(install.pluginId)
-      const token = this.block(install.pluginId)
+      const held = this.blocks.get(install.pluginId)
+      const repairable = !held || held === this.toolRestartBlocks.get(install.pluginId)
+      // An exit during another operation keeps that operation's hold, for it to release.
+      const token = held && !repairable ? held : this.block(install.pluginId)
       if (repairable) this.toolRestartBlocks.set(install.pluginId, token)
       this.cleanup.add(install.pluginId)
       if (proven) {
@@ -1055,6 +1049,22 @@ export class PluginLifecycleController {
     }
   }
   private async finishUpdate(effect: Effect, install: Installation): Promise<void> {
+    // Never ready, now or before a quit: once it is stopped and the abort published, the old release runs again.
+    const goBack = async (error: unknown): Promise<never> => {
+      // A quit stopped the replacement: the update stays pending, and the next open goes back.
+      if (this.draining) return pending()
+      await this.stop(install.pluginId, effect.operationId)
+      await this.effects.write({ ...effect, phase: 'aborted' })
+      await Promise.resolve()
+        .then(() => this.options.state.abort(effect.operationId))
+        .catch((cause) => pendingOn(this.options.state, install.pluginId) && Promise.reject(cause))
+      this.cleanup.delete(install.pluginId)
+      const before = this.current(install.pluginId)!
+      await this.ensureRunning(before, await this.vault.load(this.descriptor(before)))
+      this.given(before)
+      throw error
+    }
+    if (effect.phase === 'aborted') return goBack(new PluginSupervisorError('unavailable'))
     const checked = await this.vault.load(this.descriptor(install))
     // Revoke consumers and prove the old run stopped before starting the replacement. No logout or data removal.
     const stopped = await Promise.allSettled([
@@ -1062,7 +1072,7 @@ export class PluginLifecycleController {
       this.revoke(install),
     ])
     if (stopped.some((one) => one.status !== 'fulfilled')) return pending()
-    await this.ensureRunning(install, checked)
+    await this.ensureRunning(install, checked).catch(goBack)
     this.options.fault?.('ready')
     await this.effects.write({ ...effect, phase: 'committed' })
     this.options.state.complete(effect.operationId)
@@ -1417,8 +1427,7 @@ export class PluginLifecycleController {
           await this.finishUpdate(pendingEffect, next)
         } catch (error) {
           console.error(`[plugins] ${next.pluginId}: its unfinished update did not finish`, error)
-          // As at attach, one plugin that can't start never hides the others. A still-pending
-          // update waits for a later list to retry it; one the state completed is released below.
+          // Never hiding the others: a still-pending update waits for a later list; any other is released below.
           if (pendingOn(this.options.state, next.pluginId)) continue
         }
       } else await this.finishRemoval(pendingEffect, next)

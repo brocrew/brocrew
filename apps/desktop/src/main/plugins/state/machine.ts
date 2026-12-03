@@ -123,6 +123,13 @@ export function planOperation(
   }
   return { request, allocated, next }
 }
+/** What an operation leaves its plugin as. A failed update leaves the release it was replacing. */
+function outcome(state: LifecycleState, operation: Operation, success: boolean): Installation {
+  const next = operation.next!,
+    action = operation.request.consent.action
+  if (!success && action === 'update') return state.admitted.get(next.pluginId)!
+  return { ...next, phase: success && action !== 'uninstall' ? 'active' : 'removed' }
+}
 function resolvedSnapshot(state: LifecycleState, success: boolean): ActivationSnapshot {
   const operation = state.pending
   if (operation === null) refuseState('conflict')
@@ -137,11 +144,7 @@ function resolvedSnapshot(state: LifecycleState, success: boolean): ActivationSn
       : []
   } else {
     const guards = new Map(state.admitted)
-    const next = operation.next!
-    guards.set(next.pluginId, {
-      ...next,
-      phase: success && operation.request.consent.action !== 'uninstall' ? 'active' : 'removed',
-    })
+    guards.set(operation.next!.pluginId, outcome(state, operation, success))
     entries = [...guards.values()].filter((entry) => entry.phase === 'active')
   }
   entries.sort((left, right) =>
@@ -161,10 +164,7 @@ export function resolveOperation(state: LifecycleState, success: boolean): void 
   if (pending === null) refuseState('conflict')
   const snapshot = resolvedSnapshot(state, success)
   if (pending.next !== null)
-    state.guards.set(pending.next.pluginId, {
-      ...pending.next,
-      phase: success && pending.request.consent.action !== 'uninstall' ? 'active' : 'removed',
-    })
+    state.guards.set(pending.next.pluginId, outcome(state, pending, success))
   state.epoch = snapshot.epoch
   state.admitted = new Map(snapshot.entries.map((entry) => [entry.pluginId, entry]))
   state.pending = null
@@ -176,8 +176,10 @@ export function resolveOperation(state: LifecycleState, success: boolean): void 
 /**
  * Only each plugin's latest operation is kept; retrying an earlier id is refused as a conflict.
  * Recovery loses nothing: a new operation starts only when nothing is pending, the controller
- * settles an operation's effect before completing it, and an abort leaves the plugin removed, so
- * the next operation is a fresh install whose new installId recovery never confuses with the old.
+ * settles an operation's effect before completing it, and an aborted install leaves the plugin
+ * removed, so the next operation is a fresh install whose new installId recovery never confuses
+ * with the old. An aborted update leaves the release it replaced; its effect, marked aborted
+ * before the abort, keeps recovery from finishing it.
  */
 export function keepLatestPerPlugin(state: LifecycleState): void {
   const latest = new Map<string, string>()

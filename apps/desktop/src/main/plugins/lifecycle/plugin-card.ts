@@ -1,6 +1,7 @@
 import { newerPluginVersion } from '../catalogue/newer-version'
 import type { PluginRelease } from '../package-schema'
 import type { WorkspaceAdmission } from '../state/store'
+import { toolsCause } from '../startup-failure'
 import { PluginSupervisorError } from '../supervisor/protocol'
 import type { PluginCard, PluginStartupDiagnostic } from '../../../shared/plugin-settings'
 import type { LifecycleOptions, Running } from './types'
@@ -8,10 +9,6 @@ import type { LifecycleOptions, Running } from './types'
 const refuse = (): never => {
   throw new PluginSupervisorError('unavailable')
 }
-/** A cause the launch line may name: fixed-vocabulary words, never an error body. */
-const TOOLS_CAUSE = /^[a-z][a-z0-9-]{0,63}(?:: [a-z][a-z0-9-]{0,63})?$/
-const toolsCause = (value: unknown): value is string =>
-  typeof value === 'string' && TOOLS_CAUSE.test(value)
 
 /** What the lifecycle controller knows of a plugin's run when Settings describes it. */
 export interface PluginCardFacts {
