@@ -21,7 +21,6 @@ import { RuntimeHost } from '../src/main/runtime/runtime-host'
 import type { RuntimeEventSink } from '../src/main/runtime/runtime-host'
 import { agentToolsFor } from '../src/main/runtime/agent-tools'
 import { sinkOwnerId } from '../src/main/runtime/window-caller'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import ConversationPane from '../src/renderer/src/components/ConversationPane.vue'
 import { createSessionRecord, type SessionRecord } from '../src/renderer/src/lib/session-record'
 import {
@@ -33,7 +32,7 @@ import { createAttachmentBook, draftKey } from '../src/renderer/src/lib/drafts'
 import { AN_UNNAMED_RELAYER, relayedSender } from '../src/renderer/src/lib/relayed-turn'
 import { agentName } from '../src/shared/runtime-ipc'
 import type { AgentIdentity, CreatedSession } from '../src/shared/runtime-ipc'
-import { syntheticProviderHome, neutralHostDeps, fixtureProviderConfig } from './lib/host-fixture'
+import { numberedFixtureHostPaths } from './lib/host-fixture'
 
 /**
  * # 🔴 545 · a relayed row names the conversation that relayed it
@@ -242,7 +241,6 @@ describe('545 §2 · the door writes the identity beside the conversation', () =
   let store: SessionStore
   let host: RuntimeHost
   let window: Sink
-  let counter: number
   let clock: number
   const tick = (): number => clock++
 
@@ -252,19 +250,12 @@ describe('545 §2 · the door writes the identity beside the conversation', () =
     db = openDatabase(join(userData, 'brobot2.sqlite'))
     applyMigrations(db, migrationsFolder)
     clock = 9_000_000
-    counter = 0
     store = createSessionStore(db, tick)
     host = new RuntimeHost({
       store,
-      ...neutralHostDeps(() => userData),
+      ...numberedFixtureHostPaths(() => userData, tick),
       createRuntime: (provider: Provider) =>
         new FakeRuntime(provider, { sessions: new FakeProviderSessions() }),
-      prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
-      newSessionId: () => `sess_${String(++counter)}`,
-      now: tick,
-      readProviderConfig: fixtureProviderConfig,
     })
     window = new Sink(sinkOwnerId({ id: 1 }))
   })

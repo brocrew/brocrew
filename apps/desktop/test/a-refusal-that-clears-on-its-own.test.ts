@@ -1,4 +1,4 @@
-import { RecordingSink, fixtureProviderConfig, neutralHostDeps } from './lib/host-fixture'
+import { RecordingSink, neutralHostDeps, numberedLaunches } from './lib/host-fixture'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -19,7 +19,6 @@ import {
   type ToolName,
 } from '../src/main/runtime/agent-tools'
 import { SessionStillStarting } from '../src/main/runtime/session-unavailable'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { DEFAULT_PROFILE_ID, theMessagesOf } from '../src/shared/runtime-ipc'
 
 /**
@@ -76,7 +75,6 @@ describe('650 · a refusal that clears on its own', () => {
   let store: SessionStore
   let host: RuntimeHost
   let sessions: FakeProviderSessions
-  let counter: number
   let clock: number
   let window: RecordingSink
   /**
@@ -104,7 +102,6 @@ describe('650 · a refusal that clears on its own', () => {
     applyMigrations(db, migrationsFolder)
     clock = 4_000_000
     store = createSessionStore(db, () => clock++)
-    counter = 0
     sessions = new FakeProviderSessions()
     hold = null
     host = new RuntimeHost({
@@ -117,11 +114,10 @@ describe('650 · a refusal that clears on its own', () => {
         if (hold !== null) await hold.gate
         return home
       },
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
-      newSessionId: () => `sess_${++counter}`,
-      now: () => clock++,
-      readProviderConfig: fixtureProviderConfig,
+      ...numberedLaunches(
+        () => userData,
+        () => clock++,
+      ),
     })
     window = new RecordingSink('webContents:1')
   })

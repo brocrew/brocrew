@@ -1,4 +1,4 @@
-import { RecordingSink, neutralHostDeps, fixtureProviderConfig } from './lib/host-fixture'
+import { RecordingSink, neutralHostDeps, numberedLaunches } from './lib/host-fixture'
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -12,7 +12,6 @@ import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { THE_APP_ITSELF } from '../src/main/runtime/conversation-caller'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { DEFAULT_PROFILE_ID } from '../src/shared/runtime-ipc'
 
 /**
@@ -77,7 +76,6 @@ describe('M55 · a Close counts as a stop before its own finalize', () => {
   let store: SessionStore
   let host: RuntimeHost
   let sessions: FakeProviderSessions
-  let counter: number
   let clock: number
   let window: RecordingSink
   /** ⚑ Which launch of this test's ONE conversation is under way — `start`, then, once the close's
@@ -139,11 +137,10 @@ describe('M55 · a Close counts as a stop before its own finalize', () => {
         mkdirSync(home, { recursive: true })
         return home
       },
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
-      newSessionId: () => `sess_${++counter}`,
-      now: () => clock++,
-      readProviderConfig: fixtureProviderConfig,
+      ...numberedLaunches(
+        () => userData,
+        () => clock++,
+      ),
       closeDrainTimeoutMs,
     })
 
@@ -154,7 +151,6 @@ describe('M55 · a Close counts as a stop before its own finalize', () => {
     applyMigrations(db, migrationsFolder)
     clock = 9_000_000
     store = createSessionStore(db, () => clock++)
-    counter = 0
     sessions = new FakeProviderSessions()
     launches = 0
     window = new RecordingSink('webContents:1')

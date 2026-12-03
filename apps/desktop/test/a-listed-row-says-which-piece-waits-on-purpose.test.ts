@@ -2,7 +2,6 @@ import { givePagesToWorker, openGiverAndGivePages } from './lib/give-fixture'
 import { waitFor } from './lib/f093-host'
 import type { PieceRow } from '../src/shared/task-contracts'
 import { rmSync } from 'node:fs'
-import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { FakeProviderSessions, FakeRuntime } from '@brobot2/runtime/testing'
 import type { AgentToolset } from '@brobot2/runtime'
@@ -12,16 +11,12 @@ import { createSessionStore, type SessionStore } from '../src/main/db/session-st
 import { rowsUnreadOnce } from '../src/main/db/rows-unread'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { agentToolsFor, type ToolName } from '../src/main/runtime/agent-tools'
-import { resourcesRoot } from '../src/main/resources/resources'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { type ResumableSessionInfo, type UnresumableSessionInfo } from '../src/shared/runtime-ipc'
 import {
   fixtureFolder,
   fixtureDatabase,
-  fixtureProviderConfig,
   RecordingSink,
-  syntheticProviderHome,
-  neutralHostDeps,
+  numberedFixtureHostPaths,
 } from './lib/host-fixture'
 import { settle } from './helpers/test-timing'
 
@@ -44,7 +39,6 @@ describe('a listed row says which piece its conversation waits on on purpose', (
   let db: AppDatabase
   let store: SessionStore
   let host: RuntimeHost
-  let counter: number
   let clock: number
   let window: RecordingSink
   const tick = (): number => clock++
@@ -55,19 +49,11 @@ describe('a listed row says which piece its conversation waits on on purpose', (
     db = fixtureDatabase(userData)
     clock = 9_000_000
     store = createSessionStore(db, tick)
-    counter = 0
     const issued = new FakeProviderSessions()
     host = new RuntimeHost({
       store,
-      ...neutralHostDeps(() => userData),
-      resourcesRoot: () => resourcesRoot(userData),
+      ...numberedFixtureHostPaths(() => userData, tick),
       createRuntime: (provider: Provider) => new FakeRuntime(provider, { sessions: issued }),
-      prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
-      newSessionId: () => `sess_${++counter}`,
-      now: tick,
-      readProviderConfig: fixtureProviderConfig,
       statesMoved: () => undefined,
     })
     window = new RecordingSink('webContents:1')

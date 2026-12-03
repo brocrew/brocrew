@@ -3,7 +3,6 @@ import { ProviderDouble } from './lib/provider-double'
 import { waitFor } from './lib/f093-host'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { rmSync } from 'node:fs'
-import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { FakeProviderSessions } from '@brobot2/runtime/testing'
 import type { AgentToolset } from '@brobot2/runtime'
@@ -13,15 +12,12 @@ import { type AppDatabase } from '../src/main/db/connection'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost } from './helpers/giver-notice-host'
 import { agentToolsFor, type ToolName } from '../src/main/runtime/agent-tools'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { clockTimeFrom } from '../src/shared/clock'
 import {
   fixtureFolder,
   fixtureDatabase,
-  fixtureProviderConfig,
   RecordingSink,
-  syntheticProviderHome,
-  neutralHostDeps,
+  numberedFixtureHostPaths,
 } from './lib/host-fixture'
 
 const THE_BRIEF = 'run the tests'
@@ -38,7 +34,6 @@ describe('a helper stopped on a person’s approval', () => {
   let store: SessionStore
   let host: RuntimeHost
   let handles: FakeSessionHandle[]
-  let counter: number
   let clock: number
   let window: RecordingSink
   const tick = (): number => clock++
@@ -49,20 +44,13 @@ describe('a helper stopped on a person’s approval', () => {
     db = fixtureDatabase(userData)
     clock = 9_000_000
     store = createSessionStore(db, tick)
-    counter = 0
     handles = []
     const sessions = new FakeProviderSessions()
     host = new RuntimeHost({
       store,
-      ...neutralHostDeps(() => userData),
+      ...numberedFixtureHostPaths(() => userData, tick),
       createRuntime: (provider: Provider) =>
         new ProviderDouble(provider, handles, sessions, { keepsResumes: false }),
-      prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
-      newSessionId: () => `sess_${String(++counter)}`,
-      now: tick,
-      readProviderConfig: fixtureProviderConfig,
     })
     window = new RecordingSink('webContents:1')
   })

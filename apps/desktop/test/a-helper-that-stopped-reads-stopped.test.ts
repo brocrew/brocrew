@@ -15,15 +15,8 @@ import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost, THE_APP_ITSELF } from './helpers/giver-notice-host'
 import { agentToolsFor } from '../src/main/runtime/agent-tools'
-import { resourcesRoot } from '../src/main/resources/resources'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { DEFAULT_PROFILE_ID } from '../src/shared/runtime-ipc'
-import {
-  RecordingSink,
-  syntheticProviderHome,
-  neutralHostDeps,
-  fixtureProviderConfig,
-} from './lib/host-fixture'
+import { RecordingSink, numberedFixtureHostPaths } from './lib/host-fixture'
 import { callOn } from './helpers/call-tool'
 import { settle } from './helpers/test-timing'
 
@@ -105,7 +98,6 @@ describe('a helper that stopped with a piece open reads as stopped', () => {
   let host: RuntimeHost
   let handles: FakeSessionHandle[]
   let turnEnds: TurnEnds
-  let counter: number
   let clock: number
   let window: RecordingSink
   const tick = (): number => clock++
@@ -117,22 +109,14 @@ describe('a helper that stopped with a piece open reads as stopped', () => {
     applyMigrations(db, migrationsFolder)
     clock = 9_000_000
     store = createSessionStore(db, tick)
-    counter = 0
     handles = []
     turnEnds = { held: null, release: () => undefined }
     const issued = new FakeProviderSessions()
     host = new RuntimeHost({
       store,
-      ...neutralHostDeps(() => userData),
-      resourcesRoot: () => resourcesRoot(userData),
+      ...numberedFixtureHostPaths(() => userData, tick),
       createRuntime: (provider: Provider) =>
         new ProviderDouble(provider, handles, issued, turnEnds),
-      prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
-      newSessionId: () => `sess_${++counter}`,
-      now: tick,
-      readProviderConfig: fixtureProviderConfig,
       statesMoved: () => undefined,
       idleStopAfterMs: IDLE,
     })

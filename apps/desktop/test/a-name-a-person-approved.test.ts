@@ -1,11 +1,9 @@
-import { fixtureProviderConfig, syntheticProviderHome } from './lib/host-fixture'
-import { join } from 'node:path'
+import { syntheticProviderHome, numberedLaunches } from './lib/host-fixture'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { FakeProviderSessions, FakeRuntime } from '@brobot2/runtime/testing'
 import type { Provider } from '@brobot2/shared'
 import type { AppDatabase } from '../src/main/db/connection'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
 
 /**
@@ -27,7 +25,6 @@ describe('639 · a name a person creates, and what creating it writes', () => {
   let db: AppDatabase
   let host: RuntimeHost
   let sessions: FakeProviderSessions
-  let counter: number
   let clock: number
   const tick = (): number => clock++
 
@@ -35,17 +32,12 @@ describe('639 · a name a person creates, and what creating it writes', () => {
     scratch.host({
       createRuntime: (provider: Provider) => new FakeRuntime(provider, { sessions }),
       prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
-      newSessionId: () => `sess_${++counter}`,
-      now: tick,
-      readProviderConfig: fixtureProviderConfig,
+      ...numberedLaunches(() => userData, tick),
     })
 
   beforeEach(() => {
     ;({ dir: userData, db } = scratch)
     clock = Date.UTC(2030, 0, 1)
-    counter = 0
     sessions = new FakeProviderSessions()
     host = buildHost()
   })

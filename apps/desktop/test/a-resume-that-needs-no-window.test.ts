@@ -3,7 +3,6 @@ import { callOn } from './helpers/call-tool'
 import { waitFor } from './lib/f093-host'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { rmSync } from 'node:fs'
-import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { FakeProviderSessions, FakeRuntime } from '@brobot2/runtime/testing'
 import type { AgentToolset, ResumeOptions, SessionHandle } from '@brobot2/runtime'
@@ -12,16 +11,13 @@ import type { Provider } from '@brobot2/shared'
 import { type AppDatabase } from '../src/main/db/connection'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost } from './helpers/giver-notice-host'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { profileHome } from '../src/main/connections/homes'
 import { describeUnavailable } from '../src/main/runtime/session-unavailable'
 import {
   fixtureFolder,
   fixtureDatabase,
   RecordingSink,
-  syntheticProviderHome,
-  fixtureProviderConfig,
-  neutralHostDeps,
+  numberedFixtureHostPaths,
 } from './lib/host-fixture'
 
 /**
@@ -117,7 +113,6 @@ describe('652 · a resume that needs no window', () => {
   let hosts: RuntimeHost[]
   let userData: string
   let root: string
-  let counter: number
   let clock: number
   let window: RecordingSink
   let secondWindow: RecordingSink
@@ -131,15 +126,9 @@ describe('652 · a resume that needs no window', () => {
   const buildHost = (over: SessionStore = store): RuntimeHost => {
     const built = new RuntimeHost({
       store: over,
-      ...neutralHostDeps(() => userData),
+      ...numberedFixtureHostPaths(() => userData, tick),
       createRuntime: (provider: Provider) =>
         new WatchingRuntime(provider, handed, issued, () => credentialGeneration),
-      prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
-      newSessionId: () => `sess_${++counter}`,
-      now: tick,
-      readProviderConfig: fixtureProviderConfig,
       // ⚑ **A hint that is different on every read**, so the one a reopen hands its provider can
       // only have come from a read made FOR that reopen — never replayed off the row.
       readInstructions: (provider, cwd) => {
@@ -169,7 +158,6 @@ describe('652 · a resume that needs no window', () => {
     db = fixtureDatabase(userData)
     clock = 5_000_000
     store = createSessionStore(db, tick)
-    counter = 0
     hosts = []
     handed = { toolsets: [], resumes: [], handles: [], starts: 0 }
     issued = new FakeProviderSessions()

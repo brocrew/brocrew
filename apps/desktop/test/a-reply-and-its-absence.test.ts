@@ -33,15 +33,9 @@ import {
   replyRetryableOf,
 } from '../src/main/runtime/reply-rails'
 import { resourcesRoot } from '../src/main/resources/resources'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { TASK_IS_OPEN } from '../src/shared/work-report-contracts'
 import { derivePieces } from '../src/shared/tasks'
-import {
-  RecordingSink,
-  syntheticProviderHome,
-  neutralHostDeps,
-  fixtureProviderConfig,
-} from './lib/host-fixture'
+import { RecordingSink, numberedFixtureHostPaths } from './lib/host-fixture'
 import { PREVIEW_CHARS } from '../src/shared/text-budgets'
 
 /**
@@ -122,7 +116,6 @@ describe('393 · a reply, and its absence', () => {
   let hosts: RuntimeHost[]
   let handed: AgentToolset[]
   let issued: FakeProviderSessions
-  let counter: number
   let clock: number
   let window: RecordingSink
   let secondWindow: RecordingSink
@@ -140,15 +133,8 @@ describe('393 · a reply, and its absence', () => {
   const buildHost = (): RuntimeHost => {
     const built = new RuntimeHost({
       store,
-      ...neutralHostDeps(() => userData),
-      resourcesRoot: () => resourcesRoot(userData),
+      ...numberedFixtureHostPaths(() => userData, tick),
       createRuntime: (provider: Provider) => new ToolWatchingRuntime(provider, handed, issued),
-      prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
-      newSessionId: () => `sess_${++counter}`,
-      now: tick,
-      readProviderConfig: fixtureProviderConfig,
     })
     hosts.push(built)
     return built
@@ -161,7 +147,6 @@ describe('393 · a reply, and its absence', () => {
     applyMigrations(db, migrationsFolder)
     clock = 7_000_000
     store = createSessionStore(db, tick)
-    counter = 0
     hosts = []
     handed = []
     issued = new FakeProviderSessions()

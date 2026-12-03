@@ -3,9 +3,9 @@ import { ToolWatchingResumeRuntime } from './lib/provider-double'
 import {
   fixtureFolder,
   fixtureDatabase,
-  fixtureProviderConfig,
   neutralHostDeps,
   RecordingSink,
+  numberedLaunches,
 } from './lib/host-fixture'
 import { rmSync } from 'node:fs'
 import { join } from 'node:path'
@@ -17,7 +17,6 @@ import { type AppDatabase } from '../src/main/db/connection'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
 import type { ToolName } from '../src/main/runtime/agent-tools'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { resourcesRoot } from '../src/main/resources/resources'
 
 /**
@@ -67,7 +66,6 @@ describe('676 M13 · a closed child’s torn assignment is missed by the plates 
   let hosts: RuntimeHost[]
   let handed: AgentToolset[]
   let issued: FakeProviderSessions
-  let counter: number
   let clock: number
   let window: RecordingSink
   const tick = (): number => clock++
@@ -83,11 +81,7 @@ describe('676 M13 · a closed child’s torn assignment is missed by the plates 
         const home = join(userData, 'provider-homes', profileId ?? 'default', provider)
         return home
       },
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
-      newSessionId: () => `sess_${++counter}`,
-      now: tick,
-      readProviderConfig: fixtureProviderConfig,
+      ...numberedLaunches(() => userData, tick),
     })
     hosts.push(built)
     return built
@@ -99,7 +93,6 @@ describe('676 M13 · a closed child’s torn assignment is missed by the plates 
     db = fixtureDatabase(userData)
     clock = 6_760_000
     store = createSessionStore(db, tick)
-    counter = 0
     hosts = []
     handed = []
     issued = new FakeProviderSessions()

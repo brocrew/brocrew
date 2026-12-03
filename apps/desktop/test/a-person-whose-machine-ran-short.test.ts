@@ -1,7 +1,7 @@
 import { format } from 'node:util'
 import { expectRecordedCannotRun, expectTaskKept } from './lib/recorded-send'
 import { newConversationGive } from './lib/give-fixture'
-import { RecordingSink, neutralHostDeps, fixtureProviderConfig } from './lib/host-fixture'
+import { RecordingSink, neutralHostDeps, numberedLaunches } from './lib/host-fixture'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -102,7 +102,6 @@ import { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { type ToolName } from '../src/main/runtime/agent-tools'
 import { executeRuntimeCommand, withoutItsClassName } from '../src/main/runtime/ipc'
 import { prepareProviderHome } from '../src/main/connections/homes'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { describeUnavailable } from '../src/main/runtime/session-unavailable'
 import { readableError } from '../src/renderer/src/lib/session-record'
 import { ProviderDouble, anOpenGate, type ResumeGate } from './lib/provider-double'
@@ -186,7 +185,6 @@ describe('710 · R52 — a person whose machine ran short', () => {
   let host: RuntimeHost
   let handles: FakeSessionHandle[]
   let issued: FakeProviderSessions
-  let counter: number
   let clock: number
   let window: RecordingSink
   let gate: ResumeGate
@@ -209,7 +207,6 @@ describe('710 · R52 — a person whose machine ran short', () => {
     applyMigrations(db, migrationsFolder)
     clock = 7_100_000
     store = createSessionStore(db, tick)
-    counter = 0
     handles = []
     issued = new FakeProviderSessions()
     gate = anOpenGate()
@@ -247,11 +244,7 @@ describe('710 · R52 — a person whose machine ran short', () => {
         mkdirSync(home, { recursive: true })
         return home
       },
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
-      newSessionId: () => `sess_${++counter}`,
-      now: tick,
-      readProviderConfig: fixtureProviderConfig,
+      ...numberedLaunches(() => userData, tick),
     })
     window = new RecordingSink('webContents:1')
   })

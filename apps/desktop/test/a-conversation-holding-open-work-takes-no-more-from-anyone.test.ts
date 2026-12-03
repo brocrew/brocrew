@@ -8,18 +8,16 @@ import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { FakeProviderSessions, FakeRuntime } from '@brobot2/runtime/testing'
 import type { ApprovalMode } from '@brobot2/runtime'
-import type { Provider } from '@brobot2/shared'
 import { type AppDatabase, openDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { giverStallNotices, RuntimeHost, type RuntimeEventSink } from './helpers/giver-notice-host'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { agentToolsFor, type ToolName } from '../src/main/runtime/agent-tools'
 import type { RuntimeEventMessage } from '../src/shared/runtime-ipc'
 import { TASK_IS_OPEN } from '../src/shared/work-report-contracts'
 import { derivePieces, theStateAsRead } from '../src/shared/tasks'
 import { A_WAIT_ON_PURPOSE_OUTLASTS } from '../src/shared/stalled-work'
-import { syntheticProviderHome, neutralHostDeps, fixtureProviderConfig } from './lib/host-fixture'
+import { numberedFixtureHostPaths } from './lib/host-fixture'
 import { waitFor } from './helpers/test-timing'
 
 /**
@@ -62,7 +60,6 @@ describe('F146 · a conversation holding a stalled or parked piece still takes m
   let host: RuntimeHost
   let store: SessionStore
   let sessions: FakeProviderSessions
-  let counter: number
   let window: Window
   let clock: number
   const tick = (): number => clock++
@@ -74,18 +71,11 @@ describe('F146 · a conversation holding a stalled or parked piece still takes m
     applyMigrations(db, migrationsFolder)
     clock = 1_800_000_000_000
     store = createSessionStore(db, tick)
-    counter = 0
     sessions = new FakeProviderSessions()
     host = new RuntimeHost({
       store,
-      ...neutralHostDeps(() => userData),
+      ...numberedFixtureHostPaths(() => userData, tick),
       createRuntime: () => new FakeRuntime('claude', { sessions }),
-      prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
-      newSessionId: () => `sess_${++counter}`,
-      now: tick,
-      readProviderConfig: fixtureProviderConfig,
     })
     window = new Window('webContents:1')
   })

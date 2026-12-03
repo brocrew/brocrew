@@ -7,8 +7,7 @@ import type { Provider } from '@brobot2/shared'
 import type { AppDatabase } from '../src/main/db/connection'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost, type RuntimeEventSink } from '../src/main/runtime/runtime-host'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
-import { fixtureProviderConfig, syntheticProviderHome } from './lib/host-fixture'
+import { syntheticProviderHome, numberedLaunches } from './lib/host-fixture'
 import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
 
 /** An ordinary first message with an attachment reaches the reopened conversation. */
@@ -29,7 +28,6 @@ describe('735 M4 · a race the second ask sees refuses without joining the arriv
   let db: AppDatabase
   let store: SessionStore
   let host: RuntimeHost
-  let counter: number
   let clock: number
   let window: AWindow
   let issued: FakeProviderSessions
@@ -40,11 +38,7 @@ describe('735 M4 · a race the second ask sees refuses without joining the arriv
       store,
       createRuntime: (provider: Provider) => new FakeRuntime(provider, { sessions: issued }),
       prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
-      newSessionId: () => `sess_${++counter}`,
-      now: tick,
-      readProviderConfig: fixtureProviderConfig,
+      ...numberedLaunches(() => userData, tick),
     })
 
   beforeEach(() => {
@@ -53,7 +47,6 @@ describe('735 M4 · a race the second ask sees refuses without joining the arriv
     // to differ, and macOS hands out `/var/…` for `/private/var/…`.
     root = realpathSync(scratch.folder('brobot2-735-m4-root-'))
     clock = 9_000_000
-    counter = 0
     issued = new FakeProviderSessions()
     host = buildHost()
     window = new AWindow('webContents:1')

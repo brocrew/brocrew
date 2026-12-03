@@ -1,9 +1,7 @@
 import {
-  fixtureProviderConfig,
-  syntheticProviderHome,
-  neutralHostDeps,
   closeHostFixture,
   RecordingSink as Window,
+  numberedFixtureHostPaths,
 } from './lib/host-fixture'
 import { mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -11,12 +9,10 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { FakeProviderSessions, FakeRuntime } from '@brobot2/runtime/testing'
-import type { Provider } from '@brobot2/shared'
 import { type AppDatabase, openDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost, THE_APP_ITSELF } from '../src/main/runtime/runtime-host'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { agentToolsFor, type ToolName } from '../src/main/runtime/agent-tools'
 import {
   parentCardOf,
@@ -66,7 +62,6 @@ describe('632 · a child avatar shows what the child is doing', () => {
   let host: RuntimeHost
   let store: SessionStore
   let sessions: FakeProviderSessions
-  let counter: number
   let window: Window
   let clock: number
   const tick = (): number => clock++
@@ -78,18 +73,11 @@ describe('632 · a child avatar shows what the child is doing', () => {
     applyMigrations(db, migrationsFolder)
     clock = 1_800_000_000_000
     store = createSessionStore(db, tick)
-    counter = 0
     sessions = new FakeProviderSessions()
     host = new RuntimeHost({
       store,
-      ...neutralHostDeps(() => userData),
+      ...numberedFixtureHostPaths(() => userData, tick),
       createRuntime: () => new FakeRuntime('claude', { sessions }),
-      prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
-      newSessionId: () => `sess_${++counter}`,
-      now: tick,
-      readProviderConfig: fixtureProviderConfig,
     })
     window = new Window('webContents:1')
   })
