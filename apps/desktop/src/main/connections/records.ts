@@ -5,17 +5,7 @@ import {
   type ProviderConnection,
 } from '@brobot2/shared'
 import type { AppDatabase } from '../db/connection'
-
-interface ConnectionRow {
-  id: string
-  provider: string
-  name: string
-  auth_method: string
-  credential_source: string
-  base_url: string | null
-  enabled: number
-  contract_version: number
-}
+import { connectionRowOf } from '../database/sqlite/workspace/provider-connection-rows'
 
 function compatibilityRecord(
   db: AppDatabase,
@@ -23,12 +13,7 @@ function compatibilityRecord(
   method: ConnectionAuthMethod,
   keySaved: boolean,
 ): ProviderConnection | null {
-  const row = db
-    .prepare(
-      `SELECT id, provider, name, auth_method, credential_source, base_url, enabled, contract_version
-     FROM provider_connection WHERE id = ?`,
-    )
-    .get(compatibilityConnectionId(provider, method)) as ConnectionRow | undefined
+  const row = connectionRowOf(db, compatibilityConnectionId(provider, method))
   const source = method === 'api-key' ? 'provider-api-key' : 'provider-sign-in'
   if (
     !row ||
