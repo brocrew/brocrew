@@ -14594,8 +14594,8 @@ export class RuntimeHost implements LiveHost {
     for (const [id, waiting] of this.usageRefusedMail) {
       if (waiting.provider !== provider) continue
       const old = this.slots.get(id)?.session
-      // A stopped conversation has no account tag to match, so on a shared sign-in its mail stays held.
-      if (old == null && onTheSignIn) continue
+      // A stopped conversation has no account tag to match, yet nothing else starts it for mail that
+      // only a release sends: a sign-in change after its life began sends it, whichever sign-in is shared.
       if (old == null ? waiting.lifeSince > lifeSince : !changed.includes(id)) continue
       if (this.releaseUsageRefusedMail(id, () => true))
         queueMicrotask(() => this.deliverReleasedUsageMail(id))
