@@ -1,7 +1,6 @@
 import './worker-memory'
-import Database from 'better-sqlite3'
 import { parentPort, workerData } from 'node:worker_threads'
-import { closeDatabase } from './db/close-database'
+import { closeDatabase, openLogHolder } from './db/close-database'
 import { trimOldEvents, type EventTrimWrite } from './db/event-retention'
 import { describeOpenFailure, openWorkspaceDatabase } from './db/open-workspace-database'
 import { inspectCompaction, writeCompactedWorkspace } from './db/workspace-compaction'
@@ -46,10 +45,8 @@ if (port) {
         }
         if (request.kind === 'close') {
           try {
-            const database = new Database(request.file, { fileMustExist: true })
+            const database = openLogHolder(request.file)
             try {
-              // The constructor alone need not join the WAL. Read the schema before main closes.
-              database.pragma('schema_version', { simple: true })
               const go = new Promise<{ checkpoint: boolean }>((resolve) => {
                 port.once('message', resolve)
               })

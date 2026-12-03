@@ -1,8 +1,8 @@
 import { observeDatabaseMemory } from './database-memory'
 import './worker-memory'
-import Database from 'better-sqlite3'
 import { parentPort, workerData } from 'node:worker_threads'
 import { z } from 'zod'
+import { openReadOnlyDatabase } from './db/connection'
 import { createSessionStore } from './db/session-store'
 import { searchPastWork } from './db/past-work-search'
 import { WORK_SEARCH_BOUNDS } from '../shared/work-search'
@@ -46,7 +46,7 @@ if (parentPort !== null) {
     .object({ file: z.string().min(1) })
     .strict()
     .parse(workerData).file
-  const db = new Database(file, { readonly: true, fileMustExist: true, timeout: 1000 })
+  const db = openReadOnlyDatabase(file, 1000)
   db.pragma('cache_size = -4096')
   observeDatabaseMemory(db, 'past-work-search')
   const store = createSessionStore(db)

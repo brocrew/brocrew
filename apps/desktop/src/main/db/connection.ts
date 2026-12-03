@@ -20,6 +20,11 @@ function walBytes(file: string): number {
   return statSync(`${file}-wal`, { throwIfNoEntry: false })?.size ?? 0
 }
 
+/** A read-only connection for a worker that reads while the main writer writes. */
+export function openReadOnlyDatabase(file: string, timeoutMs: number): AppDatabase {
+  return new Database(file, { readonly: true, fileMustExist: true, timeout: timeoutMs })
+}
+
 export function openDatabase(
   file: string,
   options?: { readonly fileMustExist: boolean },
