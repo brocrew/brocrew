@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { openDatabase, type AppDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore } from '../src/main/db/session-store'
-import { HAND_WRITTEN_OBJECTS, QUESTION_COPY_TRIGGERS } from '../src/main/db/question-copies'
+import { HAND_WRITTEN_OBJECTS } from '../src/main/db/hand-written-objects'
 
 const db_ = join(dirname(fileURLToPath(import.meta.url)), '../src/main/db')
 const migrations = join(db_, 'migrations')
@@ -14,8 +14,7 @@ const migrations = join(db_, 'migrations')
 /**
  * The schema objects written by hand in migrations — those the generated schema does not know, so
  * a generated rebuild of their table drops them — are declared, and a rebuild of `events` the way
- * the migration generator writes one is survived: the copies' triggers come back at open and their
- * fill starts again, and every hand-written index it dropped is named.
+ * the migration generator writes one is survived: every hand-written index it dropped is named.
  */
 describe('hand-written schema survives a rebuild', () => {
   let folder: string
@@ -86,7 +85,7 @@ describe('hand-written schema survives a rebuild', () => {
     expect(said.find((line) => line.includes('events_fold_idx'))).toContain('slower')
   })
 
-  it('a rebuild of events as the generator writes one is repaired at open, and what it dropped is named', () => {
+  it('a rebuild of events as the generator writes one is survived, and what it dropped is named', () => {
     const store = createSessionStore(db)
     store.create({
       id: 'alpha',
@@ -95,7 +94,6 @@ describe('hand-written schema survives a rebuild', () => {
       approvalMode: 'ask',
       profileId: 'fictional',
     })
-    db.prepare('UPDATE question_copy_progress SET done = 1 WHERE id = 1').run()
     // The generator's rebuild: a new table, the rows copied, the old one dropped, the new renamed.
     const columns = (db.prepare("PRAGMA table_info('events')").all() as { name: string }[])
       .map((one) => `\`${one.name}\``)
@@ -113,19 +111,7 @@ describe('hand-written schema survives a rebuild', () => {
     db.exec('DROP TABLE events')
     db.exec('ALTER TABLE __new_events RENAME TO events')
     db.pragma('foreign_keys = ON')
-    for (const name of Object.keys(QUESTION_COPY_TRIGGERS))
-      expect(
-        db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'trigger' AND name = ?").get(name),
-      ).toBeUndefined()
-
     createSessionStore(db)
-    for (const name of Object.keys(QUESTION_COPY_TRIGGERS))
-      expect(
-        db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'trigger' AND name = ?").get(name),
-      ).toBeDefined()
-    expect(db.prepare('SELECT done FROM question_copy_progress WHERE id = 1').get()).toEqual({
-      done: 0,
-    })
     for (const name of ['events_kind_owner_idx', 'events_work_piece_idx'])
       expect(
         said.some((line) => line.includes(name)),

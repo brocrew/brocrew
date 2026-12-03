@@ -23,13 +23,6 @@ import { DEFAULT_PROFILE_ID } from '../../connections/homes'
 import type { Provider } from '@brobot2/shared'
 import { readLines } from '../../archive/native-file'
 import {
-  COPY_SLICE_BYTES,
-  COPY_SLICE_ROWS,
-  COPY_SLICE_TARGET_MS,
-  COPY_BUSY_WAIT_MS,
-  SAY_COPY_PROGRESS_EVERY_MS,
-} from './answer-reads'
-import {
   type LibraryQuery,
   type LibraryPage,
   type LibraryEntry,
@@ -74,11 +67,6 @@ interface LibraryImportHost {
 export class LibraryImport {
   /** The two archive lanes and the drain, in one object (062). See `archive-coordinator.ts`. */
   private readonly archives = createArchiveCoordinator()
-  /** The row bound of the next slice filling question copies, adapted to its time target. */
-  private copySliceRows: number = COPY_SLICE_ROWS.first
-  /** The pause before a slice that found the write lock taken is tried again. */
-  private copyBusyWait: number = COPY_BUSY_WAIT_MS.least
-  private readonly copiesFilled = { visited: 0, matched: 0, saidAt: Number.NEGATIVE_INFINITY }
   /** The generations every import and rebuild builds into. */
   private readonly generations: LedgerGenerations
   /** What recording one discovered conversation writes. */
@@ -486,60 +474,6 @@ export class LibraryImport {
    * Sticky, and safe because the only caller is the real shutdown in `app-lifetime.ts`, never
    * `window-all-closed`.
    */
-  /**
-   * Fills the copies of older questions, one bounded slice per job of the archive lane, so other
-   * archive work runs between slices. A slice that finds the write lock taken is tried again after a
-   * pause that doubles, and a slice that commits starts the next on the following turn. Progress is
-   * said at most once a minute until the fill is done.
-   */
-  fillQuestionCopies(): void {
-    if (this.archives.backgroundClosed) return
-    void this.archives
-      .background(async (cancelled) => {
-        if (cancelled()) return
-        const began = performance.now()
-        const slice = this.deps.store.fillQuestionCopies(this.copySliceRows, COPY_SLICE_BYTES)
-        const took = performance.now() - began
-        this.copiesFilled.visited += slice.visited
-        this.copiesFilled.matched += slice.matched
-        if (slice.state === 'filled') {
-          this.copySliceRows = Math.max(
-            COPY_SLICE_ROWS.least,
-            Math.min(
-              COPY_SLICE_ROWS.most,
-              took > COPY_SLICE_TARGET_MS
-                ? Math.floor(this.copySliceRows / 2)
-                : this.copySliceRows * 2,
-            ),
-          )
-          this.copyBusyWait = COPY_BUSY_WAIT_MS.least
-          this.sayHowTheCopiesStand()
-          this.nextCopySlice(0)
-        } else if (slice.state === 'busy') {
-          this.nextCopySlice(this.copyBusyWait)
-          this.copyBusyWait = Math.min(COPY_BUSY_WAIT_MS.most, this.copyBusyWait * 2)
-        }
-      })
-      .catch((error: unknown) => {
-        console.warn(`runtime host could not fill question copies: ${errorMessage(error)}`)
-      })
-  }
-
-  /** The next slice, as a new job: this one never waits on it. */
-  private nextCopySlice(afterMs: number): void {
-    const timer = setTimeout(() => this.fillQuestionCopies(), afterMs)
-    if (typeof timer.unref === 'function') timer.unref()
-  }
-
-  private sayHowTheCopiesStand(): void {
-    const at = this.host.now()
-    if (at - this.copiesFilled.saidAt < SAY_COPY_PROGRESS_EVERY_MS) return
-    this.copiesFilled.saidAt = at
-    console.warn(
-      `question copies still filling: ${String(this.copiesFilled.visited)} rows visited, ${String(this.copiesFilled.matched)} copies written`,
-    )
-  }
-
   stopSweeping(): void {
     this.archives.rejectNewBackgroundWork()
   }

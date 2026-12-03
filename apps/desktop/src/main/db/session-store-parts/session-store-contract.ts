@@ -77,7 +77,6 @@ import type {
 } from '../../../shared/runtime-ipc'
 import { type ProviderSessionOf, type TreeDeleted } from '../conversation-tree'
 import { type ForestStore } from '../forest-store'
-import { type QuestionCopySlice } from '../question-copies'
 import type { CheckpointRow } from '../window-fold-checkpoint'
 import { type LedgerWriteStamp } from '../ledger-write-stamp'
 import { type OpenTurn, type LeftRunning, type TurnAsItEnded } from '../turn-evidence-read'
@@ -660,7 +659,6 @@ export interface SessionStore extends OwnNotesStore, WorkLedgerRead, ForestStore
   routedRequestsOf(sessionId: string, unread?: RowsUnread): readonly RoutedRequest[]
   questionsRoutedTo(parentSessionId: string, unread?: RowsUnread): readonly RoutedRequest[]
   whoRoutedToWhom(): readonly { readonly asker: string; readonly parent: string }[]
-  fillQuestionCopies(rows: number, bytes: number): QuestionCopySlice
   latestMoveOffer?(
     sessionId: string,
   ): import('../../../shared/question-contracts').QuestionAskedEvent | null

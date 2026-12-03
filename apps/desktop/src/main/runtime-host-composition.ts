@@ -515,7 +515,6 @@ export async function composeRuntimeHost(
   })
   wiring.acquiredHost?.(runtimeHost)
   knowledgeChanged = () => runtimeHost.agentKnowledgeChanged()
-  runtimeHost.fillQuestionCopies()
   void runtimeHost.readForWindow(() => undefined, 'listing').catch(() => {})
   return runtimeHost
 }

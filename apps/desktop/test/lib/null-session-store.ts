@@ -242,7 +242,6 @@ export const NULL_SESSION_STORE: SessionStore = {
   theDecisionOn: () => null,
   theRequestRouted: () => null,
   whoRoutedToWhom: () => [],
-  fillQuestionCopies: () => ({ state: 'done', visited: 0, matched: 0 }),
   providerFailureEpisode: () => 'unknown',
   lastEndedTurn: () => null,
   piecesAtHand: () => null,

@@ -26,15 +26,6 @@ function notedInBoth(own: RowsUnread, answer: RowsUnread): RowsUnread {
   }
 }
 
-/** Each slice filling question copies visits at most this many ledger rows, starting at `first`. */
-const COPY_SLICE_ROWS = { first: 200, least: 50, most: 2000 } as const
-/** And stops once it has visited this many payload bytes; the row that crosses it is its last. */
-const COPY_SLICE_BYTES = 256 * 1024
-/** What a slice aims to take; the row bound halves or doubles toward it. Not a preemption. */
-const COPY_SLICE_TARGET_MS = 4
-const COPY_BUSY_WAIT_MS = { least: 10, most: 1000 } as const
-const SAY_COPY_PROGRESS_EVERY_MS = 60_000
-
 /**
  * ⚑ **D-037 · hand the main process back** between pages of a search — `setImmediate` and not
  * `await null`, `sweep.ts`'s reason: a resolved promise runs before anything else waiting does.
@@ -68,15 +59,4 @@ interface OneLook {
   failed?: true
 }
 
-export {
-  type CardReads,
-  COPY_BUSY_WAIT_MS,
-  COPY_SLICE_BYTES,
-  COPY_SLICE_ROWS,
-  COPY_SLICE_TARGET_MS,
-  handBackTheMainProcess,
-  type ListingReadFloor,
-  notedInBoth,
-  type OneLook,
-  SAY_COPY_PROGRESS_EVERY_MS,
-}
+export { type CardReads, handBackTheMainProcess, type ListingReadFloor, notedInBoth, type OneLook }

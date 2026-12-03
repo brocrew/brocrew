@@ -31,7 +31,6 @@ import { type ActedBy, actedByFrom } from '../../../shared/who-did-it'
 import type { AppDatabase } from '../connection'
 import { FOLD_TERM } from '../fold-index'
 import type { EventRow } from '../ledger-row-types'
-import { fillQuestionCopies } from '../question-copies'
 import type { RowsUnread, SkipNote } from '../../../shared/rows-unread'
 import {
   aStoredObject,
@@ -87,7 +86,6 @@ type FromWorkReads = Pick<
 interface QuestionsPartDeps
   extends FromTurnReads, FromAgentIdentities, FromPieceFolds, FromWorkReads {
   readonly db: AppDatabase
-  readonly connection: AppDatabase
 }
 
 type QuestionsMethods = Pick<
@@ -107,7 +105,6 @@ type QuestionsMethods = Pick<
   | 'lastExplicitStopRequest'
   | 'questionsRaisedIn'
   | 'questionStatesIn'
-  | 'fillQuestionCopies'
   | 'whoRoutedToWhom'
   | 'theRequestRouted'
   | 'latestMoveOffer'
@@ -118,7 +115,6 @@ type QuestionsMethods = Pick<
 export function createQuestionsPart(deps: QuestionsPartDeps) {
   const {
     db,
-    connection,
     activeGeneration,
     foldPiecesKept,
     foldRoutedRequestsOfSession,
@@ -793,9 +789,6 @@ export function createQuestionsPart(deps: QuestionsPartDeps) {
     },
     questionStatesIn(sessionId, unread) {
       return questionStatesInSession(sessionId, unread?.in(sessionId))
-    },
-    fillQuestionCopies(rows, bytes) {
-      return fillQuestionCopies(connection, rows, bytes)
     },
     whoRoutedToWhom() {
       return (selectWhoRoutedToWhom.all() as { asker: string; parent: unknown }[]).flatMap((row) =>

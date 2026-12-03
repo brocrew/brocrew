@@ -253,6 +253,13 @@
       "when": 1795770688885,
       "tag": "0035_skill_versions_without_reminder",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "6",
+      "when": 1795860000000,
+      "tag": "0036_drop_question_copies",
+      "breakpoints": true
     }
   ]
 }

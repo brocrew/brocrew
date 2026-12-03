@@ -21,7 +21,7 @@ import { committedChangesOf } from '../database/committed-changes'
 
 import { type SessionReadPhases } from './provider-limit-reader'
 export type { SessionReadPhases } from './provider-limit-reader'
-import { ensureQuestionCopies } from './question-copies'
+import { warnAboutMissingHandWrittenObjects } from './hand-written-objects'
 import {
   ensureWindowFoldCheckpoint,
   writeCheckpointRows,
@@ -90,7 +90,7 @@ export function createSessionStore(
   const connection = db
   // Installed before any transaction on this connection is made, so every one is framed.
   const committed = committedChangesOf(connection)
-  ensureQuestionCopies(connection)
+  warnAboutMissingHandWrittenObjects(connection)
   ensureWindowFoldCheckpoint(connection)
   let checkpointMadeBy: string | undefined
   const ownNotesStore = createOwnNotesStore(connection)
@@ -178,7 +178,6 @@ export function createSessionStore(
     ...pieceFolds,
     ...workReads,
     db,
-    connection,
   })
   const workGiven = createWorkGivenPart({
     ...turnReads,

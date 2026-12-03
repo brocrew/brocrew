@@ -163,10 +163,6 @@ export class ListingReads {
     return this.host.libraryImport().importRecordedSession(sessionId)
   }
 
-  fillQuestionCopies(): void {
-    return this.host.libraryImport().fillQuestionCopies()
-  }
-
   stopSweeping(): void {
     return this.host.libraryImport().stopSweeping()
   }

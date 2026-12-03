@@ -483,7 +483,7 @@ it('keeps exactly the rows the transaction did, and publishes the same commits (
   expect(counts(after.result)).toEqual(counts(before.result))
   expect(after.commits).toEqual(before.commits)
   expect(after.commits).toContain(
-    JSON.stringify([[['plain', 'trimmed']], ['events', 'question_copy', 'window_fold_checkpoint']]),
+    JSON.stringify([[['plain', 'trimmed']], ['events', 'window_fold_checkpoint']]),
   )
 })
 

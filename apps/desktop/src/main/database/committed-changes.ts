@@ -2,8 +2,6 @@ import type { TurnEnding } from '@brobot2/shared'
 import type { TranscriptEvent } from '../../shared/conversation-events'
 import type { AppDatabase } from '../db/connection'
 
-import { CASCADE_DELETE_WRITES, DERIVED_TABLES, TRIGGER_WRITES } from '../db/question-copies'
-
 export interface CommittedRow {
   readonly session: string
   readonly generation: number
@@ -151,8 +149,13 @@ const WRITES = /^(?:INSERT|REPLACE|UPDATE|DELETE|WITH)\b/i
 const TARGET =
   /\b(?:INSERT(?:\s+OR\s+\w+)?\s+INTO|REPLACE\s+INTO|UPDATE(?:\s+OR\s+\w+)?|DELETE\s+FROM)\s+["`[]?([A-Za-z_][\w.]*)/i
 
-/** A statement that deletes, once leading space and comments are passed. */
-const DELETES = /^(?:\s+|--[^\n]*\n|\/\*[\s\S]*?\*\/)*DELETE\b/i
+/** The derived table: written for readers' speed, holding nothing a person or an agent reads. */
+const DERIVED_TABLES: ReadonlySet<string> = new Set(['window_fold_checkpoint'])
+
+/** The persistent tables a write to a table may also change through its triggers. */
+const TRIGGER_WRITES: ReadonlyMap<string, readonly string[]> = new Map([
+  ['events', ['window_fold_checkpoint']],
+])
 
 /** The persistent table a statement writes, or `null` for a read, DDL or a temp table. */
 function tableWrittenBy(sql: string): string | null {
@@ -343,11 +346,8 @@ export function committedChangesOf(db: AppDatabase): CommittedChanges {
       const statement = nativePrepare.call(this ?? db, sql)
       const table = tableWrittenBy(sql)
       if (table === null || isATempTable(table)) return statement
-      // What the table's triggers write, and on a delete what its cascades remove, is written too.
-      const alsoWritten = [
-        ...(TRIGGER_WRITES.get(table) ?? []),
-        ...(DELETES.test(sql) ? (CASCADE_DELETE_WRITES.get(table) ?? []) : []),
-      ]
+      // What the table's triggers write is written too.
+      const alsoWritten = TRIGGER_WRITES.get(table) ?? []
       const run = statement.run.bind(statement) as (...args: unknown[]) => { changes: number }
       Object.defineProperty(statement, 'run', {
         configurable: true,

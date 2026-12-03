@@ -17606,10 +17606,6 @@ export class RuntimeHost implements LiveHost {
     return this.listingReads.importRecordedSession(sessionId)
   }
 
-  fillQuestionCopies(): void {
-    return this.listingReads.fillQuestionCopies()
-  }
-
   stopSweeping(): void {
     return this.listingReads.stopSweeping()
   }
