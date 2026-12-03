@@ -21,6 +21,7 @@ import { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { callOn } from './helpers/call-tool'
 import { ProviderDouble } from './lib/provider-double'
+import { peopleOpener } from './helpers/person-opens-session'
 
 /**
  * 🔴 **424 §B · the arms of `agent-cannot-take-a-message`, after the one that made it false was
@@ -99,18 +100,8 @@ describe('424 §B · what `agent-cannot-take-a-message` still answers for', () =
     for (const dir of [userData, work]) rmSync(dir, { recursive: true, force: true })
   })
 
-  const personOpens = async (profileId: string): Promise<string> => {
-    const { sessionId } = await host.createSession(
-      { provider: 'claude', profileId, cwd: work, approvalMode: 'ask' },
-      window,
-    )
-    return sessionId
-  }
-
   /** An identity exists only once a person has run a conversation as it — 341 criterion 12. */
-  const bringIdentityIntoBeing = async (profileId: string): Promise<void> => {
-    await host.close(await personOpens(profileId), window)
-  }
+  const { personOpens, bringIdentityIntoBeing } = peopleOpener(() => ({ host, root: work, window }))
 
   const latestHandle = (): FakeSessionHandle => {
     const handle = handles.at(-1)

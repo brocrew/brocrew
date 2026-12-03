@@ -14,6 +14,7 @@ import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost, THE_APP_ITSELF } from '../src/main/runtime/runtime-host'
 import { agentToolsFor } from '../src/main/runtime/agent-tools'
+import { peopleOpener } from './helpers/person-opens-session'
 
 type AgentToolset = ReturnType<typeof agentToolsFor>
 
@@ -58,18 +59,7 @@ describe('675 M20 · abandoned prints why it cannot come back', () => {
     await closeAndRemove([host], db, userData, root)
   })
 
-  const personOpens = async (profileId: string): Promise<string> => {
-    const { sessionId } = await host.createSession(
-      { provider: 'claude', profileId, approvalMode: 'ask', cwd: root },
-      window,
-    )
-    return sessionId
-  }
-
-  const bringIdentityIntoBeing = async (profileId: string): Promise<void> => {
-    const id = await personOpens(profileId)
-    await host.close(id, window)
-  }
+  const { personOpens, bringIdentityIntoBeing } = peopleOpener(() => ({ host, root, window }))
 
   const ledger = (sessionId: string) => store.events(sessionId).map((entry) => entry.event)
 

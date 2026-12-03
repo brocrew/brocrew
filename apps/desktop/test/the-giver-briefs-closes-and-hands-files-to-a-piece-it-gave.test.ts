@@ -8,7 +8,7 @@ import { waitFor } from './lib/f093-host'
 import { REQUEST_STATES } from '../src/shared/question-contracts'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { createHash } from 'node:crypto'
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, writeFileSync } from 'node:fs'
 import { textOfTheKeptFile } from './lib/kept-file-named'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -36,6 +36,8 @@ import {
   neutralHostDeps,
 } from './lib/host-fixture'
 import { stillHeld } from './lib/mailbox-held'
+import { peopleOpener } from './helpers/person-opens-session'
+import { closeAndRemove } from './helpers/scratch-host'
 
 /**
  * # D-016c · the giver's verbs — `update_work` briefs, closes and hands files; `give_work` hands inputs
@@ -124,9 +126,7 @@ describe('D-016c · the giver briefs, closes and hands files to a piece it gave'
   })
 
   afterEach(async () => {
-    await host.closeAll()
-    db.close()
-    for (const dir of [userData, root]) rmSync(dir, { recursive: true, force: true })
+    await closeAndRemove([host], db, userData, root)
   })
 
   // ───────────────────────────────────────────────────────────────────────────────────────────
@@ -139,18 +139,8 @@ describe('D-016c · the giver briefs, closes and hands files to a piece it gave'
   /** A real macrotask pause, so a negative is measured after whatever was queued has run. */
   const letItSettle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 50))
 
-  const personOpens = async (profileId: string): Promise<string> => {
-    const { sessionId } = await host.createSession(
-      { provider: 'claude', profileId, approvalMode: 'ask', cwd: root },
-      window,
-    )
-    return sessionId
-  }
-
   /** An identity a give can name: opened by a person, then closed. */
-  const bringIdentityIntoBeing = async (profileId: string): Promise<void> => {
-    await host.close(await personOpens(profileId), window)
-  }
+  const { personOpens, bringIdentityIntoBeing } = peopleOpener(() => ({ host, root, window }))
 
   const callFull = async (
     caller: string,
