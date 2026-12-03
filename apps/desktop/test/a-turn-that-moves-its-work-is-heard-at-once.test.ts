@@ -1,4 +1,5 @@
 import { newConversationGive } from './lib/give-fixture'
+import { holdingAWorkingTurn, heldTurnControls } from './helpers/holding-a-working-turn'
 import { callOn } from './helpers/call-tool'
 import { waitFor } from './lib/f093-host'
 import { RecordingSink, syntheticProviderHome, neutralHostDeps } from './lib/host-fixture'
@@ -8,10 +9,8 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { SessionMachine } from '@brobot2/runtime'
 import { FakeProviderSessions, type FakeSessionHandle } from '@brobot2/runtime/testing'
 import type { RuntimeEvent } from '@brobot2/runtime'
-import { AsyncQueue } from '../../../packages/runtime/src/internal/async-queue'
 import type { Provider } from '@brobot2/shared'
 import { type AppDatabase, openDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
@@ -36,7 +35,7 @@ import { TASK_IS_OPEN } from '../src/shared/work-report-contracts'
  * give's, and a background level that cannot stall held work reads nothing at all.
  *
  * ⚑ Every count is taken through the real host on the fake runtime, with a turn that stays
- * `working` until the test ends it (the production {@link SessionMachine} decides the lifecycle).
+ * `working` until the test ends it (the production `SessionMachine` decides the lifecycle).
  * Each announcement is stamped with the newest row of the watched conversation at that moment, so
  * a count can say WHICH row's read made it.
  */
@@ -46,74 +45,6 @@ const migrationsFolder = join(here, '../src/main/db/migrations')
 /** ⚑ A few macrotasks — long enough for the pump to drain what a push queued, and no longer. */
 async function settle(): Promise<void> {
   for (let n = 0; n < 5; n++) await new Promise((resolve) => setTimeout(resolve, 10))
-}
-
-/** The machine and the queue behind each held handle, so a test ends its turns by hand. */
-const controls = new Map<
-  FakeSessionHandle,
-  { machine: SessionMachine; queue: AsyncQueue<RuntimeEvent> }
->()
-
-/**
- * ⚑ **A turn that stays `working` until the test ends it** — `state-a-supervisor-can-trust`'s
- * instrument. ⛔ The fake's own turn parks on a permission card; these pieces must be driven by a
- * turn nobody is asked anything in, so the only move is the one the test makes.
- */
-function holdingAWorkingTurn(handle: FakeSessionHandle): FakeSessionHandle {
-  const queue = new AsyncQueue<RuntimeEvent>()
-  let status = handle.status()
-  const machine = new SessionMachine((event) => {
-    if (event.type === 'status') status = event.state
-    queue.push(event)
-  })
-  machine.markStarting()
-  machine.sessionStarted(handle.ref, 'started')
-  let closing: Promise<void> | null = null
-  const proxy = new Proxy(handle, {
-    get(target, property) {
-      if (property === 'events') return (): AsyncIterable<RuntimeEvent> => queue
-      if (property === 'status') return () => status
-      if (property === 'waitForAPerson') {
-        return (): (() => void) => {
-          machine.beginWait()
-          let held = true
-          return () => {
-            if (!held) return
-            held = false
-            machine.endWait()
-          }
-        }
-      }
-      if (property === 'send') {
-        return async (): Promise<void> => {
-          if (machine.beginTurn() === null) {
-            throw new Error('cannot send: session is not active or a turn is in progress')
-          }
-        }
-      }
-      if (property === 'interrupt') {
-        return async (): Promise<void> => {
-          machine.requestInterrupt()
-          machine.completeTurn('interrupted')
-        }
-      }
-      if (property === 'close') {
-        return (): Promise<void> =>
-          (closing ??= (async () => {
-            if (machine.beginClose()) {
-              if (machine.hasProviderWork) machine.forceEnd(false)
-              machine.closeSession(handle.ref)
-              queue.close()
-            }
-            await target.close()
-          })())
-      }
-      const value = Reflect.get(target, property, target) as unknown
-      return typeof value === 'function' ? (value as () => unknown).bind(target) : value
-    },
-  })
-  controls.set(proxy, { machine, queue })
-  return proxy
 }
 
 type Level = Extract<RuntimeEvent, { type: 'background_work' }>
@@ -222,7 +153,7 @@ describe('D-033 · a turn that moves a piece of work is heard by every window at
   }
 
   const controlsOf = (handle: FakeSessionHandle) => {
-    const held = controls.get(handle)
+    const held = heldTurnControls.get(handle)
     if (held === undefined) throw new Error('that handle was not decorated')
     return held
   }

@@ -1,4 +1,5 @@
 import { waitFor } from './lib/f093-host'
+import { aHeldMachine } from './helpers/holding-a-working-turn'
 import type { PersistedEventInfo, TranscriptEvent } from '../src/shared/conversation-events'
 import type { PieceRow } from '../src/shared/task-contracts'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -6,7 +7,6 @@ import { SessionMachine } from '@brobot2/runtime'
 import { FakeProviderSessions, type FakeSessionHandle } from '@brobot2/runtime/testing'
 import type { RuntimeEvent } from '@brobot2/runtime'
 import { ProviderDouble } from './lib/provider-double'
-import { AsyncQueue } from '../../../packages/runtime/src/internal/async-queue'
 import { providerDescriptor, type Provider } from '@brobot2/shared'
 import {
   billingNotice as suppliedBillingNotice,
@@ -230,20 +230,13 @@ const controls = new Map<FakeSessionHandle, { machine: SessionMachine; sent: str
 
 /** A turn that stays `working` until the test ends it, as the provider would. */
 function heldByTheTest(handle: FakeSessionHandle): FakeSessionHandle {
-  const queue = new AsyncQueue<RuntimeEvent>()
-  let status = handle.status()
+  const { queue, machine, status } = aHeldMachine(handle)
   const sent: string[] = []
-  const machine = new SessionMachine((event) => {
-    if (event.type === 'status') status = event.state
-    queue.push(event)
-  })
-  machine.markStarting()
-  machine.sessionStarted(handle.ref, 'started')
   let closing: Promise<void> | null = null
   const proxy = new Proxy(handle, {
     get(target, property) {
       if (property === 'events') return (): AsyncIterable<RuntimeEvent> => queue
-      if (property === 'status') return () => status
+      if (property === 'status') return status
       if (property === 'send') {
         return async (text: string): Promise<void> => {
           if (machine.beginTurn() === null) throw new Error('cannot send: a turn is in progress')

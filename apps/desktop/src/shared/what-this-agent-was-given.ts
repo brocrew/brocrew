@@ -60,7 +60,7 @@ export type GivenOrigin =
 export type GivenFileKind = InjectedInstructionKind | 'read-by-codex'
 
 /** Whether the model has it in every request, or only when the agent opens it. */
-export type GivenReach = 'in-every-request' | 'when-the-agent-opens-it'
+type GivenReach = 'in-every-request' | 'when-the-agent-opens-it'
 
 /** Where a text came from, for this answer. */
 export type GivenTextIs = 'as-launched' | 'read-now' | 'composed-now' | 'unreadable'
@@ -198,7 +198,7 @@ export interface GivenVersion {
 }
 
 /** The own-instructions version a launch used, and the newest one now. */
-export interface GivenOwnInstructions {
+interface GivenOwnInstructions {
   readonly used: GivenVersion | null
   readonly newest: GivenVersion | null
   /** `true` when a newer version was saved after this launch: the next start uses it. */
@@ -277,7 +277,7 @@ export interface GivenTool {
 }
 
 /** BroBot's agent tools. */
-export interface GivenTools {
+interface GivenTools {
   readonly server: string
   /** Current declarations, supplied by their provider rather than reconstructed by a reader. */
   readonly declarationNames?: readonly string[]
@@ -365,7 +365,7 @@ export interface GivenMemoryStore {
 }
 
 /** The agent's memory, read now, and what was there at its launch. */
-export interface GivenMemory {
+interface GivenMemory {
   readonly readAt: number
   readonly stores: readonly GivenMemoryStore[]
   readonly atLaunch: readonly GivenRecordMemory[]
@@ -474,7 +474,7 @@ export interface GivenLaunchSettingDisplay {
 }
 
 /** Sizes, added up. */
-export interface GivenTotals {
+interface GivenTotals {
   /** Everything BroBot wrote: its files, this conversation, its tools paragraph. */
   readonly brobot: PartSize
   /** Repository, person and agent files in every request. */

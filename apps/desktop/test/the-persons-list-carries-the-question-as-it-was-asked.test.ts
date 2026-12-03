@@ -1,4 +1,5 @@
 import { recordForwardedQuestion } from './lib/forwarded-question-fixture'
+import { holdingAWorkingTurn } from './helpers/holding-a-working-turn'
 import { newConversationGive } from './lib/give-fixture'
 import { waitFor } from './lib/f093-host'
 import type { PersonsQuestion } from '../src/shared/question-contracts'
@@ -8,10 +9,8 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { SessionMachine } from '@brobot2/runtime'
 import { FakeProviderSessions, type FakeSessionHandle } from '@brobot2/runtime/testing'
-import type { RuntimeEvent, UserInputQuestion } from '@brobot2/runtime'
-import { AsyncQueue } from '../../../packages/runtime/src/internal/async-queue'
+import type { UserInputQuestion } from '@brobot2/runtime'
 import type { Provider } from '@brobot2/shared'
 import { type AppDatabase, openDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
@@ -45,59 +44,6 @@ const here = dirname(fileURLToPath(import.meta.url))
 const migrationsFolder = join(here, '../src/main/db/migrations')
 
 const FROM = 1_760_000_000_000
-
-/**
- * ⚑ **A turn that stays `working` until something ends it** — `state-a-supervisor-can-trust`'s
- * instrument: the worker asks while it works, and nobody is asked anything else meanwhile.
- */
-function holdingAWorkingTurn(handle: FakeSessionHandle): FakeSessionHandle {
-  const queue = new AsyncQueue<RuntimeEvent>()
-  let status = handle.status()
-  const machine = new SessionMachine((event) => {
-    if (event.type === 'status') status = event.state
-    queue.push(event)
-  })
-  machine.markStarting()
-  machine.sessionStarted(handle.ref, 'started')
-  let closing: Promise<void> | null = null
-  return new Proxy(handle, {
-    get(target, property) {
-      if (property === 'events') return (): AsyncIterable<RuntimeEvent> => queue
-      if (property === 'status') return () => status
-      if (property === 'waitForAPerson') {
-        return (): (() => void) => {
-          machine.beginWait()
-          let held = true
-          return () => {
-            if (!held) return
-            held = false
-            machine.endWait()
-          }
-        }
-      }
-      if (property === 'send') {
-        return async (): Promise<void> => {
-          if (machine.beginTurn() === null) {
-            throw new Error('cannot send: session is not active or a turn is in progress')
-          }
-        }
-      }
-      if (property === 'close') {
-        return (): Promise<void> =>
-          (closing ??= (async () => {
-            if (machine.beginClose()) {
-              if (machine.hasProviderWork) machine.forceEnd(false)
-              machine.closeSession(handle.ref)
-              queue.close()
-            }
-            await target.close()
-          })())
-      }
-      const value = Reflect.get(target, property, target) as unknown
-      return typeof value === 'function' ? (value as () => unknown).bind(target) : value
-    },
-  })
-}
 
 describe('D-046 · the person’s list carries each question as it was asked', () => {
   let userData: string
@@ -316,7 +262,8 @@ describe('D-046 · the person’s list carries each question as it was asked', (
       await host.close(bring, window)
       const pm = await personOpens('pm')
       const pmTools = agentToolsFor(host, pm)
-      decorateNextHandle = holdingAWorkingTurn
+      decorateNextHandle = (handle) =>
+        holdingAWorkingTurn(handle, 'interrupted', { answersAnInterrupt: false })
       const given = await callOn(
         pmTools,
         'give_work',

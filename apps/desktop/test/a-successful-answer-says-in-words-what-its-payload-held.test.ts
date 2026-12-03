@@ -1,4 +1,5 @@
 import { wholeReply } from './lib/full-reply'
+import { holdingAWorkingTurn } from './helpers/holding-a-working-turn'
 import { waitFor } from './lib/f093-host'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
@@ -6,7 +7,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ResumeError, SessionMachine } from '@brobot2/runtime'
+import { ResumeError } from '@brobot2/runtime'
 import { type FakeSessionHandle, FakeProviderSessions } from '@brobot2/runtime/testing'
 import {
   ProviderDouble,
@@ -14,8 +15,7 @@ import {
   theNextResumeFails,
   type ResumeGate,
 } from './lib/provider-double'
-import type { AgentToolAnswer, AgentToolset, RuntimeEvent } from '@brobot2/runtime'
-import { AsyncQueue } from '../../../packages/runtime/src/internal/async-queue'
+import type { AgentToolAnswer, AgentToolset } from '@brobot2/runtime'
 import type { Provider } from '@brobot2/shared'
 import { type AppDatabase, openDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
@@ -46,58 +46,6 @@ import {
 const here = dirname(fileURLToPath(import.meta.url))
 const migrationsFolder = join(here, '../src/main/db/migrations')
 const WEEK = 7 * 24 * 60 * 60 * 1000
-
-/**
- * A turn that stays `working` until it is asked to stop, then ends in the provider's own word:
- * `interrupted` (the stop honoured), `completed` (finished anyway, as Codex can), or `never` — no
- * terminal yet, as a Codex `interrupt()` the app-server has not answered leaves it (709).
- */
-function holdingAWorkingTurn(
-  handle: FakeSessionHandle,
-  itsWord: 'interrupted' | 'completed' | 'never' = 'interrupted',
-): FakeSessionHandle {
-  const queue = new AsyncQueue<RuntimeEvent>()
-  let status = handle.status()
-  const machine = new SessionMachine((event) => {
-    if (event.type === 'status') status = event.state
-    queue.push(event)
-  })
-  machine.markStarting()
-  machine.sessionStarted(handle.ref, 'started')
-  let closing: Promise<void> | null = null
-  return new Proxy(handle, {
-    get(target, property) {
-      if (property === 'events') return (): AsyncIterable<RuntimeEvent> => queue
-      if (property === 'status') return () => status
-      if (property === 'send') {
-        return async (): Promise<void> => {
-          if (machine.beginTurn() === null) {
-            throw new Error('cannot send: session is not active or a turn is in progress')
-          }
-        }
-      }
-      if (property === 'interrupt') {
-        return async (): Promise<void> => {
-          machine.requestInterrupt()
-          if (itsWord !== 'never') machine.completeTurn(itsWord)
-        }
-      }
-      if (property === 'close') {
-        return (): Promise<void> =>
-          (closing ??= (async () => {
-            if (machine.beginClose()) {
-              if (machine.hasProviderWork) machine.forceEnd(false)
-              machine.closeSession(handle.ref)
-              queue.close()
-            }
-            await target.close()
-          })())
-      }
-      const value = Reflect.get(target, property, target) as unknown
-      return typeof value === 'function' ? (value as () => unknown).bind(target) : value
-    },
-  })
-}
 
 describe('a successful answer says in words what its payload held', () => {
   let userData: string
@@ -277,7 +225,7 @@ describe('a successful answer says in words what its payload held', () => {
 
     it('an ask honoured on the last turn: the turn was stopped, and the ask has its time and asker', async () => {
       const { pm, pmTools, worker } = await aPmAndItsWorker({
-        decorate: (handle) => holdingAWorkingTurn(handle, 'interrupted'),
+        decorate: (handle) => holdingAWorkingTurn(handle, 'interrupted', { answersAWait: false }),
       })
       await waitFor(
         () => host.agentCard(worker, { ownerId: `agent:${pm}` }, pm)?.state.is === 'active',
@@ -295,7 +243,7 @@ describe('a successful answer says in words what its payload held', () => {
 
     it('an ask the provider finished anyway: it finished, and is never said to be finished BY the asker', async () => {
       const { pm, pmTools, worker } = await aPmAndItsWorker({
-        decorate: (handle) => holdingAWorkingTurn(handle, 'completed'),
+        decorate: (handle) => holdingAWorkingTurn(handle, 'completed', { answersAWait: false }),
       })
       await waitFor(
         () => host.agentCard(worker, { ownerId: `agent:${pm}` }, pm)?.state.is === 'active',
@@ -347,7 +295,7 @@ describe('a successful answer says in words what its payload held', () => {
 
     it('an ask its provider has not answered: the turn running now, said with its relation', async () => {
       const { pm, pmTools, worker } = await aPmAndItsWorker({
-        decorate: (handle) => holdingAWorkingTurn(handle, 'never'),
+        decorate: (handle) => holdingAWorkingTurn(handle, 'never', { answersAWait: false }),
       })
       await waitFor(
         () => host.agentCard(worker, { ownerId: `agent:${pm}` }, pm)?.state.is === 'active',

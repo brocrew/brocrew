@@ -1,14 +1,13 @@
 import { nameGracesTeam } from './helpers/graces-team'
+import { holdingAWorkingTurn } from './helpers/holding-a-working-turn'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { SessionMachine } from '@brobot2/runtime'
 import { FakeProviderSessions } from '@brobot2/runtime/testing'
-import type { RuntimeEvent, StartOptions } from '@brobot2/runtime'
+import type { StartOptions } from '@brobot2/runtime'
 import type { FakeSessionHandle } from '@brobot2/runtime/testing'
-import { AsyncQueue } from '../../../packages/runtime/src/internal/async-queue'
 import type { Provider } from '@brobot2/shared'
 import { type AppDatabase, openDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
@@ -64,59 +63,6 @@ class DecoratingDouble extends ProviderDouble {
     const decorate = this.takeDecoration()
     return decorate === null ? handle : decorate(handle)
   }
-}
-
-/**
- * ⚑ **A turn that stays `working` until a stop ends it, in the provider's own word** —
- * `state-a-supervisor-can-trust`'s instrument. ⛔ The Fake's own turn parks on a permission card,
- * and an agent may not stop a turn a person is being asked in. ⚑ `completed` is the turn a provider
- * finishes anyway (Codex, `709`); `interrupted` is the stop honoured.
- */
-function aTurnAStopEnds(
-  handle: FakeSessionHandle,
-  itsWord: 'interrupted' | 'completed',
-): FakeSessionHandle {
-  const queue = new AsyncQueue<RuntimeEvent>()
-  let status = handle.status()
-  const machine = new SessionMachine((event) => {
-    if (event.type === 'status') status = event.state
-    queue.push(event)
-  })
-  machine.markStarting()
-  machine.sessionStarted(handle.ref, 'started')
-  let closing: Promise<void> | null = null
-  return new Proxy(handle, {
-    get(target, property) {
-      if (property === 'events') return (): AsyncIterable<RuntimeEvent> => queue
-      if (property === 'status') return () => status
-      if (property === 'send') {
-        return async (): Promise<void> => {
-          if (machine.beginTurn() === null) {
-            throw new Error('cannot send: session is not active or a turn is in progress')
-          }
-        }
-      }
-      if (property === 'interrupt') {
-        return async (): Promise<void> => {
-          machine.requestInterrupt()
-          machine.completeTurn(itsWord)
-        }
-      }
-      if (property === 'close') {
-        return (): Promise<void> =>
-          (closing ??= (async () => {
-            if (machine.beginClose()) {
-              if (machine.hasProviderWork) machine.forceEnd(false)
-              machine.closeSession(handle.ref)
-              queue.close()
-            }
-            await target.close()
-          })())
-      }
-      const value = Reflect.get(target, property, target) as unknown
-      return typeof value === 'function' ? (value as () => unknown).bind(target) : value
-    },
-  })
 }
 
 describe('732 · a retry that works, and names, not folders', () => {
@@ -391,7 +337,7 @@ describe('732 · a retry that works, and names, not folders', () => {
     })
     expect(givenPm.outcome, JSON.stringify(givenPm)).toBe('ok')
     const pm = givenPm.agent as string
-    decorateNext = (handle) => aTurnAStopEnds(handle, itsWord)
+    decorateNext = (handle) => holdingAWorkingTurn(handle, itsWord, { answersAWait: false })
     let givenWorker: Record<string, unknown>
     try {
       givenWorker = await callOn(pm, 'give_work', {

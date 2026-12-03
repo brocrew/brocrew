@@ -1,4 +1,5 @@
 import { waitFor } from './lib/f093-host'
+import { aHeldMachine, answeringAWait, closingAHeldTurn } from './helpers/holding-a-working-turn'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -8,7 +9,6 @@ import { SessionMachine } from '@brobot2/runtime'
 import { FakeProviderSessions } from '@brobot2/runtime/testing'
 import type { RuntimeEvent, StartOptions } from '@brobot2/runtime'
 import type { FakeSessionHandle } from '@brobot2/runtime/testing'
-import { AsyncQueue } from '../../../packages/runtime/src/internal/async-queue'
 import type { Provider } from '@brobot2/shared'
 import { type AppDatabase, openDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
@@ -105,18 +105,11 @@ interface ATurnWeHold {
  * suite is about: the order of a turn's `working` and its words ({@link ATurnWeHold.order}).
  */
 function aTurnWeHold(handle: FakeSessionHandle): ATurnWeHold {
-  const queue = new AsyncQueue<RuntimeEvent>()
-  let status = handle.status()
-  const machine = new SessionMachine((event) => {
-    if (event.type === 'status') status = event.state
-    queue.push(event)
-  })
-  machine.markStarting()
-  machine.sessionStarted(handle.ref, 'started')
+  const { queue, machine, status } = aHeldMachine(handle)
   const order = { claude: false }
   /** Resolves once the pump has taken the `working` a `send` opened — see `send` below. */
   let workingTaken: (() => void) | null = null
-  let closing: Promise<void> | null = null
+  const close = closingAHeldTurn(machine, queue, handle)
   const proxy = new Proxy(handle, {
     get(target, property) {
       if (property === 'events') {
@@ -134,18 +127,8 @@ function aTurnWeHold(handle: FakeSessionHandle): ATurnWeHold {
           },
         })
       }
-      if (property === 'status') return () => status
-      if (property === 'waitForAPerson') {
-        return (): (() => void) => {
-          machine.beginWait()
-          let held = true
-          return () => {
-            if (!held) return
-            held = false
-            machine.endWait()
-          }
-        }
-      }
+      if (property === 'status') return status
+      if (property === 'waitForAPerson') return answeringAWait(machine)
       if (property === 'send') {
         return async (): Promise<void> => {
           const taken = order.claude
@@ -168,17 +151,7 @@ function aTurnWeHold(handle: FakeSessionHandle): ATurnWeHold {
           machine.completeTurn('interrupted')
         }
       }
-      if (property === 'close') {
-        return (): Promise<void> =>
-          (closing ??= (async () => {
-            if (machine.beginClose()) {
-              if (machine.hasProviderWork) machine.forceEnd(false)
-              machine.closeSession(handle.ref)
-              queue.close()
-            }
-            await target.close()
-          })())
-      }
+      if (property === 'close') return close
       const value = Reflect.get(target, property, target) as unknown
       return typeof value === 'function' ? (value as () => unknown).bind(target) : value
     },

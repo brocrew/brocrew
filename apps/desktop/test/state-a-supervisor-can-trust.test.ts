@@ -1,4 +1,5 @@
 import { nameGracesTeam } from './helpers/graces-team'
+import { holdingAWorkingTurn } from './helpers/holding-a-working-turn'
 import { wholeReply } from './lib/full-reply'
 import { giveToConversation, readGivenTask } from './lib/give-fixture'
 import { waitFor } from './lib/f093-host'
@@ -7,10 +8,8 @@ import type { TaskStallCause } from '../src/shared/task-contracts'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { expectIdsOnlyInLinkTargets } from './helpers/navigation-reply'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { SessionMachine } from '@brobot2/runtime'
-import type { AgentToolset, RuntimeEvent } from '@brobot2/runtime'
+import type { AgentToolset } from '@brobot2/runtime'
 import type { FakeSessionHandle } from '@brobot2/runtime/testing'
-import { AsyncQueue } from '../../../packages/runtime/src/internal/async-queue'
 import { isGiverStallNotice, RuntimeHost } from './helpers/giver-notice-host'
 import { agentToolsFor, type ToolName } from '../src/main/runtime/agent-tools'
 import { WHERE_AN_ASK_LANDED, WHO_STOPPED_IT, type AskToStop } from '../src/shared/how-work-stopped'
@@ -56,80 +55,6 @@ import { ProviderDouble } from './lib/provider-double'
  * with the brief as its first turn, where `spawn_agent` started one that was then sent its work.
  * Every row below is read by the piece.
  */
-
-/**
- * A provider-faithful turn that stays `working` until its interrupt reaches a terminal.
- *
- * The ordinary Fake turn parks on a permission, and the product correctly refuses an agent trying
- * to answer that person's decision by interrupting it. This instrument changes only that timing:
- * lifecycle still comes from the shared production {@link SessionMachine}, while every task and
- * actor event comes from the real host/tool path under test.
- */
-function holdingAWorkingTurn(
-  handle: FakeSessionHandle,
-  // ⚑ **720 · R72 — the provider's own word for the turn it was asked to stop.** `interrupted` is
-  // the stop honoured; `completed` is the turn a provider finished anyway, which Codex does
-  // (`probe:codex-early-interrupt`, `709`).
-  itsWord: 'interrupted' | 'completed' = 'interrupted',
-): FakeSessionHandle {
-  const queue = new AsyncQueue<RuntimeEvent>()
-  let status = handle.status()
-  const machine = new SessionMachine((event) => {
-    if (event.type === 'status') status = event.state
-    queue.push(event)
-  })
-  machine.markStarting()
-  machine.sessionStarted(handle.ref, 'started')
-  let closing: Promise<void> | null = null
-
-  return new Proxy(handle, {
-    get(target, property) {
-      if (property === 'events') return (): AsyncIterable<RuntimeEvent> => queue
-      if (property === 'status') return () => status
-      if (property === 'waitForAPerson') {
-        return (): (() => void) => {
-          machine.beginWait()
-          let held = true
-          return () => {
-            if (!held) return
-            held = false
-            machine.endWait()
-          }
-        }
-      }
-      if (property === 'send') {
-        return async (): Promise<void> => {
-          if (machine.beginTurn() === null) {
-            throw new Error('cannot send: session is not active or a turn is in progress')
-          }
-        }
-      }
-      if (property === 'interrupt') {
-        return async (): Promise<void> => {
-          machine.requestInterrupt()
-          // The held provider acknowledges the interrupt with its own terminal, in its own word —
-          // `interrupted`, as both real providers end a turn they honour a stop on (709, R43: the
-          // shared machine records that word; it no longer renames a `completed`) — or, where a
-          // test says so, `completed`: a turn the provider finished anyway (720, R72).
-          machine.completeTurn(itsWord)
-        }
-      }
-      if (property === 'close') {
-        return (): Promise<void> =>
-          (closing ??= (async () => {
-            if (machine.beginClose()) {
-              if (machine.hasProviderWork) machine.forceEnd(false)
-              machine.closeSession(handle.ref)
-              queue.close()
-            }
-            await target.close()
-          })())
-      }
-      const value = Reflect.get(target, property, target) as unknown
-      return typeof value === 'function' ? (value as () => unknown).bind(target) : value
-    },
-  })
-}
 
 describe('484 · state a supervisor can trust', () => {
   const world = aToolWatchingWorld({
