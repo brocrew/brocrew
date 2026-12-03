@@ -308,6 +308,15 @@ export class ChromeBrowser implements ProfileBrowser {
     check: () => void,
     signal?: AbortSignal,
   ): Promise<number> {
+    // A search for Chrome that is still running is waited for here, before this launch makes
+    // anything. A cancelled request stops waiting at once; the search goes on for the next opening.
+    const search = this.choice.find?.()
+    let found: string | undefined
+    if (search) {
+      found = await (signal ? untilAbort(search, signal) : search)
+      // The wait can outlast the permission to open: look again before this launch makes anything.
+      check()
+    }
     const stagingDir = this.privateDownloadStage(dir)
     const helped = extensions && this.opts.helperSource !== undefined
     const helperSwitch = () => this.opts.helperFor?.(e.name) ?? 'on'
@@ -321,7 +330,7 @@ export class ChromeBrowser implements ProfileBrowser {
       this.opts.rememberHelper?.(e.name, 'off')
     const base: ChromiumLaunchOptions = {
       profileDir: dir,
-      ...launchTarget(this.choice),
+      ...launchTarget(found ? { ...this.choice, executablePath: found } : this.choice),
       ...(stagingDir ? { downloadsPath: stagingDir } : {}),
       ...(this.opts.noSandbox === true ? {} : { chromiumSandbox: true }),
       ignoreAllDefaultArgs: true,

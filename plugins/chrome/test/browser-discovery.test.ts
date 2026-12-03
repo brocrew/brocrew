@@ -3,7 +3,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { browserEnvironment } from '../src/shared/browser/browser-environment.js'
-import { chromeExecutable } from '../src/shared/browser/chrome-executable.js'
+import { chromeChoice, chromeExecutable } from '../src/shared/browser/chrome-executable.js'
 import { browserChoice, launchTarget } from '../src/shared/browser/launchConfig.js'
 
 const account = 'C:\\Users\\Fern'
@@ -18,9 +18,27 @@ const env = {
 }
 const executable = (root: string) =>
   path.win32.join(root, 'Google', 'Chrome', 'Application', 'chrome.exe')
-function disk(files: string[]) {
+/** Plain files, files that are links, and files whose real path is somewhere else. */
+function disk(files: string[], { links = [] as string[], elsewhere = [] as string[] } = {}) {
+  const there = (name: unknown) => {
+    if (![...files, ...links, ...elsewhere].includes(String(name)))
+      throw Object.assign(new Error('missing'), { code: 'ENOENT' })
+    return String(name)
+  }
+  vi.spyOn(fs.promises, 'lstat').mockImplementation((async (name: unknown) => {
+    const link = links.includes(there(name))
+    return { isFile: () => !link, isSymbolicLink: () => link }
+  }) as unknown as typeof fs.promises.lstat)
+  vi.spyOn(fs.promises, 'realpath').mockImplementation((async (name: unknown) =>
+    elsewhere.includes(String(name))
+      ? 'E:\\Elsewhere\\chrome.exe'
+      : String(name)) as unknown as typeof fs.promises.realpath)
+  vi.spyOn(fs.promises, 'stat').mockImplementation((async (name: unknown) => {
+    there(name)
+    return { isFile: () => true }
+  }) as unknown as typeof fs.promises.stat)
   return vi.spyOn(fs, 'statSync').mockImplementation((name) => {
-    if (!files.includes(String(name))) throw Object.assign(new Error('missing'), { code: 'ENOENT' })
+    there(name)
     return { isFile: () => true } as fs.Stats
   })
 }
@@ -93,6 +111,120 @@ it('skips directories and leaves the existing Chrome channel fallback when nothi
     channel: 'chrome',
   })
 })
+/** The environment when the app hands over the person's own Local AppData. */
+const handedOver = (localAppData: string) => ({
+  ...env,
+  ProgramW6432: 'C:\\Program Files',
+  'ProgramFiles(x86)': 'C:\\Program Files (x86)',
+  BROCREW_PLUGIN_USER_LOCALAPPDATA: localAppData,
+})
+const moved = 'D:\\Moved\\Local'
+const opens = (folder: string, environment: NodeJS.ProcessEnv = handedOver(folder)) =>
+  chromeChoice(environment, 'win32').find!()
+it("keeps looking only in the usual folders when the app hands over no folder of the person's", () => {
+  user()
+  disk([executable(local)], { links: [executable('C:\\Program Files')] })
+  expect(chromeExecutable(env, 'win32')).toBe(executable('C:\\Program Files'))
+  expect(chromeChoice(env, 'win32').find).toBeUndefined()
+  expect(fs.promises.lstat).not.toHaveBeenCalled()
+})
+it.each(['C:\\Program Files', 'C:\\Program Files (x86)', moved])(
+  'takes a plain install in %s from the folders handed over, without reading the account',
+  async (root) => {
+    const info = user()
+    disk([executable(root)])
+    expect(await opens(moved)).toBe(executable(root))
+    expect(info).not.toHaveBeenCalled()
+  },
+)
+it('prefers a plain install to a linked or redirected one for every user', async () => {
+  user()
+  disk([executable(moved)], {
+    links: [executable('C:\\Program Files')],
+    elsewhere: [executable('C:\\Program Files (x86)')],
+  })
+  expect(await opens(moved)).toBe(executable(moved))
+})
+it.each([
+  ['on a network share', '\\\\server\\share\\Local', 'plain'],
+  ['reached through a link', moved, 'links'],
+  ['reached through another folder', moved, 'elsewhere'],
+])('passes over a handed-over folder %s for the usual folders', async (_how, folder, kind) => {
+  user()
+  const there = [executable(folder)]
+  const found = (also: string[]) =>
+    disk(kind === 'plain' ? [...there, ...also] : also, {
+      links: kind === 'links' ? there : [],
+      elsewhere: kind === 'elsewhere' ? there : [],
+    })
+  found([executable(local)])
+  expect(await opens(folder)).toBe(executable(local))
+  vi.restoreAllMocks()
+  user()
+  found([])
+  expect(await opens(folder)).toBeUndefined()
+})
+it('still uses a linked install when no install is plain', async () => {
+  user()
+  disk([], { links: [executable('C:\\Program Files (x86)')] })
+  expect(await opens('')).toBe(executable('C:\\Program Files (x86)'))
+})
+it('never waits for a very slow disk while starting, and opens the install once the disk answers', async () => {
+  vi.useFakeTimers()
+  try {
+    const info = user()
+    const sync = disk([executable('C:\\Program Files')])
+    let answer = () => {}
+    const slow = new Promise<void>((resolve) => (answer = resolve))
+    vi.mocked(fs.promises.lstat).mockImplementation((async () => {
+      await slow
+      return { isFile: () => true, isSymbolicLink: () => false }
+    }) as unknown as typeof fs.promises.lstat)
+    const choice = chromeChoice(handedOver(moved), 'win32')
+    expect(sync).not.toHaveBeenCalled()
+    expect(info).not.toHaveBeenCalled()
+    let opened: string | undefined
+    const opening = choice.find!().then((found) => (opened = found))
+    await vi.advanceTimersByTimeAsync(60 * 60 * 1000)
+    expect(opened).toBeUndefined()
+    answer()
+    await opening
+    expect(opened).toBe(executable('C:\\Program Files'))
+    expect(fs.promises.lstat).toHaveBeenCalledTimes(1)
+  } finally {
+    vi.useRealTimers()
+  }
+})
+it.runIf(process.platform === 'win32')(
+  'prefers a plain install to one reached through a junction, on this Windows',
+  async () => {
+    const base = fs.realpathSync.native(
+      fs.mkdtempSync(path.win32.join(os.tmpdir(), 'fictional-installs-')),
+    )
+    try {
+      for (const root of ['behind-junction', 'plain']) {
+        const file = executable(path.win32.join(base, root))
+        fs.mkdirSync(path.win32.dirname(file), { recursive: true })
+        fs.writeFileSync(file, 'fictional')
+      }
+      fs.symlinkSync(
+        path.win32.join(base, 'behind-junction'),
+        path.win32.join(base, 'junction'),
+        'junction',
+      )
+      const environment = {
+        ...process.env,
+        BROCREW_CHROME_EXECUTABLE: undefined,
+        ProgramW6432: path.win32.join(base, 'junction'),
+        'ProgramFiles(x86)': path.win32.join(base, 'plain'),
+        BROCREW_PLUGIN_USER_LOCALAPPDATA: '',
+      }
+      expect(await opens('', environment)).toBe(executable(path.win32.join(base, 'plain')))
+    } finally {
+      fs.rmSync(base, { recursive: true, force: true })
+    }
+  },
+)
 it('keeps the existing channel choice on linux', () => {
   const stat = disk([])
   expect(chromeExecutable(env, 'linux')).toBeUndefined()

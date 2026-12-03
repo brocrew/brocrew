@@ -9,6 +9,8 @@ export type BrowserChannel = (typeof BROWSER_CHANNELS)[number]
 export interface BrowserChoice {
   channel: BrowserChannel
   executablePath?: string
+  /** Set when the executable is still being looked for: opening the browser waits for the answer. */
+  find?: () => Promise<string | undefined>
 }
 export class BrowserChoiceError extends Error {}
 export function browserChoice(channelText?: string, executableText?: string): BrowserChoice {
