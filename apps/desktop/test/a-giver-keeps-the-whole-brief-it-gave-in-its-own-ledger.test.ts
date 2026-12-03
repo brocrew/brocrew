@@ -17,6 +17,7 @@ import { TASK_IS_OPEN } from '../src/shared/work-report-contracts'
 import { ProviderDouble, anOpenGate, type ResumeGate } from './lib/provider-double'
 import { RecordingSink } from './lib/host-fixture'
 import { hostsOverAScratchDatabase, syntheticHomesUnder } from './lib/hosts-over-a-scratch-database'
+import { peopleOpener } from './helpers/person-opens-session'
 
 /**
  * # 🔴 D-047 · the giver keeps, in its OWN ledger, the whole brief it gave
@@ -111,18 +112,8 @@ describe('D-047 · the giver keeps the whole brief it gave, in its own ledger', 
 
   const sentBy = (id: string) => rowsOf(id, 'work_sent')
 
-  const personOpens = async (profileId: string): Promise<string> => {
-    const { sessionId } = await host.createSession(
-      { provider: 'claude', profileId, approvalMode: 'ask', cwd: root },
-      window,
-    )
-    return sessionId
-  }
-
   /** An identity a give can name: opened by a person, then closed. */
-  const bringIdentityIntoBeing = async (profileId: string): Promise<void> => {
-    await host.close(await personOpens(profileId), window)
-  }
+  const { personOpens, bringIdentityIntoBeing } = peopleOpener(() => ({ host, root, window }))
 
   /**
    * ⚑ **A call, and how many `work_sent` rows its CALLER's ledger held the moment it answered** —

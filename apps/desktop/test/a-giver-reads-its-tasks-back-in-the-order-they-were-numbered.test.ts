@@ -1,7 +1,7 @@
 import { giveToConversation } from './lib/give-fixture'
 import { ToolWatchingResumeRuntime as ToolWatchingRuntime } from './lib/provider-double'
 import { neutralHostDeps, syntheticProviderHome, fixtureProviderConfig } from './lib/host-fixture'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -16,6 +16,8 @@ import { RuntimeHost, type RuntimeEventSink } from '../src/main/runtime/runtime-
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import type { RuntimeEventMessage } from '../src/shared/runtime-ipc'
 import { callOn } from './helpers/call-tool'
+import { peopleOpener } from './helpers/person-opens-session'
+import { closeAndRemove } from './helpers/scratch-host'
 
 /**
  * # 🔴 D-016a · the pieces a giver handed out read back in the order a person quotes them
@@ -69,6 +71,7 @@ describe('D-016a · a giver reads its pieces back in the order they were numbere
   let clock: number
   let window: Window
   const tick = (): number => clock++
+  const { personOpens, bringIdentityIntoBeing } = peopleOpener(() => ({ host, root, window }))
 
   beforeEach(() => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-d016a-order-'))
@@ -95,23 +98,8 @@ describe('D-016a · a giver reads its pieces back in the order they were numbere
   })
 
   afterEach(async () => {
-    await host.closeAll()
-    db.close()
-    for (const dir of [userData, root]) rmSync(dir, { recursive: true, force: true })
+    await closeAndRemove([host], db, userData, root)
   })
-
-  const personOpens = async (profileId: string): Promise<string> => {
-    const { sessionId } = await host.createSession(
-      { provider: 'claude', profileId, approvalMode: 'ask', cwd: root },
-      window,
-    )
-    return sessionId
-  }
-
-  const bringIdentityIntoBeing = async (profileId: string): Promise<void> => {
-    const id = await personOpens(profileId)
-    await host.close(id, window)
-  }
 
   /** ⚑ A PM a person opened, and its own root's label — every piece it gives hangs under it. */
   const aPm = async (): Promise<{ pm: string; root: string; pmTools: AgentToolset }> => {
