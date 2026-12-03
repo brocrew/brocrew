@@ -1,4 +1,5 @@
 import type { RuntimeHostDeps } from '../host-dependencies'
+import { sessionSignInKey } from './sign-ins'
 import type { ScheduleLevel } from '../../../shared/agent-state-contracts'
 import type {
   ProviderHomesReprovision,
@@ -23,7 +24,7 @@ import {
   type RuntimeEvent,
   type TurnLimit,
 } from '@brobot2/runtime'
-import type { Provider } from '@brobot2/shared'
+import type { Provider, ProviderConnection } from '@brobot2/shared'
 
 /** What EventDelivery reaches in RuntimeHost, each read only when called. */
 interface EventDeliveryHost {
@@ -48,7 +49,7 @@ interface EventDeliveryHost {
   theResets(): Map<Provider, { readonly at: number; readonly timer: ReturnType<typeof setTimeout> }>
   setDeliveryFailures(value: { session: HostedSession; errors: RecordWriteFailed[] } | null): void
   setWallsForTheHold(value: null): void
-  aKeyIsSaved(provider: Provider): boolean
+  aKeyIsSaved(provider: Provider, connection?: ProviderConnection): boolean
   aScheduleRowWasKept(
     conversation: string,
     ordinal: number,
@@ -57,7 +58,7 @@ interface EventDeliveryHost {
   ): void
   aWindowSeesIt(session: HostedSession): boolean
   compactBeforeTheNextInput(session: HostedSession): void
-  copyHomeWhenIdle(provider: Provider, profileId: string): Promise<void>
+  copyHomeWhenIdle(provider: Provider, key: string): Promise<void>
   emit(session: HostedSession, message: RuntimeEventMessage): void
   endOnAMovedSignIn(
     session: HostedSession,
@@ -193,7 +194,7 @@ export class EventDelivery {
       event.state === 'completed' &&
       event.onAKey !== true &&
       !this.host.readsAnOlderLogin(session) &&
-      !this.host.aKeyIsSaved(session.provider)
+      !this.host.aKeyIsSaved(session.provider, session.connection)
     ) {
       this.host.forgetARefusedLogin(this.host.refusedLoginOfSession(session), session.provider)
     }
@@ -271,7 +272,9 @@ export class EventDelivery {
       event.onAKey !== true &&
       providerAuthPolicies[session.provider].remembersRejectedMachineLogin &&
       !this.host.readsAnOlderLogin(session) &&
-      !this.host.aKeyIsSaved(session.provider)
+      (session.connection?.authMethod === 'sign-in' ||
+        (session.connection === undefined &&
+          !this.host.aKeyIsSaved(session.provider, session.connection)))
     ) {
       const refusedLogin = this.host.refusedLoginOfSession(session)
       if (refusedLogin !== null) {
@@ -284,7 +287,7 @@ export class EventDelivery {
       const canRenewRejected =
         (event.cause === 'auth_stale' || event.cause === 'auth') &&
         event.onAKey !== true &&
-        !this.host.aKeyIsSaved(session.provider) &&
+        !this.host.aKeyIsSaved(session.provider, session.connection) &&
         session.itRetriedRejectedLogin !== true &&
         session.diedOnAStaleSignIn !== true &&
         this.deps.loginRenewal?.(session.provider)?.renewRejected !== undefined
@@ -670,9 +673,9 @@ export class EventDelivery {
     // ⚑ **Work that ran in the background is one thing a reopen on the current sign-in waits for**
     // — so a level that moved asks again ({@link reopenForWhatWaits}).
     if (event.type === 'background_work') {
-      const copy = this.host.homeCopies().get(session.provider)?.get(session.profileId)
+      const copy = this.host.homeCopies().get(session.provider)?.get(sessionSignInKey(session))
       if (copy?.newerOnly !== true || copy.stillWanted !== undefined)
-        void this.host.copyHomeWhenIdle(session.provider, session.profileId)
+        void this.host.copyHomeWhenIdle(session.provider, sessionSignInKey(session))
       this.host.reopenForWhatWaits(session)
     }
   }

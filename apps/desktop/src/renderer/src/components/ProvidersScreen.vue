@@ -114,6 +114,7 @@ function readAccess(provider: Provider): Promise<void> {
     refresh = oneReadAtATime(async () => {
       if (!mounted) return
       await Promise.all([access.check(), access.readKey()])
+      if (!mounted) return
       loginMoved.value = {
         ...loginMoved.value,
         [provider]: (loginMoved.value[provider] ?? 0) + 1,
@@ -332,7 +333,7 @@ onMounted(() => {
   stopListening = client.onProvidersChanged((message) => {
     if (message.what === 'usage') {
       emit('usageMoved')
-    } else {
+    } else if (message.what === 'login' || message.what === 'key') {
       if (providers.value.includes(message.provider)) void readAccess(message.provider)
     }
   })

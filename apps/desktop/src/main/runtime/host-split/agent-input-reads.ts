@@ -51,7 +51,9 @@ interface AgentInputReadsHost {
   ): Promise<ReturnType<typeof whatTheThreadHolds>['carried'] | null>
   theBuildRunning(): TheBuildRunning | null
   providerVersions(): Promise<Readonly<Record<Provider, ProviderVersion>>>
-  providerHomeFor(session: Pick<ResumableSession, 'adoptedAt' | 'profileId' | 'provider'>): string
+  providerHomeFor(
+    session: Pick<ResumableSession, 'sessionId' | 'adoptedAt' | 'profileId' | 'provider'>,
+  ): string
   memoryInputs(profileId: string): AgentMemoryInputs
   instructionContext(
     profileId: string | null,

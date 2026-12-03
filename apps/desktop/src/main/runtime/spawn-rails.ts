@@ -1,4 +1,5 @@
 import type { SendRecipientState, ToolOutcome } from '../../shared/tool-outcome'
+import { ProviderConnectionUnavailable } from '../connections/records'
 import type { AgentModelChoice, WhereItCameFrom } from '../../shared/model-choice-contracts'
 import type { TaskStallCause } from '../../shared/task-contracts'
 import { WORK_FIELD_WORDS } from '../../shared/work-fields'
@@ -516,6 +517,7 @@ export const giveRequestSchema = z
     under: z.string().min(1).max(200).optional(),
     /** The provider a new conversation runs on; an existing conversation keeps its own. */
     provider: providerSchema.optional(),
+    connectionId: z.string().min(1).max(200).optional(),
     /**
      * 🔴 **D-016 · files handed over with the work, kept as the piece's inputs** — read from the
      * giver's folder, and kept before anything is written or sent (`RuntimeHost.giveWork`).
@@ -637,31 +639,13 @@ export interface HeldPiece {
   readonly received: boolean
 }
 
-/**
- * The world, as thunks.
- *
- * ⛔ **Lazy on purpose.** The order the rails are asked in is load-bearing (see this file's header),
- * and a world computed eagerly would run the folder check — the one clause that touches the disk —
- * for a give that was going to a conversation that already exists.
- */
+/** Lazy readers preserve admission order and avoid work for already-found conversations. */
 export interface GiveFacts {
-  /**
-   * ⚑ **The conversation the caller speaks as** — its session in this host, whether or not its
-   * process is stopping (`05`; D-016c: `message_agent` and `ask_question` never refuse a sender for
-   * it). ⚠️ `RuntimeHost.giveWork` answers a caller that speaks as none before the rails are asked.
-   */
+  /** The caller conversation, including a stopping process; resolved before admission. */
   readonly giver: () => GivingConversation
-  /**
-   * Its root, when it owns one, then its open pieces — in that order, each saying whether it is the
-   * root and whether it has reached it.
-   */
+  /** Its root and held pieces in order, including whether each brief has reached it. */
   readonly held: (giver: string) => readonly HeldPiece[]
-  /**
-   * 🔴 **D-022 · R4 — the piece of the caller's own the turn it is in drives** — the one its opening
-   * row names or drives (a brief, a new brief, words about one of its pieces or about work under
-   * one) — or `null`: that row names none, the messages it delivered drive different pieces
-   * (D-027), or no turn this app sent is open.
-   */
+  /** The piece driven by the open turn, or null when none is uniquely named. */
   readonly drivenByTheTurn: () => string | null
   readonly agentExists: (profileSlug: string) => boolean
   /** The conversation an address names, its agent and the provider it runs on; `null` if none. */
@@ -671,6 +655,7 @@ export interface GiveFacts {
     readonly rows: readonly RecentConversation[]
     readonly more: boolean
   }
+  readonly connectionIdOf?: (provider: Provider, requested: string) => string
   /** Whether a give to `profileSlug` reaches a service, and how ({@link ServiceAtAGive}). */
   readonly serviceAt: (profileSlug: string) => ServiceAtAGive
   /** The provider the TARGET agent runs on, and what says so (`theProviderOfAnAgent`). */
@@ -780,6 +765,7 @@ export type GiveOutcome = ToolOutcome<
     /** The conversation the lookup found or the start made, before any replacement. */
     readonly found: string
     readonly profile: string
+    readonly connectionNotice?: string
     /**
      * ⚑ **D-022 · R3 — what became of the brief**, in the words the giver's piece verbs share:
      * `sent` as the owner's turn now, or `held` until its turn ends.
@@ -876,9 +862,13 @@ export function admitGive(
   by: CallerIdentity,
   facts: GiveFacts,
 ): GiveAdmission {
-  const no = (rail: SpawnRail, detail: SpawnRefusalDetail = {}): GiveAdmission => ({
+  const no = (
+    rail: SpawnRail,
+    detail: SpawnRefusalDetail = {},
+    reason?: string,
+  ): GiveAdmission => ({
     ok: false,
-    refusal: refuse(rail, detail),
+    refusal: { ...refuse(rail, detail), ...(reason === undefined ? {} : { reason }) },
   })
 
   // 1 · the shape.
@@ -921,6 +911,21 @@ export function admitGive(
     under = inferred
   }
 
+  const resolveConnection = (provider: Provider): SpawnRefusal | null => {
+    if (asked.connectionId === undefined) return null
+    try {
+      asked.connectionId =
+        facts.connectionIdOf?.(provider, asked.connectionId) ?? asked.connectionId
+      return null
+    } catch (error) {
+      if (!(error instanceof ProviderConnectionUnavailable)) throw error
+      return {
+        ...refuse('malformed-request', { problems: [error.message] }),
+        reason: error.message,
+      }
+    }
+  }
+
   const service = facts.serviceAt(asked.profile)
   if (service?.is === 'queue-not-owned')
     return no('service-queue-not-owned', { profileId: asked.profile })
@@ -957,6 +962,8 @@ export function admitGive(
         ...(its.from === 'its-conversations-differ' ? { startedOn: its.startedOn } : {}),
       })
     }
+    const badConnection = resolveConnection(service.provider ?? giving.provider)
+    if (badConnection !== null) return { ok: false, refusal: badConnection }
     // The folder a give names is the piece's to work in, granted when it is used.
     const named = asked.folder?.trim() ?? ''
     const checked = named === '' ? null : facts.checkFolder(placedFrom(named, giving.cwd))
@@ -1006,6 +1013,8 @@ export function admitGive(
         requestedProvider: requested,
       })
     }
+    const badConnection = resolveConnection(at.provider ?? giving.provider)
+    if (badConnection !== null) return { ok: false, refusal: badConnection }
     // For an existing conversation, a supplied folder becomes an additional grant for this work. An unusable folder adds no grant and is explained in the receipt; it does not refuse the give.
     let grant: string | null = null
     let notGranted: string | null = null
@@ -1031,6 +1040,11 @@ export function admitGive(
     facts,
     facts.theNamedModelsProvider(),
   )
+
+  if (provider !== null) {
+    const badConnection = resolveConnection(provider)
+    if (badConnection !== null) return { ok: false, refusal: badConnection }
+  }
 
   // ⛔ **INHERITED** (499, HO-036): a conversation a give starts runs in its giver's mode.
   const approvalMode = giving.approvalMode

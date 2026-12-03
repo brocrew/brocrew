@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
-import type { ProviderDescriptor } from '@brobot2/shared'
+import { compatibilityConnectionId, type ProviderDescriptor } from '@brobot2/shared'
 import { useClientProviders } from '../client-provider/injection'
 import { providerCatalogue } from '../client-provider/catalogue'
 import { PROVIDER_PARTS, type ProviderPart } from '../lib/provider-parts'
@@ -14,8 +14,12 @@ import type {
 } from '../../../shared/runtime-ipc'
 import { A_STANDING_WARNS, DEFAULT_PROFILE_ID } from '../../../shared/runtime-ipc'
 import type { ProviderCondition } from '../../../shared/provider-limit'
-import type { LimitsDisplayState } from '../lib/limits-display'
 import { localFormat } from '../../../shared/local-time'
+import {
+  limitsDisplayLabel,
+  limitsDisplayWords,
+  type LimitsDisplayState,
+} from '../lib/limits-display'
 import { modelListSays, resourcesSays } from '../lib/provider-card-says'
 import type { ModelLists } from '../lib/model-lists'
 import { readableError } from '../lib/session-record'
@@ -37,7 +41,6 @@ import ProviderConnections from './ProviderConnections.vue'
 import LoadingCards from './LoadingCards.vue'
 import ProviderKeyPart from './ProviderKeyPart.vue'
 import ProviderModelsPart from './ProviderModelsPart.vue'
-import CardSection from './CardSection.vue'
 import ProviderResourcesPart from './ProviderResourcesPart.vue'
 import ProviderUsagePart from './ProviderUsagePart.vue'
 import ProviderVersionPart from './ProviderVersionPart.vue'
@@ -120,7 +123,7 @@ const nativeSetup = useProviderSetup(
     await nextTick()
     if (!cardOpen) return
     await aPersonChecksAgain(false)
-    if (operation === 'signIn' && auth.value?.state === 'usable')
+    if (operation === 'signIn' && signInAuth.value?.state === 'usable')
       noticeSays(nativeSetup.state.value?.completedSignInMessage ?? 'Signed in.', false)
   },
 )
@@ -143,28 +146,8 @@ const PENDING: CapabilityStatus = {
   reason: 'Still asking this provider what it can do.',
   checkedAgainst: 'the capability fetch has not returned yet',
 }
-/**
- * ⚑ **A saved key outranks a sign-in** — while one is saved, a sign-in or a copy is refused by the
- * host, so the panel offers neither and says why (an offer that could only refuse is not one).
- */
-function whileAKeyIsSaved(status: CapabilityStatus): CapabilityStatus {
-  if (status.state !== 'available' || keyStatus.value?.set !== true) return status
-  return {
-    state: 'absent',
-    reason: `${
-      keyStatus.value.inUse
-        ? `An API key is saved for ${name.value}, and it is what ${name.value} runs on.`
-        : `An API key is saved for ${name.value}.`
-    }${loginBehindTheKey.value ? ' Remove it under “API key” below to use a sign-in instead.' : ''}`,
-    checkedAgainst: 'the saved API key',
-  }
-}
-const signIn = computed(() =>
-  whileAKeyIsSaved(props.capabilities?.[props.provider]?.signIn ?? PENDING),
-)
-const reprovision = computed(() =>
-  whileAKeyIsSaved(props.capabilities?.[props.provider]?.reprovisionAuth ?? PENDING),
-)
+const signIn = computed(() => props.capabilities?.[props.provider]?.signIn ?? PENDING)
+const reprovision = computed(() => props.capabilities?.[props.provider]?.reprovisionAuth ?? PENDING)
 
 /* ------------------------------------------------------------------ status */
 
@@ -175,7 +158,14 @@ const access =
     () => emit('authChanged', DEFAULT_PROFILE_ID),
     () => client,
   )
-const { auth, authBusy, asked, withGesture, check } = access
+const auth = access.auth
+const signInAccess = createProviderAccess(
+  () => props.provider,
+  () => emit('authChanged', DEFAULT_PROFILE_ID),
+  () => client,
+  () => compatibilityConnectionId(props.provider, 'sign-in'),
+)
+const { auth: signInAuth, authBusy, asked, withGesture, check } = signInAccess
 const authNotice = ref<string | null>(null)
 /** Whether the notice above warns or refuses, rather than saying how a gesture is going. */
 const authNoticeWarns = ref(false)
@@ -188,20 +178,24 @@ function noticeSays(text: string | null, warns: boolean): void {
 /** A person's Check again: the login, and the program and its version with it. */
 async function aPersonChecksAgain(publishChange = true): Promise<void> {
   const provider = props.provider
+  const keyMode = settingUp.value && setupKey.value
+  const target = keyMode ? access : signInAccess
   const probe =
     publishChange &&
+    !keyMode &&
     descriptor.value?.signIn.manualProbe === true &&
-    !(auth.value?.state === 'usable' && auth.value.login === 'api-key')
+    !(target.auth.value?.state === 'usable' && target.auth.value.login === 'api-key')
   if (probe) noticeSays(null, false)
   if (props.readVersions === undefined) {
     emit('checkedAgain')
-    await check(probe)
+    await target.check(probe)
   } else {
-    await Promise.all([props.readVersions(), check(probe)])
+    await Promise.all([props.readVersions(), target.check(probe)])
   }
-  if (probe && provider === props.provider && auth.value?.state === 'usable')
+  if (target !== access) await access.check()
+  if (probe && provider === props.provider && target.auth.value?.state === 'usable')
     noticeSays(descriptor.value?.signIn.manualProbeSuccess ?? 'Sign-in works.', false)
-  if (cardOpen && provider === props.provider && auth.value?.state === 'usable') {
+  if (cardOpen && provider === props.provider && target.auth.value?.state === 'usable') {
     if (publishChange) emit('authChanged', DEFAULT_PROFILE_ID)
     await refreshConnectedModels()
   }
@@ -227,7 +221,7 @@ async function copyMachineSignIn(): Promise<void> {
 
 async function signInHere(): Promise<boolean> {
   if (nativeSignIn.value) {
-    if (keyStatus.value?.set === false) await nativeSetup.signIn()
+    await nativeSetup.signIn()
     return false
   }
   let connected = false
@@ -235,8 +229,8 @@ async function signInHere(): Promise<boolean> {
     noticeSays('Finish signing in in your browser, then come back.', false)
     try {
       const result = await client.signInProvider(asked())
-      if (result.success || auth.value?.state !== 'usable') auth.value = result.state
-      connected = result.success && auth.value?.state === 'usable'
+      if (result.success || signInAuth.value?.state !== 'usable') signInAuth.value = result.state
+      connected = result.success && signInAuth.value?.state === 'usable'
       noticeSays(
         result.success
           ? (result.presentation?.message ?? 'Signed in.')
@@ -247,7 +241,10 @@ async function signInHere(): Promise<boolean> {
       noticeSays(readableError(error), true)
     }
   })
-  if (connected) await refreshConnectedModels()
+  if (connected) {
+    await access.check()
+    await refreshConnectedModels()
+  }
   return connected
 }
 
@@ -258,7 +255,7 @@ async function cancelSignIn(): Promise<void> {
   }
   noticeSays(null, false)
   try {
-    await client.cancelProviderSignIn(asked())
+    await client.cancelProviderSignIn({ provider: props.provider, profileId: DEFAULT_PROFILE_ID })
   } catch (error) {
     noticeSays(readableError(error), true)
   }
@@ -271,27 +268,6 @@ const descriptor = computed(
       ? catalogueState.value.providers.find((item) => item.id === props.provider)
       : undefined),
 )
-
-/** ⚑ The plan in the provider's own word, as a person writes it: `max` → *Max*. */
-const plan = computed(() => {
-  const said = auth.value?.state === 'usable' ? auth.value.plan : undefined
-  return said === undefined || said === '' ? null : `${said[0]!.toUpperCase()}${said.slice(1)}`
-})
-
-const dayFormat = localFormat({ day: 'numeric', month: 'long', year: 'numeric' })
-
-/** Names the person's usable login, with expiry only when supplied by the provider. */
-const loginSays = computed<string | null>(() => {
-  const state = auth.value
-  if (state?.state !== 'usable') return null
-  // A saved key this computer can't read starts nothing, so the card says only how to recover.
-  if (keyCantBeRead.value) return null
-  if (state.login === 'api-key') return `Runs on the saved API key.`
-  const facts = [state.account, plan.value === null ? null : `${plan.value} plan`].filter(Boolean)
-  const of = facts.length === 0 ? '' : ` (${facts.join(', ')})`
-  const until = state.expiresAt === null ? '' : `, until ${dayFormat(state.expiresAt)}`
-  return `Runs on your ${props.setup?.tool ?? name.value} login${of}${until}.`
-})
 
 const standing = computed(() =>
   providerStanding({
@@ -309,10 +285,10 @@ const configured = computed(
 
 const apiKey = useProviderKey(
   access,
+  signInAuth,
   client,
   () => props.provider,
   () => name.value,
-  () => props.capabilities,
 )
 const {
   authHint,
@@ -321,13 +297,13 @@ const {
   keyBusy,
   keyCantBeRead,
   keyDraft,
+  keyEditing,
   keyInUseSays,
   keyRefusedSays,
   keySaid,
   keyStatus,
-  loginBehindTheKey,
+  keyHasFocus,
   readKey,
-  renewalSends,
   saveKey,
 } = apiKey
 
@@ -376,7 +352,10 @@ const modelSaid = ref<string | null>(null)
 
 /* ------------------------------------------------------------------ usage */
 
-const { usage, atItsLimit, readingLines } = useProviderCardUsage(props, name)
+const { usage, atItsLimit, signInReadings, signInUsage, readingLines } = useProviderCardUsage(
+  props,
+  name,
+)
 
 const resourcesSaid = computed(() =>
   resourcesSays(props.resources, props.resourcesPaused, props.resourcesError),
@@ -395,16 +374,21 @@ const setupCopySays = ref<string | null>(null)
 const setupCheckFailure = ref<string | null>(null)
 const setupStep = ref<1 | 2>(1)
 const setupChecking = ref(false)
-const setupReady = computed(
-  () =>
+const setupReady = computed(() => {
+  const reading = setupKey.value ? auth.value : signInAuth.value
+  if (reading?.state !== 'usable' || reading.login !== (setupKey.value ? 'api-key' : 'account'))
+    return false
+  if (setupKey.value && keyStatus.value?.set !== true) return false
+  return (
     isReady({
       version: props.version,
       setup: props.setup,
-      auth: auth.value,
-      keyRefused: keyRefusedSays.value !== null,
-      keyUnreadable: keyCantBeRead.value ? keyInUseSays.value : null,
-    }) === true,
-)
+      auth: reading,
+      keyRefused: setupKey.value && keyRefusedSays.value !== null,
+      keyUnreadable: setupKey.value && keyCantBeRead.value ? keyInUseSays.value : null,
+    }) === true
+  )
+})
 watch(setupReady, (ready) => {
   if (ready) {
     setupCheckFailure.value = null
@@ -415,10 +399,9 @@ const setupBusy = computed(
 )
 const canSetUpSignIn = computed(
   () =>
-    keyStatus.value?.set === false &&
-    (nativeSignIn.value ||
-      signIn.value.state === 'available' ||
-      (props.capabilities?.[props.provider]?.signIn.state === 'absent' && Boolean(props.setup))),
+    nativeSignIn.value ||
+    signIn.value.state === 'available' ||
+    (props.capabilities?.[props.provider]?.signIn.state === 'absent' && Boolean(props.setup)),
 )
 function beginSetup(): void {
   setupStep.value = 1
@@ -447,10 +430,9 @@ async function setupSignIn(): Promise<void> {
   if (setupBusy.value || !canSetUpSignIn.value) return
   setupKey.value = false
   if (nativeSignIn.value) {
-    if (keyStatus.value?.set === false)
-      await nativeSetup.signIn(() => {
-        if (setupReady.value) settingUp.value = false
-      })
+    await nativeSetup.signIn(() => {
+      if (setupReady.value) settingUp.value = false
+    })
   } else if (signIn.value.state === 'available') {
     if ((await signInHere()) && setupReady.value) settingUp.value = false
   } else setupExternal.value = true
@@ -479,7 +461,7 @@ async function checkSetup(): Promise<void> {
       await saveKey()
       if (keySaid.value?.tone === 'warn') return
     }
-    if (keyStatus.value?.set) {
+    if (setupKey.value) {
       await checkKey()
       if (keySaid.value?.tone === 'warn') return
     }
@@ -488,7 +470,7 @@ async function checkSetup(): Promise<void> {
     if (setupReady.value) settingUp.value = false
     else
       setupCheckFailure.value =
-        auth.value?.state === 'usable'
+        (setupKey.value ? auth.value : signInAuth.value)?.state === 'usable'
           ? 'The provider program is not ready. Check its version below.'
           : 'Not connected. Sign in or check your API key.'
   } finally {
@@ -505,7 +487,7 @@ function toTheKeyField(): void {
     setTimeout(() => {
       const part = keyPart.value?.$el as HTMLElement | undefined
       part?.scrollIntoView({ block: 'center' })
-      part?.querySelector<HTMLElement>('.body :is(input, button)')?.focus()
+      part?.querySelector<HTMLElement>('.part-body :is(input, button)')?.focus()
     }, 0),
   )
 }
@@ -526,22 +508,46 @@ watch(
 watch(
   () => props.loginMoved,
   () => {
-    if (props.access !== undefined) return
     void check()
-    void readKey()
+    if (props.access === undefined) {
+      void access.check()
+      void readKey()
+    }
   },
 )
 
 onMounted(() => {
   if (props.descriptor === undefined) void catalogue.read()
+  void check()
   if (props.access === undefined) {
-    void check()
+    void access.check()
     void readKey()
   }
   if (!programMissing.value) void lists.value.read(props.provider, undefined, { once: true })
 })
 watch(programMissing, (missing) => {
   if (!missing) void lists.value.read(props.provider, undefined, { once: true })
+})
+
+/** The plan in the provider's own word, as a person writes it: `max` → *Max*. */
+const plan = computed(() => {
+  const said = signInAuth.value?.state === 'usable' ? signInAuth.value.plan : undefined
+  return said === undefined || said === '' ? null : `${said[0]!.toUpperCase()}${said.slice(1)}`
+})
+
+const dayFormat = localFormat({ day: 'numeric', month: 'long', year: 'numeric' })
+
+/** Names the person's usable sign-in, with expiry only when supplied by the provider. */
+const loginSays = computed<string | null>(() => {
+  const state = signInAuth.value
+  if (state?.state !== 'usable') return null
+  // A saved key this computer can't read starts nothing, so the card says only how to recover.
+  if (keyCantBeRead.value) return null
+  if (state.login === 'api-key') return `Runs on the saved API key.`
+  const facts = [state.account, plan.value === null ? null : `${plan.value} plan`].filter(Boolean)
+  const of = facts.length === 0 ? '' : ` (${facts.join(', ')})`
+  const until = state.expiresAt === null ? '' : `, until ${dayFormat(state.expiresAt)}`
+  return `Runs on your ${props.setup?.tool ?? name.value} login${of}${until}.`
 })
 
 /* ------------------------------------------------------------------ folding */
@@ -629,6 +635,22 @@ defineExpose({ beginSetup })
         Sign in or use an API key.
       </p>
       <p
+        v-if="
+          !programMissing &&
+          (usage.tone === 'warn' ||
+            (props.limitsDisplay !== undefined &&
+              [limitsDisplayWords.updating, limitsDisplayWords.unavailable].includes(
+                limitsDisplayLabel(props.limitsDisplay),
+              )))
+        "
+        class="line"
+        :class="{ warn: usage.tone === 'warn' }"
+        :title="usage.title ?? undefined"
+        data-cy="provider-usage-overview"
+      >
+        {{ usage.text }}
+      </p>
+      <p
         v-if="atItsLimit && !programMissing"
         class="at-limit"
         role="status"
@@ -652,13 +674,183 @@ defineExpose({ beginSetup })
       <ProviderConnections
         :provider="props.provider"
         :name="name"
-        :auth="auth"
+        :key-auth="auth"
+        :sign-in-auth="signInAuth"
         :key-status="keyStatus"
         :login-moved="props.loginMoved"
-        :models-known="
-          !programMissing && modelsHeld?.state === 'answered' && modelsHeld.list.notAsked === null
+        :keep-controls="
+          setupChecking ||
+          keyBusy ||
+          keyEditing ||
+          keyHasFocus ||
+          authBusy === 'copying' ||
+          authBusy === 'signing-in' ||
+          nativeSetup.busy.value
         "
-      />
+      >
+        <template #sign-in>
+          <ProviderUsagePart
+            v-if="
+              !programMissing && ((readingLines?.length ?? 0) > 0 || signInUsage.tone === 'warn')
+            "
+            :open="isOpen('usage')"
+            :body-id="`${partIds}-usage`"
+            :usage="signInUsage"
+            :readings="signInReadings"
+            :reading-lines="readingLines"
+            :clock="props.clock"
+            @toggle="emit('toggle', 'usage')"
+          />
+          <section
+            v-if="!programMissing && !settingUp"
+            class="connection-details"
+            data-cy="provider-status"
+          >
+            <div class="part-body">
+              <template v-if="signInAuth?.state === 'usable'">
+                <p v-if="loginSays !== null" class="line" data-cy="provider-account">
+                  {{ loginSays }}
+                </p>
+                <div class="actions">
+                  <button
+                    type="button"
+                    :disabled="authBusy !== 'idle'"
+                    @click="aPersonChecksAgain()"
+                  >
+                    <svg class="icon" aria-hidden="true"><use href="#i-refresh" /></svg>
+                    {{ authBusy === 'checking' ? 'Checking…' : 'Check again' }}
+                  </button>
+                  <button
+                    v-if="canSignInAgain"
+                    type="button"
+                    data-cy="native-sign-in-again"
+                    :disabled="setupBusy"
+                    @click="signInHere"
+                  >
+                    {{ signInAuth.login === 'api-key' ? 'Sign in' : 'Sign in again' }}
+                  </button>
+                  <button
+                    v-else-if="signInAuth.login !== 'api-key'"
+                    type="button"
+                    disabled
+                    title="Sign out is not available yet"
+                  >
+                    Sign out
+                  </button>
+                  <button
+                    v-if="authBusy === 'signing-in' || (nativeSignIn && nativeSetup.busy.value)"
+                    type="button"
+                    data-cy="provider-cancel-sign-in"
+                    @click="cancelSignIn"
+                  >
+                    Cancel sign-in
+                  </button>
+                </div>
+                <ProviderSetupProgress
+                  v-if="nativeSignIn && nativeSetup.state.value?.phase !== 'idle'"
+                  :progress="nativeSetup.state.value?.progress ?? ''"
+                  :auth-url="nativeSetup.state.value?.authUrl ?? null"
+                  :error="nativeSetup.error.value"
+                />
+              </template>
+              <p v-else-if="signInAuth === null" class="line quiet">Asking {{ name }}…</p>
+              <template v-else>
+                <div v-if="nativeSignIn" class="native-sign-in">
+                  <p
+                    v-if="signInAuth.state === 'stale' || signInAuth.state === 'unknown'"
+                    class="line"
+                    data-cy="provider-auth-result"
+                  >
+                    {{ signInAuth.reason }}
+                  </p>
+                  <p class="line">Sign in with {{ props.setup?.tool ?? name }}.</p>
+                  <div class="actions">
+                    <button
+                      type="button"
+                      class="bb-button bb-button--primary"
+                      data-cy="native-sign-in"
+                      :disabled="setupBusy"
+                      @click="signInHere"
+                    >
+                      {{ signInAuth.state === 'stale' ? 'Sign in again' : 'Sign in' }}
+                    </button>
+                    <button
+                      v-if="nativeSetup.busy.value"
+                      type="button"
+                      class="bb-button"
+                      @click="cancelSignIn"
+                    >
+                      Cancel sign-in
+                    </button>
+                    <button
+                      type="button"
+                      class="bb-button"
+                      :disabled="setupBusy"
+                      @click="aPersonChecksAgain()"
+                    >
+                      {{ authBusy === 'checking' ? 'Checking…' : 'Check again' }}
+                    </button>
+                  </div>
+                  <ProviderSetupProgress
+                    :progress="nativeSetup.state.value?.progress ?? ''"
+                    :auth-url="nativeSetup.state.value?.authUrl ?? null"
+                    :error="nativeSetup.error.value"
+                  />
+                </div>
+                <SignInPanel
+                  v-else
+                  :display-name="name"
+                  :state="signInAuth"
+                  :sign-in="signIn"
+                  :reprovision="reprovision"
+                  :busy="authBusy"
+                  :notice="authNotice"
+                  @check="aPersonChecksAgain()"
+                  @reprovision="copyMachineSignIn"
+                  @sign-in="signInHere"
+                  @cancel-sign-in="cancelSignIn"
+                />
+                <p
+                  v-if="keyStatus !== null && !keyStatus.set"
+                  class="line"
+                  data-cy="provider-key-prompt"
+                >
+                  Or add an API key below.
+                </p>
+              </template>
+              <p
+                v-if="signInAuth?.state === 'usable' && authNotice"
+                class="line"
+                :class="{ warn: authNoticeWarns }"
+                data-cy="provider-auth-notice"
+                role="status"
+              >
+                {{ authNotice }}
+              </p>
+            </div>
+          </section>
+        </template>
+        <template #api-key>
+          <ProviderKeyPart
+            v-if="!programMissing && !settingUp"
+            ref="keyPart"
+            :open="isOpen('key')"
+            :body-id="`${partIds}-key`"
+            :name="name"
+            :api-key="apiKey"
+            @toggle="emit('toggle', 'key')"
+          />
+        </template>
+        <template #unlisted>
+          <button
+            v-if="authBusy === 'signing-in' || nativeSetup.busy.value"
+            type="button"
+            @click="cancelSignIn"
+          >
+            Cancel sign-in
+          </button>
+        </template>
+      </ProviderConnections>
     </div>
 
     <section
@@ -751,7 +943,9 @@ defineExpose({ beginSetup })
           data-cy="setup-check"
           :disabled="
             setupBusy ||
-            !(setupExternal || auth?.state === 'usable' || keyStatus?.set || keyDraft.trim())
+            !(setupKey
+              ? keyStatus?.set || keyDraft.trim()
+              : setupExternal || signInAuth?.state === 'usable')
           "
           @click="checkSetup"
         >
@@ -769,142 +963,6 @@ defineExpose({ beginSetup })
       </p>
     </section>
 
-    <CardSection
-      v-if="!programMissing && !settingUp"
-      class="provider-part"
-      data-cy="provider-status"
-      :data-open="isOpen('login')"
-      heading
-      accent
-      icon="#i-user"
-      :open="isOpen('login')"
-      :body-id="`${partIds}-login`"
-      @toggle="emit('toggle', 'login')"
-    >
-      <template #title>Login</template>
-      <template v-if="auth?.state === 'usable'">
-        <p v-if="loginSays !== null" class="line" data-cy="provider-account">{{ loginSays }}</p>
-        <div class="actions">
-          <button type="button" :disabled="authBusy !== 'idle'" @click="aPersonChecksAgain()">
-            <svg class="icon" aria-hidden="true"><use href="#i-refresh" /></svg>
-            {{ authBusy === 'checking' ? 'Checking…' : 'Check again' }}
-          </button>
-          <button
-            v-if="canSignInAgain && auth.login !== 'api-key'"
-            type="button"
-            data-cy="native-sign-in-again"
-            :disabled="setupBusy || keyStatus?.set !== false"
-            @click="signInHere"
-          >
-            Sign in again
-          </button>
-          <button
-            v-else-if="auth.login !== 'api-key'"
-            type="button"
-            disabled
-            title="Sign out is not available yet"
-          >
-            Sign out
-          </button>
-          <button
-            v-if="authBusy === 'signing-in' || (nativeSignIn && nativeSetup.busy.value)"
-            type="button"
-            data-cy="provider-cancel-sign-in"
-            @click="cancelSignIn"
-          >
-            Cancel sign-in
-          </button>
-        </div>
-        <ProviderSetupProgress
-          v-if="nativeSignIn && nativeSetup.state.value?.phase !== 'idle'"
-          :progress="nativeSetup.state.value?.progress ?? ''"
-          :auth-url="nativeSetup.state.value?.authUrl ?? null"
-          :error="nativeSetup.error.value"
-        />
-      </template>
-      <p v-else-if="auth === null" class="line quiet">Asking {{ name }}…</p>
-      <template v-else>
-        <div v-if="nativeSignIn" class="native-sign-in">
-          <p
-            v-if="auth.state === 'stale' || auth.state === 'unknown'"
-            class="line"
-            data-cy="provider-auth-result"
-          >
-            {{ auth.reason }}
-          </p>
-          <p class="line">Sign in with {{ props.setup?.tool ?? name }}.</p>
-          <div class="actions">
-            <button
-              type="button"
-              class="bb-button bb-button--primary"
-              data-cy="native-sign-in"
-              :disabled="setupBusy || keyStatus?.set !== false"
-              @click="signInHere"
-            >
-              {{ auth.state === 'stale' ? 'Sign in again' : 'Sign in' }}
-            </button>
-            <button
-              v-if="nativeSetup.busy.value"
-              type="button"
-              class="bb-button"
-              @click="cancelSignIn"
-            >
-              Cancel sign-in
-            </button>
-            <button
-              type="button"
-              class="bb-button"
-              :disabled="setupBusy"
-              @click="aPersonChecksAgain()"
-            >
-              {{ authBusy === 'checking' ? 'Checking…' : 'Check again' }}
-            </button>
-          </div>
-          <ProviderSetupProgress
-            :progress="nativeSetup.state.value?.progress ?? ''"
-            :auth-url="nativeSetup.state.value?.authUrl ?? null"
-            :error="nativeSetup.error.value"
-          />
-        </div>
-        <SignInPanel
-          v-else
-          :display-name="name"
-          :state="auth"
-          :sign-in="signIn"
-          :reprovision="reprovision"
-          :busy="authBusy"
-          :notice="authNotice"
-          @check="aPersonChecksAgain()"
-          @reprovision="copyMachineSignIn"
-          @sign-in="signInHere"
-          @cancel-sign-in="cancelSignIn"
-        />
-        <p v-if="keyStatus !== null && !keyStatus.set" class="line" data-cy="provider-key-prompt">
-          Or add an API key below.
-        </p>
-      </template>
-      <p
-        v-if="auth?.state === 'usable' && authNotice"
-        class="line quiet"
-        data-cy="provider-auth-notice"
-      >
-        {{ authNotice }}
-      </p>
-      <p v-if="renewalSends !== null" class="line quiet" data-cy="provider-login-renewal">
-        {{ renewalSends }}
-      </p>
-    </CardSection>
-
-    <ProviderKeyPart
-      v-if="!programMissing && !settingUp"
-      ref="keyPart"
-      :open="isOpen('key')"
-      :body-id="`${partIds}-key`"
-      :name="name"
-      :api-key="apiKey"
-      @toggle="emit('toggle', 'key')"
-    />
-
     <ProviderVersionPart
       v-if="!programMissing"
       :open="isOpen('version')"
@@ -912,20 +970,6 @@ defineExpose({ beginSetup })
       :version="props.version"
       :configured="configured"
       @toggle="emit('toggle', 'version')"
-    />
-
-    <ProviderUsagePart
-      v-if="!programMissing"
-      :open="isOpen('usage')"
-      :body-id="`${partIds}-usage`"
-      :name="name"
-      :limit="props.limit"
-      :limits-read="props.limitsRead"
-      :readings="props.readings"
-      :clock="props.clock"
-      :usage="usage"
-      :reading-lines="readingLines"
-      @toggle="emit('toggle', 'usage')"
     />
 
     <!-- Show this provider's running-agent count, memory and CPU on one line. -->

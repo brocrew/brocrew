@@ -154,7 +154,12 @@ describe('UI-012 · the window’s holder of the picker’s lists', () => {
     failNow = true
     const kept = lists.held('claude')
     await lists.reread()
-    expect(lists.held('claude'), 'a failed re-read dropped the answer it had').toEqual(kept)
+    // The answer's rows are kept; the reviewed carry also keeps the failure's words beside them.
+    expect(lists.held('claude'), 'a failed re-read dropped the answer it had').toEqual({
+      ...kept,
+      refreshing: false,
+      why: 'a hiccup',
+    })
   })
 
   it('🔴 add() trims the name, then reads that provider’s lists again; the door’s words come back', async () => {

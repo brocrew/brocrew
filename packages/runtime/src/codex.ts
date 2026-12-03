@@ -72,6 +72,7 @@ export {
 
 export {
   aCodexSignInIsKept,
+  codexSignInHome,
   codexSignInIsKeptAsAFile,
   makeRoomForACodexSignIn,
   shareCodexSignIn,

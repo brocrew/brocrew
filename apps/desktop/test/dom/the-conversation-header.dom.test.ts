@@ -26,6 +26,8 @@ import {
 } from './harness'
 import { usageCards, unreadUsage } from './usage-cards'
 import { providersBridge } from '../../look/fixtures/providers'
+import { railFacts } from '../../src/renderer/src/composables/useWhoCalledWhom'
+import { attributedUsageFixtures, runningSignInFixtures } from './provider-launch.fixture'
 
 /**
  * Measure header actions and status at the app's minimum and default widths, after the rail
@@ -113,7 +115,8 @@ function stateWords(m: Mounted): HTMLElement[] {
 
 async function reportedUsageCards(width: number, height: number): Promise<Mounted> {
   providersBridge()
-  window.api.runtime.providerUsage = async () => unreadUsage()
+  window.api.runtime.providerUsage = async () => attributedUsageFixtures(unreadUsage())
+  railFacts().update({ runningConversations: runningSignInFixtures() })
   return usageCards(width, height)
 }
 

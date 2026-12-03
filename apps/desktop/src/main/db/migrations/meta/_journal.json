@@ -253,6 +253,20 @@
       "when": 1795770688885,
       "tag": "0035_skill_versions_without_reminder",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "6",
+      "when": 1795770688886,
+      "tag": "0036_smooth_triton",
+      "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "6",
+      "when": 1795770688887,
+      "tag": "0037_pretty_queen_noir",
+      "breakpoints": true
     }
   ]
 }

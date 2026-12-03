@@ -1,4 +1,4 @@
-import type { Provider } from '@brobot2/shared'
+import type { Provider, ProviderConnection } from '@brobot2/shared'
 import { type SessionSlot, onItsWayOut } from './session-slot'
 import { SessionUnavailable } from '../session-unavailable'
 import { ownerName } from './whose-words'
@@ -18,7 +18,7 @@ import type { SessionStore } from '../../db/session-store'
 
 /** What Launching reaches in RuntimeHost, each read only when called. */
 interface LaunchingHost {
-  homeLaunches(): Map<Launch, { provider: Provider; profileId: string; uncertain?: boolean }>
+  homeLaunches(): Map<Launch, { key: string; uncertain?: boolean }>
   launches(): LaunchRegistry
   slots(): Map<string, SessionSlot>
   owedAsLastRead(): Map<string, readonly OwedQuestion[]>
@@ -34,12 +34,20 @@ interface LaunchingHost {
   monotonicNow(): number
   now(): number
   rejectedConnectionTermination(error: unknown, launch: Launch): Promise<void> | undefined
-  rememberHomeLaunch(provider: Provider, profileId: string, launch: Launch): void
+  keyChange(provider: Provider): number
+  connectionOf(id: string): string | null | undefined
+  rememberHomeLaunch(
+    provider: Provider,
+    profileId: string,
+    launch: Launch,
+    connectionId?: string | null,
+  ): void
   startedAfterARefusedCopy(
     provider: Provider,
     profileId: string | null,
     launch: () => Promise<SessionHandle>,
     stillWanted: () => boolean,
+    connection?: ProviderConnection,
   ): Promise<SessionHandle>
   stateMayHaveMoved(conversation: string): void
   terminationOf(handle: SessionHandle, teardown: Promise<void>, launch?: Launch): Promise<void>
@@ -88,6 +96,7 @@ export class Launching {
       readonly commandedBy: string | null
       readonly spawnedBy: string | null
       readonly provider?: Provider
+      readonly connectionId?: string
       /**
        * 🔴 **Which identity this slot is going to BE, known before the provider arrives** (347).
        *
@@ -212,9 +221,11 @@ export class Launching {
     const arrived = new Promise<void>((resolve) => {
       settle = resolve
     })
+    const provider = held.provider ?? this.deps.store.recordedOne(id)?.provider ?? null
     const slot: SessionSlot = {
       id,
-      provider: held.provider ?? this.deps.store.recordedOne(id)?.provider ?? null,
+      provider,
+      keyChange: provider === null ? 0 : this.host.keyChange(provider),
       ownerId,
       // ⛔ **Beside the id it qualifies, and taken from the same argument** (349). Both halves of
       // *"who is watching this"* are written here and move together from here on — see
@@ -245,7 +256,12 @@ export class Launching {
     }
     this.host.slots().set(id, slot)
     if (slot.provider !== null && profileId !== null)
-      this.host.rememberHomeLaunch(slot.provider, profileId, slot.launch)
+      this.host.rememberHomeLaunch(
+        slot.provider,
+        profileId,
+        slot.launch,
+        held.connectionId ?? this.host.connectionOf(id),
+      )
     // ⚑ **D-019 · a reservation whose provider has not come up is *active*.**
     this.host.stateMayHaveMoved(id)
     return slot
@@ -359,6 +375,7 @@ export class Launching {
     slot: SessionSlot,
     opening: { readonly provider: Provider; readonly kind: 'fresh' | 'resume' },
     launch: (startPhases: StartPhaseSink) => Promise<SessionHandle>,
+    connection?: ProviderConnection,
   ): Promise<SessionHandle> {
     const timeoutMs = this.host.launchTimeouts()[opening.provider][opening.kind]
     const timing = this.timeTheLaunch(slot.id, opening, timeoutMs)
@@ -427,6 +444,7 @@ export class Launching {
           !this.host.launches().closed &&
           this.host.slots().get(slot.id) === slot &&
           !onItsWayOut(slot),
+        connection,
       ))()
     // Settled EITHER WAY, deliberately: this race asks only whether the launch is over. What it
     // answered with is `await started` below, which is the one place a rejection is reported from —

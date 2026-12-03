@@ -40,6 +40,7 @@ import {
   type ConversationControls,
 } from '../composables/useConversationControls'
 import ModelPicker from './ModelPicker.vue'
+import { conversationModelFace } from '../lib/model-picker-section'
 import AgentBookButton from './AgentBookButton.vue'
 import CardApproval from './CardApproval.vue'
 import AgentState from './AgentState.vue'
@@ -63,6 +64,7 @@ import SignInPanel from './SignInPanel.vue'
 import type { ProfileSignIn } from '../composables/useProfileSignIn'
 import type { CapabilityStatus } from '../../../shared/runtime-ipc'
 import type { CompactionFacts } from '../lib/compaction-offer'
+import type { Fact } from '../lib/agent-panel'
 
 /**
  * Draw the agent card for the conversation on screen, using the shared avatar and available agent facts.
@@ -171,6 +173,20 @@ const run = computed(() => props.agent?.panel.value.run ?? null)
 const NOT_SAID = { value: null, why: 'Not reported yet.' } as const
 const picker = ref<InstanceType<typeof ModelPicker> | null>(null)
 const mayPick = computed(() => props.modelPick?.changeable.value === true)
+const mayOpenPicker = computed(() => props.modelPick?.picker.value != null)
+const modelFace = computed(() =>
+  conversationModelFace(
+    picker.value,
+    props.modelPick?.picker.value?.connectionId,
+    run.value?.model.value,
+    mayPick.value,
+    mayOpenPicker.value,
+  ),
+)
+const modelFigure = computed<Fact<string>>(() => {
+  const text = modelFace.value.text
+  return text ? { value: text } : (run.value?.model ?? NOT_SAID)
+})
 const plan = computed(() => props.controls?.plan.value ?? null)
 const approval = computed(() => props.controls?.approval.value ?? null)
 const pending = computed(() => props.controls?.pending.value ?? [])
@@ -478,12 +494,18 @@ const fileManager = fileManagerHere()
     <!-- Show model, effort, context usage and process memory in the run strip. Omit facts this window lacks and explain missing readings where the strip names them. Provide the door to the conversation's supplied context. -->
     <div class="run-strip" data-cy="card-run">
       <RunFigures
-        :model="run?.model ?? NOT_SAID"
+        :model="modelFigure"
         :effort="run?.effort ?? NOT_SAID"
         :memory="run?.memory ?? NOT_SAID"
+        :from="{ model: picker?.reportedSays ?? undefined }"
         :pick="
-          mayPick
-            ? { panelId: picker?.panelId, open: picker?.isOpen ?? false, choose: openThePicker }
+          mayOpenPicker
+            ? {
+                panelId: picker?.panelId,
+                open: picker?.isOpen ?? false,
+                choose: openThePicker,
+                canChange: mayPick,
+              }
             : null
         "
         card-words
@@ -534,7 +556,7 @@ const fileManager = fileManagerHere()
     <!-- The conversation's own model picker; its panel is placed by whichever of the model and
          the effort was pressed. -->
     <ModelPicker
-      v-if="mayPick && props.modelPick?.picker.value"
+      v-if="mayOpenPicker && props.modelPick?.picker.value"
       ref="picker"
       faceless
       v-bind="props.modelPick.picker.value"

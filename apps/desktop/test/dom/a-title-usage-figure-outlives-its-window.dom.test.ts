@@ -1,13 +1,17 @@
 import { PROVIDER_DESCRIPTORS } from '@brobot2/shared'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { Provider, ProviderUsageReading } from '../../src/shared/runtime-ipc'
+import { railFacts } from '../../src/renderer/src/composables/useWhoCalledWhom'
+import { providerConnectionFixtures } from '../../look/fixtures/providers'
 import { unmountAll } from './harness'
+import { attributedUsageFixtures, runningSignInFixtures } from './provider-launch.fixture'
 import { usageCards } from './usage-cards'
 
 const NOW = Date.UTC(2026, 10, 28, 12)
 const HOUR = 3_600_000
 
 afterEach(() => {
+  railFacts().update({ runningConversations: null })
   unmountAll()
   vi.restoreAllMocks()
   delete (window as { api?: unknown }).api
@@ -22,10 +26,14 @@ async function show(provider: Provider, usedPercent: number | null, resetsAt: nu
     at: NOW - 3 * HOUR,
     period: { word: '5-hour', durationMs: 5 * HOUR, bucket: false, bucketName: null },
   }
+  // The title says the usage of the sign-ins that have an agent running, so each has one.
+  railFacts().update({ runningConversations: runningSignInFixtures() })
   ;(window as { api?: unknown }).api = {
     runtime: {
       providerCatalogue: async () => PROVIDER_DESCRIPTORS,
-      providerUsage: async () => ({ claude: [], codex: [], [provider]: [row] }),
+      providerConnections: async () => providerConnectionFixtures(),
+      providerUsage: async () =>
+        attributedUsageFixtures({ claude: [], codex: [], [provider]: [row] }),
       onProvidersChanged: () => () => {},
     },
   }

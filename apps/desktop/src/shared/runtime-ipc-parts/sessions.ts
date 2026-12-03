@@ -49,6 +49,8 @@ export interface CreatedSession {
   /** Host-owned id. Not the provider ref: Claude's ref is null until its first turn's init. */
   sessionId: string
   provider: Provider
+  /** Recorded route; absent for legacy NULL, never inferred from today's default. */
+  readonly connectionId?: string
   /** The working directory the session actually runs in (its profile's own home by default). */
   cwd: string
   /** The app-owned per-profile provider home this session was launched in. */
@@ -411,6 +413,8 @@ export interface ReleasedSession {
 
 export interface CreateSessionInput {
   provider: Provider
+  /** The saved connection explicitly chosen for this conversation. */
+  connectionId?: string
   /**
    * Where the conversation works. **Omit to take the default**, which is the durable BroBot
    * workspace.
@@ -783,7 +787,7 @@ export interface SetSessionSettingInput {
    * be unconstructible. The nesting is what lets one command carry three shapes.
    */
   body:
-    | { kind: 'model'; value?: string }
+    | { kind: 'model'; value?: string; connectionId?: string }
     | { kind: 'reasoningEffort'; value?: string }
     | { kind: 'planMode'; on: true }
 }

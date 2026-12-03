@@ -299,7 +299,7 @@ export interface SessionStore extends OwnNotesStore, WorkLedgerRead, ForestStore
   ): { timestampChanged: boolean; descentChanged: boolean }
   learnDescent(sessionId: string, child?: ChildDescent): boolean
   setApprovalMode(sessionId: string, mode: 'ask' | 'auto'): void
-  setModel(sessionId: string, model: string | null): void
+  setModel(sessionId: string, model: string | null, connectionId?: string): void
   setReasoningEffort(sessionId: string, effort: string | null): void
   aPersonSetItsModelOrEffort(sessionId: string, at: number): void
   setReportedModel(sessionId: string, model: string | null, effort: string | null): void

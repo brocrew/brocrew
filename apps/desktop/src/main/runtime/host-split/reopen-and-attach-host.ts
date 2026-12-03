@@ -51,6 +51,7 @@ export interface ReopenAndAttachHost {
     provider: Provider,
     profileSlug: string | null,
     named: { readonly model?: string; readonly effort?: string },
+    connectionId?: string,
   ): Promise<SelectedModel>
   theSkillsForALaunch(
     slot: SessionSlot,
@@ -77,6 +78,7 @@ export interface ReopenAndAttachHost {
     slot: SessionSlot,
     opening: { readonly provider: Provider; readonly kind: 'fresh' | 'resume' },
     launch: (startPhases: StartPhaseSink) => Promise<SessionHandle>,
+    connection?: ProviderConnection,
   ): Promise<SessionHandle>
   readThreadLeads(
     sessionId: string,

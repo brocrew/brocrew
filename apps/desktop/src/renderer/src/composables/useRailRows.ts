@@ -137,14 +137,20 @@ export function useRailRows(
     const live = new Map(
       [...hostResumable.value, ...hostUnresumable.value]
         .filter((row) => row.running !== 'not-running')
-        .map((row) => [row.sessionId, row.provider]),
+        .map(
+          (row) =>
+            [
+              row.sessionId,
+              { provider: row.provider, connectionId: row.connectionId ?? null },
+            ] as const,
+        ),
     )
     // The list changes far more often than what is running, so an unchanged set keeps its array.
     running = keptIfSame(
       running,
       listed.value.flatMap(({ sessionId, state }) => {
-        const provider = live.get(sessionId)
-        return provider === undefined ? [] : [{ sessionId, provider, state }]
+        const life = live.get(sessionId)
+        return life === undefined ? [] : [{ sessionId, ...life, state }]
       }),
     )
     lists.update({ runningConversations: running })

@@ -41,7 +41,11 @@ import { startPastWorkSearch } from './db/start-past-work-search'
 import { MainThreadWork, timedMethods } from './stall-watch'
 import { PS_READ_DEADLINE_MS, PS_TIMEOUT_MS, psArgsFor, residentSizesIn } from './process-tree'
 import type { AppDatabase } from './db/connection'
-import { listProviderConnections, resolveProviderConnection } from './connections/records'
+import {
+  listProviderConnections,
+  resolveProviderConnection,
+  updateProviderConnection,
+} from './connections/records'
 import { newProviderSessionId } from './db/ids'
 import { discoverSessionsIn } from './adopt/discover-sessions'
 import {
@@ -246,8 +250,12 @@ export async function composeRuntimeHost(
   })
   wiring.assertStarting?.(database)
   const providerHomePaths: Pick<RuntimeHostDeps, 'providerHomePath'> = {
-    providerHomePath: (provider, profileId) =>
-      deriveProviderHome(userData, { profileId, provider }),
+    providerHomePath: (provider, profileId, connectionId) =>
+      deriveProviderHome(userData, {
+        profileId,
+        provider,
+        ...(connectionId === undefined ? {} : { connectionId }),
+      }),
   }
   const memoryKnowledge = await createMemoryService({
     store,
@@ -280,7 +288,7 @@ export async function composeRuntimeHost(
       },
     }),
     (provider) => ({
-      list: () => listProviderConnections(database, provider, apiKeys.status(provider).set),
+      list: () => listProviderConnections(database, provider),
       resolve: (connectionId) =>
         resolveProviderConnection(database, {
           provider,
@@ -357,10 +365,14 @@ export async function composeRuntimeHost(
       if (!connections) throw new Error('Provider connection services were not bound')
       return connections.resolve(connectionId)
     },
+    updateConnectionMetadata: (input) => updateProviderConnection(database, input),
     listConnections: () =>
       Object.values(providerModules).flatMap((module) => module.connections?.list() ?? []),
-    prepareProviderHome: async (provider, profileId) => {
-      return providerModules[provider].home.prepare(profileId)
+    prepareProviderHome: async (provider, profileId, connectionId) => {
+      const home = providerModules[provider].home
+      return connectionId === undefined
+        ? home.prepare(profileId)
+        : home.prepare(profileId, connectionId)
     },
     prepareBuiltInSkills: ({ pack, ...input }) =>
       prepareBuiltInSkills({

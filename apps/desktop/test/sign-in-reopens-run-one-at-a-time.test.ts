@@ -525,6 +525,30 @@ describe('sign-in reopens share a yielding queue', () => {
     ])
   })
 
+  it('a manual start that wins still receives the notice for its stopped provider turn', async () => {
+    const first = await open('codex')
+    const later = await open('codex')
+    clock()
+    moved = true
+    await first.handle.runTurnRefusedOnItsLogin()
+    await later.handle.runTurnRefusedOnItsLogin()
+    await vi.advanceTimersByTimeAsync(200)
+    expect(resumes).toEqual([first.handle.ref.sessionId])
+    expect(host.sessionIds).not.toContain(later.id)
+
+    const started = host.resumeSession(later.id, sink)
+    await vi.advanceTimersByTimeAsync(3_000)
+    await started
+
+    expect(resumes.filter((id) => id === later.handle.ref.sessionId)).toHaveLength(1)
+    expect(
+      events(later.id).filter(
+        (event) =>
+          event.type === 'user_turn' && event.appNotice === 'a-turn-a-refused-login-stopped',
+      ),
+    ).toHaveLength(1)
+  })
+
   it('the next close waits for the full admitted launch cycle, including home preparation', async () => {
     const sender = await open()
     const first = await open()

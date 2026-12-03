@@ -9,6 +9,8 @@ interface SessionSlot {
   readonly id: string
   /** Fixed before the launch awaits, so provider-specific gives share only their own reservation. */
   readonly provider: Provider | null
+  readonly keyChange: number
+  connectionId?: string | null
   /**
    * The surface that asked for this session, carried on the RESERVATION rather than read from the
    * registered sink — because for the whole starting interval there is no registered sink to read

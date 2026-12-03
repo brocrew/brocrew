@@ -1,3 +1,7 @@
+import type { CodexTransport } from '../codex-transport'
+import { probeCodexAuth } from '../auth-probe'
+import { readString } from '../../wire-values'
+
 import type { ApprovalMode } from '../../runtime'
 import { StartFailed } from '../../runtime'
 import type { SessionRef } from '../../session-ref'
@@ -89,3 +93,12 @@ export function assertAuthHealthy(
 const defaultTransport = createSpawnTransportFactory()
 
 export { defaultTransport }
+
+export async function logInWithCodexKey(transport: CodexTransport, apiKey: string): Promise<void> {
+  const response = await transport.request('account/login/start', { type: 'apiKey', apiKey })
+  if (readString(response, 'type') !== 'apiKey')
+    throw new AuthUnavailableError('codex', 'Codex did not accept the selected API-key mode')
+  const state = await probeCodexAuth(transport)
+  if (state.state !== 'usable' || state.login !== 'api-key')
+    throw new AuthUnavailableError('codex', 'Codex did not start with the selected API key')
+}
