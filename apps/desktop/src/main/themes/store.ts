@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { watch, type Stats } from 'node:fs'
+import type { Stats } from 'node:fs'
+import { pollFolder } from '../folder-poll'
 import { lstat, mkdir, mkdtemp, open, readdir, rename, rm } from 'node:fs/promises'
 import { dirname, isAbsolute, join } from 'node:path'
 import type {
@@ -94,12 +95,6 @@ const refused = (
   problems,
 })
 
-const fileWatcher = (path: string, recursive: boolean, changed: () => void): (() => void) => {
-  const watcher = watch(path, { recursive }, changed)
-  watcher.on('error', changed)
-  return () => watcher.close()
-}
-
 export class ThemeStore implements ThemeAssetRegistry {
   private readonly registry = new Map<string, ThemeEntry>()
   private readonly bases = new Map<string, LoadedTheme>()
@@ -168,7 +163,7 @@ export class ThemeStore implements ThemeAssetRegistry {
       }, 300)
       this.timer.unref()
     }
-    const observe = this.options.watch ?? fileWatcher
+    const observe = this.options.watch ?? pollFolder
     const userRoot = await themeDirectory(this.options.userData)
     if (this.closed) return this.snapshot()
     for (const [path, recursive] of [

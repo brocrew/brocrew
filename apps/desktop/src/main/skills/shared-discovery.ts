@@ -1,7 +1,7 @@
 import { providerKnowledge } from '../providers'
 import { SUPPORTED_PROVIDERS } from '@brobot2/shared'
 import { assertSkillPathsAreReal } from './skill-paths'
-import { watch, type FSWatcher } from 'node:fs'
+import { pollFolder } from '../folder-poll'
 import { stat, mkdir, open, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { constants } from 'node:fs'
@@ -36,9 +36,9 @@ export function profileSkillAccess(
 /** One editable tree. Watching invalidates the page; native readers reload at each turn boundary. */
 export class SharedSkillDiscovery {
   readonly library: SharedSkillLibrary
-  private watcher?: FSWatcher
-  private offWatcher?: FSWatcher
-  private parentWatcher?: FSWatcher
+  private watcher?: () => void
+  private offWatcher?: () => void
+  private parentWatcher?: () => void
   private manifestReady = false
   private generation = 0
   private cached?: { generation: number; skills: readonly SharedSkill[] }
@@ -121,49 +121,33 @@ export class SharedSkillDiscovery {
       throw new Error(`${this.library.active}: shared skill discovery is closed or unavailable`)
     if (!this.watcher) this.watchTree()
     if (!this.parentWatcher) {
-      this.parentWatcher = watch(this.userData, (event, name) => {
-        if (event === 'rename' && (name === 'skills' || name === 'skills-off')) {
+      this.parentWatcher = pollFolder(
+        this.userData,
+        false,
+        () => {
           this.invalidate()
           this.manifestReady = false
           this.watchTree()
-        }
-      })
-      this.parentWatcher.on('error', () => {
-        this.parentWatcher?.close()
-        this.parentWatcher = undefined
-        this.invalidate()
-      })
-      this.parentWatcher.unref()
+        },
+        { only: ['skills', 'skills-off'] },
+      )
     }
     return root
   }
   private watchTree(): void {
-    this.watcher?.close()
-    this.offWatcher?.close()
+    this.watcher?.()
+    this.offWatcher?.()
     this.watcher = undefined
     this.offWatcher = undefined
     if (this.closed) return
-    try {
-      this.watcher = watch(this.library.active, { recursive: true }, this.invalidate)
-      this.offWatcher = watch(this.library.off, { recursive: true }, this.invalidate)
-      for (const watcher of [this.watcher, this.offWatcher]) {
-        watcher.on('error', () => {
-          watcher.close()
-          if (this.watcher === watcher) this.watcher = undefined
-          if (this.offWatcher === watcher) this.offWatcher = undefined
-          this.invalidate()
-        })
-        watcher.unref()
-      }
-    } catch {
-      this.cached = undefined
-    }
+    this.watcher = pollFolder(this.library.active, true, this.invalidate)
+    this.offWatcher = pollFolder(this.library.off, true, this.invalidate)
   }
   close(): void {
     this.closed = true
-    this.watcher?.close()
-    this.offWatcher?.close()
-    this.parentWatcher?.close()
+    this.watcher?.()
+    this.offWatcher?.()
+    this.parentWatcher?.()
   }
   async prepareLaunch(): Promise<void> {
     await this.root()

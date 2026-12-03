@@ -6,6 +6,8 @@ import { SharedSkillDiscovery } from '../src/main/skills/shared-discovery'
 import { SharedSkillLibrary } from '../src/main/skills/shared-library'
 import { readBuiltInSkills } from '../src/main/skills/prepare-built-in-skills'
 
+/** A change shows within one look at the folders (a second), so the waits allow a few. */
+const FOLDER_LOOK = 5000
 let root: string
 let service: SharedSkillDiscovery
 const shipped = () =>
@@ -45,30 +47,41 @@ it('waits for conversion before exposing one real plugin root, without copying b
   ).toEqual({ name: 'shared-skills', version: '1.0.0', skills: ['./'] })
   expect((await service.list()).filter((one) => one.builtIn)).toHaveLength(8)
 })
-it('sees additions, edits and removals through the watcher without restarting', async () => {
+it('sees additions, edits and removals by looking at the folders without restarting', async () => {
   await service.list()
   const library = service.library
   await library.save('recipe-check/SKILL.md', text('recipe-check'))
-  await vi.waitFor(async () =>
-    expect((await service.list()).filter((one) => !one.builtIn)).toHaveLength(1),
+  await vi.waitFor(
+    async () => expect((await service.list()).filter((one) => !one.builtIn)).toHaveLength(1),
+    { timeout: FOLDER_LOOK },
   )
   const atHand = () =>
     service.promptSkillsAtHand()?.entries.find((skill) => skill.id === 'shared:recipe-check')
-  await vi.waitFor(() => expect(atHand()).toMatchObject({ name: 'recipe-check' }))
+  await vi.waitFor(() => expect(atHand()).toMatchObject({ name: 'recipe-check' }), {
+    timeout: FOLDER_LOOK,
+  })
   const previous = atHand()?.revision
   await library.save('recipe-check/SKILL.md', text('recipe-check', 'A changed recipe.'))
-  await vi.waitFor(async () =>
-    expect((await service.list()).find((one) => !one.builtIn)?.body).toContain('A changed recipe.'),
+  await vi.waitFor(
+    async () =>
+      expect((await service.list()).find((one) => !one.builtIn)?.body).toContain(
+        'A changed recipe.',
+      ),
+    { timeout: FOLDER_LOOK },
   )
-  await vi.waitFor(() => {
-    expect(atHand()).toMatchObject({ name: 'recipe-check' })
-    expect(atHand()?.revision).not.toBe(previous)
-  })
+  await vi.waitFor(
+    () => {
+      expect(atHand()).toMatchObject({ name: 'recipe-check' })
+      expect(atHand()?.revision).not.toBe(previous)
+    },
+    { timeout: FOLDER_LOOK },
+  )
   await rm(join(root, 'skills/recipe-check'), { recursive: true })
-  await vi.waitFor(async () =>
-    expect((await service.list()).filter((one) => !one.builtIn)).toEqual([]),
+  await vi.waitFor(
+    async () => expect((await service.list()).filter((one) => !one.builtIn)).toEqual([]),
+    { timeout: FOLDER_LOOK },
   )
-  await vi.waitFor(() => expect(atHand()).toBeUndefined())
+  await vi.waitFor(() => expect(atHand()).toBeUndefined(), { timeout: FOLDER_LOOK })
 })
 it('lists more than eight shared folders, including duplicate native names, and moves an entire skill off and on', async () => {
   for (let n = 0; n < 12; n++)
