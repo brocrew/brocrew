@@ -40,7 +40,7 @@ import {
 } from './recovery/checkpoint'
 import { installAppNavigation } from './app-navigation'
 import { WORKER_OUTPUT_DIRNAME } from './storage/engine'
-import { stopOrphanedCommands } from './command-cleanup'
+import { processesBelowThisApp, stopOrphanedCommands } from './command-cleanup'
 import {
   appLogFile,
   debugIsOn,
@@ -1699,6 +1699,9 @@ function start(ownership: HostGateVerdict): void {
     })
 }
 
+/** What ran under the app when Quit began, for the sweep after the sessions close. */
+let belowTheApp: ReadonlyMap<number, string> = new Map()
+
 const lifetime = createAppLifetime({
   holdQuit: () => updates?.workspaceUpdates.holdQuit() ?? false,
   recordOpenSessions: () => host?.recordOpenForQuit(),
@@ -1715,6 +1718,7 @@ const lifetime = createAppLifetime({
     }
   },
   closeAllSessions: async () => {
+    belowTheApp = await processesBelowThisApp()
     try {
       await memoryJournal.stop(() => stoppingTheStart ?? host?.closeAll() ?? Promise.resolve())
     } finally {
@@ -1745,7 +1749,7 @@ const lifetime = createAppLifetime({
     await closeWorkspaceDatabase(db, storageWorker)
     db = null
   },
-  stopCommands: () => stopOrphanedCommands(app.getPath('userData')),
+  stopCommands: () => stopOrphanedCommands(app.getPath('userData'), belowTheApp),
   quit: () => app.quit(),
   quitAfterShutdown: () => {
     if (!theDataOpened || startFailed) {

@@ -49,3 +49,19 @@ it.skipIf(process.platform === 'win32')(
     warn.mockRestore()
   },
 )
+
+it('Quit on Windows lists nothing, as there is no sweep there to feed', async () => {
+  const real = process.platform
+  run.delayMs = 0
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  Object.defineProperty(process, 'platform', { value: 'win32' })
+  try {
+    const { processesBelowThisApp } = await import('../src/main/command-cleanup')
+    expect((await processesBelowThisApp()).size).toBe(0)
+  } finally {
+    Object.defineProperty(process, 'platform', { value: real })
+  }
+  expect(run.options).toHaveLength(0)
+  expect(warn).not.toHaveBeenCalled()
+  warn.mockRestore()
+})
