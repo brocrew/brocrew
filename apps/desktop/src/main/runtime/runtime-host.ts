@@ -828,7 +828,7 @@ import {
 } from './compact-conversation'
 import { distilSkipping } from './digest'
 import { MAX_DIGEST_SPAN_MS, WINDOW_WAS_CHOSEN, type DigestReading } from '../../shared/digest'
-import { newQueuedMessageId, rowOfHeldMessage } from './queued-message'
+import { newQueuedMessageId, rowOfHeldMessage, thePieceHeldWordsEndWith } from './queued-message'
 import { type McpServerRequestWaiting } from '../../shared/mcp-server-requests'
 import type { QueuedMessage } from './queued-message'
 import { DEFAULT_PROFILE_ID, assertProfileMayBeCreated } from '../connections/homes'
@@ -8691,6 +8691,41 @@ export class RuntimeHost implements LiveHost {
     }
   }
 
+  /**
+   * A person archiving a conversation ends what it was doing as a stop does, so each asker whose
+   * question it still owes is told the same way ({@link tellTheAskerItWentUnanswered}).
+   */
+  private tellAskersTheirAnswererWasArchived(answerers: readonly string[]): void {
+    try {
+      const ledgerOf = this.oneLedgerReadPerAnswer()
+      const owedBy = this.oneOwedReadPerAnswer(ledgerOf)
+      for (const answerer of answerers) {
+        const answererIds = this.theIdsItStandsFor(answerer)
+        for (const { askedBy, requestId } of owedBy(answerer)) {
+          if (!this.isAnUnforwardedAppQuestion(askedBy, requestId, answererIds, ledgerOf)) continue
+          const { stoppedNotice } = this.questionWakeIds(askedBy, requestId)
+          void this.tellTheAskerItWentUnanswered(
+            answerer,
+            askedBy,
+            requestId,
+            stoppedNotice,
+            true,
+          ).catch((error: unknown) => {
+            console.warn(
+              `The unanswered-question notice could not reach ${askedBy}: ${errorMessage(error)}`,
+            )
+          })
+        }
+      }
+    } catch (error) {
+      if (!(error instanceof RecordWriteFailed)) {
+        console.warn(
+          `Could not check which answers an archived conversation owes: ${errorMessage(error)}`,
+        )
+      }
+    }
+  }
+
   private questionConversation(conversation: string) {
     return describeConversation(
       this.deps.store,
@@ -14891,7 +14926,7 @@ export class RuntimeHost implements LiveHost {
     // waiting is not sent** either — the same question, asked of a message that carries one. ⚑ And
     // an agent's words held for a service, once the piece its sender gave that service has ended.
     const itNoLongerGoes =
-      queued.piece === undefined &&
+      thePieceHeldWordsEndWith(queued) === undefined &&
       queued.asks === undefined &&
       queued.unansweredQuestion === undefined &&
       queued.origin?.who !== 'a-caller-with-an-id'
@@ -15557,10 +15592,9 @@ export class RuntimeHost implements LiveHost {
                 'The app did not deliver this notice because it could not confirm it was still needed.',
             }
       }
-      if (queued.piece !== undefined) {
-        const piece = this.deps.store
-          .piecesOwnedBy(sessionId)
-          .find((one) => one.piece === queued.piece)
+      const itsPiece = thePieceHeldWordsEndWith(queued)
+      if (itsPiece !== undefined) {
+        const piece = this.deps.store.piecesOwnedBy(sessionId).find((one) => one.piece === itsPiece)
         if (piece === undefined || TASK_IS_OPEN[piece.state]) return null
         return ITS_PIECE_HAD_ENDED
       }
@@ -16699,6 +16733,8 @@ export class RuntimeHost implements LiveHost {
 
   private readonly finalizeAndArchive = new FinalizeAndArchive(() => this.deps, {
     aServiceMayTakeItsNext: (conversation) => this.aServiceMayTakeItsNext(conversation),
+    tellAskersTheirAnswererWasArchived: (answerers) =>
+      this.tellAskersTheirAnswererWasArchived(answerers),
     archived: () => this.archived,
     bringingBack: () => this.bringingBack,
     heldAtAStop: () => this.heldAtAStop,

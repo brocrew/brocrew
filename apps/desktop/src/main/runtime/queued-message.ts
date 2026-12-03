@@ -231,3 +231,12 @@ export function rowOfHeldMessage(held: QueuedMessage): QueuedMessageEvent {
       : { retryAfterUsageRefusal: held.retryAfterUsageRefusal }),
   }
 }
+
+/**
+ * ⚑ **The holder's own piece these held words end with**: the piece a brief or a new brief
+ * delivers, or the piece a files-added notice tells its holder about (card 831). Words held for a
+ * piece that has since ended are not sent.
+ */
+export const thePieceHeldWordsEndWith = (queued: QueuedMessage): string | undefined =>
+  queued.piece ??
+  (queued.authorship.appNotice === 'inputs-added-to-a-piece' ? queued.about : undefined)

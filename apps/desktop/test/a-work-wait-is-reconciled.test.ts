@@ -9,6 +9,7 @@ import { registerTimedWaitWithAPersonRequestCase } from './helpers/timed-wait-wi
 import { registerLimitCutResumeTimeCase } from './helpers/limit-cut-resume-time-case'
 import { registerPendingCutSweepCase } from './helpers/pending-cut-sweep-case'
 import { registerStaleGiverReminderCase } from './helpers/stale-giver-reminder-case'
+import { registerATimedWaitFiresOnceCases } from './helpers/a-timed-wait-fires-once-case'
 import { registerReconciliationPersistedReadCases } from './helpers/reconciliation-persisted-read-cases'
 import { registerUndeliveredHolderNoticeCase } from './helpers/undelivered-holder-notice-case'
 import { registerPersonIncidentAnnouncementCase } from './helpers/person-incident-announcement-case'
@@ -87,6 +88,12 @@ describe('a work wait is reconciled without a window', () => {
     () => db,
   )
   registerPersonIncidentAnnouncementCase(waitContext, tick)
+  registerATimedWaitFiresOnceCases({
+    ...waitContext,
+    keepTurnsOpen: setKeepTurnsOpen,
+    closeConversation: (owner: string) => host.close(owner, window),
+    record,
+  })
 
   it('a quiet pass reads no names and several notices share one narrow names read', async () => {
     setKeepTurnsOpen(true)

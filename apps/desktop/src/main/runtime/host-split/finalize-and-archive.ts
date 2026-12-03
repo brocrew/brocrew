@@ -66,6 +66,7 @@ interface FinalizeAndArchiveHost {
   settleTheNoticesFor(session: HostedSession): void
   stateMayHaveMoved(conversation: string): void
   stopProvider(session: HostedSession): Promise<boolean>
+  tellAskersTheirAnswererWasArchived(answerers: readonly string[]): void
   theWorldMoved(what: RuntimeChangeMessage['what']): void
   announceStarredRecordsChanged(ids: Iterable<string>): void
   stopTheTree(tree: readonly string[]): Promise<void>
@@ -365,6 +366,7 @@ export class FinalizeAndArchive {
       this.host.linkAnswers().invalidate()
       for (const conversation of tree) this.host.settingAside().delete(conversation)
     }
+    this.host.tellAskersTheirAnswererWasArchived(tree)
     this.host.theWorldMoved('conversations')
     this.host.announceStarredRecordsChanged(tree)
     return { done: true, conversations: tree }

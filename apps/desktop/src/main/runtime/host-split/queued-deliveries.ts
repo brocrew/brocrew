@@ -333,9 +333,12 @@ export class QueuedDeliveries {
       // ⚑ **D-016 · commit 6 · R4 — the piece of this conversation's these words drive**, held with
       // them so the turn they become drives it, and so work they do not drive is not held for them.
       // 🔴 **F088 · and the piece they name, when they are an agent's**, for the sender line the flush
-      // composes. A work reminder also keeps its exact incident piece for its final delivery check.
+      // composes. A work reminder also keeps its exact incident piece for its final delivery check,
+      // and a files-added notice the holder's own piece, so it ends with that piece (card 831).
       const about =
-        from?.who === 'a-caller-with-an-id' || facts.appNotice === 'a-work-wait-needs-attention'
+        from?.who === 'a-caller-with-an-id' ||
+        facts.appNotice === 'a-work-wait-needs-attention' ||
+        facts.appNotice === 'inputs-added-to-a-piece'
           ? (facts.aboutPiece?.piece ?? null)
           : null
       // ⚑ **The authorship rides the held message** (406, widened at 413) — see

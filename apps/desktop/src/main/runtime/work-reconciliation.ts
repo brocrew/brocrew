@@ -192,6 +192,24 @@ export function unresolved(disposition: WorkDisposition, progress: ReminderProgr
   )
 }
 
+/** Whether a due timed wait already told its holder: the same wait's notice was delivered. */
+function firedAlready(
+  rows: readonly ReconciliationReceipt[],
+  issue: NonNullable<ReconciliationPiece['issue']>,
+): boolean {
+  return (
+    issue.due === true &&
+    issue.waitKey !== undefined &&
+    rows.some(
+      (one) =>
+        one.due === true &&
+        one.waitKey === issue.waitKey &&
+        one.step === 'holder' &&
+        one.outcome === 'delivered',
+    )
+  )
+}
+
 export function currentIncident(
   receipts: readonly ReconciliationReceipt[],
 ): readonly ReconciliationReceipt[] {
@@ -360,9 +378,9 @@ export class WorkReconciler {
       if (this.closed) return
       let receipt: ReconciliationReceipt | undefined
       let circular: boolean
+      let rows: readonly ReconciliationReceipt[] | undefined
       try {
-        const rows =
-          receipts === undefined ? this.reads.receipts(piece.piece) : receipts.get(piece.piece)
+        rows = receipts === undefined ? this.reads.receipts(piece.piece) : receipts.get(piece.piece)
         if (rows === undefined) continue
         const episode = currentIncident(rows)
         receipt = episode.at(-1)
@@ -427,6 +445,8 @@ export class WorkReconciler {
       }
       if (receipt === undefined) {
         if (piece.issue === null || piece.disposition === 'working') continue
+        // W1: a timed wait fires once. A closed incident does not fire the same wait again.
+        if (firedAlready(rows ?? [], piece.issue)) continue
         receipt = {
           type: 'work_reconciliation',
           incident: this.reads.id(),
