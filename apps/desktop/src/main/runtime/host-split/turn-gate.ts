@@ -76,8 +76,8 @@ export class TurnGate {
    * {@link assertAcceptsMessages} on the reasoning that it was *"the one gate every message
    * passes"*, and it was not: the plan-mode go-ahead calls `handle.send` directly, so *"Start work"*
    * released the plan, persisted it, announced it and then started a turn on the very credential the
-   * gate exists to keep turns off. The five are `send`, `sendInterrupting` (twice — see
-   * {@link runSendInterrupting}), `queueMessage`, {@link runFlush} and `endPlanMode`, and each one
+   * gate exists to keep turns off. The five are `send`, `sendInterrupting` (and the queue door its held
+   * words pass), `queueMessage`, {@link runFlush} and `endPlanMode`, and each one
    * has a test that fails if it stops calling this.
    *
    * ⚠️ **Asynchronous, and that is 148 H4 rather than a style choice.** The sign-in half shells out
@@ -145,8 +145,6 @@ export class TurnGate {
       if (content.attached > 0) throw new ACommandTakesNoAttachments(compaction.word, true)
       return { command: null }
     }
-    // 🔴 **713 · `708` H-4 — an earlier gate's answer stands** (see `decided` above).
-    if (content.decided !== undefined) return content.decided
     // 🔴 **708 · `R42` — a person's command, asked about here because every turn passes here.**
     // ⚑ **Last**, after the gates about the SESSION: a conversation already closing or superseded
     // is refused for that first. ⚠️ One that starts closing during the sign-in read is still asked —

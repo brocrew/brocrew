@@ -88,6 +88,14 @@ function somethingRunnableIsHeld(session: Pick<HostedSession, 'mailbox'>): boole
   return session.mailbox.some(isRunnableHeldMessage)
 }
 
+/**
+ * Whether a person's Stop and send words wait first, as the replacement ({@link QueuedMessage.alone}):
+ * they go before a compaction an agent asked for, which runs once their turn has ended.
+ */
+function aReplacementGoesFirst(session: Pick<HostedSession, 'mailbox'>): boolean {
+  return session.mailbox[0]?.alone === true
+}
+
 /** A work-wait reminder can carry held notices that do not require ordinary input. */
 function noticesThatRideThisInput(
   held: readonly QueuedMessage[],
@@ -499,6 +507,7 @@ export {
   anAnswerKeptForItsStart,
   type AnswerDelivery,
   aQuestionKey,
+  aReplacementGoesFirst,
   aReasonGiven,
   AStartAfterItsWordsWereKept,
   deliveryOf,

@@ -15,22 +15,17 @@ import type { AgentMessageKind } from '../../../shared/task-contracts'
 import type { QueuedMessage } from '../queued-message'
 
 /**
- * 🔴 **713 · `708` H-4 — what a gate decided about a person's command, carried to the next door.**
- *
- * ⚑ `R42`'s answer ({@link aPersonsCommand}): the command these words are, or `null` for words that
- * are not one — they go with their frame, or, for a person's `/compact` on a handle that compacts on
- * request, to that request (`R59`, which the handover asks before it reads this). ⛔ **Returned by
- * every gate, and CARRIED on one path**: interrupt-and-send, whose first gate answers before the
- * running turn is stopped and whose second gate and handover come after it. See
- * {@link RuntimeHost.runSendInterrupting}. ⚠️ **Not onto its lost-race HOLD**: `queueAs` asks the
- * queue's gates again against the conversation as it then is (670), so on that arm a moved list can
- * still refuse after the stop — as that arm's one-work-message rule already could. Reported in 713.
+ * ⚑ What a gate decided about a person's command — `R42`'s answer ({@link aPersonsCommand}): the
+ * command these words are, or `null` for words that are not one — they go with their frame, or, for
+ * a person's `/compact` on a handle that compacts on request, to that request (`R59`). Every door
+ * decides it at its own gate; a Stop and send's words are held, and their flush asks again against
+ * the conversation as it then is.
  */
 interface WhatTheGateDecided {
   readonly command: ReturnType<typeof aPersonsCommand>
 }
 
-/** What a turn gate is asked about: the words, and what an earlier gate decided of them. */
+/** What a turn gate is asked about: the words, and who they are from. */
 interface WhatTheGateIsAsked {
   text: string
   attached: number
@@ -41,16 +36,6 @@ interface WhatTheGateIsAsked {
    * be a door whose person's commands the gate never looks at.
    */
   from: TurnOrigin | null
-  /**
-   * 🔴 **713 · `708` H-4 — what an EARLIER gate decided about these same words**, when there
-   * was one. ⚑ Present on ONE call: interrupt-and-send's second gate, which comes after the
-   * running turn was stopped — so a list that moved while the interrupt waited cannot make it
-   * refuse, after the stop, a command its first gate let through (`R42`'s refusal comes before
-   * the stop or not at all). ⚠️ **Absent everywhere else, and that is not a default a path
-   * forgets**: every other door decides here — the lost-race hold included, which asks the
-   * queue's gates again by design (670; {@link WhatTheGateDecided}).
-   */
-  decided?: WhatTheGateDecided
 }
 
 /**

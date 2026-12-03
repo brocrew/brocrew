@@ -903,6 +903,7 @@ import {
   isANoticeForItsNextInput,
   isRunnableHeldMessage,
   somethingRunnableIsHeld,
+  aReplacementGoesFirst,
   reasonSaid,
   ItsPlaceWasTaken,
   notTold,
@@ -12432,14 +12433,6 @@ export class RuntimeHost implements LiveHost {
       UserTurnEvent,
       'attribution' | 'work' | 'relayedFrom' | 'appNotice' | 'movedFrom' | 'says'
     >,
-    /**
-     * 🔴 **713 · `708` H-4 — the FIRST gate's answer, on the one path that has two** — see
-     * {@link WhatTheGateDecided}. ⚑ Interrupt-and-send hands it over, so the command a person's
-     * words ARE is decided before the running turn is stopped and not again after it.
-     * ⚠️ **Absent on the other two paths**, whose gate and handover sit on either side of one path
-     * re-check with nothing destroyed between them — they decide here, from what this life holds.
-     */
-    decided?: WhatTheGateDecided,
     /** Set when somebody asked for this conversation's running turn to be stopped to read these words now. */
     interrupting?: AStopAskedFor,
   ): ProviderHandover {
@@ -12452,7 +12445,6 @@ export class RuntimeHost implements LiveHost {
       about,
       from,
       authorship,
-      decided,
       interrupting,
     )
   }
@@ -13023,9 +13015,6 @@ export class RuntimeHost implements LiveHost {
     aReopenCarriesIt: (error, by, session) => this.aReopenCarriesIt(error, by, session),
     askTheWorkToStop: (session, by, reason) => this.askTheWorkToStop(session, by, reason),
     assertCanTakeTurn: (session, verb, content) => this.assertCanTakeTurn(session, verb, content),
-    beginImmediateMoveHandoff: (session, by, turn) =>
-      this.beginImmediateMoveHandoff(session, by, turn),
-    forgetReplyHandoff: (handoff) => this.offersClosedWithTheReply.delete(handoff),
     compactBeforeTheNextInput: (session) => this.compactBeforeTheNextInput(session),
     deliverWhenItRuns: <T>(
       sessionId: string,
@@ -13038,30 +13027,6 @@ export class RuntimeHost implements LiveHost {
     ) => this.deliverWhenItRuns<T>(sessionId, text, by, attachments, _says, deliver, messageAct),
     ensureRunning: (sessionId, window) => this.ensureRunning(sessionId, window),
     flushQueued: (session) => this.flushQueued(session),
-    handToProvider: (
-      session,
-      text,
-      handed,
-      handing,
-      drives,
-      about,
-      from,
-      authorship,
-      decided,
-      interrupting,
-    ) =>
-      this.handToProvider(
-        session,
-        text,
-        handed,
-        handing,
-        drives,
-        about,
-        from,
-        authorship,
-        decided,
-        interrupting,
-      ),
     inLineWithItsRails: <T>(
       address: string,
       text: string,
@@ -13070,7 +13035,6 @@ export class RuntimeHost implements LiveHost {
       messageAct: string | undefined,
       atItsTurn: (to: string, runs: boolean) => Promise<T>,
     ) => this.inLineWithItsRails<T>(address, text, by, attachments, messageAct, atItsTurn),
-    itJoinsWhatWaits: (session, text, from) => this.itJoinsWhatWaits(session, text, from),
     itStoppedUnder: (session) => this.itStoppedUnder(session),
     keptUntilItStarts: (to, text, facts, kind, left) =>
       this.keptUntilItStarts(to, text, facts, kind, left),
@@ -13079,10 +13043,6 @@ export class RuntimeHost implements LiveHost {
     noteUserCommand: (sessionId, command, by, target) =>
       this.noteUserCommand(sessionId, command, by, target),
     originOf: (by) => this.originOf(by),
-    profileOf: (conversation) => this.profileOf(conversation),
-    publishOurs: (session, event, at, moveHandoff, personalHandover) =>
-      this.publishOurs(session, event, at, moveHandoff, personalHandover),
-    publishStateIfChanged: (session) => this.publishStateIfChanged(session),
     queueAs: (sessionId, text, by, attachments, kind, facts, says, mode, onAStop) =>
       this.queueAs(sessionId, text, by, attachments, kind, facts, says, mode, onAStop),
     requireToMessage: (sessionId, by, messageAct) =>
@@ -13802,6 +13762,7 @@ export class RuntimeHost implements LiveHost {
     sessionFor: (sessionId, gate) => this.sessionFor(sessionId, gate),
     assertCanTakeTurn: (session, verb, content) => this.assertCanTakeTurn(session, verb, content),
     originOf: (by) => this.originOf(by),
+    itJoinsWhatWaits: (session, text, from) => this.itJoinsWhatWaits(session, text, from),
     itStoppedUnder: (session) => this.itStoppedUnder(session),
     aReopenCarriesIt: (error, by, session) => this.aReopenCarriesIt(error, by, session),
     somethingIsOnItsWayTo: (session) => this.somethingIsOnItsWayTo(session),
@@ -14217,7 +14178,8 @@ export class RuntimeHost implements LiveHost {
     )
       return
     if (somethingRunnableIsHeld(session)) this.compactBeforeTheNextInput(session)
-    if (session.explicitCompaction !== undefined || session.compactionWhenIdle !== undefined) return
+    if (session.explicitCompaction !== undefined) return
+    if (session.compactionWhenIdle !== undefined && !aReplacementGoesFirst(session)) return
     const copy = this.homeCopies.get(session.provider)?.get(session.profileId)
     if (copy?.state === 'pending' && (copy.newerOnly !== true || copy.stillWanted !== undefined)) {
       void this.copyHomeWhenIdle(session.provider, session.profileId)
@@ -14833,7 +14795,8 @@ export class RuntimeHost implements LiveHost {
       if (
         this.goesAlone(session, queued.text, queued.origin ?? null) ||
         this.aServiceBrief(session, queued) ||
-        queued.authorship.movedFrom !== undefined
+        queued.authorship.movedFrom !== undefined ||
+        queued.alone === true
       ) {
         return taking.length === 0 ? [queued] : taking
       }
@@ -14848,8 +14811,9 @@ export class RuntimeHost implements LiveHost {
    * stays for a change that can't wait.) ⚑ Yes when something waits and no flush is
    * already sending it, none of it goes alone, the words do not either ({@link goesAlone}), and the
    * turn has room: they are then its last message, and the one turn delivers everything, oldest
-   * first. ⛔ Otherwise they are the replacement, sent at once as they always were, and what waits
-   * follows at that turn's end.
+   * first. ⛔ Otherwise they are the replacement, held ahead of what waits (behind a replacement
+   * already waiting) and marked to go alone ({@link QueuedMessage.alone}), and what waits follows at
+   * that turn's end. ⚑ Asked as the words are held ({@link queueAs}).
    */
   private itJoinsWhatWaits(session: HostedSession, text: string, from: TurnOrigin | null): boolean {
     return (
@@ -14861,7 +14825,8 @@ export class RuntimeHost implements LiveHost {
         (queued) =>
           this.goesAlone(session, queued.text, queued.origin ?? null) ||
           this.aServiceBrief(session, queued) ||
-          queued.authorship.movedFrom !== undefined,
+          queued.authorship.movedFrom !== undefined ||
+          queued.alone === true,
       )
     )
   }
@@ -15179,7 +15144,6 @@ export class RuntimeHost implements LiveHost {
                 one.queued.about ?? null,
                 one.queued.origin ?? null,
                 one.queued.authorship,
-                undefined,
                 one.queued.interrupting,
               )
             : this.handTogetherToProvider(session, sending)
@@ -15443,8 +15407,10 @@ export class RuntimeHost implements LiveHost {
       // ended here, and never starts the conversation again.
       const aContinuation = queued.authorship.appNotice === 'a-turn-the-app-cut'
       if (!cut && !aContinuation) {
-        // ⚑ A stop asked for it was this life's; the next start owes it no such sentence.
+        // ⚑ A stop asked for it was this life's; the next start owes it no such sentence, and it goes
+        // with what waited for that start.
         delete queued.interrupting
+        delete queued.alone
         waiting.push(queued)
         continue
       }

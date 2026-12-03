@@ -628,12 +628,13 @@ describe('708 · R42 — a person’s command goes to the provider exactly as ty
       ).toBe(false)
     })
 
-    it('🔴 713 · `708` H-4 — a list that moves after the first gate cannot refuse AFTER the stop', async () => {
+    it('🔴 713 · `708` H-4 — a list that moves after the first gate refuses BEFORE the stop, never after', async () => {
       // ⚑ The first gate asks and is told the FAKE list, which has no `frobnicate`: an ordinary
       // message, its file accepted. ⚠️ Then — after that gate, just above the interrupt (the hook is
-      // the first path check, the one await there) — the provider publishes a list that HAS it; the
-      // second gate, after the stop, is where a moved list used to be asked. ⛔ Before 713 the SECOND gate, after the running turn was
-      // stopped, asked the moved list and refused: a turn destroyed for words that never went.
+      // the first path check) — the provider publishes a list that HAS it. ⛔ Before 713 a second
+      // gate, after the running turn was stopped, asked the moved list and refused: a turn destroyed
+      // for words that never went. ⚑ Card 796: the words are held before the stop, and the queue's
+      // gate asks the moved list there — so the refusal comes before the stop, and nothing is stopped.
       const id = await personOpens('claude', 'ask')
       const double = handleOf(id)
       await host.send(id, 'first', window)
@@ -652,17 +653,16 @@ describe('708 · R42 — a person’s command goes to the provider exactly as ty
         double.simulateProviderCommands({ commands: [{ name: 'frobnicate' }] })
         await waitFor(() => lists() > before, 'the moved list to be recorded')
       }
-      await host.sendInterrupting(id, '/frobnicate now', window, [file])
-      await waitFor(() => providerHeard(id).length === 2, 'the replacement to reach the provider')
+      await expect(host.sendInterrupting(id, '/frobnicate now', window, [file])).rejects.toThrow(
+        aCommandTakesNoAttachments('/frobnicate', true),
+      )
       expect(moved, 'the list never moved — this arm measures nothing').toBe(true)
+      expect(double.status()).toBe('waiting_permission')
       expect(
         ledger(id).some((event) => event.type === 'turn' && event.state === 'interrupted'),
-      ).toBe(true)
-      // ⚑ The FIRST gate's answer went through: an ordinary message, framed, its file with it.
-      const replacement = providerHeard(id)[1] ?? ''
-      expect(framedAsAPersons(replacement), replacement).toBe(true)
-      expect(replacement).toContain('/frobnicate now')
-      expect(replacement).toContain(JSON.stringify(file.path))
+      ).toBe(false)
+      expect(providerHeard(id)).toHaveLength(1)
+      expect(ledger(id).some((event) => event.type === 'message_queued')).toBe(false)
     })
 
     it('🔴 713 · `708` H-4 — …and the other way round: a command the first gate let through goes bare after the stop', async () => {

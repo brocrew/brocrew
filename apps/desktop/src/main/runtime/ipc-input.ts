@@ -188,7 +188,7 @@ const attachments = z
  * `text: z.string().min(1)`, written three times. ⚠️ **It refused what every other layer accepts.**
  * `216` decided an attachment-only send should work and said so in as many words — *"the fix is
  * `canSend` allowing attachment-only sends — the press now works — rather than taking the control
- * away"* — and `RuntimeHost.send`, `runSendInterrupting` and `runFlush` all compose one through
+ * away"* — and `RuntimeHost.send` and `runFlush` both compose one through
  * `messageWithHandedPaths`, whose empty-text branch had never executed in production. `220` found
  * the gap the only way it could be found: by dropping a file on the launcher and pressing Send.
  *

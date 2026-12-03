@@ -15,7 +15,6 @@ import {
   type WhatThisTurnHasSaid,
   type WhereTheSenderStands,
 } from '../turn-origin'
-import type { WhatTheGateDecided } from './whose-words'
 import { aPersonsOwnWords } from '../../../shared/a-persons-own-words'
 import { thePiecesTheTurnNames } from '../../../shared/piece-fold'
 import {
@@ -232,14 +231,6 @@ export class TurnHandover {
       UserTurnEvent,
       'attribution' | 'work' | 'relayedFrom' | 'appNotice' | 'movedFrom' | 'says'
     >,
-    /**
-     * 🔴 **713 · `708` H-4 — the FIRST gate's answer, on the one path that has two** — see
-     * {@link WhatTheGateDecided}. ⚑ Interrupt-and-send hands it over, so the command a person's
-     * words ARE is decided before the running turn is stopped and not again after it.
-     * ⚠️ **Absent on the other two paths**, whose gate and handover sit on either side of one path
-     * re-check with nothing destroyed between them — they decide here, from what this life holds.
-     */
-    decided?: WhatTheGateDecided,
     /** Set when somebody asked for this conversation's running turn to be stopped to read these words now. */
     interrupting?: AStopAskedFor,
   ): ProviderHandover {
@@ -295,8 +286,8 @@ export class TurnHandover {
     // `a-command-goes-as-typed.ts`, which holds the ruling whole.
     //
     // ⛔ **Decided HERE, the door every send path hands a message that might be a command to** —
-    // the composer ({@link sendAs}), interrupt-and-send ({@link runSendInterrupting}) and a message
-    // held and flushed later ({@link runFlush}), alone (D-027, {@link theTurnItTakes}) — ⚑ **from
+    // the composer ({@link sendAs}) and a message held and flushed later ({@link runFlush}) — a
+    // Stop and send's words among them — alone (D-027, {@link theTurnItTakes}) — ⚑ **from
     // the `from` this door is already handed**, which `413` puts at the door rather than in a
     // producer that has to remember. ⚠️ **From the list this life HOLDS**: {@link assertCanTakeTurn}
     // asked for it a moment ago when none was held, so `null` here is `R42`'s *"the list still
@@ -306,18 +297,16 @@ export class TurnHandover {
     // A command is read by the CLI before any model, so a frame in front of it was what stopped it
     // running (`704` §4). ⚠️ A PROMPT command (a skill) is expanded into a turn a model then reads,
     // without the sender line — `R42`'s price, stated in `a-command-goes-as-typed.ts`.
-    //
-    // 🔴 **713 · …or the first gate's answer, where there was a first gate** (`decided`, `708` H-4).
-    const command =
-      decided !== undefined
-        ? decided.command
-        : aPersonsCommand(text, from, session.commands, PROVIDER_COMMAND_PREFIX[session.provider])
+    const command = aPersonsCommand(
+      text,
+      from,
+      session.commands,
+      PROVIDER_COMMAND_PREFIX[session.provider],
+    )
     if (command !== null) {
       // ⛔ **Never with its attachment block** (`R42`'s fourth clause). The gate refuses this first;
       // this is the same refusal for a list that MOVED between the gate and here, and it throws
-      // before a word has left. ⚑ **713 · never on interrupt-and-send**, whose window holds the
-      // interrupt: it hands over its first gate's answer instead (`decided`, `708` H-4), and that
-      // gate refused a command carrying files before anything was stopped.
+      // before a word has left.
       if (handed.length > 0) throw new ACommandTakesNoAttachments(command.word, command.listed)
       // ⚑ **The stamp still rides** — {@link provenanceOf}'s `person`, the SDK's own field rather
       // than the words, so it cannot stop the command (measured: `probe:claude-command-as-typed`).

@@ -55,6 +55,7 @@ interface QueuedDeliveriesHost {
     content: WhatTheGateIsAsked,
   ): Promise<WhatTheGateDecided>
   originOf(by: Caller): TurnOrigin | null
+  itJoinsWhatWaits(session: HostedSession, text: string, from: TurnOrigin | null): boolean
   itStoppedUnder(session: HostedSession): boolean
   aReopenCarriesIt(error: unknown, by: Caller, session: HostedSession): boolean
   somethingIsOnItsWayTo(session: HostedSession): boolean
@@ -201,8 +202,9 @@ export class QueuedDeliveries {
    * now is, and then never takes the idle branch, so it cannot race twice.
    * ⚠️ **Private, and the public verb passes `'as-it-finds-it'`**, because a caller able to ask for
    * a hold could park words behind an idle conversation on purpose. 🔴 **D-027 · `'with-what-waits'`
-   * is the third**: a person's Stop and send, whose words join what is held ({@link itJoinsWhatWaits})
-   * — held the same way, so the flush its press lets go of sends them all together.
+   * is the third**: a person's Stop and send, whose words are held from the press, never straight
+   * in, so the flush its press lets go of sends them — with what waits where they join it
+   * ({@link itJoinsWhatWaits}).
    *
    * ⚑ **D-016 · a give's brief is delivered here too** ({@link giveWork}): `says` is `null` and
    * {@link TurnFacts.giving} names the piece. ⛔ **Its piece is written down HERE, once the brief is
@@ -469,7 +471,15 @@ export class QueuedDeliveries {
       // delivered at the turn's end after its sender was told it was not taken.
       this.host.publishOurs(session, queued)
       if (aPlainReply) this.host.closeMoveOffersForReply(session, by)
-      session.mailbox.push(held)
+      // 🔴 **D-027 · a person's Stop and send words join what waits where they can**
+      // ({@link itJoinsWhatWaits}), decided here, in the step that holds them. ⚑ Otherwise they are
+      // the replacement: first, behind any replacement already waiting — so two go in the order
+      // they were held, as a Queue's do — and alone.
+      if (mode === 'with-what-waits' && !this.host.itJoinsWhatWaits(session, text, from)) {
+        held.alone = true
+        const behind = session.mailbox.findIndex((one) => one.alone !== true)
+        session.mailbox.splice(behind < 0 ? session.mailbox.length : behind, 0, held)
+      } else session.mailbox.push(held)
     }
     if (says !== null) {
       this.host.noteTheSending(

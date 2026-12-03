@@ -173,6 +173,11 @@ export interface QueuedMessage {
    * message that was not asked to interrupt.
    */
   interrupting?: AStopAskedFor
+  /**
+   * Set on a person's Stop and send words that could not join what waits: they are the replacement,
+   * and go first, in a turn of their own. Set after the message is held, for this life only.
+   */
+  alone?: true
 }
 
 /**

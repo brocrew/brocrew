@@ -461,7 +461,7 @@ export class StopAsks {
    * ## ⛔ Why a method and not a line repeated at every door
    *
    * ⚠️ **`recordTheAsk` used to be called at each door, and one of the four did not call it.**
-   * `runSendInterrupting` interrupts a running turn to put a replacement in its place, and it wrote
+   * `sendInterrupting` interrupts a running turn to put a replacement in its place, and it wrote
    * only `noteUserCommand`'s breadcrumb — which is gated on `mayControl` and is silent for every
    * commanded caller. ⛔ So the most ordinary interruption in the app, *type while it is working*,
    * recorded nobody, and `howWorkStopped` answered `who: null` for a gesture this app knew the
@@ -511,7 +511,7 @@ export class StopAsks {
    * would be a second reading of the ledger, free to disagree with the fold.
    *
    * ⚑ **Returns the provider's promise rather than awaiting it**, because {@link interruptAgent}
-   * and — since `709`, `704` H-8 — `runSendInterrupting` race it against a deadline and must keep the
+   * and — since `709`, `704` H-8 — `sendInterrupting` race it against a deadline and must keep the
    * handle on it.
    */
   askTheWorkToStop(session: HostedSession, by: Caller, reason?: string): Promise<void> {

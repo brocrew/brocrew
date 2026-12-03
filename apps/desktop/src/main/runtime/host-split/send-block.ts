@@ -161,7 +161,6 @@ interface SendBlockHost {
       UserTurnEvent,
       'attribution' | 'work' | 'relayedFrom' | 'appNotice' | 'movedFrom' | 'says'
     >,
-    decided?: WhatTheGateDecided,
     interrupting?: AStopAskedFor,
   ): ProviderHandover
   settleUnacceptedAsk(

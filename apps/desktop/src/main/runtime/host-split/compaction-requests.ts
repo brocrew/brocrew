@@ -1,5 +1,6 @@
 import {
   A_PERSON_ASKED,
+  aReplacementGoesFirst,
   somethingRunnableIsHeld,
   aReasonGiven,
   NO_REASON_GIVEN,
@@ -163,7 +164,8 @@ export class CompactionRequests {
     if (
       session.holdingQueue !== 0 ||
       session.compactionWhenIdle === undefined ||
-      session.handle.status() !== 'idle'
+      session.handle.status() !== 'idle' ||
+      aReplacementGoesFirst(session)
     )
       return
     const request = session.compactionWhenIdle

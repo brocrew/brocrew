@@ -50,7 +50,8 @@ import { everyHoldEndedOnce } from './helpers/every-hold-ended-once'
  *  - §1 · the composer's send, racing an agent's `message_agent` to one idle conversation: held,
  *    and stamped `human` at the SDK when it flushes — through the REAL Claude adapter.
  *  - §2 · the interrupt-and-send: an arrival in the gap waits behind the replacement (the latch),
- *    and the residual race — a door that asks no latch — is held, or refused by the queue's rule.
+ *    and since card 796 a door that asks no latch meets words already held from the press, so it
+ *    waits behind them too.
  *    ⚑ D-027 · with something already waiting, the replacement joins it, and an arrival in the gap
  *    goes in that same turn, in ledger order.
  *  - §3 · `657` F-c, corrected: a turn a person STOPPED is not a lost race, and its words are never
@@ -510,7 +511,7 @@ describe('670 · the hold at every door — the real Claude adapter', () => {
 
   // ⚑ D-027 · "wait behind the replacement" was this title: with work already waiting, an arrival
   // now goes in the replacement's one turn, ahead of it in ledger order.
-  describe('§2 · the interrupt-and-send — arrivals are held until the press lets go (and, with work waiting, go in its one turn), and a residual race is held', () => {
+  describe('§2 · the interrupt-and-send — arrivals are held until the press lets go (and, with work waiting, go in its one turn), and no door races the replacement', () => {
     /** ⚑ Busy on a parked turn, and — when asked — with the person's own message queued behind it. */
     const busyWith = async (queuedFirst: boolean): Promise<string> => {
       const pm = await personOpens('pm')
@@ -602,52 +603,49 @@ describe('670 · the hold at every door — the real Claude adapter', () => {
       expect([...everyHoldEndedOnce(ledger(pm)).values()].flat()).toEqual(['sent', 'sent', 'sent'])
     })
 
-    it('🔴 the residual race — a door that does not ask the queue first wins: the replacement is HELD, and flushes `human`', async () => {
-      const pm = await busyWith(false)
+    /**
+     * ⚑ Card 796 · a plain send typed while the replacement is in its admission: the person's own
+     * plain send asks no latch, and meets the turn the press has not stopped yet, so it is held.
+     */
+    const typedDuringTheAdmission = async (queuedFirst: boolean): Promise<string> => {
+      const pm = await busyWith(queuedFirst)
       const gate = parkTheReplacement()
       const replacing = host.sendInterrupting(pm, 'no, do this instead', window)
       await signInReached.promise
-      // ⚑ The person's own plain send asks no latch, so it can still take the turn in this gap.
       await host.send(pm, 'typed meanwhile', window)
-      await waitFor(() => heardCarrying('pm', 'typed meanwhile') !== undefined, 'the plain send')
+      expect(heardCarrying('pm', 'typed meanwhile')).toBeUndefined()
       gate.open()
       await expect(replacing).resolves.toBeUndefined()
-      expect(held(pm, 'no, do this instead')).toHaveLength(1)
-      expect(attempts.filter((one) => one.text.includes('no, do this instead'))).toHaveLength(1)
-      // ⛔ **Held is not sent**: no `user_turn` until the flush writes one.
-      expect(turnsCarrying(pm, 'no, do this instead')).toHaveLength(0)
-      queryOf('pm').release()
-      await waitFor(
-        () => heardCarrying('pm', 'no, do this instead') !== undefined,
-        'the replacement to flush',
-      )
+      return pm
+    }
+
+    it('🔴 no residual race — a plain send in the gap is held, and the replacement joins it as it is held (card 796)', async () => {
+      const pm = await typedDuringTheAdmission(false)
+      // ⚑ Where the replacement goes is decided as it is held, and what was typed meanwhile was held
+      // by then: the words join it (D-027) — ONE turn, oldest first, both the person's.
+      expect(heardOrder()).toEqual([
+        ['the first thing'],
+        ['typed meanwhile', 'no, do this instead'],
+      ])
       expect(heardCarrying('pm', 'no, do this instead')?.origin).toStrictEqual({ kind: 'human' })
-      await waitFor(() => idle(pm), 'the replacement’s turn to end')
-      expect([...everyHoldEndedOnce(ledger(pm)).values()].flat()).toEqual(['sent'])
+      expect(attempts.filter((one) => one.text.includes('no, do this instead'))).toHaveLength(1)
+      queryOf('pm').release()
+      await waitFor(() => idle(pm), 'its turn to end')
+      expect(heardTexts('pm')).toHaveLength(2)
+      expect([...everyHoldEndedOnce(ledger(pm)).values()].flat()).toEqual(['sent', 'sent'])
     })
 
-    it('⚑ …and with the person’s own work already waiting, that residual race is HELD behind it (D-010) — nothing lost, each sent in order', async () => {
-      const pm = await busyWith(true)
-      const gate = parkTheReplacement()
-      const replacing = host.sendInterrupting(pm, 'no, do this instead', window)
-      replacing.catch(() => {})
-      await signInReached.promise
-      await host.send(pm, 'typed meanwhile', window)
-      await waitFor(() => heardCarrying('pm', 'typed meanwhile') !== undefined, 'the plain send')
-      gate.open()
-      // ⚑ **Refused until D-010** (one work message at a time); held behind the person's own now.
-      await expect(replacing).resolves.toBeUndefined()
+    it('⚑ …and with the person’s own work already waiting, the replacement joins it, after what was typed meanwhile (D-027) — nothing lost, each sent in order', async () => {
+      const pm = await typedDuringTheAdmission(true)
       expect(held(pm, 'no, do this instead')).toHaveLength(1)
+      // ⚑ ONE turn after the one it replaced, carrying everything, in ledger order.
+      expect(heardOrder()).toEqual([
+        ['the first thing'],
+        ['queued before it', 'typed meanwhile', 'no, do this instead'],
+      ])
       queryOf('pm').release()
-      await waitFor(() => heardCarrying('pm', 'queued before it') !== undefined, 'the queued one')
-      await waitFor(
-        () => heardCarrying('pm', 'no, do this instead') !== undefined,
-        'the replacement, after it',
-      )
       await waitFor(() => idle(pm), 'its turn to end')
-      const heard = heardTexts('pm').join('\n')
-      expect(heard.indexOf('queued before it')).toBeLessThan(heard.indexOf('no, do this instead'))
-      expect([...everyHoldEndedOnce(ledger(pm)).values()].flat()).toEqual(['sent', 'sent'])
+      expect([...everyHoldEndedOnce(ledger(pm)).values()].flat()).toEqual(['sent', 'sent', 'sent'])
     })
   })
 

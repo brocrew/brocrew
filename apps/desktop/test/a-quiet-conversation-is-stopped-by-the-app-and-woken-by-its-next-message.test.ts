@@ -820,14 +820,14 @@ describe('D-018 · a quiet conversation is stopped by the app, and woken by its 
     await waitFor(() => stopped(0), 'A to be stopped once the hold was let go')
   })
 
-  it('a hold let go counts a conversation whose send was refused', async () => {
+  it('a Stop and send whose handover is refused leaves its words held, and a conversation holding them is not counted quiet', async () => {
     const a = await opens('agent-a')
     await settle()
     await parksItsTurn(a)
     expect(live()).toEqual([])
 
     // The interrupt ends the parked turn and its idle row marks while the hold stands, which counts
-    // nothing; the send it then makes is held at the handover and refused.
+    // nothing; the flush the press lets go of is held at the handover and refused.
     const hold = holdsASendAtTheHandover(0)
     const pending = host.sendInterrupting(a, 'do this instead', window)
     pending.catch(() => {})
@@ -836,15 +836,20 @@ describe('D-018 · a quiet conversation is stopped by the app, and woken by its 
     await settle()
     expect(live()).toEqual([])
 
-    // Nothing but the hold being let go can count it now: no row and no event is behind it.
+    // ⚑ Card 796: the words were held from the press, as a Queue's are, so the refusal leaves them
+    // held for the next turn boundary and the press is answered rather than refused.
     hold.release()
-    await expect(pending).rejects.toThrow('the provider refused it')
+    await expect(pending).resolves.toBeUndefined()
     await settle()
-    expect(live()).toHaveLength(1)
-
-    // Left idle by the refused send, the conversation is stopped.
-    await fire(theOneLive())
-    await waitFor(() => stopped(0), 'A to be stopped once its refused send was over')
+    const rows = store.events(a).map((row) => row.event)
+    const queued = rows.filter(
+      (event) => event.type === 'message_queued' && event.text === 'do this instead',
+    )
+    expect(queued).toHaveLength(1)
+    expect(rows.some((event) => event.type === 'message_unqueued')).toBe(false)
+    // ⛔ Words wait in it, so it is not quiet: nothing counts it, and it is not stopped.
+    expect(live()).toEqual([])
+    expect(stopped(0)).toBe(false)
   })
 
   it('a conversation waiting on an answer is stopped like an idle one, and its question and its piece stand', async () => {

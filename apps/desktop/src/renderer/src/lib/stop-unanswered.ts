@@ -136,7 +136,7 @@ export const A_STOP_ASKS_THE_TURN = `the turn is ${ASKED_TO_STOP}`
  *
  * ⛔ **It said *"Stop Codex and send this instead"* and *"to interrupt and send now"***, and since
  * R43 (`709`) the provider may finish the turn first: *"A turn is `interrupted` only when the
- * provider says it was."* ⚑ **Each word, read off the host** (`RuntimeHost.runSendInterrupting`):
+ * provider says it was."* ⚑ **Each word, read off the host** (`RuntimeHost.sendInterrupting`):
  * where a turn is running, the press asks it anew — it never joins a standing ask (`723` F-5) —
  * then waits a BOUNDED while for it to end (the ask's 2 s, then `waitForIdle`'s 5 s), then sends.
  * *ended* is true whichever word the provider gives it, `interrupted` or `completed`; *instead* was

@@ -13,6 +13,7 @@ import {
 } from '../src/main/runtime/turn-origin'
 import { MAX_TURN_PARTS, theMessagesOf } from '../src/shared/runtime-ipc'
 import { withoutWhatThisAppAdds } from './lib/what-this-app-adds'
+import { parkTheQueueGateFor } from './helpers/park-the-queue-gate'
 import {
   TheApp,
   callOn,
@@ -291,7 +292,8 @@ describe('D-027 · the flush hands a turn of several over, and what the ledger k
       await app.answerTheNewestCard(id)
     }
 
-    // (1) A command waits: the words are the replacement, sent at once, and the command still waits.
+    // (1) A command waits: the words are the replacement, held first and sent alone at the stop, and
+    // the command still waits. ⚑ Card 796: held from the press, as a Queue's are, so they end `sent`.
     const commandWaits = await app.busySession()
     await app.queueNamed(commandWaits, '/compact')
     await app.host.sendInterrupting(commandWaits, 'no, do THIS', app.window)
@@ -302,7 +304,7 @@ describe('D-027 · the flush hands a turn of several over, and what the ledger k
     ])
     expect(app.turns(commandWaits)[1]).not.toHaveProperty('parts')
     // ⛔ The command did not go with it, and has not ended: it waits for the replacement's end.
-    expect(app.endings(commandWaits)).toEqual([])
+    expect(app.endings(commandWaits)).toEqual([['no, do THIS', 'sent']])
     expect(app.window.held(commandWaits)).toEqual(['/compact'])
     await thenTheNewCard(commandWaits)
     await waitFor(
@@ -311,7 +313,10 @@ describe('D-027 · the flush hands a turn of several over, and what the ledger k
     )
     expect(app.turns(commandWaits)[2]?.text).toBe('/compact')
     expect(app.turns(commandWaits)[2]).not.toHaveProperty('parts')
-    expect(app.endings(commandWaits)).toEqual([['/compact', 'sent']])
+    expect(app.endings(commandWaits)).toEqual([
+      ['no, do THIS', 'sent'],
+      ['/compact', 'sent'],
+    ])
 
     // (2) The words ARE a command: they are the replacement, sent alone, and what waited follows.
     const wordsAreACommand = await app.busySession()
@@ -323,7 +328,7 @@ describe('D-027 · the flush hands a turn of several over, and what the ledger k
       '/compact',
     ])
     expect(app.turns(wordsAreACommand)[1]).not.toHaveProperty('parts')
-    expect(app.endings(wordsAreACommand)).toEqual([])
+    expect(app.endings(wordsAreACommand)).toEqual([['/compact', 'sent']])
     await thenTheNewCard(wordsAreACommand)
     await waitFor(
       () => app.turns(wordsAreACommand).length === 3,
@@ -399,6 +404,20 @@ describe('D-027 · the flush hands a turn of several over, and what the ledger k
     expect(parts).toHaveLength(MAX_TURN_PARTS)
     expect(parts[0]?.text).toBe('m0')
     expect(parts.at(-1)?.text).toBe('replace')
+
+    // ⚑ One fewer waiting at the press, and the 64th held while the words are being admitted: where
+    // they go is decided as they are held, so the queue is full then and they are the replacement.
+    const late = await app.busySession()
+    for (const text of waiting(MAX_TURN_PARTS - 1)) await app.queueNamed(late, text)
+    const gate = parkTheQueueGateFor(app.host, 'replace')
+    const pressing = app.host.sendInterrupting(late, 'replace', app.window)
+    await waitFor(gate.parked, 'the words to be in their admission')
+    await app.queueNamed(late, `m${String(MAX_TURN_PARTS - 1)}`)
+    gate.admit()
+    await pressing
+    await waitFor(() => app.turns(late).length === 2, 'the replacement to go')
+    expect(app.turns(late)[1]?.text).toBe('replace')
+    expect(app.turns(late)[1]).not.toHaveProperty('parts')
   })
 
   it('§15 · a Close inside the handover of a turn of two abandons both, once each, and starts no turn', async () => {

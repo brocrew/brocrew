@@ -1,7 +1,6 @@
 import type { RuntimeHostDeps } from '../host-dependencies'
 import type { HandedPath } from '../../../shared/attachment-contracts'
 import type { UserCommandEvent, MailboxKind } from '../../../shared/conversation-events'
-import type { UserTurnEvent } from '../../../shared/human-answer-contracts'
 import type {
   ResumedSession,
   QueueOutcome,
@@ -19,20 +18,17 @@ import {
 } from '../conversation-caller'
 import { recheckHandedPaths } from '../handed-path'
 import { admitInterrupt } from '../interrupt-rails'
-import type { FactsAQueueCarries, ThePieceATurnCarries, TurnFacts } from '../message-records'
-import { RecordWriteFailed } from '../record-write'
+import type { FactsAQueueCarries, TurnFacts } from '../message-records'
 import { errorMessage } from '@brobot2/runtime/wire-values'
-import type { AStopAskedFor, TurnOrigin } from '../turn-origin'
+import type { TurnOrigin } from '../turn-origin'
 import { AStartAfterItsWordsWereKept } from './deliveries'
-import type { WordsForTheNextStart, ProviderHandover, HostedSession } from './hosted-session'
+import type { WordsForTheNextStart, HostedSession } from './hosted-session'
 import type { SessionSlot } from './session-slot'
 import {
   type WhatTheGateDecided,
   type WhatTheGateIsAsked,
   WHAT_A_MESSAGE_NOBODY_DECLARED_SAYS,
-  whoseWordsTheseAre,
 } from './whose-words'
-import { StoppedBeforeSend, TurnInProgress } from '@brobot2/runtime'
 import { randomUUID } from 'node:crypto'
 
 /** What SendAndQueue reaches in RuntimeHost, each read only when called. */
@@ -47,8 +43,6 @@ interface SendAndQueueHost {
     verb: 'send' | 'queue',
     content: WhatTheGateIsAsked,
   ): Promise<WhatTheGateDecided>
-  beginImmediateMoveHandoff(session: HostedSession, by: Caller, turn: UserTurnEvent): object
-  forgetReplyHandoff(handoff: object): void
   compactBeforeTheNextInput(session: HostedSession): void
   deliverWhenItRuns<T>(
     sessionId: string,
@@ -61,21 +55,6 @@ interface SendAndQueueHost {
   ): Promise<T>
   ensureRunning(sessionId: string, window: RuntimeEventSink | null): Promise<string>
   flushQueued(session: HostedSession): void
-  handToProvider(
-    session: HostedSession,
-    text: string,
-    handed: readonly HandedPath[],
-    handing: ThePieceATurnCarries | null,
-    drives: string | null,
-    about: string | null,
-    from: TurnOrigin | null,
-    authorship: Pick<
-      UserTurnEvent,
-      'attribution' | 'work' | 'relayedFrom' | 'appNotice' | 'movedFrom' | 'says'
-    >,
-    decided?: WhatTheGateDecided,
-    interrupting?: AStopAskedFor,
-  ): ProviderHandover
   inLineWithItsRails<T>(
     address: string,
     text: string,
@@ -84,7 +63,6 @@ interface SendAndQueueHost {
     messageAct: string | undefined,
     atItsTurn: (to: string, runs: boolean) => Promise<T>,
   ): Promise<T>
-  itJoinsWhatWaits(session: HostedSession, text: string, from: TurnOrigin | null): boolean
   itStoppedUnder(session: HostedSession): boolean
   keptUntilItStarts(
     to: string,
@@ -102,15 +80,6 @@ interface SendAndQueueHost {
     target?: string,
   ): void
   originOf(by: Caller): TurnOrigin | null
-  profileOf(conversation: string): string | null
-  publishOurs(
-    session: HostedSession,
-    event: UserTurnEvent,
-    at?: number,
-    moveHandoff?: object,
-    personalHandover?: number,
-  ): void
-  publishStateIfChanged(session: HostedSession): void
   queueAs(
     sessionId: string,
     text: string,
@@ -201,8 +170,8 @@ export class SendAndQueue {
     // ⚑ **The turn this press is aimed at, read before anything is awaited.** The gate and the path
     // check below take time, and a turn can end inside them and another start from a plain send. The
     // stop is for the turn that was running when the press was made, and for no later one:
-    // {@link runSendInterrupting} asks again whether that turn is still the one running. `null` is
-    // *no turn was running*, which has nothing to stop.
+    // `itsTurnRuns` below asks again whether that turn is still the one running. `null` is *no turn
+    // was running*: nothing to stop and nothing to wait for, so the words are a plain send.
     const pressedOn = session.handle.status() === 'idle' ? null : session.turnsEnded
     // ⚠️ **The queue is held back for the whole of this, and without it the queued message JUMPS
     // THE INTERRUPT** (found in review). `interrupt()` terminalizes the running turn, which emits
@@ -227,147 +196,44 @@ export class SendAndQueue {
     // refuse costs nothing**, because the `finally` releases it and flushes on every way out.
     session.holdingQueue += 1
     try {
+      if (pressedOn === null) return await this.host.send(target, text, by, attachments, facts)
       // ⚑ **708 · a person's command is refused HERE too**, above the interrupt, so a command that
-      // carries attachments does not stop the turn it was going to replace. 🔴 **713 · and its
-      // answer is CARRIED** (`708` H-4): the second gate and the handover, after the stop, take it
-      // rather than asking a list that may have moved while the interrupt waited — so `R42`'s
-      // refusal comes before the stop or not at all. ⚠️ Except on the lost-race hold below, which
-      // asks the queue's gates again (670) — see {@link WhatTheGateDecided}.
-      let decided: WhatTheGateDecided
-      let itsSignInMoved = false
+      // carries attachments does not stop the turn it was going to replace.
       try {
-        decided = await this.host.assertCanTakeTurn(session, 'send', {
+        await this.host.assertCanTakeTurn(session, 'send', {
           text,
           attached: attachments.length,
           from: this.host.originOf(by),
         })
       } catch (error) {
         if (!aPersonIsAsking(by) || !this.host.aReopenCarriesIt(error, by, session)) throw error
-        // ⚑ The sign-in moved: the stop still goes, and the words go with the reopen. What they
+        // ⚑ The sign-in moved: the stop still goes, and the words are held for the reopen. What they
         // are is decided here all the same, before the stop, as the gate decides it.
-        decided = await this.host.whatTheseWordsAre(session, {
+        await this.host.whatTheseWordsAre(session, {
           text,
           attached: attachments.length,
           from: this.host.originOf(by),
         })
-        itsSignInMoved = true
       }
-      // ⛔ **The paths are checked BEFORE the running turn is killed** (216 §3, found in review).
-      // Checked only down in `runSendInterrupting` — which is where it sat — a vanished path
-      // destroyed however much thinking was in flight and THEN refused to send anything, leaving
-      // the breadcrumb below saying the user interrupted to send a message that never went. ⚑ Same
-      // reasoning as the gate on the line above: this method composes two acts, and everything that
-      // can refuse must refuse before the destructive one. It is asked again at the send, and that
-      // is not redundant — see the comment there.
+      // ⛔ **The paths are checked BEFORE the running turn is killed** (216 §3, found in review):
+      // everything that can refuse must refuse before the destructive act.
       const chosen = await recheckHandedPaths(attachments, session.cwd)
       if ('refusal' in chosen) throw new Error(chosen.refusal)
-      // ⛔ **085's breadcrumb, written where BOTH of its failures are avoided** (150, 148 L2).
-      //
-      // It used to be written by the IPC dispatcher, before this method was even called, and its
-      // own comment explained why: this composes an interrupt and a send, the send can throw after
-      // the interrupt has landed, and a breadcrumb written afterwards would lose the gesture that
-      // stopped the turn. True — and it meant a turn REFUSED by the gate above left a trail saying
-      // the user interrupted something, which they did not. `039`: the ledger may not claim a
-      // gesture happened.
-      //
-      // ⚑ **Immediately after the gate and before anything moves is the one point where neither
-      // failure exists.** Above it, nothing has happened yet and every refusal is silent; below it,
-      // the interruption is going to be attempted, so a failure part-way through still leaves the
-      // gesture recorded. The verb is the gesture's, so it belongs to the gesture rather than to
-      // the transport that carried it.
-      this.host.noteUserCommand(session.id, 'interrupted_to_send', by)
-      return await this.runSendInterrupting(
-        session,
-        text,
-        attachments,
-        by,
-        decided,
-        itsSignInMoved,
-        facts,
-        pressedOn,
-      )
-    } finally {
-      // ⚑ **720 · `709` F-7 — this press's hold, and only this press's.** A second press still in
-      // flight keeps the queue held; the last one out lets it go.
-      session.holdingQueue -= 1
-      // ⚑ **D-018 · a hold let go marks**: a turn that ended inside it had its `status: idle` row
-      // flushed while the hold stood, which counted nothing, so a send refused after it leaves the
-      // conversation idle with no countdown — counted again here ({@link idleEnoughToStop}).
-      this.host.stateMayHaveMoved(session.id)
-      // Whatever this turn did to the queue, the next idle is the queued message's turn to go — and
-      // that idle has already passed if the send above was fast. Re-checked here so a message queued
-      // before the interrupt is not left waiting for an event that has been and gone. ⚑ **In the
-      // `finally` rather than after it** (232, review): the latch now goes up before anything that
-      // can refuse, so a refusal must release the queue it was holding — otherwise a message queued
-      // before a refused interrupt waits for an idle that was swallowed. 🔴 **D-027 · and where the
-      // words joined what waits, this is the flush that sends them all, as one turn.**
-      this.host.compactBeforeTheNextInput(session)
-      this.host.flushQueued(session)
-      // ⚑ **F075 — and the givers of work this press cut are asked again, now the hold is let go**:
-      // while it stood, the person's words were about to drive that work and no notice was said
-      // ({@link aDeliveryIsAboutToDriveIt}), so a send refused here would leave it said by nothing.
-      if (session.holdingQueue === 0) this.host.tellWhoeverGaveTheWork(session.id)
-    }
-  }
-
-  private async runSendInterrupting(
-    session: HostedSession,
-    text: string,
-    attachments: readonly HandedPath[],
-    by: Caller,
-    /** 🔴 **713 · `708` H-4 — the first gate's answer**, from above the interrupt. */
-    decided: WhatTheGateDecided,
-    /** Whether the first gate found the sign-in moved: then the words are held for the reopen. */
-    itsSignInMoved: boolean,
-    facts: FactsAQueueCarries,
-    /** {@link sendInterrupting}: how many turns had ended when the press was made, or `null`. */
-    pressedOn: number | null,
-  ): Promise<WordsKeptForItsStart | void> {
-    // ⚑ **Only the turn the press was made on is stopped.** If it has ended, whatever runs now
-    // started after the press, and the words go as they would to any running turn: held behind it.
-    if (
-      pressedOn !== null &&
-      session.turnsEnded === pressedOn &&
-      session.handle.status() !== 'idle'
-    ) {
-      const refusal = this.host.nonPersonStopRefusal(session, by)
-      if (refusal !== null) throw new Error(refusal.reason)
-      // ⛔ **Through {@link askTheWorkToStop} since `397`, and it used to be a bare call.** This is
-      // the fourth door that stops a turn and the only one that recorded nothing — see that method
-      // for what the silence cost. ⚑ **Inside the `!== 'idle'` branch**, which is the one condition
-      // that genuinely belongs to it: an idle session is not interrupted at all, and a row saying it
-      // was would be `039`'s rule broken — *the ledger may not claim a gesture happened*.
-      //
-      // 🔴 **709 · the ask is BOUNDED, as {@link interruptAgent}'s is** (`704` H-8). ⛔ It was awaited
-      // whole, and Codex's `interrupt()` awaits its `turn/interrupt` request with no bound of its own
-      // (395) — so an app-server that never answered held this verb for good, kept `holdingQueue`
-      // up, and held every queued message behind it, even when Codex had already ENDED the turn it
-      // was asked about. ⚑ `settledWithin` releases the WAITER, not the work: the request stays in
-      // flight, and whatever Codex does with it later still ends the turn.
-      const asked = this.host.askTheWorkToStop(session, by)
-      // 🔴 **723 · R83 — this ask is said when it goes unanswered, too**, and a person's Stop joins it.
-      this.host.sayWhenTheStopGoesUnanswered(session, asked, by)
-      // ⛔ **`void`-ed on the timeout path rather than left unhandled** — {@link interruptAgent}'s
-      // reason: the interrupt is still running, and a rejection nobody awaits is an unhandled one.
-      asked.catch((error: unknown) => {
-        console.warn(`runtime session ${session.id} failed to interrupt: ${errorMessage(error)}`)
-      })
-      await this.host.settledWithin(asked, this.host.interruptWaitMs())
-      // A retired handle takes no words; carry them to its next start, after its exit.
-      if (this.host.itStoppedUnder(session))
-        return this.host.send(session.id, text, by, attachments, facts)
-      // The interrupt acknowledgement can precede the end of the turn.
-      await this.host.waitForIdle(session)
-      // A provider that did not answer the Stop retires: the words go to its next start.
-      if (this.host.itStoppedUnder(session))
-        return this.host.send(session.id, text, by, attachments, facts)
-    }
-    // 🔴 **D-027 · R2 — after the stop, these words go in with everything that waits, oldest
-    // first** ({@link itJoinsWhatWaits}): held last, then sent together by the flush this press lets
-    // go of ({@link sendInterrupting}'s `finally`). ⚑ The queue's gates are asked of them, as they
-    // are of every held message, and the flush asks the turn's own.
-    if (this.host.itJoinsWhatWaits(session, text, this.host.originOf(by))) {
-      await this.host.queueAs(
+      // ⚑ **Only the turn the press was made on is stopped.** If it has ended, whatever runs now
+      // started after the press, and the words go as they would to any running turn: held behind it.
+      const itsTurnRuns = (): boolean =>
+        session.turnsEnded === pressedOn && session.handle.status() !== 'idle'
+      if (itsTurnRuns()) {
+        const refusal = this.host.nonPersonStopRefusal(session, by)
+        if (refusal !== null) throw new Error(refusal.reason)
+      }
+      // 🔴 **Card 796 · the words are held from the press, as a Queue holds them**: the same held
+      // message and record, so an app that stops before the turn has stopped finds them at its next
+      // launch, and a Cancel, a restart or a replacement treats them as it treats a Queue's words.
+      // The flush this press lets go of sends them ({@link sendInterrupting}'s `finally`).
+      // 🔴 **D-027 · R2 — with everything that waits, oldest first**, where they can join it;
+      // otherwise they are the replacement, and go first and alone ({@link queueAs} places them).
+      const held = await this.host.queueAs(
         session.id,
         text,
         by,
@@ -377,151 +243,75 @@ export class SendAndQueue {
         WHAT_A_MESSAGE_NOBODY_DECLARED_SAYS,
         'with-what-waits',
       )
-      return
-    }
-    // ⚑ A sign-in found moved before the stop holds the words for the reopen, as a person's send
-    // does ({@link sendAs}).
-    if (itsSignInMoved) {
-      await this.host.queueAs(
-        session.id,
-        text,
-        by,
-        attachments,
-        'work',
-        facts,
-        WHAT_A_MESSAGE_NOBODY_DECLARED_SAYS,
-        'after-a-lost-race',
-      )
-      return
-    }
-    // ⛔ **Asked AGAIN, immediately before the send** (149, from 148 M1). The check at the top of
-    // `sendInterrupting` was made before the interrupt and the wait for the turn to end. The
-    // machine credential can move inside that window, and a replacement turn is exactly the kind
-    // that would then go out on the child the user is trying to leave behind. Cheap in the ordinary
-    // case: the answer latches, so a session already refused never reads the Keychain twice.
-    // ⚑ **708 · the same `this.host.originOf(by)` as the handover below** — see {@link sendAs}.
-    // 🔴 **713 · and the first gate's `decided`**, so what this asks again is the credential and the
-    // session, never which command these words are (`708` H-4).
-    try {
-      await this.host.assertCanTakeTurn(session, 'send', {
-        text,
-        attached: attachments.length,
-        from: this.host.originOf(by),
-        decided,
-      })
-    } catch (error) {
-      // ⚑ …and one that moved while the stop waited holds them the same way.
-      if (!aPersonIsAsking(by) || !this.host.aReopenCarriesIt(error, by, session)) throw error
-      await this.host.queueAs(
-        session.id,
-        text,
-        by,
-        attachments,
-        'work',
-        facts,
-        WHAT_A_MESSAGE_NOBODY_DECLARED_SAYS,
-        'after-a-lost-race',
-      )
-      return
-    }
-    // ⚠️ Asked a second time because a file can go away while the turn is ending.
-    // `sendInterrupting` asks first so the interrupt never happens for a message that was never
-    // going to send; this one is the honest answer about what is on disk NOW.
-    const handed = await recheckHandedPaths(attachments, session.cwd)
-    if ('refusal' in handed) throw new Error(handed.refusal)
-    // ⛔ **No piece, and it is not an omission** (412). This path is reached from
-    // `sendInterrupting`, which is a person's gesture in the composer — and only `give_work` gives a
-    // piece, so there is none here to name.
-    //
-    // ⚑ **The origin is DERIVED here and not hard-coded to `null`** (414), even though `410`'s
-    // census says no agent tool reaches this door today. ⛔ Writing the person in by hand would be
-    // one more per-producer decision, and this dispatch exists because `406` made three of those
-    // and `410` counted the two that were missed. The derivation costs a caller-shaped test and
-    // answers *a person* for every caller that is one.
-    //
-    // 🔴 **670 · the row is BUILT before the handover and published after it** (`657` F-e) — the
-    // ordering `657` F5 gave {@link send}. ⛔ Its authorship reads the caller's identity row, and
-    // that read ran after the words had left, so a read that failed there reported a delivered
-    // interruption as failed. ⚑ Built here, a failed read refuses while nothing has been sent.
-    const turn: UserTurnEvent = {
-      type: 'user_turn',
-      text,
-      ...(handed.paths.length > 0 ? { attachments: handed.paths } : {}),
-      // ⛔ **The third door, and it was the one nothing had ever asked about** (413). Only a window
-      // reaches it through the product — the composer's interrupt-and-send — so it published
-      // unmarked turns and was right by accident. ⚑ `RuntimeHost` is a class an agent tool holds a
-      // narrowed view of; *"right by accident"* is what {@link whoseWordsTheseAre} exists to stop
-      // being the reason.
-      ...whoseWordsTheseAre(by, this.host.profileOf),
-    }
-    const moveHandoff = this.host.beginImmediateMoveHandoff(session, by, turn)
-    const personalWorkTurnBefore = session.personalWorkTurn
-    const personalHandover = session.personalHandover + 1
-    let handover: ProviderHandover
-    try {
-      handover = this.host.handToProvider(
-        session,
-        text,
-        handed.paths,
-        null,
-        null,
-        null,
-        this.host.originOf(by),
-        turn,
-        decided,
-      )
-      await handover.accepted
-    } catch (error) {
-      if (error instanceof TurnInProgress && session.personalHandover === personalHandover)
-        session.personalWorkTurn = personalWorkTurnBefore
-      if (session.moveRequestHandoff === moveHandoff) session.moveRequestRowPending = false
-      this.host.forgetReplyHandoff(moveHandoff)
-      if (
-        !(error instanceof TurnInProgress) &&
-        !(error instanceof StoppedBeforeSend) &&
-        this.host.itStoppedUnder(session)
-      ) {
-        // The provider retired before taking the words (a settings apply that timed out): they go
-        // to its next start, as a plain send's do.
-        return this.host.send(session.id, text, by, attachments, facts)
+      // ⛔ **085's breadcrumb, written once the words are held** (150, 148 L2): a press refused
+      // above leaves no trail saying the person interrupted something (`039`), and a failure
+      // part-way through the stop below still leaves the gesture recorded.
+      this.host.noteUserCommand(session.id, 'interrupted_to_send', by)
+      if (itsTurnRuns()) await this.stopThe(session, by)
+      // A provider that retired instead hands the held words on to its next start: started here, so
+      // the press is answered as a send to a stopped conversation is, a failed start included.
+      if (held.outcome === 'queued' && this.host.itStoppedUnder(session)) {
+        try {
+          await this.host.ensureRunning(session.id, theSurfaceAsking(by))
+        } catch (error) {
+          return { kept: { messageId: held.messageId, why: errorMessage(error) } }
+        }
+        await this.host
+          .slots()
+          .get(session.id)
+          ?.session?.flushing?.catch(() => undefined)
+        return
       }
-      // 🔴 **670 · a replacement that loses the race is HELD** (`657` F-b) — see {@link send}.
-      // ⚑ **The latch keeps most senders out of this window**: `queueAs` reads a latched
-      // conversation as busy, so a reply or a `message_agent` waits behind the replacement. ⚠️ What
-      // can still win is a door that does not ask `queueAs` first — a person's own plain send or
-      // go-ahead from another window. ⛔ **Then the words are held like any queued message**, and go
-      // at that turn's end with whatever else is held (D-027).
-      if (!(error instanceof TurnInProgress)) throw error
-      await this.host.queueAs(
-        session.id,
-        text,
-        by,
-        attachments,
-        'work',
-        facts,
-        WHAT_A_MESSAGE_NOBODY_DECLARED_SAYS,
-        'after-a-lost-race',
-      )
-      return
+    } finally {
+      // ⚑ **720 · `709` F-7 — this press's hold, and only this press's.** A second press still in
+      // flight keeps the queue held; the last one out lets it go.
+      session.holdingQueue -= 1
+      // ⚑ **D-018 · a hold let go marks**: a turn that ended inside it had its `status: idle` row
+      // flushed while the hold stood, which counted nothing, so a send refused after it leaves the
+      // conversation idle with no countdown — counted again here ({@link idleEnoughToStop}).
+      this.host.stateMayHaveMoved(session.id)
+      // ⚑ **The flush that sends the held words**, with whatever waits, once the turn has stopped.
+      // In the `finally`, so a refusal also releases the queue it was holding — otherwise a message
+      // queued before a refused interrupt waits for an idle that was swallowed.
+      this.host.compactBeforeTheNextInput(session)
+      this.host.flushQueued(session)
+      // ⚑ **F075 — and the givers of work this press cut are asked again, now the hold is let go**:
+      // while it stood, the person's words were about to drive that work and no notice was said
+      // ({@link aDeliveryIsAboutToDriveIt}), so a send refused here would leave it said by nothing.
+      if (session.holdingQueue === 0) this.host.tellWhoeverGaveTheWork(session.id)
     }
-    // ⚠️ **Was missing, and 077 is when it started to matter.** This path starts a turn, and a turn
-    // is where a queued model/effort/plan/approval change is adopted (034, 076) — so without this
-    // the header kept promising "from your next message" through the very message that took it.
+    // ⚑ **Answered once the words are held and the turn the press was made on has stopped** — and,
+    // when this press let the queue go, once the flush it started has handed its first turn over,
+    // which carries the first replacement held and not necessarily these words. ⚠️ While another
+    // press still holds the queue, this one answers with its words held. Two presses' words go in
+    // the order they were held, as a Queue's do ({@link queueAs}).
+    await session.flushing?.catch(() => undefined)
+  }
+
+  /**
+   * Stop the turn a Stop and send was pressed on, and wait until it has ended. A provider that
+   * retires instead hands the held words on to its next start ({@link handOnWhatItHeld}).
+   */
+  private async stopThe(session: HostedSession, by: Caller): Promise<void> {
+    // ⛔ **Through {@link askTheWorkToStop} since `397`**, so this stop is recorded as every
+    // other door's is.
     //
-    // Not "unreachable" before 077, which is what this comment said first (corrected in review):
-    // `runtime-host.test.ts` has called this method directly since 074, and the renderer store
-    // routed a busy `send` here. What was unreachable was the INTERACTIVE path — the composer
-    // refused to send while a turn ran — so no user could reach it, and nobody noticed.
-    this.host.publishStateIfChanged(session)
-    try {
-      this.host.publishOurs(session, turn, undefined, moveHandoff, personalHandover)
-    } catch (error) {
-      this.host.forgetReplyHandoff(moveHandoff)
-      // As in sendAs: the provider has the words, so a failed record is the record's own.
-      if (!(error instanceof RecordWriteFailed)) throw error
-      return
-    }
-    handover.noteInputRecorded?.()
+    // 🔴 **709 · the ask is BOUNDED, as {@link interruptAgent}'s is** (`704` H-8): Codex's
+    // `interrupt()` awaits its `turn/interrupt` request with no bound of its own (395), and an
+    // app-server that never answered held this verb for good, and every held message behind it.
+    // ⚑ `settledWithin` releases the WAITER, not the work: the request stays in flight.
+    const asked = this.host.askTheWorkToStop(session, by)
+    // 🔴 **723 · R83 — this ask is said when it goes unanswered, too**, and a person's Stop joins it.
+    this.host.sayWhenTheStopGoesUnanswered(session, asked, by)
+    // ⛔ **`void`-ed on the timeout path rather than left unhandled** — {@link interruptAgent}'s
+    // reason: the interrupt is still running, and a rejection nobody awaits is an unhandled one.
+    asked.catch((error: unknown) => {
+      console.warn(`runtime session ${session.id} failed to interrupt: ${errorMessage(error)}`)
+    })
+    await this.host.settledWithin(asked, this.host.interruptWaitMs())
+    if (this.host.itStoppedUnder(session)) return
+    // The interrupt acknowledgement can precede the end of the turn.
+    await this.host.waitForIdle(session)
   }
 
   /**
