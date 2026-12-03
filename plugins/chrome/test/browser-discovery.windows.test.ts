@@ -1,7 +1,9 @@
+import { execFile } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { promisify } from 'node:util'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ChromeBrowser } from '../src/browser/chromeBrowser.js'
 import { silentLogger } from '../src/logger.js'
@@ -9,10 +11,99 @@ import { silentLogger } from '../src/logger.js'
 const enabled = process.platform === 'win32' && process.env.BROCREW_CHROME_DISCOVERY_TEST === '1'
 afterEach(() => vi.unstubAllEnvs())
 
+/**
+ * Evidence for a failed removal of the temporary home: the names left under it and the processes whose command line
+ * names it (process id, parent, program name and start time only; never the arguments). It never throws and stops
+ * reading when its time is up. The caller keeps the removal error apart from it and rethrows that.
+ */
+async function whatHoldsIt(home: string, budgetMs: number): Promise<string> {
+  const lines = ['Evidence for the temporary home that could not be removed:']
+  let stop = false
+  const names = async () => {
+    const left: string[] = []
+    // Level by level, so the first 60 names spread over the folders instead of filling from one.
+    const queue: [string, number][] = [[home, 0]]
+    for (let next = queue.shift(); next && !stop && left.length < 60; next = queue.shift()) {
+      const handle = await fs.promises.opendir(next[0])
+      for await (const entry of handle) {
+        if (stop || left.length >= 60) break
+        const full = path.join(next[0], entry.name)
+        left.push(full.slice(home.length))
+        if (entry.isDirectory() && next[1] < 4) queue.push([full, next[1] + 1])
+      }
+    }
+    lines.push(
+      `names left under it (${left.length}${left.length >= 60 ? ', first 60' : ''}):`,
+      ...left,
+    )
+  }
+  const processes = async () => {
+    const script =
+      "[Console]::OutputEncoding=[Text.Encoding]::UTF8; Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -and $_.CommandLine.Contains($env:BROCREW_DISCOVERY_HOME) } | ForEach-Object { '{0} parent {1} {2} started {3}' -f $_.ProcessId, $_.ParentProcessId, $_.Name, $_.CreationDate.ToString('o') }"
+    const { stdout } = await promisify(execFile)(
+      'powershell',
+      ['-NoProfile', '-NonInteractive', '-Command', script],
+      {
+        encoding: 'utf8',
+        timeout: Math.max(500, budgetMs - 500),
+        windowsHide: true,
+        env: { ...process.env, BROCREW_DISCOVERY_HOME: home },
+      },
+    )
+    const kept = stdout
+      .split(/\r?\n/)
+      .filter((line) =>
+        /^\d{1,10} parent \d{1,10} [A-Za-z0-9_. -]{1,60} started [0-9T:.+Z-]{1,40}$/.test(line),
+      )
+    lines.push(
+      `processes whose command line names it (${kept.length}; a match is not proof of an open handle):`,
+      ...kept.slice(0, 20),
+    )
+  }
+  const attempt = async (label: string, work: () => Promise<void>) => {
+    const began = Date.now()
+    try {
+      await work()
+    } catch (error) {
+      // A child stopped at its time limit is told apart from one that failed on its own.
+      const stopped =
+        typeof error === 'object' && error !== null && 'killed' in error && error.killed
+      // Any other failure says only a short error code, never the error's own text.
+      const code =
+        typeof error === 'object' && error !== null && 'code' in error
+          ? String(error.code)
+              .replace(/[^A-Za-z0-9_-]/g, '')
+              .slice(0, 24)
+          : ''
+      lines.push(
+        stopped
+          ? `${label} did not finish in ${Date.now() - began} ms`
+          : `${label} could not be read${code ? ` (${code})` : ''}`,
+      )
+    }
+  }
+  let timer: NodeJS.Timeout | undefined
+  const gaveUp = new Promise<void>((resolve) => {
+    timer = setTimeout(() => {
+      lines.push(`the evidence was cut off after ${budgetMs} ms`)
+      resolve()
+    }, budgetMs)
+    timer.unref()
+  })
+  await Promise.race([
+    Promise.all([attempt('the names', names), attempt('the process list', processes)]),
+    gaveUp,
+  ])
+  stop = true
+  clearTimeout(timer)
+  return lines.join('\n')
+}
+
 describe.skipIf(!enabled)('packaged Windows browser discovery in a disposable profile', () => {
   it.each([false, true])(
     'launches the package with executable injection=%s',
     async (injected) => {
+      const started = Date.now()
       const artifact = process.env.BROCREW_CHROME_DISCOVERY_ARTIFACT
       expect(artifact).toBeTruthy()
       const built = await import(pathToFileURL(path.join(artifact!, 'server.mjs')).href)
@@ -20,6 +111,7 @@ describe.skipIf(!enabled)('packaged Windows browser discovery in a disposable pr
       expect(manifest.platforms).toEqual([{ os: 'win32', cpu: process.arch }])
       const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'brocrew-discovery-')))
       let browser: ChromeBrowser | undefined
+      let removalFailure: unknown
       try {
         const auth = path.join(home, 'auth.json')
         fs.writeFileSync(
@@ -65,9 +157,24 @@ describe.skipIf(!enabled)('packaged Windows browser discovery in a disposable pr
         try {
           await browser?.closeAll()
         } finally {
-          fs.rmSync(home, { recursive: true, force: true })
+          try {
+            fs.rmSync(home, { recursive: true, force: true })
+          } catch (error) {
+            // The removal still fails the test with its own error. It is saved and printed before any evidence
+            // is read, and the evidence gets only what is left of this test's 60 seconds.
+            removalFailure = error
+            const budget = Math.min(25000, 55000 - (Date.now() - started))
+            try {
+              console.error(`The temporary home could not be removed: ${String(error)}`)
+              if (budget >= 1000) console.error(await whatHoldsIt(home, budget))
+              else console.error('No time was left to read evidence for it.')
+            } catch {
+              // Evidence only; the removal error above is what fails the test.
+            }
+          }
         }
       }
+      if (removalFailure) throw removalFailure
     },
     60000,
   )
