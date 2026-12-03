@@ -11,6 +11,7 @@ import type {
   ConversationWaiting,
   PieceRow,
   WhatAConversationIsWaitingOn,
+  StateWork,
 } from '../../../shared/task-contracts'
 import {
   isRunnableHeldMessage,
@@ -23,7 +24,6 @@ import {
 import type { ItsLedger, StateLedger, WorkOutOf } from '../work-records'
 import { REQUEST_IS_OPEN, aPersonOwesAnAnswerIn } from '../../../shared/questions'
 import { rowsUnreadOnce, type RowsUnread } from '../../../shared/rows-unread'
-import type { StateWork } from '../../database/window-work-reading'
 import {
   theConversationCalled,
   theWorkAlone,

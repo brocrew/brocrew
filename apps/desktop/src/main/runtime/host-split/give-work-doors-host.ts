@@ -1,6 +1,10 @@
 import type { GiveWork } from '../give-work'
 import type { HeldPiece } from '../spawn-rails'
-import type { PieceRow, WhatAConversationIsWaitingOn } from '../../../shared/task-contracts'
+import type {
+  PieceRow,
+  WhatAConversationIsWaitingOn,
+  StateWork,
+} from '../../../shared/task-contracts'
 import type { KeptFiles } from '../kept-files'
 import type { OfferedFile, ResourceRefusal } from '../../resources/resources'
 import type { ResourceRow } from '../../db/session-store'
@@ -10,7 +14,6 @@ import type { ModelCatalogues } from '../../connections/catalogues'
 import type { AgentCreationBook } from '../../database/agents'
 import type { RowsUnread } from '../../../shared/rows-unread'
 import type { StateLedger, WorkOutOf } from '../work-records'
-import type { StateWork } from '../../database/window-work-reading'
 import type { HostedSession } from './hosted-session'
 
 /** The live RuntimeHost state and operations the give-work doors use. */

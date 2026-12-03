@@ -491,6 +491,9 @@ export interface PieceRow {
   readonly briefHandedOver?: true
 }
 
+/** The few fields of a piece the work reads give back. */
+export type StateWork = Pick<PieceRow, 'piece' | 'parent' | 'owner' | 'state' | 'givenAt'>
+
 /**
  * A piece waiting on the person who wrote to its holder, with the moment that wait began:
  * {@link derivePieces} stamps {@link PieceRow.answeredAPersonAt} on every row it leaves in that

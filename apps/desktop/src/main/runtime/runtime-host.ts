@@ -593,6 +593,7 @@ import type {
   WorkClosedEvent,
   WorkSentEvent,
   WorkInterruptedEvent,
+  StateWork,
 } from '../../shared/task-contracts'
 // ⚑ **F097** — whose words a turn's messages are, read the same way by the fold.
 import { aPersonsOwnWords } from '../../shared/a-persons-own-words'
@@ -703,7 +704,6 @@ import type { WorkSearchQuery, WorkSearchResult } from '../../shared/work-search
 import { WorkSearch } from './work-search'
 import { LIMITS_READ_BOUNDS } from '../database/limits-bounds'
 import { PersonsQuestions } from './persons-questions'
-import type { StateWork } from '../database/window-work-reading'
 import type {
   WindowReadQuery,
   WindowReconciliationFolds,

@@ -13,13 +13,12 @@ import { ledgersSkippedOf, readOrSkip } from '../db/session-store'
 import { rowsUnreadOnce } from '../../shared/rows-unread'
 import type { SessionStore, WorkRow } from '../db/session-store'
 import type { RowsUnread } from '../../shared/rows-unread'
-import type { StateWork } from '../database/window-work-reading'
 import { TASK_IS_OPEN } from '../../shared/work-report-contracts'
 import {
   composeWhatEachPieceIsWaitingOn,
   NOTHING_IT_WAITS_ON,
 } from '../../shared/task-wait-vocabulary'
-import type { PieceRow, WhatAConversationIsWaitingOn } from '../../shared/task-contracts'
+import type { PieceRow, WhatAConversationIsWaitingOn, StateWork } from '../../shared/task-contracts'
 import { openQuestionsByWork, REQUEST_IS_OPEN, aPersonOwesAnAnswerIn } from '../../shared/questions'
 import type { LedgerWalk, RoutedRequest } from '../../shared/question-contracts'
 import type { Exchange, TaskRecordExchange } from '../../shared/last-exchange'

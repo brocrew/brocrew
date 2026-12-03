@@ -1,7 +1,7 @@
 import type { AppDatabase } from '../db/connection'
 import type { SessionStore, WindowOpenWork } from '../db/session-store'
 import { rowsUnreadOnce, type RowsUnread } from '../../shared/rows-unread'
-import type { PieceRow } from '../../shared/task-contracts'
+import type { PieceRow, StateWork } from '../../shared/task-contracts'
 import type { LedgerWalk, RaisedQuestion, WorkInHand } from '../../shared/question-contracts'
 import { TASK_IS_OPEN } from '../../shared/work-report-contracts'
 import { openWorkOf } from '../../shared/piece-called'
@@ -9,7 +9,6 @@ import { waitsOnWhoWrote } from '../../shared/tasks'
 import type { SkipNote } from '../../shared/rows-unread'
 type SkippedRow = Parameters<SkipNote>[0]
 
-export type StateWork = Pick<PieceRow, 'piece' | 'parent' | 'owner' | 'state' | 'givenAt'>
 type StateWait = StateWork & Pick<PieceRow, 'label' | 'statusLine'>
 type QueueStall = Pick<
   PieceRow,

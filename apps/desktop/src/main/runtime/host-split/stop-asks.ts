@@ -1,5 +1,9 @@
 import { type Caller, whoDidIt, aPersonTypedIt, mayControl } from '../conversation-caller'
-import type { AgentMessageKind, WorkInterruptedEvent } from '../../../shared/task-contracts'
+import type {
+  AgentMessageKind,
+  WorkInterruptedEvent,
+  StateWork,
+} from '../../../shared/task-contracts'
 import type {
   FactsAQueueCarries,
   MessageNowOutcome,
@@ -26,7 +30,6 @@ import type {
 } from '../../../shared/conversation-events'
 import type { CardReads } from './answer-reads'
 import type { ItsLedger, StateLedger, WorkOutOf } from '../work-records'
-import type { StateWork } from '../../database/window-work-reading'
 import type { AgentState } from '../../../shared/agent-state-contracts'
 import type { TurnOrigin } from '../turn-origin'
 import type { HandedPath } from '../../../shared/attachment-contracts'

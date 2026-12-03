@@ -10,10 +10,10 @@ import type { ArchivedConversations } from '../../archived-file'
 import type { InstructionAskWaiting } from '../../../shared/own-instructions'
 import type { RowsUnread } from '../../../shared/rows-unread'
 import type { ItsLedger, WorkOutOf, StateLedger } from '../work-records'
-import type { StateWork } from '../../database/window-work-reading'
 import type {
   WhatAConversationIsWaitingOn,
   ConversationWaiting,
+  StateWork,
 } from '../../../shared/task-contracts'
 import type { CardReads } from './answer-reads'
 import type { WindowReadQuery, WindowReadResult } from '../../database/window-read-protocol'
