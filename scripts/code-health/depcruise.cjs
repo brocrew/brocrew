@@ -76,11 +76,11 @@ module.exports = {
       to: { path: '(^|/)node_modules/.*better-sqlite3/' },
     },
     {
-      // Outside code reaches the layer through its entry, which the plan has not named yet: every
-      // import of the layer's files from outside is in the baseline until it does, and the count can
-      // only go down. The three files that wire the app (its start-up, the composition file and the
-      // runtime host) build the layer's readers and adapters, so they may name them. Values and
-      // types are counted apart.
+      // Outside code reaches the layer through its entry, `db/session-store.ts`: every other import
+      // of the layer's files from outside is in the baseline, and the count can only go down. The
+      // three files that wire the app (its start-up, the composition file and the runtime host)
+      // build the layer's readers and adapters, so they may name them. Values and types are
+      // counted apart.
       name: 'database-internals-not-imported-by-value',
       severity: 'error',
       from: {
@@ -92,7 +92,11 @@ module.exports = {
           '^apps/desktop/src/main/runtime/runtime-host\\.ts$',
         ],
       },
-      to: { path: '^apps/desktop/src/main/(db|database)/', dependencyTypesNot: ['type-only'] },
+      to: {
+        path: '^apps/desktop/src/main/(db|database)/',
+        pathNot: '^apps/desktop/src/main/db/session-store\\.ts$',
+        dependencyTypesNot: ['type-only'],
+      },
     },
     {
       name: 'database-internals-not-imported-as-types',
@@ -106,7 +110,11 @@ module.exports = {
           '^apps/desktop/src/main/runtime/runtime-host\\.ts$',
         ],
       },
-      to: { path: '^apps/desktop/src/main/(db|database)/', dependencyTypes: ['type-only'] },
+      to: {
+        path: '^apps/desktop/src/main/(db|database)/',
+        pathNot: '^apps/desktop/src/main/db/session-store\\.ts$',
+        dependencyTypes: ['type-only'],
+      },
     },
     layer('main-not-to-renderer-or-preload', 'main', 'renderer|preload'),
     layer('preload-not-to-main-or-renderer', 'preload', 'main|renderer'),
