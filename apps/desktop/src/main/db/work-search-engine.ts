@@ -4,7 +4,7 @@ import type { Provider } from '@brobot2/shared'
 import { z } from 'zod'
 import {
   clippedWorkText,
-  searchText,
+  fieldsMatch,
   searchWords,
   WORK_SEARCH_BOUNDS,
   WORK_SEARCH_GROUP_BOUNDS,
@@ -19,6 +19,7 @@ import {
 import type { PieceRow, StatusLine } from '../../shared/task-contracts'
 import { derivePieces } from '../../shared/tasks'
 import { formOfName } from '../../shared/documents'
+import { pathTail } from '../../shared/path-tail'
 import { workFileGroup } from '../../shared/work-file-groups'
 import { describeConversationForRead, isRecordedServiceConversation } from './conversation-address'
 import { createSessionStore, type SessionStore } from './session-store'
@@ -67,6 +68,8 @@ type Candidate = Point & {
   profile: string | null
   provider: Provider | null
   archivedAt: number | null
+  /** The folder it works in, or `null` for a title match, which is a hit whatever its folder. */
+  cwd: string | null
 }
 type MatchedTask = {
   id: string
@@ -138,11 +141,6 @@ const CANDIDATES =
   'FROM provider_session s LEFT JOIN agent_identity a ON a.id = s.agent_identity_id'
 const DATE_SCOPE =
   '(@profile IS NULL OR a.slug = @profile) AND s.updated_at >= @from AND s.updated_at <= @to'
-const matches = (words: readonly string[], fields: readonly (string | null)[]): boolean => {
-  const typed = fields.join('\n').toLocaleLowerCase('en')
-  const read = fields.map((field) => searchText(field ?? '')).join('\n')
-  return words.every((word) => read.includes(word) || typed.includes(word))
-}
 
 function latestRecordedStatus(pieces: readonly PieceRow[], root: StatusLine | null) {
   let latest: StatusLine | null = null
@@ -403,7 +401,7 @@ export class WorkSearchEngine {
     checkpoint?.({ ok: true, page: result(false) })
 
     const titles = titleFirst
-      ? matchingWorkTitles(this.db, high, includeMetadata, (title) => matches(words, [title]))
+      ? matchingWorkTitles(this.db, high, includeMetadata, (title) => fieldsMatch(words, [title]))
       : []
     const titleIds = new Set(titles.map(({ id }) => id))
     const toEnrich: { candidate: Candidate; titleIndex: number }[] = []
@@ -430,6 +428,7 @@ export class WorkSearchEngine {
             profile: title.profile,
             provider: title.provider,
             archivedAt: title.archivedAt,
+            cwd: null,
           },
           titleIndex: hits.length,
         })
@@ -460,7 +459,7 @@ export class WorkSearchEngine {
         ? []
         : (this.db
             .prepare(
-              'SELECT s.id, s.updated_at AS at, a.slug AS profile, ' +
+              'SELECT s.id, s.updated_at AS at, a.slug AS profile, s.cwd AS cwd, ' +
                 (includeMetadata
                   ? 's.provider AS provider, archived.archived_at AS archivedAt '
                   : 'NULL AS provider, NULL AS archivedAt ') +
@@ -752,7 +751,7 @@ export class WorkSearchEngine {
       .filter(
         (task) =>
           eligible(task) &&
-          matches(
+          fieldsMatch(
             words,
             query.titlesAndBriefs === true
               ? [task.title, task.brief]
@@ -773,11 +772,18 @@ export class WorkSearchEngine {
     const matchesConversation =
       query.scope === undefined &&
       query.state === undefined &&
-      matches(
+      fieldsMatch(
         words,
         query.titlesAndBriefs === true
           ? [profileFallback ? null : title]
-          : [address, title, candidate.profile, latest?.text ?? null],
+          : [
+              address,
+              title,
+              candidate.profile,
+              latest?.text ?? null,
+              // The name of the folder it works in, as the conversation's row shows it.
+              candidate.cwd === null ? null : pathTail(candidate.cwd),
+            ],
       )
     if (!matchesConversation && matched.length === 0) return null
 

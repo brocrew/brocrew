@@ -19,7 +19,7 @@ export const WORK_SEARCH_WORDS = {
   changing: 'Results may change when work is edited.',
   transcripts: 'To search what was said in conversations, use search_past_work.',
   description:
-    "Find conversations by label, title, profile, keywords and date. It searches conversation titles, task titles, briefs, definitions of done and status lines, ended work included. Each row is one conversation: conversation <address> · <title>, its profile, when it was last active, its latest status line, and the tasks that matched. It only reads. To see one conversation's tasks, use list_tasks with conversation; to read its turns, read_transcript. Read before you ask: asking wakes a conversation and reloads its context.",
+    "Find conversations by label, title, profile, keywords and date. It searches conversation titles and folder names, task titles, briefs, definitions of done and status lines, ended work included. Each row is one conversation: conversation <address> · <title>, its profile, when it was last active, its latest status line, and the tasks that matched. It only reads. To see one conversation's tasks, use list_tasks with conversation; to read its turns, read_transcript. Read before you ask: asking wakes a conversation and reloads its context.",
 } as const
 
 export const WORK_SEARCH_RAILS = [

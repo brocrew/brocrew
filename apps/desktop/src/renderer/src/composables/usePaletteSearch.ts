@@ -8,6 +8,7 @@ import type {
   WorkSearchQuery,
   WorkSearchResult,
 } from '../../../shared/work-search'
+import { WORK_SEARCH_WORDS } from '../../../shared/work-search-words'
 import { appClosing } from '../lib/app-closing'
 import { fullTime } from '../lib/clock'
 import { useProviderLabel } from './useProviderLabel'
@@ -296,6 +297,8 @@ export function usePaletteSearch(
       : `${searchHits.value.length} shown.`
     return [
       count,
+      // Show more read the details of conversations already listed, so it added no row.
+      ...(page.title_details_of_shown === true ? [WORK_SEARCH_WORDS.detailsOfShown] : []),
       ...(gaps.length ? [`${gaps.join(' · ')}.`] : []),
       ...(searchIncomplete.value ? ['Results may be incomplete.'] : []),
     ].join(' ')

@@ -254,17 +254,29 @@ export const workSearchResult = z
  * "Card-842" reads "card 842" and a curly apostrophe reads like a straight one, as transcript search
  * reads them.
  */
-export function searchText(text: string): string {
+function searchText(text: string): string {
   return text
     .toLocaleLowerCase('en')
     .replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ')
     .trim()
 }
 
-/** The words searched for, read as {@link searchText} reads text. A word of punctuation alone stays as typed. */
+/** What was typed, read as {@link searchText} reads text. Punctuation alone stays as typed. */
+export function searchPhrase(typed: string): string {
+  return searchText(typed) || typed.toLocaleLowerCase('en').trim()
+}
+
+/** The words searched for, each read as {@link searchPhrase} reads it. */
 export function searchWords(words: string | undefined): readonly string[] {
-  const typed = (words ?? '').toLocaleLowerCase('en').trim().split(/\s+/u).filter(Boolean)
-  return [...new Set(typed.map((word) => searchText(word) || word))]
+  const typed = (words ?? '').trim().split(/\s+/u).filter(Boolean)
+  return [...new Set(typed.map(searchPhrase))]
+}
+
+/** Whether each word is in one of the fields, read as {@link searchText} reads them or as typed. */
+export function fieldsMatch(words: readonly string[], fields: readonly (string | null)[]): boolean {
+  const typed = fields.join('\n').toLocaleLowerCase('en')
+  const read = fields.map((field) => searchText(field ?? '')).join('\n')
+  return words.every((word) => read.includes(word) || typed.includes(word))
 }
 
 export function clippedWorkText(

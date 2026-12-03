@@ -15,6 +15,7 @@ import type {
 } from '../../shared/runtime-ipc'
 import { DEFAULT_PROFILE_ID, foldProfileName, isNotImported } from '../../shared/runtime-ipc'
 import { libraryProviderId } from '../../shared/runtime-ipc-parts/library-vocabulary'
+import { fieldsMatch, searchPhrase } from '../../shared/work-search'
 
 export type { LibraryEntry, LibraryFilters, LibraryPage, LibraryQuery }
 
@@ -401,14 +402,12 @@ function stableId(row: RecordedSession): string {
  * would be a different feature with a different cost, not a bigger version of this one.
  */
 function matches(entry: LibraryEntry, query: string | undefined, displayTitle: string): boolean {
-  const needle = (query ?? '').trim().toLowerCase()
-  if (needle === '') return true
-  return (
-    displayTitle.toLowerCase().includes(needle) ||
-    entry.title.toLowerCase().includes(needle) ||
-    entry.preview.toLowerCase().includes(needle) ||
-    entry.cwd.toLowerCase().includes(needle) ||
-    entry.provider.includes(needle)
+  const typed = (query ?? '').trim()
+  if (typed === '') return true
+  // Read as work search reads text, so punctuation is a gap between words; still one phrase.
+  return fieldsMatch(
+    [searchPhrase(typed)],
+    [displayTitle, entry.title, entry.preview, entry.cwd, entry.provider],
   )
 }
 
