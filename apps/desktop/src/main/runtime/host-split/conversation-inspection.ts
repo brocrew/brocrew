@@ -43,6 +43,29 @@ function noPageBefore(next: number): HistoryWindow {
   return { entries: [], from: next, hasOlder: next > 0, turnAligned: true }
 }
 
+/**
+ * A page of a conversation's turns and the work-ancestry context that reads it. A live
+ * conversation's seed stands in for the context when it covers this very page.
+ */
+export function readHistoryPage(
+  store: Pick<SessionStore, 'turnWindow' | 'ancestryContext'>,
+  sessionId: string,
+  options: { before?: number; turns?: number },
+  seed?: LiveHistoryState['ancestrySeed'],
+) {
+  const window = store.turnWindow(sessionId, {
+    turns: options.turns ?? HISTORY_WINDOW_TURNS,
+    maxEvents: HISTORY_WINDOW_MAX_EVENTS,
+    ...(options.before === undefined ? {} : { before: options.before }),
+  })
+  const through = window.entries.at(-1)?.ordinal ?? -1
+  const context =
+    seed?.from === window.from && seed.through === through
+      ? seed.context
+      : store.ancestryContext(sessionId, window.entries, through, HISTORY_WINDOW_MAX_EVENTS)
+  return { window, through, context }
+}
+
 /** How many lines, ledger rows or archived frames one page of a turn's reading takes (W4.164). */
 const TURN_AS_SENT_PAGE = 2_000
 
@@ -424,25 +447,15 @@ export class ConversationInspection {
 
   historyWindow(sessionId: string, options: { before?: number; turns?: number }): HistoryWindow {
     const provider = this.deps.store.recordedOne(sessionId)?.provider
-    const window = this.deps.store.turnWindow(sessionId, {
-      turns: options.turns ?? HISTORY_WINDOW_TURNS,
-      maxEvents: HISTORY_WINDOW_MAX_EVENTS,
-      ...(options.before === undefined ? {} : { before: options.before }),
-    })
-    const first = window.entries[0]
-    const last = window.entries.at(-1)
     const live =
       options.before === undefined ? this.ops.liveSessionForHistory(sessionId) : undefined
-    const cached = live?.ancestrySeed
-    const ancestryContext =
-      cached?.from === window.from && cached.through === (last?.ordinal ?? -1)
-        ? cached.context
-        : this.deps.store.ancestryContext(
-            sessionId,
-            window.entries,
-            last?.ordinal ?? -1,
-            HISTORY_WINDOW_MAX_EVENTS,
-          )
+    const {
+      window,
+      through,
+      context: ancestryContext,
+    } = readHistoryPage(this.deps.store, sessionId, options, live?.ancestrySeed)
+    const first = window.entries[0]
+    const last = window.entries.at(-1)
     const pageOrdinals = new Set(window.entries.map((row) => row.ordinal))
     let ancestryPosition = 0
     const projected = ancestryContext.epochs.map((epoch, index) => {
@@ -484,7 +497,7 @@ export class ConversationInspection {
       live.workAncestryAfter = final.epoch.after
       live.ancestrySeed = {
         from: window.from,
-        through: last?.ordinal ?? -1,
+        through,
         context: ancestryContext,
       }
     }

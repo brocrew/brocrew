@@ -4,8 +4,6 @@ import type { ReopenedEvent } from '../../../shared/conversation-events'
 import {
   type ResumedSession,
   type HistoryWindow,
-  HISTORY_WINDOW_TURNS,
-  HISTORY_WINDOW_MAX_EVENTS,
   type QueuedMessageDisclosure,
   type SessionHandover,
 } from '../../../shared/runtime-ipc'
@@ -13,7 +11,6 @@ import { SessionUnavailable } from '../session-unavailable'
 import {
   aRowADeliveryCanStart,
   type ThreadLeadRow,
-  type SessionStore,
   type LiveSessionRow,
 } from '../../db/session-store'
 import { DEFAULT_PROFILE_ID } from '../../connections/homes'
@@ -24,7 +21,7 @@ import { BUILT_IN_SKILLS_FAILURE } from '../../../shared/built-in-skills'
 import { errorMessage } from '@brobot2/runtime/wire-values'
 import { externalMcpContext } from './server-requests'
 import { workFoldersIn } from './whose-words'
-import { noPageBefore } from './conversation-inspection'
+import { noPageBefore, readHistoryPage } from './conversation-inspection'
 import {
   instructionsFor,
   approvalDisclosure,
@@ -366,27 +363,12 @@ export class ReopenAndAttach {
     // starting the provider and exclude the new life's events.
     // A background resume seeds only core work relationships; its history is not delivered.
     let startingOrdinal: number
-    let ancestryWindow: ReturnType<SessionStore['turnWindow']> | undefined
-    let ancestryContext: ReturnType<SessionStore['ancestryContext']> | undefined
+    let ancestry: ReturnType<typeof readHistoryPage> | undefined
     let history: HistoryWindow
     try {
       startingOrdinal = this.host.deps.store.nextOrdinal(sessionId)
-      ancestryWindow =
-        page === 'not-read'
-          ? this.host.deps.store.turnWindow(sessionId, {
-              turns: HISTORY_WINDOW_TURNS,
-              maxEvents: HISTORY_WINDOW_MAX_EVENTS,
-            })
-          : undefined
-      ancestryContext =
-        ancestryWindow === undefined
-          ? undefined
-          : this.host.deps.store.ancestryContext(
-              sessionId,
-              ancestryWindow.entries,
-              ancestryWindow.entries.at(-1)?.ordinal ?? -1,
-              HISTORY_WINDOW_MAX_EVENTS,
-            )
+      ancestry =
+        page === 'not-read' ? readHistoryPage(this.host.deps.store, sessionId, {}) : undefined
       history =
         page === 'not-read' ? noPageBefore(startingOrdinal) : this.host.historyWindow(sessionId, {})
     } catch (error) {
@@ -415,28 +397,28 @@ export class ReopenAndAttach {
       continuesARecording: true,
       onRegistered: (registered) => {
         registered.workAncestryAfter =
-          ancestryContext?.epochs.at(-1)?.after ??
+          ancestry?.context.epochs.at(-1)?.after ??
           [...history.entries].reverse().find((row) => row.workAncestry !== undefined)?.workAncestry
             ?.after ??
           -1
         const rows =
-          ancestryWindow === undefined
+          ancestry === undefined
             ? [...history.entries.flatMap((entry) => [...(entry.ancestryContext ?? []), entry])]
-            : [...(ancestryContext?.entries ?? []), ...ancestryWindow.entries]
+            : [...ancestry.context.entries, ...ancestry.window.entries]
         registered.workAncestry.seedRows(
           [...new Map(rows.map((row) => [row.ordinal, row])).values()].sort(
             (a, b) => a.ordinal - b.ordinal,
           ),
-          ancestryContext?.epochs.at(-1) ??
+          ancestry?.context.epochs.at(-1) ??
             [...history.entries].reverse().find((row) => row.workAncestry !== undefined)
               ?.workAncestry ??
             history.workAncestry ?? { missing: [], truncated: false },
         )
-        if (ancestryWindow !== undefined && ancestryContext !== undefined)
+        if (ancestry !== undefined)
           registered.ancestrySeed = {
-            from: ancestryWindow.from,
-            through: ancestryWindow.entries.at(-1)?.ordinal ?? -1,
-            context: ancestryContext,
+            from: ancestry.window.from,
+            through: ancestry.through,
+            context: ancestry.context,
           }
       },
       instructions: instructions?.instructions,
