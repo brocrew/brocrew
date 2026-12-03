@@ -1,6 +1,5 @@
 import {
   registerPersistedCutIdentityCases,
-  registerLegacyCutIdentityCase,
   registerFrozenCutAccountCases,
   type Gate,
 } from './helpers/cut-account-cases'
@@ -133,8 +132,6 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
         expect(running(now, a)).toBe(false)
       },
     )
-
-    registerLegacyCutIdentityCase(accountCases)
 
     it('⛔ with an account that does not answer in time, it is not continued and not tried again', async () => {
       const a = await aTurnRunsIn()

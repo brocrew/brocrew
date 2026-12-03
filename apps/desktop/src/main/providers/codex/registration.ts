@@ -39,5 +39,3 @@ export const codexFacts: ProviderFacts = {
   skills,
   keptRules,
 }
-
-export { isNativeAccountTag as isRecordedAccountTag } from '@brobot2/runtime/codex'

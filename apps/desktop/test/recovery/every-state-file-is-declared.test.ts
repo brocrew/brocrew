@@ -62,6 +62,8 @@ describe('what the app puts in a workspace', () => {
 
   it('names each place by a quoted name or a constant holding one', () => {
     expect(namesOnTheWorkspace(MAIN, [SHARED]).unread).toEqual([
+      // Looks for each file builds before 0.2.18 kept, by the names in its own list.
+      'database/sqlite/workspace/side-file-import.ts: name',
       // Reads the list of workspaces, which sits beside them.
       'dock-label.ts: basename(listFile)',
       // Writes the state files, by their declared names.
