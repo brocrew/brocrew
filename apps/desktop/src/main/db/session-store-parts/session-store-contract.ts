@@ -49,11 +49,6 @@ import {
 } from '../../../shared/conversation-title'
 import type { ScheduleLevel } from '../../../shared/agent-state-contracts'
 import { type OwnNotesStore } from '../../database/sqlite/agents/own-notes-store'
-import type {
-  MethodChangeIntent,
-  MethodChangeRecord,
-  MethodFileState,
-} from '../../database/methods'
 import { type Committed } from '../../database/committed-changes'
 import type {
   PastWorkSearchResult,
@@ -229,25 +224,9 @@ export interface SessionStore extends OwnNotesStore, WorkLedgerRead, ForestStore
     at: number,
   ): OwnInstructionsVersion | null
   instructionUnread(profileSlug: string): InstructionUnread
-  beginMethodChange(
-    profileSlug: string,
-    said: MethodChangeIntent,
-    by: ActedBy,
-    at: number,
-  ): MethodChangeRecord | null
-  settleMethodChange(
-    profileSlug: string,
-    id: string,
-    outcome: 'done' | 'partial',
-    actual: readonly MethodFileState[],
-    by: ActedBy,
-  ): boolean
   hasPendingMethodChange(profileSlug: string): boolean
-  methodChange(profileSlug: string, id: string): MethodChangeRecord | null
-  methodChanges(profileSlug: string, offset?: number, limit?: number): readonly MethodChangeRecord[]
   markInstructionsSeen(profileSlug: string, version: number, by: ActedBy): boolean
   memoryAmendmentsOf(profileSlug: string): readonly MemoryAmendment[]
-  writeMemoryAmendment(said: MemoryAmendmentWrite, at: number): MemoryAmendment | null
   beginMemoryAmendment(said: MemoryAmendmentWrite, at: number): MemoryAmendment | null
   settleMemoryAmendment(
     profileSlug: string,
@@ -681,7 +660,6 @@ export interface SessionStore extends OwnNotesStore, WorkLedgerRead, ForestStore
   routedRequestsOf(sessionId: string, unread?: RowsUnread): readonly RoutedRequest[]
   questionsRoutedTo(parentSessionId: string, unread?: RowsUnread): readonly RoutedRequest[]
   whoRoutedToWhom(): readonly { readonly asker: string; readonly parent: string }[]
-  conversationsHoldingACopyOf(requestId: string): readonly string[]
   fillQuestionCopies(rows: number, bytes: number): QuestionCopySlice
   latestMoveOffer?(
     sessionId: string,

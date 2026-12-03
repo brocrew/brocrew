@@ -7,6 +7,7 @@ import { openDatabase, type AppDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { agentIdentityRowId } from '../src/shared/identity'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
+import { amendmentWritten } from './lib/memory-amendment-written'
 import { legacyIdentity } from './fixtures/legacy-migration-data'
 import { MEMORY_AMENDMENT } from '../src/shared/agent-memory'
 import { runtimeCommandSchema } from '../src/main/runtime/ipc'
@@ -38,9 +39,7 @@ let clock: number
 const write = (said: Written): Change | null => {
   let result: Change | null = null
   expect(() => {
-    result = (
-      store.writeMemoryAmendment as unknown as (said: Written, at: number) => Change | null
-    )(said, clock++)
+    result = amendmentWritten(store, said, clock++) as unknown as Change | null
   }, 'unsupported or stale restoration returns a refusal, not a SQL exception').not.toThrow()
   return result
 }
@@ -333,19 +332,5 @@ describe('memory restoration keeps absence, source and author in the existing hi
     } finally {
       old.close()
     }
-  })
-  it('keeps ordinary legacy amendment results and attribution unchanged', () => {
-    const source = removed()
-    expect(source).toEqual({
-      id: 'mem:lark:1',
-      seq: 1,
-      provider: 'claude',
-      entry,
-      act: 'removed',
-      by: person,
-      textBefore: saved,
-      textAfter: null,
-      at: 1000,
-    })
   })
 })

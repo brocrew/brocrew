@@ -15,10 +15,9 @@ import { buildLineage } from '../src/main/recovery/database-facts'
 const migrations = join(dirname(fileURLToPath(import.meta.url)), '../src/main/db/migrations')
 
 /**
- * The conversations holding a passed-up copy of a question are found by the copy's key: a derived
- * table its triggers keep current, filled for older rows in bounded slices, read only once full,
- * and checked against the ledger row itself. Until then, and whenever its index is missing, the
- * exact query over the ledger answers.
+ * A passed-up copy of a question is kept in a derived table by triggers, filled for older rows in
+ * bounded slices. These cases read that table directly, with the key's own type and each copy
+ * checked against its ledger row.
  */
 describe('question copies are kept by triggers and filled in slices', () => {
   let folder: string
@@ -66,6 +65,20 @@ describe('question copies are kept by triggers and filled in slices', () => {
     }
     throw new Error('the copies never finished filling')
   }
+  const held = (key: string): string[] =>
+    (
+      db
+        .prepare(
+          `SELECT DISTINCT e.session_id AS id
+             FROM question_copy q INDEXED BY question_copy_key_idx
+             JOIN events e ON e.id = q.event_id
+            WHERE q.passed_up_from = ?
+              AND e.type = 'question_asked'
+              AND CASE WHEN json_valid(e.payload) THEN json_extract(e.payload, '$.passedUpFrom') END = ?
+            ORDER BY e.session_id`,
+        )
+        .all(key, key) as { id: string }[]
+    ).map((row) => row.id)
   const progress = () =>
     db.prepare('SELECT done FROM question_copy_progress WHERE id = 1').get() as { done: number }
   const exists = (type: string, name: string) =>
@@ -95,7 +108,7 @@ describe('question copies are kept by triggers and filled in slices', () => {
     expect(progress().done).toBe(0)
   })
 
-  it('answers the same ordered conversations before and after the copies are full', () => {
+  it('holds the same ordered conversations before and after the copies are full', () => {
     question('gamma', 'first')
     question('alpha', 'first')
     question('beta', 'second')
@@ -104,21 +117,11 @@ describe('question copies are kept by triggers and filled in slices', () => {
     question('beta', null)
     question('gamma', 5)
     const keys = ['first', 'second', '5', 'none']
-    const before = keys.map((key) => store.conversationsHoldingACopyOf(key))
+    const before = keys.map((key) => held(key))
     expect(before[0]).toEqual(['alpha', 'gamma'])
     expect(fillToTheEnd().state).toBe('done')
     expect(progress().done).toBe(1)
-    expect(keys.map((key) => store.conversationsHoldingACopyOf(key))).toEqual(before)
-  })
-
-  it('until the fill is done, rows older than the copies are still found, by the ledger query', () => {
-    question('alpha', 'first')
-    question('beta', 'first')
-    // As rows written before the triggers existed: in the ledger, with no copy yet.
-    db.exec('DELETE FROM question_copy')
-    expect(store.conversationsHoldingACopyOf('first')).toEqual(['alpha', 'beta'])
-    fillToTheEnd()
-    expect(store.conversationsHoldingACopyOf('first')).toEqual(['alpha', 'beta'])
+    expect(keys.map((key) => held(key))).toEqual(before)
   })
 
   it('a torn or keyless question is written and has no copy', () => {
@@ -132,7 +135,7 @@ describe('question copies are kept by triggers and filled in slices', () => {
   it('a numeric key matches only as the ledger query matches it', () => {
     question('alpha', 5)
     fillToTheEnd()
-    expect(store.conversationsHoldingACopyOf('5')).toEqual([])
+    expect(held('5')).toEqual([])
     // The copy keeps the key's own type, as the ledger's JSON holds it.
     expect(db.prepare('SELECT typeof(passed_up_from) AS type FROM question_copy').get()).toEqual({
       type: 'integer',
@@ -146,12 +149,12 @@ describe('question copies are kept by triggers and filled in slices', () => {
     db.prepare(
       "UPDATE events SET payload = json_set(payload, '$.passedUpFrom', 'other') WHERE id = ?",
     ).run(moved)
-    expect(store.conversationsHoldingACopyOf('first')).toEqual(['beta'])
-    expect(store.conversationsHoldingACopyOf('other')).toEqual(['alpha'])
+    expect(held('first')).toEqual(['beta'])
+    expect(held('other')).toEqual(['alpha'])
     store.discardGeneration('beta', 1, 100)
-    expect(store.conversationsHoldingACopyOf('first')).toEqual([])
+    expect(held('first')).toEqual([])
     db.prepare('DELETE FROM events WHERE id = ?').run(moved)
-    expect(store.conversationsHoldingACopyOf('other')).toEqual([])
+    expect(held('other')).toEqual([])
   })
 
   it('resumes from an older cursor after questions were updated and deleted', () => {
@@ -177,9 +180,9 @@ describe('question copies are kept by triggers and filled in slices', () => {
       { event_id: updated, passed_up_from: 'after' },
       { event_id: remaining, passed_up_from: 'remaining' },
     ])
-    expect(store.conversationsHoldingACopyOf('before')).toEqual([])
-    expect(store.conversationsHoldingACopyOf('after')).toEqual(['alpha'])
-    expect(store.conversationsHoldingACopyOf('remaining')).toEqual(['beta'])
+    expect(held('before')).toEqual([])
+    expect(held('after')).toEqual(['alpha'])
+    expect(held('remaining')).toEqual(['beta'])
   })
 
   it('a copy left stale while a trigger was missing is repaired at the next open', () => {
@@ -193,8 +196,8 @@ describe('question copies are kept by triggers and filled in slices', () => {
     expect(exists('trigger', 'question_copy_update')).toBe(true)
     expect(progress().done).toBe(0)
     fillToTheEnd()
-    expect(store.conversationsHoldingACopyOf('B')).toEqual(['alpha'])
-    expect(store.conversationsHoldingACopyOf('A')).toEqual([])
+    expect(held('B')).toEqual(['alpha'])
+    expect(held('A')).toEqual([])
   })
 
   it('a copy table that went missing while its fill was said done starts the fill again at open', () => {
@@ -203,7 +206,6 @@ describe('question copies are kept by triggers and filled in slices', () => {
     db.exec('DROP TABLE question_copy')
     reopen()
     expect(progress().done).toBe(0)
-    expect(store.conversationsHoldingACopyOf('first')).toEqual(['alpha'])
   })
 
   it('opening reads no ledger row to decide whether the copies are whole', () => {
@@ -219,7 +221,7 @@ describe('question copies are kept by triggers and filled in slices', () => {
     expect(read).toEqual([])
   })
 
-  it('a missing index over a filled table is not rebuilt: the ledger query answers', () => {
+  it('a missing index over a filled table is not rebuilt, and the fill says so', () => {
     question('alpha', 'first')
     fillToTheEnd()
     db.exec('DROP INDEX question_copy_key_idx')
@@ -227,7 +229,6 @@ describe('question copies are kept by triggers and filled in slices', () => {
     expect(exists('index', 'question_copy_key_idx')).toBe(false)
     expect(progress().done).toBe(0)
     expect(store.fillQuestionCopies(200, 256 * 1024).state).toBe('unindexed')
-    expect(store.conversationsHoldingACopyOf('first')).toEqual(['alpha'])
     expect(console.warn).toHaveBeenCalledWith(expect.stringContaining('question_copy_key_idx'))
   })
 
@@ -387,6 +388,6 @@ describe('question copies are kept by triggers and filled in slices', () => {
     }
     reopen()
     expect(progress().done).toBe(1)
-    expect(store.conversationsHoldingACopyOf('first')).toEqual(['alpha', 'beta'])
+    expect(held('first')).toEqual(['alpha', 'beta'])
   })
 })

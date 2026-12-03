@@ -138,17 +138,6 @@ export function ensureQuestionCopies(
       )
 }
 
-/** Whether readers may use the copies: the fill is done and the index is there. */
-export function questionCopiesReady(db: AppDatabase): boolean {
-  try {
-    const row = db.prepare('SELECT done FROM question_copy_progress WHERE id = 1').get() as
-      { done: number } | undefined
-    return row?.done === 1 && present(db, 'index', INDEX)
-  } catch {
-    return false
-  }
-}
-
 /** What one slice did. */
 export type QuestionCopySlice =
   | { readonly state: 'filled' | 'done'; readonly visited: number; readonly matched: number }

@@ -99,13 +99,8 @@ type AgentIdentitiesMethods = Pick<
   | 'undoOwnInstructions'
   | 'instructionUnread'
   | 'markInstructionsSeen'
-  | 'beginMethodChange'
-  | 'settleMethodChange'
   | 'hasPendingMethodChange'
-  | 'methodChange'
-  | 'methodChanges'
   | 'memoryAmendmentsOf'
-  | 'writeMemoryAmendment'
   | 'beginMemoryAmendment'
   | 'settleMemoryAmendment'
   | 'hasPendingMemoryAmendment'
@@ -669,30 +664,11 @@ export function createAgentIdentitiesPart(deps: AgentIdentitiesPartDeps) {
     instructionUnread: knowledgeHistory.instructionUnread,
     markInstructionsSeen: knowledgeHistory.markInstructionsSeen,
 
-    beginMethodChange(profileSlug, said, by, at) {
-      return methodChangeStore.begin(agentIdentityRowId(foldProfileName(profileSlug)), said, by, at)
-    },
-    settleMethodChange(profileSlug, id, outcome, actual, by) {
-      return methodChangeStore.settle(
-        agentIdentityRowId(foldProfileName(profileSlug)),
-        id,
-        outcome,
-        actual,
-        by,
-      )
-    },
     hasPendingMethodChange(profileSlug) {
       return methodChangeStore.hasPending(agentIdentityRowId(foldProfileName(profileSlug)))
     },
-    methodChange(profileSlug, id) {
-      return methodChangeStore.read(agentIdentityRowId(foldProfileName(profileSlug)), id)
-    },
-    methodChanges(profileSlug, offset = 0, limit = 50) {
-      return methodChangeStore.list(agentIdentityRowId(foldProfileName(profileSlug)), offset, limit)
-    },
 
     memoryAmendmentsOf: knowledgeHistory.memoryAmendmentsOf,
-    writeMemoryAmendment: knowledgeHistory.writeMemoryAmendment,
     beginMemoryAmendment: knowledgeHistory.beginMemoryAmendment,
     settleMemoryAmendment: knowledgeHistory.settleMemoryAmendment,
     hasPendingMemoryAmendment: knowledgeHistory.hasPendingMemoryAmendment,

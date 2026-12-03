@@ -28,10 +28,10 @@ import { failureAtTurnEnd } from '../../../shared/piece-fold'
 import type { QuestionAskedEvent, RoutedRequest } from '../../../shared/question-contracts'
 import { MAX_TURN_PARTS, theMessagesOf } from '../../../shared/runtime-ipc'
 import { type ActedBy, actedByFrom } from '../../../shared/who-did-it'
-import type { AppDatabase, AppStatement } from '../connection'
+import type { AppDatabase } from '../connection'
 import { FOLD_TERM } from '../fold-index'
 import type { EventRow } from '../ledger-row-types'
-import { fillQuestionCopies, questionCopiesReady } from '../question-copies'
+import { fillQuestionCopies } from '../question-copies'
 import type { RowsUnread, SkipNote } from '../../../shared/rows-unread'
 import {
   aStoredObject,
@@ -107,7 +107,6 @@ type QuestionsMethods = Pick<
   | 'lastExplicitStopRequest'
   | 'questionsRaisedIn'
   | 'questionStatesIn'
-  | 'conversationsHoldingACopyOf'
   | 'fillQuestionCopies'
   | 'whoRoutedToWhom'
   | 'theRequestRouted'
@@ -148,15 +147,6 @@ export function createQuestionsPart(deps: QuestionsPartDeps) {
       WHERE type = 'request_routed'
         AND CASE WHEN json_valid(payload) THEN json_extract(payload, '$.to') END IS NOT 'a-person'`,
   )
-  /** {@link SessionStore.conversationsHoldingACopyOf}'s conversations. */
-  const selectConversationsHoldingACopyOf = db.prepare(
-    `SELECT DISTINCT session_id AS id FROM events
-      WHERE type = 'question_asked'
-        AND CASE WHEN json_valid(payload) THEN json_extract(payload, '$.passedUpFrom') END = ?
-      ORDER BY session_id`,
-  )
-  /** The same conversations, by the copies' key, each checked against its ledger row. */
-  let selectConversationsByCopy: AppStatement | undefined
   const selectLatestMoveOffer = db.prepare(
     `SELECT payload FROM events INDEXED BY events_kind_owner_idx
       WHERE ${FOLD_TERM} AND session_id = ? AND generation = ? AND type = 'question_asked'
@@ -804,26 +794,6 @@ export function createQuestionsPart(deps: QuestionsPartDeps) {
     questionStatesIn(sessionId, unread) {
       return questionStatesInSession(sessionId, unread?.in(sessionId))
     },
-    conversationsHoldingACopyOf(requestId) {
-      // The copies only once they are full and indexed; until then, the exact read of the ledger.
-      const byCopy = questionCopiesReady(connection)
-        ? (selectConversationsByCopy ??= db.prepare(
-            `SELECT DISTINCT e.session_id AS id
-               FROM question_copy q INDEXED BY question_copy_key_idx
-               JOIN events e ON e.id = q.event_id
-              WHERE q.passed_up_from = ?
-                AND e.type = 'question_asked'
-                AND CASE WHEN json_valid(e.payload) THEN json_extract(e.payload, '$.passedUpFrom') END = ?
-              ORDER BY e.session_id`,
-          ))
-        : undefined
-      const rows =
-        byCopy === undefined
-          ? selectConversationsHoldingACopyOf.all(requestId)
-          : byCopy.all(requestId, requestId)
-      return (rows as { id: string }[]).map((row) => row.id)
-    },
-
     fillQuestionCopies(rows, bytes) {
       return fillQuestionCopies(connection, rows, bytes)
     },

@@ -134,14 +134,6 @@ describe('a realistic profile', () => {
     expect(decisions.sort()).toEqual(profile.expected.decisions)
   })
 
-  it('finds each passed-up copy where it was written', () => {
-    for (const [request, holders] of profile.expected.copyHolders) {
-      expect([...store.conversationsHoldingACopyOf(request)].sort(), request).toEqual(
-        [...holders].sort(),
-      )
-    }
-  })
-
   it('holds its asks, replacements and children', () => {
     expect(store.instructionAsksWaiting()).toHaveLength(profile.expected.instructionAsks)
     expect(store.mcpServerRequestsWaiting()).toHaveLength(profile.expected.mcpRequests)

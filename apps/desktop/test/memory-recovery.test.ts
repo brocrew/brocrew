@@ -147,7 +147,6 @@ describe('memory intent survives interruption before its single honest observati
     const api = recovery()
     const saved = api.beginMemoryAmendment(remove(), clock++)!
     expect(api.beginMemoryAmendment(remove({ provider: 'codex' }), clock++)).toBeNull()
-    expect(store.writeMemoryAmendment(remove(), clock++)).toBeNull()
     expect(store.removeAgentIdentity('lark')).toBe(false)
     expect(api.memoryAmendment('lark', saved.id)?.textBefore).toBe(text)
     expect(api.beginMemoryAmendment(remove({ profileSlug: 'wren' }), clock++)).not.toBeNull()

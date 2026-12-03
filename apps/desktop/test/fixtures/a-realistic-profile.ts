@@ -76,8 +76,6 @@ interface Expectation {
   readonly personQuestions: readonly string[]
   /** Open permission decisions waiting on a person, by asker and request id. */
   readonly decisions: readonly string[]
-  /** The conversations holding a copy of each passed-up request. */
-  readonly copyHolders: ReadonlyMap<string, readonly string[]>
   /** Unreadable rows planted per kind. */
   readonly malformed: { readonly routes: number; readonly questions: number }
   readonly instructionAsks: number
@@ -143,7 +141,6 @@ export function aRealisticProfile(file: string, size: ProfileSize, seed = 1): Re
   const openRoutes = new Map<string, Map<string, string>>()
   const personQuestions: string[] = []
   const decisions: string[] = []
-  const copyHolders = new Map<string, string[]>()
   const replacements = new Map<string, string>()
   const malformed = { routes: 0, questions: 0 }
   const children: string[] = []
@@ -268,11 +265,6 @@ export function aRealisticProfile(file: string, size: ProfileSize, seed = 1): Re
         questions: [],
         ...(copyOf === null ? {} : { passedUpFrom: copyOf.requestId }),
       })
-      if (copyOf !== null) {
-        const holders = copyHolders.get(copyOf.requestId) ?? []
-        if (!holders.includes(passer)) holders.push(passer)
-        copyHolders.set(copyOf.requestId, holders)
-      }
       const toPerson = kind >= 0.13 && kind < 0.2
       const recipient = pick(live.filter((id) => id !== passer))
       row(
@@ -384,7 +376,6 @@ export function aRealisticProfile(file: string, size: ProfileSize, seed = 1): Re
       openRoutes,
       personQuestions: personQuestions.sort(),
       decisions: decisions.sort(),
-      copyHolders,
       malformed,
       instructionAsks: asks,
       mcpRequests: asks,

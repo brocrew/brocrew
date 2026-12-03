@@ -20,6 +20,7 @@ import { createMemoryJournalLifetime } from '../src/main/memory-journal-lifetime
 import { openDatabase, type AppDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
+import { amendmentWritten } from './lib/memory-amendment-written'
 import {
   createMemoryService,
   type MemoryService,
@@ -570,7 +571,8 @@ describe('memory writes retain their intent under one profile lock until honest 
       }
       const source =
         edge === 'candidate'
-          ? store.writeMemoryAmendment(
+          ? amendmentWritten(
+              store,
               {
                 profileSlug: 'lark',
                 provider: 'codex',

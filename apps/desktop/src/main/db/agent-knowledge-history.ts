@@ -77,7 +77,6 @@ interface AgentKnowledgeHistory {
   instructionUnread(profileSlug: string): InstructionUnread
   markInstructionsSeen(profileSlug: string, version: number): boolean
   memoryAmendmentsOf(profileSlug: string): readonly MemoryAmendment[]
-  writeMemoryAmendment(said: MemoryAmendmentWrite, at: number): MemoryAmendment | null
   beginMemoryAmendment(said: MemoryAmendmentWrite, at: number): MemoryAmendment | null
   settleMemoryAmendment(
     profileSlug: string,
@@ -301,9 +300,8 @@ export function createAgentKnowledgeHistory(
   const appendMemoryAmendment = (
     said: MemoryAmendmentWrite,
     at: number,
-    outcome: 'pending' | 'done',
   ): MemoryAmendment | null => {
-    if (outcome === 'pending' && !validMemoryIntent(said, at)) return null
+    if (!validMemoryIntent(said, at)) return null
     const rowId = agentIdentityRowId(said.profileSlug)
     return db.transaction((): MemoryAmendment | null => {
       if (identityBySlug().get(foldProfileName(said.profileSlug)) === undefined) {
@@ -333,7 +331,7 @@ export function createAgentKnowledgeHistory(
             said.textAfter !== null
           )
             return null
-        } else if (said.act === 'corrected' && outcome === 'pending') {
+        } else if (said.act === 'corrected') {
           if (
             source.act !== 'corrected' ||
             said.textBefore !== source.textAfter ||
@@ -359,7 +357,7 @@ export function createAgentKnowledgeHistory(
         said.textAfter,
         at,
         said.sourceId ?? null,
-        outcome,
+        'pending',
       )
       return {
         id,
@@ -371,7 +369,7 @@ export function createAgentKnowledgeHistory(
         textBefore: said.textBefore,
         textAfter: said.textAfter,
         at,
-        ...(outcome === 'pending' ? { outcome } : {}),
+        outcome: 'pending',
         ...(said.sourceId === undefined ? {} : { sourceId: said.sourceId }),
       }
     })()
@@ -550,11 +548,8 @@ export function createAgentKnowledgeHistory(
       return rows.map(memoryAmendmentFrom)
     },
 
-    writeMemoryAmendment(said, at) {
-      return appendMemoryAmendment(said, at, 'done')
-    },
     beginMemoryAmendment(said, at) {
-      return appendMemoryAmendment(said, at, 'pending')
+      return appendMemoryAmendment(said, at)
     },
     settleMemoryAmendment(profileSlug, id, actual, by) {
       return memoryRecoveryStore.settle(

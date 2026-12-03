@@ -11,6 +11,7 @@ import type { RuntimeChangeMessage } from '../src/shared/runtime-ipc'
 import type { AppDatabase } from '../src/main/db/connection'
 import { type SessionStore } from '../src/main/db/session-store'
 import { NULL_SESSION_STORE } from './lib/null-session-store'
+import { methodChangesOf } from './lib/method-changes-of'
 import type { RuntimeEventSink, RuntimeHost } from '../src/main/runtime/runtime-host'
 import { executeRuntimeCommand, refusedDuringAQuit } from '../src/main/runtime/ipc'
 import {
@@ -420,7 +421,7 @@ describe('558 · every identity he has', () => {
   describe('§3 · the removal', () => {
     it('keeps an identity while its recoverable method change is unfinished', async () => {
       await host.createAgent({ slug: 'lark', displayName: null, provider: null })
-      const change = store.beginMethodChange(
+      const change = methodChangesOf(db, tick).beginMethodChange(
         'lark',
         {
           operation: 'delete',
@@ -452,7 +453,7 @@ describe('558 · every identity he has', () => {
       })
       expect(store.agentIdentities().some((one) => one.slug === 'lark')).toBe(true)
       expect(
-        store.settleMethodChange(
+        methodChangesOf(db, tick).settleMethodChange(
           'lark',
           change.id,
           'done',
@@ -468,7 +469,7 @@ describe('558 · every identity he has', () => {
       await host.createAgent({ slug: 'wren', displayName: null, provider: null })
       const remove = store.removeAgentIdentity
       store.removeAgentIdentity = (slug) => {
-        store.beginMethodChange(
+        methodChangesOf(db, tick).beginMethodChange(
           slug,
           {
             operation: 'delete',

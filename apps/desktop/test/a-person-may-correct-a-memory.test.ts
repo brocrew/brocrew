@@ -19,6 +19,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { type AppDatabase, openDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
+import { amendmentWritten } from './lib/memory-amendment-written'
+import { agentIdentityRowId } from '../src/shared/identity'
 import {
   amendAgentMemory,
   readAgentMemory,
@@ -308,7 +310,8 @@ describe('§3 · 🔴 the record — and it is written at the moment of the act'
     const outcome = await amend('brobot', { entry: note })
     expect(outcome.done).toBe(true)
 
-    const written = store.writeMemoryAmendment(
+    const written = amendmentWritten(
+      store,
       {
         profileSlug: 'brobot',
         provider: 'claude',
@@ -332,7 +335,8 @@ describe('§3 · 🔴 the record — and it is written at the moment of the act'
   it('⚑ the sequence is allocated by the STORE and never reissued', () => {
     identity('brobot')
     const write = (n: number) =>
-      store.writeMemoryAmendment(
+      amendmentWritten(
+        store,
         {
           profileSlug: 'brobot',
           provider: 'claude',
@@ -351,7 +355,8 @@ describe('§3 · 🔴 the record — and it is written at the moment of the act'
 
   it('⛔ a slug with no identity row records NOTHING — criterion 12 at this door', () => {
     expect(
-      store.writeMemoryAmendment(
+      amendmentWritten(
+        store,
         {
           profileSlug: 'nobody',
           provider: 'claude',
@@ -368,29 +373,30 @@ describe('§3 · 🔴 the record — and it is written at the moment of the act'
   })
 
   it('🔴 the DATABASE refuses a removal that claims an "after", and a correction with none', () => {
-    // ⛔ **`identity_memory_amendment_after_matches_act_ck`** — the two columns cannot come apart in
-    // a rule a writer has to keep, which is `identity_instruction_person_said_nothing_ck`'s own
-    // shape one table over. ⚑ **A rule is proven by VIOLATING it** (standing rule 20).
+    // ⛔ **`identity_memory_amendment_after_matches_act_ck`** — no app path reaches it, because the
+    // intent is checked first, so the rule is proven by writing the rows directly.
     identity('brobot')
-    const write = (act: 'removed' | 'corrected', textAfter: string | null) =>
-      store.writeMemoryAmendment(
-        {
-          profileSlug: 'brobot',
-          provider: 'claude',
-          entry: '/x/a.md',
+    identity('wren')
+    const insert = (slug: string, act: 'removed' | 'corrected', textAfter: string | null) =>
+      db
+        .prepare(
+          `INSERT INTO identity_memory_amendment
+             (id, identity_id, seq, provider, entry, act, by, text_before, text_after, created_at, source_id, outcome)
+           VALUES (?, ?, 1, 'claude', '/x/a.md', ?, ?, 'x', ?, 1, NULL, 'pending')`,
+        )
+        .run(
+          `mem:${slug}:1`,
+          agentIdentityRowId(slug),
           act,
-          by: { who: 'a-person' },
-          textBefore: 'x',
+          JSON.stringify({ who: 'a-person' }),
           textAfter,
-        },
-        1,
-      )
-    expect(() => write('removed', 'something')).toThrow(/CHECK constraint/i)
-    expect(() => write('corrected', null)).toThrow(/CHECK constraint/i)
+        )
+    expect(() => insert('brobot', 'removed', 'something')).toThrow(/CHECK constraint/i)
+    expect(() => insert('brobot', 'corrected', null)).toThrow(/CHECK constraint/i)
     // ⚑ **Both controls**: each act is accepted in its own shape, so the throws above are the CHECK
     // and not a broken fixture.
-    expect(write('removed', null)?.act).toBe('removed')
-    expect(write('corrected', 'y')?.act).toBe('corrected')
+    expect(insert('brobot', 'removed', null).changes).toBe(1)
+    expect(insert('wren', 'corrected', 'y').changes).toBe(1)
   })
 
   it('describes every amendment without claiming a person performed every edit', () => {

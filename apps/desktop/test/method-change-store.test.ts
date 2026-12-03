@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { openDatabase, type AppDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
+import { methodChangesOf } from './lib/method-changes-of'
 import type { ActedBy } from '../src/shared/who-did-it'
 
 const migrations = join(dirname(fileURLToPath(import.meta.url)), '../src/main/db/migrations')
@@ -52,7 +53,7 @@ describe('saved-method recovery intents retain exact bytes and attributable outc
   let db: AppDatabase
   let store: SessionStore
   let clock: number
-  const recovery = () => store as unknown as Recovery
+  const recovery = () => methodChangesOf(db, () => clock++) as unknown as Recovery
   const before = image(Buffer.from([0x23, 0x20, 0x41, 0x0d, 0x0a, 0xff]))
   const deletion = (
     files: readonly FileChange[] = [{ name: 'review.md', before, afterBase64: null }],
