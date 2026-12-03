@@ -828,7 +828,8 @@ const drawsNothing = computed(
 
 /* Readable type on every card: who and when at 13, the words at 15, nothing fainter than muted. */
 .attention-list :deep(.pq-stall-says),
-.attention-list :deep(.pq-stop-who),
+.attention-list :deep(.wait-what + .wait-says),
+.attention-list :deep(.wait-who),
 .attention-list :deep(.request-who),
 .attention-list :deep(.reply-who),
 .attention-list :deep(.ask-who),
@@ -840,6 +841,7 @@ const drawsNothing = computed(
 }
 
 .attention-list :deep(.pq-stall-what),
+.attention-list :deep(.wait-what),
 .attention-list :deep(.wait-says),
 .attention-list :deep(.reply-what),
 .attention-list :deep(.request-asked),

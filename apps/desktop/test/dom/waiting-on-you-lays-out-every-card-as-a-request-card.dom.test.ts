@@ -43,7 +43,7 @@ const box = (card: HTMLElement) => card.getBoundingClientRect()
 const KINDS = ['.pq-row', '.pq-stall', '.wait', '.request', '.asks > .ask', '.reply'] as const
 
 const TOP_LINES =
-  '.pq-stop-who, .pq-stall > .pq-stall-says:first-child, .request-who, .ask-who, .reply-who, .todo-head'
+  '.pq-stop-who, .wait-who, .pq-stall > .pq-stall-says:first-child, .request-who, .ask-who, .reply-who, .todo-head'
 
 const FEET =
   '.pq-stop-actions, .pq-stall > .pq-go, .wait-controls, .request-controls, .ask-controls, .reply-go'
@@ -87,7 +87,7 @@ describe('every kind of card is a card like the request cards', () => {
     const m = await aWaitingPageWithEveryCard(720)
     m.q('waiting-pill-work').click()
     await nextTick()
-    const [first, second] = cardsOf(m, '[data-cy^="persons-queue-stopped-"].pq-stall')
+    const [first, second] = cardsOf(m, '[data-cy^="waiting-stopped-"].wait')
     const list = m.host.querySelector<HTMLElement>('.attention-list')!
     expect(box(first!).width).toBeGreaterThan(box(list).width * 0.8)
     expect(box(second!).top).toBeGreaterThan(box(first!).bottom)
@@ -186,10 +186,10 @@ describe('every kind of card is a card like the request cards', () => {
     m.q('waiting-pill-work').click()
     await nextTick()
     for (const key of ['work_41', 'work_42']) {
-      const card = m.q(`persons-queue-stopped-${key}`)
-      expect(m.q(`persons-queue-stopped-look-${key}`).textContent).toContain('Look')
-      expect(m.q(`persons-queue-stopped-hand-back-${key}`).textContent).toContain('Take back')
-      const actions = card.querySelector<HTMLElement>('.pq-stop-actions')!
+      const card = m.q(`waiting-stopped-${key}`)
+      expect(m.q(`waiting-stopped-look-${key}`).textContent).toContain('Look')
+      expect(m.q(`waiting-stopped-take-back-${key}`).textContent).toContain('Take back')
+      const actions = card.querySelector<HTMLElement>('.wait-controls')!
       expect(box(card).bottom - box(actions).bottom).toBeLessThan(
         parseFloat(getComputedStyle(card).paddingBottom) + 2,
       )

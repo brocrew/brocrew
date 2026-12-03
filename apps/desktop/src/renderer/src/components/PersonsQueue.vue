@@ -11,7 +11,6 @@ import {
   DID_WORDS,
   isAnApproval,
   KIND_WORDS,
-  LOOK,
   usePersonsQueue,
   namesakeSays,
   stopKey,
@@ -27,7 +26,6 @@ import {
   type AttentionRequest,
 } from '../lib/attention'
 import { LIMIT_WORDS } from '../lib/user-input-offer'
-import { TAKE_BACK } from '../lib/take-back'
 import { drawnFrom } from '../lib/waiting-order'
 import { TAKE_IT_OVER_TO_ANSWER_HERE } from '../lib/taking-over'
 import { questionOnTheQueue, type QuestionCardReading } from '../lib/question-card'
@@ -482,74 +480,13 @@ function answer(row: PersonsQueueRow, response: UserInputResponse): void {
           </div>
         </li>
       </ul>
-      <!-- Work whose holder stopped with it, its giver told: the piece, when it stopped, and the two
-           things a person can do about it. -->
-      <!-- A card the list no longer holds stays while its hand-back is on its way, then says the
-           answer until the person dismisses it. -->
-      <ul v-if="stoppedCards.length > 0" class="pq-stalled" data-cy="persons-queue-stopped">
-        <li
-          v-for="card in stoppedCards"
-          :key="`${card.row.key}@${card.row.at}`"
-          class="pq-stall"
-          :data-cy="`persons-queue-stopped-${card.row.key}`"
-          :data-listed="card.listed"
-        >
-          <p class="pq-stop-who" :data-cy="`persons-queue-stopped-who-${card.row.key}`">
-            {{ card.row.who }}
-          </p>
-          <p class="pq-stall-what bb-queue-clamp" :title="card.row.what">{{ card.row.what }}</p>
-          <p
-            v-if="card.listed"
-            class="pq-stall-says"
-            :data-cy="`persons-queue-stopped-says-${card.row.key}`"
-          >
-            {{ card.row.says }}
-          </p>
-          <div v-if="card.listed || card.pending" class="pq-stop-actions">
-            <button
-              class="pq-answer"
-              type="button"
-              :disabled="card.pending"
-              :data-cy="`persons-queue-stopped-hand-back-${card.row.key}`"
-              @click="queue.handBack(card.row)"
-            >
-              {{ TAKE_BACK }}
-            </button>
-            <CloseWorkButton
-              :piece="card.row.key"
-              :disabled="card.pending"
-              :cy="`persons-queue-stopped-close-${card.row.key}`"
-            />
-            <button
-              v-if="card.listed"
-              class="pq-go pq-door bb-queue-go"
-              type="button"
-              :data-cy="`persons-queue-stopped-look-${card.row.key}`"
-              @click="queue.openWork(card.row)"
-            >
-              {{ LOOK }}
-              <svg class="icon"><use href="#i-arrow" /></svg>
-            </button>
-          </div>
-          <p
-            v-if="card.said !== null"
-            class="pq-short"
-            role="status"
-            :data-cy="`persons-queue-stopped-said-${card.row.key}`"
-          >
-            {{ card.said }}
-          </p>
-          <button
-            v-if="!card.listed && !card.pending"
-            class="pq-go bb-queue-go"
-            type="button"
-            :data-cy="`persons-queue-stopped-dismiss-${card.row.key}`"
-            @click="queue.dismissHandBack(card.row)"
-          >
-            Dismiss
-          </button>
-        </li>
-      </ul>
+      <!-- Work whose holder stopped with it, its giver told, drawn with the work list's row. -->
+      <WorkWaits
+        v-if="stoppedCards.length > 0"
+        part="stopped"
+        :floating="props.floating"
+        :only="props.only"
+      />
       <!-- What the corner says when a list it reads could not be read whole. In flow, Waiting on you
            says it once for the open list. -->
       <template v-if="props.floating">

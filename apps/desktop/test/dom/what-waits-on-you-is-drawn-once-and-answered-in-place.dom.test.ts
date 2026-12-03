@@ -472,7 +472,7 @@ describe('each piece is drawn once', () => {
     const m = await waitingOnYou()
     expect(m.all('waiting-incidents-work_31')).toHaveLength(1)
     expect(m.host.querySelector('[data-cy="persons-queue-stall"]')).toBeNull()
-    expect(m.host.querySelector('[data-cy="persons-queue-stopped-work_31"]')).toBeNull()
+    expect(m.host.querySelector('[data-cy="waiting-stopped-work_31"]')).toBeNull()
   })
 
   it('the control: with no incident, the stalled band draws the piece as before', async () => {

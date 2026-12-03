@@ -264,14 +264,6 @@
   line-height: var(--leading-tight);
 }
 
-/* The piece and its holder, in the row's own ink. */
-.pq-stop-who {
-  color: var(--text);
-  font-size: var(--type-caption);
-  font-weight: var(--fw-semibold);
-  line-height: var(--leading-tight);
-}
-
 .pq-stop-actions {
   display: flex;
   flex-wrap: wrap;

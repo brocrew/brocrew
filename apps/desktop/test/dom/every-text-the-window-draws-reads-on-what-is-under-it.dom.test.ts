@@ -452,7 +452,7 @@ const PROOF: Record<string, Proof> = {
   'Waiting on you, with stopped work': {
     read: [
       '[data-cy="persons-queue-stall"] .pq-stall-says',
-      '[data-cy="persons-queue-stopped-says-work_41"]',
+      '[data-cy="waiting-stopped-says-work_41"]',
     ],
   },
   'Waiting on you with every kind of card, its to-dos': {

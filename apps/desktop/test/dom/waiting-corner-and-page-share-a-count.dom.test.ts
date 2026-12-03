@@ -34,12 +34,12 @@ it('counts and renders all five waiting kinds in the mounted corner and page', a
     ['waiting-incidents-work_51', 'persons-queue-incidents-work_51'],
     ['waiting-recoveries-work_61', 'persons-queue-recoveries-work_61'],
     ['waiting-reply-work_71', 'persons-queue-reply-work_71'],
-    ['persons-queue-stopped-work_41', 'persons-queue-stopped-work_41'],
+    ['waiting-stopped-work_41', 'persons-queue-stopped-work_41'],
   ] as const
   for (const [onPage] of cards) expect(page.all(onPage), onPage).toHaveLength(1)
   expect(page.q('waiting-incidents-work_51').getAttribute('data-kind')).toBe('stopped')
   expect(page.all('waiting-incidents-look-work_51')).toHaveLength(1)
-  expect(page.all('persons-queue-stopped-look-work_41')).toHaveLength(1)
+  expect(page.all('waiting-stopped-look-work_41')).toHaveLength(1)
 
   unmountAll()
   const corner = mount(OverlayHost, { label: 'Sample report' })

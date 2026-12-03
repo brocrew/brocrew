@@ -45,7 +45,7 @@ it('shows Close on real stopped and stalled cards and opens to-do conversations'
   m.q('waiting-pill-work').click()
   await nextTick()
   expect(m.q('persons-queue-stall-close-work_32').textContent?.trim()).toBe('Close')
-  expect(m.q('persons-queue-stopped-close-work_41').textContent?.trim()).toBe('Close')
+  expect(m.q('waiting-stopped-close-work_41').textContent?.trim()).toBe('Close')
   m.q('waiting-pill-todo').click()
   await nextTick()
   expect(m.q('waiting-todo-open-req_todo').textContent?.trim()).toBe('Open the conversation')

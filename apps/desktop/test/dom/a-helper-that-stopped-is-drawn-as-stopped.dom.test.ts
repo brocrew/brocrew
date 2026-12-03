@@ -146,14 +146,14 @@ describe('a stopped piece under Waiting on you', () => {
   it('is drawn whole: the piece and its holder, its title, when it stopped, and its two presses', async () => {
     supply(walkOf([QUINN]))
     const m = await waitingOnYou()
-    const who = m.q('persons-queue-stopped-who-work_641')
+    const who = m.q('waiting-stopped-who-work_641')
     expect(read(who)).toBe('W6.4.1 with Quinn')
-    const says = m.q('persons-queue-stopped-says-work_641')
+    const says = m.q('waiting-stopped-says-work_641')
     expect(read(says)).toBe(
       `stopped at ${clockTime(AT)}. Look, or take it back for Ada to redo or give again.`,
     )
-    const look = m.q('persons-queue-stopped-look-work_641')
-    const handBack = m.q('persons-queue-stopped-hand-back-work_641')
+    const look = m.q('waiting-stopped-look-work_641')
+    const handBack = m.q('waiting-stopped-take-back-work_641')
     expect(read(look)).toBe('Look')
     expect(read(handBack)).toBe('Take back')
     for (const [el, what] of [
@@ -173,7 +173,7 @@ describe('a stopped piece under Waiting on you', () => {
   it('says “its giver” when the row names no giver', async () => {
     supply(walkOf([{ ...QUINN, giverName: '' }]))
     const m = await waitingOnYou()
-    expect(read(m.q('persons-queue-stopped-says-work_641'))).toBe(
+    expect(read(m.q('waiting-stopped-says-work_641'))).toBe(
       `stopped at ${clockTime(AT)}. Look, or take it back for its giver to redo or give again.`,
     )
   })
@@ -181,7 +181,7 @@ describe('a stopped piece under Waiting on you', () => {
   it('Look opens the holder’s conversation and hands nothing back', async () => {
     const { opened, handed } = supply(walkOf([QUINN]))
     const m = await waitingOnYou()
-    m.q('persons-queue-stopped-look-work_641').click()
+    m.q('waiting-stopped-look-work_641').click()
     expect(opened).toEqual(['sess_quinn'])
     expect(handed).toEqual([])
   })
@@ -191,7 +191,7 @@ describe('a stopped piece under Waiting on you', () => {
     const pending = new Promise<string>((done) => (answer = done))
     const { handed, opened } = supply(walkOf([QUINN]), () => pending)
     const m = await waitingOnYou()
-    const press = m.q('persons-queue-stopped-hand-back-work_641') as HTMLButtonElement
+    const press = m.q('waiting-stopped-take-back-work_641') as HTMLButtonElement
     press.click()
     press.click()
     await nextTick()
@@ -202,7 +202,7 @@ describe('a stopped piece under Waiting on you', () => {
     await nextTick()
     await nextTick()
     await drawnReady()
-    const said = m.q('persons-queue-stopped-said-work_641')
+    const said = m.q('waiting-stopped-said-work_641')
     expect(read(said)).toBe('Not taken back: it is no longer stopped.')
     expect(said.getAttribute('role')).toBe('status')
     assertDrawn(said, 'what the hand-back answered')
@@ -220,7 +220,7 @@ describe('a stopped piece under Waiting on you', () => {
 
     supply(walkOf([]))
     const quiet = await waitingOnYou()
-    expect(quiet.host.querySelector('[data-cy="persons-queue-stopped"]')).toBeNull()
+    expect(quiet.host.querySelector('[data-cy="waiting-stopped"]')).toBeNull()
     expect(quiet.host.querySelector('[data-cy="persons-queue"]')).toBeNull()
   })
 
@@ -244,7 +244,7 @@ describe('a stopped piece under Waiting on you', () => {
     // The control: a whole read with nothing in it says nothing.
     supply(walkOf([]))
     const whole = await waitingOnYou()
-    expect(whole.host.querySelector('[data-cy="persons-queue-stopped-short"]')).toBeNull()
+    expect(whole.host.querySelector('[data-cy="waiting-stopped-short"]')).toBeNull()
   })
 
   it('the corner copy draws the same row whole', async () => {
@@ -252,7 +252,7 @@ describe('a stopped piece under Waiting on you', () => {
     await page.viewport(900, 700)
     const m = mount(PersonsQueue as never, { floating: true }, { width: 260, height: 680 })
     await drawnReady()
-    for (const cy of ['who', 'says', 'look', 'hand-back']) {
+    for (const cy of ['who', 'says', 'look', 'take-back']) {
       assertDrawn(m.q(`persons-queue-stopped-${cy}-work_641`), `the corner's ${cy}`)
     }
   })
@@ -278,57 +278,57 @@ describe('a hand-back’s answer is kept apart from what the list holds', () => 
     const held = heldAnswer()
     supply(walkOf([QUINN]), held.door)
     const m = await waitingOnYou()
-    m.q('persons-queue-stopped-hand-back-work_641').click()
+    m.q('waiting-stopped-take-back-work_641').click()
     held.answer(REFUSED)
     await settle()
-    expect(read(m.q('persons-queue-stopped-said-work_641'))).toBe(REFUSED)
+    expect(read(m.q('waiting-stopped-said-work_641'))).toBe(REFUSED)
 
     // The helper resumed, so the next look no longer lists the piece.
     supply(walkOf([]), held.door)
     await settle()
-    const said = m.q('persons-queue-stopped-said-work_641')
+    const said = m.q('waiting-stopped-said-work_641')
     expect(read(said)).toBe(REFUSED)
     assertDrawn(said, 'the refusal after the row left the list')
-    expect(m.host.querySelector('[data-cy="persons-queue-stopped-hand-back-work_641"]')).toBeNull()
-    expect(m.host.querySelector('[data-cy="persons-queue-stopped-says-work_641"]')).toBeNull()
+    expect(m.host.querySelector('[data-cy="waiting-stopped-take-back-work_641"]')).toBeNull()
+    expect(m.host.querySelector('[data-cy="waiting-stopped-says-work_641"]')).toBeNull()
 
-    m.q('persons-queue-stopped-dismiss-work_641').click()
+    m.q('waiting-stopped-dismiss-work_641').click()
     await settle()
-    expect(m.host.querySelector('[data-cy="persons-queue-stopped-work_641"]')).toBeNull()
+    expect(m.host.querySelector('[data-cy="waiting-stopped-work_641"]')).toBeNull()
   })
 
   it('a refresh while the hand-back is on its way keeps the card, then says the answer', async () => {
     const held = heldAnswer()
     supply(walkOf([QUINN]), held.door)
     const m = await waitingOnYou()
-    m.q('persons-queue-stopped-hand-back-work_641').click()
+    m.q('waiting-stopped-take-back-work_641').click()
     await nextTick()
 
     supply(walkOf([]), held.door)
     await settle()
-    const press = m.q('persons-queue-stopped-hand-back-work_641') as HTMLButtonElement
+    const press = m.q('waiting-stopped-take-back-work_641') as HTMLButtonElement
     expect(press.disabled).toBe(true)
-    expect(m.host.querySelector('[data-cy="persons-queue-stopped-dismiss-work_641"]')).toBeNull()
+    expect(m.host.querySelector('[data-cy="waiting-stopped-dismiss-work_641"]')).toBeNull()
 
     held.answer(REFUSED)
     await settle()
-    expect(read(m.q('persons-queue-stopped-said-work_641'))).toBe(REFUSED)
-    expect(visible(m.q('persons-queue-stopped-dismiss-work_641'))).toBe(true)
+    expect(read(m.q('waiting-stopped-said-work_641'))).toBe(REFUSED)
+    expect(visible(m.q('waiting-stopped-dismiss-work_641'))).toBe(true)
   })
 
   it('the control: while the look still lists the piece, its answer stays on the listed row', async () => {
     const held = heldAnswer()
     supply(walkOf([QUINN]), held.door)
     const m = await waitingOnYou()
-    m.q('persons-queue-stopped-hand-back-work_641').click()
+    m.q('waiting-stopped-take-back-work_641').click()
     held.answer(REFUSED)
     await settle()
     supply(walkOf([QUINN]), held.door)
     await settle()
-    expect(m.all('persons-queue-stopped-work_641')).toHaveLength(1)
-    expect(read(m.q('persons-queue-stopped-said-work_641'))).toBe(REFUSED)
-    expect(visible(m.q('persons-queue-stopped-hand-back-work_641'))).toBe(true)
-    expect(m.host.querySelector('[data-cy="persons-queue-stopped-dismiss-work_641"]')).toBeNull()
+    expect(m.all('waiting-stopped-work_641')).toHaveLength(1)
+    expect(read(m.q('waiting-stopped-said-work_641'))).toBe(REFUSED)
+    expect(visible(m.q('waiting-stopped-take-back-work_641'))).toBe(true)
+    expect(m.host.querySelector('[data-cy="waiting-stopped-dismiss-work_641"]')).toBeNull()
   })
 })
 
@@ -337,39 +337,39 @@ describe('a late answer lands only for its own press', () => {
     const held = heldAnswer()
     supply(walkOf([QUINN]), held.door)
     const m = await waitingOnYou()
-    m.q('persons-queue-stopped-hand-back-work_641').click()
+    m.q('waiting-stopped-take-back-work_641').click()
     await nextTick()
 
     usePersonsQueue().forget()
     supply(walkOf([]), held.door)
     held.answer(REFUSED)
     await settle()
-    expect(m.host.querySelector('[data-cy="persons-queue-stopped-work_641"]')).toBeNull()
+    expect(m.host.querySelector('[data-cy="waiting-stopped-work_641"]')).toBeNull()
   })
 
   it('an older press’s answer neither speaks for nor clears a newer press on the same stop', async () => {
     const older = heldAnswer()
     supply(walkOf([QUINN]), older.door)
     const m = await waitingOnYou()
-    m.q('persons-queue-stopped-hand-back-work_641').click()
+    m.q('waiting-stopped-take-back-work_641').click()
     await nextTick()
 
     usePersonsQueue().forget()
     const newer = heldAnswer()
     supply(walkOf([QUINN]), newer.door)
     await settle()
-    const press = m.q('persons-queue-stopped-hand-back-work_641') as HTMLButtonElement
+    const press = m.q('waiting-stopped-take-back-work_641') as HTMLButtonElement
     press.click()
     await nextTick()
 
     older.answer('Taken back.')
     await settle()
     expect(press.disabled).toBe(true)
-    expect(m.host.querySelector('[data-cy="persons-queue-stopped-said-work_641"]')).toBeNull()
+    expect(m.host.querySelector('[data-cy="waiting-stopped-said-work_641"]')).toBeNull()
 
     newer.answer(REFUSED)
     await settle()
-    expect(read(m.q('persons-queue-stopped-said-work_641'))).toBe(REFUSED)
+    expect(read(m.q('waiting-stopped-said-work_641'))).toBe(REFUSED)
     expect(press.disabled).toBe(false)
   })
 })
@@ -402,14 +402,14 @@ describe('one stop read by both the untold and the told look is drawn once', () 
     supply(walkOf([QUINN]), undefined, true, stall(AT))
     const m = await waitingOnYou()
     expect(stallRows(m)).toBe(0)
-    expect(m.all('persons-queue-stopped-work_641')).toHaveLength(1)
+    expect(m.all('waiting-stopped-work_641')).toHaveLength(1)
   })
 
   it('a newer stall of the piece than the told stop is drawn as the stall alone', async () => {
     supply(walkOf([QUINN]), undefined, true, stall(AT + 60_000))
     const m = await waitingOnYou()
     expect(stallRows(m)).toBe(1)
-    expect(m.host.querySelector('[data-cy="persons-queue-stopped-work_641"]')).toBeNull()
+    expect(m.host.querySelector('[data-cy="waiting-stopped-work_641"]')).toBeNull()
   })
 
   it('the control: each read alone draws its own band', async () => {
@@ -420,6 +420,6 @@ describe('one stop read by both the untold and the told look is drawn once', () 
     supply(walkOf([QUINN]), undefined, true, { ...stall(AT), rows: [] })
     const told = await waitingOnYou()
     expect(stallRows(told)).toBe(0)
-    expect(told.all('persons-queue-stopped-work_641')).toHaveLength(1)
+    expect(told.all('waiting-stopped-work_641')).toHaveLength(1)
   })
 })
