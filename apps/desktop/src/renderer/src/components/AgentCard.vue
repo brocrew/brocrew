@@ -5,6 +5,7 @@ import type { HumanTurnAnswer } from '../../../shared/human-answer-contracts'
 
 import type { ProviderLimitDisplay } from '../lib/provider-limit-status'
 import type { OwnWait } from '../lib/conversation-list'
+import { everyResourceAReportNames } from '../lib/the-document-a-report-names'
 import { fileManagerHere } from '../lib/this-computer'
 import { showName } from '../lib/message-paths'
 import { computed, ref, watch } from 'vue'
@@ -262,6 +263,10 @@ const humanAnswer = computed(() => {
   return answer?.final == null ? null : answer
 })
 const answerPopup = ref<HumanTurnAnswer | null>(null)
+/** The files this conversation was handed, named as its transcript names them. */
+const documentsNamed = computed<readonly string[]>(() =>
+  everyResourceAReportNames(props.state.items, props.canOpenDocument === true),
+)
 watch(
   () => props.conversation,
   () => {
@@ -472,7 +477,14 @@ const fileManager = fileManagerHere()
         />
         <span v-if="latestAgo" class="said-ago" data-cy="card-latest-ago">{{ latestAgo }}</span>
       </div>
-      <HumanAnswerDialog v-if="answerPopup" :answer="answerPopup" @close="answerPopup = null" />
+      <HumanAnswerDialog
+        v-if="answerPopup"
+        :answer="answerPopup"
+        :session-id="props.conversation"
+        :documents="documentsNamed"
+        @open-document="emit('openDocument', $event)"
+        @close="answerPopup = null"
+      />
     </SessionBot>
 
     <!-- Show model, effort, context usage and process memory in the run strip. Omit facts this window lacks and explain missing readings where the strip names them. Provide the door to the conversation's supplied context. -->

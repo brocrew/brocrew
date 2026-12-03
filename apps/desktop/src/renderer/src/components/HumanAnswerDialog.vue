@@ -4,8 +4,14 @@ import type { HumanTurnAnswer } from '../../../shared/human-answer-contracts'
 import MarkdownWords from './MarkdownWords.vue'
 import OverlayHost from './OverlayHost.vue'
 
-defineProps<{ answer: HumanTurnAnswer }>()
-defineEmits<{ close: [] }>()
+defineProps<{
+  answer: HumanTurnAnswer
+  /** The conversation the words came from: a path in them resolves against it, as in its transcript. */
+  sessionId?: string
+  /** The files this conversation was handed, as its transcript draws them. */
+  documents?: readonly string[]
+}>()
+defineEmits<{ close: []; openDocument: [resourceId: string] }>()
 </script>
 
 <template>
@@ -17,9 +23,21 @@ defineEmits<{ close: [] }>()
       </header>
       <div class="answer-scroll">
         <h3>You asked</h3>
-        <MarkdownWords data-cy="human-answer-prompt" :text="answer.prompt" />
+        <MarkdownWords
+          data-cy="human-answer-prompt"
+          :text="answer.prompt"
+          :session-id="sessionId"
+          :documents="documents"
+          @open-document="(resourceId) => $emit('openDocument', resourceId)"
+        />
         <h3>Final answer</h3>
-        <MarkdownWords data-cy="human-answer-final" :text="answer.final?.text ?? ''" />
+        <MarkdownWords
+          data-cy="human-answer-final"
+          :text="answer.final?.text ?? ''"
+          :session-id="sessionId"
+          :documents="documents"
+          @open-document="(resourceId) => $emit('openDocument', resourceId)"
+        />
       </div>
     </section>
   </OverlayHost>
