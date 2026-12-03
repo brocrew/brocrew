@@ -1,5 +1,5 @@
 import type { AppDatabase } from '../../src/main/db/connection'
-import { agentIdentityRowId } from '../../src/main/db/identity'
+import { agentIdentityRowId } from '../../src/shared/identity'
 
 /** Seed one row as it was stored before every profile used the full registry. */
 export function seedLegacyMcpGrant(db: AppDatabase, profile: string, serverId: string): void {

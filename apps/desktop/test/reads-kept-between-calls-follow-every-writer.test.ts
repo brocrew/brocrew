@@ -8,7 +8,7 @@ import { type AppDatabase, openDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { WALL_QUEUE_AT_MOST } from '../src/main/db/provider-wall-watch'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
-import { rowsUnreadOnce } from '../src/main/db/rows-unread'
+import { rowsUnreadOnce } from '../src/shared/rows-unread'
 
 /**
  * The reads the main thread repeats are kept between calls and carried forward with the rows

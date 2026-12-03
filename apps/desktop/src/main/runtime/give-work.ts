@@ -1,5 +1,5 @@
 import type { Provider } from '@brobot2/shared'
-import { newWorkId } from '../db/ids'
+import { newWorkId } from '../ids'
 import { aConversationTitle } from '../../shared/conversation-title'
 import type { SessionStore } from '../db/session-store'
 import type { GivenFolder } from '../../shared/work-folders'

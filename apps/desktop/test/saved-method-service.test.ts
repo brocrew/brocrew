@@ -18,7 +18,7 @@ import * as methods from '../src/main/saved-method-service'
 import * as memory from '../src/main/runtime/agent-memory'
 import { openDatabase, type AppDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
-import { agentIdentityRowId } from '../src/main/db/identity'
+import { agentIdentityRowId } from '../src/shared/identity'
 import { createSessionStore } from '../src/main/db/session-store'
 import {
   createMethodChangeStore,

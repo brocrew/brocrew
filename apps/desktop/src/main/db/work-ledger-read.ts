@@ -1,5 +1,5 @@
 import type { PieceRow, StatusLine } from '../../shared/task-contracts'
-import type { RowsUnread } from './rows-unread'
+import type { RowsUnread } from '../../shared/rows-unread'
 
 export interface WorkRow {
   /** `work.id`. */

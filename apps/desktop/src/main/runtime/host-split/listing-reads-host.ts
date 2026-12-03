@@ -1,5 +1,5 @@
 import type { CardReads } from './answer-reads'
-import type { RowsUnread } from '../../db/rows-unread'
+import type { RowsUnread } from '../../../shared/rows-unread'
 import type { StateLedger, WorkOutOf } from '../work-records'
 import type { OwedBy } from './deliveries'
 import type { StateWork } from '../../database/window-work-reading'

@@ -1,5 +1,5 @@
-import { foldProfileName } from '../../shared/runtime-ipc'
-import type { IdentityCreator } from '../../shared/runtime-ipc'
+import { foldProfileName } from './runtime-ipc'
+import type { IdentityCreator } from './runtime-ipc'
 
 /** The separator. Not in `PATH_SEGMENT_PATTERN`, which is what makes the ids unambiguous. */
 const SEP = ':'

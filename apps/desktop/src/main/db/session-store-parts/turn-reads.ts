@@ -19,11 +19,11 @@ import { committedChangesOf, committedRowOf } from '../../database/committed-cha
 import type { AppDatabase, AppStatement } from '../connection'
 import { FOLD_TERM } from '../fold-index'
 import { prepareFirstPersonOpening } from '../human-answer-reader'
-import { newEventId, newTurnId } from '../ids'
+import { newEventId, newTurnId } from '../../ids'
 import { createLedgerFoldState, type SnapshotFoldAnswers } from '../ledger-fold-state'
 import type { EventRow, PersistedEvent } from '../ledger-row-types'
 import { ledgerWritesFor } from '../ledger-write-stamp'
-import type { SkipNote } from '../rows-unread'
+import type { SkipNote } from '../../../shared/rows-unread'
 import { createSessionCatalogueRead, resolveEndReason } from '../session-catalogue-read'
 import {
   aStoredObject,

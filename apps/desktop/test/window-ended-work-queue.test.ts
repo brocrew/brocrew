@@ -5,7 +5,7 @@ import { WindowReadEngine } from '../src/main/db/window-read-engine'
 import { windowFoldCache } from '../src/main/db/window-fold-cache'
 import { readWindowWork } from '../src/main/database/window-work-reading'
 import { createSessionStore } from '../src/main/db/session-store'
-import { rowsUnreadOnce } from '../src/main/db/rows-unread'
+import { rowsUnreadOnce } from '../src/shared/rows-unread'
 import type { AppDatabase } from '../src/main/db/connection'
 import { endedWindowWork, type EndedWorld } from './helpers/ended-window-work'
 

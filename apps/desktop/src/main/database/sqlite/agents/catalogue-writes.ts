@@ -1,6 +1,6 @@
 import { theProviderOfAnAgent } from '../../../../shared/agent-roster'
 import { aChoiceIsInForce } from '../../../../shared/model-choice'
-import { foldProfileName } from '../../../db/identity'
+import { foldProfileName } from '../../../../shared/identity'
 import type { SessionStore } from '../../../db/session-store'
 import type { CatalogueWrites } from '../../catalogue-writes'
 

@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { openDatabase, type AppDatabase } from '../src/main/db/connection'
-import { agentIdentityRowId, foldProfileName } from '../src/main/db/identity'
+import { agentIdentityRowId, foldProfileName } from '../src/shared/identity'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { isPathSegment, profileAlreadyNamed } from '../src/shared/runtime-ipc'
@@ -30,7 +30,7 @@ import { isPathSegment, profileAlreadyNamed } from '../src/shared/runtime-ipc'
  * profile a different profile depending on the disk it lives on."* So the app has already decided
  * that two spellings are ONE profile on both volume types — and the database says the same thing:
  *
- *  - the derived id folds (`db/identity.ts`), so one identity has one key (`aid:<folded slug>`);
+ *  - the derived id folds (`shared/identity.ts`), so one identity has one key (`aid:<folded slug>`);
  *  - `agent_identity.slug` is stored folded (`agent_identity_slug_folded_ck`), so `id` and `slug`
  *    re-derive from each other;
  *  - `agent_identity_slug_uq` is `COLLATE NOCASE`, so the TABLE refuses the second row;

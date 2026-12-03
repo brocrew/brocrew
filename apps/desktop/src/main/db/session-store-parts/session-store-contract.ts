@@ -11,7 +11,7 @@ import {
 import type { DigestRow, PersistedEvent } from '../ledger-row-types'
 import type { WorkLedgerRead, WorkRow } from '../work-ledger-read'
 import type { AncestryContext } from '../../database/sqlite/ledger/ancestry-read'
-import { type RowsUnread } from '../rows-unread'
+import { type RowsUnread } from '../../../shared/rows-unread'
 import type {
   HolderReconciliationReceipt,
   ReconciliationReceipt,

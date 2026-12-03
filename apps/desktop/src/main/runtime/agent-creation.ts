@@ -5,7 +5,7 @@ import type { AgentModelChoice } from '../../shared/model-choice-contracts'
 import type { RulesAuthor } from '../../shared/own-instructions'
 import type { SessionStore } from '../db/session-store'
 import type { AgentCreationBook } from '../database/agents'
-import { foldProfileName } from '../db/identity'
+import { foldProfileName } from '../../shared/identity'
 import { whoDidIt, type Caller } from './conversation-caller'
 import type { CreateAgentOutcome } from './host-split/host-command-contracts'
 

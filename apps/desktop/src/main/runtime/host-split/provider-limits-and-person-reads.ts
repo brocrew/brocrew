@@ -17,7 +17,7 @@ import type { ProviderLimitAccountLife, ProviderLimitSeen } from '../../../share
 import { errorMessage } from '@brobot2/runtime/wire-values'
 import type { ProviderLimitDisclosure } from '../session-disclosures'
 import { type ReadingInUse, limitsOfTheAccountInUse } from '../../providers/limits-in-use'
-import { type RowsUnread, rowsUnreadOnce } from '../../db/rows-unread'
+import { type RowsUnread, rowsUnreadOnce } from '../../../shared/rows-unread'
 import type { RuntimeHostDeps } from '../host-dependencies'
 import { type SessionSlot, onItsWayOut } from './session-slot'
 import { type SessionStore, ledgersSkippedOf } from '../../db/session-store'

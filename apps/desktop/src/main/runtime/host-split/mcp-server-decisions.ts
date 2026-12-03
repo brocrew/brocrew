@@ -1,6 +1,6 @@
 import type { McpServerAsked, McpServerRequestOutcome } from './host-command-contracts'
 import { type ToolRefusal, AGENT_TOOL_SERVER } from '../agent-tools'
-import { foldProfileName } from '../../db/identity'
+import { foldProfileName } from '../../../shared/identity'
 import {
   A_PERSON_DID_IT,
   ServerNotReached,
@@ -11,7 +11,7 @@ import {
   type RequestSettled,
   TOLD_ABOUT_A_SERVER_REQUEST,
 } from './server-requests'
-import { newMcpServerRequestId } from '../../db/ids'
+import { newMcpServerRequestId } from '../../ids'
 import type {
   AnswerAck,
   RuntimeEventMessage,

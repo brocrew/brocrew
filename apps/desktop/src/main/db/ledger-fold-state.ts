@@ -1,5 +1,5 @@
 import type { AppDatabase } from './connection'
-import type { SkipNote } from './rows-unread'
+import type { SkipNote } from '../../shared/rows-unread'
 import type { TranscriptEvent } from '../../shared/conversation-events'
 import { FOLD_EVENT_TYPES, FOLD_TERM } from './fold-index'
 import { foldWatchTriggers, watchFoldWrites } from './fold-write-watch'

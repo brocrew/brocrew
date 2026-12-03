@@ -13,7 +13,7 @@ import {
 } from '../compact-conversation'
 import type { HostedSession, WhoseTurnItIs, WordsForTheNextStart } from './hosted-session'
 import { errorMessage } from '@brobot2/runtime/wire-values'
-import { describeConversation } from '../../db/conversation-address'
+import { describeConversation } from '../../../shared/conversation-address'
 import type { CompactResult } from '@brobot2/runtime'
 import type { RuntimeEventSink } from '../conversation-caller'
 import type {

@@ -1,4 +1,4 @@
-import { type RowsUnread, rowsUnreadOnce } from '../../db/rows-unread'
+import { type RowsUnread, rowsUnreadOnce } from '../../../shared/rows-unread'
 import type {
   RoutedRequest,
   VisibleQuestion,

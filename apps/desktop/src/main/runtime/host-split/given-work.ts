@@ -23,10 +23,10 @@ import {
   TURN_ATTRIBUTION_KEYS,
   type QueueOutcome,
 } from '../../../shared/runtime-ipc'
-import { rowsUnreadOnce } from '../../db/rows-unread'
+import { rowsUnreadOnce } from '../../../shared/rows-unread'
 import { TASK_IS_OPEN } from '../../../shared/work-report-contracts'
 import { keepSendOverflow, inputsWithOverflow, textWithOverflowResource } from '../send-overflow'
-import { newWorkId } from '../../db/ids'
+import { newWorkId } from '../../ids'
 import { newQueuedMessageId } from '../queued-message'
 import type { ThePieceWrittenDown, Told, NewBriefDelivery } from '../message-records'
 import { AStartAfterItsWordsWereKept, type TheHeldMessagesCarrying } from './deliveries'

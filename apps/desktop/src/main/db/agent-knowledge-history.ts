@@ -5,7 +5,7 @@ import {
   foldProfileName,
   memoryAmendmentRowId,
   ownInstructionsRowId,
-} from './identity'
+} from '../../shared/identity'
 import { agentName, type AgentIdentityName } from '../../shared/runtime-ipc'
 import { actedByFrom, isWhoDidIt, THE_APP_DID_IT, type ActedBy } from '../../shared/who-did-it'
 import {

@@ -18,7 +18,7 @@ import {
 } from '../what-this-app-adds-to-a-turn'
 import { currentRulesIn } from '../conversation-tasks'
 import { sha256Hex } from '../../resources/resources'
-import { foldProfileName } from '../../db/identity'
+import { foldProfileName } from '../../../shared/identity'
 import { pluginInstructionSection, readPluginInstructions } from '../../plugins/instructions'
 import {
   savedMethodLine,
@@ -33,7 +33,7 @@ import { errorMessage } from '@brobot2/runtime/wire-values'
 import {
   describeConversation,
   type describeConversationForRead,
-} from '../../db/conversation-address'
+} from '../../../shared/conversation-address'
 import { explicitStopWords } from '../stop-turn'
 import {
   theStopEnded,

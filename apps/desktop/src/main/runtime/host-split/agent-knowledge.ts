@@ -1,5 +1,5 @@
 import { type SessionSlot, stillStarting } from './session-slot'
-import { foldProfileName } from '../../db/identity'
+import { foldProfileName } from '../../../shared/identity'
 import type {
   AgentIdentity,
   AgentIdentities,

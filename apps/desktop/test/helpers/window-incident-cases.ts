@@ -6,7 +6,7 @@ import { WindowIncidentReads } from '../../src/main/db/window-incident-reads'
 import { WindowRoutingReads } from '../../src/main/db/window-routing-reads'
 import { windowReadResult } from '../../src/main/database/window-read-protocol'
 import { WindowReadUnavailable } from '../../src/main/database/window-reads'
-import { rowsUnreadOnce } from '../../src/main/db/rows-unread'
+import { rowsUnreadOnce } from '../../src/shared/rows-unread'
 import { RuntimeHost } from '../../src/main/runtime/runtime-host'
 import { aLibraryHost } from './files-library-fixture'
 

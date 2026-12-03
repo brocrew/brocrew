@@ -23,7 +23,7 @@ import {
   type GraphUnavailable,
   type GraphCoverage,
 } from '../../shared/team-profile-graph'
-import { readIdentityCreator, agentIdentityRowId } from './identity'
+import { readIdentityCreator, agentIdentityRowId } from '../../shared/identity'
 import { readProfileExecution } from '../profile-execution-file'
 import { graphKindOf, type GraphKindEvidence } from './team-profile-graph-kind'
 import { graphLineage } from './team-profile-graph-lineage'

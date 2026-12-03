@@ -43,7 +43,7 @@ import type { QueuedMessage } from '../queued-message'
 import type { SessionSlot } from './session-slot'
 import type { CompactionRequest } from '../compact-conversation'
 import type { AgentMessageKind } from '../../../shared/task-contracts'
-import type { RowsUnread } from '../../db/rows-unread'
+import type { RowsUnread } from '../../../shared/rows-unread'
 
 /** Card 103 · a turn's words as both provider doors hand them over, with what rode in front. */
 interface AnOrdinaryInput {

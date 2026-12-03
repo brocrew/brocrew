@@ -1,7 +1,7 @@
 import { type RunOwed } from '../host-split/schedule-planning'
 import { providerDescriptor, type Provider } from '@brobot2/shared'
 import type { TurnAsItEnded, SessionStore } from '../../db/session-store'
-import type { RowsUnread } from '../../db/rows-unread'
+import type { RowsUnread } from '../../../shared/rows-unread'
 import { theStoppedWork } from '../reply-rails'
 import type { ScheduleLevel } from '../../../shared/agent-state-contracts'
 import { clockTimeFrom } from '../../../shared/clock'

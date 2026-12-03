@@ -1,4 +1,4 @@
-import { foldProfileName } from '../../db/identity'
+import { foldProfileName } from '../../../shared/identity'
 import {
   kindOf,
   type ProfileExecution,
@@ -26,7 +26,7 @@ import { whoseWordsTheseAre } from './whose-words'
 import type { QueuedMessageEvent, UnqueuedMessageEvent } from '../../../shared/conversation-events'
 import type { HostedSession } from './hosted-session'
 import type { PieceRow } from '../../../shared/task-contracts'
-import { rowsUnreadOnce } from '../../db/rows-unread'
+import { rowsUnreadOnce } from '../../../shared/rows-unread'
 import { TASK_IS_OPEN } from '../../../shared/work-report-contracts'
 import type { WorkRow, NewSessionRecord } from '../../db/session-store'
 import type { IntoItsLedger } from './deliveries'

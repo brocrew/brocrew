@@ -1,5 +1,5 @@
 import type { PromptUpdateBaseline } from '../../../shared/human-answer-contracts'
-import { foldProfileName } from '../../db/identity'
+import { foldProfileName } from '../../../shared/identity'
 import { readPluginInstructions, pluginInstructionSection } from '../../plugins/instructions'
 import { sha256Hex } from '../../resources/resources'
 import { savedMethodsHelp } from '../../saved-methods'

@@ -2,7 +2,7 @@ import { rmSync } from 'node:fs'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { fixtureDatabase, fixtureFolder } from './lib/host-fixture'
 import { createSessionStore } from '../src/main/db/session-store'
-import { rowsUnreadOnce } from '../src/main/db/rows-unread'
+import { rowsUnreadOnce } from '../src/shared/rows-unread'
 
 let folder: string
 let db: ReturnType<typeof fixtureDatabase>

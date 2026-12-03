@@ -32,7 +32,7 @@ import type { AppDatabase, AppStatement } from '../connection'
 import { FOLD_TERM } from '../fold-index'
 import type { EventRow } from '../ledger-row-types'
 import { fillQuestionCopies, questionCopiesReady } from '../question-copies'
-import type { RowsUnread, SkipNote } from '../rows-unread'
+import type { RowsUnread, SkipNote } from '../../../shared/rows-unread'
 import {
   aStoredObject,
   isAStoredId,

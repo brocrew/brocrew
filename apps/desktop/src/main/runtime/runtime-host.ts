@@ -178,7 +178,7 @@ import {
   describeConversation,
   isRecordedServiceConversation,
   resolveConversationAddress,
-} from '../db/conversation-address'
+} from '../../shared/conversation-address'
 import { theWorkReplyEvent } from './reply-commit'
 import type { WorkReplies } from '../database/work-replies'
 import type { WindowWriterStamp } from '../database/window-writer-stamp'
@@ -444,7 +444,7 @@ import type {
   WhatItRunsOn,
 } from './spawn-rails'
 export type { GiveOutcome } from './spawn-rails'
-import { agentIdentityRowId, foldProfileName } from '../db/identity'
+import { agentIdentityRowId, foldProfileName } from '../../shared/identity'
 import { createSqliteAgentNotes } from '../database/sqlite/agents/own-notes'
 import type { AgentCreationBook, AgentNotes, AgentRulesBook } from '../database/agents'
 import { asyncAgentCreationBook, asyncAgentRulesBook } from '../database/sqlite/agents/rules-book'
@@ -597,7 +597,7 @@ import type {
 // ⚑ **F097** — whose words a turn's messages are, read the same way by the fold.
 import { aPersonsOwnWords } from '../../shared/a-persons-own-words'
 import { aRowADeliveryCanStart, ledgersSkippedOf, skipTheLedger } from '../db/session-store'
-import { rowsUnreadOnce } from '../db/rows-unread'
+import { rowsUnreadOnce } from '../../shared/rows-unread'
 import { type Committed, type CommittedRow, type WholeChange } from '../database/committed-changes'
 import { whatACommitShows } from '../database/commit-shows'
 import type {
@@ -611,7 +611,7 @@ import type {
   WaitingMessage,
   WorkRow,
 } from '../db/session-store'
-import type { RowsUnread } from '../db/rows-unread'
+import type { RowsUnread } from '../../shared/rows-unread'
 import { AGENT_TOOL_SERVER, agentToolsFor } from './agent-tools'
 // ⚑ **516 · the registry's rules and its row shape** — a `src/shared` module, so the renderer names
 // the same row this host writes.

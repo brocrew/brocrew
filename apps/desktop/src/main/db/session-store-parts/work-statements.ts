@@ -18,8 +18,8 @@ import {
   foldProfileName,
   identityCreatorColumn,
   ROOTS_SCOPE,
-} from '../identity'
-import { newWorkId } from '../ids'
+} from '../../../shared/identity'
+import { newWorkId } from '../../ids'
 import { parseChildDescent } from '../session-catalogue-read'
 import { aStoredObject, boundStoredEvent } from '../stored-event-codec'
 import { withWindowWriteFence } from '../window-write-fence'

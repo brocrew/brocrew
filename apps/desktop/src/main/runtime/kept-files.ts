@@ -54,7 +54,7 @@ import {
 import type { ReplyRefusal } from './reply-rails'
 import type { ResourceToKeep } from '../database/work-replies'
 import type { KeptResources } from '../database/kept-resources'
-import { newResourceId } from '../db/ids'
+import { newResourceId } from '../ids'
 import { keepPlainSendFile, type SendOverflow } from './send-overflow'
 import {
   inFoundOrder,
