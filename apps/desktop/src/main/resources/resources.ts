@@ -104,27 +104,14 @@ const RESOURCE_PERMANENCE: Readonly<Record<ResourceRail, RailPermanence>> = {
 }
 
 /**
- * ⚑ **425 · the act a caller may take, for the four rails about a file it offered** — one act,
- * because what differs between them is a fact about the file that was refused, and each rail's own
- * sentence says which. ⛔ Every other rail carries none: `shared/refusals.ts`' biconditional — a rail
- * carries an act if and only if this app can retry it.
+ * ⚑ **425 · the act a caller may take.** A rail carries one if and only if this app can retry it
+ * (`shared/refusals.ts`), so it follows from {@link RESOURCE_PERMANENCE}: the four rails about a file
+ * the caller offered, whose own sentence says what is wrong with the file.
  */
-const RESOURCE_REMEDY: Readonly<Record<ResourceRail, RefusalRemedy | null>> = {
-  'resource-unreadable': 'offer-a-workspace-markdown-file-that-reads',
-  'resource-not-a-form-this-app-keeps': null,
-  'resource-too-large': 'offer-a-workspace-markdown-file-that-reads',
-  'resource-empty': 'offer-a-workspace-markdown-file-that-reads',
-  'resource-not-text': 'offer-a-workspace-markdown-file-that-reads',
-  'resource-could-not-be-kept': null,
-  'no-such-resource': null,
-  'resource-bytes-missing': null,
-  'resource-bytes-unreadable': null,
-  'resource-store-unavailable': null,
-}
-
-/** ⛔ **What a caller may do instead, or `null` because this app knows of nothing** (425). */
 export function resourceRemedyOf(rail: ResourceRail): RefusalRemedy | null {
-  return RESOURCE_REMEDY[rail]
+  return RESOURCE_PERMANENCE[rail] === 'while-this-holds'
+    ? 'offer-a-workspace-markdown-file-that-reads'
+    : null
 }
 
 /**
@@ -182,7 +169,7 @@ export interface ResourceRefusal {
   readonly permanence: RailPermanence
   readonly retryable: boolean
   readonly reason: string
-  /** ⛔ **425 · the act left, as a word** — see {@link RESOURCE_REMEDY}. */
+  /** ⛔ **425 · the act left, as a word** — see {@link resourceRemedyOf}. */
   readonly remedy: RefusalRemedy | null
   readonly detail: Readonly<Record<string, unknown>>
 }
