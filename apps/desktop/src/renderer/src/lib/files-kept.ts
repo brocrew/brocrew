@@ -1,7 +1,6 @@
 import { toRaw } from 'vue'
 import type { DocumentForm, ResourceRole } from '../../../shared/documents'
 import type { KeptFile } from '../../../shared/runtime-ipc'
-import { WORK_FILE_GROUPS, type WorkFileGroup } from '../../../shared/work-file-groups'
 import { sameData } from './kept-if-same'
 
 /**
@@ -76,125 +75,6 @@ export function filesReadFor(
   if (last?.answered === true && last.conversation === conversation && sameData(last.files, files))
     return last
   return { conversation, files, answered: true }
-}
-
-/** Another piece that kept the same bytes, and the conversation that holds that piece. */
-interface AlsoKeptOn {
-  readonly piece: string
-  readonly label: string
-  /** `null` where no conversation holding it is known. */
-  readonly conversation: string | null
-}
-
-/** One file of the Files tab: drawn once, with the other pieces that kept the same bytes. */
-interface TreeFileLine {
-  readonly file: KeptFile
-  readonly alsoOn: readonly AlsoKeptOn[]
-}
-
-/** One piece of the tree and its lines, in the door's order. */
-export interface TreeFileGroup {
-  readonly piece: string
-  readonly label: string
-  readonly pieceTitle: string | null
-  /**
-   * ⚑ **How many DRAWN pieces it stands under** — `W1.3.1` is 2 under `W1` and `W1.3` when both are
-   * drawn, 1 when only `W1` is; ⛔ a piece above it with no file is not drawn and sets nothing in.
-   */
-  readonly depth: number
-  readonly lines: readonly TreeFileLine[]
-  readonly sections: readonly {
-    readonly group: WorkFileGroup | null
-    readonly lines: readonly TreeFileLine[]
-  }[]
-}
-
-/**
- * Which keep of the same bytes a file's one row stands at: the main result, else the first section
- * in Result, Brief, Attachments, Working files order (then none), else the piece highest in the
- * tree, else the earliest keep.
- */
-const SECTION_RANK: readonly (WorkFileGroup | null)[] = [
-  'result',
-  'brief',
-  'attachments',
-  'working',
-  null,
-]
-function mattersMore(a: KeptFile, b: KeptFile): boolean {
-  if (Boolean(a.mainResult) !== Boolean(b.mainResult)) return Boolean(a.mainResult)
-  const section = SECTION_RANK.indexOf(a.group ?? null) - SECTION_RANK.indexOf(b.group ?? null)
-  if (section !== 0) return section < 0
-  const depth = a.label.split('.').length - b.label.split('.').length
-  if (depth !== 0) return depth < 0
-  return a.keptAt < b.keptAt
-}
-
-/**
- * ⚑ **The Files tab: grouped by piece in tree order** (`07` §2 item 3) — the door's own order (a
- * piece before the pieces under it, oldest first within one). Each file, by its bytes, is drawn
- * once, at the keep that matters most, with the other pieces that kept the same bytes.
- */
-export function treeFileGroups(
-  files: readonly KeptFile[],
-  holderOf: (piece: string) => string | null = () => null,
-): readonly TreeFileGroup[] {
-  const kept = new Map<string, KeptFile[]>()
-  for (const file of files) {
-    const same = kept.get(file.sha256)
-    if (same === undefined) kept.set(file.sha256, [file])
-    else same.push(file)
-  }
-  const lines = new Map<KeptFile, TreeFileLine>()
-  for (const same of kept.values()) {
-    const file = same.reduce((best, one) => (mattersMore(one, best) ? one : best))
-    const alsoOn = new Map<string, AlsoKeptOn>()
-    for (const one of same) {
-      if (one.piece === file.piece || alsoOn.has(one.piece)) continue
-      // The conversation holding the piece; else the one that made the file on it, which holds it.
-      // An input's keeper is its giver, which holds another piece.
-      const maker = same.find((keep) => keep.piece === one.piece && keep.role === 'made')
-      alsoOn.set(one.piece, {
-        piece: one.piece,
-        label: one.label,
-        conversation: holderOf(one.piece) ?? maker?.addedBy?.conversation ?? null,
-      })
-    }
-    lines.set(file, { file, alsoOn: [...alsoOn.values()] })
-  }
-  const groups = new Map<string, { head: KeptFile; lines: TreeFileLine[] }>()
-  for (const file of files) {
-    const line = lines.get(file)
-    if (line === undefined) continue
-    const group = groups.get(file.piece)
-    if (group === undefined) groups.set(file.piece, { head: file, lines: [line] })
-    else group.lines.push(line)
-  }
-  const drawn = new Set([...groups.values()].map(({ head }) => head.label))
-  const order = [...new Set(files.map((file) => file.piece))]
-  return order.flatMap((piece) => {
-    const found = groups.get(piece)
-    if (found === undefined) return []
-    const { head, lines: inPiece } = found
-    const parts = head.label.split('.')
-    const depth = parts
-      .slice(1)
-      .filter((_, index) => drawn.has(parts.slice(0, index + 1).join('.'))).length
-    const sections = [...WORK_FILE_GROUPS, null].flatMap((group) => {
-      const inGroup = inPiece.filter((line) => (line.file.group ?? null) === group)
-      return inGroup.length === 0 ? [] : [{ group, lines: inGroup }]
-    })
-    return [
-      {
-        piece: head.piece,
-        label: head.label,
-        pieceTitle: head.pieceTitle,
-        depth,
-        lines: inPiece,
-        sections,
-      },
-    ]
-  })
 }
 
 /** ⚑ **How many files the tree holds** — distinct bytes, the Files tab's count (`07`: 11 kept, 8 files). */
