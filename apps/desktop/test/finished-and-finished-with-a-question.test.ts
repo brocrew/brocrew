@@ -8,7 +8,6 @@ import {
   type WorkReport,
 } from '../src/shared/work-report-contracts'
 import type { PersistedEventInfo, TranscriptEvent } from '../src/shared/conversation-events'
-import { rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { type AgentToolset } from '@brobot2/runtime'
@@ -36,6 +35,8 @@ import {
   fixtureProviderConfig,
 } from './lib/host-fixture'
 import { callOn } from './helpers/call-tool'
+import { peopleOpener } from './helpers/person-opens-session'
+import { closeAndRemove } from './helpers/scratch-host'
 
 /**
  * 🔴 **406 · finished, and finished with a question** — HO-019 §2's property, and the two defects
@@ -127,23 +128,10 @@ describe('406 · finished, and finished with a question', () => {
   })
 
   afterEach(async () => {
-    for (const built of hosts) await built.closeAll()
-    db.close()
-    for (const dir of [userData, root]) rmSync(dir, { recursive: true, force: true })
+    await closeAndRemove(hosts, db, userData, root)
   })
 
-  const personOpens = async (profileId: string): Promise<string> => {
-    const { sessionId } = await host.createSession(
-      { provider: 'claude', profileId, approvalMode: 'ask', cwd: root },
-      window,
-    )
-    return sessionId
-  }
-
-  const bringIdentityIntoBeing = async (profileId: string): Promise<void> => {
-    const id = await personOpens(profileId)
-    await host.close(id, window)
-  }
+  const { personOpens, bringIdentityIntoBeing } = peopleOpener(() => ({ host, root, window }))
 
   const entries = (sessionId: string): readonly PersistedEventInfo[] => store.events(sessionId)
   const ledger = (sessionId: string): TranscriptEvent[] =>

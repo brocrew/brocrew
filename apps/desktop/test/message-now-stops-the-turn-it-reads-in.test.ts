@@ -3,7 +3,7 @@ import { waitFor } from './lib/f093-host'
 import { ProviderDouble } from './lib/provider-double'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { theMessagesOf } from '../src/shared/runtime-ipc'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -19,6 +19,8 @@ import { RuntimeHost } from './helpers/giver-notice-host'
 import { agentToolsFor } from '../src/main/runtime/agent-tools'
 import { answerOn, callOn } from './helpers/call-tool'
 import { RecordingSink, numberedFixtureHostPaths } from './lib/host-fixture'
+import { peopleOpener } from './helpers/person-opens-session'
+import { closeAndRemove } from './helpers/scratch-host'
 
 /**
  * # 🔴 Message now · `message_agent` and `answer_question` with `interrupt: true`
@@ -78,26 +80,10 @@ describe('message now · a message or an answer can stop the running turn', () =
   })
 
   afterEach(async () => {
-    for (const built of hosts) await built.closeAll()
-    db.close()
-    for (const dir of [userData, root]) rmSync(dir, { recursive: true, force: true })
+    await closeAndRemove(hosts, db, userData, root)
   })
 
-  const personOpens = async (
-    profileId: string,
-    approvalMode: 'ask' | 'auto' = 'ask',
-  ): Promise<string> => {
-    const { sessionId } = await host.createSession(
-      { provider: 'claude', profileId, approvalMode, cwd: root },
-      window,
-    )
-    return sessionId
-  }
-
-  const bringIdentityIntoBeing = async (profileId: string): Promise<void> => {
-    const id = await personOpens(profileId)
-    await host.close(id, window)
-  }
+  const { personOpens, bringIdentityIntoBeing } = peopleOpener(() => ({ host, root, window }))
 
   const ledger = (sessionId: string): TranscriptEvent[] =>
     store.events(sessionId).map((entry) => entry.event)

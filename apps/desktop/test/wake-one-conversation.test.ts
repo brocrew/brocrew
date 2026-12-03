@@ -1,4 +1,3 @@
-import { rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { FakeProviderSessions } from '@brobot2/runtime/testing'
@@ -23,6 +22,8 @@ import {
   neutralHostDeps,
   fixtureProviderConfig,
 } from './lib/host-fixture'
+import { peopleOpener } from './helpers/person-opens-session'
+import { closeAndRemove } from './helpers/scratch-host'
 
 /**
  * # 🔴 663 · wake one conversation — `resume_agent`
@@ -98,9 +99,7 @@ describe('663 · wake one conversation: its parent’s message carries it on', (
   })
 
   afterEach(async () => {
-    for (const built of hosts) await built.closeAll()
-    db.close()
-    for (const dir of [userData, root]) rmSync(dir, { recursive: true, force: true })
+    await closeAndRemove(hosts, db, userData, root)
   })
 
   /**
@@ -116,20 +115,10 @@ describe('663 · wake one conversation: its parent’s message carries it on', (
   const events = (sessionId: string): TranscriptEvent[] =>
     store.events(sessionId).map((entry) => entry.event)
 
-  const personOpens = async (
-    profileId: string,
-    approvalMode: 'ask' | 'auto' = 'auto',
-  ): Promise<string> => {
-    const { sessionId } = await host.createSession(
-      { provider: 'claude', profileId, approvalMode, cwd: root },
-      window,
-    )
-    return sessionId
-  }
-
-  const bringIdentityIntoBeing = async (profileId: string): Promise<void> => {
-    await host.close(await personOpens(profileId), window)
-  }
+  const { personOpens, bringIdentityIntoBeing } = peopleOpener(
+    () => ({ host, root, window }),
+    'auto',
+  )
 
   /** ⚑ Every tool call goes through the CURRENT host — a toolset kept across a restart is a dead one. */
   const answerOf = async (
