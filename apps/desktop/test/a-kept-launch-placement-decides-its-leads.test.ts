@@ -57,11 +57,12 @@ const readInstructions = () => ({
 let userData: string
 let host: RuntimeHost
 let store: SessionStore
+let db: ReturnType<typeof aHostOverScriptedCodex>['db']
 let leadReads: string[]
 
 beforeEach(() => {
   userData = mkdtempSync(join(tmpdir(), 'brobot2-kept-placement-'))
-  ;({ host, store } = aHostOverScriptedCodex(userData, { readInstructions }))
+  ;({ host, store, db } = aHostOverScriptedCodex(userData, { readInstructions }))
   leadReads = []
   const read = store.threadLeadRows!.bind(store)
   store.threadLeadRows = (sessionId, ...rest) => {
@@ -73,6 +74,7 @@ beforeEach(() => {
 afterEach(async () => {
   descriptor.systemPromptNow = false
   await host.closeAll()
+  db.close()
   rmSync(userData, { recursive: true, force: true })
 })
 
