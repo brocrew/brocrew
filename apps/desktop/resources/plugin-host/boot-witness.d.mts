@@ -4,4 +4,5 @@ export function laterBoot(before: unknown, after: unknown): boolean
 export function readBootWitness(options?: {
   platform?: NodeJS.Platform
   read?(file: string, args: string[]): Promise<string>
+  uptime?(): number
 }): Promise<BootWitness | null>

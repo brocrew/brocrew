@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process'
+import { uptime as systemUptime } from 'node:os'
 import { promisify } from 'node:util'
-import { powershellPath } from './process-groups.mjs'
 
 const run = promisify(execFile)
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i
@@ -50,17 +50,10 @@ export async function readBootWitness(options = {}) {
       return bootWitness({ kind: 'darwin-boot-session-v1', value: value.trim() })
     }
     if (platform === 'win32') {
-      const program = powershellPath()
-      if (!program) return null
-      const command = `$ProgressPreference='SilentlyContinue'; $ErrorActionPreference='Stop'; Add-Type -TypeDefinition 'using System; using System.Runtime.InteropServices; public static class BroCrewBootWitness { [DllImport("kernel32.dll")] public static extern UInt64 GetTickCount64(); }'; [Console]::Out.WriteLine([BroCrewBootWitness]::GetTickCount64().ToString([Globalization.CultureInfo]::InvariantCulture))`
-      const value = await read(program, [
-        '-NoLogo',
-        '-NoProfile',
-        '-NonInteractive',
-        '-EncodedCommand',
-        Buffer.from(command, 'utf16le').toString('base64'),
-      ])
-      return bootWitness({ kind: 'windows-tick64-v1', value: value.trim() })
+      // The system's count of milliseconds since boot (GetTickCount64), read in this process. A
+      // fresh PowerShell for the same number took seconds to start while test workers ran beside it.
+      const seconds = (options.uptime ?? systemUptime)()
+      return bootWitness({ kind: 'windows-tick64-v1', value: String(Math.round(seconds * 1000)) })
     }
   } catch {
     // Unavailable or unparseable native evidence keeps recovery refused.
