@@ -195,9 +195,23 @@ describe('a shared sign-in’s change reaches every profile on it, and nothing e
       expect(held(newMail)).toBe(true)
     })
 
-    it('stopped Codex mail in another profile stays held: nothing says which account it ran on', async () => {
+    it('stopped Codex mail in another profile goes: nothing else would ever wake a stopped conversation', async () => {
       const reporter = await lifeOn('willow', OLD)
       const stopped = holdMail('sess_stopped', 'codex', 'fern', reporter.lifeSince - 500)
+      itReportsAMove(reporter, OLD)
+      expect(held(stopped)).toBe(false)
+    })
+
+    it('stopped Codex mail goes when the reporter cannot name the account it left', async () => {
+      const reporter = await lifeOn('willow', null)
+      const stopped = holdMail('sess_stopped_unnamed', 'codex', 'fern', reporter.lifeSince - 500)
+      itReportsAMove(reporter, null)
+      expect(held(stopped)).toBe(false)
+    })
+
+    it('stopped Codex mail from a life that began after the change stays held', async () => {
+      const reporter = await lifeOn('willow', OLD)
+      const stopped = holdMail('sess_stopped_later', 'codex', 'fern', reporter.lifeSince + 500)
       itReportsAMove(reporter, OLD)
       expect(held(stopped)).toBe(true)
     })
