@@ -16,16 +16,15 @@ import { agentToolsFor, type ToolName } from '../src/main/runtime/agent-tools'
 import { executeRuntimeCommand, runtimeCommandSchema } from '../src/main/runtime/ipc'
 import { AN_AGENT_THIS_APP_CANNOT_NAME } from '../src/main/runtime/reply-rails'
 import { resourcesRoot } from '../src/main/resources/resources'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { type FilesKept, type KeptFile, type RuntimeStatesMessage } from '../src/shared/runtime-ipc'
 import { ProviderDouble, anOpenGate, type ResumeGate } from './lib/provider-double'
 import {
-  fixtureProviderConfig,
   RecordingSink,
   syntheticProviderHome,
   neutralHostDeps,
   fixtureDatabase,
   closeHostFixture,
+  fixtureLaunches,
 } from './lib/host-fixture'
 import {
   shaOf,
@@ -100,12 +99,10 @@ describe('D-026 · one door lists the kept files, and every door that keeps one 
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new ProviderDouble(provider, handles, issued, gate),
       prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
+      ...fixtureLaunches(() => userData),
       resourcesRoot: () => resourcesRoot(userData),
       newSessionId: () => `sess_${++counter}`,
       now: tick,
-      readProviderConfig: fixtureProviderConfig,
       statesMoved: (message) => {
         pushed.push(message)
       },

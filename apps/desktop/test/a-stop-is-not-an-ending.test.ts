@@ -13,10 +13,9 @@ import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { type ToolName } from '../src/main/runtime/agent-tools'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { TASK_IS_OPEN } from '../src/shared/work-report-contracts'
 import { DEFAULT_PROFILE_ID } from '../src/shared/runtime-ipc'
-import { fixtureProviderConfig, RecordingSink, neutralHostDeps } from './lib/host-fixture'
+import { RecordingSink, neutralHostDeps, fixtureLaunches } from './lib/host-fixture'
 import { eventTrimWriter, trimOldEvents } from '../src/main/db/event-retention'
 import { callAs } from './helpers/call-tool'
 
@@ -63,11 +62,9 @@ describe('D-017 · a stop is not an ending', () => {
           mkdirSync(home, { recursive: true })
           return home
         },
-        providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-        resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
+        ...fixtureLaunches(() => userData),
         newSessionId: () => `sess_${++counter}`,
         now: tick,
-        readProviderConfig: fixtureProviderConfig,
       })
       hosts.push(built)
       return built
@@ -259,11 +256,9 @@ describe('D-017 · a stop is not an ending', () => {
           mkdirSync(home, { recursive: true })
           return home
         },
-        providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-        resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
+        ...fixtureLaunches(() => userData),
         newSessionId: () => `sess_${++counter}`,
         now: tick,
-        readProviderConfig: fixtureProviderConfig,
       })
 
     beforeEach(() => {

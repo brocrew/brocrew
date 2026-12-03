@@ -21,7 +21,6 @@ import { createSessionStore, type SessionStore } from '../src/main/db/session-st
 import { agentToolsFor } from '../src/main/runtime/agent-tools'
 import { distil } from '../src/main/runtime/digest'
 import { RuntimeHost } from './helpers/giver-notice-host'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import PersonsQueue from '../src/renderer/src/components/PersonsQueue.vue'
 import TranscriptView from '../src/renderer/src/components/TranscriptView.vue'
 import { attentionQueue, type AttentionRequest } from '../src/renderer/src/lib/attention'
@@ -61,7 +60,7 @@ import {
   RecordingSink,
   syntheticProviderHome,
   neutralHostDeps,
-  fixtureProviderConfig,
+  fixtureLaunches,
 } from './lib/host-fixture'
 
 /**
@@ -233,11 +232,9 @@ describe("463 · a night's backlog, rehearsed", () => {
       createRuntime: (provider: Provider) =>
         new ProviderDouble(provider, handles, providerSessions),
       prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
+      ...fixtureLaunches(() => userData),
       newSessionId: () => `sess_live_${String(++sessionCounter)}`,
       now: tick,
-      readProviderConfig: fixtureProviderConfig,
     })
     window = new RecordingSink('webContents:463')
   })

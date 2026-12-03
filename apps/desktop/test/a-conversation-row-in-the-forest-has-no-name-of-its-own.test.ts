@@ -1,5 +1,5 @@
-import { closeHostFixture } from './lib/host-fixture'
-import { fixtureProviderConfig, neutralHostDeps } from './lib/host-fixture'
+import { closeHostFixture, fixtureLaunches } from './lib/host-fixture'
+import { neutralHostDeps } from './lib/host-fixture'
 import { mkdirSync, mkdtempSync, readFileSync } from 'node:fs'
 import { forestOf } from './lib/forest-of-host'
 import { tmpdir } from 'node:os'
@@ -12,7 +12,6 @@ import { openDatabase, type AppDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import type { ForestConversation } from '../src/shared/the-whole-forest'
 
 /**
@@ -142,11 +141,9 @@ describe('a conversation row in the forest carries no name of its own', () => {
           mkdirSync(home, { recursive: true })
           return home
         },
-        providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-        resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
+        ...fixtureLaunches(() => userData),
         newSessionId: () => `sess_name_${String(tick())}`,
         now: tick,
-        readProviderConfig: fixtureProviderConfig,
         announce: () => {},
       })
     })

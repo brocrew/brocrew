@@ -15,7 +15,6 @@ import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { isGiverStallNotice, RuntimeHost } from './helpers/giver-notice-host'
 import type { ToolName } from '../src/main/runtime/agent-tools'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import {
   PREVIEW_CAP,
   TURNS_BACK_MAX,
@@ -28,9 +27,9 @@ import {
 import { ToolWatchingRuntime } from './lib/provider-double'
 import {
   syntheticProviderHome,
-  fixtureProviderConfig,
   neutralHostDeps,
   RecordingSink,
+  fixtureLaunches,
 } from './lib/host-fixture'
 import { callOn } from './helpers/call-tool'
 
@@ -61,10 +60,8 @@ describe('D-012 · a giver looks closer', () => {
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new ToolWatchingRuntime(provider, order, issued),
       prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
+      ...fixtureLaunches(() => userData),
       newSessionId: () => `sess_${++counter}`,
-      readProviderConfig: fixtureProviderConfig,
     })
     window = new RecordingSink('webContents:1')
   })

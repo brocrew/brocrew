@@ -1,4 +1,4 @@
-import { neutralHostDeps, fixtureProviderConfig } from './lib/host-fixture'
+import { neutralHostDeps, fixtureLaunches } from './lib/host-fixture'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -7,7 +7,6 @@ import type { Provider } from '@brobot2/shared'
 import type { AppDatabase } from '../src/main/db/connection'
 import type { SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import type { DigestReading } from '../src/shared/digest'
 import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
 
@@ -97,11 +96,9 @@ function aHost(): RuntimeHost {
       mkdirSync(home, { recursive: true })
       return home
     },
-    providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-    resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
+    ...fixtureLaunches(() => userData),
     newSessionId: () => `sess_host_${String(++counter)}`,
     now: () => TO,
-    readProviderConfig: fixtureProviderConfig,
   })
   return host
 }

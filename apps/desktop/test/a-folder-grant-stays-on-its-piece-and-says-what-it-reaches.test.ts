@@ -18,7 +18,6 @@ import {
   type RuntimeEventSink,
 } from '../src/main/runtime/runtime-host'
 import { agentCallerId, agentToolsFor } from '../src/main/runtime/agent-tools'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import {
   DEFAULT_PROFILE_ID,
   type RuntimeEventMessage,
@@ -26,7 +25,7 @@ import {
   type SessionLivenessMessage,
 } from '../src/shared/runtime-ipc'
 import { ProviderDouble, anOpenGate } from './lib/provider-double'
-import { fixtureProviderConfig, syntheticProviderHome, neutralHostDeps } from './lib/host-fixture'
+import { syntheticProviderHome, neutralHostDeps, fixtureLaunches } from './lib/host-fixture'
 
 /**
  * # A give's folder, granted on the helper's existing conversation: who holds it, when it ends,
@@ -92,10 +91,8 @@ describe('a give’s folder as a grant: its holder, its end, its spelling and it
       createRuntime: (provider: Provider) =>
         new ProviderDouble(provider, handles, sessions, anOpenGate()),
       prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
+      ...fixtureLaunches(() => userData),
       newSessionId: () => `sess_${String(++counter)}`,
-      readProviderConfig: fixtureProviderConfig,
     })
   }
 

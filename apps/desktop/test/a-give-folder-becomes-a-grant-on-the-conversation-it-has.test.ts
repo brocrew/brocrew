@@ -17,7 +17,6 @@ import {
   type RuntimeEventSink,
 } from '../src/main/runtime/runtime-host'
 import { agentCallerId, agentToolsFor } from '../src/main/runtime/agent-tools'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import {
   DEFAULT_PROFILE_ID,
   type RuntimeEventMessage,
@@ -26,7 +25,7 @@ import {
 } from '../src/shared/runtime-ipc'
 import { derivePieces } from '../src/shared/tasks'
 import { ProviderDouble, anOpenGate } from './lib/provider-double'
-import { fixtureProviderConfig, syntheticProviderHome, neutralHostDeps } from './lib/host-fixture'
+import { syntheticProviderHome, neutralHostDeps, fixtureLaunches } from './lib/host-fixture'
 
 /**
  * # 🔴 W4.189 · A — a give's folder becomes a visible, work-linked grant on the helper's existing
@@ -78,10 +77,8 @@ describe('W4.189 · a give’s folder, as a grant on the conversation it has', (
       createRuntime: (provider: Provider) =>
         new ProviderDouble(provider, handles, sessions, anOpenGate()),
       prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
+      ...fixtureLaunches(() => userData),
       newSessionId: () => `sess_${String(++counter)}`,
-      readProviderConfig: fixtureProviderConfig,
     })
   }
 

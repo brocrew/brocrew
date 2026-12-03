@@ -14,7 +14,6 @@ import { createSessionStore, type SessionStore } from '../src/main/db/session-st
 import { agentToolsFor } from '../src/main/runtime/agent-tools'
 import { distil } from '../src/main/runtime/digest'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import {
   DIGEST_LINE_KINDS,
   DIGEST_REGISTERS,
@@ -25,8 +24,8 @@ import {
   RecordingSink,
   syntheticProviderHome,
   neutralHostDeps,
-  fixtureProviderConfig,
   migrationsFolder as migrationsDir,
+  fixtureLaunches,
 } from './lib/host-fixture'
 import { callOn } from './helpers/call-tool'
 
@@ -74,11 +73,9 @@ describe('465 · a person who never answered', () => {
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new ProviderDouble(provider, handles, sessions),
       prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
+      ...fixtureLaunches(() => userData),
       newSessionId: () => `sess_live_${String(++counter)}`,
       now: tick,
-      readProviderConfig: fixtureProviderConfig,
     })
     window = new RecordingSink('webContents:465')
   })

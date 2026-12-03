@@ -140,6 +140,11 @@ function launchPaths(
   }
 }
 
+/** A host's provider homes and session folders under the root, and the fixture provider configuration. */
+export function fixtureLaunches(rootGetter: () => string) {
+  return { ...launchPaths(rootGetter), readProviderConfig: fixtureProviderConfig }
+}
+
 /**
  * What one host's launches need: its provider homes and session folders under the root, numbered
  * session ids from `sess_1`, the clock, and the fixture provider configuration.

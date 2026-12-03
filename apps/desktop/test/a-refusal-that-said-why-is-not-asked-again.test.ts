@@ -1,4 +1,4 @@
-import { fixtureProviderConfig, neutralHostDeps, RecordingSink as Seat } from './lib/host-fixture'
+import { neutralHostDeps, RecordingSink as Seat, fixtureLaunches } from './lib/host-fixture'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -12,7 +12,6 @@ import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore as createLedger } from '../src/main/db/session-store'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { executeRuntimeCommand } from '../src/main/runtime/ipc'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import {
   createSessionStore,
   type SessionStore as RendererStore,
@@ -342,10 +341,8 @@ describe('§3 · the renderer’s store over main’s own dispatcher — the wor
         mkdirSync(home, { recursive: true })
         return home
       },
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
+      ...fixtureLaunches(() => userData),
       newSessionId: () => `sess_${++counter}`,
-      readProviderConfig: fixtureProviderConfig,
     })
     window = new Seat('webContents:1')
     // ⚑ Main logs every answered refusal whole (`716`); nothing here is about the log.

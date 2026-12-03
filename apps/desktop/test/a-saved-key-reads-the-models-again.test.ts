@@ -11,8 +11,7 @@ import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { ApiKeys } from '../src/main/runtime/api-keys'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
-import { fixtureProviderConfig, neutralHostDeps, syntheticProviderHome } from './lib/host-fixture'
+import { neutralHostDeps, syntheticProviderHome, fixtureLaunches } from './lib/host-fixture'
 
 /**
  * The model list is read on the route a launch would run on: the saved API key when there is one,
@@ -67,10 +66,8 @@ describe('a saved or removed API key and the model list', () => {
           () => reads++,
         ),
       prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
+      ...fixtureLaunches(() => userData),
       newSessionId: () => 'fictional-session',
-      readProviderConfig: fixtureProviderConfig,
     })
   })
 

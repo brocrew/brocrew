@@ -1,13 +1,11 @@
-import { syntheticProviderHome, fixtureProviderConfig } from './lib/host-fixture'
+import { syntheticProviderHome, fixtureLaunches } from './lib/host-fixture'
 import { forestOf, THE_WHOLE_WORKSPACE } from './lib/forest-of-host'
-import { join } from 'node:path'
 import { FakeRuntime } from '@brobot2/runtime/testing'
 import type { Provider } from '@brobot2/shared'
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { AppDatabase } from '../src/main/db/connection'
 import type { SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { DEFAULT_PROFILE_ID } from '../src/shared/runtime-ipc'
 import type { ForestConversation, TheWholeForest } from '../src/shared/the-whole-forest'
 import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
@@ -97,11 +95,9 @@ describe('a conversation is found by its agent and not by its directory name', (
     host = scratch.host({
       createRuntime: (provider: Provider) => new FakeRuntime(provider),
       prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
+      ...fixtureLaunches(() => userData),
       newSessionId: () => `sess_by_identity_${String(tick())}`,
       now: tick,
-      readProviderConfig: fixtureProviderConfig,
     })
 
     // The placed conversation every other row hangs off.

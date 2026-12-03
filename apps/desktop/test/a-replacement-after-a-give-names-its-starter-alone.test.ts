@@ -22,12 +22,11 @@ import {
 } from '../src/main/runtime/factory-text'
 import { publishProfileBundle } from '../src/main/runtime/profile-bundle'
 import { readSessionInstructions } from '../src/main/runtime/instructions'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import {
-  fixtureProviderConfig,
   RecordingSink,
   syntheticProviderHome,
   neutralHostDeps,
+  fixtureLaunches,
 } from './lib/host-fixture'
 import { callAs } from './helpers/call-tool'
 
@@ -54,11 +53,9 @@ describe('3d1eb064 · a replacement after a give names its starter alone', () =>
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new FakeRuntime(provider, { sessions: issued }),
       prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
+      ...fixtureLaunches(() => userData),
       newSessionId: () => `sess_${++counter}`,
       now: tick,
-      readProviderConfig: fixtureProviderConfig,
       readInstructions: (provider, cwd, providerHome, context) => {
         seen.push({ profileSlug: context.profileSlug, context })
         const bundle = publishProfileBundle(provider, providerHome, composeProfileBundle(context))
