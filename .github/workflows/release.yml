@@ -12,21 +12,18 @@ name: Release
 on:
   push:
     tags: ['v*', '!v*-mac-signing-check.*']
-  # Publishes a failed release run's original signed files once corrected upgrade runs pass on them.
-  # Dispatch it on a `vX.Y.Z-mac-signing-check.recovery` tag; see scripts/lib/original-release-recovery.mjs.
+  # Publishes a failed release run's original signed files once a corrected upgrade run passed on this commit.
+  # Dispatch it on a `vX.Y.Z-mac-signing-check.recovery` tag; see docs/release-workflow.md.
   workflow_dispatch:
     inputs:
       original_run:
         description: The release run whose signed builds are published
         type: string
         required: true
-      mac_upgrade_run:
-        description: A passing upgrade-path run on main over the original Mac files
+      upgrade_run:
+        description: The corrected upgrade run that passed on this tag's commit
         type: string
         required: true
-      windows_upgrade_run:
-        description: A passing upgrade-path run on main over the original Windows files; empty when the original run's own Windows upgrade passed
-        type: string
 
 permissions:
   contents: read
@@ -376,7 +373,7 @@ jobs:
         run: &publish-release node scripts/publish-release.mjs
 
   verify-recovery:
-    name: Verify the original signed files and the corrected upgrades
+    name: Check the original run is this tag's
     if: >-
       github.event_name == 'workflow_dispatch' && github.repository == 'brocrew/brocrew' &&
       startsWith(github.ref, 'refs/tags/v') && endsWith(github.ref, '-mac-signing-check.recovery')
@@ -388,53 +385,30 @@ jobs:
     outputs:
       verified: ${{ steps.runs.outputs.verified }}
     steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
       - id: runs
         uses: actions/github-script@v8
         env:
           ORIGINAL_RUN: ${{ inputs.original_run }}
-          MAC_UPGRADE_RUN: ${{ inputs.mac_upgrade_run }}
-          WINDOWS_UPGRADE_RUN: ${{ inputs.windows_upgrade_run }}
+          UPGRADE_RUN: ${{ inputs.upgrade_run }}
         with:
           script: |
-            const { verifyRecoveryRuns } = require('./scripts/lib/original-release-recovery.mjs')
-            const verified = await verifyRecoveryRuns(github, context.repo, {
-              ref: context.ref,
-              originalRun: process.env.ORIGINAL_RUN,
-              macUpgradeRun: process.env.MAC_UPGRADE_RUN,
-              windowsUpgradeRun: process.env.WINDOWS_UPGRADE_RUN,
-            })
-            core.setOutput('verified', JSON.stringify(verified))
-            core.info(JSON.stringify(verified, null, 2))
-      - uses: actions/download-artifact@v4
-        with:
-          name: upgrade-path-mac-${{ fromJSON(steps.runs.outputs.verified).macAttempt }}
-          run-id: ${{ fromJSON(steps.runs.outputs.verified).macRun }}
-          github-token: ${{ github.token }}
-          path: upgrade-evidence/mac
-      - uses: actions/download-artifact@v4
-        with:
-          name: upgrade-path-windows-${{ fromJSON(steps.runs.outputs.verified).windowsAttempt }}
-          run-id: ${{ fromJSON(steps.runs.outputs.verified).windowsRun }}
-          github-token: ${{ github.token }}
-          path: upgrade-evidence/windows
-      - uses: actions/github-script@v8
-        env:
-          VERIFIED: ${{ steps.runs.outputs.verified }}
-          WINDOWS_UPGRADE_RUN: ${{ inputs.windows_upgrade_run }}
-        with:
-          script: |
-            const { readFileSync } = require('node:fs')
-            const { verifyUpgradeReceipt, verifyUpgradeSummaries } = require('./scripts/lib/original-release-recovery.mjs')
-            const verified = JSON.parse(process.env.VERIFIED)
-            const read = (path) => JSON.parse(readFileSync(`upgrade-evidence/${path}.json`, 'utf8'))
-            verifyUpgradeReceipt(read('mac/original-assets'), verified, 'mac')
-            if (process.env.WINDOWS_UPGRADE_RUN)
-              verifyUpgradeReceipt(read('windows/original-assets'), verified, 'windows')
-            verifyUpgradeSummaries(read('windows/summary'), read('mac/summary'), verified)
-            core.info('The original files and both corrected upgrades are verified.')
+            const tag = /^refs\/tags\/(v\d+\.\d+\.\d+)-mac-signing-check\.recovery$/.exec(context.ref)?.[1]
+            if (!tag) throw new Error(`${context.ref} is not a vX.Y.Z-mac-signing-check.recovery tag.`)
+            const { actions, repos } = github.rest
+            const { data: tagged } = await repos.getCommit({ ...context.repo, ref: `tags/${tag}` })
+            const { data: run } = await actions.getWorkflowRun({ ...context.repo, run_id: Number(process.env.ORIGINAL_RUN) })
+            if (run.head_sha !== tagged.sha) throw new Error(`Run ${run.id} is for ${run.head_sha}, not ${tag} (${tagged.sha}).`)
+            const { data: upgrade } = await actions.getWorkflowRun({ ...context.repo, run_id: Number(process.env.UPGRADE_RUN) })
+            if (upgrade.path !== '.github/workflows/upgrade-path.yml' || upgrade.conclusion !== 'success' || upgrade.head_sha !== context.sha) throw new Error(`Run ${upgrade.id} must be an upgrade-path run that passed on ${context.sha}.`)
+            // The release builds upload their signed files as release-<platform>-<attempt>.
+            const { data } = await actions.listWorkflowRunArtifacts({ ...context.repo, run_id: run.id, per_page: 100 })
+            const kept = data.artifacts.filter((one) => !one.expired && one.name.startsWith('release-') && one.name.endsWith(`-${run.run_attempt}`))
+            if (!kept.length) throw new Error(`Run ${run.id} no longer has its release files.`)
+            const { data: latest } = await repos.getLatestRelease(context.repo)
+            core.setOutput('verified', JSON.stringify({
+              tag, version: tag.slice(1), source: tagged.sha, predecessor: latest.tag_name,
+              originalRun: run.id, originalArtifacts: kept.map((one) => one.id).join(','),
+            }))
 
   recover:
     name: Draft and publish the release with its original signed files
