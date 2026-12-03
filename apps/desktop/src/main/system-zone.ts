@@ -1,5 +1,5 @@
-import { readFileSync, realpathSync, watch } from 'node:fs'
-import { basename, dirname, isAbsolute, join } from 'node:path'
+import { readFileSync } from 'node:fs'
+import { isAbsolute, join } from 'node:path'
 import type { LocalZone, RuleDay, ZoneChange, ZoneRule } from '../shared/local-time'
 import { errorMessage } from '@brobot2/runtime/wire-values'
 
@@ -31,12 +31,8 @@ import { errorMessage } from '@brobot2/runtime/wire-values'
  */
 const THE_SYSTEMS_ZONE = '/etc/localtime'
 
-/**
- * ⚑ The link to the release of the Mac's zone data — an update of the data re-points it (as 2026c
- * arrived), and leaves {@link THE_SYSTEMS_ZONE} as it was: that link's file, and every zone NAME,
- * is read through this one.
- */
-const THE_SYSTEMS_RELEASE = '/var/db/timezone/zoneinfo'
+/** ⚑ How often the zone is read again. */
+const LOOK_AT_THE_ZONE_MS = 30_000
 
 /** ⚑ Where a zone NAME is a file — the system's own zone files. */
 const ZONE_FILES = '/usr/share/zoneinfo'
@@ -51,16 +47,21 @@ const UTC: LocalZone = { before: 0, changes: [], rule: { standard: 0, daylight: 
  * 🔴 **Read the Mac's zone now, and again whenever it may have moved** — the reader of the zone
  * held, for `readLocalTimeFrom`, and `moved` after each re-read that found another zone.
  *
- * ⚑ **The trigger is the links themselves**: a watch on the folder that holds each, for its name.
- * The zone's link — a person's change and the Mac's own both re-point it; ⚠️ none when `TZ` is
- * set, as the zone is then this process's environment's. And the release's — an update of the
- * zone data while this app runs. ⛔ No poll, and no watch holds the process open.
+ * ⚑ **The trigger is a look every {@link LOOK_AT_THE_ZONE_MS}**: the zone is read again, and a
+ * zone that has not moved says nothing. That finds a change of the zone's link — a person's and the
+ * Mac's own both re-point it — and an update of the zone data while this app runs (`TZ`, when set,
+ * is the process's environment's, so only the data can move it).
+ *
+ * ⛔ **No file-event watcher, and the look is not ref'd.** A watcher that is open at exit makes
+ * Node's cleanup wait on it, and on macOS 26 that wait was up to ten seconds, so Quit was forced
+ * out after two. A look is a timer, which closes at no cost and holds nothing open. Reading a
+ * zone file is a few kilobytes every half minute.
  *
  * ⚠️ **Not read: `null`, and times are said in this runtime's own zone data** — said once in the
  * log, never to an agent or on screen. ⚑ A re-read that fails keeps the zone held, and says so once
  * until one succeeds.
  *
- * ⛔ **Called after `ready`, from `start()`**, so a refused second launch reads and watches nothing.
+ * ⛔ **Called after `ready`, from `start()`**, so a refused second launch reads and looks at nothing.
  */
 export function keepTheSystemZone(moved: (zone: LocalZone) => void): () => LocalZone | null {
   let held: LocalZone | null = null
@@ -89,9 +90,7 @@ export function keepTheSystemZone(moved: (zone: LocalZone) => void): () => Local
     held = zone
     moved(zone)
   }
-  if (process.env.TZ === undefined)
-    watchTheLink(THE_SYSTEMS_ZONE, "the system's time zone", readAgain)
-  watchTheLink(THE_SYSTEMS_RELEASE, "the system's time-zone data", readAgain)
+  setInterval(readAgain, LOOK_AT_THE_ZONE_MS).unref()
   return () => held
 }
 
@@ -108,32 +107,8 @@ export function readTheSystemZoneNow(): LocalZone | null {
 }
 
 /**
- * ⚑ **One watch on the folder that holds a link**, for the link's name — FSEvents reports a
- * re-pointed link as its name renamed. ⚠️ A watch that cannot start, or fails, leaves the zone it
- * last read, and says so once.
- */
-function watchTheLink(link: string, what: string, changed: () => void): void {
-  const name = basename(link)
-  try {
-    const watcher = watch(realpathSync(dirname(link)), { persistent: false }, (_kind, file) => {
-      if (file === name) changed()
-    })
-    watcher.on('error', (error) => {
-      console.warn(
-        `${what} is no longer watched, so a change to it is read at the next launch at the latest (${errorMessage(error)})`,
-      )
-      watcher.close()
-    })
-  } catch (error) {
-    console.warn(
-      `${what} cannot be watched, so a change to it is read at the next launch at the latest (${errorMessage(error)})`,
-    )
-  }
-}
-
-/**
- * ⚑ Two reads of one zone — a watch reports a re-pointed link more than once, and a new release of
- * the data mostly leaves the Mac's zone as it was.
+ * ⚑ Two reads of one zone — a look finds the zone it already holds on every look but the one after
+ * a move, and a new release of the data mostly leaves the Mac's zone as it was.
  */
 function sameZone(a: LocalZone, b: LocalZone): boolean {
   return JSON.stringify(a) === JSON.stringify(b)

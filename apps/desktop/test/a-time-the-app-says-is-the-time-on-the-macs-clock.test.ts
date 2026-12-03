@@ -57,8 +57,6 @@ const disk = vi.hoisted(() => ({
   reads: [] as string[],
   /** ⚑ Every watch main started on a folder it owns, in order. */
   watched: [] as FakeWatcher[],
-  /** ⚑ When set, a watch cannot start. */
-  watchThrows: false,
 }))
 
 vi.mock('node:fs', async (importOriginal) => {
@@ -93,7 +91,6 @@ vi.mock('node:fs', async (importOriginal) => {
     realpathSync,
     watch: (path: unknown, ...rest: unknown[]): unknown => {
       if (!watchedFolder(path)) return (real.watch as Any)(path, ...rest)
-      if (disk.watchThrows) throw new Error('EMFILE: too many open files, watch')
       const watcher: FakeWatcher = {
         dir: path,
         options: rest[0],
@@ -143,7 +140,7 @@ vi.mock('node:fs', async (importOriginal) => {
  *     the digest's window end, the reading pane's date and a Codex export's name;
  *  §3 **a census** that no source says a local time through `Date`'s own methods;
  *  §4 **the reader** — `keepTheSystemZone` over synthetic TZif bytes: the shapes, `TZ`, what it
- *     refuses, a move told once, a failure said once, no watch that holds the process open;
+ *     refuses, a move told once, a failure said once, no file-event watcher, a look every 30 seconds that keeps nothing alive;
  *  §5 **the wiring** — the window subscribes before it asks and redraws on a move, a missing bridge
  *     is the runtime's own zone, `main`'s order, the preload's doors and the screen's mount, which
  *     no test starts;
@@ -853,7 +850,7 @@ describe('§4 · the zone file the Mac’s clock reads', () => {
     disk.files.clear()
     disk.reads.length = 0
     disk.watched.length = 0
-    disk.watchThrows = false
+    vi.useFakeTimers()
     warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
   })
 
@@ -862,6 +859,7 @@ describe('§4 · the zone file the Mac’s clock reads', () => {
     else process.env.TZ = savedTz
     readLocalTimeFrom(() => null)
     warn.mockRestore()
+    vi.useRealTimers()
   })
 
   /** Main's start: the reader, and what it told. */
@@ -870,14 +868,10 @@ describe('§4 · the zone file the Mac’s clock reads', () => {
     return { reader: keepTheSystemZone(moved), moved }
   }
   const warned = (): string[] => warn.mock.calls.map((call) => String(call[0]))
-  /** A folder's watcher, and an event it reports. */
-  const watcherOf = (dir: string): FakeWatcher => {
-    const found = disk.watched.find((one) => one.dir === dir)
-    if (found === undefined) throw new Error(`nothing is watching ${dir}`)
-    return found
+  /** One look of the zone's reader: the zone is read again every 30 seconds, and held. */
+  const looks = (): void => {
+    vi.advanceTimersByTime(30_000)
   }
-  const reports = (dir: string, file: string | null): void =>
-    watcherOf(dir).listener('rename', file)
 
   it('the file the clock reads is parsed: Paris, Santiago and a zone that changed', () => {
     // A rule only; a rule with a southern wrap and a 24-hour time; a change and a rule with no daylight time.
@@ -989,25 +983,22 @@ describe('§4 · the zone file the Mac’s clock reads', () => {
     expect(moved).not.toHaveBeenCalled()
 
     disk.files.set('/etc/localtime', SANTIAGO_FILE)
-    // (a) A different name in the folder is not the link: nothing is read, nothing is told.
-    const readsBefore = disk.reads.length
-    reports('/etc', 'resolv.conf')
+    // Nothing is told until a look: the zone is read again every 30 seconds.
     expect(moved).not.toHaveBeenCalled()
-    expect(disk.reads).toHaveLength(readsBefore)
     expect(reader()).toEqual(PARIS)
-    // (b) The same watcher with the link's own name: told once, with the zone it moved to.
-    reports('/etc', 'localtime')
+    // (b) A look finds the zone moved: told once, with the zone it moved to.
+    looks()
     expect(moved).toHaveBeenCalledTimes(1)
     expect(moved).toHaveBeenLastCalledWith(SANTIAGO)
     expect(reader()).toEqual(SANTIAGO)
-    // (c) A re-pointed link is reported more than once: still told once.
-    reports('/etc', 'localtime')
+    // (c) A look of the same zone again: still told once.
+    looks()
     expect(moved).toHaveBeenCalledTimes(1)
     // (d) An update of the data that leaves the Mac's zone as it was: still once; one that moves it, twice.
-    reports('/var/db/timezone', 'zoneinfo')
+    looks()
     expect(moved).toHaveBeenCalledTimes(1)
     disk.files.set('/etc/localtime', MOROCCO_FILE)
-    reports('/var/db/timezone', 'zoneinfo')
+    looks()
     expect(moved).toHaveBeenCalledTimes(2)
     expect(moved).toHaveBeenLastCalledWith(MOROCCO)
     expect(reader()).toEqual(MOROCCO)
@@ -1023,14 +1014,14 @@ describe('§4 · the zone file the Mac’s clock reads', () => {
     )
     expect(warned()[0]).toMatch(/^the system's time zone could not be read /)
     // Still failing: still one warning.
-    reports('/etc', 'localtime')
-    reports('/etc', 'localtime')
+    looks()
+    looks()
     expect(warned()).toHaveLength(1)
     expect(moved).not.toHaveBeenCalled()
 
     // A zone missed at launch is picked up.
     disk.files.set('/etc/localtime', PARIS_FILE)
-    reports('/etc', 'localtime')
+    looks()
     expect(moved).toHaveBeenCalledTimes(1)
     expect(moved).toHaveBeenLastCalledWith(PARIS)
     expect(reader()).toEqual(PARIS)
@@ -1038,59 +1029,41 @@ describe('§4 · the zone file the Mac’s clock reads', () => {
 
     // …and one that stops being readable keeps the zone it read, and says so once.
     disk.files.set('/etc/localtime', Object.assign(new Error('EACCES'), { code: 'EACCES' }))
-    reports('/etc', 'localtime')
+    looks()
     expect(reader()).toEqual(PARIS)
     expect(moved).toHaveBeenCalledTimes(1)
     expect(warned()).toHaveLength(2)
     expect(warned()[1]).toMatch(/could not be read again .* the zone it read before/)
     expect(warned()[1]).toMatch(/^the system's time zone could not be read again /)
-    reports('/etc', 'localtime')
+    looks()
     expect(warned()).toHaveLength(2)
     // A success in between says nothing and tells nothing (the same zone), and resets the once.
     disk.files.set('/etc/localtime', PARIS_FILE)
-    reports('/etc', 'localtime')
+    looks()
     expect(warned()).toHaveLength(2)
     expect(moved).toHaveBeenCalledTimes(1)
     disk.files.set('/etc/localtime', Object.assign(new Error('EACCES'), { code: 'EACCES' }))
-    reports('/etc', 'localtime')
+    looks()
     expect(warned()).toHaveLength(3)
-
-    // A watch that cannot start leaves the zone read and says so, for the link and for the data.
-    warn.mockClear()
-    disk.files.set('/etc/localtime', PARIS_FILE)
-    disk.watched.length = 0
-    disk.watchThrows = true
-    expect(launch().reader()).toEqual(PARIS)
-    expect(warned()).toHaveLength(2)
-    expect(warned()[0]).toMatch(/time zone cannot be watched/)
-    expect(warned()[1]).toMatch(/time-zone data cannot be watched/)
-    expect(disk.watched).toEqual([])
-
-    // A watch that fails is closed, and said once.
-    warn.mockClear()
-    disk.watchThrows = false
-    launch()
-    const failing = watcherOf('/etc')
-    expect(failing.closed).toBe(false)
-    for (const handler of failing.handlers.get('error') ?? []) handler(new Error('gone'))
-    expect(failing.closed).toBe(true)
-    expect(warned()).toHaveLength(1)
-    expect(warned()[0]).toMatch(/no longer watched/)
-    expect(watcherOf('/var/db/timezone').closed).toBe(false)
   })
 
-  it('no watch holds the process open, and none is on the link when TZ is set', () => {
+  it('no file-event watcher is opened and the look holds the process open for nothing', () => {
     disk.files.set('/etc/localtime', PARIS_FILE)
     disk.files.set('/usr/share/zoneinfo/Europe/Paris', PARIS_FILE)
+    const interval = vi.spyOn(globalThis, 'setInterval')
     launch()
-    expect(disk.watched.map((one) => one.dir)).toEqual(['/etc', '/var/db/timezone'])
-    for (const one of disk.watched) expect(one.options).toEqual({ persistent: false })
+    // ⛔ Closing a file-event watcher waits at process exit, so none is held, and a look is a timer
+    // that is not ref'd and so keeps nothing alive.
+    expect(disk.watched).toEqual([])
+    expect(interval).toHaveBeenCalledTimes(1)
+    const timer = interval.mock.results[0]!.value as { hasRef(): boolean }
+    expect(timer.hasRef()).toBe(false)
+    expect(vi.getTimerCount()).toBe(1)
 
-    disk.watched.length = 0
     process.env.TZ = 'Europe/Paris'
     launch()
-    expect(disk.watched.map((one) => one.dir)).toEqual(['/var/db/timezone'])
-    for (const one of disk.watched) expect(one.options).toEqual({ persistent: false })
+    expect(disk.watched).toEqual([])
+    interval.mockRestore()
   })
 })
 
