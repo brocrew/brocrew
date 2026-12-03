@@ -45,6 +45,7 @@ interface StallNoticesHost {
   keptStopped(sessionId: string): boolean
   /** Archived, or being archived: not deleted, and not only its files. */
   itIsArchived(sessionId: string): boolean
+  archivedAt(sessionId: string): number | null
   limitAccountOf(conversation: string, at: number): string | null
   mayReadTheTranscriptOf(target: string): boolean
   nameByItsWork(conversation: string): string
@@ -298,10 +299,27 @@ export class StallNotices {
    * a torn row it meets is warned where it is skipped — see {@link oneWaitReadPerAnswer}.
    */
   whatItHolds(holder: string): readonly PieceRow[] {
+    return this.composedForItsGiver(this.deps.store.piecesOwnedBy(holder))
+  }
+
+  /** `pieces` as a stall notice reads them: as an archive left each, with what its holder waits on. */
+  private composedForItsGiver(pieces: readonly PieceRow[]): readonly PieceRow[] {
     return composeWhatEachPieceIsWaitingOn(
-      this.deps.store.piecesOwnedBy(holder),
+      pieces.map((piece) => this.asAnArchiveLeftIt(piece)),
       this.whatEachHolderWaitsOn(),
     )
+  }
+
+  /**
+   * Nothing wakes an archived conversation, so a piece it holds waiting on purpose reads as one
+   * whose turn the archive stopped, and its giver is told as for that turn. The piece keeps its wait,
+   * and reads as waiting again once its holder is out of the archive.
+   */
+  private asAnArchiveLeftIt(piece: PieceRow): PieceRow {
+    if (piece.state !== 'waiting-on-purpose') return piece
+    const archivedAt = this.host.archivedAt(piece.owner)
+    if (archivedAt === null) return piece
+    return { ...piece, state: 'stalled', stalledBecause: 'turn_interrupted', stalledAt: archivedAt }
   }
 
   /**
@@ -359,9 +377,8 @@ export class StallNotices {
       // in, and a torn row it meets is warned where it is skipped — see {@link oneWaitReadPerAnswer}.
       // ⚑ **D-017 · R10 — and what the ones it took the place of gave** ({@link theIdsItStandsFor}):
       // their work is this conversation's to be told about.
-      for (const piece of composeWhatEachPieceIsWaitingOn(
+      for (const piece of this.composedForItsGiver(
         this.host.theIdsItStandsFor(session.id).flatMap((id) => this.deps.store.piecesGivenBy(id)),
-        this.whatEachHolderWaitsOn(),
       )) {
         this.tellIfNobodyHasYet(piece)
       }
@@ -658,10 +675,7 @@ export class StallNotices {
       // be the exception-at-one-depth this dispatch exists to remove.
       // ⚠️ **676 · F1 — no `RowsUnread` here, on purpose**: a push has no payload to carry a count
       // in, and a torn row it meets is warned where it is skipped — see {@link oneWaitReadPerAnswer}.
-      for (const piece of composeWhatEachPieceIsWaitingOn(
-        this.deps.store.piecesOwnedBy(session.id),
-        this.whatEachHolderWaitsOn(),
-      )) {
+      for (const piece of this.composedForItsGiver(this.deps.store.piecesOwnedBy(session.id))) {
         if (aStallItsGiverCanBeToldOf(piece)) this.tellIfNobodyHasYet(piece)
       }
     } catch (error) {

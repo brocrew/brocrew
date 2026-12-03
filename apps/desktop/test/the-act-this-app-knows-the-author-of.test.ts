@@ -418,7 +418,7 @@ describe('494 · the act this app knows the author of', () => {
         // on, which its `turn` row says, so a cancel's word is still `turn_interrupted`.
         'billing_refused',
       ])
-      expect(UNDRIVEN_SENTENCES.turn_interrupted).toBe('the turn it was running in was stopped.')
+      expect(UNDRIVEN_SENTENCES.turn_interrupted).toBe('it was stopped.')
       const fold = codeOnly(sourceOf(sharedRoot, 'tasks.ts'))
       // ⚑ **D-013 · re-aimed, the property unchanged**: the turn arm hands `endOfDrive` its own
       // terminal's state, and that one helper chooses the cause — so a background wake's end, which

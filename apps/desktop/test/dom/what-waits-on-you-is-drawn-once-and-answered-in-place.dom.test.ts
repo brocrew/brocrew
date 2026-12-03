@@ -422,9 +422,7 @@ describe('each piece is drawn once', () => {
     })
     const m = await waitingOnYou()
     expect(m.all('waiting-incidents-work_31')).toHaveLength(1)
-    expect(read(m.q('waiting-incidents-says-work_31'))).toContain(
-      'the turn it was running in was stopped',
-    )
+    expect(read(m.q('waiting-incidents-says-work_31'))).toContain('it was stopped')
   })
 
   it('a recovery speaks for its piece over an incident', async () => {

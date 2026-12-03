@@ -9035,6 +9035,7 @@ export class RuntimeHost implements LiveHost {
     keptStopped: (sessionId) => this.keptStopped(sessionId),
     itIsArchived: (sessionId) =>
       this.archived.has(sessionId) || this.settingAside.get(sessionId) === 'archive',
+    archivedAt: (sessionId) => this.archived.archivedAt(sessionId),
     limitAccountOf: (conversation, at) => this.limitAccountOf(conversation, at),
     mayReadTheTranscriptOf: (target) => this.mayReadTheTranscriptOf(target),
     nameByItsWork: (conversation) => this.nameByItsWork(conversation),
@@ -16706,6 +16707,7 @@ export class RuntimeHost implements LiveHost {
     aServiceMayTakeItsNext: (conversation) => this.aServiceMayTakeItsNext(conversation),
     tellAskersTheirAnswererWasArchived: (answerers) =>
       this.tellAskersTheirAnswererWasArchived(answerers),
+    tellWhoeverGaveTheWork: (holder) => this.tellWhoeverGaveTheWork(holder),
     archived: () => this.archived,
     bringingBack: () => this.bringingBack,
     heldAtAStop: () => this.heldAtAStop,

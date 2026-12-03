@@ -731,7 +731,7 @@ describe('624 · a message says who wrote it', () => {
       // ⚑ **The other four causes are untouched**, which is what makes this a repair of one
       // sentence rather than a rewording of a table. ⛔ D-016c removed the stop's own cause (and
       // D-017 · R13's sentence for it): a stop moves no piece.
-      expect(UNDRIVEN_SENTENCES.turn_interrupted).toBe('the turn it was running in was stopped.')
+      expect(UNDRIVEN_SENTENCES.turn_interrupted).toBe('it was stopped.')
     })
 
     it('⛔ no `sess_` and no `task_` in the description, and what a TOOL takes is the label', () => {

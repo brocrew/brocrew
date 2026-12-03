@@ -67,6 +67,7 @@ interface FinalizeAndArchiveHost {
   stateMayHaveMoved(conversation: string): void
   stopProvider(session: HostedSession): Promise<boolean>
   tellAskersTheirAnswererWasArchived(answerers: readonly string[]): void
+  tellWhoeverGaveTheWork(holder: string): void
   theWorldMoved(what: RuntimeChangeMessage['what']): void
   announceStarredRecordsChanged(ids: Iterable<string>): void
   stopTheTree(tree: readonly string[]): Promise<void>
@@ -367,6 +368,8 @@ export class FinalizeAndArchive {
       for (const conversation of tree) this.host.settingAside().delete(conversation)
     }
     this.host.tellAskersTheirAnswererWasArchived(tree)
+    // A conversation that was idle says nothing as it is archived, so its givers are asked here.
+    for (const conversation of tree) this.host.tellWhoeverGaveTheWork(conversation)
     this.host.theWorldMoved('conversations')
     this.host.announceStarredRecordsChanged(tree)
     return { done: true, conversations: tree }

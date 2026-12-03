@@ -296,7 +296,7 @@ describe('400 · never close what you did not see finish', () => {
         endedAt: null,
       })
       await waitFor(() => noticesTo(pm, label).length === 1, 'the parent to be told')
-      expect(noticesTo(pm, label)[0]).toContain('the turn it was running in was stopped')
+      expect(noticesTo(pm, label)[0]).toContain('it was stopped')
       expect(noticesTo(pm, label)[0]).not.toContain('with this work still open')
       expect(noticesTo(pm, label)[0]).not.toContain('replied nothing')
     })

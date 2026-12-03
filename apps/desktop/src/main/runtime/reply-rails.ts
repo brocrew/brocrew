@@ -763,7 +763,7 @@ export const AN_AGENT_THIS_APP_CANNOT_NAME = 'an agent this app cannot name'
  *
  * ⛔ **This is the answer a tool gives an AGENT that HO-031 §2.1 is actually about.** HO-018 ruled
  * the condition is PUSHED rather than merely visible to a poll, so this sentence is what a parent
- * acts on — and *"the turn it was running in was stopped"* naming nobody is the false history in the
+ * acts on — and *"it was stopped"* naming nobody is the false history in the
  * place it does the most damage.
  *
  * ⚑ **Both halves are imported and neither is spelled here**: {@link undrivenSentence} owns the

@@ -121,7 +121,7 @@ describe('506 · a report that names a conversation, and will not take you there
       // `sess_in_the_prose`, which is the only id the body contains.
       const state = fold({
         type: 'user_turn',
-        text: 'W1.5 (work_1) with sess_in_the_prose is not being worked on: the turn it was running in was stopped, by sess_who_stopped_it.',
+        text: 'W1.5 (work_1) with sess_in_the_prose is not being worked on: it was stopped, by sess_who_stopped_it.',
         attribution: 'app_authored',
         work: report({ state: 'stalled', stalledBecause: 'turn_interrupted', outcome: undefined }),
       } as TranscriptEvent)
@@ -136,7 +136,7 @@ describe('506 · a report that names a conversation, and will not take you there
       delete (old as { owner?: string }).owner
       const state = fold({
         type: 'user_turn',
-        text: 'W1.5 (work_1) with sess_a is not being worked on: the turn it was running in was stopped, by sess_b.',
+        text: 'W1.5 (work_1) with sess_a is not being worked on: it was stopped, by sess_b.',
         attribution: 'app_authored',
         work: old,
       } as TranscriptEvent)

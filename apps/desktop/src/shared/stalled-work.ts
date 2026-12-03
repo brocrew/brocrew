@@ -38,7 +38,7 @@ export const UNDRIVEN_SENTENCES: Readonly<Record<TaskStallCause, string>> = {
   // 🔴 **624 · what is claimed is the WORK's state and never the agent's speech** (`HO-095` §5.2).
   // ⛔ *and it replied nothing* was false beside `614`'s quotation of the agent's own last words.
   turn_ended: 'its turn ended with this work still open.',
-  turn_interrupted: 'the turn it was running in was stopped.',
+  turn_interrupted: 'it was stopped.',
   app_restarted: 'the app restarted while it was open.',
   // 🔴 **648 · it said *the app stopped*, and not every producer is the app stopping** (`624`'s
   // repair, one member over). ⛔ A vanished attachment path ends a held message while the app runs

@@ -600,7 +600,7 @@ describe('484 · state a supervisor can trust', () => {
       // ⚑ **…and the TEXT half names them too**, because a provider that renders text instead of the
       // payload must not lose the actor. ⛔ One phrasing: `stoppedBy`, imported rather than spelled.
       const line = await textOf(pmTools, 'list_tasks', {})
-      expect(line).toContain('the turn it was running in was stopped, by a person')
+      expect(line).toContain('it was stopped, by a person')
 
       // ⚑ **`get_agent_status` and `list_agents`, one derivation read two ways.**
       const status = await callOn(pmTools, 'get_agent_status', { agent: worker })
@@ -618,7 +618,7 @@ describe('484 · state a supervisor can trust', () => {
       const told = await theStallNoticeTo(pm)
       // 🔴 **The pushed line is the one a parent acts on**, and until this dispatch it reported the
       // act and named nobody. ⚑ Same composition as the row read back, so the two cannot disagree.
-      expect(told).toContain('the turn it was running in was stopped, by a person')
+      expect(told).toContain('it was stopped, by a person')
     })
 
     it('⚠️ and a turn that ended with NOBODY asking names nobody — the paired negative', async () => {
@@ -1331,10 +1331,10 @@ describe('484 · state a supervisor can trust', () => {
       )
       // Ada reads both sentences and is the one who asked, so both say it as her own act.
       const line = await textOf(pmTools, 'list_tasks', {})
-      expect(line).toContain('the turn it was running in was stopped; you asked it to stop')
+      expect(line).toContain('it was stopped; you asked it to stop')
       theHolderClauseSetAside(line, worker, workerProfile, pm)
       const told = await theStallNoticeTo(pm)
-      expect(told).toContain('the turn it was running in was stopped; you asked it to stop.')
+      expect(told).toContain('it was stopped; you asked it to stop.')
       expect(told).not.toContain('by Ada')
       expect(told).not.toContain(pm)
       // The row keeps the id a model can press on.
@@ -1366,11 +1366,11 @@ describe('484 · state a supervisor can trust', () => {
       // The push names the asker by the piece it owns: not the giver reading it, not the holder.
       const grace = theConversationCalled('Grace', world.store.workThatNames(boss))
       expect(world.store.workThatNames(boss)).not.toBeNull()
-      expect(told).toContain(`the turn it was running in was stopped, by ${grace}.`)
+      expect(told).toContain(`it was stopped, by ${grace}.`)
       expect(told).not.toMatch(/stopped, by (Ada|Bob|sess_)/)
       // …and so does the line `list_tasks` hands the giver.
       const line = await textOf(pmTools, 'list_tasks', {})
-      expect(line).toContain(`the turn it was running in was stopped, by ${grace}`)
+      expect(line).toContain(`it was stopped, by ${grace}`)
       expect(line).not.toMatch(/stopped, by (Ada|Bob|sess_)/)
       // The row keeps the asker's id, which a model can press on.
       const listed = await callOn(pmTools, 'list_tasks', {})
