@@ -1,6 +1,4 @@
 [
-  "database-driver-stays-inside|apps/desktop/src/main/past-work-search.worker.ts|better-sqlite3/lib/index.js",
-  "database-driver-stays-inside|apps/desktop/src/main/storage.worker.ts|better-sqlite3/lib/index.js",
   "database-internals-not-imported-as-types|apps/desktop/src/main/archive/derive-ledger.ts|apps/desktop/src/main/database/ledger-generations.ts",
   "database-internals-not-imported-as-types|apps/desktop/src/main/archive/import-from-home.ts|apps/desktop/src/main/database/ledger-generations.ts",
   "database-internals-not-imported-as-types|apps/desktop/src/main/archive/import-from-home.ts|apps/desktop/src/main/database/library-adoption.ts",
@@ -187,6 +185,7 @@
   "database-internals-not-imported-by-value|apps/desktop/src/main/index.ts|apps/desktop/src/main/db/open-workspace-database.ts",
   "database-internals-not-imported-by-value|apps/desktop/src/main/limits-reader.worker.ts|apps/desktop/src/main/database/limits-read-protocol.ts",
   "database-internals-not-imported-by-value|apps/desktop/src/main/limits-reader.worker.ts|apps/desktop/src/main/db/limits-read-engine.ts",
+  "database-internals-not-imported-by-value|apps/desktop/src/main/past-work-search.worker.ts|apps/desktop/src/main/db/connection.ts",
   "database-internals-not-imported-by-value|apps/desktop/src/main/past-work-search.worker.ts|apps/desktop/src/main/db/past-work-search.ts",
   "database-internals-not-imported-by-value|apps/desktop/src/main/past-work-search.worker.ts|apps/desktop/src/main/db/session-store.ts",
   "database-internals-not-imported-by-value|apps/desktop/src/main/profile-execution-file.ts|apps/desktop/src/main/database/sqlite/workspace/profile-execution.ts",
