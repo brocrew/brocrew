@@ -536,7 +536,7 @@ it('preserves an unsent draft when the new-conversation shortcut returns from Te
   m.q('rail-team').click()
   await nextTick()
   expect(m.q('team-workspace')).toBeTruthy()
-  const key = new KeyboardEvent('keydown', { key: 'n', ctrlKey: true, cancelable: true })
+  const key = new KeyboardEvent('keydown', { key: 'n', metaKey: true, cancelable: true })
   window.dispatchEvent(key)
   await nextTick()
   expect(key.defaultPrevented).toBe(true)

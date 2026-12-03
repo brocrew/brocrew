@@ -6,7 +6,7 @@ import type { AgentIdentity } from '../../../shared/runtime-ipc'
 import type { WorkSearchQuery, WorkSearchResult } from '../../../shared/work-search'
 import { usePaletteSearch, type SearchBand, type SearchRow } from '../composables/usePaletteSearch'
 import { useClientApi } from '../client-provider/injection'
-import { chordSaid, platformHere } from '../lib/this-computer'
+import { chordHeld, chordSaid, platformHere } from '../lib/this-computer'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import {
   NO_MATCH_BODY,
@@ -352,7 +352,7 @@ function onBackdrop(event: MouseEvent): void {
 
 /** Claim the palette chord even when a dialog prevents the palette from opening. */
 function onKey(event: KeyboardEvent): void {
-  if ((event.metaKey || event.ctrlKey) && (event.key === 'k' || event.key === 'K')) {
+  if (chordHeld(event, platformHere()) && (event.key === 'k' || event.key === 'K')) {
     event.preventDefault()
     event.stopImmediatePropagation()
     if (showing.value) hide()
@@ -365,7 +365,7 @@ function onKey(event: KeyboardEvent): void {
   // offers the same destination as a row; binding it here would be two paths to one transition
   // (`076`). Closing without preventing leaves ⌘N doing exactly what it does everywhere else, and
   // stops it changing the surface UNDERNEATH an open modal — 094's finding, in miniature.
-  if ((event.metaKey || event.ctrlKey) && (event.key === 'n' || event.key === 'N')) {
+  if (chordHeld(event, platformHere()) && (event.key === 'n' || event.key === 'N')) {
     hide()
     return
   }

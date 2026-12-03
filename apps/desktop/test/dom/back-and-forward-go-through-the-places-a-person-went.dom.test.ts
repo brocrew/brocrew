@@ -336,6 +336,29 @@ it('while a popup is open ⌘N leaves the page under it, and the keys stay in th
   expect(on('launcher-column')).toBe(true)
 })
 
+it('on a Mac Control+K and Control+N keep their text meaning; elsewhere Ctrl is the chord', async () => {
+  const { on, press } = await screen()
+  await press('rail-team')
+  const control = async (key: string) => {
+    const event = new KeyboardEvent('keydown', {
+      key,
+      ctrlKey: true,
+      bubbles: true,
+      cancelable: true,
+    })
+    window.dispatchEvent(event)
+    await settle()
+    return event.defaultPrevented
+  }
+  expect(await control('k')).toBe(false)
+  expect(await control('n')).toBe(false)
+  expect(document.querySelectorAll('[data-cy="palette-scrim"]')).toHaveLength(0)
+  expect(on('team-workspace')).toBe(true)
+  here.platform = 'Win32'
+  expect(await control('n')).toBe(true)
+  expect(on('launcher-column')).toBe(true)
+})
+
 const handed = (sessionId: string, text: string): ResumedSession => ({
   ...META,
   sessionId,

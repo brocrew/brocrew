@@ -213,6 +213,31 @@ it.each([
   },
 )
 
+it('the caret goes on from the new-conversation box into the box of the conversation it started', async () => {
+  const view = await launcherFrom('front')
+  await expect.poll(() => view.all('prompt-input').length).toBe(1)
+  const box = view.q('prompt-input') as HTMLTextAreaElement
+  // The person is typing in the new-conversation box.
+  box.focus()
+  expect(document.activeElement).toBe(box)
+  box.value = 'A fictional first message.'
+  box.dispatchEvent(new Event('input', { bubbles: true }))
+  const send = vi.spyOn(sessions, 'send').mockResolvedValue(true)
+  try {
+    runtime.createSession.mockResolvedValueOnce({ ...META, sessionId: 'fresh-start' })
+    await expect.poll(() => (view.q('send-prompt') as HTMLButtonElement).disabled).toBe(false)
+    box.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Enter', metaKey: true, ctrlKey: true, bubbles: true }),
+    )
+    await expect.poll(() => send.mock.calls.length).toBe(1)
+    await expect.poll(() => view.all('new-conversation-surface').length).toBe(0)
+    await expect.poll(() => view.all('prompt-input')[0]).toBeTruthy()
+    await expect.poll(() => document.activeElement).toBe(view.q('prompt-input'))
+  } finally {
+    send.mockRestore()
+  }
+})
+
 it.each(['front', 'team'] as const)(
   'shows the shared sign-in panel for %s after a signed-out launch',
   async (entry) => {

@@ -179,6 +179,7 @@ import IconSprite from './IconSprite.vue'
 import NewConversation from './NewConversation.vue'
 import { createLaunchGuard, saveFirstApproval } from '../lib/first-approval'
 import { provideOverlayLayer, useModalDepth } from './OverlayHost.vue'
+import { chordHeld, platformHere } from '../lib/this-computer'
 import RuntimeOverlaySheets, { type SheetStart } from './RuntimeOverlaySheets.vue'
 import ReadingPane from './ReadingPane.vue'
 import SessionLibrary from './SessionLibrary.vue'
@@ -1112,6 +1113,16 @@ async function startFromFrontDoor(
   })
 }
 
+/**
+ * The caret was in the new-conversation screen's box, and that screen is gone: it carries on into
+ * the box of the conversation it started, if that is on screen and focus was left on nothing.
+ */
+function caretOnInto(sessionId: string): void {
+  const focused = document.activeElement
+  const nowhere = focused === null || focused === document.body || !focused.isConnected
+  if (nowhere && place.value === null && activeId.value === sessionId) pane.value?.focusComposer()
+}
+
 async function start(
   input: CreateSessionInput,
   firstMessage: string,
@@ -1139,6 +1150,7 @@ async function start(
   told.opened?.()
   showConversation(sessionId, from)
   told.navigated?.()
+  if (door === 'front-door') void nextTick(() => caretOnInto(sessionId))
   // 🔴 **UI-012 · R-1 — a launch spends the form's pick**: the host made it the last pick, which the
   // form starts on from now (`09` §8), and a pick still held here would outrank every later one —
   // a drawer's or a sheet's too. ⚑ The provider stays: a Codex pick chose Codex.
@@ -1574,7 +1586,7 @@ function onKey(event: KeyboardEvent): void {
     void go(step)
     return
   }
-  if (!(event.metaKey || event.ctrlKey)) return
+  if (!chordHeld(event, platformHere())) return
   // An open sheet keeps the keys, as it does Back and Forward's: the page under it stays.
   if (event.key === 'n' && sheetsOpen.value === 0) {
     event.preventDefault()

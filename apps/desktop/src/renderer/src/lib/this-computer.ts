@@ -16,6 +16,18 @@ export function chordSaid(platform: string, key: string): string {
   return onAMac(platform) ? `⌘${key}` : `Ctrl+${key}`
 }
 
+/**
+ * Whether a key press holds the key {@link chordSaid} names: ⌘ on a Mac, where Control keeps its
+ * text meaning in every field (Control+K deletes to the end of the line); elsewhere Ctrl, or the
+ * system key.
+ */
+export function chordHeld(
+  event: { readonly metaKey: boolean; readonly ctrlKey: boolean },
+  platform: string,
+): boolean {
+  return onAMac(platform) ? event.metaKey : event.ctrlKey || event.metaKey
+}
+
 /** A shortcut as a key hint on a button: `⌘ K`, or `Ctrl K`. */
 export function chordKeys(platform: string, key: string): string {
   return onAMac(platform) ? `⌘ ${key}` : `Ctrl ${key}`

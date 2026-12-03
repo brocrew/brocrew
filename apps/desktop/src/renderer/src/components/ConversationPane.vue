@@ -222,7 +222,10 @@ function focus(itemId: string): boolean {
   return found
 }
 
-defineExpose({ focus })
+/** This conversation's box, for the caret a start from the new-conversation screen carries on. */
+const composer = ref<InstanceType<typeof PromptComposer> | null>(null)
+
+defineExpose({ focus, focusComposer: () => composer.value?.focus() })
 
 /**
  * Where a card keeps what the reader has done with it.
@@ -584,6 +587,7 @@ onUnmounted(() => {
              lives in the book, not in here. -->
         <PromptComposer
           :key="props.record.sessionId"
+          ref="composer"
           :state="composerState"
           :interruptible="interruptible"
           :stop-and-send="!runsWithoutThisWindow"
