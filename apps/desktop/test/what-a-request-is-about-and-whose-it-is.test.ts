@@ -11,7 +11,6 @@ import { openDatabase, type AppDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { distil } from '../src/main/runtime/digest'
 import {
   ABOUT_WORK_SAYS,
@@ -22,7 +21,7 @@ import {
 import { derivePieces } from '../src/shared/tasks'
 import { openWorkOf, workNamed } from '../src/shared/piece-called'
 import { applyEvent, createTranscript } from '../src/renderer/src/lib/transcript'
-import { syntheticProviderHome, neutralHostDeps, fixtureProviderConfig } from './lib/host-fixture'
+import { numberedFixtureHostPaths } from './lib/host-fixture'
 
 const MIGRATIONS = join(
   dirname(fileURLToPath(import.meta.url)),
@@ -45,7 +44,6 @@ describe('what a request is about, and whose it is', () => {
   let store: SessionStore
   let host: RuntimeHost
   let clock: number
-  let counter: number
   const ordinals = new Map<string, number>()
 
   const tick = (): number => clock++
@@ -56,20 +54,13 @@ describe('what a request is about, and whose it is', () => {
     db = openDatabase(join(userData, 'brobot2.sqlite'))
     applyMigrations(db, MIGRATIONS)
     clock = FROM + 60_000
-    counter = 0
     ordinals.clear()
     store = createSessionStore(db, tick)
     host = new RuntimeHost({
       store,
-      ...neutralHostDeps(() => userData),
+      ...numberedFixtureHostPaths(() => userData, tick),
       createRuntime: (provider: Provider) =>
         new FakeRuntime(provider, { sessions: new FakeProviderSessions() }),
-      prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
-      newSessionId: () => `sess_${String(++counter)}`,
-      now: tick,
-      readProviderConfig: fixtureProviderConfig,
     })
   })
 

@@ -5,14 +5,12 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { FakeProviderSessions, FakeRuntime } from '@brobot2/runtime/testing'
-import type { Provider } from '@brobot2/shared'
 import { normalizeMessage } from '../../../packages/runtime/src/claude/normalize'
 import { normalizeNotification } from '../../../packages/runtime/src/codex/normalize'
 import { type AppDatabase, openDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost, type RuntimeEventSink } from '../src/main/runtime/runtime-host'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { agentToolsFor, type ToolName } from '../src/main/runtime/agent-tools'
 import {
   applyEvent,
@@ -22,7 +20,7 @@ import {
   type NoticeItem,
   type TranscriptState,
 } from './lib/core-transcript'
-import { fixtureProviderConfig, syntheticProviderHome, neutralHostDeps } from './lib/host-fixture'
+import { numberedFixtureHostPaths } from './lib/host-fixture'
 
 /**
  * # 🔴 685 · §2.1 — the act a refusal carries, on the notice a person reads (`675` F-d)
@@ -131,7 +129,6 @@ describe('685 §2.1 · the act a refusal carries, on its notice', () => {
   let db: AppDatabase
   let host: RuntimeHost
   let store: SessionStore
-  let counter: number
   let clock: number
 
   beforeEach(() => {
@@ -141,18 +138,14 @@ describe('685 §2.1 · the act a refusal carries, on its notice', () => {
     applyMigrations(db, migrationsFolder)
     clock = 3_000_000
     store = createSessionStore(db, () => clock++)
-    counter = 0
     const sessions = new FakeProviderSessions()
     host = new RuntimeHost({
       store,
-      ...neutralHostDeps(() => userData),
+      ...numberedFixtureHostPaths(
+        () => userData,
+        () => clock++,
+      ),
       createRuntime: () => new FakeRuntime('claude', { sessions }),
-      prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
-      newSessionId: () => `sess_${++counter}`,
-      now: () => clock++,
-      readProviderConfig: fixtureProviderConfig,
     })
   })
 

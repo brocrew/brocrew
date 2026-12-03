@@ -1,4 +1,4 @@
-import { syntheticProviderHome, neutralHostDeps, fixtureProviderConfig } from './lib/host-fixture'
+import { numberedFixtureHostPaths } from './lib/host-fixture'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -8,7 +8,6 @@ import { FakeProviderSessions, FakeRuntime } from '@brobot2/runtime/testing'
 import type { AgentToolset, ResumeOptions, SessionRef, StartOptions } from '@brobot2/runtime'
 import type { Provider } from '@brobot2/shared'
 import { RuntimeHost, type RuntimeEventSink } from '../src/main/runtime/runtime-host'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import type { RuntimeEventMessage } from '../src/shared/runtime-ipc'
 import { type AppDatabase, openDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
@@ -82,7 +81,6 @@ describe('what a chain is told about its own depth', () => {
   let handed: AgentToolset[]
   let told: string[]
   let issued: FakeProviderSessions
-  let counter: number
   let clock: number
   let window: Sink
   const tick = (): number => clock++
@@ -95,7 +93,6 @@ describe('what a chain is told about its own depth', () => {
     applyMigrations(db, migrationsFolder)
     clock = Date.UTC(2030, 0, 1)
     store = createSessionStore(db, tick)
-    counter = 0
     handed = []
     told = []
     issued = new FakeProviderSessions()
@@ -107,15 +104,9 @@ describe('what a chain is told about its own depth', () => {
   const buildHost = (): RuntimeHost => {
     const built = new RuntimeHost({
       store,
-      ...neutralHostDeps(() => userData),
+      ...numberedFixtureHostPaths(() => userData, tick),
       createRuntime: (provider: Provider) =>
         new ToolWatchingRuntime(provider, handed, issued, told),
-      prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
-      newSessionId: () => `sess_${++counter}`,
-      now: tick,
-      readProviderConfig: fixtureProviderConfig,
       // What the model receives, as the adapter is handed it: the published file, read back, plus
       // this conversation's own block, captured by ToolWatchingRuntime.
       readInstructions: (provider, cwd, providerHome, context) => {

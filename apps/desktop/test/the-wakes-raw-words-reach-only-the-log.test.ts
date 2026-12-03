@@ -16,15 +16,9 @@ import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost } from './helpers/giver-notice-host'
 import { agentToolsFor, type ToolName } from '../src/main/runtime/agent-tools'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { TASK_IS_OPEN } from '../src/shared/work-report-contracts'
 import { ProviderDouble, anOpenGate, type ResumeGate } from './lib/provider-double'
-import {
-  fixtureProviderConfig,
-  RecordingSink,
-  syntheticProviderHome,
-  neutralHostDeps,
-} from './lib/host-fixture'
+import { RecordingSink, numberedFixtureHostPaths } from './lib/host-fixture'
 
 /**
  * # 🔴 663 M50 · the host's own words go to the log, and only to the log
@@ -51,7 +45,6 @@ describe('663 M50 · a wake refused logs the host’s own words and keeps them o
   let host: RuntimeHost
   let handles: FakeSessionHandle[]
   let issued: FakeProviderSessions
-  let counter: number
   let clock: number
   let window: RecordingSink
   let gate: ResumeGate
@@ -64,20 +57,13 @@ describe('663 M50 · a wake refused logs the host’s own words and keeps them o
     applyMigrations(db, migrationsFolder)
     clock = 6_635_000
     store = createSessionStore(db, tick)
-    counter = 0
     handles = []
     issued = new FakeProviderSessions()
     gate = anOpenGate()
     host = new RuntimeHost({
       store,
-      ...neutralHostDeps(() => userData),
+      ...numberedFixtureHostPaths(() => userData, tick),
       createRuntime: (provider: Provider) => new ProviderDouble(provider, handles, issued, gate),
-      prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
-      newSessionId: () => `sess_${++counter}`,
-      now: tick,
-      readProviderConfig: fixtureProviderConfig,
     })
     window = new RecordingSink('webContents:1')
   })

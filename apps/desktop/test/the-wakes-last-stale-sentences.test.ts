@@ -1,5 +1,4 @@
 import { rmSync } from 'node:fs'
-import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { FakeProviderSessions } from '@brobot2/runtime/testing'
 import type { FakeSessionHandle } from '@brobot2/runtime/testing'
@@ -8,16 +7,13 @@ import { type AppDatabase } from '../src/main/db/connection'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { giverStallReceipts, isGiverStallNotice, RuntimeHost } from './helpers/giver-notice-host'
 import { giverWorld, letItSettle } from './helpers/giver-world'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { ProviderDouble, anOpenGate, type ResumeGate } from './lib/provider-double'
 import {
   waitFor,
   fixtureFolder,
   fixtureDatabase,
   RecordingSink,
-  syntheticProviderHome,
-  neutralHostDeps,
-  fixtureProviderConfig,
+  numberedFixtureHostPaths,
 } from './lib/host-fixture'
 
 /**
@@ -56,7 +52,6 @@ describe('698 · the wake’s last stale sentences', () => {
   let hosts: RuntimeHost[]
   let handles: FakeSessionHandle[]
   let issued: FakeProviderSessions
-  let counter: number
   let clock: number
   let window: RecordingSink
   let gate: ResumeGate
@@ -65,14 +60,8 @@ describe('698 · the wake’s last stale sentences', () => {
   const buildHost = (over: SessionStore = store): RuntimeHost => {
     const built = new RuntimeHost({
       store: over,
-      ...neutralHostDeps(() => userData),
+      ...numberedFixtureHostPaths(() => userData, tick),
       createRuntime: (provider: Provider) => new ProviderDouble(provider, handles, issued, gate),
-      prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
-      newSessionId: () => `sess_${++counter}`,
-      now: tick,
-      readProviderConfig: fixtureProviderConfig,
     })
     hosts.push(built)
     return built
@@ -84,7 +73,6 @@ describe('698 · the wake’s last stale sentences', () => {
     db = fixtureDatabase(userData)
     clock = 6_980_000
     store = createSessionStore(db, tick)
-    counter = 0
     hosts = []
     handles = []
     issued = new FakeProviderSessions()

@@ -1,9 +1,9 @@
 import {
-  fixtureProviderConfig,
   RecordingSink,
   neutralHostDeps,
   fixtureDatabase,
   waitFor,
+  numberedLaunches,
 } from './lib/host-fixture'
 import { recordHistoricalReplacement } from './lib/historical-replacement'
 
@@ -16,7 +16,6 @@ import type { TranscriptEvent } from '../src/shared/conversation-events'
 
 import { type ToolName } from '../src/main/runtime/agent-tools'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 
 import type { AppDatabase } from '../src/main/db/connection'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
@@ -63,7 +62,6 @@ const mount = (
   let clock = clockStart
   const tick = (): number => clock++
   const store = createSessionStore(db, tick)
-  let counter = 0
   const issued = new FakeProviderSessions()
   const buildHost = () =>
     new RuntimeHost({
@@ -75,11 +73,7 @@ const mount = (
         mkdirSync(home, { recursive: true })
         return home
       },
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
-      newSessionId: () => `sess_${++counter}`,
-      now: tick,
-      readProviderConfig: fixtureProviderConfig,
+      ...numberedLaunches(() => userData, tick),
     })
   let host = buildHost()
   const window = new RecordingSink('webContents:1')

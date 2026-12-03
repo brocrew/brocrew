@@ -12,17 +12,13 @@ import { createSessionStore, type SessionStore } from '../src/main/db/session-st
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { type EndedPieceDetail } from '../src/main/runtime/runtime-host'
 import { anEndedPieceSaid, refuseTool, type ToolName } from '../src/main/runtime/agent-tools'
-import { resourcesRoot } from '../src/main/resources/resources'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { clockTime, clockTimeFrom } from '../src/shared/clock'
 import { sameLocalDay } from '../src/shared/local-time'
 import {
-  fixtureProviderConfig,
   RecordingSink,
-  syntheticProviderHome,
-  neutralHostDeps,
   fixtureLedger,
   closeHostFixture,
+  numberedFixtureHostPaths,
 } from './lib/host-fixture'
 import { callAs } from './helpers/call-tool'
 import { personOpener } from './helpers/person-opens-session'
@@ -167,7 +163,6 @@ describe('F059 · §2 · update_work on an ended piece, through the real host an
   let host: RuntimeHost
   let hosts: RuntimeHost[]
   let issued: FakeProviderSessions
-  let counter: number
   let clock: number
   let window: RecordingSink
   /** A fresh identity per pair, so no pair can read another pair's conversations. */
@@ -177,15 +172,8 @@ describe('F059 · §2 · update_work on an ended piece, through the real host an
   const buildHost = (): RuntimeHost => {
     const built = new RuntimeHost({
       store,
-      ...neutralHostDeps(() => userData),
-      resourcesRoot: () => resourcesRoot(userData),
+      ...numberedFixtureHostPaths(() => userData, tick),
       createRuntime: (provider: Provider) => new FakeRuntime(provider, { sessions: issued }),
-      prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
-      newSessionId: () => `sess_${++counter}`,
-      now: tick,
-      readProviderConfig: fixtureProviderConfig,
     })
     hosts.push(built)
     return built
@@ -198,7 +186,6 @@ describe('F059 · §2 · update_work on an ended piece, through the real host an
     applyMigrations(db, migrationsFolder)
     clock = 7_000_000
     store = createSessionStore(db, tick)
-    counter = 0
     hosts = []
     issued = new FakeProviderSessions()
     host = buildHost()

@@ -12,17 +12,10 @@ import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { giverStallReceipts, isGiverStallNotice, RuntimeHost } from './helpers/giver-notice-host'
 import { giverWorld, letItSettle } from './helpers/giver-world'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { UNDRIVEN_SENTENCES } from '../src/shared/stalled-work'
 import { theMessagesOf } from '../src/shared/runtime-ipc'
 import { ProviderDouble, anOpenGate, type ResumeGate } from './lib/provider-double'
-import {
-  RecordingSink,
-  syntheticProviderHome,
-  neutralHostDeps,
-  fixtureProviderConfig,
-  migrationsFolder,
-} from './lib/host-fixture'
+import { RecordingSink, migrationsFolder, numberedFixtureHostPaths } from './lib/host-fixture'
 
 describe('what a waker reads after its own act', () => {
   let userData: string
@@ -33,7 +26,6 @@ describe('what a waker reads after its own act', () => {
   let hosts: RuntimeHost[]
   let handles: FakeSessionHandle[]
   let issued: FakeProviderSessions
-  let counter: number
   let clock: number
   let window: RecordingSink
   let gate: ResumeGate
@@ -42,14 +34,8 @@ describe('what a waker reads after its own act', () => {
   const buildHost = (over: SessionStore = store): RuntimeHost => {
     const built = new RuntimeHost({
       store: over,
-      ...neutralHostDeps(() => userData),
+      ...numberedFixtureHostPaths(() => userData, tick),
       createRuntime: (provider: Provider) => new ProviderDouble(provider, handles, issued, gate),
-      prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
-      newSessionId: () => `sess_${++counter}`,
-      now: tick,
-      readProviderConfig: fixtureProviderConfig,
     })
     hosts.push(built)
     return built
@@ -62,7 +48,6 @@ describe('what a waker reads after its own act', () => {
     applyMigrations(db, migrationsFolder)
     clock = 7_030_000
     store = createSessionStore(db, tick)
-    counter = 0
     hosts = []
     handles = []
     issued = new FakeProviderSessions()

@@ -1,5 +1,4 @@
 import type { SessionInstructions } from '../src/shared/instruction-contracts'
-import { join } from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import { type AgentToolset } from '@brobot2/runtime'
@@ -9,9 +8,8 @@ import { agentMcpCatalogue } from '../../../packages/runtime/test/helpers/agent-
 import type { Provider } from '@brobot2/shared'
 import type { SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost, type RuntimeEventSink } from '../src/main/runtime/runtime-host'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { DEFAULT_PROFILE_ID, type RuntimeEventMessage } from '../src/shared/runtime-ipc'
-import { syntheticProviderHome, fixtureProviderConfig } from './lib/host-fixture'
+import { syntheticProviderHome, numberedLaunches } from './lib/host-fixture'
 import { ToolWatchingRuntime } from './lib/provider-double'
 import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
 
@@ -25,7 +23,6 @@ describe('two verbs, one sentence', () => {
   let host: RuntimeHost
   let sessions: FakeProviderSessions
   let handed: AgentToolset[]
-  let counter: number
   let window: Sink
   let clock: number
   const tick = (): number => clock++
@@ -34,17 +31,12 @@ describe('two verbs, one sentence', () => {
     ;({ dir: userData, store } = scratch)
     work = scratch.folder('brobot2-456-work-')
     clock = 5_000_000
-    counter = 0
     handed = []
     sessions = new FakeProviderSessions()
     host = scratch.host({
       createRuntime: (provider: Provider) => new ToolWatchingRuntime(provider, handed, sessions),
       prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
-      newSessionId: () => `sess_${++counter}`,
-      now: tick,
-      readProviderConfig: fixtureProviderConfig,
+      ...numberedLaunches(() => userData, tick),
       readInstructions: () => ({
         instructions: NOTHING_INJECTED,
         systemHint: undefined,

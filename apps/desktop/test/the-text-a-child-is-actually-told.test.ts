@@ -20,7 +20,6 @@ import { FakeProviderSessions } from '@brobot2/runtime/testing'
 import type { AgentToolset } from '@brobot2/runtime'
 import type { Provider } from '@brobot2/shared'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { type AppDatabase, openDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
@@ -52,12 +51,7 @@ import { RULE_WRITING_POLICY } from '../src/shared/capabilities'
 import { DEFAULT_PROFILE_ID } from '../src/shared/runtime-ipc'
 import { agentPreamble } from '../src/main/runtime/agent-preamble'
 import { APPROVALS_ARE_THE_PERSONS, howYouWork } from './lib/the-core'
-import {
-  syntheticProviderHome,
-  neutralHostDeps,
-  fixtureProviderConfig,
-  RecordingSink as Sink,
-} from './lib/host-fixture'
+import { RecordingSink as Sink, numberedFixtureHostPaths } from './lib/host-fixture'
 import { callOn } from './helpers/call-tool'
 import { PREVIEW_CHARS } from '../src/shared/text-budgets'
 
@@ -738,7 +732,6 @@ describe('§8 · what the host tells the reader, at a launch and at a reopen', (
   let handed: AgentToolset[]
   let issued: FakeProviderSessions
   let seen: InstructionContext[]
-  let counter: number
   let clock: number
   let window: Sink
   const tick = (): number => clock++
@@ -746,14 +739,8 @@ describe('§8 · what the host tells the reader, at a launch and at a reopen', (
   const buildHost = (): RuntimeHost => {
     const built = new RuntimeHost({
       store,
-      ...neutralHostDeps(() => userData),
+      ...numberedFixtureHostPaths(() => userData, tick),
       createRuntime: (provider: Provider) => new ContextWatchingRuntime(provider, handed, issued),
-      prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
-      newSessionId: () => `sess_${++counter}`,
-      now: tick,
-      readProviderConfig: fixtureProviderConfig,
       readInstructions: (provider, cwd, providerHome, ctx) => {
         seen.push(ctx)
         const bundle = publishProfileBundle(
@@ -788,7 +775,6 @@ describe('§8 · what the host tells the reader, at a launch and at a reopen', (
     applyMigrations(db, migrationsFolder)
     clock = Date.UTC(2030, 0, 1)
     store = createSessionStore(db, tick)
-    counter = 0
     hosts = []
     handed = []
     seen = []

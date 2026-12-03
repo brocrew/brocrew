@@ -16,11 +16,10 @@ import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { giverStallReceipts, isGiverStallNotice, RuntimeHost } from './helpers/giver-notice-host'
 import { type ToolName } from '../src/main/runtime/agent-tools'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { readOfferedResource } from '../src/main/resources/resources'
 import { theMessagesOf } from '../src/shared/runtime-ipc'
 import { ProviderDouble, anOpenGate, type ResumeGate } from './lib/provider-double'
-import { fixtureProviderConfig, RecordingSink, neutralHostDeps } from './lib/host-fixture'
+import { RecordingSink, neutralHostDeps, numberedLaunches } from './lib/host-fixture'
 import { callAs } from './helpers/call-tool'
 
 /**
@@ -108,7 +107,6 @@ describe('the survivors the tree landing left', () => {
     let hosts: RuntimeHost[]
     let handles: FakeSessionHandle[]
     let issued: FakeProviderSessions
-    let counter: number
     let clock: number
     let window: RecordingSink
     let gate: ResumeGate
@@ -124,11 +122,7 @@ describe('the survivors the tree landing left', () => {
           mkdirSync(home, { recursive: true })
           return home
         },
-        providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-        resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
-        newSessionId: () => `sess_${++counter}`,
-        now: tick,
-        readProviderConfig: fixtureProviderConfig,
+        ...numberedLaunches(() => userData, tick),
       })
       hosts.push(built)
       return built
@@ -141,7 +135,6 @@ describe('the survivors the tree landing left', () => {
       applyMigrations(db, migrationsFolder)
       clock = 9_100_000
       store = createSessionStore(db, tick)
-      counter = 0
       hosts = []
       handles = []
       issued = new FakeProviderSessions()

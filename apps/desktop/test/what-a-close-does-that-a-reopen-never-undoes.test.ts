@@ -11,7 +11,6 @@ import { recordForwardedQuestion } from './lib/forwarded-question-fixture'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { giverStallReceipts, RuntimeHost } from './helpers/giver-notice-host'
 import { agentToolsFor } from '../src/main/runtime/agent-tools'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { TASK_IS_OPEN } from '../src/shared/work-report-contracts'
 import { undrivenSentence } from '../src/shared/stalled-work'
 import { REQUEST_IS_OPEN } from '../src/shared/questions'
@@ -23,9 +22,7 @@ import {
   fixtureFolder,
   fixtureDatabase,
   RecordingSink,
-  syntheticProviderHome,
-  neutralHostDeps,
-  fixtureProviderConfig,
+  numberedFixtureHostPaths,
 } from './lib/host-fixture'
 import { callOn } from './helpers/call-tool'
 
@@ -41,7 +38,6 @@ describe('what a close does that a reopen never undoes', () => {
   let hosts: RuntimeHost[]
   let handles: FakeSessionHandle[]
   let issued: FakeProviderSessions
-  let counter: number
   let clock: number
   let window: RecordingSink
   let secondWindow: RecordingSink
@@ -55,14 +51,8 @@ describe('what a close does that a reopen never undoes', () => {
   ): RuntimeHost => {
     const built = new RuntimeHost({
       store: over,
-      ...neutralHostDeps(() => userData),
+      ...numberedFixtureHostPaths(() => userData, tick),
       createRuntime: runtime,
-      prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
-      newSessionId: () => `sess_${++counter}`,
-      now: tick,
-      readProviderConfig: fixtureProviderConfig,
     })
     hosts.push(built)
     return built
@@ -74,7 +64,6 @@ describe('what a close does that a reopen never undoes', () => {
     db = fixtureDatabase(userData)
     clock = 6_610_000
     store = createSessionStore(db, tick)
-    counter = 0
     hosts = []
     handles = []
     issued = new FakeProviderSessions()

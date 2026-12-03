@@ -11,18 +11,12 @@ import { type AppDatabase, openDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost } from './helpers/giver-notice-host'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { TASK_IS_OPEN } from '../src/shared/work-report-contracts'
 import { DEFAULT_PROFILE_ID, type RuntimeChangeMessage } from '../src/shared/runtime-ipc'
 import { waitFor } from './lib/f093-host'
 import { callOn } from './helpers/call-tool'
 import { ToolWatchingResumeRuntime as ToolWatchingRuntime } from './lib/provider-double'
-import {
-  RecordingSink,
-  syntheticProviderHome,
-  fixtureProviderConfig,
-  neutralHostDeps,
-} from './lib/host-fixture'
+import { RecordingSink, numberedFixtureHostPaths } from './lib/host-fixture'
 
 /**
  * An act that moves work announces `work`, so a window re-reads without waiting for its poll.
@@ -40,7 +34,6 @@ describe('638 · a change to a conversation’s work announces itself', () => {
   let host: RuntimeHost
   let handed: AgentToolset[]
   let issued: FakeProviderSessions
-  let counter: number
   let clock: number
   let window: RecordingSink
   let announced: RuntimeChangeMessage[]
@@ -57,7 +50,6 @@ describe('638 · a change to a conversation’s work announces itself', () => {
     applyMigrations(db, migrationsFolder)
     clock = 9_000_000
     store = createSessionStore(db, tick)
-    counter = 0
     handed = []
     announced = []
     sawWhenAnnounced = []
@@ -65,14 +57,8 @@ describe('638 · a change to a conversation’s work announces itself', () => {
     issued = new FakeProviderSessions()
     host = new RuntimeHost({
       store,
-      ...neutralHostDeps(() => userData),
+      ...numberedFixtureHostPaths(() => userData, tick),
       createRuntime: (provider: Provider) => new ToolWatchingRuntime(provider, handed, issued),
-      prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
-      newSessionId: () => `sess_${++counter}`,
-      now: tick,
-      readProviderConfig: fixtureProviderConfig,
       announce: (message) => {
         announced.push(message)
         // ⛔ **§3's measurement, taken INSIDE the announcement** — what a window would have read

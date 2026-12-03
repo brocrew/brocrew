@@ -1,9 +1,4 @@
-import {
-  RecordingSink,
-  syntheticProviderHome,
-  neutralHostDeps,
-  fixtureProviderConfig,
-} from './lib/host-fixture'
+import { RecordingSink, numberedFixtureHostPaths } from './lib/host-fixture'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -20,7 +15,6 @@ import { NULL_SESSION_STORE } from './lib/null-session-store'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
 import type { RuntimeEventSink } from '../src/main/runtime/runtime-host'
 import { executeRuntimeCommand, noPersonBehindIt } from '../src/main/runtime/ipc'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { LAUNCH_APPROVAL_BOUND } from '../src/renderer/src/lib/front-door-words'
 import { DEFAULT_PROFILE_ID } from '../src/shared/runtime-ipc'
 
@@ -111,7 +105,6 @@ describe('500 · the setting he should only ever make once', () => {
   let launched: ('ask' | 'auto' | undefined)[]
   let handed: AgentToolset[]
   let issued: FakeProviderSessions
-  let counter: number
   let clock: number
   let window: RecordingSink
   const tick = (): number => clock++
@@ -123,21 +116,14 @@ describe('500 · the setting he should only ever make once', () => {
     applyMigrations(db, migrationsFolder)
     clock = Date.UTC(2030, 0, 1)
     store = createSessionStore(db, tick)
-    counter = 0
     launched = []
     handed = []
     issued = new FakeProviderSessions()
     host = new RuntimeHost({
       store,
-      ...neutralHostDeps(() => userData),
+      ...numberedFixtureHostPaths(() => userData, tick),
       createRuntime: (provider: Provider) =>
         new ModeWatchingRuntime(provider, launched, handed, issued),
-      prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
-      newSessionId: () => `sess_${++counter}`,
-      now: tick,
-      readProviderConfig: fixtureProviderConfig,
     })
     window = new RecordingSink('webContents:1')
   })
