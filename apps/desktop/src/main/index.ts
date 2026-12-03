@@ -170,6 +170,7 @@ import { appMenuTemplate, installRightClickMenu } from './app-menu'
 import { nativeTitleBarOptions, updateNativeTitleBar } from './native-title-bar'
 import type { DraftStorage } from './database/drafts'
 import { createSqliteDraftStorage } from './database/sqlite/workspace/drafts'
+import { conversationsHeld, migrationsRecorded } from './database/sqlite/workspace/app-counts'
 import { createDraftWriter, requestLastDraftSaves, type DraftWriter } from './drafts-file'
 import { restoreSavedDrafts, type RestoreSavedDraftsDeps } from './saved-drafts'
 import { LAST_DRAFT_SAVE_CHANNEL } from '../shared/saved-drafts'
@@ -451,20 +452,12 @@ function theBuildsMigrations(): readonly BuildMigration[] {
 }
 
 function migrationsAppliedOrNull(): number | null {
-  if (!db) return null
-  try {
-    const row = db.prepare('SELECT count(*) AS c FROM __drizzle_migrations').get() as
-      { c: number } | undefined
-    return row?.c ?? null
-  } catch {
-    return null
-  }
+  return db ? migrationsRecorded(db) : null
 }
 
 function readAppInfo(): AppInfo {
   if (!db) throw new Error('Database not initialised')
   const migrationsApplied = migrationsAppliedOrNull() ?? 0
-  const sessions = db.prepare('SELECT count(*) AS c FROM provider_session').get() as { c: number }
   const dataFolder = otherDataFolder(
     app.getPath('userData'),
     defaultDataFolder(app.getPath('appData')),
@@ -476,7 +469,7 @@ function readAppInfo(): AppInfo {
     version: shownVersion(app.getVersion(), app.isPackaged),
     step: 'Step 0',
     build: { ...buildIdentity(), branches: buildBranches() },
-    db: { migrationsApplied, providerSessionCount: sessions.c },
+    db: { migrationsApplied, providerSessionCount: conversationsHeld(db) },
   })
 }
 
