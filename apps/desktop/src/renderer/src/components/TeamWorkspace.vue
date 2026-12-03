@@ -226,20 +226,21 @@ function quietIdle(word: string | undefined): string | null {
 /** Everything a conversation's row says on its hover: its title, its state, what it does, where. */
 function conversationHint(
   member: TeamMemberView,
-  row: NonNullable<ReturnType<typeof shelfOf>>[number],
+  conversation: string,
+  row?: NonNullable<ReturnType<typeof shelfOf>>[number],
 ): string {
-  const activity = member.atWork.find((one) => one.conversation === row.conversation)
+  const activity = member.atWork.find((one) => one.conversation === conversation)
   const doing = activity
     ? `${activity.doing ? activityWords(activity.doing) : 'Nothing published'} · ${activity.since}`
     : null
   return [
-    row.named ?? member.heading,
-    row.worker ? workerLabel(member.heading, row.worker, row.namingPiece) : null,
-    row.worker ? workerDescription(row.worker, props.agents?.identities ?? null) : null,
-    row.detail ?? workerState(row.word, row.namingPiece),
+    row?.named ?? member.heading,
+    row?.worker ? workerLabel(member.heading, row.worker, row.namingPiece) : null,
+    row?.worker ? workerDescription(row.worker, props.agents?.identities ?? null) : null,
+    row ? (row.detail ?? workerState(row.word, row.namingPiece)) : null,
     doing,
-    row.says,
-    row.place,
+    row?.says,
+    row?.place,
   ]
     .filter(Boolean)
     .join('\n')
@@ -264,21 +265,18 @@ function directoryRows(member: TeamMemberView): DirectoryRow[] {
       word: quietIdle(row.word),
       detail: row.detail,
       says: row.says,
-      hint: conversationHint(member, row),
+      hint: conversationHint(member, row.conversation, row),
     })),
     ...member.atWork
       .filter((one) => !known.has(one.conversation))
-      .map((one) => {
-        const doing = one.doing ? activityWords(one.doing) : null
-        return {
-          conversation: one.conversation,
-          title: member.heading,
-          word: doing,
-          detail: undefined,
-          says: null,
-          hint: `${member.heading}\n${doing ?? 'Nothing published'} · ${one.since}`,
-        }
-      }),
+      .map((one) => ({
+        conversation: one.conversation,
+        title: member.heading,
+        word: one.doing ? activityWords(one.doing) : null,
+        detail: undefined,
+        says: null,
+        hint: conversationHint(member, one.conversation),
+      })),
   ]
 }
 
