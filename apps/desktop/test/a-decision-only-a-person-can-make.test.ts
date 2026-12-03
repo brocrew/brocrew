@@ -4,7 +4,7 @@ import { newConversationGive } from './lib/give-fixture'
 import { waitFor } from './lib/f093-host'
 import { ProviderDouble } from './lib/provider-double'
 import type { PersistedEventInfo, TranscriptEvent } from '../src/shared/conversation-events'
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -29,6 +29,8 @@ import {
   neutralHostDeps,
 } from './lib/host-fixture'
 import { callOn } from './helpers/call-tool'
+import { peopleOpener } from './helpers/person-opens-session'
+import { closeAndRemove } from './helpers/scratch-host'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const migrationsFolder = join(here, '../src/main/db/migrations')
@@ -86,26 +88,10 @@ describe('403 · a decision only a person can make', () => {
   })
 
   afterEach(async () => {
-    for (const built of hosts) await built.closeAll()
-    db.close()
-    for (const dir of [userData, root]) rmSync(dir, { recursive: true, force: true })
+    await closeAndRemove(hosts, db, userData, root)
   })
 
-  const personOpens = async (
-    profileId: string,
-    approvalMode: 'ask' | 'auto' = 'ask',
-  ): Promise<string> => {
-    const { sessionId } = await host.createSession(
-      { provider: 'claude', profileId, approvalMode, cwd: root },
-      window,
-    )
-    return sessionId
-  }
-
-  const bringIdentityIntoBeing = async (profileId: string): Promise<void> => {
-    const id = await personOpens(profileId)
-    await host.close(id, window)
-  }
+  const { personOpens, bringIdentityIntoBeing } = peopleOpener(() => ({ host, root, window }))
 
   const said = async (
     toolset: AgentToolset,
