@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import { useOverlays } from '../lib/overlay-store'
 
 /**
@@ -8,19 +9,26 @@ import { useOverlays } from '../lib/overlay-store'
  * so here. That is the point: the alternative to an honest toast is a button that looks like it
  * worked.
  */
+const props = defineProps<{ notice?: string | null }>()
 const overlays = useOverlays()
+const toasts = computed(() =>
+  props.notice
+    ? [...overlays.toasts.value, { id: null, text: props.notice }]
+    : overlays.toasts.value,
+)
 </script>
 
 <template>
-  <!-- Set a light scope on the toast stack because it is fixed to the app frame rather than hosted in an overlay. Its background and shadow tokens must work over paper surfaces. -->
+  <!-- Notices use paper colors even when the frame uses chrome colors. -->
   <div class="toast-stack" data-cy="toast-stack" data-chat-theme="light">
-    <button
-      v-for="toast in overlays.toasts.value"
-      :key="toast.id"
+    <component
+      v-for="toast in toasts"
+      :is="toast.id === null ? 'div' : 'button'"
+      :key="toast.id ?? 'frame-notice'"
       class="toast"
-      type="button"
+      :type="toast.id === null ? undefined : 'button'"
       data-cy="toast"
-      @click="overlays.dismiss(toast.id)"
+      @click="toast.id !== null && overlays.dismiss(toast.id)"
     >
       <!-- `#i-info`, not the `i-help` that was never in the sprite and painted nothing (089). A
            toast states what just happened — or, here, what deliberately did not — which is the `i`
@@ -28,7 +36,7 @@ const overlays = useOverlays()
            prose and markup alike, and it is right to.) -->
       <svg class="icon"><use href="#i-info" /></svg>
       <span>{{ toast.text }}</span>
-    </button>
+    </component>
   </div>
 </template>
 
@@ -46,7 +54,6 @@ const overlays = useOverlays()
 
 .toast {
   flex-shrink: 0;
-  pointer-events: auto;
   display: grid;
   min-height: 46px;
   align-items: center;
@@ -62,6 +69,10 @@ const overlays = useOverlays()
   overflow-wrap: anywhere;
   line-height: 1.4;
   text-align: left;
+}
+
+button.toast {
+  pointer-events: auto;
 }
 
 .icon {

@@ -95,15 +95,3 @@
   overflow-y: auto;
   pointer-events: none;
 }
-
-.toast {
-  flex-shrink: 0;
-  padding: var(--space-4) var(--space-7);
-  border: var(--border-width) solid var(--line-strong);
-  border-radius: var(--radius);
-  background: var(--panel-3);
-  box-shadow: var(--shadow);
-  color: var(--text-soft);
-  font-size: var(--type-small);
-  overflow-wrap: anywhere;
-}

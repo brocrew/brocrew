@@ -2019,8 +2019,7 @@ onUnmounted(() => {
       />
 
       <div class="notice-region">
-        <ToastStack />
-        <div v-if="notice" class="toast" data-cy="toast" data-chat-theme="light">{{ notice }}</div>
+        <ToastStack :notice="notice" />
       </div>
       <!-- Every open popup is drawn here, newest last. -->
       <div ref="overlayLayer" class="overlay-layer" data-cy="overlay-layer"></div>
