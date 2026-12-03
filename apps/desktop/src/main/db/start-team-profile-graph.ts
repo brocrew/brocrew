@@ -1,5 +1,5 @@
 import { withWorkerMemory } from '../worker-memory'
-import startWorker from '../team-profile-graph.worker?nodeWorker'
+import startWorker from './team-profile-graph.worker?nodeWorker'
 import { TeamProfileGraphLifetime } from './team-profile-graph-reader'
 export function startTeamProfileGraph(
   file: string,

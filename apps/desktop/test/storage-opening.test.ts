@@ -89,7 +89,7 @@ it('measures the same fictional roots with worker and opening timings', async ()
   const base = storageRoots(data)
   const roots = { ...base, output: join(base.workspace, 'task-output') }
   const workers: Worker[] = []
-  const bundle = await bundleAWorker('src/main/storage.worker.ts', folder, 'storage.cjs')
+  const bundle = await bundleAWorker('src/main/db/storage.worker.ts', folder, 'storage.cjs')
   const { bridge, stop } = storageClient(roots, (workerRoots, request) => {
     const worker = new Worker(bundle, { workerData: { roots: workerRoots, request } })
     workers.push(worker)

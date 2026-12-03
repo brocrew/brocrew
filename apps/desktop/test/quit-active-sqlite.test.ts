@@ -10,7 +10,7 @@ it.each(['success', 'sign-in failure', 'session failure'])(
   async (mode) => {
     const root = mkdtempSync(join(tmpdir(), 'fictional-quit-iterate-'))
     try {
-      const storage = await bundleAWorker('src/main/storage.worker.ts', root, 'storage.cjs')
+      const storage = await bundleAWorker('src/main/db/storage.worker.ts', root, 'storage.cjs')
       const child = await bundleAWorker(
         'test/fixtures/quit-active-sqlite.child.ts',
         root,

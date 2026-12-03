@@ -18,11 +18,11 @@ import {
   saveDebugChoice,
   setDebug,
 } from '../src/main/logging/log'
-import startWorker from '../src/main/window-reader.worker?nodeWorker'
+import startWorker from '../src/main/db/window-reader.worker?nodeWorker'
 import { buildPluginSupervisor } from '../../../scripts/build-plugin-supervisor.mjs'
 import { wrapUnknown } from '@brobot2/runtime'
 
-vi.mock('../src/main/window-reader.worker?nodeWorker', async () => {
+vi.mock('../src/main/db/window-reader.worker?nodeWorker', async () => {
   const { EventEmitter } = await import('node:events')
   return {
     default: vi.fn(() => Object.assign(new EventEmitter(), { threadId: 77, postMessage: vi.fn() })),

@@ -63,7 +63,7 @@ it('reads a complete W4-sized routing snapshot once across 154 overlapping windo
     }
   })()
   const workerFile = await bundleAWorker(
-    'src/main/window-reader.worker.ts',
+    'src/main/db/window-reader.worker.ts',
     directory,
     'window.cjs',
   )

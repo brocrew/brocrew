@@ -30,5 +30,5 @@ function measureRead<Engine, Args extends unknown[], Result>(
 WindowReadEngine.prototype.read = measureRead(WindowReadEngine.prototype.read)
 LimitsReadEngine.prototype.read = measureRead(LimitsReadEngine.prototype.read)
 
-if (reader === 'limits') void import('../../src/main/limits-reader.worker')
-else void import('../../src/main/window-reader.worker')
+if (reader === 'limits') void import('../../src/main/db/limits-reader.worker')
+else void import('../../src/main/db/window-reader.worker')

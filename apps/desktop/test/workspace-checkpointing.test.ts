@@ -49,7 +49,7 @@ it('reuses the SQLite WAL during sustained writes with repeated reader snapshots
         startWorkspaceCheckpointing: unknown
       }
       entry.startWorkspaceCheckpointing = startWorkspaceCheckpointing
-      const storage = await bundleAWorker('src/main/storage.worker.ts', root, 'storage.cjs')
+      const storage = await bundleAWorker('src/main/db/storage.worker.ts', root, 'storage.cjs')
       entry.storageWorker = (options) => {
         const worker = new Worker(storage, options)
         checkpointingReady = new Promise((resolve, reject) => {

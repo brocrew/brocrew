@@ -134,7 +134,7 @@ describe('window reader owns its native connection until confirmed exit', () => 
     }))
     vi.stubEnv('BROCREW_WINDOW_READ_TIMING', debug ? '1' : '0')
     try {
-      await import('../src/main/window-reader.worker')
+      await import('../src/main/db/window-reader.worker')
       expect(port.postMessage).toHaveBeenCalledExactlyOnceWith({ type: 'ready' })
       port.postMessage.mockClear()
       port.emit('message', { type: 'read', id: 1, query: { kind: 'routes' } })

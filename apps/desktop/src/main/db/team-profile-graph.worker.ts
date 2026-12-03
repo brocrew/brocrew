@@ -1,13 +1,13 @@
-import './worker-memory'
+import '../worker-memory'
 import { parentPort, workerData } from 'node:worker_threads'
 import { z } from 'zod'
-import { readerWorkCallbacks } from './db/reader-work-callbacks'
-import { TeamProfileGraphEngine } from './db/team-profile-graph-engine'
+import { readerWorkCallbacks } from './reader-work-callbacks'
+import { TeamProfileGraphEngine } from './team-profile-graph-engine'
 import {
   teamProfileGraphRequest,
   graphReadContext,
   TEAM_PROFILE_GRAPH_BOUNDS as B,
-} from '../shared/team-profile-graph'
+} from '../../shared/team-profile-graph'
 const options = z.strictObject({ file: z.string().min(1) })
 const incoming = z.strictObject({
   type: z.literal('read'),

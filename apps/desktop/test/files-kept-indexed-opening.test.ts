@@ -178,7 +178,7 @@ beforeAll(async () => {
     },
     8,
   )
-  await bundleAWorker('src/main/window-reader.worker.ts', directory, 'files-worker.cjs')
+  await bundleAWorker('src/main/db/window-reader.worker.ts', directory, 'files-worker.cjs')
   expect(input.resource).not.toBe(result.resource)
 }, 60_000)
 afterAll(() => {

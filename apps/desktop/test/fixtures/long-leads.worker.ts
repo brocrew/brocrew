@@ -24,4 +24,4 @@ WindowReadEngine.prototype.read = function (...args) {
   return read.apply(this, args)
 }
 
-void import('../../src/main/window-reader.worker')
+void import('../../src/main/db/window-reader.worker')

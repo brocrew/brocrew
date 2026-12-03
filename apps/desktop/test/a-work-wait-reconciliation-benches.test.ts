@@ -175,7 +175,7 @@ describe('a work wait is reconciled without a window', () => {
       let reader: WindowWorkerReader | undefined
       if (mode === 'worker') {
         const entry = await bundleAWorker(
-          'src/main/window-reader.worker.ts',
+          'src/main/db/window-reader.worker.ts',
           userData,
           'incident-worker.cjs',
         )

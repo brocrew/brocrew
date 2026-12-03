@@ -1,8 +1,8 @@
-import './worker-memory'
+import '../worker-memory'
 import { parentPort, workerData } from 'node:worker_threads'
 import { z } from 'zod'
-import { workSearchQuery } from '../shared/work-search'
-import { WorkSearchEngine } from './db/work-search-engine'
+import { workSearchQuery } from '../../shared/work-search'
+import { WorkSearchEngine } from './work-search-engine'
 
 if (parentPort !== null) {
   const port = parentPort

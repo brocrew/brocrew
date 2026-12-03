@@ -39,7 +39,7 @@ it(
       )
       const store = createSessionStore(db)
       const bundle = await bundleAWorker(
-        'src/main/window-reader.worker.ts',
+        'src/main/db/window-reader.worker.ts',
         directory,
         'window.cjs',
       )

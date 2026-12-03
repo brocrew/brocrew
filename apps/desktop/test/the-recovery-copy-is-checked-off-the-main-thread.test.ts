@@ -107,7 +107,7 @@ describe('the recovery copy is checked off the main thread', () => {
     folder = mkdtempSync(join(tmpdir(), 'fictional-copy-check-'))
     bundle = await bundleAWorker('src/main/recovery-verify.worker.ts', folder, 'verify.cjs')
     checkBundle = await bundleAWorker('src/main/recovery/copy-check.ts', folder, 'check.cjs')
-    storageBundle = await bundleAWorker('src/main/storage.worker.ts', folder, 'storage.cjs')
+    storageBundle = await bundleAWorker('src/main/db/storage.worker.ts', folder, 'storage.cjs')
     trimBundle = await bundleAWorker('src/main/db/event-retention.ts', folder, 'trim.cjs')
   }, 120_000)
   afterAll(() => {

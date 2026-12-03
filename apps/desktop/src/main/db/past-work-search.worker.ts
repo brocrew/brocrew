@@ -1,16 +1,16 @@
-import { observeDatabaseMemory } from './database-memory'
-import './worker-memory'
+import { observeDatabaseMemory } from '../database-memory'
+import '../worker-memory'
 import { parentPort, workerData } from 'node:worker_threads'
 import { z } from 'zod'
-import { openReadOnlyDatabase } from './db/connection'
-import { createSessionStore } from './db/session-store'
-import { searchPastWork } from './db/past-work-search'
-import { WORK_SEARCH_BOUNDS } from '../shared/work-search'
+import { openReadOnlyDatabase } from './connection'
+import { createSessionStore } from './session-store'
+import { searchPastWork } from './past-work-search'
+import { WORK_SEARCH_BOUNDS } from '../../shared/work-search'
 import {
   pastWorkPartial,
   pastWorkRecentPoint,
   pastWorkTranscriptScope,
-} from '../shared/past-work-search'
+} from '../../shared/past-work-search'
 
 const request = z
   .object({

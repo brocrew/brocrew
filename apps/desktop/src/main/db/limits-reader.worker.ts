@@ -1,8 +1,8 @@
-import './worker-memory'
+import '../worker-memory'
 import { parentPort, workerData } from 'node:worker_threads'
 import { z } from 'zod'
-import { LimitsReadEngine } from './db/limits-read-engine'
-import { limitsReadInput, LimitsReadUnavailable } from './database/limits-read-protocol'
+import { LimitsReadEngine } from './limits-read-engine'
+import { limitsReadInput, LimitsReadUnavailable } from '../database/limits-read-protocol'
 
 const options = z.object({ file: z.string().min(1) }).strict()
 const message = z.discriminatedUnion('type', [

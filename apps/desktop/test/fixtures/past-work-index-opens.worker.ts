@@ -17,4 +17,4 @@ onDatabaseMemoryChange(() => {
   }
 })
 
-void import('../../src/main/past-work-search.worker')
+void import('../../src/main/db/past-work-search.worker')

@@ -60,7 +60,7 @@ it('the person’s list names how each question ended since this launch, and onl
   asked('sess_before', 'req_before', 1_000)
   withdraws('sess_before', 'req_before', 2_000)
 
-  const worker = await bundleAWorker('src/main/window-reader.worker.ts', directory, 'window.cjs')
+  const worker = await bundleAWorker('src/main/db/window-reader.worker.ts', directory, 'window.cjs')
   const reader = new WindowWorkerReader(new Worker(worker, { workerData: { file } }))
   const host = aLibraryHost(directory, {
     store,

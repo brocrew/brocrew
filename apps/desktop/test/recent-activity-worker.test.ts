@@ -51,7 +51,7 @@ it('the production worker returns activity through its validated message protoco
       },
       100,
     )
-    await bundleAWorker('src/main/window-reader.worker.ts', directory, 'files-worker.cjs')
+    await bundleAWorker('src/main/db/window-reader.worker.ts', directory, 'files-worker.cjs')
     reader = new WindowWorkerReader(
       new Worker(join(directory, 'files-worker.cjs'), {
         workerData: { file: join(directory, 'fictional.sqlite') },

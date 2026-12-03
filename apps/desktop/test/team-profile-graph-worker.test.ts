@@ -180,7 +180,7 @@ it('runs the production native worker, pages its complete reading, and observes 
   )
   try {
     const bundle = await bundleAWorker(
-      'src/main/team-profile-graph.worker.ts',
+      'src/main/db/team-profile-graph.worker.ts',
       f.directory,
       'graph-worker.cjs',
     )
