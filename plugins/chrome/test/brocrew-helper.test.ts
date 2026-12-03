@@ -396,11 +396,28 @@ describe('installing the helper', () => {
     const { fixture, helper } = setup()
     set(fixture)
     fixture.detachHangs = true
-    const began = Date.now()
-    await helper.install()
-    expect(Date.now() - began).toBeLessThan(600)
-    await helper.turnOn()
-    expect(Date.now() - began).toBeLessThan(1200)
+    // Counted on the timer clock, so the helper's own waits count and a paused runner does not.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      const waited = async (work: Promise<unknown>) => {
+        let done = false
+        void work.then(() => (done = true))
+        let ms = 0
+        while (!done && ms < 5_000) {
+          await vi.advanceTimersByTimeAsync(10)
+          ms += 10
+        }
+        expect(done, 'still waiting after 5 s on the timer clock').toBe(true)
+        return ms
+      }
+      const install = await waited(helper.install())
+      expect(install).toBeLessThan(600)
+      expect(install + (await waited(helper.turnOn()))).toBeLessThan(1200)
+      // Every session still asked Chrome to detach; only the wait for its reply is bounded.
+      expect(fixture.detached).toBe(fixture.sessions)
+    } finally {
+      vi.useRealTimers()
+    }
   })
   it('stops when the profile changes mid-install', async () => {
     let allowed = true
