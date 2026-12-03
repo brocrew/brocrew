@@ -37,7 +37,7 @@ export const PATH_SEGMENT_RULE = `${PATH_SEGMENT_SHAPE_RULE}, not ending in a do
  * ⛔ **The fold the DATABASE performs** — a second fold, deliberately, and not the one above (238,
  * from 208 H1).
  *
- * `db/identity.ts` derives `aid:<profile>` through this, `agent_identity_slug_folded_ck` folds with
+ * `shared/identity.ts` derives `aid:<profile>` through this, `agent_identity_slug_folded_ck` folds with
  * SQLite's `lower()`, and `agent_identity_slug_uq` compares with `COLLATE NOCASE`. Those three must
  * give one answer for every input or the database keys on one identity while the app talks about
  * another — which is 208 H1 all over again, with the fix in place.

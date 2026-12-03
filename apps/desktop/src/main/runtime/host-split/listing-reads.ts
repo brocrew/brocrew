@@ -1,4 +1,4 @@
-import { type RowsUnread, rowsUnreadOnce } from '../../db/rows-unread'
+import { type RowsUnread, rowsUnreadOnce } from '../../../shared/rows-unread'
 import type { AgentState } from '../../../shared/agent-state-contracts'
 import type {
   ResumableSessionInfo,

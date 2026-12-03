@@ -18,7 +18,7 @@ import {
   skipTheLedger,
   type SessionStore,
 } from '../src/main/db/session-store'
-import { rowsUnreadOnce } from '../src/main/db/rows-unread'
+import { rowsUnreadOnce } from '../src/shared/rows-unread'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { DEFAULT_PROFILE_ID } from '../src/shared/runtime-ipc'

@@ -5,7 +5,12 @@ import type { PieceRow } from '../../../shared/task-contracts'
 import type { ForestParent } from '../../../shared/the-whole-forest'
 import type { ChildDescent } from '../../adopt/discover-sessions'
 import { FOLD_EVENT_TYPES } from '../fold-index'
-import { type RowsUnread, rowsUnreadOnce, type SkipNote, THE_WHOLE_LEDGER } from '../rows-unread'
+import {
+  type RowsUnread,
+  rowsUnreadOnce,
+  type SkipNote,
+  THE_WHOLE_LEDGER,
+} from '../../../shared/rows-unread'
 import type { RecordedSession } from '../session-catalogue-read'
 import type { SessionStore } from './session-store-contract'
 

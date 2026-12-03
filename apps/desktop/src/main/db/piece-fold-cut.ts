@@ -2,7 +2,7 @@ import { derivePieces } from '../../shared/tasks'
 import type { PieceFold } from '../../shared/piece-fold'
 import type { PieceRow } from '../../shared/task-contracts'
 import type { EventRow } from './ledger-row-types'
-import type { SkipNote } from './rows-unread'
+import type { SkipNote } from '../../shared/rows-unread'
 import { persistedEventsFrom } from './stored-event-codec'
 
 /** Read the exclusive turn cut and the present from one ordered ledger iterator. */

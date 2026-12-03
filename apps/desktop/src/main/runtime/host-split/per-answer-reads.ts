@@ -1,5 +1,5 @@
 import type { PieceRow, WhatAConversationIsWaitingOn } from '../../../shared/task-contracts'
-import type { RowsUnread } from '../../db/rows-unread'
+import type { RowsUnread } from '../../../shared/rows-unread'
 import type { RaisedQuestion, WorkInHand } from '../../../shared/question-contracts'
 import type { StateLedger, WorkOutOf, ItsLedger } from '../work-records'
 import type { StateWork } from '../../database/window-work-reading'
@@ -14,7 +14,10 @@ import {
 } from '../../../shared/runtime-ipc'
 import { pathTail } from '../../../shared/path-tail'
 import { nameTheConversation, whoseConversationIs } from './whose-words'
-import { canonicalAddressOf, describeConversationForRead } from '../../db/conversation-address'
+import {
+  canonicalAddressOf,
+  describeConversationForRead,
+} from '../../../shared/conversation-address'
 import type {
   ConversationIdentity,
   ConversationIdentityBatchInput,

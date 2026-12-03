@@ -1,7 +1,7 @@
 import type { PersonsQuestionsRead } from '../../shared/persons-questions-read'
 import { CHANNEL_REFUSAL_SENTENCES } from '@brobot2/runtime'
 import { eachOrSkipped, ledgersSkippedOf } from '../db/session-store'
-import { rowsUnreadOnce } from '../db/rows-unread'
+import { rowsUnreadOnce } from '../../shared/rows-unread'
 import type { SessionStore } from '../db/session-store'
 import {
   REQUEST_IS_OPEN,

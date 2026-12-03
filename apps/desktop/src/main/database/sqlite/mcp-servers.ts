@@ -1,4 +1,4 @@
-import { foldProfileName } from '../../db/identity'
+import { foldProfileName } from '../../../shared/identity'
 import type { SessionStore } from '../../db/session-store'
 import { theAddressOf } from '../../../shared/external-mcp'
 import type { McpServerRequestSettledEvent } from '../../../shared/conversation-events'

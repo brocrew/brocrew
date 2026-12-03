@@ -1,6 +1,6 @@
 import { agentIdentityRowId } from './identity'
-import type { ConversationTitle } from '../../shared/conversation-title'
-import { profileLabel } from '../../shared/runtime-ipc'
+import type { ConversationTitle } from './conversation-title'
+import { profileLabel } from './runtime-ipc'
 
 /** What resolving an address reads. */
 export interface ConversationAddressReads {

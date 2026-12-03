@@ -15,7 +15,7 @@ import type { AppDatabase } from '../connection'
 import { FOLD_TERM } from '../fold-index'
 import type { EventRow, PersistedEvent } from '../ledger-row-types'
 import { piecesAtTheCutAndNow } from '../piece-fold-cut'
-import { type RowsUnread, type SkipNote, THE_WHOLE_LEDGER } from '../rows-unread'
+import { type RowsUnread, type SkipNote, THE_WHOLE_LEDGER } from '../../../shared/rows-unread'
 import {
   aStoredObject,
   attachmentsStoredOn,

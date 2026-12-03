@@ -10,7 +10,7 @@ import {
   canonicalAddressOf,
   describeConversationForRead,
   resolveConversationAddress,
-} from '../src/main/db/conversation-address'
+} from '../src/shared/conversation-address'
 
 /**
  * # A conversation's address is its first task, in the order tasks were stored

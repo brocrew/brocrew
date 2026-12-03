@@ -10,7 +10,7 @@ import {
   type AgentProviderSet,
 } from '../../shared/runtime-ipc'
 import type { ModelCatalogue, ModelList } from '../../shared/model-choice-contracts'
-import { foldProfileName } from '../db/identity'
+import { foldProfileName } from '../../shared/identity'
 import type { SessionStore } from '../db/session-store'
 import { theProviderOfAnAgent, type ItsProvider } from '../../shared/agent-roster'
 import {

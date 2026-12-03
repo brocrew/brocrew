@@ -1,7 +1,7 @@
 import type { Provider } from '@brobot2/shared'
 import type { AppDatabase } from '../../src/main/db/connection'
 import type { TranscriptEvent } from '../../src/shared/conversation-events'
-import { agentIdentityRowId } from '../../src/main/db/identity'
+import { agentIdentityRowId } from '../../src/shared/identity'
 
 /** Historical fixture rows use only columns shipped before connection defaults existed. */
 export function legacyIdentity(db: AppDatabase, slug: string, provider: Provider): void {

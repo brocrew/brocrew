@@ -8,7 +8,7 @@ import type { RuntimeChangeMessage, RunningState } from '../../../shared/runtime
 import type { LastReported } from '../../../shared/who-called-whom'
 import type { ArchivedConversations } from '../../archived-file'
 import type { InstructionAskWaiting } from '../../../shared/own-instructions'
-import type { RowsUnread } from '../../db/rows-unread'
+import type { RowsUnread } from '../../../shared/rows-unread'
 import type { ItsLedger, WorkOutOf, StateLedger } from '../work-records'
 import type { StateWork } from '../../database/window-work-reading'
 import type {

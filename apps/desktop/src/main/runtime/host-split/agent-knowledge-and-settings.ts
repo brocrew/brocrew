@@ -10,7 +10,7 @@ import {
   type AgentProviderSet,
   type RuntimeChangeMessage,
 } from '../../../shared/runtime-ipc'
-import { rowsUnreadOnce } from '../../db/rows-unread'
+import { rowsUnreadOnce } from '../../../shared/rows-unread'
 import { allProviderCapabilities, type AgentToolAnswer, type AuthState } from '@brobot2/runtime'
 import {
   providerCatalogue as registeredProviderCatalogue,
@@ -37,7 +37,7 @@ import type {
   AgentRulesOutcome,
 } from './host-command-contracts'
 import type { RulesAuthor } from '../../../shared/own-instructions'
-import { foldProfileName, agentIdentityRowId } from '../../db/identity'
+import { foldProfileName, agentIdentityRowId } from '../../../shared/identity'
 import type {
   AgentOwnNotesReading,
   OwnNotesWrite,

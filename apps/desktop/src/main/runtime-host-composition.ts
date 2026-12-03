@@ -42,7 +42,7 @@ import { MainThreadWork, timedMethods } from './stall-watch'
 import { PS_READ_DEADLINE_MS, PS_TIMEOUT_MS, psArgsFor, residentSizesIn } from './process-tree'
 import type { AppDatabase } from './db/connection'
 import { listProviderConnections, resolveProviderConnection } from './connections/records'
-import { newProviderSessionId } from './db/ids'
+import { newProviderSessionId } from './ids'
 import { discoverSessionsIn } from './adopt/discover-sessions'
 import {
   indexedHomeDescriptions,

@@ -2,7 +2,7 @@ import type { HumanFinalContext } from '../../src/shared/human-answer-contracts'
 import { NONE_STARTED } from '../../src/shared/agent-roster'
 import { PRE_CONTRACT_NORMALIZER_VERSION } from '../../src/main/archive/normalizer'
 import type { ForestStore } from '../../src/main/db/forest-store'
-import { foldProfileName } from '../../src/main/db/identity'
+import { foldProfileName } from '../../src/shared/identity'
 import type { SessionStore } from '../../src/main/db/session-store-parts/session-store-contract'
 
 const EMPTY_FOREST_STORE: ForestStore = {

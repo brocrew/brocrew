@@ -22,7 +22,7 @@ import {
 } from './deliveries'
 import type { ItsLedger, StateLedger, WorkOutOf } from '../work-records'
 import { REQUEST_IS_OPEN, aPersonOwesAnAnswerIn } from '../../../shared/questions'
-import { rowsUnreadOnce, type RowsUnread } from '../../db/rows-unread'
+import { rowsUnreadOnce, type RowsUnread } from '../../../shared/rows-unread'
 import type { StateWork } from '../../database/window-work-reading'
 import {
   theConversationCalled,

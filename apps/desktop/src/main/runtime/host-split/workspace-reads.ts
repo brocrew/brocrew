@@ -15,7 +15,7 @@ import type {
   WhatEachConversationIsWaitingOn,
   ConversationWaiting,
 } from '../../../shared/task-contracts'
-import { rowsUnreadOnce } from '../../db/rows-unread'
+import { rowsUnreadOnce } from '../../../shared/rows-unread'
 import { readOrSkip, ledgersSkippedOf, type ForestedConversation } from '../../db/session-store'
 import {
   // ⚑ **621 · the SAME precedence, projected onto the conversation instead of onto a row**

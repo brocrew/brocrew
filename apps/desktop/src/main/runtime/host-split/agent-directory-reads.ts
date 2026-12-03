@@ -12,7 +12,7 @@ import { aRowADeliveryCanStart, type WorkRow, type SessionStore } from '../../db
 import type { ReceivedInATurn } from '../../../shared/last-exchange'
 import type { AgentStatusRead } from '../tool-families/host'
 import type { PieceRow } from '../../../shared/task-contracts'
-import { resolveConversationAddress } from '../../db/conversation-address'
+import { resolveConversationAddress } from '../../../shared/conversation-address'
 import type { TheDoorsReach } from '../message-records'
 import {
   type ProfileReading,
@@ -28,7 +28,7 @@ import type {
 } from '../../../shared/runtime-ipc'
 import { kindOf, type ProfileExecutionRead } from '../../profile-execution-file'
 import { aChoiceIsInForce } from '../../../shared/model-choice'
-import type { RowsUnread } from '../../db/rows-unread'
+import type { RowsUnread } from '../../../shared/rows-unread'
 import type { CardReads } from './answer-reads'
 import { nameTheConversation, whoseConversationIs } from './whose-words'
 import type { ArchivedConversations } from '../../archived-file'

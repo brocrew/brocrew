@@ -7,7 +7,7 @@ import { openDatabase, type AppDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import * as storage from '../src/main/db/session-store'
 import { legacyIdentity } from './fixtures/legacy-migration-data'
-import { agentIdentityRowId } from '../src/main/db/identity'
+import { agentIdentityRowId } from '../src/shared/identity'
 import type { ActedBy } from '../src/shared/who-did-it'
 
 interface Observation {

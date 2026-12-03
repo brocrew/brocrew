@@ -1,5 +1,5 @@
 import type { GivenInput } from '../../../shared/documents'
-import { type RowsUnread, type SkipNote } from '../rows-unread'
+import { type RowsUnread, type SkipNote } from '../../../shared/rows-unread'
 import type {
   MailboxKind,
   TheQuestionItAsks,

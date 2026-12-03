@@ -14,10 +14,10 @@ import { admitInterrupt } from '../interrupt-rails'
 import { settledWithin } from './host-waits'
 import { RecordWriteFailed } from '../record-write'
 import { REQUEST_IS_OPEN } from '../../../shared/questions'
-import { rowsUnreadOnce, type RowsUnread } from '../../db/rows-unread'
+import { rowsUnreadOnce, type RowsUnread } from '../../../shared/rows-unread'
 import { type ExplicitStopNotice, stopTurn } from '../stop-turn'
 import type { ActedBy } from '../../../shared/who-did-it'
-import { describeConversation } from '../../db/conversation-address'
+import { describeConversation } from '../../../shared/conversation-address'
 import { aReasonGiven, NO_REASON_GIVEN, type OwedBy } from './deliveries'
 import type {
   UserCommandEvent,

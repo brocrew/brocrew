@@ -8,7 +8,7 @@ import type { TaskState } from '../../shared/task-contracts'
 import type { ModelAndEffort } from '../../shared/model-choice-contracts'
 import type { SessionStore } from '../db/session-store'
 import type { RecordedSession } from '../db/session-catalogue-read'
-import { agentIdentityRowId } from '../db/identity'
+import { agentIdentityRowId } from '../../shared/identity'
 import { z } from 'zod'
 
 /**

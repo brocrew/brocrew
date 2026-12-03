@@ -28,8 +28,8 @@ import { RecordingSink, numberedFixtureHostPaths } from './lib/host-fixture'
 import { callAs } from './helpers/call-tool'
 
 const mint = vi.hoisted(() => ({ next: null as (() => string) | null }))
-vi.mock('../src/main/db/ids', async (importOriginal) => {
-  const real = await importOriginal<typeof import('../src/main/db/ids')>()
+vi.mock('../src/main/ids', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../src/main/ids')>()
   return {
     ...real,
     newAskedQuestionId: (): string => mint.next?.() ?? real.newAskedQuestionId(),

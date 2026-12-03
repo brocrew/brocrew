@@ -23,7 +23,7 @@ import { eventTrimWriter, type EventTrimResult } from '../src/main/db/event-rete
 import { committedChangesOf, type Committed } from '../src/main/database/committed-changes'
 import { windowWriterSampler } from '../src/main/database/window-writer-stamp'
 import { createSessionStore } from '../src/main/db/session-store'
-import { rowsUnreadOnce } from '../src/main/db/rows-unread'
+import { rowsUnreadOnce } from '../src/shared/rows-unread'
 import { startEventRetention } from '../src/main/storage/event-retention'
 import { workspaceCompaction } from '../src/main/storage/workspace-compaction'
 import { CheckpointFailed, makeCheckpoint } from '../src/main/recovery/checkpoint'

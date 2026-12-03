@@ -1,6 +1,6 @@
 import { type RuntimeEventSink } from '../conversation-caller'
 import type { AgentIdentity } from '../../../shared/runtime-ipc'
-import type { RowsUnread } from '../../db/rows-unread'
+import type { RowsUnread } from '../../../shared/rows-unread'
 import type { ListingReadFloor } from '../../database/window-read-cache'
 
 /**

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { rowsUnreadOnce } from '../src/main/db/rows-unread'
+import { rowsUnreadOnce } from '../src/shared/rows-unread'
 import { readLocalTimeFrom } from '../src/shared/local-time'
 import { aServiceWorld } from './helpers/a-service-world'
 

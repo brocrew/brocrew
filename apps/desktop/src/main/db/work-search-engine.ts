@@ -21,14 +21,17 @@ import { derivePieces } from '../../shared/tasks'
 import { formOfName } from '../../shared/documents'
 import { pathTail } from '../../shared/path-tail'
 import { workFileGroup } from '../../shared/work-file-groups'
-import { describeConversationForRead, isRecordedServiceConversation } from './conversation-address'
+import {
+  describeConversationForRead,
+  isRecordedServiceConversation,
+} from '../../shared/conversation-address'
 import { createSessionStore, type SessionStore } from './session-store'
 import { LimitsReadUnavailable } from '../database/limits-read-protocol'
 import type { EventRow } from './ledger-row-types'
 import { persistedEventsFrom } from './stored-event-codec'
 import { matchingWorkTitles, type WorkSearchTitleMatch } from './work-search-titles'
-import { agentIdentityRowId } from './identity'
-import { rowsUnreadOnce, type RowsUnread } from './rows-unread'
+import { agentIdentityRowId } from '../../shared/identity'
+import { rowsUnreadOnce, type RowsUnread } from '../../shared/rows-unread'
 import {
   WorkSearchPageBudget,
   workSearchMaterialization,

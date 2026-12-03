@@ -5,7 +5,7 @@ import { RECENT_ACTIVITY_LINES, type RecentActivityReading } from '../../shared/
 import { FOREST_PAGE, FOREST_WINDOWS } from '../../shared/the-whole-forest'
 import type { ForestFirstRead } from './forest-first-read'
 import type { SessionStore, ThreadLeadRow } from '../db/session-store'
-import type { SkipNote } from '../db/rows-unread'
+import type { SkipNote } from '../../shared/rows-unread'
 import type { WindowWorkReading } from './window-work-reading'
 
 import type { CheckpointRow } from '../db/window-fold-checkpoint'

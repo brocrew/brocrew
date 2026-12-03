@@ -14,7 +14,7 @@ import {
   agentIdentityRowId,
   identityCreatorColumn,
   readIdentityCreator,
-} from '../src/main/db/identity'
+} from '../src/shared/identity'
 import { RuntimeHost, type RuntimeEventSink } from '../src/main/runtime/runtime-host'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import {
@@ -259,7 +259,7 @@ describe('598 · the grant covers what it created', () => {
 
   describe('§7 · the column, read back', () => {
     it('⚑ every origin round-trips, and the three shapes cannot collide', () => {
-      // ⛔ **`db/identity.ts` owns both halves**, so the prefix is derived once — and `:` cannot
+      // ⛔ **`shared/identity.ts` owns both halves**, so the prefix is derived once — and `:` cannot
       // appear in a slug, which is what makes an `aid:` value unmistakable for the two bare words.
       for (const origin of IDENTITY_ORIGINS) {
         const creator: IdentityCreator =

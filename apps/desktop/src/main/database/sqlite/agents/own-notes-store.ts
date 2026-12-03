@@ -1,5 +1,5 @@
 import type { AppDatabase } from '../../../db/connection'
-import { agentIdentityRowId, ownNotesRowId } from '../../../db/identity'
+import { agentIdentityRowId, ownNotesRowId } from '../../../../shared/identity'
 import { agentName, foldProfileName } from '../../../../shared/runtime-ipc'
 import type { RulesAuthor } from '../../../../shared/own-instructions'
 import {

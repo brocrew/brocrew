@@ -1,5 +1,5 @@
 import type { EventRow, PersistedEvent } from './ledger-row-types'
-import type { SkipNote } from './rows-unread'
+import type { SkipNote } from '../../shared/rows-unread'
 import { answeredQuestionFields } from '../../shared/answered-question-fields'
 import { aConversationTitle, aTitleAuthor } from '../../shared/conversation-title'
 import { MAILBOX_KINDS } from '../../shared/conversation-events'

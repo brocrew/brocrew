@@ -1,6 +1,6 @@
 import type { ContextReading } from '@brobot2/runtime'
 import type { SendReceipt, SendRecipientState } from '../../shared/tool-outcome'
-import { conversationLine, describeConversation } from '../db/conversation-address'
+import { conversationLine, describeConversation } from '../../shared/conversation-address'
 import { errorMessage } from '@brobot2/runtime/wire-values'
 import { howLongAgo } from './what-this-app-adds-to-a-turn'
 

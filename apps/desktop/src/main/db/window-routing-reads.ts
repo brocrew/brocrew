@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import type { SessionStore } from './session-store'
-import type { RowsUnread } from './rows-unread'
+import type { RowsUnread } from '../../shared/rows-unread'
 import type {
   RoutingReading,
   WindowRoutes,

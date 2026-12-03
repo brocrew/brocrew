@@ -12,7 +12,7 @@ import { SharedSkillLibrary } from './shared-library'
 import { frontmatterValue, oneLine } from './skill-frontmatter'
 import type { VerifiedBuiltInSkills } from './built-in-catalogue'
 import { nodeFs, writeAtomically } from '../recovery/files'
-import { foldProfileName } from '../db/identity'
+import { foldProfileName } from '../../shared/identity'
 import type { SessionStore } from '../db/session-store'
 
 export interface ProfileSkillAccess {

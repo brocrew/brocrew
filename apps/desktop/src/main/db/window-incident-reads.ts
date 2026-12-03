@@ -1,7 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { serialize } from 'node:v8'
 import type { SessionStore } from './session-store'
-import { rowsUnreadOnce, type RowsUnread } from './rows-unread'
+import { rowsUnreadOnce, type RowsUnread } from '../../shared/rows-unread'
 import type { LimitsWriterStamp } from '../database/limits-checks'
 import type { WindowWriterStamp } from '../database/window-writer-stamp'
 import { sameWindowContent, type WindowContentStamp } from '../database/window-stamps'

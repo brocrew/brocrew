@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { resolve } from 'node:path'
 import { isOfferedLabel, type UserInputQuestion } from '@brobot2/runtime'
-import { newResourceId } from '../db/ids'
+import { newResourceId } from '../ids'
 import type { GivenInput } from '../../shared/documents'
 import {
   keepResource,

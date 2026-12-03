@@ -10,9 +10,9 @@ import {
 } from './what-this-app-adds-to-a-turn'
 import { TURN_HELPER_OWNERS, TURN_HELPER_PIECES } from './turn-block-changes'
 import { ledgersSkippedOf, readOrSkip } from '../db/session-store'
-import { rowsUnreadOnce } from '../db/rows-unread'
+import { rowsUnreadOnce } from '../../shared/rows-unread'
 import type { SessionStore, WorkRow } from '../db/session-store'
-import type { RowsUnread } from '../db/rows-unread'
+import type { RowsUnread } from '../../shared/rows-unread'
 import type { StateWork } from '../database/window-work-reading'
 import { TASK_IS_OPEN } from '../../shared/work-report-contracts'
 import {

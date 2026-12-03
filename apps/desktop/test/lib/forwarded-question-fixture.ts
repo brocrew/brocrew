@@ -1,4 +1,4 @@
-import { newAskedQuestionId } from '../../src/main/db/ids'
+import { newAskedQuestionId } from '../../src/main/ids'
 import type { SessionStore } from '../../src/main/db/session-store'
 import type { ActedBy } from '../../src/shared/who-did-it'
 

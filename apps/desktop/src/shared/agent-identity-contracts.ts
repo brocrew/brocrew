@@ -9,8 +9,8 @@ import type { Provider } from '@brobot2/shared'
  * `a-value-beside-a-word-or-a-union-of-arms` names that as the case a union answers.
  *
  * ⚠️ **It is DERIVED from one column.** `agent_identity.created_by` holds `a-person`, `this-app`,
- * or the creating identity's `aid:<slug>` row id — see `readIdentityCreator` in `db/identity.ts`,
- * which is the one place the encoding is known, and `db/identity.ts`'s own note for why `:` cannot
+ * or the creating identity's `aid:<slug>` row id — see `readIdentityCreator` in `shared/identity.ts`,
+ * which is the one place the encoding is known, and `shared/identity.ts`'s own note for why `:` cannot
  * appear in a slug and therefore why the three shapes cannot collide.
  */
 export type IdentityCreator =
