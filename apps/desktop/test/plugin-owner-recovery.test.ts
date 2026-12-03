@@ -573,7 +573,10 @@ describe('plugin owner recovery after the caller stops waiting', () => {
       // Every plugin start leaves its run folder behind, so the history only grows.
       const { root, options } = await fixture()
       const runs = join(root, 'host/runs')
-      for (let i = 0; i < count; i++) await exitedRun(runs, false)
+      // One run with its record, the rest bare folders: every one is proven by having no process
+      // record. Written as files, 4,097 runs took most of the case's sixty seconds on Windows.
+      await exitedRun(runs, false)
+      for (let i = 1; i < count; i++) await mkdir(join(runs, randomUUID()), { mode: 0o700 })
       if (stray) await writeFile(join(runs, '.DS_Store'), '', { mode: 0o600 })
       await recoversWithoutAdvice(root, options.workspaceRoot)
       // Every one of them is proven, so only the stray is left.
