@@ -158,6 +158,66 @@ describe('a shared sign-in’s change reaches every profile on it, and nothing e
     })
   })
 
+  describe('§3 · mail a usage refusal held, when a sign-in change is reported', () => {
+    /** Words a provider refused for its usage limit, held for `id` (live: in its mailbox; else at a stop). */
+    const holdMail = (
+      id: string,
+      provider: Provider,
+      profileId: string,
+      lifeSince: number,
+    ): object => {
+      const message = { authorship: {}, retryAfterUsageRefusal: { account: null, at: 0 } }
+      const inner = host as unknown as {
+        usageRefusedMail: Map<string, { provider: Provider; profileId: string; lifeSince: number }>
+        heldAtAStop: Map<string, unknown[]>
+        slots: Map<string, { session: { mailbox: unknown[] } | null }>
+        flushQueued: () => void
+        finalizeAndArchive: { startToSendWhatItHeld: () => void }
+      }
+      inner.flushQueued = () => undefined
+      inner.finalizeAndArchive.startToSendWhatItHeld = () => undefined
+      inner.usageRefusedMail.set(id, { provider, profileId, lifeSince })
+      const live = inner.slots.get(id)?.session
+      if (live) live.mailbox.push(message)
+      else inner.heldAtAStop.set(id, [message])
+      return message
+    }
+    const held = (message: object): boolean => 'retryAfterUsageRefusal' in message
+
+    it('live mail on the old account in another profile is released, and live mail on another account is not', async () => {
+      const onOld = await lifeOn('fern', OLD)
+      const onNew = await lifeOn('hazel', NEW)
+      const reporter = await lifeOn('willow', OLD)
+      const oldMail = holdMail(onOld.id, 'codex', 'fern', onOld.lifeSince)
+      const newMail = holdMail(onNew.id, 'codex', 'hazel', onNew.lifeSince)
+      itReportsAMove(reporter, OLD)
+      expect(held(oldMail)).toBe(false)
+      expect(held(newMail)).toBe(true)
+    })
+
+    it('stopped Codex mail in another profile stays held: nothing says which account it ran on', async () => {
+      const reporter = await lifeOn('willow', OLD)
+      const stopped = holdMail('sess_stopped', 'codex', 'fern', reporter.lifeSince - 500)
+      itReportsAMove(reporter, OLD)
+      expect(held(stopped)).toBe(true)
+    })
+
+    it('stopped Claude mail still goes: its sign-in change reaches every life', async () => {
+      const stopped = holdMail('sess_stopped_claude', 'claude', 'fern', clock - 500)
+      ;(
+        host as unknown as {
+          aSignInChanged(
+            provider: Provider,
+            lifeSince: number,
+            oldTag: null,
+            reporter: string,
+          ): void
+        }
+      ).aSignInChanged('claude', clock, null, 'sess_reporter')
+      expect(held(stopped)).toBe(false)
+    })
+  })
+
   describe('§2 · a reported move', () => {
     it('it marks the lives on the old account in every profile, and not one on the new account', async () => {
       const elsewhereOld = await lifeOn('fern', OLD)
