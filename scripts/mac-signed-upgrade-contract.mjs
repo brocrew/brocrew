@@ -53,7 +53,11 @@ function settingFieldsChanged(before, after) {
   return { changedFieldCount: fields.length, changedFields: fields.slice(0, 100) }
 }
 
-/** Every earlier computer setting kept as it was; only valid window places may be added. */
+/**
+ * Every earlier computer setting kept as it was. Window places are the exception: a predecessor
+ * that already keeps them may see them move or resize, and workspaces may be added, but a kept
+ * workspace's place must not be lost; every place must stay valid.
+ */
 export function computerSettingsKept(beforeBytes, afterBytes, fieldDiffFile) {
   let before, after
   try {
@@ -74,10 +78,19 @@ export function computerSettingsKept(beforeBytes, afterBytes, fieldDiffFile) {
     'The original update choice is missing.',
   )
   for (const key of Object.keys(before))
-    requireEvidence(
-      Object.hasOwn(after, key) && isDeepStrictEqual(after[key], before[key]),
-      `Computer setting changed: ${key}.`,
-    )
+    if (key !== 'windows')
+      requireEvidence(
+        Object.hasOwn(after, key) && isDeepStrictEqual(after[key], before[key]),
+        `Computer setting changed: ${key}.`,
+      )
+  requireEvidence(
+    !Object.hasOwn(before, 'windows') ||
+      (record(after.windows) &&
+        Object.keys(record(before.windows) ? before.windows : {}).every((place) =>
+          Object.hasOwn(after.windows, place),
+        )),
+    'A kept window place is missing.',
+  )
   requireEvidence(
     Object.keys(after).every((key) => Object.hasOwn(before, key) || key === 'windows'),
     'Computer settings gained an unexpected field.',

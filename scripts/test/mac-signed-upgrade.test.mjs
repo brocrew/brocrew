@@ -45,6 +45,29 @@ test('the upgrade keeps every prior computer setting and accepts valid new windo
     assert.throws(() => computerSettingsKept(bytes(before), bytes(after)))
   assert.throws(() => computerSettingsKept(bytes(before), Buffer.from('{bad json')))
 })
+
+test('a predecessor that already keeps window places may see them move, and gain workspaces, but not lose one', () => {
+  const place = { x: 10, y: 20, width: 1200, height: 840 }
+  const base = { updates: { checkAutomatically: false } }
+  const before = { ...base, windows: { '/fictional/A': place, '/fictional/B': place } }
+  const bytes = (value) => Buffer.from(JSON.stringify(value))
+  const moved = { ...place, y: 44, width: 1100, height: 800 }
+  computerSettingsKept(
+    bytes(before),
+    bytes({
+      ...base,
+      windows: { '/fictional/A': moved, '/fictional/B': place, '/fictional/C': place },
+    }),
+  )
+  for (const after of [
+    { ...base, windows: { '/fictional/A': moved } },
+    { ...base },
+    { ...base, windows: { '/fictional/A': { ...moved, width: 0 }, '/fictional/B': place } },
+    { ...base, windows: { '/fictional/A': moved, '/fictional/B': place }, other: true },
+    { updates: { checkAutomatically: true }, windows: before.windows },
+  ])
+    assert.throws(() => computerSettingsKept(bytes(before), bytes(after)))
+})
 test('the installed public feed remains public rather than rewritten to a sandbox', () => {
   publicFeedUnchanged(
     "owner: brocrew\nrepo: brocrew\nprovider: github\nupdaterCacheDirName: '@brobot2desktop-updater'\n",
