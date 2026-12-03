@@ -56,3 +56,28 @@ export interface WorkIncident {
   /** When its holder and its giver were told of it, epoch ms; absent until each is. */
   readonly told?: { readonly holder?: number; readonly giver?: number }
 }
+
+/**
+ * Whether a person can do anything about an incident, and so whether *Waiting on you* lists it. A
+ * stall an agent owns, in a mark that names nothing, an ended wait or a circle, in a piece another
+ * conversation gave, or in a recovery that only has to wait, goes to its holder and its giver and
+ * stays with them. What a person is left with is work they gave that stopped, a notice that
+ * reached nobody, and the app's own recovery that failed. (A stop a person asked for is theirs
+ * whatever the kind; the host decides that.)
+ */
+export function aPersonCanActOn(one: Pick<WorkIncident, 'kind' | 'giver'>): boolean {
+  switch (one.kind) {
+    case 'wait-needs-classification':
+    case 'wait-target-ended':
+    case 'wait-target-missing':
+    case 'wait-circular':
+    case 'recovery-pending':
+      return false
+    case 'stopped':
+      return one.giver === null
+    case 'notice-not-delivered':
+    case 'recovery-declined':
+    case 'recovery-failed':
+      return true
+  }
+}

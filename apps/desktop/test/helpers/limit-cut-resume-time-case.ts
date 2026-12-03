@@ -5,6 +5,7 @@ import type { SessionStore } from '../../src/main/db/session-store'
 import type { RuntimeHost } from '../../src/main/runtime/runtime-host'
 import type { TranscriptEvent } from '../../src/shared/conversation-events'
 import { keepAPendingLimitCut } from './pending-cut-sweep-case'
+import { pendingRecoveryOf } from './pending-recovery-of'
 
 interface LimitCutContext {
   host(): RuntimeHost
@@ -63,13 +64,10 @@ export function registerLimitCutResumeTimeCase(
       }
     ).theResetItWaitsFor('claude', 'fictional-sign-in')
     expect(waitsFor).toBe(theWeekly)
-    // What the person is shown must be that moment, not the cut turn's own reset.
-    expect(context.host().workIncidentsForAPerson().rows).toMatchObject([
-      {
-        piece: work.piece,
-        kind: 'recovery-pending',
-        recovery: { because: 'usage-limit', resumesAt: theWeekly },
-      },
-    ])
+    // What the app waits for must be that moment, not the cut turn's own reset.
+    expect(pendingRecoveryOf(context.host(), work.piece)).toMatchObject({
+      kind: 'recovery-pending',
+      recovery: { because: 'usage-limit', resumesAt: theWeekly },
+    })
   })
 }

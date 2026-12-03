@@ -261,15 +261,18 @@ describe('a work wait is reconciled without a window', () => {
       expect(host.workIncidentsForAPerson().rows).toEqual([])
     } else {
       expect(receipts(holder, piece).at(-1)?.step).toBe('person')
-      expect(host.workIncidentsForAPerson().rows).toMatchObject([
-        {
-          piece,
-          told:
-            resolution === 'failed'
-              ? { giver: expect.any(Number) }
-              : { holder: expect.any(Number), giver: expect.any(Number) },
-        },
-      ])
+      // Its giver is an agent, so the last step lists nothing for a person to do.
+      expect(host.workIncidentsForAPerson().rows).toEqual([])
+      expect(
+        receipts(holder, piece)
+          .filter((one) => one.step === 'holder')
+          .at(-1)?.outcome,
+      ).toBe(resolution === 'failed' ? 'failed' : 'delivered')
+      expect(
+        receipts(holder, piece)
+          .filter((one) => one.step === 'giver')
+          .at(-1)?.outcome,
+      ).toBe('delivered')
     }
     await cycle()
     expect(notices(holder)).toHaveLength(resolution === 'failed' ? 0 : 1)
@@ -679,9 +682,9 @@ describe('a work wait is reconciled without a window', () => {
       'the answered to-do wait',
     )
     expect(notices(owner)).toHaveLength(1)
-    expect(host.workIncidentsForAPerson().rows).toMatchObject([
-      { piece: work.piece, kind: 'wait-target-ended' },
-    ])
+    // A wait on something that ended is its holder's to settle, so no row is listed for a person.
+    expect(receipts(owner, work.piece).at(-1)).toMatchObject({ kind: 'wait-target-ended' })
+    expect(host.workIncidentsForAPerson().rows).toEqual([])
     await cycle()
     expect(notices(owner)).toHaveLength(1)
   })
@@ -690,10 +693,18 @@ describe('a work wait is reconciled without a window', () => {
     const { owner, work } = await create()
     waiting(owner, work.piece)
     await cycle()
-    await waitFor(
-      () => receipts(owner, work.piece).some((one) => one.step === 'person'),
-      'the incident to reach the person',
-    )
+    // A wait that names nothing is its holder's; the app's failed recovery is a person's to look at.
+    const revision = store.rootLines(work.piece)?.statusLine?.revision
+    record(owner, {
+      type: 'work_reconciliation',
+      incident: 'fictional-incident-that-reached-the-person',
+      piece: work.piece,
+      kind: 'recovery-failed',
+      since: tick(),
+      waitKey: `${owner}:${store.theActiveGeneration(owner)}:${revision}`,
+      step: 'person',
+      outcome: 'listed',
+    })
     expect(host.workIncidentsForAPerson().rows).toHaveLength(1)
     const machine = (handles.at(-1)! as unknown as { machine: { beginTurn(): number | null } })
       .machine

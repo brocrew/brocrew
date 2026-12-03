@@ -777,7 +777,7 @@ import {
   type ProviderLimitAccountLife,
   type ProviderLimitSeen,
 } from '../../shared/provider-limit'
-import type { WorkIncident } from '../../shared/work-incidents'
+import { aPersonCanActOn, type WorkIncident } from '../../shared/work-incidents'
 import type { WaitingOnWhoWrote } from '../../shared/waiting-on-who-wrote'
 import type { Coverage, PublicationEpoch } from '../../shared/data-version'
 import {
@@ -10640,7 +10640,7 @@ export class RuntimeHost implements LiveHost {
           continue
         if (piece.issue?.waitKey !== undefined && last.waitKey !== piece.issue.waitKey) continue
         const told = whoWasTold(episode, (to, id) => this.deps.store.reconciliationDelivery(to, id))
-        rows.push({
+        const incident: WorkIncident = {
           piece: piece.piece,
           label: piece.label,
           title: piece.title,
@@ -10660,7 +10660,9 @@ export class RuntimeHost implements LiveHost {
           ...(last.cause === undefined ? {} : { cause: last.cause }),
           ...(last.other === undefined ? {} : { other: last.other }),
           ...(Object.keys(told).length === 0 ? {} : { told }),
-        })
+        }
+        // A stall an agent owns goes to its holder and giver; the person's own Stop stays his.
+        if (piece.stoppedByPerson === true || aPersonCanActOn(incident)) rows.push(incident)
       } catch {
         receiptsUnread.add(piece.holder)
       }

@@ -189,7 +189,7 @@ export function registerPersistedWaitCases({
     expect(key()).not.toBe(first)
   })
 
-  it('a future time is untouched; the 60 s tick wakes a due root once and turn end lists it', async () => {
+  it('a future time is untouched; the 60 s tick wakes a due root once and turn end ends its ladder', async () => {
     const { owner, work } = await create()
     const at = now() + 3_600_000
     waiting(owner, work.piece, { kind: 'time', at })
@@ -206,11 +206,14 @@ export function registerPersistedWaitCases({
     expect(queued).toMatchObject({
       text: `${work.label}: the time it was waiting for has come. Carry on with it, or say what it waits on now with update_work (on).`,
     })
+    // The holder is told; a person is not, for a wait on something that has ended is its holder's.
+    expect(receipts(owner, work.piece).at(-1)).toMatchObject({
+      kind: 'wait-target-ended',
+      step: 'person',
+    })
     expect(host().workIncidentsForAPerson()).toMatchObject({
       walk: 'every-conversation-that-holds-work',
-      rows: [
-        { piece: work.piece, kind: 'wait-target-ended', told: { holder: expect.any(Number) } },
-      ],
+      rows: [],
     })
     await cycle()
     expect(notices(owner)).toHaveLength(1)

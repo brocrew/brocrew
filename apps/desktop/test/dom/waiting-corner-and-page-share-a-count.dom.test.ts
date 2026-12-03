@@ -18,8 +18,8 @@ it('counts and renders all five waiting kinds in the mounted corner and page', a
   const page = await aWaitingPageWithEveryCard(1351, 1200, true, false, undefined, true)
   const lists = ['questions', 'todo', 'approvals', 'work', 'reply']
   const totals = lists.map((list) => Number(page.q(`waiting-pill-count-${list}`).textContent))
-  expect(totals).toEqual([2, 1, 5, 1, 1])
-  expect(page.q('waiting-intro').textContent?.trim()).toBe('10 things need you.')
+  expect(totals).toEqual([2, 1, 5, 2, 1])
+  expect(page.q('waiting-intro').textContent?.trim()).toBe('11 things need you.')
   const rows = (host: HTMLElement) =>
     [...host.querySelectorAll('[data-cy^="persons-queue-row-"]')]
       .map((row) => row.getAttribute('data-cy'))

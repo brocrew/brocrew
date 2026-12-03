@@ -206,25 +206,16 @@ describe('a helper that stopped with a piece open reads as stopped', () => {
     })
   })
 
-  it('lists a quiet turn only after its failed holder reminder and unresolved giver turn', async () => {
-    const { brobot, ada, piece } = await aHelperThatStopped('completed')
+  it("keeps a quiet turn off a person's list: its failed holder reminder and unresolved giver turn are all it gets", async () => {
+    const { ada, piece } = await aHelperThatStopped('completed')
     await waitFor(
-      () => host.workIncidentsForAPerson().rows.some((one) => one.piece === piece),
+      () => store.reconciliationReceipts(ada, piece).some((one) => one.step === 'person'),
       'the giver turn to end unresolved',
     )
     expect(host.stalledWorkForAPerson().rows).toEqual([])
     expect(host.stoppedWorkForAPerson().rows).toEqual([])
-    expect(host.workIncidentsForAPerson().rows).toContainEqual(
-      expect.objectContaining({
-        piece,
-        holder: ada,
-        holderName: 'Ada',
-        giver: brobot,
-        giverName: host.whatToCallTheConversation(brobot),
-        kind: 'stopped',
-        cause: 'turn_ended',
-      }),
-    )
+    // The giver is an agent, so there is nothing here for a person to do.
+    expect(host.workIncidentsForAPerson().rows).toEqual([])
     const receipts = store.reconciliationReceipts(ada, piece)
     expect(receipts).toEqual(
       expect.arrayContaining([
@@ -589,13 +580,14 @@ describe('a helper that stopped with a piece open reads as stopped', () => {
     expect(ledger(ada).filter((event) => event.type === 'work_closed')).toHaveLength(1)
   })
 
-  it('lets a person close a stopped work incident', async () => {
+  it('lets a person close a stopped work incident that its giver left open', async () => {
     const { ada, piece } = await aHelperThatStopped('completed')
     await waitFor(
-      () => host.workIncidentsForAPerson().rows.some((one) => one.piece === piece),
-      'the incident to be listed',
+      () => store.reconciliationReceipts(ada, piece).some((one) => one.step === 'person'),
+      'the incident to reach its last step',
     )
-    // Listed as an incident and not on the stopped band: admitted as an incident.
+    // Not on a list a person is shown, and not on the stopped band: closing it is still admitted.
+    expect(host.workIncidentsForAPerson().rows).toEqual([])
     expect(host.stoppedWorkForAPerson().rows).toEqual([])
     expect(await host.closeForAPerson(piece, window)).toEqual({
       ok: true,

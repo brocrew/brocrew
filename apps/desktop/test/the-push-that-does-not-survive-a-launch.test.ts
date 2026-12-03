@@ -450,11 +450,12 @@ describe('404 · the push that does not survive a launch', () => {
         () => world.store.reconciliationReceipts(worker, task).at(-1)?.step === 'person',
         'the failed held handover to reach the person',
       )
-      expect(next.workIncidentsForAPerson().rows).toEqual(
-        expect.arrayContaining([
-          expect.objectContaining({ piece: task, kind: 'stopped', cause: 'turn_ended' }),
-        ]),
-      )
+      // The giver is an agent, so the person is not shown a stall that is its and its holder's.
+      expect(next.workIncidentsForAPerson().rows).toEqual([])
+      expect(world.store.reconciliationReceipts(worker, task).at(-1)).toMatchObject({
+        kind: 'stopped',
+        cause: 'turn_ended',
+      })
       expect(
         events(pm).filter(
           (row) => row.type === 'message_queued' && row.appNotice === 'a-work-wait-needs-attention',

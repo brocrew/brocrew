@@ -85,7 +85,8 @@ describe('a work wait is reconciled without a window', () => {
       () => receipts(holder, piece).some((one) => one.step === 'person'),
       'old wait person phase',
     )
-    expect(host.workIncidentsForAPerson().rows.some((one) => one.piece === piece)).toBe(true)
+    // Its giver is an agent, so the last step names no row for a person.
+    expect(host.workIncidentsForAPerson().rows.some((one) => one.piece === piece)).toBe(false)
     await host.send(owner, 'Set a new short wait on the work.', window)
     await waitFor(() => store.theOpenTurn(owner) !== null, 'giver own running turn')
     expect(store.theOpenTurn(holder)).toBeNull()

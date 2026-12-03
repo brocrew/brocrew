@@ -27,7 +27,7 @@ const notChosen = {
 
 describe('what a person owes outside this window', () => {
   it('counts every population once, and the agents whose provider they must choose', () => {
-    expect(owedHere(queue(), notChosen)).toBe(1 + 2 + 3 + 4 + 5 + 6 + 1)
+    expect(owedHere(queue(), notChosen)).toBe(1 + 2 + 3 + 4 + 5 + 6 + 7 + 1)
   })
 
   it('counts nothing for a queue that has not been read', () => {

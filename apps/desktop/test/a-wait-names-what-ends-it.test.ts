@@ -24,8 +24,8 @@ import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
  * question it asked an agent, a question it asked a person, a time, or a background task in its
  * own conversation. Each is checked before anything is written, and the line keeps it. A wait that
  * names nothing — `waiting: true`, as before — is refused, and so is a wait on the person that
- * names a question only asked in chat. A mark from before a wait named its target is listed for
- * the person as a wait that needs classifying, until a new line replaces it.
+ * names a question only asked in chat. A mark from before a wait named its target is told to its
+ * holder and giver as a wait that needs classifying, and never listed for the person.
  *
  * A real `RuntimeHost` over a real SQLite ledger, real migrations and the real tools; the only
  * double is the provider.
@@ -345,7 +345,7 @@ describe('a wait names what will end it', () => {
     expect(JSON.stringify(await said(theirLabel))).toContain('which has ended')
   })
 
-  describe('a mark from before a wait named its target is listed for the person', () => {
+  describe('a mark from before a wait named its target goes to its holder and giver, not the person', () => {
     beforeEach(() => {
       // Build historical rows before any reconciliation receipts exist; the next life reads them.
       ;(host as unknown as { workReconciler: { close(): void } }).workReconciler.close()
@@ -366,39 +366,35 @@ describe('a wait names what will end it', () => {
       )
       host = buildHost()
       await waitFor(
-        () => host.workIncidentsForAPerson().rows.some((one) => one.piece === piece),
+        () => store.reconciliationReceipts(ada, piece).some((one) => one.step === 'person'),
         'the historical wait ladder',
       )
       return markedAt
     }
 
-    it('as a wait that needs classifying, with its holder and giver, until a line names its target', async () => {
+    it('as a wait that needs classifying: its holder and giver are told, and no row is listed', async () => {
       const { brobot, ada, piece } = await aHelperWithAPiece()
       const markedAt = await anOldMark(ada, piece, brobot)
       expect(pieceOf(ada, piece)?.state).toBe('waiting-on-purpose')
-      expect(host.workIncidentsForAPerson().rows).toEqual([
-        {
-          piece,
-          label: 'W1.1',
-          title: 'Build the pages',
-          holder: ada,
-          holderName: 'Ada',
-          giver: brobot,
-          giverName: host.whatToCallTheConversation(brobot),
-          kind: 'wait-needs-classification',
-          since: markedAt,
-          told: { holder: expect.any(Number), giver: expect.any(Number) },
-        },
-      ])
-      // A line that says what the piece waits on takes it off the list.
+      expect(host.workIncidentsForAPerson().rows).toEqual([])
+      expect(store.reconciliationReceipts(ada, piece)).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ step: 'holder', kind: 'wait-needs-classification' }),
+          expect.objectContaining({ step: 'giver', kind: 'wait-needs-classification' }),
+        ]),
+      )
+      expect(markedAt).toBeGreaterThan(0)
+      // A line that says what the piece waits on leaves nothing to be told.
       expect(await waitsOn(ada, { time: anHourAhead() })).toMatchObject({ outcome: 'ok' })
+      await settle()
+      expect(store.reconciliationReceipts(ada, piece).at(-1)).toMatchObject({ step: 'resolved' })
       expect(host.workIncidentsForAPerson().rows).toEqual([])
     })
 
-    it('and not once the piece has ended', async () => {
+    it('and nothing is listed once the piece has ended either', async () => {
       const { brobot, ada, piece } = await aHelperWithAPiece()
       await anOldMark(ada, piece, brobot)
-      expect(host.workIncidentsForAPerson().rows).toHaveLength(1)
+      expect(host.workIncidentsForAPerson().rows).toEqual([])
       await ok(agentToolsFor(host, brobot), 'update_work', { piece: 'W1.1', close: true })
       await settle()
       expect(host.workIncidentsForAPerson().rows).toEqual([])

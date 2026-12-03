@@ -16,7 +16,6 @@ import { RuntimeHost, THE_APP_ITSELF } from './helpers/giver-notice-host'
 import { type ToolName } from '../src/main/runtime/agent-tools'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { stalledWorkLead } from '../src/renderer/src/lib/persons-queue'
-import { incidentSays } from '../src/renderer/src/lib/work-waits'
 import { agentName } from '../src/shared/runtime-ipc'
 import { theConversationCalled } from '../src/shared/piece-called'
 import { ProviderDouble, anOpenGate, type ResumeGate } from './lib/provider-double'
@@ -403,29 +402,17 @@ describe('732 · a retry that works, and names, not folders', () => {
         expect(theFolderOf(rig.pm)).toBe('pm-g')
         if (because === 'turn_ended') {
           await waitFor(
-            () => host.workIncidentsForAPerson().rows.some((one) => one.piece === rig.piece),
-            'the failed holder and unavailable giver to reach the person',
+            () =>
+              store
+                .reconciliationReceipts(rig.worker, rig.piece)
+                .some((one) => one.step === 'person'),
+            'the failed holder and unavailable giver to reach their last step',
           )
           expect(host.stalledWorkForAPerson().rows.some((one) => one.piece === rig.piece)).toBe(
             false,
           )
-          const incident = host
-            .workIncidentsForAPerson()
-            .rows.find((one) => one.piece === rig.piece)
-          expect(incident).toMatchObject({
-            holder: rig.worker,
-            holderName: 'Bob',
-            giver: rig.pm,
-            giverName: 'Ada',
-            kind: 'stopped',
-            cause: because,
-          })
-          if (incident === undefined) throw new Error('the serial incident was not listed')
-          const lead = incidentSays(incident, tick())
-          expect(lead).toContain('Bob')
-          expect(lead).toContain('Ada')
-          expect(lead).not.toContain('worker-g')
-          expect(lead).not.toContain('pm-g')
+          // An agent gave it out, so a person has nothing to do about it and is not shown it.
+          expect(host.workIncidentsForAPerson().rows).toEqual([])
           expect(
             store.piecesOwnedBy(rig.worker).find((one) => one.piece === rig.piece)?.stalledBy,
           ).toMatchObject({ by: 'an-agent', asker: rig.boss })

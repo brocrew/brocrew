@@ -9,9 +9,9 @@ export type WaitingList = 'questions' | 'todo' | 'approvals' | 'work' | 'reply'
 
 /**
  * What a person owes, split into the lists of Waiting on you: the rows of their own queue, the
- * instruction and server asks, the work waiting on their reply, the to-dos and incidents, the
- * agents whose provider they must choose, and `live`, this window's own cards. Stopped and stalled
- * work and recoveries are drawn in the work list but owed by nobody.
+ * instruction and server asks, the work waiting on their reply, the to-dos, the incidents and
+ * recoveries, the agents whose provider they must choose, and `live`, this window's own cards.
+ * Stopped and stalled work is drawn in the work list but owed by nobody.
  */
 export function owedByList(
   persons: PersonsQueue,
@@ -30,7 +30,9 @@ export function owedByList(
       (persons.asks.value?.rows.length ?? 0) +
       (persons.serverRequests.value?.rows.length ?? 0) +
       providersNotChosenIn(identities).length,
-    work: persons.workWaits.value.incidents.rows.length,
+    work:
+      persons.workWaits.value.incidents.rows.length +
+      persons.workWaits.value.recoveries.rows.length,
     reply: persons.waitingOnWhoWrote.value?.rows.length ?? 0,
   }
 }

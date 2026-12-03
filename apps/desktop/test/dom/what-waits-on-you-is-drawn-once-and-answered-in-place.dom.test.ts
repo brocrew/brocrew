@@ -420,12 +420,11 @@ describe('work that needs you', () => {
     expect(m.q('waiting-pill-questions').getAttribute('aria-selected')).toBe('true')
   })
 
-  it('the control: a recovery is not counted as owed', async () => {
-    supply({ incidents: [recovery()] })
+  it('counts a recovery the app lists in its pill, so the pills add up to the page', async () => {
+    supply({ incidents: [recovery({ kind: 'recovery-failed' })] })
     const m = await waitingOnYou()
-    expect(read(m.q('waiting-pill-count-work'))).toBe('0')
-    // Owed by nobody: the page is clear beside it, and still draws it in its list.
-    expect(intro(m)).toBe('Nothing needs you.')
+    expect(read(m.q('waiting-pill-count-work'))).toBe('1')
+    expect(intro(m)).toBe('1 thing needs you.')
     expect(m.all('waiting-recoveries-work_41')).toHaveLength(1)
   })
 })

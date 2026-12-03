@@ -250,8 +250,8 @@ const RECOVERY: WorkIncident = {
   title: 'Proofread the about page',
   holder: 'sess_ali',
   holderName: 'Ali',
-  kind: 'recovery-pending',
-  recovery: { because: 'usage-limit', resumesAt: NOW + 3_600_000 },
+  kind: 'recovery-failed',
+  recovery: { because: 'usage-limit', resumesAt: null },
 }
 
 const ASK: InstructionAskWaiting = {

@@ -106,6 +106,7 @@ const permissionsOnly = computed(
     replies.value.length === 0 &&
     todos.value.rows.length === 0 &&
     incidents.value.rows.length === 0 &&
+    persons.workWaits.value.recoveries.rows.length === 0 &&
     notChosen.value.length === 0 &&
     props.needsYou.every((request) => request.kind === 'permission') &&
     personsRows.value.every(

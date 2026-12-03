@@ -4,7 +4,6 @@ import { agentToolsFor } from '../../src/main/runtime/agent-tools'
 import type { RuntimeHost } from '../../src/main/runtime/runtime-host'
 import type { TranscriptEvent } from '../../src/shared/conversation-events'
 import type { ReconciliationReceipt } from '../../src/shared/reconciliation-contracts'
-import { incidentSays } from '../../src/renderer/src/lib/work-waits'
 import { waitFor } from '../lib/f093-host'
 
 interface CircleContext {
@@ -76,12 +75,17 @@ export function registerCircularWaitCases(context: CircleContext): void {
       'the reminded turns to end',
     )
     await cycle()
-    expect(receipts(a.owner, a.work.piece).at(-1)).toMatchObject({ step: 'person' })
-    const row = host()
-      .workIncidentsForAPerson()
-      .rows.find((one) => one.piece === a.work.piece)
-    expect(row).toMatchObject({ kind: 'wait-circular', other: b.work.label })
-    expect(incidentSays(row!, context.now())).toContain(` and ${b.work.label} wait on each other. `)
+    expect(receipts(a.owner, a.work.piece).at(-1)).toMatchObject({
+      step: 'person',
+      kind: 'wait-circular',
+      other: b.work.label,
+    })
+    // Two agents wait on each other: both were told, and a person has nothing to do about it.
+    expect(
+      host()
+        .workIncidentsForAPerson()
+        .rows.map((one) => one.piece),
+    ).not.toContain(a.work.piece)
     waiting(a.owner, a.work.piece, { kind: 'time', at: context.now() + 3_600_000 })
     await cycle()
     expect(receipts(a.owner, a.work.piece).at(-1)).toMatchObject({ step: 'resolved' })

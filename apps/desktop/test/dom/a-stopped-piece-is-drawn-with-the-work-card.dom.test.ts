@@ -19,7 +19,7 @@ it('on the page, a stopped piece leads with its title, and its counts and button
   const m = await aWaitingPageWithEveryCard(1350, 1400, true)
   m.q('waiting-pill-work').click()
   await nextTick()
-  expect(m.q('waiting-pill-work').textContent).toContain('1')
+  expect(m.q('waiting-pill-work').textContent).toContain('2')
 
   const card = m.q('waiting-stopped-work_41')
   const title = style(line(card, 'wait-what'))

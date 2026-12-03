@@ -8,6 +8,7 @@ import { registerPacedReminderQuitCase } from './helpers/paced-reminder-quit-cas
 import { registerTimedWaitWithAPersonRequestCase } from './helpers/timed-wait-with-a-person-request-case'
 import { registerLimitCutResumeTimeCase } from './helpers/limit-cut-resume-time-case'
 import { registerPendingCutSweepCase } from './helpers/pending-cut-sweep-case'
+import { pendingRecoveryOf } from './helpers/pending-recovery-of'
 import { registerStaleGiverReminderCase } from './helpers/stale-giver-reminder-case'
 import { registerATimedWaitFiresOnceCases } from './helpers/a-timed-wait-fires-once-case'
 import { registerReconciliationPersistedReadCases } from './helpers/reconciliation-persisted-read-cases'
@@ -443,7 +444,8 @@ describe('a work wait is reconciled without a window', () => {
     await settle()
     await cycle()
     expect(notices(owner)).toHaveLength(1)
-    expect(host.workIncidentsForAPerson().rows).toMatchObject([{ kind: 'wait-target-missing' }])
+    expect(receipts(owner, work.piece).at(-1)).toMatchObject({ kind: 'wait-target-missing' })
+    expect(host.workIncidentsForAPerson().rows).toEqual([])
   })
 
   it('a person Stop is listed directly without any reminder', async () => {
@@ -527,9 +529,9 @@ describe('a work wait is reconciled without a window', () => {
       () => receipts(owner, work.piece).some((one) => one.step === 'person'),
       'closed target escalation',
     )
-    expect(host.workIncidentsForAPerson().rows).toMatchObject([
-      { piece: work.piece, kind: 'wait-target-ended' },
-    ])
+    // The holder was told; the wait is its to settle, so a person is shown nothing.
+    expect(receipts(owner, work.piece).at(-1)).toMatchObject({ kind: 'wait-target-ended' })
+    expect(host.workIncidentsForAPerson().rows).toEqual([])
   })
 
   it.each([
@@ -546,9 +548,8 @@ describe('a work wait is reconciled without a window', () => {
       'missing target reminder ending',
     )
     expect(notices(owner)).toHaveLength(1)
-    expect(host.workIncidentsForAPerson().rows).toMatchObject([
-      { piece: work.piece, kind: 'wait-target-missing' },
-    ])
+    expect(receipts(owner, work.piece).at(-1)).toMatchObject({ kind: 'wait-target-missing' })
+    expect(host.workIncidentsForAPerson().rows).toEqual([])
   })
 
   it.each([
@@ -580,7 +581,6 @@ describe('a work wait is reconciled without a window', () => {
       turnsTheAppCutIn(db).write({ ...NO_CUTS_KEPT, cuts: { [owner]: cut } })
       setHost(build())
       expect(host.workIncidentsForAPerson().rows).toEqual([])
-      // Recovery metadata is visible only after this incident has reached the person.
       record(owner, {
         type: 'work_reconciliation',
         incident: 'already-listed',
@@ -590,9 +590,12 @@ describe('a work wait is reconciled without a window', () => {
         step: 'person',
         outcome: 'listed',
       })
-      expect(host.workIncidentsForAPerson().rows).toMatchObject([
-        { piece: work.piece, kind: 'recovery-pending', recovery: { because, resumesAt } },
-      ])
+      // The app knows it picks the turn up again; a person has nothing to do, so is shown nothing.
+      expect(host.workIncidentsForAPerson().rows).toEqual([])
+      expect(pendingRecoveryOf(host, work.piece)).toMatchObject({
+        kind: 'recovery-pending',
+        recovery: { because, resumesAt },
+      })
       await cycle()
       expect(notices(owner)).toHaveLength(0)
     },
