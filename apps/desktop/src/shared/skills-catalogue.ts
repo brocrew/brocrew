@@ -16,8 +16,6 @@ export const SkillOrigin = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('plugin'), pluginId: SkillName }),
 ])
 export type SkillOrigin = z.infer<typeof SkillOrigin>
-export const SkillRequirement = z.enum(['create-agents', 'create-agents-or-coordinator']).nullable()
-export type SkillRequirement = z.infer<typeof SkillRequirement>
 export const SkillSelection = z.enum(['default', 'on', 'off'])
 export type SkillSelection = z.infer<typeof SkillSelection>
 
@@ -28,11 +26,6 @@ export const SkillDraft = z.strictObject({
     .string()
     .min(1)
     .max(500)
-    .regex(/^[^\r\n]+$/),
-  reminder: z
-    .string()
-    .min(1)
-    .max(160)
     .regex(/^[^\r\n]+$/),
   path: z.string().regex(/^[a-z][a-z0-9-]{0,63}\/SKILL\.md$/),
   body: z.string().min(1).max(SKILL_LIMITS.bodyBytes),
@@ -45,52 +38,11 @@ export const SkillRelease = SkillDraft.extend({
 })
 export type SkillRelease = z.infer<typeof SkillRelease>
 
-export interface SkillSummary {
-  readonly id: string
-  readonly origin: SkillOrigin
-  readonly name: string
-  readonly alias: string
-  readonly version: string
-  readonly versionId: string
-  readonly description: string
-  readonly reminder: string
-  readonly bytes: number
-  readonly sha256: string
-  readonly package: { readonly version: string; readonly sha256: string } | null
-  readonly requirement: SkillRequirement
-  readonly active: boolean
-  readonly defaultEnabled: boolean
-}
-export interface SkillDetail extends SkillSummary {
-  readonly path: string
-  readonly body: string
-  readonly createdAt: number
-}
-export interface SkillChoice {
-  readonly skill: SkillSummary
-  readonly selection: SkillSelection
-  readonly selected: boolean
-  readonly eligible: boolean
-  readonly ready: boolean
-  readonly reason: 'source-unavailable' | 'create-agents' | null
-}
-export interface SkillPage {
-  readonly revision: number
-  readonly total: number
-  readonly items: readonly SkillSummary[]
-}
-export interface SkillResolution {
-  readonly revision: number
-  readonly identityId: string
-  readonly choices: readonly SkillChoice[]
-}
 export type SkillRefusal =
   | 'invalid'
   | 'duplicate-name'
   | 'path'
   | 'size'
-  | 'hash'
-  | 'frontmatter'
   | 'version-conflict'
   | 'stale'
   | 'missing'
@@ -98,16 +50,3 @@ export type SkillRefusal =
   | 'source-unavailable'
   | 'limit'
   | 'corrupt'
-
-/** Private host service; none of these methods grants tools or starts a provider. */
-export interface SkillCatalogue {
-  list(offset?: number, limit?: number): SkillPage
-  detail(id: string, versionId?: string): SkillDetail | null
-  resolve(identityId: string): SkillResolution
-  savePersonal(
-    draft: SkillDraft,
-    expectedRevision: number,
-    expectedVersionId?: string | null,
-  ): number
-  select(identityId: string, id: string, value: SkillSelection, expectedRevision: number): number
-}

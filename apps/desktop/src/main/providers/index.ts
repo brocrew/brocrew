@@ -183,12 +183,6 @@ export const providerKnowledge: Readonly<Record<Provider, ProviderKnowledge>> = 
 /** Legacy recorded keys stay readable independently of the selected provider. */
 export const legacyLaunchSettingKeys = [...CLAUDE_LAUNCH_SETTING_KEYS, ...CODEX_LAUNCH_SETTING_KEYS]
 
-/** The two reminder fields and their order belong to the fixed legacy catalogue format. */
-export const legacySkillReminderFormats = [
-  codexSkills.legacyReminder,
-  claudeSkills.legacyReminder,
-] as const
-
 import { refusalWords as claudeRefusalWords } from './claude/refusal-words'
 import { refusalWords as codexRefusalWords } from './codex/refusal-words'
 import type { ProviderAuthPolicy } from '@brobot2/runtime/provider-module'

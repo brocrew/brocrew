@@ -206,7 +206,7 @@ const SAMPLES: Record<RuntimeCommandKind, RuntimeCommand> = {
   reprovisionProviderAuth: { kind: 'reprovisionProviderAuth', provider: 'claude' },
   signInProvider: { kind: 'signInProvider', provider: 'claude' },
   cancelProviderSignIn: { kind: 'cancelProviderSignIn', provider: 'claude' },
-  skills: { kind: 'skills', request: { operation: 'list', offset: 0 } },
+  skills: { kind: 'skills', request: { operation: 'shared-list' } },
   agentIdentities: { kind: 'agentIdentities' },
   // 419 · ⚠️ **A name nothing has created**: a sample that got PAST the quit door would still be a
   // legal creation rather than a collision, and a sample that could fail for a second reason cannot

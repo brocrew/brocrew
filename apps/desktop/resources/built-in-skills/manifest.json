@@ -1,46 +1,38 @@
 {
-  "formatVersion": 2,
-  "version": "v30",
+  "formatVersion": 3,
+  "version": "v31",
   "skills": [
     {
       "name": "delegate",
-      "description": "Before assigning work or choosing helpers, reuse the best-fitting profile or service, name one result owner, and choose a supported model for each handoff.",
-      "reminder": "delegate — Before handoff: one fitting owner, reusable profile or service, and supported model."
+      "description": "Before assigning work or choosing helpers, reuse the best-fitting profile or service, name one result owner, and choose a supported model for each handoff."
     },
     {
       "name": "hand-back",
-      "description": "During work or before completion, keep evidence findable, resolve required results and questions, and hand back once.",
-      "reminder": "hand-back — Before returning: resolve dependencies, keep evidence and report once."
+      "description": "During work or before completion, keep evidence findable, resolve required results and questions, and hand back once."
     },
     {
       "name": "split-work",
-      "description": "Before dividing an outcome, choose bounded pieces by project kind, outputs and dependencies; keep one owner responsible for integration.",
-      "reminder": "split-work — Before dividing: bounded pieces, dependencies and integration."
+      "description": "Before dividing an outcome, choose bounded pieces by project kind, outputs and dependencies; keep one owner responsible for integration."
     },
     {
       "name": "ask-and-wait",
-      "description": "When the person must answer or act, track the question or task, name what ends the wait, and manage the follow-up.",
-      "reminder": "ask-and-wait — When the person must answer or act: track it and name the wait."
+      "description": "When the person must answer or act, track the question or task, name what ends the wait, and manage the follow-up."
     },
     {
       "name": "remember",
-      "description": "Before unfamiliar work, after a tested reusable lesson, or on a memory request, use permitted saved methods and memory.",
-      "reminder": "remember — Before unfamiliar work or handback: use relevant methods; save tested lessons if allowed."
+      "description": "Before unfamiliar work, after a tested reusable lesson, or on a memory request, use permitted saved methods and memory."
     },
     {
       "name": "build-a-team",
-      "description": "Use delegate to choose helpers.",
-      "reminder": "build-a-team — Before choosing helpers: see delegate."
+      "description": "Use delegate to choose helpers."
     },
     {
       "name": "add-a-capability",
-      "description": "When the needed tool is missing, check available tools and existing connections; propose a reviewed local build only if the person wants one.",
-      "reminder": "add-a-capability — When a tool is missing: existing connection first; build only if wanted."
+      "description": "When the needed tool is missing, check available tools and existing connections; propose a reviewed local build only if the person wants one."
     },
     {
       "name": "build-software",
-      "description": "Before building software or any file-changing script or command, name one owner and an independent checker and verify the result.",
-      "reminder": "build-software — Before building or file-changing code: owner and checker verify it."
+      "description": "Before building software or any file-changing script or command, name one owner and an independent checker and verify the result."
     }
   ]
 }

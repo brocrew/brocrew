@@ -19,7 +19,6 @@ import { openDatabase, type AppDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { BUILT_IN_SKILL_NAMES } from '../src/shared/built-in-skills'
 import { verifyBuiltInSkills } from '../src/main/skills/built-in-catalogue'
-import { SqliteSkillCatalogue } from '../src/main/skills/catalogue-store'
 import { SharedSkillLibrary } from '../src/main/skills/shared-library'
 import { convertSharedSkills } from '../src/main/skills/shared-conversion'
 import { makeCheckpoint, isIntact, listCheckpoints } from '../src/main/recovery/checkpoint'
@@ -36,6 +35,7 @@ import {
   verifyCheckpoint as rehearsalCheckpoint,
 } from '../../../scripts/lib/update-rehearsal-data.mjs'
 import { checkTheCopyHere } from './helpers/check-the-copy-here'
+import { legacySkillBody, writeLegacySkill } from './lib/legacy-skill-rows'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const migrations = join(here, '../src/main/db/migrations')
@@ -58,15 +58,14 @@ function database(file = join(root, 'brobot2.sqlite')) {
 const sha256 = (value: string | Uint8Array) => createHash('sha256').update(value).digest('hex')
 const body =
   '---\nname: recipe-check\ndescription: Check a fictional recipe.\n---\n\nA fictional personal skill.\n'
-const draft = {
-  name: 'recipe-check',
-  description: 'Check a fictional recipe.',
-  reminder: 'Check the recipe.',
-  body,
-  bytes: Buffer.byteLength(body),
-  path: 'recipe-check/SKILL.md',
-  sha256: sha256(body),
-}
+const saveRecipe = (db: AppDatabase) =>
+  writeLegacySkill(db, {
+    origin: 'person',
+    name: 'recipe-check',
+    description: 'Check a fictional recipe.',
+    body,
+    version: 'v1',
+  })
 async function shipped() {
   return verifyBuiltInSkills(
     JSON.parse(await readFile(join(resources, 'manifest.json'), 'utf8')),
@@ -96,20 +95,25 @@ async function initialize() {
   const db = database()
   applyMigrations(db, migrations)
   const source = await shipped()
-  const store = new SqliteSkillCatalogue(db, source)
-  store.savePersonal(draft, store.list().revision)
-  return { db, source, store }
+  const builtin = writeLegacySkill(db, {
+    origin: 'built-in',
+    name: 'delegate',
+    description: 'A fictional built-in.',
+    body: '---\nname: delegate\ndescription: A fictional built-in.\n---\n\nFictional.\n',
+    version: 'v1',
+  })
+  saveRecipe(db)
+  return { db, source, builtin }
 }
 
 describe('shared skills follow checkpoint, restore, return and upgrade', () => {
   it('exports saved personal skills once without exporting built-ins or changing their sources', async () => {
-    const { db, source, store } = await initialize()
+    const { db, source, builtin } = await initialize()
     const before = db.prepare('SELECT * FROM skill_version ORDER BY id').all()
-    const builtin = store.detail('built-in/delegate')!
     await expect(convertSharedSkills(root, db)).resolves.toBeUndefined()
     expect(await readdir(join(root, 'skills'))).toEqual(['recipe-check'])
     expect(await readFile(join(root, 'skills/recipe-check/SKILL.md'), 'utf8')).toBe(body)
-    expect(store.detail('built-in/delegate')).toEqual(builtin)
+    expect(legacySkillBody(db, builtin.id)).toBe(builtin.body)
     expect(db.prepare('SELECT * FROM skill_version ORDER BY id').all()).toEqual(before)
     expect(await shipped()).toEqual(source)
     await new SharedSkillLibrary(root).save('recipe-check/SKILL.md', 'Edited shared bytes.')
@@ -393,8 +397,7 @@ describe('shared skills follow checkpoint, restore, return and upgrade', () => {
     const db = database()
     applyMigrations(db, prior)
     applyMigrations(db, migrations)
-    const store = new SqliteSkillCatalogue(db, await shipped())
-    store.savePersonal(draft, store.list().revision)
+    saveRecipe(db)
     await convertSharedSkills(root, db)
     expect(await readFile(join(root, 'skills/recipe-check/SKILL.md'), 'utf8')).toBe(body)
     const current = await buildLineage(migrations)

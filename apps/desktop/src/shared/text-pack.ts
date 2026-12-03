@@ -6,8 +6,6 @@ export type TextPackRefusal =
   | { readonly kind: 'unreadable'; readonly cause?: string }
   | { readonly kind: 'core-missing' }
   | { readonly kind: 'core-block-missing'; readonly block: 'core' | 'coordinator' }
-  | { readonly kind: 'turn-line-missing' }
-  | { readonly kind: 'turn-line-without'; readonly skill: BuiltInSkillName }
   | { readonly kind: 'skill-missing'; readonly skill: BuiltInSkillName }
   | { readonly kind: 'skill-rules' }
   | { readonly kind: 'too-large'; readonly file: string }
@@ -31,14 +29,10 @@ export function textPackRefusalSaid(refusal: TextPackRefusal): string {
       return refusal.block === 'core'
         ? 'core.md has no “Core for every agent” block'
         : 'core.md has no “BroBot-only addition” block'
-    case 'turn-line-missing':
-      return 'turn-line.md is missing'
-    case 'turn-line-without':
-      return `turn-line.md has no line for ${refusal.skill}`
     case 'skill-missing':
       return `${refusal.skill}/SKILL.md is missing`
     case 'skill-rules':
-      return 'a skill’s name, description or line breaks the rules built-in skills follow'
+      return 'a skill’s description is missing or longer than 500 characters'
     case 'too-large':
       return `${refusal.file} is larger than 64 KB`
   }

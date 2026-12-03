@@ -59,12 +59,11 @@ afterEach(() => {
   for (const folder of folders.splice(0)) rmSync(folder, { recursive: true, force: true })
 })
 
-/** A pack in a scratch folder: the fictional core, and the shipped turn lines and skills. */
+/** A pack in a scratch folder: the fictional core, and the shipped skills. */
 function aPack(): string {
   const folder = mkdtempSync(join(tmpdir(), 'text-pack-'))
   folders.push(folder)
   writeFileSync(join(folder, 'core.md'), CORE)
-  cpSync(join(shipped, 'turn-line.md'), join(folder, 'turn-line.md'))
   for (const name of BUILT_IN_SKILL_NAMES) {
     mkdirSync(join(folder, name))
     cpSync(join(shipped, name, 'SKILL.md'), join(folder, name, 'SKILL.md'))
@@ -189,24 +188,6 @@ describe('a text pack, read only by a build run from its source', () => {
       { kind: 'core-block-missing', block: 'coordinator' },
     ],
     [
-      'no turn-line.md',
-      (folder) => (rmSync(join(folder, 'turn-line.md')), folder),
-      { kind: 'turn-line-missing' },
-    ],
-    [
-      'a turn-line.md without remember’s line',
-      (folder) => (
-        edit(join(folder, 'turn-line.md'), (t) =>
-          t
-            .split('\n')
-            .filter((line) => !line.startsWith('remember — '))
-            .join('\n'),
-        ),
-        folder
-      ),
-      { kind: 'turn-line-without', skill: 'remember' },
-    ],
-    [
       'no SKILL.md for delegate',
       (folder) => (rmSync(join(folder, 'delegate', 'SKILL.md')), folder),
       { kind: 'skill-missing', skill: 'delegate' },
@@ -222,11 +203,9 @@ describe('a text pack, read only by a build run from its source', () => {
       { kind: 'skill-rules' },
     ],
     [
-      'a skill that names another',
+      'a skill with no description',
       (folder) => (
-        edit(join(folder, 'split-work', 'SKILL.md'), (t) =>
-          t.replace(/^name: .*$/m, 'name: other'),
-        ),
+        edit(join(folder, 'remember', 'SKILL.md'), (t) => t.replace(/^description: .*\n/m, '')),
         folder
       ),
       { kind: 'skill-rules' },
@@ -253,6 +232,22 @@ describe('a text pack, read only by a build run from its source', () => {
       } else expect(answer).toEqual({ kind: 'refused', folder, refusal })
     })
   }
+
+  it('reads a skill’s frontmatter as written: other keys, another name, block descriptions', () => {
+    const folder = aPack()
+    const frontmatter = (block: string) => (t: string) =>
+      t.replace(
+        /^---\n[\s\S]*?\n---\n/,
+        `---\nlicense: fictional\ndescription: ${block}\n  Split a fictional\n  job.\nname: other\n---\n`,
+      )
+    edit(join(folder, 'split-work', 'SKILL.md'), frontmatter('>'))
+    edit(join(folder, 'delegate', 'SKILL.md'), frontmatter('|'))
+    const answer = read(folder)
+    expect(answer.kind).toBe('read')
+    const skills = answer.kind === 'read' ? answer.pack.skills.catalogue.skills : []
+    for (const name of ['split-work', 'delegate'])
+      expect(skills.find((one) => one.name === name)?.description).toBe('Split a fictional job.')
+  })
 
   describe('reads ordinary linked pack files', () => {
     /** A scratch folder outside the pack, holding a valid copy of `delegate`'s file. */
@@ -298,13 +293,8 @@ describe('a text pack, read only by a build run from its source', () => {
         { kind: 'core-block-missing', block: 'coordinator' },
         'core.md has no “BroBot-only addition” block',
       ],
-      [{ kind: 'turn-line-missing' }, 'turn-line.md is missing'],
-      [{ kind: 'turn-line-without', skill: 'remember' }, 'turn-line.md has no line for remember'],
       [{ kind: 'skill-missing', skill: 'delegate' }, 'delegate/SKILL.md is missing'],
-      [
-        { kind: 'skill-rules' },
-        'a skill’s name, description or line breaks the rules built-in skills follow',
-      ],
+      [{ kind: 'skill-rules' }, 'a skill’s description is missing or longer than 500 characters'],
       [
         { kind: 'too-large', file: 'hand-back/SKILL.md' },
         'hand-back/SKILL.md is larger than 64 KB',
@@ -329,7 +319,7 @@ describe('a later version label', () => {
       expect(
         readBuiltInSkills(shippedWith((one) => ({ ...one, version: label }))).catalogue.version,
       ).toBe(label)
-    expect(() => readBuiltInSkills(shippedWith((one) => ({ ...one, formatVersion: 3 })))).toThrow()
+    expect(() => readBuiltInSkills(shippedWith((one) => ({ ...one, formatVersion: 2 })))).toThrow()
   })
   it('names the pack a launch reads, with every pack edit seen at the next launch', () => {
     const folder = aPack()
