@@ -45,6 +45,7 @@ interface ServiceConversationsHost {
   freeForItsNextPiece(session: HostedSession): boolean
   heldAtAStop(): Map<string, QueuedMessage[]>
   itIsAService(conversation: string): boolean
+  keptStopped(conversation: string): boolean
   itsProvider(profileSlug: string): ItsProvider
   keepTheProfileEntry(identity: string, entry: ProfileExecution | null, must: boolean): void
   launches(): Pick<LaunchRegistry, 'closed'>
@@ -261,7 +262,8 @@ export class ServiceConversations {
    * and open: nothing goes while one is being worked on (open, and no longer `waiting`), while a
    * brief is held for it, or while the conversation runs anything. Its oldest queued piece then
    * goes, alone ({@link aServiceBrief}), on the pair its give asked for. A service that runs nothing
-   * is started for it ({@link startTheServiceFor}).
+   * is started for it ({@link startTheServiceFor}). An archived service's queue waits until it is
+   * out of the archive.
    */
   private advanceTheService(conversation: string): void {
     if (this.host.deps().profileExecution?.owned !== true) return
@@ -269,6 +271,7 @@ export class ServiceConversations {
     // ⛔ Only a service whose kind is known: where it can't be told, nothing moves its queue.
     const service = this.host.theServiceOf(conversation)
     if (service === null || service === 'unknown') return
+    if (this.host.keptStopped(conversation)) return
     if (
       this.host.servicesStarting().has(conversation) ||
       this.host.servicesHeldBack().has(conversation) ||

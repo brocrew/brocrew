@@ -50,6 +50,7 @@ interface FinalizeAndArchiveHost {
     itsLedgerSays?: Readonly<Record<string, NotStartedBecause>>,
   ): void
   armItsWakeUpAtItsStop(session: HostedSession): void
+  aServiceMayTakeItsNext(conversation: string): void
   close(sessionId: string, by: Caller): Promise<void>
   copyHomeWhenIdle(provider: Provider, profileId: string): Promise<void>
   ensureRunning(sessionId: string, window: RuntimeEventSink | null): Promise<string>
@@ -587,8 +588,9 @@ export class FinalizeAndArchive {
 
   /**
    * Carries on with conversations an archive or a delete stopped, as a stop would have: each wakes
-   * as its plan says ({@link armItsWakeUp}), and one that holds messages from its stop is started to
-   * send them. `earlierWordsEndBecause` ends the words an earlier stop held about its jobs.
+   * as its plan says ({@link armItsWakeUp}), one that holds messages from its stop is started to
+   * send them, and a service looks at its queue again. `earlierWordsEndBecause` ends the words an
+   * earlier stop held about its jobs.
    */
   carryOnAfterTheStop(conversations: readonly string[], earlierWordsEndBecause: string): void {
     for (const conversation of conversations) {
@@ -598,7 +600,10 @@ export class FinalizeAndArchive {
         console.warn(`runtime host could not arm ${conversation}'s wake-up: ${errorMessage(error)}`)
       }
     }
-    for (const conversation of conversations) void this.startToSendWhatItHeld(conversation, null)
+    for (const conversation of conversations) {
+      void this.startToSendWhatItHeld(conversation, null)
+      this.host.aServiceMayTakeItsNext(conversation)
+    }
   }
 
   /**

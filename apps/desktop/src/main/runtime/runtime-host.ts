@@ -4604,6 +4604,7 @@ export class RuntimeHost implements LiveHost {
       freeForItsNextPiece: (...args) => this.freeForItsNextPiece(...args),
       heldAtAStop: () => this.heldAtAStop,
       itIsAService: (...args) => this.itIsAService(...args),
+      keptStopped: (conversation) => this.keptStopped(conversation),
       itsProvider: (...args) => this.itsProvider(...args),
       keepTheProfileEntry: (...args) => this.keepTheProfileEntry(...args),
       launches: () => this.launches,
@@ -16738,6 +16739,7 @@ export class RuntimeHost implements LiveHost {
   private readonly sessionLives: SessionLives = asyncSessionLives(() => this.deps.store)
 
   private readonly finalizeAndArchive = new FinalizeAndArchive(() => this.deps, {
+    aServiceMayTakeItsNext: (conversation) => this.aServiceMayTakeItsNext(conversation),
     archived: () => this.archived,
     bringingBack: () => this.bringingBack,
     heldAtAStop: () => this.heldAtAStop,
