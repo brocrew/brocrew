@@ -4,54 +4,23 @@ import { page } from 'vitest/browser'
 import ProfileSheet from '../../src/renderer/src/components/CapabilitiesSheet.vue'
 import AgentBookButton from '../../src/renderer/src/components/AgentBookButton.vue'
 import IconSprite from '../../src/renderer/src/components/IconSprite.vue'
-import type { AgentStore } from '../../src/renderer/src/lib/agent-store'
 import type { RuntimeBridge } from '../../src/shared/runtime-ipc'
 import { mount, windowCleanup } from './harness'
+import { aBridgeOfAnEmptyProfile, aStoreOfQuill } from './profile-sheet-fakes.fixture'
 
 afterEach(windowCleanup())
 function parts(initialUnread = false) {
   let unread = initialUnread
   let notify: ((change: { what: 'agents' }) => void) | undefined
   const stop = vi.fn()
-  const bridge = {
+  const bridge = aBridgeOfAnEmptyProfile({
     agentRulesUnread: async () => ({ unread, seenThrough: unread ? 1 : 2, newestDirectVersion: 2 }),
-    markAgentRulesSeen: async () => true,
-    undoAgentRules: async () => null,
-    agentMethods: async () => ({
-      state: 'missing',
-      items: [],
-      total: 0,
-      offset: 0,
-      nextOffset: null,
-      indexState: 'absent',
-      indexFingerprint: null,
-      malformedLines: 0,
-      truncated: false,
-      readAt: 1700000000000,
-    }),
-    agentMethodChanges: async () => ({ ok: true, changes: [] }),
-    agentMemory: async (input: { profileId: string }) => ({
-      profileId: input.profileId,
-      stores: [],
-      amendments: [],
-      readAt: 1700000000000,
-    }),
     onChanged: (listener: typeof notify) => {
       notify = listener
       return stop
     },
-  } as unknown as RuntimeBridge
-  const store = {
-    instructionsFor: async () => ({
-      own: { identity: 'quill', versions: [] },
-      waiting: [],
-      readAt: 1700000000000,
-    }),
-    instruct: async () => null,
-    identities: ref(null),
-    loaded: ref(true),
-    loadError: ref(null),
-  } as unknown as AgentStore
+  })
+  const store = aStoreOfQuill()
   return {
     bridge,
     store,

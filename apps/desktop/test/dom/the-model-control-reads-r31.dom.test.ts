@@ -29,11 +29,11 @@ import {
 import type {
   AgentIdentities,
   AgentIdentity,
-  ModelChoice,
   Provider,
   RuntimeBridge,
 } from '../../src/shared/runtime-ipc'
 import { mount, paneProps, record, unmountAll, visible, type Mounted } from './harness'
+import { CLAUDE_ROWS, CODEX_ROWS } from './model-rows.fixture'
 
 /**
  * # 696 — what a person SEES of a model choice under R31, and `688` L1
@@ -70,43 +70,6 @@ const ev = (event: Record<string, unknown>): TranscriptEvent => event as unknown
 const catalogueClient = Object.create(desktopProviderApi, {
   providerCatalogue: { value: async () => SUPPORTED_PROVIDERS.map(providerDescriptor) },
 })
-
-const levels = (...ids: string[]): { id: string; label: string }[] =>
-  ids.map((id) => ({ id, label: id }))
-/**
- * ⚑ **D-042 · the adapters' shape**: Claude's `default` row marked `isDefault` and `high` its rows'
- * default effort; Codex's `isDefault` row — ⚠️ not its first — and each row's own default effort.
- */
-const CLAUDE_ROWS: ModelChoice[] = [
-  {
-    id: 'default',
-    label: 'Default (recommended)',
-    efforts: levels('low', 'medium', 'high'),
-    isDefault: true,
-    defaultEffort: 'high',
-  },
-  {
-    id: 'opus',
-    label: 'Opus',
-    efforts: levels('low', 'medium', 'high', 'max'),
-    defaultEffort: 'high',
-  },
-]
-const CODEX_ROWS: ModelChoice[] = [
-  {
-    id: 'gpt-5.6-terra',
-    label: 'terra',
-    efforts: levels('low', 'medium', 'high', 'ultra'),
-    defaultEffort: 'medium',
-  },
-  {
-    id: 'gpt-5.6-luna',
-    label: 'luna',
-    efforts: levels('low', 'medium', 'high'),
-    defaultEffort: 'medium',
-    isDefault: true,
-  },
-]
 
 const ident = (slug: string, over: Partial<AgentIdentity> = {}): AgentIdentity =>
   ({

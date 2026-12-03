@@ -14,8 +14,8 @@ import {
   show,
   unmountAll,
   type Mounted,
-  type Rgba,
 } from './harness'
+import { name, paintOf } from './painted-walk.fixture'
 
 /**
  * **What is inside the scope, enumerated rather than promised** (083 §3.4).
@@ -50,49 +50,6 @@ afterEach(unmountAll)
 
 /** Below this, a surface is chrome rather than paper — `--bg` is L 0.003, `--panel` L 0.006. */
 const CHROME = 0.2
-
-interface Painted {
-  el: HTMLElement
-  bg: Rgba
-}
-
-/**
- * ⚠️ **The one exemption, and it declares itself.** `[data-on-white]` began as 082's agent plate: a
- * subtree that re-declares its own state colours because it is a white island on *every* surface,
- * dark chrome and paper alike. Its amber NEEDING badge is `#92400e` in both themes on purpose, and
- * it is dark enough to look exactly like a strand.
- *
- * This is a rule rather than a list of component names: a subtree that names its own scope has
- * opted out of the conversation's, and the day another one does the same it is exempt without
- * anybody remembering to edit this file. It is still a hole — something genuinely stranded INSIDE
- * the plate would not be reported — and `agent-state.test.ts` is what covers that subtree instead.
- *
- * ⚠️ **That day came twice, so "is 082's agent plate" is now a description of the FIRST carrier
- * rather than of the attribute.** 126 gave it to `ChildWorkViewer`'s paper and 129 to
- * `DocumentBody`'s, and each of those is genuinely a white island whose ink must not follow the
- * app. Measured, so the cost is a number rather than a shrug: on the fixtures this file mounts the
- * exemption removes **0** elements from the walk (5 are already inside the plate, and no paper is
- * rendered); on a pane that draws a plan document it would remove **7 of 72**, all of them on
- * white. `paper-ink.dom.test.ts` is what covers that subtree instead.
- */
-const OWN_SCOPE = '[data-on-white]'
-
-/** Every element under the pane, in document order, with what it actually paints. */
-function paintOf(root: HTMLElement): Painted[] {
-  return [root, ...root.querySelectorAll<HTMLElement>('*')]
-    .filter((el) => !el.closest(OWN_SCOPE))
-    .map((el) => ({ el, bg: paintedBackground(el) }))
-}
-
-/** A short, human name for an element, so a failure says WHERE rather than "an element". */
-const name = (el: HTMLElement): string => {
-  const cy = el.getAttribute('data-cy')
-  if (cy) return `[data-cy=${cy}]`
-  const cls =
-    el.className && typeof el.className === 'string' ? `.${el.className.split(' ')[0]}` : ''
-  const owner = el.closest('[data-cy]')?.getAttribute('data-cy')
-  return `${el.tagName.toLowerCase()}${cls}${owner ? ` (inside [data-cy=${owner}])` : ''}`
-}
 
 /**
  * The detector. Read the same tree twice — once dark, once light — and return everything that never

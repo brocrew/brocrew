@@ -1,20 +1,11 @@
 import type { TranscriptEvent } from '../../src/shared/conversation-events'
 import { afterEach, describe, expect, it } from 'vitest'
-import { page } from 'vitest/browser'
-import { nextTick } from 'vue'
-import AttentionQueue from '../../src/renderer/src/components/AttentionQueue.vue'
-import ConversationPane from '../../src/renderer/src/components/ConversationPane.vue'
-import { attentionQueue, type AttentionRequest } from '../../src/renderer/src/lib/attention'
 import { ALLOW_FOR_THIS_CONVERSATION } from '../../src/renderer/src/lib/permission-offer'
-import {
-  acceptEvent,
-  createSessionRecord,
-  type SessionRecord,
-} from '../../src/renderer/src/lib/session-record'
 import { whatThisAnswerDoes } from '../../src/renderer/src/lib/user-input-offer'
 
-import { assertDrawn, drawnReady } from './drawn'
-import { META, mount, paneProps, visible, windowCleanup, type Mounted } from './harness'
+import { aFrozenCardWorld, text } from './a-frozen-permission-card.fixture'
+import { assertDrawn } from './drawn'
+import { META, visible, windowCleanup, type Mounted } from './harness'
 
 /**
  * # 🔴 739 · Draw 3, DRAWN — the conversation grant says what its rule covers (`726` F-14, R94)
@@ -52,12 +43,6 @@ import { META, mount, paneProps, visible, windowCleanup, type Mounted } from './
  */
 
 afterEach(windowCleanup())
-
-/** ⚑ Asked forty seconds ago — so the frozen header reads as a live card does. */
-const ASKED_AT = Date.now() - 40_000
-const RAIL_W = 208
-const PANE_W = 972
-const PANE_H = 900
 
 /* ------------------------------------------------------------------ the words, verbatim ONCE */
 
@@ -104,57 +89,7 @@ function withoutGrants(card: PermissionRequest): PermissionRequest {
 
 /* ------------------------------------------------------------------ mounting */
 
-/** ⚑ One row through the one door, at the next ordinal — as the store feeds a live record. */
-function feed(record: SessionRecord, event: TranscriptEvent): void {
-  const ordinal = record.nextOrdinal
-  acceptEvent(record, { sessionId: record.sessionId, ordinal, at: ASKED_AT, event })
-}
-
-/** ⚑ A Claude conversation that asked something, ran, and is now frozen on the card. */
-function frozenOn(card: PermissionRequest, sessionId = 'sess_1'): SessionRecord {
-  const record = createSessionRecord(sessionId)
-  record.meta = { ...META, sessionId }
-  record.phase = 'open'
-  for (const event of [
-    { type: 'session', state: 'started', ref: META.ref },
-    { type: 'user_turn', text: 'what is in the notes over in /elsewhere?' },
-    { type: 'status', state: 'working' },
-    card,
-    { type: 'status', state: 'waiting_permission' },
-  ] as TranscriptEvent[])
-    feed(record, event)
-  return record
-}
-
-/** ⚑ The pane, at the width a conversation is drawn at beside the rail — left mounted to the end. */
-async function pane(card: PermissionRequest): Promise<Mounted> {
-  await page.viewport(PANE_W + RAIL_W, PANE_H)
-  const m = mount(ConversationPane, paneProps({ record: frozenOn(card), cwd: '/work' }), {
-    width: PANE_W,
-    height: PANE_H,
-  })
-  await nextTick()
-  await drawnReady()
-  return m
-}
-
-/** ⚑ Home's row for the request, through the real projection over a record folded by `acceptEvent`. */
-function homeRow(card: PermissionRequest): AttentionRequest {
-  const rows = attentionQueue([frozenOn(card, 'sess_home')], () => 'waiting: permission')
-  expect(rows, 'the projection produced no row').toHaveLength(1)
-  return rows[0]!
-}
-
-/** ⚑ Home's queue, as wide as the page beside the rail — left mounted to the end. */
-async function home(row: AttentionRequest): Promise<Mounted> {
-  await page.viewport(PANE_W + RAIL_W, PANE_H)
-  const m = mount(AttentionQueue, { requests: [row], now: ASKED_AT + 40_000 }, { width: PANE_W })
-  await nextTick()
-  await drawnReady()
-  return m
-}
-
-const text = (el: Element): string => (el.textContent ?? '').replace(/\s+/g, ' ').trim()
+const { pane, homeRow, home } = aFrozenCardWorld(META, 'what is in the notes over in /elsewhere?')
 
 /** ⚑ The word on a button — its `<strong>`. */
 const wordOf = (button: HTMLElement): HTMLElement => {

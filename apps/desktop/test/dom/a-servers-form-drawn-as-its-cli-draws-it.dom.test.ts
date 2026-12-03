@@ -1,7 +1,5 @@
 import type { TranscriptEvent } from '../../src/shared/conversation-events'
 import { afterEach, describe, expect, it } from 'vitest'
-import { page } from 'vitest/browser'
-import { nextTick } from 'vue'
 // ⚠️ **The modules, not the package barrel.** `@brobot2/runtime`'s index pulls in the adapters and
 // with them `node:fs`, which Vite externalises for the browser — so importing from the barrel takes
 // this whole file down at load. These import nothing but zod and each other.
@@ -11,19 +9,12 @@ import {
 } from '../../../../packages/runtime/src/codex/external-mcp'
 import { boundPermissionDetail } from '../../../../packages/runtime/src/events'
 import { persistenceOf, publishedOffer } from '../../../../packages/runtime/src/permission'
-import AttentionQueue from '../../src/renderer/src/components/AttentionQueue.vue'
-import ConversationPane from '../../src/renderer/src/components/ConversationPane.vue'
-import { attentionQueue, type AttentionRequest } from '../../src/renderer/src/lib/attention'
 import * as since737 from '../../src/renderer/src/lib/permission-offer'
-import {
-  acceptEvent,
-  createSessionRecord,
-  type SessionRecord,
-} from '../../src/renderer/src/lib/session-record'
 import { CANCEL_STOPS_NOTHING } from '../../src/renderer/src/lib/user-input-offer'
-import { assertDrawn, drawnReady, lineCount } from './drawn'
+import { aFrozenCardWorld, text } from './a-frozen-permission-card.fixture'
+import { assertDrawn, lineCount } from './drawn'
 import { CODEX_META } from './conversation-records'
-import { mount, paneProps, visible, windowCleanup, type Mounted } from './harness'
+import { visible, windowCleanup, type Mounted } from './harness'
 
 /**
  * # 🔴 737 · Draw 5, DRAWN — an MCP server’s zero-field form, in a real engine
@@ -54,12 +45,6 @@ import { mount, paneProps, visible, windowCleanup, type Mounted } from './harnes
  */
 
 afterEach(windowCleanup())
-
-/** ⚑ Asked forty seconds ago — so the frozen header reads as a live card does. */
-const ASKED_AT = Date.now() - 40_000
-const RAIL_W = 208
-const PANE_W = 972
-const PANE_H = 900
 
 /* ------------------------------------------------------------------ the frame, and the card */
 
@@ -112,57 +97,10 @@ function unmarkedCard(): PermissionRequest {
 
 /* ------------------------------------------------------------------ mounting */
 
-/** ⚑ One row through the one door, at the next ordinal — as the store feeds a live record. */
-function feed(record: SessionRecord, event: TranscriptEvent): void {
-  const ordinal = record.nextOrdinal
-  acceptEvent(record, { sessionId: record.sessionId, ordinal, at: ASKED_AT, event })
-}
-
-/** ⚑ A Codex conversation that asked something, ran, and is now frozen on the server's card. */
-function frozenOn(card: PermissionRequest, sessionId = 'sess_1'): SessionRecord {
-  const record = createSessionRecord(sessionId)
-  record.meta = { ...CODEX_META, sessionId }
-  record.phase = 'open'
-  for (const event of [
-    { type: 'session', state: 'started', ref: CODEX_META.ref },
-    { type: 'user_turn', text: 'why is the search on the logs index failing?' },
-    { type: 'status', state: 'working' },
-    card,
-    { type: 'status', state: 'waiting_permission' },
-  ] as TranscriptEvent[])
-    feed(record, event)
-  return record
-}
-
-/** ⚑ The pane, at the width a conversation is drawn at beside the rail — left mounted to the end. */
-async function pane(card: PermissionRequest): Promise<Mounted> {
-  await page.viewport(PANE_W + RAIL_W, PANE_H)
-  const m = mount(ConversationPane, paneProps({ record: frozenOn(card), cwd: '/work' }), {
-    width: PANE_W,
-    height: PANE_H,
-  })
-  await nextTick()
-  await drawnReady()
-  return m
-}
-
-/** ⚑ Home's row for the request, through the real projection over a record folded by `acceptEvent`. */
-function homeRow(card: PermissionRequest): AttentionRequest {
-  const rows = attentionQueue([frozenOn(card, 'sess_home')], () => 'waiting: permission')
-  expect(rows, 'the projection produced no row').toHaveLength(1)
-  return rows[0]!
-}
-
-/** ⚑ Home's queue, as wide as the page beside the rail — left mounted to the end. */
-async function home(row: AttentionRequest): Promise<Mounted> {
-  await page.viewport(PANE_W + RAIL_W, PANE_H)
-  const m = mount(AttentionQueue, { requests: [row], now: ASKED_AT + 40_000 }, { width: PANE_W })
-  await nextTick()
-  await drawnReady()
-  return m
-}
-
-const text = (el: Element): string => (el.textContent ?? '').replace(/\s+/g, ' ').trim()
+const { pane, homeRow, home } = aFrozenCardWorld(
+  CODEX_META,
+  'why is the search on the logs index failing?',
+)
 
 /** ⚑ The kind chip in the card's frozen header — asserted to exist, never read off a `null`. */
 function chipOf(m: Mounted): HTMLElement {

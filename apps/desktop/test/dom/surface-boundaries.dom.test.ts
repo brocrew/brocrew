@@ -29,8 +29,8 @@ import {
   show,
   unmountAll,
   type Mounted,
-  type Rgba,
 } from './harness'
+import { name, paintOf } from './painted-walk.fixture'
 
 /**
  * **The other three `data-chat-theme` boundaries** (091, from 083 §5.1).
@@ -434,51 +434,6 @@ afterEach(() => {
 
 /** Below this a surface is chrome rather than paper — `--bg` is L 0.003, `--app-bg` L 0.004. */
 const CHROME = 0.2
-
-/**
- * ⚠️ **The one exemption, carried over from `scope-membership.dom.test.ts` as a RULE rather than a
- * list.** `[data-on-white]` began as 082's agent plate: a subtree that re-declares its own colours
- * because it is a white island on *every* surface, dark chrome and paper alike, so it is outside
- * this question by design. `agent-state.test.ts` is what covers it instead.
- *
- * ⚠️ **It has three carriers now, not one** — 126 gave it to `ChildWorkViewer`'s paper and 129 to
- * `DocumentBody`'s, which is the rule working as written rather than a surprise. Measured on the
- * fixtures this file mounts, the two new ones remove **0** elements from the walk; the paper covers
- * itself in `paper-ink.dom.test.ts`, which measures its whole subtree property by property.
- *
- * ⚠️ **It is LIVE in the launcher, and the first version of this comment said the opposite.** It
- * claimed no descendant of the three carried the attribute, "checked" — measured, that is false:
- * `NewConversation` renders `SessionHeader`, which renders `AgentState size="compact"`, and compact
- * is 24px against a `PLATE_FLOOR` of 24, so `isDotOnly` is false and the plate is drawn. One plate,
- * counted in a browser rather than argued from the source. The exemption is right; the claim about
- * it was wrong, which is the same defect class as the token comments this task went on to correct.
- *
- * The floor inside `strandedUnder` is what stops the exemption emptying a walk — but only in the
- * total case. A large exempted island holding stranded elements, with enough left outside it to
- * clear the floor, would still pass here and is covered only by that subtree's own test.
- */
-const OWN_SCOPE = '[data-on-white]'
-
-interface Painted {
-  el: HTMLElement
-  bg: Rgba
-}
-
-function paintOf(root: HTMLElement): Painted[] {
-  return [root, ...root.querySelectorAll<HTMLElement>('*')]
-    .filter((el) => !el.closest(OWN_SCOPE))
-    .map((el) => ({ el, bg: paintedBackground(el) }))
-}
-
-/** A short, human name for an element, so a failure says WHERE rather than "an element". */
-const name = (el: HTMLElement): string => {
-  const cy = el.getAttribute('data-cy')
-  if (cy) return `[data-cy=${cy}]`
-  const cls =
-    el.className && typeof el.className === 'string' ? `.${el.className.split(' ')[0]}` : ''
-  const owner = el.closest('[data-cy]')?.getAttribute('data-cy')
-  return `${el.tagName.toLowerCase()}${cls}${owner ? ` (inside [data-cy=${owner}])` : ''}`
-}
 
 /**
  * Everything under `root` that paints chrome-dark in dark mode and the *identical* colour in light.

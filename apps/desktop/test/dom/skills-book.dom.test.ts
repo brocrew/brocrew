@@ -3,9 +3,8 @@ import { defineComponent, h, nextTick, ref } from 'vue'
 import { page } from 'vitest/browser'
 import IconSprite from '../../src/renderer/src/components/IconSprite.vue'
 import ProfileSheet from '../../src/renderer/src/components/CapabilitiesSheet.vue'
-import type { AgentStore } from '../../src/renderer/src/lib/agent-store'
-import type { RuntimeBridge } from '../../src/shared/runtime-ipc'
 import { mount, windowCleanup } from './harness'
+import { aBridgeOfAnEmptyProfile, aStoreOfQuill } from './profile-sheet-fakes.fixture'
 
 afterEach(windowCleanup())
 
@@ -39,42 +38,8 @@ const inventory = [
 ]
 function fixture() {
   const skills = vi.fn(async () => ({ operation: 'profile-list', skills: inventory }))
-  const bridge = {
-    skills,
-    agentRulesUnread: async () => ({ unread: false, seenThrough: 0, newestDirectVersion: 0 }),
-    markAgentRulesSeen: async () => true,
-    undoAgentRules: async () => null,
-    agentMethods: async () => ({
-      state: 'missing',
-      items: [],
-      total: 0,
-      offset: 0,
-      nextOffset: null,
-      indexState: 'absent',
-      indexFingerprint: null,
-      malformedLines: 0,
-      truncated: false,
-      readAt: 1700000000000,
-    }),
-    agentMethodChanges: async () => ({ ok: true, changes: [] }),
-    agentMemory: async ({ profileId }: { profileId: string }) => ({
-      profileId,
-      stores: [],
-      amendments: [],
-      readAt: 1700000000000,
-    }),
-  } as unknown as RuntimeBridge
-  const store = {
-    instructionsFor: async () => ({
-      own: { identity: 'quill', versions: [] },
-      waiting: [],
-      readAt: 1700000000000,
-    }),
-    instruct: async () => null,
-    identities: ref(null),
-    loaded: ref(true),
-    loadError: ref(null),
-  } as unknown as AgentStore
+  const bridge = aBridgeOfAnEmptyProfile({ skills })
+  const store = aStoreOfQuill()
   return { skills, bridge, store }
 }
 

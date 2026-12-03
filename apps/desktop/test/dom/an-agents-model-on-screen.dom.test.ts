@@ -1,4 +1,5 @@
 import { createModelLists } from '../lib/provider-launch-fixture'
+import { CLAUDE_ROWS as CLAUDE_DEFAULT_AND_OPUS, CODEX_ROWS, levels } from './model-rows.fixture'
 import type {
   AgentModelChoice as Choice,
   ModelCatalogue,
@@ -42,44 +43,8 @@ import { mount, unmountAll, type Mounted } from './harness'
  * ⚑ **Every section plants a control in the same mount**, and every expected string is a literal.
  */
 
-const levels = (...ids: string[]): { id: string; label: string }[] =>
-  ids.map((id) => ({ id, label: id }))
-/**
- * ⚑ **D-042 · the adapters' shape**, as the node twin's rows: Claude's `default` row marked
- * `isDefault` and `high` its rows' default effort; Codex's `isDefault` row — ⚠️ not its first — and
- * each row's own default effort.
- */
-const CLAUDE_ROWS: ModelChoice[] = [
-  {
-    id: 'default',
-    label: 'Default (recommended)',
-    efforts: levels('low', 'medium', 'high'),
-    isDefault: true,
-    defaultEffort: 'high',
-  },
-  {
-    id: 'opus',
-    label: 'Opus',
-    efforts: levels('low', 'medium', 'high', 'max'),
-    defaultEffort: 'high',
-  },
-  { id: 'haiku', label: 'Haiku' },
-]
-const CODEX_ROWS: ModelChoice[] = [
-  {
-    id: 'gpt-5.6-terra',
-    label: 'terra',
-    efforts: levels('low', 'medium', 'high', 'ultra'),
-    defaultEffort: 'medium',
-  },
-  {
-    id: 'gpt-5.6-luna',
-    label: 'luna',
-    efforts: levels('low', 'medium', 'high'),
-    defaultEffort: 'medium',
-    isDefault: true,
-  },
-]
+/** The adapters' shape, with Claude's third row: Haiku, which names no efforts. */
+const CLAUDE_ROWS: ModelChoice[] = [...CLAUDE_DEFAULT_AND_OPUS, { id: 'haiku', label: 'Haiku' }]
 
 /** ⚑ **D-042 · what the sheet's own sentence says beside a default IN FORCE on Claude** (R2). */
 const REACHES_ON_CLAUDE =
