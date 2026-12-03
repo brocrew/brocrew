@@ -18,14 +18,7 @@ import { createSessionStore, type SessionStore } from '../src/main/db/session-st
 import { RuntimeHost } from './helpers/giver-notice-host'
 import { agentToolsFor } from '../src/main/runtime/agent-tools'
 import { answerOn, callOn } from './helpers/call-tool'
-import { resourcesRoot } from '../src/main/resources/resources'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
-import {
-  syntheticProviderHome,
-  neutralHostDeps,
-  fixtureProviderConfig,
-  RecordingSink,
-} from './lib/host-fixture'
+import { RecordingSink, numberedFixtureHostPaths } from './lib/host-fixture'
 
 /**
  * # 🔴 Message now · `message_agent` and `answer_question` with `interrupt: true`
@@ -51,7 +44,6 @@ describe('message now · a message or an answer can stop the running turn', () =
   let hosts: RuntimeHost[]
   let handles: FakeSessionHandle[]
   let issued: FakeProviderSessions
-  let counter: number
   let clock: number
   let window: RecordingSink
   let chains: number
@@ -60,18 +52,11 @@ describe('message now · a message or an answer can stop the running turn', () =
   const buildHost = (): RuntimeHost => {
     const built = new RuntimeHost({
       store,
-      ...neutralHostDeps(() => userData),
-      resourcesRoot: () => resourcesRoot(userData),
+      ...numberedFixtureHostPaths(() => userData, tick),
       createRuntime: (provider: Provider) => new ProviderDouble(provider, handles, issued),
-      prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
-      newSessionId: () => `sess_${++counter}`,
-      now: tick,
       // ⚑ **Bounded, because `interruptAgent` races the provider against it** — the Fake's
       // interrupt resolves at once, and a short deadline keeps a wedged one from holding the suite.
       interruptWaitMs: 40,
-      readProviderConfig: fixtureProviderConfig,
     })
     hosts.push(built)
     return built
@@ -84,7 +69,6 @@ describe('message now · a message or an answer can stop the running turn', () =
     applyMigrations(db, migrationsFolder)
     clock = 9_000_000
     store = createSessionStore(db, tick)
-    counter = 0
     hosts = []
     handles = []
     chains = 0

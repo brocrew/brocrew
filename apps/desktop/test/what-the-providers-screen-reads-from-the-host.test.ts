@@ -1,9 +1,4 @@
-import {
-  fixtureProviderConfig,
-  RecordingSink,
-  syntheticProviderHome,
-  neutralHostDeps,
-} from './lib/host-fixture'
+import { RecordingSink, numberedFixtureHostPaths } from './lib/host-fixture'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -17,8 +12,6 @@ import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore } from '../src/main/db/session-store'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { listProcesses, type ListedProcess } from '../src/main/runtime/process-listing'
-import { resourcesRoot } from '../src/main/resources/resources'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { sinkOwnerId } from '../src/main/runtime/window-caller'
 import type { ProvidersChangedMessage } from '../src/shared/runtime-ipc'
 import { ProviderDouble, anOpenGate } from './lib/provider-double'
@@ -35,7 +28,6 @@ describe('what the Providers screen reads from the host', () => {
   let moved: ProvidersChangedMessage[]
   let listing: () => Promise<readonly ListedProcess[]>
   let listed: number
-  let counter = 0
 
   beforeEach(() => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-providers-'))
@@ -50,21 +42,17 @@ describe('what the Providers screen reads from the host', () => {
     const issued = new FakeProviderSessions()
     host = new RuntimeHost({
       store: createSessionStore(db),
-      ...neutralHostDeps(() => userData),
-      resourcesRoot: () => resourcesRoot(userData),
+      ...numberedFixtureHostPaths(
+        () => userData,
+        () => clock,
+      ),
       createRuntime: (provider: Provider) =>
         new ProviderDouble(provider, handles, issued, anOpenGate()),
-      prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
-      newSessionId: () => `sess_${String(++counter)}`,
-      now: () => clock,
       listProcesses: () => {
         listed += 1
         return listing()
       },
       providersMoved: (message) => moved.push(message),
-      readProviderConfig: fixtureProviderConfig,
     })
   })
 

@@ -12,16 +12,9 @@ import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost, THE_APP_ITSELF } from '../src/main/runtime/runtime-host'
 import { agentToolsFor } from '../src/main/runtime/agent-tools'
-import { resourcesRoot } from '../src/main/resources/resources'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { MainThreadWork, startStallWatch, timedMethods } from '../src/main/stall-watch'
 import type { Provider } from '../src/shared/runtime-ipc'
-import {
-  fixtureProviderConfig,
-  syntheticProviderHome,
-  neutralHostDeps,
-  RecordingSink as Window,
-} from './lib/host-fixture'
+import { RecordingSink as Window, numberedFixtureHostPaths } from './lib/host-fixture'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const migrationsFolder = join(here, '../src/main/db/migrations')
@@ -49,7 +42,6 @@ describe('ten stopped agents woken at once', () => {
   let work: MainThreadWork
   let turnWindow: ReturnType<typeof vi.fn<SessionStore['turnWindow']>>
   let announced: string[]
-  let counter = 0
   let clock = 8_000_000
 
   beforeEach(() => {
@@ -65,17 +57,10 @@ describe('ten stopped agents woken at once', () => {
     const issued = new FakeProviderSessions()
     host = new RuntimeHost({
       store,
-      ...neutralHostDeps(() => userData),
-      resourcesRoot: () => resourcesRoot(userData),
+      ...numberedFixtureHostPaths(() => userData, tick),
       createRuntime: (provider: Provider) => new FakeRuntime(provider, { sessions: issued }),
-      prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
-      newSessionId: () => `sess_${String(++counter)}`,
-      now: tick,
       announce: (change) => announced.push(change.what),
       statesMoved: () => {},
-      readProviderConfig: fixtureProviderConfig,
     })
   })
 

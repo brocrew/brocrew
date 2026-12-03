@@ -14,18 +14,11 @@ import { type AppDatabase, openDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost, THE_APP_ITSELF } from '../src/main/runtime/runtime-host'
-import { resourcesRoot } from '../src/main/resources/resources'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { scheduleHead } from '../src/renderer/src/lib/scheduled-work'
 import { applyEvent, createTranscript } from '../src/renderer/src/lib/transcript'
 import { clockTime } from '../src/shared/clock'
 import { type RuntimeStatesMessage } from '../src/shared/runtime-ipc'
-import {
-  fixtureProviderConfig,
-  RecordingSink,
-  syntheticProviderHome,
-  neutralHostDeps,
-} from './lib/host-fixture'
+import { RecordingSink, numberedFixtureHostPaths } from './lib/host-fixture'
 import { pollUntil, settle } from './helpers/test-timing'
 
 /**
@@ -127,7 +120,6 @@ describe('what is scheduled is said as it changes', () => {
   let hosts: RuntimeHost[]
   let handles: FakeSessionHandle[]
   let issued: FakeProviderSessions
-  let counter: number
   let clock: number
   let window: RecordingSink
   /** Every message the host pushed on `runtime:states`, in order. */
@@ -138,16 +130,9 @@ describe('what is scheduled is said as it changes', () => {
   const buildHost = (): RuntimeHost => {
     const built = new RuntimeHost({
       store,
-      ...neutralHostDeps(() => userData),
-      resourcesRoot: () => resourcesRoot(userData),
+      ...numberedFixtureHostPaths(() => userData, tick),
       createRuntime: (provider: Provider) => new ProviderDouble(provider, handles, issued),
-      prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
-      newSessionId: () => `sess_${++counter}`,
-      now: tick,
       interruptWaitMs: 40,
-      readProviderConfig: fixtureProviderConfig,
       // ⚑ Main hands every window this; without it the host arms neither countdown nor wake-up.
       statesMoved: (message: RuntimeStatesMessage): void => {
         pushed.push(message)
@@ -165,7 +150,6 @@ describe('what is scheduled is said as it changes', () => {
     applyMigrations(db, migrationsFolder)
     clock = local(9, 28, 12, 0)
     store = createSessionStore(db, tick)
-    counter = 0
     hosts = []
     handles = []
     pushed = []

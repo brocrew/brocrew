@@ -14,15 +14,11 @@ import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost } from './helpers/giver-notice-host'
 import { agentToolsFor } from '../src/main/runtime/agent-tools'
-import { resourcesRoot } from '../src/main/resources/resources'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { type RuntimeStatesMessage } from '../src/shared/runtime-ipc'
 import {
-  fixtureProviderConfig,
   fixtureConversationReaders,
   RecordingSink,
-  syntheticProviderHome,
-  neutralHostDeps,
+  numberedFixtureHostPaths,
 } from './lib/host-fixture'
 import { settle, waitFor } from './helpers/test-timing'
 
@@ -97,7 +93,6 @@ describe('the idle stop and what is on its way into a conversation that needs yo
   let host: RuntimeHost
   let handles: FakeSessionHandle[]
   let handed: AgentToolset[]
-  let counter: number
   let clock: number
   let window: RecordingSink
   let claimed: Set<string>
@@ -115,7 +110,6 @@ describe('the idle stop and what is on its way into a conversation that needs yo
     applyMigrations(db, migrationsFolder)
     clock = 9_000_000
     store = createSessionStore(db, tick)
-    counter = 0
     handles = []
     handed = []
     pushed = []
@@ -129,16 +123,9 @@ describe('the idle stop and what is on its way into a conversation that needs yo
     vi.spyOn(console, 'warn').mockImplementation(() => {})
     host = new RuntimeHost({
       store,
-      ...neutralHostDeps(() => userData),
-      resourcesRoot: () => resourcesRoot(userData),
+      ...numberedFixtureHostPaths(() => userData, tick),
       createRuntime: (provider: Provider) => new ProviderDouble(provider, handles, handed, issued),
-      prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
-      newSessionId: () => `sess_${++counter}`,
-      now: tick,
       interruptWaitMs: 40,
-      readProviderConfig: fixtureProviderConfig,
       // The dep that arms the countdown at all.
       statesMoved: (message) => {
         pushed.push(message)

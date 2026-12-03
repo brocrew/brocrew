@@ -1,9 +1,4 @@
-import {
-  fixtureProviderConfig,
-  neutralHostDeps,
-  syntheticProviderHome,
-  waitFor,
-} from './lib/host-fixture'
+import { waitFor, numberedFixtureHostPaths } from './lib/host-fixture'
 import { mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -16,7 +11,6 @@ import { type AppDatabase, openDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore as createLedger, type SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { createSessionStore, type FirstMessageCameTo } from '../src/renderer/src/lib/session-store'
 import { LAUNCHER, useSurface, type Surface } from '../src/renderer/src/composables/useSurface'
 import { FixtureRuntimeWindow as AWindow } from './lib/runtime-command-bridge'
@@ -53,7 +47,6 @@ describe('the person is taken to the conversation that took a recorded one’s p
   let window: AWindow
   let windows: AWindow[]
   let issued: FakeProviderSessions
-  let counter: number
   let clock: number
   const stops: (() => void)[] = []
   const tick = (): number => clock++
@@ -61,17 +54,11 @@ describe('the person is taken to the conversation that took a recorded one’s p
   const buildHost = (): RuntimeHost => {
     const built = new RuntimeHost({
       store: ledger,
-      ...neutralHostDeps(() => userData),
+      ...numberedFixtureHostPaths(() => userData, tick),
       createRuntime: (provider: Provider) => new FakeRuntime(provider, { sessions: issued }),
-      prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
-      newSessionId: () => `sess_${++counter}`,
-      now: tick,
       announce: (change) => {
         for (const one of windows) one.announce(change)
       },
-      readProviderConfig: fixtureProviderConfig,
     })
     hosts.push(built)
     return built
@@ -84,7 +71,6 @@ describe('the person is taken to the conversation that took a recorded one’s p
     applyMigrations(db, migrationsFolder)
     clock = 9_700_000
     ledger = createLedger(db, tick)
-    counter = 0
     hosts = []
     issued = new FakeProviderSessions()
     host = buildHost()

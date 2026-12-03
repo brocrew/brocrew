@@ -13,8 +13,7 @@ import type { SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { agentToolsFor, type ToolName } from '../src/main/runtime/agent-tools'
 import { resourcesRoot } from '../src/main/resources/resources'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
-import { fixtureProviderConfig, RecordingSink } from './lib/host-fixture'
+import { RecordingSink, numberedLaunches } from './lib/host-fixture'
 import { settle } from './helpers/test-timing'
 import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
 
@@ -41,7 +40,6 @@ describe('a wait names what will end it', () => {
   let store: SessionStore
   let host: RuntimeHost
   let handles: FakeSessionHandle[]
-  let counter: number
   let clock: number
   let window: RecordingSink
   let buildHost: () => RuntimeHost
@@ -51,7 +49,6 @@ describe('a wait names what will end it', () => {
     ;({ dir: userData, store } = scratch)
     root = scratch.folder('brobot2-wait-on-root-')
     clock = 1_800_000_000_000
-    counter = 0
     handles = []
     const issued = new FakeProviderSessions()
     buildHost = () =>
@@ -63,12 +60,8 @@ describe('a wait names what will end it', () => {
           mkdirSync(home, { recursive: true })
           return home
         },
-        providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-        resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
-        newSessionId: () => `sess_${++counter}`,
-        now: tick,
+        ...numberedLaunches(() => userData, tick),
         startGapMs: 1,
-        readProviderConfig: fixtureProviderConfig,
         statesMoved: () => undefined,
       })
     host = buildHost()

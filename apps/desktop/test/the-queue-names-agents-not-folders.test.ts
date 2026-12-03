@@ -14,15 +14,14 @@ import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { type ToolName } from '../src/main/runtime/agent-tools'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { agentName } from '../src/shared/runtime-ipc'
 import { ProviderDouble, anOpenGate, type ResumeGate } from './lib/provider-double'
 import {
   RecordingSink,
   syntheticProviderHome,
   neutralHostDeps,
-  fixtureProviderConfig,
   migrationsFolder,
+  numberedLaunches,
 } from './lib/host-fixture'
 import { callAs } from './helpers/call-tool'
 import { waitFor } from './helpers/test-timing'
@@ -117,7 +116,6 @@ describe('734 · the queue names agents, not folders', () => {
   let host: RuntimeHost
   let handles: FakeSessionHandle[]
   let issued: FakeProviderSessions
-  let counter: number
   let clock: number
   let window: RecordingSink
   let gate: ResumeGate
@@ -130,7 +128,6 @@ describe('734 · the queue names agents, not folders', () => {
     applyMigrations(db, migrationsFolder)
     clock = 7_340_000
     store = createSessionStore(db, tick)
-    counter = 0
     handles = []
     issued = new FakeProviderSessions()
     gate = anOpenGate()
@@ -145,12 +142,8 @@ describe('734 · the queue names agents, not folders', () => {
           return decorate
         }),
       prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
-      newSessionId: () => `sess_${++counter}`,
-      now: tick,
+      ...numberedLaunches(() => userData, tick),
       interruptWaitMs: INTERRUPT_WAIT_MS,
-      readProviderConfig: fixtureProviderConfig,
     })
     window = new RecordingSink('webContents:1')
   })

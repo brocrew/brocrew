@@ -1,4 +1,4 @@
-import { fixtureProviderConfig, neutralHostDeps, waitFor } from './lib/host-fixture'
+import { neutralHostDeps, waitFor, numberedLaunches } from './lib/host-fixture'
 import type { LedgerWalk } from '../src/shared/question-contracts'
 import type { HandedPath } from '../src/shared/attachment-contracts'
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
@@ -15,7 +15,6 @@ import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore as createLedger, type SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost, type RuntimeEventSink } from '../src/main/runtime/runtime-host'
 import { executeRuntimeCommand } from '../src/main/runtime/ipc'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { createSessionStore, type FirstMessageCameTo } from '../src/renderer/src/lib/session-store'
 import { conversationList } from '../src/renderer/src/lib/conversation-list'
 import { dropTheirDrafts } from '../src/renderer/src/lib/archive-and-delete'
@@ -162,7 +161,6 @@ describe('§1 · 701 · `692` F-a, D-017b — through a real host, a real ledger
   let launched: Launched[]
   let handed: AgentToolset[]
   let issued: FakeProviderSessions
-  let counter: number
   let clock: number
   /** ⚑ Every change any host announced — main's `announce`, before it reaches a window. */
   let announced: RuntimeChangeMessage[]
@@ -185,15 +183,11 @@ describe('§1 · 701 · `692` F-a, D-017b — through a real host, a real ledger
         mkdirSync(home, { recursive: true })
         return home
       },
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
-      newSessionId: () => `sess_${++counter}`,
-      now: tick,
+      ...numberedLaunches(() => userData, tick),
       announce: (change) => {
         announced.push(change)
         for (const one of windows) one.announce(change)
       },
-      readProviderConfig: fixtureProviderConfig,
     })
     hosts.push(built)
     return built
@@ -206,7 +200,6 @@ describe('§1 · 701 · `692` F-a, D-017b — through a real host, a real ledger
     applyMigrations(db, migrationsFolder)
     clock = 7_000_000
     ledger = createLedger(db, tick)
-    counter = 0
     holdReaderClose = undefined
     hosts = []
     launched = []
