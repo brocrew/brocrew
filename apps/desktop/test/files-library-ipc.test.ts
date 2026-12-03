@@ -47,7 +47,7 @@ it('takes the command through a dedicated real worker with no main-thread legacy
   const f = filesLibraryFixture()
   f.example()
   const bundled = await bundleAWorker(
-    'src/main/files-library.worker.ts',
+    'src/main/db/files-library.worker.ts',
     f.directory,
     'library-ipc.cjs',
   )

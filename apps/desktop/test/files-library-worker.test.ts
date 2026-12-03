@@ -187,7 +187,7 @@ it('runs real native worker queries/pages/provenance and closes its owned connec
   f.example()
   try {
     const bundled = await bundleAWorker(
-      'src/main/files-library.worker.ts',
+      'src/main/db/files-library.worker.ts',
       f.directory,
       'files-library.cjs',
     )

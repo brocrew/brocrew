@@ -1,4 +1,4 @@
-import '../../src/main/window-reader.worker'
+import '../../src/main/db/window-reader.worker'
 import Database from 'better-sqlite3'
 import { parentPort } from 'node:worker_threads'
 import { WindowReadEngine } from '../../src/main/db/window-read-engine'

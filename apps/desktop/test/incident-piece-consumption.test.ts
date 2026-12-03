@@ -99,7 +99,7 @@ it.each([false, true])(
 
     // The ordinary sweep asks for just its holder group through the actual worker protocol.
     const entry = await bundleAWorker(
-      'src/main/window-reader.worker.ts',
+      'src/main/db/window-reader.worker.ts',
       directory,
       'reconciliation-worker.cjs',
     )

@@ -71,7 +71,7 @@ for (const [identities, conversations, events] of [[1000, 10000, 100000]] as con
           .all('s0', 0, -1, 256),
       ]
       bundle = await (bundling = bundleAWorker(
-        'src/main/team-profile-graph.worker.ts',
+        'src/main/db/team-profile-graph.worker.ts',
         f.directory,
         'graph-worker.cjs',
       ))
@@ -174,7 +174,7 @@ describe('10k-identity/50k-pair boundary', () => {
     f.db.prepare('UPDATE work SET created_at=?').run(at)
     probe('fixture-ready')
     bundle = await (bundling = bundleAWorker(
-      'src/main/team-profile-graph.worker.ts',
+      'src/main/db/team-profile-graph.worker.ts',
       f.directory,
       'graph-boundary.cjs',
     ))
@@ -240,7 +240,7 @@ describe('unrelated fictional prose', () => {
     })()
     fixtureBytes = Buffer.byteLength(prose) * 10000
     bundle = await (bundling = bundleAWorker(
-      'src/main/team-profile-graph.worker.ts',
+      'src/main/db/team-profile-graph.worker.ts',
       f.directory,
       'graph-prose.cjs',
     ))

@@ -108,7 +108,7 @@ it('reads through the real graph worker with no main event fold and marks a conc
   f.db.prepare('UPDATE events SET created_at=?').run(historical)
   f.db.prepare('UPDATE work SET created_at=?').run(historical)
   const bundled = await bundleAWorker(
-    'src/main/team-profile-graph.worker.ts',
+    'src/main/db/team-profile-graph.worker.ts',
     f.directory,
     'graph-ipc.cjs',
   )

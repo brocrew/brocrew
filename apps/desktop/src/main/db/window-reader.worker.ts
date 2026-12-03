@@ -1,9 +1,9 @@
-import { sampleWorkerMemoryAfterRead } from './worker-memory'
+import { sampleWorkerMemoryAfterRead } from '../worker-memory'
 import { parentPort, workerData } from 'node:worker_threads'
 import { z } from 'zod'
-import { WindowReadEngine } from './db/window-read-engine'
-import { windowReadQuery } from './database/window-read-protocol'
-import { WindowReadUnavailable } from './database/window-reads'
+import { WindowReadEngine } from './window-read-engine'
+import { windowReadQuery } from '../database/window-read-protocol'
+import { WindowReadUnavailable } from '../database/window-reads'
 
 const options = z.object({ file: z.string().min(1), madeBy: z.string().min(1).optional() }).strict()
 const request = z.discriminatedUnion('type', [

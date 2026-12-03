@@ -87,7 +87,7 @@ it('lists a large fictional workspace with resolved question history at the prod
     }),
   )
   const workerFile = await bundleAWorker(
-    'src/main/window-reader.worker.ts',
+    'src/main/db/window-reader.worker.ts',
     directory,
     'window.cjs',
   )

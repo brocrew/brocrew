@@ -543,7 +543,7 @@ test('the database driver rule is keyed by package file, not by the store folder
       violations: [
         {
           rule: { name: 'database-driver-stays-inside' },
-          from: 'apps/desktop/src/main/storage.worker.ts',
+          from: 'apps/desktop/src/main/db/storage.worker.ts',
           to: `node_modules/.pnpm/${folder}/node_modules/better-sqlite3/lib/index.js`,
         },
       ],
@@ -551,7 +551,7 @@ test('the database driver rule is keyed by package file, not by the store folder
     modules: [],
   })
   assert.deepEqual(depcruiseKeys(graph('better-sqlite3@13.0.1')), [
-    'database-driver-stays-inside|apps/desktop/src/main/storage.worker.ts|better-sqlite3/lib/index.js',
+    'database-driver-stays-inside|apps/desktop/src/main/db/storage.worker.ts|better-sqlite3/lib/index.js',
   ])
   assert.deepEqual(
     depcruiseKeys(graph('better-sqlite3@14.0.0')),

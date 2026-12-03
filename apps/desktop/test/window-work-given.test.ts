@@ -269,7 +269,7 @@ it('reads Work cold after a rewrite overtakes its reused read', async () => {
 
 it('executes the window command in a real worker and handles input before its held reply', async () => {
   const f = fixture()
-  const bundle = await bundleAWorker('src/main/window-reader.worker.ts', f.directory, 'work.cjs')
+  const bundle = await bundleAWorker('src/main/db/window-reader.worker.ts', f.directory, 'work.cjs')
   const reader = new WindowWorkerReader(new Worker(bundle, { workerData: { file: f.file } }))
   let release!: () => void
   const hold = new Promise<void>((resolve) => {
@@ -374,7 +374,7 @@ it('settles a pending read on close and never starts another one', async () => {
 it('admits Files and listing while two Work replies still hold their reader permits', async () => {
   const f = fixture()
   const bundle = await bundleAWorker(
-    'src/main/window-reader.worker.ts',
+    'src/main/db/window-reader.worker.ts',
     f.directory,
     'headroom.cjs',
   )

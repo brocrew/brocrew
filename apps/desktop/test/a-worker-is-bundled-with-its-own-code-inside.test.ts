@@ -11,15 +11,17 @@ describe('what a worker bundle leaves outside', () => {
     expect(isLeftOutside('D:\\a\\brobot2\\apps\\desktop\\src\\main\\window-reader.worker.ts')).toBe(
       false,
     )
-    expect(isLeftOutside('D:/a/brobot2/apps/desktop/src/main/window-reader.worker.ts')).toBe(false)
+    expect(isLeftOutside('D:/a/brobot2/apps/desktop/src/main/db/window-reader.worker.ts')).toBe(
+      false,
+    )
     expect(isLeftOutside('\\\\server\\share\\brobot2\\worker.ts')).toBe(false)
-    expect(isLeftOutside('apps/desktop/src/main/window-reader.worker.ts')).toBe(false)
+    expect(isLeftOutside('apps/desktop/src/main/db/window-reader.worker.ts')).toBe(false)
     expect(isLeftOutside('apps\\desktop\\src\\main\\window-reader.worker.ts')).toBe(false)
   })
 
   it('this repository’s own code by every other spelling goes inside', () => {
     expect(
-      isLeftOutside('/home/runner/brobot2/apps/desktop/src/main/window-reader.worker.ts'),
+      isLeftOutside('/home/runner/brobot2/apps/desktop/src/main/db/window-reader.worker.ts'),
     ).toBe(false)
     expect(isLeftOutside('./window-reader')).toBe(false)
     expect(isLeftOutside('../db/connection')).toBe(false)

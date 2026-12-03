@@ -1,5 +1,5 @@
 import { withWorkerMemory } from '../worker-memory'
-import startWorker from '../limits-reader.worker?nodeWorker'
+import startWorker from './limits-reader.worker?nodeWorker'
 import { LimitsWorkerTransport } from './limits-worker-transport'
 
 export function startLimitsReader(file: string): LimitsWorkerTransport {

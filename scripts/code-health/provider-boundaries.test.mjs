@@ -27,7 +27,7 @@ for (const [name, importer, target, rule] of [
   ],
   [
     'driver outside the layer',
-    'apps/desktop/src/main/storage.worker.ts',
+    'apps/desktop/src/main/db/storage.worker.ts',
     'node_modules/better-sqlite3/index.js',
     'database-driver-stays-inside',
   ],

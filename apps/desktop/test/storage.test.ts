@@ -595,7 +595,7 @@ it('retains its two worker permits until confirmed exit after abort, failure and
 
 it('runs the actual production filesystem worker while its caller remains schedulable', async () => {
   for (let n = 0; n < 120; n++) await file(join(roots.workspace, `directory-${n}`, 'file'), 10)
-  const bundle = await bundleAWorker('src/main/storage.worker.ts', folder, 'storage.cjs')
+  const bundle = await bundleAWorker('src/main/db/storage.worker.ts', folder, 'storage.cjs')
   const workers: Worker[] = []
   const service = new StorageService(roots, (workerRoots, request) => {
     const worker = new Worker(bundle, { workerData: { roots: workerRoots, request } })

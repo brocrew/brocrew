@@ -364,7 +364,7 @@ it('continues an empty bounded page into a workspace with more than ten thousand
   const after = pastWorkStart(query, null, lastCursor)
   const finalSource = w.store.pastWorkSearchSource(caller, undefined, after)!
   const bundle = await bundleAWorker(
-    'src/main/past-work-search.worker.ts',
+    'src/main/db/past-work-search.worker.ts',
     w.directory,
     'past-work.cjs',
   )
@@ -883,7 +883,7 @@ it('continues a recent-first transcript preview through the real worker', async 
       .run(1_800_000_000_000 + i, id)
   }
   const entry = await bundleAWorker(
-    'src/main/past-work-search.worker.ts',
+    'src/main/db/past-work-search.worker.ts',
     w.directory,
     'preview.cjs',
   )

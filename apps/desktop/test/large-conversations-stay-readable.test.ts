@@ -235,7 +235,7 @@ it.each(['rows', 'bytes', 'reply', 'cancelled', 'unread'] as const)(
       }
       if (reason === 'reply') {
         const workerFile = await bundleAWorker(
-          'src/main/window-reader.worker.ts',
+          'src/main/db/window-reader.worker.ts',
           directory,
           'reader.cjs',
         )

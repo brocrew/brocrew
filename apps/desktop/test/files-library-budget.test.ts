@@ -191,7 +191,7 @@ it('completes a fictional 10000-keep snapshot with indexed canonical metadata be
       }),
     )
     const bundle = await bundleAWorker(
-      'src/main/files-library.worker.ts',
+      'src/main/db/files-library.worker.ts',
       f.directory,
       'scale-worker.cjs',
     )

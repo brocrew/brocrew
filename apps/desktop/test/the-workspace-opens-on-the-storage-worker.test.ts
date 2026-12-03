@@ -39,7 +39,7 @@ const folders: string[] = []
 const open: AppDatabase[] = []
 beforeAll(async () => {
   bundles = mkdtempSync(join(tmpdir(), 'brobot-opening-bundle-'))
-  storage = await bundleAWorker('src/main/storage.worker.ts', bundles, 'storage.cjs')
+  storage = await bundleAWorker('src/main/db/storage.worker.ts', bundles, 'storage.cjs')
   build = await buildLineage(MIGRATIONS)
 }, 120_000)
 afterAll(() => {

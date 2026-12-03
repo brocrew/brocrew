@@ -37,4 +37,4 @@ Database.prototype.prepare = function (this: Database.Database, sql: string) {
   })
 } as typeof prepare
 
-void import('../../src/main/limits-reader.worker')
+void import('../../src/main/db/limits-reader.worker')

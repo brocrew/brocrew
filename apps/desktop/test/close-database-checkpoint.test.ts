@@ -82,7 +82,7 @@ it('recovers committed rows after the storage worker meets a locked checkpoint',
   writer.exec('CREATE TABLE kept(n); INSERT INTO kept VALUES(1)')
   const reader = new Database(file, { readonly: true })
   try {
-    const storage = await bundleAWorker('src/main/storage.worker.ts', root, 'storage.cjs')
+    const storage = await bundleAWorker('src/main/db/storage.worker.ts', root, 'storage.cjs')
     reader.exec('BEGIN')
     expect(reader.prepare('SELECT n FROM kept').get()).toEqual({ n: 1 })
     writer.exec('INSERT INTO kept VALUES(2)')

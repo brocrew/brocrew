@@ -1,5 +1,5 @@
 import { withWorkerMemory } from '../worker-memory'
-import startWorker from '../window-reader.worker?nodeWorker'
+import startWorker from './window-reader.worker?nodeWorker'
 import { debugIsOn, logDebug } from '../logging/log'
 import { WindowReaderLifetime, WindowWorkerReader } from './window-worker-reader'
 import type { WindowStoreReader } from '../database/window-read-protocol'

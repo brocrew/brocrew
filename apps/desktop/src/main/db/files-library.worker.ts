@@ -1,9 +1,9 @@
-import './worker-memory'
+import '../worker-memory'
 import { parentPort, workerData } from 'node:worker_threads'
 import { z } from 'zod'
-import { readerWorkCallbacks } from './db/reader-work-callbacks'
-import { FilesLibraryEngine } from './db/files-library-engine'
-import { filesLibraryRequest, libraryReadContext } from '../shared/files-library'
+import { readerWorkCallbacks } from './reader-work-callbacks'
+import { FilesLibraryEngine } from './files-library-engine'
+import { filesLibraryRequest, libraryReadContext } from '../../shared/files-library'
 
 const options = z.strictObject({ file: z.string().min(1) })
 const incoming = z.strictObject({

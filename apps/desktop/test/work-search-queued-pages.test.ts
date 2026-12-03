@@ -61,7 +61,7 @@ beforeAll(async () => {
     approvalMode: 'ask',
     service: true,
   })
-  await bundleAWorker('src/main/work-search.worker.ts', directory, 'search.cjs')
+  await bundleAWorker('src/main/db/work-search.worker.ts', directory, 'search.cjs')
 })
 afterAll(() => {
   db.close()

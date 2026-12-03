@@ -6,7 +6,11 @@ import { bundleAWorker } from '../apps/desktop/test/helpers/bundle-a-worker.ts'
 
 const output = resolve(process.argv[2] ?? 'window-query-only')
 mkdirSync(output, { recursive: true })
-const worker = await bundleAWorker('src/main/window-reader.worker.ts', output, 'window-reader.cjs')
+const worker = await bundleAWorker(
+  'src/main/db/window-reader.worker.ts',
+  output,
+  'window-reader.cjs',
+)
 const git = (...args) => execFileSync('git', args, { encoding: 'utf8' }).trim()
 const manifest = {
   source: git('rev-parse', 'HEAD'),

@@ -1,15 +1,15 @@
-import './worker-memory'
+import '../worker-memory'
 import { parentPort, workerData } from 'node:worker_threads'
-import { closeDatabase, openLogHolder } from './db/close-database'
-import { trimOldEvents, type EventTrimWrite } from './db/event-retention'
-import { describeOpenFailure, openWorkspaceDatabase } from './db/open-workspace-database'
-import { inspectCompaction, writeCompactedWorkspace } from './db/workspace-compaction'
+import { closeDatabase, openLogHolder } from './close-database'
+import { trimOldEvents, type EventTrimWrite } from './event-retention'
+import { describeOpenFailure, openWorkspaceDatabase } from './open-workspace-database'
+import { inspectCompaction, writeCompactedWorkspace } from './workspace-compaction'
 import {
   StorageEngine,
   storageReason,
   type StorageRequest,
   type StorageRoots,
-} from './storage/engine'
+} from '../storage/engine'
 
 const port = parentPort
 if (port) {
