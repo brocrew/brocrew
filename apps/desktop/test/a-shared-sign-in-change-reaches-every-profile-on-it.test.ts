@@ -202,6 +202,14 @@ describe('a shared sign-in’s change reaches every profile on it, and nothing e
       expect(held(stopped)).toBe(true)
     })
 
+    it('live mail stays held when the reporter cannot name the account it left', async () => {
+      const recipient = await lifeOn('willow', OLD)
+      const reporter = await lifeOn('willow', null)
+      const mail = holdMail(recipient.id, 'codex', 'willow', recipient.lifeSince)
+      itReportsAMove(reporter, null)
+      expect(held(mail)).toBe(true)
+    })
+
     it('stopped Claude mail still goes: its sign-in change reaches every life', async () => {
       const stopped = holdMail('sess_stopped_claude', 'claude', 'fern', clock - 500)
       ;(

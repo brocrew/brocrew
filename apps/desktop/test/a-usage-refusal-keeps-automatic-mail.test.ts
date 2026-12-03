@@ -143,6 +143,11 @@ it.each([
         )
         for (const handle of [recipient, handles.at(-1)!]) {
           Object.defineProperty(handle, 'checkSignIn', { value: async () => true })
+          // A shared Codex sign-in reaches the lives on the account it names, so both lives name one.
+          if (provider === 'codex')
+            Object.defineProperty(handle, 'signInTag', {
+              value: () => 'native-account:fictional-shared',
+            })
         }
         await host.send(peer, NEW_LOGIN_TURN, window)
         await waitFor(
