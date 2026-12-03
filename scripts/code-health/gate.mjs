@@ -411,15 +411,24 @@ function cloneReference(argv) {
 }
 
 const external = (file) => /(^|\/)node_modules\//.test(rel(file))
+// Rules whose target is a package: the key names the package file, not the store's versioned folder.
+const PACKAGE_TARGET_RULES = new Set([
+  'plugin-code-not-to-provider-sdks',
+  'database-driver-stays-inside',
+])
+const keyedTarget = (v) =>
+  v.rule.name === 'database-driver-stays-inside'
+    ? rel(v.to).replace(/^.*node_modules\//, '')
+    : rel(v.to)
 export const depcruiseKeys = (report) => [
   ...report.summary.violations
     .filter(
       (v) =>
         v.rule.name !== 'no-circular' &&
         !external(v.from) &&
-        (v.rule.name === 'plugin-code-not-to-provider-sdks' || !external(v.to)),
+        (PACKAGE_TARGET_RULES.has(v.rule.name) || !external(v.to)),
     )
-    .map((v) => `${v.rule.name}|${rel(v.from)}|${rel(v.to)}`),
+    .map((v) => `${v.rule.name}|${rel(v.from)}|${keyedTarget(v)}`),
   ...report.modules.flatMap((m) =>
     m.dependencies
       .filter((d) => d.circular && !external(m.source) && !external(d.resolved))

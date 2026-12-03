@@ -17,12 +17,30 @@ for (const [name, importer, target, rule] of [
     'engine to storage read machinery',
     'apps/desktop/src/main/runtime/host.ts',
     'apps/desktop/src/main/db/window-read-engine.ts',
-    'engine-not-to-storage-read-machinery',
+    ['database-internals-not-imported-by-value', 'engine-not-to-storage-read-machinery'],
   ],
   [
     'engine names a storage read type',
     'apps/desktop/src/main/runtime/host-types.ts',
     'apps/desktop/src/main/db/window-fold-checkpoint.ts',
+    'database-internals-not-imported-as-types',
+  ],
+  [
+    'driver outside the layer',
+    'apps/desktop/src/main/storage.worker.ts',
+    'node_modules/better-sqlite3/index.js',
+    'database-driver-stays-inside',
+  ],
+  [
+    'driver in a recovery opener',
+    'apps/desktop/src/main/recovery/copy-check.ts',
+    'node_modules/better-sqlite3/index.js',
+    null,
+  ],
+  [
+    'driver in the layer',
+    'apps/desktop/src/main/db/connection.ts',
+    'node_modules/better-sqlite3/index.js',
     null,
   ],
   [
@@ -119,6 +137,13 @@ for (const [name, importer, target, rule] of [
       )
       let relative = path.relative(path.dirname(importer), target).replaceAll(path.sep, '/')
       if (!relative.startsWith('.')) relative = './' + relative
+      if (name.startsWith('driver ')) {
+        put(
+          'node_modules/better-sqlite3/package.json',
+          '{"name":"better-sqlite3","main":"index.js"}',
+        )
+        relative = 'better-sqlite3'
+      }
       if (name === 'package subpath' || name === 'neutral interface') {
         put(
           'packages/runtime/package.json',
@@ -153,7 +178,7 @@ for (const [name, importer, target, rule] of [
       assert.notEqual(scan.stdout.trim(), '', scan.stderr)
       const graph = JSON.parse(scan.stdout)
       const violations = graph.summary.violations.map((v) => v.rule.name)
-      assert.deepEqual(violations, rule === null ? [] : [rule], scan.stderr)
+      assert.deepEqual(violations, [rule ?? []].flat(), scan.stderr)
       assert.equal(scan.status, 0, scan.stderr)
     } finally {
       fs.rmSync(dir, { recursive: true, force: true })
