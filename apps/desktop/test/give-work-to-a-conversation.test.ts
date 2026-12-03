@@ -3,11 +3,11 @@ import { navigationReply } from './helpers/navigation-reply'
 import { aServiceWorld } from './helpers/a-service-world'
 import {
   closeHostFixture,
-  fixtureProviderConfig,
   neutralHostDeps,
   syntheticProviderHome,
   waitFor,
   RecordingSink as PersonSink,
+  fixtureLaunches,
 } from './lib/host-fixture'
 import { mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -21,7 +21,6 @@ import { type AppDatabase, openDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost, type CallerIdentity } from '../src/main/runtime/runtime-host'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { agentCallerId, agentToolsFor } from '../src/main/runtime/agent-tools'
 import { resourcesRoot } from '../src/main/resources/resources'
 
@@ -74,11 +73,9 @@ describe('give_work goes to the conversation the giver names', () => {
         return runtime
       },
       prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
+      ...fixtureLaunches(() => userData),
       newSessionId: () => `sess_${++counter}`,
       now: () => clock++,
-      readProviderConfig: fixtureProviderConfig,
     })
   })
 

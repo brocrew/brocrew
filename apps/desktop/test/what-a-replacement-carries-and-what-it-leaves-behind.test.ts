@@ -17,14 +17,13 @@ import { RuntimeHost, THE_APP_ITSELF } from './helpers/giver-notice-host'
 import { RuntimeHost as ProductRuntimeHost } from '../src/main/runtime/runtime-host'
 import type { WorkReconciler } from '../src/main/runtime/work-reconciliation'
 import { type ToolName } from '../src/main/runtime/agent-tools'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { TASK_IS_OPEN } from '../src/shared/work-report-contracts'
 import { seedHistoricalSuccessor } from './lib/historical-replacement'
 import {
-  fixtureProviderConfig,
   RecordingSink,
   syntheticProviderHome,
   neutralHostDeps,
+  fixtureLaunches,
 } from './lib/host-fixture'
 import { callAs } from './helpers/call-tool'
 
@@ -55,11 +54,9 @@ describe('what a replacement carries, and what it leaves behind', () => {
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new FakeRuntime(provider, { sessions: issued }),
       prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
+      ...fixtureLaunches(() => userData),
       newSessionId: () => `sess_${++counter}`,
       now: tick,
-      readProviderConfig: fixtureProviderConfig,
     })
     hosts.push(built)
     return built

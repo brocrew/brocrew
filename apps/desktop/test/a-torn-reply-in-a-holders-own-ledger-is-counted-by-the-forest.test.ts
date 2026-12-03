@@ -2,8 +2,7 @@ import { newConversationGive } from './lib/give-fixture'
 import { personOpener } from './helpers/person-opens-session'
 import { ToolWatchingResumeRuntime as ToolWatchingRuntime } from './lib/provider-double'
 import { forestOf } from './lib/forest-of-host'
-import { RecordingSink, fixtureProviderConfig, syntheticProviderHome } from './lib/host-fixture'
-import { join } from 'node:path'
+import { RecordingSink, syntheticProviderHome, fixtureLaunches } from './lib/host-fixture'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { FakeProviderSessions } from '@brobot2/runtime/testing'
 import type { AgentToolset } from '@brobot2/runtime'
@@ -12,7 +11,6 @@ import type { AppDatabase } from '../src/main/db/connection'
 import type { SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
 import type { ToolName } from '../src/main/runtime/agent-tools'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
 
 /**
@@ -61,11 +59,9 @@ describe('a torn reply in a holder’s own ledger is counted by the forest', () 
     host = scratch.host({
       createRuntime: (provider: Provider) => new ToolWatchingRuntime(provider, handed, issued),
       prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
+      ...fixtureLaunches(() => userData),
       newSessionId: () => `sess_${++counter}`,
       now: tick,
-      readProviderConfig: fixtureProviderConfig,
     })
   })
 

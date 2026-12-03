@@ -23,7 +23,6 @@ import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
 import type { ToolName } from '../src/main/runtime/agent-tools'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import PersonsQueue from '../src/renderer/src/components/PersonsQueue.vue'
 import { attentionQueue, type AttentionRequest } from '../src/renderer/src/lib/attention'
 import {
@@ -42,10 +41,10 @@ import { createWindow, foldWindow, openAt } from '../src/renderer/src/lib/transc
 import { isRefusal } from '../src/renderer/src/lib/user-input-offer'
 import { decisionReading, readingSentence } from '../src/shared/questions'
 import {
-  fixtureProviderConfig,
   syntheticProviderHome,
   neutralHostDeps,
   RecordingSink,
+  fixtureLaunches,
 } from './lib/host-fixture'
 import { pollUntil } from './helpers/test-timing'
 
@@ -136,12 +135,10 @@ class HostWorld {
       createRuntime: (provider: Provider) =>
         new ToolWatchingResumeRuntime(provider, this.handed, this.issued),
       prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
+      ...fixtureLaunches(() => userData),
       newSessionId: () => `sess_${String(++this.counter)}`,
       now: this.tick,
       announce: () => {},
-      readProviderConfig: fixtureProviderConfig,
     })
     this.hosts.push(built)
     return built

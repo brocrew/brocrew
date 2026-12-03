@@ -2,10 +2,10 @@ import { ProviderDouble } from './lib/provider-double'
 import { RuntimeHost, THE_APP_ITSELF } from './helpers/giver-notice-host'
 import { waitFor } from './lib/f093-host'
 import {
-  fixtureProviderConfig,
   RecordingSink,
   syntheticProviderHome,
   neutralHostDeps,
+  fixtureLaunches,
 } from './lib/host-fixture'
 
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -21,7 +21,6 @@ import { createSessionStore, type SessionStore } from '../src/main/db/session-st
 import { resourcesRoot } from '../src/main/resources/resources'
 import { agentToolsFor } from '../src/main/runtime/agent-tools'
 import { wholeAnswerOn as fullCall } from './helpers/call-tool'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { DEFAULT_PROFILE_ID } from '../src/shared/runtime-ipc'
 
@@ -80,13 +79,11 @@ describe('an agent’s record — the cases beyond what-an-agent-has-done', () =
       resourcesRoot: () => resourcesRoot(userData),
       createRuntime: (provider: Provider) => new ProviderDouble(provider, handles, issued),
       prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
+      ...fixtureLaunches(() => userData),
       newSessionId: () => `sess_${++counter}`,
       now: tick,
       interruptWaitMs: 40,
       announce: () => {},
-      readProviderConfig: fixtureProviderConfig,
     })
 
   beforeEach(() => {

@@ -18,7 +18,6 @@ import type { RuntimeEventSink, RuntimeHostDeps } from './helpers/giver-notice-h
 import { readSessionInstructions } from '../src/main/runtime/instructions'
 import { thisConversationSpans } from '../src/main/runtime/factory-text'
 import type { TextPackRead } from '../src/main/skills/text-pack'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { PERSON_LAST_WROTE_WITHIN_TURNS } from '../src/main/db/session-store'
 import { THE_APP_ITSELF } from './helpers/giver-notice-host'
 import {
@@ -41,8 +40,8 @@ import {
 import {
   RecordingSink,
   syntheticProviderHome,
-  fixtureProviderConfig,
   neutralHostDeps,
+  fixtureLaunches,
 } from './lib/host-fixture'
 import { callOn } from './helpers/call-tool'
 import { waitFor } from './helpers/test-timing'
@@ -163,12 +162,10 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
             },
           }
         : {}),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
+      ...fixtureLaunches(() => userData),
       newSessionId: () => `sess_${++counter}`,
       now: tick,
       ...extra,
-      readProviderConfig: fixtureProviderConfig,
     })
     hosts.push(built)
     return built

@@ -1,5 +1,5 @@
 import { seedLegacyMcpGrant } from './lib/legacy-mcp-grant-fixture'
-import { fixtureProviderConfig } from './lib/host-fixture'
+import { fixtureLaunches } from './lib/host-fixture'
 import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
 import type { SessionInstructions } from '../src/shared/instruction-contracts'
 import { mkdirSync } from 'node:fs'
@@ -12,7 +12,6 @@ import type { AppDatabase } from '../src/main/db/connection'
 import { type SessionStore } from '../src/main/db/session-store'
 import { NULL_SESSION_STORE } from './lib/null-session-store'
 import type { RuntimeEventSink, RuntimeHost } from '../src/main/runtime/runtime-host'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { executeRuntimeCommand, refusedDuringAQuit } from '../src/main/runtime/ipc'
 import {
   DEFAULT_PROFILE_ID,
@@ -109,13 +108,11 @@ describe('558 · every identity he has', () => {
         mkdirSync(home, { recursive: true })
         return home
       },
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
+      ...fixtureLaunches(() => userData),
       newSessionId: () => `sess_${++counter}`,
       now: tick,
       // `persons` comes from the store's record of each commit, and is pinned in its own file.
       announce: (change) => void (change.what !== 'persons' && said.push(change)),
-      readProviderConfig: fixtureProviderConfig,
       readInstructions: () => ({
         instructions: NOTHING_INJECTED,
         systemHint: undefined,

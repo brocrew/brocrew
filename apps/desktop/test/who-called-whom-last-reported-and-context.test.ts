@@ -1,4 +1,4 @@
-import { closeHostFixture } from './lib/host-fixture'
+import { closeHostFixture, fixtureLaunches } from './lib/host-fixture'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { appendFileSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -14,10 +14,9 @@ import { openDatabase, type AppDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import type { LastReported } from '../src/shared/who-called-whom'
 import { linesOf } from './helpers/provider-lines'
-import { fixtureProviderConfig, syntheticProviderHome } from './lib/host-fixture'
+import { syntheticProviderHome } from './lib/host-fixture'
 
 /**
  * # 20f1a2a0 · feat(panel): who-called-whom says what each conversation last reported
@@ -88,11 +87,9 @@ describe('20f1a2a0 · what each named conversation last reported', () => {
       exportDirectory: () => join(userData, 'exports'),
       createRuntime: (provider: Provider) => new FakeRuntime(provider),
       prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
+      ...fixtureLaunches(() => userData),
       newSessionId: () => `sess_lr_${String(tick())}`,
       now: tick,
-      readProviderConfig: fixtureProviderConfig,
     })
   })
 

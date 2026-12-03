@@ -1,13 +1,11 @@
 import type { TranscriptEvent } from '../src/shared/conversation-events'
-import { join } from 'node:path'
 import { FakeRuntime } from '@brobot2/runtime/testing'
 import type { Provider } from '@brobot2/shared'
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { UNAVAILABLE_REASONS, describeUnavailable } from '../src/main/runtime/session-unavailable'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
-import { RecordingSink, syntheticProviderHome, fixtureProviderConfig } from './lib/host-fixture'
+import { RecordingSink, syntheticProviderHome, fixtureLaunches } from './lib/host-fixture'
 import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
 
 const NOW = 1_800_000_000_000
@@ -30,11 +28,9 @@ describe('504 · the row he cannot press', () => {
     host = scratch.host({
       createRuntime: (provider: Provider) => new FakeRuntime(provider),
       prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
+      ...fixtureLaunches(() => userData),
       newSessionId: () => `sess_504_${String(tick())}`,
       now: tick,
-      readProviderConfig: fixtureProviderConfig,
     })
     window = new RecordingSink('webContents:504')
   })

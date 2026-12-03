@@ -1,4 +1,4 @@
-import { fixtureProviderConfig, neutralHostDeps, syntheticProviderHome } from './lib/host-fixture'
+import { neutralHostDeps, syntheticProviderHome, fixtureLaunches } from './lib/host-fixture'
 import { createHash } from 'node:crypto'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -12,7 +12,6 @@ import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { keepResource, resourcesRoot } from '../src/main/resources/resources'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import type { RuntimeChangeMessage } from '../src/shared/runtime-ipc'
 
 /**
@@ -105,13 +104,11 @@ describe('F046 · titleTheOlderFiles', () => {
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new FakeRuntime(provider, { sessions }),
       prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
+      ...fixtureLaunches(() => userData),
       ...(withResources ? { resourcesRoot: () => resourcesRoot(userData) } : {}),
       newSessionId: () => `sess_${++counter}`,
       now: tick,
       announce: (change) => said.push(change),
-      readProviderConfig: fixtureProviderConfig,
     })
 
   beforeEach(() => {

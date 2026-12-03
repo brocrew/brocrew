@@ -20,7 +20,6 @@ import { createSessionStore, type SessionStore } from '../src/main/db/session-st
 import { RuntimeHost, THE_APP_ITSELF } from '../src/main/runtime/runtime-host'
 import { agentToolsFor } from '../src/main/runtime/agent-tools'
 import { resourcesRoot } from '../src/main/resources/resources'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import {
   DEFAULT_PROFILE_ID,
   type ResumableSessionInfo,
@@ -31,8 +30,8 @@ import {
   RecordingSink,
   syntheticProviderHome,
   neutralHostDeps,
-  fixtureProviderConfig,
   settleFixtureTurns,
+  fixtureLaunches,
 } from './lib/host-fixture'
 import { ProviderDouble, anOpenGate, type ResumeGate } from './lib/provider-double'
 
@@ -101,12 +100,10 @@ describe('the host says who a conversation owes an answer to, and moves the word
       createRuntime: (provider: Provider) =>
         new ProviderDouble(provider, handles, issued, startGate),
       prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
+      ...fixtureLaunches(() => userData),
       newSessionId: () => `sess_${++counter}`,
       now: tick,
       interruptWaitMs: 40,
-      readProviderConfig: fixtureProviderConfig,
       statesMoved: (message) => {
         pushed.push(message)
       },

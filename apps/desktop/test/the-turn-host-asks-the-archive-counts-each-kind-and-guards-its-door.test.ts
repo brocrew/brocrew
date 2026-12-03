@@ -1,4 +1,4 @@
-import { fixtureProviderConfig, syntheticProviderHome } from './lib/host-fixture'
+import { syntheticProviderHome, fixtureLaunches } from './lib/host-fixture'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -9,7 +9,6 @@ import { NO_DISCOVERY } from '../src/main/adopt/discover-sessions'
 import type { SessionStore } from '../src/main/db/session-store'
 import { runtimeCommandSchema } from '../src/main/runtime/ipc'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
 
 /**
@@ -100,11 +99,9 @@ describe('F093 R1 · the host: the archive, each kind counted apart, a compactio
       exportDirectory: () => join(userData, 'exports'),
       createRuntime: (provider: Provider) => new FakeRuntime(provider),
       prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
+      ...fixtureLaunches(() => userData),
       newSessionId: () => `sess_turn_${String(tick())}`,
       now: tick,
-      readProviderConfig: fixtureProviderConfig,
     })
   })
 
