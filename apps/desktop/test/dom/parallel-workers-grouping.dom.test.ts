@@ -1,12 +1,12 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { defineComponent, h, nextTick, shallowReactive } from 'vue'
-import SideRail from '../../src/renderer/src/components/SideRail.vue'
 import TeamWorkspace from '../../src/renderer/src/components/TeamWorkspace.vue'
 import { conversationList, groupWorkers } from '../../src/renderer/src/lib/conversation-list'
 import { createSessionRecord } from '../../src/renderer/src/lib/session-record'
 import type { RuntimeStatesMessage } from '../../src/shared/runtime-ipc'
 import { mount, unmountAll } from './harness'
 import { assertDrawn, drawnReady, inkRects, lineCount } from './drawn'
+import { railOver } from './ordinary-rail-rows.fixture'
 import { identities, workerRows, store, activity } from './parallel-workers-fixture'
 
 async function settle() {
@@ -19,23 +19,18 @@ afterEach(() => {
   delete (window as { api?: unknown }).api
 })
 async function rail(rows = workerRows(), open: unknown[] = [], collapsed = false) {
-  window.api = {
-    runtime: { listResumable: async () => rows, listUnresumable: async () => [] },
-  } as never
   const selected: string[] = []
-  const m = mount(
-    SideRail,
+  const m = await railOver(
+    { resumable: rows },
     {
       onSelect: (id: string) => selected.push(id),
       open,
       activeId: 'recipe-2',
-      place: null,
       agents: identities(rows.length),
       collapsed,
     },
-    { width: 251.68, height: 1000 },
+    { width: 251.68, height: 1000, settle },
   )
-  await settle()
   return Object.assign(m, { selected })
 }
 async function team(rows = workerRows()) {

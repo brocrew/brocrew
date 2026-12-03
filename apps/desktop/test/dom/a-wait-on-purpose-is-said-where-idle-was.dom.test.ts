@@ -3,7 +3,6 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { page } from 'vitest/browser'
 import { defineComponent, h, nextTick, shallowReactive } from 'vue'
 import ConversationPane from '../../src/renderer/src/components/ConversationPane.vue'
-import SideRail from '../../src/renderer/src/components/SideRail.vue'
 import TeamWorkspace from '../../src/renderer/src/components/TeamWorkspace.vue'
 import WorkingTogether from '../../src/renderer/src/components/WorkingTogether.vue'
 import {
@@ -19,6 +18,7 @@ import type { WorkEdge } from '../../src/shared/who-called-whom'
 import { castTheWork } from './cast-reading'
 import { assertClippedButTold, assertDrawn, drawnReady } from './drawn'
 import { META, mount, paneProps, record, unmountAll } from './harness'
+import { railOver } from './ordinary-rail-rows.fixture'
 import { activity, identities, NOW, store, workerRows } from './parallel-workers-fixture'
 
 /**
@@ -70,17 +70,11 @@ function holder(
 }
 
 async function rail(marked: boolean, atWork = false) {
-  const rows = [holder(marked, atWork)]
-  window.api = {
-    runtime: { listResumable: async () => rows, listUnresumable: async () => [] },
-  } as never
-  const m = mount(
-    SideRail,
-    { open: [], activeId: null, place: null, agents: identities(1), collapsed: false },
-    { width: 251.68, height: 1000 },
+  return railOver(
+    { resumable: [holder(marked, atWork)] },
+    { agents: identities(1), collapsed: false },
+    { width: 251.68, height: 1000, settle },
   )
-  await settle()
-  return m
 }
 
 describe('the rail', () => {

@@ -2,11 +2,19 @@ import type { AgentState } from '../../src/shared/agent-state-contracts'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
 import { PROVIDER_DESCRIPTORS } from '@brobot2/shared'
-import SideRail from '../../src/renderer/src/components/SideRail.vue'
 
 import type { ResumableSessionInfo } from '../../src/shared/runtime-ipc'
-import { openableRow, stubbed, type RailApi } from './ordinary-rail-rows.fixture'
-import { mount, unmountAll, visible, type Mounted } from './harness'
+import {
+  drawnOrder,
+  expectEveryListedRowDrawn,
+  openableRow,
+  railOver,
+  said,
+  standingOf,
+  stubbed,
+  type RailApi,
+} from './ordinary-rail-rows.fixture'
+import { unmountAll, visible, type Mounted } from './harness'
 
 /**
  * **D-019 · the rail draws what main pushed over the list it read** — the rail as a person reads
@@ -82,12 +90,6 @@ const answering = (resumable: ResumableSessionInfo[]): RailApi => ({
   },
 })
 
-/** A macrotask and a tick: the fetch is a `Promise.all` inside a `try`, whose hops are not this file's. */
-const settle = async (): Promise<void> => {
-  await new Promise((resolve) => setTimeout(resolve, 0))
-  await nextTick()
-}
-
 /**
  * The rail over a stubbed pair of host lists.
  *
@@ -96,17 +98,12 @@ const settle = async (): Promise<void> => {
  * assertion vacuously.
  */
 async function rail(resumable: ResumableSessionInfo[]): Promise<Mounted> {
-  stubbed().api = answering(resumable)
-  const m = mount(
-    SideRail,
-    { open: [], activeId: null, place: null, onSelect: () => undefined },
-    { width: 251.68, height: 900 },
+  const m = await railOver(
+    { resumable, providerCatalogue: async () => PROVIDER_DESCRIPTORS },
+    { onSelect: () => undefined },
+    { width: 251.68 },
   )
-  await settle()
-  expect(
-    m.host.querySelectorAll('[data-cy^="open-session-"]'),
-    'the stubbed fetch never reached the rail',
-  ).toHaveLength(resumable.length)
+  expectEveryListedRowDrawn(m, { resumable })
   return m
 }
 
@@ -128,25 +125,9 @@ const readAgain = async (m: Mounted): Promise<void> => {
   await nextTick()
 }
 
-/** The session ids of the drawn rows, top to bottom. */
-const drawnOrder = (m: Mounted): (string | null)[] =>
-  [...m.host.querySelectorAll<HTMLElement>('[data-cy^="open-session-"]')].map((row) =>
-    row.getAttribute('data-session-id'),
-  )
-
-/** One row's status line — the `<small>` that carries the standing. */
-const standingOf = (m: Mounted, sessionId: string): HTMLElement => {
-  const line = m.q(`open-session-${sessionId}`).querySelector<HTMLElement>('small[data-standing]')
-  expect(line, `open-session-${sessionId} has no status line`).not.toBeNull()
-  return line!
-}
-
 /** One row's coarse word (`data-standing`). */
 const standing = (m: Mounted, sessionId: string): string | null =>
   standingOf(m, sessionId).getAttribute('data-standing')
-
-/** A text with its runs of whitespace folded, so a template's line breaks do not decide an answer. */
-const said = (el: Element): string => (el.textContent ?? '').replace(/\s+/g, ' ').trim()
 
 /** The state one row says through the door the screen's header and plate read it through. */
 const listedState = (m: Mounted, sessionId: string): AgentState | undefined =>

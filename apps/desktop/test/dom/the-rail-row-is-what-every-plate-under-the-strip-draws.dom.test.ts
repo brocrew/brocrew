@@ -1,11 +1,9 @@
 import type { AgentState } from '../../src/shared/agent-state-contracts'
-import type { LedgerWalk, LedgerWalkKind } from '../../src/shared/question-contracts'
 import type { TranscriptEvent } from '../../src/shared/conversation-events'
 import { afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { answerTheCatalogue } from './answered-catalogue'
 import { nextTick } from 'vue'
 import SessionDrawer from '../../src/renderer/src/components/SessionDrawer.vue'
-import SideRail from '../../src/renderer/src/components/SideRail.vue'
 import { type RailSays, screenFacts } from '../../src/renderer/src/composables/useWhoCalledWhom'
 import { facetsOfState } from '../../src/renderer/src/lib/agent-state'
 import { DRAWER_W_MIN } from '../../src/renderer/src/lib/drawer'
@@ -17,8 +15,18 @@ import { clockTime } from '../../src/shared/clock'
 import type { ResumableSessionInfo, UnresumableSessionInfo } from '../../src/shared/runtime-ipc'
 import { DEFAULT_PROFILE_ID } from '../../src/shared/runtime-ipc'
 import type { WhatIsBeingDone } from '../../src/shared/what-is-being-done'
-import type { SpawnEdge, WhoCalledWhom, WorkEdge } from '../../src/shared/who-called-whom'
+import type { WhoCalledWhom } from '../../src/shared/who-called-whom'
 import { META, drawerProps, mount, permission, unmountAll, type Mounted } from './harness'
+import {
+  drawnOrder,
+  expectEveryListedRowDrawn,
+  railOver,
+  said,
+  standingOf,
+  stubbed,
+  userHomeRow,
+} from './ordinary-rail-rows.fixture'
+import { ayoAtWork, bothSpawnedBy, railOfTheTwo } from './who-called-whom-two-spawned.fixture'
 
 // Rows name providers as the window's catalogue supplies them.
 beforeAll(answerTheCatalogue)
@@ -58,57 +66,12 @@ const DUE = NOW + 3 * 60_000
 
 /* ------------------------------------------------------------------ the drawer's fixtures */
 
-const spawn = (conversation: string, over: Partial<SpawnEdge> = {}): SpawnEdge => ({
-  conversation,
-  identity: 'worker',
-  provider: 'claude',
-  running: 'unwatched',
-  ...over,
-})
-
-const walk = <Row>(rows: readonly Row[], kind: LedgerWalkKind): LedgerWalk<Row> => ({
-  rows,
-  walk: kind,
-  ledgers: rows.length,
-  rowsUnread: 0,
-})
-
 /** ⚑ BroBot spawned both. Ana's process is not running; Ayo's is, parked on its question. */
-const READ: WhoCalledWhom = {
-  conversation: META.sessionId,
-  parent: null,
-  children: walk<SpawnEdge>(
-    [spawn('sess_ana', { running: 'not-running' }), spawn('sess_ayo')],
-    'every-conversation-this-one-spawned',
-  ),
-  workGivenOut: walk<WorkEdge>([], 'every-conversation-this-one-gave-work-to'),
-  workTakenIn: walk<WorkEdge>([], 'every-piece-of-work-this-one-was-given'),
-  readAt: NOW,
-}
+const READ: WhoCalledWhom = bothSpawnedBy(NOW)
 
-/** ⚑ What the band's own reading holds of Ayo: a running process mid-turn. */
-const AYO_AT_WORK: WhatIsBeingDone['conversations'][number] = {
-  conversation: 'sess_ayo',
-  identity: 'worker',
-  told: { said: 'an-activity', phase: 'tool', detail: null },
-  status: 'working',
-  streaming: false,
-  since: NOW - 60_000,
-  context: null,
-}
+const AT_WORK: WhatIsBeingDone = ayoAtWork(NOW)
 
-const AT_WORK: WhatIsBeingDone = { readAt: NOW, conversations: [AYO_AT_WORK] }
-
-/** ⚑ A rail row as the rail draws a conversation it is not fed: the host's one state. */
-const railRow = (state: AgentState): RailSays => ({
-  facets: facetsOfState(state),
-  word: agentStateWords(state),
-})
-
-const RAIL = new Map<string, RailSays>([
-  ['sess_ana', railRow({ is: 'scheduled', dueAt: DUE })],
-  ['sess_ayo', railRow({ is: 'waiting-on-an-answer', from: 'BroBot' })],
-])
+const RAIL = railOfTheTwo(DUE)
 
 /** ⚑ The right panel, over the band's one channel — the strip's chips are the agents under it. */
 function show(rail: ReadonlyMap<string, RailSays> | null, atWork: WhatIsBeingDone = AT_WORK) {
@@ -230,23 +193,10 @@ const hostRow = (
 })
 
 /** A personal Claude conversation found in its provider home stays off the app list. */
-const USER_HOME: UnresumableSessionInfo = {
-  sessionId: 'sess_userhome',
-  provider: 'claude',
-  cwd: '/Users/alex/dev/other/thing',
-  status: 'ended',
-  running: 'not-running',
-  state: { is: 'idle' },
-  named: null,
-  profileId: null,
-  adoptedAt: NOW - 172_800_000,
-  updatedAt: NOW - 7_200_000,
-  hasTranscript: true,
-  lastEnding: 'completed',
-  foundInUserHome: true,
-  restoredFromBundle: false,
-  reason: "one of your own Claude conversations, found in Claude's own folder",
-}
+const USER_HOME = userHomeRow(
+  NOW,
+  "one of your own Claude conversations, found in Claude's own folder",
+)
 
 /** A conversation this window holds — its row is drawn from its record, and what it has heard. */
 const heldRecord = (sessionId: string, cwd: string, events: TranscriptEvent[] = []): unknown => {
@@ -265,61 +215,16 @@ const heldRecord = (sessionId: string, cwd: string, events: TranscriptEvent[] = 
   return record
 }
 
-type RailApi = {
-  runtime: {
-    listResumable: () => Promise<ResumableSessionInfo[]>
-    listUnresumable: () => Promise<UnresumableSessionInfo[]>
-  }
-}
-
-const stubbed = (): { api?: RailApi } => window as unknown as { api?: RailApi }
-
-/** A macrotask and a tick: the fetch is a `Promise.all` inside a `try`, whose hops are not this file's. */
-const settle = async (): Promise<void> => {
-  await new Promise((resolve) => setTimeout(resolve, 0))
-  await nextTick()
-}
-
 /** The rail over a stubbed pair of host lists; the row count makes a fetch that never landed loud. */
 async function rail(rows: {
   resumable: ResumableSessionInfo[]
   unresumable?: UnresumableSessionInfo[]
   open: unknown[]
 }): Promise<Mounted> {
-  stubbed().api = {
-    runtime: {
-      listResumable: () => Promise.resolve(rows.resumable),
-      listUnresumable: () => Promise.resolve(rows.unresumable ?? []),
-    },
-  }
-  const m = mount(
-    SideRail,
-    { open: rows.open, activeId: null, place: null },
-    { width: 251.68, height: 900 },
-  )
-  await settle()
-  expect(
-    m.host.querySelectorAll('[data-cy^="open-session-"]'),
-    'the stubbed fetch never reached the rail',
-  ).toHaveLength(rows.open.length + rows.resumable.length)
+  const m = await railOver(rows, { open: rows.open }, { width: 251.68 })
+  expectEveryListedRowDrawn(m, { resumable: rows.resumable }, rows.open as { sessionId: string }[])
   return m
 }
-
-/** The session ids of the drawn rows, top to bottom. */
-const drawnOrder = (m: Mounted): string[] =>
-  [...m.host.querySelectorAll<HTMLElement>('[data-cy^="open-session-"]')].map(
-    (row) => row.getAttribute('data-session-id') ?? '',
-  )
-
-/** One row's status line — the `<small>` that carries the standing. */
-const standingOf = (m: Mounted, sessionId: string): HTMLElement => {
-  const line = m.q(`open-session-${sessionId}`).querySelector<HTMLElement>('small[data-standing]')
-  expect(line, `open-session-${sessionId} has no status line`).not.toBeNull()
-  return line!
-}
-
-/** A text with its runs of whitespace folded, so a template's line breaks do not decide an answer. */
-const said = (el: Element): string => (el.textContent ?? '').replace(/\s+/g, ' ').trim()
 
 const saysOf = (m: Mounted): ReadonlyMap<string, RailSays> =>
   m.vm.says as ReadonlyMap<string, RailSays>

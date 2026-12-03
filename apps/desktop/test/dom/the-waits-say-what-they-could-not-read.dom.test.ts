@@ -1,8 +1,6 @@
 import type { WhatEachConversationIsWaitingOn } from '../../src/shared/task-contracts'
 import { afterEach, describe, expect, it } from 'vitest'
 import { page } from 'vitest/browser'
-import { nextTick } from 'vue'
-import SideRail from '../../src/renderer/src/components/SideRail.vue'
 import TeamForest from '../../src/renderer/src/components/TeamForest.vue'
 import { forestView } from '../../src/renderer/src/lib/the-forest'
 
@@ -10,6 +8,7 @@ import type { ForestNode, TheWholeForest } from '../../src/shared/the-whole-fore
 import { assertDrawn, drawnReady } from './drawn'
 import { idleConversation } from './conversation-records'
 import { mount, unmountAll, type Mounted } from './harness'
+import { railOver, settleTheRail } from './ordinary-rail-rows.fixture'
 
 /**
  * # 🔴 685 · §2.3 — the waits reading's unread rows, on the rail and on the Team page (`676` F-R18a)
@@ -45,27 +44,17 @@ async function rail(
   width: number,
   waiting: WhatEachConversationIsWaitingOn | null,
 ): Promise<Mounted> {
-  const stub = window as unknown as { api?: unknown }
-  stub.api = {
-    runtime: {
-      listResumable: () => Promise.resolve([]),
-      listUnresumable: () => Promise.resolve([]),
-    },
-  }
-  const m = mount(
-    SideRail,
+  return railOver(
+    {},
+    { open: [conversation('sess_a'), conversation('sess_b')], waiting },
     {
-      open: [conversation('sess_a'), conversation('sess_b')],
-      activeId: null,
-      place: null,
-      waiting,
+      width,
+      settle: async () => {
+        await settleTheRail()
+        await drawnReady()
+      },
     },
-    { width, height: 900 },
   )
-  await new Promise((resolve) => setTimeout(resolve, 0))
-  await nextTick()
-  await drawnReady()
-  return m
 }
 
 afterEach(async () => {

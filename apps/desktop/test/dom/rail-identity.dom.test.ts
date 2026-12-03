@@ -1,16 +1,20 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { nextTick } from 'vue'
 import { PROVIDER_DESCRIPTORS } from '@brobot2/shared'
-import SideRail from '../../src/renderer/src/components/SideRail.vue'
 import TeamWorkspace from '../../src/renderer/src/components/TeamWorkspace.vue'
 import {
   acceptEvent,
   createSessionRecord,
   openWindow,
 } from '../../src/renderer/src/lib/session-record'
-import type { HistoryWindow, RuntimeEventMessage } from '../../src/shared/runtime-ipc'
+import type {
+  HistoryWindow,
+  ResumableSessionInfo,
+  RuntimeEventMessage,
+} from '../../src/shared/runtime-ipc'
 import { drawnReady } from './drawn'
 import { mount, unmountAll, type Mounted } from './harness'
+import { railOver } from './ordinary-rail-rows.fixture'
 import { DEFAULT_PROFILE_ID, DEFAULT_PROFILE_LABEL } from '../../src/shared/runtime-ipc'
 
 /**
@@ -80,22 +84,14 @@ async function rail(
   // of its three sections — which is what two surviving mutation rows measured about this file.
   recorded: unknown[] = [],
 ): Promise<Mounted> {
-  const stub = window as unknown as { api?: unknown }
-  stub.api = {
-    runtime: {
-      listResumable: () => Promise.resolve(recorded),
-      listUnresumable: () => Promise.resolve([]),
+  return railOver(
+    {
+      resumable: recorded as ResumableSessionInfo[],
       providerCatalogue: async () => PROVIDER_DESCRIPTORS,
     },
-  }
-  const m = mount(
-    SideRail,
-    { open, activeId: null, place: null, agents },
-    { width: 200, height: 900 },
+    { open, agents },
+    { width: 200 },
   )
-  await new Promise((resolve) => setTimeout(resolve, 0))
-  await nextTick()
-  return m
 }
 
 /** ⚑ **449 · the roster BOTH surfaces draw from** — the rail's rows and the Team page's cards,

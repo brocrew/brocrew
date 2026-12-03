@@ -1,16 +1,20 @@
-import type { AgentState } from '../../src/shared/agent-state-contracts'
-import type { LedgerWalk, LedgerWalkKind } from '../../src/shared/question-contracts'
 import { afterEach, describe, expect, it } from 'vitest'
 import SessionDrawer from '../../src/renderer/src/components/SessionDrawer.vue'
 import { type RailSays, screenFacts } from '../../src/renderer/src/composables/useWhoCalledWhom'
-import { facetsOfState } from '../../src/renderer/src/lib/agent-state'
 import { DRAWER_W_MAX, DRAWER_W_MIN } from '../../src/renderer/src/lib/drawer'
 import { agentStateWords } from '../../src/shared/agent-state'
 
-import type { SpawnEdge, WhoCalledWhom, WorkEdge } from '../../src/shared/who-called-whom'
+import type { SpawnEdge, WhoCalledWhom } from '../../src/shared/who-called-whom'
 import type { WhatIsBeingDone } from '../../src/shared/what-is-being-done'
 import { META, drawerProps, mount, unmountAll } from './harness'
 import { drawnReady } from './drawn'
+import {
+  ayoAtWork,
+  bothSpawnedBy,
+  railOfTheTwo,
+  spawn,
+  walk,
+} from './who-called-whom-two-spawned.fixture'
 
 /**
  * # 🔴 UI-001 · the right panel's agents say what the rail says
@@ -43,60 +47,13 @@ const NOW = Date.now()
 /** ⚑ Ana's job, three minutes out — the 21:07 / 21:10 of the finding. */
 const DUE = NOW + 3 * 60_000
 
-const spawn = (conversation: string, over: Partial<SpawnEdge> = {}): SpawnEdge => ({
-  conversation,
-  identity: 'worker',
-  provider: 'claude',
-  running: 'unwatched',
-  ...over,
-})
-
-const walk = <Row>(rows: readonly Row[], kind: LedgerWalkKind): LedgerWalk<Row> => ({
-  rows,
-  walk: kind,
-  ledgers: rows.length,
-  rowsUnread: 0,
-})
-
 /** ⚑ BroBot spawned both. Ana's process is not running; Ayo's is, parked on its question. */
-const READ: WhoCalledWhom = {
-  conversation: META.sessionId,
-  parent: null,
-  children: walk<SpawnEdge>(
-    [spawn('sess_ana', { running: 'not-running' }), spawn('sess_ayo')],
-    'every-conversation-this-one-spawned',
-  ),
-  workGivenOut: walk<WorkEdge>([], 'every-conversation-this-one-gave-work-to'),
-  workTakenIn: walk<WorkEdge>([], 'every-piece-of-work-this-one-was-given'),
-  readAt: NOW,
-}
+const READ: WhoCalledWhom = bothSpawnedBy(NOW)
 
 /** ⚑ What the band's own reading holds of Ayo: a running process mid-turn. */
-const AT_WORK: WhatIsBeingDone = {
-  readAt: NOW,
-  conversations: [
-    {
-      conversation: 'sess_ayo',
-      identity: 'worker',
-      told: { said: 'an-activity', phase: 'tool', detail: null },
-      status: 'working',
-      streaming: false,
-      since: NOW - 60_000,
-      context: null,
-    },
-  ],
-}
+const AT_WORK: WhatIsBeingDone = ayoAtWork(NOW)
 
-/** ⚑ A rail row as the rail draws a conversation it is not fed: the host's one state. */
-const hostRow = (state: AgentState): RailSays => ({
-  facets: facetsOfState(state),
-  word: agentStateWords(state),
-})
-
-const RAIL = new Map<string, RailSays>([
-  ['sess_ana', hostRow({ is: 'scheduled', dueAt: DUE })],
-  ['sess_ayo', hostRow({ is: 'waiting-on-an-answer', from: 'BroBot' })],
-])
+const RAIL = railOfTheTwo(DUE)
 
 function show(
   rail: ReadonlyMap<string, RailSays> | null,

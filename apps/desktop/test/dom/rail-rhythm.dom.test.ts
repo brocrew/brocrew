@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { page } from 'vitest/browser'
 import { nextTick } from 'vue'
-import SideRail from '../../src/renderer/src/components/SideRail.vue'
 import { createSessionRecord } from '../../src/renderer/src/lib/session-record'
 import type { AgentIdentities } from '../../src/shared/runtime-ipc'
-import { mount, unmountAll, type Mounted } from './harness'
+import { unmountAll, type Mounted } from './harness'
+import { railOver } from './ordinary-rail-rows.fixture'
 import { aRoster, anIdentity } from './identity-fixture'
 
 /** Rail geometry, compact text, and footer placement at both shipped widths. */
@@ -52,21 +52,7 @@ async function rail(
   // ⛔ **The window before the mount.** `--rail-w` is a media query now, and a token read after a
   // viewport change but a layout taken before it would be two different rails in one assertion.
   await page.viewport(window_, 900)
-  const stub = window as unknown as { api?: unknown }
-  stub.api = {
-    runtime: {
-      listResumable: () => Promise.resolve([]),
-      listUnresumable: () => Promise.resolve([]),
-    },
-  }
-  const m = mount(
-    SideRail,
-    { open, activeId: null, place: null, agents: agents(), ...props },
-    { width: railWidth(), height },
-  )
-  await new Promise((resolve) => setTimeout(resolve, 0))
-  await nextTick()
-  return m
+  return railOver({}, { open, agents: agents(), ...props }, { width: railWidth(), height })
 }
 
 /** The token, resolved — never the constant, so the mount box is the width the app would give it. */

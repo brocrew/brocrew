@@ -17,7 +17,13 @@ import {
   type Mounted,
 } from './harness'
 import { recordingPage } from './library-recording-fixture'
-import { heldRecord, ordinaryRowBase, stubbed } from './ordinary-rail-rows.fixture'
+import {
+  heldRecord,
+  ordinaryRowBase,
+  railCountingPresses,
+  stubbed,
+  userHomeRow,
+} from './ordinary-rail-rows.fixture'
 
 beforeAll(answerTheCatalogue) // Rows name providers as the window's catalogue supplies them.
 
@@ -106,25 +112,11 @@ const INERT: ResumableSessionInfo = {
  * ⚠️ **It is still here, and it has to be.** It is the fixture for both halves of `154`: that the
  * rail does not draw it, and that the Sessions page still does, with every control it ever had.
  */
-const USER_HOME: UnresumableSessionInfo = {
-  sessionId: 'sess_userhome',
-  provider: 'claude',
-  cwd: '/Users/alex/dev/other/thing',
-  status: 'ended',
-  running: 'not-running',
-  state: { is: 'idle' },
-  named: null,
-  profileId: null,
-  adoptedAt: NOW - 172_800_000,
-  updatedAt: NOW - 7_200_000,
-  hasTranscript: true,
-  lastEnding: 'completed',
-  foundInUserHome: true,
-  restoredFromBundle: false,
-  reason:
-    "one of your own Claude conversations, found in Claude's own folder — BroBot can read it " +
+const USER_HOME = userHomeRow(
+  NOW,
+  "one of your own Claude conversations, found in Claude's own folder — BroBot can read it " +
     "here, but a reopen would start Claude in BroCrew's own folder, where this conversation is not",
-}
+)
 
 /**
  * A conversation THIS APP ran whose ref no longer parses: unresumable, and we hold its messages.
@@ -167,53 +159,15 @@ const heldHere = (sessionId: string, cwd: string, profileId?: string): unknown =
  * microtask hops before the first painted row is an implementation detail this file does not own.
  * The row-count assertion at the end is what makes a fetch that never landed loud instead of silent.
  */
-async function rail(
+const rail = (
   rows: { resumable?: ResumableSessionInfo[]; unresumable?: UnresumableSessionInfo[] } = {},
   props: Record<string, unknown> = {},
-): Promise<Mounted & { selected: string[] }> {
-  const selected: string[] = []
-  stubbed().api = {
-    runtime: {
-      listResumable: () => Promise.resolve(rows.resumable ?? []),
-      listUnresumable: () => Promise.resolve(rows.unresumable ?? []),
-    },
-  }
-  const m = mount(
-    SideRail,
-    {
-      open: [],
-      activeId: null,
-      place: null,
-      onSelect: (id: string) => selected.push(id),
-      ...props,
-    },
-    // ⛔ **200px, the width the ticket is about.** Every layout claim below is only worth making at
-    // the real size.
-    { width: 200, height: 900 },
-  )
-  await new Promise((resolve) => setTimeout(resolve, 0))
-  await nextTick()
-  // ⚠️ **The guard that makes every negative in this file mean something.** A fetch that never
-  // landed would leave the list empty and satisfy every "the rail does not show X" below. ⚑ One row
-  // per conversation: a host row this window also holds is drawn ONCE, from its record.
-  const held = new Set(
-    ((props.open as { sessionId: string }[] | undefined) ?? []).map((r) => r.sessionId),
-  )
-  const expected =
-    held.size +
-    [...(rows.resumable ?? []), ...(rows.unresumable ?? [])].filter(
-      // ⛔ **`foundInUserHome` subtracts, since 154** — as `restoredFromBundle` does (214).
-      (session) =>
-        !held.has(session.sessionId) &&
-        !('foundInUserHome' in session && session.foundInUserHome) &&
-        !('restoredFromBundle' in session && session.restoredFromBundle),
-    ).length
-  expect(
-    m.host.querySelectorAll('[data-cy^="open-session-"]'),
-    'the stubbed fetch never reached the rail',
-  ).toHaveLength(expected)
-  return Object.assign(m, { selected })
-}
+): Promise<Mounted & { selected: string[] }> =>
+  // ⛔ **200px, the width the ticket is about.** Every layout claim below is only worth making at
+  // the real size. ⚠️ And the row count inside is **the guard that makes every negative in this file
+  // mean something**: a fetch that never landed would leave the list empty and satisfy every "the
+  // rail does not show X" below.
+  railCountingPresses(rows, props, 200)
 
 /** One row, by session id. */
 const row = (m: Mounted, sessionId: string): HTMLElement => m.q(`open-session-${sessionId}`)

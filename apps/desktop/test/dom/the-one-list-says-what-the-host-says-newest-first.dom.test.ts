@@ -5,7 +5,18 @@ import { nextTick } from 'vue'
 import SideRail from '../../src/renderer/src/components/SideRail.vue'
 
 import type { ResumableSessionInfo, UnresumableSessionInfo } from '../../src/shared/runtime-ipc'
-import { heldRecord, openableRow, ordinaryRowBase, stubbed } from './ordinary-rail-rows.fixture'
+import {
+  drawnOrder,
+  heldRecord,
+  openableRow,
+  ordinaryRowBase,
+  railCountingPresses,
+  said,
+  settleTheRail,
+  standingOf,
+  stubbed,
+  userHomeRow,
+} from './ordinary-rail-rows.fixture'
 import { mount, unmountAll, visible, type Mounted } from './harness'
 
 // Rows name providers as the window's catalogue supplies them.
@@ -72,23 +83,10 @@ const READABLE: ResumableSessionInfo = {
 }
 
 /** A personal Claude conversation found in its provider home stays off the app list. */
-const USER_HOME: UnresumableSessionInfo = {
-  sessionId: 'sess_userhome',
-  provider: 'claude',
-  cwd: '/Users/alex/dev/other/thing',
-  status: 'ended',
-  running: 'not-running',
-  state: { is: 'idle' },
-  named: null,
-  profileId: null,
-  adoptedAt: NOW - 172_800_000,
-  updatedAt: NOW - 7_200_000,
-  hasTranscript: true,
-  lastEnding: 'completed',
-  foundInUserHome: true,
-  restoredFromBundle: false,
-  reason: "one of your own Claude conversations, found in Claude's own folder",
-}
+const USER_HOME = userHomeRow(
+  NOW,
+  "one of your own Claude conversations, found in Claude's own folder",
+)
 
 /**
  * A host row in a given state.
@@ -104,12 +102,6 @@ const hostRow = (
 
 const heldHere = (sessionId: string, cwd: string): unknown => heldRecord(sessionId, cwd, NOW)
 
-/** A macrotask and a tick: the fetch is a `Promise.all` inside a `try`, whose hops are not this file's. */
-const settle = async (): Promise<void> => {
-  await new Promise((resolve) => setTimeout(resolve, 0))
-  await nextTick()
-}
-
 /**
  * The rail over a stubbed pair of host lists, with every press it raises collected.
  *
@@ -117,62 +109,10 @@ const settle = async (): Promise<void> => {
  * conversation this window holds, plus one per listed row it does not (a host row this window also
  * holds is drawn once, from its record), and none for a row found in a person's own folder.
  */
-async function rail(
+const rail = (
   rows: { resumable?: ResumableSessionInfo[]; unresumable?: UnresumableSessionInfo[] } = {},
   props: Record<string, unknown> = {},
-): Promise<Mounted & { selected: string[] }> {
-  const selected: string[] = []
-  stubbed().api = {
-    runtime: {
-      listResumable: () => Promise.resolve(rows.resumable ?? []),
-      listUnresumable: () => Promise.resolve(rows.unresumable ?? []),
-    },
-  }
-  const m = mount(
-    SideRail,
-    {
-      open: [],
-      activeId: null,
-      place: null,
-      onSelect: (id: string) => selected.push(id),
-      ...props,
-    },
-    { width: 251.68, height: 900 },
-  )
-  await settle()
-  const held = new Set(
-    ((props.open as { sessionId: string }[] | undefined) ?? []).map((r) => r.sessionId),
-  )
-  const expected =
-    held.size +
-    [...(rows.resumable ?? []), ...(rows.unresumable ?? [])].filter(
-      (session) =>
-        !held.has(session.sessionId) &&
-        !('foundInUserHome' in session && session.foundInUserHome) &&
-        !('restoredFromBundle' in session && session.restoredFromBundle),
-    ).length
-  expect(
-    m.host.querySelectorAll('[data-cy^="open-session-"]'),
-    'the stubbed fetch never reached the rail',
-  ).toHaveLength(expected)
-  return Object.assign(m, { selected })
-}
-
-/** The session ids of the drawn rows, top to bottom. */
-const drawnOrder = (m: Mounted): (string | null)[] =>
-  [...m.host.querySelectorAll<HTMLElement>('[data-cy^="open-session-"]')].map((row) =>
-    row.getAttribute('data-session-id'),
-  )
-
-/** One row's status line — the `<small>` that carries the standing. */
-const standingOf = (m: Mounted, sessionId: string): HTMLElement => {
-  const line = m.q(`open-session-${sessionId}`).querySelector<HTMLElement>('small[data-standing]')
-  expect(line, `open-session-${sessionId} has no status line`).not.toBeNull()
-  return line!
-}
-
-/** A text with its runs of whitespace folded, so a template's line breaks do not decide an answer. */
-const said = (el: Element): string => (el.textContent ?? '').replace(/\s+/g, ' ').trim()
+): Promise<Mounted & { selected: string[] }> => railCountingPresses(rows, props, 251.68)
 
 /** The palette is TELEPORTED to `body`, so a query scoped to the rail's own box finds nothing. */
 const inPalette = (cy: string): HTMLElement | null =>
@@ -394,7 +334,7 @@ describe('the palette the rail hosts', () => {
       },
     }
     const waiting = mount(SideRail, { open: [], activeId: null, place: null }, { width: 251.68 })
-    await settle()
+    await settleTheRail()
     await openPalette(waiting)
     const whileWaiting = palettesFoot()
     expect(whileWaiting).toContain('Searched 0 conversations and')
@@ -410,7 +350,7 @@ describe('the palette the rail hosts', () => {
       },
     }
     const failing = mount(SideRail, { open: [], activeId: null, place: null }, { width: 251.68 })
-    await settle()
+    await settleTheRail()
     await vi.waitFor(() => expect(failing.all('conversations-error')).toHaveLength(1), {
       timeout: 3_000,
     })

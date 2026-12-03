@@ -16,6 +16,7 @@ import {
   type ProviderLimitSeen,
 } from '../../src/shared/provider-limit'
 import { mount, parseColor, unmountAll, visible, type Mounted } from './harness'
+import { railOver, settleTheRail } from './ordinary-rail-rows.fixture'
 import { assertClipped, assertDrawn, drawnReady } from './drawn'
 
 const WIDTHS = [251.68, 266.2]
@@ -55,23 +56,17 @@ async function rail(
   needsYouPartial = false,
   queueLooked = true,
 ): Promise<Mounted> {
-  const stub = window as unknown as { api?: unknown }
-  stub.api = {
-    runtime: {
-      providerCatalogue: async () => PROVIDER_DESCRIPTORS,
-      listResumable: () => Promise.resolve([]),
-      listUnresumable: () => Promise.resolve([]),
+  return railOver(
+    { providerCatalogue: async () => PROVIDER_DESCRIPTORS },
+    { needsYou, needsYouPartial, queueLooked, limits },
+    {
+      width,
+      settle: async () => {
+        await settleTheRail()
+        await drawnReady()
+      },
     },
-  }
-  const m = mount(
-    SideRail,
-    { open: [], activeId: null, place: null, needsYou, needsYouPartial, queueLooked, limits },
-    { width, height: 900 },
   )
-  await new Promise((resolve) => setTimeout(resolve, 0))
-  await nextTick()
-  await drawnReady()
-  return m
 }
 
 function plantedBeside(line: HTMLElement, text: string): HTMLElement {

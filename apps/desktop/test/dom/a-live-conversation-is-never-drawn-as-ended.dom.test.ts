@@ -1,9 +1,9 @@
 import { afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { answerTheCatalogue } from './answered-catalogue'
 import { nextTick } from 'vue'
-import SideRail from '../../src/renderer/src/components/SideRail.vue'
 import type { ResumableSessionInfo, UnresumableSessionInfo } from '../../src/shared/runtime-ipc'
-import { mount, unmountAll, visible, type Mounted } from './harness'
+import { unmountAll, visible, type Mounted } from './harness'
+import { railOver, stubbed } from './ordinary-rail-rows.fixture'
 
 // Rows name providers as the window's catalogue supplies them.
 beforeAll(answerTheCatalogue)
@@ -98,15 +98,6 @@ const IN_A_WINDOW: UnresumableSessionInfo = {
   reason: 'no turn was ever taken in this one, so there is nothing to carry on from',
 }
 
-type RailApi = {
-  runtime: {
-    listResumable: () => Promise<ResumableSessionInfo[]>
-    listUnresumable: () => Promise<UnresumableSessionInfo[]>
-  }
-}
-
-const stubbed = (): { api?: RailApi } => window as unknown as { api?: RailApi }
-
 /**
  * The rail at 200px, with both host lists stubbed.
  *
@@ -118,25 +109,12 @@ async function rail(
   rows: { resumable?: ResumableSessionInfo[]; unresumable?: UnresumableSessionInfo[] } = {},
 ): Promise<Mounted & { selected: string[] }> {
   const selected: string[] = []
-  stubbed().api = {
-    runtime: {
-      listResumable: () => Promise.resolve(rows.resumable ?? []),
-      listUnresumable: () => Promise.resolve(rows.unresumable ?? []),
-    },
-  }
-  const m = mount(
-    SideRail,
-    {
-      open: [],
-      activeId: null,
-      place: null,
-      onSelect: (id: string) => selected.push(id),
-    },
+  const m = await railOver(
+    rows,
+    { onSelect: (id: string) => selected.push(id) },
     // ⛔ **200px, the width the rail really is.**
-    { width: 200, height: 900 },
+    { width: 200 },
   )
-  await new Promise((resolve) => setTimeout(resolve, 0))
-  await nextTick()
   return Object.assign(m, { selected })
 }
 

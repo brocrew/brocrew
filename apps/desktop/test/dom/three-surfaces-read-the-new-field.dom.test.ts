@@ -5,12 +5,12 @@ import type {
 import { afterEach, describe, expect, it } from 'vitest'
 import { nextTick } from 'vue'
 import SessionHeader from '../../src/renderer/src/components/SessionHeader.vue'
-import SideRail from '../../src/renderer/src/components/SideRail.vue'
 import { STANDING_LABEL } from '../../src/renderer/src/lib/agent-state'
 import type { CreatedSession } from '../../src/shared/runtime-ipc'
 
 import { CLAIMED, idleConversation } from './conversation-records'
 import { mount, unmountAll, visible, type Mounted } from './harness'
+import { railOver } from './ordinary-rail-rows.fixture'
 
 /**
  * 🔴 **636 · the word a person actually reads on the two surfaces `HO-095` §5.1 names** — the rail
@@ -77,21 +77,7 @@ async function rail(
   open: unknown[],
   waiting: WhatEachConversationIsWaitingOn | null,
 ): Promise<Mounted> {
-  const stub = window as unknown as { api?: unknown }
-  stub.api = {
-    runtime: {
-      listResumable: () => Promise.resolve([]),
-      listUnresumable: () => Promise.resolve([]),
-    },
-  }
-  const m = mount(
-    SideRail,
-    { open, activeId: null, place: null, waiting },
-    { width: 251.68, height: 900 },
-  )
-  await new Promise((resolve) => setTimeout(resolve, 0))
-  await nextTick()
-  return m
+  return railOver({}, { open, waiting }, { width: 251.68 })
 }
 
 /** Everything a person can read in the row, whitespace-collapsed the way they would read it. */
