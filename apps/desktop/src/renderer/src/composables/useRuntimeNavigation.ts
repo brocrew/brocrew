@@ -1,4 +1,13 @@
-import { computed, nextTick, ref, watch, type ComputedRef, type Ref } from 'vue'
+import {
+  computed,
+  nextTick,
+  onMounted,
+  onUnmounted,
+  ref,
+  watch,
+  type ComputedRef,
+  type Ref,
+} from 'vue'
 import type { LibraryEntry } from '../../../shared/runtime-ipc'
 import type { ClientScreenApi } from '../../../shared/client-screen-api'
 import { readableError } from '../lib/session-record'
@@ -8,6 +17,7 @@ import { createWindow, openAt, prependPage, type WindowState } from '../lib/tran
 import { linkFailureReason, type ResolvedMessageLink } from '../lib/message-links'
 import type { createMessageLinkResolver } from '../lib/runtime-message-links'
 import { createPlaceHistory, type HistoryEntry, type Place } from '../lib/place-history'
+import { usePersistentChoice } from './usePersistentToggle'
 import { aDialogIsOpen } from '../lib/a-dialog-is-open'
 import { conversationTitle } from '../lib/conversation-list'
 import { platformHere } from '../lib/this-computer'
@@ -87,11 +97,14 @@ export function useRuntimeNavigation({
    *
    * Resolves to whether it is on screen; a refusal is said in the host's own words.
    */
+  let conversationRequests = 0
+
   async function openConversation(
     sessionId: string,
     stillHere: () => boolean = () => true,
   ): Promise<boolean> {
     if (!stillHere()) return false
+    conversationRequests += 1
     const from = view()
     const opened = store.isLive(sessionId) ? sessionId : await store.look(sessionId)
     if (!stillHere()) return false
@@ -102,6 +115,48 @@ export function useRuntimeNavigation({
     showConversation(opened, from)
     return place.value === null && activeId.value === opened
   }
+
+  const lastConversation = usePersistentChoice<string>(
+    'brocrew.lastConversation',
+    '',
+    (value): value is string => typeof value === 'string',
+  )
+  const conversationAtStartup = lastConversation.value
+
+  watch(onScreenNow, (sessionId) => {
+    if (sessionId !== null) lastConversation.value = sessionId
+  })
+
+  const cancelStartupRestore = (): void => {
+    conversationRequests += 1
+  }
+  const stopHearingStartupIntent = (): void => {
+    window.removeEventListener('click', cancelStartupRestore, true)
+    window.removeEventListener('keydown', cancelStartupRestore, true)
+  }
+  onUnmounted(() => {
+    cancelStartupRestore()
+    stopHearingStartupIntent()
+  })
+
+  onMounted(async () => {
+    if (conversationAtStartup === '') return
+    const asked = view()
+    const requestedAt = conversationRequests
+    const arrivedAt = arrivals
+    // Hear the gesture before a link lookup or a new conversation begins its own wait.
+    window.addEventListener('click', cancelStartupRestore, true)
+    window.addEventListener('keydown', cancelStartupRestore, true)
+    try {
+      const opened = await store.look(conversationAtStartup, 'again')
+      if (opened === null) return
+      if (conversationRequests === requestedAt && arrivals === arrivedAt)
+        showConversation(opened, asked)
+      if (opened !== onScreenNow.value) store.forget(opened)
+    } finally {
+      stopHearingStartupIntent()
+    }
+  })
 
   type LinkedHistoryReading = { sessionId: string; title: string; history: WindowState }
   interface MessageLinkPlace {
@@ -148,6 +203,7 @@ export function useRuntimeNavigation({
 
   /** Opening a link reads or selects; it never starts a conversation or answers its cards. */
   async function openMessageDestination(answer: ResolvedMessageLink): Promise<boolean> {
+    conversationRequests += 1
     const from = messageLinkPlace()
     const destination = answer.opens
     if (destination === null || answer.state === 'unavailable') return false
@@ -179,6 +235,7 @@ export function useRuntimeNavigation({
   }
 
   async function openFoundConversation(id: string): Promise<void> {
+    conversationRequests += 1
     const from = messageLinkPlace()
     try {
       const result = await resolveMessageLink(`brocrew://conversation/${encodeURIComponent(id)}`)
@@ -451,6 +508,7 @@ export function useRuntimeNavigation({
    * in the history where they were. A person who goes somewhere meanwhile keeps their move.
    */
   async function go(step: -1 | 1): Promise<void> {
+    conversationRequests += 1
     if (aDialogIsOpen()) return
     // Once the reached place is on screen, a press is the next step, taken when this one is done.
     if (travelling === 'drawing') {
