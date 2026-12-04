@@ -26,6 +26,7 @@ import type { StoppedWorkForAPerson } from '../../../shared/stopped-work'
 import { WindowReadUnavailable } from '../../database/window-reads'
 import type { WindowRoutingReads } from '../../db/window-routing-reads'
 import { aPersonsOwn } from './whose-words'
+import { aPersonsStopStands } from './reconciliation-notices'
 import { limitsForDisplay } from '../../providers/limit-meaning'
 import { queuedDisclosure } from '../queued-message'
 
@@ -607,8 +608,9 @@ export class ProviderLimitReads {
   }
 
   /**
-   * Work a conversation gave whose holder has stopped with it, its giver told: what *Waiting on
-   * you* draws for a person to look at or hand back (`takeBackWork`). ⚑ Work nobody was told about
+   * Work a conversation gave whose holder a person stopped, its giver told: what *Waiting on
+   * you* draws for the person to look at or hand back (`takeBackWork`). A stop the person did not
+   * ask for is its holder's and giver's. ⚑ Work nobody was told about
    * is {@link stalledWorkForAPerson}'s, so each piece is in one of the two. ⚑ Only where nothing is
    * on its way to the holder ({@link nothingIsOnItsWayTo}), as the giver's own line reads it
    * ({@link theWorkThatStopped}). ⛔ A read: it changes nothing, and it is not counted as owed by a
@@ -629,6 +631,7 @@ export class ProviderLimitReads {
     )
     const rows = found.rows.flatMap((row) => {
       if (!aStallItsGiverCanBeToldOf(row) || row.stalledAt === null) return []
+      if (!aPersonsStopStands(this.deps.store, row.owner, unread)) return []
       if (!this.host.itsHolderIsStopped(row.owner, unread)) return []
       const { piece, label, title, owner, giver, stalledAt } = row
       const holderName = nameOf(owner)

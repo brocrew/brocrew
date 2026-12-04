@@ -1,6 +1,6 @@
 import type { WorkRow, SessionStore } from '../../db/session-store'
 import type { WaitOn } from '../../../shared/task-events'
-import { rowsUnreadOnce } from '../../db/rows-unread'
+import { rowsUnreadOnce, type RowsUnread } from '../../db/rows-unread'
 import { TASK_IS_OPEN } from '../../../shared/work-report-contracts'
 import { REQUEST_IS_OPEN } from '../../../shared/questions'
 import type {
@@ -101,6 +101,16 @@ type ReconciliationNoticesDeps = {
     | 'whenAPersonLastWrote'
     | 'workById'
   >
+}
+
+/** Whether a person asked this conversation to stop and has written nothing to it since. */
+export function aPersonsStopStands(
+  store: Pick<SessionStore, 'lastAskToStop' | 'whenAPersonLastWrote'>,
+  target: string,
+  unread: RowsUnread,
+): boolean {
+  const stop = store.lastAskToStop(target, unread)
+  return stop?.by === 'a-person' && (store.whenAPersonLastWrote(target) ?? -1) <= stop.at
 }
 
 /** Reconciliation reads and the notices they drive. */
@@ -205,12 +215,10 @@ export class ReconciliationNotices {
 
   reconciliationStoppedByPerson(target: string): boolean {
     const unread = rowsUnreadOnce()
-    const stop = this.deps.store.lastAskToStop(target, unread)
+    const stands = aPersonsStopStands(this.deps.store, target, unread)
     if (unread.count !== 0 || unread.ledgersSkipped !== 0)
       throw new Error('the last Stop could not be read')
-    return (
-      stop?.by === 'a-person' && (this.deps.store.whenAPersonLastWrote(target) ?? -1) <= stop.at
-    )
+    return stands
   }
 
   keepReconciliation(

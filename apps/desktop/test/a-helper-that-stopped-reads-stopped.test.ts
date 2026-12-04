@@ -158,8 +158,20 @@ describe('a helper that stopped with a piece open reads as stopped', () => {
     store.piecesOwnedBy(owner).find((one) => one.piece === piece)
 
   /** The stopped-work band uses an interrupted brief; completed briefs exercise the holder ladder. */
+  /** Holds every turn open until a person's Stop on `conversation()` has been asked, then lets it end. */
+  const stoppedByAPerson = async (conversation: () => Promise<string>): Promise<string> => {
+    turnEnds.held = new Promise<void>((resolve) => (turnEnds.release = resolve))
+    const stopped = await conversation()
+    await waitFor(() => store.theOpenTurn(stopped) !== null, 'the turn to open')
+    await host.interrupt(stopped, window)
+    turnEnds.release()
+    turnEnds.held = null
+    return stopped
+  }
+
   const aHelperThatStopped = async (
     endState: 'completed' | 'interrupted' = 'interrupted',
+    who: 'its-program' | 'a-person' = 'its-program',
   ): Promise<{
     brobot: string
     ada: string
@@ -172,17 +184,21 @@ describe('a helper that stopped with a piece open reads as stopped', () => {
     await settle()
     turnEnds.nextState = endState
     await callOn(agentToolsFor(host, brobot), 'create_agent', { profile_slug: 'worker' })
-    const given = await callOn(agentToolsFor(host, brobot), 'give_work', {
-      definition_of_done: 'The requested result and its checks are recorded.',
-      profile: 'worker',
-      to: 'new',
-      conversation_title: 'Build the pages',
-      title: 'Build the pages',
-      brief: 'build the pages',
-    })
-    expect(given, JSON.stringify(given)).toMatchObject({ outcome: 'ok', label: 'W1.1' })
-    const ada = given.agent as string
-    const piece = given.piece as string
+    let piece = ''
+    const give = async (): Promise<string> => {
+      const given = await callOn(agentToolsFor(host, brobot), 'give_work', {
+        definition_of_done: 'The requested result and its checks are recorded.',
+        profile: 'worker',
+        to: 'new',
+        conversation_title: 'Build the pages',
+        title: 'Build the pages',
+        brief: 'build the pages',
+      })
+      expect(given, JSON.stringify(given)).toMatchObject({ outcome: 'ok', label: 'W1.1' })
+      piece = given.piece as string
+      return given.agent as string
+    }
+    const ada = who === 'a-person' ? await stoppedByAPerson(give) : await give()
     await waitFor(() => pieceOf(ada, piece)?.state === 'stalled', 'the brief’s turn to end')
     await waitFor(() => turnsIn(brobot) >= 1, 'the turn the stall notice opened')
     await settle()
@@ -233,8 +249,14 @@ describe('a helper that stopped with a piece open reads as stopped', () => {
     expect(host.workIncidentsForAPerson().rows).toEqual([])
   })
 
-  it('puts the piece under Waiting on you, once, for a person to look at or hand back', async () => {
-    const { brobot, ada, piece } = await aHelperThatStopped()
+  it('leaves a stop the person did not ask for to its holder and giver', async () => {
+    const { brobot, piece } = await aHelperThatStopped()
+    expect(host.stoppedWorkForAPerson().rows).toEqual([])
+    expect(waitsOf(brobot)?.stoppedWork).toMatchObject([{ piece }])
+  })
+
+  it('puts a piece the person stopped under Waiting on you, once, to look at or hand back', async () => {
+    const { brobot, ada, piece } = await aHelperThatStopped('interrupted', 'a-person')
     const stalled = pieceOf(ada, piece)
     // Its giver was told of the stall, so the band of work nobody was told about leaves it out.
     expect(host.stalledWorkForAPerson().rows).toEqual([])
@@ -263,7 +285,7 @@ describe('a helper that stopped with a piece open reads as stopped', () => {
   describe('a helper nothing runs, by what its record holds for its next start', () => {
     /** BroBot gives Ada W1.1, the brief's turn ends with it open, and Ada is closed. */
     const aClosedHelper = async (): Promise<{ brobot: string; ada: string; piece: string }> => {
-      const made = await aHelperThatStopped()
+      const made = await aHelperThatStopped('interrupted', 'a-person')
       await host.close(made.ada, THE_APP_ITSELF)
       await settle()
       return made
@@ -406,17 +428,20 @@ describe('a helper that stopped with a piece open reads as stopped', () => {
       const { brobot, ada, piece } = await aClosedHelper()
       turnEnds.nextState = 'interrupted'
       await callOn(agentToolsFor(host, brobot), 'create_agent', { profile_slug: 'writer' })
-      const given = await callOn(agentToolsFor(host, brobot), 'give_work', {
-        definition_of_done: 'The copy is written and checked.',
-        profile: 'writer',
-        to: 'new',
-        conversation_title: 'Write the copy',
-        title: 'Write the copy',
-        brief: 'write the copy',
+      let other = ''
+      const bea = await stoppedByAPerson(async () => {
+        const given = await callOn(agentToolsFor(host, brobot), 'give_work', {
+          definition_of_done: 'The copy is written and checked.',
+          profile: 'writer',
+          to: 'new',
+          conversation_title: 'Write the copy',
+          title: 'Write the copy',
+          brief: 'write the copy',
+        })
+        expect(given, JSON.stringify(given)).toMatchObject({ outcome: 'ok', label: 'W1.2' })
+        other = given.piece as string
+        return given.agent as string
       })
-      expect(given, JSON.stringify(given)).toMatchObject({ outcome: 'ok', label: 'W1.2' })
-      const bea = given.agent as string
-      const other = given.piece as string
       await waitFor(
         () => host.stoppedWorkForAPerson().rows.some((row) => row.piece === other),
         'the second helper to stop, its giver told',

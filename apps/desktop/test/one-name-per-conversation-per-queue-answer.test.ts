@@ -41,6 +41,8 @@ describe('each queue answer names a conversation once', () => {
     }))
     vi.spyOn(world.store, 'stalledWorkNobodyWasToldAbout').mockReturnValue(walk(stalled) as never)
     vi.spyOn(world.store, 'stalledWorkItsGiverWasToldAbout').mockReturnValue(walk(stalled) as never)
+    vi.spyOn(world.store, 'lastAskToStop').mockReturnValue({ by: 'a-person', at: 1 } as never)
+    vi.spyOn(world.store, 'whenAPersonLastWrote').mockReturnValue(null)
     vi.spyOn(world.store, 'piecesWaitingOnWhoWrote').mockReturnValue(walk(waiting) as never)
     const stopped = host as unknown as { itsHolderIsStopped: () => boolean }
     vi.spyOn(stopped, 'itsHolderIsStopped').mockReturnValue(true)
