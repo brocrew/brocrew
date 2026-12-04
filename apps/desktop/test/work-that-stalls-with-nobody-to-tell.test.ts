@@ -338,7 +338,7 @@ describe('557 · work that stalls with nobody left to tell', () => {
   })
 
   describe('§2 · he closes the app, comes back, and the work is still stopped', () => {
-    it('🔴 a person is told across a relaunch, and OPENING THE GIVER hands it back to the agent path', async () => {
+    it('🔴 what a relaunch left is not a person’s, and the giver is told at its next launch', async () => {
       const { pm, worker } = await aGiverAndItsWorker('the work he stopped watching')
       await cardOn(worker)
       const task = pieceOf(worker).piece
@@ -351,7 +351,10 @@ describe('557 · work that stalls with nobody left to tell', () => {
       expect(restarted).toMatchObject({ state: 'stalled', stalledBecause: 'app_restarted' })
 
       expect(receiptsTo(pm)).toEqual([])
-      expect(idsNamedToAPerson(next)).toEqual([task])
+      // The list, the page's own part of it and the number the header and the Dock show.
+      expect(idsNamedToAPerson(next)).toEqual([])
+      expect(await next.personsQueue()).toMatchObject({ stalled: { rows: [] } })
+      expect(next.waitingOnAPerson()).toBe(0)
 
       await next.resumeSession(pm, world.window)
       await waitFor(() => receiptsTo(pm).includes(task), 'the giver to be told at its next launch')

@@ -331,18 +331,17 @@ export function registerOpenConversationCases(world: RestartWorld): void {
       expect(said.toLowerCase()).toContain(ITS_TURN_WAS_STOPPED)
     })
 
-    it('⚑ …and after a CRASH the band says what the crash did, which is then true (R34c)', async () => {
+    it('⚑ …and what a CRASH left is recorded as that, and a person is not asked about it', async () => {
       const { children, leadTools } = await theFourOpen()
       await giveTo(leadTools, children[0], 'the work the crash interrupted')
       await crashAndRelaunch()
 
-      const band = world.host
-        .stalledWorkForAPerson()
-        .rows.filter((row) => row.owner === children[0])
-      expect(band).toHaveLength(1)
-      // ⚑ No quit recorded anything, so the launch settled the work as restarted — and the child is
-      // closed, reopenable, as it was before 692.
-      expect(stalledWorkSaid(band[0]!)).toBe('The app restarted while it was open.')
+      expect(world.store.piecesOwnedBy(children[0]!).map((one) => one.stalledBecause)).toContain(
+        'app_restarted',
+      )
+      expect(
+        world.host.stalledWorkForAPerson().rows.filter((row) => row.owner === children[0]),
+      ).toEqual([])
       expect(listed(children[0]!)).toEqual({ running: 'not-running' })
     })
 
