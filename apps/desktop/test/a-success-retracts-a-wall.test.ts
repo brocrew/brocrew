@@ -588,9 +588,12 @@ describe('§6 · his own state, planted in a database and read back', () => {
     )
   })
 
-  it.each(['allowed_warning', 'rejected'])(
-    'keeps the figure in the notice as the ledger figure for %s',
-    (status) => {
+  it.each([
+    ['allowed_warning', 95],
+    ['rejected', null],
+  ] as const)(
+    'a figure in a limit type (%s): a new row shows the window’s, an old row keeps its own',
+    (status, windows) => {
       const [notice] = normalizeMessage(
         rateLimit({ status, rateLimitType: 'Fern 42% used', utilization: 0.95 }),
       )
@@ -599,10 +602,11 @@ describe('§6 · his own state, planted in a database and read back', () => {
       conversation('sess_limit_figure')
       put('sess_limit_figure', toWireEvent('claude', notice), NOW - HOUR)
       const structured = limitsForDisplay(store.providerLimitsSeen(NOW)).rows[0]
-      expect(structured?.meaning?.used).toBe(42)
+      expect(structured?.meaning?.used).toBe(windows)
       walled('sess_limit_figure', notice.message, NOW - 1)
       const legacy = limitsForDisplay(store.providerLimitsSeen(NOW)).rows[0]
-      expect(structured?.meaning).toEqual(legacy?.meaning)
+      expect(legacy?.meaning?.used).toBe(42)
+      expect(structured?.window).toBe(legacy?.window)
     },
   )
 
@@ -614,7 +618,7 @@ describe('§6 · his own state, planted in a database and read back', () => {
     conversation('sess_large_limit_figure')
     put('sess_large_limit_figure', wire, NOW - HOUR)
     const walls = limitsForDisplay(store.providerLimitsSeen(NOW)).rows
-    expect(walls).toMatchObject([{ standing: 'stopped', meaning: { used: Infinity } }])
+    expect(walls).toMatchObject([{ standing: 'stopped', meaning: { used: null } }])
   })
 
   it('retracts a structured wall using the same window key as a text-only wall', () => {
@@ -688,6 +692,7 @@ describe('§6 · his own state, planted in a database and read back', () => {
       'a bucket name',
       { limitName: 'Fern 42% used', primary: { usedPercent: 95, windowDurationMins: 300 } },
       'codex is approaching its rate limit on the Fern 42% used limit — 95% of a 5-hour window used',
+      95,
     ],
     [
       'a reached marker',
@@ -698,10 +703,11 @@ describe('§6 · his own state, planted in a database and read back', () => {
       },
       'codex is rate-limited (rate_limit_reached 42% used) on the Fern limit — the turn may stall ' +
         'until it resets',
+      null,
     ],
-  ] as const)('a figure in %s: a new row shows the figure an old row reads', (_, frame, words) => {
-    // The display has always taken the first "N% used" anywhere in a notice, here in a name the
-    // provider supplies. A new row reads its figure the same way, so it shows and retires as before.
+  ] as const)('a figure in %s: a new row shows the window’s', (_, frame, words, windows) => {
+    // A text-only row keeps the first "N% used" anywhere in its line, here in a name the provider
+    // supplies. A new row shows the window's own figure from its fact, and a stop states none.
     const resetsAt = (NOW + HOUR) / 1000
     const watch = new RateLimitWatch()
     const codex = { limitId: 'codex', primary: { usedPercent: 10, resetsAt } }
@@ -718,8 +724,8 @@ describe('§6 · his own state, planted in a database and read back', () => {
     conversation('sess_fern_text', 'codex')
     walled('sess_fern_text', notice.message, NOW - HOUR + 1)
     const fromLegacy = limitsForDisplay(store.providerLimitsSeen(NOW)).rows
-    expect(structured.map((wall) => wall.meaning)).toEqual(fromLegacy.map((wall) => wall.meaning))
-    expect(structured.map((wall) => wall.meaning?.used)).toEqual([42])
+    expect(structured.map((wall) => wall.meaning?.used)).toEqual([windows])
+    expect(fromLegacy.map((wall) => wall.meaning?.used)).toEqual([42])
     expect(fromLegacy[0]?.window).toBe(structured[0]?.window)
   })
 
@@ -734,7 +740,7 @@ describe('§6 · his own state, planted in a database and read back', () => {
     conversation('sess_large_codex_figure', 'codex')
     put('sess_large_codex_figure', wire, NOW - HOUR)
     const walls = limitsForDisplay(store.providerLimitsSeen(NOW)).rows
-    expect(walls).toMatchObject([{ standing: 'stopped', meaning: { used: Infinity } }])
+    expect(walls).toMatchObject([{ standing: 'stopped', meaning: { used: null } }])
   })
 
   it.each(['turn', 'clear'] as const)(
