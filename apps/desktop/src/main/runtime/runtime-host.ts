@@ -82,16 +82,7 @@ import { TranscriptReads } from './host-split/transcript-reads'
 import { SendAndQueue } from './host-split/send-and-queue'
 import { WaitsStaleAndLevels } from './host-split/waits-stale-and-levels'
 import { DeliveryAndWindow } from './host-split/delivery-and-window'
-import {
-  ASKS_A_PERSON_STEPS,
-  GRANTS_MAY_MOVE,
-  MOVES_A_LIVE_FACT,
-  MOVES_A_PIECE_THAT_WAITS_ON_WHO_WROTE,
-  MOVES_ITS_GIVERS_WAIT,
-  MOVES_ITS_NAME,
-  MOVES_WHAT_A_PERSON_IS_ASKED,
-  theSameLevel,
-} from './state-publication-inputs'
+import { theSameLevel } from './state-publication-inputs'
 import { LocationAccess } from './host-split/location-access'
 import type { RuntimeHostDeps } from './host-dependencies'
 export type { RuntimeHostDeps } from './host-dependencies'
@@ -322,11 +313,7 @@ import { indexWorkerReadings } from '../worker-readings'
 import type { WorkerBindingReading } from '../../shared/worker-reading'
 import type { StartAttemptLine } from '../start-attempt-line'
 import type { NormalWorkerAssignment, WorkerBorn } from '../profile-execution-file'
-import {
-  RUNTIME_CHANGE_SUBJECTS,
-  TURN_ATTRIBUTION_KEYS,
-  type SetStarredConversation,
-} from '../../shared/runtime-ipc'
+import { TURN_ATTRIBUTION_KEYS, type SetStarredConversation } from '../../shared/runtime-ipc'
 import type { MoveOffer, MoveRequestAck, DecideMoveRequestInput } from '../../shared/move-contracts'
 import { BUILT_IN_SKILLS_FAILURE } from '../../shared/built-in-skills'
 import { randomUUID } from 'node:crypto'
@@ -564,8 +551,7 @@ import type {
 import { aPersonsOwnWords } from '../../shared/a-persons-own-words'
 import { aRowADeliveryCanStart, ledgersSkippedOf } from '../db/session-store'
 import { rowsUnreadOnce } from '../../shared/rows-unread'
-import { type Committed, type CommittedRow, type WholeChange } from '../database/committed-changes'
-import { whatACommitShows } from '../database/commit-shows'
+import { type Committed, type CommittedRow } from '../database/committed-changes'
 import type {
   LeftRunning,
   OpenTurn,
@@ -640,11 +626,7 @@ import type {
   WhatEachConversationIsWaitingOn,
   WorkGivenOut,
 } from '../../shared/task-contracts'
-import {
-  REQUEST_IS_OPEN,
-  // ⚑ **D-019 · a row the two wait reads select** — what drops a kept read (`waitAsLastRead`).
-  aWaitReads,
-} from '../../shared/questions'
+import { REQUEST_IS_OPEN } from '../../shared/questions'
 import type {
   LedgerWalk,
   PersonsDecision,
@@ -839,8 +821,6 @@ import {
   workFoldersIn,
   grantOf,
   aPersonsOwn,
-  whoseConversationIs,
-  nameTheConversation,
   keptFileOf,
 } from './host-split/whose-words'
 import { type UnclaimedSession, NO_SURFACE } from './host-split/unclaimed-sessions'
@@ -931,7 +911,6 @@ import {
   RULES_BEGIN_CHARS,
   NOT_THE_ONLY_APP,
   NOT_STARTED_A_SERVICE,
-  MAY_FREE_A_SERVICE,
 } from './host-split/services-and-records'
 import { type SessionSlot, type TheWordsOfAQuestion, onItsWayOut } from './host-split/session-slot'
 import { FinalizeAndArchive } from './host-split/finalize-and-archive'
@@ -956,6 +935,7 @@ import { DeleteAndArchive } from './host-split/delete-and-archive'
 import { ServiceStarts } from './host-split/service-starts'
 import { RestartCuts } from './host-split/restart-cuts'
 import { StartupAfterRestart } from './host-split/startup-after-restart'
+import { ChangeTracking } from './host-split/change-tracking'
 /**
  * The main-process runtime host: it owns every live provider session, drives them
  * through the `SessionHandle` contract, and forwards their event streams to the
@@ -3020,638 +3000,148 @@ export class RuntimeHost implements LiveHost {
     return this.launching.cleanUpAFailedStart(slot)
   }
 
-  /**
-   * 🔴 **Say that a population a window LISTS has moved** (534) — one of the two pushes this host
-   * makes that are not about a conversation somebody is watching, and the one that carries no answer
-   * (D-019's, {@link sayWhatMoved}, carries one).
-   *
-   * ## ⛔ What the category IS, so a future writer is not guessing (standing rule 20)
-   *
-   * 🔴 **637 · the list below is now FOUR answers, and the fourth is why.** ⛔ The three named
-   * readings are all about CONVERSATIONS AS ROWS; {@link RuntimeHost.forestReading} is about
-   * conversations as rows AND the work each one holds, so a durable WORK write moves it.
-   *
-   * ⛔ **`637` adds the READING and deliberately adds NO call site**, because `638` is the dispatch
-   * that owns the write half and it landed a THIRD SUBJECT — `work`, at thirteen sites — rather
-   * than widening `conversations`. ⚑ **That shape is better and it is the one that should land**:
-   * a window that draws work re-reads on `work` alone instead of on every conversation-lifecycle
-   * event. 🔴 Two mechanisms for one fact is `HO-095` §4, so this dispatch backed its own four
-   * sites out rather than arriving beside them.
-   *
-   * ⚠️ **What `637` leaves here is the TEST a future writer applies**, which the three-answer
-   * version got wrong in the direction standing rule 20 exists to catch: a `work_given` changes
-   * none of the first three and does change the fourth.
-   *
-   * ⚠️ **A write belongs here when it changes what one of these FOUR answers**:
-   * {@link RuntimeHost.resumableSessions}, {@link RuntimeHost.unresumableSessions},
-   * {@link RuntimeHost.agentIdentities} and {@link RuntimeHost.forestReading}.
-   * ⛔ **Not *"a write to the session table"*, and not *"a slot
-   * mutation"*** — a reservation mutates the slot map and changes none of the three, because the
-   * row is not written yet (`509` measured exactly that: a launch held at the provider's door is on
-   * none of the lists that carry `running`).
-   *
-   * ⚑ **Over-announcing is free and correct; under-announcing is the defect.** The message carries
-   * no state, so a window that re-reads and finds nothing changed has spent one call; a window that
-   * is never told stays wrong until a person navigates. ⛔ **So nothing here asks whether the answer
-   * REALLY moved** — that question is a second derivation of the answer, and the first one is the
-   * read the window is about to make anyway.
-   *
-   * ## ⚠️ It swallows a throw, and that is not laziness
-   *
-   * ⛔ **This is called from inside a teardown, from inside a claim and from inside a launch.** A
-   * dep that throws — a window destroyed between the guard and the send — must not be able to
-   * strand a session, abort a close or lose a launch. ⚑ The composition root guards each window on
-   * its own for the same reason `announceClosing` does; this is the belt behind it.
-   */
+  private readonly changeTracking = new ChangeTracking(() => this.deps, {
+    aCardMayHaveEnded: (...args) => this.aCardMayHaveEnded(...args),
+    aRowWasWritten: (...args) => this.aRowWasWritten(...args),
+    aServiceMayTakeItsNext: (...args) => this.aServiceMayTakeItsNext(...args),
+    cardReads: (...args) => this.cardReads(...args),
+    filesWereKept: (...args) => this.filesWereKept(...args),
+    itsNameMayHaveMoved: (...args) => this.itsNameMayHaveMoved(...args),
+    ledgerAsKept: (...args) => this.ledgerAsKept(...args),
+    moveTheListing: (...args) => this.moveTheListing(...args),
+    moveThePersons: (...args) => this.moveThePersons(...args),
+    oneLedgerReadPerAnswer: (...args) => this.oneLedgerReadPerAnswer(...args),
+    oneOwedReadPerAnswer: (...args) => this.oneOwedReadPerAnswer(...args),
+    oneStateLedgerReadPerAnswer: (...args) => this.oneStateLedgerReadPerAnswer(...args),
+    oneStateWorkOutReadPerAnswer: (...args) => this.oneStateWorkOutReadPerAnswer(...args),
+    oneWorkOutReadPerAnswer: (...args) => this.oneWorkOutReadPerAnswer(...args),
+    providerBlockDisclosure: (...args) => this.providerBlockDisclosure(...args),
+    publishStateIfChanged: (...args) => this.publishStateIfChanged(...args),
+    readForWindow: (...args) => this.readForWindow(...args),
+    reconcileWork: (...args) => this.reconcileWork(...args),
+    refreshWorkerReadings: (...args) => this.refreshWorkerReadings(...args),
+    sayWhatMoved: (...args) => this.sayWhatMoved(...args),
+    stateMayHaveMoved: (...args) => this.stateMayHaveMoved(...args),
+    stateOf: (...args) => this.stateOf(...args),
+    statesThatMoved: (...args) => this.statesThatMoved(...args),
+    theAnswersItOwesMoved: (...args) => this.theAnswersItOwesMoved(...args),
+    theOneInItsPlace: (...args) => this.theOneInItsPlace(...args),
+    theWorkItGaveMoved: (...args) => this.theWorkItGaveMoved(...args),
+    whatWasKept: (...args) => this.whatWasKept(...args),
+    contextAsLastRead: () => this.contextAsLastRead,
+    conversationIdle: () => this.conversationIdle,
+    filesToSay: () => this.filesToSay,
+    flushAgain: () => this.flushAgain,
+    setFlushAgain: (value) => {
+      this.flushAgain = value
+    },
+    flushAsked: () => this.flushAsked,
+    setFlushAsked: (value) => {
+      this.flushAsked = value
+    },
+    flushInFlight: () => this.flushInFlight,
+    setFlushInFlight: (value) => {
+      this.flushInFlight = value
+    },
+    heldAsLastRead: () => this.heldAsLastRead,
+    launches: () => this.launches,
+    linkAnswers: () => this.linkAnswers,
+    owedAsLastRead: () => this.owedAsLastRead,
+    owesTheAnswersOf: () => this.owesTheAnswersOf,
+    profileOf: () => this.profileOf,
+    providerBlockSaid: () => this.providerBlockSaid,
+    publicationEpoch: () => this.publicationEpoch,
+    setPublicationEpoch: (value) => {
+      this.publicationEpoch = value
+    },
+    publicationSeq: () => this.publicationSeq,
+    setPublicationSeq: (value) => {
+      this.publicationSeq = value
+    },
+    repairingStartup: () => this.repairingStartup,
+    rosterAsLastAnnounced: () => this.rosterAsLastAnnounced,
+    setRosterAsLastAnnounced: (value) => {
+      this.rosterAsLastAnnounced = value
+    },
+    routedTo: () => this.routedTo,
+    setRoutedTo: (value) => {
+      this.routedTo = value
+    },
+    slots: () => this.slots,
+    stateSaid: () => this.stateSaid,
+    statesToAsk: () => this.statesToAsk,
+    waitAsLastRead: () => this.waitAsLastRead,
+    waitsOnTheAnswerOf: () => this.waitsOnTheAnswerOf,
+    waitsOnTheWorkOf: () => this.waitsOnTheWorkOf,
+    windowReads: () => this.windowReads,
+    windowRoutingReads: () => this.windowRoutingReads,
+    workOutAsLastRead: () => this.workOutAsLastRead,
+  })
+
   private theWorldMoved(what: RuntimeChangeMessage['what']): void {
-    if (what !== 'starred-conversations') {
-      this.linkAnswers.invalidate()
-      this.moveTheListing()
-      this.moveThePersons()
-    }
-    // ⚑ **D-019 · the roster names whoever a question waits on** (*waiting on an answer from Ada*) —
-    // ⚑ and D-036 whoever holds work given out (*waiting on <name>*) — asked here, where every
-    // roster change is announced, rather than at each of its sites.
-    if (what === 'agents') this.namesMayHaveMoved()
-    try {
-      this.deps.announce?.(
-        what === 'persons' || what === 'conversations'
-          ? { what, published: { epoch: this.publicationEpoch, seq: this.publicationSeq } }
-          : { what },
-      )
-    } catch (error) {
-      console.warn(`runtime host could not announce that ${what} moved: ${errorMessage(error)}`)
-    }
+    return this.changeTracking.theWorldMoved(what)
   }
 
-  /**
-   * 🔴 **541 · only the PUBLICATION of this conversation's state is asked for** — the path
-   * {@link stateMayHaveMoved} ends in, without what it does first (the listing, the persons, the idle
-   * countdown, the service's next piece). ⚑ A reply's text edge changes what the state says and
-   * nothing a lifecycle reads, so it must not be one more wake for them. A host without a state
-   * listener skips it.
-   */
   private theStateWasAskedFor(conversation: string): void {
-    if (this.deps.statesMoved === undefined) return
-    this.statesToAsk.add(conversation)
-    this.askTheFlush()
+    return this.changeTracking.theStateWasAskedFor(conversation)
   }
 
-  /**
-   * 🔴 **D-019 · a fact this conversation's one state is read from may have moved** — noted, and
-   * asked once the loop has finished what it is doing ({@link sayWhatMoved}).
-   *
-   * ⚑ **One flush per turn of the loop, armed by a mark and never by a clock**: a burst of provider
-   * events is delivered in one stretch of microtasks, and `setImmediate` runs once after all of
-   * them, where a microtask would run between each pair. ⚑ **After the write, always** —
-   * {@link theWorldMoved}'s rule — because the flush runs after the synchronous stretch that wrote.
-   * A host without a state listener skips state publication.
-   *
-   * Live eligibility updates the idle countdown before publication can coalesce or wait for a
-   * window read. A mark while still eligible leaves the original deadline in place.
-   */
   private stateMayHaveMoved(conversation: string): void {
-    this.linkAnswers.invalidate()
-    this.moveTheListing()
-    this.moveThePersons()
-    this.aServiceMayTakeItsNext(conversation)
-    this.conversationIdle.countTheIdleMinutes(conversation)
-    this.theStateWasAskedFor(conversation)
+    return this.changeTracking.stateMayHaveMoved(conversation)
   }
 
-  /**
-   * 🔴 **D-026 · R3 — files were kept on this piece, and every window is told**, on
-   * `runtime:states`, at the flush this asks for ({@link sayWhatMoved}). ⚑ Called for the files each
-   * commit kept ({@link heardACommit}), so a refused call, and a write that failed, tell nobody.
-   * ⛔ No dep, no mark ({@link stateMayHaveMoved}'s rule).
-   */
   private filesWereKept(piece: string, kept: readonly { readonly resource: string }[]): void {
-    if (this.deps.statesMoved === undefined || kept.length === 0) return
-    this.filesToSay.push({ piece, resources: kept.map((one) => one.resource) })
-    this.askTheFlush()
+    return this.changeTracking.filesWereKept(piece, kept)
   }
 
-  /**
-   * ⚑ **D-019 · one flush per turn of the loop, armed by a mark** — {@link stateMayHaveMoved}'s or,
-   * D-026, {@link filesWereKept}'s.
-   */
   private askTheFlush(): void {
-    if (this.flushAsked) {
-      if (this.flushInFlight !== undefined) this.flushAgain = true
-      return
-    }
-    this.flushAsked = true
-    setImmediate(() => {
-      this.flushInFlight = Promise.resolve()
-        .then(() => this.sayWhatMoved())
-        .catch((error: unknown) => {
-          console.warn(`runtime host could not flush changed states: ${errorMessage(error)}`)
-        })
-        .finally(() => {
-          this.flushInFlight = undefined
-          this.flushAsked = false
-          if (this.flushAgain && !this.launches.closed) {
-            this.flushAgain = false
-            this.askTheFlush()
-          }
-        })
-    })
+    return this.changeTracking.askTheFlush()
   }
 
-  /**
-   * ⚑ **D-019 · what this conversation is CALLED moved** — its piece, or who stands in its place —
-   * so every conversation waiting on its answer says a new name ({@link waitsOnTheAnswerOf}).
-   * ⚑ D-036 · and every conversation waiting on work it holds ({@link waitsOnTheWorkOf}).
-   */
   private itsNameMayHaveMoved(conversation: string): void {
-    for (const [asker, owes] of this.waitsOnTheAnswerOf) {
-      if (owes === conversation) this.stateMayHaveMoved(asker)
-    }
-    for (const [giver, holders] of this.waitsOnTheWorkOf) {
-      if (holders.includes(conversation)) this.stateMayHaveMoved(giver)
-    }
-    // ⚑ **F036 · and every conversation that owes it an answer**, which names it.
-    for (const [answerer, askers] of this.owesTheAnswersOf) {
-      if (
-        askers.some(
-          (asker) => asker === conversation || this.theOneInItsPlace(asker) === conversation,
-        )
-      ) {
-        this.stateMayHaveMoved(answerer)
-      }
-    }
+    return this.changeTracking.itsNameMayHaveMoved(conversation)
   }
 
-  /**
-   * ⚑ **D-019 · the roster was announced: the conversations waiting on an answer from an agent it
-   * now calls something else are asked again** ({@link waitsOnTheAnswerOf}) — ⚑ D-036 · and those
-   * waiting on work out with one ({@link waitsOnTheWorkOf}) — and only those.
-   *
-   * ⚑ **Most roster announcements rename nobody** — a start, a model, a capability, a memory — and
-   * asking a conversation nothing runs reads its ledger (0.2–0.4 s on an 88k-event one). So each
-   * answer-giver, and each holder of work, is named against the roster the last announcement read
-   * ({@link rosterAsLastAnnounced}) and against this one, in {@link whoOwesIt}'s own words, and
-   * only a name that differs asks the conversations waiting on it.
-   *
-   * ⛔ **It never throws** — {@link theWorldMoved} runs inside a teardown. ⚑ The roster is kept only
-   * once every asker was compared, so a comparison a failed read cut short is made again at the next
-   * announcement.
-   */
-  private namesMayHaveMoved(): void {
-    if (this.deps.statesMoved === undefined) return
-    try {
-      const roster = this.deps.store.agentIdentities()
-      const before = this.rosterAsLastAnnounced
-      const renamed = (conversation: string): boolean => {
-        if (before === null) return true
-        const profile = this.profileOf(conversation)
-        const called = (names: readonly AgentIdentity[]): string =>
-          nameTheConversation(whoseConversationIs(profile, names))
-        return called(before) !== called(roster)
-      }
-      for (const [asker, owes] of this.waitsOnTheAnswerOf) {
-        if (renamed(owes)) this.stateMayHaveMoved(asker)
-      }
-      for (const [giver, holders] of this.waitsOnTheWorkOf) {
-        if (holders.some(renamed)) this.stateMayHaveMoved(giver)
-      }
-      // ⚑ **F036** — and those owing an answer to a conversation it now calls something else.
-      for (const [answerer, askers] of this.owesTheAnswersOf) {
-        if (askers.some((asker) => renamed(this.theOneInItsPlace(asker)))) {
-          this.stateMayHaveMoved(answerer)
-        }
-      }
-      this.rosterAsLastAnnounced = roster
-    } catch (error) {
-      console.warn(`runtime host could not tell whose name moved: ${errorMessage(error)}`)
-    }
-  }
-
-  /**
-   * Each commit the store records, once ({@link SessionStore.onCommitted}): what its rows move or
-   * name, the files it keeps and the ledgers it changes whole. Staged rebuild batches move nothing a
-   * window reads. ⛔ A resync forgets every kept reading ({@link everyKeptReadingIsStale}). No throws.
-   */
   private heardACommit(change: Committed): void {
-    try {
-      if (change.resync) {
-        const { run, n } = this.publicationEpoch
-        this.publicationEpoch = { run, n: n + 1, reason: 'resync' }
-        this.moveTheListing()
-        this.everyKeptReadingIsStale()
-        return
-      }
-      const shows = whatACommitShows(change)
-      if (shows.seen) this.moveTheListing()
-      for (const row of change.rows) this.aRowWasWritten(row.session, row)
-      if (change.rows.some((row) => row.opensItsConversation)) this.theWorldMoved('conversations')
-      if (
-        shows.personsMoved ||
-        change.rows.some(
-          (row) =>
-            MOVES_WHAT_A_PERSON_IS_ASKED.has(row.rowType) &&
-            (row.rowType !== 'status' || aWaitReads(row.rowType, row.state)) &&
-            (row.rowType !== 'work_reconciliation' || ASKS_A_PERSON_STEPS.has(row.step ?? '')),
-        )
-      )
-        this.theWorldMoved('persons')
-      const kept = new Map<string, { resource: string }[]>()
-      for (const { piece, resource } of change.kept) {
-        const resources = kept.get(piece)
-        if (resources === undefined) kept.set(piece, [{ resource }])
-        else resources.push({ resource })
-      }
-      for (const [piece, resources] of kept) this.filesWereKept(piece, resources)
-      for (const [session, why] of shows.whole) this.aWholeLedgerChanged(session, why)
-    } catch (error) {
-      console.warn(`runtime host could not follow a committed change: ${errorMessage(error)}`)
-    }
+    return this.changeTracking.heardACommit(change)
   }
 
-  /**
-   * A ledger changed with no row each: an import, a promoted rebuild or a delete — or its listing
-   * state moved, as a rebuild begins or fails.
-   *
-   * ⚑ What it waits on, and what the conversations waiting on it call it, may have moved, and so may
-   * the work its givers wait on and the questions others owe it: each is forgotten and asked again.
-   * ⚑ An import can also bring a question routed to a conversation no kept edge names, so every
-   * running conversation's owed questions are folded again, and the routing map is seeded afresh.
-   * A promotion only drops rows this app wrote, and a delete only removes edges: their dependents
-   * are asked again, and the deleting door forgets the conversations themselves
-   * ({@link forgetTheConversations}).
-   */
-  private aWholeLedgerChanged(session: string, why: WholeChange): void {
-    // A rebuild beginning or failing is announced by the door that runs it.
-    if (why === 'listing') return
-    if (why !== 'deleted') {
-      this.waitAsLastRead.delete(session)
-      this.owedAsLastRead.delete(session)
-      this.contextAsLastRead.delete(session)
-      this.stateMayHaveMoved(session)
-    }
-    this.itsNameMayHaveMoved(session)
-    for (const [giver, holders] of this.waitsOnTheWorkOf) {
-      if (holders.includes(session)) this.theWorkItGaveMoved(giver)
-    }
-    for (const [answerer, askers] of this.owesTheAnswersOf) {
-      if (askers.includes(session)) this.theAnswersItOwesMoved(answerer)
-    }
-    // A rebuilt ledger carries no routing this app wrote, so only an import can add an edge.
-    if (why !== 'imported') return
-    this.routedTo = null
-    for (const [conversation, slot] of this.slots) {
-      if (slot.session !== null) this.theAnswersItOwesMoved(conversation)
-    }
-  }
-
-  /**
-   * Another connection committed: nothing kept from the ledgers can be trusted, so every reading is
-   * forgotten, every running conversation is asked again, and every population is announced.
-   */
-  private everyKeptReadingIsStale(): void {
-    this.waitAsLastRead.clear()
-    this.workOutAsLastRead.clear()
-    this.owedAsLastRead.clear()
-    this.contextAsLastRead.clear()
-    this.heldAsLastRead.clear()
-    this.routedTo = null
-    for (const [conversation, slot] of this.slots) {
-      if (slot.session !== null) this.stateMayHaveMoved(conversation)
-    }
-    for (const what of RUNTIME_CHANGE_SUBJECTS) this.theWorldMoved(what)
-  }
-
-  /**
-   * 🔴 **D-019 · a row went into this conversation's ledger: what it can move in the one state.**
-   * Called for each row of each commit the store records ({@link heardACommit}), whichever door
-   * wrote it, once it is committed. Startup repairs invalidate reads without starting services.
-   *
-   *  - **a row its wait reads select** ({@link aWaitReads}) — who owes it the next move may have
-   *    moved, so what was kept of those reads is forgotten ({@link waitAsLastRead});
-   *  - **a live fact** ({@link MOVES_A_LIVE_FACT}) — a status, a level, an ask against its rules;
-   *  - ⚑ **F097 · a row that can move whether a piece it holds waits on the person who wrote to it**
-   *    ({@link MOVES_A_PIECE_THAT_WAITS_ON_WHO_WROTE});
-   *  - **its piece, or its replacement** ({@link MOVES_ITS_NAME}) — the name the conversations
-   *    waiting on its answer say, ⚑ and D-036 those waiting on work it holds;
-   *  - ⚑ **D-036 · a row that opens or ends a piece another conversation gave it**
-   *    ({@link MOVES_ITS_GIVERS_WAIT}) — what that giver waits on; ⚑ and its replacement — the work it
-   *    and the one in its place gave out.
-   *
-   * ⛔ Any other row — the provider's text, tool calls, tokens — marks nothing.
-   */
   private aRowWasWritten(conversation: string, event: CommittedRow): void {
-    const type = event.rowType
-    if (
-      !this.repairingStartup &&
-      (type === 'work_replied' ||
-        type === 'work_closed' ||
-        type === 'work_taken_back' ||
-        type === 'request_resolved' ||
-        type === 'question_withdrawn' ||
-        type === 'request_interrupted' ||
-        type === 'question_recipient_ended')
-    )
-      queueMicrotask(() => this.reconcileWork(new Set([conversation])))
-    if (!this.repairingStartup && MAY_FREE_A_SERVICE.has(type))
-      this.aServiceMayTakeItsNext(conversation)
-    // 🔴 **W4.189 · a piece given or ended moves the grants a window is shown**, read again once
-    // this stretch is over.
-    if (GRANTS_MAY_MOVE.has(type)) {
-      const live = this.slots.get(conversation)?.session ?? null
-      if (live !== null) {
-        live.grants = undefined
-        queueMicrotask(() => this.publishStateIfChanged(live))
-      }
-    }
-    if (aWaitReads(type, event.state)) {
-      this.waitAsLastRead.delete(conversation)
-      this.stateMayHaveMoved(conversation)
-      this.aCardMayHaveEnded(conversation)
-    } else if (MOVES_A_LIVE_FACT.has(type) || MOVES_A_PIECE_THAT_WAITS_ON_WHO_WROTE.has(type)) {
-      this.stateMayHaveMoved(conversation)
-    }
-    if (MOVES_ITS_NAME.has(type)) this.itsNameMayHaveMoved(conversation)
-    // ⚑ **F036 · a question put to another conversation moves what THAT one owes** — routed to it
-    // ({@link RequestRoutedEvent.parent}), or, for one already noted as owing, any row that moves
-    // this asker's questions: an answer, a decline, a withdrawal, an ending.
-    if (type === 'request_routed' && event.parent !== undefined && event.to !== undefined) {
-      // ⚑ Kept up to date once seeded; before that, the seed reads this row. ⚑ Only a routing that
-      // could be owed — one to a person never is ({@link SessionStore.whoRoutedToWhom}).
-      if (this.routedTo !== null && event.to !== 'a-person') {
-        const askers = this.routedTo.get(event.parent)
-        if (askers === undefined) this.routedTo.set(event.parent, new Set([conversation]))
-        else askers.add(conversation)
-      }
-      // ⚑ Only a question put to it as the parent or by name is owed: a person's is not.
-      if (event.to !== 'a-person') this.theAnswersItOwesMoved(this.theOneInItsPlace(event.parent))
-    }
-    // ⚑ …and its status: a provider's own question is owed only while its asker is parked on it.
-    if (aWaitReads(type, event.state) || type === 'status') {
-      for (const [answerer, askers] of this.owesTheAnswersOf) {
-        if (askers.includes(conversation)) this.theAnswersItOwesMoved(answerer)
-      }
-    }
-    // ⚑ **D-036 · a piece's row moves what its giver waits on** — the giver's own ledger took no
-    // row that moves it.
-    if (MOVES_ITS_GIVERS_WAIT.has(type) && event.piece !== undefined)
-      this.itsGiversWaitMayHaveMoved(event.piece)
-    // ⚑ **D-036 · a replacement moves the work each of the two gave out**: the old one's is the new
-    // one's now ({@link theIdsItStandsFor}), and the new one derived its first word before it was.
-    if (type === 'replaced_by' && event.replacedBy !== undefined) {
-      this.refreshWorkerReadings(true)
-      this.theWorkItGaveMoved(conversation)
-      this.theWorkItGaveMoved(event.replacedBy)
-      // ⚑ **F036 · and the questions each of the two owes**, for the same reason.
-      this.theAnswersItOwesMoved(conversation)
-      this.theAnswersItOwesMoved(event.replacedBy)
-    }
+    return this.changeTracking.aRowWasWritten(conversation, event)
   }
 
-  /**
-   * ⚑ **F036 · the questions this conversation owes an answer to moved** — what was kept of them
-   * goes ({@link owedAsLastRead}), and only that: its own ledger took no row that moves them. It is
-   * asked.
-   */
   private theAnswersItOwesMoved(conversation: string): void {
-    this.owedAsLastRead.delete(conversation)
-    this.stateMayHaveMoved(conversation)
+    return this.changeTracking.theAnswersItOwesMoved(conversation)
   }
 
-  /**
-   * ⚑ **D-036 · the giver of this piece may wait on something else now** — the one in its place
-   * ({@link theOneInItsPlace}), which counts the work it gave. ⚑ A piece a person gave, and a give
-   * whose row never went down, have no giver to ask. ⛔ **It never throws** — {@link aRowWasWritten}
-   * runs inside a teardown.
-   */
   private itsGiversWaitMayHaveMoved(piece: string): void {
-    try {
-      const giver = this.deps.store.workById(piece)?.givenBy ?? null
-      if (giver !== null) this.theWorkItGaveMoved(this.theOneInItsPlace(giver))
-    } catch (error) {
-      console.warn(`runtime host could not tell who gave ${piece}: ${errorMessage(error)}`)
-    }
+    return this.changeTracking.itsGiversWaitMayHaveMoved(piece)
   }
 
-  /**
-   * ⚑ **D-036 · the work this conversation gave out moved** — what was kept of it goes
-   * ({@link workOutAsLastRead}), and only that: its own ledger took no row that moves it. It is
-   * asked.
-   */
   private theWorkItGaveMoved(conversation: string): void {
-    this.workOutAsLastRead.delete(conversation)
-    this.stateMayHaveMoved(conversation)
+    return this.changeTracking.theWorkItGaveMoved(conversation)
   }
 
-  /**
-   * Publish marked states and newly kept files together, only when there is something to say.
-   * Read each half independently: a failure must not discard the other. This immediate
-   * callback must not escape with an exception, and quit must not read a closing database.
-   */
-  private async sayWhatMoved(): Promise<void> {
-    if (this.launches.closed) return
-    // Another connection's commit is heard before what moved is said.
-    this.deps.store.checkCommitted()
-    const asked = [...this.statesToAsk]
-    this.statesToAsk.clear()
-    const resourcesByPiece = new Map<string, Set<string>>()
-    for (const { piece, resources } of this.filesToSay.splice(0)) {
-      let kept = resourcesByPiece.get(piece)
-      if (kept === undefined) resourcesByPiece.set(piece, (kept = new Set()))
-      for (const resource of resources) kept.add(resource)
-    }
-    const keptOn = [...resourcesByPiece].map(([piece, resources]) => ({
-      piece,
-      resources: [...resources],
-    }))
-    const say = this.deps.statesMoved
-    if (say === undefined || this.launches.closed) return
-    const publish = (moved: readonly AgentStateMoved[], kept: readonly KeptFile[]): void => {
-      if (moved.length === 0 && kept.length === 0) return
-      // A push is newer than every answer composed before it, so it moves the sequence once.
-      const published = { epoch: this.publicationEpoch, seq: ++this.publicationSeq }
-      try {
-        say({ moved, kept, published })
-      } catch (error) {
-        for (const { conversation } of moved) {
-          this.stateSaid.delete(conversation)
-          this.statesToAsk.add(conversation)
-        }
-        this.filesToSay.push(...keptOn)
-        console.warn(`runtime host could not tell the windows what moved: ${errorMessage(error)}`)
-      }
-    }
-    if (this.deps.windowReader === undefined) {
-      publish(this.statesThatMoved(asked), this.whatWasKept(keptOn))
-      return
-    }
-    if (asked.length === 0 && keptOn.length === 0) return
-    try {
-      if (keptOn.length === 0) {
-        await this.readForWindow(() => publish(this.statesThatMoved(asked), []))
-        return
-      }
-      await this.windowReads.query(
-        {
-          kind: 'publication',
-          kept: keptOn.map(({ piece, resources }) => ({ piece, resources: [...resources] })),
-        },
-        (reading) => {
-          if (reading.kind !== 'publication') throw new WindowReadUnavailable()
-          const moved =
-            reading.states === null
-              ? []
-              : this.windowRoutingReads.run(reading.states, () => this.statesThatMoved(asked))
-          if (reading.states === null) for (const id of asked) this.statesToAsk.add(id)
-          this.filesToSay.push(...keptOn.filter(({ piece }) => reading.failedFiles.includes(piece)))
-          publish(
-            moved,
-            reading.files.map((file) => keptFileOf(file, reading.roster)),
-          )
-        },
-      )
-    } catch (error) {
-      if (this.launches.closed) return
-      for (const id of asked) this.statesToAsk.add(id)
-      this.filesToSay.push(...keptOn)
-      console.warn(`runtime host could not read changed states: ${errorMessage(error)}`)
-    }
+  private sayWhatMoved(): Promise<void> {
+    return this.changeTracking.sayWhatMoved()
   }
 
-  /**
-   * Recompute marked conversations through stateOf, reusing the running slots' wait
-   * and work caches until their inputs are invalidated; stopped conversations read afresh.
-   * Invalidation must republish even an equal state to clear the windows' pending UNKNOWN.
-   * Unmarked stream frames cause no state read. A failed shared read keeps the marks;
-   * a failed conversation read costs only its own state, and retries on a later trigger.
-   */
   private statesThatMoved(asked: readonly string[]): readonly AgentStateMoved[] {
-    if (asked.length === 0) return []
-    let reads: CardReads
-    try {
-      reads = this.cardReads()
-    } catch (error) {
-      console.warn(`runtime host could not say what its agents are doing: ${errorMessage(error)}`)
-      for (const conversation of asked) this.statesToAsk.add(conversation)
-      return []
-    }
-    const unread = rowsUnreadOnce()
-    const read = this.oneLedgerReadPerAnswer(unread)
-    const workOut = this.windowRoutingReads.active
-      ? this.oneStateWorkOutReadPerAnswer(unread)
-      : this.workOutAsKept(this.oneWorkOutReadPerAnswer(unread))
-    // ⚑ **F036 · each asker's ledger as this flush reads it**, shared with that asker's own state.
-    const snapshotRead = this.windowRoutingReads.active
-      ? this.oneStateLedgerReadPerAnswer(unread)
-      : undefined
-    const owed =
-      snapshotRead === undefined
-        ? this.owedAsKept(this.oneOwedReadPerAnswer(this.ledgerAsKept(read)))
-        : this.oneOwedReadPerAnswer(snapshotRead)
-    const moved: AgentStateMoved[] = []
-    for (const conversation of asked) {
-      try {
-        const runs = this.slots.has(conversation)
-        const fullLedger =
-          snapshotRead === undefined
-            ? ((runs ? this.waitAsLastRead.get(conversation) : undefined) ?? read(conversation))
-            : undefined
-        const ledger = snapshotRead?.(conversation) ?? fullLedger ?? read(conversation)
-        if (runs && fullLedger !== undefined) this.waitAsLastRead.set(conversation, fullLedger)
-        const state = this.stateOf(conversation, reads, unread, ledger, workOut, owed)
-        const limits = this.providerBlockDisclosure(conversation)
-        const said = JSON.stringify({ state, ...limits })
-        if (this.stateSaid.get(conversation)?.key === said) continue
-        this.stateSaid.set(conversation, { key: said, state })
-        this.providerBlockSaid.set(conversation, JSON.stringify(limits))
-        moved.push({ conversation, state, ...limits })
-      } catch (error) {
-        this.statesToAsk.add(conversation)
-        console.warn(
-          `runtime host could not say what ${conversation} is doing: ${errorMessage(error)}`,
-        )
-      }
-    }
-    return moved
+    return this.changeTracking.statesThatMoved(asked)
   }
 
-  /**
-   * ⚑ **D-036 · the open work a conversation gave out, as {@link workOutAsLastRead} keeps it while
-   * it runs** — else as `read` reads it, kept from then on for one that runs. ⚑ Read only when
-   * asked, so a state that needs none of it ({@link whoOwesIt}: one in another's place) reads none.
-   */
-  private workOutAsKept(read: WorkOutOf): WorkOutOf {
-    return (id) => {
-      const runs = this.slots.has(id)
-      const workOut = (runs ? this.workOutAsLastRead.get(id) : undefined) ?? read(id)
-      if (runs) this.workOutAsLastRead.set(id, workOut)
-      return workOut
-    }
-  }
-
-  /**
-   * ⚑ **F036 · the questions a conversation owes an answer to, as {@link owedAsLastRead} keeps them
-   * while it runs** — else as `read` reads them, kept from then on for one that runs.
-   */
   private owedAsKept(read: OwedBy): OwedBy {
-    if (this.windowRoutingReads.active) return read
-    return (id) => {
-      const runs = this.slots.has(id)
-      const owed = (runs ? this.owedAsLastRead.get(id) : undefined) ?? read(id)
-      if (runs) this.owedAsLastRead.set(id, owed)
-      return owed
-    }
+    return this.changeTracking.owedAsKept(read)
   }
 
-  /**
-   * ⚑ **D-026 · the files kept since the last flush, as the door answers them** — each marked
-   * piece's files read with `SessionStore.filesKept`, less those this flush was not told of, and
-   * mapped by {@link keptFileOf}: a pushed row IS the door's row.
-   *
-   * ⛔ **It never throws** ({@link sayWhatMoved}'s rule). A piece that cannot be read costs its own
-   * files and no other's, warned — {@link statesThatMoved}'s rule, per piece; the roster every row
-   * is named by, when it cannot be read, costs this flush's files. ⚠️ A window's own `filesKept`
-   * read finds them once that read succeeds — after a failure that passes, never for a chain this
-   * database cannot walk, on which that read throws too. ⚑ None kept, nothing read.
-   */
   private whatWasKept(
     keptOn: readonly { readonly piece: string; readonly resources: readonly string[] }[],
   ): readonly KeptFile[] {
-    if (keptOn.length === 0) return []
-    let roster: readonly AgentIdentity[]
-    try {
-      roster = this.deps.store.agentIdentities()
-    } catch (error) {
-      console.warn(`runtime host could not say which files were kept: ${errorMessage(error)}`)
-      return []
-    }
-    return keptOn.flatMap(({ piece, resources }) => {
-      try {
-        return this.deps.store
-          .filesKept({ scope: 'piece', piece })
-          .filter((row) => resources.includes(row.resource.resource))
-          .map((row) => keptFileOf(row, roster))
-      } catch (error) {
-        console.warn(
-          `runtime host could not say which files were kept on ${piece}: ${errorMessage(error)}`,
-        )
-        return []
-      }
-    })
+    return this.changeTracking.whatWasKept(keptOn)
   }
 
-  /**
-   * Every conversation's newest schedule level, for the launch; `null`, said once, when it cannot
-   * be read — then no wake-up is armed and none is counted on. ⛔ It never throws.
-   */
   private theScheduleLevelsAtTheLaunch(): ScheduleLevelsAtTheLaunch | null {
-    try {
-      return this.deps.store.newestScheduleLevels()
-    } catch (error) {
-      console.warn(
-        `runtime host could not read what its conversations have scheduled: ${errorMessage(error)}`,
-      )
-      return null
-    }
+    return this.changeTracking.theScheduleLevelsAtTheLaunch()
   }
 
   /**
