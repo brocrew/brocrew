@@ -164,7 +164,6 @@ import type {
 } from '../../shared/conversation-title'
 import {
   canonicalAddressOf,
-  describeConversation,
   isRecordedServiceConversation,
   resolveConversationAddress,
 } from '../../shared/conversation-address'
@@ -182,10 +181,8 @@ import { sqliteMovedRequests } from '../database/sqlite/ledger/moved-requests'
 import type { LedgerAppends } from '../database/ledger-appends'
 import { anOverflowToKeep, madeFilesToKeep } from './kept-files'
 import { sendReceipt, type SendFacts } from './send-receipt'
-import { outboundQuestionText } from './outbound-question-words'
 import {
   keepSendOverflow,
-  questionPromptForModel,
   type PreparedSendFiles,
   type PreparedSendText,
   type SendOverflow,
@@ -330,7 +327,6 @@ import type {
   StartPhaseSink,
 } from '@brobot2/runtime'
 import {
-  askedOfTheChannel,
   type UserInputQuestion,
   // ⚑ **657 · the one half of a refused turn that clears on its own** — `queueMessage` holds it.
   TurnInProgress,
@@ -738,11 +734,7 @@ import type {
   WhereItCameFrom,
 } from '../../shared/model-choice-contracts'
 import {
-  questionKey,
   questionText,
-  quotingTheQuestion,
-  refuseQuestion,
-  type AnAnswerOnItsWay,
   type AnAnswersOrigin,
   type WithdrawQuestionOutcome,
   type AskOutcome,
@@ -921,6 +913,7 @@ import { RestartCuts } from './host-split/restart-cuts'
 import { StartupAfterRestart } from './host-split/startup-after-restart'
 import { ChangeTracking } from './host-split/change-tracking'
 import { WakeUpArming } from './host-split/wake-up-arming'
+import { QuestionDelivery } from './host-split/question-delivery'
 /**
  * The main-process runtime host: it owns every live provider session, drives them
  * through the `SessionHandle` contract, and forwards their event streams to the
@@ -5341,13 +5334,43 @@ export class RuntimeHost implements LiveHost {
     }
   }
 
+  private readonly questionDelivery: QuestionDelivery = new QuestionDelivery(() => this.deps, {
+    afterWhatArrivedFirst: (...args) => this.afterWhatArrivedFirst(...args),
+    ensureRunning: (...args) => this.ensureRunning(...args),
+    howItsQuestionEnded: (...args) => this.howItsQuestionEnded(...args),
+    keptStopped: (...args) => this.keptStopped(...args),
+    keptUntilItStarts: (...args) => this.keptUntilItStarts(...args),
+    limitAccountOf: (...args) => this.limitAccountOf(...args),
+    oneLedgerReadPerAnswer: (...args) => this.oneLedgerReadPerAnswer(...args),
+    oneOwedReadPerAnswer: (...args) => this.oneOwedReadPerAnswer(...args),
+    onePieceAsItStandsNow: (...args) => this.onePieceAsItStandsNow(...args),
+    publishOurs: (...args) => this.publishOurs(...args),
+    queueMessage: (...args) => this.queueMessage(...args),
+    recordOurs: (...args) => this.recordOurs(...args),
+    sendFailedAfterRecording: (...args) => this.sendFailedAfterRecording(...args),
+    stateOfARecordedMessage: (...args) => this.stateOfARecordedMessage(...args),
+    takesADeliveryNow: (...args) => this.takesADeliveryNow(...args),
+    theIdsItStandsFor: (...args) => this.theIdsItStandsFor(...args),
+    theOneInItsPlace: (...args) => this.theOneInItsPlace(...args),
+    theResetItWaitsFor: (...args) => this.theResetItWaitsFor(...args),
+    theServiceOf: (...args) => this.theServiceOf(...args),
+    theWorldMoved: (...args) => this.theWorldMoved(...args),
+    whatToCallTheConversation: (...args) => this.whatToCallTheConversation(...args),
+    answersOnTheirWay: () => this.answersOnTheirWay,
+    keptFiles: () => this.keptFiles,
+    ledgerWrites: () => this.ledgerWrites,
+    now: () => this.now,
+    replyDelivery: () => this.replyDelivery,
+    slots: () => this.slots,
+  })
+
   private recordMadeFiles(
     piece: string,
     files: readonly (OfferedFile & { readonly title: string })[],
     addedBy: string,
     at: number,
   ): Promise<readonly ResourceRow[]> {
-    return this.keptFiles.recordMadeFiles(piece, files, addedBy, at)
+    return this.questionDelivery.recordMadeFiles(piece, files, addedBy, at)
   }
 
   private keptFor<T extends ReplyRefusal = never>(
@@ -5357,7 +5380,7 @@ export class RuntimeHost implements LiveHost {
   ):
     | { readonly ok: true; readonly files: readonly (OfferedFile & { readonly title: string })[] }
     | { readonly ok: false; readonly refusal: ResourceRefusal | T } {
-    return this.keptFiles.keptFor(conversation, spelled, admitFiles)
+    return this.questionDelivery.keptFor(conversation, spelled, admitFiles)
   }
 
   private filesForKeeping(conversation: string, spelled: readonly string[]) {
@@ -5370,7 +5393,7 @@ export class RuntimeHost implements LiveHost {
   ):
     | { readonly ok: true; readonly files: readonly (OfferedFile & { readonly title: string })[] }
     | { readonly ok: false; readonly refusal: ResourceRefusal } {
-    return this.keptFiles.keepFilesForSend(conversation, spelled)
+    return this.questionDelivery.keepFilesForSend(conversation, spelled)
   }
 
   titleTheOlderFiles(): Promise<{ titled: number; retitled: number }> {
@@ -5403,30 +5426,15 @@ export class RuntimeHost implements LiveHost {
      */
     aNewBriefWaited: boolean,
   ): Promise<WhereAReplyWent> {
-    return this.replyDelivery.deliverReply(piece, input, resources, replier, aNewBriefWaited)
+    return this.questionDelivery.deliverReply(piece, input, resources, replier, aNewBriefWaited)
   }
 
-  /**
-   * ⚑ **D-030 · {@link holdUntilItStarts}, awaited** — where a reply's words now wait. ⚑ `'work'`, as
-   * a reply held behind a busy turn is ({@link queueAs}), so its row is that one's and R89 knows it
-   * ({@link recordAnAnswerItsGiverNeverGot}). ⚠️ A hold that throws is warned and answers `nowhere`:
-   * the reply is recorded, so nothing here may become the tool's error.
-   */
   private keptForItsNextStart(
     giver: string,
     text: string,
     facts: FactsAQueueCarries,
   ): Promise<{ readonly where: WhereHeldWordsWait; readonly queueId?: string }> {
-    return new Promise((resolve) => {
-      try {
-        this.holdUntilItStarts(giver, text, facts, 'work', (where, queueId) =>
-          resolve({ where, ...(queueId === undefined ? {} : { queueId }) }),
-        )
-      } catch (error) {
-        console.warn(`runtime host could not hold the reply for ${giver}: ${errorMessage(error)}`)
-        resolve({ where: 'nowhere' })
-      }
-    })
+    return this.questionDelivery.keptForItsNextStart(giver, text, facts)
   }
 
   private readonly ledgerWrites = new LedgerWrites(() => this.deps, {
@@ -5464,7 +5472,7 @@ export class RuntimeHost implements LiveHost {
     /** ⚑ **D-017 · R6** — told once the row is down, whenever that is. */
     landed?: () => void,
   ): void {
-    return this.ledgerWrites.writeIntoItsLedger(sessionId, row, landed)
+    return this.questionDelivery.writeIntoItsLedger(sessionId, row, landed)
   }
 
   private holdUntilItStarts(
@@ -5479,7 +5487,7 @@ export class RuntimeHost implements LiveHost {
     /** Sender and attachment facts when an outbound message is held before starting. */
     left?: WordsForTheNextStart,
   ): void {
-    return this.ledgerWrites.holdUntilItStarts(sessionId, text, facts, kind, kept, id, left)
+    return this.questionDelivery.holdUntilItStarts(sessionId, text, facts, kind, kept, id, left)
   }
 
   private wordsThisAppHolds(
@@ -5490,7 +5498,7 @@ export class RuntimeHost implements LiveHost {
     id?: string,
     left?: WordsForTheNextStart,
   ): { readonly held: QueuedMessage; readonly row: QueuedMessageEvent } {
-    return this.ledgerWrites.wordsThisAppHolds(sessionId, text, facts, kind, id, left)
+    return this.questionDelivery.wordsThisAppHolds(sessionId, text, facts, kind, id, left)
   }
 
   private rememberWordsHeldAtAStop(sessionId: string, held: QueuedMessage): void {
@@ -5517,52 +5525,12 @@ export class RuntimeHost implements LiveHost {
 
   // ── a question finds a person, and a permission never travels (394, S4) ────────────────────────
 
-  /**
-   * 🔴 **Where a request this conversation's provider raised goes: to the person, always.**
-   *
-   * ⚑ A provider's own request — a command or file approval, an access grant, a plan consent, a
-   * secret, a server's form, or a plain question — is answered at its card, as it would be in the
-   * provider on its own. An agent that wants another conversation's answer asks it with
-   * `ask_question`, which is recorded by {@link raiseAQuestion}, not here.
-   *
-   * ⚑ **The row is written whatever is watching** ({@link RequestRoutedEvent}), so the host's reads
-   * over every conversation (`questionsForAPerson`, `decisionsForAPerson`) list it whichever window
-   * is open, or none. Its `because` names a shape no agent may answer. If the turn is working on a
-   * given piece, the route also records the conversation that gave it as the notice recipient.
-   *
-   * ⚠️ **The ADAPTER's event, not the wire's**: zod strips a key no adapter declares, and
-   * `a-shape-this-app-has-not-been-taught` is a fact about that key. ⚠️ A degraded event
-   * (`wire.type !== event.type`) is not a request and gets no row.
-   */
   private routeRequest(
     session: HostedSession,
     event: RuntimeEvent,
     wire: RuntimeEvent,
   ): RuntimeEventMessage | null {
-    if (wire.type !== event.type) return null
-    const verdict = askedOfTheChannel(event)
-    if (verdict === null) return null
-    // A plain question is the person's, as it would be in the provider on its own: nothing
-    // decides another conversation answers it.
-    if (verdict.travels) {
-      return this.recordOurs(session, {
-        type: 'request_routed',
-        requestId: verdict.id,
-        to: 'a-person',
-      })
-    }
-    const piece =
-      session.turnOpened && session.itsTurnDrives !== null
-        ? this.deps.store.workById(session.itsTurnDrives)
-        : null
-    const giver = piece?.owner === session.id ? piece.givenBy : null
-    return this.recordOurs(session, {
-      type: 'request_routed',
-      requestId: verdict.id,
-      to: 'a-person',
-      because: verdict.because,
-      ...(giver === null ? {} : { parent: this.theOneInItsPlace(giver) }),
-    })
+    return this.questionDelivery.routeRequest(session, event, wire)
   }
 
   private outboundQuestionWords(
@@ -5570,43 +5538,10 @@ export class RuntimeHost implements LiveHost {
     receiver: string,
     request: Parameters<typeof questionText>[1] & { readonly piece?: string | null },
   ): string {
-    const { address, line } = this.questionConversation(asker)
-    const task = request.piece == null ? null : this.onePieceAsItStandsNow(request.piece)
-    return outboundQuestionText(
-      { called: this.whatToCallTheConversation(asker), address, line },
-      {
-        ...request,
-        prompt: questionPromptForModel(request.prompt, request.files),
-        label: request.label ?? task?.label,
-        taskTitle: task?.title,
-      },
-      this.questionConversation(receiver).line,
-    )
+    return this.questionDelivery.outboundQuestionWords(asker, receiver, request)
   }
 
-  /**
-   * ⚑ **Put an agent's `ask_question` question into the conversation it asked** (394).
-   *
-   * ## ⛔ It goes through `queueMessage`, which is reuse rather than a shortcut
-   *
-   * ⚠️ **Work arrives in a child as a `user_turn`; a reply arrives in a parent the same way; so does
-   * a question.** `queueMessage` already sends when the target is idle, holds when it is busy,
-   * records both in the ledger, and renders in both providers' transcripts — which is criterion 9's
-   * *"rendered in both transcripts"* with nothing added.
-   *
-   * 🔴 **`'question'` names what is held**, and {@link MAILBOX_KINDS} argues why. ⚠️ It asked for
-   * a slot beside the work until D-010, which gave every message one.
-   *
-   * ⚑ **Called as {@link THE_APP_ITSELF}**, so the question lands as this app's words about the
-   * asker's question — and no message is work since D-016: a piece is given only by `give_work`.
-   *
-   * ⚠️ **Nothing is rethrown.** The routing row is already written; letting a delivery failure
-   * escape would take it out through `deliver`, which is the event pump for every session.
-   *
-   * ⚑ **D-017 · R1 — a recipient that is not running is started** ({@link deliverWhenItRuns}): it
-   * was skipped here, and the asker was told nothing.
-   */
-  private async deliverQuestion(
+  private deliverQuestion(
     asked: string,
     parent: string,
     verdict: {
@@ -5624,73 +5559,7 @@ export class RuntimeHost implements LiveHost {
       piece?: string | null
     },
   ): Promise<{ readonly to: string; readonly state: SendRecipientState }> {
-    // ⚑ **D-016 · commit 6 · R4 — the piece it is about**, which the recipient's turn drives.
-    const piece = verdict.piece ?? null
-    const label = verdict.label ?? null
-    // ⚑ …and the question itself, by its request id ({@link TurnFacts.asks}).
-    const about = {
-      asks: { asker: asked, requestId: verdict.id, originalOpening: verdict.originalOpening },
-      ...(piece === null || label === null ? {} : { aboutPiece: { piece, label } }),
-    }
-    const facts = { carriedFor: asked, ...about }
-    let to = this.theOneInItsPlace(parent)
-    try {
-      const wordsFor = (recipient: string): string =>
-        this.outboundQuestionWords(asked, recipient, verdict)
-      const deliveryState = (outcome: QueueOutcome): SendRecipientState =>
-        outcome.outcome === 'sent'
-          ? { kind: 'started' }
-          : this.stateOfARecordedMessage(to, outcome.messageId)
-      const deliverNow = async (): Promise<SendRecipientState> => {
-        const outcome = await this.queueMessage(
-          to,
-          wordsFor(to),
-          THE_APP_ITSELF,
-          [],
-          'question',
-          facts,
-        )
-        to = this.theOneInItsPlace(to)
-        return deliveryState(outcome)
-      }
-      if (!this.takesADeliveryNow(to)) {
-        const state = await this.afterWhatArrivedFirst<SendRecipientState | null>(to, async () => {
-          to = this.theOneInItsPlace(to)
-          if (this.takesADeliveryNow(to)) return null
-          const kept = await this.keptUntilItStarts(to, wordsFor(to), facts, 'question')
-          await this.ensureRunning(to, null)
-          await this.slots.get(to)?.session?.flushing
-          return deliveryState(kept)
-        })
-        if (state !== null) return { to, state }
-      }
-      const state = await deliverNow()
-      return { to, state }
-    } catch (error) {
-      console.warn(
-        `runtime host could not deliver ${asked}'s question ${verdict.id} to ${parent}: ${
-          error instanceof Error ? error.message : String(error)
-        }`,
-      )
-      return { to, state: this.sendFailedAfterRecording(error) }
-    }
-  }
-
-  private questionWakeIds(asker: string, question: string) {
-    const key = Buffer.from(questionKey(asker, question)).toString('base64url')
-    return {
-      reminder: `msg_owed_${key}`,
-      notice: `msg_unanswered_${key}`,
-      stoppedNotice: `msg_answerer_stopped_${key}`,
-    }
-  }
-
-  private questionReminderProgress(answererIds: readonly string[], id: string) {
-    for (const target of answererIds) {
-      const progress = this.deps.store.queuedPromptProgress(target, id, 'an-answer-is-still-owed')
-      if (progress !== 'missing') return progress
-    }
-    return 'missing'
+    return this.questionDelivery.deliverQuestion(asked, parent, verdict)
   }
 
   private isAnUnforwardedAppQuestion(
@@ -5699,14 +5568,7 @@ export class RuntimeHost implements LiveHost {
     answererIds: readonly string[],
     ledgerOf: (conversation: string) => ItsLedger = this.oneLedgerReadPerAnswer(),
   ): boolean {
-    const original = ledgerOf(asker).raised.get(id)
-    return (
-      original?.raisedBy === 'this-app' &&
-      original.passedUpFrom === null &&
-      !answererIds.some((answerer) =>
-        [...ledgerOf(answerer).raised.values()].some((raised) => raised.passedUpFrom === id),
-      )
-    )
+    return this.questionDelivery.isAnUnforwardedAppQuestion(asker, id, answererIds, ledgerOf)
   }
 
   private questionHasStalled(
@@ -5715,309 +5577,38 @@ export class RuntimeHost implements LiveHost {
     answererIds: readonly string[],
     ledgerOf: (conversation: string) => ItsLedger = this.oneLedgerReadPerAnswer(),
   ): boolean {
-    return (
-      this.isAnUnforwardedAppQuestion(asker, id, answererIds, ledgerOf) &&
-      this.questionReminderProgress(answererIds, this.questionWakeIds(asker, id).reminder) ===
-        'turn-ended'
-    )
+    return this.questionDelivery.questionHasStalled(asker, id, answererIds, ledgerOf)
   }
 
   private stalledQuestionRecipient(request: RoutedRequest) {
-    if (
-      request.parent === null ||
-      !REQUEST_IS_OPEN[request.state] ||
-      request.escalatedAt !== null ||
-      (request.went.is !== 'the-parent' && request.went.is !== 'the-agent-the-asker-named')
-    ) {
-      return undefined
-    }
-    const answerer = this.theOneInItsPlace(request.parent)
-    const answererIds = this.theIdsItStandsFor(answerer)
-    if (!this.questionHasStalled(request.askedBy, request.requestId, answererIds)) {
-      return undefined
-    }
-    const { address, title } = this.questionConversation(answerer)
-    return { address, title }
+    return this.questionDelivery.stalledQuestionRecipient(request)
   }
 
   private wakeForOwedQuestions(
     session: HostedSession,
     terminal: NonNullable<HostedSession['questionWakeDue']>,
   ): void {
-    try {
-      this.queueOwedQuestionReminders(session, terminal)
-    } catch (error) {
-      if (!(error instanceof RecordWriteFailed)) {
-        console.warn(`Could not check which answers ${session.id} owes: ${errorMessage(error)}`)
-      }
-    }
+    return this.questionDelivery.wakeForOwedQuestions(session, terminal)
   }
 
-  private queueOwedQuestionReminders(
-    session: HostedSession,
-    terminal: NonNullable<HostedSession['questionWakeDue']>,
-  ): void {
-    const ledgerOf = this.oneLedgerReadPerAnswer()
-    const owed = this.oneOwedReadPerAnswer(ledgerOf)(session.id)
-    if (owed.length === 0) return
-    const last = this.deps.store.lastEndedTurn(session.id)
-    const stoppedByPerson =
-      last?.endedAt === terminal.at &&
-      last.who === 'a-person' &&
-      (last.how === 'it-finished' || last.how === 'it-was-stopped') &&
-      this.deps.store.lastAskToStop(session.id, undefined, 'work_interrupted')?.turn ===
-        'the-turn-that-ended-last'
-    if (
-      !stoppedByPerson &&
-      (!terminal.completed || last?.how !== 'it-finished' || last.who !== null)
-    )
-      return
-
-    const waiting = new Set(
-      [...session.mailbox, ...session.handingOver].flatMap(({ asks }) =>
-        asks === undefined ? [] : [questionKey(asks.asker, asks.requestId)],
-      ),
-    )
-    const answererIds = this.theIdsItStandsFor(session.id)
-    for (const { askedBy, requestId } of owed) {
-      if (waiting.has(questionKey(askedBy, requestId))) continue
-      if (!this.isAnUnforwardedAppQuestion(askedBy, requestId, answererIds, ledgerOf)) continue
-      const { reminder, notice, stoppedNotice } = this.questionWakeIds(askedBy, requestId)
-      const progress = stoppedByPerson
-        ? undefined
-        : this.questionReminderProgress(answererIds, reminder)
-      if (stoppedByPerson || progress === 'turn-ended') {
-        void this.tellTheAskerItWentUnanswered(
-          session.id,
-          askedBy,
-          requestId,
-          stoppedByPerson ? stoppedNotice : notice,
-          stoppedByPerson,
-        ).catch((error: unknown) => {
-          console.warn(
-            `The unanswered-question notice could not reach ${askedBy}: ${errorMessage(error)}`,
-          )
-        })
-      } else if (progress === 'missing') {
-        const { address, title } = this.questionConversation(askedBy)
-        this.holdUntilItStarts(
-          session.id,
-          `Question ${requestId} from conversation ${address} · ${title} is still open. Answer it with answer_question, using asked_by ${address}, or give cannot_answer with your reason.`,
-          {
-            carriedFor: askedBy,
-            asks: { asker: askedBy, requestId },
-            appNotice: 'an-answer-is-still-owed',
-          },
-          'question',
-          undefined,
-          reminder,
-        )
-      }
-    }
-  }
-
-  /**
-   * A person archiving a conversation ends what it was doing as a stop does, so each asker whose
-   * question it still owes is told the same way ({@link tellTheAskerItWentUnanswered}).
-   */
   private tellAskersTheirAnswererWasArchived(answerers: readonly string[]): void {
-    try {
-      const ledgerOf = this.oneLedgerReadPerAnswer()
-      const owedBy = this.oneOwedReadPerAnswer(ledgerOf)
-      for (const answerer of answerers) {
-        const answererIds = this.theIdsItStandsFor(answerer)
-        for (const { askedBy, requestId } of owedBy(answerer)) {
-          if (!this.isAnUnforwardedAppQuestion(askedBy, requestId, answererIds, ledgerOf)) continue
-          const { stoppedNotice } = this.questionWakeIds(askedBy, requestId)
-          void this.tellTheAskerItWentUnanswered(
-            answerer,
-            askedBy,
-            requestId,
-            stoppedNotice,
-            true,
-          ).catch((error: unknown) => {
-            console.warn(
-              `The unanswered-question notice could not reach ${askedBy}: ${errorMessage(error)}`,
-            )
-          })
-        }
-      }
-    } catch (error) {
-      if (!(error instanceof RecordWriteFailed)) {
-        console.warn(
-          `Could not check which answers an archived conversation owes: ${errorMessage(error)}`,
-        )
-      }
-    }
+    return this.questionDelivery.tellAskersTheirAnswererWasArchived(answerers)
   }
 
   private questionConversation(conversation: string) {
-    return describeConversation(
-      this.deps.store,
-      conversation,
-      this.theServiceOf(conversation) !== null,
-    )
+    return this.questionDelivery.questionConversation(conversation)
   }
 
-  private async tellTheAskerItWentUnanswered(
-    answerer: string,
-    asker: string,
-    question: string,
-    id: string,
-    stoppedByPerson: boolean,
-  ): Promise<void> {
-    await this.afterWhatArrivedFirst(this.theOneInItsPlace(asker), async () => {
-      if (this.howItsQuestionEnded(asker, question) !== null) return
-      const ledgers = this.oneLedgerReadPerAnswer()
-      if (
-        !this.isAnUnforwardedAppQuestion(asker, question, this.theIdsItStandsFor(answerer), ledgers)
-      )
-        return
-      if (
-        stoppedByPerson &&
-        !this.oneOwedReadPerAnswer(ledgers)(answerer).some(
-          (owed) => owed.askedBy === asker && owed.requestId === question,
-        )
-      )
-        return
-      const to = this.theOneInItsPlace(asker)
-      const notice = stoppedByPerson ? 'an-answerer-was-stopped' : 'a-question-stayed-unanswered'
-      const kept = this.theIdsItStandsFor(to).some(
-        (thread) => this.deps.store.queuedPromptProgress(thread, id, notice) !== 'missing',
-      )
-      if (kept) return
-      const { address, title } = this.questionConversation(answerer)
-      const where = await new Promise<WhereHeldWordsWait>((resolve) =>
-        this.holdUntilItStarts(
-          to,
-          stoppedByPerson
-            ? `Conversation ${address} · ${title} was stopped by the person before answering question ${question}.`
-            : `Conversation ${address} · ${title} didn't answer question ${question} after a reminder.`,
-          { unansweredQuestion: { asker, requestId: question }, appNotice: notice },
-          'notice',
-          resolve,
-          id,
-        ),
-      )
-      if (where === 'its-ledger' && !this.keptStopped(to)) {
-        await this.ensureRunning(to, null)
-      }
-    })
-  }
-
-  /**
-   * 🔴 **D-009 · F012 — the asker withdraws a question it asked** (ruling 5). ⚑ The fold's
-   * `withdrawn`; an answer that arrives later is refused as over. ⛔ Only its OWN open question —
-   * one this conversation raised (`question_asked`), never a provider's card or somebody else's.
-   */
   withdrawQuestion(input: { requestId: string }, by: Caller): WithdrawQuestionOutcome {
-    const refused: WithdrawQuestionOutcome = {
-      ok: false,
-      refusal: refuseQuestion('no-open-question-you-asked-by-that-name', {
-        question: input.requestId,
-      }),
-    }
-    const speaking = sessionSpeakingAs(by)
-    if (speaking === null) return refused
-    const session = this.slots.get(speaking)?.session ?? null
-    if (session === null) return refused
-    const rows = this.deps.store
-      .routedRequestsOf(speaking)
-      .filter((one) => one.requestId === input.requestId)
-    const open = rows.some((one) => REQUEST_IS_OPEN[one.state])
-    const asked = this.deps.store.questionsRaisedIn(speaking).get(input.requestId)
-    // Only the caller's own app question may expose its known ending and answer delivery.
-    const ended = open || asked?.raisedBy !== 'this-app' ? undefined : rows.at(-1)
-    if (ended !== undefined && !REQUEST_IS_OPEN[ended.state]) {
-      return {
-        ok: false,
-        refusal: refuseQuestion('no-open-question-you-asked-by-that-name', {
-          question: input.requestId,
-          state: ended.state,
-          ...(ended.endedAt === null ? {} : { at: ended.endedAt }),
-          ...(ended.state === 'answered' || ended.state === 'rejected'
-            ? { itsAnswer: this.whereItsAnswerIs(session, input.requestId) }
-            : {}),
-        }),
-      }
-    }
-    if (!open || asked?.raisedBy !== 'this-app') return refused
-    this.publishOurs(session, { type: 'question_withdrawn', requestId: input.requestId })
-    this.theWorldMoved('work')
-    return { ok: true, question: input.requestId }
+    return this.questionDelivery.withdrawQuestion(input, by)
   }
 
-  /**
-   * ⚑ **F026 · where an agent's answer to a question `asker` asked came from, when not from it
-   * alone** — the asker had addressed it to a person (its own ledger's routing), and `answerer`
-   * answers in their place; or `answerer` had passed it up ({@link QuestionAskedEvent.passedUpFrom})
-   * and a person answered it there, as `answerer`'s own ledger's decision on that question says.
-   * `null` otherwise.
-   */
-  private whereAnAnswerCameFrom(
-    asker: string,
-    requestId: string,
-    answerer: string,
-  ): AnAnswersOrigin | null {
-    // ⚑ **A person's answer where it was passed up, first**: a question asked of a person and passed
-    // up again was still decided by a person. ⚠️ Read in `answerer`'s own ledger only, so a
-    // conversation that took a passer's place (D-017 · R10) is not credited with its answer: a
-    // sentence missed, never a false one.
-    for (const [passedUp, words] of this.deps.store.questionsRaisedIn(answerer)) {
-      if (words.passedUpFrom !== requestId) continue
-      const decided = this.deps.store.theDecisionOn(answerer, passedUp)
-      if (decided?.outcome === 'answered' && decided.by?.who === 'a-person') {
-        return 'a-person-answered-it-where-it-was-passed-up'
-      }
-    }
-    const routed = this.deps.store
-      .routedRequestsOf(asker)
-      .filter((one) => one.requestId === requestId)
-      .at(-1)
-    return routed?.went.is === 'the-person-the-asker-named' ? 'asked-of-a-person' : null
-  }
-
-  /**
-   * ⚑ **F026** — {@link whereAnAnswerCameFrom}, read where an answer is about to be delivered: ⛔ a
-   * read that fails costs the sentence about where the answer came from, never the answer.
-   */
   private whereAnAnswerCameFromSaid(
     asker: string,
     requestId: string,
     answerer: string,
   ): AnAnswersOrigin | null {
-    try {
-      return this.whereAnAnswerCameFrom(asker, requestId, answerer)
-    } catch (error) {
-      console.warn(
-        `runtime host could not read where the answer to ${requestId} came from: ${errorMessage(error)}`,
-      )
-      return null
-    }
-  }
-
-  /**
-   * ⚑ **F020 · where the answer to a question this asker asked is** — held for it, in its mailbox
-   * (found by the words every answer quotes its question by, {@link quotingTheQuestion}, which a held
-   * message keeps across a restart) or still on its way there ({@link answersOnTheirWay}); else
-   * already sent to it. ⚑ A held one comes in when the running turn ends — now, when that turn is
-   * being stopped (an answer's stop since `c118ae04`, or anybody's) — ⚠️ but not at a usage limit,
-   * where only a person's own words go before the reset.
-   */
-  private whereItsAnswerIs(session: HostedSession, requestId: string): AnAnswerOnItsWay {
-    const quoting = quotingTheQuestion(requestId)
-    const held =
-      session.mailbox.some((one) => one.text.includes(quoting)) ||
-      this.answersOnTheirWay.has(questionKey(session.id, requestId))
-    if (!held) return 'already-sent'
-    if (
-      this.theResetItWaitsFor(session.provider, this.limitAccountOf(session.id, this.now())) !==
-      null
-    )
-      return 'held-until-the-limit-resets'
-    return session.stopStillAsked === null
-      ? 'held-until-this-turn-ends'
-      : 'held-and-this-turn-is-stopping'
+    return this.questionDelivery.whereAnAnswerCameFromSaid(asker, requestId, answerer)
   }
 
   private readonly questionsItRaises = new QuestionsItRaises(() => this.deps, {
