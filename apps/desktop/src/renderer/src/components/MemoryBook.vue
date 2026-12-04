@@ -3,7 +3,6 @@ import ProviderLabel from './ProviderLabel.vue'
 import { readableError } from '../lib/session-record'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import type { Provider } from '@brobot2/shared'
-import type { RuntimeBridge } from '../../../shared/runtime-ipc'
 import { useClientApi } from '../client-provider/injection'
 import {
   AMENDMENT_MEANS,
@@ -18,13 +17,9 @@ import {
 import { fullTime } from '../lib/clock'
 import { didIt } from '../../../shared/who-did-it'
 
-type MemoryBridge = Pick<
-  RuntimeBridge,
-  'agentMemory' | 'amendAgentMemory' | 'undoAgentMemory' | 'checkInterruptedMemory'
->
-const props = defineProps<{ profileSlug: string; bridge?: MemoryBridge }>()
+const props = defineProps<{ profileSlug: string }>()
 const client = useClientApi()
-const api = computed(() => props.bridge ?? client.agents)
+const api = computed(() => client.agents)
 const reading = ref<AgentMemoryReading | null>(null)
 const loading = ref(false)
 const busy = ref(false)

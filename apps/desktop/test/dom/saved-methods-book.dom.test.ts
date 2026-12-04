@@ -12,6 +12,7 @@ import type {
 } from '../../src/shared/saved-method-library'
 import { assertDrawn, drawnReady } from './drawn'
 import { mount, unmountAll, type Mounted } from './harness'
+import { throughTheClient } from './through-the-client'
 import { deferred } from '../helpers/test-timing'
 
 type Bridge = Pick<
@@ -101,8 +102,9 @@ function fixture() {
 async function open(parts = fixture()) {
   await page.viewport(900, 1100)
   const profile = ref('quill')
+  const Methods = throughTheClient(SavedMethods, parts.bridge)
   const host = defineComponent({
-    setup: () => () => h(SavedMethods, { profileSlug: profile.value, bridge: parts.bridge }),
+    setup: () => () => h(Methods, { profileSlug: profile.value }),
   })
   const view = mount(host, {}, { width: 740, height: 1050 })
   await vi.waitFor(() => expect(view.all('methods-loading')).toHaveLength(0))
@@ -487,9 +489,10 @@ describe('saved methods in the book', () => {
     parts.bridge.agentMethods.mockImplementationOnce(() => oldInventory.promise)
     parts.bridge.agentMethodChanges.mockImplementationOnce(() => oldHistory.promise)
     const profile = ref('quill')
+    const Methods = throughTheClient(SavedMethods, parts.bridge)
     const view = mount(
       defineComponent({
-        setup: () => () => h(SavedMethods, { profileSlug: profile.value, bridge: parts.bridge }),
+        setup: () => () => h(Methods, { profileSlug: profile.value }),
       }),
       {},
       { width: 740, height: 1050 },

@@ -7,6 +7,7 @@ import AgentBookButton from '../../src/renderer/src/components/AgentBookButton.v
 import type { RuntimeBridge } from '../../src/shared/runtime-ipc'
 import type { OwnNotesVersion } from '../../src/shared/own-notes'
 import { mount, windowCleanup } from './harness'
+import { throughTheClient } from './through-the-client'
 import { aBridgeOfAnEmptyProfile, aStoreOfQuill } from './profile-sheet-fakes.fixture'
 
 afterEach(windowCleanup())
@@ -26,7 +27,11 @@ function agentVersion(version = 2, text = 'Keep the agreed scope.'): OwnNotesVer
 }
 
 const openBook = (f: ReturnType<typeof fixture>) =>
-  mount(ProfileSheet, { ...RULES, profileSlug: 'quill', bridge: f.bridge, store: f.store })
+  mount(throughTheClient(ProfileSheet, f.bridge), {
+    ...RULES,
+    profileSlug: 'quill',
+    store: f.store,
+  })
 
 function fixture() {
   let versions: OwnNotesVersion[] = [agentVersion()]
@@ -206,14 +211,14 @@ describe('Own notes in the agent book', () => {
       f.publish([edited, agentVersion()])
       return { profile: 'quill', versions: [edited, agentVersion()] }
     })
+    const Sheet = throughTheClient(ProfileSheet, f.bridge)
     const view = mount(
       defineComponent({
         setup: () => () => [
           h(IconSprite),
-          h(ProfileSheet, {
+          h(Sheet, {
             ...RULES,
             profileSlug: 'quill',
-            bridge: f.bridge,
             store: f.store,
           }),
         ],
@@ -269,9 +274,9 @@ describe('Own notes in the agent book', () => {
     const pending: ((value: { profile: string; versions: OwnNotesVersion[] }) => void)[] = []
     f.agentOwnNotes.mockImplementation(() => new Promise((resolve) => pending.push(resolve)))
     const profile = ref('quill')
+    const Sheet = throughTheClient(ProfileSheet, f.bridge)
     const wrapper = defineComponent({
-      setup: () => () =>
-        h(ProfileSheet, { ...RULES, profileSlug: profile.value, bridge: f.bridge, store: f.store }),
+      setup: () => () => h(Sheet, { ...RULES, profileSlug: profile.value, store: f.store }),
     })
     const view = mount(wrapper, {})
     const open = () => {

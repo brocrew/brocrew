@@ -116,11 +116,11 @@ it('uses the injected profile method receiver only when active, with the current
   })
 })
 
-it('keeps live profile-runtime overrides first, with one method getter and its original receiver', async () => {
+it('follows the client’s sessions live, with one method getter per read and its original receiver', async () => {
   const active = ref(true)
   let gets = 0
   const runtime = {
-    marker: 'override',
+    marker: 'first',
     get skills(): SkillsWindow {
       gets++
       return function (this: typeof runtime) {
@@ -129,22 +129,19 @@ it('keeps live profile-runtime overrides first, with one method getter and its o
       }
     },
   }
-  const bridge = shallowRef<unknown>(runtime)
-  const { view, capability } = screen(
+  const current = shallowRef<Partial<ClientSessionApi>>(runtime)
+  const { view } = screen(
     ProfileSkills,
-    () => ({ profileSlug: 'fern', active: active.value, bridge: bridge.value }),
-    () => {
-      throw new Error('Override must win')
-    },
+    () => ({ profileSlug: 'fern', active: active.value }),
+    () => current.value,
   )
-  await vi.waitFor(() => expect(view.q('agent-skill').textContent).toContain('override'))
+  await vi.waitFor(() => expect(view.q('agent-skill').textContent).toContain('first'))
   expect(gets).toBe(1)
   active.value = false
   await nextTick()
-  bridge.value = { skills: () => Promise.resolve(profileReply('fern', 'replacement')) }
+  current.value = { skills: () => Promise.resolve(profileReply('fern', 'replacement')) }
   active.value = true
   await vi.waitFor(() => expect(view.q('agent-skill').textContent).toContain('replacement'))
-  expect(capability).not.toHaveBeenCalled()
 })
 
 it('ignores a late injected profile result after switching profiles and after deactivation', async () => {

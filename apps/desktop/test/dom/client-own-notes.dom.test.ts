@@ -74,7 +74,7 @@ function notes(text = 'Injected notes.', initialVersion = 2) {
 
 function screen(
   sessions: () => ClientSessionApi | undefined,
-  props: () => { profileSlug: string; active: boolean; bridge?: RuntimeBridge },
+  props: () => { profileSlug: string; active: boolean },
 ) {
   const client = createDesktopProviderApi(
     (): never => {
@@ -158,44 +158,37 @@ describe('OwnNotes selected client', () => {
     expect(f.stop).toHaveBeenCalledTimes(1)
   })
 
-  it('keeps overrides live and subscribes only to the bridge selected at mount', async () => {
-    const injected = notes('Selected session.')
-    const first = notes('First override.')
-    const second = notes('Second override.')
-    const override = shallowRef<RuntimeBridge | undefined>(
-      first.transport as unknown as RuntimeBridge,
-    )
+  it('follows the client’s sessions and subscribes only to the ones selected at mount', async () => {
+    const first = notes('First session.')
+    const second = notes('Second session.')
+    const third = notes('Third session.')
+    const current = shallowRef(first)
     const active = ref(true)
-    const selected = vi.fn(() => injected.transport as unknown as ClientSessionApi)
-    const { view, raw } = screen(selected, () => ({
-      profileSlug: 'quill',
-      active: active.value,
-      bridge: override.value,
-    }))
+    const { view, raw } = screen(
+      () => current.value.transport as unknown as ClientSessionApi,
+      () => ({ profileSlug: 'quill', active: active.value }),
+    )
+    const shows = async (text: string) => {
+      active.value = false
+      await nextTick()
+      active.value = true
+      await vi.waitFor(() =>
+        expect((view.q('own-notes-text') as HTMLTextAreaElement).value).toBe(text),
+      )
+    }
     await vi.waitFor(() => expect(first.transport.agentOwnNotes).toHaveBeenCalledTimes(1))
-    expect(selected).not.toHaveBeenCalled()
-    override.value = second.transport as unknown as RuntimeBridge
-    active.value = false
-    await nextTick()
-    active.value = true
-    await vi.waitFor(() =>
-      expect((view.q('own-notes-text') as HTMLTextAreaElement).value).toBe('Second override.'),
-    )
+    current.value = second
+    await shows('Second session.')
     expect(second.transport.onChanged).not.toHaveBeenCalled()
-    override.value = undefined
-    active.value = false
-    await nextTick()
-    active.value = true
-    await vi.waitFor(() =>
-      expect((view.q('own-notes-text') as HTMLTextAreaElement).value).toBe('Selected session.'),
-    )
-    expect(injected.transport.onChanged).not.toHaveBeenCalled()
+    current.value = third
+    await shows('Third session.')
+    expect(third.transport.onChanged).not.toHaveBeenCalled()
     expect(first.transport.onChanged).toHaveBeenCalledTimes(1)
     expect(raw).not.toHaveBeenCalled()
     unmountAll()
     expect(first.stop).toHaveBeenCalledTimes(1)
     expect(second.stop).not.toHaveBeenCalled()
-    expect(injected.stop).not.toHaveBeenCalled()
+    expect(third.stop).not.toHaveBeenCalled()
   })
 
   it('retains a draft and refreshes through the injected receiver after a rejected save', async () => {

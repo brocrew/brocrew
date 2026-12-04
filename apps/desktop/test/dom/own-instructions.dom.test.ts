@@ -13,6 +13,7 @@ import type { ClientAgentApi } from '../../src/shared/client-agent-api'
 import { createAgentStore, type AgentStore } from '../../src/renderer/src/lib/agent-store'
 import { assertDrawn, drawnReady } from './drawn'
 import { mount, unmountAll, type Mounted } from './harness'
+import { throughTheClient } from './through-the-client'
 
 /**
  * 🔴 **582 · the editor `HO-063` gap 4 asked for, DRAWN** — what a person actually sees when they
@@ -243,8 +244,8 @@ describe('582 · the rules box a person writes in', () => {
       parts.store.instructionsFor = async () => latest
       const { listeners, bridge } = announcingBridge()
       const sheet = mount(
-        OwnInstructions,
-        { profileSlug: 'worker', store: parts.store, bridge },
+        throughTheClient(OwnInstructions, bridge),
+        { profileSlug: 'worker', store: parts.store },
         SHEET,
       )
       const editor = () => sheet.q('own-instructions-text') as HTMLTextAreaElement
@@ -363,8 +364,8 @@ describe('582 · the rules box a person writes in', () => {
     parts.store.instructionsFor = async () => latest
     const { bridge, announce } = announcingBridge()
     const sheet = mount(
-      OwnInstructions,
-      { profileSlug: 'worker', store: parts.store, bridge },
+      throughTheClient(OwnInstructions, bridge),
+      { profileSlug: 'worker', store: parts.store },
       SHEET,
     )
     const ask = () =>
@@ -396,7 +397,11 @@ describe('582 · the rules box a person writes in', () => {
       instructAgent,
     } as unknown as ClientAgentApi)
     const { bridge, announce } = announcingBridge()
-    const sheet = mount(OwnInstructions, { profileSlug: 'worker', store, bridge }, SHEET)
+    const sheet = mount(
+      throughTheClient(OwnInstructions, bridge),
+      { profileSlug: 'worker', store },
+      SHEET,
+    )
     const versions = () => sheet.q('own-instructions-versions').textContent
     await expect.poll(versions).toContain('Never force-push.')
     sheet.q('own-instructions-restore-1').click()

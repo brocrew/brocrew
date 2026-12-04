@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { readableError } from '../lib/session-record'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import type { RuntimeBridge } from '../../../shared/runtime-ipc'
 import type {
   MethodBody,
   MethodChangeResult,
@@ -15,18 +14,9 @@ import { useClientApi } from '../client-provider/injection'
 import { fullTime } from '../lib/clock'
 import LoadingCards from './LoadingCards.vue'
 
-type MethodsBridge = Pick<
-  RuntimeBridge,
-  | 'agentMethods'
-  | 'agentMethodBody'
-  | 'agentMethodChanges'
-  | 'removeAgentMethod'
-  | 'undoAgentMethod'
-  | 'checkInterruptedAgentMethods'
->
-const props = defineProps<{ profileSlug: string; bridge?: MethodsBridge }>()
+const props = defineProps<{ profileSlug: string }>()
 const client = useClientApi()
-const bridge = computed(() => props.bridge ?? client.agents)
+const bridge = computed(() => client.agents)
 const PAGE = 20
 const library = ref<MethodLibrary | null>(null)
 const inventoryLoading = ref(false)
@@ -332,7 +322,7 @@ async function confirm(): Promise<void> {
   }
 }
 watch(
-  () => [props.profileSlug, props.bridge] as const,
+  () => props.profileSlug,
   () => {
     epoch++
     activeProfile = props.profileSlug

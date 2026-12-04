@@ -6,6 +6,7 @@ import AgentBookButton from '../../src/renderer/src/components/AgentBookButton.v
 import IconSprite from '../../src/renderer/src/components/IconSprite.vue'
 import type { RuntimeBridge } from '../../src/shared/runtime-ipc'
 import { mount, windowCleanup } from './harness'
+import { throughTheClient } from './through-the-client'
 import { aBridgeOfAnEmptyProfile, aStoreOfQuill } from './profile-sheet-fakes.fixture'
 
 afterEach(windowCleanup())
@@ -35,11 +36,10 @@ describe('the shared agent book', () => {
   it('keeps the conversation-rules pointer below Standing rules without adding an action', async () => {
     await page.viewport(1200, 1100)
     const fixture = parts()
-    const view = mount(ProfileSheet, {
+    const view = mount(throughTheClient(ProfileSheet, fixture.bridge), {
       runsOn: null,
       section: 'rules',
       profileSlug: 'quill',
-      bridge: fixture.bridge,
       store: fixture.store,
     })
     await vi.waitFor(() =>
@@ -65,14 +65,14 @@ describe('the shared agent book', () => {
   it('keeps an unsaved rules draft while moving between independently loaded sections', async () => {
     await page.viewport(1200, 1100)
     const fixture = parts()
+    const Sheet = throughTheClient(ProfileSheet, fixture.bridge)
     const wrapper = defineComponent({
       setup: () => () => [
         h(IconSprite),
-        h(ProfileSheet, {
+        h(Sheet, {
           runsOn: null,
           section: 'rules',
           profileSlug: 'quill',
-          bridge: fixture.bridge,
           store: fixture.store,
         }),
       ],
@@ -152,11 +152,10 @@ describe('the shared agent book', () => {
   })
   it('uses keyboard tab navigation without destroying another section’s state', async () => {
     const fixture = parts()
-    const view = mount(ProfileSheet, {
+    const view = mount(throughTheClient(ProfileSheet, fixture.bridge), {
       runsOn: null,
       section: 'rules',
       profileSlug: 'quill',
-      bridge: fixture.bridge,
       store: fixture.store,
     })
     const tab = view.q('profile-tab-rules')

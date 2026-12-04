@@ -4,6 +4,7 @@ import { page } from 'vitest/browser'
 import IconSprite from '../../src/renderer/src/components/IconSprite.vue'
 import ProfileSheet from '../../src/renderer/src/components/CapabilitiesSheet.vue'
 import { mount, windowCleanup } from './harness'
+import { throughTheClient } from './through-the-client'
 import { aBridgeOfAnEmptyProfile, aStoreOfQuill } from './profile-sheet-fakes.fixture'
 
 afterEach(windowCleanup())
@@ -47,14 +48,14 @@ describe('the read-only Skills page in the agent book', () => {
   it('asks only for the visible profile metadata, and distinguishes global off from a profile gate', async () => {
     await page.viewport(1200, 1100)
     const f = fixture()
+    const Sheet = throughTheClient(ProfileSheet, f.bridge)
     const view = mount(
       defineComponent({
         setup: () => () => [
           h(IconSprite),
-          h(ProfileSheet, {
+          h(Sheet, {
             ...RULES,
             profileSlug: 'quill',
-            bridge: f.bridge,
             store: f.store,
           }),
         ],
@@ -102,10 +103,9 @@ describe('the read-only Skills page in the agent book', () => {
   it('emits a Settings navigation intent and never sends a skill mutation', async () => {
     const f = fixture()
     const openSettings = vi.fn()
-    const view = mount(ProfileSheet, {
+    const view = mount(throughTheClient(ProfileSheet, f.bridge), {
       ...RULES,
       profileSlug: 'quill',
-      bridge: f.bridge,
       store: f.store,
       onSettings: openSettings,
     })
@@ -127,10 +127,9 @@ describe('the read-only Skills page in the agent book', () => {
     f.skills.mockRejectedValue(
       new Error(`ENOENT: missing '/fictional/skills/recipe-check/SKILL.md'`),
     )
-    const view = mount(ProfileSheet, {
+    const view = mount(throughTheClient(ProfileSheet, f.bridge), {
       ...RULES,
       profileSlug: 'quill',
-      bridge: f.bridge,
       store: f.store,
     })
     expect(view.host.querySelector('[data-cy="profile-tab-skills"]')).not.toBeNull()
@@ -149,9 +148,9 @@ describe('the read-only Skills page in the agent book', () => {
     const pending: ((value: { operation: string; skills: typeof inventory }) => void)[] = []
     f.skills.mockImplementation(() => new Promise((resolve) => pending.push(resolve)))
     const profile = ref('quill')
+    const Sheet = throughTheClient(ProfileSheet, f.bridge)
     const wrapper = defineComponent({
-      setup: () => () =>
-        h(ProfileSheet, { ...RULES, profileSlug: profile.value, bridge: f.bridge, store: f.store }),
+      setup: () => () => h(Sheet, { ...RULES, profileSlug: profile.value, store: f.store }),
     })
     const view = mount(wrapper, {})
     const open = () => {

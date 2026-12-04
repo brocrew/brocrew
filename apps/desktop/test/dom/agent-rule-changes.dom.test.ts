@@ -8,6 +8,7 @@ import type {
   OwnInstructionsVersion,
 } from '../../src/shared/own-instructions'
 import { mount, windowCleanup } from './harness'
+import { throughTheClient } from './through-the-client'
 
 afterEach(windowCleanup())
 
@@ -119,11 +120,10 @@ function parts(direct = false, empty = false) {
 async function open(fixture = parts()) {
   await page.viewport(900, 1000)
   const view = mount(
-    OwnInstructions,
+    throughTheClient(OwnInstructions, fixture.bridge),
     {
       profileSlug: 'quill',
       store: fixture.store,
-      bridge: fixture.bridge,
     },
     { width: 780, height: 950 },
   )

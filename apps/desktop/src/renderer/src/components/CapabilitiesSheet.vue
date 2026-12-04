@@ -10,7 +10,6 @@ import type {
   CapabilityStatus,
   Provider,
   ProviderCapabilityMap,
-  RuntimeBridge,
 } from '../../../shared/runtime-ipc'
 import { PROVIDER_NAME, agentName } from '../../../shared/runtime-ipc'
 import { identityIn, runsOnIn, type AgentStore } from '../lib/agent-store'
@@ -87,15 +86,12 @@ const props = withDefaults(
     store?: AgentStore
     /** ⚑ **UI-012** — injectable for tests; the window's one holder of the model lists otherwise. */
     lists?: ModelLists
-    /** Injectable for tests; the window's bridge otherwise. */
-    bridge?: RuntimeBridge
   }>(),
   {
     section: 'settings',
     settingsHeld: false,
     store: undefined,
     lists: undefined,
-    bridge: undefined,
     capabilities: null,
   },
 )
@@ -533,7 +529,7 @@ const settingsReady = computed(
 
       <!-- Rules, notes and methods are their own gestures, so they never ride on Settings' Save. -->
       <section v-show="selected === 'rules'" v-bind="panel('rules')" class="knowledge">
-        <OwnInstructions :profile-slug="profileSlug" :store="props.store" :bridge="props.bridge" />
+        <OwnInstructions :profile-slug="profileSlug" :store="props.store" />
         <p>Open a conversation to see its rules.</p>
         <details class="bb-disclosure" data-cy="rules-who-can-edit">
           <summary>Who can edit</summary>
@@ -543,23 +539,18 @@ const settingsReady = computed(
         </details>
       </section>
       <section v-show="selected === 'methods'" v-bind="panel('methods')" class="knowledge">
-        <SavedMethods :profile-slug="profileSlug" :bridge="props.bridge" />
+        <SavedMethods :profile-slug="profileSlug" />
       </section>
       <section v-show="selected === 'memory'" v-bind="panel('memory')" class="knowledge">
-        <MemoryBook :profile-slug="profileSlug" :bridge="props.bridge" />
+        <MemoryBook :profile-slug="profileSlug" />
       </section>
       <section v-show="selected === 'notes'" v-bind="panel('notes')" class="knowledge">
-        <OwnNotes
-          :profile-slug="profileSlug"
-          :active="selected === 'notes'"
-          :bridge="props.bridge"
-        />
+        <OwnNotes :profile-slug="profileSlug" :active="selected === 'notes'" />
       </section>
       <section v-show="selected === 'skills'" v-bind="panel('skills')" class="knowledge">
         <ProfileSkills
           :profile-slug="profileSlug"
           :active="selected === 'skills'"
-          :bridge="props.bridge"
           @settings="emit('settings', 'skills')"
         />
       </section>

@@ -13,7 +13,7 @@ import {
   whatIsInForce,
   type AgentInstructionsReading,
 } from '../../../shared/own-instructions'
-import { agentName, type RuntimeBridge } from '../../../shared/runtime-ipc'
+import { agentName } from '../../../shared/runtime-ipc'
 import type { RulesBaseline } from '../../../shared/agent-rules'
 import type { AgentStore } from '../lib/agent-store'
 import { useClientApi } from '../client-provider/injection'
@@ -45,12 +45,6 @@ import StandingRuleAsk from './StandingRuleAsk.vue'
  * ⛔ **It says when saved rules apply, once.** {@link WHEN_SAVED_RULES_APPLY} is the one place that
  * sentence lives: a sentence about WHEN a fact is read is itself a fact about the system.
  */
-type RulesBridge = Pick<
-  RuntimeBridge,
-  'undoAgentRules' | 'agentRulesUnread' | 'markAgentRulesSeen'
-> &
-  Partial<Pick<RuntimeBridge, 'onChanged'>>
-
 const props = withDefaults(
   defineProps<{
     /** The identity these rules belong to — folded, as every other slug on this sheet is. */
@@ -60,14 +54,13 @@ const props = withDefaults(
      * arrangement, and `538`'s rule: a component that reaches for a singleton cannot be driven.
      */
     store?: AgentStore
-    bridge?: RulesBridge
   }>(),
-  { store: undefined, bridge: undefined },
+  { store: undefined },
 )
 
 const store = computed(() => props.store ?? useAgentStore())
 const client = useClientApi()
-const bridge = computed(() => props.bridge ?? client.sessions)
+const bridge = computed(() => client.sessions)
 
 /**
  * 🔴 **712 · R41 (`707` GAP-5) — the agent that asked, NAMED** (`agentName`, over the roster this

@@ -3,8 +3,10 @@ import { defineComponent, h, nextTick, provide, ref } from 'vue'
 import { page } from 'vitest/browser'
 import MemoryBook from '../../src/renderer/src/components/MemoryBook.vue'
 import type { RuntimeBridge } from '../../src/shared/runtime-ipc'
+import type { ClientAgentApi } from '../../src/shared/client-agent-api'
 import type { AgentMemoryReading, MemoryAmendment } from '../../src/shared/agent-memory'
 import { mount, unmountAll } from './harness'
+import { throughTheClient } from './through-the-client'
 import { PROVIDER_DESCRIPTORS } from '@brobot2/shared'
 import { CLIENT_PROVIDERS } from '../../src/renderer/src/client-provider/injection'
 import { createDesktopProviderApi } from '../../src/renderer/src/client-provider/desktop'
@@ -117,7 +119,7 @@ afterEach(async () => {
   unmountAll()
   await page.viewport(original.width, original.height)
 })
-async function open(value = initial(), useBridgeProp = true) {
+async function open(value = initial()) {
   await page.viewport(1000, 1100)
   const parts = fixture(value)
   const profile = ref('quill')
@@ -142,11 +144,7 @@ async function open(value = initial(), useBridgeProp = true) {
   const wrapper = defineComponent({
     setup() {
       provide(CLIENT_PROVIDERS, client)
-      return () =>
-        h(MemoryBook, {
-          profileSlug: profile.value,
-          bridge: useBridgeProp ? parts.bridge : undefined,
-        })
+      return () => h(MemoryBook, { profileSlug: profile.value })
     },
   })
   const view = mount(wrapper, {}, { width: 780, height: 1000 })
@@ -155,8 +153,8 @@ async function open(value = initial(), useBridgeProp = true) {
 }
 
 describe('memory in the agent book', () => {
-  it('reads memory from the injected agent client when no bridge prop is supplied', async () => {
-    const { view, reads } = await open(initial(), false)
+  it('reads memory from the injected agent client', async () => {
+    const { view, reads } = await open()
     expect(view.q('memory-store-claude').textContent).toContain('Original note')
     expect(reads).toEqual([{ profileId: 'quill', limit: 20 }])
   })
@@ -249,7 +247,7 @@ describe('memory in the agent book', () => {
     parts.bridge.amendAgentMemory = async () => {
       throw new Error(cause)
     }
-    const view = mount(MemoryBook, { profileSlug: 'quill', bridge: parts.bridge })
+    const view = mount(throughTheClient(MemoryBook, parts.bridge), { profileSlug: 'quill' })
     await vi.waitFor(() => expect(view.all('memory-text').length).toBeGreaterThan(0))
     view.q('memory-remove').click()
     await vi.waitFor(() => expect(view.all('memory-confirm')).toHaveLength(1))
@@ -260,7 +258,7 @@ describe('memory in the agent book', () => {
   it('does not infer that the identity disappeared from an unavailable mutation result', async () => {
     const parts = fixture()
     parts.bridge.amendAgentMemory = async () => null
-    const view = mount(MemoryBook, { profileSlug: 'quill', bridge: parts.bridge })
+    const view = mount(throughTheClient(MemoryBook, parts.bridge), { profileSlug: 'quill' })
     await vi.waitFor(() =>
       expect(view.host.querySelector('[data-cy="memory-text"]')).not.toBeNull(),
     )
@@ -383,12 +381,19 @@ async function selectedMemory(name = 'Fern', late = false) {
   const api = createDesktopProviderApi(
     () => transport,
     () => undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    () => parts.bridge as unknown as ClientAgentApi,
   )
   const view = mount(
     defineComponent({
       setup() {
         provide(CLIENT_PROVIDERS, api)
-        return () => h(MemoryBook, { profileSlug: 'quill', bridge: parts.bridge })
+        return () => h(MemoryBook, { profileSlug: 'quill' })
       },
     }),
     {},

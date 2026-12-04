@@ -5,13 +5,12 @@ import {
   type OwnNotesReading,
   type OwnNotesVersion,
 } from '../../../shared/own-notes'
-import type { RuntimeBridge } from '../../../shared/runtime-ipc'
 import { useClientApi } from '../client-provider/injection'
 import { fullTime } from '../lib/clock'
 
-const props = defineProps<{ profileSlug: string; active: boolean; bridge?: RuntimeBridge }>()
+const props = defineProps<{ profileSlug: string; active: boolean }>()
 const client = useClientApi()
-const api = computed(() => props.bridge ?? client.sessions)
+const api = computed(() => client.sessions)
 const reading = ref<OwnNotesReading | null>(null)
 const incoming = ref<OwnNotesReading | null>(null)
 const loading = ref(false)

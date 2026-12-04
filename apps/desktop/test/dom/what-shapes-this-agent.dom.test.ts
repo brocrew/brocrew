@@ -6,6 +6,7 @@ import type { RuntimeBridge } from '../../src/shared/runtime-ipc'
 import type { AgentMemoryReading } from '../../src/shared/agent-memory'
 import { assertDrawn, drawnReady } from './drawn'
 import { mount, unmountAll } from './harness'
+import { throughTheClient } from './through-the-client'
 
 const original = { width: window.innerWidth, height: window.innerHeight }
 afterEach(async () => {
@@ -83,13 +84,12 @@ async function open(bridge = fixture()) {
   const store = createAgentStore(api)
   await store.load()
   const view = mount(
-    ProfileSheet,
+    throughTheClient(ProfileSheet, api),
     {
       runsOn: null,
       section: 'rules',
       profileSlug: 'quill',
       store,
-      bridge: api,
     },
     { width: 1100, height: 950 },
   )
