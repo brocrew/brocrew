@@ -1,7 +1,7 @@
 import { spawn, spawnSync } from 'node:child_process'
 import { startupLogEvidence } from '../upgrade-retention.mjs'
 import { keepPluginDrainEvidence, sleep, until } from '../update-rehearsal-app.mjs'
-import { closeSync, existsSync, openSync, readFileSync } from 'node:fs'
+import { closeSync, copyFileSync, existsSync, openSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   FAIL_LINE,
@@ -474,6 +474,7 @@ async function quit(stage) {
     90_000,
   )
   check(Boolean(ended), `${stage}: the app closed when asked`, { pid })
+  if (!ended) await keepWhyItStayedOpen(pid)
   const pluginState = () => pluginServiceState(join(appRoot, 'plugins'))
   await until(() => pluginState() !== 'not-stopped' || null, 60_000)
   const plugins = pluginState()
@@ -490,6 +491,29 @@ async function quit(stage) {
   }
   await stop()
   return Boolean(ended) && plugins !== 'not-stopped'
+}
+
+/** What an app that did not close leaves to read: its windows, its own log and what still runs. */
+async function keepWhyItStayedOpen(pid) {
+  const name = `${running.stage}-still-open`
+  const held = { pid, alive: alive(pid) }
+  try {
+    held.windows = (await pagesOf(running.root)).map(({ type, title, url }) => ({
+      type,
+      title,
+      url,
+    }))
+  } catch (error) {
+    held.windows = `no answer: ${error.message}`
+  }
+  if (os === 'windows') held.processes = windowsProcesses()
+  keep(`${name}.json`, held)
+  await screenshot(`${name}.png`)
+  try {
+    copyFileSync(join(data, 'logs', 'brocrew.log'), join(evidence, `${name}-brocrew.log`))
+  } catch (error) {
+    say(`(no app log ${name}: ${error.message})`)
+  }
 }
 
 /** After the run's last quit: the plugin service left in its idle wait stops when asked. */
