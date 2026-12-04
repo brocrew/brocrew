@@ -474,7 +474,6 @@ export function productionPluginController() {
       const connection = current()
       if (!connection.action) return fail()
       await connection.action(id, actionId)
-      await update(true)
     },
     async update(id, consent) {
       const connection = current()
@@ -484,7 +483,6 @@ export function productionPluginController() {
       if (!connection.update || !catalogueEntries?.releases.some((release) => release.id === id))
         return fail()
       await (consent ? connection.update(id, consent) : connection.update(id))
-      await update(true)
     },
     async install(id, consent) {
       const connection = current()
@@ -493,12 +491,9 @@ export function productionPluginController() {
       } else if (consent) return fail()
       if (!catalogueEntries?.releases.some((release) => release.id === id)) return fail()
       await (consent ? connection.install(id, consent) : connection.install(id))
-      await update(true)
     },
     async uninstall(id) {
-      const outcome = await current().uninstall(id)
-      await update(true)
-      return outcome
+      return current().uninstall(id)
     },
     screen(id) {
       return current().screen(id)

@@ -178,10 +178,15 @@ async function runAction(card: PluginCard) {
   const answer = await request({ kind: 'action', id, actionId })
   if (!current(turn)) return
   busy.value = false
-  if (answer.ok && answer.cards) cards.value = answer.cards
+  if (!answer.ok) {
+    error.value = actionFailure(failureAction, answer)
+    return
+  }
+  // A done action whose answer carries no list leaves the shown one to the next status read.
+  if (!answer.cards) return
+  cards.value = answer.cards
   const updated = cards.value.find((card) => card.id === id)
-  if (!answer.ok || !answer.cards) error.value = actionFailure(failureAction, answer)
-  else if (!updated || cannotStart(updated) || updated.toolsUnavailable)
+  if (!updated || cannotStart(updated) || updated.toolsUnavailable)
     error.value = { kind: 'restart', id, name }
 }
 async function retry(card: PluginCard) {
@@ -385,8 +390,8 @@ async function change(kind: 'install' | 'update' | 'uninstall', card: PluginCard
   if (!current(turn)) return
   starting.value = null
   busy.value = false
-  if (answer.ok && answer.cards) {
-    cards.value = answer.cards
+  if (answer.ok) {
+    if (answer.cards) cards.value = answer.cards
     if (kind === 'uninstall' && answer.removal) {
       removalNotice.value = [
         `${card.name}'s local data was ${answer.removal.data === 'deleted' ? 'deleted' : 'kept'}.`,
