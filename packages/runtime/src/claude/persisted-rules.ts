@@ -122,7 +122,8 @@ export async function keptSettingsForALaunch(
     const rules = [...new Set(read.flatMap((one) => one[list]))]
     if (rules.length > 0) permissions[list] = rules
   }
-  const hooks = profile['hooks']
+  // As in Claude Code, `disableAllHooks` turns the profile's hooks off without deleting them.
+  const hooks = profile['disableAllHooks'] === true ? undefined : profile['hooks']
   return {
     permissions,
     ...(typeof hooks === 'object' && hooks !== null && !Array.isArray(hooks)
