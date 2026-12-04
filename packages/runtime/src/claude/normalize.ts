@@ -1,5 +1,4 @@
 import { nativeRun, agentInput, workflowInput, runLine } from '../native-run'
-import { limitWindowFromNotice, usedFigureFromNotice } from '@brobot2/shared'
 import { splitQualified } from '@brobot2/shared/tool-naming'
 import { CLAUDE_TOOL_NAMING } from './tool-naming'
 import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk'
@@ -10,7 +9,6 @@ import type {
   BlockDeltaType,
 } from './message-types'
 import {
-  MAX_USAGE_WINDOWS,
   wrapUnknown,
   type BackgroundWorkEvent,
   type RuntimeEvent,
@@ -25,6 +23,7 @@ import { backgroundOutcome, MAX_BACKGROUND_WORK } from '../background-work'
 import { boundCommands, type ProviderCommand } from '../provider-commands'
 import { CLAUDE_COMMAND_PREFIX } from './command-prefix'
 import { takeAssistantNotice } from './assistant-notice'
+import { decodeClaudeLimitFrame, rateLimitNotice } from './limit-frame'
 import {
   summarizeToolInput,
   summarizeToolResult,
@@ -846,86 +845,6 @@ function refusalNotice(message: Extract<SDKMessage, { type: 'system' }>): string
     `claude declined to answer${category ? ` (${category})` : ''}` +
     ` — no fallback model was tried, so this turn produced nothing`
   return detail ? `${head}: ${truncate(detail)}` : `${head}.`
-}
-
-type ClaudeLimitFrame = {
-  status: string
-  window: string | undefined
-  resetsAt: number | undefined
-  utilization: number | undefined
-  creditsRequired: boolean
-  readings: Extract<RuntimeEvent, { type: 'provider_usage' }>['readings']
-}
-
-function limitNumbers(info: Record<string, unknown>) {
-  const { utilization, resetsAt } = info
-  return {
-    utilization: typeof utilization === 'number' ? utilization : undefined,
-    resetsAt: typeof resetsAt === 'number' ? resetsAt * 1000 : undefined,
-  }
-}
-
-export function decodeClaudeLimitFrame(message: SDKMessage): ClaudeLimitFrame | null {
-  if (message.type !== 'rate_limit_event') return null
-  const record = (message as unknown as { rate_limit_info?: unknown }).rate_limit_info
-  const info = isRecord(record) ? record : {}
-  const window = typeof info['rateLimitType'] === 'string' ? info['rateLimitType'] : undefined
-  const numbers = limitNumbers(info)
-  const unified = info['unifiedWindows']
-  const windows = Object.entries({
-    ...(window === undefined ? {} : { [window]: info }),
-    ...(isRecord(unified) ? unified : {}),
-  }).flatMap(([name, value]) => (isRecord(value) ? [[name, value] as const] : []))
-  const readings = windows.slice(0, MAX_USAGE_WINDOWS).flatMap(([name, value]) => {
-    const { utilization, resetsAt } = value === info ? numbers : limitNumbers(value)
-    const usedPercent =
-      utilization !== undefined && utilization >= 0 ? Math.round(utilization * 1000) / 10 : null
-    const reset = resetsAt !== undefined && resetsAt >= 0 ? resetsAt : null
-    return usedPercent === null && reset === null
-      ? []
-      : [{ window: name.slice(0, 120), usedPercent, resetsAt: reset }]
-  })
-  return {
-    status: readString(info, 'status'),
-    window,
-    ...numbers,
-    creditsRequired: readString(info, 'errorCode') === 'credits_required',
-    readings,
-  }
-}
-
-function rateLimitNotice(frame: ClaudeLimitFrame): RuntimeEvent | null {
-  const { status, window, resetsAt, utilization } = frame
-  if (status === 'allowed') {
-    return { type: 'provider_limit_clear', window: window ?? '', source: 'rate_limit_event' }
-  }
-  if (status !== 'rejected' && status !== 'allowed_warning') return null
-  const stopped = status === 'rejected'
-  const kind = window === undefined ? '' : ` (${window})`
-  const reset = resetsAt ? new Date(resetsAt) : null
-  const resets = reset === null ? '' : `; resets ${reset.toISOString()}`
-  const used =
-    utilization !== undefined && Number.isFinite(utilization) && utilization >= 0
-      ? Math.round(utilization * 100)
-      : null
-  const suffix = stopped
-    ? `${kind} — the turn may stall until it resets${resets}`
-    : `${kind}${used === null ? '' : ` — ${String(used)}% used`}${resets}`
-  const phrase = stopped ? 'is rate-limited' : 'is approaching its rate limit'
-  const message = `claude ${phrase}${suffix}`
-  const notice = { type: 'error', message, fatal: false } as const
-  const usedPercent = usedFigureFromNotice(message)
-  if (usedPercent !== null && !Number.isFinite(usedPercent)) return notice
-  return {
-    ...notice,
-    providerLimit: {
-      provider: 'claude',
-      window: limitWindowFromNotice(suffix),
-      standing: stopped ? 'stopped' : 'about-to-stop',
-      resetsAt: reset?.getTime() ?? null,
-      usedPercent,
-    },
-  }
 }
 
 function messageTypeCategory(type: NonContentMessageType): UnknownCategory {

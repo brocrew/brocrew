@@ -88,10 +88,10 @@ import {
   ClaudeBillingWatch,
   ClaudeLimitWatch,
   claudeSessionRef,
-  decodeClaudeLimitFrame,
   normalizeMessage,
   readCommand,
 } from './normalize'
+import { decodeClaudeLimitFrame } from './limit-frame'
 import { ToolAnswers, type ToolAnswer } from '../tool-answer'
 import { ClaudeMessageReceipts } from './message-receipts'
 import { boundCommands, type ProviderCommandAnswer } from '../provider-commands'
@@ -1316,12 +1316,9 @@ export class ClaudeSessionHandle implements SessionHandle {
   }
 
   /**
-   * Apply the queued settings. Each acknowledgement is awaited with no clock: its answer or the CLI's
-   * exit ends the wait (card 197). A slow PC makes the CLI slow to answer, and failing the turn then
-   * loses the person's model or effort change for nothing. The SDK rejects every pending control
-   * request when the CLI exits (measured against a CLI that exits mid-request), so a dead CLI ends the
-   * wait too. A CLI that is alive and silent shows as a stalled turn (`StallWatchdog` reports it), and
-   * closing the session ends it (a Stop that goes unanswered closes it after its own short wait).
+   * Apply the queued settings, awaiting each acknowledgement with no clock (card 197): a slow PC must
+   * not lose a model or effort change. When the CLI exits, the SDK rejects every pending request
+   * (measured). A silent CLI shows as a stalled turn (`StallWatchdog`); closing the session ends it.
    */
   private async applyPendingSettings(): Promise<void> {
     const turnId = this.machine.activeTurnId
