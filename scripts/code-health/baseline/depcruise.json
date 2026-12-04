@@ -26,6 +26,7 @@
   "database-internals-not-imported-as-types|apps/desktop/src/main/runtime/host-dependencies.ts|apps/desktop/src/main/database/work-search-reader.ts",
   "database-internals-not-imported-as-types|apps/desktop/src/main/runtime/host-split/answer-reads.ts|apps/desktop/src/main/database/window-read-cache.ts",
   "database-internals-not-imported-as-types|apps/desktop/src/main/runtime/host-split/conversation-inspection.ts|apps/desktop/src/main/database/window-read-protocol.ts",
+  "database-internals-not-imported-as-types|apps/desktop/src/main/runtime/host-split/delete-and-archive.ts|apps/desktop/src/main/db/conversation-tree.ts",
   "database-internals-not-imported-as-types|apps/desktop/src/main/runtime/host-split/finalize-and-archive.ts|apps/desktop/src/main/database/session-lives.ts",
   "database-internals-not-imported-as-types|apps/desktop/src/main/runtime/host-split/give-work-doors-host.ts|apps/desktop/src/main/database/agents.ts",
   "database-internals-not-imported-as-types|apps/desktop/src/main/runtime/host-split/given-work-host.ts|apps/desktop/src/main/database/work-records.ts",
