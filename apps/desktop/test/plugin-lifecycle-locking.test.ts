@@ -56,20 +56,27 @@ function runtime(beforeStart: (id: string) => Promise<void> = async () => {}) {
   }
   return { peer, starts, stops }
 }
-/** Opens a second owner whose Chrome start is held until `release` resolves. */
+/**
+ * Opens a second owner whose Chrome start is held until `release` resolves.
+ *
+ * Tests here prove that other work does not wait on something held by awaiting that work before
+ * they release it. A short deadline would also measure how busy the machine is: each step does
+ * real file work.
+ */
 async function suspendedChromeAttach(f: Awaited<ReturnType<typeof fixture>>) {
   const entered = deferred<void>(),
-    release = deferred<void>()
+    release = deferred<void>(),
+    whatsappStarted = deferred<void>()
   const peers = runtime(async (id) => {
     if (id === 'chrome') {
       entered.resolve()
       await release.promise
-    }
+    } else whatsappStarted.resolve()
   })
   const controller = await PluginLifecycleController.open({ ...f.opts, runtime: peers.peer })
   const attaching = controller.attach(projection().sink)
   await entered.promise
-  return { controller, peers, attaching, release }
+  return { controller, peers, attaching, release, whatsappStarted: whatsappStarted.promise }
 }
 function apply(f: Awaited<ReturnType<typeof fixture>>, id: string) {
   const install = f.state.readWorkspaceAdmission().installations.find((one) => one.pluginId === id)!
@@ -86,21 +93,15 @@ function apply(f: Awaited<ReturnType<typeof fixture>>, id: string) {
 }
 
 it('starts WhatsApp and reads status while Chrome attach start is suspended', async () => {
-  const { controller, peers, attaching, release } = await suspendedChromeAttach(
+  const { controller, attaching, release, whatsappStarted } = await suspendedChromeAttach(
     await installedPair(),
   )
-  let statusDone = false
-  const status = controller.status().then(() => {
-    statusDone = true
-  })
+  const others = Promise.all([whatsappStarted, controller.status()])
   try {
-    await vi.waitFor(() => {
-      expect(peers.starts).toContain('whatsapp')
-      expect(statusDone).toBe(true)
-    })
+    await others
   } finally {
     release.resolve()
-    await Promise.all([attaching, status])
+    await Promise.all([attaching, others])
   }
 })
 
@@ -122,22 +123,12 @@ it('applies WhatsApp and reads status while a Chrome profile request is suspende
   vi.stubGlobal('fetch', fetch)
   const chrome = apply(f, 'chrome')
   await entered.promise
-  let whatsappDone = false,
-    statusDone = false
-  const whatsapp = apply(f, 'whatsapp').then(() => {
-    whatsappDone = true
-  })
-  const status = f.controller.status().then(() => {
-    statusDone = true
-  })
+  const others = Promise.all([apply(f, 'whatsapp'), f.controller.status()])
   try {
-    await vi.waitFor(() => {
-      expect(whatsappDone).toBe(true)
-      expect(statusDone).toBe(true)
-    })
+    await others
   } finally {
     release.resolve()
-    await Promise.all([chrome, whatsapp, status])
+    await Promise.all([chrome, others])
   }
 })
 
@@ -156,14 +147,8 @@ it('serializes Chrome restart after its profile apply', async () => {
   const restarting = f.controller.restartPluginTools('chrome', undefined, stopped)
   try {
     // An independent read completes while the same-plugin restart stays queued.
-    let read = false
-    const status = f.controller.status().then(() => {
-      read = true
-    })
-    await vi.waitFor(() => expect(read).toBe(true))
+    await f.controller.status()
     expect(stopped).not.toHaveBeenCalled()
-    release.resolve()
-    await status
   } finally {
     release.resolve()
     await Promise.all([applying, restarting])
@@ -201,12 +186,9 @@ it.each(['update', 'global-restore'] as const)(
       f.state.abort(operationId)
     })
     await entered.promise
-    let attached = false
-    const attaching = controller.attach(projection().sink).then(() => {
-      attached = true
-    })
+    const attaching = controller.attach(projection().sink)
     try {
-      await vi.waitFor(() => expect(attached).toBe(true))
+      await attaching
       expect(peers.starts).toEqual(action === 'update' ? ['whatsapp'] : [])
     } finally {
       release.resolve()
@@ -225,13 +207,8 @@ it('drain waits for an attach start already in flight and stops its late run', a
   })
   try {
     // Status is an independent completion witness while the start is suspended.
-    let read = false
-    const status = controller.status().then(() => {
-      read = true
-    })
-    await vi.waitFor(() => expect(read).toBe(true))
+    await controller.status()
     expect(drained).toBe(false)
-    await status
   } finally {
     release.resolve()
     await attaching
