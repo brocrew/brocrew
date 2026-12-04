@@ -323,13 +323,10 @@ export function registerPluginSettings(
           state.screen.view.setBounds(shown)
           return { ok: true }
         }
+        // Answered at once: the attach can take minutes after an update, and Settings must not
+        // hide its Plugins tab meanwhile. The tab's own list waits for the attach.
         if (input.kind === 'availability' && exact(input, ['kind']))
-          return {
-            ok: true,
-            available: controller?.ready
-              ? await controller.ready()
-              : Boolean(controller && (controller.available?.() ?? true)),
-          }
+          return { ok: true, available: Boolean(controller && (controller.available?.() ?? true)) }
         if (input.kind === 'status' && exact(input, ['kind'])) {
           if (!controller || !(controller.available?.() ?? true)) return refused
           return { ok: true, cards: await catalogue(() => controller.catalogue(false)) }

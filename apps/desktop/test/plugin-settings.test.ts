@@ -136,6 +136,14 @@ it('the shared Settings catch preserves an already known originating stage and i
   })
   vi.mocked(console.error).mockRestore()
 })
+it('says whether Plugins is available without waiting for the plugin service to attach', async () => {
+  const f = setup()
+  const attaching = new Promise<boolean>(() => {})
+  Object.assign(f.controller, { available: () => true, ready: () => attaching })
+  expect(await f.call({ kind: 'availability' })).toEqual({ ok: true, available: true })
+  Object.assign(f.controller, { available: () => false })
+  expect(await f.call({ kind: 'availability' })).toEqual({ ok: true, available: false })
+})
 it('the fixed preload carries only the request and only a bounded screen identity in lifecycle notifications', async () => {
   const ipc = { invoke: vi.fn(async () => ({ ok: true, cards: [] })), on: vi.fn(), off: vi.fn() },
     bridge = pluginsBridge(ipc),
