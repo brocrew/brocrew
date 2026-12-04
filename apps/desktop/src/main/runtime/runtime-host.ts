@@ -1990,9 +1990,8 @@ export class RuntimeHost implements LiveHost {
     // 🔴 **FOUR windows were resolved here and there are NONE left** (398 §6, narrowed by 400).
     //
     // ⛔ **The guard every one of them passed through was `positiveWindow`**, for one reason: a
-    // zero or negative window is not a shorter deadline, it is a deadline that has always passed
-    // — a guard widened for a test's convenience, failing OPEN while reading as though it were
-    // tightened.
+    // zero or negative window is not a shorter deadline, it is a deadline that has always passed —
+    // a guard widened for a test's convenience, failing OPEN while reading as though tightened.
     //
     //  1. ⚠️ **the silence window a working child was measured against** — `398` resolved it here
     //     and HO-018 §2.2 withdrew the criterion it served; nothing durable is written against
@@ -8645,6 +8644,8 @@ export class RuntimeHost implements LiveHost {
 
   private readonly stopAsks = new StopAsks(() => this.deps, {
     slots: () => this.slots,
+    startsInFlight: () => this.startsInFlight,
+    close: (sessionId, by) => this.close(sessionId, by),
     interruptWaitMs: () => this.interruptWaitMs,
     cardReads: () => this.cardReads(),
     isCurrentLife: (session) => this.isCurrentLife(session),
@@ -9622,9 +9623,8 @@ export class RuntimeHost implements LiveHost {
     // ⚠️ **`then` with both arms rather than `finally`**, so `flushing` is cleared in the same job it
     // always was; ⛔ the rejection is re-thrown, which is what `finally` did with it.
     //
-    // ⚑ **D-018 · a flush that settles marks**: one that started no turn leaves the conversation
-    // idle with no status row behind it, so its idle minutes are counted again
-    // ({@link idleEnoughToStop}).
+    // ⚑ **D-018 · a flush that settles marks**: one that started no turn leaves it idle with no
+    // status row behind it, so its idle minutes are counted again ({@link idleEnoughToStop}).
     session.flushing = this.runFlush(session, atItsLimit || itsQueueIsUnread).then(
       (endedWhatItTookWithoutATurn) => {
         session.flushing = null

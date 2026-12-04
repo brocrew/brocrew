@@ -216,12 +216,18 @@ export function useComposerFacts(
    *
    * ⚑ **One computed, read by the button and by the key** (`onKey` is the third stop affordance; 094).
    * 🔴 **0.2.40 · and not while a send is on its way in and the provider is yet to start**: nothing exists to stop, so a Stop would be dead. The composer is busy and Stop waits for the provider ({@link providerIsYetToStart}); a launch this view owns keeps its own.
+   * ⚑ **Except while the host's start is on its way** (`starting`): Stop stops that start.
    */
+  const itsStartCanBeStopped = computed(() => {
+    const state = agentState.value
+    return state?.is === 'active' && state.starting === true
+  })
   const interruptible = computed(
     () =>
       props.record.phase !== 'closing' &&
-      !yetToStart.value &&
-      (props.launching === true || !runsWithoutThisWindow.value || aTurnOnItsPage.value),
+      (props.launching === true ||
+        itsStartCanBeStopped.value ||
+        (!yetToStart.value && (!runsWithoutThisWindow.value || aTurnOnItsPage.value))),
   )
 
   /**

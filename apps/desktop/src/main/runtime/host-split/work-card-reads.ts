@@ -31,7 +31,7 @@ import {
 } from '../../../shared/piece-called'
 import { earliest } from '../state-publication-inputs'
 import { nameTheConversation, whoseConversationIs } from './whose-words'
-import { onItsWayOut, type SessionSlot } from './session-slot'
+import { aStartAPersonMayStop, onItsWayOut, type SessionSlot } from './session-slot'
 import { skipTheLedger, type SessionStore } from '../../db/session-store'
 import { composeWhatEachPieceIsWaitingOn } from '../../../shared/task-wait-vocabulary'
 import type { WakeUp } from './wakes-and-restarts'
@@ -211,6 +211,7 @@ export class WorkCardReads {
     // fact for this conversation — the same one the window's pill reads — so it is read here and no
     // second source is made.
     const replying = session?.beingDone.current.streaming === true
+    const starting = aStartAPersonMayStop(slot, this.host.startsInFlight().has(sessionId))
     const active =
       this.host.startsInFlight().has(sessionId) ||
       this.host.arrivals().has(sessionId) ||
@@ -232,6 +233,7 @@ export class WorkCardReads {
       {
         needsYou: owed.needsYou,
         active,
+        ...(starting ? { starting } : {}),
         waitingOnTheAnswerOf: owed.waitingOnTheAnswerOf,
         waitingOnTheAnswerSince: owed.waitingOnTheAnswerSince,
         owesAnAnswerTo: owed.owesAnAnswerTo,

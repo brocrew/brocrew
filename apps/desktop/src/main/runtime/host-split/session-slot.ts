@@ -327,4 +327,18 @@ function stillStarting(slot: SessionSlot): boolean {
   return slot.session === null && !onItsWayOut(slot)
 }
 
-export { onItsWayOut, type SessionSlot, stillStarting, type TheWordsOfAQuestion }
+/**
+ * A start this app makes for someone's words (in flight, reserved, owned by no window) with no
+ * provider yet: a person's Stop closes it at once, as a window's Stop closes a launch it made.
+ */
+function aStartAPersonMayStop(slot: SessionSlot | undefined, inFlight: boolean): boolean {
+  return inFlight && slot !== undefined && slot.ownerId === null && stillStarting(slot)
+}
+
+export {
+  aStartAPersonMayStop,
+  onItsWayOut,
+  type SessionSlot,
+  stillStarting,
+  type TheWordsOfAQuestion,
+}

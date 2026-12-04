@@ -1,4 +1,11 @@
-import { type Caller, whoDidIt, aPersonTypedIt, mayControl } from '../conversation-caller'
+import {
+  type Caller,
+  whoDidIt,
+  aPersonIsAsking,
+  aPersonTypedIt,
+  mayControl,
+  THE_APP_ITSELF,
+} from '../conversation-caller'
 import type { AgentMessageKind, WorkInterruptedEvent } from '../../../shared/task-contracts'
 import type {
   FactsAQueueCarries,
@@ -9,7 +16,7 @@ import type {
 import { errorMessage } from '@brobot2/runtime/wire-values'
 import type { HostedSession } from './hosted-session'
 import type { QueuedMessage } from '../queued-message'
-import { onItsWayOut, type SessionSlot } from './session-slot'
+import { aStartAPersonMayStop, onItsWayOut, type SessionSlot } from './session-slot'
 import { admitInterrupt } from '../interrupt-rails'
 import { settledWithin } from './host-waits'
 import { RecordWriteFailed } from '../record-write'
@@ -40,6 +47,8 @@ type StopAsksDeps = { readonly store: SessionStore }
 /** What StopAsks reaches in RuntimeHost, each read only when called. */
 interface StopAsksHost {
   slots(): ReadonlyMap<string, SessionSlot>
+  startsInFlight(): ReadonlyMap<string, Promise<string>>
+  close(sessionId: string, by: Caller): Promise<void>
   interruptWaitMs(): number
   cardReads(): CardReads
   isCurrentLife(session: HostedSession): boolean
@@ -342,6 +351,13 @@ export class StopAsks {
    * press that JOINS an ask still unanswered** (`723`, R83), which writes only the breadcrumb.
    */
   async interrupt(sessionId: string, by: Caller): Promise<void> {
+    // A person's Stop while it starts stops the start, as a window's Stop stops a launch it made:
+    // closed before any provider runs it, so words kept for the start wait for the next one.
+    const inFlight = this.host.startsInFlight().has(sessionId)
+    if (aPersonIsAsking(by) && aStartAPersonMayStop(this.slots.get(sessionId), inFlight)) {
+      await this.host.close(sessionId, THE_APP_ITSELF)
+      return
+    }
     const session = this.host.sessionFor(sessionId, () => {})
     await this.interruptLiveSession(session, by)
   }

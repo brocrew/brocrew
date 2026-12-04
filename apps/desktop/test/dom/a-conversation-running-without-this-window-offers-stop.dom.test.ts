@@ -124,6 +124,19 @@ describe('a conversation running without this window offers Stop', () => {
     expect(asked).toEqual([])
   })
 
+  it('🔴 Active while the host starts it: busy, and Stop asks the host to stop that start', () => {
+    const asked: string[] = []
+    const m = shownFromItsLedger(
+      'idle',
+      { is: 'active', starting: true },
+      { onInterrupt: () => asked.push('stop') },
+    )
+    expect(m.q('composer-hint').textContent).toContain('is working')
+    m.q('interrupt-session').click()
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    expect(asked).toEqual(['stop', 'stop'])
+  })
+
   it('🔴 a page that ended or failed under a newer Active: busy, and no Stop until the page shows a turn', () => {
     for (const status of ['ended', 'errored'] as const) {
       const asked: string[] = []

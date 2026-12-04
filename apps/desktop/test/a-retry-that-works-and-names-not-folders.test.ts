@@ -218,7 +218,10 @@ describe('732 · a retry that works, and names, not folders', () => {
     await waitFor(() => gate.entered > 0, 'the wake to reach the provider’s door')
     // ⛔ And the child really is STARTING — the state *not started* is said about; ⚑ **D-017 ·
     // R11: `active`**, the one state's word for a start on its way in.
-    expect(host.agentCard(child, asAgent(parent), parent)?.state).toEqual({ is: 'active' })
+    // A start the app makes for a message says it is starting; a person's Reopen has its own Stop.
+    expect(host.agentCard(child, asAgent(parent), parent)?.state).toEqual(
+      reopenedBy === 'a-person' ? { is: 'active' } : { is: 'active', starting: true },
+    )
     return {
       parent,
       child,

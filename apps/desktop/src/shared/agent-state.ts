@@ -201,6 +201,7 @@ export function agentStateOf(facts: AgentStateFacts, now: number): AgentState {
       ...(firstStopped === undefined ? {} : { stopped: [firstStopped, ...moreStopped] }),
     }
   }
+  if (arm === 'active' && facts.starting === true) return { is: arm, starting: true }
   return arm === 'needs-you' || arm === 'active' ? { is: arm } : { is: 'idle' }
 }
 

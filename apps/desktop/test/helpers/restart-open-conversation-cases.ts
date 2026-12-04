@@ -124,6 +124,7 @@ export function registerOpenConversationCases(world: RestartWorld): void {
         world.host.resumableSessions().find((one) => one.sessionId === children[0])?.state,
       ).toEqual({
         is: 'active',
+        starting: true,
       })
       const all = await callOn(tools, 'list_agents', {})
       const named = (all.agents as { agent: string; state: string }[]).filter(

@@ -152,7 +152,11 @@ export interface BackgroundWhat {
  */
 export type AgentState =
   | { readonly is: 'needs-you' }
-  | { readonly is: 'active' }
+  | {
+      readonly is: 'active'
+      /** Its start is on its way and no provider runs it yet: a person's Stop stops that start. */
+      readonly starting?: true
+    }
   | {
       readonly is: 'waiting-on-an-answer'
       /**
@@ -218,6 +222,8 @@ export interface AgentStateFacts {
   readonly needsYou: boolean
   /** A turn is running, or a start or a delivery is on its way in. */
   readonly active: boolean
+  /** A start is on its way and no provider runs it yet. */
+  readonly starting?: boolean
   /**
    * What to call the conversation that owes an answer to a question it asked — named by the piece it
    * owns, as {@link AgentState}'s `from` is — or `null`.
