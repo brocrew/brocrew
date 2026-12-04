@@ -178,6 +178,15 @@ function recordReconciliationReads(store: SessionStore, checkCancelled: () => vo
 /** Marks a reading one of whose statements was bound to no id: it may read anyone's rows. */
 const UNBOUND = '\u0000unbound'
 
+/** A row whose columns are all text, numbers or null: a copy of it shares nothing mutable. */
+const scalarRow = (row: unknown): row is Record<string, string | number | null> =>
+  row !== null &&
+  typeof row === 'object' &&
+  !Array.isArray(row) &&
+  Object.values(row).every(
+    (value) => value === null || typeof value === 'string' || typeof value === 'number',
+  )
+
 /** Canonical folds over one read-only WAL snapshot, consuming SQLite iterators incrementally. */
 export class WindowReadEngine {
   private readonly db: Database.Database
@@ -271,6 +280,11 @@ export class WindowReadEngine {
       refused = new WindowReadUnavailable('failed', 'cancelled')
       throw refused
     }
+    // One read is one snapshot on a read-only connection: a row read once answers the same
+    // statement asked again with the same text values (card 359: each read looked up every
+    // piece's row and every owner's root again, about 44,000 times). Only text values and rows of
+    // text and numbers are kept; anything else is read natively. Each ask still notes what it read.
+    const rowsRead = new Map<string, Record<string, string | number | null> | undefined>()
     const cancellable = new Proxy(this.db, {
       get: (database, key) => {
         if (key === 'prepare')
@@ -292,7 +306,18 @@ export class WindowReadEngine {
                   return (...args: unknown[]) => {
                     this.noteRead(args)
                     checkCancelled()
-                    return native.get(...args)
+                    if (!args.every((arg) => typeof arg === 'string')) return native.get(...args)
+                    const key = `${sql}\u0000${JSON.stringify(args)}`
+                    if (rowsRead.has(key)) {
+                      const kept = rowsRead.get(key)
+                      return kept === undefined ? undefined : { ...kept }
+                    }
+                    const row: unknown = native.get(...args)
+                    if (row === undefined || scalarRow(row)) {
+                      rowsRead.set(key, row)
+                      return row === undefined ? undefined : { ...row }
+                    }
+                    return row
                   }
                 if (method === 'iterate') {
                   const noteRead = (args: unknown[]) => this.noteRead(args)
