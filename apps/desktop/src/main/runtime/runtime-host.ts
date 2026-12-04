@@ -60,7 +60,6 @@ import {
 } from './host-split/start-refusals'
 import {
   SchedulePlanning,
-  WAKE_LEAD_MS,
   type OwedToItsJobs,
   type PlannedWake,
 } from './host-split/schedule-planning'
@@ -231,14 +230,7 @@ import {
   type SessionEnding,
 } from './session-disclosures'
 export type { WhatAFailedTurnWasFor } from './session-disclosures'
-import {
-  dealtWith,
-  scheduleNoticesText,
-  theSameIsSaid,
-  whatItSaysIsNotStarted,
-  type NoticeAboutAJob,
-  type WordOwed,
-} from './schedule-notices'
+import { theSameIsSaid, whatItSaysIsNotStarted } from './schedule-notices'
 export { scheduleNoticesText, type NoticeAboutAJob } from './schedule-notices'
 
 import {
@@ -804,13 +796,7 @@ import {
   type KeptCuts,
   type NotContinuedBecause,
 } from '../turns-the-app-cut-file'
-import {
-  hostCalendar,
-  isScheduleEvidence,
-  RECEIPTS_LEVEL_SOURCE,
-  heldUntil,
-  ScheduleEvidence,
-} from './schedule-evidence'
+import { hostCalendar, RECEIPTS_LEVEL_SOURCE, ScheduleEvidence } from './schedule-evidence'
 import { profileSignInKey, ItsSignInMovedOn } from './host-split/sign-ins'
 import { externalMcpContext, TOLD_ABOUT_A_SERVER_REQUEST } from './host-split/server-requests'
 import { ConversationInspection, noPageBefore } from './host-split/conversation-inspection'
@@ -884,12 +870,10 @@ import {
 } from './host-split/host-waits'
 import {
   type ScheduleLevelsAtTheLaunch,
-  WAKE_BRIEF_HOLD_MS,
   WAKE_CHECK_MS,
   WAKE_RETRY_MAX_MS,
   ITS_JOB_MESSAGES_WERE_NOT_DELIVERED,
   IT_COULD_NOT_WAKE,
-  NEWER_WORDS_ABOUT_ITS_JOBS,
   NEWER_WORDS_ABOUT_ITS_JOBS_NOW,
   RESTART_WAKE_GAP_MS,
   WALLS_READ_FOR_MS,
@@ -936,6 +920,7 @@ import { ServiceStarts } from './host-split/service-starts'
 import { RestartCuts } from './host-split/restart-cuts'
 import { StartupAfterRestart } from './host-split/startup-after-restart'
 import { ChangeTracking } from './host-split/change-tracking'
+import { WakeUpArming } from './host-split/wake-up-arming'
 /**
  * The main-process runtime host: it owns every live provider session, drives them
  * through the `SessionHandle` contract, and forwards their event streams to the
@@ -3689,19 +3674,45 @@ export class RuntimeHost implements LiveHost {
     return this.serviceStarts.itsEvidence(conversation)
   }
 
-  /**
-   * A row was written into a conversation's ledger: its evidence, if one is held, takes it. ⚑ One
-   * not held is built from the ledger when it is next asked for, this row included.
-   */
+  private readonly wakeUpArming = new WakeUpArming(() => this.deps, {
+    aWindowSeesIt: (...args) => this.aWindowSeesIt(...args),
+    emit: (...args) => this.emit(...args),
+    forgetItsWakeUp: (...args) => this.forgetItsWakeUp(...args),
+    holdUntilItStarts: (...args) => this.holdUntilItStarts(...args),
+    itsCalendar: (...args) => this.itsCalendar(...args),
+    itsEvidence: (...args) => this.itsEvidence(...args),
+    itsTimeCame: (...args) => this.itsTimeCame(...args),
+    keepItsAttempts: (...args) => this.keepItsAttempts(...args),
+    keepScheduleReservation: (...args) => this.keepScheduleReservation(...args),
+    keptStopped: (...args) => this.keptStopped(...args),
+    letGoOfItsMissedJobs: (...args) => this.letGoOfItsMissedJobs(...args),
+    letGoOfItsReservation: (...args) => this.letGoOfItsReservation(...args),
+    planItsWake: (...args) => this.planItsWake(...args),
+    reserveItsStart: (...args) => this.reserveItsStart(...args),
+    sayWhatIsScheduled: (...args) => this.sayWhatIsScheduled(...args),
+    sayWhatItIsNotStartedFor: (...args) => this.sayWhatItIsNotStartedFor(...args),
+    startable: (...args) => this.startable(...args),
+    stateMayHaveMoved: (...args) => this.stateMayHaveMoved(...args),
+    warnOfWakeRejudgmentFailure: (...args) => this.warnOfWakeRejudgmentFailure(...args),
+    launches: () => this.launches,
+    now: () => this.now,
+    scheduleAttemptBook: () => this.scheduleAttemptBook,
+    scheduleEvidence: () => this.scheduleEvidence,
+    schedulePlanning: () => this.schedulePlanning,
+    scheduleStartAdmissionClosed: () => this.scheduleStartAdmissionClosed,
+    slots: () => this.slots,
+    startsReserved: () => this.startsReserved,
+    wakeUps: () => this.wakeUps,
+    wordsHeld: () => this.wordsHeld,
+  })
+
   private aScheduleRowWasKept(
     conversation: string,
     ordinal: number,
     event: { readonly type: string },
     at: number,
   ): void {
-    const evidence = this.scheduleEvidence.get(conversation)
-    if (evidence === undefined || !isScheduleEvidence(event.type, event)) return
-    evidence.add({ ordinal, at, rowType: event.type, payload: event })
+    return this.wakeUpArming.aScheduleRowWasKept(conversation, ordinal, event, at)
   }
 
   private planItsSchedule(conversation: string, now: number): ReceiptSchedulePlan | null {
@@ -3720,7 +3731,7 @@ export class RuntimeHost implements LiveHost {
     /** The jobs this app does not start the conversation for, by job id, and why. */
     notStarted: ReadonlyMap<string, NotStartedBecause> = new Map(),
   ): ScheduleLevel {
-    return this.schedulePlanning.theLevelItPlans(conversation, plan, now, itsRuns, notStarted)
+    return this.wakeUpArming.theLevelItPlans(conversation, plan, now, itsRuns, notStarted)
   }
 
   private settleWhatItSaw(conversation: string, plan: ReceiptSchedulePlan, now: number): boolean {
@@ -3733,7 +3744,7 @@ export class RuntimeHost implements LiveHost {
     /** The level it was last known to hold: what is said of its jobs when its plan cannot be. */
     lastKnown: ScheduleLevel | undefined = this.wakeUps.get(conversation)?.level,
   ): PlannedWake | null {
-    return this.schedulePlanning.planItsWake(conversation, now, lastKnown)
+    return this.wakeUpArming.planItsWake(conversation, now, lastKnown)
   }
 
   private whatItsJobsAreOwed(
@@ -3741,124 +3752,24 @@ export class RuntimeHost implements LiveHost {
     plan: ReceiptSchedulePlan,
     now: number,
   ): OwedToItsJobs {
-    return this.schedulePlanning.whatItsJobsAreOwed(conversation, plan, now)
+    return this.wakeUpArming.whatItsJobsAreOwed(conversation, plan, now)
   }
 
-  /**
-   * 🔴 **D-029 · R1 — the launch's wake-ups**: one for each stopped conversation whose newest level
-   * in the ledger holds a job (`SessionStore.newestScheduleLevels`). ⛔ Not one another live host
-   * runs. ⚑ A read that fails arms none, and says so; one conversation that cannot be armed costs
-   * its own wake-up (R8). ⚠️ Arming one marks nothing: at launch a window's list read derives each
-   * state afresh.
-   */
   private armTheWakeUpsTheLedgerHolds(
     elsewhere: ReadonlySet<string>,
     levels: ScheduleLevelsAtTheLaunch | null,
   ): void {
-    if (levels === null) return
-    for (const { conversation } of levels) {
-      if (elsewhere.has(conversation)) continue
-      try {
-        const current = this.deps.store.newestScheduleLevel(conversation)
-        if (current === null) continue
-        this.armItsWakeUp(
-          conversation,
-          Promise.resolve(),
-          NEWER_WORDS_ABOUT_ITS_JOBS,
-          current.level,
-          current.notStartedSaid ?? {},
-        )
-      } catch (error) {
-        console.warn(`runtime host could not arm ${conversation}'s wake-up: ${errorMessage(error)}`)
-      }
-    }
+    return this.wakeUpArming.armTheWakeUpsTheLedgerHolds(elsewhere, levels)
   }
 
-  /**
-   * 🔴 **D-031 · the Mac's time zone moved, so every wake-up waiting for a job's time is planned
-   * again** — a job's time is placed on the calendar it was made under, and a stopped
-   * conversation's next start runs a fresh provider, which reads the zone at that moment. ⛔ **Not
-   * one whose start is already owed** — its time come, or its start failed and is tried again: that
-   * start is owed in any zone, and plans its jobs again as it begins ({@link judgeItsWakeUpAgain}).
-   * ⚑ Each is marked, and every running conversation that holds jobs has them read again on the new
-   * calendar, so the time its state says is the new zone's. ⛔ **It never throws** — main's watch on
-   * the zone calls it.
-   */
   placeTheWakeUpsAgain(): void {
-    const now = this.now()
-    for (const [conversation, wakeUp] of [...this.wakeUps]) {
-      if (wakeUp.failed === 0 && wakeUp.startAt > now) {
-        try {
-          this.armItsWakeUp(conversation, wakeUp.lastLifeEnded)
-        } catch (error) {
-          console.warn(
-            `runtime host could not arm ${conversation}'s wake-up: ${errorMessage(error)}`,
-          )
-        }
-      }
-      this.stateMayHaveMoved(conversation)
-    }
-    for (const [conversation, slot] of this.slots) {
-      const session = slot.session
-      if (session === null || session === undefined || !scheduleHeld(session.scheduled)) continue
-      // ⚑ A running conversation's jobs are read again on the new calendar, and the level it holds
-      // says their new times.
-      try {
-        const said = this.sayWhatIsScheduled(session, now, null)
-        if (said !== null && this.aWindowSeesIt(session)) this.emit(session, said)
-      } catch (error) {
-        console.warn(
-          `runtime host could not read ${conversation}'s jobs in the new zone: ${errorMessage(error)}`,
-        )
-      }
-      this.stateMayHaveMoved(conversation)
-    }
+    return this.wakeUpArming.placeTheWakeUpsAgain()
   }
 
-  /**
-   * 🔴 **D-029 · R1 · R4 — a stop takes its jobs with it, so it arms their wake-up**, from what its
-   * ledger holds, to start once its provider has gone ({@link HostedSession.terminated}).
-   * ⛔ **No loop**: a start already made for a job is not made again while nothing about the job
-   * changed ({@link planItsWake}), so a life woken for its jobs that stops before its provider
-   * stated any level is not woken for them again. ⛔ Nor during a quit: the next launch reads the
-   * ledger. ⛔ **It never throws** — it runs inside the teardown.
-   */
   private armItsWakeUpAtItsStop(session: HostedSession): void {
-    if (this.launches.closed) return
-    // ⚑ One that holds no job may still have a word owed of one a start did not bring back; one
-    // nothing was ever planned for has neither.
-    if (!scheduleHeld(session.scheduled) && !this.scheduleEvidence.has(session.id)) return
-    try {
-      this.armItsWakeUp(
-        session.id,
-        Promise.resolve(session.terminated),
-        undefined,
-        session.scheduled,
-      )
-    } catch (error) {
-      console.warn(`runtime host could not arm ${session.id}'s wake-up: ${errorMessage(error)}`)
-    }
+    return this.wakeUpArming.armItsWakeUpAtItsStop(session)
   }
 
-  /**
-   * 🔴 **D-029 · a stopped conversation that holds jobs gets its wake-up** (R1) — at launch
-   * ({@link armTheWakeUpsTheLedgerHolds}) and at every stop ({@link armItsWakeUpAtItsStop}); any
-   * earlier one goes.
-   *
-   * ⚑ **Its plan decides it** ({@link planItsWake}), from the receipts of its scheduling calls and
-   * the levels its provider stated: the jobs the plan lists are the wake-up's level, and its timer
-   * starts it in time for the soonest start the plan asks for — just before a job whose time is
-   * known, at once for one whose time is not, and never twice for the same unchanged job.
-   * ⚑ **R2 — a job whose time passed, or that went, while it was stopped is told, never fired**:
-   * the words are held in its LEDGER first ({@link tellItOfItsJobs}) and it is started at once — a
-   * start sends them first. ⚑ **A job this app does not start it for is said, never left silent**:
-   * to the conversation, in words held for its next start, which this app does not make for them;
-   * and on the job's own row of a level written into its ledger
-   * ({@link sayWhatItIsNotStartedFor}).
-   *
-   * ⛔ **No dep, no wake-up** — D-018's rule for its countdown, one act over: a host nobody listens to
-   * starts nothing on its own. ⛔ Nor during a quit, nor for a conversation no delivery can start.
-   */
   private armItsWakeUp(
     conversation: string,
     lastLifeEnded: Promise<unknown>,
@@ -3875,158 +3786,17 @@ export class RuntimeHost implements LiveHost {
      */
     itsLedgerSays: Readonly<Record<string, NotStartedBecause>> | undefined = undefined,
   ): void {
-    this.forgetItsWakeUp(conversation)
-    if (this.deps.statesMoved === undefined || this.launches.closed) return
-    // An archived conversation's schedule doesn't wake it.
-    if (this.keptStopped(conversation)) return
-    if (this.startable(conversation) === null) return
-    const now = this.now()
-    const planned = this.planItsWake(conversation, now, lastKnown)
-    if (planned === null) return
-    const { plan, admission, runs, words, startAt, level } = planned
-    this.tellItOfItsJobs(conversation, words, now, earlierWordsEndBecause)
-    // ⚑ Kept as told once a start sends them, whoever makes it; none now leaves what was held.
-    if (words.length > 0) {
-      this.wordsHeld.set(
-        conversation,
-        words.map((word) => dealtWith(word, true)),
-      )
-    }
-    this.sayWhatItIsNotStartedFor(conversation, level, now, itsLedgerSays)
-    if (startAt === null) return
-    const wakeUp: WakeUp = {
-      level,
-      admission,
-      runs,
-      holdFor: heldUntil(plan, this.itsCalendar(), now, WAKE_LEAD_MS, WAKE_BRIEF_HOLD_MS),
-      startAt,
-      forATimeAhead: startAt > now,
-      failed: 0,
-      waitingForItsKey: null,
-      timer: null,
+    return this.wakeUpArming.armItsWakeUp(
+      conversation,
       lastLifeEnded,
-    }
-    this.wakeUps.set(conversation, wakeUp)
-    this.setItsWakeUpTimer(conversation, wakeUp, startAt - now)
+      earlierWordsEndBecause,
+      lastKnown,
+      itsLedgerSays,
+    )
   }
 
-  /**
-   * ⚑ **D-029 · R2 — what a plan has to tell a conversation of its jobs, held for its next start**
-   * ({@link holdUntilItStarts}), one turn from this app ({@link scheduleNoticesText}). ⚑ Words an
-   * earlier plan held and no start sent end first, where a reason is given, so it is told once, in
-   * words true now. ⚑ Nothing to tell, nothing held, and what was held before stays.
-   */
-  private tellItOfItsJobs(
-    conversation: string,
-    words: readonly WordOwed[],
-    now: number,
-    /** Why the words an earlier plan held end first; `null` leaves them, and these are added. */
-    earlierWordsEndBecause: string | null,
-  ): void {
-    if (words.length === 0) return
-    const evidence = this.itsEvidence(conversation)
-    const about = words.map((word): NoticeAboutAJob => {
-      const prompt =
-        word.prompt ?? (word.job === undefined ? undefined : evidence.askedBy(word.job).prompt)
-      return { reason: word.reason, dueAt: word.dueAt, ...(prompt === undefined ? {} : { prompt }) }
-    })
-    const text = scheduleNoticesText(about, now)
-    // ⚑ The very words it holds already stay as they are: words no start is made for are owed at
-    // every plan until one is, and are held once.
-    if (this.holdsTheseWordsOfItsJobs(conversation, text)) return
-    if (earlierWordsEndBecause !== null) {
-      this.letGoOfItsMissedJobs(conversation, earlierWordsEndBecause)
-    }
-    this.holdUntilItStarts(conversation, text, { appNotice: 'a-scheduled-job-that-will-not-run' })
-  }
-
-  /** Whether exactly these words about its jobs wait for its next start. ⛔ It never throws. */
-  private holdsTheseWordsOfItsJobs(conversation: string, text: string): boolean {
-    try {
-      return this.deps.store
-        .messagesWaitingIn(conversation)
-        .some(
-          (row) =>
-            row.authorship.appNotice === 'a-scheduled-job-that-will-not-run' && row.text === text,
-        )
-    } catch (error) {
-      console.warn(
-        `runtime host could not read what waited for ${conversation}: ${errorMessage(error)}`,
-      )
-      return false
-    }
-  }
-
-  /**
-   * 🔴 **D-029 · a stopped conversation's wake-up, planned again as a start begins** — whoever
-   * starts it ({@link resumeSession}): its timer may run late (a Mac asleep, a retry, the last life
-   * slow to go) and a message or a person may start it first, so a one-shot whose time passed since
-   * it was armed is told now, and the level this start is seeded with is the plan's now
-   * ({@link register}). ⚑ Answers whether that plan, made now, asks for a start now: a start this
-   * app makes by itself goes on only if it does — and is kept as made from this plan
-   * ({@link reserveItsStart}) — and anybody else's goes on either way. ⚑ With no
-   * wake-up there is nothing to judge, and the answer is yes. ⛔ **It never throws** — a start
-   * follows it.
-   */
   private judgeItsWakeUpAgain(conversation: string): boolean | Promise<boolean> {
-    if (this.scheduleStartAdmissionClosed) return false
-    const wakeUp = this.wakeUps.get(conversation)
-    if (wakeUp === undefined) return true
-    try {
-      const now = this.now()
-      const planned = this.planItsWake(conversation, now)
-      if (planned === null) return false
-      // ⚑ Only what this plan adds is told now: what is already held waits for this start.
-      const held = this.wordsHeld.get(conversation) ?? []
-      const heldIds = new Set(held.map((one) => one.id))
-      const fresh = planned.words.filter((one) => !heldIds.has(one.id))
-      this.tellItOfItsJobs(conversation, fresh, now, null)
-      if (fresh.length > 0) {
-        this.wordsHeld.set(conversation, [...held, ...fresh.map((word) => dealtWith(word, true))])
-      }
-      wakeUp.level = planned.level
-      wakeUp.admission = planned.admission
-      wakeUp.runs = planned.runs
-      wakeUp.holdFor = heldUntil(
-        planned.plan,
-        this.itsCalendar(),
-        now,
-        WAKE_LEAD_MS,
-        WAKE_BRIEF_HOLD_MS,
-      )
-      const asksNow = planned.startAt !== null && planned.startAt <= now
-      // ⛔ A start of this app's own is made on this plan, so what this plan asks of it is what is
-      // kept as made: the reservation is written again from it, and a write that fails is no
-      // start (it throws, and the answer is no).
-      const reserved = this.startsReserved.get(conversation)
-      if (asksNow && reserved !== undefined) {
-        return this.keepScheduleReservation(
-          this.reserveItsStart(conversation, planned, now, reserved).then(
-            async (renewed) => {
-              if (renewed === null) return false
-              if (
-                this.scheduleStartAdmissionClosed ||
-                this.wakeUps.get(conversation) !== wakeUp ||
-                this.startsReserved.get(conversation) !== reserved
-              ) {
-                await this.letGoOfItsReservation(conversation, renewed)
-                return false
-              }
-              this.startsReserved.set(conversation, renewed)
-              return true
-            },
-            (error: unknown) => {
-              this.warnOfWakeRejudgmentFailure(conversation, error)
-              return false
-            },
-          ),
-        )
-      }
-      return asksNow
-    } catch (error) {
-      this.warnOfWakeRejudgmentFailure(conversation, error)
-      return false
-    }
+    return this.wakeUpArming.judgeItsWakeUpAgain(conversation)
   }
 
   private warnOfWakeRejudgmentFailure(conversation: string, error: unknown): void {
@@ -4035,72 +3805,16 @@ export class RuntimeHost implements LiveHost {
     )
   }
 
-  /**
-   * 🔴 **A start was made for a stopped conversation's jobs: what it was made for is kept**
-   * ({@link scheduleAttemptBook}) — the starts its plan asked for whose time had come
-   * and the runs of its repeating jobs it was made in time for, so
-   * none is made again by a later stop or a restart. ⚑ Whoever made the start: a wake-up's own, or
-   * a message's that got there first. ⛔ **Not the words it carries**: those are kept as told once
-   * they are sent ({@link theWordsAboutItsJobsWereSent}), so a life that dies before taking them
-   * leaves them owed. ⛔ **It never throws** — it runs as a life registers.
-   */
   private itsStartWasMade(conversation: string, wakeUp: WakeUp | undefined): void {
-    try {
-      // ⚑ A start this app made by itself was kept as made before it was made.
-      const reserved = this.startsReserved.delete(conversation)
-      if (wakeUp === undefined || reserved) return
-      const now = this.now()
-      void this.keepItsAttempts(
-        conversation,
-        this.scheduleAttemptBook.recordExternalStart(
-          conversation,
-          wakeUp.admission,
-          wakeUp.runs,
-          now,
-        ),
-      )
-    } catch (error) {
-      console.warn(
-        `runtime host could not note ${conversation}'s start for its jobs: ${errorMessage(error)}`,
-      )
-    }
+    return this.wakeUpArming.itsStartWasMade(conversation, wakeUp)
   }
 
-  /**
-   * 🔴 **This app's words about a conversation's jobs were sent to its provider: they are kept as
-   * told** ({@link wordsHeld}), so no later plan owes them again. ⚑ Only here, where the words are
-   * taken: a life that dies after it came up and before it took them leaves them owed, and the next
-   * launch holds them again. ⚠️ A crash between this send and this write tells them twice, which is
-   * the side a word that must not be lost errs on. ⛔ **It never throws** — it runs as a turn begins.
-   */
-  private async theWordsAboutItsJobsWereSent(conversation: string): Promise<void> {
-    try {
-      const words = this.wordsHeld.get(conversation) ?? []
-      this.wordsHeld.delete(conversation)
-      if (words.length === 0) return
-      return this.keepItsAttempts(
-        conversation,
-        this.scheduleAttemptBook.recordTold(conversation, words, this.now()),
-      )
-    } catch (error) {
-      console.warn(
-        `runtime host could not note that ${conversation} was told of its jobs: ${errorMessage(error)}`,
-      )
-    }
+  private theWordsAboutItsJobsWereSent(conversation: string): Promise<void> {
+    return this.wakeUpArming.theWordsAboutItsJobsWereSent(conversation)
   }
 
-  /**
-   * ⚑ **D-029 · its timer** — at its start, or after {@link WAKE_CHECK_MS} at the most, when the
-   * clock is read again. ⛔ Never the reason this process stays alive ({@link countTheIdleMinutes}'
-   * idiom).
-   */
   private setItsWakeUpTimer(conversation: string, wakeUp: WakeUp, wait: number): void {
-    const timer = setTimeout(
-      () => this.itsTimeCame(conversation, wakeUp),
-      Math.min(Math.max(wait, 0), WAKE_CHECK_MS),
-    )
-    if (typeof timer.unref === 'function') timer.unref()
-    wakeUp.timer = timer
+    return this.wakeUpArming.setItsWakeUpTimer(conversation, wakeUp, wait)
   }
 
   /**
