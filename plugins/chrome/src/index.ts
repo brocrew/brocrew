@@ -10,7 +10,7 @@ import { loadConfig } from './config.js'
 import type { AgentChromeConfig } from './config.js'
 import { createLogger } from './logger.js'
 import type { Logger } from './logger.js'
-import { createProfileStore } from './profiles/store.js'
+import { createProfileStore, displayNameOf } from './profiles/store.js'
 import { createSharedProfileStore } from './profiles/sharedStore.js'
 import { sharedProfilesRelease, sharedProfilesReleased } from './sharedProfilesRelease.js'
 import type { ProfileStore } from './profiles/store.js'
@@ -33,6 +33,10 @@ export function createChromeBrowser(
     ...(browser ? { browser } : {}),
     extensionsFor: (name) => store.get(name)?.allowExtensions === true,
     syncFor: (name) => store.get(name)?.allowSync === true,
+    nameOf: (name) => {
+      const rec = store.get(name)
+      return rec && displayNameOf(rec)
+    },
     helperFor: (name) => store.get(name)?.helper ?? 'on',
     rememberHelper: (name, helper) => {
       if (store.get(name) && store.get(name)?.helper !== helper) store.setHelper(name, helper)

@@ -3,7 +3,25 @@
 // site or other extension can reach it. A job that answers created: false made nothing.
 const MARKER = /^about:blank#new-tab-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
+const PROFILE_ITEM = 'profile-name'
+
 const jobs = {
+  // The one line of BroCrew's menu on its toolbar icon: which profile this Chrome is.
+  'profile-name': async (input) => {
+    const name = input?.name
+    if (typeof name !== 'string' || !name) return { ok: false, error: 'invalid input' }
+    // Chrome reads a single & as a shortcut mark; show the name as written.
+    const title = `Profile: ${name.replaceAll('&', '&&')}`
+    // Creating an item that exists fails harmlessly; the update then sets the newest title.
+    await new Promise((resolve) =>
+      chrome.contextMenus.create(
+        { id: PROFILE_ITEM, title, contexts: ['action'], enabled: false },
+        () => resolve(void chrome.runtime.lastError),
+      ),
+    )
+    await chrome.contextMenus.update(PROFILE_ITEM, { title })
+    return { ok: true }
+  },
   // Opens a background tab in the given window. Chrome never shows or activates the window.
   'place-tab': async (input) => {
     if (!Number.isSafeInteger(input?.windowId) || !MARKER.test(input?.url ?? ''))

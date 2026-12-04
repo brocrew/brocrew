@@ -266,6 +266,7 @@ export function registerAdminRoutes(app: Express, deps: AdminDeps): void {
     if (!body || typeof body.newName !== 'string') return fail(res, 400, ADMIN_ERRORS.body)
     try {
       store.rename(name, body.newName)
+      browser.profileRenamed(name)
       send(res, 200, { profile: view(name) })
     } catch (error) {
       const message = error instanceof ProfileStoreError ? error.message : ''

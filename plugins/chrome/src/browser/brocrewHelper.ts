@@ -13,9 +13,9 @@ import { untilAbort } from './waitForBrowser.js'
 export const HELPER_FILES = Object.freeze([
   {
     name: 'manifest.json',
-    sha256: '30f84f31a445122e61ac09c9a7ec18559aa3dc8718702e1f8ed6cece09d5217e',
+    sha256: '0e347f03a0e8feeb816684f0eb2eb43320c51a6866481757e0a8e38eb14ba0ff',
   },
-  { name: 'worker.js', sha256: '03ce208b86c780228ce2068c2d8e02d649c347c5fff8891b056715d2e81edbe9' },
+  { name: 'worker.js', sha256: '87532da2c5d84b81c63cb6fc3e9c06a6c4fea46749dad052301de538bc0643e7' },
 ])
 export const HELPER_PROTOCOL = 1
 export const HELPER_VERSION = `p${HELPER_PROTOCOL}-${createHash('sha256').update(JSON.stringify(HELPER_FILES)).digest('hex')}`
@@ -121,6 +121,8 @@ export class BrocrewHelper implements TabPlacer {
       allowed: () => boolean
       /** Whether the person has turned the helper off, as this plugin remembers it. */
       rememberedOff: () => boolean
+      /** The profile's current name as the person knows it, shown in the helper's menu. */
+      profileName?: () => string | undefined
       /** Records the person's switch: off in Chrome's extensions page, or on once it is running. */
       remember: (off: boolean) => void
       logger: Logger
@@ -279,7 +281,9 @@ export class BrocrewHelper implements TabPlacer {
         signal.throwIfAborted()
         this.recheck()
         this.o.remember(false)
-        return this.set('ready')
+        const state = this.set('ready')
+        void this.showName(worker)
+        return state
       }, signal)
     } catch (error) {
       if (signal.aborted && !this.closed.signal.aborted) return this.current
@@ -308,6 +312,7 @@ export class BrocrewHelper implements TabPlacer {
       // Switched back on in chrome://extensions during this session.
       if (this.current === 'off') this.o.remember(false)
       this.set('ready')
+      void this.showName(worker)
       return worker
     })
       .catch(() => undefined)
@@ -315,6 +320,42 @@ export class BrocrewHelper implements TabPlacer {
         this.waking = undefined
       })
     return this.waking
+  }
+  private run(worker: Worker, job: string, input: unknown): Promise<unknown> {
+    return worker.evaluate(
+      ([job, input]) =>
+        (
+          globalThis as unknown as {
+            brocrewHelper: { run(job: string, input: unknown): unknown }
+          }
+        ).brocrewHelper.run(job, input),
+      [job, input] as const,
+    )
+  }
+  /** Best effort: without it the menu only lacks the name, so the helper stays ready. */
+  private async showName(worker: Worker): Promise<void> {
+    try {
+      this.recheck()
+      const name = this.o.profileName?.()
+      if (!name) return
+      const answer = (await this.wait(this.run(worker, 'profile-name', { name }))) as {
+        ok?: unknown
+      } | null
+      if (answer?.ok !== true) throw new HelperProblem('refused')
+    } catch (error) {
+      if (this.closed.signal.aborted) return
+      this.o.logger.warn('BroCrew helper menu name not set', {
+        reason: error instanceof HelperProblem ? error.code : 'chrome',
+      })
+    }
+  }
+  /** The profile was renamed while open. An install still running reads the new name itself. */
+  async renamed(): Promise<void> {
+    if (this.current !== 'ready') return
+    const worker = this.live()
+    // Waking a stopped worker sets the name.
+    if (worker) await this.showName(worker)
+    else await this.wake()
   }
   async place(windowId: number, url: string, request?: AbortSignal): Promise<Placement> {
     const signal = request ? AbortSignal.any([request, this.closed.signal]) : this.closed.signal
@@ -330,17 +371,11 @@ export class BrocrewHelper implements TabPlacer {
     if (signal.aborted || !worker || this.current !== 'ready' || !this.o.allowed())
       return unplaced()
     // After dispatch the window tracker cancels the caller and keeps observing this reply.
-    const answer = (await this.wait(
-      worker.evaluate(
-        ([job, input]) =>
-          (
-            globalThis as unknown as {
-              brocrewHelper: { run(job: string, input: unknown): unknown }
-            }
-          ).brocrewHelper.run(job, input),
-        ['place-tab', { windowId, url }] as const,
-      ),
-    )) as { ok?: unknown; created?: unknown; windowId?: unknown } | null
+    const answer = (await this.wait(this.run(worker, 'place-tab', { windowId, url }))) as {
+      ok?: unknown
+      created?: unknown
+      windowId?: unknown
+    } | null
     this.recheck()
     if (answer?.ok === true && Number.isSafeInteger(answer.windowId))
       return { created: true, windowId: answer.windowId as number }

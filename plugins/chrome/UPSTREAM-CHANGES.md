@@ -78,8 +78,9 @@ BroCrew's own change; nothing was imported from the source project.
   new-contents path, which shows and activates the target window; on macOS that can switch Space.
   Site popups are blocked by Chrome's normal popup blocker again.
 - `helper/` is a new built-in extension, "BroCrew helper": `manifest.json` (MV3, fixed public
-  `key`, no permissions) and `worker.js` (a versioned list of jobs; `place-tab` calls
-  `chrome.tabs.create({windowId, url, active: false})`, which sets no window action). `build.mjs`
+  `key`, `contextMenus` as its only permission) and `worker.js` (a versioned list of jobs; `place-tab`
+  calls `chrome.tabs.create({windowId, url, active: false})`, which sets no window action, and
+  `profile-name` sets the profile-name line in the menu of the helper's toolbar icon). `build.mjs`
   copies exactly these two files into the package; `src/browser/brocrewHelper.ts` pins their
   SHA-256 and refuses any other bytes, links or a linked folder.
 - Visible profiles with extensions allowed load the helper with CDP `Extensions.loadUnpacked` over

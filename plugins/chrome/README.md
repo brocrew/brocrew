@@ -55,7 +55,8 @@ Failed creations retain exact page ownership even if they navigate; incomplete c
 reported. Each of 64 operation slots retains every dispatched creation until it resolves.
 
 The BroCrew helper is one built-in extension (`helper/`: a manifest with a fixed key, and a worker
-with a short, versioned list of jobs; placing a tab is the only job). It asks for no permissions.
+with a short, versioned list of jobs: placing a tab, and showing the profile's current name in the
+menu of its toolbar icon). Its only permission is `contextMenus`, for that menu line.
 In every visible profile with extensions allowed, the plugin copies the two shipped files into the
 profile folder after checking their hashes, and loads them with `Extensions.loadUnpacked` over its
 own debugging pipe (launched with `--enable-unsafe-extension-debugging`); no web store, policy or

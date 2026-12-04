@@ -24,6 +24,7 @@ const MARKER = 'about:blank#new-tab-0f8fad5b-d9cb-469f-a165-70867728950e'
 /** A worker that runs the shipped worker.js, with Chrome's tabs API faked. */
 class FakeWorker extends EventEmitter {
   created: Array<Record<string, unknown>> = []
+  menu = new Map<string, Record<string, unknown>>()
   sandbox: vm.Context
   evaluate: (fn: unknown, arg?: unknown) => Promise<unknown>
   constructor(
@@ -31,8 +32,25 @@ class FakeWorker extends EventEmitter {
     readonly address = `chrome-extension://${HELPER_ID}/worker.js`,
   ) {
     super()
+    const runtime: { lastError?: { message: string } } = {}
     this.sandbox = vm.createContext({
       chrome: {
+        runtime,
+        contextMenus: {
+          create: (item: Record<string, unknown>, done: () => void) => {
+            queueMicrotask(() => {
+              const id = String(item.id)
+              if (this.menu.has(id)) runtime.lastError = { message: 'duplicate id' }
+              else this.menu.set(id, { ...item })
+              done()
+              delete runtime.lastError
+            })
+          },
+          update: async (id: string, changes: Record<string, unknown>) => {
+            if (fixture.menuFails) throw new Error('Cannot update menu')
+            this.menu.set(id, { ...this.menu.get(id), ...changes })
+          },
+        },
         tabs: {
           create: async (options: Record<string, unknown>) => {
             if (fixture.refuse) throw new Error('No window with id: 7.')
@@ -68,6 +86,7 @@ class Fixture extends EventEmitter {
   workerDelayMs = 1
   protocol: unknown = undefined
   refuse = false
+  menuFails = false
   landIn: number | undefined
   evaluateFails = false
   evaluateHangs = false
@@ -141,7 +160,14 @@ const homes: string[] = []
 afterEach(() => {
   for (const home of homes.splice(0)) fs.rmSync(home, { recursive: true, force: true })
 })
-function setup(opts: { profileName?: string; allowed?: () => boolean; off?: boolean } = {}) {
+function setup(
+  opts: {
+    profileName?: string
+    allowed?: () => boolean
+    off?: boolean
+    name?: () => string
+  } = {},
+) {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'fictional helper '))
   homes.push(home)
   const profileDir = path.join(home, opts.profileName ?? 'Fern’s profile ünïcode')
@@ -158,6 +184,7 @@ function setup(opts: { profileName?: string; allowed?: () => boolean; off?: bool
     source: shipped,
     allowed: opts.allowed ?? (() => true),
     rememberedOff: () => remembered.off,
+    ...(opts.name ? { profileName: opts.name } : {}),
     remember: (off) => {
       remembered.off = off
       remembered.calls.push(off)
@@ -173,14 +200,16 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 20))
 const methods = (fixture: Fixture) => fixture.sent.map((s) => s.method)
 
 describe('the shipped helper extension', () => {
-  it('has the fixed id, no permissions, one worker, and the hashes the plugin checks', () => {
+  it('has the fixed id, only the menu permission, one worker, and the checked hashes', () => {
     const manifest = JSON.parse(fs.readFileSync(path.join(shipped, 'manifest.json'), 'utf8'))
     expect(manifest).toMatchObject({
       manifest_version: 3,
       name: 'BroCrew helper',
       background: { service_worker: 'worker.js' },
     })
-    expect(manifest.permissions).toBeUndefined()
+    expect(manifest.permissions).toEqual(['contextMenus'])
+    // An action key would make a click run it instead of opening the menu.
+    expect(manifest.action).toBeUndefined()
     expect(manifest.host_permissions).toBeUndefined()
     expect(manifest.externally_connectable).toBeUndefined()
     const key = createHash('sha256').update(Buffer.from(manifest.key, 'base64')).digest('hex')
@@ -217,7 +246,49 @@ describe('the shipped helper extension', () => {
       created: false,
     })
     expect(worker.created).toHaveLength(1)
-    expect(vm.runInContext('globalThis.brocrewHelper.jobs', worker.sandbox)).toEqual(['place-tab'])
+    expect(vm.runInContext('globalThis.brocrewHelper.jobs', worker.sandbox)).toEqual([
+      'profile-name',
+      'place-tab',
+    ])
+  })
+})
+
+describe('the profile name in the helper menu', () => {
+  const lines = (worker: FakeWorker) => [...worker.menu.values()]
+  const line = (name: string) => ({
+    id: 'profile-name',
+    title: `Profile: ${name}`,
+    contexts: ['action'],
+    enabled: false,
+  })
+  it('shows one line with the name after installing, and the new name after a rename', async () => {
+    let name = 'Fern & Cedar'
+    const { fixture, helper, installed } = setup({ name: () => name })
+    await installed()
+    await settle()
+    expect(lines(fixture.workers[0])).toEqual([line('Fern && Cedar')])
+    name = 'Juniper'
+    await helper.renamed()
+    expect(lines(fixture.workers[0])).toEqual([line('Juniper')])
+  })
+  it('wakes a stopped worker to show a new name', async () => {
+    let name = 'Fern'
+    const { fixture, helper, installed } = setup({ name: () => name })
+    await installed()
+    fixture.sleep()
+    await settle()
+    name = 'Juniper'
+    await helper.renamed()
+    await settle()
+    expect(lines(fixture.workers[0])).toEqual([line('Juniper')])
+  })
+  it('stays ready and places tabs when Chrome refuses the menu line', async () => {
+    const { fixture, helper, installed } = setup({ name: () => 'Fern' })
+    fixture.menuFails = true
+    await installed()
+    await settle()
+    expect(helper.state).toBe('ready')
+    expect(await helper.place(7, MARKER)).toEqual({ created: true, windowId: 7 })
   })
 })
 

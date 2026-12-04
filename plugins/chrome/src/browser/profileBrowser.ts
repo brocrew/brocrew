@@ -38,6 +38,8 @@ export interface ProfileBrowser {
   ): Promise<Page>
   knownWindowId?(profile: string, page: Page): number | undefined
   windowId(profile: string, page: Page, signal?: AbortSignal): Promise<number>
+  /** The person renamed the profile; a running browser shows the new name. */
+  profileRenamed(profile: string): void
   /** The person turned the BroCrew helper on in the Chrome panel. */
   turnHelperOn(profile: string, signal?: AbortSignal): Promise<void>
   usePage(profile: string, page: Page, signal?: AbortSignal): Promise<void>

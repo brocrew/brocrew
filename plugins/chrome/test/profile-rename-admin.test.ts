@@ -25,11 +25,13 @@ async function boot() {
 it('rename endpoint is person-only and tool lists show the new display name on the next call', async () => {
   const f = await boot()
   expect((await f.rename(f.mcpToken)).status).toBe(401)
+  const renamed = vi.spyOn(f.browser, 'profileRenamed')
   expect(await f.rename()).toMatchObject({
     status: 200,
     body: { profile: { name: 'fern', displayName: 'Fern account' } },
   })
   expect(f.store.get('fern')?.displayName).toBe('Fern account')
+  expect(renamed.mock.calls).toEqual([['fern']])
   expect(fs.readFileSync(join(f.directory, 'Cookies'), 'utf8')).toBe('fictional cookies')
   const tool = harness()
   cleanup.push(() => {

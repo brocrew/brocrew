@@ -347,6 +347,7 @@ export class FakeBrowser implements ProfileBrowser {
   nativeWindows = new Map<string, number>()
   helper: 'ready' | 'off' | 'unavailable' = 'ready'
   helperTurnedOn: string[] = []
+  profileRenamed(): void {}
   async turnHelperOn(profile: string): Promise<void> {
     this.helperTurnedOn.push(profile)
     this.helper = 'ready'

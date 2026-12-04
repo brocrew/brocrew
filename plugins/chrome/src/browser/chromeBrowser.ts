@@ -59,6 +59,8 @@ export interface ChromeBrowserOptions {
   /** The person's switch for the helper in this profile, and where it is kept. */
   helperFor?: (profile: string) => HelperSwitch
   rememberHelper?: (profile: string, helper: HelperSwitch) => void
+  /** The profile's current name as the person knows it, for the helper's menu. */
+  nameOf?: (profile: string) => string | undefined
   noSandbox?: boolean
   noTestType?: boolean
   browser?: BrowserChoice
@@ -409,6 +411,7 @@ export class ChromeBrowser implements ProfileBrowser {
               !this.shuttingDown &&
               this.authorized(e) &&
               this.opts.extensionsFor?.(e.name) === true,
+            profileName: () => this.opts.nameOf?.(e.name),
             rememberedOff: () => helperSwitch() === 'off',
             remember: (off) => this.opts.rememberHelper?.(e.name, off ? 'off' : 'on'),
             logger: this.logger,
@@ -876,6 +879,9 @@ export class ChromeBrowser implements ProfileBrowser {
       ...opts,
       newWindow: opts.newWindow,
     })
+  }
+  profileRenamed(profile: string): void {
+    void this.entries.get(profile)?.helper?.renamed()
   }
   /** The person turned the helper on: installed now in a running visible profile, else at its next. */
   async turnHelperOn(profile: string, signal?: AbortSignal): Promise<void> {
