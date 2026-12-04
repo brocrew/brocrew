@@ -25,7 +25,7 @@ export const CONNECTION_UPGRADE_DEFAULTS = Object.freeze({
   provider_session: Object.freeze({ connection_id: null }),
 })
 
-export const RETIRED_TABLES = ['raw_frame']
+export const RETIRED_TABLES = ['raw_frame', 'question_copy', 'question_copy_progress']
 
 /** A stored skill version as a newer build keeps it: its retired reminder is migrated away. */
 function withoutRetiredFields(table, row) {
