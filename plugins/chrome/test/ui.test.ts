@@ -395,10 +395,133 @@ it.each(['before', 'after'])('clears a Create refusal after editing %s its reply
   expect(open.payload).toEqual({ action: 'open-window', profile: 'fern' })
   view.reply({}, undefined, open)
   await settle()
+  view.reply(
+    {
+      ...snapshot,
+      profiles: [{ ...snapshot.profiles[0], open: true }],
+    },
+    undefined,
+    view.packets.at(-1),
+  )
+  await settle()
+  expect(status.textContent).toBe('Window open.')
+  expect(input.value).toBe('birch')
+  view.events.get('pagehide')!({})
+})
+
+it('shows Open window progress and distinguishes refusal from acceptance', async () => {
+  const { view, snapshot, row } = await profileView()
+  const button = () => row().children[0].children[2].children[1]
+  const status = view.nodes.get('#status')!
+
+  button().listeners.get('click')!({})
+  expect(button().textContent).toBe('Opening…')
+  expect(button()).toMatchObject({ disabled: true })
+  expect(status.textContent).toBe('Opening window…')
+  const refused = view.packets.at(-1)!
+  view.reply('fictional refusal', undefined, refused, false)
+  await settle()
+  expect(button()).toMatchObject({ disabled: false })
+  expect(status.textContent).toBe('Couldn’t confirm the window. Check Chrome.')
+
+  button().listeners.get('click')!({})
+  const inUse = view.packets.at(-1)!
+  view.reply('The profile is open in another Chrome.', undefined, inUse, false)
+  await settle()
+  expect(status.textContent).toBe('Profile open elsewhere. Close it there.')
+
+  button().listeners.get('click')!({})
+  const ended = view.packets.at(-1)!
+  view.reply(
+    'browserContext.newPage: Target page, context or browser has been closed',
+    undefined,
+    ended,
+    false,
+  )
+  await settle()
+  expect(status.textContent).toBe('Chrome closed while opening.')
+
+  button().listeners.get('click')!({})
+  const accepted = view.packets.at(-1)!
+  view.reply({}, undefined, accepted)
+  await settle()
+  expect(status.textContent).toBe('Window open.')
+  expect(button()).toMatchObject({ disabled: false })
+  const read = view.packets.at(-1)!
+  expect(read.method).toBe('read')
+  const opened = { ...snapshot, profiles: [{ ...snapshot.profiles[0], open: true }] }
+  view.reply(opened, undefined, read)
+  await settle()
+  expect(status.textContent).toBe('Window open.')
+  view.events.get('pagehide')!({})
+})
+
+it('drops "Window open." once a later read shows that window closed', async () => {
+  const { view, snapshot, row } = await profileView()
+  const status = view.nodes.get('#status')!
+  row().children[0].children[2].children[1].listeners.get('click')!({})
+  view.reply({}, undefined, view.packets.at(-1))
+  await settle()
+  expect(status.textContent).toBe('Window open.')
   view.reply(snapshot, undefined, view.packets.at(-1))
   await settle()
   expect(status.textContent).toBe('Running')
-  expect(input.value).toBe('birch')
+  view.events.get('pagehide')!({})
+})
+
+it('lets one Open wait at a time, because the app takes one change from this page at once', async () => {
+  const view = screen()
+  view.reply({
+    configRevision: 1,
+    profiles: [
+      { name: 'fern', enabled: true, open: false },
+      { name: 'willow', enabled: true, open: false },
+    ],
+    tabs: [],
+  })
+  await settle()
+  const buttons = () =>
+    view.nodes.get('#profiles')!.children.map((row) => row.children[0].children[2].children[1])
+  const status = view.nodes.get('#status')!
+  buttons()[0].listeners.get('click')!({})
+  const first = view.packets.at(-1)!
+  expect(buttons().map((button) => button.disabled)).toEqual([true, true])
+  expect(buttons().map((button) => button.textContent)).toEqual(['Opening…', 'Open window'])
+  buttons()[1].listeners.get('click')!({})
+  expect(view.packets.filter((packet) => packet.method === 'proposeConfig')).toHaveLength(1)
+
+  view.nodes.get('#create')!.listeners.get('submit')!({ preventDefault() {} })
+  view.reply('unavailable', undefined, view.packets.at(-1), false)
+  await settle()
+  view.reply({}, undefined, first)
+  await settle()
+  expect(status.textContent).toBe('Window open.')
+  expect(buttons().map((button) => button.disabled)).toEqual([false, false])
+  view.events.get('pagehide')!({})
+})
+
+it.each(['rename', 'delete'])('clears old Open window feedback when %s submits', async (action) => {
+  const { view, snapshot, row } = await profileView()
+  row().children[0].children[2].children[1].listeners.get('click')!({})
+  view.reply({}, undefined, view.packets.at(-1))
+  await settle()
+  view.reply(
+    { ...snapshot, profiles: [{ ...snapshot.profiles[0], open: true }] },
+    undefined,
+    view.packets.at(-1),
+  )
+  await settle()
+  expect(view.nodes.get('#status')!.textContent).toBe('Window open.')
+
+  const index = action === 'rename' ? 2 : 3
+  row().children[0].children[2].children[index].listeners.get('click')!({})
+  if (action === 'rename') {
+    row().children[1].children[0].value = 'Garden'
+    row().children[1].listeners.get('submit')!({ preventDefault() {} })
+  } else {
+    row().children[1].children[2].listeners.get('click')!({})
+  }
+  expect(view.nodes.get('#status')!.textContent).toBe('Running')
   view.events.get('pagehide')!({})
 })
 

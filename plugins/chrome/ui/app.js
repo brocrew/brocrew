@@ -12,6 +12,9 @@ let deleting = null
 let deletionError = ''
 let deletionPending = false
 let createAttempt = null
+let opening = null
+let openFeedback = null
+let reads = 0
 let lastSnapshot = null
 // Cards the person opened; every redraw keeps them open.
 const expanded = new Set()
@@ -55,6 +58,7 @@ function text(tag, value) {
   return node
 }
 async function propose(payload, attempt) {
+  clearOpenFeedback()
   if (!attempt) clearCreateAttempt()
   try {
     await rpc('proposeConfig', payload)
@@ -72,6 +76,42 @@ async function propose(payload, attempt) {
       : 'Couldn’t confirm profile creation. Try again.'
     say(attempt.message, 'warn')
   }
+}
+// The app takes one change from this page at a time, so one Open waits at once.
+function clearOpenFeedback() {
+  if (!opening) openFeedback = null
+}
+async function openWindow(profile) {
+  if (opening) return
+  clearCreateAttempt()
+  const attempt = { profile, message: 'Opening window…', tone: 'live' }
+  opening = attempt
+  openFeedback = attempt
+  redraw()
+  try {
+    await rpc('proposeConfig', { action: 'open-window', profile })
+    attempt.message = 'Window open.'
+    attempt.readsBefore = reads
+    void refresh()
+  } catch (error) {
+    attempt.message = openWindowError(error)
+    attempt.tone = 'warn'
+  } finally {
+    opening = null
+    // The Open's result is the latest news; an older creation message gives way, as at the start.
+    clearCreateAttempt()
+    redraw()
+  }
+}
+function openWindowError(error) {
+  const message = error instanceof Error ? error.message : ''
+  if (message.includes('is in use in') || message === 'The profile is open in another Chrome.')
+    return 'Profile open elsewhere. Close it there.'
+  if (message === 'Install Google Chrome, then try again.') return message
+  if (message === 'There is no such profile.') return 'Profile unavailable. Choose another.'
+  if (message.includes('Target page, context or browser has been closed'))
+    return 'Chrome closed while opening.'
+  return 'Couldn’t confirm the window. Check Chrome.'
 }
 function refocus(key) {
   document
@@ -131,6 +171,7 @@ async function saveRename() {
   if (current && newName === shownName(current)) return stopRename()
   renaming.error = renameRefusal(lastSnapshot.profiles, profile, newName)
   if (renaming.error) return redraw()
+  clearOpenFeedback()
   renaming.pending = true
   redraw()
   try {
@@ -181,12 +222,21 @@ function focusKey(node, key) {
   return node
 }
 function action(label, payload) {
-  const button = focusKey(text('button', label), `${payload.action}:${payload.profile}`)
-  button.addEventListener('click', () => propose(payload))
+  const pending = payload.action === 'open-window' && opening?.profile === payload.profile
+  const button = focusKey(
+    text('button', pending ? 'Opening…' : label),
+    `${payload.action}:${payload.profile}`,
+  )
+  if (payload.action === 'open-window') button.disabled = opening !== null
+  button.addEventListener('click', () => {
+    if (payload.action === 'open-window') void openWindow(payload.profile)
+    else void propose(payload)
+  })
   return button
 }
 async function setEnabled(profile, enabled) {
   if (switching.has(profile)) return
+  clearOpenFeedback()
   switching.set(profile, enabled)
   redraw()
   const asked = revision
@@ -241,6 +291,7 @@ function stateTone(profile) {
 async function confirmDelete(profile, displayedConfirmation, shared) {
   if (deletionPending) return
   const wasEnabled = lastSnapshot.profiles.find((value) => value.name === profile)?.enabled === true
+  clearOpenFeedback()
   deletionPending = true
   deletionError = ''
   redraw()
@@ -288,11 +339,10 @@ function draw(snapshot) {
   revision = snapshot.configRevision
   lastSnapshot = snapshot
   if (snapshot === refusedOn) say(UNAVAILABLE, 'warn')
-  else {
-    refusedOn = null
-    if (createAttempt?.message) say(createAttempt.message, 'warn')
-    else say('Running', 'live')
-  }
+  else if (createAttempt?.message) say(createAttempt.message, 'warn')
+  else if (openFeedback) say(openFeedback.message, openFeedback.tone)
+  else say('Running', 'live')
+  if (snapshot !== refusedOn) refusedOn = null
   if (renaming && !snapshot.profiles.some((p) => p.name === renaming.profile)) {
     renaming = null
     composing = false
@@ -521,7 +571,14 @@ function show(snapshot) {
 }
 async function refresh() {
   try {
+    const read = ++reads
     const snapshot = await rpc('read', { surface: 'chrome' })
+    // A read started after the Open that shows the window closed replaces "Window open."
+    if (
+      read > (openFeedback?.readsBefore ?? read) &&
+      !snapshot.profiles.some((p) => p.name === openFeedback.profile && p.open)
+    )
+      openFeedback = null
     if (!closed) show(snapshot)
   } catch {
     window.settingsLoadState.fail()

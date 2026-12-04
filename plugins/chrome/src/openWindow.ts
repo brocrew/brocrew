@@ -21,9 +21,12 @@ export function createProfileOpener(opts: {
           await browser.ensure(profile, signal)
           const fresh = await browser.newPage(profile, { newWindow: false, signal })
           await fresh.bringToFront()
+          // A page that did not load still shows a window; a closed page or Chrome does not.
           await fresh
             .goto(startUrl, { waitUntil: 'domcontentloaded', timeout: 15000 })
-            .catch(() => undefined)
+            .catch((error: unknown) => {
+              if (fresh.isClosed()) throw error
+            })
         })
       } finally {
         watchWindow({ browser, logger }, profile)
