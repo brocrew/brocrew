@@ -506,9 +506,11 @@ export class ProviderCredentials {
       // for why a raw transport diagnostic must not become user-facing copy.
       // A provider that was only too slow is said apart from a question that failed: the first
       // often answers at the next ask.
+      const tooSlow = didNotAnswerInTime(error)
       return {
         state: 'unknown',
-        reason: signInNotChecked(didNotAnswerInTime(error)),
+        reason: signInNotChecked(tooSlow),
+        ...(tooSlow ? { timedOut: true as const } : {}),
         ...this.host.logAuthDiagnostic('check', provider, error),
       }
     }

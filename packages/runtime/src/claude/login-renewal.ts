@@ -246,6 +246,8 @@ const runAProgram: RunAProgram = (
     if (signal?.aborted) stop()
   })
 
+const LOGIN_CHECK_TIMED_OUT = 'Sign-in check timed out. Check again.'
+
 /** Explicit manual model check; no credential read, output capture, tools or saved session. */
 export async function probeClaudeCodeLogin(seams: ClaudeRenewalSeams): Promise<AuthState> {
   const unknown = (reason: string): AuthState => ({ state: 'unknown', reason })
@@ -276,7 +278,7 @@ export async function probeClaudeCodeLogin(seams: ClaudeRenewalSeams): Promise<A
       },
     )
     if (seams.signal?.aborted) return unknown('The Claude sign-in check was cancelled.')
-    if (ended.timedOut) return unknown('Sign-in check timed out. Check again.')
+    if (ended.timedOut) return { state: 'unknown', reason: LOGIN_CHECK_TIMED_OUT, timedOut: true }
     return ended.code === 0
       ? { state: 'usable', login: 'account', expiresAt: null }
       : unknown('Claude Code could not complete the sign-in check. Check again or sign in again.')

@@ -363,7 +363,7 @@ export async function probeCodexAuthInHome(
     // Codex was started and was too slow: said apart from a start that failed, because the next
     // ask often finds it answering.
     if (didNotAnswerInTime(error)) {
-      return { state: 'unknown', reason: signInNotCheckedInTime('Codex') }
+      return { state: 'unknown', reason: signInNotCheckedInTime('Codex'), timedOut: true }
     }
     return {
       state: 'unknown',

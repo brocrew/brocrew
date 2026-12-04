@@ -147,6 +147,7 @@ describe('185 · a credential gesture owns its app-server from the spawn', () =>
     // 🔴 Said as Codex being too slow, and as nothing learned about the sign-in: a person must not
     // read it as signed out.
     expect(state.state === 'unknown' && state.reason).toBe(signInNotCheckedInTime('Codex'))
+    expect(state.state === 'unknown' && state.timedOut).toBe(true)
     expect(signInNotCheckedInTime('Codex')).toContain(A_CHECK_NOT_ANSWERED_SAYS)
     // The budget is what ends it — not the caller's deadline, which used to be the only bound and
     // released nobody but itself.

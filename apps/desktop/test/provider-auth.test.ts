@@ -618,6 +618,7 @@ describe('the credential commands, at the boundary that validates them (098)', (
     // The reason is ours: the child's raw stderr may carry a credential.
     expect(state.state === 'unknown' && state.reason).not.toMatch(/stderr|token/i)
     expect(state.state === 'unknown' && state.reason).toBe(signInNotChecked(true))
+    expect(state.state === 'unknown' && state.timedOut).toBe(true)
     expect(signInNotChecked(true)).toContain('did not finish in time')
     expect(signInNotChecked(true)).toContain(A_CHECK_NOT_ANSWERED_SAYS)
     expect(auth.signals, 'the op was given something that can reach the child').toHaveLength(1)
@@ -634,6 +635,7 @@ describe('the credential commands, at the boundary that validates them (098)', (
     const state = (await run({ kind: 'checkProviderAuth', provider: 'codex' })) as AuthState
     expect(state.state).toBe('unknown')
     expect(state.state === 'unknown' && state.reason).toBe(signInNotChecked(false))
+    expect(state.state === 'unknown' && state.timedOut).toBeUndefined()
     // Its own words: none of the failure's, and no claim that anything was too slow.
     expect(signInNotChecked(false)).not.toContain('in time')
     expect(signInNotChecked(false)).not.toMatch(/ENOENT|stderr|secret/)

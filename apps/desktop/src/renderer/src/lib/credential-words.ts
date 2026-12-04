@@ -41,9 +41,15 @@ export const SIGN_IN_HERE = 'Sign in for all agents'
  */
 export const COPY_MACHINE_SIGN_IN = "Copy this computer's sign-in"
 
+/** A check that ran out of time: nothing was learned, so a surface offers only to ask again. */
+export function checkRanOutOfTime(state: AuthState | null): boolean {
+  return state?.state === 'unknown' && state.timedOut === true
+}
+
 /** A short problem from the supplied sign-in state; diagnostic text stays in Details. */
 export function signInProblem(state: AuthState | null): string {
   if (state === null || state.state === 'usable') return ''
+  if (checkRanOutOfTime(state)) return 'The check timed out.'
   if (state.state === 'stale') return 'Sign-in no longer works.'
   if (state.state === 'absent' && state.why === 'expired') return 'Sign-in expired.'
   if (state.state === 'unknown' || (state.state === 'absent' && state.why === 'unreadable')) {

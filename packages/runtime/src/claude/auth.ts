@@ -5,6 +5,7 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import type { AuthHealth, ProviderSetup } from '../internal/auth'
 import type { AuthState, LoginAbsence } from '../auth-state'
+import { DidNotAnswerInTime } from '../internal/bounded'
 import { transientSetupFailureOf } from '../runtime'
 import { isRecord } from '../wire-values'
 
@@ -118,12 +119,18 @@ export async function defaultKeychainReaderAsync(): Promise<string | null> {
 /**
  * The read a launch makes without blocking the thread: the login, or `null` when there is none. As in
  * {@link defaultKeychainReader}, a machine shortage throws. Off the Mac the login is a file, or none.
+ * A read killed at its bound is `null` too, unless `tooSlow` is `'rejects'`: then it rejects with
+ * {@link DidNotAnswerInTime}, for a sign-in check, which learned nothing about the login.
  */
-export async function defaultKeychainReaderForALaunch(): Promise<string | null> {
+export async function defaultKeychainReaderForALaunch(
+  tooSlow: 'is-null' | 'rejects' = 'is-null',
+): Promise<string | null> {
   if (process.platform !== 'darwin') return defaultKeychainReader()
   return new Promise((resolve, reject) => {
     const settle = (error: unknown): void => {
       if (transientSetupFailureOf(error) !== null) reject(error)
+      else if (tooSlow === 'rejects' && (error as { killed?: boolean }).killed === true)
+        reject(new DidNotAnswerInTime('the macOS Keychain did not answer in time'))
       else resolve(null)
     }
     try {

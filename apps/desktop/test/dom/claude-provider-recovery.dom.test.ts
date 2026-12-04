@@ -3,6 +3,7 @@ import { settleTicks } from '../helpers/test-timing'
 import { page } from 'vitest/browser'
 import { nextTick } from 'vue'
 import ProvidersScreen from '../../src/renderer/src/components/ProvidersScreen.vue'
+import SignInPanel from '../../src/renderer/src/components/SignInPanel.vue'
 import { providersBridge } from '../../look/fixtures/providers'
 import {
   DEFAULT_PROFILE_ID,
@@ -128,6 +129,63 @@ afterEach(() => {
   unmountAll()
   vi.restoreAllMocks()
   Reflect.deleteProperty(window, 'api')
+})
+
+const TIMED_OUT: AuthState = {
+  state: 'unknown',
+  reason: 'Sign-in check timed out. Check again.',
+  timedOut: true,
+}
+const buttonsIn = (host: Element): readonly (string | undefined)[] =>
+  [...host.querySelectorAll('button')].map((button) => button.textContent?.trim())
+
+describe('a sign-in check that runs out of time', () => {
+  it('leaves a working sign-in Ready, says it timed out and claims no success', async () => {
+    const api = fixture()
+    const m = await screen()
+    api.check.mockImplementationOnce(async () => TIMED_OUT)
+    const check = [...m.q('native-sign-in-again').parentElement!.querySelectorAll('button')].find(
+      (button) => button.textContent?.trim() === 'Check again',
+    )!
+    check.click()
+    await settle()
+    expect(m.q('provider-standing').innerText).toBe('Ready')
+    expect(m.all('native-sign-in')).toHaveLength(0)
+    expect(m.q('provider-auth-notice').innerText).toBe('The check timed out. Check again.')
+    expect(
+      m
+        .q('provider-auth-notice')
+        .nextElementSibling?.querySelector('[data-cy="error-details-text"]')?.textContent,
+    ).toBe('Sign-in check timed out. Check again.')
+  })
+
+  it('with no sign-in known to work, offers only to ask again', async () => {
+    fixture(TIMED_OUT)
+    const m = await screen()
+    expect(m.q('provider-auth-result').innerText).toBe('The check timed out.')
+    expect(m.all('native-sign-in')).toHaveLength(0)
+    expect(m.all('provider-set-up')).toHaveLength(0)
+    expect(m.all('provider-key-prompt')).toHaveLength(0)
+    const login = m.q('provider-status')
+    expect(buttonsIn(login)).toContain('Check again')
+    expect(login.textContent).not.toContain('Sign in with')
+  })
+
+  it('in the sign-in panel, offers neither a sign-in nor a copy', async () => {
+    const m = mount(SignInPanel, {
+      state: TIMED_OUT,
+      signIn: { state: 'available', checkedAgainst: 'fictional' },
+      reprovision: { state: 'available', checkedAgainst: 'fictional' },
+      busy: 'idle',
+      notice: null,
+    })
+    await settle()
+    expect(m.q('sign-in-reason').textContent).toBe('The check timed out.')
+    expect(m.all('sign-in-start')).toHaveLength(0)
+    expect(m.all('sign-in-reprovision')).toHaveLength(0)
+    expect(m.all('sign-in-caveat')).toHaveLength(0)
+    expect(m.all('sign-in-check')).toHaveLength(1)
+  })
 })
 
 describe('Claude recovery in the real Providers drawer', () => {

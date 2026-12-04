@@ -19,7 +19,7 @@ import { localFormat } from '../../../shared/local-time'
 import { modelListSays, resourcesSays } from '../lib/provider-card-says'
 import type { ModelLists } from '../lib/model-lists'
 import { readableError } from '../lib/session-record'
-import { signInProblem } from '../lib/credential-words'
+import { checkRanOutOfTime, signInProblem } from '../lib/credential-words'
 import { usageTitle } from '../lib/usage-limit'
 import { useModelLists } from '../composables/useModelLists'
 import type { ProviderSetupSays } from '../lib/provider-setup'
@@ -207,13 +207,15 @@ async function aPersonChecksAgain(publishChange = true): Promise<void> {
   } else {
     await Promise.all([props.readVersions(), check(probe)])
   }
-  if (probe && provider === props.provider && auth.value?.state === 'usable')
+  const late = access.unanswered.value
+  if (late !== null) noticeSays(late, true, 'The check timed out. Check again.')
+  else if (probe && provider === props.provider && auth.value?.state === 'usable')
     noticeSays(
       descriptor.value?.signIn.manualProbeSuccess ?? 'Sign-in works.',
       false,
       'Sign-in works.',
     )
-  if (cardOpen && provider === props.provider && auth.value?.state === 'usable') {
+  if (late === null && cardOpen && provider === props.provider && auth.value?.state === 'usable') {
     if (publishChange) emit('authChanged', DEFAULT_PROFILE_ID)
     await refreshConnectedModels()
   }
@@ -322,6 +324,8 @@ const standing = computed(() =>
 const configured = computed(
   () => standing.value?.tone === 'ready' || standing.value?.tone === 'at-limit',
 )
+/** Nothing says it needs setting up: it is ready, or the check ran out of time. */
+const offersSetup = computed(() => !configured.value && !checkRanOutOfTime(auth.value))
 
 /* ------------------------------------------------------------------ API key */
 
@@ -503,8 +507,9 @@ async function checkSetup(): Promise<void> {
     await readKey()
     if (setupReady.value) settingUp.value = false
     else
-      setupCheckFailure.value =
-        auth.value?.state === 'usable'
+      setupCheckFailure.value = checkRanOutOfTime(auth.value)
+        ? 'The check timed out. Check again.'
+        : auth.value?.state === 'usable'
           ? 'The provider program is not ready. Check its version below.'
           : canSetUpSignIn.value
             ? 'Not connected. Sign in.'
@@ -638,7 +643,7 @@ defineExpose({ beginSetup })
         @install="nativeSetup.install()"
         @cancel="nativeSetup.cancel()"
       />
-      <p v-if="!programMissing && !configured && !settingUp" class="line">
+      <p v-if="!programMissing && offersSetup && !settingUp" class="line">
         Set up {{ name }}: Sign in or use an API key.
       </p>
       <p
@@ -651,7 +656,7 @@ defineExpose({ beginSetup })
         <svg class="icon" aria-hidden="true"><use href="#i-clock" /></svg>
         {{ atItsLimit }}
       </p>
-      <div v-if="!programMissing && !configured && !settingUp" class="setup-entry">
+      <div v-if="!programMissing && offersSetup && !settingUp" class="setup-entry">
         <button
           type="button"
           class="bb-button"
@@ -846,9 +851,12 @@ defineExpose({ beginSetup })
             {{ signInProblem(auth) }}
           </p>
           <ErrorDetails :detail="auth.reason" />
-          <p class="line">Sign in with {{ props.setup?.tool ?? name }}.</p>
+          <p v-if="!checkRanOutOfTime(auth)" class="line">
+            Sign in with {{ props.setup?.tool ?? name }}.
+          </p>
           <div class="actions">
             <button
+              v-if="!checkRanOutOfTime(auth)"
               type="button"
               class="bb-button bb-button--primary"
               data-cy="native-sign-in"
@@ -894,7 +902,11 @@ defineExpose({ beginSetup })
           @sign-in="signInHere"
           @cancel-sign-in="cancelSignIn"
         />
-        <p v-if="keyStatus !== null && !keyStatus.set" class="line" data-cy="provider-key-prompt">
+        <p
+          v-if="keyStatus !== null && !keyStatus.set && !checkRanOutOfTime(auth)"
+          class="line"
+          data-cy="provider-key-prompt"
+        >
           Or add an API key below.
         </p>
       </template>

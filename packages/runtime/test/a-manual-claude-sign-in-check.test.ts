@@ -25,6 +25,15 @@ it.each([
   expect(run).toHaveBeenCalledOnce()
 })
 
+it.each([
+  [{ code: 0, timedOut: true }, true],
+  [{ code: 1, timedOut: false }, undefined],
+] as const)('only a check that ran out of time says so %j', async (ended, timedOut) => {
+  const run = vi.fn(async () => ended)
+  const result = await probeClaudeCodeLogin({ findProgram: () => '/fake/claude', env: {}, run })
+  expect(result.state === 'unknown' ? result.timedOut : 'answered').toBe(timedOut)
+})
+
 it('runs the installed program with no tools, MCP, hooks or history and no app credentials', async () => {
   const run = vi.fn(async () => ({ code: 0, timedOut: false }))
   await probeClaudeCodeLogin({

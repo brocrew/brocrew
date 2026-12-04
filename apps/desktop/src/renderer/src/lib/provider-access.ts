@@ -16,6 +16,8 @@ export function createProviderAccess(
   const authBusy = ref<AuthPhase>('idle')
   const keyStatus = shallowRef<ApiKeyStatus | null>(null)
   const keyError = ref<string | null>(null)
+  /** Why the newest check got no answer, while a working sign-in is still shown; else `null`. */
+  const unanswered = ref<string | null>(null)
   let checkAgain = false
   let probeAgain = false
 
@@ -48,13 +50,18 @@ export function createProviderAccess(
       return
     }
     await withGesture('checking', async () => {
+      let said: AuthState
       try {
-        auth.value = await bridge().checkProviderAuth(
+        said = await bridge().checkProviderAuth(
           probe ? { ...asked(), probe: true as const } : asked(),
         )
       } catch (error) {
-        auth.value = { state: 'unknown', reason: readableError(error) }
+        said = { state: 'unknown', reason: readableError(error) }
       }
+      // A check that ran out of time learned nothing, so a working sign-in stays as it was.
+      const kept = said.state === 'unknown' && said.timedOut && auth.value?.state === 'usable'
+      unanswered.value = kept && said.state === 'unknown' ? said.reason : null
+      if (!kept) auth.value = said
     })
   }
 
@@ -67,7 +74,7 @@ export function createProviderAccess(
     }
   }
 
-  return { auth, authBusy, keyStatus, keyError, asked, withGesture, check, readKey }
+  return { auth, authBusy, keyStatus, keyError, unanswered, asked, withGesture, check, readKey }
 }
 
 export type ProviderAccess = ReturnType<typeof createProviderAccess>

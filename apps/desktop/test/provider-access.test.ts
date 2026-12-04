@@ -120,6 +120,44 @@ describe('the list and provider controls share one serialized login reading', ()
   })
 })
 
+describe('a check that ran out of time', () => {
+  const late = { state: 'unknown', reason: 'Fictional check timed out.', timedOut: true } as const
+
+  it('leaves a working sign-in as it was, and says it ran out of time', async () => {
+    const { runtime, access } = fixture()
+    await access.check()
+    const working = access.auth.value
+    runtime.checkProviderAuth.mockResolvedValueOnce(late)
+    await access.check(true)
+    expect(access.auth.value).toBe(working)
+    expect(access.unanswered.value).toBe('Fictional check timed out.')
+    await access.check()
+    expect(access.unanswered.value).toBeNull()
+  })
+
+  it('is the reading where no working sign-in was held', async () => {
+    const { runtime, access } = fixture()
+    runtime.checkProviderAuth.mockResolvedValueOnce(late)
+    await access.check()
+    expect(access.auth.value).toEqual(late)
+    expect(access.unanswered.value).toBeNull()
+  })
+
+  it('does not hide an answer that could not be had for another reason', async () => {
+    const { runtime, access } = fixture()
+    await access.check()
+    runtime.checkProviderAuth.mockResolvedValueOnce({
+      state: 'unknown',
+      reason: 'Fictional program did not run.',
+    })
+    await access.check(true)
+    expect(access.auth.value).toEqual({
+      state: 'unknown',
+      reason: 'Fictional program did not run.',
+    })
+  })
+})
+
 it('settles a rejected auth read and its queued notice burst without leaving Checking', async () => {
   const { runtime, access } = fixture()
   let fail!: (error: Error) => void

@@ -4,7 +4,12 @@ import type { AuthState, CapabilityStatus } from '../../../shared/runtime-ipc'
 // ⛔ **The labels are shared rather than written here** (310). 310's model field points a person at
 // one of these two gestures when a catalogue probe is refused, and it must do so in the button's own
 // words — see `credential-words.ts` for why a second phrasing would be a second gesture.
-import { COPY_MACHINE_SIGN_IN, SIGN_IN_HERE, signInProblem } from '../lib/credential-words'
+import {
+  checkRanOutOfTime,
+  COPY_MACHINE_SIGN_IN,
+  SIGN_IN_HERE,
+  signInProblem,
+} from '../lib/credential-words'
 import ErrorDetails from './ErrorDetails.vue'
 
 /**
@@ -122,7 +127,9 @@ const details = computed(() =>
     .filter(Boolean)
     .join('\n\n'),
 )
-const explainsTheChoice = computed(() => canSignIn.value && canReprovision.value)
+/** A check that ran out of time says nothing is wrong, so no remedy is offered or described. */
+const remedies = computed(() => !checkRanOutOfTime(props.state))
+const explainsTheChoice = computed(() => remedies.value && canSignIn.value && canReprovision.value)
 const idle = computed(() => props.busy === 'idle')
 </script>
 
@@ -136,7 +143,7 @@ const idle = computed(() => props.busy === 'idle')
            because it is the one that does not recur. The measurement behind that ruling is in
            `codex-login.ts`. -->
       <button
-        v-if="canSignIn"
+        v-if="remedies && canSignIn"
         type="button"
         class="sign-in-primary"
         data-cy="sign-in-start"
@@ -155,7 +162,7 @@ const idle = computed(() => props.busy === 'idle')
         Cancel
       </button>
       <button
-        v-if="canReprovision"
+        v-if="remedies && canReprovision"
         type="button"
         class="sign-in-secondary"
         data-cy="sign-in-reprovision"
@@ -195,10 +202,10 @@ const idle = computed(() => props.busy === 'idle')
     <!-- ⚠️ When a remedy is NOT on offer, the provider's own reason takes its place. The renderer
          owns no copy of its own for this, so a reason that goes stale is fixed in one place — and
          the two are shown separately because they are two different facts (098 review). -->
-    <p v-if="!canSignIn" class="sign-in-caveat" data-cy="sign-in-unavailable">
+    <p v-if="remedies && !canSignIn" class="sign-in-caveat" data-cy="sign-in-unavailable">
       Sign-in unavailable.
     </p>
-    <p v-if="!canReprovision" class="sign-in-caveat" data-cy="sign-in-no-copy">
+    <p v-if="remedies && !canReprovision" class="sign-in-caveat" data-cy="sign-in-no-copy">
       {{ reprovisionNote }}
     </p>
 

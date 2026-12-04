@@ -111,6 +111,15 @@ describe('one status vocabulary and one tightest limit line', () => {
       ),
     ).toBe("Couldn't check the sign-in.")
   })
+  it('says a check that ran out of time as that', () => {
+    expect(
+      providerRowDetail(
+        { ...facts, auth: { state: 'unknown', reason: 'Fictional wait.', timedOut: true } },
+        [],
+        NOW,
+      ),
+    ).toBe('The check timed out.')
+  })
   it('uses the highest percentage without mutating the windows', () => {
     const readings = [
       {

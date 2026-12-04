@@ -10,6 +10,8 @@ import { transcripts } from './transcripts'
 import { discovery } from './discovery'
 import {
   AuthUnavailableError,
+  didNotAnswerInTime,
+  signInNotCheckedInTime,
   type AgentRuntime,
   type AuthHealth,
   type AuthState,
@@ -195,7 +197,7 @@ export function claudeAuth(paths: ProviderHomePaths, seams: ClaudeAuthSeams): Ho
         }
         const keyed = status === undefined ? await apiKey?.() : null
         if (keyed) return await stateOnTheKey(signal)
-        let login = await defaultKeychainReaderForALaunch()
+        let login = await defaultKeychainReaderForALaunch('rejects')
         // An expired access token is renewed here as a launch renews it, so a login Claude Code
         // can renew reads as ready and only one it could not renew asks for a sign-in.
         if (seams.renewLogin !== undefined && claudeLoginNeedsRenewal(login, Date.now())) {
@@ -205,7 +207,7 @@ export function claudeAuth(paths: ProviderHomePaths, seams: ClaudeAuthSeams): Ho
             const reason = claudeLoginNotRenewed(renewal, platform, claudeCommandFor(seams)())
             return { state: 'absent', reason, why: 'expired' }
           }
-          login = await defaultKeychainReaderForALaunch()
+          login = await defaultKeychainReaderForALaunch('rejects')
         }
         return claudeLoginState(
           () => login,
@@ -219,6 +221,10 @@ export function claudeAuth(paths: ProviderHomePaths, seams: ClaudeAuthSeams): Ho
       } catch (error) {
         if (error instanceof ApiKeyUnreadableError) {
           return { state: 'absent', reason: error.message }
+        }
+        if (didNotAnswerInTime(error)) {
+          const reason = signInNotCheckedInTime('The macOS Keychain')
+          return { state: 'unknown', reason, timedOut: true }
         }
         throw error
       }

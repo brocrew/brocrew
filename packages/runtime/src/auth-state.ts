@@ -112,6 +112,11 @@ export type AuthState =
        * which is the same fabrication in the other direction.
        */
       readonly reason: string
+      /**
+       * The check ran out of time. A surface keeps a sign-in it already knows to be working and
+       * offers only to ask again.
+       */
+      readonly timedOut?: true
     }
 
 /** Whether this credential can be used to run a turn. The one question every surface asks. */
