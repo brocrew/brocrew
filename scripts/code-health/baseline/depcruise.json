@@ -77,7 +77,6 @@
   "database-internals-not-imported-by-value|apps/desktop/src/main/connections/catalogues.ts|apps/desktop/src/main/database/sqlite/agents/catalogue-writes.ts",
   "database-internals-not-imported-by-value|apps/desktop/src/main/connections/records.ts|apps/desktop/src/main/database/sqlite/workspace/provider-connection-rows.ts",
   "database-internals-not-imported-by-value|apps/desktop/src/main/profile-execution-file.ts|apps/desktop/src/main/database/sqlite/workspace/profile-execution.ts",
-  "database-internals-not-imported-by-value|apps/desktop/src/main/provider-usage-file.ts|apps/desktop/src/main/database/sqlite/workspace/side-file-import.ts",
   "database-internals-not-imported-by-value|apps/desktop/src/main/providers/codex/native-database.ts|apps/desktop/src/main/database/sqlite/evidence/provider-database.ts",
   "database-internals-not-imported-by-value|apps/desktop/src/main/recovery/checkpoint.ts|apps/desktop/src/main/database/sqlite/evidence/recovery.ts",
   "database-internals-not-imported-by-value|apps/desktop/src/main/runtime/host-split/change-tracking.ts|apps/desktop/src/main/database/commit-shows.ts",
