@@ -590,8 +590,8 @@ describe('canonical window worker folds and independent live-store reads', () =>
     expect(read).toHaveBeenCalledTimes(2)
     expect(queue.questions?.rows.map((one) => one.request.requestId)).toEqual(['second'])
     const { questions, decisions, ...mixed } = queue.published.covers
-    expect([questions.complete, decisions.complete]).toEqual([true, true])
-    for (const covers of Object.values(mixed)) expect(covers.complete).toBe(false)
+    expect([questions.complete, decisions.complete, !queue.incidents]).toEqual([true, true, false])
+    for (const covers of Object.values(mixed)) expect(covers).toHaveProperty('behind', true)
     const next = await look()
     expect(next.questions?.rows.map((one) => one.request.requestId)).toEqual(['second', 'third'])
   })
