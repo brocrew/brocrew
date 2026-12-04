@@ -12,14 +12,14 @@ import { readProviderConfig } from '../src/main/runtime/provider-config'
 const CLAUDE_LAYOUT = {
   homeEnv: 'CLAUDE_CONFIG_DIR',
   model:
-    "programmatic — tools, the prompt, this session's own tools and any external servers granted to it, as MCP servers and the permission rules kept in this home's settings.json and in the project's .claude/settings.local.json are passed as SDK query() options; the adapter pins settingSources: [] and strictMcpConfig: true, so other file settings here are ignored by design.",
+    "programmatic — tools, the prompt, this session's own tools and any external servers granted to it, as MCP servers and the permission rules kept in this home's settings.json (with its enabled hooks in a home this app made) and in the project's .claude/settings.local.json are passed as SDK query() options; the adapter pins settingSources: [] and strictMcpConfig: true, so other file settings here are ignored by design.",
   authNote:
     'auth: Claude Code’s own login (the Keychain on a Mac, its own file on Windows) — the token is injected per launch, never written here',
   files: [
     { name: '.claude.json', note: "the SDK's own state — not a file you edit to add tools" },
     {
       name: 'settings.json',
-      note: "this identity's own settings — its permission rules are read at every launch, and nothing else in it is loaded; a rule chosen to outlive one conversation is kept in the project's .claude/settings.local.json, where the CLI keeps it",
+      note: "this identity's own settings — its permission rules, and its hooks in a home this app made, are read at every launch; nothing else is loaded; a rule chosen to outlive one conversation is kept in the project's .claude/settings.local.json, where the CLI keeps it",
     },
   ],
 }
