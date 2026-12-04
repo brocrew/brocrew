@@ -267,6 +267,17 @@ export function registerPluginSettings(
       throw new Error(PLUGIN_UI_UNAVAILABLE)
     return cards.map((card) => ({ ...card }))
   }
+  /** The answer to a change that is done. A list that can't be read now is left out of it. */
+  async function done(
+    change: string,
+    removal?: PluginRemovalOutcome,
+  ): Promise<PluginSettingsReply> {
+    const cards = await catalogue().catch((error: unknown) => {
+      console.warn(`[plugins] ${change} is done, but reading the plugin list failed`, error)
+      return undefined
+    })
+    return { ok: true, ...(cards ? { cards } : {}), ...(removal ? { removal } : {}) }
+  }
   ipc.handle(
     PLUGIN_SETTINGS_CHANNEL,
     async (event, input: unknown, ...extra): Promise<PluginSettingsReply> => {
@@ -409,7 +420,7 @@ export function registerPluginSettings(
           controller.cancelPreparations?.()
           await close(owner)
           await controller.action(input.id, input.actionId)
-          return { ok: true, cards: await catalogue(() => controller.catalogue(false)) }
+          return await done(`action on ${input.id}`)
         }
         if (input.kind === 'retry') {
           state.reviews.clear()
@@ -440,7 +451,7 @@ export function registerPluginSettings(
           const removal =
             removed.value === undefined ? undefined : pluginRemovalOutcome(removed.value)
           if (removal === null) return refused
-          return { ok: true, cards: await catalogue(), ...(removal ? { removal } : {}) }
+          return await done(`uninstall of ${input.id}`, removal)
         }
         const admittedGeneration = state.generation
         const card = (await catalogue()).find((card) => card.id === input.id)
@@ -550,7 +561,7 @@ export function registerPluginSettings(
               if (!controller.update) throw new PluginSupervisorError('incompatible')
               await controller.update(card.id, held.review.consent)
             } else await controller.install(card.id, held.review.consent)
-            return { ok: true, cards: await catalogue() }
+            return await done(`${input.kind} of ${card.id}`)
           }
           if (Object.hasOwn(input, 'consent')) return refused
         }
@@ -631,7 +642,7 @@ export function registerPluginSettings(
           })
           return { ok: true }
         }
-        return { ok: true, cards: await catalogue() }
+        return await done(`${input.kind} of ${card.id}`)
       } catch (error) {
         await created?.close().catch(() => {})
         // Return the caught error and typed cause details.

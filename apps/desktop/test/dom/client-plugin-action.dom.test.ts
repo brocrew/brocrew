@@ -125,7 +125,7 @@ it('keeps loading visible, then sends the supplied fictional action through the 
   expect(f.ipc.invoke).toHaveBeenLastCalledWith(PLUGIN_SETTINGS_CHANNEL, { kind: 'close' })
 })
 
-it.each(['native-detail', 'rejected', 'missing-cards', 'missing-target'] as const)(
+it.each(['native-detail', 'rejected', 'missing-target'] as const)(
   'reports %s through the injected action flow and releases busy state',
   async (failure) => {
     const f = fixture(),
@@ -138,7 +138,7 @@ it.each(['native-detail', 'rejected', 'missing-cards', 'missing-target'] as cons
           error: 'Plugin unavailable. Try again.',
           detail: 'Fictional Fern host is busy.',
         }
-      return failure === 'missing-cards' ? { ok: true } : { ok: true, cards: [] }
+      return { ok: true, cards: [] }
     })
     await vi.waitFor(() => expect(m.all('plugin-restart')).toHaveLength(1))
     m.q('plugin-restart').click()

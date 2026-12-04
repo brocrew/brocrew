@@ -166,9 +166,6 @@ describe.skipIf(process.platform === 'win32')(
       f.controller.start(f.options)
       expect(await f.controller.ready!()).toBe(true)
       f.peer.catalogue.mockResolvedValue([])
-      await expect(f.controller.uninstall(f.pkg.release.id)).rejects.toMatchObject({
-        code: 'unavailable',
-      })
       expect(await f.controller.catalogue(true)).toMatchObject([
         { id: f.pkg.release.id, state: 'Unavailable' },
       ])

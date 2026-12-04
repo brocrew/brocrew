@@ -620,3 +620,27 @@ it('lists an installed plugin that failed to start, with its cause, beside the o
   expect(await f.call({ kind: 'list' })).toMatchObject({ ok: true, cards: [healthy, failed] })
   expect(await f.call({ kind: 'status' })).toMatchObject({ ok: true, cards: [healthy, failed] })
 })
+
+it.each(['install', 'update', 'uninstall', 'action'] as const)(
+  'answers a done %s as done, without a list, when the reply cannot read one',
+  async (kind) => {
+    const f = setup(kind === 'install')
+    const [card] = await f.controller.catalogue()
+    if (kind === 'update') card!.installedVersion = '0.1.0'
+    if (kind === 'update') card!.updateVersion = '0.1.3'
+    vi.mocked(f.controller.catalogue).mockClear()
+    vi.mocked(f.controller.catalogue).mockImplementation(async () => [{ ...card! }])
+    const removal = { data: 'retained' as const, notice: 'Check your fictional phone.' }
+    const change = vi.fn(async () => {
+      vi.mocked(f.controller.catalogue).mockRejectedValue(new Error('fictional list read failed'))
+      return removal
+    })
+    Object.assign(f.controller, { [kind]: change })
+    const warned = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const input = { kind, id: 'chrome', ...(kind === 'action' ? { actionId: 'restart' } : {}) }
+    expect(await f.call(input)).toEqual({ ok: true, ...(kind === 'uninstall' ? { removal } : {}) })
+    expect(change).toHaveBeenCalledOnce()
+    expect(warned).toHaveBeenCalledOnce()
+    warned.mockRestore()
+  },
+)

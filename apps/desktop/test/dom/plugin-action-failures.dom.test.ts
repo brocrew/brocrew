@@ -460,3 +460,48 @@ it('keeps the installed version when an older status reply arrives after an upda
     m.unmount()
   }
 })
+
+it.each(['install', 'update', 'uninstall', 'restart'] as const)(
+  'shows no failure for a done %s whose answer carries no list',
+  async (action) => {
+    const f = actionFailures(
+        action === 'install'
+          ? { installed: false }
+          : action === 'restart'
+            ? {
+                toolsUnavailable: true,
+                action: {
+                  id: 'fixture-restart',
+                  kind: 'restart' as const,
+                  label: 'Restart Chrome',
+                  note: 'Closes the Chrome windows BroCrew opened.',
+                  failureAction: 'restart Chrome',
+                },
+              }
+            : {},
+      ),
+      m = mount(PluginsSection, { client: f.client })
+    await vi.waitFor(() => expect(m.all(`plugin-${action}`)).toHaveLength(1))
+    const kind = action === 'restart' ? 'action' : action
+    f.faults.set(kind, () => ({
+      ok: true,
+      ...(action === 'uninstall'
+        ? { removal: { data: 'deleted' as const, notice: 'Check your fictional phone.' } }
+        : {}),
+    }))
+    m.q(`plugin-${action}`).click()
+    if (action === 'uninstall') {
+      await nextTick()
+      m.q('plugin-uninstall-confirm').click()
+    }
+    await vi.waitFor(() => expect(f.calls.filter((c) => c.kind === kind)).toHaveLength(1))
+    // The fake answers at once, so a frame later the page has taken the reply.
+    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
+    expect(m.q(`plugin-${action}`).hasAttribute('disabled')).toBe(false)
+    expect(m.all('plugins-error')).toHaveLength(0)
+    if (action === 'uninstall')
+      expect(m.q('plugins-removal-notice').textContent?.trim()).toBe(
+        "Chrome's local data was deleted. Check your fictional phone.",
+      )
+  },
+)
