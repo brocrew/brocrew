@@ -22,7 +22,7 @@ export function closeWorkspaceDatabase(
     let worker: Worker
     try {
       worker = start({
-        workerData: { maintenance: { kind: 'close', file: database.name } },
+        workerData: { file: database.name },
         resourceLimits: { maxOldGenerationSizeMb: 64, maxYoungGenerationSizeMb: 8 },
       })
     } catch (error) {

@@ -20,7 +20,7 @@ import startRecoveryVerifier from './recovery-verify.worker?nodeWorker'
 import { verifyInAWorker } from './recovery/copy-check'
 import { StorageService } from './storage/service'
 import { startEventRetention } from './storage/event-retention'
-import { closeWorkspaceDatabase } from './storage/workspace-closing'
+import { closeWorkspaceDatabaseAtQuit } from './db/start-checkpoint'
 import { workspaceCompaction } from './storage/workspace-compaction'
 import { workspaceOpening } from './storage/workspace-opening'
 import { clearHttpCache, httpCacheFolder } from './storage/cache'
@@ -1737,7 +1737,7 @@ const lifetime = createAppLifetime({
   },
   closeDatabase: async () => {
     if (db === null) return
-    await closeWorkspaceDatabase(db, storageWorker)
+    await closeWorkspaceDatabaseAtQuit(db)
     db = null
   },
   stopCommands: () => stopOrphanedCommands(app.getPath('userData'), belowTheApp),

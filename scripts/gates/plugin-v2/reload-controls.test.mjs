@@ -122,25 +122,22 @@ test('real reload projection uses actual host/factory/preload and restores ordin
     const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor
     const closeProjected = new AsyncFunction(
       'db',
-      'closeWorkspaceDatabase',
-      'storageWorker',
+      'closeWorkspaceDatabaseAtQuit',
       'reloadGateFs',
       'reloadGateToken',
       entry.slice(start, end) + '\n    db = null;\nreturn db;',
     )
     const held = {},
-      worker = {},
       events = []
     const files = { writeFileSync: () => events.push('marker') }
-    const close = async (actual, through) => {
+    const close = async (actual) => {
       assert.equal(actual, held)
-      assert.equal(through, worker)
       events.push('closed')
     }
-    assert.equal(await closeProjected(held, close, worker, files, 'a'.repeat(64)), null)
+    assert.equal(await closeProjected(held, close, files, 'a'.repeat(64)), null)
     assert.deepEqual(events, ['closed', 'marker'])
     events.length = 0
-    await assert.rejects(closeProjected(null, close, worker, files, 'a'.repeat(64)))
+    await assert.rejects(closeProjected(null, close, files, 'a'.repeat(64)))
     assert.deepEqual(events, [])
     const failure = new Error('fictional checked close failed')
     await assert.rejects(
@@ -149,7 +146,6 @@ test('real reload projection uses actual host/factory/preload and restores ordin
         async () => {
           throw failure
         },
-        worker,
         files,
         'a'.repeat(64),
       ),

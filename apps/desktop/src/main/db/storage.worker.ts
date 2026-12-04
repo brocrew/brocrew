@@ -1,6 +1,5 @@
 import '../worker-memory'
 import { parentPort, workerData } from 'node:worker_threads'
-import { closeDatabase, openLogHolder } from './close-database'
 import { trimOldEvents, type EventTrimWrite } from './event-retention'
 import { describeOpenFailure, openWorkspaceDatabase } from './open-workspace-database'
 import { inspectCompaction, writeCompactedWorkspace } from './workspace-compaction'
@@ -41,27 +40,6 @@ if (port) {
             failure = describeOpenFailure(error, request.opening.file)
           }
           port.postMessage({ ok: true, value: failure })
-          return
-        }
-        if (request.kind === 'close') {
-          try {
-            const database = openLogHolder(request.file)
-            try {
-              const go = new Promise<{ checkpoint: boolean }>((resolve) => {
-                port.once('message', resolve)
-              })
-              port.postMessage({ ready: true })
-              if ((await go).checkpoint) closeDatabase(database)
-            } finally {
-              if (database.open) database.close()
-            }
-            port.postMessage({ ok: true })
-          } catch (error) {
-            port.postMessage({
-              ok: false,
-              error: error instanceof Error ? error.message : String(error),
-            })
-          }
           return
         }
         let stopped = false
