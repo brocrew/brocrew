@@ -86,6 +86,7 @@ import {
   verdict,
   wholeLog,
   quit,
+  finalPluginStop,
   stop,
   phase,
 } from './lib/upgrade-run/app.mjs'
@@ -907,6 +908,7 @@ async function runUpgradePath() {
       },
     )
 
+  await finalPluginStop()
   exitCode = summary.failures.length === 0 ? 0 : 1
   if (exitCode === 0 && safetyBaseline) rmSync(safetyBaseline, { recursive: true })
 }
