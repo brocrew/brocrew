@@ -594,8 +594,9 @@ export function createWorkSettlingPart(deps: WorkSettlingPartDeps) {
     providerLimitsSeen,
     readAheadProviderWalls,
     messagesWaitingIn(sessionId, unread, maximumRows) {
-      return oneSnapshot && maximumRows === undefined
-        ? messagesWaitingKept(sessionId, unread?.in(sessionId))
+      // Kept on main too: the queue's passes ask every holder each look, and few ledgers moved.
+      return maximumRows === undefined
+        ? messagesWaitingKept(sessionId, unread?.in(sessionId) ?? (() => {}))
         : foldMessagesWaitingIn(sessionId, unread?.in(sessionId), maximumRows)
     },
 

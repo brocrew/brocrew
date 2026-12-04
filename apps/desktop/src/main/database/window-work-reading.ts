@@ -202,13 +202,12 @@ export function readWindowWork(
   }))
   const pairs = db
     .prepare(
-      `WITH RECURSIVE chain(piece, id, owner, parent) AS (
-    SELECT id, id, owner_session_id, parent_id FROM work
-    UNION SELECT chain.piece, w.id, w.owner_session_id, w.parent_id
-      FROM work w JOIN chain ON w.id = chain.parent
-  ) SELECT DISTINCT piece, owner FROM chain
-    WHERE NOT EXISTS (SELECT 1 FROM work root
-      WHERE root.owner_session_id = chain.owner AND root.parent_id IS NULL)`,
+      `WITH RECURSIVE below(piece, owner) AS (
+    SELECT w.id, w.owner_session_id FROM work w
+      WHERE NOT EXISTS (SELECT 1 FROM work root
+        WHERE root.owner_session_id = w.owner_session_id AND root.parent_id IS NULL)
+    UNION SELECT child.id, below.owner FROM work child JOIN below ON child.parent_id = below.piece
+  ) SELECT DISTINCT piece, owner FROM below`,
     )
     .all() as { piece: string; owner: string }[]
   const namesUnder = pairs.map(
