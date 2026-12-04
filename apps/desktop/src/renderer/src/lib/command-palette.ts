@@ -428,7 +428,7 @@ export function buildCommands(input: PaletteInput): PaletteCommand[] {
   commands.push({
     id: 'go-providers',
     title: 'Providers',
-    detail: 'Whether each provider is ready, its login, API key, usage and models',
+    detail: 'Readiness, sign-in, API keys, usage and models',
     group: 'go',
     keywords: [
       'provider',

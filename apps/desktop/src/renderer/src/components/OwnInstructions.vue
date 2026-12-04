@@ -289,7 +289,7 @@ async function undo(): Promise<void> {
     const result = await api.undoAgentRules({ profileId, expectedVersion })
     if (epoch !== profileEpoch) return
     if (result === null) {
-      refusal.value = "This change couldn't be undone. Read the latest rules before trying again."
+      refusal.value = 'Couldn’t undo. Check the latest rules, then retry.'
       await read('keep-draft')
     } else {
       readingSequence = ++readSequence
@@ -302,8 +302,7 @@ async function undo(): Promise<void> {
       await read('notice')
     }
   } catch {
-    if (epoch === profileEpoch)
-      refusal.value = "This change couldn't be undone. Read the latest rules before trying again."
+    if (epoch === profileEpoch) refusal.value = 'Couldn’t undo. Check the latest rules, then retry.'
   } finally {
     if (epoch === profileEpoch) busy.value = false
   }

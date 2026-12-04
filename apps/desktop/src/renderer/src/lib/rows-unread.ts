@@ -34,11 +34,6 @@ export function rowsUnreadSays(count: number): string | null {
   return `${String(count)} ${count === 1 ? 'entry' : 'entries'} unread; work may be missing or outdated.`
 }
 
-/** ⚑ **685 · the count, spelled once** — both sentences below open with it. */
-function rowsOfTheRecord(count: number): string {
-  return `${String(count)} ${count === 1 ? 'row' : 'rows'} of this app’s record`
-}
-
 /** ⚑ **D-017 · R8 — the conversations whose whole record a read skipped, spelled once.** */
 function recordsOf(count: number): string {
   return count === 1 ? '1 conversation’s record' : `${String(count)} conversations’ records`
@@ -98,5 +93,5 @@ export function waitsNotReadSays(rows: number, ledgersSkipped: number | undefine
  */
 export function absenceUnreadSays(count: number | undefined): string | null {
   if (count === undefined || !(count > 0)) return null
-  return `in the rows this app could read; ${rowsOfTheRecord(count)} could not be read`
+  return `in the rows BroCrew could read. ${String(count)} unread`
 }

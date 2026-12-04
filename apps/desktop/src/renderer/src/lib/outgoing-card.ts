@@ -350,7 +350,7 @@ export function outgoingCard(
  * arguments went nowhere. ⚑ **UI-011 · a give's brief that reached a conversation this card can
  * open says where instead**, and the sentence is the press ({@link readItWholeIn}).
  */
-export const BODY_WAS_CUT = 'Cut at the size limit — this much of it is shown here.'
+export const BODY_WAS_CUT = 'Cut at the size limit.'
 
 /**
  * The receipt as a person reads it: where the host kept a refusal's whole sentence, the receipt's
@@ -377,7 +377,7 @@ export function receiptIsCut(receipt: string | null, told?: RefusalTold): boolea
  * When a give's own full row is unavailable, pair {@link BODY_WAS_CUT} with the recipient conversation where its brief arrived. New ledgers also store the whole brief locally; the fallback covers older ledgers and calls `landOutgoing` could not distinguish in `transcript.ts`.
  */
 export function readItWholeIn(recipient: string): string {
-  return `Cut at the size limit — read it whole in ${recipient}’s conversation.`
+  return `Cut. Read it all in ${recipient}’s conversation.`
 }
 
 /**

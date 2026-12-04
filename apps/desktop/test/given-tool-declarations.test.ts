@@ -193,7 +193,7 @@ describe('provider declarations through the read model and request order', () =>
     })
     expect(row.pieces).toContainEqual({
       kind: 'join',
-      text: 'Provider declaration names were not recorded; these are the stored tool names.',
+      text: 'Showing stored tool names. Provider names weren’t recorded.',
     })
   })
 

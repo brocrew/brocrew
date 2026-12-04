@@ -255,7 +255,7 @@ describe('a give card whose brief was cut', () => {
     expect(whole.wholeBrief).toEqual({
       conversation: OWNER,
       label: 'W1.2',
-      said: 'Cut at the size limit — read it whole in Ayo’s conversation.',
+      said: 'Cut. Read it all in Ayo’s conversation.',
     })
     expect(whole.wholeBrief?.said).toBe(readItWholeIn('Ayo'))
     // ⚑ The ordinary press stays beside it.

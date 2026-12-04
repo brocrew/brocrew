@@ -207,7 +207,7 @@ describe('every identity a person reads is named, never by slug', () => {
       characters: 19,
     }
     expect(instructionAskedSentence(facts, null)).toBe(
-      'BroBot set rules for bookkeeper — 19 characters. It said you had given it this rule, so it was written.',
+      'BroBot set rules for bookkeeper (19 characters), saying you gave this rule.',
     )
   })
 

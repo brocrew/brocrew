@@ -634,7 +634,7 @@ describe('§5 · a saved key whose account can’t pay is not ready', () => {
     expect(standingShown(m)).toBe('Needs setup')
     const line = text(m.q('provider-key-refused'))
     expect(line).toBe(
-      "This key's account can't pay. Add credit or replace the key, or remove it to run on the sign-in.",
+      'This key’s account can’t pay. Add credit or replace the key. Or remove it to use sign-in.',
     )
     expect(m.q('provider-key-replace').hasAttribute('disabled')).toBe(false)
     expect(m.q('provider-key-check').hasAttribute('disabled')).toBe(false)
@@ -647,7 +647,7 @@ describe('§5 · a saved key whose account can’t pay is not ready', () => {
     })
     await settled()
     const line = text(m.q('provider-key-refused'))
-    expect(line).toBe("This key's account can't pay. Add credit or replace the key.")
+    expect(line).toBe('This key’s account can’t pay. Add credit or replace the key.')
     expect(line).not.toContain('remove it')
   })
 
@@ -659,7 +659,7 @@ describe('§5 · a saved key whose account can’t pay is not ready', () => {
         apiKeyStatus: async () => refused(true),
       })
       await settled()
-      expect(text(m.q('provider-key-refused'))).not.toContain('remove it to run on the sign-in')
+      expect(text(m.q('provider-key-refused'))).not.toContain('remove it to use sign-in')
     },
   )
 

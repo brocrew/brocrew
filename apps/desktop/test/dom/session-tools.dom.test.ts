@@ -411,7 +411,7 @@ describe('§3 · search and the standing filter', () => {
   it('⛔ the foreign-server group says what it knows and not who configured the server', async () => {
     const { m } = await open(WITH_FOREIGN)
     const group = m.q('tools-group-server:github')
-    expect(group.innerText).toContain('beside BroCrew')
+    expect(group.innerText).toContain('External MCP server. Names only.')
     expect(
       group.innerText,
       'this surface cannot know who configured a server the child reported',

@@ -546,8 +546,7 @@ const groups = computed(() => {
             >
               · {{ noteSummary }}</span
             >.
-            <span class="go">{{ windowNoteCta({ searching, filtered }) }} to reach the rest</span>
-            — search reads every source, not just this window.
+            <span class="go">{{ windowNoteCta({ searching, filtered }) }} to reach the rest</span>.
           </p>
 
           <LoadingCards v-if="loading && entries.length === 0" :count="4" />

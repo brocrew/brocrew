@@ -114,7 +114,7 @@ describe('§1 · F-G1 · the outgoing card draws the host’s words', () => {
     // ⛔ and the box holds ONLY the words: no `…` the app appended, which the author could have typed
     expect(body.textContent?.trim().endsWith('…')).toBe(false)
     const cut = card.querySelector('[data-cy="outgoing-cut"]') as HTMLElement
-    expect(words(cut)).toBe('Cut at the size limit — this much of it is shown here.')
+    expect(words(cut)).toBe('Cut at the size limit.')
     // ⛔ a sentence of its own, OUTSIDE the message's box, drawn below it
     expect(body.contains(cut)).toBe(false)
     expect(cut.getBoundingClientRect().top).toBeGreaterThanOrEqual(
@@ -127,8 +127,7 @@ describe('§1 · F-G1 · the outgoing card draws the host’s words', () => {
    *
    * ⚑ **Its two twins draw the same words unbounded**: the recipient's `RelayedEntry` (the words
    * that went to the provider, verbatim) and the parent's `WorkReportEntry` — and every transcript
-   * `.msg-body` is unbounded. ⛔ A clamp would make the card's own sentence — *"this much of it is
-   * shown here"* — false. ⚠️ `textContent` cannot see a clip (`531` F1), so the sensor asks whether
+   * `.msg-body` is unbounded. ⛔ A clamp would make the card's own sentence — *"Cut at the size limit"* — false. ⚠️ `textContent` cannot see a clip (`531` F1), so the sensor asks whether
    * the ink was DRAWN; if the PM rules for a bound after the photograph, it is scroll-in-place
    * (`MemoryEntry`'s), which keeps every unit reachable and this assertion green.
    */
@@ -155,9 +154,7 @@ describe('§1 · F-G1 · the outgoing card draws the host’s words', () => {
     // ⚑ the head of the words, as the arguments kept them — shorter than the message
     expect(OLD.startsWith(body)).toBe(true)
     expect(body.length).toBeLessThan(OLD.length)
-    expect(words(card.querySelector('[data-cy="outgoing-cut"]'))).toBe(
-      'Cut at the size limit — this much of it is shown here.',
-    )
+    expect(words(card.querySelector('[data-cy="outgoing-cut"]'))).toBe('Cut at the size limit.')
   })
 })
 

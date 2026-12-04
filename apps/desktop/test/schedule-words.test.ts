@@ -207,12 +207,8 @@ describe('258 · the heading counts what the PROVIDER sent, and promises nothing
   })
 
   it('says out loud when the list is UNDERSTATING what is scheduled (092/247 §3)', () => {
-    expect(droppedScheduleNote(1)).toBe(
-      '1 of them is not listed here — this conversation cannot name it',
-    )
-    expect(droppedScheduleNote(3)).toBe(
-      '3 of them are not listed here — this conversation cannot name them',
-    )
+    expect(droppedScheduleNote(1)).toBe('1 more not listed; its name is unknown.')
+    expect(droppedScheduleNote(3)).toBe('3 more not listed; names unknown.')
   })
 })
 

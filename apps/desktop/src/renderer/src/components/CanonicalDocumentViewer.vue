@@ -111,7 +111,7 @@ const NOT_DRAWN: Readonly<Record<DocumentForm, string>> = {
   page: 'No preview for this page; file is saved.',
   image: 'No preview for this image; file is saved.',
   pdf: 'PDF preview unavailable; file is saved.',
-  file: 'This file is kept. This window has no preview for its format.',
+  file: 'No preview for this format. File saved.',
 }
 
 /**
@@ -132,7 +132,7 @@ const notDrawnSays = computed((): string | null => {
     case 'not-what-its-name-says':
       return `Can’t show this file. Its contents aren’t ${kind}.`
     case 'not-a-picture-or-pdf':
-      return "This file isn't an image or a PDF, so it isn't drawn."
+      return 'Can’t show this file. It isn’t an image or a PDF.'
     default:
       return REFUSAL[drawing.reason] ?? 'That file could not be opened.'
   }

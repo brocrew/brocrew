@@ -528,7 +528,7 @@ function startOn(pick: PickedModel): Promise<string | null> {
   return Promise.resolve(null)
 }
 
-const startsOnSays = `This conversation starts on it. You can change it later in ${CHANGEABLE_LIVE_IN}.`
+const startsOnSays = `Change it later in ${CHANGEABLE_LIVE_IN}.`
 
 /**
  * 🔴 **The caret starts in the composer** (HO-025 §5: *"Defaults applied, composer focused"*).

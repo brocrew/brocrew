@@ -19,7 +19,7 @@ import type { DerivedState } from '../../../shared/runtime-ipc'
 export function describeDerived(state: DerivedState | null): string | null {
   switch (state) {
     case 'stale':
-      return 'Read by an older version of BroCrew. Rebuild to read it again.'
+      return 'Out of date. Rebuild to update.'
     case 'rebuilding':
       return 'Rebuilding; showing the previous transcript.'
     case 'failed':

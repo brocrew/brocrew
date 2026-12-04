@@ -255,14 +255,10 @@ function drawnInsideThePanel(el: HTMLElement, panel: HTMLElement, what: string):
   }
 }
 
-describe('§3 · 712 draw 3 (`697` H-a) — an absence says it is true of the rows this app could read', () => {
+describe('§3 · 712 draw 3 (`697` H-a) — an absence says it is true of the rows BroCrew could read', () => {
   it('⚑ the clause, pinned by name — and none at 0, at absent, at a count that is not a count', () => {
-    expect(absenceUnreadSays(1)).toBe(
-      'in the rows this app could read; 1 row of this app’s record could not be read',
-    )
-    expect(absenceUnreadSays(2)).toBe(
-      'in the rows this app could read; 2 rows of this app’s record could not be read',
-    )
+    expect(absenceUnreadSays(1)).toBe('in the rows BroCrew could read. 1 unread')
+    expect(absenceUnreadSays(2)).toBe('in the rows BroCrew could read. 2 unread')
     for (const none of [0, undefined, -1, Number.NaN]) expect(absenceUnreadSays(none)).toBeNull()
   })
 
@@ -273,7 +269,7 @@ describe('§3 · 712 draw 3 (`697` H-a) — an absence says it is true of the ro
       expect(visible(refusal)).toBe(true)
       // ⚑ Pinned by name, once.
       expect(refusal.innerText.trim()).toBe(
-        'This run did not report an output file in the rows this app could read; 1 row of this app’s record could not be read.',
+        'This run did not report an output file in the rows BroCrew could read. 1 unread.',
       )
       expect(refusal.innerText.trim()).toBe(
         `This run did not report an output file ${absenceUnreadSays(1) ?? ''}.`,
@@ -296,7 +292,7 @@ describe('§3 · 712 draw 3 (`697` H-a) — an absence says it is true of the ro
   it('🔴 Workflow output — 2 rows unread: *2 rows*', async () => {
     const m = await overlay(output({ ok: false, reason: 'no-output', rowsUnread: 2 }), 1100)
     expect(m.q('workflow-output-refusal').innerText.trim()).toBe(
-      'This run did not report an output file in the rows this app could read; 2 rows of this app’s record could not be read.',
+      'This run did not report an output file in the rows BroCrew could read. 2 unread.',
     )
   })
 
@@ -315,7 +311,7 @@ describe('§3 · 712 draw 3 (`697` H-a) — an absence says it is true of the ro
     const gone = await overlay(output({ ok: false, reason: 'gone', rowsUnread: 3 }), 1100)
     const said = gone.q('workflow-output-refusal').innerText.trim()
     expect(said).toBe('Output file is gone.')
-    expect(said).not.toContain('could not be read')
+    expect(said).not.toContain('unread')
   })
 
   for (const width of VIEWPORTS) {
@@ -325,7 +321,7 @@ describe('§3 · 712 draw 3 (`697` H-a) — an absence says it is true of the ro
       expect(visible(refusal)).toBe(true)
       // ⚑ Pinned by name, once.
       expect(refusal.innerText.trim()).toBe(
-        'This conversation has no record of that agent in the rows this app could read; 1 row of this app’s record could not be read. There is nothing to open.',
+        'This conversation has no record of that agent in the rows BroCrew could read. 1 unread. There is nothing to open.',
       )
       expect(refusal.innerText).toContain(`of that agent ${absenceUnreadSays(1) ?? ''}. There is`)
       // ⚑ Card 481 shortened it: it still wraps where the panel is narrow; where it is wide it may fit
@@ -338,7 +334,7 @@ describe('§3 · 712 draw 3 (`697` H-a) — an absence says it is true of the ro
   it('🔴 ChildWorkViewer — 2 rows unread: *2 rows*', async () => {
     const m = await overlay(child({ ok: false, reason: 'unknown-agent', rowsUnread: 2 }), 1100)
     expect(m.q('child-work-refusal').innerText).toContain(
-      'This conversation has no record of that agent in the rows this app could read; 2 rows of this app’s record could not be read. There is nothing to open.',
+      'This conversation has no record of that agent in the rows BroCrew could read. 2 unread. There is nothing to open.',
     )
   })
 
@@ -353,7 +349,7 @@ describe('§3 · 712 draw 3 (`697` H-a) — an absence says it is true of the ro
     const gone = await overlay(child({ ok: false, reason: 'gone', rowsUnread: 2 }), 1100)
     const said = gone.q('child-work-refusal').innerText.trim()
     expect(said).toBe('Child record unavailable.')
-    expect(said).not.toContain('could not be read')
+    expect(said).not.toContain('unread')
   })
 })
 

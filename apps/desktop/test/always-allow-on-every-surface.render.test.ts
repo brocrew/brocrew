@@ -295,7 +295,7 @@ describe('§1 · the card draws *Always allow*, and says what it keeps and where
     ])
     // ⚠️ Absent is not "nothing" (`permission.ts`): the row says the request did not name them.
     expect(textsOf(html, 'permission-always-keeps')).toEqual([
-      'beyond this conversation, its grant keeps: the provider’s own rule for this, which this request does not name — where, this request does not say',
+      'beyond this conversation, its grant keeps: the provider’s rule for this request (unnamed here) — where, this request does not say',
     ])
     expect(words(html)).not.toMatch(/keeps: —|, in —| — ;/)
   })

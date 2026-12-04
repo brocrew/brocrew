@@ -23,7 +23,7 @@ const snapshot = computed(() => props.providerParts?.snapshot ?? null)
 
 const SHAPE_WORDS: Readonly<Record<ProviderSnapshot['shape'], string>> = {
   messages: 'Sent as messages, with the tools beside them.',
-  functions: 'Its tools go as functions, and its prompt as the request’s instructions.',
+  functions: 'Tools sent as functions, prompt as instructions.',
   exec: 'Tools sent as code.',
 }
 </script>

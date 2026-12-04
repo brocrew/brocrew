@@ -597,7 +597,7 @@ describe('the question card, on a page with several of them', () => {
     expect(LONG1.startsWith(said1)).toBe(true)
     const sentence = one(head, 'question-cut')
     expect(visible(sentence)).toBe(true)
-    expect(text(sentence)).toBe('Cut at the size limit — this much of it is shown here.')
+    expect(text(sentence)).toBe('Cut at the size limit.')
     // ⚑ the control: the row's whole words win over the call's cut ones, and nothing says cut
     expect(whole.dataset['state']).toBe('open')
     expect(said(whole, 'question-words')).toEqual([LONG2])

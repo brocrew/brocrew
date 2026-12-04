@@ -198,9 +198,7 @@ describe('scheduled jobs open their full available prompt', () => {
     expect(formattedPrompt()).toBe(promptWords(SCHEDULE_PROMPT))
     expect(getComputedStyle(popup('scheduled-job-prompt')).whiteSpace).toBe('pre-wrap')
     expect(popup('scheduled-job-expression').textContent).toBe('21 12 8 10 *')
-    expect(popup('scheduled-job-copy-note').textContent).toContain(
-      'may already have been shortened',
-    )
+    expect(popup('scheduled-job-copy-note').textContent).toContain('It may have been shortened.')
     assertDrawn(popup('scheduled-job-prompt'), 'the available prompt', popup('overlay-host'))
   })
 
@@ -241,7 +239,7 @@ describe('scheduled jobs open their full available prompt', () => {
       { width: 400, height: 800 },
     )
     expect(m.q('schedule-head').textContent).toBe('4 jobs are scheduled')
-    expect(m.q('schedule-dropped').textContent).toContain('2 of them are not listed')
+    expect(m.q('schedule-dropped').textContent).toContain('2 more not listed; names unknown.')
     m.q('schedule-open-new').click()
     await settled()
     expect(popup('scheduled-job-missing-prompt').textContent).toContain('has not supplied')
@@ -636,9 +634,7 @@ describe('scheduled jobs open their full available prompt', () => {
     m.q('schedule-open-cut').click()
     await settled()
     expect(popup('scheduled-job-prompt').textContent).toBe(prompt)
-    expect(popup('scheduled-job-copy-note').textContent).toContain(
-      'may already have been shortened',
-    )
+    expect(popup('scheduled-job-copy-note').textContent).toContain('It may have been shortened.')
   })
 
   it('switching listings closes the old popup; the replacement still opens its own full prompt', async () => {

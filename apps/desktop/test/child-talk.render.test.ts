@@ -154,7 +154,7 @@ describe('296 · the read-only note moved deliberately', () => {
     } as unknown as TranscriptEvent,
   ]
 
-  it('⛔ stops claiming "nothing here can answer" once there IS something', async () => {
+  it('⛔ stops saying "read only" once there IS something to send with', async () => {
     const withBox = await render(transcript({ entries: pending }), wired())
     // The paired positive first — the card really rendered, so the wording below is a wording that
     // is on screen rather than one that is absent along with everything else.
@@ -163,13 +163,13 @@ describe('296 · the read-only note moved deliberately', () => {
     expect(
       withBox,
       'the viewer promised a person nothing could answer, with a composer underneath it',
-    ).not.toContain('nothing here can answer')
+    ).not.toContain('read only')
   })
 
   it('⚑ …and still says it where it is still true — the paired positive', async () => {
     const withoutBox = await render(transcript({ entries: pending }))
     expect(withoutBox).not.toContain('data-cy="child-talk"')
-    expect(withoutBox).toContain('nothing here can answer')
+    expect(withoutBox).toContain('Sub-agent record, read only.')
   })
 })
 

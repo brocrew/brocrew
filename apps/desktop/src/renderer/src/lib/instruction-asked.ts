@@ -29,11 +29,9 @@ export function instructionAskedSentence(
   identities: readonly AgentIdentity[] | null,
 ): string {
   const named = (slug: string): string => agentName(slug, identities)
-  return `${named(asked.proposedBy)} ${asked.ask === 'relay' ? 'set' : 'proposed'} rules for ${named(
-    asked.about,
-  )} — ${String(asked.characters)} characters. ${
-    asked.ask === 'relay'
-      ? 'It said you had given it this rule, so it was written.'
-      : 'Nothing is written until you approve it on that agent.'
-  }`
+  const who = named(asked.proposedBy)
+  const length = `${String(asked.characters)} characters`
+  return asked.ask === 'relay'
+    ? `${who} set rules for ${named(asked.about)} (${length}), saying you gave this rule.`
+    : `${who} proposed rules for ${named(asked.about)} — ${length}. Nothing is written until you approve it on that agent.`
 }

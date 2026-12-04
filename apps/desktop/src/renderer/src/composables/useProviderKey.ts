@@ -167,10 +167,8 @@ export function useProviderKey(
     const refused = keyStatus.value?.set === true ? keyStatus.value.refusedForBilling : undefined
     if (refused === undefined) return null
     const login =
-      refused.aLoginRunsWithoutIt && loginBehindTheKey.value
-        ? ', or remove it to run on the sign-in'
-        : ''
-    return `This key's account can't pay. Add credit or replace the key${login}.`
+      refused.aLoginRunsWithoutIt && loginBehindTheKey.value ? ' Or remove it to use sign-in.' : ''
+    return `This key’s account can’t pay. Add credit or replace the key.${login}`
   })
 
   function cancelKeyEdit(): void {

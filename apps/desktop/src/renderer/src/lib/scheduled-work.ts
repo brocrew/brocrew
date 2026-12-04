@@ -89,8 +89,8 @@ export function scheduleHead(registry: ScheduleRegistry): string {
  */
 export function droppedScheduleNote(dropped: number): string {
   return dropped === 1
-    ? '1 of them is not listed here — this conversation cannot name it'
-    : `${dropped} of them are not listed here — this conversation cannot name them`
+    ? '1 more not listed; its name is unknown.'
+    : `${dropped} more not listed; names unknown.`
 }
 
 /**

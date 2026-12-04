@@ -309,7 +309,7 @@ const groups = computed<readonly Group[]>(() => {
         // question the inventory cannot answer, so the sentence stops claiming to.
         note: empty
           ? 'The agent named this server and listed no tool under it.'
-          : 'An MCP server this conversation connected to, beside BroCrew’s own. Names only.',
+          : 'External MCP server. Names only.',
         status: server.status === '' ? null : server.status,
         connectionKind: server.connectionKind,
         entries: rows,

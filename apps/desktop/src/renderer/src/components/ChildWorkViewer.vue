@@ -178,7 +178,7 @@ const outgrown = computed(
 const readOnlyNote = computed(() =>
   addressable.value
     ? 'Sub-agent record. Send it something new below.'
-    : 'This is a sub-agent’s own record — read-only, and nothing here can answer.',
+    : 'Sub-agent record, read only.',
 )
 
 /**

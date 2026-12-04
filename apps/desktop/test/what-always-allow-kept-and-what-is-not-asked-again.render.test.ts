@@ -490,7 +490,7 @@ describe('the kept list: one entry per rule and file, and a card with no rule sa
     delete scope.grants
     const noRule = { ...card, scope } as TranscriptEvent
     const record = conversation(CLAUDE_META, [asked, noRule, decided('req_1', 'allow_always')])
-    const NO_RULE_SAID = 'the provider’s own rule for Bash, which its card did not name'
+    const NO_RULE_SAID = 'the provider’s rule for Bash (unnamed on its card)'
     const info = await infoOf(record)
     expect(markOf(groupOf(info, 'agent')!, 'info-kept')?.text).toBe(NO_RULE_SAID)
 

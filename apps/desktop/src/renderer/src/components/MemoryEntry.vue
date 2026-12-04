@@ -107,7 +107,7 @@ const earlier = computed(() =>
           {{ UNREAD_WORDS[note.unread ?? 'unreadable'] ?? note.unread }}.
         </p>
         <p v-if="note.truncated" class="absent" data-cy="memory-note-truncated">
-          Cut at the size limit — this much of it is shown here.
+          Cut at the size limit.
         </p>
       </div>
       <p v-if="props.item.dropped" class="absent" data-cy="memory-note-dropped">

@@ -373,7 +373,7 @@ describe('the reading pane can say a recording is behind its archive (065)', () 
   it('says so for a stale recording, in words that do not read as damage', async () => {
     const html = await paneFor('stale')
     expect(html).toContain('data-cy="reading-behind"')
-    expect(html).toContain('Read by an older version of BroCrew. Rebuild to read it again.')
+    expect(html).toContain('Out of date. Rebuild to update.')
     // The read-only claim is still made; this qualifies it rather than replacing it.
     expect(html).toContain('data-cy="read-only-banner"')
   })

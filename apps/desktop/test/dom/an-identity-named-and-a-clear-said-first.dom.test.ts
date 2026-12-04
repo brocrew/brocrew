@@ -469,8 +469,7 @@ const AT = 1_700_000_200_000
  */
 const PROPOSED_NAMED =
   'Ada proposed rules for Pam — 37 characters. Nothing is written until you approve it on that agent.'
-const RELAYED_NAMED =
-  'Ada set rules for Pam — 37 characters. It said you had given it this rule, so it was written.'
+const RELAYED_NAMED = 'Ada set rules for Pam (37 characters), saying you gave this rule.'
 const PROPOSED_BY_SLUG =
   'project-manager proposed rules for bookkeeper — 37 characters. Nothing is written until you approve it on that agent.'
 

@@ -16,7 +16,7 @@ export function toolDeclarationWords(given: WhatThisAgentWasGiven) {
     text: (listed?.names ?? declarationNames ?? list.map((one) => one.name)).join('\n'),
     missing:
       !listed && declarationNames === undefined
-        ? 'Provider declaration names were not recorded; these are the stored tool names.'
+        ? 'Showing stored tool names. Provider names weren’t recorded.'
         : null,
   } as const
 }

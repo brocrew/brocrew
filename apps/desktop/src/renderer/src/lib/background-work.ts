@@ -139,7 +139,7 @@ export const BACKGROUND_SENTENCE: Record<BackgroundState, string> = {
   completed: 'it kept running after the receipt, and finished',
   failed: 'it kept running after the receipt, and failed',
   stopped: 'stopped before it finished',
-  unknown: 'it ended after the receipt, and the provider did not say how',
+  unknown: 'Ended after the receipt. Outcome unknown.',
 }
 
 /**

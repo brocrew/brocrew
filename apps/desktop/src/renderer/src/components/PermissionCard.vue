@@ -675,12 +675,9 @@ function decide(outcome: PermissionOutcome): void {
           data-cy="permission-mcp-parameters-omitted"
         >
           ⚠️ {{ mcpCall.parametersOmitted.toLocaleString() }} more
-          {{ mcpCall.parametersOmitted === 1 ? 'parameter is' : 'parameters are' }} part of this
-          call and not listed here —
+          {{ mcpCall.parametersOmitted === 1 ? 'parameter' : 'parameters' }} not listed.
           {{
-            item.request.detailOmitted
-              ? 'the block below holds the call, and says where it is cut.'
-              : 'the block below is the whole call.'
+            item.request.detailOmitted ? 'The call below is also cut.' : 'The whole call is below.'
           }}
         </p>
       </div>

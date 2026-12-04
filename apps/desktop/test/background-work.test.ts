@@ -677,7 +677,7 @@ describe('248 · the vocabulary (222 §4, held to 246 §2)', () => {
     expect(BACKGROUND_SENTENCE.unknown).not.toMatch(/never finished|failed|was killed/)
     expect(BACKGROUND_SENTENCE.unfinished).not.toMatch(/failed|never finished/)
     // …and the paired positive, so the two lines above are not matching over empty strings.
-    expect(BACKGROUND_SENTENCE.unknown).toContain('did not say how')
+    expect(BACKGROUND_SENTENCE.unknown).toContain('Outcome unknown')
     expect(BACKGROUND_SENTENCE.unfinished).toContain('no longer running')
   })
 

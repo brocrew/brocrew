@@ -397,7 +397,7 @@ describe('§1 · R80 — the card Codex raises before an MCP tool runs', () => {
     const html = await card(cardItem(captured.asksTooMuch), { provider: 'codex' })
     const omitted = textsOf(html, 'permission-mcp-parameters-omitted')
     expect(omitted, 'no omitted line').toHaveLength(1)
-    expect(omitted[0]).toMatch(/^⚠️ 2 more parameters are part of this call/)
+    expect(omitted[0]).toMatch(/^⚠️ 2 more parameters not listed\./)
     // ⚑ …beside the one parameter that was listed.
     expect(textsOf(html, 'permission-mcp-parameter-name')).toEqual(['repo'])
   })
@@ -410,16 +410,14 @@ describe('§1 · R80 — the card Codex raises before an MCP tool runs', () => {
       await card(cardItem(captured.asksTooMuch), { provider: 'codex' }),
       'permission-mcp-parameters-omitted',
     )
-    expect(cut).toEqual([
-      '⚠️ 2 more parameters are part of this call and not listed here — the block below holds the call, and says where it is cut.',
-    ])
+    expect(cut).toEqual(['⚠️ 2 more parameters not listed. The call below is also cut.'])
     // ⚑ One fact over, off main's own host: a call held WHOLE, with ONE parameter left out.
     const one = captured.asksOneUnlisted.card
     expect(one.detailOmitted, 'the host bounded this call').toBeUndefined()
     expect(one.mcpToolCall?.parametersOmitted).toBe(1)
     const html = await card(cardItem(captured.asksOneUnlisted), { provider: 'codex' })
     expect(textsOf(html, 'permission-mcp-parameters-omitted')).toEqual([
-      '⚠️ 1 more parameter is part of this call and not listed here — the block below is the whole call.',
+      '⚠️ 1 more parameter not listed. The whole call is below.',
     ])
   })
 

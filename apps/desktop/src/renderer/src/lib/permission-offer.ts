@@ -875,7 +875,7 @@ export function keptGrantOf(scope: {
  */
 export function keptGrantSaid(kept: KeptGrant | null): string | null {
   if (kept === null) return null
-  const what = kept.rules ?? 'the provider’s own rule for this, which this request does not name'
+  const what = kept.rules ?? 'the provider’s rule for this request (unnamed here)'
   const where = kept.file === null ? 'where, this request does not say' : `in ${kept.file}`
   const also =
     kept.alsoForThisConversation === null

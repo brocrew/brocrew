@@ -118,7 +118,7 @@ export const HOW_THESE_GRANTS_END =
 /**
  * 🔴 **739 · `736` F-1 — one grant *Always allow* kept in THIS conversation**, read off its own card:
  * what it keeps (`scope.grants.allow_always`, in the card's words; where the card named no rule,
- * *the provider’s own rule for <action>, which its card did not name* — never the bare action),
+ * *the provider’s rule for <action> (unnamed on its card)* — never the bare action),
  * the file it is kept in (`alwaysFile`, verbatim — `740` moves it, R99), and the names it is listed
  * under in `blanketGrants`, where it is a whole tool (Codex's `mcp__<server>__<tool>`), so the
  * not-asked-again list does not also claim it.
@@ -149,7 +149,7 @@ export function keptInThisConversation(items: readonly TranscriptItem[]): KeptHe
       rules.length === 0
         ? // ⚑ 739 · a card that named no rule — never the bare action, which in Info's row reads as
           // the whole tool (the card's own kept row says the rule was not named).
-          `the provider’s own rule for ${item.request.action}, which its card did not name`
+          `the provider’s rule for ${item.request.action} (unnamed on its card)`
         : grantRulesSaid(rules, item.request.scope.cwd)
     const file = grants?.alwaysFile ?? null
     const listedAs = rules.flatMap((rule) => {

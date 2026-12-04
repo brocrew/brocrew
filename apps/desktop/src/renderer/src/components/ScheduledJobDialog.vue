@@ -52,7 +52,7 @@ const notStarted = computed(() => scheduledNotStartedWords(props.job))
           The prompt is empty.
         </p>
         <p class="bb-caption bb-muted" data-cy="scheduled-job-copy-note">
-          The provider’s copy of the prompt; it may already have been shortened.
+          Provider’s copy. It may have been shortened.
         </p>
       </template>
       <p v-else class="bb-caption bb-muted" data-cy="scheduled-job-missing-prompt">

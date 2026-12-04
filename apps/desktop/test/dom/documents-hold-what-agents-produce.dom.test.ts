@@ -132,7 +132,7 @@ describe('635 · a page is shown, never run', () => {
       { width: 900, height: 700 },
     )
     expect(m.all('document-body')).toHaveLength(0)
-    expect(m.q('canonical-document-not-drawn').textContent).toContain('no preview for its format')
+    expect(m.q('canonical-document-not-drawn').textContent).toContain('No preview for this format')
   })
 
   it('⚠️ a form this window cannot draw says so, and does not draw an empty document', () => {

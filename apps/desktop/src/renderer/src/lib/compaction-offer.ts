@@ -195,7 +195,7 @@ export function compactionOffer(
     return {
       offered: true,
       intent: 'now',
-      why: `${road} ${facts.who} is not running, so it compacts when it next runs.`,
+      why: `${road} If requested, it compacts when ${facts.who} next runs.`,
       heading: COMPACT_HEADING_WHEN_IT_RUNS,
     }
   }

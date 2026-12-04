@@ -407,7 +407,7 @@ describe('a row with nothing wrong says nothing about completeness (065, 104 §2
 
     // The positives, with their own words and their own control.
     expect(m.q('library-behind-home::stale').textContent).toContain(
-      'Read by an older version of BroCrew.',
+      'Out of date. Rebuild to update.',
     )
     expect(m.q('library-rebuild-home::stale').textContent!.trim()).toBe('Rebuild')
 
