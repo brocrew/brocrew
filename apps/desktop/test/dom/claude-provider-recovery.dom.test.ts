@@ -12,6 +12,7 @@ import {
 } from '../../src/shared/runtime-ipc'
 import type { ProviderSetupBridge, ProviderSetupState } from '../../src/shared/provider-setup'
 import { CAPABILITY_FIXTURE } from '../provider-capability-fixture'
+import { forgetProfileSignIns } from '../../src/renderer/src/composables/useProfileSignIn'
 import { assertDrawn, drawnReady } from './drawn'
 import { mount, unmountAll, visible } from './harness'
 
@@ -127,6 +128,7 @@ async function screen() {
 }
 afterEach(() => {
   unmountAll()
+  forgetProfileSignIns()
   vi.restoreAllMocks()
   Reflect.deleteProperty(window, 'api')
 })

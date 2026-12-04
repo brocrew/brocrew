@@ -1,11 +1,7 @@
 import { readingOf } from './forest-fixture'
 import { settleTicks } from '../helpers/test-timing'
 import type { ForestScope } from '../../src/shared/the-whole-forest'
-import {
-  createModelLists,
-  launchFacts,
-  resolveProviderLaunch,
-} from '../lib/provider-launch-fixture'
+import { launchFacts, resolveProviderLaunch } from '../lib/provider-launch-fixture'
 import type { ModelList } from '../../src/shared/model-choice-contracts'
 import { afterEach, expect, it, vi } from 'vitest'
 import { nextTick, watch } from 'vue'
@@ -14,6 +10,9 @@ import { createSessionStore, type SessionStore } from '../../src/renderer/src/li
 import { createAgentStore } from '../../src/renderer/src/lib/agent-store'
 
 import { forgetProfileSignIns } from '../../src/renderer/src/composables/useProfileSignIn'
+import { useModelLists } from '../../src/renderer/src/composables/useModelLists'
+import { forgetClientModelLists } from '../../src/renderer/src/client-provider/model-lists'
+import { desktopProviderApi } from '../../src/renderer/src/client-provider/window'
 import { useOverlays } from '../../src/renderer/src/lib/overlay-store'
 import { providersBridge } from '../../look/fixtures/providers'
 import { DEFAULT_PROFILE_ID } from '../../src/shared/runtime-ipc'
@@ -32,12 +31,11 @@ import { mount, unmountAll, META } from './harness'
 
 let sessions: SessionStore
 let agents: ReturnType<typeof createAgentStore>
-let lists: ReturnType<typeof createModelLists>
+let lists: ReturnType<typeof useModelLists>
 vi.mock('../../src/renderer/src/composables/useSessionStore', () => ({
   useSessionStore: () => sessions,
 }))
 vi.mock('../../src/renderer/src/composables/useAgentStore', () => ({ useAgentStore: () => agents }))
-vi.mock('../../src/renderer/src/composables/useModelLists', () => ({ useModelLists: () => lists }))
 
 const ABSENT: AuthState = { state: 'absent', why: 'no-login', reason: 'No fictional sign-in.' }
 const READY: AuthState = { state: 'usable', login: 'account', expiresAt: null }
@@ -216,7 +214,7 @@ function fixture(claudeReady = false, holdFirstUsage = false) {
   }
   sessions = createSessionStore(window.api.runtime)
   agents = createAgentStore(window.api.runtime)
-  lists = createModelLists(() => window.api.runtime)
+  lists = useModelLists(desktopProviderApi)
   const screen = mount(RuntimeScreen, {}, { width: 1440, height: 1200 })
   return {
     screen,
@@ -241,6 +239,7 @@ afterEach(() => {
   unmountAll()
   sessions?.dispose()
   forgetProfileSignIns()
+  forgetClientModelLists()
   useOverlays().close()
   localStorage.clear()
 })
@@ -418,4 +417,38 @@ it('immediately disowns an old account model reply when another login notice joi
   } finally {
     stop()
   }
+})
+
+const providersRow = (host: HTMLElement, provider: Provider): HTMLElement =>
+  host.querySelector<HTMLElement>(`[data-cy="provider-row"][data-provider="${provider}"]`)!
+const standingIn = (row: HTMLElement): string =>
+  row.querySelector('[data-cy="provider-standing"]')?.textContent?.trim() ?? ''
+
+it('Providers says Codex is ready, as the title bar does, while it asks Codex again', async () => {
+  const { screen, checkAuth } = fixture(true)
+  checkAuth.mockImplementation(async () => READY)
+  await settle()
+  expect(screen.q('app-usage').textContent).toContain('Codex · Ready')
+  // The next Codex check starts a program and has not answered yet.
+  checkAuth.mockImplementation(({ provider }) =>
+    provider === 'codex' ? new Promise<AuthState>(() => {}) : Promise.resolve(READY),
+  )
+  screen.q('rail-settings').click()
+  await settle()
+  const row = providersRow(screen.host, 'codex')
+  expect(row.textContent).not.toContain('Checking')
+  expect(standingIn(row)).toBe('Ready')
+  expect(screen.q('app-usage').textContent).toContain('Codex · Ready')
+})
+
+it('the title bar follows when the Providers page finds Codex signed out', async () => {
+  const { screen, checkAuth } = fixture(true)
+  checkAuth.mockImplementation(async () => READY)
+  await settle()
+  expect(screen.q('app-usage').textContent).toContain('Codex · Ready')
+  checkAuth.mockImplementation(async ({ provider }) => (provider === 'codex' ? ABSENT : READY))
+  screen.q('rail-settings').click()
+  await settle()
+  expect(standingIn(providersRow(screen.host, 'codex'))).toBe('Needs setup')
+  expect(screen.q('app-usage').textContent).toContain('Codex · Needs setup')
 })

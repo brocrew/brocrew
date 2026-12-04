@@ -2,6 +2,7 @@ import { connectedProviderReads } from './lib/connected-provider-reads'
 import { describe, expect, it, vi } from 'vitest'
 import { DEFAULT_PROFILE_ID, type RuntimeBridge } from '../src/shared/runtime-ipc'
 import { createProviderAccess } from '../src/renderer/src/lib/provider-access'
+import { ownSignInFacts } from '../src/renderer/src/lib/sign-in-gesture'
 
 function fixture() {
   const runtime = connectedProviderReads()
@@ -13,6 +14,7 @@ function fixture() {
       () => 'claude',
       changed,
       () => runtime,
+      ownSignInFacts(),
     ),
   }
 }
@@ -198,15 +200,18 @@ it('settles one provider while another provider check remains pending', async ()
         })
       : { state: 'usable', login: 'account', expiresAt: null },
   )
+  const signIns = ownSignInFacts()
   const claude = createProviderAccess(
     () => 'claude',
     () => {},
     () => runtime,
+    signIns,
   )
   const codex = createProviderAccess(
     () => 'codex',
     () => {},
     () => runtime,
+    signIns,
   )
   const pending = claude.check()
   await codex.check()

@@ -37,6 +37,7 @@ function answer(provider: Provider, ready: boolean | null = true): ProviderLaunc
         { id: 'supplied', label: 'Supplied', efforts: [], addedBy: 'the-provider' },
       ],
     },
+    auth: { state: 'usable', login: 'account', expiresAt: null },
     ready,
     defaultModel: { model: 'supplied', effort: null },
     defaultModelToSend: { model: 'supplied', effort: null },

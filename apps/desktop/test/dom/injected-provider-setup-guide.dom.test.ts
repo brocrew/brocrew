@@ -48,6 +48,11 @@ function fixture() {
     claude: guide('Ambient'),
     codex: null,
   })
+  // The launch choices are judged on the same missing sign-in the card is told.
+  vi.spyOn(raw, 'checkProviderAuth').mockResolvedValue({
+    state: 'absent',
+    reason: 'Fern supplied missing login.',
+  })
   const api = {
     ...createDesktopProviderApi(
       () => raw,

@@ -1,8 +1,10 @@
-import { ref, shallowRef } from 'vue'
+import { computed, ref, shallowRef } from 'vue'
 import type { ApiKeyStatus, AuthState, Provider } from '../../../shared/runtime-ipc'
 import type { ClientProviderApi } from '../../../shared/client-provider-api'
 import { DEFAULT_PROFILE_ID } from '../../../shared/runtime-ipc'
+import { checkRanOutOfTime } from './credential-words'
 import { readableError } from './session-record'
+import { observe, ticketFor, type SignInFacts } from './sign-in-gesture'
 
 export type AuthPhase = 'idle' | 'checking' | 'copying' | 'signing-in'
 
@@ -11,8 +13,16 @@ export function createProviderAccess(
   provider: () => Provider,
   changed: () => void,
   bridge: () => Pick<ClientProviderApi, 'checkProviderAuth' | 'apiKeyStatus'>,
+  signInOf: SignInFacts,
 ) {
-  const auth = shallowRef<AuthState | null>(null)
+  /** The window's one answer about this sign-in, which the title bar reads too. */
+  const auth = computed<AuthState | null>({
+    get: () => signInOf(asked()).auth,
+    set: (next) => {
+      const fact = signInOf(asked())
+      observe(fact, ticketFor(fact), next)
+    },
+  })
   const authBusy = ref<AuthPhase>('idle')
   const keyStatus = shallowRef<ApiKeyStatus | null>(null)
   const keyError = ref<string | null>(null)
@@ -50,18 +60,21 @@ export function createProviderAccess(
       return
     }
     await withGesture('checking', async () => {
+      const pair = asked()
+      const fact = signInOf(pair)
+      const ticket = ticketFor(fact)
       let said: AuthState
       try {
-        said = await bridge().checkProviderAuth(
-          probe ? { ...asked(), probe: true as const } : asked(),
-        )
+        said = await bridge().checkProviderAuth(probe ? { ...pair, probe: true as const } : pair)
       } catch (error) {
         said = { state: 'unknown', reason: readableError(error) }
       }
-      // A check that ran out of time learned nothing, so a working sign-in stays as it was.
-      const kept = said.state === 'unknown' && said.timedOut && auth.value?.state === 'usable'
-      unanswered.value = kept && said.state === 'unknown' ? said.reason : null
-      if (!kept) auth.value = said
+      observe(fact, ticket, said)
+      // Said beside the working sign-in that a check which ran out of time left in place.
+      unanswered.value =
+        checkRanOutOfTime(said) && said.state === 'unknown' && fact.auth?.state === 'usable'
+          ? said.reason
+          : null
     })
   }
 

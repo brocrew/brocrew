@@ -3,10 +3,11 @@ import type { AuthState } from '@brobot2/runtime'
 import type { ModelAndEffort, ModelList } from '../../shared/model-choice-contracts'
 import type { ProviderProgram } from '../../shared/runtime-ipc'
 import { sameModel } from '../../shared/model-choice'
-import type {
-  ProviderLaunchChoices,
-  ResolveProviderLaunchInput,
-  ResolvedProviderLaunch,
+import {
+  launchStanding,
+  type ProviderLaunchChoices,
+  type ResolveProviderLaunchInput,
+  type ResolvedProviderLaunch,
 } from '../../shared/provider-launch'
 
 /** Resolve existing launch choices without treating a refused catalogue as an empty answer. */
@@ -15,27 +16,6 @@ export function providerLaunchChoices(
   auth: AuthState,
   program?: Pick<ProviderProgram, 'standing'> | null,
 ): ProviderLaunchChoices {
-  const notAsked = list.notAsked
-  const setupRequired = notAsked?.reason === 'refused' && notAsked.setupRequired === true
-  const ready =
-    program?.standing === 'missing' ||
-    auth.state === 'absent' ||
-    auth.state === 'stale' ||
-    setupRequired
-      ? false
-      : auth.state === 'usable' || notAsked === null
-        ? true
-        : null
-  const reason =
-    ready === true
-      ? undefined
-      : auth.state === 'absent' || auth.state === 'stale'
-        ? auth.reason
-        : notAsked?.reason === 'refused'
-          ? notAsked.detail
-          : auth.state === 'unknown'
-            ? auth.reason
-            : undefined
   const row = list.models.find((model) => model.isDefault)
   const fallback: ModelAndEffort | null =
     row === undefined ? null : { model: row.id, effort: row.defaultEffort ?? null }
@@ -44,8 +24,8 @@ export function providerLaunchChoices(
   const startsOn = list.startsOn
   return {
     list,
-    ready,
-    ...(reason === undefined ? {} : { reason }),
+    auth,
+    ...launchStanding(auth, list.notAsked, program),
     defaultModel: start === null ? null : { model: start.model, effort: start.effort },
     defaultModelToSend:
       last === null ||

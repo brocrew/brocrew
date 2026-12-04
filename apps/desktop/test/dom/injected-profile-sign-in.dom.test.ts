@@ -165,4 +165,18 @@ describe('profile sign-in through the supplied provider client', () => {
     expect(transport.checkProviderAuth).toHaveBeenCalledExactlyOnceWith(pair)
     expect(raw).not.toHaveBeenCalled()
   })
+
+  it('keeps a working sign-in when its own check runs out of time', async () => {
+    const { api, transport } = client()
+    const one = reader(api)
+    await one.check()
+    expect(one.auth).toEqual(usable)
+    transport.checkProviderAuth.mockResolvedValueOnce({
+      state: 'unknown',
+      reason: 'Fictional check timed out.',
+      timedOut: true,
+    })
+    await one.check()
+    expect(one.auth).toEqual(usable)
+  })
 })

@@ -1,6 +1,7 @@
 import { reactive } from 'vue'
 import type { AuthState, Provider } from '../../../shared/runtime-ipc'
 import type { ClientProviderApi } from '../../../shared/client-provider-api'
+import { checkRanOutOfTime } from './credential-words'
 import { readableError } from './session-record'
 
 export type SignInPhase = 'idle' | 'checking' | 'copying' | 'signing-in'
@@ -34,12 +35,31 @@ export function ticketFor(fact: SignInFact): number {
   return fact.issued
 }
 
-/** Keep `said` as the pair's sign-in unless a newer observation is already held. */
+/**
+ * Keep `said` as the pair's sign-in unless a newer observation is already held. A check that ran
+ * out of time learned nothing, so a working sign-in stays as it was.
+ */
 export function observe(fact: SignInFact, ticket: number, said: AuthState | null): boolean {
   if (ticket <= fact.observed) return false
+  if (checkRanOutOfTime(said) && fact.auth?.state === 'usable') return false
   fact.observed = ticket
   fact.auth = said
   return true
+}
+
+/** Where the window keeps each pair's {@link SignInFact}. */
+export type SignInFacts = (pair: SignInPair) => SignInFact
+
+/** A set of facts of its own: one per pair, made the first time it is asked for. */
+export function ownSignInFacts(): SignInFacts {
+  const facts = new Map<string, SignInFact>()
+  return ({ provider, profileId }) => {
+    const key = `${provider}:${profileId}`
+    let fact = facts.get(key)
+    if (fact === undefined)
+      facts.set(key, (fact = reactive({ auth: null, issued: 0, observed: 0 })))
+    return fact
+  }
 }
 
 /** The sentences a surface says for its own gestures. */

@@ -5,8 +5,10 @@ import { useClientProviders } from '../client-provider/injection'
 import {
   createSignInGesture,
   observe,
+  ownSignInFacts,
   ticketFor,
   type SignInFact,
+  type SignInFacts,
   type SignInPair,
   type SignInPhase,
 } from '../lib/sign-in-gesture'
@@ -31,7 +33,7 @@ export interface ProfileSignIn {
 }
 
 interface ProfileSignIns {
-  readonly facts: Map<string, SignInFact>
+  readonly facts: SignInFacts
   readonly held: Map<string, ProfileSignIn>
 }
 let clients = new WeakMap<ClientProviderApi, ProfileSignIns>()
@@ -39,7 +41,7 @@ let clients = new WeakMap<ClientProviderApi, ProfileSignIns>()
 function signInsFor(api: ClientProviderApi): ProfileSignIns {
   let shared = clients.get(api)
   if (shared === undefined) {
-    shared = { facts: new Map(), held: new Map() }
+    shared = { facts: ownSignInFacts(), held: new Map() }
     clients.set(api, shared)
   }
   return shared
@@ -49,23 +51,13 @@ const keyOf = (pair: SignInPair): string => `${pair.provider}:${pair.profileId}`
 
 /**
  * What one provider×profile's sign-in is known to be, for every surface in the window: the agent
- * cards and the title bar read it, and the launcher's own gesture writes what it learns into it.
+ * cards, the Providers page and the title bar read it, and each check writes what it learns into it.
  */
-function factFor(pair: SignInPair, { facts }: ProfileSignIns): SignInFact {
-  const key = keyOf(pair)
-  let fact = facts.get(key)
-  if (fact === undefined) {
-    fact = reactive({ auth: null, issued: 0, observed: 0 })
-    facts.set(key, fact)
-  }
-  return fact
-}
-
 export function signInFact(
   pair: SignInPair,
   api: ClientProviderApi = useClientProviders(),
 ): SignInFact {
-  return factFor(pair, signInsFor(api))
+  return signInsFor(api).facts(pair)
 }
 
 export function useProfileSignIn(
@@ -78,11 +70,11 @@ export function useProfileSignIn(
   const pair = { provider, profileId }
   const known = held.get(keyOf(pair))
   if (known) return known
-  const fact = factFor(pair, shared)
+  const fact = shared.facts(pair)
   const gesture = createSignInGesture({
     pair: () => pair,
     bridge: () => api,
-    fact: (pair) => factFor(pair, shared),
+    fact: shared.facts,
     keepsFailedChecks: true,
     words: {
       signedIn: () => 'Signed in.',

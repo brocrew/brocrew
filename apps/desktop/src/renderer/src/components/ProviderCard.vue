@@ -28,6 +28,7 @@ import { useProviderKey } from '../composables/useProviderKey'
 import { isReady } from '../lib/provider-setup-steps'
 import SignInPanel from './SignInPanel.vue'
 import { createProviderAccess, type ProviderAccess } from '../lib/provider-access'
+import { signInFact } from '../composables/useProfileSignIn'
 import { providerStanding } from '../lib/provider-row'
 import { modelsAfterConnection } from '../lib/models-after-connection'
 import { useProviderSetup } from '../composables/useProviderSetup'
@@ -180,6 +181,7 @@ const access =
     () => props.provider,
     () => emit('authChanged', DEFAULT_PROFILE_ID),
     () => client,
+    (pair) => signInFact(pair, client),
   )
 const { auth, authBusy, asked, withGesture, check } = access
 const authNotice = ref<string | null>(null)

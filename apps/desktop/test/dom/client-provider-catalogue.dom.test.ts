@@ -89,6 +89,7 @@ it('loads a fictional catalogue through the injected client before its actual mo
     providerCatalogue: catalogue,
     providerLaunchChoices: async (input) => ({
       list: await models(input),
+      auth: { state: 'usable', login: 'account', expiresAt: null },
       ready: true,
       defaultModel: { model: 'fable-one', effort: null },
       defaultModelToSend: null,

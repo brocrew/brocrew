@@ -8,7 +8,10 @@ import type { ClientProviderApi } from '../src/shared/client-provider-api'
 import { createDesktopProviderApi } from '../src/renderer/src/client-provider/desktop'
 import { providerCatalogue } from '../src/renderer/src/client-provider/catalogue'
 import { readProviderSetup } from '../src/renderer/src/lib/provider-setup'
-import { modelListsForClient as useModelLists } from '../src/renderer/src/client-provider/model-lists'
+import { modelListsForClient } from '../src/renderer/src/client-provider/model-lists'
+import { ownSignInFacts } from '../src/renderer/src/lib/sign-in-gesture'
+
+const useModelLists = (api: ClientProviderApi) => modelListsForClient(api, ownSignInFacts())
 
 function fixture() {
   const off = vi.fn()
@@ -26,6 +29,7 @@ function fixture() {
     modelList: vi.fn(async () => list),
     providerLaunchChoices: vi.fn<ClientProviderApi['providerLaunchChoices']>(async () => ({
       list,
+      auth: { state: 'usable', login: 'account', expiresAt: null },
       ready: true,
       defaultModel: null,
       defaultModelToSend: null,
@@ -121,7 +125,13 @@ describe('the injected provider client and desktop adapter', () => {
     expect(useModelLists(api)).toBe(models)
     const first = models.read('claude', 'profile-a')
     expect(models.read('claude', 'profile-a')).toBe(first)
-    finish({ list, ready: true, defaultModel: null, defaultModelToSend: null })
+    finish({
+      list,
+      auth: { state: 'usable', login: 'account', expiresAt: null },
+      ready: true,
+      defaultModel: null,
+      defaultModelToSend: null,
+    })
     await first
     expect(models.held('claude', 'profile-a')).toEqual({ state: 'answered', list })
     expect(models.held('claude', 'profile-b')).toBeNull()
@@ -143,6 +153,7 @@ it('retains supplied fictional readiness and model choices instead of interpreti
         { id: 'the-first', label: 'First', efforts: [], isDefault: true, addedBy: 'the-provider' },
       ],
     },
+    auth: { state: 'usable', login: 'account', expiresAt: null },
     ready: true,
     defaultModel: { model: 'a-different-choice', effort: 'quiet' },
     defaultModelToSend: { model: 'a-different-choice', effort: 'quiet' },
@@ -161,6 +172,7 @@ it('disowns an older choice answer with the same profile invalidation as its mod
   let finish!: (value: ProviderLaunchChoices) => void
   const latest: ProviderLaunchChoices = {
     list,
+    auth: { state: 'absent', why: 'no-login', reason: 'No fictional sign-in.' },
     ready: false,
     defaultModel: null,
     defaultModelToSend: null,

@@ -98,6 +98,7 @@ it.each(['unknown auth', 'refused catalogue', 'rejected read', 'omitted reason']
       if (failure === 'omitted reason')
         gate.resolve({
           list: list(provider, { ok: false, reason: 'no-profile' }),
+          auth: unknown,
           ready: null,
           defaultModel: null,
           defaultModelToSend: null,

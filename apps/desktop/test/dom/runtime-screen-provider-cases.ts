@@ -345,6 +345,7 @@ export function registerRootProviderCases(RuntimeScreen: Component) {
       ),
       resolveProviderLaunch: resolve,
       providerLaunchChoices: async ({ provider }) => ({
+        auth: { state: 'usable', login: 'account', expiresAt: null },
         ready: ready[provider],
         defaultModel: { model: `${provider}-default`, effort: null },
         defaultModelToSend: null,

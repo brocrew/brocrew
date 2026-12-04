@@ -8,7 +8,7 @@ import { CLIENT_PROVIDERS } from '../../src/renderer/src/client-provider/injecti
 import ProviderCard from '../../src/renderer/src/components/ProviderCard.vue'
 import ModelPicker from '../../src/renderer/src/components/ModelPicker.vue'
 import type { ModelList } from '../../src/shared/model-choice-contracts'
-import { modelListsForClient } from '../../src/renderer/src/client-provider/model-lists'
+import { useModelLists } from '../../src/renderer/src/composables/useModelLists'
 import { DEFAULT_PROFILE_ID } from '../../src/shared/runtime-ipc'
 import { mount, unmountAll } from './harness'
 
@@ -47,6 +47,7 @@ function card(models: ModelList['models'] = []) {
     },
     providerLaunchChoices: async () => ({
       list,
+      auth: { state: 'usable', login: 'account', expiresAt: null },
       ready: true,
       defaultModel: null,
       defaultModelToSend: null,
@@ -240,7 +241,7 @@ it('one refreshed provider catalogue feeds the drawer, the agent picker and the 
     },
   ]
   const out = card(rows(false))
-  const lists = modelListsForClient(out.api)
+  const lists = useModelLists(out.api)
   await lists.read('claude', 'fern')
   const take = vi.fn(async () => null)
   const picker = mount(

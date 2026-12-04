@@ -1,8 +1,9 @@
-import type {
-  ProviderLaunchChoices,
-  ProviderReadiness,
-  ResolveProviderLaunchInput,
-  ResolvedProviderLaunch,
+import {
+  launchStanding,
+  type ProviderLaunchChoices,
+  type ProviderReadiness,
+  type ResolveProviderLaunchInput,
+  type ResolvedProviderLaunch,
 } from '../../../shared/provider-launch'
 import type {
   ListedModel,
@@ -22,6 +23,7 @@ import {
 } from '../../../shared/model-choice'
 import type { LaunchChoices } from './launch-choices'
 import { readableError } from './session-record'
+import { observe, ownSignInFacts, ticketFor, type SignInFacts } from './sign-in-gesture'
 import type { SessionStore } from './session-store'
 
 /**
@@ -103,11 +105,19 @@ type ListDoors = Pick<
 
 /**
  * ⚑ **The holder, over a bridge it asks for only when it reads** — a thunk, so a server render that
- * draws the picker's face never reaches `window` (`useAgentStore`'s rule).
+ * draws the picker's face never reaches `window` (`useAgentStore`'s rule). Readiness follows
+ * `signInOf`: each read's sign-in answer goes there, and a newer one from any surface wins.
  */
-export function createModelLists(bridge: () => ListDoors): ModelLists {
+export function createModelLists(
+  bridge: () => ListDoors,
+  signInOf: SignInFacts = ownSignInFacts(),
+): ModelLists {
   const lists = shallowRef<Readonly<Record<string, HeldList>>>({})
-  const choices = new Map<string, Omit<ProviderLaunchChoices, 'list'>>()
+  /** What each read supplied, and the sign-in ticket it was asked under. */
+  const choices = new Map<
+    string,
+    { readonly supplied: Omit<ProviderLaunchChoices, 'list'>; readonly ticket: number }
+  >()
   const asked = new Map<string, { readonly provider: Provider; readonly profileId?: string }>()
   const inFlight = new Map<string, Promise<void>>()
   // A sign-in change invalidates outstanding reads for the affected provider.
@@ -131,6 +141,8 @@ export function createModelLists(bridge: () => ListDoors): ModelLists {
     if (running !== undefined) return running
     const ticket = tickets.get(provider) ?? 0
     const ours = (): boolean => (tickets.get(provider) ?? 0) === ticket
+    const signIn = signInOf({ provider, profileId: profileOf(profileId) })
+    const signInTicket = ticketFor(signIn)
     asked.set(key, profileId === undefined ? { provider } : { provider, profileId })
     // Keep the last answer visible while its replacement is pending.
     const previous = lists.value[key]
@@ -144,7 +156,8 @@ export function createModelLists(bridge: () => ListDoors): ModelLists {
         })
         if (ours()) {
           const { list, ...facts } = resolved
-          choices.set(key, facts)
+          observe(signIn, signInTicket, resolved.auth)
+          choices.set(key, { supplied: facts, ticket: signInTicket })
           put(key, { state: 'answered', list })
         }
       } catch (error) {
@@ -163,6 +176,23 @@ export function createModelLists(bridge: () => ListDoors): ModelLists {
     })
     inFlight.set(key, going)
     return going
+  }
+
+  /**
+   * What a read supplied. Once the sign-in holds an answer other than that read's own (another
+   * surface asked since, or the read's check timed out), readiness is judged on the held one.
+   */
+  function standingNow(
+    provider: Provider,
+    profileId: string | undefined,
+    list: ModelList,
+  ): ProviderLaunchChoices | null {
+    const read = choices.get(keyOf(provider, profileId))
+    if (read === undefined) return null
+    const fact = signInOf({ provider, profileId: profileOf(profileId) })
+    if (fact.observed === read.ticket || fact.auth === null) return { ...read.supplied, list }
+    const standing = launchStanding(fact.auth, list.notAsked)
+    return { ...read.supplied, list, auth: fact.auth, reason: undefined, ...standing }
   }
 
   /** ⚑ Asked again AFTER a read already out, so an answer from before a write is not the last word. */
@@ -194,19 +224,17 @@ export function createModelLists(bridge: () => ListDoors): ModelLists {
       )
         return { state: 'pending' }
       if (held.state === 'unread') return { state: 'settled', ready: null, reason: held.why }
-      const supplied = choices.get(key)
-      if (supplied === undefined) return { state: 'settled', ready: null, reason: null }
-      return { state: 'settled', ready: supplied.ready, reason: supplied.reason ?? null }
+      const now = standingNow(provider, profileId, held.list)
+      if (now === null) return { state: 'settled', ready: null, reason: null }
+      return { state: 'settled', ready: now.ready, reason: now.reason ?? null }
     },
     resolve(input) {
       return bridge().resolveProviderLaunch(input)
     },
     choices(provider, profileId) {
-      const key = keyOf(provider, profileId)
       const held = heldFor(provider, profileId)
-      const facts = choices.get(key)
-      return held?.state === 'answered' && !held.refreshing && facts !== undefined
-        ? { ...facts, list: held.list }
+      return held?.state === 'answered' && !held.refreshing
+        ? standingNow(provider, profileId, held.list)
         : null
     },
     read(provider, profileId, options) {

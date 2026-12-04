@@ -77,6 +77,7 @@ function selected(name = 'Fern', state = absent) {
           startsOn: null,
           lastPicked: null,
         },
+        auth: state,
         ready: true,
         defaultModel: null,
         defaultModelToSend: null,

@@ -27,6 +27,7 @@ import { useProviderUsage } from '../composables/useProviderUsage'
 import { aDialogIsOpen } from '../lib/a-dialog-is-open'
 import { useModelLists } from '../composables/useModelLists'
 import { createProviderAccess } from '../lib/provider-access'
+import { signInFact } from '../composables/useProfileSignIn'
 import { providerStanding, providerRowDetail } from '../lib/provider-row'
 import { atItsLimitSays } from '../lib/usage-limit'
 import { limitsDisplayWords } from '../lib/limits-display'
@@ -102,6 +103,7 @@ function accessFor(provider: Provider) {
       () => provider,
       () => emit('authChanged', DEFAULT_PROFILE_ID),
       () => client,
+      (pair) => signInFact(pair, client),
     )
     accesses.set(provider, access)
   }
