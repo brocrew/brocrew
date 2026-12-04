@@ -237,7 +237,7 @@ const panelToggleName = computed(() =>
 </script>
 
 <template>
-  <header class="session-header" data-cy="session-header">
+  <header class="session-header" :title="reportedAtFull || undefined" data-cy="session-header">
     <ConversationRow
       form="compact"
       id-prefix="header"
@@ -286,7 +286,11 @@ const panelToggleName = computed(() =>
         <span v-if="props.activity || reportedAt !== ''" class="now" data-cy="shelf-now">
           <ActivityPill :line="props.activity" shelf />
           <span v-if="reportedAt !== ''" class="now-dot"></span>
-          <span v-if="reportedAt !== ''" class="now-at" data-cy="shelf-last-report"
+          <span
+            v-if="reportedAt !== ''"
+            class="now-at"
+            :title="reportedAtFull"
+            data-cy="shelf-last-report"
             >last report
             <time :datetime="String(props.lastReportAt)" :title="reportedAtFull">{{
               reportedAt
@@ -672,6 +676,7 @@ const panelToggleName = computed(() =>
 /* A zero basis keeps it on the line it starts on; it grows into what is left and cuts there. */
 .now {
   display: flex;
+  overflow: hidden;
   min-width: 0;
   flex: 1 1 0;
   align-items: center;
@@ -694,7 +699,10 @@ const panelToggleName = computed(() =>
 }
 
 .now-at {
-  flex: 0 0 auto;
+  overflow: hidden;
+  min-width: 0;
+  flex: 0 1 auto;
+  text-overflow: ellipsis;
 }
 
 .liveness.auto .dot {
