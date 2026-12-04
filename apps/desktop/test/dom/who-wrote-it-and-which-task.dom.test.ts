@@ -494,7 +494,7 @@ describe('688 §6 · F3 — while an amber line stands, the stat is neutral', ()
   it('🔴 stopped work alone: the same — its line is amber too', async () => {
     const m = await thePage({ stalled: true })
     expect(visible(m.q('persons-queue-stall-says-work_x'))).toBe(true)
-    expect(words(m.q('waiting-intro'))).toBe('Nothing needs you.')
+    expect(words(m.q('waiting-intro'))).toBe('1 thing needs you.')
     expect(inked(m, [tokenInk(m, '--success')])).toEqual([])
   })
 

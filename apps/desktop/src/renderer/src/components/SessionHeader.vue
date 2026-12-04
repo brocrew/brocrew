@@ -460,7 +460,7 @@ const panelToggleName = computed(() =>
         data-cy="toggle-session-panel"
         @click="emit('toggleDrawer')"
       >
-        <svg class="icon"><use href="#i-alert" /></svg>
+        <svg class="icon"><use href="#i-bot" /></svg>
         <span
           v-if="props.waiting > 0"
           class="badge"

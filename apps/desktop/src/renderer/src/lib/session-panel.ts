@@ -87,6 +87,8 @@ export interface SessionPanel {
    * agent works, and a badge that is always lit is a badge nobody reads.
    */
   waiting: number
+  /** Those of them this app never routed: no other list shows them, so they are the person's. */
+  unrouted: number
   /**
    * True when there are no waiting cards, running sub-agents or workflows, or open checklist.
    * Assets, detached work and schedules do not affect this value.
@@ -194,6 +196,7 @@ export function panelEmptyWords(
  */
 export function sessionPanel(state: TranscriptState): SessionPanel {
   const questions: PanelEntry[] = []
+  let unrouted = 0
   const permissions: PanelEntry[] = []
   /**
    * The LAST checklist, not the one the current turn is updating. `state.planId` is nulled when a
@@ -218,6 +221,8 @@ export function sessionPanel(state: TranscriptState): SessionPanel {
       })
     }
     if (!isAwaitingAnswer(item)) continue
+    if ((item.kind === 'permission' || item.kind === 'userInput') && item.routed !== true)
+      unrouted++
     if (item.kind === 'permission') {
       permissions.push({
         key: item.id,
@@ -292,6 +297,7 @@ export function sessionPanel(state: TranscriptState): SessionPanel {
     // `permission_request` card, counted above like any other, by the same code, with no special
     // case here at all.
     waiting,
+    unrouted,
     // Assets and detached work leave the empty state alone. A running workflow makes the panel
     // nonempty. Its open request cards count toward waiting separately.
     empty: waiting === 0 && agents.length === 0 && workflows.length === 0 && todo === null,

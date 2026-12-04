@@ -475,11 +475,15 @@ const cornerKind = computed(() =>
   top: 85%;
   left: 85%;
 }
-/* ⚑ F023 · the top-left corner, in the accent: work the agent left behind, not a thing it needs. */
+/* ⚑ F023 · the top-left corner, in the accent: work the agent left behind, not a thing it needs.
+   Waiting on another agent is quiet: nothing there is the person's. */
 .work-mark {
   top: 15%;
   left: 15%;
   background: var(--accent);
+}
+.work-mark[data-mark='waiting'] {
+  background: var(--muted);
 }
 
 /* Not `.icon` — that class is 16px and `currentColor`, and this glyph is neither: it is the plate's

@@ -361,6 +361,7 @@ describe('the panel subscribes to nothing', () => {
       workflows: [],
       todo: null,
       waiting: 0,
+      unrouted: 0,
       empty: true,
       // ⛔ The fourth thing the panel now knows and does not list (250) — false on a fresh fold,
       // because a registry nobody has stated is empty and `dropped` is zero with it.

@@ -141,7 +141,7 @@ export type {
 } from './message-records'
 import type { FindFilesAsked, FoundFiles } from './kept-file-search'
 import { KeptFiles } from './kept-files'
-import { WaitingCount, waitingTotal } from './waiting-count'
+import { WaitingCount, theWorkListsPieces, waitingTotal } from './waiting-count'
 import { startRecordedMessage } from './start-recorded-message'
 import { AskRecording } from './host-split/ask-recording'
 import { ReplyDelivery } from './host-split/reply-delivery'
@@ -9125,11 +9125,9 @@ export class RuntimeHost implements LiveHost {
   }
 
   /**
-   * 731 · **how much waits on a person**, in the main process: the queue's questions, decisions,
-   * instruction asks, server requests and replies ({@link readWorkspace}'s count), the work that
-   * needs a look, the agents whose provider must be chosen, and the cards a running conversation
-   * holds that nothing routed. ⚑ One number for the Dock and every window; the page's rows are
-   * drawn from the page's own reads.
+   * 731 · **how much waits on a person**: {@link readWorkspace}'s count, every piece the work list
+   * draws, the agents whose provider must be chosen, and the cards nothing routed. ⚑ One number
+   * for the Dock and every window.
    */
   waitingOnAPerson(): number {
     const reading = this.forAPerson(
@@ -9138,9 +9136,12 @@ export class RuntimeHost implements LiveHost {
         // The window's own reading of the same moment: one composition serves both.
         const queue = this.readWorkspace().needsYou
         const incidents = this.readWorkIncidentsForAPerson()
+        const others = [this.stalledWorkForAPerson(), this.stoppedWorkForAPerson()]
+        const work = theWorkListsPieces(incidents, ...others)
         const count = waitingTotal({
           queue: queue.counted === 'not-at-all' ? 0 : queue.count,
           incidents: incidents.rows.length,
+          undriven: work.undriven,
           providers: this.agentKnowledge
             .identityUseNow(this.deps.store.agentIdentities())
             .filter((use) => use.runsOn.from === 'its-conversations-differ').length,
@@ -9151,8 +9152,7 @@ export class RuntimeHost implements LiveHost {
           (queue.counted === 'short' ? Math.max(1, queue.unread) : 0) +
           this.instructionAsksCounted().rowsUnread +
           this.mcpServerRequestsCounted().rowsUnread +
-          incidents.rowsUnread +
-          (incidents.ledgersSkipped ?? 0)
+          work.unread
         return { count, unread }
       },
       // A short answer is composed again at the next ask.

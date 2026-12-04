@@ -18,6 +18,8 @@ import {
   LEAVE_PLAN_LABEL,
   LEAVE_PLAN_TITLE,
 } from '../lib/plan-mode'
+import { owedInConversation } from '../lib/owed-here'
+import { usePersonsQueue } from '../lib/persons-queue'
 import { sessionPanel } from '../lib/session-panel'
 import { aSurfaceMayOpenADocument } from '../lib/opening-a-document'
 import { A_COMMAND_HAS_NOT_ANSWERED } from '../lib/session-store'
@@ -85,6 +87,11 @@ const control = computed(() => props.record.control)
  * so it cannot receive a summary that disagrees with that state.
  */
 const panel = computed(() => sessionPanel(control.value))
+const persons = usePersonsQueue()
+/** What waits on the person here: the panel button and its tab say nothing else. */
+const waitingOnYou = computed(() =>
+  owedInConversation(persons, props.record.sessionId, panel.value.unrouted),
+)
 
 const { cast, treeFiles, gaveOut, waitsOnPurpose, ownWait, takenIn, goToConversation } =
   useConversationCast(props)
@@ -333,7 +340,7 @@ onUnmounted(() => {
       :session="props.record.meta"
       :status="control.status"
       :drawer-open="props.drawerOpen"
-      :waiting="panel.waiting"
+      :waiting="waitingOnYou"
       :facets="agentFacets"
       :provider-limit="providerLimit"
       :waits-on-purpose="waitsOnPurpose"
@@ -626,7 +633,7 @@ onUnmounted(() => {
         :recorded="props.record.phase === 'recorded'"
         :pick-model="props.pickModel"
         :capabilities="props.capabilities"
-        :waiting="panel.waiting"
+        :waiting="waitingOnYou"
         :facets="agentFacets"
         :agent-state="agentState"
         :provider-limit="providerLimit"

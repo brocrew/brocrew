@@ -15,7 +15,7 @@ export const DRAWER_TABS = [
   {
     id: 'open',
     label: 'Agent',
-    icon: '#i-alert',
+    icon: '#i-bot',
     /**
      * Where a permission or a question waits — the only tab that can demand attention — and the
      * agent's own card, which holds its model, reasoning, plan mode and approvals.

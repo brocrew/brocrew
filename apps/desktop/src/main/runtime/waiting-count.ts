@@ -65,6 +65,8 @@ export interface WaitingParts {
   readonly queue: number
   /** Work that needs a person's look. */
   readonly incidents: number
+  /** Other pieces the work list draws: stalled with nobody told, and stopped by the person. */
+  readonly undriven: number
   /** Agents whose provider the person must choose. */
   readonly providers: number
   /** Cards a running conversation holds that this app never routed, so no read lists them. */
@@ -72,5 +74,24 @@ export interface WaitingParts {
 }
 
 export function waitingTotal(parts: WaitingParts): number {
-  return parts.queue + parts.incidents + parts.providers + parts.unrouted
+  return parts.queue + parts.incidents + parts.undriven + parts.providers + parts.unrouted
+}
+
+interface Walked {
+  readonly rows: readonly { readonly piece: string }[]
+  readonly rowsUnread: number
+  readonly ledgersSkipped?: number
+}
+
+/** The work list's other pieces beside its incidents, each once, and what none of the reads could read. */
+export function theWorkListsPieces(incidents: Walked, ...others: readonly Walked[]) {
+  const listed = new Set(incidents.rows.map((one) => one.piece))
+  const undriven = new Set(
+    others.flatMap((walk) => walk.rows.map((one) => one.piece)).filter((one) => !listed.has(one)),
+  )
+  const unread = [incidents, ...others].reduce(
+    (sum, walk) => sum + walk.rowsUnread + (walk.ledgersSkipped ?? 0),
+    0,
+  )
+  return { undriven: undriven.size, unread }
 }

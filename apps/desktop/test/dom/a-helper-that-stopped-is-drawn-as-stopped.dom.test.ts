@@ -164,10 +164,10 @@ describe('a stopped piece under Waiting on you', () => {
     ] as const) {
       assertDrawn(el, what)
     }
-    // It is owed by nobody: drawn in its list, and counted nowhere.
+    // The list draws it, so its pill and the line at the top count it.
     expect(m.q('waiting-pill-work').getAttribute('aria-selected')).toBe('true')
-    expect(read(m.q('waiting-pill-count-work'))).toBe('0')
-    expect(read(m.q('waiting-intro'))).toBe('Nothing needs you.')
+    expect(read(m.q('waiting-pill-count-work'))).toBe('1')
+    expect(read(m.q('waiting-intro'))).toBe('1 thing needs you.')
   })
 
   it('says “its giver” when the row names no giver', async () => {
