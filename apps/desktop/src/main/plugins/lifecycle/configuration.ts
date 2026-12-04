@@ -17,7 +17,9 @@ export async function applyPluginConfiguration(
     redirect: 'error',
     headers: { ...admin.headers, 'Content-Type': 'application/json' },
     body: JSON.stringify({ payload, configRevision }),
-    signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]),
+    // Long enough for a slow first start (a first Chrome window took 8.5 s), and shorter than
+    // the Settings channel's 180 s call limit, so a stuck change fails on its own page.
+    signal: AbortSignal.any([signal, AbortSignal.timeout(150_000)]),
   })
   const reply = await response.json()
   if (!response.ok)

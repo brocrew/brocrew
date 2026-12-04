@@ -220,6 +220,54 @@ describe.skipIf(process.platform === 'win32')(
       expect(fetch).toHaveBeenCalledOnce()
       expect(route.launches).toHaveLength(1)
     })
+    it('keeps a person-requested Open alive through a slow first window', async () => {
+      const f = await fixture()
+      await f.controller.install(f.handle, 'chrome')
+      const active = f.state.exportActivation().entries[0]!
+      const route = await chromeAdminRouteFixture(f.parent, { openDelayMs: 5500 })
+      vi.stubGlobal('fetch', route.request)
+      await f.controller.applyProfile(f.handle, {
+        pluginId: 'chrome',
+        installId: active.installId,
+        incarnation: active.incarnation,
+        revision: 0,
+        proposal: { action: 'open-window', profile: 'birch' },
+      })
+      expect(route.statuses).toEqual([200])
+      expect(await route.snapshot()).toMatchObject({ name: 'birch', open: true })
+    }, 15_000)
+    it('releases the Settings queue when the requesting app disconnects during Open', async () => {
+      const f = await fixture()
+      await f.controller.install(f.handle, 'chrome')
+      const active = f.state.exportActivation().entries[0]!
+      const route = await chromeAdminRouteFixture(f.parent, { openDelayMs: 5500 })
+      vi.stubGlobal('fetch', route.request)
+      const client = await settingsClient(f, closers, async () => ({
+        profiles: [await route.snapshot()],
+        tabs: [],
+      }))
+      const screen = await client.screen('chrome')
+      const opening = screen.peer.proposeConfig(
+        { action: 'open-window', profile: 'birch' },
+        0,
+        screen.binding,
+        new AbortController().signal,
+      )
+      const result = opening.then(
+        () => false,
+        () => true,
+      )
+      await vi.waitFor(() => expect(route.launches).toHaveLength(1))
+      closers.pop()
+      await client.close()
+      expect(await result).toBe(true)
+      await vi.waitFor(async () =>
+        expect(await route.snapshot()).toMatchObject({ name: 'birch', open: false }),
+      )
+      await expect(
+        f.controller.profileRevision(f.handle, 'chrome', active.installId),
+      ).resolves.toBe(1)
+    })
     it('refreshes after real Settings enable/disable Apply without mistaking a committed change for unavailability', async () => {
       const f = await fixture()
       await f.controller.install(f.handle, 'chrome')

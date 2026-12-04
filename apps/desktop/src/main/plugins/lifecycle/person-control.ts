@@ -156,6 +156,7 @@ export async function servePersonPluginControl(options: {
     // Each connection has its own challenge and counter.
     socket.write(challenge + '\n')
     let negotiatedRefusals = false
+    const disconnected = new AbortController()
     const channel = new PersonChannel(
       socket,
       challenge,
@@ -438,7 +439,7 @@ export async function servePersonPluginControl(options: {
           case 'apply':
             if (!session.ledgerV2 && request.revision > 4095)
               throw new PluginSupervisorError('incompatible')
-            await options.controller.applyProfile(handle, request)
+            await options.controller.applyProfile(handle, request, disconnected.signal)
             return true
           case 'read': {
             const screen = options.controller.screen(handle, request.pluginId)
@@ -503,6 +504,7 @@ export async function servePersonPluginControl(options: {
     sessions.add(session)
     channels.add(channel)
     channel.onClose(() => {
+      disconnected.abort()
       clearTimeout(authentication)
       session.lost = true
       for (const abort of session.transfers.values()) abort.abort()

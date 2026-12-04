@@ -429,7 +429,6 @@ export function startBridge(options: {
     async pair() {
       if (closing || wipeOnExit) return false
       try {
-        // Inside the five seconds the app gives a settings change.
         const reply = await call('/pair', {}, { timeoutMs: 4500 })
         const next = reply.status === 200 ? parseStatus(reply.body) : null
         if (next) {

@@ -1,11 +1,12 @@
 // Inert test adapter: execute the package's actual route with a fake browser, never Chrome.
 import { EventEmitter } from 'node:events'
+import { setTimeout as delay } from 'node:timers/promises'
 import { createRequire } from 'node:module'
 import { dirname, resolve, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
 const require = createRequire(resolve(root, 'apps/desktop/package.json'))
-export async function chromeAdminRouteFixture(directory) {
+export async function chromeAdminRouteFixture(directory, { openDelayMs = 0 } = {}) {
   const { build } = require(require.resolve('esbuild', { paths: [require.resolve('vite')] }))
   const bundle = join(directory, 'fictional-admin-route.cjs')
   await build({
@@ -54,11 +55,21 @@ export async function chromeAdminRouteFixture(directory) {
         },
       },
       browser,
-      opener: { open: (name) => browser.ensure(name) },
+      opener: {
+        async open(name, signal) {
+          await browser.ensure(name)
+          try {
+            if (openDelayMs) await delay(openDelayMs, undefined, { signal })
+          } catch (error) {
+            await browser.close()
+            throw error
+          }
+        },
+      },
       logger: { info() {}, warn() {} },
     },
   )
-  async function dispatch(handler, request) {
+  async function dispatch(handler, request, signal) {
     let status, body
     const response = Object.assign(new EventEmitter(), {
       locals: {},
@@ -70,9 +81,15 @@ export async function chromeAdminRouteFixture(directory) {
         body = value
       },
     })
-    await handler(request, response, (error) => {
-      throw error
-    })
+    const disconnected = () => response.emit('close')
+    signal?.addEventListener('abort', disconnected, { once: true })
+    try {
+      await handler(request, response, (error) => {
+        throw error
+      })
+    } finally {
+      signal?.removeEventListener('abort', disconnected)
+    }
     return { status, body }
   }
   return {
@@ -99,10 +116,12 @@ export async function chromeAdminRouteFixture(directory) {
       const handler = routes.get(
         path === '/configuration' ? '/v1/configuration' : '/v1/profiles/:name/' + kind,
       )
-      const { status, body } = await dispatch(handler, {
-        params: { name: 'birch' },
-        body: JSON.parse(init.body),
-      })
+      const { status, body } = await dispatch(
+        handler,
+        { params: { name: 'birch' }, body: JSON.parse(init.body) },
+        init.signal,
+      )
+      if (init.signal?.aborted) throw init.signal.reason
       statuses.push(status)
       return new Response(JSON.stringify(body), { status })
     },

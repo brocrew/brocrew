@@ -1462,6 +1462,7 @@ export class PluginLifecycleController {
       revision: number
       proposal: unknown
     },
+    callerSignal?: AbortSignal,
   ): Promise<void> {
     await this.withPlugin(input.pluginId, async () => {
       const screen = this.screen(handle, input.pluginId)
@@ -1478,7 +1479,12 @@ export class PluginLifecycleController {
       this.profileCalls.set(input.pluginId, abort)
       try {
         if (!this.admitted(handle, input.pluginId, input.installId)) return refuse()
-        await applyPluginConfiguration(connection, input.proposal, input.revision, abort.signal)
+        await applyPluginConfiguration(
+          connection,
+          input.proposal,
+          input.revision,
+          callerSignal ? AbortSignal.any([abort.signal, callerSignal]) : abort.signal,
+        )
         if (!this.admitted(handle, input.pluginId, input.installId)) return refuse()
       } finally {
         if (this.profileCalls.get(input.pluginId) === abort)
