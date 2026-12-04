@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import type { Options, SDKMessage } from '@anthropic-ai/claude-agent-sdk'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { ClaudeRuntime } from '../src/claude/claude-runtime'
+import { CLAUDE_CONFIG_LAYOUT } from '../src/claude/configuration'
 import { AsyncQueue } from '../src/internal/async-queue'
 
 const PROFILE_HOOKS = {
@@ -162,6 +163,16 @@ describe('Claude profile settings hooks', () => {
       expect(options.hooks?.PreToolUse).toHaveLength(2)
     },
   )
+
+  it('says the profile settings give hooks too, since a launch from an app-made home passes them', async () => {
+    settingsFile(join(providerHome, 'settings.json'), { hooks: PROFILE_HOOKS })
+
+    expect((await launch('start')).settings).toMatchObject({ hooks: PROFILE_HOOKS })
+    const note = CLAUDE_CONFIG_LAYOUT.files.find((one) => one.name === 'settings.json')?.note
+    expect(note).toMatch(/hooks in a home this app made/)
+    expect(note).not.toMatch(/nothing else in it is loaded/)
+    expect(CLAUDE_CONFIG_LAYOUT.model).toMatch(/hooks in a home this app made/)
+  })
 
   it('does not turn an unmanaged home into a profile hook source', async () => {
     const unmanaged = join(root, 'unmanaged')
