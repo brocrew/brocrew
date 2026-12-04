@@ -61,7 +61,20 @@ it('runs the installed program with no tools, MCP, hooks or history and no app c
   expect(options.env).not.toHaveProperty('ANTHROPIC_API_KEY')
   expect(options.env).not.toHaveProperty('CLAUDE_CODE_OAUTH_TOKEN')
   expect(options.env).not.toHaveProperty('CLAUDE_CONFIG_DIR')
-  expect(options.timeoutMs).toBe(8_000)
+})
+
+it('waits as long as a working check takes on a slow Mac, and gives up before the app stops waiting', async () => {
+  // Timed on an idle slow Mac: 20 runs of this check, median 3.6 s, the slowest 9.09 s.
+  const slowest = 9_090
+  const run = vi.fn<RunAProgram>(async (_program, _args, { timeoutMs }) => ({
+    code: 0,
+    timedOut: slowest > timeoutMs,
+  }))
+  const result = await probeClaudeCodeLogin({ findProgram: () => '/fake/claude', env: {}, run })
+  expect(result.state).toBe('usable')
+  const { timeoutMs, stopGraceMs = 0 } = run.mock.calls[0]![2]
+  // The app stops waiting for any sign-in check at 35 s.
+  expect(timeoutMs + stopGraceMs).toBeLessThan(35_000)
 })
 
 it('does not start a cancelled or missing program, and never exposes thrown diagnostics', async () => {

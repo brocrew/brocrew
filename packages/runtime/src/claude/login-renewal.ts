@@ -43,6 +43,13 @@ export const CLAUDE_RENEWAL_ARGS: readonly string[] = [
 const CLAUDE_RENEWAL_TIME_LIMIT_MS = 60_000
 
 /**
+ * How long a sign-in check's run may take. The check is the same model call as a renewal, and on a
+ * slow Mac a working one can take more than 9 s. It is stopped before the app stops waiting for
+ * any sign-in check (35 s), so the check's own "timed out" is the answer that is shown.
+ */
+const CLAUDE_CHECK_TIME_LIMIT_MS = 30_000
+
+/**
  * How long a login a run could not renew waits before a later check or start tries it again, so a
  * passing failure, such as a network not back after the Mac wakes, does not read as signed out.
  */
@@ -272,7 +279,7 @@ export async function probeClaudeCodeLogin(seams: ClaudeRenewalSeams): Promise<A
           ...claudeRenewalEnv(seams.env, seams.platform, program, NOT_HANDED_TO_THE_CHECK),
           CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1',
         },
-        timeoutMs: seams.timeLimitMs ?? 8_000,
+        timeoutMs: seams.timeLimitMs ?? CLAUDE_CHECK_TIME_LIMIT_MS,
         stopGraceMs: seams.stopGraceMs ?? 1_000,
         ...(seams.signal === undefined ? {} : { signal: seams.signal }),
       },
