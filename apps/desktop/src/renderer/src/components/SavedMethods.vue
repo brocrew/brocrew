@@ -69,8 +69,7 @@ const refusals: Record<string, string> = {
   'not-latest-change': 'Changed since this preview. Reload the history.',
   'nothing-to-restore': "This change can't be undone against the current files.",
   'unfinished-change': 'An interrupted change needs to be checked first.',
-  'history-unreadable':
-    "BroCrew couldn't read the change history. Read it again before trying a change.",
+  'history-unreadable': 'Can’t read the change history. Press “Read again”.',
   'no-interrupted-change': 'There is no interrupted change to check.',
   'settlement-pending': "The observation couldn't be recorded. Read the history again.",
   'confirmation-required': 'Confirm the preview before making this change.',
@@ -499,7 +498,7 @@ function historyPage(next: number): void {
           aria-label="Text selected for deletion"
           >{{ preview.text }}</pre>
         <p v-if="preview.itemKind === 'index'" data-cy="method-index-warning">
-          Deletes the index; new conversations won't be told of methods. Method files stay.
+          Deletes only the index. Method files stay, but new conversations won’t be told of them.
         </p>
         <p v-else-if="preview.itemKind === 'missing-reference'">
           This removes the index references to this missing file.

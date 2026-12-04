@@ -34,7 +34,7 @@ export function todoAnsweredSays(askedByName: string, done: boolean): string {
 /** The two things a person can do about a piece another conversation gave, or the one for theirs. */
 function whatToDo(giverName: string | null, gaveIt: boolean): string {
   if (!gaveIt) return 'Look to see where it stands.'
-  return `Look, or take it back for ${giverName ?? 'its giver'} to redo or give again.`
+  return `Look, or take it back for ${giverName ?? 'its giver'}.`
 }
 
 const SAID: Readonly<Record<WorkIncidentKind, (one: WorkIncident, now: number) => string>> = {
@@ -46,14 +46,13 @@ const SAID: Readonly<Record<WorkIncidentKind, (one: WorkIncident, now: number) =
       : `${one.label} with ${one.holderName} stopped: ${undrivenSentence(one.cause)}.`,
   'wait-target-ended': (one) =>
     `${one.label} with ${one.holderName} is waiting on something that has ended.`,
-  'wait-target-missing': (one) =>
-    `${one.label} with ${one.holderName} is waiting on something this app can no longer find.`,
+  'wait-target-missing': (one) => `${one.label} with ${one.holderName} waits on something missing.`,
   'wait-circular': (one) =>
     one.other === undefined
       ? `${one.label} with ${one.holderName} waits on work that waits back on it.`
       : `${one.label} with ${one.holderName} and ${one.other} wait on each other.`,
   'notice-not-delivered': (one) =>
-    `${one.label} with ${one.holderName} stopped, and the notice to ${one.giverName ?? one.holderName} did not arrive.`,
+    `${one.label} with ${one.holderName} stopped; ${one.giverName ?? one.holderName} wasn’t told.`,
   'recovery-pending': (one, now) => {
     const recovery = recoveryOf(one)
     if (recovery === undefined) return `${one.label} with ${one.holderName} picks up again.`

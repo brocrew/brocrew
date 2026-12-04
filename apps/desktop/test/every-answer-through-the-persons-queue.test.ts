@@ -390,7 +390,7 @@ describe('476 · every compact answer that reaches the host, plus the blocked pe
       },
       {
         label: 'Reject',
-        copy: 'the request is declined and the agent is told nothing was answered',
+        copy: 'declines; the agent is told nothing was answered',
         response: { kind: 'reject' } as const,
         outcome: 'rejected' as const,
       },
@@ -448,7 +448,7 @@ describe('476 · every compact answer that reaches the host, plus the blocked pe
       },
       {
         label: 'Reject',
-        copy: 'the request is declined and the agent is told nothing was answered',
+        copy: 'declines; the agent is told nothing was answered',
         response: { kind: 'reject' } as const,
         outcome: 'rejected' as const,
       },

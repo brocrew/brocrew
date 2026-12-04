@@ -142,16 +142,16 @@ export const PANEL_EMPTY_WORDS = {
   quiet: {
     head: NOTHING_OPEN_HEAD,
     // This panel lists provider sub-agents. Work given to another app conversation is recorded elsewhere.
-    body: 'Running sub-agents, workflows and the checklist appear here too, while they are open.',
+    body: 'Running sub-agents, workflows and checklists also show here.',
   },
   running: {
     head: NOTHING_OPEN_HEAD,
-    body: `Work this conversation started is ${BACKGROUND_WORD.running} — it is listed above the composer.`,
+    body: `Work ${BACKGROUND_WORD.running} is listed above the composer.`,
   },
   /** Report work without pointing to a list when the provider supplied no listable rows. */
   unnamed: {
     head: NOTHING_OPEN_HEAD,
-    body: `Work this conversation started is ${BACKGROUND_WORD.running} — this conversation cannot say what it is.`,
+    body: `Background work is ${BACKGROUND_WORD.running}. No details.`,
   },
   /** The schedule bar can draw with only a dropped count, so report its presence without promising rows. */
   scheduled: {
@@ -161,7 +161,7 @@ export const PANEL_EMPTY_WORDS = {
   /** The Work tab includes finished pieces, so report that work was given whenever it has rows. */
   gaveWork: {
     head: NOTHING_OPEN_HEAD,
-    body: 'This conversation has given out work — it is on the Work tab.',
+    body: 'Given work is on the “Work” tab.',
   },
 } as const
 

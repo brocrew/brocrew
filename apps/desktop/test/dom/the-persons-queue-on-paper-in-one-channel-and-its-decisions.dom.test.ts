@@ -594,9 +594,7 @@ describe('§12 · 468 · the sentence in the gap, and the refusal that used to b
     expect(permissionButtons(m.q(`persons-queue-row-${KEY}`))).toHaveLength(0)
     const said = m.q(`persons-queue-no-answer-${KEY}`)
     expect(visible(said)).toBe(true)
-    expect(said.innerText.trim()).toBe(
-      'An answer is already on its way — waiting for the conversation to settle.',
-    )
+    expect(said.innerText.trim()).toBe('Answer already on its way.')
   })
 
   it('⛔ …and the control: an unpressed row draws buttons and no sentence at all', async () => {
@@ -613,9 +611,7 @@ describe('§12 · 468 · the sentence in the gap, and the refusal that used to b
     supply(ONE, { held: HELD, answerable: new Map(), answeredFromHere: new Set([KEY]) })
     const m = await overlay(1180)
     const said = m.q(`persons-queue-no-answer-${KEY}`)
-    expect(said.innerText.trim()).toBe(
-      'That was answered from this window — this list has not caught up yet.',
-    )
+    expect(said.innerText.trim()).toBe('Already answered here.')
     // 🔴 **The false instruction is GONE.** Before 468 this row told the person to open the conversation.
     expect(said.innerText).not.toContain('Open the conversation to answer')
     // ⛔ …and the row is still in the list, because the ledger has not been asked again. 468 moved

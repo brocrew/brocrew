@@ -342,27 +342,27 @@ describe('work that needs you', () => {
   const cases: [WorkIncident, string][] = [
     [
       incident(),
-      'W3.1 with Ada is marked waiting, but not on anything. Look, or take it back for BroBot to redo or give again.',
+      'W3.1 with Ada is marked waiting, but not on anything. Look, or take it back for BroBot.',
     ],
     [
       incident({ kind: 'stopped', cause: 'app_restarted' }),
-      'W3.1 with Ada stopped: the app restarted while it was open. Look, or take it back for BroBot to redo or give again.',
+      'W3.1 with Ada stopped: the app restarted while it was open. Look, or take it back for BroBot.',
     ],
     [
       incident({ kind: 'wait-target-ended', giverName: null }),
-      'W3.1 with Ada is waiting on something that has ended. Look, or take it back for its giver to redo or give again.',
+      'W3.1 with Ada is waiting on something that has ended. Look, or take it back for its giver.',
     ],
     [
       incident({ kind: 'wait-target-ended' }),
-      'W3.1 with Ada is waiting on something that has ended. Look, or take it back for BroBot to redo or give again.',
+      'W3.1 with Ada is waiting on something that has ended. Look, or take it back for BroBot.',
     ],
     [
       incident({ kind: 'wait-target-missing' }),
-      'W3.1 with Ada is waiting on something this app can no longer find. Look, or take it back for BroBot to redo or give again.',
+      'W3.1 with Ada waits on something missing. Look, or take it back for BroBot.',
     ],
     [
       incident({ kind: 'notice-not-delivered' }),
-      'W3.1 with Ada stopped, and the notice to BroBot did not arrive. Look, or take it back for BroBot to redo or give again.',
+      'W3.1 with Ada stopped; BroBot wasn’t told. Look, or take it back for BroBot.',
     ],
   ]
   it.each(cases)('names the agent, the piece and the cause: %#', async (one, words) => {
@@ -527,11 +527,11 @@ describe('picking work back up', () => {
   it.each([
     [
       'recovery-declined',
-      'W4.1 with Ali was not picked back up. Look, or take it back for BroBot to redo or give again.',
+      'W4.1 with Ali was not picked back up. Look, or take it back for BroBot.',
     ],
     [
       'recovery-failed',
-      'W4.1 with Ali could not be picked back up. Look, or take it back for BroBot to redo or give again.',
+      'W4.1 with Ali could not be picked back up. Look, or take it back for BroBot.',
     ],
   ] as const)('%s says so, with Look and Take back', async (kind, words) => {
     supply({ incidents: [recovery({ kind })] })
@@ -556,11 +556,11 @@ describe('picking work back up', () => {
     ],
     [
       { kind: 'recovery-declined', recovery: { because: 'sign-in', resumesAt: null } },
-      'W4.1 with Ali was not picked back up after a sign-in problem. Look, or take it back for BroBot to redo or give again.',
+      'W4.1 with Ali was not picked back up after a sign-in problem. Look, or take it back for BroBot.',
     ],
     [
       { kind: 'recovery-failed', recovery: { because: 'program', resumesAt: null } },
-      'W4.1 with Ali could not be picked back up after its program stopped. Look, or take it back for BroBot to redo or give again.',
+      'W4.1 with Ali could not be picked back up after its program stopped. Look, or take it back for BroBot.',
     ],
     [
       { kind: 'recovery-pending', recovery: { because: 'app-restart', resumesAt: null } },
@@ -568,11 +568,11 @@ describe('picking work back up', () => {
     ],
     [
       { kind: 'recovery-declined', recovery: { because: 'app-restart', resumesAt: null } },
-      'W4.1 with Ali was not picked back up after BroCrew restarted. Look, or take it back for BroBot to redo or give again.',
+      'W4.1 with Ali was not picked back up after BroCrew restarted. Look, or take it back for BroBot.',
     ],
     [
       { kind: 'recovery-failed', recovery: { because: 'app-restart', resumesAt: null } },
-      'W4.1 with Ali could not be picked back up after BroCrew restarted. Look, or take it back for BroBot to redo or give again.',
+      'W4.1 with Ali could not be picked back up after BroCrew restarted. Look, or take it back for BroBot.',
     ],
   ] as const)('says why and when, where the host says them: %#', async (over, words) => {
     supply({ incidents: [recovery(over as Partial<WorkIncident>)] })

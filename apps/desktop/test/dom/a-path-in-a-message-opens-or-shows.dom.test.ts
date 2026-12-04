@@ -351,7 +351,7 @@ describe('the path and its two icons', () => {
     controlFor(view, 'projects/x/report.md')!.click()
     await settle()
     expect(view.q('message-path-failure').textContent?.trim()).toBe(
-      "That file isn't there any more. Ask the agent where it is now.",
+      'That file is gone. Ask the agent where it is.',
     )
   })
 })

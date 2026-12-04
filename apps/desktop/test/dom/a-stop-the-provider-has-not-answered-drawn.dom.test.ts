@@ -55,7 +55,7 @@ const PANE_H = 900
 
 /** ⚑ R83's two sentences in a Codex conversation, verbatim ONCE — rule 5 pins them by function. */
 const CODEX_HAS_NOT_ANSWERED = 'Codex has not answered the stop asked for by a person'
-const CODEX_STOP_JOINS = `${CODEX_HAS_NOT_ANSWERED} — while that ask stands, Stop joins it rather than asking Codex again`
+const CODEX_STOP_JOINS = `${CODEX_HAS_NOT_ANSWERED}. Until it answers, Stop won’t ask again`
 
 /** ⚑ The busy Stop, the frozen Stop, and the busy foot's tail — R43's words since `737`. */
 // ⚑ **737 · `730` F-3** — the Stop's own words in R43's (`A_STOP_ASKS_THE_TURN`).
@@ -136,11 +136,11 @@ describe('§1 · a running Codex conversation whose Stop Codex has not answered'
     expect(text(foot)).toBe(`${CODEX_STOP_JOINS}. Esc is Stop; type to queue a message.`)
     expect(visible(foot)).toBe(true)
     // ⚑ Drawn in full at the composer's own width (`--measure-composer`, 820 px here): at the 12 px
-    // floor the sentence is wider than that, so it takes two lines and none of it is cut. The foot
-    // wraps, so a longer asker wraps rather than is cut (§1b).
+    // floor the sentence fits that on one line, and none of it is cut. The foot wraps, so a longer
+    // asker wraps rather than is cut (§1b).
     assertDrawn(foot, 'the composer’s foot with R83’s words', m.host)
     expect(foot.getBoundingClientRect().width).toBeLessThanOrEqual(820)
-    expect(lineCount(foot)).toBe(2)
+    expect(lineCount(foot)).toBe(1)
     expect(getComputedStyle(foot).whiteSpace).toBe('normal')
 
     // ⚑ The press itself is unchanged: ONE `interrupt`, and the join is the host's (`723` §2).
@@ -173,7 +173,7 @@ describe('§1 · a running Codex conversation whose Stop Codex has not answered'
     assertDrawn(r83Lines(m)[0]!, 'R83’s notice beside the drawer', m.host)
     const foot = m.q('composer-hint')
     expect(text(foot)).toBe(
-      `${says} — while that ask stands, Stop joins it rather than asking Codex again. Esc is Stop; type to queue a message.`,
+      `${says}. Until it answers, Stop won’t ask again. Esc is Stop; type to queue a message.`,
     )
     expect(visible(foot)).toBe(true)
     // ⚑ Narrower than the pane's own composer, and too narrow for the sentence on one line…

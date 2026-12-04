@@ -1141,7 +1141,7 @@ it('250 · “idle” is not true — the cron’s wire and the three surfaces',
   expect(said.pill, 'the header pill at turn end').toBe('Still running')
   expect(said.railWord, 'the rail row at turn end').toBe('claude · still running')
   expect(said.panelBody, 'the panel’s sentence at turn end').toContain(
-    'still running — it is listed above the composer',
+    'still running is listed above the composer',
   )
   // …and the app would really have drawn that paragraph, rather than the probe reporting words from
   // a surface `SessionPanel.vue` had no reason to render.

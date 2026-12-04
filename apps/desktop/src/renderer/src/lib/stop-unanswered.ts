@@ -98,7 +98,7 @@ export function stopUnansweredSays(
  * `interrupt_agent` or an interrupt-and-send, which this person never pressed as Stop — and a
  * person's Stop joins those too (`RuntimeHost.interrupt`).
  *
- * ⚠️ **730 review · "while that ask stands", said and not assumed**: the host stops joining the
+ * ⚠️ **730 review · "until it answers", said and not assumed**: the host stops joining the
  * moment the provider answers, late or not, and no row says a late answer (`723` F-7) — so the
  * condition is on screen rather than a promise the next press may break.
  */
@@ -107,8 +107,7 @@ export function stopJoinsThatAsk(
   provider: Provider | null,
   identities: readonly AgentIdentity[] | null = null,
 ): string {
-  const who = provider === null ? `the provider` : providerName(provider)
-  return `${stopUnansweredSays(fact, provider, identities)} — while that ask stands, Stop joins it rather than asking ${who} again`
+  return `${stopUnansweredSays(fact, provider, identities)}. Until it answers, Stop won’t ask again`
 }
 
 /**

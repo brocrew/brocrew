@@ -107,10 +107,10 @@ const HANDLE = 'sess_7c1e0b'
 
 const ASKED_BY_GRACE = 'asked to stop by Grace'
 const CODEX_NOT_ANSWERED_GRACE = 'Codex has not answered the stop asked for by Grace'
-const CODEX_JOINS_GRACE = `${CODEX_NOT_ANSWERED_GRACE} — while that ask stands, Stop joins it rather than asking Codex again`
+const CODEX_JOINS_GRACE = `${CODEX_NOT_ANSWERED_GRACE}. Until it answers, Stop won’t ask again`
 /** ⚑ The category — `main`'s own composition, the same bytes on both trees. */
 const CODEX_NOT_ANSWERED_AN_AGENT = `${providerName('codex')} has not answered the stop asked for by ${stoppedBy('an-agent', null)}`
-const CODEX_JOINS_AN_AGENT = `${CODEX_NOT_ANSWERED_AN_AGENT} — while that ask stands, Stop joins it rather than asking Codex again`
+const CODEX_JOINS_AN_AGENT = `${CODEX_NOT_ANSWERED_AN_AGENT}. Until it answers, Stop won’t ask again`
 
 /* ------------------------------------------------------------------ the conversation */
 
@@ -209,8 +209,8 @@ describe('§1 · a running Codex conversation Grace asked to stop, and Codex has
     expect(text(foot)).toBe(`${CODEX_JOINS_GRACE}. Esc is Stop; type to queue a message.`)
     expect(visible(foot)).toBe(true)
     assertDrawn(foot, 'the composer’s foot naming Grace', m.host)
-    // ⚑ At the 12 px floor the sentence is wider than the composer's width: two lines, none cut.
-    expect(lineCount(foot)).toBe(2)
+    // ⚑ At the 12 px floor the sentence fits the composer's width on one line, none cut.
+    expect(lineCount(foot)).toBe(1)
 
     // ⛔ …and the handle is nowhere a person reads.
     expect(text(m.host)).not.toContain(HANDLE)
@@ -277,7 +277,7 @@ describe('§2 · the longest name a person may give, beside the drawer — the n
 
     const foot = m.q('composer-hint')
     expect(text(foot)).toBe(
-      `${says} — while that ask stands, Stop joins it rather than asking Codex again. Esc is Stop; type to queue a message.`,
+      `${says}. Until it answers, Stop won’t ask again. Esc is Stop; type to queue a message.`,
     )
     expect(visible(foot)).toBe(true)
     expect(lineCount(foot), 'the foot did not wrap beside the drawer').toBeGreaterThan(1)

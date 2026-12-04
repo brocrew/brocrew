@@ -110,11 +110,11 @@ const HANDLE = 'sess_7c1e0b'
 const ASKED_BY_GRACE = 'asked to stop by Grace'
 const CODEX_NOT_ANSWERED_GRACE = 'Codex has not answered the stop asked for by Grace'
 const CODEX_JOINS_GRACE =
-  'Codex has not answered the stop asked for by Grace — while that ask stands, Stop joins it rather than asking Codex again'
+  'Codex has not answered the stop asked for by Grace. Until it answers, Stop won’t ask again'
 /** ⚑ The category — `main`'s own composition, so it is the same bytes on both trees. */
 const ASKED_BY_AN_AGENT = `${ASKED_TO_STOP} by ${stoppedBy('an-agent', null)}`
 const CODEX_NOT_ANSWERED_AN_AGENT = `${providerName('codex')} has not answered the stop asked for by ${stoppedBy('an-agent', null)}`
-const CODEX_JOINS_AN_AGENT = `${CODEX_NOT_ANSWERED_AN_AGENT} — while that ask stands, Stop joins it rather than asking Codex again`
+const CODEX_JOINS_AN_AGENT = `${CODEX_NOT_ANSWERED_AN_AGENT}. Until it answers, Stop won’t ask again`
 
 /* ------------------------------------------------------------------ the rows */
 

@@ -274,7 +274,7 @@ const providers = computed<Provider[]>(() => Object.keys(PROVIDER_NAME) as Provi
           Provider for new conversations; blank uses the app default.
         </p>
         <p v-else class="note" data-cy="new-agent-provider-note">
-          Provider for this agent; others can't change it. Blank uses its first start.
+          Others can’t change it. Blank: set at its first conversation.
         </p>
       </label>
 

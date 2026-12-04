@@ -76,7 +76,7 @@ const since730 = (): Promise<typeof import('../src/renderer/src/lib/stop-unanswe
 /** ⚑ R83's words, named — verbatim ONCE; rule 5 pins them by the module's function in each subject. */
 const CODEX_HAS_NOT_ANSWERED = 'Codex has not answered the stop asked for by a person'
 const CODEX_STOP_JOINS =
-  'Codex has not answered the stop asked for by a person — while that ask stands, Stop joins it rather than asking Codex again'
+  'Codex has not answered the stop asked for by a person. Until it answers, Stop won’t ask again'
 
 /** ⚑ The frozen words and the busy words — R43's since `737` (`730` F-3) — pinned by `composer.render.test.ts` too. */
 // ⚑ **737 · `730` F-3** — the Stop's own words in R43's (`A_STOP_ASKS_THE_TURN`).
@@ -396,7 +396,7 @@ describe('§4 · `stop-unanswered.ts` — the two sentences, composed, never typ
     )
     expect(stopJoinsThatAsk(aPerson, 'codex')).toBe(CODEX_STOP_JOINS)
     expect(stopJoinsThatAsk(aPerson, null)).toBe(
-      'The provider has not answered the stop asked for by a person — while that ask stands, Stop joins it rather than asking the provider again',
+      'The provider has not answered the stop asked for by a person. Until it answers, Stop won’t ask again',
     )
     expect(stopJoinsThatAsk(anAgent, 'codex')).not.toContain('sess_')
     // ⚑ The wait is the Events tab's, not the sentence's — a statement about THEN carries no clock.

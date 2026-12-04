@@ -16,7 +16,7 @@
  * exists to remove.
  */
 const REFUSAL_WORDS: Record<string, string> = {
-  'over-budget': 'read, but not sent — the instruction budget ran out before this file',
+  'over-budget': 'read, but over the instruction limit',
   // 🔴 **Somebody else's file is at the name BroBot publishes its instructions under** (377).
   //
   // ⛔ **This is HO-016's *"the refusal is SURFACED TO A PERSON, not only logged"*, and the sentence
@@ -32,7 +32,7 @@ const REFUSAL_WORDS: Record<string, string> = {
   // ⛔ **Also not "not read"** (314 §3). Nothing declined anything: this path is a link and the far
   // end of it is gone, which is what a `/tmp` target looks like after a reboot. The sentence says
   // what happened rather than naming a reader that did not act.
-  'dangling-link': 'a link with nothing at the other end — whatever was here is gone',
+  'dangling-link': 'broken link',
   // ⚑ **733 · one file, sent once** (HO-075 §1): a second name for a file already on the list.
   'same-file': 'read, but already sent via the file above',
 }

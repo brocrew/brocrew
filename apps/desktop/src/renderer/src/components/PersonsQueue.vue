@@ -252,7 +252,7 @@ function openStalled(row: StalledWorkRow): void {
 const NO_ANSWER_HERE_WORDS: Readonly<Record<NoAnswerHere, string>> = {
   'not-yours-yet': 'Nobody holds that conversation yet.',
   'not-in-this-window': 'Open the conversation to answer.',
-  'answer-sent': 'An answer is already on its way — waiting for the conversation to settle.',
+  'answer-sent': 'Answer already on its way.',
   // 🔴 **468 · the only member whose next move is NOTHING**, and it is a next move. ⛔ The list
   // behind this row is up to five seconds old; the request it names was settled in this window,
   // and every other sentence here would send a person somewhere there is nothing to do.
@@ -266,7 +266,7 @@ const NO_ANSWER_HERE_WORDS: Readonly<Record<NoAnswerHere, string>> = {
   // dispatch opened. ⚑ **The replacement names the ACT instead of the object**, which is true of
   // both populations and is what `468` said this member means in the first place: *this window
   // answered it and the list has not caught up*.
-  'no-longer-waiting': 'That was answered from this window — this list has not caught up yet.',
+  'no-longer-waiting': 'Already answered here.',
   // ⚠️ **487 · reachable only off an event this window did not produce.** Every producer this app
   // owns keeps both refusals on every offer it publishes, so a row with nothing on it is a ledger
   // replayed from before that, or an adapter this window has never met. ⛔ It does not say WHO

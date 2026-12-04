@@ -164,7 +164,7 @@ describe('506 · a report that names a conversation, and will not take you there
       // against the body alone would pass over a sentence that had silently dropped a heading noun.
       const paragraph =
         `${PANEL_EMPTY_WORDS.quiet.head} ${PANEL_EMPTY_WORDS.quiet.body}`.toLowerCase()
-      for (const named of ['questions', 'permissions', 'the checklist']) {
+      for (const named of ['questions', 'permissions', 'checklists']) {
         expect(paragraph).toContain(named)
       }
     })

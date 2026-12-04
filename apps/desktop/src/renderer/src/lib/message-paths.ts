@@ -48,12 +48,12 @@ export function pressFailedWords(
   fileManager: string,
   pressed: 'open' | 'show',
 ): string {
-  if (reason === 'gone') return `That ${kind} isn't there any more. Ask the agent where it is now.`
+  if (reason === 'gone') return `That ${kind} is gone. Ask the agent where it is.`
   if (reason === 'no-path') {
     return `Can’t locate that ${kind}. Ask the agent for its full path.`
   }
   if (pressed === 'open') {
-    return `That ${kind} didn't open. Copy its path and open it from ${fileManager}.`
+    return `Couldn’t open that ${kind}. Open it from ${fileManager}.`
   }
   return `${capitalised(fileManager)} didn't show that ${kind}. Try again.`
 }

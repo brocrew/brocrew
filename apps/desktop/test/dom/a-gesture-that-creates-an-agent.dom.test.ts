@@ -385,7 +385,7 @@ describe('§3 · the fold, the alphabet, and the two names that mean something e
     // ⚑ The control: it is about THIS name, not about every name.
     await type(sheet.m, 'new-agent-slug', 'defaults')
     expect(sheet.m.all('new-agent-slug-is-brobot')).toHaveLength(0)
-    expect(sheet.m.q('new-agent-provider-note').textContent).toMatch(/others can't change it/i)
+    expect(sheet.m.q('new-agent-provider-note').textContent).toMatch(/others can’t change it/i)
   })
 
   it('⛔ …and on an app where BroBot already exists, the promise is not made at all', async () => {

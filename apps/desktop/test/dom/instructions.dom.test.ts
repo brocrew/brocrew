@@ -80,11 +80,10 @@ it('shows the separate reasons for missing, excluded and unreadable files', asyn
   budget!.closest('details')!.open = true
   await nextTick()
   expect(visible(budget!)).toBe(true)
-  expect(budget!.textContent).toContain('read, but not sent')
-  expect(budget!.textContent).toContain('budget ran out')
+  expect(budget!.textContent).toContain('read, but over the instruction limit')
   expect(budget!.querySelectorAll('.bb-mono')).toHaveLength(1)
   expect(budget!.textContent).not.toContain('not read')
-  expect(link!.textContent).toContain('a link with nothing at the other end')
+  expect(link!.textContent).toContain('broken link')
   expect(link!.textContent).toContain('/missing/index')
   expect(unknown!.textContent).toContain('not read: unknown-fixture-reason')
 })

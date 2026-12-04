@@ -109,7 +109,7 @@ it('reports missing files and clipboard failure beside the attachments', async (
   const { view } = bubble(files, true)
   view.all('attachment-open')[1]!.click()
   await settle()
-  expect(view.q('attachment-failure').textContent).toContain("isn't there any more")
+  expect(view.q('attachment-failure').textContent).toContain('That file is gone')
   vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValue(new Error('clipboard unavailable'))
   view.all('attachment-copy')[0]!.click()
   await settle()

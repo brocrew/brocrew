@@ -276,9 +276,7 @@ describe('every identity a person reads is named, never by slug', () => {
           rereadFails: false,
         })
       ).remove('archivist')
-      expect(said).toBe(
-        'There is no agent identity called archivist, so there is nothing to remove.',
-      )
+      expect(said).toBe('No agent called archivist.')
       expect(said).not.toContain('Iris')
     })
   })

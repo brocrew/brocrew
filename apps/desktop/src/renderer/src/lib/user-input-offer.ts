@@ -403,7 +403,7 @@ export function isRefusal(decision: AttentionDecision): boolean {
 export function whatThisAnswerDoes(decision: AttentionDecision): string {
   if (decision.kind === 'reject') {
     if (decision.server !== undefined) return `${decision.server.name} is told no`
-    return 'the request is declined and the agent is told nothing was answered'
+    return 'declines; the agent is told nothing was answered'
   }
   // 🔴 **478 · the effect, and it is not the payload.** ⛔ *"the request is approved with no
   // answer"* described what leaves this window — `{answers:{}}`, the same object a DECLINE sends —
@@ -478,7 +478,7 @@ function whatAlwaysAllowKeeps(keeps: KeptGrant): string {
  * on"*, measured of Codex's own Esc and of this app's Cancel (`probe:codex-mcp-tool-approval`'s
  * `cancel` arm: the turn completed). ⛔ Until `736` it said only what did NOT happen.
  */
-export const CANCEL_STOPS_NOTHING = `the request is cancelled and the turn runs on — it is not ${ASKED_TO_STOP}`
+export const CANCEL_STOPS_NOTHING = `cancels the request; the turn is not ${ASKED_TO_STOP}`
 
 /**
  * 🔴 **728 · a server's card's Allow and Deny, said of the SERVER** — MCP's `accept` and `decline`.

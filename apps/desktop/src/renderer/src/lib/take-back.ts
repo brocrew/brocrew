@@ -7,8 +7,7 @@ export const TAKE_BACK = 'Take back'
 /** What each refusal of a person's take-back says. */
 const NOT_TAKEN_BACK: Record<PersonTakeBackRail, string> = {
   'not-a-stopped-piece': 'Not taken back: it is no longer stopped.',
-  'that-conversation-has-not-started':
-    'Not taken back: the service is still starting. Try again in a moment.',
+  'that-conversation-has-not-started': 'Not taken back: the service is still starting. Try again.',
   'that-work-is-being-sent': 'Not taken back: the brief is still sending. Try again in a moment.',
 }
 

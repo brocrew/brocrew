@@ -163,7 +163,7 @@ export function useLibraryRowActions({
   }
 
   function goneNote(name: string): string {
-    return `${name}'s file for this conversation is gone, so it can't be rebuilt.`
+    return `${name}’s file is gone. Can’t rebuild.`
   }
 
   function outcomeNote(outcome: LibraryOutcome | undefined): string | undefined {

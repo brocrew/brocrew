@@ -401,10 +401,10 @@ describe('what the window reads off main', () => {
 
   it('says what happened and what to do when a press did not work', () => {
     expect(pressFailedWords('gone', 'file', 'Finder', 'open')).toBe(
-      "That file isn't there any more. Ask the agent where it is now.",
+      'That file is gone. Ask the agent where it is.',
     )
     expect(pressFailedWords('failed', 'file', 'Finder', 'open')).toBe(
-      "That file didn't open. Copy its path and open it from Finder.",
+      'Couldn’t open that file. Open it from Finder.',
     )
     expect(pressFailedWords('failed', 'folder', 'your file manager', 'show')).toBe(
       "Your file manager didn't show that folder. Try again.",

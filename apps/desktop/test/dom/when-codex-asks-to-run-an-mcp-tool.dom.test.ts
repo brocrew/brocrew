@@ -418,9 +418,7 @@ describe('§3 · R81 — the Cancel that cannot stop the turn says so, under its
     expect(text(m.q('permission-card'))).not.toContain('whole turn')
     expect(wordOf(cancel)).toBe('Cancel request')
     expect(wordOf(cancel)).toBe(since730.CANCEL_REQUEST)
-    expect(text(line)).toBe(
-      'the request is cancelled and the turn runs on — it is not asked to stop',
-    )
+    expect(text(line)).toBe('cancels the request; the turn is not asked to stop')
     expect(text(line)).toBe(said730.CANCEL_STOPS_NOTHING)
     expect(cancel.contains(line)).toBe(true)
     expect(visible(line)).toBe(true)

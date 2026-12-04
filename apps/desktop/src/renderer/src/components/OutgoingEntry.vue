@@ -646,7 +646,6 @@ async function takeItBack(piece: string): Promise<void> {
         class="press"
         type="button"
         data-cy="outgoing-whole-answer"
-        title="Show everything this tool answered, not just the short form on this card."
         @click="emit('openAnswer', item.callId, item.name)"
       >
         Show the whole answer

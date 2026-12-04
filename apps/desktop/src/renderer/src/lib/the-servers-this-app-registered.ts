@@ -104,8 +104,7 @@ export interface ProviderStanding {
  * one, and a provider that omitted it would still have to say something, because silence here is the
  * original defect.
  */
-export const A_PROVIDER_THAT_SAID_ONLY_YES =
-  'A server this identity may use is handed to conversations on this provider.'
+export const A_PROVIDER_THAT_SAID_ONLY_YES = 'Available on this provider.'
 
 /**
  * 🔴 **`566` §4.2, answered by rendering the capability table rather than by writing a sentence

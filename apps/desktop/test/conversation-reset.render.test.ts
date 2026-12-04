@@ -60,9 +60,9 @@ describe('ConversationResetEntry — the seam a `/clear` leaves (199 acceptance 
     expect(html).not.toContain('data-cy="compaction-boundary"')
   })
 
-  it('says the earlier turns are GONE rather than summarized — the whole difference from a compaction', async () => {
+  it('says the model no longer has the earlier messages — the whole difference from a compaction', async () => {
     const html = await render({ items: afterAReset().items, who: 'Claude' })
-    expect(html).toContain('gone from the model, not summarized')
+    expect(html).toContain('The model no longer has earlier messages.')
     // Non-vacuity: the user's own message is on the page, so the reset row was rendered into a real
     // transcript rather than into an empty one that would contain any absence you asked for.
     expect(html).toContain('do the thing')

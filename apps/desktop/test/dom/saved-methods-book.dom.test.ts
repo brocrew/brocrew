@@ -235,7 +235,7 @@ describe('saved methods in the book', () => {
     const { view, bridge } = await open(parts)
     await previewDelete(view)
     expect(view.q('method-index-warning').textContent).toContain(
-      "new conversations won't be told of methods. Method files stay.",
+      'Method files stay, but new conversations won’t be told of them.',
     )
     expect(bridge.removeAgentMethod).not.toHaveBeenCalled()
   })
@@ -301,7 +301,7 @@ describe('saved methods in the book', () => {
     other.bridge.agentMethodChanges.mockResolvedValue({ ok: false, reason: 'history-unreadable' })
     const second = await open(other)
     expect(second.view.q('methods-items').textContent).toContain('review.md')
-    expect(second.view.q('methods-history-error').textContent).toContain("couldn't read")
+    expect(second.view.q('methods-history-error').textContent).toContain('Can’t read')
   })
 
   it('distinguishes not provisioned, missing folder, unreadable inventory and empty inventory', async () => {

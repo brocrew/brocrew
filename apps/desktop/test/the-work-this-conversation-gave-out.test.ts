@@ -724,7 +724,7 @@ describe('508 · the work this conversation gave out', () => {
 
     it('🔴 a conversation that gave out work gets the fifth sentence', () => {
       expect(panelEmptyWords(quiet, true)).toEqual(PANEL_EMPTY_WORDS.gaveWork)
-      expect(PANEL_EMPTY_WORDS.gaveWork.body).toContain('Work tab')
+      expect(PANEL_EMPTY_WORDS.gaveWork.body).toContain('“Work” tab')
       // ⛔ **It names WHERE** — `239`: a refusal states its own workaround.
       expect(panelEmptyWords(quiet, false)).toEqual(PANEL_EMPTY_WORDS.quiet)
     })

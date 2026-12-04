@@ -57,16 +57,14 @@ const REMEDY_SAID: Readonly<Record<RefusalRemedy, string>> = {
   // ⛔ **Not *"will work"*, which is the promise `retryable` already makes one clause to the left.**
   // A launch in flight can also FAIL and abandon its reservation; this says what there is to do, and
   // the row's own `retrying may work` says whether it can succeed.
-  'make-the-same-call-when-this-settles':
-    'there is nothing to change — the same call again, once that has settled',
+  'make-the-same-call-when-this-settles': 'it can retry once that settles',
   'shorten-the-summary-and-attach-the-long-form':
     'it can shorten the summary and give the path to the full version',
   'shorten-the-answer-or-put-the-long-form-in-a-file':
     'it can shorten it, or put it in a file and give its full path',
   // ⚠️ **Not *"from the choices it was offered"*.** A free-form request offers none, and it reaches
   // this rail the moment a part is left out — see the vocabulary's own note.
-  'answer-every-part-the-request-asks-for':
-    'it can answer again, every part, in the form the request asks for',
+  'answer-every-part-the-request-asks-for': 'it can answer every part again, as asked',
   // 🔴 **733 · it said *"it can offer a different Markdown file"*** (`731` F-4). ⛔ Both conditions
   // were gone: the store holds more types than Markdown (`HO-097`), and `726` · R92 took away the
   // *workspace* the code word still spells. ⚑ The act is the model's sentence's own — *"Write a file

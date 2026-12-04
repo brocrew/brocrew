@@ -58,7 +58,7 @@ describe('§3 · R81 — a card whose Cancel cannot stop the turn does not say i
     expect(textsOf(html, 'permission-does-cancel')).toEqual([R81_WORDS])
     expect(textsOf(html, 'permission-does-cancel')).toEqual([said730.CANCEL_STOPS_NOTHING])
     expect(said730.CANCEL_STOPS_NOTHING).toBe(
-      `the request is cancelled and the turn runs on — it is not ${ASKED_TO_STOP}`,
+      `cancels the request; the turn is not ${ASKED_TO_STOP}`,
     )
     // ⚑ Its Deny is untouched by R81 — the marker is about the Cancel. ⚑ 728 · R93: and it names the
     // SERVER, which a Deny on a server's card tells no — the agent is refused nothing.

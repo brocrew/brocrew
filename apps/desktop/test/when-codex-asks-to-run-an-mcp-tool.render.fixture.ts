@@ -443,7 +443,7 @@ export const plain = (
 
 /** ⚑ R81's words, pinned once as the ruling fixed them (`the request is cancelled; the turn is not asked to stop`). */
 // ⚑ 736 · R97 — *"the request is cancelled and the turn runs on"*, and R81's negation kept.
-export const R81_WORDS = 'the request is cancelled and the turn runs on — it is not asked to stop'
+export const R81_WORDS = 'cancels the request; the turn is not asked to stop'
 
 /** ⚑ The row Home draws for the conversation, off the real projection. */
 export function homeRow(record: SessionRecord): AttentionRequest {

@@ -190,7 +190,7 @@ describe('250 §2 · the state the person watched, and every surface that descri
     expect(quiet.standing).toBe('idle')
     expect(quiet.pill).toBe('Idle')
     expect(quiet.railWord).toBe('claude · idle')
-    expect(quiet.panelBody).toContain('Running sub-agents, workflows and the checklist')
+    expect(quiet.panelBody).toContain('Running sub-agents, workflows and checklists')
     expect(quiet.registryRows).toBe(0)
   })
 
@@ -405,8 +405,8 @@ describe('250 §2 · one derivation, three projections — they cannot disagree'
       railWord: `claude · ${word}`,
       panelHead: 'No permissions or questions are on a card here',
       panelBody: running
-        ? 'Work this conversation started is still running — it is listed above the composer.'
-        : 'Running sub-agents, workflows and the checklist appear here too, while they are open.',
+        ? 'Work still running is listed above the composer.'
+        : 'Running sub-agents, workflows and checklists also show here.',
     }
   }
 
@@ -505,7 +505,7 @@ describe('250 · the predicate every surface asks (223)', () => {
     const panel = sessionPanel(record.control)
     expect(panel.stillRunning).toBe(true)
     expect(panel.runningNamed).toBe(false)
-    expect(panelEmptyWords(panel).body).toContain('cannot say what it is')
+    expect(panelEmptyWords(panel).body).toContain('No details.')
   })
 
   // ⚠️ **FOUR of five, and the fifth is elsewhere on purpose**: `508`'s `gaveWork` arm needs the
@@ -539,10 +539,10 @@ describe('250 · the predicate every surface asks (223)', () => {
     expect(panelEmptyWords(named).body).toContain('above the composer')
     expect(panelEmptyWords(unnamed).body).not.toContain('above the composer')
     // …and the paired positive, so the negative above is not passing over an empty string.
-    expect(panelEmptyWords(unnamed).body).toContain('cannot say what it is')
+    expect(panelEmptyWords(unnamed).body).toContain('No details.')
     // ⚑ **577 · the quiet body names what the HEADING does not** — the bands that are happening
     // rather than blocked on you. Three nouns moved up into the heading and `workflows` joined.
-    expect(panelEmptyWords(quiet).body).toContain('Running sub-agents, workflows and the checklist')
+    expect(panelEmptyWords(quiet).body).toContain('Running sub-agents, workflows and checklists')
     // 258: the scheduled sentence DOES point, because `ScheduleBar`'s condition counts `dropped` and
     // its heading counts every row the provider sent — so there is always a bar to look at.
     expect(panelEmptyWords(later).body).toContain('above the composer')
@@ -648,7 +648,7 @@ describe('258 §3 · the schedule the person could not see, and every surface th
     expect(quiet.standing).toBe('idle')
     expect(quiet.pill).toBe('Idle')
     expect(quiet.railWord).toBe('claude · idle')
-    expect(quiet.panelBody).toContain('Running sub-agents, workflows and the checklist')
+    expect(quiet.panelBody).toContain('Running sub-agents, workflows and checklists')
     expect(quiet.scheduleRows).toBe(0)
     // …and the bot goes back to the plain DOING word, which is what keeps `plateWord` scoped.
     expect(quiet.botWord).toBe('idle')

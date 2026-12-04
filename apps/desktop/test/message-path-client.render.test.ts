@@ -239,7 +239,7 @@ describe('captured message path and link calls', () => {
           }),
       ).value!
       expect(await opening.press('a.md')).toBe(
-        "That file didn't open. Copy its path and open it from your file manager.",
+        'Couldn’t open that file. Open it from your file manager.',
       )
     } finally {
       vi.unstubAllGlobals()

@@ -82,7 +82,7 @@ const DECISION_WORDS = {
   // now keyed by what the card is a consent TO; this row's decision is built with
   // `access-for-this-turn`, which is what a Codex `item/permissions/requestApproval` asks for.
   approve: 'Allowed for this turn only',
-  reject: 'the request is declined and the agent is told nothing was answered',
+  reject: 'declines; the agent is told nothing was answered',
 } as const satisfies Readonly<Record<AttentionDecision['kind'], string>>
 
 const LIMITED_QUESTIONS = {
@@ -150,14 +150,14 @@ describe('476 · the source-derived PersonsQueue answer roster', () => {
     expect(choices.decisions.map(whatThisAnswerDoes)).toEqual([
       'the agent is given “Current” as the answer',
       'the agent is given “Previous” as the answer',
-      'the request is declined and the agent is told nothing was answered',
+      'declines; the agent is told nothing was answered',
     ])
 
     const consent = userInputOffer(asking([], { permission: { paths: [], network: false } }))
     expect(consent.decisions.map((decision) => decision.label)).toEqual(['Approve', 'Reject'])
     expect(consent.decisions.map(whatThisAnswerDoes)).toEqual([
       DECISION_WORDS.approve,
-      'the request is declined and the agent is told nothing was answered',
+      'declines; the agent is told nothing was answered',
     ])
 
     for (const limit of Object.keys(LIMITED_QUESTIONS) as AttentionLimit[]) {

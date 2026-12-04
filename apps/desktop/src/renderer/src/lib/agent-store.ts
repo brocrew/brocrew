@@ -356,7 +356,7 @@ export function createAgentStore(bridge: ClientAgentApi): AgentStore {
         // store refuses to CREATE a row, so a null means the identity this is about has stopped
         // existing.
         if (saved === null) {
-          return `There is no agent identity called ${profileId}, so there is nothing to rename.`
+          return `No agent called ${profileId}.`
         }
         await patchAndRefresh(saved)
         return null
@@ -459,7 +459,7 @@ export function createAgentStore(bridge: ClientAgentApi): AgentStore {
           // draws to disable a control and the words this refusal carries are one table, so they
           // cannot come apart the day a fifth reason is added.
           if (went.rail === 'no-such-agent') {
-            return `There is no agent identity called ${profileId}, so there is nothing to remove.`
+            return `No agent called ${profileId}.`
           }
           return `${called} cannot be removed yet: ${went.held
             .map((why) => HOLDING_SAYS[why])

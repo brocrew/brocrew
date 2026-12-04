@@ -188,7 +188,7 @@ describe('the Take back press on a service’s current piece', () => {
       ['not-a-stopped-piece', 'Not taken back: it is no longer stopped.'],
       [
         'that-conversation-has-not-started',
-        'Not taken back: the service is still starting. Try again in a moment.',
+        'Not taken back: the service is still starting. Try again.',
       ],
       [
         'that-work-is-being-sent',

@@ -419,7 +419,7 @@ export function libraryFailureSays(failure: LibraryUnavailable): string {
     case 'cursor-expired':
       return 'This reading has expired. Refresh to read the files again.'
     case 'invalid-cursor':
-      return 'This page no longer belongs to the current reading. Refresh the files.'
+      return 'Page out of date.'
     case 'busy':
       return 'Busy. Press Retry in a moment.'
     case 'cancelled':
@@ -427,7 +427,6 @@ export function libraryFailureSays(failure: LibraryUnavailable): string {
     case 'changed':
       return 'The workspace changed during this reading. Refresh to try again.'
     case 'ancestry':
-      return 'Some task ancestry could not be read. These files could not be counted.'
     case 'metadata':
       return 'Couldn’t count some files.'
     case 'budget':

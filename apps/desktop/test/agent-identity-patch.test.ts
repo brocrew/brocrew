@@ -57,7 +57,7 @@ const actions: Action[] = [
     input: { profileId: 'worker', displayName: 'New name' },
     success: null,
     refusal: (reason) => reason,
-    missing: 'There is no agent identity called worker, so there is nothing to rename.',
+    missing: 'No agent called worker.',
   },
 ]
 

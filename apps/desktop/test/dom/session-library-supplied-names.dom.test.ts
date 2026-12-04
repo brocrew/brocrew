@@ -111,9 +111,7 @@ async function filter(out: Awaited<ReturnType<typeof library>>, provider: string
 
 function expectUnknownGoneNote(out: Awaited<ReturnType<typeof library>>) {
   const note = out.view.q('library-outcome-codex:behind')
-  expect(note.textContent?.trim()).toBe(
-    "The provider's file for this conversation is gone, so it can't be rebuilt.",
-  )
+  expect(note.textContent?.trim()).toBe('The provider’s file is gone. Can’t rebuild.')
   expect(note.dataset.outcome).toBe('unreadable')
   return note
 }
@@ -148,9 +146,7 @@ it('names a completed gone result after a late answer without rerunning rebuild 
   const reads = out.selected.listLibrary.mock.calls.length
   out.answer()
   await vi.waitFor(() =>
-    expect(note.textContent?.trim()).toBe(
-      "Birch's file for this conversation is gone, so it can't be rebuilt.",
-    ),
+    expect(note.textContent?.trim()).toBe('Birch’s file is gone. Can’t rebuild.'),
   )
   expect(out.selected.rebuildLedger).toHaveBeenCalledExactlyOnceWith({ sessionId: 'sess_1' })
   expect(out.selected.listLibrary).toHaveBeenCalledTimes(reads)
@@ -235,9 +231,7 @@ it('keeps unread and explicitly empty selected names distinct on home and gone p
   await vi.waitFor(() => {
     expect(home().querySelector('.row-mark.home')?.textContent?.trim()).toBe("in 's folder")
     expect(home().textContent).toContain("in 's own folder, not imported")
-    expect(note.textContent?.trim()).toBe(
-      "'s file for this conversation is gone, so it can't be rebuilt.",
-    )
+    expect(note.textContent?.trim()).toBe('’s file is gone. Can’t rebuild.')
   })
   expect(out.selected.providerCatalogue).toHaveBeenCalledTimes(1)
   expect(out.selected.rebuildLedger).toHaveBeenCalledExactlyOnceWith({ sessionId: 'sess_1' })

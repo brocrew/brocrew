@@ -1179,7 +1179,7 @@ describe('what a person needs to answer it', () => {
     expect(
       whatThisAnswerDoes({ kind: 'permission', label: 'Allow', decision: { outcome: 'allow' } }),
     ).toBe('the agent may do this once')
-    expect(whatThisAnswerDoes({ kind: 'reject', label: 'Reject' })).toContain('declined')
+    expect(whatThisAnswerDoes({ kind: 'reject', label: 'Reject' })).toContain('declines')
     expect(
       whatThisAnswerDoes({ kind: 'approve', label: 'Approve', consent: 'access-for-this-turn' }),
     ).toContain('for this turn only')

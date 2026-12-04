@@ -158,7 +158,7 @@ const CRITERION_20 = {
     effects: [
       'the agent is given “Current” as the answer',
       'the agent is given “Previous” as the answer',
-      'the request is declined and the agent is told nothing was answered',
+      'declines; the agent is told nothing was answered',
     ],
   },
   'a-decision': {
