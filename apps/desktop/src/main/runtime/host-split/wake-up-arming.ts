@@ -39,6 +39,7 @@ import {
   type WakeUp,
 } from './wakes-and-restarts'
 import { type SessionSlot } from './session-slot'
+import type { ServiceStarts } from './service-starts'
 
 type WakeUpArmingDeps = Pick<RuntimeHostDeps, 'statesMoved' | 'store'>
 
@@ -73,12 +74,7 @@ interface WakeUpArmingHost {
     /** The level it was last known to hold: what is said of its jobs when its plan cannot be. */
     lastKnown?: ScheduleLevel | undefined,
   ): PlannedWake | null
-  reserveItsStart(
-    conversation: string,
-    planned: PlannedWake,
-    now: number,
-    reserved?: ScheduleStartReservation,
-  ): Promise<ScheduleStartReservation | null>
+  reserveItsStart: ServiceStarts['reserveItsStart']
   sayWhatIsScheduled(
     session: HostedSession,
     at: number,

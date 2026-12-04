@@ -3,7 +3,6 @@ import { type IntoItsLedger, reasonSaid } from './deliveries'
 import type { SessionStore } from '../../db/session-store'
 import type { HostedSession } from './hosted-session'
 import type { QueuedMessage } from '../queued-message'
-import type { FactsAQueueCarries, Told } from '../message-records'
 import { type TurnOrigin, THE_PERSON_AT_A_WINDOW } from '../turn-origin'
 import type { AgentMessageKind } from '../../../shared/task-contracts'
 import { PREVIEW_CHARS } from '../../../shared/text-budgets'
@@ -16,6 +15,7 @@ import {
 } from '../conversation-caller'
 import { didIt } from '../../../shared/who-did-it'
 import { errorMessage } from '@brobot2/runtime/wire-values'
+import type { PieceEndings } from './piece-endings'
 
 /** Live state and operations used to record sending and notify a sender of cancellation. */
 interface SendNoticesHost {
@@ -30,11 +30,7 @@ interface SendNoticesHost {
   publishStateIfChanged(session: HostedSession): void
   whatToCallTheConversation(conversation: string): string
   nameByItsWork(conversation: string): string
-  holdANoticeForItsNextInput(
-    conversation: string,
-    text: string,
-    facts: FactsAQueueCarries,
-  ): Promise<Told>
+  holdANoticeForItsNextInput: PieceEndings['holdANoticeForItsNextInput']
 }
 
 export class SendNotices {

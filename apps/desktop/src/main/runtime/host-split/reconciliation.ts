@@ -3,7 +3,6 @@ import type { RuntimeHostDeps } from '../host-dependencies'
 import type { FactsAQueueCarries } from '../message-records'
 import { ReconciliationNotices } from './reconciliation-notices'
 import { describeConversation } from '../../../shared/conversation-address'
-import { type PreparedSendText } from '../send-overflow'
 import type { ProviderFailureEvidence } from '../../db/session-store'
 import type { StateLedger, WorkOutOf } from '../work-records'
 import { WorkReconciler, type CircleStands, type ReconciliationPiece } from '../work-reconciliation'
@@ -45,6 +44,9 @@ import {
 import { FIRST_BRIEF_OBSERVATION_MS } from './wakes-and-restarts'
 import { type SessionSlot, onItsWayOut } from './session-slot'
 import type { LaunchRegistry } from '../launch-registry'
+import type { GiveWorkDoors } from './give-work-doors'
+import type { HeldQueue } from './held-queue'
+import type { WakeUpRuns } from './wake-up-runs'
 
 type ReconciliationDeps = Pick<RuntimeHostDeps, 'store'>
 
@@ -77,33 +79,19 @@ interface ReconciliationHost {
     ledger?: (id: string) => StateLedger,
     workOut?: WorkOutOf<StateWork>,
   ): (id: string) => WhatAConversationIsWaitingOn
-  prepareTextForSend(
-    sender: string,
-    field: string,
-    text: string,
-    piece?: string,
-  ): Promise<PreparedSendText>
+  prepareTextForSend: GiveWorkDoors['prepareTextForSend']
   questionConversation(conversation: string): ReturnType<typeof describeConversation>
   reconciliationMayWake(target: string): boolean
   reconciliationStoppedByPerson(target: string): boolean
   takeQueuedBack(session: HostedSession, queued: QueuedMessage, why?: HowItWasTakenBack): void
-  tellGiverOfItsUnstartedBrief(
-    holder: string,
-    brief: Pick<WaitingMessage, 'kind' | 'piece' | 'rebrief'>,
-    briefId: string,
-    failure:
-      'missing-session' | 'handoff-unconfirmed' | 'start-unconfirmed' | 'restart-unconfirmed',
-  ): void
+  tellGiverOfItsUnstartedBrief: WakeUpRuns['tellGiverOfItsUnstartedBrief']
   theOneInItsPlace(sessionId: string): string
   theReplyIsOnItsWay(owner: string, on: WaitOn): boolean
   theResetALimitsCutWaitsFor(provider: Provider, record: CutRecord, readTheWalls?: boolean): number
   theResetItWaitsFor(provider: Provider, account?: string | null): number | null
   unsentCutOf(owner: string): CutRecord | undefined
   wakeReconciliationRecipient(target: string, stillGoes: () => boolean): Promise<boolean>
-  whyItNoLongerGoes(
-    sessionId: string,
-    queued: QueuedMessage,
-  ): { readonly reason: 'retracted' | 'abandoned'; readonly detail: string } | null
+  whyItNoLongerGoes: HeldQueue['whyItNoLongerGoes']
   workRunningElsewhere(): ReturnType<typeof workRunningElsewhere>
   aReopenIsBeingDecidedFor(): Map<string, number>
   launches(): LaunchRegistry

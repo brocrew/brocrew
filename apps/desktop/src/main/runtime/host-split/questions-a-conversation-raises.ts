@@ -6,7 +6,6 @@ import type {
 } from '../../../shared/question-contracts'
 import type { AgentMessageKind } from '../../../shared/work-report-contracts'
 import {
-  type AnAnswersOrigin,
   type AskOutcome,
   aToDoAnsweredText,
   answerText,
@@ -35,7 +34,6 @@ import type { HandedPath } from '../../../shared/attachment-contracts'
 import type { HeldPiece } from '../spawn-rails'
 import type { HostedSession, WordsForTheNextStart } from './hosted-session'
 import {
-  type PreparedSendFiles,
   type PreparedSendText,
   outboundOverflowSaid,
   sendFilesSaid,
@@ -44,7 +42,6 @@ import {
 import type {
   MailboxKind,
   QueuedMessageEvent,
-  TranscriptEvent,
   UserDecisionEvent,
 } from '../../../shared/conversation-events'
 import type { MoveOffer } from '../../../shared/move-contracts'
@@ -67,6 +64,10 @@ import { newAskedQuestionId } from '../../ids'
 import { errorMessage } from '@brobot2/runtime/wire-values'
 import { RecordWriteFailed } from '../record-write'
 import { originalMoveRequest, previousMoveDecision } from '../../database/sqlite/ledger/move-reads'
+import type { AskRecording } from './ask-recording'
+import type { GiveWorkDoors } from './give-work-doors'
+import type { QuestionDelivery } from './question-delivery'
+import type { StopAsks } from './stop-asks'
 
 /** What QuestionsItRaises reaches in RuntimeHost, each read only when called. */
 interface QuestionsItRaisesHost {
@@ -76,19 +77,7 @@ interface QuestionsItRaisesHost {
   now(): number
   aPersonsWindowTakesIt(sessionId: string, window: RuntimeEventSink | null): ResumedSession | null
   appendInTheTransaction(conversation: string, event: IntoItsLedger): () => void
-  deliverQuestion(
-    asked: string,
-    parent: string,
-    verdict: {
-      id: string
-      originalOpening: AskLedgerReference
-      prompt: string
-      questions: readonly UserInputQuestion[]
-      files?: SendReceipt['attachments']
-      label?: string | null
-      piece?: string | null
-    },
-  ): Promise<{ readonly to: string; readonly state: SendRecipientState }>
+  deliverQuestion: QuestionDelivery['deliverQuestion']
   emitOurs(session: HostedSession, message: RuntimeEventMessage): void
   ensureRunning(sessionId: string, window: RuntimeEventSink | null): Promise<string>
   headOf(text: string, limit: number): number
@@ -106,17 +95,8 @@ interface QuestionsItRaisesHost {
   nameByItsWork(conversation: string): string
   nameByItsWorkUnder(conversation: string, piece: string | null): string
   pieceNamed(spelled: string): WorkRow | null
-  prepareFilesForSend(
-    sender: string,
-    paths: readonly string[],
-    piece?: string,
-  ): Promise<PreparedSendFiles>
-  prepareTextForSend(
-    sender: string,
-    field: string,
-    text: string,
-    piece?: string,
-  ): Promise<PreparedSendText>
+  prepareFilesForSend: GiveWorkDoors['prepareFilesForSend']
+  prepareTextForSend: GiveWorkDoors['prepareTextForSend']
   publishOurs(session: HostedSession, event: QuestionAskedEvent | RequestRoutedEvent): void
   questionDestination(address: string): string | null
   queueMessage(
@@ -130,26 +110,15 @@ interface QuestionsItRaisesHost {
     onRecipient?: (recipient: string) => void,
   ): Promise<QueueOutcome>
   receiptForSend(facts: SendFacts): ReturnType<typeof sendReceipt>
-  recordAskRows(
-    session: HostedSession,
-    events: (generation: number, ordinal: number) => readonly TranscriptEvent[],
-  ): RuntimeEventMessage[]
+  recordAskRows: AskRecording['recordAskRows']
   rememberWordsHeldAtAStop(sessionId: string, held: QueuedMessage): void
   runsNow(sessionId: string): boolean
   sendFailedAfterRecording(error: unknown): Extract<SendRecipientState, { kind: 'cannot-run' }>
   takesADeliveryNow(sessionId: string): boolean
   theOneInItsPlace(sessionId: string): string
-  theStopForAHeldAnswer(
-    asker: string,
-    messageId: string | null,
-    stopAs: Caller | null,
-  ): { readonly stop: TheStopItsWordsAsked | null; readonly held: boolean }
+  theStopForAHeldAnswer: StopAsks['theStopForAHeldAnswer']
   theWorldMoved(what: RuntimeChangeMessage['what']): void
-  whereAnAnswerCameFromSaid(
-    asker: string,
-    requestId: string,
-    answerer: string,
-  ): AnAnswersOrigin | null
+  whereAnAnswerCameFromSaid: QuestionDelivery['whereAnAnswerCameFromSaid']
   withWhatItsStopLeft<T extends { readonly stop: TheStopItsWordsAsked | null }>(
     asked: T,
   ): Promise<T>

@@ -6,11 +6,7 @@ import {
 } from '../../profile-execution-file'
 import type { ServiceAtAGive, WhatItRunsOn } from '../spawn-rails'
 import type { Provider } from '@brobot2/shared'
-import type {
-  AgentModelChoice,
-  ModelAndEffort,
-  SelectedModel,
-} from '../../../shared/model-choice-contracts'
+import type { AgentModelChoice, ModelAndEffort } from '../../../shared/model-choice-contracts'
 import { agentName, type RuntimeChangeMessage } from '../../../shared/runtime-ipc'
 import type { ThePieceWrittenDown } from '../message-records'
 import { onItsWayOut, type SessionSlot } from './session-slot'
@@ -35,6 +31,7 @@ import type { ItsProvider } from '../../../shared/agent-roster'
 import type { LaunchRegistry } from '../launch-registry'
 import type { ModelCatalogues } from '../../connections/catalogues'
 import type { TurnOrigin } from '../turn-origin'
+import type { AgentKnowledgeAndSettings } from './agent-knowledge-and-settings'
 
 /** The live RuntimeHost state and operations these doors use. */
 interface ServiceConversationsHost {
@@ -88,11 +85,7 @@ interface ServiceConversationsHost {
   theIdsItStandsFor(sessionId: string): readonly string[]
   thePairSetOn(conversation: string, pair: ModelAndEffort | null): void
   theProviderOfConversation(conversation: string): Provider | null
-  theSelectedModel(
-    provider: Provider,
-    profileSlug: string | null,
-    named: { readonly model?: string; readonly effort?: string },
-  ): Promise<SelectedModel>
+  theSelectedModel: AgentKnowledgeAndSettings['theSelectedModel']
   theServiceOf(
     conversation: string,
     rootlessReading?: () => boolean | undefined,

@@ -6,7 +6,7 @@ import type { FactsAQueueCarries } from '../message-records'
 import { type RuntimeEventSink } from '../conversation-caller'
 import { type ArchivedConversations } from '../../archived-file'
 import { SessionUnavailable } from '../session-unavailable'
-import type { QueuedMessageEvent, MailboxKind } from '../../../shared/conversation-events'
+import type { MailboxKind } from '../../../shared/conversation-events'
 import type { SessionStore, WaitingMessage } from '../../db/session-store'
 import type { PieceRow } from '../../../shared/task-contracts'
 import { type AppNotice } from '../../../shared/app-notice'
@@ -22,6 +22,9 @@ import {
   backgroundTheRestartStoppedText,
 } from './wakes-and-restarts'
 import { type SessionSlot } from './session-slot'
+import type { HeldQueue } from './held-queue'
+import type { Reconciliation } from './reconciliation'
+import type { StallNotices } from './stall-notices'
 
 type StartupAfterRestartDeps = Pick<RuntimeHostDeps, 'profileExecution' | 'store'>
 
@@ -47,14 +50,7 @@ interface StartupAfterRestartHost {
   keptStopped(sessionId: string): boolean
   letGoOfItsMissedJobs(conversation: string, why: string, notice?: AppNotice): boolean
   notContinued(conversation: string, why: NotContinuedBecause): void
-  originalBriefForItsStart(holder: string):
-    | (QueuedMessageEvent & {
-        kind: 'work'
-        piece: string
-        messageId: string
-        at: number
-      })
-    | null
+  originalBriefForItsStart: Reconciliation['originalBriefForItsStart']
   planItsWake(
     conversation: string,
     now: number,
@@ -65,10 +61,7 @@ interface StartupAfterRestartHost {
   releaseTheFirstBatch(conversation: string): void
   runsOrStartsHere(sessionId: string): boolean
   startable(sessionId: string): Startable | null
-  tellWhoeverGaveTheWork(
-    /** ⚑ **702 · the conversation HOLDING the work, by id** — this method only ever reads the id. */
-    holder: string,
-  ): void
+  tellWhoeverGaveTheWork: StallNotices['tellWhoeverGaveTheWork']
   theCutsStartBegins(conversation: string): boolean
   thePieceItIsOn(service: string): PieceRow | null
   theServiceOf(
@@ -76,10 +69,7 @@ interface StartupAfterRestartHost {
     rootlessReading?: () => boolean | undefined,
   ): string | 'unknown' | null
   wakeInRestartOrder(conversation: string, noticeId?: string): Promise<void>
-  whyItNoLongerGoes(
-    sessionId: string,
-    queued: QueuedMessage,
-  ): { readonly reason: 'retracted' | 'abandoned'; readonly detail: string } | null
+  whyItNoLongerGoes: HeldQueue['whyItNoLongerGoes']
   archived(): ArchivedConversations
   cutHoldsTheFirstBatch(): Set<string>
   cutsKept(): KeptCuts

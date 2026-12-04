@@ -14,6 +14,7 @@ import type { ProviderLimitReads } from './provider-limits-and-person-reads'
 import type { LibraryImport } from './library-import'
 import type { LocationAccess } from './location-access'
 import type { ConversationInspection } from './conversation-inspection'
+import type { WorkCardReads } from './work-card-reads'
 
 /** The live RuntimeHost state and operations the listing reads use. */
 export interface ListingReadsHost {
@@ -32,14 +33,7 @@ export interface ListingReadsHost {
     Map<string, { readonly key?: string; readonly state: AgentState | null }>,
     'delete'
   >
-  stateOf(
-    sessionId: string,
-    reads: CardReads,
-    unread: RowsUnread,
-    ledger?: StateLedger,
-    workOut?: WorkOutOf<StateWork>,
-    owedBy?: OwedBy,
-  ): AgentState
+  stateOf: WorkCardReads['stateOf']
   whatTheListSaysOfItsWork(
     conversation: string,
     waiting: (id: string) => WhatAConversationIsWaitingOn,

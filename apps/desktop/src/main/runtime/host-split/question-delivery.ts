@@ -7,10 +7,6 @@ import type { RuntimeHostDeps } from '../host-dependencies'
 import type { FactsAQueueCarries } from '../message-records'
 import { KeptFiles } from '../kept-files'
 import { ReplyDelivery } from './reply-delivery'
-import type {
-  ConversationTitledEvent,
-  CurrentRulesSetEvent,
-} from '../../../shared/conversation-title'
 import { describeConversation } from '../../../shared/conversation-address'
 import { outboundQuestionText } from '../outbound-question-words'
 import { questionPromptForModel } from '../send-overflow'
@@ -22,66 +18,15 @@ import {
   type RuntimeEventSink,
   type Caller,
 } from '../conversation-caller'
-import type {
-  ProviderFailureReconciliationEvent,
-  WorkRecoveryEvent,
-  WorkReconciliationEvent,
-} from '../../../shared/reconciliation-contracts'
 import type { RuntimeEvent } from '@brobot2/runtime'
 import { askedOfTheChannel, type UserInputQuestion } from '@brobot2/runtime'
 import { type Provider } from '@brobot2/shared'
 import type { RuntimeChangeMessage } from '../../../shared/runtime-ipc'
-import type {
-  InstructionProposedEvent,
-  InstructionChangedEvent,
-  InstructionSettledEvent,
-  McpServerRequestedEvent,
-  PendingCompactionEvent,
-} from '../../../shared/conversation-events'
 import { type WorkThatNamesIt } from '../../../shared/piece-called'
 import { type OfferedFile, type ResourceRefusal } from '../../resources/resources'
 import { type RuntimeEventMessage, type QueueOutcome } from '../../../shared/runtime-ipc'
-import type { UserTurnEvent } from '../../../shared/human-answer-contracts'
 import type { HandedPath } from '../../../shared/attachment-contracts'
-import type {
-  MemoryLoadedEvent,
-  MemoryNoteEvent,
-  MessageSentEvent,
-  ToolRefusedEvent,
-  ReplyUndeliveredEvent,
-  ReopenedEvent,
-  LaunchedEvent,
-  UserDecisionEvent,
-  QueuedMessageEvent,
-  UnqueuedMessageEvent,
-  UserCommandEvent,
-  StopUnansweredEvent,
-  RestoredFromTheArchiveEvent,
-  ReplacedByEvent,
-  ReplacesEvent,
-  MailboxKind,
-} from '../../../shared/conversation-events'
-import type {
-  RequestEscalatedEvent,
-  QuestionAskedEvent,
-  RequestRoutedEvent,
-  RequestInterruptedEvent,
-  QuestionWithdrawnEvent,
-  QuestionRecipientEndedEvent,
-  QuestionEndedWithItsPieceEvent,
-} from '../../../shared/question-contracts'
-import type {
-  WorkRestartedEvent,
-  WorkStallTold,
-  WorkRepliedEvent,
-  WorkTakenBackEvent,
-  WorkRetitledEvent,
-  WorkStatusSetEvent,
-  WorkRebriefedEvent,
-  WorkClosedEvent,
-  WorkSentEvent,
-  WorkInterruptedEvent,
-} from '../../../shared/task-contracts'
+import type { QueuedMessageEvent, MailboxKind } from '../../../shared/conversation-events'
 import type { ResourceRow } from '../../db/session-store'
 import type { RowsUnread } from '../../../shared/rows-unread'
 import { type ReplyRefusal } from '../reply-rails'
@@ -108,6 +53,8 @@ import {
 import { type WordsForTheNextStart, type HostedSession } from './hosted-session'
 import { type SessionSlot } from './session-slot'
 import type { AcceptedAskReceipt } from './ask-handoffs'
+import type { AskRecording } from './ask-recording'
+import type { ServiceStarts } from './service-starts'
 
 type QuestionDeliveryDeps = Pick<RuntimeHostDeps, 'store'>
 
@@ -117,13 +64,7 @@ interface QuestionDeliveryHost {
   ensureRunning(sessionId: string, window: RuntimeEventSink | null): Promise<string>
   howItsQuestionEnded(asker: string, requestId: string): Exclude<RequestState, 'open'> | null
   keptStopped(sessionId: string): boolean
-  keptUntilItStarts(
-    to: string,
-    text: string,
-    facts: FactsAQueueCarries,
-    kind: MailboxKind,
-    left?: WordsForTheNextStart,
-  ): Promise<Extract<QueueOutcome, { outcome: 'queued' }>>
+  keptUntilItStarts: ServiceStarts['keptUntilItStarts']
   limitAccountOf(conversation: string, at: number): string | null
   oneLedgerReadPerAnswer(unread?: RowsUnread): (id: string) => ItsLedger
   oneOwedReadPerAnswer(ledgerOf: (id: string) => StateLedger): OwedBy
@@ -146,96 +87,7 @@ interface QuestionDeliveryHost {
     says?: AgentMessageKind,
     onRecipient?: (recipient: string) => void,
   ): Promise<QueueOutcome>
-  recordOurs(
-    session: HostedSession,
-    event:
-      | WorkReconciliationEvent
-      | ProviderFailureReconciliationEvent
-      | WorkRecoveryEvent
-      // ⚑ **439's sender-side receipt** — see {@link MessageSentEvent}.
-      | MessageSentEvent
-      | UserTurnEvent
-      | UserDecisionEvent
-      | QueuedMessageEvent
-      | UnqueuedMessageEvent
-      | UserCommandEvent
-      | MemoryNoteEvent
-      // ⚑ **332's launch row goes through this door like every other row this app authors.** It is
-      // the one caller that publishes BEFORE the pump — see `createSession` — so it takes ordinal 0
-      // and no other event's window can contain it.
-      | MemoryLoadedEvent
-      // ⚑ **A piece's reply is the same shape one verb over**: recorded and published like anything
-      // else this app authors, and never with an ordinal taken inside another event's window.
-      | WorkRepliedEvent
-      // ⚑ **429's take-back, written like the row above it** — see {@link WorkTakenBackEvent}.
-      | WorkTakenBackEvent
-      // ⚑ **D-016 · `update_work`'s rows** — see {@link RuntimeHost.publishOurs}.
-      | WorkRetitledEvent
-      | ConversationTitledEvent
-      | CurrentRulesSetEvent
-      | PendingCompactionEvent
-      | WorkStatusSetEvent
-      | WorkRebriefedEvent
-      | WorkClosedEvent
-      // ⚑ **D-047 · the giver's own record of a give or a new brief** — see {@link WorkSentEvent}.
-      | WorkSentEvent
-      // ⚑ **394's routing row, the same shape one subject over** — recorded where the request it
-      // describes was raised, so the two are adjacent in one ledger and no reader has to join.
-      | RequestRoutedEvent
-      // ⚑ **437's question row, recorded beside the routing above for that row's reason exactly.**
-      | QuestionAskedEvent
-      // ⚑ **582's rows**, recorded inside the write they belong to and shown once it is kept
-      // (`InstructionDecisions`' publisher); an ask settled offline is the store's own row.
-      | InstructionProposedEvent
-      | InstructionChangedEvent
-      | InstructionSettledEvent
-      // An agent's request to register an MCP server — see {@link RuntimeHost.publishOurs}.
-      | McpServerRequestedEvent
-      // 🔴 **395's ask, and it is written BEFORE the provider is touched** — see
-      // {@link WorkInterruptedEvent}. The ordinal it takes is inside the turn it stops, which is
-      // what lets `events.turn_id` carry it and `lastTurnStop` narrow to it.
-      | WorkInterruptedEvent
-      // ⚑ **723's** — that ask unanswered, inside the turn it was about; see {@link StopUnansweredEvent}.
-      | StopUnansweredEvent
-      // ⚑ **397's ending for a card that ask threw away**, written in the same synchronous stretch
-      // and immediately after it, so *what was stopped* and *who stopped it* are neighbouring rows.
-      | RequestInterruptedEvent
-      // ⚑ **D-009 · F012** — a question its asker withdrew, and one its recipient never answered.
-      | QuestionWithdrawnEvent
-      // ⚑ **398's deadline row**, the only one that arrives carrying a time of its own.
-      | RequestEscalatedEvent
-      // ⚑ **400's launch row**, stamped at the launch like everything around it — see
-      // {@link WorkRestartedEvent}. It is written by `SessionStore.settleRestartedWork` and never
-      // through here; the arm exists so a live host CAN say it if a later dispatch needs to.
-      | WorkRestartedEvent
-      // 🔴 **404's receipt, and it is the one row this app writes into a conversation ABOUT ANOTHER
-      // ONE** — see {@link WorkStallTold}. It is recorded immediately after the notice it is a
-      // receipt for, so the two are adjacent in the parent's ledger and no reader has to join.
-      | WorkStallTold
-      // ⚑ **405's refusal** — see {@link noteRefusal}.
-      | ToolRefusedEvent
-      // 🔴 **415's record that a reply landed nowhere** — see {@link ReplyUndeliveredEvent}. ⚠️ It
-      // is written into the ledger of the conversation that REPLIED, immediately after its
-      // `work_replied` when the delivery refused it — or, since `729` (R89), LATER, when an answer
-      // held for its giver ended unsent ({@link recordAnAnswerItsGiverNeverGot}); either way it is in
-      // the replier's own ledger, so no reader has to join.
-      | ReplyUndeliveredEvent
-      // ⚑ **673 · the reopen, said by the host** — see {@link ReopenedEvent}.
-      | ReopenedEvent
-      | LaunchedEvent
-      // ⚑ **D-017 · R10** — this conversation took the place of one that can never be reopened, and
-      // the old one's last row, written while something still holds it.
-      | ReplacesEvent
-      | ReplacedByEvent
-      | QuestionRecipientEndedEvent
-      | QuestionEndedWithItsPieceEvent
-      | RestoredFromTheArchiveEvent
-      // ⚑ **A level this app states**: what its plan lists, as a receipt or a provider's level
-      // changes it ({@link sayWhatIsScheduled}).
-      | Extract<RuntimeEvent, { type: 'scheduled_work' }>,
-    /** See {@link publishOurs} — a deadline's moment, when it is not this one. */
-    stamped?: number,
-  ): RuntimeEventMessage
+  recordOurs: AskRecording['recordOurs']
   sendFailedAfterRecording(error: unknown): Extract<SendRecipientState, { kind: 'cannot-run' }>
   stateOfARecordedMessage(owner: string, id: string): SendRecipientState
   takesADeliveryNow(sessionId: string): boolean

@@ -32,6 +32,7 @@ import { type WordsForTheNextStart, type HostedSession } from './hosted-session'
 import { type SessionSlot, onItsWayOut } from './session-slot'
 import type { AcceptedAskReceipt } from './ask-handoffs'
 import type { LaunchRegistry } from '../launch-registry'
+import type { ServiceStarts } from './service-starts'
 
 type HeldQueueDeps = Pick<RuntimeHostDeps, 'store'>
 
@@ -60,10 +61,7 @@ interface HeldQueueHost {
   somethingIsOnItsWayTo(session: HostedSession): boolean
   stateMayHaveMoved(conversation: string): void
   theOneInItsPlace(sessionId: string): string
-  theReachOfACallersWords(
-    sessionId: string,
-    queued: Pick<QueuedMessage, 'origin' | 'piece' | 'rebrief'>,
-  ): 'reaches' | 'outlived' | 'unknown' | null
+  theReachOfACallersWords: ServiceStarts['theReachOfACallersWords']
   theReachOfHeldWords(
     sessionId: string,
     queued: QueuedMessage,

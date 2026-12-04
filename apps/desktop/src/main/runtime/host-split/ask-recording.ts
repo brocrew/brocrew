@@ -61,6 +61,7 @@ import type {
   QuestionEndedWithItsPieceEvent,
 } from '../../../shared/question-contracts'
 import type { SessionStore } from '../../db/session-store'
+import type { WakeUpArming } from './wake-up-arming'
 
 type AskRecordingDeps = {
   readonly store: Pick<
@@ -77,12 +78,7 @@ interface AskRecordingHost {
   tellWhoeverGaveTheWork(holder: string): void
   takeLedgerOrdinal(session: HostedSession): number
   record(session: HostedSession, write: () => void, table?: string): void
-  aScheduleRowWasKept(
-    conversation: string,
-    ordinal: number,
-    event: { readonly type: string },
-    at: number,
-  ): void
+  aScheduleRowWasKept: WakeUpArming['aScheduleRowWasKept']
   noteItsLaunchedRow(session: HostedSession, ordinal: number): void
   slots(): ReadonlyMap<string, SessionSlot>
   now(): () => number

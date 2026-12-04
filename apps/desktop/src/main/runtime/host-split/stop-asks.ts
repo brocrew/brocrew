@@ -1,9 +1,5 @@
 import { type Caller, whoDidIt, aPersonTypedIt, mayControl } from '../conversation-caller'
-import type {
-  AgentMessageKind,
-  WorkInterruptedEvent,
-  StateWork,
-} from '../../../shared/task-contracts'
+import type { AgentMessageKind, WorkInterruptedEvent } from '../../../shared/task-contracts'
 import type {
   FactsAQueueCarries,
   MessageNowOutcome,
@@ -22,21 +18,22 @@ import { rowsUnreadOnce, type RowsUnread } from '../../../shared/rows-unread'
 import { type ExplicitStopNotice, stopTurn } from '../stop-turn'
 import type { ActedBy } from '../../../shared/who-did-it'
 import { describeConversation } from '../../../shared/conversation-address'
-import { aReasonGiven, NO_REASON_GIVEN, type OwedBy } from './deliveries'
+import { aReasonGiven, NO_REASON_GIVEN } from './deliveries'
 import type {
   UserCommandEvent,
   MailboxKind,
   StopUnansweredEvent,
 } from '../../../shared/conversation-events'
 import type { CardReads } from './answer-reads'
-import type { ItsLedger, StateLedger, WorkOutOf } from '../work-records'
-import type { AgentState } from '../../../shared/agent-state-contracts'
+import type { ItsLedger } from '../work-records'
 import type { TurnOrigin } from '../turn-origin'
 import type { HandedPath } from '../../../shared/attachment-contracts'
 import type { QueueOutcome } from '../../../shared/runtime-ipc'
 import type { StoppedOnAPerson } from '../agent-directory'
 import type { RequestInterruptedEvent } from '../../../shared/question-contracts'
 import type { SessionStore } from '../../db/session-store'
+import type { ServiceStarts } from './service-starts'
+import type { WorkCardReads } from './work-card-reads'
 
 type StopAsksDeps = { readonly store: SessionStore }
 
@@ -66,19 +63,9 @@ interface StopAsksHost {
     onRecipient?: (recipient: string) => void,
   ): Promise<QueueOutcome>
   sessionFor(sessionId: string, gate: (slot: SessionSlot) => void): HostedSession
-  stateOf(
-    sessionId: string,
-    reads: CardReads,
-    unread: RowsUnread,
-    ledger?: StateLedger,
-    workOut?: WorkOutOf<StateWork>,
-    owedBy?: OwedBy,
-  ): AgentState
+  stateOf: WorkCardReads['stateOf']
   theOneInItsPlace(sessionId: string): string
-  theReachOfACallersWords(
-    sessionId: string,
-    queued: Pick<QueuedMessage, 'origin' | 'piece' | 'rebrief'>,
-  ): 'reaches' | 'outlived' | 'unknown' | null
+  theReachOfACallersWords: ServiceStarts['theReachOfACallersWords']
   whatItIsStoppedOn(
     sessionId: string,
     ledger?: ItsLedger,

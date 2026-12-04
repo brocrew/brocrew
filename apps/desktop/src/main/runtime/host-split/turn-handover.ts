@@ -11,9 +11,7 @@ import {
   aTurnThatHasSaidNothing,
   aTurnOfSeveral,
   theStampOfSeveral,
-  type ACallerWithAnId,
   type WhatThisTurnHasSaid,
-  type WhereTheSenderStands,
 } from '../turn-origin'
 import { aPersonsOwnWords } from '../../../shared/a-persons-own-words'
 import { thePiecesTheTurnNames } from '../../../shared/piece-fold'
@@ -23,12 +21,7 @@ import {
   ACommandTakesNoAttachments,
 } from '../a-command-goes-as-typed'
 import { A_PERSON_ASKED, noticesThatRideThisInput } from './deliveries'
-import {
-  PROVIDER_COMMAND_PREFIX,
-  type TurnProvenance,
-  StoppedBeforeSend,
-  type CompactResult,
-} from '@brobot2/runtime'
+import { PROVIDER_COMMAND_PREFIX, type TurnProvenance, StoppedBeforeSend } from '@brobot2/runtime'
 import { messageNamingThePiece } from '../reply-rails'
 import { messageWithHandedPaths } from '../handed-path'
 import type { MoveOrigin } from '../../../shared/move-contracts'
@@ -41,9 +34,11 @@ import type { WhatALaunchGave } from '../../../shared/what-this-agent-was-given'
 import type { ThreadLeadRow, SessionStore } from '../../db/session-store'
 import type { QueuedMessage } from '../queued-message'
 import type { SessionSlot } from './session-slot'
-import type { CompactionRequest } from '../compact-conversation'
 import type { AgentMessageKind } from '../../../shared/task-contracts'
 import type { RowsUnread } from '../../../shared/rows-unread'
+import type { CompactionRequests } from './compaction-requests'
+import type { ConversationInspection } from './conversation-inspection'
+import type { TurnWords } from './turn-words'
 
 /** Card 103 · a turn's words as both provider doors hand them over, with what rode in front. */
 interface AnOrdinaryInput {
@@ -67,33 +62,12 @@ interface TurnHandoverHost {
   closeOffersWhenReplyIsRecorded(handoff: object, by: Caller): void
   emit(session: HostedSession, message: RuntimeEventMessage): void
   noteHeldNoticesSent(session: HostedSession, notices: readonly QueuedMessage[]): void
-  readThreadLeads(
-    sessionId: string,
-    before: number,
-    signal?: AbortSignal,
-  ): Promise<readonly ThreadLeadRow[] | null>
-  requestNativeCompaction(
-    session: HostedSession,
-    requestedBy: CompactionRequest,
-    run: () => Promise<CompactResult>,
-    typedHandover?: { whose: WhoseTurnItIs; askedForTheStop: boolean },
-  ): Promise<CompactResult>
+  readThreadLeads: ConversationInspection['readThreadLeads']
+  requestNativeCompaction: CompactionRequests['requestNativeCompaction']
   stampFor(origin: TurnOrigin | null, handed: readonly HandedPath[]): TurnProvenance | undefined
   theWorkFoldersFor(session: HostedSession, carrying: readonly ThePieceATurnCarries[]): string[]
-  whereTheSenderStands(
-    sender: ACallerWithAnId,
-    receiver: string,
-    handing: ThePieceATurnCarries | null,
-    drives: string | null,
-    names: string | null,
-    says: AgentMessageKind | undefined,
-  ): WhereTheSenderStands
-  withWhatThisLifeOwes(
-    session: HostedSession,
-    said: string,
-    currentPiece: string | null,
-    heldNotices: readonly QueuedMessage[],
-  ): string
+  whereTheSenderStands: TurnWords['whereTheSenderStands']
+  withWhatThisLifeOwes: TurnWords['withWhatThisLifeOwes']
   workThatNames(conversation: string, unread?: RowsUnread): WorkThatNamesIt | null
 }
 

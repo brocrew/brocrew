@@ -30,6 +30,7 @@ import {
 } from './wakes-and-restarts'
 import { type SessionSlot, onItsWayOut } from './session-slot'
 import type { LaunchRegistry } from '../launch-registry'
+import type { ServiceStarts } from './service-starts'
 
 type WakeUpRunsDeps = Pick<RuntimeHostDeps, 'store'>
 
@@ -78,12 +79,7 @@ interface WakeUpRunsHost {
     /** The level it was last known to hold: what is said of its jobs when its plan cannot be. */
     lastKnown?: ScheduleLevel | undefined,
   ): PlannedWake | null
-  reserveItsStart(
-    conversation: string,
-    planned: PlannedWake,
-    now: number,
-    reserved?: ScheduleStartReservation,
-  ): Promise<ScheduleStartReservation | null>
+  reserveItsStart: ServiceStarts['reserveItsStart']
   setItsWakeUpTimer(conversation: string, wakeUp: WakeUp, wait: number): void
   stallWhatItsJobWouldHaveDriven(conversation: string): void
   startable(sessionId: string): Startable | null

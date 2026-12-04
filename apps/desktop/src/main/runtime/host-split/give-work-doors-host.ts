@@ -6,8 +6,6 @@ import type {
   StateWork,
 } from '../../../shared/task-contracts'
 import type { KeptFiles } from '../kept-files'
-import type { OfferedFile, ResourceRefusal } from '../../resources/resources'
-import type { ResourceRow } from '../../db/session-store'
 import type { RuntimeHostDeps } from '../host-dependencies'
 import type { SessionSlot } from './session-slot'
 import type { ModelCatalogues } from '../../connections/catalogues'
@@ -15,6 +13,7 @@ import type { AgentCreationBook } from '../../database/agents'
 import type { RowsUnread } from '../../../shared/rows-unread'
 import type { StateLedger, WorkOutOf } from '../work-records'
 import type { HostedSession } from './hosted-session'
+import type { QuestionDelivery } from './question-delivery'
 
 /** The live RuntimeHost state and operations the give-work doors use. */
 export interface GiveWorkDoorsHost {
@@ -25,19 +24,9 @@ export interface GiveWorkDoorsHost {
     conversation: string,
     spelled: readonly string[],
   ): ReturnType<KeptFiles['filesForKeeping']>
-  keepFilesForSend(
-    conversation: string,
-    spelled: readonly string[],
-  ):
-    | { readonly ok: true; readonly files: readonly (OfferedFile & { readonly title: string })[] }
-    | { readonly ok: false; readonly refusal: ResourceRefusal }
+  keepFilesForSend: QuestionDelivery['keepFilesForSend']
   writeTheRecord<T>(sessionId: string, table: string, write: () => Promise<T>): Promise<T>
-  recordMadeFiles(
-    piece: string,
-    files: readonly (OfferedFile & { readonly title: string })[],
-    addedBy: string,
-    at: number,
-  ): Promise<readonly ResourceRow[]>
+  recordMadeFiles: QuestionDelivery['recordMadeFiles']
   now(): number
   deps(): Pick<RuntimeHostDeps, 'store' | 'resourcesRoot'>
   keptFiles(): KeptFiles

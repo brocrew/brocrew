@@ -21,24 +21,17 @@ import type {
 import type { Caller, RuntimeEventSink } from '../conversation-caller'
 import type { HandedPath } from '../../../shared/attachment-contracts'
 import type { MailboxKind, QueuedMessageEvent } from '../../../shared/conversation-events'
-import type {
-  FactsAQueueCarries,
-  ThePieceWrittenDown,
-  Told,
-  NewBriefDelivery,
-} from '../message-records'
+import type { FactsAQueueCarries, ThePieceWrittenDown } from '../message-records'
 import type { ModelAndEffort } from '../../../shared/model-choice-contracts'
 import type { QueuedMessage } from '../queued-message'
 import type { WakeUp } from './wakes-and-restarts'
-import type { EndedPieceDetail } from '../work-records'
 import type { TheHeldMessagesCarrying, IntoItsLedger } from './deliveries'
 import type { ToolRefusal } from '../agent-tools'
 import type { ResourceRole } from '../../../shared/documents'
 import type { SendOverflow } from '../send-overflow'
 import type { WhatMadeItFalse } from '../reply-rails'
 import type { GivenFolder } from '../../../shared/work-folders'
-import type { ActedBy } from '../../../shared/who-did-it'
-import type { AppNotice } from '../../../shared/app-notice'
+import type { PieceEndings } from './piece-endings'
 
 /** The live RuntimeHost state and operations the given-work doors use. */
 export interface GivenWorkHost {
@@ -95,11 +88,7 @@ export interface GivenWorkHost {
   itWaitsQueuedThere(row: WorkRow): boolean
   theIdsItStandsFor(sessionId: string): readonly string[]
   wakeUps(): ReadonlyMap<string, Pick<WakeUp, 'level'>>
-  howThePieceEnded(
-    piece: PieceRow,
-    caller: string | null,
-    yoursToRetitle: boolean,
-  ): EndedPieceDetail
+  howThePieceEnded: PieceEndings['howThePieceEnded']
   whereTheQueuedPieceStands(piece: PieceRow):
     | { readonly ok: true; readonly held: TheHeldMessagesCarrying }
     | {
@@ -147,37 +136,12 @@ export interface GivenWorkHost {
       readonly givenFolder?: GivenFolder | null
     },
   ): void
-  tellItsOwnerItsNewBrief(
-    piece: PieceAConversationGave,
-    brief: string,
-    by: Caller,
-    withItsGive: boolean,
-  ): Promise<Told<NewBriefDelivery>>
-  tellItsOwnerItWasClosed(
-    piece: PieceRow,
-    endedBy: string | null,
-    actor?: ActedBy,
-    reason?: string,
-  ): Promise<Told>
-  tellItsGiverThePieceEnded(
-    piece: PieceRow,
-    act: 'took back' | 'closed',
-    endedBy: string | null,
-    actor: ActedBy,
-    reason?: string,
-  ): Promise<void>
-  tellItsOwnerOfItsInputs(
-    piece: Pick<PieceRow, 'piece' | 'label' | 'owner'> & { readonly title: string | null },
-    giver: string,
-    inputs: readonly { readonly resource: string; readonly name: string }[],
-  ): Promise<Told>
+  tellItsOwnerItsNewBrief: PieceEndings['tellItsOwnerItsNewBrief']
+  tellItsOwnerItWasClosed: PieceEndings['tellItsOwnerItWasClosed']
+  tellItsGiverThePieceEnded: PieceEndings['tellItsGiverThePieceEnded']
+  tellItsOwnerOfItsInputs: PieceEndings['tellItsOwnerOfItsInputs']
   overflowsKept(kept: readonly (readonly [SendOverflow | null, ResourceRow | null])[]): {
     readonly overflow?: readonly SendOverflow[]
   }
-  itsNoticeAsksItsTurnToStop(
-    piece: PieceRow,
-    notice: AppNotice,
-    by: Caller,
-    itsTurn: TheTurnOnAPiece,
-  ): boolean
+  itsNoticeAsksItsTurnToStop: PieceEndings['itsNoticeAsksItsTurnToStop']
 }

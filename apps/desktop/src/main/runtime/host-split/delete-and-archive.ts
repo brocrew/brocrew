@@ -1,4 +1,3 @@
-import type { TakeBackOutcome } from './host-command-contracts'
 import { errorMessage } from '@brobot2/runtime/wire-values'
 import { LedgerWrites } from './ledger-writes'
 import type { RuntimeHostDeps } from '../host-dependencies'
@@ -21,9 +20,8 @@ import type { RuntimeChangeMessage } from '../../../shared/runtime-ipc'
 import { LinkAnswers } from '../link-answers'
 import type { WorkRow } from '../../db/session-store'
 import { type WhatMadeItFalse } from '../reply-rails'
-import type { PieceAConversationGave, PieceRow } from '../../../shared/task-contracts'
+import type { PieceAConversationGave } from '../../../shared/task-contracts'
 import { REQUEST_IS_OPEN } from '../../../shared/questions'
-import type { ActedBy } from '../../../shared/who-did-it'
 import { DEFAULT_PROFILE_ID } from '../../connections/homes'
 import { type HostedSession } from './hosted-session'
 import { type SetAsideFor } from './reopens'
@@ -32,16 +30,14 @@ import { A_SERVICE_IT_MAY_BE, A_SERVICE_IT_STAYS } from './services-and-records'
 import { type SessionSlot } from './session-slot'
 import { FinalizeAndArchive } from './finalize-and-archive'
 import { LibraryImport } from './library-import'
-import { type TakeBackRefused, type TakeBackReady } from './piece-endings'
+import { type TakeBackReady, type PieceEndings } from './piece-endings'
+import type { ServiceStarts } from './service-starts'
 
 type DeleteAndArchiveDeps = Pick<RuntimeHostDeps, 'providerHomePath' | 'resourcesRoot' | 'store'>
 
 /** What DeleteAndArchive reaches in RuntimeHost, each read only when called. */
 interface DeleteAndArchiveHost {
-  aTakeBackReady(
-    spelled: string,
-    by: Caller,
-  ): TakeBackReady | { readonly ok: false; readonly outcome: TakeBackRefused }
+  aTakeBackReady: PieceEndings['aTakeBackReady']
   afterTheTakeBackIsDown(ready: TakeBackReady, show: () => void, itsGiverStays: boolean): boolean
   forgetTheConversations(ids: readonly string[]): Promise<void>
   markNormalPoolsRemoving(pools: readonly { identity: string; giver: string }[]): void
@@ -55,24 +51,9 @@ interface DeleteAndArchiveHost {
   stopTheTree(tree: readonly string[]): Promise<void>
   takeBackWhatALaterFactMadeFalse(piece: PieceAConversationGave, fact: WhatMadeItFalse): void
   takeTheProfileExecution(): void
-  tellItsGiverThePieceEnded(
-    piece: PieceRow,
-    act: 'took back' | 'closed',
-    endedBy: string | null,
-    actor: ActedBy,
-    reason?: string,
-  ): Promise<void>
-  tellOfTheTakeBack(
-    ready: TakeBackReady,
-    tookBackTheMessage: boolean,
-    reason: string | undefined,
-    itsGiverStays: boolean,
-  ): Promise<TakeBackOutcome>
-  theServiceConversationIs(
-    identity: string,
-    conversation: string,
-    now: 'going' | 'gone' | 'kept',
-  ): void
+  tellItsGiverThePieceEnded: PieceEndings['tellItsGiverThePieceEnded']
+  tellOfTheTakeBack: PieceEndings['tellOfTheTakeBack']
+  theServiceConversationIs: ServiceStarts['theServiceConversationIs']
   theServiceOf(
     conversation: string,
     rootlessReading?: () => boolean | undefined,

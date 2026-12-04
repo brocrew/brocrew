@@ -45,6 +45,7 @@ import { type HostedSession } from './hosted-session'
 import { type ScheduleLevelsAtTheLaunch } from './wakes-and-restarts'
 import { MAY_FREE_A_SERVICE } from './services-and-records'
 import { type SessionSlot } from './session-slot'
+import type { WorkCardReads } from './work-card-reads'
 
 type ChangeTrackingDeps = Pick<
   RuntimeHostDeps,
@@ -79,14 +80,7 @@ interface ChangeTrackingHost {
   refreshWorkerReadings(recheck?: boolean): void
   sayWhatMoved(): Promise<void>
   stateMayHaveMoved(conversation: string): void
-  stateOf(
-    sessionId: string,
-    reads: CardReads,
-    unread: RowsUnread,
-    ledger?: StateLedger,
-    workOut?: WorkOutOf<StateWork>,
-    owedBy?: OwedBy,
-  ): AgentState
+  stateOf: WorkCardReads['stateOf']
   statesThatMoved(asked: readonly string[]): readonly AgentStateMoved[]
   theAnswersItOwesMoved(conversation: string): void
   theOneInItsPlace(sessionId: string): string

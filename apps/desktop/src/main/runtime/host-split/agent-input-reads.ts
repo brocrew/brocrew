@@ -27,10 +27,11 @@ import { AGENT_MEMORY_NOTES_SHOWN } from '../instructions'
 import type { SnapshotAnswer } from '../../../shared/provider-snapshots'
 import type { SessionSlot } from './session-slot'
 import type { HostedSession } from './hosted-session'
-import type { whatTheThreadHolds } from '../codex-lead'
 import type { ProviderVersion } from '../../../shared/runtime-ipc'
 import type { TurnAsSent } from '../../../shared/turn-as-sent'
 import type { ResumableSession, SessionStore } from '../../db/session-store'
+import type { LaunchInstructionFacts } from './launch-instruction-facts'
+import type { TurnHandover } from './turn-handover'
 
 type AgentInputReadsDeps = { readonly store: SessionStore } & Pick<
   RuntimeHostDeps,
@@ -44,21 +45,12 @@ interface AgentInputReadsHost {
   now(): number
   agentToolsForSession(sessionId: string): AgentToolset
   turnAsSent(sessionId: string, ordinal: number): Promise<TurnAsSent>
-  theLeadsItsThreadHolds(
-    sessionId: string,
-    placement: WhatALaunchGave['placement'] | null,
-    ordinal: number,
-  ): Promise<ReturnType<typeof whatTheThreadHolds>['carried'] | null>
+  theLeadsItsThreadHolds: TurnHandover['theLeadsItsThreadHolds']
   theBuildRunning(): TheBuildRunning | null
   providerVersions(): Promise<Readonly<Record<Provider, ProviderVersion>>>
   providerHomeFor(session: Pick<ResumableSession, 'adoptedAt' | 'profileId' | 'provider'>): string
   memoryInputs(profileId: string): AgentMemoryInputs
-  instructionContext(
-    profileId: string | null,
-    cwd: string,
-    parentSessionId: string | null,
-    conversation: string | null,
-  ): InstructionContext
+  instructionContext: LaunchInstructionFacts['instructionContext']
   contextOfConversation(sessionId: string, live?: HostedSession | null): ContextReading | null
 }
 

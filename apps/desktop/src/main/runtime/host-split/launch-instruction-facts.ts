@@ -6,15 +6,13 @@ import { savedMethodsHelp } from '../../saved-methods'
 import type { InstructionContext, TheBuildRunning } from '../factory-text'
 import type { RuntimeHostDeps } from '../host-dependencies'
 import { errorMessage } from '@brobot2/runtime/wire-values'
-import { peerActivityText, type OtherConversations } from '../what-this-app-adds-to-a-turn'
+import { peerActivityText } from '../what-this-app-adds-to-a-turn'
+import type { TurnWords } from './turn-words'
 
 /** What LaunchInstructionFacts reaches in RuntimeHost, each read only when called. */
 interface LaunchInstructionFactsHost {
   nameByItsWork(conversation: string): string
-  profilePeers(
-    profile: string,
-    id: string | null,
-  ): OtherConversations & { readonly revision: string }
+  profilePeers: TurnWords['profilePeers']
   theServiceAgent(
     profile: string,
   ):

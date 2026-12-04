@@ -75,6 +75,7 @@ import { settledWithin } from './host-waits'
 import { QUEUED_NEVER_TOLD } from './services-and-records'
 import { type SessionSlot, onItsWayOut } from './session-slot'
 import type { AcceptedAskReceipt } from './ask-handoffs'
+import type { DeliveryAndWindow } from './delivery-and-window'
 
 /** A take-back that did not happen, and why. */
 export type TakeBackRefused = Extract<TakeBackOutcome, { readonly ok: false }>
@@ -105,20 +106,7 @@ interface PieceEndingsHost {
     readonly ownerId: string | null
     readonly commandedBy: string | null
   }
-  deliverWhenItRuns<T>(
-    sessionId: string,
-    text: string,
-    by: Caller,
-    attachments: readonly HandedPath[],
-    /**
-     * ⚑ What the caller said these words are — `null`: a brief or a new brief, which names its
-     * piece.
-     */
-    _says: AgentMessageKind | null,
-    /** ⚑ **D-017 · R10** — handed the conversation it goes to: the one that took its place, if any. */
-    deliver: (to: string) => Promise<T>,
-    messageAct?: string,
-  ): Promise<T>
+  deliverWhenItRuns: DeliveryAndWindow['deliverWhenItRuns']
   endThePiece(owner: string, row: WorkTakenBackEvent | WorkClosedEvent): void
   heldBy(conversation: string): readonly HeldPiece[]
   heldTaskLines(held: readonly HeldPiece[], limit: number): readonly string[]

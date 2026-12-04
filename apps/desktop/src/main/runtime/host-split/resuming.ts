@@ -5,7 +5,6 @@ import { RegistrationAndLedger } from './registration-and-ledger'
 import type { RuntimeHostDeps } from '../host-dependencies'
 import type { ItsLedger } from '../work-records'
 import { agentCallerId, type RuntimeEventSink } from '../conversation-caller'
-import { type Provider } from '@brobot2/shared'
 import { type ArchivedConversations } from '../../archived-file'
 import type { ArchiveOutcome } from '../../../shared/conversation-archive'
 import {
@@ -28,6 +27,9 @@ import { theProviderLostIt, type SetAsideFor, SET_ASIDE_FOR, type BringingBack }
 import { type WakeUp } from './wakes-and-restarts'
 import { type SessionSlot, onItsWayOut } from './session-slot'
 import type { LaunchRegistry } from '../launch-registry'
+import type { FirstMessageStarts } from './first-message-starts'
+import type { Launching } from './launching'
+import type { ReopenAndAttach } from './reopen-and-attach'
 
 type ResumingDeps = Pick<RuntimeHostDeps, 'store'>
 
@@ -35,15 +37,8 @@ type ResumingDeps = Pick<RuntimeHostDeps, 'store'>
 interface ResumingHost {
   aPersonsWindowTakesIt(sessionId: string, window: RuntimeEventSink | null): ResumedSession | null
   aRefusalAPersonReads(failed: unknown, id: string, reopening?: boolean): unknown
-  assertSurfaceIsStillThere(
-    waiting: { readonly ownerId: string; released: boolean },
-    sessionId: string,
-  ): void
-  attachHeldSession(
-    sessionId: string,
-    sink: RuntimeEventSink,
-    how: 'attach' | 'claim',
-  ): ResumedSession | null
+  assertSurfaceIsStillThere: FirstMessageStarts['assertSurfaceIsStillThere']
+  attachHeldSession: ReopenAndAttach['attachHeldSession']
   beginOwnedWait(ownerId: string): { readonly ownerId: string; released: boolean }
   bringBackFromTheArchive(sessionId: string): BringingBack | null
   canFirstStartAsANormalConversation(row: RecordedSession): boolean
@@ -60,51 +55,7 @@ interface ResumingHost {
     page?: 'handed-on' | 'not-read',
   ): Promise<ResumedSession>
   reopenWhenItsToolsMoved(session: HostedSession): boolean
-  reserve(
-    id: string,
-    /**
-     * ⛔ **One argument, because two adjacent `string | null`s are a swap waiting to happen** (340).
-     * They are also the two halves of one decision — who this session is FOR and who may drive it —
-     * and every caller answers both or neither.
-     */
-    held: {
-      readonly ownerId: string | null
-      /**
-       * 🔴 **Whether the owner above is a surface with a person behind it** (349).
-       *
-       * ⛔ **In this bag and not a fourth positional argument, for the reason the bag exists**: it
-       * is the second half of one answer, and a caller that could give the id without the fact
-       * would be a caller that had never decided. See {@link SessionSlot.ownerIsAPerson}.
-       */
-      readonly ownerIsAPerson: boolean
-      readonly commandedBy: string | null
-      readonly spawnedBy: string | null
-      readonly provider?: Provider
-      /**
-       * 🔴 **Which identity this slot is going to BE, known before the provider arrives** (347).
-       *
-       * ⛔ **This is what closes 341's named race.** `give_work`'s lookup —
-       * {@link GiveFacts.helperAs} (D-016) — reads it, so a launch in flight into an identity is
-       * found, and two gives issued in the same tick find one conversation rather than starting two.
-       *
-       * ⚠️ **`null` is reachable and means "not known here"**, not "no profile": a resumed row that
-       * was adopted from a provider home carries no profile id, and inventing one would be worse
-       * than admitting the gap. Such a slot simply does not answer the lookup.
-       */
-      readonly profileId: string | null
-      /**
-       * 🔴 **Did an AGENT ask for this conversation?** (661, from `656` F2) — the half of
-       * {@link SessionSlot.bornWithoutASurface} a reservation cannot see in its own `ownerId`.
-       *
-       * ⛔ **A durable fact, answered the same on every life.** A create answers it from the spawn
-       * token it was handed; a resume answers it from the provenance row `341` writes in the same
-       * transaction as the conversation — so a window that reopens an agent's child after a quit
-       * gets the same answer the spawn did, and the child is still one a departing window RELEASES.
-       */
-      readonly anAgentAskedForIt: boolean
-    },
-    launchKey: string | null,
-  ): SessionSlot
+  reserve: Launching['reserve']
   restoreConversation(sessionId: string): ArchiveOutcome
   runsNow(sessionId: string): boolean
   settleBeforeUse(owner: string): Promise<void>

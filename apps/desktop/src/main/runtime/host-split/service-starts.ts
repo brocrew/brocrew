@@ -47,6 +47,8 @@ import {
 import { type SessionSlot } from './session-slot'
 import { PREVIEW_CHARS } from '../../../shared/text-budgets'
 import { ServiceConversations } from './service-conversations'
+import type { DeliveryAndWindow } from './delivery-and-window'
+import type { SendNotices } from './send-notices'
 
 type ServiceStartsDeps = Pick<RuntimeHostDeps, 'profileExecution' | 'store'>
 
@@ -74,20 +76,7 @@ interface ServiceStartsHost {
   keepTheProfileEntry(identity: string, entry: ProfileExecution | null, must: boolean): void
   keptStopped(sessionId: string): boolean
   nameByItsWork(conversation: string): string
-  noteTheSending(
-    origin: TurnOrigin | null,
-    target: Pick<HostedSession, 'id'>,
-    kind: AgentMessageKind,
-    about: { readonly piece: string; readonly label: string } | null,
-    messageId: string | null,
-    toProfile: string | null,
-    words: string,
-    receiver: {
-      readonly messageAct?: string
-      readonly addressedAs?: string
-      readonly toLabel?: string
-    },
-  ): ((delivery: 'sent' | 'queued') => void) | undefined
+  noteTheSending: SendNotices['noteTheSending']
   oneWaitReadPerAnswer(
     unread?: RowsUnread,
     ledger?: (id: string) => StateLedger,
@@ -95,13 +84,7 @@ interface ServiceStartsHost {
   ): (id: string) => WhatAConversationIsWaitingOn
   originOf(by: Caller): TurnOrigin | null
   ownsTheExchangeShownWith(piece: PieceRow): boolean
-  refuseBeforeAStart(
-    sessionId: string,
-    text: string,
-    by: Caller,
-    attachments: readonly HandedPath[],
-    messageAct?: string,
-  ): Promise<void>
+  refuseBeforeAStart: DeliveryAndWindow['refuseBeforeAStart']
   settleBeforeUse(owner: string): Promise<void>
   somethingIsOnItsWayTo(session: HostedSession): boolean
   theOneInItsPlace(sessionId: string): string

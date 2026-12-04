@@ -3,7 +3,6 @@ import { ProviderAnswers } from './provider-answers'
 import { errorMessage } from '@brobot2/runtime/wire-values'
 import type { RuntimeHostDeps } from '../host-dependencies'
 import type { MovedRequests } from '../../database/moved-requests'
-import type { StateLedger, WorkOutOf } from '../work-records'
 import {
   mayAnswerAsAHuman,
   aPersonTypedIt,
@@ -41,13 +40,10 @@ import {
   type ResumedSession,
   type RuntimeEventMessage,
 } from '../../../shared/runtime-ipc'
-import type { HandedPath } from '../../../shared/attachment-contracts'
-import type { StateWork } from '../../../shared/task-contracts'
 import { rowsUnreadOnce } from '../../../shared/rows-unread'
 import type { WaitingMessage } from '../../db/session-store'
 import type { RowsUnread } from '../../../shared/rows-unread'
 import { THE_PERSON_AT_A_WINDOW, type TurnOrigin } from '../turn-origin'
-import type { AgentMessageKind } from '../../../shared/task-contracts'
 import { REQUEST_IS_OPEN, aPersonsSince } from '../../../shared/questions'
 import type { RequestState } from '../../../shared/question-contracts'
 import { A_PERSONS_ANSWER_TO_AN_ENDED_QUESTION } from '../../../shared/persons-questions-read'
@@ -58,20 +54,19 @@ import {
 } from '../question-rails'
 import type { QueuedMessage } from '../queued-message'
 import { agentStateWords } from '../../../shared/agent-state'
-import type { AgentState } from '../../../shared/agent-state-contracts'
 import {
-  type WhatTheGateDecided,
-  type WhatTheGateIsAsked,
   theSenderItsAuthorshipNames,
   whoseConversationIs,
   nameTheConversation,
 } from './whose-words'
-import { type OwedBy, type IntoItsLedger, aQuestionKey } from './deliveries'
-import { type CardReads } from './answer-reads'
+import { type IntoItsLedger, aQuestionKey } from './deliveries'
 import { type HostedSession } from './hosted-session'
 import { type SetAsideFor } from './reopens'
 import { type SessionSlot, type TheWordsOfAQuestion } from './session-slot'
 import { FinalizeAndArchive } from './finalize-and-archive'
+import type { DeliveryAndWindow } from './delivery-and-window'
+import type { TurnGate } from './turn-gate'
+import type { WorkCardReads } from './work-card-reads'
 
 type MovesAndAnswersDeps = Pick<RuntimeHostDeps, 'store'>
 
@@ -79,28 +74,11 @@ type MovesAndAnswersDeps = Pick<RuntimeHostDeps, 'store'>
 interface MovesAndAnswersHost {
   aPersonsWindowTakesIt(sessionId: string, window: RuntimeEventSink | null): ResumedSession | null
   appendInTheTransaction(conversation: string, event: IntoItsLedger): () => void
-  assertCanTakeTurn(
-    session: HostedSession,
-    verb: 'send' | 'queue',
-    content: WhatTheGateIsAsked,
-  ): Promise<WhatTheGateDecided>
+  assertCanTakeTurn: TurnGate['assertCanTakeTurn']
   deliverAnswer(
     ...answered: Parameters<QuestionsItRaises['deliverAnswer']>
   ): ReturnType<QuestionsItRaises['deliverAnswer']>
-  deliverWhenItRuns<T>(
-    sessionId: string,
-    text: string,
-    by: Caller,
-    attachments: readonly HandedPath[],
-    /**
-     * ⚑ What the caller said these words are — `null`: a brief or a new brief, which names its
-     * piece.
-     */
-    _says: AgentMessageKind | null,
-    /** ⚑ **D-017 · R10** — handed the conversation it goes to: the one that took its place, if any. */
-    deliver: (to: string) => Promise<T>,
-    messageAct?: string,
-  ): Promise<T>
+  deliverWhenItRuns: DeliveryAndWindow['deliverWhenItRuns']
   emitOurs(session: HostedSession, message: RuntimeEventMessage): void
   flushQueued(session: HostedSession): void
   itStoppedUnder(session: HostedSession): boolean
@@ -113,14 +91,7 @@ interface MovesAndAnswersHost {
   settleBeforeUse(owner: string): Promise<void>
   showTheWindowsLookingAt(sessionId: string, message: RuntimeEventMessage): void
   showWhatIsDown(entry: RuntimeEventMessage, show: () => void): void
-  stateOf(
-    sessionId: string,
-    reads: CardReads,
-    unread: RowsUnread,
-    ledger?: StateLedger,
-    workOut?: WorkOutOf<StateWork>,
-    owedBy?: OwedBy,
-  ): AgentState
+  stateOf: WorkCardReads['stateOf']
   theOneInItsPlace(sessionId: string): string
   theWordsOf(
     ...asked: Parameters<QuestionsItRaises['theWordsOf']>
