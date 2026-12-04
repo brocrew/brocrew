@@ -112,6 +112,7 @@ import {
   theRestartsOrder,
   waitingOn,
 } from './lib/windows-update-test.mjs'
+import { askTheAppToClose } from './lib/windows-close.mjs'
 import { packageOfAsar } from './lib/mac-update-test.mjs'
 import { checkpointReason, packagedCandidateLineage } from './lib/mac-candidate-lineage.mjs'
 import { readUpdateFile } from './release-check.mjs'
@@ -248,23 +249,20 @@ function pictureOfTheScreen(file) {
 }
 
 /**
- * Stop a process: asked to close first (its windows get WM_CLOSE), then ended with its children.
- * ⚑ `taskkill` refuses to ask a process with no visible window ("can only be terminated
- * forcefully"): a hidden launch is ended at once. Answers whether it closed when asked.
+ * Stop a process: asked to close first, as its close button does ({@link askTheAppToClose}), then
+ * ended with its children. One with no window to ask is ended at once. Answers whether it closed
+ * when asked.
  */
 async function stopProcess(pid, label) {
   const alive = () => broBotProcesses().some((row) => row.ProcessId === pid)
-  const asked = spawnSync('taskkill', ['/PID', String(pid)], {
-    encoding: 'utf8',
-    windowsHide: true,
-  })
-  if (asked.status === 0 && (await until(() => !alive(), 45_000))) {
+  const asked = askTheAppToClose(pid)
+  if (asked.length > 0 && (await until(() => !alive(), 45_000))) {
     say(`${label} (pid ${String(pid)}) closed when asked`)
     return true
   }
   spawnSync('taskkill', ['/PID', String(pid), '/T', '/F'], { windowsHide: true })
   say(
-    `${label} (pid ${String(pid)}) was ended (${asked.status === 0 ? 'it did not close in 45 s' : `taskkill would not ask it: ${`${asked.stdout}${asked.stderr}`.trim()}`})`,
+    `${label} (pid ${String(pid)}) was ended (${asked.length > 0 ? 'it did not close in 45 s' : 'it had no window to ask'})`,
   )
   return false
 }

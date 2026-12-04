@@ -30,7 +30,8 @@ import {
   installedProgram,
   setRunning,
 } from './settings.mjs'
-import { run, windowsProcesses, alive, askTheAppToClose } from './system.mjs'
+import { run, windowsProcesses, alive } from './system.mjs'
+import { askTheAppToClose } from '../windows-close.mjs'
 import {
   askThePluginServiceToStop,
   endThePluginService,
