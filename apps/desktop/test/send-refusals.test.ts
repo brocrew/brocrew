@@ -43,7 +43,7 @@ describe('219 §1 · the sentence a person reads', () => {
   it('🔴 says why the control is dark AND names the remedy — 118’s rule, 106’s rule', () => {
     // A greyed button still says "this is the thing to do here, later"; there is no later unless the
     // sentence says what reaches it.
-    expect(SIGN_IN_SUPERSEDED_BLOCK).toMatch(/no message can go out/i)
+    expect(SIGN_IN_SUPERSEDED_BLOCK).toMatch(/sign-in changed/i)
     expect(SIGN_IN_SUPERSEDED_BLOCK).toMatch(/reopen/i)
     // One line under a text box, not a paragraph — the foot renders it beside the button.
     expect(SIGN_IN_SUPERSEDED_BLOCK.length).toBeLessThan(140)

@@ -283,7 +283,7 @@ const groups = computed<readonly Group[]>(() => {
       out.push({
         key: `unclaimed:${own.name}`,
         label: `${own.name} · not in BroCrew’s declaration`,
-        note: 'The agent named these under BroCrew’s own server. BroCrew’s declaration does not carry them, so there is nothing of ours to confirm them against.',
+        note: 'Not in BroCrew’s tool list, so unconfirmed.',
         status: own.status === '' ? null : own.status,
         connectionKind: own.connectionKind,
         entries: strangers,
@@ -336,9 +336,7 @@ const groups = computed<readonly Group[]>(() => {
  * control — a launch with the toolset detached — is exactly this reading with `declared` gone too.
  */
 const emptiness = computed<string | null>(() => {
-  // ⛔ **Not `reading.provenance` again.** The provenance is already printed above this list,
-  // unconditionally; returning it here drew the same forty-word paragraph twice on one screen, one
-  // under the other. Found in review.
+  // Untold has no source line above the list, so this is the one place it is said.
   if (reading.value.kind === 'untold') return 'Tool list not reported.'
   if (entries.value.length > 0) return null
   return reading.value.kind === 'published'
@@ -378,10 +376,10 @@ const emptiness = computed<string | null>(() => {
     </div>
 
     <div class="sheet-body">
-      <!-- ⛔ **Where this came from, always, and before any list.** The whole complaint behind this
-           dispatch is that a person could not find out where the tools were; a surface that showed
-           rows without saying what read them would be the same gap one level up. -->
-      <p class="provenance" data-cy="tools-provenance">{{ reading.provenance }}</p>
+      <!-- Where the rows came from, before any list. -->
+      <p v-if="reading.provenance" class="provenance" data-cy="tools-provenance">
+        {{ reading.provenance }}
+      </p>
 
       <!-- 🔴 **WHEN it was true** (444 relay 1). ⛔ An `observed` fact with a moment, in `438`'s
            vocabulary rather than a second one — NOT a gap: a gap says the ledger cannot answer,

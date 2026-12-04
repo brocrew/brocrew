@@ -147,7 +147,7 @@ const {
   signInNeeded,
   canReopenSignIn,
   signInBarCost,
-  signInOf,
+  signInChangedSays,
 } = useConversationSignIn(props, transcript, control, emit)
 
 const {
@@ -578,8 +578,7 @@ const fromPane: PanelFromThePane = {
         <div v-if="signInSuperseded" class="sign-in-bar" data-cy="sign-in-superseded">
           <div class="sign-in-bar-lines">
             <p class="sign-in-bar-note">
-              This conversation is holding {{ signInOf }} it started with, and that sign-in has
-              changed since. No more turns can go out on the old one.
+              {{ signInChangedSays }}
             </p>
             <p class="sign-in-bar-cost" data-cy="sign-in-cost">{{ signInBarCost }}</p>
           </div>

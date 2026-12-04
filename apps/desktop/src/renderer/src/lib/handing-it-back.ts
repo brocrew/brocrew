@@ -101,10 +101,9 @@ export function handedBackSays(released: ReleasedSession): string {
   if (released.running !== 'unwatched') {
     return 'Not handed back; still open here.'
   }
-  // ⚑ **D-017b · the view stays on screen** (`SessionStore.release`), so the words say what this
-  // window gave up and how to take it again — ⛔ never *not open in any window* about a conversation
-  // the person is still looking at.
+  // The view stays on screen (`SessionStore.release`), so the words say how to take it back, never
+  // that it is not open in any window.
   return released.waitingForAHuman
-    ? 'Handed back — this window no longer holds it, and its question cannot be answered until somebody takes it over. Send it a message or press its row to take it again.'
-    : 'Handed back — this window no longer holds it. Send it a message or press its row to take it again.'
+    ? 'Handed back. Open it to answer.'
+    : 'Handed back. Send a message or open it to take it back.'
 }

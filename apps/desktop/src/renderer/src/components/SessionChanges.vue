@@ -250,11 +250,6 @@ const bars = computed(() => {
 
 <template>
   <section class="changes" data-cy="session-changes" :style="ROLE_PROPERTIES">
-    <p class="note">
-      What this conversation did to your working tree — the files the agent <b>touched</b>,
-      consolidated from its edits. Collapsed by default; expand one to read its diff.
-    </p>
-
     <div v-if="!blank" class="head">
       <div class="summary">
         <span class="files" data-cy="changes-files">
@@ -396,20 +391,6 @@ const bars = computed(() => {
   display: flex;
   min-height: 0;
   flex-direction: column;
-}
-
-.note {
-  margin: 0;
-  padding: var(--space-5) var(--space-7);
-  border-bottom: var(--border-width) solid var(--line);
-  color: var(--faint);
-  font-size: var(--role-prose);
-  line-height: 1.55;
-}
-
-.note b {
-  color: var(--text-soft);
-  font-weight: var(--fw-semibold);
 }
 
 .head {

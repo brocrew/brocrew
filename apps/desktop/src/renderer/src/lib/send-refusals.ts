@@ -24,8 +24,7 @@
  * would let it, and the thing it names must be reachable. `send-gate.dom.test.ts` asserts the
  * Reopen button is rendered wherever this sentence is.
  */
-export const SIGN_IN_SUPERSEDED_BLOCK =
-  'No message can go out on the sign-in this conversation is holding — reopen it on the current one, above.'
+export const SIGN_IN_SUPERSEDED_BLOCK = 'Sign-in changed. Reopen above.'
 
 /**
  * ⛔ **What the composer says while this conversation is being closed.**

@@ -28,19 +28,14 @@ import * as said from '../src/renderer/src/lib/standing-grants'
 const NOT_ASKED_AGAIN = 'not asked again'
 const KEPT_BEYOND_THIS_CONVERSATION = 'kept beyond this conversation'
 const HOW_THESE_GRANTS_END =
-  'This conversation no longer asks before running these — whatever the arguments. BroCrew cannot take ' +
-  'them back. One allowed for this conversation may be asked about again later; one kept with ' +
-  '“Always allow” is not.'
+  'These run with any input without asking here. BroCrew can’t undo them. ' +
+  'Conversation-only approvals may ask again later. “Always allow” stays saved.'
 const KEPT_BEYOND_IT_SAYS =
-  'Kept with “Always allow” in this conversation, each in the file named beside it: a later ' +
-  'conversation whose launch applies that file is not asked about what it covers, beyond the ' +
-  'provider’s own safety checks. BroCrew cannot take them back. Listed from the part of this ' +
-  'conversation this window has loaded.'
+  '“Always allow” skips prompts for covered actions when a later conversation applies that file. ' +
+  'Provider checks still apply. BroCrew can’t undo them. Loaded history only.'
 const REOPENING_FREE =
-  'Reopening keeps the transcript and whatever you have typed or attached, and what you chose to ' +
-  'always allow stays where it was kept. It forgets its “Allow for this conversation” ' +
-  'approvals, leaves plan mode and stops anything still running in the background, and a message ' +
-  'waiting to be sent is sent once it has reopened.'
+  'Reopening resets conversation-only approvals, leaves plan mode and stops background work. ' +
+  'Queued messages send after reopening. “Always allow” stays saved.'
 
 const AT = 1_700_000_000_000
 const SERVER = 'github'
@@ -427,23 +422,22 @@ describe('a Claude kept rule, and the file each card names', () => {
 describe('a reopen keeps what a person chose to *Always allow*', () => {
   it('`REOPEN_COSTS` has the kept row, and the free sentence tells it', () => {
     const row = REOPEN_COSTS.find(
-      (one) => 'isTold' in one.person && one.person.isTold === 'always allow',
+      (one) => 'isTold' in one.person && one.person.isTold === '“Always allow” stays saved',
     )
     expect(row?.becomes).toBe('kept')
     expect(row?.what).toBe('what you chose to “Always allow”')
     expect(row?.sweeps).toEqual([])
-    expect(REOPENING_SAYS.free).toContain('what you chose to always allow stays where it was kept')
+    expect(REOPENING_SAYS.free).toContain('“Always allow” stays saved')
     expect(REOPENING_SAYS.free).toBe(REOPENING_FREE)
     expect(REOPENING_SAYS.free).toContain('leaves plan mode')
   })
 
   it('the conversation grant is still LOST on a reopen, and still told', () => {
     const row = REOPEN_COSTS.find(
-      (one) => 'isTold' in one.person && one.person.isTold === 'Allow for this conversation',
+      (one) => 'isTold' in one.person && one.person.isTold === 'resets conversation-only approvals',
     )
     expect(row?.becomes).toBe('lost')
-    expect(REOPENING_SAYS.free).toContain('“Allow for this conversation” approvals')
-    expect(REOPENING_SAYS.free).toContain('Reopening keeps the transcript')
+    expect(REOPENING_SAYS.free).toContain('resets conversation-only approvals')
   })
 })
 

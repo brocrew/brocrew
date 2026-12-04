@@ -76,14 +76,12 @@ export type { AttentionDecision, AttentionLimit }
  * ⚠️ **A miss is possible even though the row was built from the record's own items**: the queue
  * walks `record.control.items`, the transcript renders `record.window.entries`, and the window is a
  * PAGE of that fold. A card old enough to have been released from the window is a card this cannot
- * scroll to — so the sentence names where it went rather than where it is not.
+ * scroll to — so the words say where it went and what to do.
  *
  * ⚑ Here rather than in the component so a test can hold the surface to the exact words, which is
  * `169` §2's rule for every sentence the app says.
  */
-export const OPEN_REQUEST_MISSED =
-  'That request is not in the part of this conversation on screen — it is further back; ' +
-  'load more of the transcript to reach the card.'
+export const OPEN_REQUEST_MISSED = 'Further back. Load more to see it.'
 
 /**
  * **Everything that needs you, across every open conversation** (205, from 195 H3).
@@ -512,7 +510,7 @@ export function attentionQueue<Conversation extends ConversationWithCards>(
                 kind: 'permission',
                 label: offer.wide.label,
                 decision: permissionDecisionFor(offer.wide.outcome),
-                warns: wideGrantWarning(item.request.action, item.request, common.provider),
+                warns: wideGrantWarning(item.request.action, item.request),
                 ...(call === undefined
                   ? {}
                   : { mcpToolCall: { server: call.server, tool: call.tool } }),

@@ -52,10 +52,13 @@ describe('core credential words reach the transcript without native client decod
     expect(notice.text).toContain('Otherwise, send it a message to carry on')
     expect(notice.text).toContain('reads your machine login again')
     expect(notice.text).toContain('says so if that login has expired too')
-    for (const cost of ['Allow for this conversation', 'running in the background']) {
-      const row = REOPEN_COSTS.find((one) => 'isTold' in one.person && one.person.isTold === cost)
-      expect(row?.becomes, cost).toMatch(/^(lost|stopped)$/)
-      expect(notice.text).toContain(cost)
+    for (const [what, words] of [
+      ['“Allow for this conversation” approvals', 'Allow for this conversation'],
+      ['work left running in the background', 'running in the background'],
+    ] as const) {
+      const row = REOPEN_COSTS.find((one) => one.what === what)
+      expect(row?.becomes, what).toMatch(/^(lost|stopped)$/)
+      expect(notice.text).toContain(words)
     }
     expect(notice.text).not.toContain('sign in again')
     expect(notice.text).not.toContain('401')

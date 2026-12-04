@@ -158,7 +158,7 @@ const snapshot = computed<ProviderSnapshot | null>(
 )
 const copyNotice = computed(() =>
   snapshot.value
-    ? `Provider text is a stored copy from ${PROVIDER_NAME[props.provider]} ${snapshot.value.version}, captured on a stand-in account that asks first. It is not a record of this launch.${given.value && modeDiffersFromCopy(given.value) ? ` ${MODE_DIFFERS}` : ''}`
+    ? `Stored copy from ${PROVIDER_NAME[props.provider]} ${snapshot.value.version}, not this launch.${given.value && modeDiffersFromCopy(given.value) ? ` ${MODE_DIFFERS}` : ''}`
     : null,
 )
 const settings = computed(() =>

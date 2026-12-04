@@ -138,7 +138,7 @@ describe('§1 · `R60` — "Compact now…" is offered where a plain Send of /co
     // process fact (`05` rule 5): what a person meets is a conversation taking up a change.
     const cases: [Partial<CompactionFacts>, string][] = [
       [{ closing: true }, 'this conversation is taking up the change'],
-      [{ signInSuperseded: true }, 'reopen it on the current one from the bar above the composer'],
+      [{ signInSuperseded: true }, 'Reopen on the current sign-in first.'],
       [{ state: 'starting' }, 'still opening'],
       [{ state: 'frozen' }, 'Answer the request first.'],
     ]

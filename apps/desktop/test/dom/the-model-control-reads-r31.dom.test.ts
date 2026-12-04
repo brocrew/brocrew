@@ -443,12 +443,10 @@ describe('696 §4b · BroBot’s own sheet names the front door’s provider men
     expect(note).not.toContain('a new conversation you start as this identity')
     expect(note).not.toContain('unless you choose another provider where you start it')
     expect(note).toContain('one service conversation')
-    expect(note).toContain('started by the first accepted give')
-    expect(note).toContain('Changing the default keeps its provider')
+    expect(note).toContain('Its provider stays the same')
     expect(note).not.toContain(
       'new gives without a provider or model use that provider’s conversation',
     )
-    expect(note).toContain('existing work stays put')
   })
 })
 

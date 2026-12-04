@@ -28,7 +28,7 @@ import {
 } from '../lib/front-door-words'
 import { useClientProviders } from '../client-provider/injection'
 import { useProviderNames } from '../composables/useProviderNames'
-import { WHERE_AGENTS_ARE_CREATED } from '../lib/where-agents-are-created'
+import { HOW_TO_CREATE_AN_AGENT } from '../lib/where-agents-are-created'
 import { useAgentStore } from '../composables/useAgentStore'
 import { tabDestination } from '../lib/tab-destination'
 import type { ProfileSection } from '../lib/overlay-store'
@@ -218,8 +218,7 @@ const externalMcpIsHeldBack = computed(() => externalMcpStatus.value?.state !== 
  */
 const externalMcpAnswersForTheFallback = computed<string | null>(() =>
   externalMcpIsHeldBack.value && identity.value !== null && runsOnNow.value?.provider == null
-    ? 'This identity has not said which provider to start on, so this answers for the one BroCrew ' +
-      'falls back to — Runs on, above, names it.'
+    ? 'Showing the default provider. Change it under Default provider.'
     : null,
 )
 
@@ -363,18 +362,12 @@ const settingsReady = computed(
           <svg class="icon"><use href="#i-alert" /></svg>
           <span>{{ store.loadError.value }}</span>
         </p>
-        <!-- ⛔ **A profile with no row is a REAL state and this is what the surface does with it** (§4).
-         It is not an error and it is not an empty form: there is nothing to configure. Opening this sheet does
-         not bring an identity into being. -->
-        <!-- ⚠️ **678 · re-worded (rule 8.1).** It said *"…in this project yet. An identity exists once a
-         conversation has actually run as it"* — false since `419` (an identity is created with New
-         agent, before any conversation) and never scoped to a project — and it named the spawn
-         *rails*, a word this app shows a person nowhere else. ⚑ Now `agent-store.ts`' refusal, in
-         the same words, rendered from the Team page's own button label. -->
+        <!-- An agent that doesn't exist has nothing to configure, and opening this sheet creates none. -->
         <p v-else-if="!identity" class="sheet-state" data-cy="capabilities-no-row">
-          There is no agent identity called <code>{{ profileSlug }}</code
-          >, so there is nothing to configure — opening this sheet does not create one. Create it
-          {{ WHERE_AGENTS_ARE_CREATED }}, or one appears once a conversation has run as it.
+          <span>
+            No agent called <code>{{ profileSlug }}</code
+            >. {{ HOW_TO_CREATE_AN_AGENT }}
+          </span>
         </p>
         <div
           v-else-if="props.runsOn !== null"

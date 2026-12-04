@@ -91,10 +91,8 @@ describe('what tools this conversation has (358)', () => {
       const reading = readInventory(registry(null))
       expect(reading.kind).toBe('untold')
       expect(reading.own, 'there is nothing to list, because nothing was said').toBeNull()
-      expect(reading.provenance).toContain('has not been told')
-      // ⛔ **The pair.** "There is no list" must not be reachable by the sentence that means
-      // "the list is empty" — `279` §2's rule, one state further on.
-      expect(reading.provenance).not.toContain('no tool')
+      // ⛔ No source line: "there is no list" is said by the summary, never as an empty list.
+      expect(reading.provenance).toBeNull()
       expect(inventorySummary(reading)).toBe('not reported yet')
     })
 

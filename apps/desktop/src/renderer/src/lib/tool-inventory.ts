@@ -122,8 +122,8 @@ export interface InventoryReading {
    *  - `published` — the child stated its own inventory; the join is real.
    */
   readonly kind: 'untold' | 'unpublished' | 'published'
-  /** ⛔ Where this came from and what it can prove — one sentence, always shown. */
-  readonly provenance: string
+  /** Where this came from and what it can prove, or `null` when nothing was said at all. */
+  readonly provenance: string | null
   /**
    * 🔴 **WHEN the conversation stated it, epoch ms — `null` when nothing has** (444 relay 1).
    *
@@ -245,10 +245,7 @@ export function readInventory(registry: ToolRegistry): InventoryReading {
   if (set === null) {
     return {
       kind: 'untold',
-      provenance:
-        'BroCrew has not been told what this conversation has. A conversation publishes its ' +
-        'inventory when it starts; one that has not started, or one being read back from the ' +
-        'library, has nothing to report yet.',
+      provenance: null,
       at: registry.at,
       own: null,
       foreign: [],

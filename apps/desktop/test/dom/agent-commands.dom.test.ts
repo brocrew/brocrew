@@ -160,11 +160,11 @@ describe('279 · the band is on screen and says whose it is', () => {
     ).toBeLessThan(ids.indexOf('palette-row-agent-compact'))
   })
 
-  it('⛔ says it lists them and does not run them — §3’s disclosure, on screen', async () => {
+  it('⛔ says how a person uses them — §3’s disclosure, on screen', async () => {
     await open(CLAUDE)
     const said = need('palette-agent-note').textContent ?? ''
-    expect(said).toContain('2 commands')
-    expect(said).toContain('does not run them')
+    expect(said).toContain('2 Claude commands.')
+    expect(said).toContain('plus the command name')
     // …and the palette's own "what did I search" sentence is still beside it, unchanged — ⚑ D-017b:
     // it counts the one list.
     expect(need('palette-searched').textContent).toContain('2 conversations')
@@ -265,7 +265,7 @@ describe('279 · a session nobody has told us about (§2)', () => {
     expect(find('palette-band-agent'), 'no empty section is drawn').toBeNull()
     expect(rowIds().filter((id) => id.startsWith('palette-row-agent-'))).toEqual([])
     // ⛔ **The half that makes the absence honest rather than silent.**
-    expect(need('palette-agent-note').textContent).toContain('has not been told')
+    expect(need('palette-agent-note').textContent).toContain('aren’t known yet')
     // …and the rest of the palette is untouched, which is the pairing.
     expect(rowIds()).toContain('palette-row-go-team')
   })
@@ -274,7 +274,7 @@ describe('279 · a session nobody has told us about (§2)', () => {
     await open({ provider: 'claude', set: { prefix: '/', commands: [] }, dropped: 0 })
     const said = need('palette-agent-note').textContent ?? ''
     expect(said).toContain('reports no commands of its own')
-    expect(said).not.toContain('has not been told')
+    expect(said).not.toContain('aren’t known yet')
     expect(find('palette-band-agent')).toBeNull()
   })
 

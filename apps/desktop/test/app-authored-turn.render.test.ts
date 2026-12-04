@@ -5,7 +5,6 @@ import { renderToString } from 'vue/server-renderer'
 import ConversationPane from '../src/renderer/src/components/ConversationPane.vue'
 import {
   GO_AHEAD_AUTHORSHIP,
-  GO_AHEAD_LABEL,
   GO_AHEAD_MESSAGE,
   GO_AHEAD_NOTE,
   GO_AHEAD_SENDER,
@@ -105,19 +104,17 @@ describe('what a reader meets afterwards (278 §1)', () => {
   })
 
   it('the sentence promised before the click is the sentence shown after it', () => {
-    // One value, three readers: the bar's disclosure, the string handed to the host, and the
-    // transcript entry. They cannot drift because there is nothing to drift from.
+    // One value, two readers: the bar's disclosure and the string handed to the host. They cannot
+    // drift because there is nothing to drift from.
     expect(GO_AHEAD_NOTE).toContain(GO_AHEAD_MESSAGE)
-    expect(GO_AHEAD_AUTHORSHIP).toContain(GO_AHEAD_LABEL)
   })
 
   it('⛔ the explanation never says the message was optional', () => {
     // The one thing this copy must not do. 276 measured the switch alone at 0/2 turns and 0/2 work,
     // so an apology for "a message BroBot added" would be describing a build that does not run.
-    expect(GO_AHEAD_AUTHORSHIP).toMatch(/starts no turn/i)
     expect(GO_AHEAD_AUTHORSHIP).not.toMatch(/only|merely|just a|no effect|does nothing/i)
-    // State plainly that the person did not write the app-authored turn.
-    expect(GO_AHEAD_AUTHORSHIP).toMatch(/you did not write it/i)
+    // State plainly that the turn was sent on the person's press; the header names the sender.
+    expect(GO_AHEAD_AUTHORSHIP).toMatch(/^Sent when you started work/)
   })
 })
 
@@ -160,6 +157,6 @@ describe('⚠️ Claude is untouched by all of it (278 §3)', () => {
     // exactly why the transcript now signs it. The renderer holds the string and hands it to the
     // host, so there is no second copy anywhere to disagree with this one.
     expect(GO_AHEAD_MESSAGE).toBe('Go ahead with this plan.')
-    expect(GO_AHEAD_AUTHORSHIP).toContain(GO_AHEAD_SENDER)
+    expect(GO_AHEAD_SENDER).toBe('This app')
   })
 })

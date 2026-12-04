@@ -184,18 +184,17 @@ describe('279 · listed, not run (§3)', () => {
     expect(ours.every(runnable), "BroBot's own rows are untouched").toBe(true)
   })
 
-  it('⛔ says out loud that it lists them and does not run them', () => {
+  it('⛔ says how a person uses one of them, since the palette does not run them', () => {
     const said = agentNote(claude())!
-    expect(said).toContain('3 commands')
-    expect(said).toContain('Type one with /')
-    expect(said, '§3: honest as long as it says so').toContain('does not run them')
+    expect(said).toContain('3 Claude commands.')
+    expect(said).toContain('Use / plus the command name.')
   })
 })
 
 describe('279 · the four states, told apart', () => {
   it('⛔ nobody has told us — and that is NOT "this agent has no commands" (§2)', () => {
     const untold = agentNote(claude({ set: null }))!
-    expect(untold).toContain('has not been told')
+    expect(untold).toContain('aren’t known yet')
     expect(untold, 'and it names the program the way a person reads it').toContain('Claude')
     // …and no band is built, so there is no empty section pretending the agent had none.
     expect(inGroup(palette(claude({ set: null })), 'agent')).toEqual([])
@@ -207,7 +206,7 @@ describe('279 · the four states, told apart', () => {
   it('⛔ …and the provider answering with NOTHING is a different sentence', () => {
     const none = agentNote(claude({ set: { prefix: '/', commands: [] } }))!
     expect(none).toContain('reports no commands of its own')
-    expect(none, 'it does not claim we were never told').not.toContain('has not been told')
+    expect(none, 'it does not claim we were never told').not.toContain('aren’t known yet')
   })
 
   it('⛔ no conversation on screen says nothing at all — absence is the honest rendering', () => {
@@ -220,16 +219,16 @@ describe('279 · the four states, told apart', () => {
 
   it('⛔ a shortfall is SAID, in the same sentence, rather than shown as a shorter list', () => {
     const short = agentNote(claude({ dropped: 4 }))!
-    expect(short).toContain('4 more could not be listed')
-    expect(short, 'and the count it DID list is right there beside it').toContain('3 commands')
-    expect(agentNote(claude())!, 'the ordinary case says nothing').not.toContain(
-      'could not be listed',
+    expect(short).toContain('4 more not listed')
+    expect(short, 'and the count it DID list is right there beside it').toContain(
+      '3 Claude commands',
     )
+    expect(agentNote(claude())!, 'the ordinary case says nothing').not.toContain('not listed')
   })
 
   it('one command reads as one, not as "1 commands"', () => {
     const one = agentNote(claude({ set: { prefix: '/', commands: [{ name: 'compact' }] } }))!
-    expect(one).toContain('1 command of its own')
+    expect(one).toContain('1 Claude command.')
   })
 })
 

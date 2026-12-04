@@ -187,7 +187,7 @@ export function homeAttention(world: {
         // it states something about what is on the screen. See `unread`.
         drawn === 0
         ? unread
-          ? 'One of the lists that would say what needs you could not be read just now. Nothing else on this screen is blocked on you.'
+          ? 'Couldn’t read one list. Nothing else here needs you.'
           : 'Something waiting on you is still being read.'
         : live > 0
           ? 'Answer here, or open the card for the full disclosure.'

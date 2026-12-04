@@ -57,7 +57,7 @@ export const REOPEN_COSTS: readonly ReopenCost[] = [
     becomes: 'kept',
     how: 'durable in the ledger and replayed into the reopened window',
     sweeps: [],
-    person: { isTold: 'keeps the transcript' },
+    person: { isNotTold: 'nothing is lost' },
   },
   {
     what: 'what is typed or attached in the message box',
@@ -68,7 +68,7 @@ export const REOPEN_COSTS: readonly ReopenCost[] = [
       '`store.live` — the selected conversation and every other one alike (`678`, R26; `672` ' +
       'measured the loss this replaces); a refused resume keeps the slot until it is open again',
     sweeps: [],
-    person: { isTold: 'whatever you have typed or attached' },
+    person: { isNotTold: 'nothing is lost' },
   },
   {
     what: '“Allow for this conversation” approvals',
@@ -82,7 +82,7 @@ export const REOPEN_COSTS: readonly ReopenCost[] = [
       'instrument as `probe:codex-reopen-grant`, which asserts it on every run — the 14 shapes ' +
       'too, as its `sweep` arm (`704`)',
     sweeps: [],
-    person: { isTold: 'Allow for this conversation' },
+    person: { isTold: 'resets conversation-only approvals' },
   },
   {
     // 🔴 739 · `736` F-1 — the grant that is NOT the session's. ⚑ The file the card named
@@ -99,7 +99,7 @@ export const REOPEN_COSTS: readonly ReopenCost[] = [
       '`projectRulesFor` / `carriedByTheRepository`) — so the free sentence says where it STAYS, ' +
       'not that it applies',
     sweeps: [],
-    person: { isTold: 'always allow' },
+    person: { isTold: '“Always allow” stays saved' },
   },
   {
     what: 'work left running in the background',
@@ -109,7 +109,7 @@ export const REOPEN_COSTS: readonly ReopenCost[] = [
       'finished and empties the running list — detached work outlives its turn by design, so the ' +
       'button can be offered while it runs',
     sweeps: ['stopDetachedWork'],
-    person: { isTold: 'running in the background' },
+    person: { isTold: 'stops background work' },
   },
   {
     what: 'a message waiting to be sent',
@@ -119,7 +119,7 @@ export const REOPEN_COSTS: readonly ReopenCost[] = [
       'order; only a message caught mid-handover ends `abandoned` — a superseded sign-in keeps what ' +
       'its flush could not send held for this start',
     sweeps: [],
-    person: { isTold: 'is sent once it has reopened' },
+    person: { isTold: 'Queued messages send after reopening' },
   },
   {
     what: 'an open question or permission card',

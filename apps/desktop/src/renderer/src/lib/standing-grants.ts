@@ -106,30 +106,14 @@ export const ANOTHER_CALLER_MAY_REACH_IN =
 export const NOT_ASKED_AGAIN = 'not asked again'
 
 /**
- * ⛔ **What a blanket grant is, and how it ends** (`031`, `079`) — renamed at `739` from
- * `GRANTS_END_WITH_THE_CONVERSATION`, which since `736` was false of one of them.
- *
- * **Each clause, and the code it is read off:**
- *
- * - *no longer asks before running these — whatever the arguments* —
- *   `CreatedSession.blanketGrants`, an `ApprovalModeDisclosure` field: the grant is by TOOL, not
- *   by invocation, so a person who allowed one `Bash` allowed every `Bash`. ⚠️ Not *at all*: the
- *   Claude CLI still asks its own safety checks before any allow rule (`728`'s review).
- * - *BroBot cannot take them back* — there is no revoke anywhere on the path; see the module note.
- * - *One allowed for this conversation may be asked about again later; one kept with “Always
- *   allow” is not* — ⛔ it said *they end when the conversation is closed*, true until `736`: a
- *   Codex tool kept with *Always allow* is on this list too (kept in the provider home and listed at
- *   every later launch that declares its server), and the list carries no lifetime to tell the two
- *   apart (`739` GAP) — so the sentence says both, and each entry is one of them. ⚑ **D-017b** — and
- *   not *ends when it is closed* any more: nothing closes a conversation, and a grant for it lasts
- *   as long as the run that took it, so a later start may ask again — said without naming the run
- *   (`05` rule 5). The ones kept in THIS conversation are also listed apart
- *   ({@link keptInThisConversation}).
+ * What a blanket grant is, and how it ends. The grant is by tool, not by invocation
+ * (`CreatedSession.blanketGrants`); nothing on the path revokes it; one allowed for the
+ * conversation may be asked about again by a later start, and one kept with *Always allow* stays
+ * kept ({@link keptInThisConversation} lists this conversation's apart).
  */
 export const HOW_THESE_GRANTS_END =
-  'This conversation no longer asks before running these — whatever the arguments. BroCrew cannot ' +
-  'take them back. One allowed for this conversation may be asked about again later; one kept ' +
-  'with “Always allow” is not.'
+  'These run with any input without asking here. BroCrew can’t undo them. ' +
+  'Conversation-only approvals may ask again later. “Always allow” stays saved.'
 
 /**
  * 🔴 **739 · `736` F-1 — one grant *Always allow* kept in THIS conversation**, read off its own card:
@@ -190,28 +174,15 @@ export function notKeptHere(blanketGrants: readonly string[], kept: readonly Kep
 export const KEPT_BEYOND_THIS_CONVERSATION = 'kept beyond this conversation'
 
 /**
- * 🔴 **739 · `736` F-1 — what a kept grant is**, behind the Info row.
- *
- * - *kept with “Always allow” in this conversation, each in the file named beside it* —
- *   `alwaysFile`, the file the card said it would be kept in.
- * - *a later conversation whose launch applies that file is not asked about what it covers, beyond
- *   the provider's own safety checks* — ⛔ never WHICH later conversation: that is the file's
- *   reader's (Codex: a prefix rule in the provider home's `rules/default.rules`, read at every launch
- *   of that home; a tool kept in `brobot-kept-tool-approvals.json`, declared at every launch of that
- *   home that declares its server at the same address; since `740`, R99, a Claude rule in the
- *   project's own settings, read for launches in that project — and NOT applied where the repository
- *   carries that file: BroBot records no trust for a folder, so its host drops that file's allows,
- *   740's `projectRulesFor` / `carriedByTheRepository`), and the name of the file is what says which. *applies*, not *reads*,
- *   for that last case; *beyond the provider's own safety checks* for the CLI's (`728`'s review).
- * - *BroBot cannot take them back* — no revoke, as above; the file is a person's to edit.
- * - *Listed from the part of this conversation this window has loaded* — see
- *   {@link keptInThisConversation}: a positive list.
+ * What a kept grant is, behind the Info row. A later conversation whose launch applies the file
+ * (`alwaysFile`) is not asked about what it covers; the provider's own safety checks still apply;
+ * nothing here revokes it; the list is read from the loaded part of the transcript only
+ * ({@link keptInThisConversation}). It names no particular later conversation: which one applies a
+ * file depends on that file, and a launch drops the allows of a file the repository carries.
  */
 export const KEPT_BEYOND_IT_SAYS =
-  'Kept with “Always allow” in this conversation, each in the file named beside it: a later ' +
-  'conversation whose launch applies that file is not asked about what it covers, beyond the ' +
-  'provider’s own safety checks. BroCrew cannot take them back. Listed from the part of this ' +
-  'conversation this window has loaded.'
+  '“Always allow” skips prompts for covered actions when a later conversation applies that file. ' +
+  'Provider checks still apply. BroCrew can’t undo them. Loaded history only.'
 
 /** 🔴 739 · one kept grant with its file, as the Info note lists it. */
 export function keptAndWhere(kept: KeptHere): string {

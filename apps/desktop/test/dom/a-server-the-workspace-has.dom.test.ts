@@ -190,7 +190,9 @@ describe('external MCP servers on an identity', () => {
     // `providerForALaunch(identities, slug, DEFAULT_PROVIDER)` and has been since `433` — so what was
     // missing was never the resolution. It was saying that one happened.
     const unsaid = await openSheet('codex')
-    expect(unsaid.q('external-mcp-answers-for-the-fallback').textContent).toContain('falls back to')
+    expect(unsaid.q('external-mcp-answers-for-the-fallback').textContent).toContain(
+      'Showing the default provider',
+    )
     unsaid.unmount()
 
     // ⚑ **The pairing, one fact over**: an identity that HAS chosen gets the provider's reason and

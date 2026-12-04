@@ -678,7 +678,7 @@ describe('D-004 · R101 — a login renewed elsewhere reopens the conversation i
     expect(record().control.ended).toBe(false)
     expect(said[0]?.level).toBe('warn')
     expect(isVisibleIn(said[0]!)).toBe(true)
-    expect(REOPENED_ON_A_RENEWED_SIGN_IN).toContain('Nothing was re-sent: send again to carry on.')
+    expect(REOPENED_ON_A_RENEWED_SIGN_IN).toContain('Send your message again to continue.')
 
     // ⛔ **Nothing was re-sent**: the failed turn is the last message a person sent, and the new
     // child was handed no turn at all.

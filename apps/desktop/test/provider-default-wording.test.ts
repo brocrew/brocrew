@@ -59,6 +59,6 @@ it('uses supplied counted names and keeps no-provider and service branches intac
     'Not saved: its conversations ran on Fern',
   )
   expect(providerTakesEffectNextTime()).toBe('For new conversations only.')
-  expect(providerTakesEffectNextTime(true)).toMatch(/^New work goes to one service conversation/)
+  expect(providerTakesEffectNextTime(true)).toMatch(/^New work shares one service conversation/)
   expect(counts).toEqual({ claude: 2, codex: 1 })
 })

@@ -74,9 +74,8 @@ it('explains how to recover when an unmanaged override blocked publication', asy
     .filter((node) => node.nodeType === Node.TEXT_NODE)
     .map((node) => node.textContent)
     .join(' ')
-  expect(reason).toContain('was not written by BroCrew')
-  expect(reason).toContain('the agent did not get them')
-  expect(reason).toContain('Move or rename it')
+  expect(reason).toContain('BroCrew’s profile instructions weren’t published')
+  expect(reason).toContain('Move or rename this file')
   expect(reason).not.toMatch(/\bclaude\b|\bcodex\b/i)
 })
 

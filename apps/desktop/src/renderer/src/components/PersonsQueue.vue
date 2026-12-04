@@ -491,8 +491,7 @@ function answer(row: PersonsQueueRow, response: UserInputResponse): void {
            says it once for the open list. -->
       <template v-if="props.floating">
         <p v-if="stalled?.unread" class="pq-short" data-cy="persons-queue-stalled-unread">
-          The last look for work that has stopped did not answer, so something nobody has been told
-          about may not be shown here.
+          Couldn’t check stopped work. Some may be missing.
         </p>
         <p v-if="stalled?.short" class="pq-short" data-cy="persons-queue-stalled-short">
           {{ stalled.short }}
@@ -507,16 +506,14 @@ function answer(row: PersonsQueueRow, response: UserInputResponse): void {
           One of these lists could not be read just now, so there may be more than this.
         </p>
         <p v-if="view?.noLedger" class="pq-short" data-cy="persons-queue-no-ledger">
-          This app has no record to read just now, so an empty list here says nothing about what is
-          waiting on you.
+          Can’t read what’s waiting on you right now.
         </p>
         <p v-if="view?.rowsDropped" class="pq-short" data-cy="persons-queue-rows-dropped">
           Part of this app’s own record could not be read, so something waiting on you may be
           missing from this list.
         </p>
         <p v-if="view?.stale" class="pq-short" data-cy="persons-queue-stale">
-          The last look at one of these lists did not answer, so this is what it said before that —
-          anything that has arrived since is not here.
+          Couldn’t refresh one list. Newer items may be missing.
         </p>
       </template>
       <!-- 🔴 **Oldest-blocked first** (434, criterion 17): which population a row is, is on the row
@@ -671,8 +668,7 @@ function answer(row: PersonsQueueRow, response: UserInputResponse): void {
             class="pq-gap"
             :data-cy="`persons-queue-unfollowable-${row.key}`"
           >
-            The chain above this could not be followed, so nobody past the last conversation named
-            here has been identified as the one to answer.
+            Couldn’t find who should answer.
           </p>
 
           <p

@@ -207,20 +207,8 @@ const reachable = computed(() => {
 
 <template>
   <div class="session-context" :style="ROLE_PROPERTIES" data-cy="session-context">
-    <!-- 🔴 **529 · the note leads with the consequence, because the tab does** (`HO-050` §1.3).
-         ⛔ It opened *"How much of the model's context window this conversation is using"* — the
-         measurement, which is the framing the PO refused the NAME for. ⚠️ A tab called `Dropped`
-         over a sentence about window arithmetic is half a rename: the reader is told the word
-         means one thing by the strip and another by the first line under it. -->
-    <p class="ctx-note">
-      When this conversation runs out of room the provider drops earlier turns and summarises them,
-      and the agent loses the detail. The gauge is how close it is to the next one; the
-      <b>compaction boundary</b> that records each one lives in the transcript, where history is
-      read.
-      <template v-if="latest">
-        Last compaction:
-        <b data-cy="context-last-compaction">{{ clockTime(latest.at) }}</b> — see the transcript.
-      </template>
+    <p v-if="latest" class="ctx-note">
+      Last compaction: <b data-cy="context-last-compaction">{{ clockTime(latest.at) }}</b>
     </p>
 
     <div class="meter" :class="`m-${shape}`" :data-shape="shape" :data-limit="limit">

@@ -63,39 +63,16 @@ export function reopeningHeldBy(state: TranscriptState): ReopeningHeldBy {
 }
 
 /**
- * ⛔ **One sentence per state, and `free` is the one that is a COST rather than a wait.**
- *
- * ⚠️ **Written from what a close-then-resume actually does, measured, not from what would read
- * well — and since `656` the measurement is `REOPEN_COSTS` (`test/helpers/reopen-costs.ts`), not this paragraph.** ⛔ This
- * docblock used to list the costs itself and its list had drifted: it named `ultracode`, which no
- * conversation can pay, and not the work left running in the background, which the `free` sentence
- * now names. ⚑ `what-a-reopen-costs.test.ts` holds the sentence to the table, so the two cannot
- * come apart without a test going red. `086`: never claim more than happened — which cuts both
- * ways, and *"nothing here is lost"* claimed more than happened.
- *
- * ⚑ **`reopen` and never `relaunch`.** `470` measured the app's own word before writing a control:
- * *Reopen on the current sign-in*, *Reopening keeps the transcript*, `Reopen ${row.label}` in the
- * palette. **`relaunch` appears in no rendered string in this app**, and the first one would be a
- * second word for a gesture that already has one.
+ * One sentence per state; `free` is a cost rather than a wait. `REOPEN_COSTS`
+ * (`test/helpers/reopen-costs.ts`) is the measured list of what a reopen does, and
+ * `what-a-reopen-costs.test.ts` holds this sentence to it.
  */
 export const REOPENING_SAYS: Readonly<Record<'question' | 'turn' | 'free', string>> = {
   question: 'Answer first; reopening would close this question.',
   turn: 'Still working. Wait or stop before reopening.',
-  // 🔴 **678 · *"or attached"*, and true of every row again** (R26). ⚠️ `672` gave the grant sheet a
-  // second sentence — *"anything typed or attached in its message box is cleared"* — for every
-  // conversation that was not the selected one, because that was what a reopen did. ⚑ It no longer
-  // does, and the attachments were always kept wherever the words were; now the sentence says so.
-  // 🔴 **741 · *"leaves plan mode"*** — R99 (corrected): a reopened conversation does not resume
-  // planning, as its CLI's resume does not; a person reopening a planning one is told.
-  // 🔴 **739 · `736` F-1 — and what a person chose to *Always allow*** (`REOPEN_COSTS`' kept
-  // row): R95's grant outlives the conversation, so a reopen does not forget it — said as where it
-  // STAYS (the file its card named), because a launch may not apply it (`740`: a file the repository
-  // carries — BroBot records no trust for a folder, so its host does not apply that file's allows).
   free:
-    'Reopening keeps the transcript and whatever you have typed or attached, and what you chose to ' +
-    'always allow stays where it was kept. It forgets its ' +
-    '“Allow for this conversation” approvals, leaves plan mode and stops anything still ' +
-    'running in the background, and a message waiting to be sent is sent once it has reopened.',
+    'Reopening resets conversation-only approvals, leaves plan mode and stops background work. ' +
+    'Queued messages send after reopening. “Always allow” stays saved.',
 }
 
 /** The sentence for a state — {@link REOPENING_SAYS} with `null` folded onto `free`. */

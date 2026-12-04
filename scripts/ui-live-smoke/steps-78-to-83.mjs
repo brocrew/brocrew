@@ -349,7 +349,7 @@ export async function stepsFrom78To83({
             )
           : // ⚠️ **The provider's own sentence is quoted back**, so a reader can tell the two
             // reachable causes apart without re-running: "reports no commands of its own" is a CLI that
-            // answered with an empty list, and "has not been told" is one that never answered.
+            // answered with an empty list, and "aren’t known yet" is one that never answered.
             unasserted(
               `1 · the agent published no commands — the palette says ${JSON.stringify(seen.note)}`,
             ),
@@ -380,8 +380,8 @@ export async function stepsFrom78To83({
       )
       // The disclosure, on screen, in the real app.
       said.push(
-        seen.note?.includes('does not run them')
-          ? asserted('5 · and it says out loud that BroBot lists them and does not run them')
+        seen.note?.includes('plus the command name')
+          ? asserted('5 · and it says how a person uses one, since BroBot only lists them')
           : unasserted(`5 · the agent note read ${JSON.stringify(seen.note)}`),
       )
       // The pairing: every claim above would hold on a palette that drew only this band and lost

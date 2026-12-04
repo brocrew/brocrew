@@ -11,8 +11,7 @@ import { nextId } from './items'
 import { everyToolRow } from './cards'
 
 export const REOPENED_ON_A_RENEWED_SIGN_IN =
-  'Its sign-in changed since it started; reopened on the current one. Nothing was re-sent: send ' +
-  'again to carry on.'
+  'Reopened on the new sign-in. Send your message again to continue.'
 
 /**
  * ⚑ **What a conversation this app reopened on the current sign-in, for words held for it, says**
@@ -21,25 +20,18 @@ export const REOPENED_ON_A_RENEWED_SIGN_IN =
  * card, background work or planning.
  */
 export const REOPENED_FOR_WHAT_WAITED =
-  'Its sign-in changed after this conversation started, so this app reopened it on ' +
-  'the current one to deliver what was waiting for it. It no longer has its “Allow for this ' +
-  'conversation” approvals.'
+  'Reopened on the new sign-in. “Allow for this conversation” approvals reset.'
 
 /**
- * ⚑ **D-017 · R10 — what the conversation that could never be reopened says**, once, as its last
- * line ({@link ReplacedByEvent}). ⚑ The host follows the replacement for every sender — an agent,
- * the app, and a person's own send or Reopen, which opens the one in its place — so the line says
- * both.
+ * What a conversation that could never be reopened says, once, as its last line
+ * ({@link ReplacedByEvent}). The host sends everything meant for it to the one in its place.
  */
 export const REPLACED_BY_A_NEW_CONVERSATION =
-  'This conversation could not be reopened, so a new conversation of the same agent took its ' +
-  'place — with the agent’s memory, not this history. What is sent to this one goes there, and ' +
-  'reopening this one opens that one.'
+  'Couldn’t reopen. New messages go to the replacement without this history.'
 
 /** ⚑ **D-017 · R10 — and the new one's first line** ({@link ReplacesEvent}), the other end. */
 export const TOOK_THE_PLACE_OF_ONE =
-  'This conversation took the place of one of the same agent’s that could not be reopened. It has ' +
-  'the agent’s memory, not that conversation’s history.'
+  'Replaces a conversation that couldn’t reopen. Its history isn’t here.'
 
 /**
  * 🔴 **425 · the five remedies, as the clause a person reads** (HO-023 §2.2) — the vocabulary is

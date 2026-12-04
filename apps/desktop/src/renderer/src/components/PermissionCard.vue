@@ -914,7 +914,7 @@ function decide(outcome: PermissionOutcome): void {
         <!-- 🔴 730 · R80 — Codex's MCP grant covers the tool, whatever it is given, and ends with
              the conversation (measured, `723`). -->
         <p v-if="mcpCall" :id="wideWarningId" class="warn" data-cy="permission-wide-warning">
-          {{ mcpToolGrantCovers(mcpCall, provider ?? null) }}
+          {{ mcpToolGrantCovers(mcpCall) }}
         </p>
         <!-- 🔴 743 · `739` F-8 — the words on its button, in the parts of the sentence *Waiting on you* and
              the person's queue draw whole (its reach in bold, 058). ⚠️ A template comment is rendered:

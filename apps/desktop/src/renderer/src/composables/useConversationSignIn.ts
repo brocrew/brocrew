@@ -126,10 +126,10 @@ export function useConversationSignIn(
   // ⚑ **678 · one sentence for every conversation again** — R26: a reopen keeps the draft of the
   // selected conversation and of every other, so the bar and the grant sheet read the same words.
   const signInBarCost = computed(() => reopeningSays(signInHeldBy.value))
-  /** The provider whose sign-in the bar is about, by its name, or plain words for none recorded. */
-  const signInOf = computed(() => {
+  /** The bar's first line, naming the provider whose sign-in it is where one is recorded. */
+  const signInChangedSays = computed(() => {
     const name = props.record.meta && providerName(props.record.meta.provider)
-    return name ? `the ${name} sign-in` : 'the sign-in'
+    return `${name ? `The ${name} sign-in` : 'The sign-in'} changed. Reopen to continue.`
   })
 
   return {
@@ -146,6 +146,6 @@ export function useConversationSignIn(
     signInNeeded,
     canReopenSignIn,
     signInBarCost,
-    signInOf,
+    signInChangedSays,
   }
 }

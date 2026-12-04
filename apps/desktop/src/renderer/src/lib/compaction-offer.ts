@@ -178,12 +178,9 @@ export function compactionOffer(
   const notNow = (why: string): CompactionOffer => ({ offered: false, lead: NOT_NOW, why })
   if (facts === null) return notNow(`${road} This view has no conversation to send it to.`)
   if (facts.closing) return notNow('Wait a moment — this conversation is taking up the change.')
-  // ⚠️ **The drawer's own words, not the composer's** (`718`'s review): `SIGN_IN_SUPERSEDED_BLOCK` says
-  // *"above"*, which is true under the Reopen bar and false in a drawer column beside it.
+  // The drawer's own words: `SIGN_IN_SUPERSEDED_BLOCK` says *above*, false in a column beside the bar.
   if (facts.signInSuperseded) {
-    return notNow(
-      'No message can go out on the sign-in this conversation is holding — reopen it on the current one from the bar above the composer.',
-    )
+    return notNow('Reopen on the current sign-in first.')
   }
   if (facts.state === 'starting') return notNow('This conversation is still opening.')
   if (facts.state === 'frozen') {

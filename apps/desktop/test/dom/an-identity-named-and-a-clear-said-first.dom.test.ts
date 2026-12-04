@@ -747,9 +747,7 @@ describe('712 §2d · R41 — the capabilities sheet names the identity it is ab
     // ⚑ The slug, in the `<code>` it has always sat in — and the name nowhere in that sentence.
     // ⚠️ Read off the element rather than the sentence's punctuation: `.sheet-state` lays its
     // parts out as flex items, so `innerText` puts a break between the slug and its comma.
-    expect(said(none).startsWith(`There is no agent identity called ${DEFAULT_PROFILE_ID}`)).toBe(
-      true,
-    )
+    expect(said(none).startsWith(`No agent called ${DEFAULT_PROFILE_ID}`)).toBe(true)
     expect(said(none.querySelector('code') as HTMLElement)).toBe(DEFAULT_PROFILE_ID)
     expect(said(none)).not.toContain(DEFAULT_PROFILE_LABEL)
     expect(m.all('capabilities-identity')).toHaveLength(0)

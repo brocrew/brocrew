@@ -108,28 +108,17 @@ export const GO_AHEAD_LABEL = 'Start work on this plan'
 export const GO_AHEAD_MESSAGE = 'Go ahead with this plan.'
 
 /** What the bar says above the composer while a plan is waiting for the go-ahead. */
-export const GO_AHEAD_NOTE =
-  'This conversation is planning: the agent proposes rather than carries out. Starting work sends ' +
-  `“${GO_AHEAD_MESSAGE}” and it stops proposing from then on.`
+export const GO_AHEAD_NOTE = `Planning. Starting work sends “${GO_AHEAD_MESSAGE}”`
 
 /** Who the transcript entry is attributed to. Not "You", which is the entire point of 278 §1. */
 export const GO_AHEAD_SENDER = 'This app'
 
 /**
- * 🔴 **What the transcript says about the message afterwards** (278 §1, from 276).
- *
- * ⚠️ **The one thing it must never do is imply the message was optional or cosmetic.** It is not:
- * 276 measured the switch alone starting **0/2** turns and producing **0/2** work — see
- * {@link GO_AHEAD_MESSAGE}. So this says the press and the send are one gesture, and says which
- * half does what, rather than apologising for a message BroBot had to send.
- *
- * ⚠️ **It names the control by {@link GO_AHEAD_LABEL} rather than quoting it**, so the sentence a
- * reader meets afterwards and the button they pressed cannot drift into naming two different
- * things — the same one-value rule {@link GO_AHEAD_NOTE} follows for the message itself.
+ * What the transcript says under the message afterwards; its header names the sender
+ * ({@link GO_AHEAD_SENDER}). It must never read as optional: the switch alone starts no turn
+ * ({@link GO_AHEAD_MESSAGE}).
  */
-export const GO_AHEAD_AUTHORSHIP =
-  `${GO_AHEAD_SENDER} sent this when you pressed “${GO_AHEAD_LABEL}”. You did not write it — the ` +
-  'setting change on its own starts no turn, so the agent would not have heard anything.'
+export const GO_AHEAD_AUTHORSHIP = 'Sent when you started work.'
 
 /**
  * 🔴 **688 · R22 — why BroBot's words are WAITING in the conversation** — the held go-ahead's own
@@ -224,9 +213,7 @@ function thePersonCarriedOn(item: TranscriptItem): boolean {
 export const LEAVE_PLAN_LABEL = 'Leave planning'
 
 /** Said on the control, because "leave" alone does not say what happens to the plan or the turn. */
-export const LEAVE_PLAN_TITLE =
-  'Stop proposing without approving this plan. Nothing is sent — the agent hears nothing until ' +
-  'you type, and whatever you say next is what it acts on.'
+export const LEAVE_PLAN_TITLE = 'Stop planning without approving. Nothing is sent.'
 
 /**
  * Why the second button is absent on a provider whose plan mode is not ours to end (085).

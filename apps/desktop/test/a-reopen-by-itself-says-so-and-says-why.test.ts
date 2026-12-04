@@ -23,7 +23,7 @@ describe('the transcript line for a reopen', () => {
     applyEvent(state, { type: 'reopened', because: 'the-sign-in-moved-on' })
     expect(notices(state)).toMatchObject([{ level: 'warn', text: REOPENED_FOR_WHAT_WAITED }])
     expect(REOPENED_FOR_WHAT_WAITED).toContain('“Allow for this conversation” approvals')
-    expect(REOPENED_FOR_WHAT_WAITED).toContain('to deliver what was waiting for it')
+    expect(REOPENED_FOR_WHAT_WAITED).toContain('Reopened on the new sign-in.')
   })
 
   it('⚑ …and the control: a plain reopen draws no such line', () => {

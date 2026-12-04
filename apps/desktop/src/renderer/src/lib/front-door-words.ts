@@ -143,7 +143,7 @@ export function providerIsFixed(provider: Provider, names?: ProviderNames): stri
  */
 export function providerTakesEffectNextTime(isService = false): string {
   if (isService) {
-    return 'New work goes to one service conversation, started by the first accepted give. Changing the default keeps its provider; existing work stays put.'
+    return 'New work shares one service conversation. Its provider stays the same.'
   }
   return 'For new conversations only.'
 }

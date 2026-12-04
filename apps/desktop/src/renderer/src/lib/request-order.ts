@@ -647,9 +647,7 @@ function systemPromptTabs(ctx: Context, messages: readonly InputMessage[]): Read
       intro: MESSAGES_INTRO,
       copyNotice: false,
       items: later2.items,
-      foot: [
-        `Tool answers remain in the conversation. ${name} may add mid-turn nudges, “Tool loaded.”, memory-age reminders and account-specific text that this stored copy does not keep.`,
-      ],
+      foot: [`Stored copy omits text ${name} adds later.`],
     },
   ]
 }

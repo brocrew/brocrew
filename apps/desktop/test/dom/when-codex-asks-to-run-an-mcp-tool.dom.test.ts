@@ -356,7 +356,7 @@ describe('§1 · R80 — the card Codex raises before an MCP tool runs, at the t
     const wide = m.q('permission-allow_all_for_session')
     expect(wordOf(wide)).toBe('Allow for this conversation')
     expect(wordOf(wide)).toBe(since730.ALLOW_FOR_THIS_CONVERSATION)
-    expect(text(warning)).toBe(since730.mcpToolGrantCovers({ server: SERVER, tool: TOOL }, 'codex'))
+    expect(text(warning)).toBe(since730.mcpToolGrantCovers({ server: SERVER, tool: TOOL }))
     for (const el of [warning, wide]) {
       expect(visible(el)).toBe(true)
       assertDrawn(el, 'the conversation’s grant', m.host)
@@ -476,7 +476,7 @@ describe('§4 · Home — the same requests, in the same words', () => {
     ])
     for (const word of words) expect(visible(word), text(word)).toBe(true)
     const warning = m.q('permission-wide-warning')
-    expect(text(warning)).toBe(since730.mcpToolGrantCovers({ server: SERVER, tool: TOOL }, 'codex'))
+    expect(text(warning)).toBe(since730.mcpToolGrantCovers({ server: SERVER, tool: TOOL }))
     expect(text(warning)).toContain(`every call to ${TOOL} on ${SERVER}`)
     expect(visible(warning)).toBe(true)
     assertDrawn(warning, 'the conversation’s grant, warned of', m.host)

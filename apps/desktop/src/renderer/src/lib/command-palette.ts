@@ -676,15 +676,15 @@ export function agentNote(agent: PaletteAgent | null | undefined): string | null
   if (!agent) return null
   const named = providerName(agent.provider)
   if (agent.set === null) {
-    return `BroCrew has not been told what ${named} can do here — it is told when this conversation takes its next message, unless its provider does not answer.`
+    return `${named}’s commands aren’t known yet.`
   }
   const { commands, prefix } = agent.set
   if (commands.length === 0) {
     return `${named} reports no commands of its own for this conversation.`
   }
-  const short = agent.dropped > 0 ? ` ${agent.dropped} more could not be listed.` : ''
-  const many = commands.length === 1 ? '1 command' : `${commands.length} commands`
-  return `${named} answers to ${many} of its own.${short} Type one with ${prefix} in the conversation — BroCrew lists them and does not run them.`
+  const short = agent.dropped > 0 ? ` ${agent.dropped} more not listed.` : ''
+  const many = commands.length === 1 ? 'command' : 'commands'
+  return `${commands.length} ${named} ${many}. Use ${prefix} plus the command name.${short}`
 }
 
 /**

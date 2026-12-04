@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { createAgentStore, type AgentStore } from '../src/renderer/src/lib/agent-store'
 import type { AgentIdentities, AgentIdentity, RuntimeBridge } from '../src/shared/runtime-ipc'
-import { WHERE_AGENTS_ARE_CREATED } from '../src/renderer/src/lib/where-agents-are-created'
+import { HOW_TO_CREATE_AN_AGENT } from '../src/renderer/src/lib/where-agents-are-created'
 
 const identity = (slug: string): AgentIdentity => ({
   id: `identity:${slug}`,
@@ -31,7 +31,7 @@ const saved = {
   modelChoiceCleared: { provider: 'claude' as const, model: 'sonnet', effort: 'high' },
 }
 const initial = roster([neighbour, before])
-const missing = `There is no agent identity called worker, so there is nothing to configure. Create it ${WHERE_AGENTS_ARE_CREATED}, or one appears once a conversation has run as it.`
+const missing = `No agent called worker. ${HOW_TO_CREATE_AN_AGENT}`
 
 interface Action {
   name: string

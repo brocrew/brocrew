@@ -117,11 +117,10 @@ describe('an agent’s expired sign-in, renewed where it is read', () => {
       await settled()
       if (continued) {
         expect(m.host.textContent).toContain('Claude sign-in changed. The agent is carrying on.')
-        expect(m.host.textContent).not.toContain('Nothing was re-sent')
-        expect(m.host.textContent).not.toContain('send again to carry on')
+        expect(m.host.textContent).not.toContain('Send your message again')
         expect(m.host.textContent).not.toContain('Sign in again.')
       } else {
-        expect(m.host.textContent).toContain('Nothing was re-sent: send again to carry on.')
+        expect(m.host.textContent).toContain('Send your message again to continue.')
         expect(m.host.textContent).not.toContain('The agent is carrying on.')
       }
       expect(r.transcript.items.filter((item) => item.kind === 'user')).toHaveLength(1)

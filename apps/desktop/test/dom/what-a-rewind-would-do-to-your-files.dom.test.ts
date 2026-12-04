@@ -626,11 +626,9 @@ describe('541 §4 · what the tab reads when there is nothing in it', () => {
       expect(notDrawn(el, m.host).map(describeClip), `the empty state's ${hook} is cut`).toEqual([])
     }
 
-    // ⚑ The head note and the deferred foot are drawn on an empty tab too — the tab is not silent
-    // about what it is just because it has nothing to list.
+    // ⚑ The deferred foot is drawn on an empty tab too.
     expect(px(m.q('changes-revert-why'))).toBe(reading)
     expect(notDrawn(m.q('changes-revert-why'), m.host).map(describeClip)).toEqual([])
-    expect(px(panel.querySelector<HTMLElement>('.note')!)).toBe(reading)
 
     // ⛔ …and every text on the empty tab is in the roster too, or the completeness walk only ever
     // answered for a populated one.

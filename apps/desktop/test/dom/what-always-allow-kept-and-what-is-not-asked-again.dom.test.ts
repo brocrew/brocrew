@@ -73,14 +73,11 @@ const KEPT_BEYOND_THIS_CONVERSATION = 'kept beyond this conversation'
  * close no person makes any more (the End conversation press is gone).
  */
 const HOW_THESE_GRANTS_END =
-  'This conversation no longer asks before running these — whatever the arguments. BroCrew cannot take ' +
-  'them back. One allowed for this conversation may be asked about again later; one kept with ' +
-  '“Always allow” is not.'
+  'These run with any input without asking here. BroCrew can’t undo them. ' +
+  'Conversation-only approvals may ask again later. “Always allow” stays saved.'
 const KEPT_BEYOND_IT_SAYS =
-  'Kept with “Always allow” in this conversation, each in the file named beside it: a later ' +
-  'conversation whose launch applies that file is not asked about what it covers, beyond the ' +
-  'provider’s own safety checks. BroCrew cannot take them back. Listed from the part of this ' +
-  'conversation this window has loaded.'
+  '“Always allow” skips prompts for covered actions when a later conversation applies that file. ' +
+  'Provider checks still apply. BroCrew can’t undo them. Loaded history only.'
 
 /* ------------------------------------------------------------------ the conversation */
 

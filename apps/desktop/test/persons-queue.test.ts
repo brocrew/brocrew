@@ -631,7 +631,7 @@ describe('§6 · the third population reaches every summary Home makes', () => {
     // "Not known", never "0 items": there is no number to give.
     expect(unread.stat).toBe('Not known')
     expect(unread.statTone).toBe('waiting')
-    expect(unread.intro).toContain('could not be read just now')
+    expect(unread.intro).toContain('Couldn’t read one list')
 
     // The same empty world, read, is quiet.
     const known = homeAttention({ requests: [] })

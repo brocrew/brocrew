@@ -11,7 +11,6 @@ import { type PermissionItem } from '../src/renderer/src/lib/transcript'
 import { whatThisAnswerDoes } from '../src/renderer/src/lib/user-input-offer'
 import * as said730 from '../src/renderer/src/lib/user-input-offer'
 import { ASKED_TO_STOP } from '../src/shared/how-work-stopped'
-import { providerName } from '../src/shared/runtime-ipc'
 import {
   captureTheCards,
   SERVER,
@@ -265,16 +264,12 @@ describe('§1 · R80 — the card Codex raises before an MCP tool runs', () => {
     expect(warning).toBeDefined()
     // ⛔ What `main` draws: *Covers any create_issue command for the rest of this session*.
     expect(warning).not.toContain('command')
-    expect(warning).toBe(since730.mcpToolGrantCovers({ server: SERVER, tool: TOOL }, 'codex'))
-    expect(warning).toContain(
-      `every call to ${TOOL} on ${SERVER} for the rest of this conversation`,
-    )
-    expect(warning).toContain('whatever it is given')
-    expect(warning).toContain(`${providerName('codex')} will not ask about ${TOOL} again`)
-    // ⛔ **730 review — what the grant does NOT cover, never that the rest is asked about**: Codex
-    // runs a tool its server marks read-only, or harmless and closed, with no ask (measured).
-    expect(warning).toContain(`the grant does not cover ${SERVER}’s other tools`)
-    expect(warning).not.toContain('still asked about')
+    expect(warning).toBe(since730.mcpToolGrantCovers({ server: SERVER, tool: TOOL }))
+    expect(warning).toContain(`every call to ${TOOL} on ${SERVER}`)
+    expect(warning).toContain('whatever its input, for this conversation')
+    // ⛔ **730 review — never that the rest is asked about**: Codex runs a tool its server marks
+    // read-only, or harmless and closed, with no ask (measured).
+    expect(warning).not.toMatch(/ask/i)
   })
 
   it('🔴 730 review · the line under the conversation’s grant names the tool and the server — never *anything of this kind*', async () => {
@@ -443,7 +438,6 @@ describe('§1 · R80 — the card Codex raises before an MCP tool runs', () => {
     // grant is still offered on this card, and Home names it too.
     const [warning] = textsOf(html, 'permission-wide-warning')
     expect(warning).toContain(`every call to this tool on ${SERVER}`)
-    expect(warning).toContain(`will not ask about this tool again`)
     expect(textsOf(html, 'permission-does-allow_all_for_session')).toEqual([
       `the agent may call this tool on ${SERVER}, whatever it is given, for this conversation`,
     ])
@@ -457,7 +451,6 @@ describe('§1 · R80 — the card Codex raises before an MCP tool runs', () => {
     ).decisions.at(-1)!
     const home = wide.kind === 'permission' ? (wide.warns ?? '') : ''
     expect(home).toContain(`every call to this tool on ${SERVER}`)
-    expect(home).toContain('will not ask about this tool again')
     for (const said of [warning!, home]) expect(said).not.toMatch(/ {2}| on on /)
   })
 
@@ -467,9 +460,8 @@ describe('§1 · R80 — the card Codex raises before an MCP tool runs', () => {
       expect(textsOf(html, 'permission-mcp-asker'), JSON.stringify(over)).toEqual([
         'The provider asks to run an MCP tool',
       ])
-      // ⚑ …and the grant's warning names no provider either.
       expect(textsOf(html, 'permission-wide-warning')[0], JSON.stringify(over)).toContain(
-        `The provider will not ask about ${TOOL} again`,
+        `every call to ${TOOL} on ${SERVER}`,
       )
     }
     expect(since730.mcpToolAsker(null)).toBe('The provider asks to run an MCP tool')
@@ -533,7 +525,7 @@ describe('§2 · R80 — Home’s row for the same request', () => {
     expect(answerFor(wide)).toEqual({ permission: { outcome: 'allow_all_for_session' } })
     // ⚑ The card's own warning and the card's own line under the button, word for word.
     expect(wide.kind === 'permission' ? wide.warns : null).toBe(
-      since730.mcpToolGrantCovers({ server: SERVER, tool: TOOL }, 'codex'),
+      since730.mcpToolGrantCovers({ server: SERVER, tool: TOOL }),
     )
     expect(said730.whatThisAnswerDoes(wide)).toBe(
       `the agent may call ${TOOL} on ${SERVER}, whatever it is given, for this conversation`,
@@ -548,10 +540,10 @@ describe('§2 · R80 — Home’s row for the same request', () => {
     ])
     expect(
       permissionAnswers(html).flatMap((one) => (one.warns === null ? [] : [one.warns])),
-    ).toEqual([since730.mcpToolGrantCovers({ server: SERVER, tool: TOOL }, 'codex')])
+    ).toEqual([since730.mcpToolGrantCovers({ server: SERVER, tool: TOOL })])
     expect(
       permissionAnswers(html).flatMap((one) => (one.warns === null ? [] : [one.warns]))[0],
-    ).toContain(`every call to ${TOOL} on ${SERVER} for the rest of this conversation`)
+    ).toContain(`every call to ${TOOL} on ${SERVER}, whatever its input, for this conversation`)
     // 🔴 739 · re-aimed — R95's own button says *always*; nothing else on the row does (R80).
     expect(words(withoutR95(html))).not.toMatch(/always/i)
     expect(words(html)).toMatch(/always/i)
@@ -581,7 +573,7 @@ describe('§2 · R80 — Home’s row for the same request', () => {
     expect(wide.label).toBe(wideGrantLabel(TOOL))
     const warns = wide.kind === 'permission' ? wide.warns : undefined
     expect(warns).toContain(`Covers any ${TOOL} command for this conversation`)
-    expect(warns).not.toBe(since730.mcpToolGrantCovers({ server: SERVER, tool: TOOL }, 'codex'))
+    expect(warns).not.toBe(since730.mcpToolGrantCovers({ server: SERVER, tool: TOOL }))
     expect(said730.whatThisAnswerDoes(wide)).toBe(
       'the agent may do anything of this kind for this conversation',
     )

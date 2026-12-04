@@ -52,21 +52,10 @@ const restoreNote = computed<string | null>(() => {
   const result = restored.value
   if (result === null) return null
   if (!result.ok) return result.reason
-  if (result.behind) {
-    // ⛔ **The numbers, in the sentence.** *"A newer copy exists"* with no figures is a claim the
-    // reader cannot check or act on; `231` #7's objection is to a sentence that was confidently
-    // wrong, and a vaguely-worded true one would be the same failure with better manners.
-    const { held, inFile } = result.behind
-    return (
-      `This file is NEWER than the copy you have — it holds ${inFile} entries to your ${held}, ` +
-      `${inFile - held} of them yours does not. Nothing was written: BroCrew matches a bundle by ` +
-      'the provider’s own id and cannot yet take a second life of one conversation into the copy ' +
-      'it already has.'
-    )
-  }
+  if (result.behind) return 'This file is newer than your copy. Nothing changed.'
   return result.already
     ? 'You already have this conversation.'
-    : `Restored ${result.events} entries from ${result.provider}. It ran in ${result.cwd}, so it is here to read rather than to carry on — there is no Resume for it.`
+    : `Restored ${result.events} entries. Read only; can’t be resumed.`
 })
 </script>
 

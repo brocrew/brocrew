@@ -407,27 +407,15 @@ function theMcpTool(call: { readonly tool: string }): string {
 }
 
 /**
- * 🔴 **730 · R80 — what the conversation's grant covers, said before it is pressed** (the card's
- * warning, where every other wholesale grant says *any <tool> command*). ⚑ Measured (`723` §1): the
- * same tool, whatever it is given, and not the server's other tools. ⚑ It ends with the conversation
- * — the conversation grant does; since `736` (R95) the offer's *Always allow* is the one that does
- * not, and says so under its own button ({@link keptGrantOf}).
- *
- * ⛔ **It says what the grant does NOT cover, and never that the rest is asked about** (`730`
- * review): Codex runs a tool its server marks as only reading, or as destroying nothing and reaching
- * nothing outside, with no ask at all (`capabilities.ts`, `external-mcp.ts` — measured).
+ * What the conversation's grant for an MCP tool covers, said before it is pressed: the same tool,
+ * whatever it is given, and nothing of the server's other tools. It never says the rest is asked
+ * about: Codex runs some tools its server marks as harmless with no ask at all.
  */
-export function mcpToolGrantCovers(
-  call: { readonly server: string; readonly tool: string },
-  provider: Provider | null,
-): string {
-  const asker = provider === null ? `The provider` : providerName(provider)
-  const tool = theMcpTool(call)
-  return (
-    `⚠ Covers every call to ${tool} on ${call.server} for the rest of this conversation, ` +
-    `whatever it is given — not just this one. ${asker} will not ask about ${tool} again; ` +
-    `the grant does not cover ${call.server}’s other tools.`
-  )
+export function mcpToolGrantCovers(call: {
+  readonly server: string
+  readonly tool: string
+}): string {
+  return `⚠ Allows every call to ${theMcpTool(call)} on ${call.server}, whatever its input, for this conversation.`
 }
 
 /**
@@ -456,13 +444,9 @@ export function mcpToolGrantDoes(call: { readonly server: string; readonly tool:
  * server's other tools). ⚑ **`739` F-8 — the other arm says *"for this conversation"***, the words on
  * its button ({@link wideGrantLabel}); it said *"for the rest of this session"* until `743`.
  */
-export function wideGrantWarning(
-  action: string,
-  marks: AskMarks = {},
-  provider: Provider | null = null,
-): string {
+export function wideGrantWarning(action: string, marks: AskMarks = {}): string {
   const call = marks.mcpToolCall
-  if (call !== undefined) return mcpToolGrantCovers(call, provider)
+  if (call !== undefined) return mcpToolGrantCovers(call)
   const { lead, reach, rest } = wideGrantWarningParts(action)
   return `${lead}${reach}${rest}`
 }

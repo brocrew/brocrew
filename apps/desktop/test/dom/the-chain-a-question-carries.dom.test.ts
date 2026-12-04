@@ -292,7 +292,7 @@ describe('§2 · the limit, where a person meets it', () => {
     expect(m.all('persons-queue-you')).toEqual([])
     const gap = m.q('persons-queue-unfollowable-sess_Ali:req_deep')
     expect(visible(gap)).toBe(true)
-    expect(gap.innerText).toContain('could not be followed')
+    expect(gap.innerText).toContain('Couldn’t find who should answer')
     // ⚑ **And the act is said of every one of the eight above the asker**, so the limit does not
     // quietly drop the word on the hops nobody has an ending for.
     expect(m.all('persons-queue-did')).toHaveLength(9)

@@ -68,12 +68,12 @@ export const DROPPED_TEXT: readonly SurfaceText[] = [
   {
     selector: '.ctx-note',
     role: 'prose',
-    what: 'what this tab is, and where the durable half of the feature lives',
+    what: 'the last compaction, said over the gauge',
   },
   {
     selector: '.ctx-note b',
     role: 'prose',
-    what: 'the boundary and the last compaction time, emphasised inside that sentence',
+    what: 'its time, emphasised inside that line',
   },
   {
     selector: '[data-cy="context-figure"] .u',
@@ -199,16 +199,6 @@ export const DROPPED_TEXT: readonly SurfaceText[] = [
  * other size in that file stays on its own tokens.
  */
 export const CHANGES_TEXT: readonly SurfaceText[] = [
-  {
-    selector: '.note',
-    role: 'prose',
-    what: 'what this pane is, said once at the top: files, consolidated, collapsed by default',
-  },
-  {
-    selector: '.note b',
-    role: 'prose',
-    what: 'the verb the whole pane turns on — it inherits prose',
-  },
   {
     selector: '[data-cy="changes-scope-turn"]',
     role: 'label',

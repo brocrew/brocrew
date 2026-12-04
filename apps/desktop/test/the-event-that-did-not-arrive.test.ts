@@ -245,7 +245,7 @@ describe('§3 · the window keeps what it is short by', () => {
     acceptEvent(record, message(42, 'an event from before this page'))
     expect(noticesOn(record)).toHaveLength(1)
     expect(noticesOn(record)[0]).not.toContain('nothing is missing')
-    expect(noticesOn(record)[0]).toContain('at the end of this list rather than in its place')
+    expect(noticesOn(record)[0]).toContain('arrived late; it’s at the end')
   })
 
   it('⚠️ the LIST is bounded and the COUNT is not, so a huge jump names a number rather than a set', () => {

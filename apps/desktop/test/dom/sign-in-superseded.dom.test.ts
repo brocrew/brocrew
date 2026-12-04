@@ -86,9 +86,7 @@ describe('the bar that says the sign-in moved', () => {
     }
     const { m } = pane({ record: quiet() })
     await vi.waitFor(() =>
-      expect(m.q('sign-in-superseded').textContent).toContain(
-        'holding the Claude sign-in it started with',
-      ),
+      expect(m.q('sign-in-superseded').textContent).toContain('The Claude sign-in changed'),
     )
     const bar = m.q('sign-in-superseded')
     expect(visible(bar)).toBe(true)
@@ -98,12 +96,9 @@ describe('the bar that says the sign-in moved', () => {
     // remedy above what went wrong, or the cost before the cause — stayed green while the sentence
     // stopped making sense to read top to bottom. Indices, so the claim and the assertion agree.
     //
-    // ⚠️ **The middle clause is the COST LINE, not a phrase from the note.** My first version of
-    // this used "no more turns can go out on the old one", which lives in the same paragraph as the
-    // first clause — so the two could never swap and the assertion was half a tautology. The
-    // mutation table found it: reordering the bar left this green. Three clauses, three elements.
-    const happened = said.indexOf('holding the Claude sign-in it started with')
-    const costs = said.indexOf('Reopening keeps the transcript')
+    // ⚠️ Three clauses, three elements: what happened, the cost line, and the button.
+    const happened = said.indexOf('The Claude sign-in changed')
+    const costs = said.indexOf('Reopening resets')
     const todo = said.indexOf('Reopen on the current sign-in')
     expect(happened, 'what happened').toBeGreaterThanOrEqual(0)
     expect(costs, 'what it costs').toBeGreaterThan(happened)
@@ -122,20 +117,16 @@ describe('the bar that says the sign-in moved', () => {
     // is a sentence that is wrong about half the time it appears.
     expect(said).not.toMatch(/replaced|somebody|someone else|switched account/i)
     // ⚑ True of a renewal and of a switch alike, on either provider: it changed.
-    expect(said).toContain('that sign-in has changed since')
+    expect(said).toContain('sign-in changed')
   })
 
   it('says what reopening costs, and does not promise that nothing is lost', () => {
     const { m } = pane({ record: quiet() })
     const cost = m.q('sign-in-cost').textContent ?? ''
-    // ⛔ 148 M3 measured every one of these: a reopen keeps the transcript and the draft, and loses
-    // this session's grants and the queued message's intent to send itself. 086: never claim more
-    // than happened — which cuts both ways.
-    // ⚑ **D-017 · R3 — re-aimed**: the queued message no longer loses its intent to send itself;
-    // the teardown hands it on and it is sent once the conversation has reopened.
-    expect(cost).toContain('keeps the transcript')
-    expect(cost).toContain('“Allow for this conversation” approvals')
-    expect(cost).toContain('is sent once it has reopened')
+    // ⛔ 148 M3 measured these: a reopen loses this conversation's grants, and a queued message is
+    // sent once it has reopened. 086: never claim more than happened.
+    expect(cost).toContain('resets conversation-only approvals')
+    expect(cost).toContain('Queued messages send after reopening')
     expect(cost).not.toContain('send again')
     expect(m.q('sign-in-superseded').textContent).not.toContain('Nothing here is lost')
   })

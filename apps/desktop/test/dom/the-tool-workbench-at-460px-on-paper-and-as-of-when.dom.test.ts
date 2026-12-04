@@ -251,10 +251,10 @@ describe('§10 · the inventory says as-of-when (444 relay 1)', () => {
     const { m } = await open(UNTOLD)
     expect(m.host.querySelector('[data-cy="tools-as-of"]')).toBeNull()
     expect(m.host.querySelector('[data-cy="tools-register"]')).toBeNull()
-    // ⚑ **The pair, in the same test**: the provenance sentence IS drawn, so the sheet rendered
+    // ⚑ **The pair, in the same test**: the list's empty state IS drawn, so the sheet rendered
     // and the absence above is the moment's rather than the whole block's.
-    expect(visible(m.q('tools-provenance'))).toBe(true)
-    expect(m.q('tools-provenance').textContent).toContain('has not been told')
+    expect(visible(m.q('catalog-empty'))).toBe(true)
+    expect(m.q('catalog-empty').textContent).toContain('Tool list not reported')
   })
 
   /**

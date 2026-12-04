@@ -184,9 +184,8 @@ describe('bringing a bundle back, from the Sessions page', () => {
     expect(asked).toEqual([{ path: '/exports/sess_1.brobot-session.json' }])
     const said = m.q('library-bundle-result').textContent ?? ''
     expect(said).toContain('Restored 412 entries')
-    expect(said).toContain('/work/elsewhere')
     // ⛔ …and it says the conversation is here to READ, because it is (194 M2).
-    expect(said).toContain('no Resume')
+    expect(said).toContain('Read only; can’t be resumed')
     // The list was re-read, so the row it lists came from the store rather than from this surface.
     expect(reads).toBeGreaterThan(1)
   })
@@ -234,7 +233,7 @@ describe('bringing a bundle back, from the Sessions page', () => {
     expect(said).not.toContain('Restored 9 entries')
   })
 
-  it('🔴 …and a file that is NEWER gets a THIRD sentence, with the numbers in it (236 §1)', async () => {
+  it('🔴 …and a file that is NEWER gets a THIRD sentence (236 §1)', async () => {
     // ⛔ **The sentence above used to be said about this case too, and it was confidently wrong**
     // (`231` #7, from `194` H4 / `214`). A person handed a bundle exported after a second life was
     // told they already had it, and its newer half was dropped without a word.
@@ -256,17 +255,12 @@ describe('bringing a bundle back, from the Sessions page', () => {
     await nextTick()
 
     const said = m.q('library-bundle-result').textContent ?? ''
-    // ⚠️ **The numbers, not a vague claim.** *"A newer copy exists"* is something a reader can
-    // neither check nor act on; the objection to the old sentence was that it was confident and
-    // wrong, and a vague true one would be the same failure with better manners.
-    expect(said).toContain('NEWER')
-    expect(said).toContain('30 entries to your 27')
-    expect(said).toContain('3 of them')
+    expect(said).toContain('This file is newer than your copy')
     // ⛔ …and it does not say the thing that was wrong, nor claim a restore.
     expect(said).not.toContain('already have this conversation')
     expect(said).not.toContain('Restored 30 entries')
-    // ⚑ It says what DID happen, because "nothing was written" is the outcome.
-    expect(said).toContain('Nothing was written')
+    // ⚑ It says what DID happen: nothing changed.
+    expect(said).toContain('Nothing changed')
   })
 
   it('🔴 a verdict does not outlive the path it was about', async () => {

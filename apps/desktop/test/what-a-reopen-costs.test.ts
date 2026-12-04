@@ -19,8 +19,8 @@ describe('what a reopen costs, as the sentence a person reads', () => {
 
   it('work left running in the background is told by name', () => {
     const background = REOPEN_COSTS.find((row) => row.sweeps.includes('stopDetachedWork'))
-    expect(background?.person).toEqual({ isTold: 'running in the background' })
-    expect(REOPENING_SAYS.free).toContain('running in the background')
+    expect(background?.person).toEqual({ isTold: 'stops background work' })
+    expect(REOPENING_SAYS.free).toContain('stops background work')
   })
 
   it('a reopen leaves plan mode, and the sentence says so', () => {

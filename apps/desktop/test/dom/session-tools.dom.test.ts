@@ -596,12 +596,9 @@ describe('§5 · what the workbench SAYS when there is little or nothing to say'
     const { m } = await open(UNTOLD)
     expect(m.q('tools-reading').innerText).toBe('not reported')
     expect(m.q('catalog-empty').innerText).toContain('Not reported yet')
-    // ⛔ **Its own sentence, not a second copy of the provenance.** Review found the same forty
-    // words printed twice on one screen, one under the other; the provenance is above the list and
-    // this is the list's own empty state.
-    expect(m.q('tools-provenance').innerText).toContain('has not been told')
+    // ⛔ **Said once**: no source line above the list, only the list's own empty state.
+    expect(m.all('tools-provenance')).toHaveLength(0)
     expect(m.q('catalog-empty').innerText).toContain('Tool list not reported')
-    expect(m.q('catalog-empty').innerText).not.toBe(m.q('tools-provenance').innerText)
     expect(m.q('tools-summary').innerText).toBe('not reported yet')
     // ⛔ **And no search box either**: a control over a list that does not exist is a control that
     // can only ever say "no matches" about an absence.
@@ -710,7 +707,7 @@ describe('§5 · what the workbench SAYS when there is little or nothing to say'
     const strangers = m.q('tools-group-unclaimed:brobot')
     expect(strangers.innerText).toContain('not in BroCrew’s declaration')
     expect(strangers.innerText).toContain('mcp__brobot__message_agent')
-    expect(strangers.innerText).toContain('nothing of ours to confirm them against')
+    expect(strangers.innerText).toContain('unconfirmed')
     // ⛔ **NOT under the declared heading**, which says the opposite. Review found both sentences on
     // one row: a group reading "declared by BroBot" over a row saying BroBot never declared it.
     expect(m.q('tools-group-brobot:brobot').innerText).not.toContain('mcp__brobot__message_agent')

@@ -287,9 +287,8 @@ describe('§3 · the sheet names the control, never *the rail*', () => {
   it('🔴 an identity that is gone: where one is created, and that opening the sheet does not', async () => {
     const m = await sheet('ghost')
     const said = words(m.q('capabilities-no-row'))
-    expect(said).toContain('There is no agent identity called ghost')
-    expect(said).toContain('opening this sheet does not create one')
-    expect(said).toContain('Create it with New agent on the Team page')
+    expect(said).toContain('No agent called ghost')
+    expect(said).toContain('Use New agent on the Team page')
     // ⛔ the two false clauses it had: a project scope identities do not have, and *rails*
     expect(said).not.toContain('in this project')
     expect(said).not.toMatch(/\brails?\b/)

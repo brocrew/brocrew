@@ -159,7 +159,7 @@ describe('296 · the read-only note moved deliberately', () => {
     // The paired positive first — the card really rendered, so the wording below is a wording that
     // is on screen rather than one that is absent along with everything else.
     expect(withBox).toContain('data-cy="child-talk"')
-    expect(withBox).toContain('answered in its own')
+    expect(withBox).toContain('Send it something new below')
     expect(
       withBox,
       'the viewer promised a person nothing could answer, with a composer underneath it',

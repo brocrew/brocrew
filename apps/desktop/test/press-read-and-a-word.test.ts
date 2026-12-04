@@ -90,24 +90,20 @@ describe('529 §1 · the two sentences that moved have one home', () => {
   it('the grants sentence says how they END, and promises no way to take one back', () => {
     const HOW_THESE_GRANTS_END = sentence('HOW_THESE_GRANTS_END')
     const KEPT_BEYOND_IT_SAYS = sentence('KEPT_BEYOND_IT_SAYS')
-    expect(HOW_THESE_GRANTS_END, 'the scope clause').toContain('whatever the arguments')
-    expect(HOW_THESE_GRANTS_END, 'the irreversibility clause').toContain(
-      'BroCrew cannot take them back',
-    )
+    expect(HOW_THESE_GRANTS_END, 'the scope clause').toContain('with any input')
+    expect(HOW_THESE_GRANTS_END, 'the irreversibility clause').toContain('BroCrew can’t undo them')
     // Both lifetimes are named, and neither by a close: a person no longer ends a conversation.
     expect(HOW_THESE_GRANTS_END, 'how a conversation grant ends').toContain(
-      'One allowed for this conversation may be asked about again later',
+      'Conversation-only approvals may ask again later',
     )
-    expect(HOW_THESE_GRANTS_END, 'how a kept one ends').toContain(
-      'one kept with “Always allow” is not',
-    )
+    expect(HOW_THESE_GRANTS_END, 'how a kept one ends').toContain('“Always allow” stays saved')
     expect(HOW_THESE_GRANTS_END, 'a close no person can make').not.toContain('closed')
-    expect(HOW_THESE_GRANTS_END).not.toMatch(/revoke|remove (it|them)|undo/i)
+    expect(HOW_THESE_GRANTS_END).not.toMatch(/revoke|remove (it|them)|(?<!can’t )undo/i)
     // The kept grants' own sentence makes the same promise, and no other.
     expect(KEPT_BEYOND_IT_SAYS, 'the kept irreversibility clause').toContain(
-      'BroCrew cannot take them back',
+      'BroCrew can’t undo them',
     )
-    expect(KEPT_BEYOND_IT_SAYS).not.toMatch(/revoke|remove (it|them)|undo/i)
+    expect(KEPT_BEYOND_IT_SAYS).not.toMatch(/revoke|remove (it|them)|(?<!can’t )undo/i)
   })
 })
 

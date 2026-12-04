@@ -292,7 +292,7 @@ describe('tools and the provider', () => {
     const m = popup()
     await settle()
     expect(m.q('input-provider-version').textContent).toContain('as of Claude Code 2.1.287')
-    expect(m.q('input-copy-notice').textContent).toContain('stored copy from Claude 2.1.287')
+    expect(m.q('input-copy-notice').textContent).toContain('Stored copy from Claude 2.1.287')
     await press(m, 'input-tab-1')
     const prompt = await openPart(m, 'part:claude.prompt')
     expect(labelOf(prompt, 'input-part-author')).toBe('Provider')

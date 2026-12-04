@@ -163,8 +163,8 @@ describe('a refusal names the control by its own label', () => {
     expect(chose.ok).toBe(false)
     if (!chose.ok) {
       const said = chose.reason
-      expect(said).toContain('There is no agent identity called ghost')
-      expect(said).toContain('Create it with New agent on the Team page')
+      expect(said).toContain('No agent called ghost')
+      expect(said).toContain('Use New agent on the Team page')
       expect(said).not.toMatch(/\brail\b/)
     }
   })

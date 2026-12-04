@@ -384,9 +384,7 @@ export function readItWholeIn(recipient: string): string {
  * ⛔ **UI-011 · what that press says when the brief is not on the page it opened** — `106`'s rule
  * (a miss is said, never landed short of silently), in `OPEN_REQUEST_MISSED`'s words for a brief.
  */
-export const THE_BRIEF_IS_FURTHER_BACK =
-  'That brief is not in the part of this conversation on screen — it is further back; ' +
-  'load more of the transcript to reach it.'
+export const THE_BRIEF_IS_FURTHER_BACK = 'Further back. Load more to see it.'
 
 /**
  * ⚑ **Where the words stand** — see {@link OutgoingState}. ⛔ Each arm reads the fact that decides

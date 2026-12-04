@@ -18,7 +18,7 @@ import type { ExternalMcpServerReach } from '../../../shared/external-mcp'
 // app and `runtime-ipc.ts` is already this renderer's most-imported module.
 import { HOLDING_SAYS, type ItsProvider, type StartedOn } from '../../../shared/agent-roster'
 import { readableError } from './session-record'
-import { WHERE_AGENTS_ARE_CREATED } from './where-agents-are-created'
+import { HOW_TO_CREATE_AN_AGENT } from './where-agents-are-created'
 
 /**
  * **The agent identities, over the real bridge** (355, HO-008 §3 · P0b) — GLOBAL since 369.
@@ -337,7 +337,7 @@ export function createAgentStore(bridge: ClientAgentApi): AgentStore {
         if (saved === null) {
           return {
             ok: false,
-            reason: `There is no agent identity called ${profileId}, so there is nothing to configure. Create it ${WHERE_AGENTS_ARE_CREATED}, or one appears once a conversation has run as it.`,
+            reason: `No agent called ${profileId}. ${HOW_TO_CREATE_AN_AGENT}`,
           }
         }
         await patchAndRefresh(saved)

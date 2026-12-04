@@ -339,7 +339,7 @@ describe('§4 · three ways to be handed nothing, three different screens', () =
     const m = await overlay(1180)
     expect(visible(m.q('persons-queue-unfollowable-sess_a:req_a'))).toBe(true)
     expect(m.q('persons-queue-unfollowable-sess_a:req_a').innerText).toContain(
-      'could not be followed',
+      'Couldn’t find who should answer',
     )
     expect(m.all('persons-queue-you')).toEqual([])
 

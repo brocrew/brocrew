@@ -55,8 +55,7 @@ const workPart = computed(() => (props.part === 'recoveries' ? 'recoveries' : 'i
 const unreadSays: Record<Exclude<typeof props.part, 'stopped'>, string> = {
   todos:
     'The last look for what agents asked you to do did not answer, so some may not be shown here.',
-  incidents:
-    'The last look for work that needs you did not answer, so some, or work being picked back up, may not be shown here.',
+  incidents: 'Couldn’t check work that needs you. Some may be missing.',
   recoveries: '',
 }
 

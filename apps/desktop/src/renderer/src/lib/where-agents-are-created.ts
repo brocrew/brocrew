@@ -14,5 +14,5 @@
 /** ⚑ The Team page's create button, as it is drawn (`TeamWorkspace.vue`, `data-cy="team-create"`). */
 export const NEW_AGENT = 'New agent'
 
-/** ⚑ Where that button is, for a sentence that sends a person to it. */
-export const WHERE_AGENTS_ARE_CREATED = `with ${NEW_AGENT} on the Team page`
+/** What to do about an agent that doesn't exist. */
+export const HOW_TO_CREATE_AN_AGENT = `Use ${NEW_AGENT} on the Team page.`

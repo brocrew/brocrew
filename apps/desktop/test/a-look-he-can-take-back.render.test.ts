@@ -163,16 +163,14 @@ describe('§4 · what a person is told afterwards is computed from the outcome',
   })
 
   it('⚑ …and it carries the standing question through to the sentence', () => {
-    expect(handedBackSays(released({ waitingForAHuman: true }))).toContain('cannot be answered')
-    expect(handedBackSays(released({ waitingForAHuman: false }))).not.toContain(
-      'cannot be answered',
-    )
+    expect(handedBackSays(released({ waitingForAHuman: true }))).toContain('Open it to answer')
+    expect(handedBackSays(released({ waitingForAHuman: false }))).not.toContain('answer')
     // ⚠️ The pair that stops the first arm being a constant: both say what this window gave up —
     // ⚑ D-017b: the view stays on screen, so never *not open in any window* — and ⚑ D-017 · F024
     // neither says whether anything runs (`05` rule 5).
     for (const waiting of [true, false]) {
       const said = handedBackSays(released({ waitingForAHuman: waiting }))
-      expect(said).toContain('this window no longer holds it')
+      expect(said).toContain('Handed back.')
       expect(said).not.toContain('not open in any window')
       expect(said).not.toContain('running')
     }

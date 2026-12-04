@@ -25,13 +25,10 @@ const REFUSAL_WORDS: Record<string, string> = {
   // not get, and that moving the file is what changes it. ⚠️ Nothing failed and nothing was
   // overwritten: the launch went ahead.
   //
-  // ⛔ **485 · the comment used to add *"and the provider read their file"*, and that is only true
-  // on Codex.** Claude is never told this leaf exists, so their file reaches nobody either. ⚑ The
-  // SENTENCE below was already right — *the agent did not get them* — and says the half that holds
-  // on both providers, which is why it did not move.
+  // ⛔ It says only what holds on every provider: BroCrew's profile instructions weren't published.
+  // Whether a provider read the other file differs.
   'unmanaged-override':
-    'left alone — this file was not written by BroCrew, so its own instructions for this profile ' +
-    'were not published and the agent did not get them. Move or rename it to hand the name back.',
+    'BroCrew’s profile instructions weren’t published. Move or rename this file.',
   // ⛔ **Also not "not read"** (314 §3). Nothing declined anything: this path is a link and the far
   // end of it is gone, which is what a `/tmp` target looks like after a reboot. The sentence says
   // what happened rather than naming a reader that did not act.

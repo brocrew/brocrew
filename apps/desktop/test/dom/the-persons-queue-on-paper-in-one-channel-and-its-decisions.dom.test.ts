@@ -507,7 +507,7 @@ describe('§10 · the answers are reachable in the corner, and they change nothi
   it('🔴 a read that has stopped answering says so, on the card', async () => {
     supply(ONE, { lastLookAnswered: { questions: false, decisions: true } })
     const m = await overlay(1180)
-    expect(m.q('persons-queue-stale').innerText).toContain('is not here')
+    expect(m.q('persons-queue-stale').innerText).toContain('may be missing')
     // ⚑ **And the rows it had are still drawn** — the disclosure is beside them, never instead.
     expect(m.all(`persons-queue-row-${KEY}`)).toHaveLength(1)
     supply(ONE)
@@ -528,7 +528,7 @@ describe('§10 · the answers are reachable in the corner, and they change nothi
     supply([], { noLedger: true })
     const m = await overlay(1180)
     expect(m.all('persons-queue')).toHaveLength(1)
-    expect(m.q('persons-queue-no-ledger').innerText).toContain('no record to read')
+    expect(m.q('persons-queue-no-ledger').innerText).toContain('Can’t read what’s waiting')
     expect(m.q('persons-queue-heading').innerText.trim()).toBe('No list could be read at all')
     // ⛔ **And no count**, for the same reason `403`'s disclosure-only card draws none: a `0` badge
     // spends a reader's attention to tell them there was nothing to spend it on.

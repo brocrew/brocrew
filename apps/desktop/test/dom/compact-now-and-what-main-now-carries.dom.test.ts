@@ -233,7 +233,7 @@ describe('§1 · `R60` — "Compact now…" works, after a confirm', () => {
             liveness: { state: 'live', since: PAST, signInSuperseded: true },
           } as never,
         }),
-      says: 'reopen it on the current one',
+      says: 'Reopen on the current sign-in',
     },
   ])('⛔ $what: dark, a press opens nothing, and the foot says why', async ({ record, says }) => {
     const { m, pressed } = await theContextPopup(record())

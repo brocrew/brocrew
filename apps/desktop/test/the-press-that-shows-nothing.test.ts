@@ -421,7 +421,7 @@ describe('§5 · a NEEDS YOU that can reach zero', () => {
     const home = homeAttention({ requests: [], onlyYou: 0, unread: true })
     expect(home.quiet).toBe(false)
     expect(home.stat).toBe('Not known')
-    expect(home.intro).toContain('could not be read just now')
+    expect(home.intro).toContain('Couldn’t read one list')
   })
 
   it('⚑ a live request draws the answer-here arm', () => {

@@ -264,10 +264,7 @@ function lateSentence(filledAHole: boolean, short: number): string {
       `${short} ${short === 1 ? 'event is' : 'events are'} still missing.`
     )
   }
-  return (
-    'An earlier part of this conversation arrived after a later one, so it is at the end of this ' +
-    'list rather than in its place.'
-  )
+  return 'Part of this conversation arrived late; it’s at the end.'
 }
 
 export function acceptEvent(record: SessionRecord, message: RuntimeEventMessage): void {
