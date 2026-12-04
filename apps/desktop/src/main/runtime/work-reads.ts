@@ -9,7 +9,7 @@ import {
   type WhoWaitsOnIt,
 } from './what-this-app-adds-to-a-turn'
 import { TURN_HELPER_OWNERS, TURN_HELPER_PIECES } from './turn-block-changes'
-import { ledgersSkippedOf, readOrSkip } from '../db/session-store'
+import { boardPieces, ledgersSkippedOf, readOrSkip } from '../db/session-store'
 import { rowsUnreadOnce } from '../../shared/rows-unread'
 import type { SessionStore, WorkRow } from '../db/session-store'
 import type { RowsUnread } from '../../shared/rows-unread'
@@ -130,22 +130,19 @@ export class WorkReads {
     // 🔴 **671 · and ONE set of unread rows under the memo and both halves** — see `RowsUnread`.
     const unread = rowsUnreadOnce()
     const waiting = this.sources.oneWaitReadPerAnswer(unread)
-    const root = this.sources.store.rootOf(sessionId)
-    const hold = composeWhatEachPieceIsWaitingOn(
-      this.sources.store.piecesOwnedBy(sessionId, unread),
-      waiting,
+    const { root, hold, gave } = boardPieces(
+      this.sources.store,
+      sessionId,
+      unread,
+      () => this.sources.theIdsItStandsFor(sessionId),
+      (pieces) => composeWhatEachPieceIsWaitingOn(pieces, waiting),
     )
-    const gave = this.sources
-      .theIdsItStandsFor(sessionId)
-      .flatMap((giver) =>
-        composeWhatEachPieceIsWaitingOn(this.sources.store.piecesGivenBy(giver, unread), waiting),
-      )
-      .map((row) => this.sources.withItsPlaceInTheQueue(row))
+    const queued = gave.map((row) => this.sources.withItsPlaceInTheQueue(row))
     // ⛔ **Read AFTER both halves have composed**, because the wait reads are where most of it is met.
     return {
       root: root === null ? null : this.rootOnTheBoard(root),
       hold,
-      gave,
+      gave: queued,
       rowsUnread: unread.count,
       ...ledgersSkippedOf(unread.ledgersSkipped),
     }

@@ -12,7 +12,12 @@ import {
   refuseQuestion,
   admitAnswer,
 } from '../question-rails'
-import { readOrSkip, ledgersSkippedOf, type SessionStore } from '../../db/session-store'
+import {
+  lastRouteOfItsAppQuestion,
+  readOrSkip,
+  ledgersSkippedOf,
+  type SessionStore,
+} from '../../db/session-store'
 // ⚑ **679 · the kind of a person's request** — the one fact that lets a shared id be settled.
 import { theChannelRefusalIn } from '../../../shared/questions'
 import {
@@ -390,16 +395,12 @@ export class QuestionAnswers {
   }
 
   private isOwnOrGivenPersonQuestion(speaking: string, asker: string, questionId: string): boolean {
-    const raised = this.deps.store.questionsRaisedIn(asker).get(questionId)
-    if (raised?.raisedBy !== 'this-app' || raised.passedUpFrom !== null) return false
-    if (speaking !== asker) {
-      const giver = raised.piece === null ? null : this.deps.store.workById(raised.piece)?.givenBy
-      if (giver == null || !this.host.theIdsItStandsFor(speaking).includes(giver)) return false
-    }
-    const route = this.deps.store
-      .routedRequestsOf(asker)
-      .filter((one) => one.requestId === questionId)
-      .at(-1)
+    const route = lastRouteOfItsAppQuestion(
+      this.deps.store,
+      asker,
+      questionId,
+      speaking === asker ? null : (giver) => this.host.theIdsItStandsFor(speaking).includes(giver),
+    )
     return route?.parent === null && route.went.is === 'the-person-the-asker-named'
   }
 

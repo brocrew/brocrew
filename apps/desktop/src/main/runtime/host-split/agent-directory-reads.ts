@@ -8,7 +8,12 @@ import {
   conversationDirectoryPage,
   type AgentCard,
 } from '../agent-directory'
-import { aRowADeliveryCanStart, type WorkRow, type SessionStore } from '../../db/session-store'
+import {
+  pieceItWasStartedFrom,
+  aRowADeliveryCanStart,
+  type WorkRow,
+  type SessionStore,
+} from '../../db/session-store'
 import type { ReceivedInATurn } from '../../../shared/last-exchange'
 import type { AgentStatusRead } from '../tool-families/host'
 import type { PieceRow } from '../../../shared/task-contracts'
@@ -368,7 +373,7 @@ export class AgentDirectoryReads {
     const starter = one.parent
     if (starter === null) return { is: 'a-person' }
     if (itself.includes(starter)) return { is: 'you' }
-    const from = this.thePieceItWasStartedFrom(one.conversation, starter, unread)
+    const from = pieceItWasStartedFrom(this.deps.store, one.conversation, starter, unread)
     return {
       is: 'an-agent',
       conversation: starter,
@@ -377,25 +382,6 @@ export class AgentDirectoryReads {
           ? agentOf(starter)
           : this.host.calledUnder(starter, from, agentOf(starter)).called,
     }
-  }
-
-  /**
-   * ⚑ **The piece a conversation's starter started it from** — {@link whoStartedIt}'s rule: the
-   * starter's own piece above the piece the conversation was started with (what its first words
-   * gave), else — started with no piece, by a message — a root owner's root, else none. ⛔ Never the
-   * starter's work now.
-   */
-  private thePieceItWasStartedFrom(
-    conversation: string,
-    starter: string,
-    unread?: RowsUnread,
-  ): string | null {
-    const startedWith = this.deps.store.pieceItWasStartedWith(conversation, unread)
-    return (
-      (startedWith === null ? null : this.deps.store.pieceOfItsChainHeldBy(startedWith, starter)) ??
-      this.deps.store.rootOf(starter)?.piece ??
-      null
-    )
   }
 
   /**
@@ -424,7 +410,7 @@ export class AgentDirectoryReads {
       startedFrom ??
       (conversation === null
         ? (this.deps.store.rootOf(starter)?.piece ?? null)
-        : this.thePieceItWasStartedFrom(conversation, starter))
+        : pieceItWasStartedFrom(this.deps.store, conversation, starter))
     return from === null ? agent : this.host.calledUnder(starter, from, agent).called
   }
 

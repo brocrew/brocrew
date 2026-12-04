@@ -45,7 +45,6 @@ import {
   provenanceOf,
 } from '../turn-origin'
 import { theStoppedWork } from '../reply-rails'
-import { REQUEST_IS_OPEN } from '../../../shared/questions'
 import type { ThePieceATurnCarries } from '../message-records'
 import type { AgentMessageKind } from '../../../shared/task-contracts'
 import { TASK_IS_OPEN } from '../../../shared/work-report-contracts'
@@ -57,7 +56,12 @@ import {
   type WorkThatNamesIt,
 } from '../../../shared/piece-called'
 import { agentName } from '../../../shared/runtime-ipc'
-import type { WorkRow, SessionStore } from '../../db/session-store'
+import {
+  pieceAsItsOwnerHoldsIt,
+  questionsItsLastStopEnded,
+  type WorkRow,
+  type SessionStore,
+} from '../../db/session-store'
 import type { HandedPath } from '../../../shared/attachment-contracts'
 import type { SessionSlot } from './session-slot'
 import type { ArchivedConversations } from '../../archived-file'
@@ -486,24 +490,7 @@ ${this.whatThisAppAddsAtItsEnd(session, currentPiece)}`
    */
   theQuestionsTheStopOfItsLastTurnEnded(sessionId: string): AQuestionAStopEnded[] {
     try {
-      const last = this.deps.store.lastEndedTurn(sessionId)
-      if (last === null) return []
-      if (last.how !== 'it-was-stopped' && last.how !== 'it-was-stopped-and-it-faulted') return []
-      const ended = this.deps.store.requestsItsLastEndedTurnInterrupted(sessionId)
-      if (ended.length === 0) return []
-      // ⛔ Never one that is open now: an id routed again after its ending names an open question.
-      const openNow = new Set(
-        this.deps.store
-          .routedRequestsOf(sessionId)
-          .filter((request) => REQUEST_IS_OPEN[request.state])
-          .map((request) => request.requestId),
-      )
-      const raised = this.deps.store.questionsRaisedIn(sessionId)
-      return ended.flatMap((requestId): AQuestionAStopEnded[] => {
-        if (openNow.has(requestId)) return []
-        const asked = raised.get(requestId)
-        return asked?.raisedBy === 'this-app' ? [{ id: requestId, prompt: asked.prompt }] : []
-      })
+      return questionsItsLastStopEnded(this.deps.store, sessionId)
     } catch (error) {
       console.warn(
         `runtime host could not read which questions the stop of ${sessionId}'s last turn ended: ${errorMessage(error)}`,
@@ -590,16 +577,14 @@ ${this.whatThisAppAddsAtItsEnd(session, currentPiece)}`
   onePieceAsItStandsNow(piece: string): WorkThatNamesIt | null {
     let row: WorkRow | null = null
     try {
-      row = this.deps.store.workById(piece)
+      const read = pieceAsItsOwnerHoldsIt(this.deps.store, piece)
+      row = read.row
+      if (read.failed) throw read.failed.error
       if (row === null) return null
-      if (row.parent === null) {
-        return { label: row.label, title: this.deps.store.rootLines(row.piece).title }
-      }
-      const owner = row.owner
-      const folded = this.deps.store.piecesOwnedBy(owner).find((one) => one.piece === piece)
-      return folded === undefined
+      if (row.parent === null) return { label: row.label, title: read.rootTitle ?? null }
+      return read.held === undefined
         ? { label: row.label, title: row.title }
-        : onePieceAsItStands(folded)
+        : onePieceAsItStands(read.held)
     } catch (error) {
       console.warn(`runtime host could not read how ${piece} stands: ${errorMessage(error)}`)
       return row === null ? null : { label: row.label, title: row.title }

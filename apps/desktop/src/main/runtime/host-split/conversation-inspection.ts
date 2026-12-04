@@ -1,6 +1,11 @@
 import type { RuntimeHostDeps } from '../host-dependencies'
 import { WorkAncestryRead } from '../work-ancestry'
-import type { ResumableSession, SessionStore, ThreadLeadRow } from '../../db/session-store'
+import {
+  childWorkCandidates,
+  type ResumableSession,
+  type SessionStore,
+  type ThreadLeadRow,
+} from '../../db/session-store'
 import type { LiveHistoryState } from './hosted-session'
 import type { RowsUnread } from '../../../shared/rows-unread'
 import { type WindowReadQuery, type WindowReadResult } from '../../database/window-read-protocol'
@@ -265,40 +270,6 @@ export class ConversationInspection {
     }
   }
 
-  /**
-   * Which agents this session is ALLOWED to open for this request, and the run they belong to (112).
-   *
-   * `null` is the allowlist saying no: an agent, or a run, no readable row of this session's own
-   * ledger reported — the rows it could not read are counted into `unread` (697).
-   *
-   * ⚠️ **A journal and a script are properties of the RUN, so they may not be keyed on one agent.**
-   * The first version asked the renderer for `agents[0]`, and review found the hole: `agents[0]` is
-   * whichever agent the provider announced FIRST, which for a pipeline is routinely one that is
-   * still `queued` and has therefore written no file at all — so both footer buttons refused `gone`
-   * while the journal sat in the directory beside it. Which of them has a file is settled by the
-   * caller, against the filesystem; this returns every candidate the ledger allows.
-   */
-  childCandidates(
-    sessionId: string,
-    input: ChildWorkInput,
-    unread?: RowsUnread,
-  ): { agents: string[]; taskId: string | null } | null {
-    if (input.part === 'transcript') {
-      const taskId = this.deps.store.workflowAgentTask(sessionId, input.agentId, unread)
-      if (taskId !== null) return { agents: [input.agentId], taskId }
-      // ⚑ **The other children (115).** A plain `Task` child and a Codex child thread are in no
-      // run, so no roster names either of them — their whole announcement is a `sub_agent` event.
-      // The boundary does not move: it is still "an agent THIS session's own ledger recorded",
-      // asked of the same table. `taskId` is null because there genuinely is no run, and inventing
-      // one would be a name for an absence (086/104).
-      return this.deps.store.reportedSubAgent(sessionId, input.agentId, unread)
-        ? { agents: [input.agentId], taskId: null }
-        : null
-    }
-    const agents = this.deps.store.workflowAgentIds(sessionId, input.taskId, unread)
-    return agents.length === 0 ? null : { agents, taskId: input.taskId }
-  }
-
   childWorkRead(sessionId: string, input: ChildWorkInput, unread: RowsUnread): ChildWorkResult {
     const session = this.deps.store.find(sessionId)
     if (session === null || session.ref === null) return { ok: false, reason: 'unknown-agent' }
@@ -309,7 +280,7 @@ export class ConversationInspection {
     // answered "a thread has no journal" for a task id this session had never heard of, which is a
     // confident statement about a run we do not know. `unknown-agent` is the true sentence there,
     // and it is the one the allowlist gives.
-    const found = this.childCandidates(sessionId, input, unread)
+    const found = childWorkCandidates(this.deps.store, sessionId, input, unread)
     if (found === null) return { ok: false, reason: 'unknown-agent' }
 
     return providerDefinitions[session.provider].transcripts.readChild({
@@ -357,7 +328,7 @@ export class ConversationInspection {
     if (operation === 'send' && slot) this.ops.assertMayControl(slot, by)
     const session = this.deps.store.find(sessionId)
     if (session === null) return { reason: 'unknown-agent' }
-    if (this.childCandidates(sessionId, { part: 'transcript', agentId }) === null) {
+    if (childWorkCandidates(this.deps.store, sessionId, { part: 'transcript', agentId }) === null) {
       return { reason: 'unknown-agent' }
     }
     if (capabilitiesFor(session.provider).childInput.state !== 'available') {

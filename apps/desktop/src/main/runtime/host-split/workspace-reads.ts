@@ -16,7 +16,12 @@ import type {
   ConversationWaiting,
 } from '../../../shared/task-contracts'
 import { rowsUnreadOnce } from '../../../shared/rows-unread'
-import { readOrSkip, ledgersSkippedOf, type ForestedConversation } from '../../db/session-store'
+import {
+  listsWaitingOnAPerson,
+  readOrSkip,
+  ledgersSkippedOf,
+  type ForestedConversation,
+} from '../../db/session-store'
 import {
   // ⚑ **621 · the SAME precedence, projected onto the conversation instead of onto a row**
   // (`HO-095` §5.1). ⛔ Not a second derivation — `whichWait` is private to that module and both
@@ -269,17 +274,12 @@ export class WorkspaceReads {
     // vocabulary without a read appearing here.** ⚑ `persons-queue.ts` merges the first two into
     // the one list a person reads and *Waiting on you* draws the other two beside it, and this
     // is that page counted rather than a second opinion about which populations are a person's.
+    const waiting = listsWaitingOnAPerson(this.host.deps().store)
     const needsAPerson: Readonly<
       Record<WhatNeedsAPerson, LedgerWalk<unknown> | readonly unknown[]>
     > = {
-      'a-question': this.shown(
-        this.host.deps().store.questionsAPersonMustAnswer(),
-        (row) => row.askedBy,
-      ),
-      'a-decision': this.shown(
-        this.host.deps().store.decisionsAwaitingAPerson(),
-        (row) => row.askedBy,
-      ),
+      'a-question': this.shown(waiting.questions, (row) => row.askedBy),
+      'a-decision': this.shown(waiting.decisions, (row) => row.askedBy),
       // ⚑ **D-017 · R19 — the asks against an identity's rules**, the read
       // {@link instructionAsksForAPerson} hands *Waiting on you*, so this count, the rail's badge
       // and that page are one number. ⚠️ A list and not a walk — see {@link countedTogether}.
@@ -287,7 +287,7 @@ export class WorkspaceReads {
       // The agents' requests to register an MCP server, the read *Waiting on you* draws.
       'a-server-request': this.host.mcpServerRequestsNow(),
       // Keep the legacy reply-list contract aligned with the page; answered turns add no asks.
-      'a-reply': this.shown(this.host.deps().store.piecesWaitingOnWhoWrote(), (row) => row.owner),
+      'a-reply': this.shown(waiting.waitingOnWhoWrote, (row) => row.owner),
     }
     return {
       needsYou: countedTogether(Object.values(needsAPerson)),

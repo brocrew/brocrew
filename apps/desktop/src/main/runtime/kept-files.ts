@@ -19,6 +19,7 @@ import type {
   ResourceReading,
   ResourceReveal,
 } from '../../shared/runtime-ipc'
+import { filesKeptWithRoster } from '../db/session-store'
 import type {
   KeptFileRow,
   KeptFilesAsked,
@@ -556,31 +557,27 @@ export class KeptFiles {
    * ({@link theIdsItStandsFor}, D-017 · R10), as its board does; ⚠️ the conversation scope is
    * exact: a file a conversation added is its own act, and each row names who added it.
    *
-   * ⚑ **One store read** (`SessionStore.filesKept`), each row through {@link keptFileOf}, the mapper
+   * ⚑ **One store read** ({@link filesKeptWithRoster}), each row through {@link keptFileOf}, the mapper
    * the push uses too. ⛔ It asks no capability — HO-005, as {@link readResourceForAPerson}.
    */
   filesKept(asked: FilesKeptScope): FilesKept {
-    let scope: KeptFilesAsked
+    let conversation: string | null = null
+    let scope: () => KeptFilesAsked
     if (asked.scope === 'piece') {
       const row = this.operations.pieceNamed(asked.piece)
       if (row === null) return { ok: false, reason: 'no-piece-by-that-name' }
-      scope = { scope: 'piece', piece: row.piece }
-    } else if (this.deps.store.conversationBinding(asked.conversation) === null) {
-      return { ok: false, reason: 'no-such-conversation' }
-    } else if (asked.scope === 'tree') {
-      scope = {
-        scope: 'tree',
-        holder: asked.conversation,
-        givers: this.operations.theIdsItStandsFor(asked.conversation),
-      }
+      scope = () => ({ scope: 'piece', piece: row.piece })
     } else {
-      scope = { scope: 'conversation', conversation: asked.conversation }
+      const { conversation: holder } = asked
+      conversation = holder
+      scope =
+        asked.scope === 'tree'
+          ? () => ({ scope: 'tree', holder, givers: this.operations.theIdsItStandsFor(holder) })
+          : () => ({ scope: 'conversation', conversation: holder })
     }
-    const roster = this.deps.store.agentIdentities()
-    return {
-      ok: true,
-      files: this.deps.store.filesKept(scope).map((row) => this.operations.keptFileOf(row, roster)),
-    }
+    const read = filesKeptWithRoster(this.deps.store, conversation, scope)
+    if (read === null) return { ok: false, reason: 'no-such-conversation' }
+    return { ok: true, files: read.rows.map((row) => this.operations.keptFileOf(row, read.roster)) }
   }
 
   /**

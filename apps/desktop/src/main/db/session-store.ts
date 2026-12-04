@@ -68,6 +68,16 @@ import { createQuestionsPart } from './session-store-parts/questions-and-transcr
 import { createWorkGivenPart } from './session-store-parts/work-given'
 import { theFoldIndexHolds } from './session-store-parts/store-helpers'
 export {
+  boardPieces,
+  childWorkCandidates,
+  filesKeptWithRoster,
+  lastRouteOfItsAppQuestion,
+  listsWaitingOnAPerson,
+  pieceAsItsOwnerHoldsIt,
+  pieceItWasStartedFrom,
+  questionsItsLastStopEnded,
+} from './session-store-parts/engine-reads'
+export {
   aRowADeliveryCanStart,
   eachOrSkipped,
   ledgersSkippedOf,
