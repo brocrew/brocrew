@@ -3,6 +3,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { fixture, projection, cleanupLifecycleFixtures } from './plugin-lifecycle-fixtures'
 import { preparedPackageFixture } from './plugin-package-fixtures'
 import { PluginLifecycleController } from '../src/main/plugins/lifecycle/controller'
+import { PluginPackageVault } from '../src/main/plugins/lifecycle/vault'
 import { sharedLifecycleWorkspaces } from '../src/main/plugins/lifecycle/workspaces'
 import { servePersonPluginControl } from '../src/main/plugins/lifecycle/person-control'
 import { connectPluginSettings } from '../src/main/plugins/lifecycle/settings-client'
@@ -71,6 +72,9 @@ async function setup(installed: boolean) {
       propose() {},
     })
     closers.push(() => c.close())
+    // Attaching fetches the newer release in the background; let it land before any snapshot.
+    if (installed)
+      await vi.waitFor(() => new PluginPackageVault(f.root, f.opts.target).load(next.release))
     return c
   }
   const snapshot = async () => ({

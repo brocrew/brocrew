@@ -868,13 +868,12 @@ export class PluginLifecycleController {
   }
   /**
    * A plugin this service has not started takes a newer release whose review shows nothing new
-   * (the same authors and permissions), from the vault only; a release not yet there is fetched
-   * in the background for the next stopped start. Otherwise the installed release starts as before.
+   * (the same authors and permissions), from the vault only. A release not yet there is fetched in
+   * the background, even while the plugin runs, so the first stopped start can install it.
    */
   private async updateWhileStopped(id: string): Promise<void> {
     const stopped = () => !this.runs.has(id) && !this.attempted.has(id)
     if (
-      !stopped() ||
       this.blocks.has(id) ||
       this.cleanup.has(id) ||
       !this.requiresPreparedMutations() ||
@@ -897,6 +896,7 @@ export class PluginLifecycleController {
       return
     const inVault = await this.vault.load(release, catalogue).catch(() => null)
     if (!inVault) return this.stageInBackground(release)
+    if (!stopped()) return
     const installed = releaseDisclosure(await this.vault.load(this.descriptor(before)))
     const preflight = await this.mutationPackage(id)
     const changes = disclosureChanges(releaseDisclosure(preflight.checked), installed)

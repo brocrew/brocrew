@@ -117,6 +117,9 @@ async function setup(installed = false, legacyEntry = false, v1Owner = false) {
     })
     closers.push(async () => channel.close())
     await channel.call({ kind: 'attach', workspaceId: randomUUID() })
+    // Attaching fetches a newer modern release in the background; let it land before any snapshot.
+    if (installed && !legacyEntry && !v1Owner)
+      await vi.waitFor(() => new PluginPackageVault(f.root, f.opts.target).load(next.release))
     return channel
   }
   const digest = () => pluginSha256(catalogue(offer).bytes)

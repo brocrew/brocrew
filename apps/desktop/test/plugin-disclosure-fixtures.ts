@@ -157,17 +157,29 @@ export async function disclosureFixture(
     options.changePermissions,
     options.catalogueAuthors,
   )
-  let offered = first
+  let offered = first,
+    seeding = true
+  const ownerDownload = vi.fn<
+    (
+      release: Readonly<PluginRelease>,
+      signal: AbortSignal,
+      progress?: (received: number) => void,
+    ) => Promise<Uint8Array>
+  >(async () => offered.archive)
   const ownerOptions = {
     ...f.opts,
     catalogue: { bytes: first.bytes },
-    download: vi.fn<
-      (
-        release: Readonly<PluginRelease>,
-        signal: AbortSignal,
-        progress?: (received: number) => void,
-      ) => Promise<Uint8Array>
-    >(async () => offered.archive),
+    // These cases review a release the owner has not fetched yet. After seeding, the owner's
+    // background fetch for a later stopped start (its only download without progress) fails, as
+    // it would offline.
+    download: (
+      release: Readonly<PluginRelease>,
+      signal: AbortSignal,
+      progress?: (received: number) => void,
+    ) =>
+      progress || seeding
+        ? ownerDownload(release, signal, progress)
+        : Promise.reject(new Error('fictional offline background fetch')),
     refreshCatalogue: async () => ({
       catalogue: { bytes: next.bytes },
       names: f.opts.names,
@@ -193,6 +205,7 @@ export async function disclosureFixture(
     expect(seeded.guards[0]?.release.archiveSha256).toBe(first.release.archive.sha256)
     expect(seeded.guards[0]?.release.version).toBe(first.release.version)
   }
+  seeding = false
   const controller = await PluginLifecycleController.open(ownerOptions),
     key = randomBytes(32).toString('hex')
   // The plugin runs for another workspace, so the newer release waits for the person's Update.
@@ -235,7 +248,7 @@ export async function disclosureFixture(
     tree: await disclosureTree(f.root),
     events: [...f.events],
     starts: f.starts(),
-    downloads: ownerOptions.download.mock.calls.length,
+    downloads: ownerDownload.mock.calls.length,
   })
   return {
     f,
@@ -246,7 +259,7 @@ export async function disclosureFixture(
     controller,
     connect,
     download,
-    ownerDownload: ownerOptions.download,
+    ownerDownload,
     reviewFailures,
     snapshot,
     async replaceRelease() {

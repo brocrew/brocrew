@@ -151,16 +151,20 @@ describe.skipIf(process.platform === 'win32')('plugin update while nothing runs 
     expect(f.version()).toBe('1.0.0')
   })
 
-  it('never updates a plugin that is running for another workspace', async () => {
+  it('fetches but never installs while the plugin runs, then installs at the first stopped start', async () => {
     const f = await installed()
     await f.first.refreshCatalogue(pluginSha256(f.next.bytes))
     const starts = f.starts()
     f.events.length = 0
     await f.first.attach(projection(f.events).sink)
+    await f.staged()
+    await f.first.attach(projection(f.events).sink)
     expect(f.version()).toBe('1.0.0')
     expect(f.starts()).toBe(starts)
     expect(f.events).not.toContain('stop')
-    expect(f.downloads).not.toContain('1.0.3')
+    await (await f.restart()).attach(projection(f.events).sink)
+    expect(f.version()).toBe('1.0.3')
+    expect(f.downloads.filter((one) => one === '1.0.3')).toHaveLength(1)
   })
 
   it('never updates a plugin this service already tried and failed to start', async () => {
