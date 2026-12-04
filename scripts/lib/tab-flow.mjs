@@ -225,7 +225,6 @@ export const TAB_OF_HOOK = {
   'work-empty': 'work',
   'work-doubt': 'work',
   'work-short': 'work',
-  'work-covers': 'work',
   'work-age': 'work',
 }
 

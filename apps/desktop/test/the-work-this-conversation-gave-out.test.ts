@@ -344,9 +344,8 @@ describe('508 · the work this conversation gave out', () => {
       // word tell the three apart, which is `LEDGER_WALK_KINDS`' whole reason for existing.
       expect([walked.ledgers, walked.rows.length]).toEqual([1, 0])
       expect(walked.walk).toBe('every-conversation-this-one-gave-work-to')
-      // ⚠️ **And the fold draws no *gave nobody work* sentence over it by accident** — the doubt is
-      // null here, so the empty IS claimed, and what makes that honest is the walk sentence beside
-      // it saying only the live projection was read.
+      // ⚠️ The walk's word is one this app spells, so the tab claims the empty; the word's sentence
+      // says that only the live projection was read.
       expect(WALK_COVERS[walked.walk]).toContain('live projection')
     })
 
@@ -628,7 +627,6 @@ describe('508 · the work this conversation gave out', () => {
         },
       })
       expect(onlyTheWord?.doubt).toBe('a-word-this-app-cannot-spell')
-      expect(onlyTheWord?.says).toBeNull()
     })
 
     it('⛔ the tally is absent at zero and counts only OPEN work', () => {

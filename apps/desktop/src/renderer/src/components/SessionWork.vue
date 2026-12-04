@@ -187,9 +187,6 @@ const view = computed(() =>
         {{ view.short }}
       </p>
 
-      <!-- 🔴 **What the read COVERED, said once** — `WALK_COVERS`, through `walkCovers`. -->
-      <p v-if="view.says" class="covers" data-cy="work-covers">{{ view.says }}</p>
-
       <!-- 🔴 **How old this is** — said only for rows kept after a read that did not answer (W4.74):
            an answered list is read again on every move of its work, so it is the current one. -->
       <p v-if="view.asOf" class="covers" data-cy="work-age">Last updated {{ view.asOf }}</p>

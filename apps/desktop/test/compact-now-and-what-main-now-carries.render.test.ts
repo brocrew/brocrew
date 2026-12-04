@@ -137,7 +137,7 @@ describe('§1 · `R60` — "Compact now…" is offered where a plain Send of /co
     // ⚑ **D-017b** — no `ended` case: there is no ended conversation. And the closing words say no
     // process fact (`05` rule 5): what a person meets is a conversation taking up a change.
     const cases: [Partial<CompactionFacts>, string][] = [
-      [{ closing: true }, 'this conversation is taking up the change'],
+      [{ closing: true }, 'Applying the change.'],
       [{ signInSuperseded: true }, 'Reopen on the current sign-in first.'],
       [{ state: 'starting' }, 'still opening'],
       [{ state: 'frozen' }, 'Answer the request first.'],

@@ -223,7 +223,7 @@ describe('§1 · `R60` — "Compact now…" works, after a confirm', () => {
     {
       what: 'closing',
       record: () => conversation([], { phase: 'closing' }),
-      says: 'this conversation is taking up the change',
+      says: 'Applying the change.',
     },
     {
       what: 'a superseded sign-in',

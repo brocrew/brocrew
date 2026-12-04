@@ -177,7 +177,7 @@ export function compactionOffer(
   const road = capability.note ?? 'The provider can be asked.'
   const notNow = (why: string): CompactionOffer => ({ offered: false, lead: NOT_NOW, why })
   if (facts === null) return notNow(`${road} This view has no conversation to send it to.`)
-  if (facts.closing) return notNow('Wait a moment — this conversation is taking up the change.')
+  if (facts.closing) return notNow('Applying the change.')
   // The drawer's own words: `SIGN_IN_SUPERSEDED_BLOCK` says *above*, false in a column beside the bar.
   if (facts.signInSuperseded) {
     return notNow('Reopen on the current sign-in first.')

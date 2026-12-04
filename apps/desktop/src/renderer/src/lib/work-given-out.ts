@@ -159,8 +159,6 @@ export interface WorkGivenOutView {
    * something, so an absent tally is the only honest empty it can draw.
    */
   readonly openCount: number | null
-  /** ⛔ `walkCovers(walk)` — what the read COVERED, said once for the tab and never per row. */
-  readonly says: string | null
   /**
    * {@link NOTHING_GIVEN_OUT}, or `null` — every other empty is a statement about something else.
    *
@@ -251,13 +249,12 @@ export function workGivenOutView(input: WorkGivenOutInput): WorkGivenOutView | n
   const reading = input.reading ?? null
   if (reading === null || reading.conversation !== input.forConversation) return null
 
-  const says = walkCovers(reading.walk.walk)
   // ⛔ **Order matters and the first arm wins**: a read that did not answer is a fact about THIS
   // poll, while an unspellable word is a fact about the answer it gave. A refused read leaves the
   // previous answer's word standing, so asking the word first would report the older problem.
   const doubt: WorkDoubt | null = !reading.answered
     ? 'the-read-did-not-answer'
-    : says === null
+    : walkCovers(reading.walk.walk) === null
       ? 'a-word-this-app-cannot-spell'
       : null
 
@@ -267,7 +264,6 @@ export function workGivenOutView(input: WorkGivenOutInput): WorkGivenOutView | n
   return {
     rows,
     openCount: open === 0 ? null : open,
-    says,
     // ⛔ **678 · and never *"has not given anybody work"* over rows it could not read** — the same
     // guard `working-together.ts` puts on the child list (547): the line under this one says a piece
     // of work may be MISSING, and this one would say there is none. Found by `678`'s scout.
