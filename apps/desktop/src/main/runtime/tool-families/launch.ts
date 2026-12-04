@@ -20,7 +20,6 @@ import { HELD_FORMS_WITH_EXTENSIONS_SAID } from '../../../shared/documents'
 import {
   type NewAgent,
   PATH_SEGMENT_RULE,
-  PROVIDER_NAME,
   profileLabel,
   isPathSegment,
 } from '../../../shared/runtime-ipc'
@@ -30,7 +29,6 @@ import { type Provider, providerSchema } from '@brobot2/shared'
 import { TOOL_INPUT_ENUMS, type ToolName, documentedToolEnum } from './catalog'
 import { whatADeliveryMet } from './delivery'
 import { WORK_FIELD_WORDS } from '../../../shared/work-fields'
-import type { WhatItRunsOn } from '../spawn-rails'
 import { aPairInWords } from '../../../shared/model-choice'
 import { answer, itsLabelIsNotUsed, refusalAnswer, sendAnswer } from './answers'
 import { carryRailRefusal, refuseTool, type PublishedRefusal } from './refusals'
@@ -38,63 +36,6 @@ import { z } from 'zod'
 import { LONG_TEXT_SAID } from '../../../shared/text-budgets'
 
 // Launch and creation tools classify only their known failure types.
-
-/**
- * **D-042 · R4 — what the helper's conversation runs on, said to the giver** (*"the give's answer
- * says what it now runs"*).
- *
- * **Rendered from {@link WhatItRunsOn}** — read off the conversation after the brief was handed
- * over — and never asserted about the mechanism (standing rule 8.2). A start says where its model
- * came from (R1's order); a give whose choice was not used says which half of what it named, and
- * why (a conversation that took its place on another provider). An effort its provider has
- * not reported is said as *requested* (R5), as `get_agent_status` says it. `''` only for a
- * conversation that has named no pair yet.
- */
-export function whatItRunsOnSaid(runsOn: WhatItRunsOn): string {
-  if (runsOn.model === null) return ''
-  const { model, effort } = runsOn.named
-  // *"Offers no effort levels"* only where the pair was named against the list — a start's, or
-  // the one this give named; a conversation's own pair it left may be a row from before D-042 that
-  // recorded no effort.
-  const judged =
-    runsOn.how === 'started' ||
-    runsOn.how === 'switched' ||
-    (runsOn.how === 'unchanged' && (model || effort))
-  const pair =
-    runsOn.effort === null
-      ? `on “${runsOn.model}”${judged ? ', which offers no effort levels' : ''}`
-      : `on “${runsOn.model}” at ${runsOn.effort} effort${runsOn.effortReported ? '' : ' (requested)'}`
-  const unused = `so the ${model && effort ? 'model and effort' : model ? 'model' : 'effort'} you named ${model && effort ? 'were' : 'was'} not used`
-  switch (runsOn.how) {
-    case 'started':
-      return `It runs ${pair} — ${whereItCameFromSaid(runsOn)}.`
-    case 'switched':
-      return `It now runs ${pair}, from this piece on.`
-    case 'unchanged':
-      return `It runs ${pair}.`
-    case 'another-provider':
-      return `It runs ${pair}: the conversation that took its place runs on ${PROVIDER_NAME[runsOn.provider]}, ${unused}.`
-  }
-}
-
-/**
- * **D-042 · R1's order, in words** — where a started conversation's MODEL came from, and the
- * effort said as the give's own only when the give named it.
- */
-function whereItCameFromSaid(runsOn: WhatItRunsOn): string {
-  const atYourEffort = runsOn.named.effort ? ', at the effort you named' : ''
-  switch (runsOn.from) {
-    case 'named':
-      return runsOn.named.effort ? 'as you named' : 'the model you named'
-    case 'its-default':
-      return `its default${atYourEffort}`
-    case 'the-last-pick':
-      return `the model a person last picked for ${PROVIDER_NAME[runsOn.provider]}${atYourEffort}`
-    case 'the-providers-default':
-    case null:
-      return `${PROVIDER_NAME[runsOn.provider]}’s default${atYourEffort}`
-  }
-}
 
 interface CreateAgentArguments {
   /** The name. Folded, globally unique, and refused if it is taken in any spelling. */

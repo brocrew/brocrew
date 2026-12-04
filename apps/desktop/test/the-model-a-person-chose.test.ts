@@ -33,7 +33,7 @@ import {
   theList,
   whatAModelChoiceReaches,
 } from '../src/shared/model-choice'
-import { agentCallerId, whatItRunsOnSaid } from '../src/main/runtime/agent-tools'
+import { agentCallerId } from '../src/main/runtime/agent-tools'
 import { fixtureProviderConfig, neutralHostDeps, RecordingSink as Window } from './lib/host-fixture'
 
 /**
@@ -51,7 +51,6 @@ import { fixtureProviderConfig, neutralHostDeps, RecordingSink as Window } from 
  *  - **§1 · the launch a give starts** — the door takes a model and an effort (R4); a default holds
  *    the PROVIDER of a start (`R31a`). ⚑ The pair a start runs on is the host's (R1), measured in
  *    §4's last block over a real host, where the readings DIVERGE (standing rule 3).
- *  - **§1b · the answer** — `whatItRunsOnSaid`, every arm of D-042's `WhatItRunsOn`.
  *  - **§2 · the order** — the default is a fact about the TARGET, read only after the name is known.
  *  - **§3 · the rule** — `judgeAgainstTheList` (a person's door) and `judgeAnAgentsChoice` (the
  *    agents' seam), against lists shaped like the two the adapters really produce since D-042.
@@ -194,72 +193,6 @@ describe('677 §1 · the launch a give starts — D-042: the give may name its p
   // ⚑ **D-042 · `682`'s EFFORT-only choice is no default** — a default is a model and the effort it
   // runs at (R1), so the type holds no such value, the wire refuses one (§4) and the fold reads an
   // old one as NULL (§5); §4's give measures a start past it.
-})
-
-describe('677 §1b · the launch SAYS what it runs on — `give_work`’s answer (D-042 · R4: *"the give’s answer says what it now runs"*)', () => {
-  /** ⚑ D-042's `WhatItRunsOn`, whole — every field, so a test cannot pass on the half it named. */
-  const runs = (over: Partial<WhatItRunsOn>): WhatItRunsOn => ({
-    provider: 'claude',
-    model: 'opus',
-    effort: 'high',
-    effortReported: false,
-    how: 'started',
-    from: 'its-default',
-    named: { model: false, effort: false },
-    ...over,
-  })
-  const said = (over: Partial<WhatItRunsOn>): string => whatItRunsOnSaid(runs(over))
-  const NAMED_BOTH = { model: true, effort: true }
-
-  it('⛔ nothing is added for a conversation that has named no pair yet — the answer is what it was', () => {
-    expect(said({ model: null, effort: null, how: 'unchanged', from: null })).toBe('')
-  })
-
-  it('🔴 each arm says its own fact, rendered from what was sent', () => {
-    // ⚑ A start says where its MODEL came from — R1's order, each source its own words.
-    expect(said({})).toBe('It runs on “opus” at high effort (requested) — its default.')
-    expect(said({ from: 'named', named: NAMED_BOTH })).toBe(
-      'It runs on “opus” at high effort (requested) — as you named.',
-    )
-    expect(said({ from: 'named', named: { model: true, effort: false } })).toBe(
-      'It runs on “opus” at high effort (requested) — the model you named.',
-    )
-    expect(said({ from: 'the-last-pick', named: { model: false, effort: true } })).toBe(
-      'It runs on “opus” at high effort (requested) — the model a person last picked for Claude, at the effort you named.',
-    )
-    expect(said({ provider: 'codex', model: 'gpt-5.6-terra', from: 'the-providers-default' })).toBe(
-      'It runs on “gpt-5.6-terra” at high effort (requested) — Codex’s default.',
-    )
-    // ⚑ **R5 — "(requested)" only until its provider REPORTS that very effort.**
-    expect(said({ effortReported: true })).toBe('It runs on “opus” at high effort — its default.')
-    // ⚑ A model whose row offers no effort is said as one, never as an effort it lacks.
-    expect(said({ model: 'haiku', effort: null })).toBe(
-      'It runs on “haiku”, which offers no effort levels — its default.',
-    )
-    // ⚑ A conversation it has: switched from this piece on, or left as it runs.
-    expect(said({ how: 'switched', from: null, named: NAMED_BOTH })).toBe(
-      'It now runs on “opus” at high effort (requested), from this piece on.',
-    )
-    expect(said({ how: 'unchanged', from: null })).toBe(
-      'It runs on “opus” at high effort (requested).',
-    )
-    // ⚠️ …and a pair it LEFT may be a row from before D-042 that recorded no effort: no claim.
-    expect(said({ how: 'unchanged', from: null, model: 'haiku', effort: null })).toBe(
-      'It runs on “haiku”.',
-    )
-    // ⚑ …and a replacement on another provider, whose list never judged the choice.
-    expect(
-      said({
-        provider: 'codex',
-        model: 'gpt-5.6-terra',
-        how: 'another-provider',
-        from: null,
-        named: { model: true, effort: false },
-      }),
-    ).toBe(
-      'It runs on “gpt-5.6-terra” at high effort (requested): the conversation that took its place runs on Codex, so the model you named was not used.',
-    )
-  })
 })
 
 /* ────────────────────────────────────────────────────────────── §2 · the order ── */
