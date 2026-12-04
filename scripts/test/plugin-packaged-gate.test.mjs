@@ -113,7 +113,10 @@ describe.skipIf(process.platform === 'win32')('the packaged Chrome gate', () => 
     expect(projected.composition.match(/new PackagedGateRuntime\(/g)).toHaveLength(2)
     expect(projected.composition).not.toContain('providerModules[provider].home.prepare(profileId)')
     expect(projected.entry).toContain('fixtureSource: "/private/tmp/fictional/a/repo-fixture"')
-    expect(projected.entry).toContain('browserExecutable: "/private/tmp/fictional/browser"')
+    expect(projected.entry).toContain(
+      'process.env.BROCREW_CHROME_EXECUTABLE = "/private/tmp/fictional/browser"',
+    )
+    expect(projected.entry).not.toContain('browserExecutable')
     expect(projected.entry).toContain('app.setPath(\'appData\', "/private/tmp/fictional/a")')
     const scratchSelection = projected.entry.indexOf(
       'app.setPath(\'appData\', "/private/tmp/fictional/a")',

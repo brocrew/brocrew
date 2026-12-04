@@ -28,7 +28,6 @@ export function createPluginSupervisorLauncher(options: {
   root: string
   workspaceRoots: readonly string[]
   resourcesRoot: string
-  browserExecutable?: string
   lifecycle?: PluginLifecyclePlan
   sharedDataOwner?: SharedDataOwner
   /** Resolves the app-fixed modern source only when a new owner is actually needed. */
@@ -84,7 +83,6 @@ export function createPluginSupervisorLauncher(options: {
         root,
         workspaceRoots: captured.workspaceRoots,
         runtime: { directory: dirname(node), id: runtime.id },
-        browserExecutable: captured.browserExecutable,
         lifecycle,
         sharedDataOwner: captured.sharedDataOwner,
       })

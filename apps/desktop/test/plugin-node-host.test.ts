@@ -151,12 +151,9 @@ async function context(readyMs = 5000, folder = 'private') {
     { mode: 0o700 },
   )
   const home = join(path, folder)
-  const host = createPluginNodeHost({
-    root: home,
-    runtime,
-    browserExecutable: browser,
-    readyMs,
-  })
+  // The plugin reads its browser from the environment the app passes on, as it would from a person's.
+  vi.stubEnv('BROCREW_CHROME_EXECUTABLE', browser)
+  const host = createPluginNodeHost({ root: home, runtime, readyMs })
   hosts.push(host)
   return { host, home, pidFile }
 }
@@ -181,6 +178,7 @@ describe.skipIf(process.platform === 'win32')('app-supplied plugin Node host', (
   }, 30000)
   afterEach(async () => {
     for (const host of hosts.splice(0)) await host.stop()
+    vi.unstubAllEnvs()
   })
   afterAll(async () => {
     if (root) await rm(root, { recursive: true, force: true })

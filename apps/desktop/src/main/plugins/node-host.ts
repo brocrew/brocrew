@@ -16,7 +16,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { fork, type ChildProcess } from 'node:child_process'
 import { randomBytes, randomUUID } from 'node:crypto'
-import { join, dirname, isAbsolute } from 'node:path'
+import { join, dirname } from 'node:path'
 import { rm } from 'node:fs/promises'
 import { verifiedPluginDigest, type VerifiedPluginPackage } from './package-verifier'
 import {
@@ -203,7 +203,6 @@ const KEEPER_OPEN_MS = 130_000
 export function createPluginNodeHost(options: {
   root: string
   runtime: PluginNodeRuntime
-  browserExecutable?: string
   readyMs?: number
   sharedDataOwner?: SharedDataOwner
 }) {
@@ -214,12 +213,7 @@ export function createPluginNodeHost(options: {
   let closing = false
   const starts = new Map<string, Promise<PluginNodeProcess>>()
   const readyMs = options.readyMs ?? 15000
-  if (
-    !Number.isFinite(readyMs) ||
-    readyMs < 10 ||
-    readyMs > 30000 ||
-    (options.browserExecutable && !isAbsolute(options.browserExecutable))
-  )
+  if (!Number.isFinite(readyMs) || readyMs < 10 || readyMs > 30000)
     throw new PluginHostError('start')
 
   async function launch(spec: PluginNodeStart): Promise<PluginNodeProcess> {
@@ -337,6 +331,8 @@ export function createPluginNodeHost(options: {
               USERPROFILE: home,
               APPDATA: join(home, 'AppData', 'Roaming'),
               LOCALAPPDATA: join(home, 'AppData', 'Local'),
+              // The person's own Local AppData, which the plugin's private folder replaces above.
+              BROCREW_PLUGIN_USER_LOCALAPPDATA: process.env.LOCALAPPDATA ?? '',
             }
           : { XDG_CONFIG_HOME: home }),
         HOME: home,
@@ -348,9 +344,6 @@ export function createPluginNodeHost(options: {
         [`BROCREW_${hosted.env}_DATA`]: home,
         [`BROCREW_${hosted.env}_AUTH`]: join(run, 'auth.json'),
         [`BROCREW_${hosted.env}_PORT`]: '0',
-        ...(options.browserExecutable && manifest.id === 'chrome'
-          ? { BROCREW_CHROME_EXECUTABLE: options.browserExecutable }
-          : {}),
       },
     })
     const ready = deferred<PluginNodeReady>(),

@@ -148,13 +148,13 @@ export function projectBuild(config, entry, composition, appData, browser) {
   entry = replace(
     entry,
     'const updateReopenAtLaunch =',
-    `/* ${GATE_BUILD_MARKER} */ app.setPath('appData', ${JSON.stringify(appData)})\nconst updateReopenAtLaunch =`,
+    // The app passes its environment on to every plugin; Chrome reads its browser from it.
+    `/* ${GATE_BUILD_MARKER} */ app.setPath('appData', ${JSON.stringify(appData)})\n/* ${GATE_BUILD_MARKER} */ process.env.BROCREW_CHROME_EXECUTABLE = ${JSON.stringify(browser)}\nconst updateReopenAtLaunch =`,
   )
   entry = replace(
     entry,
     '            supervisor: pluginSupervisor,',
     `            /* ${GATE_BUILD_MARKER} */ fixtureSource: ${JSON.stringify(path.join(appData, 'repo-fixture'))},
-            /* ${GATE_BUILD_MARKER} */ browserExecutable: ${JSON.stringify(browser)},
             supervisor: pluginSupervisor,`,
   )
   return { config, entry, composition }

@@ -28,6 +28,7 @@ afterEach(async () => {
   await supervisors.cleanup()
   await cleanupLifecycleFixtures()
   vi.restoreAllMocks()
+  vi.unstubAllEnvs()
 })
 
 it.skipIf(process.platform === 'win32').each(['capable', 'legacy'] as const)(
@@ -61,11 +62,8 @@ it.skipIf(process.platform === 'win32').each(['capable', 'legacy'] as const)(
     const title = 'Fictional-panel-' + kind
     const command = x11 ? 'xeyes -geometry 100x64 -title ' + title : '/bin/sleep 180'
     await writeFile(browserExecutable, '#!/bin/sh\nexec ' + command + '\n', { mode: 0o700 })
-    const host = createPluginNodeHost({
-      root: join(ipc.folder, 'host'),
-      runtime,
-      browserExecutable,
-    })
+    vi.stubEnv('BROCREW_CHROME_EXECUTABLE', browserExecutable)
+    const host = createPluginNodeHost({ root: join(ipc.folder, 'host'), runtime })
     const starts = vi.spyOn(host, 'start')
     const inventory = vi.spyOn(Client.prototype, 'listTools')
     const connects = vi.spyOn(Client.prototype, 'connect')

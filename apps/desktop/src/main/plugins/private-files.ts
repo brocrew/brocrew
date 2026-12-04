@@ -148,8 +148,3 @@ export function isWithinOrSame(
     (below !== '..' && !below.startsWith(`..${paths.sep}`) && !paths.isAbsolute(below))
   )
 }
-
-/** Whether `path` names a drive-letter path, not a share (`\\server\…`) or a device (`\\?\…`). */
-export function isLocalDrivePath(path: string, platform: Platform = process.platform): boolean {
-  return platform !== 'win32' || /^[A-Za-z]:\\/.test(path)
-}

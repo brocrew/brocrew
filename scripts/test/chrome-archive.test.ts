@@ -212,12 +212,8 @@ describe('Chrome release fixture', () => {
         })
           .verifyCatalogue(catalogue.bytes)
           .verifyPackage('chrome', release.version, archive)
-        host = createPluginNodeHost({
-          root: path.join(root, 'host'),
-          runtime,
-          browserExecutable: browser,
-          readyMs: 5000,
-        })
+        vi.stubEnv('BROCREW_CHROME_EXECUTABLE', browser)
+        host = createPluginNodeHost({ root: path.join(root, 'host'), runtime, readyMs: 5000 })
         const child = await host.start({ package: checked, releaseDigest: release.archive.sha256 })
         const ready = await child.ready()
         const health = await fetch(ready.origin + '/healthz', { headers: ready.admin().headers })
@@ -256,6 +252,7 @@ describe('Chrome release fixture', () => {
         await opening
       } finally {
         if (host) expect(await host.stop()).toEqual({ exited: true })
+        vi.unstubAllEnvs()
         fs.rmSync(root, { recursive: true, force: true })
       }
     },

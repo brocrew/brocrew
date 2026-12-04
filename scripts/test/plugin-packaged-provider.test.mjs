@@ -3,7 +3,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Client } from '../../apps/desktop/node_modules/@modelcontextprotocol/sdk/dist/esm/client/index.js'
 import { StreamableHTTPClientTransport } from '../../apps/desktop/node_modules/@modelcontextprotocol/sdk/dist/esm/client/streamableHttp.js'
 import { createRepoAwarePluginVerifier } from '../../apps/desktop/src/main/plugins/package-verifier.ts'
@@ -312,11 +312,9 @@ describe.skipIf(process.platform === 'win32')(
           resourcesRoot: fileURLToPath(new URL('../../apps/desktop/resources', import.meta.url)),
           durableRoot: path.join(root, 'runtime'),
         })
-        const host = createPluginNodeHost({
-          root: path.join(root, 'host'),
-          runtime: nodeRuntime,
-          browserExecutable: executable,
-        })
+        vi.stubEnv('BROCREW_CHROME_EXECUTABLE', executable)
+        cleanup.push(() => vi.unstubAllEnvs())
+        const host = createPluginNodeHost({ root: path.join(root, 'host'), runtime: nodeRuntime })
         cleanup.push(async () => {
           // Scratch roots must survive if the owned plugin processes did not settle.
           expect(await host.stop()).toEqual({ exited: true })

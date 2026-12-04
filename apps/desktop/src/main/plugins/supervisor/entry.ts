@@ -52,7 +52,6 @@ export async function runPluginSupervisor(configPath: string, expectedDigest: st
   const host = createPluginNodeHost({
     root: join(config.root, 'host'),
     runtime,
-    browserExecutable: config.browserExecutable,
     sharedDataOwner: config.sharedDataOwner,
   })
   const service = createSupervisedPluginHost(owner, host)

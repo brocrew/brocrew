@@ -231,8 +231,6 @@ export function productionPluginController() {
       root: string
       workspaceRoot: string
       resourcesRoot: string
-      /** Explicit inert-browser scratch proof only; the app never supplies it. */
-      browserExecutable?: string
       build: string
       appVersion: string
       /** Explicit scratch fixture only; never passed by index.ts. */
@@ -303,7 +301,6 @@ export function productionPluginController() {
               root: options.root,
               workspaceRoots: [options.workspaceRoot],
               resourcesRoot: options.resourcesRoot,
-              browserExecutable: options.browserExecutable,
               lifecycle: {
                 source: 'repo-list',
                 catalogue: catalogueEntries.catalogue,

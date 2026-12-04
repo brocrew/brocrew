@@ -34,7 +34,6 @@ export const LaunchConfig = z
     root: path,
     workspaceRoots: z.array(path).max(64),
     runtime: z.strictObject({ directory: path, id: hex }),
-    browserExecutable: path.optional(),
     lifecycle: LifecyclePlan.optional(),
     sharedDataOwner: SharedDataOwner.optional(),
   })

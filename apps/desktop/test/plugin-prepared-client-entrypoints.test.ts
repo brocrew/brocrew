@@ -134,7 +134,6 @@ async function production(installed: boolean) {
     root: f.root,
     workspaceRoot: f.workspace,
     resourcesRoot: join(f.parent, 'resources'),
-    browserExecutable: join(f.parent, 'fictional-browser'),
     build: 'fictional-build',
     appVersion: '1.0.0',
     target: f.opts.target,

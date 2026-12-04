@@ -10,15 +10,14 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs'
-import { readFile, writeFile, mkdir, copyFile, type lstat } from 'node:fs/promises'
+import { readFile, writeFile, mkdir, copyFile } from 'node:fs/promises'
 import { createConnection } from 'node:net'
 import { setPriority, tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { createHash } from 'node:crypto'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
-import { immutableMode, isLocalDrivePath, isWithinOrSame } from '../src/main/plugins/private-files'
+import { immutableMode, isWithinOrSame } from '../src/main/plugins/private-files'
 import { localEndpoint } from '../src/main/plugins/local-endpoint'
-import { installedChromeOnWindows } from '../src/main/plugins/windows-chrome'
 import { PluginSupervisor } from '../src/main/plugins/supervisor/owner'
 import { PluginWorkspaceLease } from '../src/main/plugins/supervisor/client'
 import { SupervisorStorage } from '../src/main/plugins/supervisor/storage'
@@ -55,13 +54,6 @@ describe('the plugin host on Windows, by its platform seams', () => {
     expect(isWithinOrSame('/fictional/data', '/fictional/data-p1', 'darwin')).toBe(false)
     expect(isWithinOrSame('/fictional/data', '/Fictional/data/plugins', 'darwin')).toBe(false)
   })
-  it('accepts only drive-letter paths on Windows, never a share or a device path', () => {
-    expect(isLocalDrivePath('C:\\Users\\Fern', 'win32')).toBe(true)
-    expect(isLocalDrivePath('\\\\server\\share\\plugins', 'win32')).toBe(false)
-    expect(isLocalDrivePath('\\\\?\\C:\\Users\\Fern', 'win32')).toBe(false)
-    expect(isLocalDrivePath('C:Users', 'win32')).toBe(false)
-    expect(isLocalDrivePath('/fictional', 'darwin')).toBe(true)
-  })
   it('creates writable package files and preserves executable behavior', () => {
     expect(immutableMode(true, 'win32')).toBe(0o666)
     expect(immutableMode(true, 'darwin')).toBe(0o755)
@@ -80,48 +72,6 @@ describe('the plugin host on Windows, by its platform seams', () => {
     expect(localEndpoint('/fictional/owner.sock', 'owner', key, 'darwin')).toBe(
       '/fictional/owner.sock',
     )
-  })
-  it('finds Chrome only where its installers put it, as a plain file at its own long path', async () => {
-    const files = new Map<string, { link?: boolean; real?: string }>()
-    const disk = {
-      lstat: (async (path: string) => {
-        const file = files.get(path)
-        if (!file) throw Object.assign(new Error('fictional missing'), { code: 'ENOENT' })
-        return { isFile: () => !file.link, isSymbolicLink: () => !!file.link }
-      }) as unknown as typeof lstat,
-      realpath: async (path: string) => files.get(path)?.real ?? path,
-    }
-    const environment = {
-      ProgramW6432: 'C:\\Program Files',
-      'ProgramFiles(x86)': 'C:\\Program Files (x86)',
-      LOCALAPPDATA: 'C:\\Users\\Fern\\AppData\\Local',
-    }
-    const system = 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
-      older = 'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe',
-      own = 'C:\\Users\\Fern\\AppData\\Local\\Google\\Chrome\\Application\\chrome.exe'
-    expect(await installedChromeOnWindows(environment, disk)).toBeNull()
-    files.set(own, {})
-    expect(await installedChromeOnWindows(environment, disk)).toBe(own)
-    files.set(older, {})
-    expect(await installedChromeOnWindows(environment, disk)).toBe(older)
-    files.set(system, { link: true })
-    expect(await installedChromeOnWindows(environment, disk)).toBe(older)
-    files.set(system, { real: 'D:\\Elsewhere\\chrome.exe' })
-    expect(await installedChromeOnWindows(environment, disk)).toBe(older)
-    files.set(system, {})
-    expect(await installedChromeOnWindows(environment, disk)).toBe(system)
-    expect(
-      await installedChromeOnWindows(
-        { ProgramFiles: '\\\\server\\share' },
-        {
-          ...disk,
-          lstat: (async () => ({
-            isFile: () => true,
-            isSymbolicLink: () => false,
-          })) as unknown as typeof lstat,
-        },
-      ),
-    ).toBeNull()
   })
 })
 
@@ -525,6 +475,23 @@ describe.runIf(process.platform === 'win32')('the plugin host on Windows', () =>
     },
     90000,
   )
+  // The folder here is the fictional one the tests run in: this checks what reaches a real plugin
+  // process, not any person's folders.
+  it("hands a plugin the app's own LOCALAPPDATA beside the plugin's private one", async () => {
+    const folder = join(parent, 'plugins', 'host-folders')
+    const host = createPluginNodeHost({ root: folder, runtime, readyMs: 25000 })
+    const handle = await host.start(fixture(serverSource(join(parent, 'unused-browser.mjs'))))
+    const ready = await readyOrWhy(handle)
+    const seen = (await (
+      await fetch(ready.origin + '/v1/folders', { headers: ready.admin().headers })
+    ).json()) as { user: string; own: string }
+    expect(seen.user).toBe(process.env.LOCALAPPDATA)
+    expect(seen.own.toLowerCase()).toBe(
+      join(folder, 'data', 'chrome', 'AppData', 'Local').toLowerCase(),
+    )
+    expect(await handle.stop()).toEqual({ exited: true })
+    await host.stop()
+  }, 90000)
   it("ends Playwright's taskkill of its own browser through that child alone and refuses any other", async () => {
     const folder = join(parent, 'plugins', 'host-taskkill')
     const pidFile = join(parent, 'browser-taskkill.json')
@@ -621,6 +588,7 @@ const server = http.createServer((req, res) => {
   return res.end(JSON.stringify({own: own.status === 0 ? 'ended' : 'failed', foreign}));
  }
  if (req.url === '/v1/owner') return res.end(JSON.stringify({pid:process.ppid}));
+ if (req.url === '/v1/folders') return res.end(JSON.stringify({user:process.env.BROCREW_PLUGIN_USER_LOCALAPPDATA, own:process.env.LOCALAPPDATA}));
  res.writeHead(404).end();
 });
 server.listen(0,'127.0.0.1',()=>process.send({channel:'brocrew-plugin-node:v1',runId:process.env.BROCREW_PLUGIN_RUN_ID,type:'listening',port:server.address().port}));

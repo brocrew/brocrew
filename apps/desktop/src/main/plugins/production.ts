@@ -20,7 +20,6 @@ import { connectPluginSettings } from './lifecycle/settings-client'
 import { createPluginSupervisorLauncher } from './supervisor/launcher'
 import { SupervisorStorage } from './supervisor/storage'
 import { pluginSocketPath } from './socket-path'
-import { installedChromeOnWindows } from './windows-chrome'
 import { pluginWorkspaceIdentity, type PluginSupervisorAttachment } from './supervisor/client'
 import { PluginSupervisorError } from './supervisor/protocol'
 import type {
@@ -510,7 +509,6 @@ export function productionPluginController() {
       root: string
       workspaceRoot: string
       resourcesRoot: string
-      browserExecutable?: string
       build: string
       appVersion: string
       fixtureSource?: string
@@ -592,11 +590,6 @@ export function productionPluginController() {
           }
           phase = 'storage'
           const personKey = await pluginPersonCapability(options.root)
-          const browserExecutable =
-            options.browserExecutable ??
-            (process.platform === 'win32'
-              ? ((await installedChromeOnWindows()) ?? undefined)
-              : undefined)
           storage.check()
           if (ended) return false
           phase = 'service-start'
@@ -606,7 +599,6 @@ export function productionPluginController() {
             resourcesRoot: options.resourcesRoot,
             sharedDataOwner:
               options.fixtureSource || devSource ? undefined : options.sharedDataOwner,
-            browserExecutable,
             lifecycleForNewOwner:
               options.fixtureSource || devSource
                 ? undefined
