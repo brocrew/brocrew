@@ -24,6 +24,9 @@ import {
   type TurnLimit,
 } from '@brobot2/runtime'
 import type { Provider } from '@brobot2/shared'
+import type { QuestionDelivery } from './question-delivery'
+import type { StallNotices } from './stall-notices'
+import type { WakeUpArming } from './wake-up-arming'
 
 /** What EventDelivery reaches in RuntimeHost, each read only when called. */
 interface EventDeliveryHost {
@@ -49,12 +52,7 @@ interface EventDeliveryHost {
   setDeliveryFailures(value: { session: HostedSession; errors: RecordWriteFailed[] } | null): void
   setWallsForTheHold(value: null): void
   aKeyIsSaved(provider: Provider): boolean
-  aScheduleRowWasKept(
-    conversation: string,
-    ordinal: number,
-    event: { readonly type: string },
-    at: number,
-  ): void
+  aScheduleRowWasKept: WakeUpArming['aScheduleRowWasKept']
   aWindowSeesIt(session: HostedSession): boolean
   compactBeforeTheNextInput(session: HostedSession): void
   copyHomeWhenIdle(provider: Provider, profileId: string): Promise<void>
@@ -100,20 +98,13 @@ interface EventDeliveryHost {
   rememberLedgerOrdinal(session: HostedSession, ordinal: number): void
   reopenForWhatWaits(session: HostedSession): void
   retryAskRecording(session: HostedSession, beforeAnotherRow: boolean): boolean
-  routeRequest(
-    session: HostedSession,
-    event: RuntimeEvent,
-    wire: RuntimeEvent,
-  ): RuntimeEventMessage | null
+  routeRequest: QuestionDelivery['routeRequest']
   sayWhatIsScheduled(
     session: HostedSession,
     at: number,
     stated: ScheduleLevel | null,
   ): RuntimeEventMessage | null
-  sayWhetherALevelMovedItsWork(
-    session: HostedSession,
-    event: Extract<RuntimeEvent, { type: 'background_work' | 'scheduled_work' }>,
-  ): void
+  sayWhetherALevelMovedItsWork: StallNotices['sayWhetherALevelMovedItsWork']
   sayingARefusedCopyIsReplaced(session: HostedSession, event: RuntimeEvent): RuntimeEvent
   showWriteFailure(session: HostedSession, error: RecordWriteFailed): void
   takeLedgerOrdinal(session: HostedSession): number
@@ -125,10 +116,7 @@ interface EventDeliveryHost {
   theCopyHeldNow(session: HostedSession): unknown | null
   theOpenTurnOf(session: HostedSession): OpenTurn | null
   theStateWasAskedFor(conversation: string): void
-  wakeForOwedQuestions(
-    session: HostedSession,
-    terminal: NonNullable<HostedSession['questionWakeDue']>,
-  ): void
+  wakeForOwedQuestions: QuestionDelivery['wakeForOwedQuestions']
   whatItsTurnWasFor(session: HostedSession): WhatAFailedTurnWasFor
 }
 

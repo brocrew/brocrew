@@ -34,6 +34,7 @@ import type { FactsAQueueCarries, TurnFacts } from '../message-records'
 import type { AgentMessageKind } from '../../../shared/work-report-contracts'
 import type { ReopenedEvent } from '../../../shared/conversation-events'
 import type { SessionStore } from '../../db/session-store'
+import type { ReopenAndAttach } from './reopen-and-attach'
 
 /** What FirstMessageStarts reaches in RuntimeHost, each read only when called. */
 interface FirstMessageStartsHost {
@@ -60,11 +61,7 @@ interface FirstMessageStartsHost {
     ) & { readonly onAStop?: 'start-it-again' },
   ): Promise<WordsKeptForItsStart | void>
   recordedHandover(sessionId: string, sink: RuntimeEventSink): ResumedSession
-  attachHeldSession(
-    sessionId: string,
-    sink: RuntimeEventSink,
-    how: 'attach' | 'claim',
-  ): ResumedSession | null
+  attachHeldSession: ReopenAndAttach['attachHeldSession']
   aPersonsWindowTakesIt(sessionId: string, window: RuntimeEventSink | null): ResumedSession | null
   stateMayHaveMoved(conversation: string): void
   restoreArchiveForADelivery(conversation: string): void

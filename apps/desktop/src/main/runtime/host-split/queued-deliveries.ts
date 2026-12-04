@@ -31,6 +31,9 @@ import type { TurnOrigin } from '../turn-origin'
 import type { RequestState } from '../../../shared/question-contracts'
 import type { SessionSlot } from './session-slot'
 import type { BytesToKeep } from '../kept-files'
+import type { HeldQueue } from './held-queue'
+import type { SendNotices } from './send-notices'
+import type { ServiceStarts } from './service-starts'
 
 type QueuedDeliveriesDeps = {
   readonly store: Pick<
@@ -61,15 +64,9 @@ interface QueuedDeliveriesHost {
   somethingIsOnItsWayTo(session: HostedSession): boolean
   theWorkOnItsWayTo(session: HostedSession, giveUpAt: number): Promise<void>
   howItsQuestionEnded(asker: string, requestId: string): Exclude<RequestState, 'open'> | null
-  itTakesAMessageStraightIn(
-    session: HostedSession,
-    mode: 'as-it-finds-it' | 'after-a-lost-race' | 'with-what-waits',
-  ): boolean
+  itTakesAMessageStraightIn: HeldQueue['itTakesAMessageStraightIn']
   itWaitsForItsLimit(session: HostedSession, aPersonsOwn: boolean): boolean
-  theReceiverOf(
-    to: string,
-    facts: Pick<TurnFacts, 'messageAct' | 'addressedAs'>,
-  ): { readonly messageAct?: string; readonly addressedAs?: string; readonly toLabel?: string }
+  theReceiverOf: ServiceStarts['theReceiverOf']
   workSetsOffTo(session: HostedSession): { arrived: () => void }
   sendAs(
     sessionId: string,
@@ -87,20 +84,7 @@ interface QueuedDeliveriesHost {
       readonly onAStop?: 'start-it-again'
     },
   ): Promise<WordsKeptForItsStart | void>
-  noteTheSending(
-    origin: TurnOrigin | null,
-    target: Pick<HostedSession, 'id'>,
-    kind: AgentMessageKind,
-    about: { readonly piece: string; readonly label: string } | null,
-    messageId: string | null,
-    toProfile: string | null,
-    words: string,
-    receiver: {
-      readonly messageAct?: string
-      readonly addressedAs?: string
-      readonly toLabel?: string
-    },
-  ): ((delivery: 'sent' | 'queued') => void) | undefined
+  noteTheSending: SendNotices['noteTheSending']
   assertAcceptsMessages(session: HostedSession, verb: 'queue'): void
   thePieceTheseWordsDrive(recipient: string, facts: TurnFacts): string | null
   forgetTheMoveHandoff(session: HostedSession, by: Caller): void

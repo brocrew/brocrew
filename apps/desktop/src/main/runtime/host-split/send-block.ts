@@ -50,14 +50,8 @@ import type {
   WorkStallTold,
 } from '../../../shared/task-contracts'
 import type { SessionSlot } from './session-slot'
-import {
-  type WhatTheGateIsAsked,
-  type WhatTheGateDecided,
-  WHAT_A_MESSAGE_NOBODY_DECLARED_SAYS,
-  whoseWordsTheseAre,
-  grantOf,
-} from './whose-words'
-import type { TurnOrigin, AStopAskedFor } from '../turn-origin'
+import { WHAT_A_MESSAGE_NOBODY_DECLARED_SAYS, whoseWordsTheseAre, grantOf } from './whose-words'
+import type { TurnOrigin } from '../turn-origin'
 import type { Provider } from '@brobot2/shared'
 import type { UserTurnEvent } from '../../../shared/human-answer-contracts'
 import type { SessionStore } from '../../db/session-store'
@@ -95,6 +89,9 @@ import { aPersonsOwnWords } from '../../../shared/a-persons-own-words'
 import { LEADS_OPEN_WITH } from '../codex-lead'
 import { RecordWriteFailed } from '../record-write'
 import type { AcceptedAskReceipt, RecordedAskAttempt } from './ask-handoffs'
+import type { DeliveryAndWindow } from './delivery-and-window'
+import type { TurnGate } from './turn-gate'
+import type { TurnHandover } from './turn-handover'
 
 /** Card 613 — one caught send's hold on the queue of the start it waits for, once that start came. */
 export interface CaughtSendHold {
@@ -119,11 +116,7 @@ interface SendBlockHost {
   ): Promise<QueueOutcome>
   requireToMessage(sessionId: string, by: Caller, messageAct?: string): HostedSession
   sessionFor(sessionId: string, gate: (slot: SessionSlot) => void): HostedSession
-  assertCanTakeTurn(
-    session: HostedSession,
-    verb: 'send' | 'queue',
-    content: WhatTheGateIsAsked,
-  ): Promise<WhatTheGateDecided>
+  assertCanTakeTurn: TurnGate['assertCanTakeTurn']
   originOf(by: Caller): TurnOrigin | null
   itStoppedUnder(session: HostedSession): boolean
   readonly homeCopies: ReadonlyMap<Provider, ReadonlyMap<string, { readonly state: string }>>
@@ -149,20 +142,7 @@ interface SendBlockHost {
   compactBeforeTheNextInput(session: HostedSession): void
   readonly pendingAskRecording: WeakMap<HostedSession, { retry: () => void; release: () => void }>
   beginAskHandoff(session: HostedSession, originals: readonly AskHandoffInput[]): RecordedAskAttempt
-  handToProvider(
-    session: HostedSession,
-    text: string,
-    handed: readonly HandedPath[],
-    handing: ThePieceATurnCarries | null,
-    drives: string | null,
-    about: string | null,
-    from: TurnOrigin | null,
-    authorship: Pick<
-      UserTurnEvent,
-      'attribution' | 'work' | 'relayedFrom' | 'appNotice' | 'movedFrom' | 'says'
-    >,
-    interrupting?: AStopAskedFor,
-  ): ProviderHandover
+  handToProvider: TurnHandover['handToProvider']
   settleUnacceptedAsk(
     session: HostedSession,
     attempt: RecordedAskAttempt | undefined,
@@ -174,15 +154,7 @@ interface SendBlockHost {
   readonly deps: { readonly store: Pick<SessionStore, 'pieceOfItsChainHeldBy' | 'resourcesOf'> }
   readonly slots: ReadonlyMap<string, SessionSlot>
   readonly caughtSendsAwaitingAStart: Map<string, Set<CaughtSendHold>>
-  deliverWhenItRuns<T>(
-    sessionId: string,
-    text: string,
-    by: Caller,
-    attachments: readonly HandedPath[],
-    _says: AgentMessageKind | null,
-    deliver: (to: string) => Promise<T>,
-    messageAct?: string,
-  ): Promise<T>
+  deliverWhenItRuns: DeliveryAndWindow['deliverWhenItRuns']
   stateMayHaveMoved(conversation: string): void
   flushQueued(session: HostedSession): void
   readonly aTurnWentIn: WeakSet<HostedSession>

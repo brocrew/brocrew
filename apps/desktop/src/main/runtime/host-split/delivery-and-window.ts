@@ -38,6 +38,8 @@ import type { questionText } from '../question-rails'
 import type { Provider } from '@brobot2/shared'
 import type { QueuedMessageEvent, ReopenedEvent } from '../../../shared/conversation-events'
 import type { AdmittedSpawn } from '../spawn-rails'
+import type { Launching } from './launching'
+import type { ReopenAndAttach } from './reopen-and-attach'
 
 /** The live RuntimeHost state and operations these doors use. */
 export interface DeliveryAndWindowHost {
@@ -48,11 +50,7 @@ export interface DeliveryAndWindowHost {
   arrivals(): Map<string, Promise<void>>
   askAgainOnceItArrived(): Set<string>
   assertMayMessage(slot: SessionSlot, by: Caller): void
-  attachHeldSession(
-    sessionId: string,
-    sink: RuntimeEventSink,
-    how: 'attach' | 'claim',
-  ): ResumedSession | null
+  attachHeldSession: ReopenAndAttach['attachHeldSession']
   cleanUpAFailedStart(slot: SessionSlot): Promise<void>
   closeDrainTimeoutMs(): number
   deps(): Pick<RuntimeHostDeps, 'store'>
@@ -74,19 +72,7 @@ export interface DeliveryAndWindowHost {
   refusalTranslated(error: unknown, refused?: string): unknown
   refusalsTranslated<T>(run: () => T, reopening?: boolean): T
   replacedBy(): Map<string, string>
-  reserve(
-    id: string,
-    held: {
-      readonly ownerId: string | null
-      readonly ownerIsAPerson: boolean
-      readonly commandedBy: string | null
-      readonly spawnedBy: string | null
-      readonly provider?: Provider
-      readonly profileId: string | null
-      readonly anAgentAskedForIt: boolean
-    },
-    launchKey: string | null,
-  ): SessionSlot
+  reserve: Launching['reserve']
   resumeSession(
     sessionId: string,
     sink: RuntimeEventSink | null,

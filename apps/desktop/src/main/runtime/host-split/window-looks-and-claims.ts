@@ -10,7 +10,6 @@ import {
 import { describeApprovalMode } from '../session-disclosures'
 import { resolveReasoningEffort } from '@brobot2/runtime'
 import type { Provider } from '@brobot2/shared'
-import type { InstructionContext } from '../factory-text'
 import {
   HELD_ELSEWHERE,
   type HistoryWindow,
@@ -28,6 +27,8 @@ import type { OneLook } from './answer-reads'
 import { NO_INSTRUCTIONS } from './hosted-session'
 import { whyNoSettingForItsNextStart } from './reopens'
 import { type SessionSlot, onItsWayOut } from './session-slot'
+import type { LaunchInstructionFacts } from './launch-instruction-facts'
+import type { ReopenAndAttach } from './reopen-and-attach'
 
 /** A wait a window's look holds open while a startup repair settles. */
 type OwnedWait = { readonly ownerId: string; released: boolean }
@@ -47,20 +48,11 @@ interface WindowLooksAndClaimsHost {
   refusalsTranslated<T>(run: () => T, reopening?: boolean): T
   assertSurfaceIsStillThere(waiting: OwnedWait, sessionId: string): void
   settleTeardown(sessionId: string, untilGone?: boolean): Promise<void>
-  attachHeldSession(
-    sessionId: string,
-    sink: RuntimeEventSink,
-    how: 'attach' | 'claim',
-  ): ResumedSession | null
+  attachHeldSession: ReopenAndAttach['attachHeldSession']
   refusalTranslated(error: unknown, refused?: string): unknown
   providerHomeFor(session: Pick<ResumableSession, 'adoptedAt' | 'profileId' | 'provider'>): string
   composesInItsOwnHome(providerHome: string): boolean
-  instructionContext(
-    profileId: string | null,
-    cwd: string,
-    parentSessionId: string | null,
-    conversation: string | null,
-  ): InstructionContext
+  instructionContext: LaunchInstructionFacts['instructionContext']
   canFirstStartAsANormalConversation(row: RecordedSession): boolean
   prepareInitialProviderLimitFacts(): void
   providerBlockDisclosure(

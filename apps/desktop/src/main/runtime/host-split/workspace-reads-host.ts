@@ -10,13 +10,10 @@ import type { ArchivedConversations } from '../../archived-file'
 import type { InstructionAskWaiting } from '../../../shared/own-instructions'
 import type { RowsUnread } from '../../../shared/rows-unread'
 import type { ItsLedger, WorkOutOf, StateLedger } from '../work-records'
-import type {
-  WhatAConversationIsWaitingOn,
-  ConversationWaiting,
-  StateWork,
-} from '../../../shared/task-contracts'
+import type { WhatAConversationIsWaitingOn, StateWork } from '../../../shared/task-contracts'
 import type { CardReads } from './answer-reads'
 import type { WindowReadQuery, WindowReadResult } from '../../database/window-read-protocol'
+import type { WorkCardReads } from './work-card-reads'
 
 /** The live RuntimeHost state and operations the workspace and forest reads use. */
 export interface WorkspaceReadsHost {
@@ -48,22 +45,7 @@ export interface WorkspaceReadsHost {
     workOut?: WorkOutOf<StateWork>,
   ): (id: string) => WhatAConversationIsWaitingOn
   cardReads(): CardReads
-  whatItIsOwed(
-    sessionId: string,
-    reads: CardReads,
-    unread: RowsUnread,
-    ledger: ItsLedger,
-    workOut: WorkOutOf,
-    waiting: (id: string) => WhatAConversationIsWaitingOn,
-  ): Pick<
-    ConversationWaiting,
-    | 'needsYou'
-    | 'waitingOnTheAnswerOf'
-    | 'waitingOnTheAnswerSince'
-    | 'waitingOnTheWorkOf'
-    | 'waitingOnTheWorkSince'
-    | 'stoppedWork'
-  >
+  whatItIsOwed: WorkCardReads['whatItIsOwed']
   replacedBy(): ReadonlyMap<string, string>
   theOneInItsPlace(sessionId: string): string
   now(): number

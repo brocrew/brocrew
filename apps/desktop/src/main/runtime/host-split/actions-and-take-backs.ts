@@ -6,8 +6,8 @@ import {
   A_TO_DO_NOT_DONE,
   NO_SUCH_QUESTION_TO_ANSWER,
 } from '../question-rails'
-import type { ActionFile, QuestionRecipient, ActionAsked } from '../../../shared/question-contracts'
-import { outboundOverflowSaid, type PreparedSendText } from '../send-overflow'
+import type { ActionFile } from '../../../shared/question-contracts'
+import { outboundOverflowSaid } from '../send-overflow'
 import type { AnswerAck, RuntimeChangeMessage } from '../../../shared/runtime-ipc'
 import type {
   WorkTakenBackEvent,
@@ -15,7 +15,7 @@ import type {
   PieceAConversationGave,
 } from '../../../shared/task-contracts'
 import { type IntoItsLedger, type WhatAGiverHolds, type HowItWasTakenBack } from './deliveries'
-import type { ResourceRow, SessionStore } from '../../db/session-store'
+import type { SessionStore } from '../../db/session-store'
 import type { SessionSlot, TheWordsOfAQuestion } from './session-slot'
 import { TASK_IS_OPEN } from '../../../shared/work-report-contracts'
 import { givenByAConversation } from '../../../shared/tasks'
@@ -24,9 +24,10 @@ import { type WhatMadeItFalse, aNoticeALaterFactRetracted } from '../reply-rails
 import type { HostedSession } from './hosted-session'
 import type { QueuedMessage } from '../queued-message'
 import type { LedgerWrites } from './ledger-writes'
-import type { UserInputResponse } from '@brobot2/runtime'
-import type { OfferedFile, ResourceRefusal } from '../../resources/resources'
-import type { HeldPiece } from '../spawn-rails'
+import type { GiveWorkDoors } from './give-work-doors'
+import type { MovesAndAnswers } from './moves-and-answers'
+import type { QuestionDelivery } from './question-delivery'
+import type { QuestionsItRaises } from './questions-a-conversation-raises'
 
 /** What ActionsAndTakeBacks reaches in RuntimeHost, each read only when called. */
 interface ActionsAndTakeBacksHost {
@@ -35,51 +36,13 @@ interface ActionsAndTakeBacksHost {
   ledgerWrites(): Pick<LedgerWrites, 'appendInTheTransaction'>
   startupRepairs(): Set<string>
   now(): number
-  aPersonAnswersAQuestionThisAppAsked(
-    askedBy: string,
-    requestId: string,
-    asked: TheWordsOfAQuestion,
-    response: UserInputResponse,
-    by: Caller,
-  ): Promise<AnswerAck>
-  keepFilesForSend(
-    conversation: string,
-    spelled: readonly string[],
-  ):
-    | { readonly ok: true; readonly files: readonly (OfferedFile & { readonly title: string })[] }
-    | { readonly ok: false; readonly refusal: ResourceRefusal }
-  pieceForPersonOrParentAsk(
-    conversation: string,
-    named: string | null,
-    who: QuestionRecipient,
-  ): Pick<HeldPiece, 'piece' | 'label' | 'giver' | 'root'> | null
-  prepareTextForSend(
-    sender: string,
-    field: string,
-    text: string,
-    piece?: string,
-  ): Promise<PreparedSendText>
+  aPersonAnswersAQuestionThisAppAsked: MovesAndAnswers['aPersonAnswersAQuestionThisAppAsked']
+  keepFilesForSend: QuestionDelivery['keepFilesForSend']
+  pieceForPersonOrParentAsk: QuestionsItRaises['pieceForPersonOrParentAsk']
+  prepareTextForSend: GiveWorkDoors['prepareTextForSend']
   publishStateIfChanged(session: HostedSession): void
-  raiseAQuestion(
-    input: {
-      moveTo?: string
-      piece: string | null
-      question: string
-      resources?: readonly string[]
-      options: readonly string[]
-      who: QuestionRecipient
-      agent: string | null
-      action?: ActionAsked
-      actionOverflowSaid?: string
-    },
-    by: Caller,
-  ): Promise<AskOutcome>
-  recordMadeFiles(
-    piece: string,
-    files: readonly (OfferedFile & { readonly title: string })[],
-    addedBy: string,
-    at: number,
-  ): Promise<readonly ResourceRow[]>
+  raiseAQuestion: QuestionsItRaises['raiseAQuestion']
+  recordMadeFiles: QuestionDelivery['recordMadeFiles']
   settleBeforeUse(owner: string): Promise<void>
   takeQueuedBack(session: HostedSession, queued: QueuedMessage, why?: HowItWasTakenBack): void
   theWordsOf(askedBy: string, requestId: string): TheWordsOfAQuestion | undefined

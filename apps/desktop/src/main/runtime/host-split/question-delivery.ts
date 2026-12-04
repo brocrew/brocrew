@@ -177,7 +177,7 @@ export class QuestionDelivery {
     resources: readonly ResourceRow[],
     /**
      * ⛔ **The conversation that is replying** (415) — the one whose ledger carries
-     * {@link ReplyUndeliveredEvent} when these words reach nobody. ⚠️ Passed rather than re-derived:
+     * `ReplyUndeliveredEvent` when these words reach nobody. ⚠️ Passed rather than re-derived:
      * {@link replyToParent} has already resolved it from `by`.
      */
     replier: HostedSession,
@@ -256,7 +256,7 @@ export class QuestionDelivery {
    * provider on its own. An agent that wants another conversation's answer asks it with
    * `ask_question`, which is recorded by {@link raiseAQuestion}, not here.
    *
-   * ⚑ **The row is written whatever is watching** ({@link RequestRoutedEvent}), so the host's reads
+   * ⚑ **The row is written whatever is watching** (`RequestRoutedEvent`), so the host's reads
    * over every conversation (`questionsForAPerson`, `decisionsForAPerson`) list it whichever window
    * is open, or none. Its `because` names a shape no agent may answer. If the turn is working on a
    * given piece, the route also records the conversation that gave it as the notice recipient.
@@ -358,7 +358,7 @@ export class QuestionDelivery {
     // ⚑ **D-016 · commit 6 · R4 — the piece it is about**, which the recipient's turn drives.
     const piece = verdict.piece ?? null
     const label = verdict.label ?? null
-    // ⚑ …and the question itself, by its request id ({@link TurnFacts.asks}).
+    // ⚑ …and the question itself, by its request id (`TurnFacts.asks`).
     const about = {
       asks: { asker: asked, requestId: verdict.id, originalOpening: verdict.originalOpening },
       ...(piece === null || label === null ? {} : { aboutPiece: { piece, label } }),
@@ -689,7 +689,7 @@ export class QuestionDelivery {
   /**
    * ⚑ **F026 · where an agent's answer to a question `asker` asked came from, when not from it
    * alone** — the asker had addressed it to a person (its own ledger's routing), and `answerer`
-   * answers in their place; or `answerer` had passed it up ({@link QuestionAskedEvent.passedUpFrom})
+   * answers in their place; or `answerer` had passed it up (`QuestionAskedEvent.passedUpFrom`)
    * and a person answered it there, as `answerer`'s own ledger's decision on that question says.
    * `null` otherwise.
    */

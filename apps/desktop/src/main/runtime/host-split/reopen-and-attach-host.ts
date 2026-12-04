@@ -1,19 +1,11 @@
 import type { RuntimeHostDeps } from '../host-dependencies'
 import type { Provider, ProviderConnection } from '@brobot2/shared'
-import type {
-  AgentRuntime,
-  AgentToolset,
-  StartPhaseSink,
-  SessionHandle,
-  LaunchSetting,
-} from '@brobot2/runtime'
-import type { SelectedModel } from '../../../shared/model-choice-contracts'
+import type { AgentRuntime, AgentToolset, SessionHandle } from '@brobot2/runtime'
 import type { SessionSlot } from './session-slot'
 import type { TextPackRead } from '../../skills/text-pack'
 import type { PreparedBuiltInSkills } from '../../skills/prepare-built-in-skills'
 import type { InstructionContext } from '../factory-text'
 import type { ThreadLeadRow } from '../../db/session-store'
-import type { WhatALaunchGave } from '../../../shared/what-this-agent-was-given'
 import type {
   HistoryWindow,
   RuntimeChangeMessage,
@@ -22,7 +14,6 @@ import type {
 import type { RegistrationAndLedger } from './registration-and-ledger'
 import type { HostedSession } from './hosted-session'
 import type { KeptPromptStart } from '../../../shared/instruction-contracts'
-import type { LeadInFront } from '../../../shared/human-answer-contracts'
 import type {
   ReopenedEvent,
   LaunchedEvent,
@@ -31,6 +22,12 @@ import type {
 import type { ProviderLimitReads } from './provider-limits-and-person-reads'
 import type { RuntimeEventSink } from '../conversation-caller'
 import type { SessionLives } from '../../database/session-lives'
+import type { AgentInputReads } from './agent-input-reads'
+import type { AgentKnowledgeAndSettings } from './agent-knowledge-and-settings'
+import type { ConversationInspection } from './conversation-inspection'
+import type { LaunchInstructionFacts } from './launch-instruction-facts'
+import type { Launching } from './launching'
+import type { TurnHandover } from './turn-handover'
 
 /** Live state and operations used to reopen and attach conversations. */
 export interface ReopenAndAttachHost {
@@ -47,11 +44,7 @@ export interface ReopenAndAttachHost {
   }>
   now(): number
   sessionLives(): SessionLives
-  theSelectedModel(
-    provider: Provider,
-    profileSlug: string | null,
-    named: { readonly model?: string; readonly effort?: string },
-  ): Promise<SelectedModel>
+  theSelectedModel: AgentKnowledgeAndSettings['theSelectedModel']
   theSkillsForALaunch(
     slot: SessionSlot,
     provider: Provider,
@@ -73,16 +66,8 @@ export interface ReopenAndAttachHost {
     | undefined
   agentToolsForSession(sessionId: string): AgentToolset
   whyNotOurs(slot: SessionSlot): string | null
-  awaitLaunch(
-    slot: SessionSlot,
-    opening: { readonly provider: Provider; readonly kind: 'fresh' | 'resume' },
-    launch: (startPhases: StartPhaseSink) => Promise<SessionHandle>,
-  ): Promise<SessionHandle>
-  readThreadLeads(
-    sessionId: string,
-    before: number,
-    signal?: AbortSignal,
-  ): Promise<readonly ThreadLeadRow[] | null>
+  awaitLaunch: Launching['awaitLaunch']
+  readThreadLeads: ConversationInspection['readThreadLeads']
   runtimeWithPlugins(
     runtime: AgentRuntime,
     provider: Provider,
@@ -94,22 +79,8 @@ export interface ReopenAndAttachHost {
     read: Promise<readonly ThreadLeadRow[] | null>,
   ): Promise<readonly ThreadLeadRow[] | null>
   handBack(slot: SessionSlot, handle: SessionHandle): Promise<void>
-  whatALaunchGave(
-    provider: Provider,
-    sessionId: string,
-    toolset: AgentToolset,
-    reportedByTheProvider: readonly string[],
-    read: ReturnType<NonNullable<RuntimeHostDeps['readInstructions']>> | undefined,
-    contextIfUnsaid: () => InstructionContext,
-    launchSettings?: readonly LaunchSetting<string>[],
-    builtInSkills?: PreparedBuiltInSkills,
-  ): WhatALaunchGave | null
-  instructionContext(
-    profileId: string | null,
-    cwd: string,
-    parentSessionId: string | null,
-    conversation: string | null,
-  ): InstructionContext
+  whatALaunchGave: AgentInputReads['whatALaunchGave']
+  instructionContext: LaunchInstructionFacts['instructionContext']
   historyWindow(sessionId: string, options: { before?: number; turns?: number }): HistoryWindow
   register(
     slot: SessionSlot,
@@ -119,11 +90,7 @@ export interface ReopenAndAttachHost {
     read: ReturnType<NonNullable<RuntimeHostDeps['readInstructions']>> | undefined,
     model: string | null,
   ): KeptPromptStart | undefined
-  theLeadAReopenOwes(
-    sessionId: string,
-    launchGave: WhatALaunchGave | null,
-    reopenedThreadLeads: readonly ThreadLeadRow[] | null,
-  ): { leadOwed?: { readonly text: string; readonly is: LeadInFront['is'] } | null }
+  theLeadAReopenOwes: TurnHandover['theLeadAReopenOwes']
   takeQueuedCompaction(session: HostedSession, afterRepair: boolean): void
   record(session: HostedSession, write: () => void, table?: string): void
   readonly reopeningForWhatWaited: Set<string>

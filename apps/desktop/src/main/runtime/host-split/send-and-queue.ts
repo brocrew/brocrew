@@ -1,6 +1,6 @@
 import type { RuntimeHostDeps } from '../host-dependencies'
 import type { HandedPath } from '../../../shared/attachment-contracts'
-import type { UserCommandEvent, MailboxKind } from '../../../shared/conversation-events'
+import type { MailboxKind } from '../../../shared/conversation-events'
 import type {
   ResumedSession,
   QueueOutcome,
@@ -18,18 +18,19 @@ import {
 } from '../conversation-caller'
 import { recheckHandedPaths } from '../handed-path'
 import { admitInterrupt } from '../interrupt-rails'
-import type { FactsAQueueCarries, TurnFacts } from '../message-records'
+import type { FactsAQueueCarries } from '../message-records'
 import { errorMessage } from '@brobot2/runtime/wire-values'
 import type { TurnOrigin } from '../turn-origin'
 import { AStartAfterItsWordsWereKept } from './deliveries'
-import type { WordsForTheNextStart, HostedSession } from './hosted-session'
+import type { HostedSession } from './hosted-session'
 import type { SessionSlot } from './session-slot'
-import {
-  type WhatTheGateDecided,
-  type WhatTheGateIsAsked,
-  WHAT_A_MESSAGE_NOBODY_DECLARED_SAYS,
-} from './whose-words'
+import { WHAT_A_MESSAGE_NOBODY_DECLARED_SAYS } from './whose-words'
 import { randomUUID } from 'node:crypto'
+import type { DeliveryAndWindow } from './delivery-and-window'
+import type { QueuedDeliveries } from './queued-deliveries'
+import type { ServiceStarts } from './service-starts'
+import type { StopAsks } from './stop-asks'
+import type { TurnGate } from './turn-gate'
 
 /** What SendAndQueue reaches in RuntimeHost, each read only when called. */
 interface SendAndQueueHost {
@@ -38,59 +39,19 @@ interface SendAndQueueHost {
   aPersonsWindowTakesIt(sessionId: string, window: RuntimeEventSink | null): ResumedSession | null
   aReopenCarriesIt(error: unknown, by: Caller, session: HostedSession): boolean
   askTheWorkToStop(session: HostedSession, by: Caller, reason?: string): Promise<void>
-  assertCanTakeTurn(
-    session: HostedSession,
-    verb: 'send' | 'queue',
-    content: WhatTheGateIsAsked,
-  ): Promise<WhatTheGateDecided>
+  assertCanTakeTurn: TurnGate['assertCanTakeTurn']
   compactBeforeTheNextInput(session: HostedSession): void
-  deliverWhenItRuns<T>(
-    sessionId: string,
-    text: string,
-    by: Caller,
-    attachments: readonly HandedPath[],
-    _says: AgentMessageKind | null,
-    deliver: (to: string) => Promise<T>,
-    messageAct?: string,
-  ): Promise<T>
+  deliverWhenItRuns: DeliveryAndWindow['deliverWhenItRuns']
   ensureRunning(sessionId: string, window: RuntimeEventSink | null): Promise<string>
   flushQueued(session: HostedSession): void
-  inLineWithItsRails<T>(
-    address: string,
-    text: string,
-    by: Caller,
-    attachments: readonly HandedPath[],
-    messageAct: string | undefined,
-    atItsTurn: (to: string, runs: boolean) => Promise<T>,
-  ): Promise<T>
+  inLineWithItsRails: DeliveryAndWindow['inLineWithItsRails']
   itStoppedUnder(session: HostedSession): boolean
-  keptUntilItStarts(
-    to: string,
-    text: string,
-    facts: FactsAQueueCarries,
-    kind: MailboxKind,
-    left?: WordsForTheNextStart,
-  ): Promise<Extract<QueueOutcome, { outcome: 'queued' }>>
+  keptUntilItStarts: ServiceStarts['keptUntilItStarts']
   messageDestination(address: string): string | null
   nonPersonStopRefusal(session: HostedSession, by: Caller): ReturnType<typeof admitInterrupt> | null
-  noteUserCommand(
-    sessionId: string,
-    command: UserCommandEvent['command'],
-    by: Caller,
-    target?: string,
-  ): void
+  noteUserCommand: StopAsks['noteUserCommand']
   originOf(by: Caller): TurnOrigin | null
-  queueAs(
-    sessionId: string,
-    text: string,
-    by: Caller,
-    attachments: readonly HandedPath[],
-    kind: MailboxKind,
-    facts: TurnFacts,
-    says: AgentMessageKind | null,
-    mode: 'as-it-finds-it' | 'after-a-lost-race' | 'with-what-waits',
-    onAStop?: (to: string) => Promise<QueueOutcome>,
-  ): Promise<QueueOutcome>
+  queueAs: QueuedDeliveries['queueAs']
   requireToMessage(sessionId: string, by: Caller, messageAct?: string): HostedSession
   runsNow(sessionId: string): boolean
   sayWhenTheStopGoesUnanswered(session: HostedSession, stopping: Promise<void>, by: Caller): void
@@ -107,10 +68,7 @@ interface SendAndQueueHost {
   tellWhoeverGaveTheWork(holder: string): void
   theOneInItsPlace(sessionId: string): string
   waitForIdle(session: HostedSession): Promise<void>
-  whatTheseWordsAre(
-    session: HostedSession,
-    content: WhatTheGateIsAsked,
-  ): Promise<WhatTheGateDecided>
+  whatTheseWordsAre: TurnGate['whatTheseWordsAre']
   settledWithin(promise: Promise<unknown>, ms: number): Promise<boolean>
 }
 
@@ -334,12 +292,12 @@ export class SendAndQueue {
      */
     kind: MailboxKind = 'work',
     /**
-     * 🔴 **{@link TurnFacts}, minus the two a caller may not state** (414, from 406 and 413) — the
+     * 🔴 **`TurnFacts`, minus the two a caller may not state** (414, from 406 and 413) — the
      * same type {@link send} takes since `670`: {@link FactsAQueueCarries}.
      *
      * ⛔ **They have to be on THIS method and not only on `send`, because the branch a busy parent
      * takes never reaches `send`**: they are held on the mailbox entry and put on the turn at the
-     * flush. ⚑ {@link TurnFacts.report} is `406`'s, {@link TurnFacts.carriedFor} is `413`'s.
+     * flush. ⚑ `TurnFacts.report` is `406`'s, `TurnFacts.carriedFor` is `413`'s.
      *
      * ⛔ **`giving` and `rebriefing` are REMOVED by type** (412, 414; a piece since D-016). A brief
      * is {@link giveWork}'s alone and a new brief {@link updateWork}'s — their rails decide what a
