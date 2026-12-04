@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
-import { usagePeriod } from '../src/main/providers/usage-period'
-import { usageForDisplay } from '../src/main/providers/usage-display'
+import { usagePeriod } from '../src/main/usage-readings/usage-period'
+import { usageForDisplay } from '../src/main/usage-readings/usage-display'
 
 const HOUR = 3_600_000
 const DAY = 24 * HOUR

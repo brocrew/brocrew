@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { usagePeriod } from '../src/main/providers/usage-period'
-import { limitMeaning, limitsForDisplay } from '../src/main/providers/limit-meaning'
+import { usagePeriod } from '../src/main/usage-readings/usage-period'
+import { limitMeaning, limitsForDisplay } from '../src/main/usage-readings/limit-meaning'
 import { fullTime } from '../src/renderer/src/lib/clock'
 import {
   atItsLimitSays,

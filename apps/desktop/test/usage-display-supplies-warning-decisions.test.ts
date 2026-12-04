@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import { usageWarnings } from '../src/shared/provider-limit'
-import { warningWindow } from '../src/main/providers/usage-period'
-import { usageForDisplay } from '../src/main/providers/usage-display'
+import { warningWindow } from '../src/main/usage-readings/usage-period'
+import { usageForDisplay } from '../src/main/usage-readings/usage-display'
 import type { ProviderUsageReading } from '../src/shared/runtime-ipc'
 
 const NOW = Date.UTC(2026, 10, 10)

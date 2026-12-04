@@ -1,5 +1,5 @@
 import type { ProviderUsageReading } from '../../shared/runtime-ipc'
-import { providerDefinitions } from './index'
+import { providerDefinitions } from '../providers'
 import type { Provider } from '@brobot2/shared'
 
 /** Interpret a recorded window once at the core read boundary; raw words remain on the reading. */

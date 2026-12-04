@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { usagePeriod } from '../src/main/providers/usage-period'
+import { usagePeriod } from '../src/main/usage-readings/usage-period'
 import type { AuthState, ProviderProgramStanding, ProviderVersion } from '../src/shared/runtime-ipc'
 import { isReady } from '../src/renderer/src/lib/provider-setup-steps'
 import {

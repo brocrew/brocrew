@@ -3,7 +3,7 @@ import Database from 'better-sqlite3'
 import { serialize } from 'node:v8'
 import { SUPPORTED_PROVIDERS, type Provider } from '@brobot2/shared'
 import { PROVIDER_WALL_LOOKBACK_MS } from '../../shared/provider-limit'
-import { limitsOfTheAccountInUse } from '../providers/limits-in-use'
+import { limitsOfTheAccountInUse } from '../usage-readings/limits-in-use'
 import { createSessionStore } from './session-store'
 import { LimitsMaterialization, type LimitsReadBounds } from './bounded-limits-statements'
 import {

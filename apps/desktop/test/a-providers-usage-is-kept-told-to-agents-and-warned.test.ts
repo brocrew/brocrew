@@ -1,4 +1,4 @@
-import { warningWindow } from '../src/main/providers/usage-period'
+import { warningWindow } from '../src/main/usage-readings/usage-period'
 import {
   fixtureProviderConfig,
   RecordingSink,

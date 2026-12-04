@@ -38,7 +38,7 @@ import {
 } from './listings'
 import { type readerFields } from './reader-inputs'
 import { refuseTool } from './refusals'
-import { usagePeriod } from '../../providers/usage-period'
+import { usagePeriod } from '../../usage-readings/usage-period'
 import { z } from 'zod'
 
 /**

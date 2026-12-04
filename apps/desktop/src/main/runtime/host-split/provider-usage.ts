@@ -5,14 +5,14 @@ import type {
   UsageWindowSeen,
   ProvidersChangedMessage,
 } from '../../../shared/runtime-ipc'
-import { usageForDisplay } from '../../providers/usage-display'
+import { usageForDisplay } from '../../usage-readings/usage-display'
 import type { KeptReading, KeptUsage } from '../../provider-usage-file'
 import {
   accountInUse,
   limitIdentity,
   readingsOfTheAccountInUse,
   type ReadingInUse,
-} from '../../providers/limits-in-use'
+} from '../../usage-readings/limits-in-use'
 import { RESOURCE_SAMPLE_MS } from './host-waits'
 import { resourcesFromTheListing } from '../process-listing'
 import { errorMessage } from '@brobot2/runtime/wire-values'

@@ -129,7 +129,6 @@
   "provider-internals-not-imported-as-types|apps/desktop/src/main/runtime/runtime-host.ts|apps/desktop/src/main/providers/auth-operations.ts",
   "provider-internals-not-imported-by-value|apps/desktop/src/main/db/event-retention-policy.ts|apps/desktop/src/main/providers/kept-chatter.ts",
   "provider-internals-not-imported-by-value|apps/desktop/src/main/db/event-retention.ts|apps/desktop/src/main/providers/kept-chatter.ts",
-  "provider-internals-not-imported-by-value|apps/desktop/src/main/db/limits-read-engine.ts|apps/desktop/src/main/providers/limits-in-use.ts",
   "provider-internals-not-imported-by-value|apps/desktop/src/main/kept-rules.ts|apps/desktop/src/main/providers/kept-rule-io.ts",
   "provider-internals-not-imported-by-value|apps/desktop/src/main/recovery/history-reader.ts|apps/desktop/src/main/providers/error-diagnostic.ts",
   "provider-internals-not-imported-by-value|apps/desktop/src/main/recovery/history-reader.ts|apps/desktop/src/main/providers/error-presentation.ts",
@@ -137,10 +136,6 @@
   "provider-internals-not-imported-by-value|apps/desktop/src/main/runtime/host-split/conversation-inspection.ts|apps/desktop/src/main/providers/error-presentation.ts",
   "provider-internals-not-imported-by-value|apps/desktop/src/main/runtime/host-split/home-launches-and-sign-ins.ts|apps/desktop/src/main/providers/sign-in-reservation-facts.ts",
   "provider-internals-not-imported-by-value|apps/desktop/src/main/runtime/host-split/ledger-writes.ts|apps/desktop/src/main/providers/error-presentation.ts",
-  "provider-internals-not-imported-by-value|apps/desktop/src/main/runtime/host-split/provider-limits-and-person-reads.ts|apps/desktop/src/main/providers/limit-meaning.ts",
-  "provider-internals-not-imported-by-value|apps/desktop/src/main/runtime/host-split/provider-limits-and-person-reads.ts|apps/desktop/src/main/providers/limits-in-use.ts",
-  "provider-internals-not-imported-by-value|apps/desktop/src/main/runtime/host-split/provider-usage.ts|apps/desktop/src/main/providers/limits-in-use.ts",
-  "provider-internals-not-imported-by-value|apps/desktop/src/main/runtime/host-split/provider-usage.ts|apps/desktop/src/main/providers/usage-display.ts",
   "provider-internals-not-imported-by-value|apps/desktop/src/main/runtime/host-split/sign-ins.ts|apps/desktop/src/main/providers/sign-in-reservation-facts.ts",
   "provider-internals-not-imported-by-value|apps/desktop/src/main/runtime/host-split/teardown.ts|apps/desktop/src/main/providers/sign-in-reservation-facts.ts",
   "provider-internals-not-imported-by-value|apps/desktop/src/main/runtime/instructions.ts|apps/desktop/src/main/providers/instruction-composition.ts",
@@ -150,8 +145,6 @@
   "provider-internals-not-imported-by-value|apps/desktop/src/main/runtime/instructions.ts|apps/desktop/src/main/providers/repository-instructions.ts",
   "provider-internals-not-imported-by-value|apps/desktop/src/main/runtime/memory-notes.ts|apps/desktop/src/main/providers/instruction-io.ts",
   "provider-internals-not-imported-by-value|apps/desktop/src/main/runtime/runtime-host.ts|apps/desktop/src/main/providers/error-presentation.ts",
-  "provider-internals-not-imported-by-value|apps/desktop/src/main/runtime/runtime-host.ts|apps/desktop/src/main/providers/limits-in-use.ts",
-  "provider-internals-not-imported-by-value|apps/desktop/src/main/runtime/tool-families/directory.ts|apps/desktop/src/main/providers/usage-period.ts",
   "provider-internals-not-imported-by-value|apps/desktop/src/main/runtime/what-this-agent-was-given.ts|apps/desktop/src/main/providers/given-policy.ts",
   "provider-internals-not-imported-by-value|apps/desktop/src/main/storage/engine.ts|apps/desktop/src/main/providers/workspace-layout.mjs"
 ]

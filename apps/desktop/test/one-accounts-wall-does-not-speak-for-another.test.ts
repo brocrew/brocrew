@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { limitsForDisplay } from '../src/main/providers/limit-meaning'
+import { limitsForDisplay } from '../src/main/usage-readings/limit-meaning'
 import {
   limitIdentity,
   limitsOfTheAccountInUse,
   type ReadingInUse,
-} from '../src/main/providers/limits-in-use'
+} from '../src/main/usage-readings/limits-in-use'
 import { providerStopNotice } from '../src/renderer/src/lib/live-signal'
 import { atItsLimitSays, bandSays, usageSays } from '../src/renderer/src/lib/usage-limit'
 import {

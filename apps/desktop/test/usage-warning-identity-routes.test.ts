@@ -13,8 +13,8 @@ import type { LimitsReadInput } from '../src/main/database/limits-read-protocol'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { sinkOwnerId } from '../src/main/runtime/window-caller'
 import { usageKeptIn } from '../src/main/provider-usage-file'
-import { limitsForDisplay } from '../src/main/providers/limit-meaning'
-import { limitsOfTheAccountInUse } from '../src/main/providers/limits-in-use'
+import { limitsForDisplay } from '../src/main/usage-readings/limit-meaning'
+import { limitsOfTheAccountInUse } from '../src/main/usage-readings/limits-in-use'
 import {
   providerConditions,
   readProviderLimit,
