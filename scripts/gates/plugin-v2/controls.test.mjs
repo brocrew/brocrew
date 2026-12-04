@@ -632,7 +632,7 @@ test('dependency install is a held Node child with fictional provider homes and 
     const owner = fs.readFileSync(new URL('./owner.mjs', import.meta.url), 'utf8')
     assert.match(
       owner,
-      /await\s+command\(\s*process\.execPath,\s*\[\s*entry,\s*'install',\s*'--frozen-lockfile',?\s*\],\s*root,\s*records/,
+      /const args = \[entry, 'install', '--frozen-lockfile'\]\s+if \(process\.platform === 'win32'\) args\.push\('--config\.package-import-method=copy'\)\s+await command\(process\.execPath, args, root, records/,
     )
     const text = fs.readFileSync(path.join(repo, '.github/workflows/plugin-review.yml'), 'utf8')
     assert.ok(text.includes('owner.mjs install "$REVIEW_CONTROL"'))

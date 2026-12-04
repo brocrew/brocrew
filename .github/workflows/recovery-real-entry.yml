@@ -58,7 +58,7 @@ jobs:
           restore-keys: ${{ runner.os }}-electron-
 
       - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+        run: pnpm install --frozen-lockfile ${{ runner.os == 'Windows' && '--config.package-import-method=copy' || '' }}
 
       # The app's own build, not packaged, so the database module stays the one Node loads for the
       # fixtures. With `--no-build` the check refuses a build older than the sources.
