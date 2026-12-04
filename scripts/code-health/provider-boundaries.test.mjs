@@ -11,6 +11,12 @@ const require = createRequire(import.meta.url)
 const here = path.dirname(fileURLToPath(import.meta.url))
 const cli = path.join(here, 'node_modules/dependency-cruiser/bin/dependency-cruise.mjs')
 
+const TYPE_ONLY = new Set([
+  'window types',
+  'engine names a storage read type',
+  'host names a provider type',
+])
+
 // Use the real resolver so package exports and re-exports cannot hide adapter edges.
 for (const [name, importer, target, rule] of [
   [
@@ -105,6 +111,30 @@ for (const [name, importer, target, rule] of [
   ],
   ['neutral interface', 'apps/desktop/src/main/work.ts', 'packages/runtime/src/index.ts', null],
   [
+    'host imports a provider file',
+    'apps/desktop/src/main/runtime/host.ts',
+    'apps/desktop/src/main/providers/limits-in-use.ts',
+    'provider-internals-not-imported-by-value',
+  ],
+  [
+    'host names a provider type',
+    'apps/desktop/src/main/runtime/host-types.ts',
+    'apps/desktop/src/main/providers/module.ts',
+    'provider-internals-not-imported-as-types',
+  ],
+  [
+    'host imports the provider entry',
+    'apps/desktop/src/main/runtime/host.ts',
+    'apps/desktop/src/main/providers/index.ts',
+    null,
+  ],
+  [
+    'worker imports the worker-safe entry',
+    'apps/desktop/src/main/db/limits.ts',
+    'apps/desktop/src/main/providers/worker-safe.ts',
+    null,
+  ],
+  [
     'storage to engine',
     'apps/desktop/src/main/db/session-store.ts',
     'apps/desktop/src/main/runtime/reply-rails.ts',
@@ -131,7 +161,7 @@ for (const [name, importer, target, rule] of [
       put('package.json', '{"type":"module"}')
       put(
         target,
-        name === 'window types' || name === 'engine names a storage read type'
+        TYPE_ONLY.has(name)
           ? 'export interface Value { value: string }\n'
           : 'export const value = 1\n',
       )
@@ -162,7 +192,7 @@ for (const [name, importer, target, rule] of [
       }
       put(
         importer,
-        name === 'window types' || name === 'engine names a storage read type'
+        TYPE_ONLY.has(name)
           ? `import type { Value } from '${relative}'; export type Result = Value\n`
           : `export { value } from '${relative}'\n`,
       )

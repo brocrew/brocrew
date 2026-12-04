@@ -116,6 +116,22 @@ module.exports = {
         dependencyTypes: ['type-only'],
       },
     },
+    // The provider layer's folder is reached through its two entries, `providers/index.ts` and
+    // `providers/worker-safe.ts`: every other import of its files from outside is in the
+    // baseline, and the count can only go down. Values and types are counted apart.
+    ...[
+      ['by-value', { dependencyTypesNot: ['type-only'] }],
+      ['as-types', { dependencyTypes: ['type-only'] }],
+    ].map(([how, kind]) => ({
+      name: `provider-internals-not-imported-${how}`,
+      severity: 'error',
+      from: { path: '^apps/desktop/src/', pathNot: '^apps/desktop/src/main/providers/' },
+      to: {
+        path: '^apps/desktop/src/main/providers/',
+        pathNot: '^apps/desktop/src/main/providers/(index|worker-safe)\\.ts$',
+        ...kind,
+      },
+    })),
     layer('main-not-to-renderer-or-preload', 'main', 'renderer|preload'),
     layer('preload-not-to-main-or-renderer', 'preload', 'main|renderer'),
     layer('renderer-not-to-main-or-preload', 'renderer', 'main|preload'),
