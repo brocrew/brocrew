@@ -1,6 +1,6 @@
 import { A_CHECK_NOT_ANSWERED_SAYS, signInNotCheckedInTime } from '@brobot2/runtime'
 import { type Provider } from '@brobot2/shared'
-import { signInKey } from '../../providers/sign-in-reservation-facts'
+import { providerDefinitions } from '../../providers'
 import type { ProviderSignIn } from '@brobot2/runtime/provider-module'
 
 /**
@@ -82,7 +82,7 @@ function pendingSignIn(withdraw: () => void): ProviderSignIn {
  * directory. Prefixing costs nothing and removes the argument.
  */
 function oauthPortKey(provider: Provider, profileId: string): string {
-  return `oauth:${signInKey(provider, profileId)}`
+  return `oauth:${providerDefinitions[provider].signInKey(profileId)}`
 }
 
 function credentialHomeKey(home: string): string {

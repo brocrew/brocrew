@@ -4,7 +4,7 @@ import type { ResourceClaim } from '../held-resources'
 import type { ProviderSignInResult, RuntimeChangeMessage } from '../../../shared/runtime-ipc'
 import { pendingSignIn, SIGN_IN_TIMEOUT_MS, SIGN_IN_CANCEL_TIMEOUT_MS } from './sign-ins'
 import type { ProviderSignIn } from '@brobot2/runtime/provider-module'
-import { signInKey } from '../../providers/sign-in-reservation-facts'
+import { providerDefinitions } from '../../providers'
 import type { Launch, LaunchRegistry } from '../launch-registry'
 import { withDeadline, type SessionHandle, RejectedSessionLaunch } from '@brobot2/runtime'
 import { type Caller, THE_APP_ITSELF, aPersonIsAsking } from '../conversation-caller'
@@ -166,7 +166,7 @@ export class Teardown {
    * also the longest one: a wedged provider never leaves it.
    */
   async cancelProviderSignIn(provider: Provider, profileId: string): Promise<void> {
-    const held = this.host.signIns().get(signInKey(provider, profileId))
+    const held = this.host.signIns().get(providerDefinitions[provider].signInKey(profileId))
     // ⛔ **Only the profile that OWNS the gesture may withdraw it** (257 §1). Codex's reservation is
     // now provider-wide, so this lookup can hand back somebody else's sign-in — and a Cancel pressed
     // on profile B's row must not tear down the browser flow A is standing in the middle of. B has

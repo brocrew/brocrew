@@ -17,10 +17,9 @@ import {
 } from '@brobot2/runtime'
 import { errorMessage } from '@brobot2/runtime/wire-values'
 import type { HostedSession } from './hosted-session'
-import { providerAuthPolicies } from '../../providers/index'
+import { providerAuthPolicies, providerDefinitions } from '../../providers/index'
 import { type ResourceClaim, claimResource } from '../held-resources'
 import type { ProviderAuthOps } from '../../providers/auth-operations'
-import { signInKey, signInHeldBy } from '../../providers/sign-in-reservation-facts'
 import type { ReopenedEvent } from '../../../shared/conversation-events'
 import type { WhatAReopenWaitsFor } from './reopens'
 import type { RuntimeHostDeps } from '../host-dependencies'
@@ -592,7 +591,7 @@ export class HomeLaunchesAndSignIns {
   async signInProvider(provider: Provider, profileId: string): Promise<ProviderSignInResult> {
     const ops = this.deps.providerAuth
     if (!ops) throw new Error('this app build cannot start provider sign-ins')
-    const key = signInKey(provider, profileId)
+    const key = providerDefinitions[provider].signInKey(profileId)
     // ⚠️ **Reserved BEFORE the await, not after** (review finding 5). `has()` → `await` → `set()` is
     // a check-then-act: two clicks in the same tick both passed the check, both spawned an
     // app-server, and the second overwrote the first in the map — leaking a process that held the
@@ -607,7 +606,7 @@ export class HomeLaunchesAndSignIns {
     // `RuntimeHost`, and — worse — it was deleted before the app-server holding the port had gone.
     // See `held-resources.ts`.
     const port = claimResource(oauthPortKey(provider, profileId), profileId)
-    if (!port.ok) throw signInHeldBy(provider, port.holder, profileId)
+    if (!port.ok) throw providerDefinitions[provider].signInConflict(port.holder, profileId)
     // ⛔ **The second reservation, and the ORDER of the two is deliberate** (265 §2). Above is 257's
     // provider-wide OAuth-port claim, whose refusal names the profile holding the browser flow;
     // below is the per-home credential claim, which is what a re-copy also takes. Sign-in versus

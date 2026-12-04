@@ -51,7 +51,7 @@
 interface HeldResource {
   /**
    * ⚠️ **Whatever the CALLER needs to say who is holding it** — a profile id for the OAuth port
-   * (`signInHeldBy` names the profile), a gesture for a credential home (*"a sign-in"* / *"a
+   * (`signInConflict` names the profile), a gesture for a credential home (*"a sign-in"* / *"a
    * re-copy"*). This module never composes a sentence: 085's rule about what reaches a screen is the
    * call site's to keep, and a generic registry that invented wording would be a second voice.
    */
