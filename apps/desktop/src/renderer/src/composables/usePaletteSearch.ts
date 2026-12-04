@@ -103,19 +103,25 @@ export function usePaletteSearch(
       const hits = new Map(searchHits.value.map((hit) => [hit.conversation, hit]))
       for (const hit of result.page.hits) hits.set(hit.conversation, hit)
       searchHits.value = [...hits.values()]
+      // The last pass counts only what changed, so the totals already shown stay.
+      const changed = result.page.changed_while_paging === true
+      const total = changed ? searchPage.value?.grouped?.matched : result.page.grouped?.matched
       if (result.page.grouped) {
         // A scan that stopped on its budget resumes after the last conversation it read, so a
         // later page can bring back a profile with more of its previews.
         const groups = new Map(searchGroups.value.map((group) => [group.profile, group]))
         for (const group of result.page.grouped.groups) {
-          const known = groups.get(group.profile)?.previews ?? []
-          const previews = new Map(known.map((hit) => [hit.conversation, hit]))
+          const known = groups.get(group.profile)
+          const previews = new Map((known?.previews ?? []).map((hit) => [hit.conversation, hit]))
           for (const hit of group.previews) previews.set(hit.conversation, hit)
-          groups.set(group.profile, { ...group, previews: [...previews.values()] })
+          const matched = changed ? (known?.matched ?? null) : group.matched
+          groups.set(group.profile, { ...group, matched, previews: [...previews.values()] })
         }
         searchGroups.value = [...groups.values()]
       }
-      searchPage.value = result.page
+      searchPage.value = result.page.grouped
+        ? { ...result.page, grouped: { ...result.page.grouped, matched: total ?? null } }
+        : result.page
       searchGaps.value = {
         unread: searchGaps.value.unread + result.page.rows_unread,
         skipped: searchGaps.value.skipped + result.page.ledgers_skipped,

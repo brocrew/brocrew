@@ -136,7 +136,8 @@ it('counts completed conversations when the transcript preview fills partway thr
           1_800_000_000_000 + ordinal,
         )
       }
-      db.prepare('UPDATE provider_session SET updated_at = ? WHERE id = ?').run(
+      db.prepare('UPDATE provider_session SET created_at = ?, updated_at = ? WHERE id = ?').run(
+        100 - index,
         100 - index,
         conversation,
       )

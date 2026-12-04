@@ -58,8 +58,11 @@ const cursorSchema = z
     within: point
       .extend({ offset: z.number().int().positive().max(WORK_SEARCH_BOUNDS.ledgerRows) })
       .optional(),
-    groupOffset: z.int().positive().max(WORK_SEARCH_BOUNDS.candidates).optional(),
+    // The newest conversation of the last profile shown: profile pages go on below it.
+    groupAfter: point.optional(),
     groupScan: z.literal(true).optional(),
+    // The last pass, over what changed since the first page. Its `after` is a creation time.
+    moved: z.literal(true).optional(),
   })
   .strict()
 type Point = z.infer<typeof point>
@@ -67,7 +70,15 @@ const before = (one: Point, other: Point): boolean =>
   one.at < other.at || (one.at === other.at && one.id < other.id)
 type Cursor = z.infer<typeof cursorSchema>
 type Search = z.output<typeof workSearchQuery>
+/**
+ * ⛔ **Pages are cut by last activity, and a conversation that changes while the caller pages moves
+ * above where the search began.** One last pass lists those, cut by creation time, which nothing
+ * moves, so none is skipped. `at` is the time its pass is cut by; `active` is the last write.
+ * This rests on a write only ever raising that last write, and on none landing in the same
+ * millisecond as the search's starting place with a lower id.
+ */
 type Candidate = Point & {
+  active: number
   profile: string | null
   provider: Provider | null
   archivedAt: number | null
@@ -96,21 +107,37 @@ class SearchGroups {
   readonly counts = new Map<string | null, number>()
   private readonly previews = new Map<string | null, GroupedWorkSearchPreview[]>()
   matched = 0
+  /** Each profile's newest matching conversation: profile pages are cut by it. */
+  private readonly newest = new Map<string | null, Point>()
+  /** How many profiles stand below the ones already shown. */
+  waiting = 0
 
-  constructor(readonly offset: number) {}
+  constructor(private readonly shown: Point | null) {}
 
-  wantsPreview(profile: string | null): boolean {
+  private below(at: Point): boolean {
+    return this.shown === null || before(at, this.shown)
+  }
+
+  wantsPreview(profile: string | null, at: Point): boolean {
     const previews = this.previews.get(profile)
     if (previews !== undefined) return previews.length < WORK_SEARCH_GROUP_BOUNDS.previews
     return (
       !this.counts.has(profile) &&
-      this.counts.size >= this.offset &&
+      this.below(at) &&
       this.previews.size < WORK_SEARCH_GROUP_BOUNDS.groups
     )
   }
 
-  add({ hit, taskLabels }: ConversationMatch): void {
-    if (this.wantsPreview(hit.profile)) {
+  /** Where the next profile page begins, when more profiles wait below these. */
+  after(groups: NonNullable<WorkSearchPage['grouped']>['groups']): Point | undefined {
+    const last = groups.at(-1)
+    return last !== undefined && this.waiting > groups.length
+      ? this.newest.get(last.profile)
+      : undefined
+  }
+
+  add({ hit, taskLabels }: ConversationMatch, at: Point): void {
+    if (this.wantsPreview(hit.profile, at)) {
       const { conversation, address, title, last_active_at, status, metadata } = hit
       const page = this.previews.get(hit.profile) ?? []
       page.push({
@@ -124,6 +151,10 @@ class SearchGroups {
         tasks_omitted: hit.tasks_omitted - taskLabels.length,
       })
       this.previews.set(hit.profile, page)
+    }
+    if (!this.counts.has(hit.profile)) {
+      this.newest.set(hit.profile, { at: at.at, id: at.id })
+      if (this.below(at)) this.waiting++
     }
     this.counts.set(hit.profile, (this.counts.get(hit.profile) ?? 0) + 1)
     this.matched++
@@ -258,12 +289,14 @@ export class WorkSearchEngine {
               before(cursor.high, cursor.titleDetails.through) ||
               (cursor.titleDetails.after !== null &&
                 !before(cursor.titleDetails.through, cursor.titleDetails.after)))) ||
+          (cursor.moved === true && cursor.titleAfter !== undefined) ||
           (query.grouped === true
             ? cursor.groupScan === true
-              ? cursor.groupOffset !== undefined
-              : cursor.after !== null || cursor.groupOffset === undefined
-            : cursor.groupOffset !== undefined || cursor.groupScan !== undefined) ||
-          (cursor.after !== null &&
+              ? cursor.groupAfter !== undefined
+              : cursor.after !== null || (cursor.groupAfter === undefined && cursor.moved !== true)
+            : cursor.groupAfter !== undefined || cursor.groupScan !== undefined) ||
+          (cursor.moved !== true &&
+            cursor.after !== null &&
             (cursor.after.at > cursor.high.at ||
               (cursor.after.at === cursor.high.at && cursor.after.id > cursor.high.id)))
         )
@@ -315,7 +348,16 @@ export class WorkSearchEngine {
         )
         .get(params) as Point | undefined)
     let through = cursor?.after ?? null
+    const lastPass = cursor?.moved === true
+    const pass = lastPass ? { moved: true as const } : {}
+    const startsLastPass = (): boolean =>
+      !lastPass && high !== undefined && this.changedSince(params, high)
+    const encoded = (next: Omit<Cursor, 'version' | 'query' | 'high'>): string =>
+      Buffer.from(JSON.stringify({ version: 2, query: queryKey, high, ...next })).toString(
+        'base64url',
+      )
     const titleFirst =
+      !lastPass &&
       words.length > 0 &&
       query.profile === undefined &&
       query.from === undefined &&
@@ -334,7 +376,7 @@ export class WorkSearchEngine {
     let within = cursor?.within
     const unread = rowsUnreadOnce()
     const hits: ConversationSearchHit[] = []
-    const groups = query.grouped === true ? new SearchGroups(cursor?.groupOffset ?? 0) : null
+    const groups = query.grouped === true ? new SearchGroups(cursor?.groupAfter ?? null) : null
     let groupPrefix: { after: Point; grouped: NonNullable<WorkSearchPage['grouped']> } | undefined
     let searched = 0
     let matchedTasks = 0
@@ -349,30 +391,29 @@ export class WorkSearchEngine {
       if (groups !== null) {
         const countIsExact = complete && cursor?.groupScan !== true
         const prefix = countIsExact ? undefined : groupPrefix
-        const grouped = prefix?.grouped ?? groups.page(countIsExact)
-        const groupOffset = groups.offset + grouped.groups.length
-        const next =
-          countIsExact && grouped.groups.length > 0 && groupOffset < groups.counts.size
-            ? { after: null, groupOffset }
+        const grouped = prefix?.grouped ?? groups.page(countIsExact && !lastPass)
+        const groupAfter = countIsExact ? groups.after(grouped.groups) : undefined
+        const more =
+          groupAfter !== undefined
+            ? { after: null, groupAfter, ...pass }
             : !finished || prefix !== undefined
-              ? { after: prefix?.after ?? through, groupScan: true }
+              ? { after: prefix?.after ?? through, groupScan: true as const, ...pass }
               : null
+        const turns = more === null && startsLastPass()
+        const next = turns ? { after: null, moved: true as const } : more
         return {
           hits: [],
           searched,
           rows_unread: unread.count,
           ledgers_skipped: unread.ledgersSkipped,
           ...(tooLarge === 0 ? {} : { candidates_too_large: tooLarge }),
-          complete: complete && prefix === undefined,
-          next_cursor:
-            next === null
-              ? null
-              : Buffer.from(
-                  JSON.stringify({ version: 2, query: queryKey, high, ...next }),
-                ).toString('base64url'),
+          ...(lastPass ? { changed_while_paging: true as const } : {}),
+          complete: complete && prefix === undefined && !turns,
+          next_cursor: next === null ? null : encoded(next),
           grouped,
         }
       }
+      const turns = finished && startsLastPass()
       return {
         hits: visibleHits,
         searched,
@@ -384,20 +425,19 @@ export class WorkSearchEngine {
         ...(detailsPage && visibleHits.length > 0 && titleCandidates === cursor?.titleDetails?.shown
           ? { title_details_of_shown: true as const }
           : {}),
-        complete,
-        next_cursor: finished
-          ? null
-          : Buffer.from(
-              JSON.stringify({
-                version: 2,
-                query: queryKey,
-                high,
+        ...(lastPass ? { changed_while_paging: true as const } : {}),
+        complete: complete && !turns,
+        next_cursor: turns
+          ? encoded({ after: null, moved: true })
+          : finished
+            ? null
+            : encoded({
                 after: through,
                 ...(titleThrough === undefined ? {} : { titleAfter: titleThrough }),
                 ...(titleDetails === undefined ? {} : { titleDetails }),
                 ...(within === undefined ? {} : { within }),
+                ...pass,
               }),
-            ).toString('base64url'),
       }
     }
     if (high === undefined) return result(true)
@@ -428,6 +468,7 @@ export class WorkSearchEngine {
           candidate: {
             id: title.id,
             at: title.at,
+            active: title.at,
             profile: title.profile,
             provider: title.provider,
             archivedAt: title.archivedAt,
@@ -457,12 +498,13 @@ export class WorkSearchEngine {
     }
 
     const moreTitles = titleFirst && titleThrough !== null
+    const time = lastPass ? 's.created_at' : 's.updated_at'
     const candidates =
       moreTitles || detailsPage
         ? []
         : (this.db
             .prepare(
-              'SELECT s.id, s.updated_at AS at, a.slug AS profile, s.cwd AS cwd, ' +
+              `SELECT s.id, ${time} AS at, s.updated_at AS active, a.slug AS profile, s.cwd AS cwd, ` +
                 (includeMetadata
                   ? 's.provider AS provider, archived.archived_at AS archivedAt '
                   : 'NULL AS provider, NULL AS archivedAt ') +
@@ -472,9 +514,9 @@ export class WorkSearchEngine {
                   : '') +
                 ' WHERE ' +
                 DATE_SCOPE +
-                ' AND (s.updated_at, s.id) <= (@highAt, @highId)' +
-                ' AND (@afterId IS NULL OR (s.updated_at, s.id) < (@afterAt, @afterId))' +
-                ' ORDER BY s.updated_at DESC, s.id DESC LIMIT @cap',
+                ` AND (s.updated_at, s.id) ${lastPass ? '>' : '<='} (@highAt, @highId)` +
+                ` AND (@afterId IS NULL OR (${time}, s.id) < (@afterAt, @afterId))` +
+                ` ORDER BY ${time} DESC, s.id DESC LIMIT @cap`,
             )
             .all({
               ...params,
@@ -528,7 +570,7 @@ export class WorkSearchEngine {
           localUnread,
           offset,
           taskLimit,
-          groups?.wantsPreview(candidate.profile) ?? false,
+          groups?.wantsPreview(candidate.profile, candidate) ?? false,
         )
         measure.assert()
         if (localUnread.count > 0 || localUnread.ledgersSkipped > 0) match = null
@@ -576,13 +618,13 @@ export class WorkSearchEngine {
           if (
             groupPrefix === undefined &&
             through !== null &&
-            groups.counts.size >= groups.offset + WORK_SEARCH_GROUP_BOUNDS.groups &&
+            groups.waiting >= WORK_SEARCH_GROUP_BOUNDS.groups &&
             !groups.counts.has(match.hit.profile)
           ) {
             // If the scan stops, continue before the first profile that could not be shown.
             groupPrefix = { after: through, grouped: groups.page(false) }
           }
-          groups.add(match)
+          groups.add(match, candidate)
         } else {
           hits.push(match.hit)
           matchedTasks += match.hit.matched_tasks.length
@@ -608,6 +650,21 @@ export class WorkSearchEngine {
       return result(false)
     }
     return result(!moreTitles && searched === candidates.length)
+  }
+
+  /** Whether anything in scope was written, or begun, after the place the search started at. */
+  private changedSince(params: object, high: Point): boolean {
+    return (
+      this.db
+        .prepare(
+          'SELECT 1 ' +
+            CANDIDATES +
+            ' WHERE ' +
+            DATE_SCOPE +
+            ' AND (s.updated_at, s.id) > (@highAt, @highId) LIMIT 1',
+        )
+        .get({ ...params, highAt: high.at, highId: high.id }) !== undefined
+    )
   }
 
   private titleHit(
@@ -822,7 +879,7 @@ export class WorkSearchEngine {
         title: clippedWorkText(title, WORK_SEARCH_BOUNDS.titleUnits).text ?? '',
         line,
         profile: candidate.profile,
-        last_active_at: candidate.at,
+        last_active_at: candidate.active,
         status: clippedWorkText(latest?.text ?? null, WORK_SEARCH_BOUNDS.statusUnits).text,
         matched_tasks,
         tasks_omitted: matched.length - matched_tasks.length,

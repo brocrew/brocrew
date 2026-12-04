@@ -890,3 +890,42 @@ it('keeps earlier previews when a continued scan brings the same profile back', 
   expect(groups()).toEqual(['Editor', 'design'])
   expect(insidePalette('palette-search-more')).toBeNull()
 })
+
+it('keeps the totals it showed when the last page lists what changed while paging', async () => {
+  const last = groupedPage(
+    [{ profile: 'editor', matched: null, previews: [preview('editor-moved', 'Moved review')] }],
+    null,
+    null,
+  )
+  if (!last.ok) throw new Error('fictional page expected')
+  const search = vi
+    .fn<RuntimeBridge['searchWork']>()
+    .mockResolvedValueOnce(
+      groupedPage(
+        [{ profile: 'editor', matched: 5, previews: [preview('editor-one', 'First')] }],
+        8,
+        'last-pass',
+      ),
+    )
+    .mockResolvedValueOnce({
+      ok: true,
+      page: { ...last.page, complete: true, rows_unread: 0, changed_while_paging: true },
+    })
+  window.api.runtime.searchWork = search
+  await openPalette()
+  typeQuery('moving-profile')
+  setGrouping(true)
+  const header = () =>
+    document
+      .querySelector('[data-cy="palette-profile-group"]')
+      ?.textContent?.replace(/\s+/g, ' ')
+      .trim()
+  await expect.poll(header).toBe('Editor · 5')
+
+  insidePalette('palette-search-more')!.click()
+  await expect
+    .poll(() => insidePalette('palette-row-open-editor-moved')?.textContent)
+    .toContain('Moved review')
+  expect(header()).toBe('Editor · 5')
+  expect(insidePalette('palette-searched')?.textContent).toBe('8 matching conversations.')
+})

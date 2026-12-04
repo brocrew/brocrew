@@ -101,6 +101,8 @@ export interface WorkSearchPage {
   readonly title_details_pending?: true
   /** Every hit on this page was on an earlier page: this page adds their details. */
   readonly title_details_of_shown?: true
+  /** A page of the search's last pass, which lists what changed since the first page. */
+  readonly changed_while_paging?: true
   readonly complete: boolean
   readonly next_cursor: string | null
   readonly grouped?: GroupedWorkSearch
@@ -239,6 +241,7 @@ export const workSearchResult = z
             title_details_unread: count.max(50).optional(),
             title_details_pending: z.literal(true).optional(),
             title_details_of_shown: z.literal(true).optional(),
+            changed_while_paging: z.literal(true).optional(),
             complete: z.boolean(),
             next_cursor: z.string().max(2048).nullable(),
             grouped: groupedSearch.optional(),

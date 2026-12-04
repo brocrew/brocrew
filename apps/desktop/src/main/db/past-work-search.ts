@@ -188,12 +188,12 @@ export class ProfilePastWorkSearch {
     const seek =
       recent === undefined
         ? `s.id ${partial === undefined ? '>' : '>='} @after`
-        : '(@at IS NULL OR (s.updated_at, s.id) < (@at, @after))'
-    const order = recent === undefined ? 's.id' : 's.updated_at DESC, s.id DESC'
+        : '(@at IS NULL OR (s.created_at, s.id) < (@at, @after))'
+    const order = recent === undefined ? 's.id' : 's.created_at DESC, s.id DESC'
 
     const rows = this.source
       .prepare(
-        `SELECT s.id, s.updated_at AS at, coalesce(d.version, 0) AS version
+        `SELECT s.id, s.created_at AS at, coalesce(d.version, 0) AS version
         FROM provider_session s LEFT JOIN temp.past_work_dirty d ON d.session = s.id
         WHERE ${seek} ${resume === undefined ? '' : 'AND s.id <> @after'}
         ${profile === null ? '' : 'AND s.agent_identity_id = @profile'}
@@ -295,7 +295,7 @@ export class ProfilePastWorkSearch {
               sessions: db
                 .prepare(
                   `
-          SELECT s.id, coalesce(json_extract(page.value, '$[2]'), s.updated_at) AS at,
+          SELECT s.id, coalesce(json_extract(page.value, '$[2]'), s.created_at) AS at,
             json_extract(page.value, '$[1]') AS version
           FROM json_each(@versions) page
           JOIN provider_session s ON s.id = json_extract(page.value, '$[0]')

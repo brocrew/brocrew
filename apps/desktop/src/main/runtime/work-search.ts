@@ -113,6 +113,9 @@ export class WorkSearch {
           ? { transcript_rows_unread: recorded.transcript_rows_unread }
           : {}),
         ...(workUnread ? { work_unread: true as const } : {}),
+        ...(page?.changed_while_paging === true && workHits.length > 0
+          ? { work_changed_while_paging: true as const }
+          : {}),
         hits: [...workHits, ...(recorded.ok ? recorded.hits : [])],
       }
     }
