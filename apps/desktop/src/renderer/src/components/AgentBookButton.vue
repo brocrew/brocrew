@@ -1,13 +1,10 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useClientApi } from '../client-provider/injection'
-import type { RuntimeBridge } from '../../../shared/runtime-ipc'
-type BookBridge = Pick<RuntimeBridge, 'agentRulesUnread'> &
-  Partial<Pick<RuntimeBridge, 'onChanged' | 'agentOwnNotesUnread'>>
-const props = defineProps<{ profileSlug: string; bridge?: BookBridge; compact?: boolean }>()
+const props = defineProps<{ profileSlug: string; compact?: boolean }>()
 const emit = defineEmits<{ open: [profileSlug: string] }>()
 const client = useClientApi()
-const bridge = computed(() => props.bridge ?? client.sessions)
+const bridge = computed(() => client.sessions)
 const unread = ref<boolean | null>(null)
 let sequence = 0
 let stopped = false

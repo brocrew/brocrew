@@ -190,7 +190,7 @@ describe('Own notes in the agent book', () => {
 
   it('shows notes unread even when standing rules have no unread changes', async () => {
     const f = fixture()
-    const view = mount(AgentBookButton, { profileSlug: 'quill', bridge: f.bridge })
+    const view = mount(throughTheClient(AgentBookButton, f.bridge), { profileSlug: 'quill' })
     await vi.waitFor(() =>
       expect(view.host.querySelector('[data-cy="agent-book-unread"]')).not.toBeNull(),
     )
@@ -374,7 +374,7 @@ describe('Own notes in the agent book', () => {
   it('shows a known unread notes change even while the rules reading has not answered', async () => {
     const f = fixture()
     f.bridge.agentRulesUnread = () => new Promise(() => {})
-    const view = mount(AgentBookButton, { profileSlug: 'quill', bridge: f.bridge })
+    const view = mount(throughTheClient(AgentBookButton, f.bridge), { profileSlug: 'quill' })
     await vi.waitFor(
       () => expect(view.host.querySelector('[data-cy="agent-book-unread"]')).not.toBeNull(),
       { timeout: 1000 },
@@ -383,7 +383,7 @@ describe('Own notes in the agent book', () => {
 
   it('keeps a known unread notice when a later notes reading fails', async () => {
     const f = fixture()
-    const view = mount(AgentBookButton, { profileSlug: 'quill', bridge: f.bridge })
+    const view = mount(throughTheClient(AgentBookButton, f.bridge), { profileSlug: 'quill' })
     await vi.waitFor(() =>
       expect(view.host.querySelector('[data-cy="agent-book-unread"]')).not.toBeNull(),
     )

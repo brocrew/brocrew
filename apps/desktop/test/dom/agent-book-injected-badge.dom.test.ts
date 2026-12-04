@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { defineComponent, h, nextTick, onErrorCaptured, provide, reactive } from 'vue'
+import { defineComponent, h, nextTick, onErrorCaptured, provide, reactive, shallowRef } from 'vue'
 import type { ClientSessionApi } from '../../src/shared/client-session-api'
 import type { InstructionUnread } from '../../src/shared/own-instructions'
 import type { RuntimeBridge, RuntimeChangeMessage } from '../../src/shared/runtime-ipc'
@@ -19,7 +19,7 @@ const rules = (unread: boolean): InstructionUnread => ({
 const settle = async () => {
   for (let i = 0; i < 8; i++) await nextTick()
 }
-function badge(over: { bridge?: BookBridge; absent?: boolean; noNotes?: boolean } = {}) {
+function badge(over: { sessions?: BookBridge; absent?: boolean; noNotes?: boolean } = {}) {
   let listener: Parameters<ClientSessionApi['onChanged']>[0] | undefined
   const stop = vi.fn(() => {
     listener = undefined
@@ -49,7 +49,10 @@ function badge(over: { bridge?: BookBridge; absent?: boolean; noNotes?: boolean 
     : over.noNotes
       ? { agentRulesUnread: transport.agentRulesUnread }
       : transport
-  const supplier = vi.fn(() => capability as unknown as ClientSessionApi | undefined)
+  const current = shallowRef<BookBridge | undefined>(over.sessions)
+  const supplier = vi.fn(
+    () => (current.value ?? capability) as unknown as ClientSessionApi | undefined,
+  )
   const api = createDesktopProviderApi(
     (): never => {
       throw new Error('No provider reads expected')
@@ -58,7 +61,7 @@ function badge(over: { bridge?: BookBridge; absent?: boolean; noNotes?: boolean 
     () => undefined,
     supplier,
   )
-  const props = reactive({ profileSlug: 'fern', bridge: over.bridge, compact: false })
+  const props = reactive({ profileSlug: 'fern', compact: false })
   const opened = vi.fn()
   const errors: unknown[] = []
   const view = mount(
@@ -77,6 +80,7 @@ function badge(over: { bridge?: BookBridge; absent?: boolean; noNotes?: boolean 
   return {
     view,
     props,
+    current,
     transport,
     supplier,
     stop,
@@ -122,14 +126,14 @@ it('uses injected unread facts, retains known true across failure, and unsubscri
   expect(out.transport.agentRulesUnread).toHaveBeenCalledTimes(count)
   expect(out.wrong).not.toHaveBeenCalled()
 })
-it('reads the current live override on the original subscription without resubscribing', async () => {
+it('reads the client’s current sessions on the original subscription without resubscribing', async () => {
   const out = badge()
   await settle()
   const override = {
     agentRulesUnread: vi.fn(async () => rules(true)),
     onChanged: vi.fn(() => vi.fn()),
   }
-  out.props.bridge = override
+  out.current.value = override
   await settle()
   expect(override.agentRulesUnread).not.toHaveBeenCalled()
   out.publish({ what: 'agents' })
@@ -137,7 +141,7 @@ it('reads the current live override on the original subscription without resubsc
   expect(out.view.all('agent-book-unread')).toHaveLength(1)
   expect(override.agentRulesUnread).toHaveBeenCalledExactlyOnceWith({ profileId: 'fern' })
   expect(override.onChanged).not.toHaveBeenCalled()
-  out.props.bridge = undefined
+  out.current.value = undefined
   await settle()
   out.publish({ what: 'agents' })
   await settle()
@@ -153,7 +157,7 @@ it('ignores late reads for an older profile and after unmount', async () => {
       .mockReturnValueOnce(pending.promise)
       .mockResolvedValue(rules(false)),
   }
-  const out = badge({ bridge: override })
+  const out = badge({ sessions: override })
   out.props.profileSlug = 'cedar'
   await settle()
   expect(out.view.q('agent-book-button').getAttribute('aria-label')).toBe('Open agent knowledge')
@@ -190,7 +194,7 @@ it('keeps synchronous read errors on the existing unknown-state path', async () 
       throw new Error('Supplied synchronous read failure')
     }),
   }
-  const out = badge({ bridge: override })
+  const out = badge({ sessions: override })
   await settle()
   expect(out.view.q('agent-book-button').getAttribute('aria-label')).toContain(
     "couldn't check for changes",
@@ -206,9 +210,8 @@ it('preserves the mounted-hook escape path for a present subscription getter err
       throw failure
     },
   }
-  const out = badge({ bridge: override })
+  const out = badge({ sessions: override })
   await settle()
   expect(out.errors).toEqual([failure])
-  expect(out.supplier).not.toHaveBeenCalled()
   expect(out.view.q('agent-book-button').getAttribute('aria-label')).toBe('Open agent knowledge')
 })

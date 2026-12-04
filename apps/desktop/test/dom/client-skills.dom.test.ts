@@ -214,30 +214,29 @@ it('keeps the injected shared receiver through toggle and refresh, suppresses fo
   expect(clears).toHaveBeenCalledWith(intervals.mock.results[timerIndex]!.value)
 })
 
-it('keeps a live shared function override unchanged and ahead of an unavailable injected capability', async () => {
+it('calls the client’s current shared skills, bound to the sessions that give them', async () => {
   const fixture = fictionalSkills()
-  const first = vi.fn<SkillsWindow>(function (this: unknown, request) {
-    expect(this).toBeUndefined()
-    return fixture.bridge(request)
-  })
-  const bridge = shallowRef<SkillsWindow>(first)
-  const { view, capability } = screen(
+  const first = {
+    skills: vi.fn<SkillsWindow>(function (this: unknown, request) {
+      expect(this).toBe(first)
+      return fixture.bridge(request)
+    }),
+  }
+  const current = shallowRef<Partial<ClientSessionApi>>(first)
+  const { view } = screen(
     SkillsSection,
-    () => ({ bridge: bridge.value }),
-    () => {
-      throw new Error('Override must win')
-    },
+    () => ({}),
+    () => current.value,
   )
   await vi.waitFor(() => expect(view.all('skill-row')).toHaveLength(2))
-  const second = vi.fn<SkillsWindow>((request) => fixture.bridge(request))
-  bridge.value = second
+  const second = { skills: vi.fn<SkillsWindow>((request) => fixture.bridge(request)) }
+  current.value = second
   await nextTick()
   window.dispatchEvent(new Event('focus'))
   await vi.waitFor(() =>
-    expect(second).toHaveBeenCalledExactlyOnceWith({ operation: 'shared-list' }),
+    expect(second.skills).toHaveBeenCalledExactlyOnceWith({ operation: 'shared-list' }),
   )
-  expect(first).toHaveBeenCalledTimes(1)
-  expect(capability).not.toHaveBeenCalled()
+  expect(first.skills).toHaveBeenCalledTimes(1)
 })
 
 it.each(

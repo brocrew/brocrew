@@ -4,7 +4,6 @@ import { page } from 'vitest/browser'
 import ProfileSheet from '../../src/renderer/src/components/CapabilitiesSheet.vue'
 import AgentBookButton from '../../src/renderer/src/components/AgentBookButton.vue'
 import IconSprite from '../../src/renderer/src/components/IconSprite.vue'
-import type { RuntimeBridge } from '../../src/shared/runtime-ipc'
 import { mount, windowCleanup } from './harness'
 import { throughTheClient } from './through-the-client'
 import { aBridgeOfAnEmptyProfile, aStoreOfQuill } from './profile-sheet-fakes.fixture'
@@ -101,9 +100,8 @@ describe('the shared agent book', () => {
   it('shows persisted unread status and refreshes it after an acknowledgement announcement', async () => {
     const fixture = parts(true)
     const opened: string[] = []
-    const view = mount(AgentBookButton, {
+    const view = mount(throughTheClient(AgentBookButton, fixture.bridge), {
       profileSlug: 'quill',
-      bridge: fixture.bridge,
       onOpen: (profile: string) => opened.push(profile),
     })
     await vi.waitFor(() =>
@@ -133,12 +131,9 @@ describe('the shared agent book', () => {
             })
           : { unread: false, seenThrough: 0, newestDirectVersion: 0 },
     }
+    const Button = throughTheClient(AgentBookButton, bridge)
     const wrapper = defineComponent({
-      setup: () => () =>
-        h(AgentBookButton, {
-          profileSlug: profile.value,
-          bridge: bridge as Pick<RuntimeBridge, 'agentRulesUnread'>,
-        }),
+      setup: () => () => h(Button, { profileSlug: profile.value }),
     })
     const view = mount(wrapper, {})
     await vi.waitFor(() => expect(resolve).toBeTypeOf('function'))

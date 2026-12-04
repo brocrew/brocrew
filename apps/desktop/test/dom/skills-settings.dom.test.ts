@@ -5,12 +5,17 @@ import { fictionalSkills } from '../../look/fixtures/skills'
 import { settingsWindow } from '../../look/fixtures/settings-window'
 import type { SkillsWindow } from '../../src/shared/skills-window'
 import { mount, unmountAll } from './harness'
+import { throughTheClient } from './through-the-client'
 afterEach(() => {
   unmountAll()
   Reflect.deleteProperty(window, 'api')
 })
 async function ready(bridge?: SkillsWindow, fixture = fictionalSkills()) {
-  const m = mount(SkillsSection, { bridge: bridge ?? fixture.bridge }, { width: 1100, height: 850 })
+  const m = mount(
+    throughTheClient(SkillsSection, { skills: bridge ?? fixture.bridge }),
+    {},
+    { width: 1100, height: 850 },
+  )
   await vi.waitFor(() => expect(m.all('skills-loading')).toHaveLength(0))
   return { m, ...fixture }
 }
@@ -19,12 +24,15 @@ it('shows loading before an empty answer and a real empty state only afterwards'
   const pending = new Promise<void>((done) => {
     release = done
   })
-  const m = mount(SkillsSection, {
-    bridge: async () => {
-      await pending
-      return { operation: 'shared-list', skills: [] }
-    },
-  })
+  const m = mount(
+    throughTheClient(SkillsSection, {
+      skills: async () => {
+        await pending
+        return { operation: 'shared-list', skills: [] }
+      },
+    }),
+    {},
+  )
   await nextTick()
   expect(m.q('skills-loading').textContent).toContain('Reading skills…')
   expect(m.all('skills-empty')).toHaveLength(0)

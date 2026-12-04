@@ -23,6 +23,7 @@ import type { CreatedSession } from '../../src/shared/runtime-ipc'
 import type { WhoCalledWhom } from '../../src/shared/who-called-whom'
 import { CAPABILITY_FIXTURE } from '../provider-capability-fixture'
 import { META, drawerProps, mount, unmountAll } from './harness'
+import { throughTheClient } from './through-the-client'
 
 /**
  * **The tab-flow table, checked against the app it describes** (097, from 083 §5.6).
@@ -330,12 +331,11 @@ describe('the tab-flow table describes the drawer this app actually renders', ()
     }
     const opened: string[] = []
     const button = mount(
-      AgentBookButton,
+      throughTheClient(AgentBookButton, {
+        agentRulesUnread: async () => ({ seenThrough: 0, newestDirectVersion: 1, unread: true }),
+      }),
       {
         profileSlug: 'quill',
-        bridge: {
-          agentRulesUnread: async () => ({ seenThrough: 0, newestDirectVersion: 1, unread: true }),
-        },
         onOpen: (slug: string) => opened.push(slug),
       },
       { width: 320, height: 120 },
