@@ -1,13 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { capabilitiesFor } from '@brobot2/runtime'
 import { runtimeCommandSchema } from '../src/main/runtime/ipc'
-import {
-  ALL_VERBS,
-  SEND_VERBS,
-  SIGN_IN_SUPERSEDED_BLOCK,
-  WIRE_REFUSALS,
-  type WireVerb,
-} from '../src/renderer/src/lib/send-refusals'
+import { SIGN_IN_SUPERSEDED_BLOCK } from '../src/renderer/src/lib/send-refusals'
+import { ALL_VERBS, SEND_VERBS, WIRE_REFUSALS, type WireVerb } from './helpers/wire-refusals'
 
 /**
  * ⛔ **What each verb needs BESIDE the field a row is probing.**
