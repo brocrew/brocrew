@@ -47,6 +47,7 @@
   "database-internals-not-imported-as-types|apps/desktop/src/main/runtime/host-split/provider-limits-and-person-reads.ts|apps/desktop/src/main/db/window-routing-reads.ts",
   "database-internals-not-imported-as-types|apps/desktop/src/main/runtime/host-split/reconciliation-notices.ts|apps/desktop/src/main/db/window-incident-reads.ts",
   "database-internals-not-imported-as-types|apps/desktop/src/main/runtime/host-split/reopen-and-attach-host.ts|apps/desktop/src/main/database/session-lives.ts",
+  "database-internals-not-imported-as-types|apps/desktop/src/main/runtime/host-split/resuming.ts|apps/desktop/src/main/database/window-read-cache.ts",
   "database-internals-not-imported-as-types|apps/desktop/src/main/runtime/host-split/session-bundles.ts|apps/desktop/src/main/database/bundle-imports.ts",
   "database-internals-not-imported-as-types|apps/desktop/src/main/runtime/host-split/session-settings.ts|apps/desktop/src/main/database/session-settings.ts",
   "database-internals-not-imported-as-types|apps/desktop/src/main/runtime/host-split/work-card-reads.ts|apps/desktop/src/main/db/window-routing-reads.ts",
