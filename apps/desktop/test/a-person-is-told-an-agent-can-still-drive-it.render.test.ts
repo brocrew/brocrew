@@ -83,7 +83,7 @@ const controls = (session: CreatedSession): Promise<string> =>
         h(SessionDrawer as never, {
           session,
           state: createTranscript(),
-          shown: createTranscript(),
+          fromPane: { shown: createTranscript() },
 
           window: createWindow(),
           sessionRef: null,

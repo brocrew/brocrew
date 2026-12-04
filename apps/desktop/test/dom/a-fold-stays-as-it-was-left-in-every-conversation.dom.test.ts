@@ -71,8 +71,7 @@ function panel(): { m: Mounted; show: (conversation: string) => Promise<void> } 
         drawerProps({
           session: { ...META, sessionId: shown.value },
           state: busy(shown.value),
-          canOpenDocument: true,
-          canStopBackgroundWork: true,
+          fromPane: { canOpenDocument: true, canStopBackgroundWork: true },
         }),
       ),
   })

@@ -101,7 +101,7 @@ function show(read: WhoCalledWhom, state = createTranscript(), width = DRAWER_W_
   screenFacts().update({
     reading: { conversation: META.sessionId, read, answered: true, atWork: null },
   })
-  return mount(SessionDrawer as never, drawerProps({ state, shown: state }), {
+  return mount(SessionDrawer as never, drawerProps({ state, fromPane: { shown: state } }), {
     width,
     height: 900,
   })

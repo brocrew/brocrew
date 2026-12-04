@@ -183,7 +183,7 @@ function show(
   screenFacts().update({ railSays: rail })
   return mount(
     SessionDrawer as never,
-    drawerProps({ state, shown: state, identities: null, ...over }),
+    drawerProps({ state, fromPane: { shown: state }, identities: null, ...over }),
     { width: DRAWER_W_MIN, height: 900 },
   )
 }
@@ -244,7 +244,7 @@ describe('the bubble beside the plate says what the agent last said, and no more
     // ⚑ Off screen: the conversation shows an empty fold, so there is nowhere to scroll to.
     const away: string[] = []
     const off = panel(state, {
-      shown: createTranscript(),
+      fromPane: { shown: createTranscript() },
       onNavigate: (itemId: string) => away.push(itemId),
     })
     const plain = off.q('card-latest')
@@ -261,7 +261,10 @@ describe('the bubble beside the plate says what the agent last said, and no more
 
     // ⚑ THE PAIR — the same message, on screen: a button, and a press shows it.
     const here: string[] = []
-    const on = panel(state, { shown: state, onNavigate: (itemId: string) => here.push(itemId) })
+    const on = panel(state, {
+      fromPane: { shown: state },
+      onNavigate: (itemId: string) => here.push(itemId),
+    })
     const button = on.q('card-latest')
     expect(read(on.q('card-latest-words'))).toBe('Checking the window states now.')
     expect(button.getAttribute('role')).toBe('button')

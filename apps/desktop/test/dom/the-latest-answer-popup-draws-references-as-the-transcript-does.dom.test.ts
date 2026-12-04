@@ -77,10 +77,9 @@ async function popup(opened: string[]): Promise<Mounted> {
     AgentCard,
     {
       state,
-      shown: state,
+      fromPane: { shown: state, canOpenDocument: true },
       panel: sessionPanel(state),
       canOpen: true,
-      canOpenDocument: true,
       facets: facetsOfState({ is: 'idle' }),
       conversation: 'sess_1',
       who: 'Fictional agent',

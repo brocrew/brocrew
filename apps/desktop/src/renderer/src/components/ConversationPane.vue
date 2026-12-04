@@ -40,6 +40,7 @@ import { READ_WHAT_THE_MODEL_GOT } from '../lib/agent-inputs'
 import PromptComposer from './PromptComposer.vue'
 import ConversationMain from './ConversationMain.vue'
 import SessionDrawer from './SessionDrawer.vue'
+import type { FromThePane } from './AgentCard.vue'
 import SignInPanel from './SignInPanel.vue'
 import ErrorDetails from './ErrorDetails.vue'
 import { recordFailureWords } from '../lib/front-door-words'
@@ -322,6 +323,38 @@ onMounted(() => window.addEventListener('keydown', onKey))
 onUnmounted(() => {
   window.removeEventListener('keydown', onKey)
 })
+
+/** What this pane knows for the drawer's card; getters, so each fact still moves on its own. */
+const fromPane: FromThePane = {
+  get shown() {
+    return transcript.value
+  },
+  get ownWait() {
+    return ownWait.value
+  },
+  get providerLimit() {
+    return providerLimit.value
+  },
+  get titleHistory() {
+    return props.titleHistory
+  },
+  get taskPageSource() {
+    return props.taskPageSource
+  },
+  get canOpenDocument() {
+    return mayOpenADocument.value
+  },
+  get canStopBackgroundWork() {
+    return canStopBackgroundWork.value
+  },
+  get onStopBackgroundWork() {
+    return props.onStopBackgroundWork
+  },
+  onOpenRun: overlays.openPanelRun,
+  get compaction() {
+    return compaction.value
+  },
+}
 </script>
 
 <template>
@@ -618,15 +651,12 @@ onUnmounted(() => {
       <!-- The drawer reads current control state so scrolling into history cannot change the
            controls that apply to the live conversation. -->
       <SessionDrawer
+        :from-pane="fromPane"
         v-if="props.drawerOpen && props.record.meta"
-        :title-history="props.titleHistory"
-        :task-page-source="props.taskPageSource"
-        :can-open-document="mayOpenADocument"
         @open-document="(resourceId) => void openResource(resourceId)"
         :session="props.record.meta"
         :approval-saving="props.record.busy"
         :state="control"
-        :shown="transcript"
         :session-ref="control.ref"
         :status="control.status"
         :fixed="settingsFixed"
@@ -636,12 +666,9 @@ onUnmounted(() => {
         :waiting="waitingOnYou"
         :facets="agentFacets"
         :agent-state="agentState"
-        :provider-limit="providerLimit"
         :named="props.named ?? null"
         :work="props.work ?? null"
         :identities="props.identities ?? null"
-        :own-wait="ownWait"
-        :compaction="compaction"
         :tab="props.drawerTab"
         :fit="fit"
         @update:tab="(tab) => emit('update:drawerTab', tab)"
@@ -650,9 +677,6 @@ onUnmounted(() => {
         @open-asset="overlays.openImage"
         :on-reveal-path="props.onRevealPath"
         :on-read-config-file="props.onReadConfigFile"
-        :can-stop-background-work="canStopBackgroundWork"
-        :on-stop-background-work="props.onStopBackgroundWork"
-        :on-open-run="overlays.openPanelRun"
         @refresh-config="emit('refreshConfig')"
         @open-instructions="overlays.inputsFor = props.record.sessionId"
         @open-inputs="overlays.inputsFor = props.record.sessionId"

@@ -41,7 +41,7 @@ function card(): Mounted {
       answered: true,
     },
   })
-  return mount(SessionDrawer as never, drawerProps({ canOpenDocument: true }), {
+  return mount(SessionDrawer as never, drawerProps({ fromPane: { canOpenDocument: true } }), {
     width: DRAWER_W_MIN,
     height: 900,
   })

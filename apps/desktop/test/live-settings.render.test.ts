@@ -54,7 +54,7 @@ function render(props: {
         h(SessionDrawer as never, {
           session: props.session,
           state: createTranscript(),
-          shown: createTranscript(),
+          fromPane: { shown: createTranscript() },
 
           window: createWindow(),
           sessionRef: props.session.ref,

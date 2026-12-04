@@ -102,7 +102,7 @@ function show(
   const m = mount(
     SessionDrawer as never,
     drawerProps({
-      canOpenDocument: true,
+      fromPane: { canOpenDocument: true },
       onOpenDocument: (resourceId: string) => opened.push(resourceId),
       ...over,
     }),
@@ -191,7 +191,7 @@ describe('the agent card lists the files its agent added', () => {
     expect(opened).toEqual(['res_input'])
 
     unmountAll()
-    const plain = show(FILES, { canOpenDocument: false })
+    const plain = show(FILES, { fromPane: { canOpenDocument: false } })
     const words = plain.m.all('card-file')
     expect(words.map((one) => one.dataset.document)).toEqual([
       'res_results',

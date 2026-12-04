@@ -1,11 +1,8 @@
 <script setup lang="ts">
-import type { OpenPanelRun } from '../lib/panel-runs'
 import { tabDestination } from '../lib/tab-destination'
 import type { WhatAPickBecame } from '../../../shared/model-choice-contracts'
 import type { AgentState } from '../../../shared/agent-state-contracts'
 
-import type { ProviderLimitDisplay } from '../lib/provider-limit-status'
-import type { OwnWait } from '../lib/conversation-list'
 import { profileItRunsAs, whoIsIn } from '../lib/session-record'
 import { computed, ref, useId } from 'vue'
 import type {
@@ -32,7 +29,6 @@ import {
   type DrawerFit,
   type DrawerTab,
 } from '../lib/drawer'
-import type { CompactionFacts } from '../lib/compaction-offer'
 import type { PanelAsset } from '../lib/session-panel'
 import type { TranscriptState } from '../lib/transcript'
 import type { WorkGivenOutReading } from '../lib/work-given-out'
@@ -41,8 +37,7 @@ import SessionChanges from './SessionChanges.vue'
 import SessionInfo from './SessionInfo.vue'
 import { keptInThisConversation } from '../lib/standing-grants'
 import SessionPanel from './SessionPanel.vue'
-import type { TitleHistorySource } from './ConversationTitleHistory.vue'
-import type { TaskPageSource } from '../composables/useConversationTaskPage'
+import type { FromThePane } from './AgentCard.vue'
 import SessionWork from './SessionWork.vue'
 
 /**
@@ -53,14 +48,12 @@ import SessionWork from './SessionWork.vue'
  * The drawer shares the conversation body's light scope so adjacent panels, overlays and image chrome use a coherent surface. Documents inside a tab retain their own paper body and Markdown/Raw views.
  */
 const props = defineProps<{
-  titleHistory?: TitleHistorySource
-  taskPageSource?: TaskPageSource
+  /** ⚑ What the pane knows for the Open tab's card, handed on whole — see {@link FromThePane}. */
+  fromPane?: FromThePane | undefined
   approvalSaving?: boolean
   session: CreatedSession
   /** What is OPEN — the session's control projection (064), never the fold on screen. */
   state: TranscriptState
-  /** The fold the transcript is rendering, when that is a different one. Reachability only. */
-  shown: TranscriptState
 
   sessionRef: SessionRef | null
   status: SessionStatus | null
@@ -91,11 +84,8 @@ const props = defineProps<{
    * new data, only the element.
    */
   facets: AgentFacets
-  providerLimit?: ProviderLimitDisplay | null
   /** ⚑ **D-017 · R11 — its ONE state**, the host's, handed on by the pane beside the facets. */
   agentState?: AgentState
-  /** While this conversation holds a piece with a typed wait: that wait, in place of its state. */
-  ownWait?: OwnWait | null
   /**
    * ⚑ **UI-008 · the work that names this conversation** (the pane's `named`), handed through to
    * the card, whose *Current task* draws the root a person gave it. Absent or `null` draws none.
@@ -105,12 +95,6 @@ const props = defineProps<{
   onRevealPath?: (target: SessionPathTarget) => Promise<RevealResult>
   /** 🔴 733 · read one config file onto the app's paper — the Info panel's Open. Optional likewise. */
   onReadConfigFile?: (name: string) => Promise<ConfigFileResult>
-  /**
-   * Pass the pane's `ConversationPane.canStopBackgroundWork` gate and stop action to the card's running sub-agents. Reuse the gate read by the bar above the composer.
-   */
-  canStopBackgroundWork?: boolean
-  onStopBackgroundWork?: (id: string) => Promise<boolean>
-  onOpenRun?: OpenPanelRun
   /**
    * 🔴 **The work this conversation gave out** (508) — the Work tab's whole input.
    *
@@ -130,17 +114,6 @@ const props = defineProps<{
    * which is less rather than something else.
    */
   identities: readonly AgentIdentity[] | null
-  /**
-   * 🔴 **718 · `R60` — the conversation's send facts, for the Open tab's "Compact now…"**
-   * (`compaction-offer.ts`). ⚠️ Optional: a drawer mounted without a conversation behind it —
-   * every render test that mounts this alone — offers nothing, and the Context popup says so.
-   */
-  compaction?: CompactionFacts | null
-  /**
-   * ⚑ **UI-002 · a reader can open a kept file** — the pane's own gate
-   * (`aSurfaceMayOpenADocument`), so the card's file rows are presses only where one opens.
-   */
-  canOpenDocument?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -450,16 +423,12 @@ function steer(event: KeyboardEvent, at: number): DrawerTab | null {
       :aria-labelledby="stop ? tabDomId(stop) : undefined"
     >
       <SessionPanel
+        :from-pane="props.fromPane"
         :approval-saving="props.approvalSaving"
         v-if="props.tab === 'open'"
-        :title-history="props.titleHistory"
-        :task-page-source="props.taskPageSource"
         :state="props.state"
-        :shown="props.shown"
         :facets="props.facets"
         :agent-state="props.agentState"
-        :own-wait="props.ownWait"
-        :provider-limit="props.providerLimit"
         :named="props.named ?? null"
         :who="who"
         :profile="profileItRunsAs(props.session)"
@@ -473,19 +442,14 @@ function steer(event: KeyboardEvent, at: number): DrawerTab | null {
         :conversation="props.session.sessionId"
         :identities="props.identities"
         :can-open-conversation="cast.goTo.value !== null"
-        :can-stop-background-work="props.canStopBackgroundWork ?? false"
-        :on-stop-background-work="props.onStopBackgroundWork"
-        :on-open-run="props.onOpenRun"
         @navigate="(itemId) => emit('navigate', itemId)"
         @open-asset="(asset) => emit('openAsset', asset)"
         :files="cardFilesRead?.files"
         :files-stale="cardFilesRead !== null && !cardFilesRead.answered"
-        :can-open-document="props.canOpenDocument ?? false"
         can-open-inputs
         :compact-capability="
           props.capabilities?.[props.session.provider]?.requestCompaction ?? null
         "
-        :compaction="props.compaction ?? null"
         :sign-in-capability="props.capabilities?.[props.session.provider]?.signIn ?? null"
         :reprovision-capability="
           props.capabilities?.[props.session.provider]?.reprovisionAuth ?? null

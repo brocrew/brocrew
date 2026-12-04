@@ -243,13 +243,15 @@ const Harness = defineComponent({
           // *Compact now…* is offered and its confirm can be opened — the five hooks it draws are
           // then swept like every other (`718`'s review: a disabled control hid them).
           capabilities: CAPABILITY_FIXTURE,
-          compaction: {
-            state: 'idle',
-            closing: false,
-            signInSuperseded: false,
-            hasQueued: false,
-            compactionIsWaiting: false,
-            who: 'BroBot',
+          fromPane: {
+            compaction: {
+              state: 'idle',
+              closing: false,
+              signInSuperseded: false,
+              hasQueued: false,
+              compactionIsWaiting: false,
+              who: 'BroBot',
+            },
           },
           onReadInstruction: async () => ({ ok: false as const, reason: 'gone' as const }),
           onRevealPath: async () => ({ ok: false as const, reason: 'gone' as const }),

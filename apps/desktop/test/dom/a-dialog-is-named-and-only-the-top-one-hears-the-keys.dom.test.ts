@@ -82,7 +82,7 @@ describe('the agent card’s popup is named in the app’s words', () => {
         answered: true,
       },
     })
-    const m = mount(SessionDrawer as never, drawerProps({ canOpenDocument: true }), {
+    const m = mount(SessionDrawer as never, drawerProps({ fromPane: { canOpenDocument: true } }), {
       width: DRAWER_W_MIN,
       height: 900,
     })

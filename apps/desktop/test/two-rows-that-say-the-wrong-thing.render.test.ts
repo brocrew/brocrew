@@ -306,7 +306,7 @@ describe('who is speaking in this conversation', () => {
           h(SessionDrawer as never, {
             session: META,
             state: createTranscript(),
-            shown: createTranscript(),
+            fromPane: { shown: createTranscript() },
 
             window: createWindow(),
             sessionRef: META.ref,

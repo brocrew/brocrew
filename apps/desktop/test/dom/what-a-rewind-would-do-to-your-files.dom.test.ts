@@ -280,7 +280,7 @@ async function changesAt(
       tab: 'changes',
       waiting: 3,
       state,
-      shown: state,
+      fromPane: { shown: state },
       capabilities: CAPS,
       fit: 'docked',
       ...over,
@@ -294,7 +294,7 @@ async function changesAt(
 
 const blank = (): Record<string, unknown> => {
   const state = createTranscript()
-  return { state, shown: state }
+  return { state, fromPane: { shown: state } }
 }
 
 afterEach(async () => {
@@ -659,7 +659,7 @@ describe('541 §4 · what the tab reads when there is nothing in it', () => {
     ]
     events.forEach((event, index) => applyEvent(state, event, AT + index * 1000, index))
 
-    const m = await changesAt(DRAWER_W_MIN, { state, shown: state })
+    const m = await changesAt(DRAWER_W_MIN, { state, fromPane: { shown: state } })
     expect(m.all('changes-empty'), 'the whole conversation drew as empty').toHaveLength(0)
     m.q('changes-scope-turn').click()
     await nextTick()

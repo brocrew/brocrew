@@ -204,7 +204,7 @@ const drawerMarkup = (names: AgentIdentities, spelling: string): Promise<string>
         h(SessionDrawer as never, {
           session: launchedAs(spelling),
           state: createTranscript(),
-          shown: createTranscript(),
+          fromPane: { shown: createTranscript() },
 
           window: createWindow(),
           sessionRef: META.ref,

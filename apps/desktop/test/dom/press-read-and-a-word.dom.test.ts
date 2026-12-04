@@ -171,9 +171,9 @@ async function drawerAt(
       // 🔴 **718 · the conversation behind the drawer** — `R60`'s "Compact now…" is offered on a live
       // idle one, so the foot measured here is the sentence a person reads beside a LIVE control,
       // and not the *no conversation to send it to* a drawer mounted alone would draw.
-      compaction: LIVE_AND_IDLE,
       fit: 'docked',
       ...over,
+      fromPane: { compaction: LIVE_AND_IDLE, ...(over.fromPane as object | undefined) },
     }),
     { width, height: 1000 },
   )
@@ -219,10 +219,10 @@ async function withTheQuestionOpen(m: Mounted): Promise<Mounted> {
  * walk — the roster entry for `.hist-row .when` then matches nothing and the completeness check
  * passes over an element that is really there. ⚠️ Found by the roster's own both-directions half.
  */
-const withHistory = (over: Record<string, unknown> = {}): Record<string, unknown> => {
+const withHistory = (fromPane: Record<string, unknown> = {}): Record<string, unknown> => {
   const state = createTranscript()
   DROPPED_EVENTS.forEach((event, index) => applyEvent(state, event, AT + index * 60_000, index))
-  return { state, shown: state, ...over }
+  return { state, fromPane: { shown: state, ...fromPane } }
 }
 
 afterEach(async () => {
@@ -267,7 +267,7 @@ describe('529 §1 · each roster answers for every text on its tab, and for noth
     const states = [
       withHistory(),
       {},
-      { ...withHistory(), compaction: { ...LIVE_AND_IDLE, closing: true } },
+      withHistory({ compaction: { ...LIVE_AND_IDLE, closing: true } }),
     ]
     const matched = new Set<string>()
     for (const over of states) {
@@ -299,7 +299,7 @@ describe('529 §2 · each element reads at its role’s token', () => {
     const states: { over: Record<string, unknown>; open: boolean }[] = [
       { over: withHistory(), open: true },
       // ⚑ **D-017b** — withheld by a change being taken up; an `ended` state withholds nothing now.
-      { over: { ...withHistory(), compaction: { ...LIVE_AND_IDLE, closing: true } }, open: false },
+      { over: withHistory({ compaction: { ...LIVE_AND_IDLE, closing: true } }), open: false },
       // ⚑ …and an empty history, where `.none` is the whole of what the history says.
       { over: {}, open: false },
     ]

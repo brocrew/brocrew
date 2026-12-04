@@ -561,10 +561,10 @@ export function mountPickablePane(component: Component): Mounted {
   )
 }
 
+/** `fromPane` is merged over the default, so a test names only the facts it is about. */
 export const drawerProps = (over: Record<string, unknown> = {}): Record<string, unknown> => ({
   session: META,
   state: createTranscript(),
-  shown: createTranscript(),
 
   sessionRef: META.ref,
   status: 'idle',
@@ -596,6 +596,7 @@ export const drawerProps = (over: Record<string, unknown> = {}): Record<string, 
   /** ⚑ `null` until the identities read lands — a cold window names every row by its slug. */
   identities: null,
   ...over,
+  fromPane: { shown: createTranscript(), ...(over.fromPane as object | undefined) },
 })
 
 /**

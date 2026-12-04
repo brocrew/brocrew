@@ -1,10 +1,7 @@
 <script setup lang="ts">
-import type { OpenPanelRun } from '../lib/panel-runs'
 import type { AgentState as OneState } from '../../../shared/agent-state-contracts'
 import type { WhatAPickBecame } from '../../../shared/model-choice-contracts'
 
-import type { ProviderLimitDisplay } from '../lib/provider-limit-status'
-import type { OwnWait } from '../lib/conversation-list'
 import { computed } from 'vue'
 
 import type { WorkThatNamesIt } from '../../../shared/piece-called'
@@ -28,7 +25,6 @@ import { useConversationModelPick } from '../composables/useConversationModelPic
 import { useProfileSignIn } from '../composables/useProfileSignIn'
 import { useClientProviders } from '../client-provider/injection'
 import type { CapabilityStatus } from '../../../shared/runtime-ipc'
-import type { CompactionFacts } from '../lib/compaction-offer'
 import {
   parentCardOf,
   theWorkAPersonGave,
@@ -36,9 +32,7 @@ import {
   type CastReading,
 } from '../lib/working-together'
 import { useMinuteClock } from '../composables/useMinuteClock'
-import AgentCard from './AgentCard.vue'
-import type { TitleHistorySource } from './ConversationTitleHistory.vue'
-import type { TaskPageSource } from '../composables/useConversationTaskPage'
+import AgentCard, { type FromThePane } from './AgentCard.vue'
 import AllFilesDialog from './AllFilesDialog.vue'
 import AllTasksDialog from './AllTasksDialog.vue'
 import ContextDialog from './ContextDialog.vue'
@@ -74,8 +68,8 @@ import WorkingTogether from './WorkingTogether.vue'
  * the surface above, not here.
  */
 const props = defineProps<{
-  titleHistory?: TitleHistorySource
-  taskPageSource?: TaskPageSource
+  /** ⚑ What the pane knows for the card and these dialogs — see {@link FromThePane}. */
+  fromPane?: FromThePane | undefined
   approvalSaving?: boolean
   /**
    * What is OPEN — the session's control projection (064).
@@ -86,13 +80,6 @@ const props = defineProps<{
    * sitting blocked on a permission the whole time.
    */
   state: TranscriptState
-  /**
-   * The fold the transcript is actually rendering, when that is a different one (064).
-   *
-   * Only ever used to decide whether a row can be scrolled TO — never what the panel lists. Absent
-   * for the ordinary case and for the read-only pane, where there is one fold and it is both.
-   */
-  shown?: TranscriptState
   /**
    * Which items the transcript is currently showing. Not used to decide what the panel LISTS —
    * that is the state's business — only whether a row can be scrolled to, so the panel never
@@ -113,11 +100,8 @@ const props = defineProps<{
    * exist is worse than no reason.)
    */
   facets?: AgentFacets
-  providerLimit?: ProviderLimitDisplay | null
   /** ⚑ **D-017 · R11 — its ONE state**, the host's, forwarded whole with {@link facets}. */
   agentState?: OneState
-  /** While this conversation holds a piece with a typed wait: that wait, in place of its state. */
-  ownWait?: OwnWait | null
   /** ⚑ **UI-008 · the work that names it** — the root a person gave it, for its *Current task*. */
   named?: WorkThatNamesIt | null
   /**
@@ -164,20 +148,12 @@ const props = defineProps<{
   onRevealPath?: (target: SessionPathTarget) => Promise<RevealResult>
   /** ⚑ `false` where no caller can act on a press, so the band draws none (`118`). */
   canOpenConversation?: boolean
-  /** ⚑ The pane's one Stop gate (`094`) — see `SessionDrawer`'s note. Absent is *cannot stop*. */
-  canStopBackgroundWork?: boolean
-  /** ⚑ Stop one piece of background work by the provider's own id; `false` is *it did not go out*. */
-  onStopBackgroundWork?: (id: string) => Promise<boolean>
-  onOpenRun?: OpenPanelRun
   /** ⚑ **UI-002 · the files the card's agent added** — absent is *not read*. */
   files?: readonly KeptFile[]
   /** ⚑ The newest read of {@link files} did not answer — they are the last that did. */
   filesStale?: boolean
-  /** ⚑ `true` where a reader can open a file, so the card's file rows are presses. */
-  canOpenDocument?: boolean
   /** ⚑ **W4.183 · compaction, as `compaction-offer.ts` gates it** — the card's and the popup's. */
   compactCapability?: CapabilityStatus | null
-  compaction?: CompactionFacts | null
   /** ⚑ **F093 · `true` where "What this agent receives" can open.** Passed to the card. */
   canOpenInputs?: boolean
   /** Whether this provider can be signed into, and its machine sign-in copied, inside a profile. */
@@ -317,11 +293,10 @@ const panel = computed(() => sessionPanel(props.state))
       </button>
     </div>
     <AgentCard
+      :from-pane="props.fromPane"
       scrolls
       :facets="props.facets"
       :agent-state="props.agentState"
-      :own-wait="props.ownWait"
-      :provider-limit="props.providerLimit"
       :who="props.who"
       :profile="props.profile ?? null"
       :agent="agent"
@@ -330,21 +305,13 @@ const panel = computed(() => sessionPanel(props.state))
       :tasks="band?.taken"
       :root="root"
       :tasks-short="band?.tookInShort ?? null"
-      :title-history="props.titleHistory"
-      :task-page-source="props.taskPageSource"
       :can-open="props.canOpenConversation ?? false"
       :panel="panel"
       :state="props.state"
-      :shown="props.shown"
       :conversation="props.conversation"
-      :can-stop-background-work="props.canStopBackgroundWork"
-      :on-stop-background-work="props.onStopBackgroundWork"
-      :on-open-run="props.onOpenRun"
       :files-stale="props.filesStale"
-      :can-open-document="props.canOpenDocument"
       :can-open-inputs="props.canOpenInputs"
       :compact-capability="props.compactCapability"
-      :compaction="props.compaction"
       :profile-sign-in="profileSignIn"
       :sign-in-capability="props.signInCapability ?? null"
       :reprovision-capability="props.reprovisionCapability ?? null"
@@ -396,10 +363,10 @@ const panel = computed(() => sessionPanel(props.state))
       @close="agent.tasksDialogOpen.value = false"
     >
       <AllTasksDialog
-        :tasks="props.taskPageSource?.readAll ? [] : (band?.taken ?? [])"
+        :tasks="props.fromPane?.taskPageSource?.readAll ? [] : (band?.taken ?? [])"
         :root="root"
         :conversation="props.conversation"
-        :source="props.taskPageSource"
+        :source="props.fromPane?.taskPageSource"
         :parent="parent"
         :identities="props.identities ?? null"
         :can-open="props.canOpenConversation ?? false"
@@ -420,7 +387,7 @@ const panel = computed(() => sessionPanel(props.state))
     >
       <AllFilesDialog
         :files="props.files ?? []"
-        :can-open="props.canOpenDocument ?? false"
+        :can-open="props.fromPane?.canOpenDocument ?? false"
         :query="agent.fileFilter.value"
         :stale="props.filesStale"
         @close="agent.filesDialogOpen.value = false"
@@ -436,10 +403,10 @@ const panel = computed(() => sessionPanel(props.state))
     >
       <ContextDialog
         :state="props.state"
-        :shown="props.shown"
+        :shown="props.fromPane?.shown"
         :provider="props.session?.provider ?? ''"
         :capability="props.compactCapability ?? null"
-        :conversation="props.compaction ?? null"
+        :conversation="props.fromPane?.compaction ?? null"
         @close="agent.contextDialogOpen.value = false"
         @navigate="
           (itemId) => {

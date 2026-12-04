@@ -92,7 +92,7 @@ describe('human final answer surfaces', () => {
       setup: () => () =>
         h(AgentCard as Component, {
           state,
-          shown: state,
+          fromPane: { shown: state },
           panel: sessionPanel(state),
           canOpen: true,
           facets: facetsOfState({ is: 'idle' }),
@@ -143,7 +143,7 @@ describe('human final answer surfaces', () => {
         AgentCard,
         {
           state,
-          shown: state,
+          fromPane: { shown: state },
           panel: sessionPanel(state),
           canOpen: true,
           facets: facetsOfState({ is: 'idle' }),

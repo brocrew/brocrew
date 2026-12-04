@@ -1,10 +1,45 @@
+<script lang="ts">
+import type { OwnWait } from '../lib/conversation-list'
+import type { CompactionFacts } from '../lib/compaction-offer'
+import type { OpenPanelRun } from '../lib/panel-runs'
+import type { ProviderLimitDisplay } from '../lib/provider-limit-status'
+import type { TranscriptState } from '../lib/transcript'
+import type { TaskPageSource } from '../composables/useConversationTaskPage'
+import type { TitleHistorySource } from './ConversationTitleHistory.vue'
+
+/**
+ * What the conversation pane knows that is for the card at the bottom of its drawer and the dialogs
+ * beside it. The drawer and the panel hand it down whole, so a new fact is added here and in the
+ * pane. The pane builds it once, out of getters, so each fact still moves on its own.
+ */
+export interface FromThePane {
+  /**
+   * The fold the transcript is rendering, when that is a different one (064). Only ever used to
+   * decide whether a row can be scrolled TO — never what is listed. Absent where there is one fold.
+   */
+  readonly shown?: TranscriptState | undefined
+  /** While this conversation holds a piece with a typed wait: that wait, in place of its state. */
+  readonly ownWait?: OwnWait | null | undefined
+  readonly providerLimit?: ProviderLimitDisplay | null | undefined
+  readonly titleHistory?: TitleHistorySource | undefined
+  readonly taskPageSource?: TaskPageSource | undefined
+  /** ⚑ **UI-002** · `true` where a reader can open a file, so each file row is a press. */
+  readonly canOpenDocument?: boolean | undefined
+  /** ⚑ The pane's one Stop gate (`094`), read by the bar above the composer too. Absent is *cannot stop*. */
+  readonly canStopBackgroundWork?: boolean | undefined
+  /** ⚑ Stop one piece of background work by the provider's own id; `false` is *it did not go out*. */
+  readonly onStopBackgroundWork?: ((id: string) => Promise<boolean>) | undefined
+  readonly onOpenRun?: OpenPanelRun | undefined
+  /** ⚑ **718 · `R60`** · the conversation's send facts for "Compact now…"; absent offers nothing. */
+  readonly compaction?: CompactionFacts | null | undefined
+}
+</script>
+
 <script setup lang="ts">
 import { vButtonKeys } from '../lib/button-keys'
 import type { AgentState as OneState } from '../../../shared/agent-state-contracts'
 import type { HumanTurnAnswer } from '../../../shared/human-answer-contracts'
 
-import type { ProviderLimitDisplay } from '../lib/provider-limit-status'
-import type { OwnWait } from '../lib/conversation-list'
 import { everyResourceAReportNames } from '../lib/the-document-a-report-names'
 import { fileManagerHere } from '../lib/this-computer'
 import { showName } from '../lib/message-paths'
@@ -24,7 +59,7 @@ import {
 import { FILES_DID_NOT_ANSWER } from '../lib/files-kept'
 import { ROWS_UNREAD_LEAD } from '../lib/rows-unread'
 import type { PanelAsset, PanelEntry, SessionPanel as SessionPanelView } from '../lib/session-panel'
-import type { TranscriptState, PlanItem } from '../lib/transcript'
+import type { PlanItem } from '../lib/transcript'
 import { isVisibleIn } from '../lib/transcript-mode'
 import { panelWords } from '../lib/latest-words'
 import { briefsOf } from '../lib/piece-briefs'
@@ -45,7 +80,6 @@ import AgentBookButton from './AgentBookButton.vue'
 import CardApproval from './CardApproval.vue'
 import AgentState from './AgentState.vue'
 import RunningNowCard from './RunningNowCard.vue'
-import type { OpenPanelRun } from '../lib/panel-runs'
 import CardEmpty from './CardEmpty.vue'
 import CardSection from './CardSection.vue'
 import CurrentRulesSection from './CurrentRulesSection.vue'
@@ -54,16 +88,12 @@ import RunFigures from './RunFigures.vue'
 import SessionBot from './SessionBot.vue'
 import TaskList from './TaskList.vue'
 import ConversationTasks from './ConversationTasks.vue'
-import {
-  useConversationTaskPage,
-  type TaskPageSource,
-} from '../composables/useConversationTaskPage'
-import ConversationTitleHistory, { type TitleHistorySource } from './ConversationTitleHistory.vue'
+import { useConversationTaskPage } from '../composables/useConversationTaskPage'
+import ConversationTitleHistory from './ConversationTitleHistory.vue'
 import CardCompactDoor from './CardCompactDoor.vue'
 import SignInPanel from './SignInPanel.vue'
 import type { ProfileSignIn } from '../composables/useProfileSignIn'
 import type { CapabilityStatus } from '../../../shared/runtime-ipc'
-import type { CompactionFacts } from '../lib/compaction-offer'
 
 /**
  * Draw the agent card for the conversation on screen, using the shared avatar and available agent facts.
@@ -79,9 +109,10 @@ import type { CompactionFacts } from '../lib/compaction-offer'
  * `090` §3 made for the bot — and draws whatever the caller slots in at the end of that scroller.
  */
 const props = defineProps<{
+  /** ⚑ What the pane knows for this card; absent draws none of it. */
+  fromPane?: FromThePane | undefined
   /** ⚑ The agent's plate — absent draws no plate rather than a faceless one. */
   facets?: AgentFacets
-  providerLimit?: ProviderLimitDisplay | null
   who?: string
   profile?: string | null
   /**
@@ -97,8 +128,6 @@ const props = defineProps<{
   root?: WorkThatNamesIt | null
   /** ⚑ `rows-unread.ts`' sentence for the walk behind {@link tasks}, when it could not read rows. */
   tasksShort?: string | null
-  titleHistory?: TitleHistorySource
-  taskPageSource?: TaskPageSource
   /** ⚑ `false` where no caller can act on a press, so the task lines draw none (`118`). */
   canOpen: boolean
   /** ⚑ What this window's transcript of the agent says is open. */
@@ -109,16 +138,8 @@ const props = defineProps<{
    * rail row's own, and `list_agents'`. Absent, the plate says the arm's plain word.
    */
   agentState?: OneState
-  /** While this conversation holds a piece with a typed wait: that wait, in place of its state. */
-  ownWait?: OwnWait | null
-  shown?: TranscriptState
 
   conversation?: string
-  /** ⚑ The pane's one Stop gate (`094`) — see `SessionDrawer`'s note. Absent is *cannot stop*. */
-  canStopBackgroundWork?: boolean
-  /** ⚑ Stop one piece of background work by the provider's own id; `false` is *it did not go out*. */
-  onStopBackgroundWork?: (id: string) => Promise<boolean>
-  onOpenRun?: OpenPanelRun
   /** ⚑ The card that fills the panel: parts 1–2 stay, part 3 and the slot scroll. */
   scrolls?: boolean
   /**
@@ -137,8 +158,6 @@ const props = defineProps<{
   controls?: ConversationControls | null
   /** ⚑ The newest read of the files did not answer — they are the last that did, and say so. */
   filesStale?: boolean
-  /** ⚑ `true` where a reader can open a file, so each row is a press; absent draws plain rows. */
-  canOpenDocument?: boolean
   /**
    * ⚑ **W4.183 · compaction, as `compaction-offer.ts` gates it** — the provider's capability and this
    * conversation's send facts. ⛔ Absent draws no door.
@@ -148,7 +167,6 @@ const props = defineProps<{
   profileSignIn?: ProfileSignIn | null
   signInCapability?: CapabilityStatus | null
   reprovisionCapability?: CapabilityStatus | null
-  compaction?: CompactionFacts | null
   /** ⚑ **F093 · `true` where "What this agent receives" can open** — absent draws no button. */
   canOpenInputs?: boolean
 }>()
@@ -184,25 +202,26 @@ const workspace = computed(() => props.agent?.panel.value.workspace ?? null)
 const files = computed(() => props.agent?.panel.value.files ?? null)
 const counts = computed(() => props.agent?.panel.value.taskCounts ?? null)
 const taskPage = useConversationTaskPage(
-  () => props.taskPageSource,
+  () => props.fromPane?.taskPageSource,
   () => props.conversation,
 )
 const currentRules = computed(() => taskPage.page.value?.currentRules ?? null)
 /** The person's edit or delete of the current rules, where this window can write them. */
 const saveRules = computed(() => {
-  const write = props.taskPageSource?.setRules
+  const write = props.fromPane?.taskPageSource?.setRules
   const conversation = props.conversation
   return write && conversation ? (text: string) => write({ conversation, text }) : undefined
 })
 /** ⚑ Every piece "All tasks" lists: the work given to it, and the root a person gave. */
 const allTasks = computed(() => {
-  if (!props.taskPageSource) return (counts.value?.all ?? 0) + (root.value === null ? 0 : 1)
+  if (!props.fromPane?.taskPageSource)
+    return (counts.value?.all ?? 0) + (root.value === null ? 0 : 1)
   const held = taskPage.page.value?.counts
   const hasRoot = taskPage.page.value?.current?.kind === 'root' || root.value !== null
   return held ? held.active + held.open + held.closed + Number(hasRoot) : null
 })
 const showAllTasks = computed(() =>
-  props.taskPageSource
+  props.fromPane?.taskPageSource
     ? props.agent !== undefined && (allTasks.value === null || allTasks.value > 0)
     : (allTasks.value ?? 0) > (hasOpenTask.value ? 1 : 0),
 )
@@ -226,7 +245,7 @@ const root = computed(() => props.root ?? null)
 /** The work given to it, its piece with a typed wait saying that wait where it read "waiting on purpose". */
 const tasks = computed(() =>
   props.tasks?.map((one) => {
-    const own = props.ownWait
+    const own = props.fromPane?.ownWait
     if (
       own == null ||
       one.piece.state !== 'waiting-on-purpose' ||
@@ -265,7 +284,7 @@ const humanAnswer = computed(() => {
 const answerPopup = ref<HumanTurnAnswer | null>(null)
 /** The files this conversation was handed, named as its transcript names them. */
 const documentsNamed = computed<readonly string[]>(() =>
-  everyResourceAReportNames(props.state.items, props.canOpenDocument === true),
+  everyResourceAReportNames(props.state.items, props.fromPane?.canOpenDocument === true),
 )
 watch(
   () => props.conversation,
@@ -346,7 +365,7 @@ const reachable = computed(() => {
   // be done, and nothing failed. Reading the same list the template renders makes the next section
   // reachable by construction rather than by somebody remembering two places.
   const view = props.panel
-  const within = props.shown ?? props.state
+  const within = props.fromPane?.shown ?? props.state
   for (const section of SECTIONS)
     for (const entry of view[section.key] as PanelEntry[]) wanted.add(entry.itemId)
   for (const entry of [...view.agents, ...view.workflows]) wanted.add(entry.itemId)
@@ -389,8 +408,8 @@ const fileManager = fileManagerHere()
       :who="props.who"
       :profile="props.profile ?? null"
       :state="props.agentState"
-      :wait="props.ownWait?.word"
-      :provider-limit="props.providerLimit"
+      :wait="props.fromPane?.ownWait?.word"
+      :provider-limit="props.fromPane?.providerLimit"
     >
       <template v-if="approval || props.profile" #head>
         <AgentBookButton
@@ -538,7 +557,7 @@ const fileManager = fileManagerHere()
         <CardCompactDoor
           v-if="props.compactCapability !== undefined"
           :capability="props.compactCapability"
-          :conversation="props.compaction ?? null"
+          :conversation="props.fromPane?.compaction ?? null"
           @compact-now="(intent) => emit('compactNow', intent)"
         />
       </RunFigures>
@@ -622,14 +641,17 @@ const fileManager = fileManagerHere()
             @click="props.agent?.openTasks()"
           >
             All tasks
-            <span v-if="!props.taskPageSource && allTasks !== null" class="text-action-count">
+            <span
+              v-if="!props.fromPane?.taskPageSource && allTasks !== null"
+              class="text-action-count"
+            >
               ({{ allTasks }})
             </span>
             <svg class="icon" aria-hidden="true"><use href="#i-arrow" /></svg>
           </button>
         </template>
         <ConversationTasks
-          v-if="props.taskPageSource"
+          v-if="props.fromPane?.taskPageSource"
           :page="taskPage.page.value"
           :pending="taskPage.pending.value"
           :error="taskPage.error.value"
@@ -685,8 +707,8 @@ const fileManager = fileManagerHere()
           </p>
         </template>
         <ConversationTitleHistory
-          v-if="props.titleHistory && props.conversation"
-          :source="props.titleHistory"
+          v-if="props.fromPane?.titleHistory && props.conversation"
+          :source="props.fromPane?.titleHistory"
           :conversation="props.conversation"
           :who="props.who"
         />
@@ -736,9 +758,9 @@ const fileManager = fileManagerHere()
         :state="props.state"
         :checklist="checklist"
         :conversation="props.conversation"
-        :can-stop="props.canStopBackgroundWork"
-        :on-stop="props.onStopBackgroundWork"
-        :on-open-run="props.onOpenRun"
+        :can-stop="props.fromPane?.canStopBackgroundWork === true"
+        :on-stop="props.fromPane?.onStopBackgroundWork"
+        :on-open-run="props.fromPane?.onOpenRun"
         :can-navigate="canReach"
         :show-schedule="scheduleShown"
         @navigate="emit('navigate', $event)"
@@ -785,7 +807,7 @@ const fileManager = fileManagerHere()
           <FileRows
             class="recent-files"
             :files="files.tiles"
-            :can-open="props.canOpenDocument === true"
+            :can-open="props.fromPane?.canOpenDocument === true"
             collection="card"
             @open-document="emit('openDocument', $event)"
           />

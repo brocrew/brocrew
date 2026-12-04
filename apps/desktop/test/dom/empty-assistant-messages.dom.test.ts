@@ -139,7 +139,7 @@ describe('empty Codex messages in the conversation', () => {
       AgentCard,
       {
         state,
-        shown: state,
+        fromPane: { shown: state },
         panel: sessionPanel(state),
         canOpen: true,
         facets: facetsOfState({ is: 'idle' }),

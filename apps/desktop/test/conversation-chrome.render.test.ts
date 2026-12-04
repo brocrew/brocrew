@@ -94,7 +94,7 @@ const drawer = (over: Record<string, unknown> = {}): Promise<string> =>
         h(SessionDrawer as never, {
           session: META,
           state: createTranscript(),
-          shown: createTranscript(),
+          fromPane: { shown: createTranscript() },
 
           sessionRef: META.ref,
           status: 'idle',
