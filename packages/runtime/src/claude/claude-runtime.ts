@@ -281,34 +281,6 @@ export function claudeProjectDirName(cwd: string): string {
   return cwd.replace(/[^a-zA-Z0-9]/g, '-')
 }
 
-/** Past this many characters Claude names a project folder by that many and `-`, then a hash. */
-const CLAUDE_PROJECT_NAME_CUT = 200
-
-/**
- * Whether Claude finds `cwd`'s sessions in the project folder `folder`, as the Agent SDK's own
- * lookup (`listSessions({ dir })`, `getSessionInfo(id, { dir })`) does. Observed by running SDK
- * 0.3.322 on fixture folders, on macOS and with the platform reported as Windows:
- * - a name of 200 characters or fewer is the folder of that name;
- * - a longer name is any folder named by its first 200 characters and `-`, whatever follows;
- * - on Windows a name matches in any case; on macOS a short one does too, because the disk keeps
- *   one folder for both spellings, while a long one's first 200 characters match as written.
- */
-export function isClaudeProjectDirFor(
-  folder: string,
-  cwd: string,
-  platform: NodeJS.Platform = process.platform,
-): boolean {
-  const named = claudeProjectDirName(cwd)
-  if (named.length <= CLAUDE_PROJECT_NAME_CUT) {
-    const anyCase = platform === 'win32' || platform === 'darwin'
-    return anyCase ? folder.toLowerCase() === named.toLowerCase() : folder === named
-  }
-  const prefix = `${named.slice(0, CLAUDE_PROJECT_NAME_CUT)}-`
-  return platform === 'win32'
-    ? folder.toLowerCase().startsWith(prefix.toLowerCase())
-    : folder.startsWith(prefix)
-}
-
 async function defaultSessionExists(
   sessionId: string,
   cwd: string,

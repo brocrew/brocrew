@@ -1,7 +1,6 @@
 import { closeSync, existsSync, openSync, readSync, readdirSync, statSync } from 'node:fs'
 import { StringDecoder } from 'node:string_decoder'
 import { basename, join } from 'node:path'
-import { isClaudeProjectDirFor } from '@brobot2/runtime/claude'
 import { isPlainRecord } from '@brobot2/runtime/wire-values'
 import {
   EMPTY,
@@ -17,11 +16,6 @@ import {
  * The cwd is read from INSIDE the file. The directory name cannot be trusted to give it back:
  * `claudeProjectDirName` maps every non-alphanumeric character to `-`, so many different cwds
  * collapse onto the same folder and the mapping has no inverse.
- *
- * It is still checked in the other direction, which does work: the cwd we read must name the
- * folder the file is actually in, by Claude's own rule ({@link isClaudeProjectDirFor}). If it does
- * not, resume would look somewhere else and report the session missing — so that file is skipped
- * rather than adopted into a dead end.
  */
 function discoverClaudeSessions(home: string, profileId: string): Discovery {
   const projects = join(home, 'projects')
@@ -30,11 +24,11 @@ function discoverClaudeSessions(home: string, profileId: string): Discovery {
   return merge(
     ...readdirSync(projects, { withFileTypes: true })
       .filter((entry) => isDirectory(join(projects, entry.name), entry))
-      .map((entry) => discoverClaudeProject(join(projects, entry.name), entry.name, profileId)),
+      .map((entry) => discoverClaudeProject(join(projects, entry.name), profileId)),
   )
 }
 
-function discoverClaudeProject(dir: string, dirName: string, profileId: string): Discovery {
+function discoverClaudeProject(dir: string, profileId: string): Discovery {
   const found: DiscoveredSession[] = []
   const skipped: SkippedSession[] = []
 
@@ -57,14 +51,6 @@ function discoverClaudeProject(dir: string, dirName: string, profileId: string):
     }
     if (header.sessionId !== null && header.sessionId !== sessionId) {
       skip(`the file is named ${sessionId} but its records name ${header.sessionId}`)
-      continue
-    }
-    if (!isClaudeProjectDirFor(dirName, header.cwd)) {
-      // The check that stops us adopting something that cannot be resumed: these are the folders
-      // Claude's own session lookup reads for this working directory.
-      skip(
-        `its working directory ${header.cwd} does not map to this folder, so resume would look elsewhere`,
-      )
       continue
     }
 

@@ -379,20 +379,14 @@ describe('adopting existing sessions', () => {
     await host.closeAll()
   })
 
-  it('will not adopt a transcript whose cwd does not lead back to it', async () => {
-    // Resume probes `<home>/projects/<claudeProjectDirName(cwd)>/<id>.jsonl`. A file whose
-    // recorded cwd does not encode back to the folder it sits in cannot be found that way, so
-    // adopting it would offer a session that reports itself missing the moment it is opened.
-    writeClaudeTranscript('default', 'misfiled', '/tmp/real-cwd', {
-      dirName: '-tmp-somewhere-else',
-    })
+  it('offers a readable transcript at its recorded cwd when its project folder differs', async () => {
+    const cwd = '/tmp/real-cwd'
+    writeClaudeTranscript('default', 'misfiled', cwd, { dirName: '-tmp-somewhere-else' })
 
     const report = await buildHost().adoptSessions()
 
-    expect(report).toMatchObject({ found: 0, adopted: 0 })
-    expect(report.skipped).toHaveLength(1)
-    expect(report.skipped[0]?.reason).toContain('does not map to this folder')
-    expect(store.resumable()).toEqual([])
+    expect(report).toMatchObject({ found: 1, adopted: 1, skipped: [] })
+    expect(store.resumable()).toMatchObject([{ cwd, ref: { sessionId: 'misfiled' } }])
   })
 
   it('will not adopt a transcript that names no working directory', async () => {
