@@ -35,6 +35,15 @@ import {
 } from '../lib/upgrade-path.mjs'
 import { copy, ROOT, RUNNER_FILES, runnerSource } from './upgrade-runner-source.mjs'
 
+describe('how the runner ends the app on Windows', () => {
+  it('asks it to close by its own window: taskkill is only ever the forced end', () => {
+    const calls = [...runnerSource().matchAll(/spawnSync\('taskkill', \[([^\]]*)\]/g)]
+    expect(calls.length).toBeGreaterThan(0)
+    expect(calls.map(([, argv]) => argv).filter((argv) => !argv.includes("'/F'"))).toEqual([])
+    expect(runnerSource()).toContain('asked = askTheAppToClose(pid)')
+  })
+})
+
 describe('the published release used as the old build', () => {
   const release = {
     tag_name: 'v7.2.3',

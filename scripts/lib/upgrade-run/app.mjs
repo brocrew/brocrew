@@ -30,7 +30,7 @@ import {
   installedProgram,
   setRunning,
 } from './settings.mjs'
-import { run, windowsProcesses, alive } from './system.mjs'
+import { run, windowsProcesses, alive, askTheAppToClose } from './system.mjs'
 import {
   askThePluginServiceToStop,
   endThePluginService,
@@ -467,13 +467,14 @@ const wholeLog = (stage, options) => startupLogEvidence(evidence, check, holds, 
 
 async function quit(stage) {
   const { pid } = running
-  if (os === 'windows') spawnSync('taskkill', ['/PID', String(pid)], { windowsHide: true })
+  let asked
+  if (os === 'windows') asked = askTheAppToClose(pid)
   else process.kill(pid, 'SIGTERM')
   const ended = await until(
     () => (!alive(pid) && (os !== 'windows' || windowsProcesses().length === 0) ? true : null),
     90_000,
   )
-  check(Boolean(ended), `${stage}: the app closed when asked`, { pid })
+  check(Boolean(ended), `${stage}: the app closed when asked`, { pid, asked })
   const pluginState = () => pluginServiceState(join(appRoot, 'plugins'))
   await until(() => pluginState() !== 'not-stopped' || null, 60_000)
   const plugins = pluginState()
