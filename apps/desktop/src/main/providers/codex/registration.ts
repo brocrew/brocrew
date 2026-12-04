@@ -1,8 +1,17 @@
 import { CODEX_CONFIG_LAYOUT } from '@brobot2/runtime/codex'
+import type { ProviderFacts } from '../provider-facts'
+import { authPolicy } from './auth-policy'
+import { discovery } from './discovery'
+import { instructions } from './instructions'
+import { keptRules } from './kept-rules'
+import { CODEX_INSTRUCTIONS_FILE } from './layout.mjs'
+import { memory } from './memory'
+import { skills } from './skills'
+import { snapshot } from './snapshot'
+import { transcripts } from './transcripts'
 import { usageWindow } from './usage-window'
 
-export const metadata = {
-  usageWindow,
+export const codexFacts: ProviderFacts = {
   signInKey: () => 'codex',
   signInConflict(holder: string, asked: string): Error {
     if (holder === asked)
@@ -19,6 +28,16 @@ export const metadata = {
     ['the CODEX_HOME this shell redirects to', 'the folder Codex is set to keep its files in'],
   ],
   launch: { freshTimeoutMs: 15_000, resumeTimeoutMs: 60_000 },
-} as const
+  workspaceInstructionFile: CODEX_INSTRUCTIONS_FILE,
+  usageWindow,
+  authPolicy,
+  transcripts,
+  discovery,
+  instructions,
+  memory,
+  snapshot,
+  skills,
+  keptRules,
+}
 
 export { isNativeAccountTag as isRecordedAccountTag } from '@brobot2/runtime/codex'

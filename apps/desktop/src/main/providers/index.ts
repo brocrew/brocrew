@@ -118,79 +118,27 @@ export function providerVersionsFromModules(
   )
 }
 
-import { workspaceInstructionFile as claudeWorkspaceFile } from './claude/layout.mjs'
-import { workspaceInstructionFile as codexWorkspaceFile } from './codex/layout.mjs'
+import { claudeFacts } from './claude/registration'
+import { codexFacts } from './codex/registration'
+import type { ProviderAuthPolicy } from '@brobot2/runtime/provider-module'
+import type { ProviderFacts, ProviderKnowledge } from './provider-facts'
 import type { ProviderDefinition } from './transcript-policy'
-import { transcripts as claudeTranscripts } from './claude/transcripts'
-import { transcripts as codexTranscripts } from './codex/transcripts'
-import { discovery as claudeDiscovery } from './claude/discovery'
-import { discovery as codexDiscovery } from './codex/discovery'
-export const providerDefinitions: Readonly<Record<Provider, ProviderDefinition>> = {
-  claude: {
-    transcripts: claudeTranscripts,
-    discovery: claudeDiscovery,
-    workspaceInstructionFile: claudeWorkspaceFile,
-    ...claudeMetadata,
-  },
-  codex: {
-    transcripts: codexTranscripts,
-    discovery: codexDiscovery,
-    workspaceInstructionFile: codexWorkspaceFile,
-    ...codexMetadata,
-  },
-}
 
-import type { KeptRulePolicy } from '@brobot2/runtime/provider-module'
-import { keptRules as claudeKeptRules } from './claude/kept-rules'
-import { keptRules as codexKeptRules } from './codex/kept-rules'
-import type { InstructionPolicy } from './knowledge-policy'
-import type { MemoryPolicy } from './memory-policy'
-import type { SnapshotPolicy } from './snapshot-policy'
-import { snapshot as claudeSnapshot } from './claude/snapshot'
-import { snapshot as codexSnapshot } from './codex/snapshot'
-import type { SkillPolicy } from './skill-policy'
-import { skills as claudeSkills } from './claude/skills'
-import { skills as codexSkills } from './codex/skills'
-import { instructions as claudeInstructions } from './claude/instructions'
-import { instructions as codexInstructions } from './codex/instructions'
-import { memory as claudeMemory } from './claude/memory'
-import { memory as codexMemory } from './codex/memory'
-
-export interface ProviderKnowledge {
-  readonly instructions: InstructionPolicy
-  readonly memory: MemoryPolicy
-  readonly snapshot: SnapshotPolicy
-  readonly keptRules: KeptRulePolicy
-  readonly skills: SkillPolicy
+/** Each adapter's one object of facts. The tables below are views of it; its bound module reads it. */
+const providerFacts: Readonly<Record<Provider, ProviderFacts>> = {
+  claude: claudeFacts,
+  codex: codexFacts,
 }
+export const providerDefinitions: Readonly<Record<Provider, ProviderDefinition>> = providerFacts
 /** Instruction and memory readers supplied by each registered adapter. */
-export const providerKnowledge: Readonly<Record<Provider, ProviderKnowledge>> = {
-  claude: {
-    instructions: claudeInstructions,
-    memory: claudeMemory,
-    snapshot: claudeSnapshot,
-    skills: claudeSkills,
-    keptRules: claudeKeptRules,
-  },
-  codex: {
-    instructions: codexInstructions,
-    memory: codexMemory,
-    snapshot: codexSnapshot,
-    skills: codexSkills,
-    keptRules: codexKeptRules,
-  },
-}
+export const providerKnowledge: Readonly<Record<Provider, ProviderKnowledge>> = providerFacts
 /** Legacy recorded keys stay readable independently of the selected provider. */
 export const legacyLaunchSettingKeys = [...CLAUDE_LAUNCH_SETTING_KEYS, ...CODEX_LAUNCH_SETTING_KEYS]
 
-import type { ProviderAuthPolicy } from '@brobot2/runtime/provider-module'
-import { authPolicy as claudeAuthPolicy } from './claude/auth-policy'
-import { authPolicy as codexAuthPolicy } from './codex/auth-policy'
-
 /** Native authentication policies supplied by each registered adapter. */
 export const providerAuthPolicies: Readonly<Record<Provider, ProviderAuthPolicy>> = {
-  claude: claudeAuthPolicy,
-  codex: codexAuthPolicy,
+  claude: claudeFacts.authPolicy,
+  codex: codexFacts.authPolicy,
 }
 
 import { claudeSetupService, type ClaudeSetupDependencies } from './claude/setup-service'
@@ -202,9 +150,6 @@ export function providerSetupServices(
 ): SetupServices {
   return { claude: claudeSetupService(deps) }
 }
-
-import { metadata as claudeMetadata } from './claude/registration'
-import { metadata as codexMetadata } from './codex/registration'
 
 export {
   legacyAccountRecordFormat,

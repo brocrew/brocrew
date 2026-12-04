@@ -1,13 +1,7 @@
-import { keptRules } from './kept-rules'
-import { authPolicy } from './auth-policy'
+import { moduleFacts } from '../provider-facts'
+import { claudeFacts } from './registration'
 import { machineLoginPresence } from './backing-login'
 export { machineLoginPresence } from './backing-login'
-import { skills } from './skills'
-import { snapshot } from './snapshot'
-import { instructions } from './instructions'
-import { memory } from './memory'
-import { transcripts } from './transcripts'
-import { discovery } from './discovery'
 import {
   AuthUnavailableError,
   didNotAnswerInTime,
@@ -268,14 +262,7 @@ export function createClaudeModule(
 ): ProviderModule {
   return {
     ...(seams.program === undefined ? {} : { program: seams.program }),
-    authPolicy,
-    transcripts,
-    instructions,
-    memory,
-    snapshot,
-    skills,
-    keptRules,
-    discovery,
+    ...moduleFacts(claudeFacts),
     createRuntime: claudeModuleFactory.runtime(seams.runtime),
     async prepareLaunch(profileId, connection) {
       let key: string | null

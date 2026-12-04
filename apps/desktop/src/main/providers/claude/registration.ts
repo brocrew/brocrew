@@ -1,8 +1,17 @@
 import { CLAUDE_CONFIG_LAYOUT } from '@brobot2/runtime/claude'
+import type { ProviderFacts } from '../provider-facts'
+import { authPolicy } from './auth-policy'
+import { discovery } from './discovery'
+import { instructions } from './instructions'
+import { keptRules } from './kept-rules'
+import { CLAUDE_INSTRUCTIONS_FILE } from './layout.mjs'
+import { memory } from './memory'
+import { skills } from './skills'
+import { snapshot } from './snapshot'
+import { transcripts } from './transcripts'
 import { usageWindow } from './usage-window'
 
-export const metadata = {
-  usageWindow,
+export const claudeFacts: ProviderFacts = {
   signInKey: (profileId: string) => `claude:${profileId}`,
   signInConflict(holder: string, asked: string): Error {
     if (holder === asked)
@@ -22,4 +31,14 @@ export const metadata = {
     ],
   ],
   launch: { freshTimeoutMs: 15_000, resumeTimeoutMs: 15_000 },
-} as const
+  workspaceInstructionFile: CLAUDE_INSTRUCTIONS_FILE,
+  usageWindow,
+  authPolicy,
+  transcripts,
+  discovery,
+  instructions,
+  memory,
+  snapshot,
+  skills,
+  keptRules,
+}

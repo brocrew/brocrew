@@ -1,11 +1,5 @@
-import { authPolicy } from './auth-policy'
-import { keptRules } from './kept-rules'
-import { skills } from './skills'
-import { snapshot } from './snapshot'
-import { instructions } from './instructions'
-import { memory } from './memory'
-import { transcripts } from './transcripts'
-import { discovery } from './discovery'
+import { moduleFacts } from '../provider-facts'
+import { codexFacts } from './registration'
 import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { AuthUnavailableError, provisionProviderHome, type AgentRuntime } from '@brobot2/runtime'
@@ -353,14 +347,7 @@ export function createCodexModule(
 ): ProviderModule {
   return {
     ...(seams.program === undefined ? {} : { program: seams.program }),
-    authPolicy,
-    transcripts,
-    instructions,
-    memory,
-    snapshot,
-    skills,
-    keptRules,
-    discovery,
+    ...moduleFacts(codexFacts),
     createRuntime: codexModuleFactory.runtime(seams.runtime),
     async prepareLaunch(profileId, connection) {
       const reader = seams.home.key
