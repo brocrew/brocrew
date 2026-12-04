@@ -7,7 +7,7 @@ import {
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 
-import type { AgentMemoryStoreRead } from '../instruction-types'
+import type { AgentMemoryStoreRead } from '../../../shared/instruction-types'
 import { AGENT_MEMORY_NOTES_SHOWN } from '../../../shared/instruction-limits'
 import { byName, readMemoryStore, realPath, memoryDirNames } from '../instruction-io'
 import { createMemoryPolicy } from '../memory-policy'

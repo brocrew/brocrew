@@ -4,10 +4,15 @@ import type {
   RefusedInstruction,
 } from '../../shared/instruction-contracts'
 import { THIS_CONVERSATION_HEADER } from '../runtime/instruction-headings'
-import { agentPreamble, type PromptIdentity } from '../runtime/agent-preamble'
+import { agentPreamble } from '../runtime/agent-preamble'
 
 import type { InstructionSpan } from '../../shared/whose-text'
-import type { InstructionInputs, SessionLaunchRead, WorkspaceOwnFile } from './instruction-types'
+import type {
+  InstructionInputs,
+  PromptIdentity,
+  SessionLaunchRead,
+  WorkspaceOwnFile,
+} from '../../shared/instruction-types'
 import { INSTRUCTION_TOTAL_CAP } from '../../shared/instruction-limits'
 import { realPath } from './instruction-io'
 

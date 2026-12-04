@@ -11,7 +11,7 @@ import { basename, dirname, join, resolve } from 'node:path'
 import { AUTO_MEMORY_INDEX } from '@brobot2/runtime/claude'
 import { readClaudeAgentMemory, type ClaudeMemoryRead } from './memory'
 import { agentPreamble } from '../../runtime/agent-preamble'
-import type { InstructionInputs, SessionLaunchRead } from '../instruction-types'
+import type { InstructionInputs, SessionLaunchRead } from '../../../shared/instruction-types'
 
 import {
   allocate,

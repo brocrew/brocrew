@@ -11,7 +11,8 @@ import type { InstructionSpan, WhoseText } from '../../shared/whose-text'
 import { PRODUCT_NAME } from '../../shared/product-name'
 import { DEFAULT_PROFILE_ID } from '../../shared/runtime-ipc'
 import type { Provider } from '@brobot2/shared'
-import { agentPreamble, type PromptIdentity } from './agent-preamble'
+import { agentPreamble } from './agent-preamble'
+import type { PromptIdentity } from '../../shared/instruction-types'
 
 /**
  * 🔴 **The text a child is actually told** (377, HO-009 §7) — the canonical source: the profile's

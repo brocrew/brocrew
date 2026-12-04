@@ -2,11 +2,16 @@ import type {
   InjectedInstruction,
   RefusedInstruction,
   SessionInstructions,
-} from '../../shared/instruction-contracts'
-import type { MemoryLoadedEvent } from '../../shared/conversation-events'
+} from './instruction-contracts'
+import type { MemoryLoadedEvent } from './conversation-events'
 import type { Provider } from '@brobot2/shared'
-import type { PromptIdentity } from '../runtime/agent-preamble'
-import type { InstructionSpan } from '../../shared/whose-text'
+import type { InstructionSpan } from './whose-text'
+
+/** Who an agent's instructions are written for: its profile and the name it is shown by. */
+export interface PromptIdentity {
+  readonly profileSlug: string | null
+  readonly displayName?: string | null
+}
 
 /** Result of publishing this profile's instruction file. */
 export type BundlePublish =
@@ -150,5 +155,3 @@ export interface AgentMemoryPage extends AgentMemoryStoreRead {
   /** The names the launch readers list: the first {@link AGENT_MEMORY_NOTES_SHOWN} topic files or notes, independent of the selected entry. */
   firstListed: readonly string[]
 }
-
-export type { MemoryStoreLayout } from '@brobot2/runtime/provider-module'

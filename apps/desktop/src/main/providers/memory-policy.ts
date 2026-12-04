@@ -4,7 +4,8 @@ import type { InjectedInstruction, RefusedInstruction } from '../../shared/instr
 import { existsSync, statSync } from 'node:fs'
 import { basename, join } from 'node:path'
 
-import type { AgentMemoryPage, MemoryCandidate, MemoryStoreLayout } from './instruction-types'
+import type { MemoryStoreLayout } from '@brobot2/runtime/provider-module'
+import type { AgentMemoryPage, MemoryCandidate } from '../../shared/instruction-types'
 import {
   AGENT_MEMORY_NOTES_SHOWN,
   AGENT_MEMORY_TOTAL_CAP,

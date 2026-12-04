@@ -1,4 +1,4 @@
-import type { BundlePublish } from '../providers/instruction-types'
+import type { BundlePublish } from '../../shared/instruction-types'
 import { lstatSync, openSync, readSync, closeSync } from 'node:fs'
 import { join } from 'node:path'
 import { SUPPORTED_PROVIDERS, type Provider } from '@brobot2/shared'

@@ -3,7 +3,11 @@ import { given } from './given'
 import { CODEX_MEMORY_SUMMARY } from '@brobot2/runtime/codex'
 import { readCodexAgentMemory, type CodexMemoryRead } from './memory'
 import { agentPreamble } from '../../runtime/agent-preamble'
-import type { BundlePublish, InstructionInputs, SessionLaunchRead } from '../instruction-types'
+import type {
+  BundlePublish,
+  InstructionInputs,
+  SessionLaunchRead,
+} from '../../../shared/instruction-types'
 
 import { theProfileFileOf, composeSystemHint, BLOCK_SEPARATOR } from '../instruction-composition'
 import { CODEX_OVERRIDE_FILE } from './layout.mjs'

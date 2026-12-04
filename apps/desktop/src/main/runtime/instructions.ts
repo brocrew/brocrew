@@ -1,11 +1,8 @@
 import { SUPPORTED_PROVIDERS, type Provider } from '@brobot2/shared'
 import { providerKnowledge } from '../providers/index'
-import type {
-  InstructionInputs,
-  SessionLaunchRead,
-  MemoryStoreLayout,
-} from '../providers/instruction-types'
-export * from '../providers/instruction-types'
+import type { MemoryStoreLayout } from '@brobot2/runtime/provider-module'
+import type { InstructionInputs, SessionLaunchRead } from '../../shared/instruction-types'
+export * from '../../shared/instruction-types'
 export * from '../../shared/instruction-limits'
 export { THIS_CONVERSATION_HEADER } from './instruction-headings'
 export { readInstructionFile, realPath } from '../providers/instruction-io'

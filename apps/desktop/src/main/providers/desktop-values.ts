@@ -10,7 +10,7 @@ import type {
   SessionLaunchRead,
   AgentMemoryStoreRead,
   AgentMemoryPage,
-} from './instruction-types'
+} from '../../shared/instruction-types'
 import type { InjectedInstruction } from '../../shared/instruction-contracts'
 import type {
   GivenOrigin,
