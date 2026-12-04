@@ -22,7 +22,14 @@ import {
 } from '../../../shared/agent-memory'
 // ⛔ **The ONE module in this feature that touches the filesystem**, which is why AgentKnowledge
 // imports its two functions rather than learning to walk a store.
-import { readAgentMemory, readAgentMemoryPaged, type AgentMemoryInputs } from '../agent-memory'
+import {
+  readAgentMemory,
+  readAgentMemoryPaged,
+  type AgentMemoryInputs,
+  type AgentMemoryStoresRead,
+  type MemoryService,
+  type MemoryServiceResult,
+} from '../agent-memory'
 import { type Caller, whoDidIt } from '../conversation-caller'
 import {
   kindOf,
@@ -253,7 +260,24 @@ export class AgentKnowledge {
    */
   agentMemory(profileSlug: string): AgentMemoryReading {
     const profileId = foldProfileName(profileSlug)
-    const read = readAgentMemory(this.memoryInputs(profileId))
+    return this.memoryReading(profileId, readAgentMemory(this.memoryInputs(profileId)))
+  }
+
+  /**
+   * ⚑ **F093 · C8 b — what this agent has written down, one page at a time** — {@link agentMemory}
+   * past the twenty files it lists: each store's fixed files on the first page, then its topic files
+   * or notes after `after`, with each store's `total` and `nextAfter`.
+   */
+  agentMemoryPage(profileSlug: string, after: string | null, limit: number): AgentMemoryReading {
+    const profileId = foldProfileName(profileSlug)
+    return this.memoryReading(
+      profileId,
+      readAgentMemoryPaged(this.memoryInputs(profileId), { after, limit }),
+    )
+  }
+
+  /** One walk of the stores, with the amendments and change state the panel shows beside it. */
+  private memoryReading(profileId: string, read: AgentMemoryStoresRead): AgentMemoryReading {
     return {
       profileId,
       stores: read.stores,
@@ -265,26 +289,6 @@ export class AgentKnowledge {
       // ⛔ **The walk's OWN stamp, not `this.now()`** — the reader takes it above its first syscall
       // (`stamp-a-measurement-when-you-ask-not-when-it-answers`), and a number taken here would
       // date the listing with the moment the last file finished.
-      readAt: read.readAt,
-    }
-  }
-
-  /**
-   * ⚑ **F093 · C8 b — what this agent has written down, one page at a time** — {@link agentMemory}
-   * past the twenty files it lists: each store's fixed files on the first page, then its topic files
-   * or notes after `after`, with each store's `total` and `nextAfter`.
-   */
-  agentMemoryPage(profileSlug: string, after: string | null, limit: number): AgentMemoryReading {
-    const profileId = foldProfileName(profileSlug)
-    const read = readAgentMemoryPaged(this.memoryInputs(profileId), { after, limit })
-    return {
-      profileId,
-      stores: read.stores,
-      amendments: this.deps.store.memoryAmendmentsOf(profileId),
-      ...(this.deps.memoryKnowledge?.busy(profileId) ? { changing: true as const } : {}),
-      ...(this.memoryHolding(profileId).hasUnfinishedMemoryChange
-        ? { needsChecking: true as const }
-        : {}),
       readAt: read.readAt,
     }
   }
@@ -309,76 +313,82 @@ export class AgentKnowledge {
     command: MemoryAmendmentAsked,
     by: Caller,
   ): Promise<AgentMemoryAmended | null> {
-    if (this.closing || !this.deps.memoryKnowledge) return null
-    const profileId = foldProfileName(command.profileId)
-    if (this.deps.store.agentIdentities().every(({ slug }) => slug !== profileId)) return null
-    const result = await this.deps.memoryKnowledge?.amend(
-      {
-        profile: profileId,
-        provider: command.provider,
-        entry: command.entry,
-        act: command.act,
-        text: command.text,
-        confirmed: command.confirmed,
-      },
-      whoDidIt(by),
+    const changed = await this.changeAgentMemory(command.profileId, (service, profileId) =>
+      service.amend(
+        {
+          profile: profileId,
+          provider: command.provider,
+          entry: command.entry,
+          act: command.act,
+          text: command.text,
+          confirmed: command.confirmed,
+        },
+        whoDidIt(by),
+      ),
     )
-    if (this.closing) return null
-    const reading = this.agentMemory(profileId)
-    return result?.ok && result.amendment
-      ? { done: true, amendment: result.amendment, reading }
-      : {
-          done: false,
-          refused: memoryChangeRefusal(result?.ok === false ? result.reason : undefined),
-          ...(result?.ok === false && result.cause ? { cause: result.cause } : {}),
-          reading,
-        }
+    return changed && this.memoryAmended(changed)
   }
 
   async undoAgentMemory(command: MemoryUndoAsked, by: Caller): Promise<AgentMemoryAmended | null> {
-    if (this.closing || !this.deps.memoryKnowledge) return null
-    const profileId = foldProfileName(command.profileId)
-    if (this.deps.store.agentIdentities().every(({ slug }) => slug !== profileId)) return null
-    const result = await this.deps.memoryKnowledge?.undo(
-      profileId,
-      command.sourceId,
-      command.confirmed,
-      whoDidIt(by),
+    const changed = await this.changeAgentMemory(command.profileId, (service, profileId) =>
+      service.undo(profileId, command.sourceId, command.confirmed, whoDidIt(by)),
     )
-    if (this.closing) return null
-    const reading = this.agentMemory(profileId)
-    return result?.ok && result.amendment
-      ? { done: true, amendment: result.amendment, reading }
-      : {
-          done: false,
-          refused: memoryChangeRefusal(result?.ok === false ? result.reason : undefined),
-          ...(result?.ok === false && result.cause ? { cause: result.cause } : {}),
-          reading,
-        }
+    return changed && this.memoryAmended(changed)
   }
 
   async checkInterruptedMemory(
     command: MemoryCheckAsked,
     by: Caller,
   ): Promise<MemoryChecked | null> {
-    if (this.closing || !this.deps.memoryKnowledge) return null
-    const profileId = foldProfileName(command.profileId)
-    if (this.deps.store.agentIdentities().every(({ slug }) => slug !== profileId)) return null
-    const result = await this.deps.memoryKnowledge?.checkInterrupted(
-      profileId,
-      command.confirmed,
-      whoDidIt(by),
+    const changed = await this.changeAgentMemory(command.profileId, (service, profileId) =>
+      service.checkInterrupted(profileId, command.confirmed, whoDidIt(by)),
     )
+    if (changed === null) return null
+    return changed.result.ok
+      ? { done: true, reading: changed.reading }
+      : this.memoryChangeRefused(changed)
+  }
+
+  /**
+   * One memory change through the service, for a known identity while the host is open, with the
+   * reading as it stands after it. `null`: closing, no service, or no such identity.
+   */
+  private async changeAgentMemory(
+    profileSlug: string,
+    change: (service: MemoryService, profileId: string) => Promise<MemoryServiceResult>,
+  ): Promise<{ result: MemoryServiceResult; reading: AgentMemoryReading } | null> {
+    const service = this.deps.memoryKnowledge
+    if (this.closing || !service) return null
+    const profileId = foldProfileName(profileSlug)
+    if (this.deps.store.agentIdentities().every(({ slug }) => slug !== profileId)) return null
+    const result = await change(service, profileId)
     if (this.closing) return null
-    const reading = this.agentMemory(profileId)
-    return result?.ok
-      ? { done: true, reading }
-      : {
-          done: false,
-          refused: memoryChangeRefusal(result?.ok === false ? result.reason : undefined),
-          ...(result?.ok === false && result.cause ? { cause: result.cause } : {}),
-          reading,
-        }
+    return { result, reading: this.agentMemory(profileId) }
+  }
+
+  private memoryAmended(changed: {
+    result: MemoryServiceResult
+    reading: AgentMemoryReading
+  }): AgentMemoryAmended {
+    return changed.result.ok && changed.result.amendment
+      ? { done: true, amendment: changed.result.amendment, reading: changed.reading }
+      : this.memoryChangeRefused(changed)
+  }
+
+  /** A memory change the service did not make, said with the reading as it stands now. */
+  private memoryChangeRefused({
+    result,
+    reading,
+  }: {
+    result: MemoryServiceResult
+    reading: AgentMemoryReading
+  }) {
+    return {
+      done: false as const,
+      refused: memoryChangeRefusal(result.ok === false ? result.reason : undefined),
+      ...(result.ok === false && result.cause ? { cause: result.cause } : {}),
+      reading,
+    }
   }
 
   /**

@@ -24,6 +24,7 @@ import { MEMORY_STORE_LAYOUT, readAgentMemorySelection } from './instructions'
 import { type AgentMemoryInputs, amendable, PROVIDERS, rootsOf } from './agent-memory-reading'
 export {
   type AgentMemoryInputs,
+  type AgentMemoryStoresRead,
   readAgentMemory,
   readAgentMemoryPaged,
 } from './agent-memory-reading'
@@ -308,20 +309,38 @@ function selectedMemory(inputs: AgentMemoryInputs, provider: Provider, entry: st
   if (!validText(image)) throw new Error(`${entry}: invalid UTF-8 text`)
   return { location, image }
 }
+/** The selected entry with the guard every write repeats: namespace, the caller's check, namespace. */
+function guardedSelection(inputs: MemoryFileSelection) {
+  const selected = selectedMemory(inputs, inputs.provider, inputs.entry)
+  if (selected === null) return null
+  const namespace = captureMethodFileGuard(selected.location.inputs)
+  const guard = () => {
+    namespace()
+    inputs.check()
+    namespace()
+  }
+  return { ...selected, namespace, guard }
+}
+
+/** A staged write that failed: once installed, the entry has changed and the result says so. */
+function stagedWriteFailure(error: unknown, installed: boolean): MemoryFileResult {
+  return {
+    ok: false,
+    cause: String(error),
+    reason: installed ? 'change-incomplete' : 'changed-or-unreadable',
+    ...(installed ? { changed: true } : {}),
+  }
+}
+
 /** One confirmed removal. Main records the returned before-text before acknowledging success. */
 export function removeMemoryEntry(
   inputs: MemoryFileSelection,
   seams: MemoryWriteSeams = {},
 ): MemoryFileResult {
   try {
-    const selected = selectedMemory(inputs, inputs.provider, inputs.entry)
+    const selected = guardedSelection(inputs)
     if (selected === null) return { ok: false, reason: 'changed-or-unreadable' }
-    const namespace = captureMethodFileGuard(selected.location.inputs)
-    const guard = () => {
-      namespace()
-      inputs.check()
-      namespace()
-    }
+    const { guard } = selected
     guard()
     seams.beforeMemoryUnlink?.()
     guard()
@@ -391,12 +410,7 @@ export async function restoreMemoryEntry(
       textAfter: savedText,
     }
   } catch (error) {
-    return {
-      ok: false,
-      cause: String(error),
-      reason: installed ? 'change-incomplete' : 'changed-or-unreadable',
-      ...(installed ? { changed: true } : {}),
-    }
+    return stagedWriteFailure(error, installed)
   } finally {
     stage?.discard()
   }
@@ -466,14 +480,9 @@ export async function correctMemoryEntry(
   let stage: KnowledgeFileStage | null = null
   let installed = false
   try {
-    const selected = selectedMemory(inputs, inputs.provider, inputs.entry)
+    const selected = guardedSelection(inputs)
     if (selected === null) return { ok: false, reason: 'changed-or-unreadable' }
-    const namespace = captureMethodFileGuard(selected.location.inputs)
-    const guard = () => {
-      namespace()
-      inputs.check()
-      namespace()
-    }
+    const { namespace, guard } = selected
     guard()
     if ((seams.platform ?? process.platform) !== 'win32')
       sweepKnowledgeStages(selected.location.inputs.folder, namespace)
@@ -496,12 +505,7 @@ export async function correctMemoryEntry(
       textAfter: inputs.text,
     }
   } catch (error) {
-    return {
-      ok: false,
-      cause: String(error),
-      reason: installed ? 'change-incomplete' : 'changed-or-unreadable',
-      ...(installed ? { changed: true } : {}),
-    }
+    return stagedWriteFailure(error, installed)
   } finally {
     stage?.discard()
   }
