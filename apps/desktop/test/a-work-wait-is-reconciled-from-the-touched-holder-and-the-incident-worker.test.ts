@@ -550,7 +550,8 @@ describe('a work wait is reconciled without a window', () => {
           }),
       )
       const pending = look()
-      await expect(look()).rejects.toThrow(WindowReadUnavailable)
+      // Card 359: a second look while one is in flight joins its read instead of being refused.
+      const joined = look()
       record(owner, {
         type: 'message_queued',
         messageId: 'during-read',
@@ -559,6 +560,7 @@ describe('a work wait is reconciled without a window', () => {
       })
       release()
       expect(await pending).toMatchObject({ rows: [], rowsUnread: 0 })
+      expect(await joined).toMatchObject({ rows: [], rowsUnread: 0 })
       expect(read).toHaveBeenCalledTimes(5)
       expect(read.mock.calls.every(([query]) => query.kind === 'incidents')).toBe(true)
       expect(await look()).toMatchObject({ rows: [], rowsUnread: 0 })
@@ -663,10 +665,12 @@ describe('a work wait is reconciled without a window', () => {
           }),
       )
       const first = fixture.look()
-      await expect(fixture.look()).rejects.toThrow(WindowReadUnavailable)
+      // Card 359: a second look while one is in flight joins its read, and nothing runs on main.
+      const joined = fixture.look()
       expect(fixture.main).not.toHaveBeenCalled()
       release()
       expect(await first).toMatchObject({ rows: [{ piece: fixture.work.piece }] })
+      expect(await joined).toMatchObject({ rows: [{ piece: fixture.work.piece }] })
       expect(fixture.main).not.toHaveBeenCalled()
       // With every caller slot held, the look waits its turn instead of being refused, and a quit
       // rejects it without reading on main.

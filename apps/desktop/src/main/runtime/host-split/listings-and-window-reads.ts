@@ -65,6 +65,7 @@ type ListingsAndWindowReadsDeps = Pick<
   | 'store'
   | 'teamProfileGraphRevision'
   | 'teamProfileGraphs'
+  | 'windowReader'
 >
 
 /** What ListingsAndWindowReads reaches in RuntimeHost, each read only when called. */
@@ -102,6 +103,7 @@ interface ListingsAndWindowReadsHost {
   }
   whatToCallTheConversation(conversation: string): string
   workIncidentsForAPerson(): LedgerWalk<WorkIncident>
+  waitingOnAPerson(): number
   workRunningElsewhere(): ReturnType<typeof workRunningElsewhere>
   aReopenIsBeingDecidedFor(): Map<string, number>
   archived(): ArchivedConversations
@@ -199,6 +201,18 @@ export class ListingsAndWindowReads {
 
   private get workspaceReads(): WorkspaceReads {
     return this.host.workspaceReads()
+  }
+
+  /**
+   * Card 359 · the Dock's count, composed by the one composition inside the window worker's
+   * incidents read, after the start-up reconciliation as the person's queue is. Main folds no holder
+   * while a reader runs; with none, it composes on main as before.
+   */
+  waitingOnAPersonForTheDock(initial: Promise<void> | undefined): number | Promise<number> {
+    if (this.deps.windowReader === undefined) return this.host.waitingOnAPerson()
+    return (initial ?? Promise.resolve()).then(() =>
+      this.host.incidentsForWindow(() => this.host.waitingOnAPerson()),
+    )
   }
 
   /** Reads historical incident facts off main before composing with the current live state. */

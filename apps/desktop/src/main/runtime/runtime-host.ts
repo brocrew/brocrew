@@ -1013,7 +1013,7 @@ export class RuntimeHost implements LiveHost {
   private readonly keptFiles: KeptFiles
   /** 731 · how much waits on a person, told to the Dock and the windows when it changes. */
   private readonly waitingCount: WaitingCount = new WaitingCount(
-    () => this.waitingOnAPerson(),
+    () => this.listingsAndWindowReads.waitingOnAPersonForTheDock(this.initialReconciliation),
     (count, unread) => this.deps.waitingCountMoved?.(count, unread),
     () => this.waitingRowsUnread,
   )
@@ -6064,6 +6064,7 @@ export class RuntimeHost implements LiveHost {
       theListing: (...args) => this.theListing(...args),
       whatToCallTheConversation: (...args) => this.whatToCallTheConversation(...args),
       workIncidentsForAPerson: (...args) => this.workIncidentsForAPerson(...args),
+      waitingOnAPerson: () => this.waitingOnAPerson(),
       workRunningElsewhere: () => workRunningElsewhere(this),
       aReopenIsBeingDecidedFor: () => this.aReopenIsBeingDecidedFor,
       archived: () => this.archived,
@@ -6097,7 +6098,6 @@ export class RuntimeHost implements LiveHost {
     if (this.launches.closed) throw new WindowReadUnavailable()
     if (this.deps.windowReader === undefined) return onMain()
     return this.windowReads.withSlot(() => {
-      if (this.windowReads.incidentsPending()) throw new WindowReadUnavailable('busy')
       return this.windowReads.query({ kind: 'incidents' }, (result) => {
         if (result.kind !== 'incidents') throw new WindowReadMissed('worker-gone')
         return this.windowRoutingReads.run(result.routing, () =>

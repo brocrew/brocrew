@@ -12,11 +12,16 @@ export class WaitingCount {
   private lastUnread = 0
   private armed: ReturnType<typeof setImmediate> | null = null
   private closed = false
+  /** A read served by the window worker is in flight; a move meanwhile reads once more after it. */
+  private reading = false
+  private readAgain = false
+  /** One more try after a failed served read, until the next move: a failure stays failed a while. */
+  private retried = false
   /** Nothing is read before the first tell, which waits for the first window to load. */
   private started = false
 
   constructor(
-    private readonly read: () => number,
+    private readonly read: () => number | Promise<number>,
     private readonly moved: (count: number, unread: number) => void,
     /** How many rows the number just read could not read: zero for a complete read. */
     private readonly rowsUnread: () => number = () => 0,
@@ -24,6 +29,7 @@ export class WaitingCount {
 
   /** The person's queue (or what it is read from) moved: read once the loop has finished. */
   mayHaveMoved(): void {
+    this.retried = false
     if (this.closed || !this.started || this.armed !== null) return
     this.armed = setImmediate(() => {
       this.armed = null
@@ -35,15 +41,44 @@ export class WaitingCount {
   tell(): number | null {
     if (this.closed) return this.last
     this.started = true
-    let count: number
-    let unread: number
+    if (this.reading) {
+      this.readAgain = true
+      return this.last
+    }
+    let read: number | Promise<number>
     try {
-      count = this.read()
-      unread = this.rowsUnread()
+      read = this.read()
     } catch (error) {
       console.warn(`runtime host could not count what waits on a person: ${String(error)}`)
       return this.last
     }
+    if (typeof read === 'number') return this.settle(read)
+    // Card 359 · served by the window worker: the number is told when the read settles, and the
+    // last one stands meanwhile. A failed read keeps it and tries once more, never in a loop.
+    this.reading = true
+    read
+      .then(
+        (count) => {
+          if (!this.closed) this.settle(count)
+        },
+        (error: unknown) => {
+          console.warn(`runtime host could not count what waits on a person: ${String(error)}`)
+          if (this.retried) return
+          this.retried = true
+          this.readAgain = true
+        },
+      )
+      .finally(() => {
+        this.reading = false
+        if (!this.readAgain || this.closed) return
+        this.readAgain = false
+        this.tell()
+      })
+    return this.last
+  }
+
+  private settle(count: number): number {
+    const unread = this.rowsUnread()
     if (count !== this.last || unread !== this.lastUnread) {
       this.last = count
       this.lastUnread = unread
