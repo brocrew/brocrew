@@ -30,7 +30,7 @@ import {
   installedProgram,
   setRunning,
 } from './settings.mjs'
-import { run, windowsProcesses, alive } from './system.mjs'
+import { run, windowsProcesses, alive, nativeWindows } from './system.mjs'
 import {
   askThePluginServiceToStop,
   endThePluginService,
@@ -467,14 +467,17 @@ const wholeLog = (stage, options) => startupLogEvidence(evidence, check, holds, 
 
 async function quit(stage) {
   const { pid } = running
-  if (os === 'windows') spawnSync('taskkill', ['/PID', String(pid)], { windowsHide: true })
-  else process.kill(pid, 'SIGTERM')
+  let asked
+  if (os === 'windows') {
+    keep(`${running.stage}-windows-before-close.json`, windowsSeenOf(pid))
+    asked = spawnSync('taskkill', ['/PID', String(pid)], { windowsHide: true, encoding: 'utf8' })
+  } else process.kill(pid, 'SIGTERM')
   const ended = await until(
     () => (!alive(pid) && (os !== 'windows' || windowsProcesses().length === 0) ? true : null),
     90_000,
   )
   check(Boolean(ended), `${stage}: the app closed when asked`, { pid })
-  if (!ended) await keepWhyItStayedOpen(pid)
+  if (!ended) await keepWhyItStayedOpen(pid, asked)
   const pluginState = () => pluginServiceState(join(appRoot, 'plugins'))
   await until(() => pluginState() !== 'not-stopped' || null, 60_000)
   const plugins = pluginState()
@@ -494,7 +497,16 @@ async function quit(stage) {
 }
 
 /** What an app that did not close leaves to read: its windows, its own log and what still runs. */
-async function keepWhyItStayedOpen(pid) {
+function windowsSeenOf(pid, close) {
+  try {
+    return nativeWindows(pid, close)
+  } catch (error) {
+    say(`(no windows of ${String(pid)}: ${error.message})`)
+    return []
+  }
+}
+
+async function keepWhyItStayedOpen(pid, asked) {
   const name = `${running.stage}-still-open`
   const held = { pid, alive: alive(pid) }
   try {
@@ -506,7 +518,11 @@ async function keepWhyItStayedOpen(pid) {
   } catch (error) {
     held.windows = `no answer: ${error.message}`
   }
-  if (os === 'windows') held.processes = windowsProcesses()
+  if (os === 'windows') {
+    held.taskkill = { status: asked.status, said: `${asked.stdout}${asked.stderr}`.trim() }
+    held.processes = windowsProcesses()
+    held.nativeWindows = windowsSeenOf(pid)
+  }
   keep(`${name}.json`, held)
   await screenshot(`${name}.png`)
   try {
@@ -514,6 +530,35 @@ async function keepWhyItStayedOpen(pid) {
   } catch (error) {
     say(`(no app log ${name}: ${error.message})`)
   }
+  await askAgainInOtherWays(pid, name, held.nativeWindows ?? [])
+}
+
+/** Which other way of asking closes it: WM_CLOSE posted to each app window, then the page itself. */
+async function askAgainInOtherWays(pid, name, windows) {
+  const tries = []
+  const closed = () => until(() => !alive(pid) || null, 20_000)
+  for (const one of windows) {
+    if (!alive(pid)) break
+    if (one.visible !== 'True' || !one.class.startsWith('Chrome_WidgetWin')) continue
+    windowsSeenOf(pid, one.handle)
+    tries.push({
+      how: `WM_CLOSE to ${one.handle} ${one.class} ${one.title}`,
+      closed: Boolean(await closed()),
+    })
+  }
+  if (alive(pid)) {
+    try {
+      await running.cdp.evaluate('setTimeout(() => window.close(), 200); return true')
+      tries.push({ how: 'window.close() from the page', closed: Boolean(await closed()) })
+    } catch (error) {
+      tries.push({ how: 'window.close() from the page', failed: error.message })
+    }
+  }
+  keep(`${name}-asked-again.json`, {
+    tries,
+    windows: alive(pid) && os === 'windows' ? windowsSeenOf(pid) : [],
+  })
+  say(`(asked ${name} again: ${JSON.stringify(tries)})`)
 }
 
 /** After the run's last quit: the plugin service left in its idle wait stops when asked. */

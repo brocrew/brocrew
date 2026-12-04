@@ -203,7 +203,64 @@ function install(installer, label) {
   return { exe: app, program, productName, facts }
 }
 
+const WINDOWS_OF = `$source = @'
+using System; using System.Text; using System.Collections.Generic; using System.Runtime.InteropServices;
+public class UpgradeWindows {
+  public delegate bool Each(IntPtr h, IntPtr l);
+  [DllImport("user32.dll")] public static extern bool EnumWindows(Each e, IntPtr l);
+  [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetClassName(IntPtr h, StringBuilder s, int n);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
+  [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll")] public static extern bool IsWindowEnabled(IntPtr h);
+  [DllImport("user32.dll")] public static extern IntPtr GetWindow(IntPtr h, uint relation);
+  [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint message, IntPtr w, IntPtr l);
+  public static List<string[]> Of(uint wanted) {
+    var rows = new List<string[]>();
+    EnumWindows((h, l) => {
+      uint pid; GetWindowThreadProcessId(h, out pid);
+      if (pid == wanted) {
+        var kind = new StringBuilder(256); var title = new StringBuilder(256);
+        GetClassName(h, kind, 256); GetWindowText(h, title, 256);
+        rows.Add(new string[] { h.ToInt64().ToString(), kind.ToString(), title.ToString(),
+          IsWindowVisible(h).ToString(), IsWindowEnabled(h).ToString(), GetWindow(h, 4).ToInt64().ToString() });
+      }
+      return true;
+    }, IntPtr.Zero);
+    return rows;
+  }
+}
+'@
+Add-Type -TypeDefinition $source`
+
+/** Every top-level window of `pid` in front-to-back order, after posting WM_CLOSE to `close` if named. */
+function nativeWindows(pid, close) {
+  const script = [
+    '[Console]::OutputEncoding = [System.Text.Encoding]::UTF8',
+    WINDOWS_OF,
+    close === undefined
+      ? ''
+      : `[void][UpgradeWindows]::PostMessage([IntPtr]${close}, 0x10, [IntPtr]::Zero, [IntPtr]::Zero)`,
+    `$rows = foreach ($r in [UpgradeWindows]::Of(${String(pid)})) { [pscustomobject]@{ handle = $r[0]; class = $r[1]; title = $r[2]; visible = $r[3]; enabled = $r[4]; owner = $r[5] } }`,
+    'ConvertTo-Json -Compress -InputObject @($rows)',
+    'exit 0',
+  ].join('\n')
+  return rowsOf(
+    run(
+      'powershell.exe',
+      [
+        '-NoProfile',
+        '-NonInteractive',
+        '-EncodedCommand',
+        Buffer.from(script, 'utf16le').toString('base64'),
+      ],
+      { timeout: 60_000, windowsHide: true },
+    ),
+  )
+}
+
 export {
+  nativeWindows,
   run,
   appsEntries,
   windowsProcesses,
