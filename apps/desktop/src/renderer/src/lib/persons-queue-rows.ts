@@ -1,4 +1,5 @@
 import type { QueueQuestionContext, QueueQuestionHop } from './question-queue-contracts'
+import type { PersonsCovers } from './lists-behind'
 import type { PersonsDecision, WorkInHand } from '../../../shared/question-contracts'
 import type { AttentionDecision, AttentionLimit, AttentionRequest } from './attention'
 // ⚑ **UI-009 · a question this app asked is drawn and answered as `QuestionCard`** — see
@@ -649,6 +650,8 @@ export interface PersonsQueueWorld {
   readonly lastLookAnswered: {
     readonly questions: boolean
     readonly decisions: boolean
+    /** What that look covered; absent before the first one and after a refused one. */
+    readonly covers?: PersonsCovers
   }
   /**
    * `false` while the screen's first look is still on its way, answered or not; absent once it

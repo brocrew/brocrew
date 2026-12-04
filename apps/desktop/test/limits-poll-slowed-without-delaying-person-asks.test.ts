@@ -242,7 +242,7 @@ describe('limits polling without delaying person asks', () => {
       expect(one.state.lastWallLookAnswered.value).toBe(false)
       expect(one.state.limitsDisplay.value.status).toBe('unavailable')
       expect(one.state.limitsDisplay.value.reading?.evaluatedAt).toBe(NOW)
-      expect(one.state.lastLookAnswered.value).toEqual({ questions: true, decisions: true })
+      expect(one.state.lastLookAnswered.value).toMatchObject({ questions: true, decisions: true })
     }
     expect(one.store.readLimitsDisplay).toHaveBeenCalledTimes(2)
     const fresh = { ...walked, rowsUnread: 0 }

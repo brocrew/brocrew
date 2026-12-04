@@ -1,4 +1,5 @@
 import type { WhatEachConversationIsWaitingOn } from '../../../shared/task-contracts'
+import type { PersonsQueueWorld } from '../lib/persons-queue-rows'
 import type {
   LedgerWalk,
   PersonsDecision,
@@ -263,7 +264,7 @@ export function useRuntimeAttention({
    * is *a read that used to answer has stopped*, and before the first look nothing has stopped. The
    * absence that IS drawn at that moment is `null` from the view, which is *nobody has answered yet*.
    */
-  const lastLookAnswered = ref<{ questions: boolean; decisions: boolean }>({
+  const lastLookAnswered = ref<PersonsQueueWorld['lastLookAnswered']>({
     questions: true,
     decisions: true,
   })
@@ -420,6 +421,7 @@ export function useRuntimeAttention({
     lastLookAnswered.value = {
       questions: questions !== null && queue!.published.covers.questions.complete,
       decisions: decisions !== null && queue!.published.covers.decisions.complete,
+      covers: queue?.published.covers,
     }
   }
 

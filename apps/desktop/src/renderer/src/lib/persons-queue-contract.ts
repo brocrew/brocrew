@@ -1,6 +1,7 @@
 import type { EndedUnanswered } from '../../../shared/persons-questions-read'
 import type { PersonsQuestionsRead } from '../../../shared/persons-questions-read'
 import type { ComputedRef } from 'vue'
+import type { WaitingList } from './lists-behind'
 import type {
   LedgerWalk,
   PersonsDecision,
@@ -180,6 +181,8 @@ export interface PersonsQueue {
    * not be read.
    */
   readonly looked: ComputedRef<boolean>
+  /** The lists short only because a write landed while they were read: nothing failed. */
+  readonly listsBehind: ComputedRef<readonly WaitingList[]>
   /**
    * 🔴 **What the queue says about the PROVIDERS, or `null` while nobody has looked** (533) — see
    * {@link ProviderLimitsView}, whose docblock is the whole argument for why this is a second

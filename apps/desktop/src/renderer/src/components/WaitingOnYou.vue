@@ -2,7 +2,8 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import type { AgentIdentities } from '../../../shared/runtime-ipc'
 import { providersNotChosenIn } from '../lib/agent-store'
-import { owedByList, owedHere, type WaitingList } from '../lib/owed-here'
+import type { WaitingList } from '../lib/lists-behind'
+import { owedByList, owedHere } from '../lib/owed-here'
 import { homeAttention, permissionsIntro, type HomeAttention } from '../lib/home-attention'
 import { isAnApproval, stopKey, usePersonsQueue } from '../lib/persons-queue'
 import { bandSays, usageTitle } from '../lib/usage-limit'
@@ -226,7 +227,7 @@ const short = computed<Readonly<Record<Pill, boolean>>>(() => {
   const asks = persons.asks.value
   const requests = persons.serverRequests.value
   const written = persons.waitingOnWhoWrote.value
-  return {
+  const found: Record<Pill, boolean> = {
     questions: personsShort.value,
     todo: todos.value.unread || !!todos.value.short,
     approvals:
@@ -236,6 +237,9 @@ const short = computed<Readonly<Record<Pill, boolean>>>(() => {
     work: incidents.value.unread || !!incidents.value.short || workShort.value,
     reply: written !== null && (written.unread || !!written.short),
   }
+  // Read whole while a write landed: nothing failed to be read, and the next look is owed.
+  for (const list of persons.listsBehind.value) found[list] = false
+  return found
 })
 
 /**

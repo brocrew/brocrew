@@ -2,7 +2,7 @@ import type { PersonsQuestionsRead } from '../../shared/persons-questions-read'
 import { type AskHandoffInput, type AskLedgerReference } from '../../shared/ask-delivery-contracts'
 import { RecordWriteFailed } from './record-write'
 import { InstructionDecisions } from './host-split/instruction-decisions'
-import { WorkspaceAnswers, everyRowWasRead } from './host-split/workspace-answers'
+import { WorkspaceAnswers } from './host-split/workspace-answers'
 import { AgentCreation } from './agent-creation'
 import type {
   WaitOnAsked,
@@ -130,6 +130,7 @@ export type {
 import type { FindFilesAsked, FoundFiles } from './kept-file-search'
 import { KeptFiles } from './kept-files'
 import { WaitingCount, theWorkListsPieces, waitingTotal } from './waiting-count'
+import { personsCoverage } from './persons-coverage'
 import { startRecordedMessage } from './start-recorded-message'
 import { AskRecording } from './host-split/ask-recording'
 import { ReplyDelivery } from './host-split/reply-delivery'
@@ -687,17 +688,14 @@ import {
 } from '../../shared/provider-limit'
 import { type WorkIncident } from '../../shared/work-incidents'
 import type { WaitingOnWhoWrote } from '../../shared/waiting-on-who-wrote'
-import type { Coverage, PublicationEpoch } from '../../shared/data-version'
+import type { PublicationEpoch } from '../../shared/data-version'
 import {
   type ListingAnswer,
   type ListingRefused,
   type RecentConversation,
 } from '../../shared/listing-published'
 import {
-  PERSONS_PARTS,
-  PERSONS_ROW_KEY,
   type CountedRows,
-  type PersonsPart,
   type PersonsQueue,
   type PersonsQueueAnswer,
   type PersonsQueueRefused,
@@ -6173,7 +6171,7 @@ export class RuntimeHost implements LiveHost {
     return {
       walk,
       seq,
-      // Incidents from an overtaken snapshot are never published as the current ones.
+      // An overtaken walk is never kept as current; its own read publishes it as behind.
       validUntil: this.windowReads.overtaken ? Number.NEGATIVE_INFINITY : boundary.next,
       holders,
       live: this.incidentsLiveFacts(holders),
@@ -6219,7 +6217,7 @@ export class RuntimeHost implements LiveHost {
         incidents:
           incidents !== null &&
           incidents.seq === seq &&
-          this.now() < incidents.validUntil &&
+          (this.windowReads.overtaken || this.now() < incidents.validUntil) &&
           this.incidentsLiveFacts(incidents.holders) === incidents.live
             ? incidents.walk
             : null,
@@ -14228,38 +14226,6 @@ interface StampedIncidents {
   readonly validUntil: number
   readonly holders: ReadonlySet<string>
   readonly live: string
-}
-
-/**
- * Each part's coverage under one stamp: complete, partial with the rows it holds, or refused.
- * Questions and decisions are read from the worker's snapshot and filtered only by what is
- * archived, so a later write that overtook the snapshot leaves them complete while the archive
- * filter still matches the snapshot: the next look reads the write. The other parts mix that
- * snapshot with live state, so an overtaken snapshot leaves them partial.
- */
-function personsCoverage(
-  parts: Omit<PersonsQueue, 'published'>,
-  overtaken: boolean,
-  archiveMatches: boolean,
-): Record<PersonsPart, Coverage> {
-  const covers = {} as Record<PersonsPart, Coverage>
-  for (const part of PERSONS_PARTS) {
-    const value = parts[part]
-    const key = PERSONS_ROW_KEY[part] as (row: unknown) => string
-    covers[part] =
-      value === null
-        ? { population: 'persons', scope: part, complete: false, ids: [] }
-        : (!overtaken || (archiveMatches && (part === 'questions' || part === 'decisions'))) &&
-            everyRowWasRead(value)
-          ? { population: 'persons', scope: part, complete: true }
-          : {
-              population: 'persons',
-              scope: part,
-              complete: false,
-              ids: (value.rows as readonly unknown[]).map(key),
-            }
-  }
-  return covers
 }
 
 /** Each long field's kept file, under the resource id its row was given. */

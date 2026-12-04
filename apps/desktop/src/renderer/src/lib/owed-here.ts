@@ -3,9 +3,7 @@ import { providersNotChosenIn } from './agent-store'
 import type { AttentionRequest } from './attention'
 import type { PersonsQueue } from './persons-queue'
 import { isAnApproval } from './persons-queue-rows'
-
-/** The five lists of Waiting on you, in the order its pills draw them. */
-export type WaitingList = 'questions' | 'todo' | 'approvals' | 'work' | 'reply'
+import type { WaitingList } from './lists-behind'
 
 /**
  * What a person owes, split into the lists of Waiting on you: the rows of their own queue, the

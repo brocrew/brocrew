@@ -23,6 +23,8 @@ export type Coverage =
       readonly scope?: string
       readonly complete: false
       readonly ids: readonly string[]
+      /** Every row was read, and a newer write landed meanwhile: the next look reads it. */
+      readonly behind?: true
     }
 
 export interface Published {

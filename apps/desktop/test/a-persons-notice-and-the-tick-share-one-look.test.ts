@@ -239,7 +239,7 @@ describe('a persons notice and the tick share one look at the queue', () => {
     await screen.look()
     expect(screen.refs.escalated?.value).toEqual(good)
     expect(screen.refs.decided?.value).toEqual({ rows: [], rowsUnread: 0 })
-    expect(screen.refs.lastLookAnswered?.value).toEqual({ questions: false, decisions: true })
+    expect(screen.refs.lastLookAnswered?.value).toMatchObject({ questions: false, decisions: true })
     expect(screen.refs.lastAskLookAnswered?.value).toBe(false)
   })
 

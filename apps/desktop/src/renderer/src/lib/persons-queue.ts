@@ -1,4 +1,5 @@
 import type { PersonsQuestionsRead } from '../../../shared/persons-questions-read'
+import { listsOnlyBehind } from './lists-behind'
 import type {
   LedgerWalk,
   PersonsDecision,
@@ -603,6 +604,7 @@ export function createPersonsQueue(): PersonsQueue {
   return {
     view,
     looked: computed(() => looked.value),
+    listsBehind: computed(() => listsOnlyBehind(world.value.lastLookAnswered.covers)),
     namesakes: computed(() => namesakesIn(view.value?.rows ?? [])),
     limits,
     stalled,
