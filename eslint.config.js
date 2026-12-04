@@ -72,5 +72,17 @@ export default defineConfigWithVueTs(
     plugins: { 'worker-lifetime': { rules: { 'stop-and-join': noForcedSqliteWorkerTermination } } },
     rules: { 'worker-lifetime/stop-and-join': 'error' },
   },
+  {
+    // The UI reaches the app through its bridge adapter only, so a remote client can replace it.
+    name: 'brobot2/ui-bridge-edge',
+    files: ['apps/desktop/src/renderer/**/*.{ts,vue}'],
+    ignores: ['apps/desktop/src/renderer/src/client-provider/**'],
+    rules: {
+      'no-restricted-properties': [
+        'error',
+        { object: 'window', property: 'api', message: 'Reach the app through client-provider/.' },
+      ],
+    },
+  },
   configPrettier,
 )
