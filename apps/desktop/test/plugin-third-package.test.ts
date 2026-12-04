@@ -1,9 +1,12 @@
-import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises'
+import { execFileSync } from 'node:child_process'
+import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest'
 import { pluginSha256 } from '../src/main/plugins/package-digests'
 import { createPluginNodeHost, type PluginNodeProcess } from '../src/main/plugins/node-host'
 import { PLUGIN_HOST_SCRIPTS, preparePluginNodeRuntime } from '../src/main/plugins/node-runtime'
+import { realPath } from '../src/main/plugins/private-files'
 import { ownedPluginNodeProcess } from '../src/main/plugins/supervisor/node-host'
 import { createPluginToolBroker } from '../src/main/plugins/tool-broker'
 import { cleanupLifecycleFixtures, fixture } from './plugin-lifecycle-fixtures'
@@ -20,9 +23,9 @@ afterEach(async () => {
   }
 })
 
-async function runtimeAt(root: string) {
+const nodeName = process.platform === 'win32' ? 'node.exe' : 'node'
+async function writeRuntimeResources(root: string) {
   const resources = join(root, 'resources')
-  const nodeName = process.platform === 'win32' ? 'node.exe' : 'node'
   const binary = await readFile(process.execPath)
   await mkdir(join(resources, 'plugin-node'), { recursive: true })
   await writeFile(join(resources, 'plugin-node', nodeName), binary)
@@ -43,8 +46,28 @@ async function runtimeAt(root: string) {
       resolve(__dirname, '../resources/plugin-host', name),
       join(resources, 'plugin-host', name),
     )
-  return preparePluginNodeRuntime({ resourcesRoot: resources, durableRoot: join(root, 'runtimes') })
 }
+// One runtime folder for the file. Its first preparation copies and verifies the whole runtime and
+// its first start runs here, under the hook's limit: on hosted Windows that first-time work took
+// up to 22 s right after a heavy earlier file (cause not named), though about 1 s on its own. Each
+// case still runs the product's real preparation against it, which finds and verifies the kept copy.
+let shared: string
+const prepareRuntime = () =>
+  preparePluginNodeRuntime({
+    resourcesRoot: join(shared, 'resources'),
+    durableRoot: join(shared, 'runtimes'),
+  })
+beforeAll(async () => {
+  shared = realPath(
+    await mkdtemp(join(process.platform === 'win32' ? tmpdir() : '/tmp', 'fictional-runtime-')),
+  )
+  await writeRuntimeResources(shared)
+  const runtime = await prepareRuntime()
+  execFileSync(join(shared, 'runtimes', runtime.id, nodeName), ['--version'])
+})
+afterAll(async () => {
+  if (shared) await rm(shared, { recursive: true, force: true })
+})
 
 it.each([1, 2] as const)(
   'installs, starts, discovers and calls a format %s third-party Node MCP package',
@@ -82,7 +105,7 @@ it.each([1, 2] as const)(
     try {
       const host = createPluginNodeHost({
         root: join(f.root, 'node-host'),
-        runtime: await runtimeAt(f.parent),
+        runtime: await prepareRuntime(),
         readyMs: 5000,
       })
       teardowns.push(async () => {
