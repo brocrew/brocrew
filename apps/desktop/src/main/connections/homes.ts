@@ -5,7 +5,7 @@ import { providerSchema, type Provider } from '@brobot2/shared'
 import { providerAuthFromHomes } from '../providers'
 import { homeStrategyFor, legacyAuthOperations, runtimeFactoryFor } from '../providers'
 import type { ProviderAuthOps, ProviderHomeSeams, ProviderRuntimeSeams } from '../providers'
-import type { ProviderHomePaths } from '../providers/module'
+import type { ProviderHomePaths } from '@brobot2/runtime/provider-module'
 import {
   DEFAULT_PROFILE_ID,
   PATH_SEGMENT_RULE,

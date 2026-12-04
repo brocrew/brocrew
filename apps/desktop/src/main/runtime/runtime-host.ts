@@ -347,7 +347,7 @@ import { ReopenQueue } from './reopen-queue'
 import { type InstructionContext, type TheBuildRunning } from './factory-text'
 import { notesThatAppeared } from './memory-notes'
 import type { ProviderSignIn } from '@brobot2/runtime/provider-module'
-import type { ProviderAuthOps } from '../providers/auth-operations'
+import type { ProviderAuthOps } from '../providers'
 import type { GivenFolder } from '../../shared/work-folders'
 import { PROVIDER_NAME } from '../../shared/runtime-ipc'
 import type {

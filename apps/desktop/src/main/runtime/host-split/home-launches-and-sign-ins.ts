@@ -17,9 +17,12 @@ import {
 } from '@brobot2/runtime'
 import { errorMessage } from '@brobot2/runtime/wire-values'
 import type { HostedSession } from './hosted-session'
-import { providerAuthPolicies, providerDefinitions } from '../../providers/index'
+import {
+  providerAuthPolicies,
+  providerDefinitions,
+  type ProviderAuthOps,
+} from '../../providers/index'
 import { type ResourceClaim, claimResource } from '../held-resources'
-import type { ProviderAuthOps } from '../../providers/auth-operations'
 import type { ReopenedEvent } from '../../../shared/conversation-events'
 import type { WhatAReopenWaitsFor } from './reopens'
 import type { RuntimeHostDeps } from '../host-dependencies'

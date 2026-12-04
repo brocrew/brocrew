@@ -10,7 +10,6 @@ export type {
   HomeAuthOperations,
   ProviderHomeStrategy,
   ProviderConnectionOperations,
-  PreparedProviderLaunch,
 } from '@brobot2/runtime/provider-module'
 export type ProviderModule = PortableModule<DesktopProviderValues>
 export type ProviderModules = PortableModules<DesktopProviderValues>
