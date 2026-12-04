@@ -4,7 +4,7 @@ import { McpCallsInFlight } from '../../../packages/runtime/src/codex/external-m
 import { wordsForACard } from '../../../packages/runtime/src/words-on-a-card'
 import type { PermissionGrants } from '../../../packages/runtime/src/permission'
 import type { RuntimeEvent } from '@brobot2/runtime'
-import { transcriptEventForDisplay } from '../src/main/providers/error-presentation'
+import { transcriptEventForDisplay } from '../src/main/error-presentation'
 import { toWireEvent } from '../src/main/runtime/event-wire'
 import { applyEvent, createTranscript } from '../src/renderer/src/lib/transcript'
 import { keptInThisConversation, notKeptHere } from '../src/renderer/src/lib/standing-grants'

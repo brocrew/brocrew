@@ -1,5 +1,5 @@
-import type { TranscriptEvent } from '../../shared/conversation-events'
-import type { ErrorFacts } from '../../shared/error-facts'
+import type { TranscriptEvent } from './conversation-events'
+import type { ErrorFacts } from './error-facts'
 import { isRecord } from '@brobot2/runtime/wire-values'
 
 export const TURN_FAILED = 'turn failed'

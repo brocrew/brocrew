@@ -7,7 +7,7 @@ import { realPathOf, type ReadRefusal, type TextFile } from '../../read-text-fil
 import { importClaudeTranscript } from './import-transcript'
 import type { ProviderChildWorkRequest } from '../transcript-policy'
 import type { ChildWorkResult } from '../../../shared/runtime-ipc'
-import { errorFactsForEvent } from '../error-diagnostic'
+import { errorFactsForEvent } from '../../../shared/error-diagnostic'
 import { completeTranscriptLines } from '../complete-transcript-lines'
 /** Bound sidecar reads so an unexpectedly large file cannot stall the window. */
 const MAX_SIDECAR_BYTES = 64 * 1024

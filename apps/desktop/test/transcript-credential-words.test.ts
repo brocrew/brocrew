@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { transcriptEventForDisplay } from '../src/main/providers/error-presentation'
+import { transcriptEventForDisplay } from '../src/main/error-presentation'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { REOPEN_COSTS } from './helpers/reopen-costs'
 import {

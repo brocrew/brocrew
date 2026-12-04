@@ -18,7 +18,7 @@ import {
   startCodexLogin,
   type TransportFactory,
 } from '@brobot2/runtime/codex'
-import { ApiKeyUnreadableError } from '../api-key-error'
+import { ApiKeyUnreadableError } from '../../../shared/api-key-error'
 import { prepareStateHome } from '../home'
 import type {
   HomeAuthOperations,

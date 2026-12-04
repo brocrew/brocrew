@@ -14,7 +14,7 @@ import {
   acceptEvent,
 } from '../src/renderer/src/lib/session-record'
 import { legacyConversation, legacyEvents } from './fixtures/legacy-migration-data'
-import { transcriptMessageForDisplay } from '../src/main/providers/error-presentation'
+import { transcriptMessageForDisplay } from '../src/main/error-presentation'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { describe, expect, it } from 'vitest'
 

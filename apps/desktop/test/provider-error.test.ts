@@ -1,13 +1,13 @@
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { describe, expect, it } from 'vitest'
 import { eventForDisplay } from '../src/main/providers/claude/transcripts'
-import { transcriptMessageForDisplay } from '../src/main/providers/error-presentation'
+import { transcriptMessageForDisplay } from '../src/main/error-presentation'
 
 import {
   TURN_FAILED,
   providerErrorSentence,
   turnFailureDetail,
-} from '../src/main/providers/error-diagnostic'
+} from '../src/shared/error-diagnostic'
 import {
   applyEvent,
   createTranscript,

@@ -265,7 +265,7 @@ import {
   providerDefinitions,
   providerCatalogue as registeredProviderCatalogue,
 } from '../providers/index'
-import { transcriptMessageForDisplay } from '../providers/error-presentation'
+import { transcriptMessageForDisplay } from '../error-presentation'
 import { withManagedPluginAttachments, type CompactResult } from '@brobot2/runtime'
 import type { FilesLibraryRequest, FilesLibraryResult } from '../../shared/files-library'
 import type {

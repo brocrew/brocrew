@@ -1,6 +1,6 @@
 import { signInObservation } from '../src/main/providers/claude/sign-in-observation'
 import { providerDescriptor } from '@brobot2/shared'
-import { errorForDisplay, replacedSignInNotice } from '../src/main/providers/error-presentation'
+import { errorForDisplay, replacedSignInNotice } from '../src/main/error-presentation'
 import type { PersistedEventInfo, TranscriptEvent } from '../src/shared/conversation-events'
 import type { PieceRow } from '../src/shared/task-contracts'
 import { mkdtempSync, rmSync } from 'node:fs'

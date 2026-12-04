@@ -1,6 +1,6 @@
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { describe, expect, it } from 'vitest'
-import { transcriptEventForDisplay } from '../src/main/providers/error-presentation'
+import { transcriptEventForDisplay } from '../src/main/error-presentation'
 import { A_RENEWED_SIGN_IN_SAYS } from '../src/shared/a-renewed-sign-in'
 import {
   applyEvent,

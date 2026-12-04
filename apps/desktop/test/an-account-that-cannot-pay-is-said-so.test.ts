@@ -11,7 +11,7 @@ import { providerDescriptor, type Provider } from '@brobot2/shared'
 import {
   billingNotice as suppliedBillingNotice,
   transcriptMessageForDisplay,
-} from '../src/main/providers/error-presentation'
+} from '../src/main/error-presentation'
 import type { SessionStore } from '../src/main/db/session-store'
 import { ApiKeys, aLoginRunsWithoutAKey } from '../src/main/runtime/api-keys'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'

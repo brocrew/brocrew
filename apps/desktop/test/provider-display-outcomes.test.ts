@@ -1,10 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Provider } from '@brobot2/shared'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
-import {
-  errorForDisplay,
-  transcriptEventForDisplay,
-} from '../src/main/providers/error-presentation'
+import { errorForDisplay, transcriptEventForDisplay } from '../src/main/error-presentation'
 
 type ErrorEvent = Extract<TranscriptEvent, { type: 'error' }>
 function projected(event: ErrorEvent, owner?: Provider): ErrorEvent {

@@ -1,9 +1,9 @@
 import { errorPresentationSchema, type ErrorPresentation } from '@brobot2/runtime'
 import { SUPPORTED_PROVIDERS, providerDescriptor, type Provider } from '@brobot2/shared'
-import type { TranscriptEvent } from '../../shared/conversation-events'
-import type { ErrorFacts } from '../../shared/error-facts'
-import { errorFactsForEvent } from './error-diagnostic'
-import { providerDefinitions } from './index'
+import type { TranscriptEvent } from '../shared/conversation-events'
+import type { ErrorFacts } from '../shared/error-facts'
+import { errorFactsForEvent } from '../shared/error-diagnostic'
+import { providerDefinitions } from './providers'
 
 type ErrorEvent = Extract<TranscriptEvent, { type: 'error' }>
 type Display = Required<ErrorPresentation>

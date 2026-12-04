@@ -1,4 +1,4 @@
-import { transcriptMessageForDisplay } from '../src/main/providers/error-presentation'
+import { transcriptMessageForDisplay } from '../src/main/error-presentation'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { describe, expect, it } from 'vitest'
 import type { SessionRef } from '@brobot2/runtime'

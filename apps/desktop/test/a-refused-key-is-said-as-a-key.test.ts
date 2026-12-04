@@ -14,7 +14,7 @@ import { nativeTranscriptPath } from '../src/main/archive/native-file'
 import { RuntimeHost, type RuntimeEventSink } from '../src/main/runtime/runtime-host'
 import { theStallAndItsAsk } from '../src/main/runtime/reply-rails'
 import { applyEvent, createTranscript, type NoticeItem } from '../src/renderer/src/lib/transcript'
-import { transcriptEventForDisplay } from '../src/main/providers/error-presentation'
+import { transcriptEventForDisplay } from '../src/main/error-presentation'
 import { derivePieces } from '../src/shared/tasks'
 import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
 

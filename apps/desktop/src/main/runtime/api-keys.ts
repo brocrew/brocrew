@@ -5,8 +5,8 @@ import { providerDescriptor, SUPPORTED_PROVIDERS, type Provider } from '@brobot2
 import type { ApiKeyCheck, ApiKeyStatus } from '../../shared/runtime-ipc'
 import type { SealedApiKeys } from '../database/sealed-api-keys'
 import { writeAtomically } from '../recovery/files'
-import { ApiKeyUnreadableError, SAVED_KEY_UNREADABLE } from '../providers/api-key-error'
-export { ApiKeyUnreadableError } from '../providers/api-key-error'
+import { ApiKeyUnreadableError, SAVED_KEY_UNREADABLE } from '../../shared/api-key-error'
+export { ApiKeyUnreadableError } from '../../shared/api-key-error'
 
 /** Saved API keys, in the clear, readable by the person's own account only. */
 export const API_KEYS_FILE = 'api-keys.json'

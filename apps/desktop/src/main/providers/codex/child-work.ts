@@ -3,7 +3,7 @@ import { readChildFile, MAX_CHILD_WORK_BYTES } from '../../child-work-file'
 import { importCodexRollout } from './import-transcript'
 import type { ProviderChildWorkRequest } from '../transcript-policy'
 import type { ChildWorkResult } from '../../../shared/runtime-ipc'
-import { errorFactsForEvent } from '../error-diagnostic'
+import { errorFactsForEvent } from '../../../shared/error-diagnostic'
 import { completeTranscriptLines } from '../complete-transcript-lines'
 export function readChild(request: ProviderChildWorkRequest): ChildWorkResult {
   if (request.part !== 'transcript') return { ok: false, reason: 'unsupported' }

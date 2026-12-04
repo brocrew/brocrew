@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { providerDescriptor } from '@brobot2/shared'
 import { parseRuntimeEvent, type RuntimeEvent } from '@brobot2/runtime'
-import { errorForDisplay } from '../src/main/providers/error-presentation'
+import { errorForDisplay } from '../src/main/error-presentation'
 import { eventForDisplay, transcripts } from '../src/main/providers/claude/transcripts'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 

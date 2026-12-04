@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import { F093World, waitFor } from './lib/f093-host'
 import { legacyConversation, legacyEvents } from './fixtures/legacy-migration-data'
-import { transcriptMessageForDisplay } from '../src/main/providers/error-presentation'
+import { transcriptMessageForDisplay } from '../src/main/error-presentation'
 import {
   createSessionRecord,
   acceptEvent,
