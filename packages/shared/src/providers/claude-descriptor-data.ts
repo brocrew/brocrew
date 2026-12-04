@@ -23,11 +23,6 @@ export const CLAUDE_DESCRIPTOR_DATA = {
     },
   },
   debugOnly: false,
-  nativeSkills: true,
-  nativePlugins: true,
-  nativeMemory: true,
-  nativeArchive: true,
-  instructionPlacement: 'sdk-context',
   ownNotesPlacement: 'profile-bundle',
   connectionKind: 'standard',
   connections: {
@@ -39,13 +34,11 @@ export const CLAUDE_DESCRIPTOR_DATA = {
   programName: 'Claude Code',
   signIn: {
     changeReaches: 'every-life',
-    accountIsSignIn: false,
     changeWords: 'this computer has moved on to a different one since — a renewal counts',
     manualProbe: true,
     manualProbeSuccess: 'Claude sign-in works.',
   },
   skillReminderPrefix: 'brobot:',
-  usageWindows: ['5-hour', 'weekly'],
   commandPrefix: '/',
   approval: {
     autoNote: '⚠ approvals: Auto — nothing is asked',

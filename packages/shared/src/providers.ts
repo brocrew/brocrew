@@ -8,11 +8,6 @@ export interface ProviderDescriptor {
   readonly displayName: string
   readonly defaultModelByName: { readonly model: string; readonly effort: string } | null
   readonly debugOnly: boolean
-  readonly nativeSkills: boolean
-  readonly nativePlugins: boolean
-  readonly nativeMemory: boolean
-  readonly nativeArchive: boolean
-  readonly instructionPlacement: 'sdk-context' | 'native-file'
   readonly ownNotesPlacement: 'profile-bundle' | 'first-lead'
   readonly connectionKind: 'standard'
   readonly connections: ProviderConnectionCapabilities
@@ -22,8 +17,6 @@ export interface ProviderDescriptor {
   readonly signIn: {
     /** Which running lives a change of sign-in reaches: every one, or those on that sign-in. */
     readonly changeReaches: 'every-life' | 'lives-on-the-sign-in'
-    /** Whether the sign-in tag already names the account, rather than only its login. */
-    readonly accountIsSignIn: boolean
     readonly changeWords: string
     readonly manualProbe: boolean
     /** Words supplied after the provider confirms its explicit sign-in check. */
@@ -44,7 +37,6 @@ export interface ProviderDescriptor {
     }
   }
   readonly skillReminderPrefix: string
-  readonly usageWindows: readonly string[]
   readonly commandPrefix: string
   readonly defaults: { readonly conversation: boolean; readonly identity: boolean }
   readonly approval: {

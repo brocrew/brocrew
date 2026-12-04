@@ -23,11 +23,6 @@ export const CODEX_DESCRIPTOR_DATA = {
     },
   },
   debugOnly: false,
-  nativeSkills: true,
-  nativePlugins: true,
-  nativeMemory: true,
-  nativeArchive: true,
-  instructionPlacement: 'native-file',
   ownNotesPlacement: 'first-lead',
   connectionKind: 'standard',
   connections: {
@@ -39,13 +34,11 @@ export const CODEX_DESCRIPTOR_DATA = {
   programName: 'Codex',
   signIn: {
     changeReaches: 'lives-on-the-sign-in',
-    accountIsSignIn: true,
     changeWords: 'the workspace’s Codex sign-in has moved to another account since',
     manualProbe: false,
     manualProbeSuccess: undefined,
   },
   skillReminderPrefix: '',
-  usageWindows: ['weekly'],
   commandPrefix: '$',
   approval: {
     autoNote: '⚠ approvals: Auto — nothing is asked · sandbox OFF',
