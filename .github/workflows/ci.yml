@@ -19,15 +19,40 @@ on:
 permissions:
   contents: read
 
-# One run per branch at a time. A push made while a run is going waits, and replaces any run
-# already waiting, so no run is cut short and the newest commit is always the next one checked.
+# Each pushed commit has a group of its own, so a later landing never replaces the run that has to
+# check an earlier one. Runs started by hand go one per branch at a time: a new one waits, and
+# replaces any already waiting.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event_name == 'push' && github.sha || github.ref }}
   cancel-in-progress: false
 
 jobs:
+  # A landing fast-forwards main to a commit this workflow already passed on its gate branch, so
+  # that push skips the jobs below. A commit with no passing run, or a failed lookup, runs them all.
+  # Main's Code health run still saves the Linux pnpm cache that gate branches restore.
+  gated:
+    name: already passed
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    outputs:
+      passed: ${{ steps.look.outputs.passed }}
+    steps:
+      - name: Find a passing run of this commit
+        id: look
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          runs="repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs"
+          count=$(gh api "$runs?head_sha=$GITHUB_SHA&event=workflow_dispatch&status=success" --jq .total_count) || count=0
+          if [ "$count" -gt 0 ]; then echo passed=true >> "$GITHUB_OUTPUT"; fi
+
   plugins:
     name: plugins
+    needs: gated
+    if: ${{ !cancelled() && needs.gated.outputs.passed != 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
@@ -65,6 +90,8 @@ jobs:
 
   check:
     name: ${{ matrix.check }}
+    needs: gated
+    if: ${{ !cancelled() && needs.gated.outputs.passed != 'true' }}
     runs-on: ubuntu-latest
     env:
       ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
@@ -98,6 +125,8 @@ jobs:
 
   test:
     name: test ${{ matrix.shard }}/${{ strategy.job-total }}
+    needs: gated
+    if: ${{ !cancelled() && needs.gated.outputs.passed != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     strategy:
@@ -141,6 +170,8 @@ jobs:
   # invocations in turn; each browser exits with its group. Measured: about 4 GB at most.
   dom:
     name: dom (in groups) ${{ matrix.part }}/4
+    needs: gated
+    if: ${{ !cancelled() && needs.gated.outputs.passed != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     strategy:
