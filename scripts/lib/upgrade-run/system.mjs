@@ -216,6 +216,9 @@ public class UpgradeWindows {
   [DllImport("user32.dll")] public static extern bool IsWindowEnabled(IntPtr h);
   [DllImport("user32.dll")] public static extern IntPtr GetWindow(IntPtr h, uint relation);
   [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint message, IntPtr w, IntPtr l);
+  [StructLayout(LayoutKind.Sequential)] public struct Rect { public int Left, Top, Right, Bottom; }
+  [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out Rect rect);
+  [DllImport("user32.dll")] public static extern int GetWindowLong(IntPtr h, int index);
   public static List<string[]> Of(uint wanted) {
     var rows = new List<string[]>();
     EnumWindows((h, l) => {
@@ -223,8 +226,10 @@ public class UpgradeWindows {
       if (pid == wanted) {
         var kind = new StringBuilder(256); var title = new StringBuilder(256);
         GetClassName(h, kind, 256); GetWindowText(h, title, 256);
+        Rect box; GetWindowRect(h, out box);
         rows.Add(new string[] { h.ToInt64().ToString(), kind.ToString(), title.ToString(),
-          IsWindowVisible(h).ToString(), IsWindowEnabled(h).ToString(), GetWindow(h, 4).ToInt64().ToString() });
+          IsWindowVisible(h).ToString(), IsWindowEnabled(h).ToString(), GetWindow(h, 4).ToInt64().ToString(),
+          box.Left + "," + box.Top + "," + box.Right + "," + box.Bottom, GetWindowLong(h, -16).ToString("X8"), GetWindowLong(h, -20).ToString("X8") });
       }
       return true;
     }, IntPtr.Zero);
@@ -256,7 +261,30 @@ function askTheAppToClose(pid) {
   )
 }
 
+/** The windows of `pid` with their place and style, the pointer, and the screen saved to `picture`. */
+function windowsAndScreen(pid, picture) {
+  const script = [
+    '[Console]::OutputEncoding = [System.Text.Encoding]::UTF8',
+    USER32,
+    'Add-Type -AssemblyName System.Windows.Forms, System.Drawing',
+    `$rows = @(foreach ($r in [UpgradeWindows]::Of(${String(pid)})) { [pscustomobject]@{ handle = $r[0]; class = $r[1]; title = $r[2]; visible = $r[3]; owner = $r[5]; rect = $r[6]; style = $r[7]; exStyle = $r[8] } })`,
+    '$pointer = [System.Windows.Forms.Cursor]::Position',
+    "$second = @($rows | Where-Object { $_.class -eq 'Chrome_WidgetWin_1' -and $_.visible -eq 'True' }).Count -gt 1",
+    `if ($second) { $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds; $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height; $g = [System.Drawing.Graphics]::FromImage($bmp); $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size); $bmp.Save('${picture.replaceAll("'", "''")}', [System.Drawing.Imaging.ImageFormat]::Png) }`,
+    'ConvertTo-Json -Compress -Depth 4 -InputObject @([pscustomobject]@{ pointer = "$($pointer.X),$($pointer.Y)"; windows = $rows })',
+    'exit 0',
+  ].join('\n')
+  const encoded = Buffer.from(script, 'utf16le').toString('base64')
+  return rowsOf(
+    run('powershell.exe', ['-NoProfile', '-NonInteractive', '-EncodedCommand', encoded], {
+      timeout: 60_000,
+      windowsHide: true,
+    }),
+  )
+}
+
 export {
+  windowsAndScreen,
   askTheAppToClose,
   run,
   appsEntries,

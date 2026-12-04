@@ -30,7 +30,7 @@ import {
   installedProgram,
   setRunning,
 } from './settings.mjs'
-import { run, windowsProcesses, alive, askTheAppToClose } from './system.mjs'
+import { run, windowsProcesses, alive, askTheAppToClose, windowsAndScreen } from './system.mjs'
 import {
   askThePluginServiceToStop,
   endThePluginService,
@@ -468,8 +468,15 @@ const wholeLog = (stage, options) => startupLogEvidence(evidence, check, holds, 
 async function quit(stage) {
   const { pid } = running
   let asked
-  if (os === 'windows') asked = askTheAppToClose(pid)
-  else process.kill(pid, 'SIGTERM')
+  if (os === 'windows') {
+    try {
+      const name = `${running.stage}-before-close`
+      keep(`${name}-windows.json`, windowsAndScreen(pid, join(evidence, `${name}-screen.png`)))
+    } catch (error) {
+      say(`(no windows before the close: ${error.message})`)
+    }
+    asked = askTheAppToClose(pid)
+  } else process.kill(pid, 'SIGTERM')
   const ended = await until(
     () => (!alive(pid) && (os !== 'windows' || windowsProcesses().length === 0) ? true : null),
     90_000,
