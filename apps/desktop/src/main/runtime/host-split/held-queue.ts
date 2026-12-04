@@ -8,6 +8,7 @@ import { type Provider } from '@brobot2/shared'
 import { recheckHandedPaths } from '../handed-path'
 import type { RuntimeChangeMessage } from '../../../shared/runtime-ipc'
 import { MAX_TURN_PARTS } from '../../../shared/runtime-ipc'
+import type { PressStamp } from '../../../shared/mailbox'
 import type { HandedPath } from '../../../shared/attachment-contracts'
 import type { QueuedMessageEvent, MailboxKind } from '../../../shared/conversation-events'
 import type { WaitingMessage } from '../../db/session-store'
@@ -38,6 +39,7 @@ type HeldQueueDeps = Pick<RuntimeHostDeps, 'store'>
 
 /** What HeldQueue reaches in RuntimeHost, each read only when called. */
 interface HeldQueueHost {
+  anEarlierPressIsUnsettled(conversation: string, pressed: PressStamp): boolean
   aContinuationLetGo(conversation: string, noticeId: string, why: NotContinuedBecause): void
   aServiceBrief(session: HostedSession, queued: QueuedMessage): boolean
   compactBeforeTheNextInput(session: HostedSession): void
@@ -422,6 +424,12 @@ export class HeldQueue {
     const taking: QueuedMessage[] = []
     for (const queued of session.mailbox) {
       if (queued.retryAfterUsageRefusal !== undefined || (onlyAPersons && !aPersonsOwn(queued)))
+        continue
+      // Card 743 · a press waits for an earlier press still in its checks; other words go.
+      if (
+        queued.pressed !== undefined &&
+        this.host.anEarlierPressIsUnsettled(session.id, queued.pressed)
+      )
         continue
       if (
         this.goesAlone(session, queued.text, queued.origin ?? null) ||

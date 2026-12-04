@@ -7,14 +7,14 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { type AgentRuntime } from '@brobot2/runtime'
 import { FakeRuntime } from '@brobot2/runtime/testing'
 import type { Provider, SessionStatus } from '@brobot2/shared'
-import { NULL_SESSION_STORE } from './lib/null-session-store'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { describeUnavailable } from '../src/main/runtime/session-unavailable'
 import { messageNamingItsSender, THE_PERSON_AT_A_WINDOW } from '../src/main/runtime/turn-origin'
 import { sinkOwnerId } from '../src/main/runtime/window-caller'
 import { withoutWhatThisAppAdds } from './lib/what-this-app-adds'
 import { deferred } from './helpers/quit-open-list-cases'
-import { RecordingSink, neutralHostDeps } from './lib/host-fixture'
+import { RecordingSink } from './lib/host-fixture'
+import { aQueueHost, fakeWithHandles } from './lib/queue-host'
 
 /**
  * **Send while it is working — interrupt, or queue (077).**
@@ -43,27 +43,6 @@ import { RecordingSink, neutralHostDeps } from './lib/host-fixture'
 const waitFor = (predicate: () => boolean, what: string, timeoutMs = 2000) =>
   pollUntil(predicate, what, { timeoutMs, intervalMs: 5 })
 
-const bound = <T extends object>(target: T, prop: string | symbol): unknown => {
-  const value = Reflect.get(target, prop) as unknown
-  return typeof value === 'function' ? value.bind(target) : value
-}
-
-/** A `FakeRuntime` whose session handles answer a prop through `override` when it returns one. */
-function fakeWithHandles(
-  override: (handle: Awaited<ReturnType<AgentRuntime['start']>>, prop: string | symbol) => unknown,
-): (provider: Provider) => AgentRuntime {
-  return (provider) =>
-    new Proxy(new FakeRuntime(provider), {
-      get(target, prop) {
-        if (prop !== 'start') return bound(target, prop)
-        return async (opts: Parameters<AgentRuntime['start']>[0]) => {
-          const handle = await target.start(opts)
-          return new Proxy(handle, { get: (h, p) => override(h, p) ?? bound(h, p) })
-        }
-      },
-    }) as AgentRuntime
-}
-
 describe('a message sent while a turn is running (077)', () => {
   let userData: string
   let host: RuntimeHost
@@ -80,22 +59,7 @@ describe('a message sent while a turn is running (077)', () => {
   function buildHost(
     createRuntime: (provider: Provider) => AgentRuntime = (provider) => new FakeRuntime(provider),
   ): RuntimeHost {
-    return new RuntimeHost({
-      store: NULL_SESSION_STORE,
-      ...neutralHostDeps(() => userData),
-      createRuntime,
-      prepareProviderHome: (provider) => join(userData, 'provider-homes', provider),
-      providerHomePath: (provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => requested ?? join(userData, 'scratch', sessionId),
-      newSessionId: () => `sess_${++sessions}`,
-      readProviderConfig: (provider, home) => ({
-        home,
-        homeEnv: provider === 'claude' ? 'CLAUDE_CONFIG_DIR' : 'CODEX_HOME',
-        model: 'm',
-        authNote: null,
-        files: [],
-      }),
-    })
+    return aQueueHost(userData, () => `sess_${++sessions}`, createRuntime)
   }
 
   beforeEach(() => {

@@ -632,6 +632,7 @@ export class DeliveryAndWindow {
           : { unansweredQuestion: held.unansweredQuestion }),
         ...(held.asks === undefined ? {} : { asks: held.asks }),
         ...(held.messageAct === undefined ? {} : { messageAct: held.messageAct }),
+        ...(held.pressed === undefined ? {} : { pressed: held.pressed }),
         ...(held.providerFailureHolder === undefined
           ? {}
           : { providerFailureHolder: held.providerFailureHolder }),

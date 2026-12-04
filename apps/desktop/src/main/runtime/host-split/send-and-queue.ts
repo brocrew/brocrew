@@ -25,6 +25,7 @@ import { AStartAfterItsWordsWereKept } from './deliveries'
 import type { HostedSession } from './hosted-session'
 import type { SessionSlot } from './session-slot'
 import { WHAT_A_MESSAGE_NOBODY_DECLARED_SAYS } from './whose-words'
+import { heldOrder, type PressStamp } from '../../../shared/mailbox'
 import { randomUUID } from 'node:crypto'
 import type { DeliveryAndWindow } from './delivery-and-window'
 import type { QueuedDeliveries } from './queued-deliveries'
@@ -35,6 +36,7 @@ import type { TurnGate } from './turn-gate'
 /** What SendAndQueue reaches in RuntimeHost, each read only when called. */
 interface SendAndQueueHost {
   interruptWaitMs(): number
+  now(): number
   slots(): Map<string, SessionSlot>
   aPersonsWindowTakesIt(sessionId: string, window: RuntimeEventSink | null): ResumedSession | null
   aReopenCarriesIt(error: unknown, by: Caller, session: HostedSession): boolean
@@ -319,6 +321,83 @@ export class SendAndQueue {
     says: AgentMessageKind = WHAT_A_MESSAGE_NOBODY_DECLARED_SAYS,
     onRecipient?: (recipient: string) => void,
   ): Promise<QueueOutcome> {
+    if (!aPersonIsAsking(by)) {
+      return this.queueNow(sessionId, text, by, attachments, kind, facts, says, onRecipient)
+    }
+    // Card 743 · a person's press takes its place in the held order as it is pressed, and a later
+    // press is held behind it until it is held, sent or refused, its words' next start included.
+    const pressed = this.stampAPress(sessionId)
+    const unsettled = this.unsettledPresses.get(sessionId) ?? []
+    this.unsettledPresses.set(sessionId, [...unsettled, pressed])
+    const outcome = this.queueNow(
+      sessionId,
+      text,
+      by,
+      attachments,
+      kind,
+      facts,
+      says,
+      onRecipient,
+      pressed,
+    )
+    const settle = (): void => {
+      const left = (this.unsettledPresses.get(sessionId) ?? []).filter((one) => one !== pressed)
+      if (left.length === 0) this.unsettledPresses.delete(sessionId)
+      else this.unsettledPresses.set(sessionId, left)
+      // Only a later press held behind this one needs the flush; anything else goes as it would.
+      const session = this.host.slots().get(this.host.theOneInItsPlace(sessionId))?.session
+      const waitedBehindIt = session?.mailbox.some(
+        (one) =>
+          one.pressed !== undefined &&
+          heldOrder({ pressed, since: pressed.at }, { pressed: one.pressed, since: one.since }) < 0,
+      )
+      if (session != null && waitedBehindIt === true) this.host.flushQueued(session)
+    }
+    void outcome.then(settle, settle)
+    return outcome
+  }
+
+  /** Per conversation, a person's Queue presses not yet held, sent or refused. */
+  private readonly unsettledPresses = new Map<string, readonly PressStamp[]>()
+  private presses = 0
+
+  /** Whether a press made before `pressed` is not yet held, sent or refused. */
+  anEarlierPressIsUnsettled(conversation: string, pressed: PressStamp): boolean {
+    return this.unsettledPressesOf(conversation).some(
+      (one) => heldOrder({ pressed: one, since: one.at }, { pressed, since: pressed.at }) < 0,
+    )
+  }
+
+  /** Presses made to this conversation, or to one it took the place of. */
+  private unsettledPressesOf(conversation: string): PressStamp[] {
+    const itself = this.host.theOneInItsPlace(conversation)
+    return [...this.unsettledPresses].flatMap(([address, presses]) =>
+      this.host.theOneInItsPlace(address) === itself ? presses : [],
+    )
+  }
+
+  /** Never before anything already held there, so a clock set back cannot put a press ahead. */
+  private stampAPress(conversation: string): PressStamp {
+    const held = this.host.slots().get(this.host.theOneInItsPlace(conversation))?.session?.mailbox
+    const newest = Math.max(
+      0,
+      ...(held ?? []).map((one) => one.pressed?.at ?? one.since),
+      ...this.unsettledPressesOf(conversation).map((one) => one.at),
+    )
+    return { at: Math.max(this.host.now(), newest), n: ++this.presses }
+  }
+
+  private queueNow(
+    sessionId: string,
+    text: string,
+    by: Caller,
+    attachments: readonly HandedPath[],
+    kind: MailboxKind,
+    facts: FactsAQueueCarries,
+    says: AgentMessageKind,
+    onRecipient?: (recipient: string) => void,
+    pressed?: PressStamp,
+  ): Promise<QueueOutcome> {
     // ⚠️ **Not `async`, and that is a timing fact rather than style** (657). An `async` method that
     // returns another's promise resolves several microtasks later than that promise does, and a
     // caller that looks at the conversation the moment this answers — `648`'s own tests do — would
@@ -336,7 +415,18 @@ export class SendAndQueue {
       return Promise.reject(error)
     }
     const into = (to: string, onAStop?: (to: string) => Promise<QueueOutcome>) =>
-      this.host.queueAs(to, text, by, attachments, kind, facts, says, 'as-it-finds-it', onAStop)
+      this.host.queueAs(
+        to,
+        text,
+        by,
+        attachments,
+        kind,
+        facts,
+        says,
+        'as-it-finds-it',
+        onAStop,
+        pressed,
+      )
     const startedThenHandedOver = (address: string): Promise<QueueOutcome> =>
       this.host.deliverWhenItRuns(
         address,

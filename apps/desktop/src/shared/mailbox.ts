@@ -1,4 +1,7 @@
 import type { MailboxKind, PersistedEventInfo } from './conversation-events'
+import type { PressStamp } from './message-events'
+
+export type { PressStamp }
 
 /**
  * 🔴 **The mailbox, DERIVED — what one conversation was handed to read, in order, and how each of
@@ -19,7 +22,7 @@ import type { MailboxKind, PersistedEventInfo } from './conversation-events'
  * startup and writes the ending the crash could not — and which already selects **every** unended
  * message per session rather than one, so it needed no change for a mailbox that holds several.
  *
- * ## ⛔ This module imports one TYPE and nothing else
+ * ## ⛔ This module imports types and nothing else
  *
  * The same property `tasks.ts` has, for the same reason: *"the mailbox is a function of the ledger"*
  * is checked by the compiler on every build rather than by a test that has to remember to drop
@@ -28,11 +31,35 @@ import type { MailboxKind, PersistedEventInfo } from './conversation-events'
  *
  * ## ⚠️ Order is a fact
  *
- * ⛔ **Ledger order is delivery order**, and this fold preserves it because it walks the entries
- * once and appends. `394` §5: *"say what happens to a question that arrives while an earlier one is
- * unanswered, and make it a property somebody can read."* This is that property — the answer is
- * that it takes the next slot, and both are then delivered in the order they arrived.
+ * ⛔ **Held order is delivery order** ({@link heldOrder}): a person's Queue press by when it was
+ * pressed, anything else by when it was held, and ledger order between equals. `394` §5: *"say what
+ * happens to a question that arrives while an earlier one is unanswered, and make it a property
+ * somebody can read."* This is that property — the answer is that it takes the next slot, and both
+ * are then delivered in the order they arrived; card 743 · a person's two Queue presses go in the
+ * order they were pressed, whichever's checks ended first.
  */
+
+/** A stored press stamp, or `undefined` when missing or misshapen: its hold time then counts. */
+export function aPressStamp(value: unknown): PressStamp | undefined {
+  if (typeof value !== 'object' || value === null) return undefined
+  const { at, n } = value as { at?: unknown; n?: unknown }
+  if (typeof at !== 'number' || !Number.isFinite(at) || typeof n !== 'number') return undefined
+  return Number.isSafeInteger(n) && n > 0 ? { at, n } : undefined
+}
+
+/**
+ * The one held order: a press by its stamp, anything else by when it was held. Sort with a stable
+ * sort over ledger order, so equals keep the order they were written in.
+ */
+export function heldOrder(
+  a: { readonly pressed?: PressStamp; readonly since: number },
+  b: { readonly pressed?: PressStamp; readonly since: number },
+): number {
+  return (
+    (a.pressed?.at ?? a.since) - (b.pressed?.at ?? b.since) ||
+    (a.pressed?.n ?? 0) - (b.pressed?.n ?? 0)
+  )
+}
 
 /** How a held message stopped being held — `UnqueuedMessageEvent.reason`, as this fold reads it. */
 export const MAILBOX_ENDINGS = ['sent', 'cancelled', 'retracted', 'abandoned', 'handover'] as const
@@ -53,6 +80,8 @@ export interface MailboxEntry {
   readonly text: string
   /** Epoch ms it was queued — the `at` of the event, not of anything derived from it. */
   readonly since: number
+  /** A person's Queue press: where it stands in the held order. */
+  readonly pressed?: PressStamp
   /**
    * 🔴 **How it ended, or `null` because nothing has said.**
    *
@@ -66,7 +95,7 @@ export interface MailboxEntry {
 }
 
 /**
- * 🔴 **One session's ledger folded into the messages it was handed, in arrival order.**
+ * 🔴 **One session's ledger folded into the messages it was handed, in held order.**
  *
  * ⛔ **Pure, total, and ordered by the ledger it was given.** The caller supplies entries in ordinal
  * order — every reader in the app already does — and the fold walks them once.
@@ -84,11 +113,13 @@ export function mailboxOf(entries: readonly PersistedEventInfo[]): readonly Mail
     if (event.type === 'message_queued') {
       if (event.messageId === undefined) continue
       held.set(event.messageId, rows.length)
+      const pressed = aPressStamp(event.pressed)
       rows.push({
         messageId: event.messageId,
         kind: event.kind ?? 'work',
         text: event.text,
         since: entry.at,
+        ...(pressed === undefined ? {} : { pressed }),
         ending: null,
         endedAt: null,
       })
@@ -106,5 +137,5 @@ export function mailboxOf(entries: readonly PersistedEventInfo[]): readonly Mail
       held.delete(event.messageId)
     }
   }
-  return rows
+  return rows.sort(heldOrder)
 }

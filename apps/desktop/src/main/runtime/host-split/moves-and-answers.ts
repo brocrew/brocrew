@@ -216,6 +216,7 @@ export class MovesAndAnswers {
       ...(row.retryAfterUsageRefusal === undefined
         ? {}
         : { retryAfterUsageRefusal: row.retryAfterUsageRefusal }),
+      ...(row.pressed === undefined ? {} : { pressed: row.pressed }),
       ...(row.providerFailureHolder === undefined
         ? {}
         : { providerFailureHolder: row.providerFailureHolder }),

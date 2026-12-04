@@ -1,3 +1,4 @@
+import { aPressStamp, heldOrder } from '../../../shared/mailbox'
 import { capabilitiesFor, isAvailable, SUPPORTED_PROVIDERS } from '@brobot2/runtime'
 import type { Provider } from '@brobot2/shared'
 import type { UserTurnEvent } from '../../../shared/human-answer-contracts'
@@ -499,7 +500,7 @@ export function createPieceFoldsPart(deps: PieceFoldsPartDeps) {
         row.payload !== null &&
         lastTornEnding <= row.ordinal,
     )
-    return rows.flatMap((row) => {
+    const waiting = rows.flatMap((row) => {
       const stored = aStoredObject(row.payload)
       const messageId = stored?.messageId
       if (stored === null || typeof messageId !== 'string') return []
@@ -515,6 +516,7 @@ export function createPieceFoldsPart(deps: PieceFoldsPartDeps) {
         stored.appNotice,
         stored.providerFailureHolder,
       )
+      const pressed = aPressStamp(stored.pressed)
       const retry = stored.retryAfterUsageRefusal as
         { account?: unknown; at?: unknown } | null | undefined
       return [
@@ -539,9 +541,11 @@ export function createPieceFoldsPart(deps: PieceFoldsPartDeps) {
           ...(theQuestionItAsks(stored.asks) ?? {}),
           ...(unansweredQuestion === undefined ? {} : { unansweredQuestion }),
           ...(isAStoredId(stored.messageAct) ? { messageAct: stored.messageAct } : {}),
+          ...(pressed === undefined ? {} : { pressed }),
         },
       ]
     })
+    return waiting.sort((a, b) => heldOrder({ ...a, since: a.at }, { ...b, since: b.at }))
   }
 
   /** One ledger's pieces, and where their fold stood after its last row, to carry it forward. */

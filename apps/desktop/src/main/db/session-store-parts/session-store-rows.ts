@@ -1,3 +1,4 @@
+import type { PressStamp } from '../../../shared/mailbox'
 import type { GivenInput } from '../../../shared/documents'
 import { type RowsUnread, type SkipNote } from '../../../shared/rows-unread'
 import type {
@@ -119,6 +120,7 @@ export interface WaitingMessage {
   readonly asks?: TheQuestionItAsks
   readonly unansweredQuestion?: TheQuestionItAsks
   readonly messageAct?: string
+  readonly pressed?: PressStamp
 }
 
 export interface AdoptedSessionRecord {

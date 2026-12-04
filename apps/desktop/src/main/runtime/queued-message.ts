@@ -1,3 +1,4 @@
+import type { PressStamp } from '../../shared/mailbox'
 import type { HandedPath } from '../../shared/attachment-contracts'
 import type {
   MailboxKind,
@@ -148,6 +149,8 @@ export interface QueuedMessage {
   readonly asks?: TheQuestionItAsks
   readonly unansweredQuestion?: TheQuestionItAsks
   readonly messageAct?: string
+  /** A person's Queue press: where it stands in the held order. */
+  readonly pressed?: PressStamp
   /**
    * 🔴 **Who these words came from, when they are somebody's own** (414) — see {@link TurnOrigin}.
    *
@@ -231,6 +234,7 @@ export function rowOfHeldMessage(held: QueuedMessage): QueuedMessageEvent {
       ? {}
       : { providerFailureHolder: held.providerFailureHolder }),
     ...(held.messageAct === undefined ? {} : { messageAct: held.messageAct }),
+    ...(held.pressed === undefined ? {} : { pressed: held.pressed }),
     ...(held.retryAfterUsageRefusal === undefined
       ? {}
       : { retryAfterUsageRefusal: held.retryAfterUsageRefusal }),

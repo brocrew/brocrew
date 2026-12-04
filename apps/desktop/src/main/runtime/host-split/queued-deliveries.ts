@@ -21,6 +21,7 @@ import { errorMessage } from '@brobot2/runtime/wire-values'
 import { ItStoppedUnderTheDelivery } from './deliveries'
 import { TurnInProgress } from '@brobot2/runtime'
 import { newQueuedMessageId, rowOfHeldMessage, type QueuedMessage } from '../queued-message'
+import { heldOrder, type PressStamp } from '../../../shared/mailbox'
 import { whoseWordsTheseAre, type WhatTheGateDecided, type WhatTheGateIsAsked } from './whose-words'
 import type { HostedSession } from './hosted-session'
 import type { ModelAndEffort } from '../../../shared/model-choice-contracts'
@@ -106,6 +107,7 @@ interface QueuedDeliveriesHost {
   now(): number
   slots(): ReadonlyMap<string, SessionSlot>
   deliveryWaitMs(): number
+  anEarlierPressIsUnsettled(conversation: string, pressed: PressStamp): boolean
   profileOf(): (conversation: string) => string | null
   homeCopies(): ReadonlyMap<
     Provider,
@@ -217,6 +219,8 @@ export class QueuedDeliveries {
      * the answer. ⛔ Absent inside that path, which a second entry would wait on for ever.
      */
     onAStop?: (to: string) => Promise<QueueOutcome>,
+    /** A person's Queue press: where it stands in the held order, kept through a lost race. */
+    pressed?: PressStamp,
   ): Promise<QueueOutcome> {
     // Messages share the reach check with sendAs. Give already resolved its recipient.
     const session =
@@ -292,7 +296,10 @@ export class QueuedDeliveries {
     // at the reset ({@link itWaitsForItsLimit}).
     let idle = false
     if (!itsSignInMovedOn && !itsQuestionIsOver) {
-      const straightIn = this.host.itTakesAMessageStraightIn(session, mode)
+      // Card 743 · a press behind an earlier press still in its checks is held, never sent first.
+      const straightIn =
+        this.host.itTakesAMessageStraightIn(session, mode) &&
+        (pressed === undefined || !this.host.anEarlierPressIsUnsettled(sessionId, pressed))
       // A held message needs the current limit fact before its first publication too.
       idle = !this.host.itWaitsForItsLimit(session, from?.who === 'a-person') && straightIn
     }
@@ -354,6 +361,7 @@ export class QueuedDeliveries {
         ...(facts.messageAct === undefined ? {} : { messageAct: facts.messageAct }),
         // 🔴 **F088 · and the piece an agent's note or follow-up names** — see {@link QueuedMessage.about}.
         ...(about === null ? {} : { about }),
+        ...(pressed === undefined ? {} : { pressed }),
       }
     }
     if (idle) {
@@ -405,6 +413,7 @@ export class QueuedDeliveries {
           says,
           'after-a-lost-race',
           onAStop,
+          pressed,
         )
       } finally {
         onItsWay?.arrived()
@@ -463,6 +472,12 @@ export class QueuedDeliveries {
         held.alone = true
         const behind = session.mailbox.findIndex((one) => one.alone !== true)
         session.mailbox.splice(behind < 0 ? session.mailbox.length : behind, 0, held)
+      } else if (held.pressed !== undefined) {
+        // Card 743 · a press takes its pressed place, behind anything that goes alone.
+        const after = session.mailbox.findIndex(
+          (one) => one.alone !== true && heldOrder(held, one) < 0,
+        )
+        session.mailbox.splice(after < 0 ? session.mailbox.length : after, 0, held)
       } else session.mailbox.push(held)
     }
     if (says !== null) {

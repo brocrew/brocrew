@@ -460,10 +460,14 @@ describe('handing the agent a path, through the host (216)', () => {
     expect(outcomes.map((each) => each.outcome)).toEqual(['queued', 'queued'])
     // 🔴 …and the ledger says the same thing, which is where the damage actually was.
     const queued = eventsOfType(sessionId, 'message_queued')
-    // ⚠️ Sorted: two commands in flight at once have no order between them — the mailbox's order is
-    // the order they were HELD, and the ledger records that.
+    // ⚠️ Sorted: the rows are written in the order the two were held; the order they go in is
+    // the order they were pressed, which the held list says.
     expect(queued.map((event) => event.text).sort()).toEqual(['FIRST', 'SECOND'])
     expect(new Set(queued.map((event) => event.messageId)).size).toBe(2)
+    const held = (
+      host as unknown as { slots: Map<string, { session: { mailbox: { text: string }[] } | null }> }
+    ).slots.get(sessionId)?.session?.mailbox
+    expect(held?.map(({ text }) => text)).toEqual(['FIRST', 'SECOND'])
   })
 
   it('🔴 a queued message cannot JUMP an interrupt while its paths are re-checked (232)', async () => {

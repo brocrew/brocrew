@@ -8497,6 +8497,7 @@ export class RuntimeHost implements LiveHost {
   }
 
   private readonly sendAndQueue = new SendAndQueue(() => this.deps, {
+    now: () => this.now(),
     interruptWaitMs: () => this.interruptWaitMs,
     slots: () => this.slots,
     aPersonsWindowTakesIt: (sessionId, window) => this.aPersonsWindowTakesIt(sessionId, window),
@@ -8531,8 +8532,7 @@ export class RuntimeHost implements LiveHost {
     noteUserCommand: (sessionId, command, by, target) =>
       this.noteUserCommand(sessionId, command, by, target),
     originOf: (by) => this.originOf(by),
-    queueAs: (sessionId, text, by, attachments, kind, facts, says, mode, onAStop) =>
-      this.queueAs(sessionId, text, by, attachments, kind, facts, says, mode, onAStop),
+    queueAs: (...args) => this.queueAs(...args),
     requireToMessage: (sessionId, by, messageAct) =>
       this.requireToMessage(sessionId, by, messageAct),
     runsNow: (sessionId) => this.runsNow(sessionId),
@@ -9243,6 +9243,8 @@ export class RuntimeHost implements LiveHost {
   }
 
   private readonly queuedDeliveries = new QueuedDeliveries(() => this.deps, {
+    anEarlierPressIsUnsettled: (conversation, pressed) =>
+      this.sendAndQueue.anEarlierPressIsUnsettled(conversation, pressed),
     slots: () => this.slots,
     deliveryWaitMs: () => this.deliveryWaitMs,
     profileOf: () => this.profileOf,
@@ -9292,38 +9294,8 @@ export class RuntimeHost implements LiveHost {
     return this.queuedDeliveries.aPersonsWindowMayTakeIt(sessionId, window)
   }
 
-  private queueAs(
-    sessionId: string,
-    text: string,
-    by: Caller,
-    attachments: readonly HandedPath[],
-    kind: MailboxKind,
-    facts: TurnFacts,
-    /**
-     * ⚑ What the caller said these words are — `null`: a brief or a new brief, which names its
-     * piece.
-     */
-    says: AgentMessageKind | null,
-    mode: 'as-it-finds-it' | 'after-a-lost-race' | 'with-what-waits',
-    /**
-     * ⚑ **D-017 · R1 — a delivery that went straight in, and the conversation stops under it before
-     * the words are sent or held**: the caller's own start path, handed this conversation — the
-     * same one it takes when the conversation does not take a delivery now. *Still closing* is never
-     * the answer. ⛔ Absent inside that path, which a second entry would wait on for ever.
-     */
-    onAStop?: (to: string) => Promise<QueueOutcome>,
-  ): Promise<QueueOutcome> {
-    return this.queuedDeliveries.queueAs(
-      sessionId,
-      text,
-      by,
-      attachments,
-      kind,
-      facts,
-      says,
-      mode,
-      onAStop,
-    )
+  private queueAs(...args: Parameters<QueuedDeliveries['queueAs']>): Promise<QueueOutcome> {
+    return this.queuedDeliveries.queueAs(...args)
   }
 
   private recordTheGive(
@@ -9464,6 +9436,8 @@ export class RuntimeHost implements LiveHost {
   }
 
   private readonly heldQueue = new HeldQueue(() => this.deps, {
+    anEarlierPressIsUnsettled: (conversation, pressed) =>
+      this.sendAndQueue.anEarlierPressIsUnsettled(conversation, pressed),
     aContinuationLetGo: (...args) => this.aContinuationLetGo(...args),
     aServiceBrief: (...args) => this.aServiceBrief(...args),
     compactBeforeTheNextInput: (...args) => this.compactBeforeTheNextInput(...args),

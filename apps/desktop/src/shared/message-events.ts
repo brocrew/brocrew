@@ -25,6 +25,12 @@ import type { AgentMessageKind, WorkReport } from './task-contracts'
  * transcript holds it from the moment it is queued, and {@link UnqueuedMessageEvent} always follows
  * to say how it ended.
  */
+/** Where a person's Queue press stands: when it was pressed, and its number among the host's. */
+export interface PressStamp {
+  readonly at: number
+  readonly n: number
+}
+
 export interface QueuedMessageEvent {
   movedFrom?: MoveOrigin
   type: 'message_queued'
@@ -206,6 +212,8 @@ export interface QueuedMessageEvent {
   unansweredQuestion?: TheQuestionItAsks
   /** The explicit Message action that recorded these words. */
   messageAct?: string
+  /** A person's Queue press: where it stands in the held order ({@link heldOrder}). */
+  pressed?: PressStamp
   /**
    * ⚑ **D-016 · the held words are a NEW brief of {@link piece}** (`update_work`), not the brief that
    * gave it — present only beside {@link piece}, and absent otherwise.
