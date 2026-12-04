@@ -1,4 +1,4 @@
-import { limitWindowFromNotice, usedFigureFromNotice } from '@brobot2/shared'
+import { limitWindowFromNotice } from '@brobot2/shared'
 import type { RuntimeEvent, TurnLimit } from '../events'
 import { isRecord, readField, readNumber, readString } from '../wire-values'
 
@@ -59,21 +59,19 @@ function decodeCodexBucket(snapshot: Record<string, unknown>): CodexBucket {
 type LimitNotice = Extract<RuntimeEvent, { type: 'error' }>
 
 /**
- * Compose a notice from what follows its phrase, so the fact's window is the key the words give and
- * its figure is the one the words have always shown. A figure too long to hold as a number leaves
- * the notice without its optional fact, so the words and the wall still stand.
+ * Compose a notice from what follows its phrase, so the fact's window is the key the words give.
+ * Its figure is the window's own, never one read back out of a provider-supplied name.
  */
 function notice(
   phrase: 'is rate-limited' | 'has reached its spend control' | 'is approaching its rate limit',
   after: string,
   resetsAt: number,
+  usedPercent: number | null,
 ): LimitNotice {
-  const message = `codex ${phrase}${after}`
-  const said = { type: 'error', message, fatal: false } as const
-  const usedPercent = usedFigureFromNotice(message)
-  if (usedPercent !== null && !Number.isFinite(usedPercent)) return said
   return {
-    ...said,
+    type: 'error',
+    message: `codex ${phrase}${after}`,
+    fatal: false,
     providerLimit: {
       provider: 'codex',
       window: limitWindowFromNotice(after),
@@ -110,18 +108,18 @@ function bucketPressure(bucket: CodexBucket, qualify: boolean): LimitNotice | nu
   // The wall, as the provider reports it.
   if (bucket.reached) {
     const after = ` (${bucket.reached})${where} — the turn may stall until it resets${when}`
-    return notice('is rate-limited', after, worst.resetsAt)
+    return notice('is rate-limited', after, worst.resetsAt, null)
   }
   if (bucket.spendControl) {
     const after = `${where} — the turn may stall until it resets${when}`
-    return notice('has reached its spend control', after, worst.resetsAt)
+    return notice('has reached its spend control', after, worst.resetsAt, null)
   }
   // The approach: the fuller window carries it.
   const used = worst.usedPercent ?? -1
   if (used < RATE_LIMIT_WARN_PERCENT) return null
   const figure = Math.round(used)
   const after = `${where} — ${figure}% of ${windowName(worst)} used${when}`
-  return notice('is approaching its rate limit', after, worst.resetsAt)
+  return notice('is approaching its rate limit', after, worst.resetsAt, figure)
 }
 
 /** ` on the X limit`: the bucket's own display name, else its id, when naming distinguishes it. */
@@ -400,7 +398,7 @@ function mainLimitPressure(
     // No reset time, so nothing downstream ends the wall by one; spelled `is rate-limited` so it reads as stopped.
     const reached = bucket.reached || 'included usage not allowed'
     const after = ` (${reached})${bucketWhere(bucket, qualify)} — turns may stall until codex says usage is allowed again`
-    return notice('is rate-limited', after, 0)
+    return notice('is rate-limited', after, 0, null)
   }
   // Allowed: no wall whatever the marker says; an approach or spend control still speaks.
   return bucketPressure({ ...bucket, reached: '' }, qualify)

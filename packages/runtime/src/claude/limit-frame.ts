@@ -1,4 +1,4 @@
-import { limitWindowFromNotice, usedFigureFromNotice } from '@brobot2/shared'
+import { limitWindowFromNotice } from '@brobot2/shared'
 import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk'
 import { MAX_USAGE_WINDOWS, type RuntimeEvent } from '../events'
 import { isRecord, readString } from '../wire-values'
@@ -69,17 +69,16 @@ export function rateLimitNotice(frame: ClaudeLimitFrame): RuntimeEvent | null {
     : `${kind}${used === null ? '' : ` — ${String(used)}% used`}${resets}`
   const phrase = stopped ? 'is rate-limited' : 'is approaching its rate limit'
   const message = `claude ${phrase}${suffix}`
-  const notice = { type: 'error', message, fatal: false } as const
-  const usedPercent = usedFigureFromNotice(message)
-  if (usedPercent !== null && !Number.isFinite(usedPercent)) return notice
   return {
-    ...notice,
+    type: 'error',
+    message,
+    fatal: false,
     providerLimit: {
       provider: 'claude',
       window: limitWindowFromNotice(suffix),
       standing: stopped ? 'stopped' : 'about-to-stop',
       resetsAt: reset?.getTime() ?? null,
-      usedPercent,
+      usedPercent: stopped || !Number.isFinite(used) ? null : used,
     },
   }
 }
