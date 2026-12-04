@@ -1077,16 +1077,6 @@ export function skillsKept(before, after, candidateSkills) {
   return failures
 }
 
-export function pluginOwnerQuiescence(value) {
-  if (value === null) return 'not-exercised'
-  return value?.version === 1 &&
-    typeof value.epoch === 'string' &&
-    UUID.test(value.epoch) &&
-    value.phase === 'stopped'
-    ? 'stopped'
-    : 'not-stopped'
-}
-
 async function collectRecoveryProofCases({ result, cases, phase, closed, check, state }) {
   const steps = [
     ['upgrade', 'proof candidate upgrade'],

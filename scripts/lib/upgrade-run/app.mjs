@@ -7,16 +7,17 @@ import {
   FAIL_LINE,
   NOTHING_RAN_LIMIT,
   LAUNCH_SETUP_PROVIDERS,
-  pluginOwnerQuiescence,
   launchSetupExpected,
   READY_LINE,
   requireEvidence,
   whatRunsIsSaid,
 } from '../upgrade-path.mjs'
 import {
+  REPO,
   os,
   evidence,
   appRoot,
+  data,
   stamp,
   say,
   summary,
@@ -30,6 +31,11 @@ import {
   setRunning,
 } from './settings.mjs'
 import { run, windowsProcesses, alive } from './system.mjs'
+import {
+  askThePluginServiceToStop,
+  endThePluginService,
+  pluginServiceState,
+} from './plugin-service.mjs'
 import { claudeRouteEnv } from './models.mjs'
 
 async function launch(stage, port, options = {}) {
@@ -468,14 +474,7 @@ async function quit(stage) {
     90_000,
   )
   check(Boolean(ended), `${stage}: the app closed when asked`, { pid })
-  const pluginOwner = join(appRoot, 'plugins', 'supervisor', 'owner.json')
-  const pluginState = () => {
-    try {
-      return pluginOwnerQuiescence(JSON.parse(readFileSync(pluginOwner, 'utf8')))
-    } catch (error) {
-      return error.code === 'ENOENT' ? 'not-exercised' : 'not-stopped'
-    }
-  }
+  const pluginState = () => pluginServiceState(join(appRoot, 'plugins'))
   await until(() => pluginState() !== 'not-stopped' || null, 60_000)
   const plugins = pluginState()
   check(
@@ -491,6 +490,18 @@ async function quit(stage) {
   }
   await stop()
   return Boolean(ended) && plugins !== 'not-stopped'
+}
+
+/** After the run's last quit: the plugin service left in its idle wait stops when asked. */
+async function finalPluginStop() {
+  const root = join(appRoot, 'plugins')
+  const ended = await endThePluginService({
+    root,
+    within: 60_000,
+    ask: () => askThePluginServiceToStop({ repo: REPO, root, workspace: data }),
+  })
+  check(ended.ok, `the plugin service after the last quit: ${ended.how}`, ended)
+  if (!ended.ok) keepPluginDrainEvidence(root, 'after-the-last-quit', { evidence, keep, say })
 }
 
 async function stop() {
@@ -551,6 +562,7 @@ export {
   verdict,
   wholeLog,
   quit,
+  finalPluginStop,
   stop,
   phase,
 }
