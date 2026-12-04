@@ -571,6 +571,8 @@ export class ProviderLimitReads {
         if (!aStallItsGiverCanBeToldOf(piece)) return []
         // Quiet turns become visible only when their reminder ladder reaches the person.
         if (piece.stalledBecause === 'turn_ended') return []
+        // What a restart left is the agents' to settle: the giver is told when it next runs.
+        if (piece.stalledBecause === 'app_restarted') return []
         return [
           {
             piece: piece.piece,
