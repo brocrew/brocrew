@@ -1,3 +1,4 @@
+import { withPaneFacts } from './lib/pane-facts'
 import { createdSession } from './lib/created-session'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { describe, expect, it } from 'vitest'
@@ -72,7 +73,7 @@ describe('the card stops at what it holds (bb5ab496)', () => {
     const render = (state: TranscriptState, over: Record<string, unknown> = {}): Promise<string> =>
       renderToString(
         createSSRApp({
-          render: () => h(SessionPanel, { state, ...over }),
+          render: () => h(SessionPanel as never, withPaneFacts({ state, ...over })),
         }),
       )
     const reading = (r: Record<string, unknown>): TranscriptEvent =>

@@ -1,11 +1,32 @@
-<script setup lang="ts">
+<script lang="ts">
 import type { AgentState as OneState } from '../../../shared/agent-state-contracts'
 import type { WhatAPickBecame } from '../../../shared/model-choice-contracts'
-
-import { computed } from 'vue'
-
 import type { WorkThatNamesIt } from '../../../shared/piece-called'
 import type { AgentFacets } from '../lib/agent-state'
+import type { PickedModel } from '../lib/model-lists'
+import type { FromThePane } from './AgentCard.vue'
+
+/** What the pane knows for this panel: its card's facts, and what the panel makes its own parts from. */
+export interface PanelFromThePane extends FromThePane {
+  readonly facets?: AgentFacets | undefined
+  /** ⚑ **D-017 · R11 — its ONE state**, the host's, handed on beside the facets. */
+  readonly agentState?: OneState | undefined
+  /** ⚑ **UI-008 · the work that names it** — the root a person gave it, for its *Current task*. */
+  readonly named?: WorkThatNamesIt | null | undefined
+  /** A person's model pick, carried out by the screen; absent, the model is a statement. */
+  readonly pickModel?:
+    ((pick: PickedModel) => Promise<WhatAPickBecame | null | undefined>) | undefined
+  /** Nothing set here would reach the conversation: model, effort, plan and mode are statements. */
+  readonly fixed?: boolean | undefined
+  /** Drawn from its ledger: its next start leaves planning, so plan first is not offered. */
+  readonly recorded?: boolean | undefined
+  readonly approvalSaving?: boolean | undefined
+}
+</script>
+
+<script setup lang="ts">
+import { computed } from 'vue'
+
 import { sessionPanel, type PanelAsset } from '../lib/session-panel'
 import type { TranscriptState } from '../lib/transcript'
 import type {
@@ -17,14 +38,12 @@ import type {
   SessionPathTarget,
   SetSessionSettingInput,
 } from '../../../shared/runtime-ipc'
-import type { PickedModel } from '../lib/model-lists'
 import { useAgentPanel } from '../composables/useAgentPanel'
 import { useConversationControls } from '../composables/useConversationControls'
 import { useProviderNames } from '../composables/useProviderNames'
 import { useConversationModelPick } from '../composables/useConversationModelPick'
 import { useProfileSignIn } from '../composables/useProfileSignIn'
 import { useClientProviders } from '../client-provider/injection'
-import type { CapabilityStatus } from '../../../shared/runtime-ipc'
 import {
   parentCardOf,
   theWorkAPersonGave,
@@ -32,7 +51,7 @@ import {
   type CastReading,
 } from '../lib/working-together'
 import { useMinuteClock } from '../composables/useMinuteClock'
-import AgentCard, { type FromThePane } from './AgentCard.vue'
+import AgentCard from './AgentCard.vue'
 import AllFilesDialog from './AllFilesDialog.vue'
 import AllTasksDialog from './AllTasksDialog.vue'
 import ContextDialog from './ContextDialog.vue'
@@ -68,9 +87,8 @@ import WorkingTogether from './WorkingTogether.vue'
  * the surface above, not here.
  */
 const props = defineProps<{
-  /** ⚑ What the pane knows for the card and these dialogs — see {@link FromThePane}. */
-  fromPane?: FromThePane | undefined
-  approvalSaving?: boolean
+  /** ⚑ What the pane knows for this panel, its card and its dialogs. */
+  fromPane?: PanelFromThePane | undefined
   /**
    * What is OPEN — the session's control projection (064).
    *
@@ -86,24 +104,6 @@ const props = defineProps<{
    * offers a jump to somewhere that is not on screen.
    */
 
-  /**
-   * The agent this conversation is (082), drawn at the pinned top of this tab (090).
-   *
-   * Forwarded whole to `SessionBot` and read nowhere else here — this component decides the block's
-   * PLACE and nothing about its content, which is what makes moving the block a move.
-   *
-   * Optional because this component does not need one to do its job: it is a projection of a
-   * transcript, and every caller that HAS an agent passes it. When it is absent nothing is drawn —
-   * not a faceless plate, which would be a mark that says nothing standing where a mark means
-   * something. (An earlier version of this comment blamed "the read-only pane"; that pane does not
-   * render this component at all. Found in review — a reason that names a caller which does not
-   * exist is worse than no reason.)
-   */
-  facets?: AgentFacets
-  /** ⚑ **D-017 · R11 — its ONE state**, the host's, forwarded whole with {@link facets}. */
-  agentState?: OneState
-  /** ⚑ **UI-008 · the work that names it** — the root a person gave it, for its *Current task*. */
-  named?: WorkThatNamesIt | null
   /**
    * Its name, for the line above the plate — handed in, never one this component invents.
    *
@@ -136,14 +136,8 @@ const props = defineProps<{
   profile?: string | null
   /** ⚑ **W4.183 · the session this panel is about** — its folder and what it runs on, for v3. */
   session?: CreatedSession | null
-  /** The screen's model pick for this conversation, carried out from the card's model and effort. */
-  pickModel?: ((pick: PickedModel) => Promise<WhatAPickBecame | null | undefined>) | undefined
   /** What each provider can do, for the picker's remedy on a refused list. */
   capabilities?: ProviderCapabilityMap | null
-  /** Nothing set here would reach the conversation (`CreatedSession.settingsFixed`). */
-  fixed?: boolean
-  /** Drawn from its ledger: its next start leaves planning, so plan first is not offered. */
-  recorded?: boolean
   /** ⚑ Show one of this session's paths in Finder — the card's Open folder. */
   onRevealPath?: (target: SessionPathTarget) => Promise<RevealResult>
   /** ⚑ `false` where no caller can act on a press, so the band draws none (`118`). */
@@ -152,16 +146,21 @@ const props = defineProps<{
   files?: readonly KeptFile[]
   /** ⚑ The newest read of {@link files} did not answer — they are the last that did. */
   filesStale?: boolean
-  /** ⚑ **W4.183 · compaction, as `compaction-offer.ts` gates it** — the card's and the popup's. */
-  compactCapability?: CapabilityStatus | null
-  /** ⚑ **F093 · `true` where "What this agent receives" can open.** Passed to the card. */
-  canOpenInputs?: boolean
-  /** Whether this provider can be signed into, and its machine sign-in copied, inside a profile. */
-  signInCapability?: CapabilityStatus | null
-  reprovisionCapability?: CapabilityStatus | null
 }>()
 
 const minute = useMinuteClock()
+
+/** What this conversation's provider declares for the card's doors; nothing without a conversation. */
+const capability = computed(() => {
+  const provider = props.session?.provider
+  if (provider === undefined) return undefined
+  const declared = props.capabilities?.[provider]
+  return {
+    compact: declared?.requestCompaction ?? null,
+    signIn: declared?.signIn ?? null,
+    reprovision: declared?.reprovisionAuth ?? null,
+  }
+})
 
 const emit = defineEmits<{
   navigate: [itemId: string]
@@ -209,9 +208,9 @@ const agent = useAgentPanel({
   state: () => props.state,
   who: () => props.who ?? '',
   profile: () => props.profile ?? null,
-  facets: () => props.facets ?? {},
-  agentState: () => props.agentState ?? null,
-  named: () => props.named ?? null,
+  facets: () => props.fromPane?.facets ?? {},
+  agentState: () => props.fromPane?.agentState ?? null,
+  named: () => props.fromPane?.named ?? null,
   cast: () => props.cast ?? null,
   identities: () => props.identities ?? null,
   files: () => props.files ?? null,
@@ -226,16 +225,16 @@ const providerName = useProviderNames(useClientProviders())
 const modelPick = useConversationModelPick({
   providerName,
   session: () => props.session ?? null,
-  pickModel: () => props.pickModel,
-  fixed: () => props.fixed ?? true,
+  pickModel: () => props.fromPane?.pickModel,
+  fixed: () => props.fromPane?.fixed ?? true,
   capabilities: () => props.capabilities ?? null,
 })
 const controls = useConversationControls({
   session: () => props.session ?? null,
   capabilities: () => props.capabilities ?? null,
-  fixed: () => props.fixed ?? true,
-  recorded: () => props.recorded ?? false,
-  saving: () => props.approvalSaving ?? false,
+  fixed: () => props.fromPane?.fixed ?? true,
+  recorded: () => props.fromPane?.recorded ?? false,
+  saving: () => props.fromPane?.approvalSaving ?? false,
   setApprovalMode: (mode) => emit('setApprovalMode', mode),
   setSessionSetting: (body) => emit('setSessionSetting', body),
 })
@@ -258,7 +257,7 @@ const band = computed(() => workingTogetherView(castInput.value))
  * 🔴 **UI-008 · F051 — the work a person gave it**, first in its *Current task*: the root the work
  * that names it is, or `null` ({@link theWorkAPersonGave}) — which the band's walk never holds.
  */
-const root = computed(() => theWorkAPersonGave(props.named))
+const root = computed(() => theWorkAPersonGave(props.fromPane?.named))
 
 const panel = computed(() => sessionPanel(props.state))
 </script>
@@ -295,8 +294,8 @@ const panel = computed(() => sessionPanel(props.state))
     <AgentCard
       :from-pane="props.fromPane"
       scrolls
-      :facets="props.facets"
-      :agent-state="props.agentState"
+      :facets="props.fromPane?.facets"
+      :agent-state="props.fromPane?.agentState"
       :who="props.who"
       :profile="props.profile ?? null"
       :agent="agent"
@@ -310,11 +309,10 @@ const panel = computed(() => sessionPanel(props.state))
       :state="props.state"
       :conversation="props.conversation"
       :files-stale="props.filesStale"
-      :can-open-inputs="props.canOpenInputs"
-      :compact-capability="props.compactCapability"
+      :compact-capability="capability?.compact"
       :profile-sign-in="profileSignIn"
-      :sign-in-capability="props.signInCapability ?? null"
-      :reprovision-capability="props.reprovisionCapability ?? null"
+      :sign-in-capability="capability?.signIn ?? null"
+      :reprovision-capability="capability?.reprovision ?? null"
       @navigate="(itemId) => emit('navigate', itemId)"
       @open-asset="(asset) => emit('openAsset', asset)"
       @open-conversation="(conversation) => emit('openConversation', conversation)"
@@ -405,7 +403,7 @@ const panel = computed(() => sessionPanel(props.state))
         :state="props.state"
         :shown="props.fromPane?.shown"
         :provider="props.session?.provider ?? ''"
-        :capability="props.compactCapability ?? null"
+        :capability="capability?.compact ?? null"
         :conversation="props.fromPane?.compaction ?? null"
         @close="agent.contextDialogOpen.value = false"
         @navigate="

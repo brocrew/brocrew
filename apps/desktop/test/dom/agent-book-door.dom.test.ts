@@ -26,7 +26,7 @@ describe('the agent card book door', () => {
             tasks: [],
             canOpen: false,
 
-            canOpenInputs: true,
+            fromPane: { canOpenInputs: true },
             onOpenBook: book,
             onOpenInputs: inputs,
           }),

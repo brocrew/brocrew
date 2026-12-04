@@ -32,6 +32,8 @@ export interface FromThePane {
   readonly onOpenRun?: OpenPanelRun | undefined
   /** ⚑ **718 · `R60`** · the conversation's send facts for "Compact now…"; absent offers nothing. */
   readonly compaction?: CompactionFacts | null | undefined
+  /** ⚑ **F093** · `true` where "What this agent receives" can open — absent draws no button. */
+  readonly canOpenInputs?: boolean | undefined
 }
 </script>
 
@@ -167,8 +169,6 @@ const props = defineProps<{
   profileSignIn?: ProfileSignIn | null
   signInCapability?: CapabilityStatus | null
   reprovisionCapability?: CapabilityStatus | null
-  /** ⚑ **F093 · `true` where "What this agent receives" can open** — absent draws no button. */
-  canOpenInputs?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -602,7 +602,7 @@ const fileManager = fileManagerHere()
     </div>
     <!-- 🔴 **F093 (C1 a) · the one addition to v3** — the door to everything it is given. -->
     <button
-      v-if="props.canOpenInputs"
+      v-if="props.fromPane?.canOpenInputs"
       type="button"
       class="bb-button bb-button--quiet inputs-door"
       data-cy="card-open-inputs"

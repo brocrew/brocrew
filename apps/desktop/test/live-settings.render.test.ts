@@ -1,3 +1,4 @@
+import { withPaneFacts } from './lib/pane-facts'
 import { createdSession } from './lib/created-session'
 import type { SessionSettingsDisclosure } from '../src/shared/model-choice-contracts'
 import { describe, expect, it } from 'vitest'
@@ -51,25 +52,31 @@ function render(props: {
   return renderToString(
     createSSRApp({
       render: () =>
-        h(SessionDrawer as never, {
-          session: props.session,
-          state: createTranscript(),
-          fromPane: { shown: createTranscript() },
+        h(
+          SessionDrawer as never,
+          withPaneFacts({
+            canOpenInputs: true,
+            ...{
+              session: props.session,
+              state: createTranscript(),
+              fromPane: { shown: createTranscript() },
 
-          window: createWindow(),
-          sessionRef: props.session.ref,
-          status: 'idle',
-          fixed: props.fixed ?? false,
-          recorded: props.recorded ?? false,
-          pickModel: () => Promise.resolve(),
-          capabilities: null,
-          waiting: 0,
-          tab: 'open' as DrawerTab,
-          fit: 'docked' as DrawerFit,
-          facets: { doing: 'idle' as const, being: 'live' as const },
-          work: null,
-          identities: null,
-        }),
+              window: createWindow(),
+              sessionRef: props.session.ref,
+              status: 'idle',
+              fixed: props.fixed ?? false,
+              recorded: props.recorded ?? false,
+              pickModel: () => Promise.resolve(),
+              capabilities: null,
+              waiting: 0,
+              tab: 'open' as DrawerTab,
+              fit: 'docked' as DrawerFit,
+              facets: { doing: 'idle' as const, being: 'live' as const },
+              work: null,
+              identities: null,
+            },
+          }),
+        ),
     }),
   )
 }

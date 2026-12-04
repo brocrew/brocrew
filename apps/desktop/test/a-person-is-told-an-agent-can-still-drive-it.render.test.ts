@@ -1,3 +1,4 @@
+import { withPaneFacts } from './lib/pane-facts'
 import { createdSession } from './lib/created-session'
 import { describe, expect, it } from 'vitest'
 import { createSSRApp, h } from 'vue'
@@ -80,24 +81,30 @@ const controls = (session: CreatedSession): Promise<string> =>
   renderToString(
     createSSRApp({
       render: () =>
-        h(SessionDrawer as never, {
-          session,
-          state: createTranscript(),
-          fromPane: { shown: createTranscript() },
+        h(
+          SessionDrawer as never,
+          withPaneFacts({
+            canOpenInputs: true,
+            ...{
+              session,
+              state: createTranscript(),
+              fromPane: { shown: createTranscript() },
 
-          window: createWindow(),
-          sessionRef: null,
-          status: 'idle',
-          fixed: false,
-          recorded: false,
-          capabilities: null,
-          waiting: 0,
-          tab: 'open',
-          fit: 'docked',
-          facets: { doing: 'idle' as const, being: 'live' as const },
-          work: null,
-          identities: null,
-        }),
+              window: createWindow(),
+              sessionRef: null,
+              status: 'idle',
+              fixed: false,
+              recorded: false,
+              capabilities: null,
+              waiting: 0,
+              tab: 'open',
+              fit: 'docked',
+              facets: { doing: 'idle' as const, being: 'live' as const },
+              work: null,
+              identities: null,
+            },
+          }),
+        ),
     }),
   )
 

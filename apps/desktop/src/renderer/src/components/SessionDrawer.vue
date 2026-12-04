@@ -1,7 +1,5 @@
 <script setup lang="ts">
 import { tabDestination } from '../lib/tab-destination'
-import type { WhatAPickBecame } from '../../../shared/model-choice-contracts'
-import type { AgentState } from '../../../shared/agent-state-contracts'
 
 import { profileItRunsAs, whoIsIn } from '../lib/session-record'
 import { computed, ref, useId } from 'vue'
@@ -17,9 +15,6 @@ import type {
   SetSessionSettingInput,
 } from '../../../shared/runtime-ipc'
 
-import type { PickedModel } from '../lib/model-lists'
-import type { WorkThatNamesIt } from '../../../shared/piece-called'
-import type { AgentFacets } from '../lib/agent-state'
 import { workGivenOutView } from '../lib/work-given-out'
 import { changeSet, tabCount } from '../lib/changes'
 import {
@@ -36,8 +31,7 @@ import { useWhoCalledWhom } from '../composables/useWhoCalledWhom'
 import SessionChanges from './SessionChanges.vue'
 import SessionInfo from './SessionInfo.vue'
 import { keptInThisConversation } from '../lib/standing-grants'
-import SessionPanel from './SessionPanel.vue'
-import type { FromThePane } from './AgentCard.vue'
+import SessionPanel, { type PanelFromThePane } from './SessionPanel.vue'
 import SessionWork from './SessionWork.vue'
 
 /**
@@ -48,24 +42,14 @@ import SessionWork from './SessionWork.vue'
  * The drawer shares the conversation body's light scope so adjacent panels, overlays and image chrome use a coherent surface. Documents inside a tab retain their own paper body and Markdown/Raw views.
  */
 const props = defineProps<{
-  /** ⚑ What the pane knows for the Open tab's card, handed on whole — see {@link FromThePane}. */
-  fromPane?: FromThePane | undefined
-  approvalSaving?: boolean
+  /** ⚑ What the pane knows for the Open tab, handed on whole — see {@link PanelFromThePane}. */
+  fromPane?: PanelFromThePane | undefined
   session: CreatedSession
   /** What is OPEN — the session's control projection (064), never the fold on screen. */
   state: TranscriptState
 
   sessionRef: SessionRef | null
   status: SessionStatus | null
-  /**
-   * Nothing set here would reach the conversation (`CreatedSession.settingsFixed`): the agent
-   * panel's model, effort, plan and approval mode are statements.
-   */
-  fixed: boolean
-  /** Drawn from its ledger: its next start takes the model and effort, and never planning. */
-  recorded: boolean
-  /** A person's model pick, carried out by the screen; absent, the model is a statement. */
-  pickModel?: ((pick: PickedModel) => Promise<WhatAPickBecame | null | undefined>) | undefined
   /** Every provider's declaration (039). Null while the read has not arrived, or if it failed. */
   capabilities: ProviderCapabilityMap | null
   /** How many things are blocked on the user — the same count the toggle's badge carries. */
@@ -74,23 +58,6 @@ const props = defineProps<{
 
   /** How the column sits in the width it was given. `overlay` floats it over the transcript. */
   fit: DrawerFit
-  /**
-   * What the agent is doing, is and needs (082) — forwarded to the Open tab, which pins it to its
-   * top (090). Derived once by the pane; nothing between here and there re-reads the session.
-   *
-   * ⚠️ Note that this component already holds **both** of `SessionBot`'s inputs — this and, since
-   * `537`, {@link who} rather than `session.provider`. That is deliberate and it is the whole cost
-   * of 090's *"might move it away later"*: drawing the block above `.drawer-tabs` instead needs no
-   * new data, only the element.
-   */
-  facets: AgentFacets
-  /** ⚑ **D-017 · R11 — its ONE state**, the host's, handed on by the pane beside the facets. */
-  agentState?: AgentState
-  /**
-   * ⚑ **UI-008 · the work that names this conversation** (the pane's `named`), handed through to
-   * the card, whose *Current task* draws the root a person gave it. Absent or `null` draws none.
-   */
-  named?: WorkThatNamesIt | null
   /** Show one of this session's paths in the file manager (356 §1). Optional for the same reason. */
   onRevealPath?: (target: SessionPathTarget) => Promise<RevealResult>
   /** 🔴 733 · read one config file onto the app's paper — the Info panel's Open. Optional likewise. */
@@ -424,19 +391,12 @@ function steer(event: KeyboardEvent, at: number): DrawerTab | null {
     >
       <SessionPanel
         :from-pane="props.fromPane"
-        :approval-saving="props.approvalSaving"
         v-if="props.tab === 'open'"
         :state="props.state"
-        :facets="props.facets"
-        :agent-state="props.agentState"
-        :named="props.named ?? null"
         :who="who"
         :profile="profileItRunsAs(props.session)"
         :session="props.session"
-        :pick-model="props.pickModel"
         :capabilities="props.capabilities"
-        :fixed="props.fixed"
-        :recorded="props.recorded"
         :on-reveal-path="props.onRevealPath"
         :cast="cast.reading.value"
         :conversation="props.session.sessionId"
@@ -446,14 +406,6 @@ function steer(event: KeyboardEvent, at: number): DrawerTab | null {
         @open-asset="(asset) => emit('openAsset', asset)"
         :files="cardFilesRead?.files"
         :files-stale="cardFilesRead !== null && !cardFilesRead.answered"
-        can-open-inputs
-        :compact-capability="
-          props.capabilities?.[props.session.provider]?.requestCompaction ?? null
-        "
-        :sign-in-capability="props.capabilities?.[props.session.provider]?.signIn ?? null"
-        :reprovision-capability="
-          props.capabilities?.[props.session.provider]?.reprovisionAuth ?? null
-        "
         @compact-now="(intent) => emit('compactNow', intent)"
         @open-conversation="(conversation) => cast.goTo.value?.(conversation)"
         @open-document="(resourceId) => emit('openDocument', resourceId)"

@@ -1,3 +1,4 @@
+import { withPaneFacts } from '../lib/pane-facts'
 import { createdSession } from '../lib/created-session'
 import type { TranscriptEvent } from '../../src/shared/conversation-events'
 import type { PermissionRequestEvent } from '../../src/renderer/src/lib/transcript-tool-contracts'
@@ -561,43 +562,45 @@ export function mountPickablePane(component: Component): Mounted {
   )
 }
 
-/** `fromPane` is merged over the default, so a test names only the facts it is about. */
-export const drawerProps = (over: Record<string, unknown> = {}): Record<string, unknown> => ({
-  session: META,
-  state: createTranscript(),
+/** A test names the pane's facts flat or inside `fromPane`; {@link withPaneFacts} places them. */
+export const drawerProps = (over: Record<string, unknown> = {}): Record<string, unknown> =>
+  withPaneFacts({
+    shown: createTranscript(),
+    canOpenInputs: true,
+    session: META,
+    state: createTranscript(),
 
-  sessionRef: META.ref,
-  status: 'idle',
-  // ⚑ **D-017b** — a conversation this window runs: what is set here reaches it, and it is not drawn
-  // from its ledger.
-  fixed: false,
-  recorded: false,
-  models: null,
-  // Null on purpose: the capabilities read is asynchronous and can fail, so "not declared yet" is a
-  // state the drawer has to render — and the Dropped tab's foot says so in words (087; `718`:
-  // *Not offered. Not declared…*, the control dark).
-  capabilities: null,
-  waiting: 0,
-  tab: 'open' as DrawerTab,
-  fit: 'docked' as DrawerFit,
-  facets: { doing: 'idle' as const, being: 'live' as const },
-  // ⛔ **`relaunched` was REMOVED here at `fe-1 relay 3`, and the removal is the point.**
-  // ⚠️ `SessionDrawer` stopped declaring it at `527` (`14d0c62f`), so every mount through this
-  // helper passed a prop nothing takes — Vue warned *"Extraneous non-props attributes
-  // (relaunched) … could not be automatically inherited because component renders fragment or
-  // text or teleport root nodes"*, fourteen times a run, on a fragment root that swallows it.
-  // 🔴 **That noise cost a real diagnosis**: it was read as naming the cause of two failures it
-  // has nothing to do with, and the actual cause was a stale lookup table.
-  // ⛔ **`null` because a fresh fixture conversation has had no work read for it yet** (508) — the
-  // state every real drawer is in on its first frame, and not a shortcut. ⚠️ A test about the Work
-  // tab passes a reading and gets rows; a test that says nothing is asserting about a conversation
-  // whose work has not been read, which is what this harness builds.
-  work: null,
-  /** ⚑ `null` until the identities read lands — a cold window names every row by its slug. */
-  identities: null,
-  ...over,
-  fromPane: { shown: createTranscript(), ...(over.fromPane as object | undefined) },
-})
+    sessionRef: META.ref,
+    status: 'idle',
+    // ⚑ **D-017b** — a conversation this window runs: what is set here reaches it, and it is not drawn
+    // from its ledger.
+    fixed: false,
+    recorded: false,
+    models: null,
+    // Null on purpose: the capabilities read is asynchronous and can fail, so "not declared yet" is a
+    // state the drawer has to render — and the Dropped tab's foot says so in words (087; `718`:
+    // *Not offered. Not declared…*, the control dark).
+    capabilities: null,
+    waiting: 0,
+    tab: 'open' as DrawerTab,
+    fit: 'docked' as DrawerFit,
+    facets: { doing: 'idle' as const, being: 'live' as const },
+    // ⛔ **`relaunched` was REMOVED here at `fe-1 relay 3`, and the removal is the point.**
+    // ⚠️ `SessionDrawer` stopped declaring it at `527` (`14d0c62f`), so every mount through this
+    // helper passed a prop nothing takes — Vue warned *"Extraneous non-props attributes
+    // (relaunched) … could not be automatically inherited because component renders fragment or
+    // text or teleport root nodes"*, fourteen times a run, on a fragment root that swallows it.
+    // 🔴 **That noise cost a real diagnosis**: it was read as naming the cause of two failures it
+    // has nothing to do with, and the actual cause was a stale lookup table.
+    // ⛔ **`null` because a fresh fixture conversation has had no work read for it yet** (508) — the
+    // state every real drawer is in on its first frame, and not a shortcut. ⚠️ A test about the Work
+    // tab passes a reading and gets rows; a test that says nothing is asserting about a conversation
+    // whose work has not been read, which is what this harness builds.
+    work: null,
+    /** ⚑ `null` until the identities read lands — a cold window names every row by its slug. */
+    identities: null,
+    ...over,
+  })
 
 /**
  * Press the card’s “All tasks” and return its popup as a separate {@link Mounted}. The card

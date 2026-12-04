@@ -1,3 +1,4 @@
+import { withPaneFacts } from '../lib/pane-facts'
 import type { TranscriptEvent } from '../../src/shared/conversation-events'
 import { afterEach, describe, expect, it } from 'vitest'
 import SessionPanel from '../../src/renderer/src/components/SessionPanel.vue'
@@ -36,14 +37,14 @@ const made = (...paths: string[]) => {
 
 const panel = (state: ReturnType<typeof createTranscript>, opened: PanelAsset[] = []) =>
   mount(
-    SessionPanel,
-    {
+    SessionPanel as never,
+    withPaneFacts({
       state,
 
       facets: { doing: 'idle', being: 'live' },
       who: 'Ana',
       onOpenAsset: (asset: PanelAsset) => opened.push(asset),
-    },
+    }),
     { width: 380, height: 900 },
   )
 

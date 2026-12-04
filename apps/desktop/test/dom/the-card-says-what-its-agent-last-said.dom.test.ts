@@ -1,3 +1,4 @@
+import { withPaneFacts } from '../lib/pane-facts'
 import { userEvent } from 'vitest/browser'
 import type { TranscriptEvent } from '../../src/shared/conversation-events'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -32,15 +33,15 @@ const said = (text: string): TranscriptEvent =>
 
 const panel = (state: ReturnType<typeof createTranscript>, navigated: string[] = []) =>
   mount(
-    SessionPanel,
-    {
+    SessionPanel as never,
+    withPaneFacts({
       state,
 
       facets: { doing: 'idle', being: 'live' },
       who: 'BroBot',
       profile: 'brobot',
       onNavigate: (itemId: string) => navigated.push(itemId),
-    },
+    }),
     { width: 380, height: 700 },
   )
 

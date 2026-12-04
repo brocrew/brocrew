@@ -1,3 +1,4 @@
+import { aWorkingOpenDrawer } from './lib/working-drawer'
 import { createdSession } from './lib/created-session'
 import { shown as visible } from './helpers/rendered-markup'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
@@ -19,7 +20,6 @@ import {
   type QueuedItem,
   type TranscriptState,
 } from '../src/renderer/src/lib/transcript'
-import { createWindow } from '../src/renderer/src/lib/transcript-window'
 import { createAttachmentBook, draftKey } from '../src/renderer/src/lib/drafts'
 import { aNoticeALaterFactRetracted } from '../src/main/runtime/reply-rails'
 
@@ -303,23 +303,10 @@ describe('who is speaking in this conversation', () => {
     const markup = await renderToString(
       createSSRApp({
         render: () =>
-          h(SessionDrawer as never, {
-            session: META,
-            state: createTranscript(),
-            fromPane: { shown: createTranscript() },
-
-            window: createWindow(),
-            sessionRef: META.ref,
-            status: 'working',
-            ended: false,
-            models: null,
-            waiting: 0,
-            tab: 'open',
-            fit: 'docked',
-            facets: { doing: 'working' as const, being: 'live' as const },
-            work: null,
-            identities: [identity()],
-          }),
+          h(
+            SessionDrawer as never,
+            aWorkingOpenDrawer({ session: META, sessionRef: META.ref, identities: [identity()] }),
+          ),
       }),
     )
     const plate = /data-cy="session-bot"[\s\S]*?<\/div>/.exec(visible(markup))

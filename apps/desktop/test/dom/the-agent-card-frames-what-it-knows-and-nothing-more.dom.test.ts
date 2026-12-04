@@ -1,3 +1,4 @@
+import { withPaneFacts } from '../lib/pane-facts'
 import { userEvent } from 'vitest/browser'
 import type { LedgerWalk, LedgerWalkKind } from '../../src/shared/question-contracts'
 import type { TranscriptEvent } from '../../src/shared/conversation-events'
@@ -71,15 +72,15 @@ const panel = (
   height = 700,
 ): Mounted =>
   mount(
-    SessionPanel,
-    {
+    SessionPanel as never,
+    withPaneFacts({
       state,
 
       facets: { doing: 'idle', being: 'live' },
       who: 'BroBot',
       profile: 'brobot',
       ...over,
-    },
+    }),
     { width: 380, height },
   )
 

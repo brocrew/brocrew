@@ -1,3 +1,4 @@
+import { withPaneFacts } from './lib/pane-facts'
 import { createdSession } from './lib/created-session'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { beforeAll, describe, expect, it } from 'vitest'
@@ -262,12 +263,15 @@ describe('250 · the rail row', () => {
     const html = await renderToString(
       createSSRApp({
         render: () =>
-          h(SessionPanel as never, {
-            state: record(TURN_OVER).control,
+          h(
+            SessionPanel as never,
+            withPaneFacts({
+              state: record(TURN_OVER).control,
 
-            facets: { doing: 'idle', being: 'live', detached: true },
-            provider: 'claude',
-          }),
+              facets: { doing: 'idle', being: 'live', detached: true },
+              provider: 'claude',
+            }),
+          ),
       }),
     )
     expect(html).toContain('data-cy="session-bot"')
@@ -282,12 +286,15 @@ describe('250 · the rail row', () => {
     const html = await renderToString(
       createSSRApp({
         render: () =>
-          h(SessionPanel as never, {
-            state: createTranscript(),
+          h(
+            SessionPanel as never,
+            withPaneFacts({
+              state: createTranscript(),
 
-            facets: { doing: 'tool', being: 'live' },
-            provider: 'claude',
-          }),
+              facets: { doing: 'tool', being: 'live' },
+              provider: 'claude',
+            }),
+          ),
       }),
     )
     expect(html).toContain('using a tool')
@@ -441,12 +448,15 @@ describe('258 · the drawer’s bot, which went stale a SECOND time', () => {
     const html = await renderToString(
       createSSRApp({
         render: () =>
-          h(SessionPanel as never, {
-            state: record(TURN_SCHEDULED).control,
+          h(
+            SessionPanel as never,
+            withPaneFacts({
+              state: record(TURN_SCHEDULED).control,
 
-            facets: { doing: 'idle', being: 'live', scheduled: true },
-            provider: 'claude',
-          }),
+              facets: { doing: 'idle', being: 'live', scheduled: true },
+              provider: 'claude',
+            }),
+          ),
       }),
     )
     expect(html).toContain('data-cy="session-bot"')

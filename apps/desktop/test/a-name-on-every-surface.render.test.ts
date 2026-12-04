@@ -1,3 +1,4 @@
+import { aWorkingOpenDrawer } from './lib/working-drawer'
 import { createdSession } from './lib/created-session'
 import { shown as visible } from './helpers/rendered-markup'
 import { describe, expect, it } from 'vitest'
@@ -9,8 +10,7 @@ import SideRail from '../src/renderer/src/components/SideRail.vue'
 import TeamWorkspace from '../src/renderer/src/components/TeamWorkspace.vue'
 import { createAttachmentBook, draftKey } from '../src/renderer/src/lib/drafts'
 import { createSessionRecord, type SessionRecord } from '../src/renderer/src/lib/session-record'
-import { applyEvent, createTranscript } from '../src/renderer/src/lib/transcript'
-import { createWindow } from '../src/renderer/src/lib/transcript-window'
+import { applyEvent } from '../src/renderer/src/lib/transcript'
 import type { AgentIdentities, AgentIdentity, CreatedSession } from '../src/shared/runtime-ipc'
 import { aNameForANewAgent } from '../src/shared/human-names'
 
@@ -201,23 +201,14 @@ const drawerMarkup = (names: AgentIdentities, spelling: string): Promise<string>
   renderToString(
     createSSRApp({
       render: () =>
-        h(SessionDrawer as never, {
-          session: launchedAs(spelling),
-          state: createTranscript(),
-          fromPane: { shown: createTranscript() },
-
-          window: createWindow(),
-          sessionRef: META.ref,
-          status: 'working',
-          ended: false,
-          models: null,
-          waiting: 0,
-          tab: 'open',
-          fit: 'docked',
-          facets: { doing: 'working' as const, being: 'live' as const },
-          work: null,
-          identities: names.identities,
-        }),
+        h(
+          SessionDrawer as never,
+          aWorkingOpenDrawer({
+            session: launchedAs(spelling),
+            sessionRef: META.ref,
+            identities: names.identities,
+          }),
+        ),
     }),
   )
 

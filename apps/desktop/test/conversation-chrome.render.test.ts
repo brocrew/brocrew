@@ -1,3 +1,4 @@
+import { withPaneFacts } from './lib/pane-facts'
 import { createdSession } from './lib/created-session'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { beforeAll, describe, expect, it } from 'vitest'
@@ -91,23 +92,29 @@ const drawer = (over: Record<string, unknown> = {}): Promise<string> =>
   renderToString(
     createSSRApp({
       render: () =>
-        h(SessionDrawer as never, {
-          session: META,
-          state: createTranscript(),
-          fromPane: { shown: createTranscript() },
+        h(
+          SessionDrawer as never,
+          withPaneFacts({
+            canOpenInputs: true,
+            ...{
+              session: META,
+              state: createTranscript(),
+              fromPane: { shown: createTranscript() },
 
-          sessionRef: META.ref,
-          status: 'idle',
-          fixed: false,
-          recorded: false,
-          // ⚑ UI-012 · what the screen hands every live conversation: a pick, carried out.
-          pickModel: () => Promise.resolve(),
-          waiting: 0,
-          tab: 'open' as DrawerTab,
-          fit: 'docked' as DrawerFit,
-          facets: { doing: 'idle' as const, being: 'live' as const },
-          ...over,
-        }),
+              sessionRef: META.ref,
+              status: 'idle',
+              fixed: false,
+              recorded: false,
+              // ⚑ UI-012 · what the screen hands every live conversation: a pick, carried out.
+              pickModel: () => Promise.resolve(),
+              waiting: 0,
+              tab: 'open' as DrawerTab,
+              fit: 'docked' as DrawerFit,
+              facets: { doing: 'idle' as const, being: 'live' as const },
+              ...over,
+            },
+          }),
+        ),
     }),
   )
 

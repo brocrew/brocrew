@@ -1,3 +1,4 @@
+import { withPaneFacts } from '../lib/pane-facts'
 import { afterEach, expect, it } from 'vitest'
 import { userEvent } from 'vitest/browser'
 import { nextTick } from 'vue'
@@ -20,14 +21,14 @@ it('frames the running sub-agent with the same padding as a task card and preser
   })
   const navigated: string[] = []
   const m = mount(
-    SessionPanel,
-    {
+    SessionPanel as never,
+    withPaneFacts({
       state,
       facets: { doing: 'idle', being: 'live' },
       who: 'BroBot',
       profile: 'brobot',
       onNavigate: (id: string) => navigated.push(id),
-    },
+    }),
     { width: 380, height: 700 },
   )
   const reference = mount(CardSection, { icon: '#i-bot' })

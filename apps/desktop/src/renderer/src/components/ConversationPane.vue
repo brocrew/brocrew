@@ -40,7 +40,7 @@ import { READ_WHAT_THE_MODEL_GOT } from '../lib/agent-inputs'
 import PromptComposer from './PromptComposer.vue'
 import ConversationMain from './ConversationMain.vue'
 import SessionDrawer from './SessionDrawer.vue'
-import type { FromThePane } from './AgentCard.vue'
+import type { PanelFromThePane } from './SessionPanel.vue'
 import SignInPanel from './SignInPanel.vue'
 import ErrorDetails from './ErrorDetails.vue'
 import { recordFailureWords } from '../lib/front-door-words'
@@ -324,8 +324,30 @@ onUnmounted(() => {
   window.removeEventListener('keydown', onKey)
 })
 
-/** What this pane knows for the drawer's card; getters, so each fact still moves on its own. */
-const fromPane: FromThePane = {
+/** What this pane knows for the drawer's Open tab; getters, so each fact still moves on its own. */
+const fromPane: PanelFromThePane = {
+  canOpenInputs: true,
+  get approvalSaving() {
+    return props.record.busy
+  },
+  get fixed() {
+    return settingsFixed.value
+  },
+  get recorded() {
+    return props.record.phase === 'recorded'
+  },
+  get pickModel() {
+    return props.pickModel
+  },
+  get facets() {
+    return agentFacets.value
+  },
+  get agentState() {
+    return agentState.value
+  },
+  get named() {
+    return props.named ?? null
+  },
   get shown() {
     return transcript.value
   },
@@ -655,18 +677,11 @@ const fromPane: FromThePane = {
         v-if="props.drawerOpen && props.record.meta"
         @open-document="(resourceId) => void openResource(resourceId)"
         :session="props.record.meta"
-        :approval-saving="props.record.busy"
         :state="control"
         :session-ref="control.ref"
         :status="control.status"
-        :fixed="settingsFixed"
-        :recorded="props.record.phase === 'recorded'"
-        :pick-model="props.pickModel"
         :capabilities="props.capabilities"
         :waiting="waitingOnYou"
-        :facets="agentFacets"
-        :agent-state="agentState"
-        :named="props.named ?? null"
         :work="props.work ?? null"
         :identities="props.identities ?? null"
         :tab="props.drawerTab"

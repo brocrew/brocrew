@@ -1,3 +1,4 @@
+import { withPaneFacts } from './lib/pane-facts'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { describe, expect, it } from 'vitest'
 import { createSSRApp, h } from 'vue'
@@ -82,7 +83,9 @@ function busySession(): TranscriptState {
 
 describe('the panel renders as a way in, and says so when there is nothing (037)', () => {
   const render = (state: TranscriptState, over: Record<string, unknown> = {}): Promise<string> =>
-    renderToString(createSSRApp({ render: () => h(SessionPanel, { state, ...over }) }))
+    renderToString(
+      createSSRApp({ render: () => h(SessionPanel as never, withPaneFacts({ state, ...over })) }),
+    )
 
   it('names each open thing and points it at its transcript item', async () => {
     const state = busySession()
