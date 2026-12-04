@@ -6,7 +6,7 @@ import type {
   GivenLaunchSettings,
   GivenLaunchSettingDisplay,
 } from '../../src/shared/what-this-agent-was-given'
-import { launchSettingDisplay as displayAtRead } from '../../src/main/providers/given-policy'
+import { launchSettingDisplay as displayAtRead } from '../../src/main/runtime/launch-settings-at-read'
 import { mount, unmountAll, visible, type Mounted } from './harness'
 import { givenAnswer } from './what-this-agent-was-given.fixture'
 

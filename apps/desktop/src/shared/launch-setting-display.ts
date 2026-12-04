@@ -11,6 +11,19 @@ export interface SettingWords {
   readonly lines: readonly string[]
 }
 
+export function settingWords(
+  label: string,
+  words: string | null,
+  lines: readonly string[] = [],
+): SettingWords {
+  return { label, words, lines }
+}
+
+export function joinedSettingNames(names: readonly string[]): string {
+  if (names.length <= 1) return names.join('')
+  return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
+}
+
 function asSent(value: LaunchSettingValue): string {
   if (Array.isArray(value)) return value.join(', ')
   return value === null ? 'unknown' : String(value)

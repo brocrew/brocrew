@@ -1,7 +1,10 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { given as claude } from '../src/main/providers/claude/given'
 import { given as codex } from '../src/main/providers/codex/given'
-import { launchSettingDisplay, launchSettingsAtRead } from '../src/main/providers/given-policy'
+import {
+  launchSettingDisplay,
+  launchSettingsAtRead,
+} from '../src/main/runtime/launch-settings-at-read'
 import { settingRows, modeDiffersFromCopy } from '../src/renderer/src/lib/launch-settings'
 import { F093World } from './lib/f093-host'
 

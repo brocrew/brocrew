@@ -1,5 +1,5 @@
 import type { LaunchSettingValue } from '@brobot2/runtime'
-import { settingWords } from '../given-policy'
+import { settingWords } from '../../../shared/launch-setting-display'
 
 /** Display the values this adapter records, including older kept launch values. */
 export function launchSetting(key: string, value: LaunchSettingValue) {

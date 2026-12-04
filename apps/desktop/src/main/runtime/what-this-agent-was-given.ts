@@ -6,7 +6,7 @@ import {
   historicalProfileMemory,
 } from '../providers/index'
 import { providerDefinitions } from '../providers/index'
-import { launchSettingsAtRead } from '../providers/given-policy'
+import { launchSettingsAtRead } from './launch-settings-at-read'
 import { basename } from 'node:path'
 import type { AgentToolset, LaunchSetting } from '@brobot2/runtime'
 import { providerDescriptor, type Provider } from '@brobot2/shared'

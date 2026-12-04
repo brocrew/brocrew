@@ -124,6 +124,5 @@
   "provider-internals-not-imported-by-value|apps/desktop/src/main/runtime/instructions.ts|apps/desktop/src/main/providers/instruction-composition.ts",
   "provider-internals-not-imported-by-value|apps/desktop/src/main/runtime/instructions.ts|apps/desktop/src/main/providers/instruction-io.ts",
   "provider-internals-not-imported-by-value|apps/desktop/src/main/runtime/memory-notes.ts|apps/desktop/src/main/providers/instruction-io.ts",
-  "provider-internals-not-imported-by-value|apps/desktop/src/main/runtime/what-this-agent-was-given.ts|apps/desktop/src/main/providers/given-policy.ts",
   "provider-internals-not-imported-by-value|apps/desktop/src/main/storage/engine.ts|apps/desktop/src/main/providers/workspace-layout.mjs"
 ]
