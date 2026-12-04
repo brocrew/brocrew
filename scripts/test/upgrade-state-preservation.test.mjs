@@ -177,6 +177,15 @@ describe('the rows the beta left', () => {
     ])
   })
 
+  it('let the derived question copies go with their tables, and nothing else', () => {
+    const left = {
+      ...copy(before),
+      question_copy: [{ event_id: 1, passed_up_from: 'req_fictional', session_id: 's1' }],
+      question_copy_progress: [{ id: 1, done: 1 }],
+    }
+    expect(rowsPreserved(keptTables(left), copy(before)).lost).toEqual([])
+  })
+
   it('count a duplicated row once: two equal rows need two', () => {
     const twice = { notes: [{ text: 'same' }, { text: 'same' }] }
     expect(rowsPreserved(twice, { notes: [{ text: 'same' }] }).lost).toHaveLength(1)
