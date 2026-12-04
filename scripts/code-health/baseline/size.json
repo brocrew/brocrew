@@ -7,7 +7,6 @@
   "apps/desktop/src/main/runtime/ipc.ts": 1125,
   "apps/desktop/src/main/runtime/reply-rails.ts": 1328,
   "apps/desktop/src/main/runtime/runtime-host.ts": 14273,
-  "apps/desktop/src/main/runtime/spawn-rails.ts": 1085,
   "apps/desktop/src/preload/index.ts": 1033,
   "apps/desktop/src/renderer/src/components/RuntimeScreen.vue": 2042,
   "apps/desktop/src/shared/runtime-ipc.ts": 1197,
