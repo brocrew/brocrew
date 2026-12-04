@@ -123,12 +123,9 @@
   "provider-internals-not-imported-as-types|apps/desktop/src/main/runtime/profile-bundle.ts|apps/desktop/src/main/providers/instruction-types.ts",
   "provider-internals-not-imported-by-value|apps/desktop/src/main/db/event-retention-policy.ts|apps/desktop/src/main/providers/kept-chatter.ts",
   "provider-internals-not-imported-by-value|apps/desktop/src/main/db/event-retention.ts|apps/desktop/src/main/providers/kept-chatter.ts",
-  "provider-internals-not-imported-by-value|apps/desktop/src/main/kept-rules.ts|apps/desktop/src/main/providers/kept-rule-io.ts",
   "provider-internals-not-imported-by-value|apps/desktop/src/main/runtime/instructions.ts|apps/desktop/src/main/providers/instruction-composition.ts",
   "provider-internals-not-imported-by-value|apps/desktop/src/main/runtime/instructions.ts|apps/desktop/src/main/providers/instruction-io.ts",
-  "provider-internals-not-imported-by-value|apps/desktop/src/main/runtime/instructions.ts|apps/desktop/src/main/providers/instruction-limits.ts",
   "provider-internals-not-imported-by-value|apps/desktop/src/main/runtime/instructions.ts|apps/desktop/src/main/providers/instruction-types.ts",
-  "provider-internals-not-imported-by-value|apps/desktop/src/main/runtime/instructions.ts|apps/desktop/src/main/providers/repository-instructions.ts",
   "provider-internals-not-imported-by-value|apps/desktop/src/main/runtime/memory-notes.ts|apps/desktop/src/main/providers/instruction-io.ts",
   "provider-internals-not-imported-by-value|apps/desktop/src/main/runtime/what-this-agent-was-given.ts|apps/desktop/src/main/providers/given-policy.ts",
   "provider-internals-not-imported-by-value|apps/desktop/src/main/storage/engine.ts|apps/desktop/src/main/providers/workspace-layout.mjs"

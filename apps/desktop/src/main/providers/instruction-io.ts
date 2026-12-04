@@ -15,7 +15,7 @@ import {
 import { basename, dirname, join, resolve, sep } from 'node:path'
 
 import type { InstructionRead, AgentMemoryRead, MemoryCandidate } from './instruction-types'
-import { INSTRUCTION_FILE_CAP, AGENT_MEMORY_TOTAL_CAP } from './instruction-limits'
+import { INSTRUCTION_FILE_CAP, AGENT_MEMORY_TOTAL_CAP } from '../../shared/instruction-limits'
 
 export function readInstructionFile(path: string, cap = INSTRUCTION_FILE_CAP): InstructionRead {
   let seen: Stats

@@ -28,7 +28,7 @@ import {
   brokenMemoryLink,
   isHomeOrAbove,
 } from '../instruction-io'
-import { INSTRUCTION_FILE_CAP, INSTRUCTION_TOTAL_CAP } from '../instruction-limits'
+import { INSTRUCTION_FILE_CAP, INSTRUCTION_TOTAL_CAP } from '../../../shared/instruction-limits'
 import {
   repositoryConventionChain as codexConventionChain,
   conventionFileIn,

@@ -36,11 +36,8 @@ import {
 import { BUNDLE_LEAF, publishProfileBundle } from '../src/main/runtime/profile-bundle'
 import { TOOL_NAMES } from '../src/main/runtime/agent-tools'
 import { theConversationCalled } from '../src/shared/piece-called'
-import {
-  codexConventionChain,
-  composeSystemHint,
-  readSessionInstructions,
-} from '../src/main/runtime/instructions'
+import { composeSystemHint, readSessionInstructions } from '../src/main/runtime/instructions'
+import { repositoryConventionChain as codexConventionChain } from '../src/main/providers/repository-instructions'
 import { CLAUDE_INSTRUCTIONS_FILE } from '../src/main/providers/claude/layout.mjs'
 import {
   CODEX_INSTRUCTIONS_FILE,

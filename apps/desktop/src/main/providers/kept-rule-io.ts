@@ -2,7 +2,6 @@ import { readSizedUtf8Sync } from '@brobot2/runtime/sized-read'
 import { writeAtomicallySync } from '@brobot2/runtime/atomic-write'
 import { closeSync, constants, fstatSync, openSync, realpathSync, writeFileSync } from 'node:fs'
 import { MAX_SETTINGS_BYTES, isStillTheFileOpened } from '@brobot2/runtime'
-export const NO_LONGER_KEPT = 'That rule is no longer kept there.'
 
 type Read =
   | { readonly state: 'absent' }

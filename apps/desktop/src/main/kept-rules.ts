@@ -3,7 +3,7 @@ import { resolve, sep } from 'node:path'
 import { providerRecord, type Provider } from '@brobot2/shared'
 import type { KeptRuleRemoved, KeptRules, KeptRulesFile } from '../shared/runtime-ipc'
 import { providerKnowledge } from './providers/index'
-import { NO_LONGER_KEPT } from './providers/kept-rule-io'
+import { NO_LONGER_KEPT } from '../shared/kept-rule-words'
 
 /**
  * The rules an *Always allow* kept beyond its conversation, where each provider keeps them, and the

@@ -8,7 +8,7 @@ import { agentPreamble, type PromptIdentity } from '../runtime/agent-preamble'
 
 import type { InstructionSpan } from '../../shared/whose-text'
 import type { InstructionInputs, SessionLaunchRead, WorkspaceOwnFile } from './instruction-types'
-import { INSTRUCTION_TOTAL_CAP } from './instruction-limits'
+import { INSTRUCTION_TOTAL_CAP } from '../../shared/instruction-limits'
 import { realPath } from './instruction-io'
 
 export function theProfileFileOf(

@@ -6,7 +6,7 @@ import type {
   MemoryStoreLayout,
 } from '../providers/instruction-types'
 export * from '../providers/instruction-types'
-export * from '../providers/instruction-limits'
+export * from '../../shared/instruction-limits'
 export { THIS_CONVERSATION_HEADER } from './instruction-headings'
 export { readInstructionFile, realPath } from '../providers/instruction-io'
 export {
@@ -14,7 +14,6 @@ export {
   conversationBlock,
   headingAsSent,
 } from '../providers/instruction-composition'
-export { repositoryConventionChain as codexConventionChain } from '../providers/repository-instructions'
 
 /**
  * Called on every start AND every resume, deliberately: a launch reads the live profile again.

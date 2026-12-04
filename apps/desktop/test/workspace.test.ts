@@ -3,7 +3,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { workspaceInstructionFiles, workspaceOwnFilesIn } from '../src/main/runtime/workspace'
-import { codexConventionChain, readSessionInstructions } from '../src/main/runtime/instructions'
+import { repositoryConventionChain as codexConventionChain } from '../src/main/providers/repository-instructions'
+import { readSessionInstructions } from '../src/main/runtime/instructions'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 
 describe('the app publishes no workspace instructions', () => {

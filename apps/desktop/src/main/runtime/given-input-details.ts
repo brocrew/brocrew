@@ -48,7 +48,7 @@ export function isBroBotsWorkspaceText(text: string): boolean {
 
 /**
  * **The repository files Codex's own discovery would read in `cwd`, now** — one per folder, an
- * override before `AGENTS.md`, from the repository's root down to the folder ({@link codexConventionChain}).
+ * override before `AGENTS.md`, from the repository's root down to the folder.
  * For a conversation whose launch reported none (one with no launch record); a live Codex
  * conversation's are the ones it reported.
  */
