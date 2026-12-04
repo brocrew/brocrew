@@ -60,6 +60,9 @@
 }
 .setup-entry {
   display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
   margin-bottom: var(--space-4);
 }
 .at-limit .icon {

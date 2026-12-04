@@ -202,7 +202,6 @@ async function aPersonChecksAgain(publishChange = true): Promise<void> {
     publishChange &&
     descriptor.value?.signIn.manualProbe === true &&
     !(auth.value?.state === 'usable' && auth.value.login === 'api-key')
-  if (probe) noticeSays(null, false)
   if (props.readVersions === undefined) {
     emit('checkedAgain')
     await check(probe)
@@ -211,12 +210,11 @@ async function aPersonChecksAgain(publishChange = true): Promise<void> {
   }
   const late = access.unanswered.value
   if (late !== null) noticeSays(late, true, 'The check timed out. Check again.')
-  else if (probe && provider === props.provider && auth.value?.state === 'usable')
-    noticeSays(
-      descriptor.value?.signIn.manualProbeSuccess ?? 'Sign-in works.',
-      false,
-      'Sign-in works.',
-    )
+  // The last notice stays while a new check runs, so what is under it holds its place.
+  else if (probe && provider === props.provider) {
+    const said = descriptor.value?.signIn.manualProbeSuccess ?? 'Sign-in works.'
+    noticeSays(auth.value?.state === 'usable' ? said : null, false, 'Sign-in works.')
+  }
   if (late === null && cardOpen && provider === props.provider && auth.value?.state === 'usable') {
     if (publishChange) emit('authChanged', DEFAULT_PROFILE_ID)
     await refreshConnectedModels()
@@ -645,9 +643,6 @@ defineExpose({ beginSetup })
         @install="nativeSetup.install()"
         @cancel="nativeSetup.cancel()"
       />
-      <p v-if="!programMissing && offersSetup && !settingUp" class="line">
-        Set up {{ name }}: Sign in or use an API key.
-      </p>
       <p
         v-if="atItsLimit && !programMissing"
         class="at-limit"
@@ -658,7 +653,120 @@ defineExpose({ beginSetup })
         <svg class="icon" aria-hidden="true"><use href="#i-clock" /></svg>
         {{ atItsLimit }}
       </p>
+      <!-- The steps open where their button stood, so nothing above them moves. -->
+      <section
+        v-if="!programMissing && settingUp"
+        class="part inline-setup"
+        data-cy="provider-inline-setup"
+      >
+        <div class="setup-heading">
+          <h3>Set up {{ name }}</h3>
+          <button
+            type="button"
+            class="bb-button bb-button--quiet"
+            :disabled="setupBusy"
+            @click="closeSetup"
+          >
+            Cancel
+          </button>
+        </div>
+        <ol class="setup-steps" aria-label="Setup steps">
+          <li :aria-current="setupStep === 1 ? 'step' : undefined">1 · Connect</li>
+          <li :aria-current="setupStep === 2 ? 'step' : undefined">2 · Check</li>
+        </ol>
+        <p class="line">Sign in or use an API key.</p>
+        <div class="actions">
+          <button
+            type="button"
+            class="bb-button"
+            data-cy="setup-sign-in"
+            :disabled="setupBusy || !canSetUpSignIn"
+            :title="!canSetUpSignIn ? 'Sign-in unavailable.' : undefined"
+            @click="setupSignIn"
+          >
+            Sign in
+          </button>
+          <button
+            type="button"
+            class="bb-button"
+            data-cy="setup-use-key"
+            :disabled="setupBusy"
+            @click="useSetupKey"
+          >
+            Use an API key
+          </button>
+          <button
+            v-if="authBusy === 'signing-in' || nativeSetup.busy.value"
+            type="button"
+            class="bb-button"
+            @click="cancelSignIn"
+          >
+            Cancel sign-in
+          </button>
+        </div>
+        <div v-if="setupExternal && props.setup" class="setup-command">
+          <p class="line">Run this in {{ props.setup.shell }}, then come back.</p>
+          <p v-if="props.setup.signInInstructions" class="line" data-cy="setup-instructions">
+            {{ props.setup.signInInstructions }}
+          </p>
+          <code data-cy="setup-command">{{ props.setup.signInCommand }}</code>
+          <button type="button" class="bb-button" data-cy="setup-copy" @click="copySetupCommand">
+            Copy command
+          </button>
+          <p v-if="setupCopySays" class="line quiet" role="status">{{ setupCopySays }}</p>
+        </div>
+        <label v-if="setupKey" class="setup-key"
+          >API key<input
+            v-model="keyDraft"
+            class="bb-input"
+            type="password"
+            autocomplete="off"
+            :disabled="setupBusy"
+            :placeholder="`Paste your ${name} API key`"
+            data-cy="setup-key-input"
+        /></label>
+        <p v-if="setupKey || keyStatus?.set" class="line quiet">{{ checkSpends }}</p>
+        <template v-if="signIn.state !== 'available' && !setupKey && !props.setup">
+          <p class="line quiet">Sign-in unavailable.</p>
+          <ErrorDetails :detail="signIn.reason" />
+        </template>
+        <ProviderSetupProgress
+          v-if="nativeSignIn"
+          :progress="nativeSetup.state.value?.progress ?? ''"
+          :auth-url="nativeSetup.state.value?.authUrl ?? null"
+          :error="nativeSetup.error.value"
+        />
+        <div class="actions">
+          <button
+            type="button"
+            class="bb-button bb-button--primary"
+            data-cy="setup-check"
+            :disabled="
+              setupBusy ||
+              !(setupExternal || auth?.state === 'usable' || keyStatus?.set || keyDraft.trim())
+            "
+            @click="checkSetup"
+          >
+            {{ setupChecking ? 'Checking…' : 'Check' }}
+          </button>
+        </div>
+        <p v-if="authNotice" class="line" :class="{ warn: authNoticeWarns }" role="status">
+          {{ authNoticeSummary }}
+        </p>
+        <ErrorDetails v-if="authNotice && authNoticeSummary !== authNotice" :detail="authNotice" />
+        <p v-if="setupCheckFailure" class="line warn" role="status">
+          {{ setupCheckFailure }}
+        </p>
+        <p v-if="keySaid" class="line" :class="{ warn: keySaid.tone === 'warn' }" role="status">
+          {{ keySaid.summary ?? keySaid.text }}
+        </p>
+        <ErrorDetails
+          v-if="keySaid?.summary && keySaid.summary !== keySaid.text"
+          :detail="keySaid.text"
+        />
+      </section>
       <div v-if="!programMissing && offersSetup && !settingUp" class="setup-entry">
+        <p class="line">Set up {{ name }}: Sign in or use an API key.</p>
         <button
           type="button"
           class="bb-button"
@@ -680,118 +788,6 @@ defineExpose({ beginSetup })
         "
       />
     </div>
-
-    <section
-      v-if="!programMissing && settingUp"
-      class="part inline-setup"
-      data-cy="provider-inline-setup"
-    >
-      <div class="setup-heading">
-        <h3>Set up {{ name }}</h3>
-        <button
-          type="button"
-          class="bb-button bb-button--quiet"
-          :disabled="setupBusy"
-          @click="closeSetup"
-        >
-          Cancel
-        </button>
-      </div>
-      <ol class="setup-steps" aria-label="Setup steps">
-        <li :aria-current="setupStep === 1 ? 'step' : undefined">1 · Connect</li>
-        <li :aria-current="setupStep === 2 ? 'step' : undefined">2 · Check</li>
-      </ol>
-      <p class="line">Sign in or use an API key.</p>
-      <div class="actions">
-        <button
-          type="button"
-          class="bb-button"
-          data-cy="setup-sign-in"
-          :disabled="setupBusy || !canSetUpSignIn"
-          :title="!canSetUpSignIn ? 'Sign-in unavailable.' : undefined"
-          @click="setupSignIn"
-        >
-          Sign in
-        </button>
-        <button
-          type="button"
-          class="bb-button"
-          data-cy="setup-use-key"
-          :disabled="setupBusy"
-          @click="useSetupKey"
-        >
-          Use an API key
-        </button>
-        <button
-          v-if="authBusy === 'signing-in' || nativeSetup.busy.value"
-          type="button"
-          class="bb-button"
-          @click="cancelSignIn"
-        >
-          Cancel sign-in
-        </button>
-      </div>
-      <div v-if="setupExternal && props.setup" class="setup-command">
-        <p class="line">Run this in {{ props.setup.shell }}, then come back.</p>
-        <p v-if="props.setup.signInInstructions" class="line" data-cy="setup-instructions">
-          {{ props.setup.signInInstructions }}
-        </p>
-        <code data-cy="setup-command">{{ props.setup.signInCommand }}</code>
-        <button type="button" class="bb-button" data-cy="setup-copy" @click="copySetupCommand">
-          Copy command
-        </button>
-        <p v-if="setupCopySays" class="line quiet" role="status">{{ setupCopySays }}</p>
-      </div>
-      <label v-if="setupKey" class="setup-key"
-        >API key<input
-          v-model="keyDraft"
-          class="bb-input"
-          type="password"
-          autocomplete="off"
-          :disabled="setupBusy"
-          :placeholder="`Paste your ${name} API key`"
-          data-cy="setup-key-input"
-      /></label>
-      <p v-if="setupKey || keyStatus?.set" class="line quiet">{{ checkSpends }}</p>
-      <template v-if="signIn.state !== 'available' && !setupKey && !props.setup">
-        <p class="line quiet">Sign-in unavailable.</p>
-        <ErrorDetails :detail="signIn.reason" />
-      </template>
-      <ProviderSetupProgress
-        v-if="nativeSignIn"
-        :progress="nativeSetup.state.value?.progress ?? ''"
-        :auth-url="nativeSetup.state.value?.authUrl ?? null"
-        :error="nativeSetup.error.value"
-      />
-      <div class="actions">
-        <button
-          type="button"
-          class="bb-button bb-button--primary"
-          data-cy="setup-check"
-          :disabled="
-            setupBusy ||
-            !(setupExternal || auth?.state === 'usable' || keyStatus?.set || keyDraft.trim())
-          "
-          @click="checkSetup"
-        >
-          {{ setupChecking ? 'Checking…' : 'Check' }}
-        </button>
-      </div>
-      <p v-if="authNotice" class="line" :class="{ warn: authNoticeWarns }" role="status">
-        {{ authNoticeSummary }}
-      </p>
-      <ErrorDetails v-if="authNotice && authNoticeSummary !== authNotice" :detail="authNotice" />
-      <p v-if="setupCheckFailure" class="line warn" role="status">
-        {{ setupCheckFailure }}
-      </p>
-      <p v-if="keySaid" class="line" :class="{ warn: keySaid.tone === 'warn' }" role="status">
-        {{ keySaid.summary ?? keySaid.text }}
-      </p>
-      <ErrorDetails
-        v-if="keySaid?.summary && keySaid.summary !== keySaid.text"
-        :detail="keySaid.text"
-      />
-    </section>
 
     <CardSection
       v-if="!programMissing && !settingUp"
