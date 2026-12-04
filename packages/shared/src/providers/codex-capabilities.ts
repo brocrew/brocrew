@@ -45,7 +45,7 @@ export const CODEX_CAPABILITIES: ProviderCapabilities = {
    */
   requestCompaction: {
     state: 'available',
-    note: 'by /compact, which BroCrew turns into Codex’s own compaction request — Codex takes no instructions for one',
+    note: 'Codex’s /compact takes no instructions.',
   },
   /**
    * `unwired`: Codex has `thread/revert` (history only, it does not revert local file changes) and nothing here calls
@@ -53,8 +53,7 @@ export const CODEX_CAPABILITIES: ProviderCapabilities = {
    */
   rewind: {
     state: 'unwired',
-    reason:
-      'Codex can rewind a conversation’s history, but not the files its agent changed — it says itself that those are left as they are. It is not wired because rewind writes to your files where compaction only forgets: it needs a confirm step and a defined scope, and on Codex BroCrew would have to undo the file changes itself.',
+    reason: 'Reverting changes isn’t available in BroCrew.',
   },
   /**
    * `account/login/start` with `type: 'chatgpt'` returns an `authUrl` and `account/login/cancel` cancels it, both

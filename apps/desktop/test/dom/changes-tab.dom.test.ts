@@ -514,16 +514,13 @@ describe('every blank renders, and nothing is fabricated (092 §3)', () => {
 
 describe('the deferred revert foot', () => {
   it('is present, disabled, and states a reason that is true', async () => {
-    // ⚠️ Acceptance §8. The reason comes from the capability rather than from prose in the template,
-    // and 092's version of it — *"appears in no source"* — is exactly what must NOT be here: the
-    // SDK declares `rewindFiles()` at our pin, so shipping that sentence would ship a false one.
+    // ⚠️ Acceptance §8. The whole foot is the capability's reason, never prose in the template.
     const m = pane(TWO, {
       capabilities: {
         claude: {
           rewind: {
             state: 'unwired',
-            reason:
-              'Claude can do this — `enableFileCheckpointing` plus `rewindFiles()`, both declared in the pinned SDK. It is not wired because rewind writes to your files.',
+            reason: 'A made-up reason from the capability.',
           },
         },
       },
@@ -533,9 +530,7 @@ describe('the deferred revert foot', () => {
     expect(button.disabled).toBe(true)
     expect(button.textContent).toContain('Revert these changes')
     const why = m.q('changes-revert-why').textContent ?? ''
-    expect(why).toContain('writes to your files')
-    expect(why).toContain('rewindFiles')
-    expect(why, 'the reason 092 had wrong is not repeated').not.toMatch(/no source|zero source/i)
+    expect(why.trim()).toBe('A made-up reason from the capability.')
   })
 })
 

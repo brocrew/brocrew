@@ -342,7 +342,7 @@ describe('the blank, and the compaction control (acceptance 4 and 7; 718 · R60)
       },
     })
     const why = m.q('context-compact-why').textContent ?? ''
-    expect(why).toContain('The provider can be asked — by /compact')
+    expect(why).toContain('Claude’s /compact accepts instructions.')
     expect(why).not.toContain('no confirm step yet')
     expect((m.q('context-compact-now') as HTMLButtonElement).disabled).toBe(false)
   })

@@ -45,15 +45,14 @@ export const CLAUDE_CAPABILITIES: ProviderCapabilities = {
    */
   requestCompaction: {
     state: 'available',
-    note: 'by /compact, which BroCrew sends to Claude exactly as you type it, instructions and all',
+    note: 'Claude’s /compact accepts instructions.',
   },
   /**
    * `unwired`: the SDK offers `enableFileCheckpointing` and `rewindFiles()`, and nothing in this repo calls them.
    */
   rewind: {
     state: 'unwired',
-    reason:
-      'Claude can do this — `enableFileCheckpointing` plus `rewindFiles()`, both declared in the pinned SDK. It is not wired because rewind writes to your files: it needs a confirm step, a defined scope (one file, the turn, the conversation), and an answer for edits you made by hand since. Compaction only forgets and was deferred for less.',
+    reason: 'Reverting changes isn’t available in BroCrew.',
   },
   /**
    * `absent`: the SDK has no login verb (`Query` exposes only `accountInfo()`), and a Claude profile home holds

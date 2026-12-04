@@ -15,10 +15,6 @@ import { CODEX_MARK } from '../../../packages/shared/src/providers/codex-mark'
  * `available` now (`R59`, `R60`), so the foot composes the `available` branch around each adapter's
  * `note` — pasted below, Codex's with it — and the 340-character absence is history.
  *
- * ⚑ **`541` added the third for the same reason.** The Changes tab's own deferred foot composes
- * `rewind.reason` into **416 characters** — the longest string on that tab, and the subject of
- * that dispatch — so the argument applies to it exactly.
- *
  * 🔴 **So the copy is checked rather than trusted.** `press-read-and-a-word.test.ts` asserts these
  * strings equal what `capabilitiesFor('claude')` actually declares, in the node project where the
  * real module loads — *a fixture must plant what the subject eats*. ⚑ If an adapter reworded any
@@ -28,20 +24,13 @@ export const CLAUDE_APPROVALS_NOTE =
   'On Claude nothing is sandboxed in either mode. What this mode removes is the card, except while Claude is planning: its own plan mode still asks, as the CLI’s does.'
 
 /** ⚑ **713** — what the Dropped tab's foot composes on Claude now: the road, not an absence. */
-export const CLAUDE_COMPACTION_NOTE =
-  'by /compact, which BroCrew sends to Claude exactly as you type it, instructions and all'
+export const CLAUDE_COMPACTION_NOTE = 'Claude’s /compact accepts instructions.'
 
 /** ⚑ **713** — and on Codex, whose road takes no instructions (`R59`). */
-export const CODEX_COMPACTION_NOTE =
-  'by /compact, which BroCrew turns into Codex’s own compaction request — Codex takes no instructions for one'
+export const CODEX_COMPACTION_NOTE = 'Codex’s /compact takes no instructions.'
 
-/**
- * ⚑ **What `541` measured, and the sentence `HO-050` §1.2 rules must stay beside the press.** The
- * Changes tab draws `Deferred. Rewind writes to your files — more than compaction, which only
- * forgets. ${this}` — 416 characters, at 8 px until `541`.
- */
-export const CLAUDE_REWIND_REASON =
-  'Claude can do this — `enableFileCheckpointing` plus `rewindFiles()`, both declared in the pinned SDK. It is not wired because rewind writes to your files: it needs a confirm step, a defined scope (one file, the turn, the conversation), and an answer for edits you made by hand since. Compaction only forgets and was deferred for less.'
+/** The Changes tab's foot, under the disabled revert press. */
+export const CLAUDE_REWIND_REASON = 'Reverting changes isn’t available in BroCrew.'
 
 /**
  * ⚠️ **Partial and cast, which is this repo's own idiom for a capability fixture** — see

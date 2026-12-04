@@ -896,10 +896,8 @@ describe('713 §3 · R60 — "Compact now…" has a road on both providers', () 
       throw new Error(`both compact now: ${claude.state} / ${codex.state}`)
     }
     // ⚑ The two roads differ, and the notes are what say how — the Dropped tab draws them.
-    expect(claude.note).toContain('/compact')
-    expect(claude.note).toContain('exactly as you type it')
-    expect(codex.note).toContain('Codex’s own compaction request')
-    expect(codex.note).toContain('no instructions')
+    expect(claude.note).toBe('Claude’s /compact accepts instructions.')
+    expect(codex.note).toBe('Codex’s /compact takes no instructions.')
   })
 
   it('⛔ "a person’s /compact" is the whole road — an agent’s and the app’s own words are not one', () => {

@@ -115,7 +115,7 @@ describe('§1 · `R60` — "Compact now…" works, after a confirm', () => {
     const { m, pressed } = await theContextPopup(conversation([]))
     await nextTick()
     expect(button(m).disabled).toBe(false)
-    expect(why(m)).toContain('The provider can be asked — by /compact')
+    expect(why(m)).toContain('Claude’s /compact accepts instructions.')
     // ⛔ Not the deferred foot's sentence any more — it described a confirm that now exists.
     expect(why(m)).not.toContain('no confirm step yet')
     expect(why(m)).not.toMatch(/^Deferred\./)

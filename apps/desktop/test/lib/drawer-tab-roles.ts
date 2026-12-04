@@ -273,12 +273,7 @@ export const CHANGES_TEXT: readonly SurfaceText[] = [
   {
     selector: '[data-cy="changes-revert-why"]',
     role: 'prose',
-    what: 'THE disclosure: what a rewind would do to your files, and why it is not wired',
-  },
-  {
-    selector: '[data-cy="changes-revert-why"] b',
-    role: 'prose',
-    what: 'the two clauses that carry the warning, emphasised inside it — they inherit prose',
+    what: 'why the revert press is disabled, in one line',
   },
   {
     selector: '[data-cy="diff-banner"]',

@@ -31,11 +31,11 @@
       },
       "requestCompaction": {
         "state": "available",
-        "note": "by /compact, which BroCrew sends to Claude exactly as you type it, instructions and all"
+        "note": "Claude’s /compact accepts instructions."
       },
       "rewind": {
         "state": "unwired",
-        "reason": "Claude can do this — `enableFileCheckpointing` plus `rewindFiles()`, both declared in the pinned SDK. It is not wired because rewind writes to your files: it needs a confirm step, a defined scope (one file, the turn, the conversation), and an answer for edits you made by hand since. Compaction only forgets and was deferred for less."
+        "reason": "Reverting changes isn’t available in BroCrew."
       },
       "signIn": {
         "state": "absent",
@@ -179,11 +179,11 @@
       },
       "requestCompaction": {
         "state": "available",
-        "note": "by /compact, which BroCrew turns into Codex’s own compaction request — Codex takes no instructions for one"
+        "note": "Codex’s /compact takes no instructions."
       },
       "rewind": {
         "state": "unwired",
-        "reason": "Codex can rewind a conversation’s history, but not the files its agent changed — it says itself that those are left as they are. It is not wired because rewind writes to your files where compaction only forgets: it needs a confirm step and a defined scope, and on Codex BroCrew would have to undo the file changes itself."
+        "reason": "Reverting changes isn’t available in BroCrew."
       },
       "signIn": {
         "state": "available",

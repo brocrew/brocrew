@@ -227,7 +227,7 @@ const banner = computed(() => {
 /** The deferred foot's reason, from the capability rather than from prose written here. */
 const why = computed(() => {
   const capability = props.capability
-  if (!capability) return 'Rewind writes to your files. Not wired.'
+  if (!capability) return 'Reverting changes isn’t available in BroCrew.'
   return capability.state === 'available' ? (capability.note ?? '') : capability.reason
 })
 
@@ -378,10 +378,7 @@ const bars = computed(() => {
         <svg class="icon"><use href="#i-revert" /></svg>
         Revert these changes…
       </button>
-      <p class="why" data-cy="changes-revert-why">
-        <b>Deferred.</b> Rewind <b>writes to your files</b> — more than compaction, which only
-        forgets. {{ why }}
-      </p>
+      <p class="why" data-cy="changes-revert-why">{{ why }}</p>
     </div>
   </section>
 </template>
@@ -734,11 +731,6 @@ const bars = computed(() => {
   color: var(--faint);
   font-size: var(--role-prose);
   line-height: 1.55;
-}
-
-.why b {
-  color: var(--muted);
-  font-weight: var(--fw-semibold);
 }
 
 @media (prefers-reduced-motion: reduce) {

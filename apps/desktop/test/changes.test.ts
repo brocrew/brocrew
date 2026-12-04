@@ -320,14 +320,11 @@ describe('the deferred revert foot states a reason that is TRUE (096 §4)', () =
     const claude = capabilities.claude.rewind
     if (claude.state !== 'unwired') throw new Error('expected unwired')
     expect(claude.reason).not.toMatch(/no source|zero source|does not exist|unconfirmed/i)
-    expect(claude.reason, 'it says the API exists and that we chose not to call it').toMatch(
-      /rewindFiles|checkpointing/i,
-    )
-    // The reason that actually carries the deferral, and it is the same one on both providers.
+    // One short line a person reads, the same on both providers: no program internals.
     for (const provider of ['claude', 'codex'] as const) {
       const status = capabilities[provider].rewind
       if (status.state !== 'unwired') throw new Error('expected unwired')
-      expect(status.reason, provider).toMatch(/writes to your files/i)
+      expect(status.reason, provider).toBe('Reverting changes isn’t available in BroCrew.')
     }
   })
 })

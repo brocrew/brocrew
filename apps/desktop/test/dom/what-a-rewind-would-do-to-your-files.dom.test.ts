@@ -15,7 +15,7 @@ import {
 import type { ProviderCapabilityMap } from '../../src/shared/runtime-ipc'
 import { CAPABILITY_FIXTURE, CLAUDE_REWIND_REASON } from '../provider-capability-fixture'
 import { drawerProps, mount, unmountAll, visible, type Mounted } from './harness'
-import { drawnReady, describeClip, lineCount, notDrawn, titleRecovers } from './drawn'
+import { drawnReady, describeClip, notDrawn, titleRecovers } from './drawn'
 import { ROLE_ORDER } from '../lib/text-role-order'
 
 /**
@@ -469,10 +469,8 @@ describe('541 §3 · the disclosure is DRAWN, at every width the drawer opens at
     const m = await changesAt(width)
     const why = m.q('changes-revert-why')
 
-    // ⚑ The premise: this really is the 416-character sentence `525` measured, composed from the
-    // adapter's own reason rather than from prose written in a test.
-    expect(words(why)).toContain(CLAUDE_REWIND_REASON)
-    expect(words(why)).toHaveLength(416)
+    // ⚑ The premise: the whole foot is the adapter's own reason.
+    expect(words(why)).toBe(CLAUDE_REWIND_REASON)
 
     // 🔴 **The claim, and it is about ink.** Nothing of this sentence is cut, at any shipped
     // width, by a box a person cannot scroll — `notDrawn` is `cutsOf` plus *never drawn at all*,
@@ -487,11 +485,6 @@ describe('541 §3 · the disclosure is DRAWN, at every width the drawer opens at
     expect(px(why), 'the rewind disclosure is not at the reading size').toBe(
       tokenPx(ROLE_SIZE.prose, why),
     )
-
-    // ⚑ The wrap count is the consequence a person sees: more lines at 11.5 px than at 8, and the
-    // narrower the column the more of them. It is here so the trade is asserted rather than
-    // described — and so that a later change collapsing the sentence onto one line reddens.
-    expect(lineCount(why), 'a 416-character sentence drew as one line').toBeGreaterThan(4)
   })
 
   /**

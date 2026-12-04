@@ -174,7 +174,7 @@ export function compactionOffer(
           : capability.reason,
     }
   }
-  const road = `The provider can be asked${capability.note ? ` — ${capability.note}` : ''}.`
+  const road = capability.note ?? 'The provider can be asked.'
   const notNow = (why: string): CompactionOffer => ({ offered: false, lead: NOT_NOW, why })
   if (facts === null) return notNow(`${road} This view has no conversation to send it to.`)
   if (facts.closing) return notNow('Wait a moment — this conversation is taking up the change.')

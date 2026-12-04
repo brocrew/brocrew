@@ -71,7 +71,7 @@ describe('§1 · `R60` — "Compact now…" is offered where a plain Send of /co
     expect(offer).toEqual({
       offered: true,
       intent: 'now',
-      why: `The provider can be asked — ${CLAUDE_COMPACTION_NOTE}.`,
+      why: CLAUDE_COMPACTION_NOTE,
     })
   })
 
@@ -92,7 +92,7 @@ describe('§1 · `R60` — "Compact now…" is offered where a plain Send of /co
   it('⚑ Codex: the same offer, in ITS note — the road differs, the press does not', () => {
     const codex = compactionOffer({ state: 'available', note: CODEX_COMPACTION_NOTE }, facts())
     expect(codex.offered).toBe(true)
-    expect(codex.why).toContain('Codex takes no instructions')
+    expect(codex.why).toBe(CODEX_COMPACTION_NOTE)
     // ⚑ …which is why the press sends the bare word: `/compact <instructions>` is refused on Codex
     // (`R68`), and the bare word is the one spelling both providers take.
     expect(THE_COMPACT_COMMAND).toBe('/compact')

@@ -171,8 +171,7 @@ describe('529 §4 · the browser fixture still stands for what it copies', () =>
     const codex = capabilitiesFor('codex').requestCompaction
     expect(codex.state === 'available' ? codex.note : null).toBe(CODEX_COMPACTION_NOTE)
 
-    // ⚑ **541 · the Changes tab's deferred foot reads this**, and its 416 characters are the
-    // measurement that dispatch repairs.
+    // The Changes tab's foot reads this.
     const rewind = claude.rewind
     expect(rewind.state).toBe('unwired')
     expect(rewind.state === 'unwired' ? rewind.reason : null).toBe(CLAUDE_REWIND_REASON)
@@ -198,16 +197,13 @@ describe('529 §4 · the browser fixture still stands for what it copies', () =>
     const claude = capabilitiesFor('claude').requestCompaction
     const codex = capabilitiesFor('codex').requestCompaction
     const idle = compactionOffer(claude, live).why
-    expect(idle).toBe(
-      'The provider can be asked — by /compact, which BroCrew sends to Claude exactly as you type ' +
-        'it, instructions and all.',
-    )
-    expect(idle.length).toBe(116)
+    expect(idle).toBe('Claude’s /compact accepts instructions.')
+    expect(idle.length).toBe(39)
     // ⚑ The longest a live Claude foot now says — busy, where the press queues.
     const busy = compactionOffer(claude, { ...live, state: 'busy' }).why
-    expect(busy.length).toBe(164)
-    // ⚑ …and Codex's, whose note is the longer of the two.
-    expect(compactionOffer(codex, { ...live, state: 'busy' }).why.length).toBe(183)
+    expect(busy.length).toBe(87)
+    // ⚑ …and Codex's.
+    expect(compactionOffer(codex, { ...live, state: 'busy' }).why.length).toBe(87)
     // ⛔ Every one of them is SHORTER than the 218 it replaced — the foot was never allowed to grow
     // to say the control is live.
     for (const one of [idle, busy]) expect(one.length).toBeLessThan(218)
@@ -215,10 +211,7 @@ describe('529 §4 · the browser fixture still stands for what it copies', () =>
     expect(COMPACT_LINE.length).toBe(62)
   })
 
-  it('⚑ …and so is the Changes tab’s, which 525 measured at 416', () => {
-    // `541`: the Changes tab's longest string, as `SessionChanges` composes it —
-    // `Deferred. Rewind writes to your files — more than compaction, which only forgets. ${reason}`.
-    const composed = `Deferred. Rewind writes to your files — more than compaction, which only forgets. ${CLAUDE_REWIND_REASON}`
-    expect(composed.length).toBe(416)
+  it('⚑ …and the Changes tab’s foot is one short line', () => {
+    expect(CLAUDE_REWIND_REASON).toBe('Reverting changes isn’t available in BroCrew.')
   })
 })
