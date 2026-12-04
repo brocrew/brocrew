@@ -318,7 +318,7 @@ export function useRuntimeQueueActions({
       return
     }
     if (live === undefined) {
-      say('That card is no longer on this window — open the conversation to answer it.')
+      say('Card gone. Open the conversation to answer.')
       return
     }
     decideFromOverview(live, decision)

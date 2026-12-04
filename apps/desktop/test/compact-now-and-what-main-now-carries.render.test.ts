@@ -176,7 +176,7 @@ describe('§1 · `R60` — "Compact now…" is offered where a plain Send of /co
       facts({ state: 'busy', hasQueued: true, compactionIsWaiting: true }),
     )
     expect(waiting.offered).toBe(false)
-    expect(waiting.why).toContain('A /compact is already waiting to go when Ada finishes')
+    expect(waiting.why).toContain('Compaction is queued until Ada finishes')
     expect(waiting.why).not.toContain('Cancel it')
   })
 

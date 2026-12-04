@@ -41,5 +41,4 @@ export const SIGN_IN_SUPERSEDED_BLOCK = 'Sign-in changed. Reopen above.'
  * and it names no process fact** (`05` rule 5): the close is a change the conversation is taking
  * up, and a message after it continues the conversation.
  */
-export const CLOSING_BLOCK =
-  'Wait a moment — this conversation is taking up the change. What you typed stays here.'
+export const CLOSING_BLOCK = 'Applying the change. Your draft stays.'

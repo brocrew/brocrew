@@ -387,7 +387,7 @@ describe('§1 · R80 — the card Codex raises before an MCP tool runs, at the t
     const wide = m.q('permission-allow_all_for_session')
     expect(wordOf(wide)).toBe(wideGrantLabel(TOOL))
     expect(visible(wide)).toBe(true)
-    expect(text(m.q('permission-wide-warning'))).toContain(`Covers any ${TOOL} command`)
+    expect(text(m.q('permission-wide-warning'))).toContain(`Allows any ${TOOL} command`)
     expect(text(m.q('permission-card').querySelector('.kind')!)).toBe('command')
   })
 })
@@ -484,7 +484,7 @@ describe('§4 · Home — the same requests, in the same words', () => {
     expect(button.getAttribute('aria-describedby')).toBe(warning.id)
     expect(text(button.querySelector('strong')!)).toBe('Allow for this conversation')
     expect(text(button.querySelector('small')!)).toBe(
-      `the agent may call ${TOOL} on ${SERVER}, whatever it is given, for this conversation`,
+      `allows every call to ${TOOL} on ${SERVER}, with any input, for this conversation`,
     )
     // 🔴 739 · re-aimed — R95's own button says *always*; nothing else on the row does (R80).
     expect(textWithoutR95(m.q('attention-request-sess_home'))).not.toMatch(/always/i)
@@ -520,8 +520,7 @@ describe('§4 · Home — the same requests, in the same words', () => {
     ).toBe('Approve')
     // 🔴 743 · re-aimed — the plain grant's warning, not the MCP one (it pinned the old sentence).
     expect(text(m.q('permission-wide-warning'))).toBe(
-      `⚠ Covers any ${TOOL} command for this conversation — not just this one. ` +
-        `Nothing will ask again, whatever it runs.`,
+      `⚠ Allows any ${TOOL} command for this conversation, without asking again.`,
     )
   })
 

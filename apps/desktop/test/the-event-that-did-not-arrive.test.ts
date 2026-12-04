@@ -170,7 +170,7 @@ describe('§1 · a refused call and its retry take contiguous ordinals', () => {
 
     expect(record.missing.size).toBe(1)
     expect(holesReportedIn(record)).toHaveLength(1)
-    expect(holesReportedIn(record)[0]).toContain('1 event of this conversation')
+    expect(holesReportedIn(record)[0]).toContain('1 event is missing here')
   })
 })
 
@@ -221,11 +221,11 @@ describe('§3 · the window keeps what it is short by', () => {
     acceptEvent(record, message(4, 'five'))
     acceptEvent(record, message(1, 'two'))
     // Two still absent, so the reassuring sentence is refused — 074's rule, with a set behind it.
-    expect(noticesOn(record)[1]).toContain('2 events are still missing')
+    expect(noticesOn(record)[1]).toContain('2 events still missing')
     expect(noticesOn(record)[1]).not.toContain('nothing is missing')
 
     acceptEvent(record, message(2, 'three'))
-    expect(noticesOn(record)[2]).toContain('1 event is still missing')
+    expect(noticesOn(record)[2]).toContain('1 event still missing')
     acceptEvent(record, message(3, 'four'))
     // ⚑ …and now it is earned.
     expect(record.missing.size).toBe(0)
@@ -260,7 +260,7 @@ describe('§3 · the window keeps what it is short by', () => {
     expect(record.missing.size).toBe(MOST_MISSING_ORDINALS_TRACKED)
     expect(record.missingBeyondTheList).toBe(jump - 1 - MOST_MISSING_ORDINALS_TRACKED)
     // ⚑ **And the SENTENCE is still exact**, because the bound is on the list and not on the fact.
-    expect(noticesOn(record)[0]).toContain(`${jump - 1} events of this conversation`)
+    expect(noticesOn(record)[0]).toContain(`${jump - 1} events are missing here`)
   })
 
   it('⛔ the cap is on the WINDOW and not on each gap, so a second hole cannot buy another capful', () => {
@@ -279,7 +279,7 @@ describe('§3 · the window keeps what it is short by', () => {
     expect(record.missing.size).toBe(MOST_MISSING_ORDINALS_TRACKED)
     expect(record.missingBeyondTheList).toBe(wide * 2 - MOST_MISSING_ORDINALS_TRACKED)
     // ⚑ …and the COUNT is unharmed by the bound, which is the property the whole split exists for.
-    expect(noticesOn(record)[1]).toContain(`${wide * 2} events of this conversation`)
+    expect(noticesOn(record)[1]).toContain(`${wide * 2} events are missing here`)
   })
 
   it('⛔ …and in that state it can never say a hole closed, because it does not know which', () => {

@@ -187,11 +187,9 @@ describe('§2 · the resource rails’ remedy, in words that state no condition 
     // Markdown (`HO-097`), and *workspace* went with `726` · R92.
     expect(line).not.toMatch(/markdown/i)
     expect(line).not.toMatch(/workspace/i)
-    expect(
-      line.endsWith(' · it can write a file of a type this app holds and offer that instead'),
-    ).toBe(true)
-    // ⚑ **The same act as the model's sentence**, not a second opinion about it: both registers
-    // name a file of a type this app holds, and the model's never said Markdown either.
+    expect(line.endsWith(' · it can offer a supported file instead')).toBe(true)
+    // ⚑ **The same act as the model's sentence**, not a second opinion about it: the model's names a
+    // file of a type this app holds, and neither register says Markdown.
     for (const rail of [
       'resource-unreadable',
       'resource-too-large',
@@ -213,7 +211,7 @@ describe('§2 · the resource rails’ remedy, in words that state no condition 
     expect(isRefusalRemedy(WORD)).toBe(true)
     expect(resourceRemedyOf('resource-empty')).toBe(WORD)
     expect(lineFor('shorten-the-summary-and-attach-the-long-form')).toMatch(
-      / · it can shorten the summary and put the long form in a file it names$/,
+      / · it can shorten the summary and give the path to the full version$/,
     )
   })
 })

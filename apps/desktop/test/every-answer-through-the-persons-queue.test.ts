@@ -487,7 +487,7 @@ describe('476 · every compact answer that reaches the host, plus the blocked pe
     expect(request.decisions.at(-1)).toEqual(
       expect.objectContaining({
         decision: { outcome: 'allow_all_for_session' },
-        warns: expect.stringContaining('Covers any Bash command for this conversation'),
+        warns: expect.stringContaining('Allows any Bash command for this conversation'),
       }),
     )
 

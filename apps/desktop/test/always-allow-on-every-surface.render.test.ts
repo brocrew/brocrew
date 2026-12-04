@@ -497,7 +497,7 @@ describe('§2 · Home’s row offers *Always allow*, with the card’s own line'
       keptLine(`commands starting with ${PREFIX.join(' ')}`, keptFileOf(one)),
     )
     expect(row.scope).toContain(
-      `proposed for future exec: ${PREFIX.join(' ')} — only Always allow keeps a rule here, the one said above`,
+      `Only “Always allow” saves the rule shown above. Proposed exec rule: ${PREFIX.join(' ')}`,
     )
     const html = await renderHome(row)
     expect(count(html, 'permission-cannot-allow')).toBe(0)

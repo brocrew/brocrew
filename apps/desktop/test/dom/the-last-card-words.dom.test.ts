@@ -147,9 +147,7 @@ async function aCard(item: PermissionItem): Promise<Mounted> {
 
 const text = (el: Element): string => (el.textContent ?? '').replace(/\s+/g, ' ').trim()
 
-const THE_WARNING =
-  '⚠ Covers any Bash command for this conversation — not just this one. ' +
-  'Nothing will ask again, whatever it runs.'
+const THE_WARNING = '⚠ Allows any Bash command for this conversation, without asking again.'
 
 describe('Home uses the conversation permission card', () => {
   const actions = (m: Mounted): HTMLElement[] => [

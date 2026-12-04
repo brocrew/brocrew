@@ -102,7 +102,7 @@ function historyOnlyWords(
 function askForHelp(detail: string | undefined): string {
   return detail
     ? 'Leave data unchanged. Ask for help with these details.'
-    : "Leave the workspace's data folder as it is, and ask whoever helps you with BroCrew."
+    : 'Leave the data folder alone and ask for help.'
 }
 
 /** The short problem and next step for each startup failure, with facts kept for the details. */
@@ -124,8 +124,8 @@ function failureFacts(
         heading: 'Another BroCrew may be using this workspace.',
         body: [
           canRetry
-            ? 'If another copy of BroCrew is open on this workspace, close it, then try again.'
-            : 'If another copy of BroCrew is open on this workspace, close it, then restart BroCrew.',
+            ? 'Close any other BroCrew window using this workspace, then try again.'
+            : 'Close any other BroCrew window using this workspace, then restart BroCrew.',
         ],
       }
     case 'database-unreadable':

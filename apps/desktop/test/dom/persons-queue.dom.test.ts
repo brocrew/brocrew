@@ -432,7 +432,7 @@ describe('§5 · it takes you to the card, and it never answers', () => {
     }
     // ⛔ **And it says why**, rather than leaving a person to work out that the buttons are missing.
     expect(m.q('persons-queue-no-answer-sess_worker-7:req_1').innerText).toContain(
-      'cannot be answered from here yet',
+      'Nobody holds that conversation yet',
     )
   })
 

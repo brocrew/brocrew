@@ -483,8 +483,7 @@ export function step82Pressing({
         kind: 'a-decision',
         runtimeFrozen: true,
         takeOver: 'Take it over to answer here',
-        noAnswer:
-          'Nobody is holding that conversation, so its card cannot be answered from here yet.',
+        noAnswer: 'Nobody holds that conversation yet.',
         answers: 0,
         // The whole arm a refused permission routes to, never one field of it.
         went: {

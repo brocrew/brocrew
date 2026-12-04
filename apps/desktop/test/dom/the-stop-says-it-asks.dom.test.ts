@@ -179,7 +179,7 @@ describe('§1 · a running Codex conversation: the Stop says the turn is asked t
     // closing"* was a process fact (`05` rule 5); the foot now says the conversation is taking up
     // the change, and still says it instead of the Esc clause.
     const foot = m.q('send-blocked')
-    expect(text(foot)).toContain('this conversation is taking up the change')
+    expect(text(foot)).toContain('Applying the change')
     expect(text(foot)).not.toContain('Esc')
     expect(keyHints(foot)).toEqual([])
   })

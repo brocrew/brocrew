@@ -9,7 +9,7 @@ export const WORK_SEARCH_PALETTE_WORDS = {
 
 export const WORK_SEARCH_PALETTE_REFUSAL_WORDS = {
   ...WORK_SEARCH_REFUSAL_WORDS,
-  invalid: 'Use a listed scope and state, at most 20 words, and a limit from 1 to 50.',
+  invalid: 'Use listed filters, up to 20 words, and a limit of 1–50.',
 }
 
 export type WorkSearchPalettePage = Omit<WorkSearchPage, 'hits'> & {

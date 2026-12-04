@@ -86,11 +86,9 @@ describe('the wholesale grant is offered apart, and says what it covers (058)', 
     expect(html).toMatch(/<strong[^>]*>any Bash command<\/strong>/)
     // 🔴 743 · re-aimed — `739` F-8: *for this conversation*, its button's words (it said *for the rest
     // of this session*), in the parts Home and the person's queue draw whole.
-    expect(html).toMatch(
-      /any Bash command<\/strong> for this conversation — not just this one\. Nothing will ask again/,
-    )
+    expect(html).toMatch(/any Bash command<\/strong> for this conversation, without asking again\./)
     expect(html).not.toContain('rest of this session')
-    expect(html).toContain('not just this one')
+    expect(html).toContain('without asking again')
   })
 
   it('is NOT in the button row — so no click aimed at the row can land on it', async () => {
@@ -320,7 +318,7 @@ describe('the overview draws the same rule (299 §1)', () => {
     // The card's own words for the same grant — one grant, three surfaces, one name.
     expect(html).toContain('Allow every Bash call for this conversation')
     expect(permissionAnswers(html).at(-1)?.warns).toContain(
-      '⚠ Covers any Bash command for this conversation — not just this one.',
+      '⚠ Allows any Bash command for this conversation, without asking again.',
     )
     expect(html).not.toContain('Open it to grant that')
   })

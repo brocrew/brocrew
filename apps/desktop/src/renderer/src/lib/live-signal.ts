@@ -4,8 +4,7 @@ import { limitsDisplayLabel, limitsDisplayWords } from './limits-display'
 import type { ProviderLimitsView } from './persons-queue'
 import { usageProviderName, type UsageProviderNames } from './usage-limit'
 
-export const PARTIAL_WAITING_COUNT =
-  'Some rows could not be read. The count may be incomplete or out of date.'
+export const PARTIAL_WAITING_COUNT = 'Count may be incomplete or old.'
 
 const PARTIAL_PROVIDER_NOTICE = '* provider limits couldn’t be checked'
 

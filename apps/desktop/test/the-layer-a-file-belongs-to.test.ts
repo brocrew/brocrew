@@ -316,12 +316,7 @@ describe('the surface that describes a profile says one thing (167 §4, 356, nar
    * a pair of surfaces agreeing is now one surface rendering and one surface silent, and silence is
    * a thing this file can still check.
    */
-  const THREE_THINGS = [
-    'its own conversations',
-    'instructions',
-    'and memory',
-    'every folder it works in',
-  ]
+  const THREE_THINGS = ['conversations', 'instructions', 'and memory', 'every folder']
 
   it('⛔ the constant names all three, and does not name one provider’s filename', () => {
     for (const thing of THREE_THINGS) expect(PROFILE_OWNS, thing).toContain(thing)

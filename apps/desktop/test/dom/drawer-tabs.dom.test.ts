@@ -287,13 +287,13 @@ describe('whose agent this conversation is (167 §4)', () => {
     await nextTick()
     const said = view.host.textContent?.replace(/\s+/g, ' ') ?? ''
 
-    expect(said).toContain('its own conversations')
+    expect(said).toContain('Its conversations')
     expect(said).toContain('instructions')
     expect(said).toMatch(/memory/)
     // ⚠️ **`166`'s flip, in this sentence too.** The memory follows the profile into every folder it
     // works in; a line still implying it is scoped to this conversation's folder would be describing
     // the app as it was before `166`. (D-016 took projects out of the sentence, not the fact.)
-    expect(said).toMatch(/every folder it works in/)
+    expect(said).toMatch(/to every folder/)
     // 🔴 **384 §1.1 turned the pointer below into an assertion.** It used to read: *"that the
     // LAUNCHER says the same words is asserted where the sources can be read — a browser test cannot
     // open `NewConversation.vue`, and hand-copying its sentence here would be two strings nothing

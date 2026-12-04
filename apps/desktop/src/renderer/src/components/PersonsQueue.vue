@@ -250,8 +250,7 @@ function openStalled(row: StalledWorkRow): void {
  * that went stale while the `Record` over the union kept the vocabulary itself honest.
  */
 const NO_ANSWER_HERE_WORDS: Readonly<Record<NoAnswerHere, string>> = {
-  'not-yours-yet':
-    'Nobody is holding that conversation, so its card cannot be answered from here yet.',
+  'not-yours-yet': 'Nobody holds that conversation yet.',
   'not-in-this-window': 'Open the conversation to answer.',
   'answer-sent': 'An answer is already on its way — waiting for the conversation to settle.',
   // 🔴 **468 · the only member whose next move is NOTHING**, and it is a next move. ⛔ The list
@@ -272,7 +271,7 @@ const NO_ANSWER_HERE_WORDS: Readonly<Record<NoAnswerHere, string>> = {
   // owns keeps both refusals on every offer it publishes, so a row with nothing on it is a ledger
   // replayed from before that, or an adapter this window has never met. ⛔ It does not say WHO
   // offered nothing, because nothing here knows — that is the mistake `483` found on the card.
-  'nothing-on-offer': 'That request reached this list with no answers on it — open it to answer.',
+  'nothing-on-offer': 'Open the conversation to answer.',
 }
 
 /** ⛔ **`W1.2`** — since `672` in the card's spelling, the piece's label, never an id. */
@@ -295,7 +294,7 @@ function workWords(row: PersonsQueueRow): string {
   const held = row.work.map(saidWork).join(', ')
   return held === ''
     ? 'No piece of work is recorded for the conversation that asked.'
-    : `That conversation is working on ${held} — which of it this is about is not recorded.`
+    : `The asker is working on ${held}. No related task is recorded.`
 }
 
 function hasDetails(row: PersonsQueueRow): boolean {

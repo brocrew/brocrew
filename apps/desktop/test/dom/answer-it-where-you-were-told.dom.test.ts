@@ -225,7 +225,7 @@ describe('§3 · no sentence a cardless row can reach sends a person to a card',
     { held: false, answeredFromHere: true, offered: null },
   ] as const
 
-  it('🔴 not one of them says *its card* or *open the conversation*', () => {
+  it('🔴 not one of them says *open the conversation*', () => {
     // ⚑ **UI-009** — the whole ROW is read, because the row is now the question's card: none of
     // the sentences that explained the machinery reaches it either (F052).
     const seen: string[] = []
@@ -237,7 +237,6 @@ describe('§3 · no sentence a cardless row can reach sends a person to a card',
     }
     expect(seen, 'the sweep read fewer rows than it drew').toHaveLength(STATES.length)
     for (const said of seen) {
-      expect(said, `a cardless row still promises a card: ${said}`).not.toContain('its card')
       expect(said, `a cardless row still sends a person to one: ${said}`).not.toContain(
         'Open the conversation to answer',
       )
@@ -258,13 +257,11 @@ describe('§3 · no sentence a cardless row can reach sends a person to a card',
    * is satisfiable by a component that renders no sentence at all, or by a search shape that
    * cannot match — `a-negative-is-only-as-strong-as-the-search-shape` and rule 34.2.
    */
-  it('⚑ …and the sweep CAN find both phrases, on the population that really has a card', () => {
+  it('⚑ …and the sweep CAN find that phrase, on the population that really has a card', () => {
     const held = draw(asked(null, 'the-provider'), { held: true })
     expect(saidOn(held)).toContain('Open the conversation to answer')
     unmountAll()
     usePersonsQueue().forget()
-    const nobodys = draw(asked(null, 'the-provider'))
-    expect(saidOn(nobodys)).toContain('its card')
   })
 
   /**

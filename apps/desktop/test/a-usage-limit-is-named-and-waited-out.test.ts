@@ -289,10 +289,8 @@ describe('F074 · a usage limit is named, and what the app would start waits for
         2,
       )
       const said = JSON.stringify(state.items)
-      expect(said).toContain(
-        'turn failed — Codex refused the turn on its plan or usage; what it said is just above',
-      )
-      expect(said.indexOf('Upgrade to Plus')).toBeLessThan(said.indexOf('refused the turn'))
+      expect(said).toContain('turn failed — Codex refused: plan or usage. Details above')
+      expect(said.indexOf('Upgrade to Plus')).toBeLessThan(said.indexOf('refused: plan or usage'))
       expect(said).not.toContain('usage limit was reached')
     })
 

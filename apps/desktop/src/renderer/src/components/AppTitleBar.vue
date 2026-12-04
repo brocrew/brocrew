@@ -94,14 +94,12 @@ const buildTitle = computed(() => {
   // A release's number reads `v0.1.6`; a source build's version is a word (`dev e76e7c6`).
   const name = `${read.name} ${/^\d/.test(read.version) ? 'v' : ''}${read.version}`
   if (read.build.id === 'dev') {
-    return `${name} — development build: this window is rebuilt as you save, so no commit describes it`
+    return `${name} — development build`
   }
   if (read.build.commit === '') {
     return `${name} — this build did not record a commit`
   }
-  const tree = read.build.dirty
-    ? ' with uncommitted changes in the working tree — the app running is NOT that commit'
-    : ''
+  const tree = read.build.dirty ? ' plus uncommitted changes' : ''
   const branches = read.build.branches ?? []
   const held = branches.filter((branch) => branch.held === true)
   const holds =

@@ -62,7 +62,7 @@ export const DRAWER_TABS = [
     // (092 §2, inheriting 086): a `--muted` tally of OPEN work on its own icon, and nothing else.
     // Work being open is not a question, so it may not light the drawer toggle badge, raise the
     // attention bar, dot any tab, animate, or touch the top bar. Absent, never `0`.
-    hint: 'What this conversation handed out to other agents, and how each piece is going',
+    hint: 'Work given to other agents, and its progress',
   },
 ] as const
 

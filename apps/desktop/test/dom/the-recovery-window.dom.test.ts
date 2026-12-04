@@ -516,7 +516,7 @@ describe('who else is using the workspace', () => {
     expect(words(view)).toContain('Another BroCrew may be using this workspace.')
     expect(words(view)).not.toMatch(/Another copy of BroCrew (is using|has)/)
     expect(words(view)).toContain(
-      'If another copy of BroCrew is open on this workspace, close it, then try again.',
+      'Close any other BroCrew window using this workspace, then try again.',
     )
     expect(labels(view)).toEqual(['Try again', 'Close'])
   })
@@ -572,7 +572,7 @@ describe('who else is using the workspace', () => {
       verdict: { kind: 'failed', reason: 'database-unreadable', canRetry: false },
     })
     expect(words(stuck.view)).toContain('Nothing was changed.')
-    expect(words(stuck.view)).toContain('ask whoever helps you with BroCrew')
+    expect(words(stuck.view)).toContain('ask for help')
   })
 })
 

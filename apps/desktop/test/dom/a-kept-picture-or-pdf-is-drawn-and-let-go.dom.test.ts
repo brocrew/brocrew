@@ -527,25 +527,22 @@ describe('D-032 · why a file is not drawn, in plain words, with Show in Finder 
         height: 20_000,
         mostPixels: 64 * MB,
       },
-      withFinder: `This image is 20000 × 20000 pixels, more than this app draws (64 megapixels). Show it in ${FILE_MANAGER} to open it.`,
-      without: 'This image is 20000 × 20000 pixels, more than this app draws (64 megapixels).',
+      withFinder: `Too large to show: 20000 × 20000 pixels. Show it in ${FILE_MANAGER}.`,
+      without: 'Too large to show: 20000 × 20000 pixels.',
     },
     {
       reason: 'not-what-its-name-says (image)',
       result: IMAGE,
       drawing: { ok: false, reason: 'not-what-its-name-says' },
-      withFinder:
-        "This file's name says it's an image, but its contents aren't one, so it isn't drawn.",
-      without:
-        "This file's name says it's an image, but its contents aren't one, so it isn't drawn.",
+      withFinder: 'Can’t show this file. Its contents aren’t an image.',
+      without: 'Can’t show this file. Its contents aren’t an image.',
     },
     {
       reason: 'not-what-its-name-says (pdf)',
       result: PDF,
       drawing: { ok: false, reason: 'not-what-its-name-says' },
-      withFinder:
-        "This file's name says it's a PDF, but its contents aren't one, so it isn't drawn.",
-      without: "This file's name says it's a PDF, but its contents aren't one, so it isn't drawn.",
+      withFinder: 'Can’t show this file. Its contents aren’t a PDF.',
+      without: 'Can’t show this file. Its contents aren’t a PDF.',
     },
     {
       reason: 'unreadable',
@@ -594,7 +591,7 @@ describe('D-032 · what Show in Finder says', () => {
     expect(read(button)).toBe('Show in Explorer')
     for (const said of [
       'Shown in Explorer. It no longer matches what was kept.',
-      "This app can't read the file where it keeps it, so Explorer can't show it.",
+      'Can’t read this file.',
     ]) {
       const before = asked
       button.click()
@@ -650,9 +647,7 @@ describe('D-032 · what Show in Finder says', () => {
       'The file is no longer where this app kept it.',
     )
     await press()
-    expect(read(m.q('canonical-document-revealed'))).toBe(
-      `This app can't read the file where it keeps it, so ${FILE_MANAGER} can't show it.`,
-    )
+    expect(read(m.q('canonical-document-revealed'))).toBe('Can’t read this file.')
     expect(asked).toEqual(['res_png', 'res_png', 'res_png', 'res_png'])
   })
 

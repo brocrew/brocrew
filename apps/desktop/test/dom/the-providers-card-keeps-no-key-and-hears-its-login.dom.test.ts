@@ -300,9 +300,7 @@ describe('§1 · 25cca325 · the API key field — the key leaves the field as i
     const { m } = theCard({ apiKeyStatus: async () => ({ ...A_KEY, inUse: false }) })
     await settled()
     const line = m.q('provider-key-in-use')
-    expect(text(line)).toBe(
-      "Saved key can't be read. Save it again or remove it to use the sign-in.",
-    )
+    expect(text(line)).toBe('Can’t read the saved key. Save it again or remove it to use sign-in.')
     expect(line.classList.contains('warn')).toBe(true)
   })
 
@@ -359,9 +357,7 @@ describe('§2 · 25cca325 · while a key is saved, a sign-in is not offered, and
     const details = m.q('sign-in-panel').querySelector('details')!
     expect(details.open).toBe(false)
     details.open = true
-    expect(details.textContent).toContain(
-      'An API key is saved for Claude, and it is what Claude runs on.',
-    )
+    expect(details.textContent).toContain('Claude runs on the saved API key.')
   })
 
   it('an unreadable saved key with no sign-in keeps the sentence short', async () => {

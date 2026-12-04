@@ -429,7 +429,7 @@ export function libraryFailureSays(failure: LibraryUnavailable): string {
     case 'ancestry':
       return 'Some task ancestry could not be read. These files could not be counted.'
     case 'metadata':
-      return 'Some file or task details could not be read. These files could not be counted.'
+      return 'Couldn’t count some files.'
     case 'budget':
       return 'Could not finish reading these files within the reading limit.'
     default:

@@ -530,7 +530,7 @@ export interface StoppedWorkRow {
   readonly label: string
   /** The piece's title, whole. */
   readonly what: string
-  /** `stopped at 00:28. Look, or take it back for Ada to redo or give again.` */
+  /** `stopped at 00:28. Look, or take it back for Ada.` */
   readonly says: string
   /** When it stopped, epoch ms: a later stop of the same piece is another row. */
   readonly at: number
@@ -598,7 +598,7 @@ export function stoppedWorkView(
       who: `${one.label} with ${one.holderName}`,
       label: one.label,
       what: one.title,
-      says: `stopped at ${clockTime(one.at)}. Look, or take it back for ${one.giverName || 'its giver'} to redo or give again.`,
+      says: `stopped at ${clockTime(one.at)}. Look, or take it back for ${one.giverName || 'its giver'}.`,
       at: one.at,
     })),
     unread: !lastLookAnswered,

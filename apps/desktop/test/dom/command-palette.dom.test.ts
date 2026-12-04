@@ -715,7 +715,7 @@ describe('249 · focus, chrome and the one question at a time', () => {
     // The palette still claims the chord when a dialog blocks it.
     expect(h.seen() - before).toBe(0)
     const said = overlays.toasts.value.at(-1)?.text ?? ''
-    expect(said).toContain('Close what is open first')
+    expect(said).toContain('Close this panel')
     // ⛔ **It says CLOSE, not "answer"** (found in this dispatch's own review): two of the four
     // overlay kinds are readers with nothing to answer, and closing is the one remedy every one of
     // them has on screen — the ✕, Escape, or the backdrop (`239`'s rule).

@@ -246,9 +246,7 @@ function show(): void {
     // *"the palette opens over a conversation"* would be said on pages where no conversation is
     // drawn. `239`'s rule is that a refusal names a remedy that is on screen: closing is, on every
     // one of them (the ✕, Escape, or the backdrop).
-    overlays.notify(
-      `Close what is open first — ${chordSaid(platformHere(), 'K')} opens over the app, not over a panel.`,
-    )
+    overlays.notify(`Close this panel, then press ${chordSaid(platformHere(), 'K')}.`)
     return
   }
   opener = document.activeElement as HTMLElement | null

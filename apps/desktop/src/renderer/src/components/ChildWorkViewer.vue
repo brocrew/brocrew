@@ -192,7 +192,7 @@ const readOnlyNote = computed(() =>
 const TALK_REFUSAL: Record<ChildTalkRefusal, string> = {
   'unknown-agent': 'No record of this agent.',
   unsupported: 'This agent can’t take messages.',
-  'not-live': 'Send this conversation a message first — a sub-agent is spoken to through it.',
+  'not-live': 'Send this conversation a message first.',
   // ⛔ **This said "Nothing was sent" and that was a promise this path cannot keep** (adversarial
   // pass). One word serves both verbs, and on the SEND side the request may already be on the wire:
   // `withDeadline` releases the awaiter and its own docblock says in as many words that it does not
@@ -208,7 +208,7 @@ const TALK_REFUSAL: Record<ChildTalkRefusal, string> = {
   working: 'Still working. Draft kept; send when idle.',
   'not-accepting': 'This agent can’t take messages now.',
   unloaded: 'No longer running. Record only.',
-  error: 'The provider reports this child in an error state, so nothing will reach it.',
+  error: 'This sub-agent failed. It can’t get messages.',
 }
 
 /** What the state read produced, as one sentence — the line the composer is labelled with. */

@@ -116,7 +116,7 @@ describe('623 · every sentence this instrument can write fits on its row', () =
     // ⚑ **The sweep really read something**, and more than one thing: four runs, and every arm of
     // the fold is among them.
     expect(seen.length).toBeGreaterThanOrEqual(6)
-    expect(seen.some((said) => said.includes('not reached this window'))).toBe(true)
+    expect(seen.some((said) => said.includes('missing here'))).toBe(true)
     expect(seen.some((said) => said.includes('still missing'))).toBe(true)
     expect(seen.some((said) => said.includes('The missing part arrived.'))).toBe(true)
   })

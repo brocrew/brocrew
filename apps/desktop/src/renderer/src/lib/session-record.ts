@@ -242,13 +242,10 @@ function say(record: SessionRecord, message: RuntimeEventMessage, text: string):
   applyEvent(record.control, { type: 'error', message: text, fatal: false }, message.at)
 }
 
-export const NOT_REACHED_THIS_WINDOW = 'not reached this window'
+export const NOT_REACHED_THIS_WINDOW = 'missing here'
 
 function missingSentence(short: number): string {
-  return (
-    `${short} ${short === 1 ? 'event' : 'events'} of this conversation ${short === 1 ? 'has' : 'have'} ` +
-    `${NOT_REACHED_THIS_WINDOW}, so what you are reading is missing ${short === 1 ? 'it' : 'them'}.`
-  )
+  return `${short} ${short === 1 ? 'event is' : 'events are'} ${NOT_REACHED_THIS_WINDOW}.`
 }
 
 function lateSentence(filledAHole: boolean, short: number): string {
@@ -256,10 +253,7 @@ function lateSentence(filledAHole: boolean, short: number): string {
     return 'The missing part arrived.'
   }
   if (short > 0) {
-    return (
-      'An earlier part of this conversation arrived after a later one; ' +
-      `${short} ${short === 1 ? 'event is' : 'events are'} still missing.`
-    )
+    return `Part arrived late. ${short} ${short === 1 ? 'event' : 'events'} still missing.`
   }
   return 'Part of this conversation arrived late; it’s at the end.'
 }

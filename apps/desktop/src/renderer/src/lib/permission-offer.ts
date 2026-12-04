@@ -424,7 +424,7 @@ export function mcpToolGrantCovers(call: {
  * every MCP tool, and the grant is one tool of one server.
  */
 export function mcpToolGrantDoes(call: { readonly server: string; readonly tool: string }): string {
-  return `the agent may call ${theMcpTool(call)} on ${call.server}, whatever it is given, for this conversation`
+  return `allows every call to ${theMcpTool(call)} on ${call.server}, with any input, for this conversation`
 }
 
 /**
@@ -462,9 +462,9 @@ export function wideGrantWarningParts(action: string): {
   readonly rest: string
 } {
   return {
-    lead: '⚠ Covers ',
+    lead: '⚠ Allows ',
     reach: `any ${action} command`,
-    rest: ' for this conversation — not just this one. Nothing will ask again, whatever it runs.',
+    rest: ' for this conversation, without asking again.',
   }
 }
 

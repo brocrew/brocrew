@@ -202,7 +202,7 @@ describe('saved methods in the book', () => {
     await vi.waitFor(() => expect(bridge.agentMethods).toHaveBeenCalledTimes(2))
     bridge.removeAgentMethod.mockResolvedValue({ ok: false, reason: 'changed-or-unreadable' })
     view.q('method-confirm').click()
-    await vi.waitFor(() => expect(view.q('methods-message').textContent).toContain('files changed'))
+    await vi.waitFor(() => expect(view.q('methods-message').textContent).toContain('Files changed'))
     expect(bridge.removeAgentMethod.mock.calls[0]![0].selection).toEqual({
       confirmed: true,
       key: 'method:review.md',
@@ -263,7 +263,7 @@ describe('saved methods in the book', () => {
     const { view, bridge } = await open(parts)
     await select(view)
     expect((view.q('method-delete') as HTMLButtonElement).disabled).toBe(true)
-    expect(view.q('method-stale').textContent).toContain('Read the files again')
+    expect(view.q('method-stale').textContent).toContain('Read again before deleting')
     expect(bridge.removeAgentMethod).not.toHaveBeenCalled()
   })
 

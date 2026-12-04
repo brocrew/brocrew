@@ -219,7 +219,7 @@ describe('answering from the overview', () => {
     // approval fatigue), last, under the card's own warning — and it sends the wholesale grant.
     const wide = row!.decisions.at(-1)!
     expect(wide.kind === 'permission' ? wide.warns : null).toBe(
-      '⚠ Covers any Bash command for this conversation — not just this one. Nothing will ask again, whatever it runs.',
+      '⚠ Allows any Bash command for this conversation, without asking again.',
     )
     expect(answerFor(wide)).toEqual({ permission: { outcome: 'allow_all_for_session' } })
 

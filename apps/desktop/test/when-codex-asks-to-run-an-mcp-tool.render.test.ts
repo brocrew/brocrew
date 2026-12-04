@@ -279,7 +279,7 @@ describe('§1 · R80 — the card Codex raises before an MCP tool runs', () => {
     expect(line).not.toContain('anything of this kind')
     expect(line).toBe(since730.mcpToolGrantDoes({ server: SERVER, tool: TOOL }))
     expect(line).toBe(
-      `the agent may call ${TOOL} on ${SERVER}, whatever it is given, for this conversation`,
+      `allows every call to ${TOOL} on ${SERVER}, with any input, for this conversation`,
     )
     // ⚑ One field over: the plain command card keeps the generic sentence.
     const plainCard = await card(wiredItem(without(captured.asks.card, 'mcpToolCall')), {
@@ -319,10 +319,10 @@ describe('§1 · R80 — the card Codex raises before an MCP tool runs', () => {
     // words moved off *always* (the next test pins them), so the control holds by the function.
     expect(wordOn(html, 'allow_all_for_session')).toBe(wideGrantLabel(TOOL))
     expect(wordOn(html, 'allow_all_for_session')).not.toBe(wordOn(mcp, 'allow_all_for_session'))
-    expect(textsOf(html, 'permission-wide-warning')[0]).toContain('Covers')
+    expect(textsOf(html, 'permission-wide-warning')[0]).toContain('Allows')
     // 🔴 743 · re-aimed — `739` F-8: *for this conversation*, the words on its button.
     expect(words(html)).toContain(
-      `Covers any ${TOOL} command for this conversation — not just this one.`,
+      `Allows any ${TOOL} command for this conversation, without asking again.`,
     )
   })
 
@@ -439,7 +439,7 @@ describe('§1 · R80 — the card Codex raises before an MCP tool runs', () => {
     const [warning] = textsOf(html, 'permission-wide-warning')
     expect(warning).toContain(`every call to this tool on ${SERVER}`)
     expect(textsOf(html, 'permission-does-allow_all_for_session')).toEqual([
-      `the agent may call this tool on ${SERVER}, whatever it is given, for this conversation`,
+      `allows every call to this tool on ${SERVER}, with any input, for this conversation`,
     ])
     // 🔴 743 · re-aimed — Home offers the grant under the card's own warning since `739` F-1 was
     // ruled (it drew a sentence saying where the grant was): read off Home's own row.
@@ -528,7 +528,7 @@ describe('§2 · R80 — Home’s row for the same request', () => {
       since730.mcpToolGrantCovers({ server: SERVER, tool: TOOL }),
     )
     expect(said730.whatThisAnswerDoes(wide)).toBe(
-      `the agent may call ${TOOL} on ${SERVER}, whatever it is given, for this conversation`,
+      `allows every call to ${TOOL} on ${SERVER}, with any input, for this conversation`,
     )
     const html = await renderHome(row)
     expect(permissionAnswers(html).map((one) => one.word)).toEqual([
@@ -572,7 +572,7 @@ describe('§2 · R80 — Home’s row for the same request', () => {
     const wide = row.decisions.at(-1)!
     expect(wide.label).toBe(wideGrantLabel(TOOL))
     const warns = wide.kind === 'permission' ? wide.warns : undefined
-    expect(warns).toContain(`Covers any ${TOOL} command for this conversation`)
+    expect(warns).toContain(`Allows any ${TOOL} command for this conversation`)
     expect(warns).not.toBe(since730.mcpToolGrantCovers({ server: SERVER, tool: TOOL }))
     expect(said730.whatThisAnswerDoes(wide)).toBe(
       'the agent may do anything of this kind for this conversation',
@@ -593,8 +593,7 @@ describe('§2 · R80 — Home’s row for the same request', () => {
     const wide = row.decisions.at(-1)!
     expect(wide.label).toBe(`Allow every ${TOOL} call for this conversation`)
     expect(wide.kind === 'permission' ? wide.warns : null).toBe(
-      `⚠ Covers any ${TOOL} command for this conversation — not just this one. ` +
-        `Nothing will ask again, whatever it runs.`,
+      `⚠ Allows any ${TOOL} command for this conversation, without asking again.`,
     )
   })
 

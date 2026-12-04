@@ -7,7 +7,7 @@ const AT = Date.UTC(2026, 10, 11, 12)
 const RESET = AT + 2 * 3_600_000
 const names: UsageProviderNames = { claude: 'Fern', codex: 'Birch' }
 const opposite: UsageProviderNames = { claude: 'Birch', codex: 'Fern' }
-const refusal = 'refused the turn on its plan or usage; what it said is just above'
+const refusal = 'refused: plan or usage. Details above'
 const untimed = 'usage limit was reached; it hasn’t said when it resets'
 
 afterEach(() => vi.useRealTimers())

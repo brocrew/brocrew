@@ -104,7 +104,7 @@ it('rejects an invalid query before calling the captured operation', async () =>
   view.q('work-search-submit').click()
   await vi.waitFor(() => expect(view.all('work-search-failure')).toHaveLength(1))
   expect(view.q('work-search-failure').textContent).toBe(
-    'Use a listed scope and state, at most 20 words, and a limit from 1 to 50.',
+    'Use listed filters, up to 20 words, and a limit of 1–50.',
   )
   expect(searchWork).not.toHaveBeenCalled()
 })

@@ -776,7 +776,7 @@ function permissionScopeLines(
   for (const amendment of scope.amendments) {
     if (keepsARule && amendment.kind === 'exec') {
       lines.push(
-        `proposed for future ${amendment.kind}: ${amendment.detail} — only ${ALWAYS_ALLOW} keeps a rule here, the one said above`,
+        `Only “${ALWAYS_ALLOW}” saves the rule shown above. Proposed ${amendment.kind} rule: ${amendment.detail}`,
       )
       continue
     }

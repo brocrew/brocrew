@@ -159,9 +159,9 @@ function whileAKeyIsSaved(status: CapabilityStatus): CapabilityStatus {
     state: 'absent',
     reason: `${
       keyStatus.value.inUse
-        ? `An API key is saved for ${name.value}, and it is what ${name.value} runs on.`
+        ? `${name.value} runs on the saved API key.`
         : `An API key is saved for ${name.value}.`
-    }${loginBehindTheKey.value ? ' Remove it under “API key” below to use a sign-in instead.' : ''}`,
+    }${loginBehindTheKey.value ? ' Remove it under “API key” to use sign-in.' : ''}`,
     checkedAgainst: 'the saved API key',
   }
 }

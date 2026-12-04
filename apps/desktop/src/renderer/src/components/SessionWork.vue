@@ -168,9 +168,7 @@ const view = computed(() =>
         <!-- 081's faceless dashed ring: no face, because there is no doing to claim. -->
         <div class="ring"></div>
         <p class="t">{{ view.empty }}</p>
-        <p class="s">
-          Work appears here when this conversation gives a piece of it to another agent.
-        </p>
+        <p class="s">Work given to other agents shows here.</p>
       </div>
 
       <!-- ⛔ **The list may not be current, and the tab says WHICH of the two reasons** (434). -->

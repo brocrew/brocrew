@@ -378,8 +378,8 @@ it.each([true, false, undefined])(
     await settled()
     const said = readiness.seen.mock.calls
       .map(([facts]) => facts.keyUnreadable)
-      .find((line) => line?.startsWith("Saved key can't be read."))
+      .find((line) => /saved key/i.test(line ?? ''))
     expect(said).toBeDefined()
-    expect(said?.includes('remove it to use the sign-in')).toBe(behind === true)
+    expect(said?.includes('remove it to use sign-in')).toBe(behind === true)
   },
 )

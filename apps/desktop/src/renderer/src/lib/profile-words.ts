@@ -47,8 +47,7 @@
  * naming one of the two told half the users the wrong filename to go and create. ⚑ **The THING is
  * what all three items name, so the thing is what this says.**
  */
-export const PROFILE_OWNS =
-  'An agent keeps its own conversations, instructions and memory in every folder it works in.'
+export const PROFILE_OWNS = 'Its conversations, instructions and memory follow it to every folder.'
 
 /*
  * ⛔ **`PROFILE_NEW_NOTE` went with `+ New profile…`** (417, HO-022 §2). It said what choosing to

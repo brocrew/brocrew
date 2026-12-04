@@ -34,7 +34,7 @@ const REFUSAL_WORDS: Record<string, string> = {
   // what happened rather than naming a reader that did not act.
   'dangling-link': 'a link with nothing at the other end — whatever was here is gone',
   // ⚑ **733 · one file, sent once** (HO-075 §1): a second name for a file already on the list.
-  'same-file': 'read, but not sent again — it is a link to a file already sent above',
+  'same-file': 'read, but already sent via the file above',
 }
 
 export function refusalWords(reason: string): string {

@@ -1205,7 +1205,7 @@ describe("463 · a night's backlog, rehearsed", () => {
     // open work** — *"that conversation is working on …"* was one of the sentences that explained
     // the machinery.
     expect(answerableHtml).not.toMatch(/W40\.12(?!\d)/)
-    expect(answerableHtml).toContain('which of it this is about is not recorded')
+    expect(answerableHtml).toContain('No related task is recorded')
     // ⚑ **UI-009 · the effect under each answer is a decision's** — on a question the label is the
     // answer, and *"the agent is given … as the answer"* said it twice.
     for (const effect of CRITERION_20['a-decision'].effects) {

@@ -60,7 +60,7 @@ const REMEDY_SAID: Readonly<Record<RefusalRemedy, string>> = {
   'make-the-same-call-when-this-settles':
     'there is nothing to change — the same call again, once that has settled',
   'shorten-the-summary-and-attach-the-long-form':
-    'it can shorten the summary and put the long form in a file it names',
+    'it can shorten the summary and give the path to the full version',
   'shorten-the-answer-or-put-the-long-form-in-a-file':
     'it can shorten it, or put it in a file and give its full path',
   // ⚠️ **Not *"from the choices it was offered"*.** A free-form request offers none, and it reaches
@@ -72,8 +72,7 @@ const REMEDY_SAID: Readonly<Record<RefusalRemedy, string>> = {
   // *workspace* the code word still spells. ⚑ The act is the model's sentence's own — *"Write a file
   // and offer that path instead — one of the types this app holds"* — in this register. ⚠️ The code
   // word stays: it is stored in `tool_refused` rows and read back by {@link isRefusalRemedy}.
-  'offer-a-workspace-markdown-file-that-reads':
-    'it can write a file of a type this app holds and offer that instead',
+  'offer-a-workspace-markdown-file-that-reads': 'it can offer a supported file instead',
 }
 
 /**

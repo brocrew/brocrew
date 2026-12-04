@@ -88,7 +88,7 @@ it('moves the rail badge and the page together on a person-queue notice', async 
   await vi.advanceTimersByTimeAsync(LOOK_EVERY_MS)
   await expect.poll(() => words('waiting-badge')).toBe('14*')
   expect(words('waiting-intro')).toBe('14 things need you.')
-  expect(windowView.q('waiting-badge').title).toContain('out of date')
+  expect(windowView.q('waiting-badge').title).toContain('incomplete or old')
   expect(windowView.q('waiting-badge').title).not.toContain('floor')
 
   const shortReaders = waitingCardReaders(1)

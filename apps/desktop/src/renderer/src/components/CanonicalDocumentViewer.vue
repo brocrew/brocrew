@@ -128,9 +128,9 @@ const notDrawnSays = computed((): string | null => {
     case 'too-large':
       return `This file is ${sizeWords(drawing.bytes)}, more than this app draws (${sizeWords(drawing.mostBytes)}).${finder ? ` Try Show in ${fileManager} to open it.` : ''}`
     case 'too-many-pixels':
-      return `This image is ${drawing.width} × ${drawing.height} pixels, more than this app draws (${Math.round(drawing.mostPixels / 1024 ** 2)} megapixels).${finder ? ` Show it in ${fileManager} to open it.` : ''}`
+      return `Too large to show: ${drawing.width} × ${drawing.height} pixels.${finder ? ` Show it in ${fileManager}.` : ''}`
     case 'not-what-its-name-says':
-      return `This file's name says it's ${kind}, but its contents aren't one, so it isn't drawn.`
+      return `Can’t show this file. Its contents aren’t ${kind}.`
     case 'not-a-picture-or-pdf':
       return "This file isn't an image or a PDF, so it isn't drawn."
     default:
@@ -194,7 +194,7 @@ const REVEAL_SAYS: Record<Extract<ResourceReveal, { ok: false }>['reason'], stri
   'no-such-resource': REFUSAL['no-such-resource'] ?? '',
   'no-store': REFUSAL['no-store'] ?? '',
   gone: 'The file is no longer where this app kept it.',
-  unreadable: `This app can't read the file where it keeps it, so ${fileManager} can't show it.`,
+  unreadable: 'Can’t read this file.',
 }
 
 async function showInFinder(): Promise<void> {

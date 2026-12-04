@@ -560,7 +560,7 @@ describe('§10 · the answers are reachable in the corner, and they change nothi
     await openMore(m, decisionKey)
     const work = m.q(`persons-queue-work-${decisionKey}`).innerText
     expect(work).toContain('W1.12')
-    expect(work).toContain('not recorded')
+    expect(work).toContain('No related task is recorded')
 
     supply([], { decisions: [decision] })
     await nextTick()

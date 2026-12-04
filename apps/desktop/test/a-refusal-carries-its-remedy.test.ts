@@ -1078,7 +1078,7 @@ describe('425 · a refusal carries its remedy', () => {
 
       // **The person**, in their own register — *it*, never *you*.
       const said = theNoticeFor(row).text
-      expect(said).toContain('it can shorten the summary and put the long form in a file it names')
+      expect(said).toContain('it can shorten the summary and give the path to the full version')
       expect(said).not.toContain('shorten-the-summary-and-attach-the-long-form')
       // ⛔ **The facts the PO was left with are all still there** — the remedy is beside them.
       expect(said).toContain('reply_to_parent')

@@ -354,7 +354,7 @@ describe('§7 · a card offering the wholesale grant AND *Always allow* says *Al
     const wide = row.decisions.at(-1)!
     expect(wide.label).toBe('Allow every Bash call for this conversation')
     expect(wide.kind === 'permission' ? wide.warns : null).toMatch(
-      /^⚠ Covers any Bash command for this conversation — /,
+      /^⚠ Allows any Bash command for this conversation, without asking again\.$/,
     )
     expect(JSON.stringify(wide)).not.toMatch(/always/i)
   })

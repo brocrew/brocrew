@@ -189,9 +189,7 @@ export function compactionOffer(
   // ⚑ **D-010 · a compaction queues behind whatever already waits**, as any message does — only a
   // second `/compact` is not offered, because the first is already the answer to this question.
   if (facts.state === 'busy' && facts.hasQueued && facts.compactionIsWaiting) {
-    return notNow(
-      `A /compact is already waiting to go when ${facts.who} finishes — the conversation compacts then.`,
-    )
+    return notNow(`Compaction is queued until ${facts.who} finishes.`)
   }
   if (facts.state === 'stopped') {
     return {

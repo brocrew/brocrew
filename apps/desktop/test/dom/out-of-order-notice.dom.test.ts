@@ -66,7 +66,7 @@ describe('320 · the two notices, drawn', () => {
     expect(said).toHaveLength(2)
     // ⚑ **623 · the words are a person's now** (`HO-095` §2) — the LEVELS and the count are what
     // this file is about, and neither moved.
-    expect(said[0]).toContain(`1 event of this conversation has ${NOT_REACHED_THIS_WINDOW}`)
+    expect(said[0]).toContain(`1 event is ${NOT_REACHED_THIS_WINDOW}`)
     // The later sentence explicitly retracts the earlier hole claim. Saying only “this event
     // is not lost, only late” beside the claim leaves the person to infer that both describe
     // the same event.

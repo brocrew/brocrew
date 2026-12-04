@@ -196,7 +196,7 @@ describe('§1 · `R60` — "Compact now…" works, after a confirm', () => {
     )
     await nextTick()
     expect(button(m).disabled).toBe(true)
-    expect(why(m)).toContain('A /compact is already waiting to go')
+    expect(why(m)).toContain('Compaction is queued until')
     expect(why(m)).not.toContain('Cancel it')
   })
 

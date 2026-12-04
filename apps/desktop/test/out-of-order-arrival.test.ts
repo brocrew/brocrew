@@ -155,7 +155,7 @@ describe('320 · an arrival that is out of order', () => {
     expect(notices(record)[0]).toContain(NOT_REACHED_THIS_WINDOW)
     // ⛔ **And it says HOW MUCH**, which is the half `expected 181, got 999` left a person to do in
     // their head — 818 events, not "a gap".
-    expect(notices(record)[0]).toContain('818 events of this conversation have')
+    expect(notices(record)[0]).toContain('818 events are missing here')
   })
 
   it('says it ARRIVED LATE when nothing is missing, and does not call that a gap', () => {
@@ -172,10 +172,7 @@ describe('320 · an arrival that is out of order', () => {
     // ⚑ **D-017b · the sentence no longer names a remedy.** *Reopening it loads it from the record*
     // was true while opening meant ending and reopening; no press re-reads a conversation this
     // window is fed now, so the sentence says only what the reader is missing.
-    expect(said[0]).toBe(
-      '1 event of this conversation has not reached this window, so what you are reading is ' +
-        'missing it.',
-    )
+    expect(said[0]).toBe('1 event is missing here.')
     // 🔴 **623 · and now the first sentence is TAKEN BACK, which is the half `320` could not write**
     // (`HO-095` §2). ⛔ **This is the whole finding.** `320` left two notices standing over each
     // other: one saying something was missing and one, an event later, saying it was not — and the
@@ -199,10 +196,7 @@ describe('320 · an arrival that is out of order', () => {
     acceptEvent(record, late(181)) //   one of them turns up late; two are still missing
 
     const said = notices(record)
-    expect(said[0]).toBe(
-      '3 events of this conversation have not reached this window, so what you are reading is ' +
-        'missing them.',
-    )
+    expect(said[0]).toBe('3 events are missing here.')
     expect(said[1]).not.toContain('nothing is missing')
     // ⚑ The paired positive: it still says what it does know, so this is a narrowed claim and not a
     // deleted one.
@@ -212,9 +206,7 @@ describe('320 · an arrival that is out of order', () => {
     // `nextOrdinal` is the highest seen plus one. ⚑ The record now holds the SET, so the arm that
     // says *nothing is missing* is the one that has counted zero — and this arm, which has counted
     // two, says two.
-    expect(said[1]).toBe(
-      'An earlier part of this conversation arrived after a later one; 2 events are still missing.',
-    )
+    expect(said[1]).toBe('Part arrived late. 2 events still missing.')
     expect(JSON.stringify(record.transcript.items)).toContain(LATE)
   })
 

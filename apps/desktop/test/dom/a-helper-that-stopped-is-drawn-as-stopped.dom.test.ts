@@ -21,8 +21,7 @@ import { mount, paneProps, record, unmountAll, visible } from './harness'
 
 /**
  * A helper that stopped with a given piece open reads, on its giver, "W6.4.1 with Quinn: stopped at
- * 00:28", and the piece shows under Waiting on you as "stopped at 00:28. Look, or take it back for Ada
- * to redo or give again.", with
+ * 00:28", and the piece shows under Waiting on you as "stopped at 00:28. Look, or take it back for Ada.", with
  * a press that opens the holder and one that hands the piece back.
  */
 
@@ -149,9 +148,7 @@ describe('a stopped piece under Waiting on you', () => {
     const who = m.q('waiting-stopped-who-work_641')
     expect(read(who)).toBe('W6.4.1 with Quinn')
     const says = m.q('waiting-stopped-says-work_641')
-    expect(read(says)).toBe(
-      `stopped at ${clockTime(AT)}. Look, or take it back for Ada to redo or give again.`,
-    )
+    expect(read(says)).toBe(`stopped at ${clockTime(AT)}. Look, or take it back for Ada.`)
     const look = m.q('waiting-stopped-look-work_641')
     const handBack = m.q('waiting-stopped-take-back-work_641')
     expect(read(look)).toBe('Look')
@@ -174,7 +171,7 @@ describe('a stopped piece under Waiting on you', () => {
     supply(walkOf([{ ...QUINN, giverName: '' }]))
     const m = await waitingOnYou()
     expect(read(m.q('waiting-stopped-says-work_641'))).toBe(
-      `stopped at ${clockTime(AT)}. Look, or take it back for its giver to redo or give again.`,
+      `stopped at ${clockTime(AT)}. Look, or take it back for its giver.`,
     )
   })
 

@@ -186,7 +186,8 @@ function fileRow(
     pieces.push({
       kind: 'notice',
       cy: 'input-file-refused',
-      text: `Not sent: ${refusalWords(file.refused)}. It is not counted in the sizes.`,
+      // Some reasons are whole sentences with their own full stop.
+      text: `Not sent: ${refusalWords(file.refused).replace(/\.$/, '')}. It is not counted in the sizes.`,
     })
   if (file.changedSinceLaunch)
     pieces.push({

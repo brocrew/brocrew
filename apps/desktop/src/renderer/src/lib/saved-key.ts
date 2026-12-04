@@ -17,6 +17,6 @@ export function unreadableKeySays(
 ): string {
   if (status.unreadableReason !== undefined) return status.unreadableReason
   return loginBehindTheKey
-    ? "Saved key can't be read. Save it again or remove it to use the sign-in."
-    : "Saved key can't be read. Save it again."
+    ? 'Can’t read the saved key. Save it again or remove it to use sign-in.'
+    : 'Can’t read the saved key. Save it again.'
 }

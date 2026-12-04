@@ -199,9 +199,7 @@ async function theCardsOwn(): Promise<{ warning: string; does: string; label: st
 }
 
 /** ⚑ F-8's words — the sentence the card, Home and the queue each draw over the wholesale grant. */
-const THE_WARNING =
-  '⚠ Covers any Bash command for this conversation — not just this one. ' +
-  'Nothing will ask again, whatever it runs.'
+const THE_WARNING = '⚠ Allows any Bash command for this conversation, without asking again.'
 
 // ─────────────────────────────────────────────────────────────────────────────────────────────
 // §1 · Home
@@ -255,7 +253,7 @@ describe('§1 · `739` F-1, ruled — Home offers the conversation’s grant whe
     const html = await render(AttentionQueue, { requests: [row], now: AT + 60_000 })
     expect(permissionAnswers(html).map((one) => one.outcome)).toEqual(NO_WIDE)
     expect(html).not.toContain('permission-wide-warning')
-    expect(words(html)).not.toContain('Covers any')
+    expect(words(html)).not.toContain('Allows any')
   })
 })
 
@@ -422,7 +420,7 @@ describe('§3 · `739` F-7 — a settled card’s `persistence` says what the an
 describe('§4 · `739` F-8 — the wholesale warning says *for this conversation*, as its button does', () => {
   it('🔴 the card’s warning over the wholesale grant says *for this conversation*', async () => {
     const html = await card(cardItem(makeBuild()))
-    // ⛔ What `main` draws: *⚠ Covers any Bash command for the rest of this session — …*.
+    // ⛔ What `main` draws: *⚠ Allows any Bash command for the rest of this session — …*.
     expect(warningOn(html)).toEqual([THE_WARNING])
     // ⚑ Its reach in bold, as it was (058).
     expect(shown(html)).toMatch(/<strong[^>]*>any Bash command<\/strong>/)

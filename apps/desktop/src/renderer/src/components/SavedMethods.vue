@@ -65,8 +65,7 @@ const problems: Record<MethodProblem, string> = {
   unreadable: "BroCrew couldn't read this file.",
 }
 const refusals: Record<string, string> = {
-  'changed-or-unreadable':
-    "The files changed or couldn't be read. Cancel this preview and read them again.",
+  'changed-or-unreadable': 'Files changed or couldn’t be read. Cancel the preview and read again.',
   'not-latest-change': 'Changed since this preview. Reload the history.',
   'nothing-to-restore': "This change can't be undone against the current files.",
   'unfinished-change': 'An interrupted change needs to be checked first.',
@@ -472,7 +471,7 @@ function historyPage(next: number): void {
         aria-label="Method text"
         >{{ body.text }}</pre>
       <p v-if="staleBody" role="alert" data-cy="method-stale">
-        The file changed since the list was read. Read the files again before deleting.
+        File changed. Read again before deleting.
       </p>
       <button
         v-if="selected.item.canDelete && !selected.truncated"
