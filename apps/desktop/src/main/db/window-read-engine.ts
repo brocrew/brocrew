@@ -5,8 +5,10 @@ import type { SnapshotFoldAnswers } from './ledger-fold-state'
 import { windowFoldCache } from './window-fold-cache'
 import { checkpointRowsOf, foldHeads, seedFromCheckpoint } from './window-fold-checkpoint'
 import {
+  keptRouted,
   readWindowWork,
   projectWindowPieces,
+  type WholeTableReadings,
   type WindowPieces,
 } from '../database/window-work-reading'
 import { recentActivity } from './recent-activity'
@@ -187,6 +189,8 @@ export class WindowReadEngine {
    * behind a newer lineage keeps them.
    */
   private readonly tokensGiven = new Set<string>()
+  /** The last read's whole-table readings, used again while their tables are unchanged. */
+  private readonly wholeTables: WholeTableReadings = {}
   /**
    * Each conversation's incident reading, kept under the same token as the folds with every
    * conversation and piece it read, and read again once a write touches any of them.
@@ -242,6 +246,8 @@ export class WindowReadEngine {
         this.answers.clear()
         this.cacheToken = undefined
         this.readings.clear()
+        // A cold read is the one after another connection's commit too: read the tables again.
+        this.forgetWholeTables()
         cold = true
       } else {
         for (const answers of this.answers.values())
@@ -323,7 +329,7 @@ export class WindowReadEngine {
         true,
         keepsFolds ? this.answers : undefined,
       )
-      const database = this.db
+      const wholeTables = this.wholeTables
       function readRoutes(listingOnly: true): WindowListingStates
       function readRoutes(
         listingOnly?: false,
@@ -333,9 +339,7 @@ export class WindowReadEngine {
         listingOnly = false,
         projected?: ReadonlyMap<string, WindowPieces>,
       ): WindowRoutes | WindowListingStates {
-        const candidates = database
-          .prepare("SELECT DISTINCT session_id AS id FROM events WHERE type = 'request_routed'")
-          .iterate() as IterableIterator<{ id: string }>
+        const candidates = keptRouted(cancellable, store, wholeTables).askers
         const routes: RoutingReading[] = []
         const skipped = new Map<string, Set<SkippedRow>>()
         const counts = rowsUnreadOnce()
@@ -353,7 +357,7 @@ export class WindowReadEngine {
             return counts.ledgersSkipped
           },
         }
-        for (const { id } of candidates) {
+        for (const id of candidates) {
           checkCancelled()
           routes.push({
             sessionId: id,
@@ -366,14 +370,14 @@ export class WindowReadEngine {
             kind: 'listing',
             startedHereCounts: store.startedHereCounts(),
             routes,
-            work: readWindowWork(cancellable, store, true),
+            work: readWindowWork(cancellable, store, true, undefined, wholeTables),
           }
         return {
           kind: 'routes',
           routes,
           questions: store.questionsAPersonMustAnswer(unread),
           decisions: store.decisionsAwaitingAPerson(unread),
-          work: readWindowWork(cancellable, store, false, projected),
+          work: readWindowWork(cancellable, store, false, projected, wholeTables),
         }
       }
       let result: WindowReadResult
@@ -611,6 +615,7 @@ export class WindowReadEngine {
           } catch (error) {
             console.warn('window worker could not read changed states', error)
             this.answers.clear()
+            this.forgetWholeTables()
             this.cacheToken = undefined
             this.readings.clear()
           }
@@ -656,6 +661,7 @@ export class WindowReadEngine {
       if (this.db.inTransaction) this.db.exec('ROLLBACK')
       if (keepsFolds) {
         this.answers.clear()
+        this.forgetWholeTables()
         this.cacheToken = undefined
         this.readings.clear()
       }
@@ -665,6 +671,7 @@ export class WindowReadEngine {
 
   close(): void {
     this.answers.clear()
+    this.forgetWholeTables()
     this.readings.clear()
     this.cacheToken = undefined
     this.tokensGiven.clear()
@@ -689,6 +696,11 @@ export class WindowReadEngine {
         Object.values(arg).forEach(note)
       else note(arg)
     if (!bound) asking.add(UNBOUND)
+  }
+
+  private forgetWholeTables(): void {
+    delete this.wholeTables.work
+    delete this.wholeTables.routed
   }
 
   private aNewToken(): string {

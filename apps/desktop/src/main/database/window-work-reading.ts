@@ -132,12 +132,87 @@ function stateWork({ piece, parent, owner, state, givenAt }: PieceRow): StateWor
   return { piece, parent, owner, state, givenAt }
 }
 
+/**
+ * What a window read derives from whole tables, kept by the worker while those tables are unchanged
+ * (card 359): every read used to scan all pieces and every routing again. This app only inserts or
+ * deletes work and event rows, never updates them, so within one reuse lineage a table's row count,
+ * its newest rowid and that row's id name its rows exactly. Another connection's commit makes the
+ * next read cold, and a cold read forgets these.
+ */
+export interface WholeTableReadings {
+  work?: {
+    readonly stamp: string
+    readonly edges: readonly { giver: string; owner: string }[]
+    readonly pairs: readonly { piece: string; owner: string }[]
+  }
+  routed?: {
+    readonly stamp: string
+    readonly routedTo: ReturnType<SessionStore['whoRoutedToWhom']>
+    readonly askers: readonly string[]
+  }
+}
+
+function stampOf(db: AppDatabase, rows: string, newest: string): string {
+  const { n, top } = db.prepare(`SELECT count(*) AS n, max(rowid) AS top FROM ${rows}`).get() as {
+    n: number
+    top: number | null
+  }
+  const id = top === null ? '' : (db.prepare(newest).get(top) as { id: string } | undefined)?.id
+  return `${n}:${top ?? ''}:${id ?? ''}`
+}
+
+function keptWork(
+  db: AppDatabase,
+  kept: WholeTableReadings,
+): NonNullable<WholeTableReadings['work']> {
+  const stamp = stampOf(db, 'work', 'SELECT id FROM work WHERE rowid = ?')
+  if (kept.work?.stamp === stamp) return kept.work
+  const edges = db
+    .prepare(
+      `SELECT DISTINCT given_by_session_id AS giver, owner_session_id AS owner
+      FROM work WHERE given_by_session_id IS NOT NULL`,
+    )
+    .all() as { giver: string; owner: string }[]
+  const pairs = db
+    .prepare(
+      `WITH RECURSIVE below(piece, owner) AS (
+    SELECT w.id, w.owner_session_id FROM work w
+      WHERE NOT EXISTS (SELECT 1 FROM work root
+        WHERE root.owner_session_id = w.owner_session_id AND root.parent_id IS NULL)
+    UNION SELECT child.id, below.owner FROM work child JOIN below ON child.parent_id = below.piece
+  ) SELECT DISTINCT piece, owner FROM below`,
+    )
+    .all() as { piece: string; owner: string }[]
+  return (kept.work = { stamp, edges, pairs })
+}
+
+/** Who routed to whom, and every conversation holding a routing, kept while no routing moved. */
+export function keptRouted(
+  db: AppDatabase,
+  store: SessionStore,
+  kept: WholeTableReadings,
+): NonNullable<WholeTableReadings['routed']> {
+  const stamp = stampOf(
+    db,
+    "events WHERE type = 'request_routed'",
+    'SELECT id FROM events WHERE rowid = ?',
+  )
+  if (kept.routed?.stamp === stamp) return kept.routed
+  const askers = (
+    db
+      .prepare("SELECT DISTINCT session_id AS id FROM events WHERE type = 'request_routed'")
+      .all() as { id: string }[]
+  ).map(({ id }) => id)
+  return (kept.routed = { stamp, routedTo: store.whoRoutedToWhom(), askers })
+}
+
 /** The state and naming projections need no task briefs, replies, or resource bodies. */
 export function readWindowWork(
   db: AppDatabase,
   store: SessionStore,
   listingOnly = false,
   projected: ReadonlyMap<string, WindowPieces> = new Map(),
+  kept: WholeTableReadings = {},
 ): WindowWorkReading {
   // The ledgers are found one index step each, not by walking every row of every ledger.
   const ids = db
@@ -166,12 +241,7 @@ export function readWindowWork(
     ]),
   )
   const givenTo = new Map<string, string[]>()
-  const edges = db
-    .prepare(
-      `SELECT DISTINCT given_by_session_id AS giver, owner_session_id AS owner
-      FROM work WHERE given_by_session_id IS NOT NULL`,
-    )
-    .all() as { giver: string; owner: string }[]
+  const { edges, pairs } = keptWork(db, kept)
   for (const { giver, owner } of edges) {
     let holders = givenTo.get(giver)
     if (holders === undefined) givenTo.set(giver, (holders = []))
@@ -200,16 +270,6 @@ export function readWindowWork(
     ...readings.get(id)!.owner,
     given: counted((unread) => work.givenBy(id, unread).map(stateWork)),
   }))
-  const pairs = db
-    .prepare(
-      `WITH RECURSIVE below(piece, owner) AS (
-    SELECT w.id, w.owner_session_id FROM work w
-      WHERE NOT EXISTS (SELECT 1 FROM work root
-        WHERE root.owner_session_id = w.owner_session_id AND root.parent_id IS NULL)
-    UNION SELECT child.id, below.owner FROM work child JOIN below ON child.parent_id = below.piece
-  ) SELECT DISTINCT piece, owner FROM below`,
-    )
-    .all() as { piece: string; owner: string }[]
   const namesUnder = pairs.map(
     ({ piece, owner }) =>
       [owner, piece, counted((unread) => store.workThatNamesUnder(owner, piece, unread))] as const,
@@ -289,5 +349,12 @@ export function readWindowWork(
           ),
         )
       : { ...queue.instructions, value: queue.instructions.value.map((one) => one.conversation) }
-  return { owners, namesUnder, raised, queue, instructionAskers, routedTo: store.whoRoutedToWhom() }
+  return {
+    owners,
+    namesUnder,
+    raised,
+    queue,
+    instructionAskers,
+    routedTo: keptRouted(db, store, kept).routedTo,
+  }
 }
