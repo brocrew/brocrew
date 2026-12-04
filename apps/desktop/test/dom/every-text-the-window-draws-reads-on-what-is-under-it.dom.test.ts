@@ -320,9 +320,7 @@ const STATES: readonly [string, () => Promise<Element>][] = [
       await page.viewport(1200, 900)
       const m = await aWaitingPageWithEveryCard(1180, 900)
       // A closed disclosure draws nothing to read, so each request's details are open.
-      for (const more of m.host.querySelectorAll<HTMLDetailsElement>(
-        'details.pq-more, details.permission-details',
-      ))
+      for (const more of m.host.querySelectorAll<HTMLDetailsElement>('details.pq-more'))
         more.open = true
       await pause()
       return m.host
@@ -444,7 +442,6 @@ const PROOF: Record<string, Proof> = {
   'Waiting on you, with usage and requests, each request’s details open': {
     read: [
       'details.pq-more[open] .pq-more-body',
-      'details.pq-more[open] [data-cy="permission-after"]',
       '[data-cy="persons-queue-wall-says-claude"]',
       '.pq-row .pq-hop',
     ],

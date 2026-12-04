@@ -70,13 +70,7 @@ describe('320 · the two notices, drawn', () => {
     // The later sentence explicitly retracts the earlier hole claim. Saying only “this event
     // is not lost, only late” beside the claim leaves the person to infer that both describe
     // the same event.
-    expect(said[1]).toContain('The missing part of this conversation has reached this window')
-    // ⚑ The clause that carries the ruling has to be ON SCREEN, not merely in the string: the row was
-    // one ellipsised line, so a sentence long enough to be truncated was a sentence whose second half
-    // did not exist for the reader. ⚠️ **Since `672` a warning wraps**, and
-    // ⛔ **`the-event-that-did-not-arrive.dom.test.ts` holds all four sentences to ONE line** (a line
-    // count); this keeps the clause that carries this file's own ruling.
-    expect(said[1]).toContain('nothing is missing from what you are reading')
+    expect(said[1]).toContain('The missing part arrived.')
   })
 
   it('draws both at the same severity, and it is amber rather than red', () => {

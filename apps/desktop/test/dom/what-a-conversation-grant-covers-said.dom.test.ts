@@ -47,12 +47,11 @@ afterEach(windowCleanup())
 /* ------------------------------------------------------------------ the words, verbatim ONCE */
 
 /** ⚑ `main`'s line under the conversation grant — kept where no rule is carried. */
-const MAINS_LINE =
-  'the agent may do this, and what the provider’s own rule for it covers, for this conversation'
+const MAINS_LINE = 'allows this and what the provider’s rule covers for this conversation'
 /** ⚑ The CLI's own row for a read outside the folder (`736` §1), with the rule kept beside it. */
 const READ_SAID = 'reading from /elsewhere (Read(//elsewhere/**))'
 /** ⚑ The line under the conversation grant where the card names its rule. */
-const THE_LINE = `the agent may do this, and for this conversation what the provider’s own rule for it covers: ${READ_SAID}`
+const THE_LINE = `allows this now and, for this conversation, what the provider’s rule covers: ${READ_SAID}`
 /** ⚑ The card's and Home's disclosure. */
 const DISCLOSED = `for this conversation, its grant covers: ${READ_SAID}`
 

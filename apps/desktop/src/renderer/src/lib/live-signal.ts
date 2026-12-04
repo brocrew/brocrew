@@ -7,8 +7,7 @@ import { usageProviderName, type UsageProviderNames } from './usage-limit'
 export const PARTIAL_WAITING_COUNT =
   'Some rows could not be read. The count may be incomplete or out of date.'
 
-const PARTIAL_PROVIDER_NOTICE =
-  'a clause marked * is not an all-clear — the read that finds a walled provider did not answer'
+const PARTIAL_PROVIDER_NOTICE = '* provider limits couldn’t be checked'
 
 const STOPS_WORK: Readonly<Record<LimitStanding, boolean>> = {
   'about-to-stop': false,

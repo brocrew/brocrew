@@ -477,7 +477,7 @@ describe('§2 · the three empties, and none of them is “0 spawned”', () => 
       }),
     })
     expect(m.all('cast-children-empty')).toHaveLength(0)
-    expect(m.q('cast-children-short').textContent).toContain('2 rows could not be read')
+    expect(m.q('cast-children-short').textContent).toContain('Couldn’t read 2 rows')
     // 🔴 **631 · "still not empty" is measured on the STRIP now** — the child cards went and the
     // row of medium plates replaced them, so the one child the walk DID read is a tile rather than
     // a card. ⚑ Read by NAME as well as counted: a strip holding one empty `<li>` satisfies a
@@ -534,7 +534,7 @@ describe('§2 · the three empties, and none of them is “0 spawned”', () => 
       }),
     })
     expect(m.all('cast-children-empty')).toHaveLength(0)
-    expect(m.q('cast-children-short').textContent).toContain('3 rows could not be read')
+    expect(m.q('cast-children-short').textContent).toContain('Couldn’t read 3 rows')
     expect(m.q('working-together').textContent).not.toContain('No conversations started')
   })
 

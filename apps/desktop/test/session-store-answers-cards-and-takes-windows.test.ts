@@ -134,9 +134,8 @@ describe('the session store', () => {
 
       await store.respondUserInput(id, 'toolu_1', { kind: 'answer', answers: CLICKED })
 
-      expect(cardOf(store, id).refused).toContain('the pipe closed')
-      // ⛔ …and it says the card is still waiting rather than reporting a past-tense failure.
-      expect(cardOf(store, id).refused).toContain('still waiting')
+      expect(cardOf(store, id).refused).toBe('answer not sent. Send it again.')
+      expect(store.get(id)?.error).toContain('the pipe closed')
       expect(cardOf(store, id).note).toBeNull()
       expect(sessionPanel(store.get(id)!.control).waiting).toBe(1)
       // ⚑ The in-flight guard came back off, so the person can press again — which is the whole of

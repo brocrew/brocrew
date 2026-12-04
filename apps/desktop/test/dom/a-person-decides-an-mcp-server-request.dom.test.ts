@@ -404,7 +404,7 @@ describe('the person’s MCP server card', () => {
     const m = mount(McpServerRequests, { place: 'tools' })
     await nextTick()
     expect(m.q('tools-server-requests-unread').textContent?.trim()).toBe(
-      'The requests to add MCP servers could not be read just now, so one may be missing.',
+      'Couldn’t read MCP server requests. Some may be missing.',
     )
     expect(m.all('tools-server-requests')).toHaveLength(0)
     // Waiting on you says it once for the whole list, in its own line.
@@ -420,7 +420,7 @@ describe('the person’s MCP server card', () => {
     supply([REQUEST], false)
     const m = mount(McpServerRequests, { place: 'tools' })
     await nextTick()
-    expect(m.q('tools-server-requests-unread').textContent).toContain('one may be missing')
+    expect(m.q('tools-server-requests-unread').textContent).toContain('Some may be missing')
     expect(m.host.querySelector('code')?.textContent).toBe(URL)
     expect(m.all('tools-server-request-approve-fictional-request')).toHaveLength(1)
   })

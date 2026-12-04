@@ -229,7 +229,7 @@ describe('§3 · the window keeps what it is short by', () => {
     acceptEvent(record, message(3, 'four'))
     // ⚑ …and now it is earned.
     expect(record.missing.size).toBe(0)
-    expect(noticesOn(record)[3]).toContain('nothing is missing from what you are reading')
+    expect(noticesOn(record)[3]).toContain('The missing part arrived.')
   })
 
   it('⛔ an arrival this window was never short by does NOT claim it filled a hole', () => {

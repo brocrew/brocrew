@@ -204,7 +204,7 @@ describe('349 §3b · a person taking a conversation over is told an agent can s
     const paragraph = commanded.slice(commanded.indexOf('data-cy="info-has-a-commander"'))
     expect(paragraph).toContain('data-cy="info-why-commander"')
     expect(paragraph).toContain(ANOTHER_CALLER_IS_ON_IT)
-    for (const clause of ['can message or stop this conversation', 'Only you approve actions']) {
+    for (const clause of ['can message or stop it', 'Only you approve actions']) {
       expect(ANOTHER_CALLER_MAY_REACH_IN, clause).toContain(clause)
     }
     expect(ANOTHER_CALLER_MAY_REACH_IN).not.toContain('is a grant a person made')

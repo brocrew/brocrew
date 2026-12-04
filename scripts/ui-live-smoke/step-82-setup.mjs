@@ -217,7 +217,7 @@ export function step82Setup({ cdp, launched, matrixDeadline, stopPermissionMatri
     }
     if (rule.kind === 'directory') {
       return sameFolder(rule.path, cwd)
-        ? `working in ${rule.path} — the folder it already works in, so the same request is still asked`
+        ? `working in ${rule.path} (its current folder; you’re still asked)`
         : `working in ${rule.path}`
     }
     if (rule.kind === 'command-prefix') return `commands starting with ${rule.prefix.join(' ')}`
@@ -279,18 +279,13 @@ export function step82Setup({ cdp, launched, matrixDeadline, stopPermissionMatri
       `the settled PermissionCard words could not be derived: ${JSON.stringify(cardVerdicts)}`,
     )
   }
-  const afterMatch = effectSource.match(
-    /export const WHAT_COMES_AFTER_IS_NOT_OURS\s*=\s*\n?\s*'([^']+)'/,
-  )
-  const afterSentence = afterMatch?.[1] ?? null
   if (
     !outcomes.every(
       (outcome) =>
         typeof screenEffects[outcome] === 'string' &&
         typeof labels[outcome] === 'string' &&
         typeof cardLabels[outcome] === 'string',
-    ) ||
-    typeof afterSentence !== 'string'
+    )
   ) {
     throw new Error(
       `the narrow labels/effect sentences could not be derived: ${JSON.stringify({ labels, cardLabels, screenEffects })}`,
@@ -526,7 +521,6 @@ export function step82Setup({ cdp, launched, matrixDeadline, stopPermissionMatri
           labels,
           cardLabels,
           screenEffects,
-          afterSentence,
           cannotDescribeGrant,
           securityBlock: {
             sha256: createHash('sha256').update(PERMISSION_MATRIX_SECURITY_BLOCK).digest('hex'),
@@ -650,7 +644,6 @@ export function step82Setup({ cdp, launched, matrixDeadline, stopPermissionMatri
     labels,
     cardLabels,
     cardVerdicts,
-    afterSentence,
     parsedJsonOrNull,
     eventPayloadsIn,
     sessionControl,

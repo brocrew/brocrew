@@ -565,7 +565,7 @@ describe('who else is using the workspace', () => {
       verdict: { kind: 'failed', reason: 'recovery-unreadable', canRetry: false, detail: 'x' },
     })
     expect(words(unreadable.view)).toContain(
-      'If a newer version of BroCrew has used this workspace, open it with that one. If not, leave data unchanged.',
+      'Open with the newer BroCrew version, or leave the data alone and ask for help.',
     )
     unreadable.view.unmount()
     const stuck = await open({

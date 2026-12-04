@@ -16,7 +16,6 @@ import type {
 } from '../../src/renderer/src/lib/transcript'
 import { boundPermissionDetail } from '../../../../packages/runtime/src/events'
 import { publishedOffer } from '../../../../packages/runtime/src/permission'
-import { WHAT_COMES_AFTER_IS_NOT_OURS } from '../../src/renderer/src/lib/user-input-offer'
 import { mount, unmountAll, visible } from './harness'
 
 /**
@@ -182,13 +181,6 @@ describe('605 §2 · the form is drawn as the questions it is', () => {
     // ⛔ **The enum's choices, and the boolean's two labels** — a boolean asked as a text box was
     // the defect `enumChoices`' boolean arm exists to stop.
     for (const label of ['logs', 'metrics', 'Yes', 'No']) expect(said).toContain(label)
-  })
-
-  it('⛔ …and the card still says what happens after, which is criterion 20’s third clause', () => {
-    const m = mount(QuestionCard, { item: theCard() }, { width: 900, height: 700 })
-    // ⚑ **It comes with the vocabulary rather than being written again for one provider** — the
-    // reason `605` published a `user_input_request` instead of inventing a card.
-    expect(m.q('user-input-after').textContent?.trim()).toBe(WHAT_COMES_AFTER_IS_NOT_OURS)
   })
 })
 

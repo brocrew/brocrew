@@ -48,15 +48,14 @@ import { ScriptedAppServer, waitFor } from './lib/scripted-codex-host'
 
 const AT = 1_700_000_000_000
 
-const LINE_WITHOUT_RULE =
-  'the agent may do this, and what the provider’s own rule for it covers, for this conversation'
+const LINE_WITHOUT_RULE = 'allows this and what the provider’s rule covers for this conversation'
 
 const READ_SAID = 'reading from /elsewhere (Read(//elsewhere/**))'
 
 const EDITS_SAID = 'edits in its working folders, without asking'
 
 const LINE_WITH = (covers: string): string =>
-  `the agent may do this, and for this conversation what the provider’s own rule for it covers: ${covers}`
+  `allows this now and, for this conversation, what the provider’s rule covers: ${covers}`
 
 const DISCLOSED = (covers: string): string => `for this conversation, its grant covers: ${covers}`
 
@@ -438,8 +437,7 @@ describe('§1 · the card — the line under *Allow for this conversation* names
         underDisclosed: true,
       },
     }
-    const said =
-      'working in /tmp/x — the folder it already works in, so the same request is still asked'
+    const said = 'working in /tmp/x (its current folder; you’re still asked)'
     expect(cardLine(await renderCard(rm))).toBe(LINE_WITH(said))
     expect(await homeLine(homeRow(frozenOn(rm)))).toBe(LINE_WITH(said))
   })

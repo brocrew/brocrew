@@ -442,9 +442,7 @@ describe('476 · every compact answer that reaches the host, plus the blocked pe
         // no `consent` — which is exactly the population `477` rules on: a row written before the
         // field existed. ⛔ So the sentence is the GAP one, and that gap is reachable through the
         // real fold rather than only through a hand-built decision.
-        copy:
-          'the request is approved with no answer, and this window cannot say what ' +
-          'else that does',
+        copy: 'approves without an answer. BroCrew can’t tell what else happens.',
         response: { kind: 'answer', answers: {} } as const,
         outcome: 'answered' as const,
       },

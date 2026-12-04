@@ -259,7 +259,7 @@ it('says what Linux desktops can support without promising a Dock or taskbar', a
   computer.platform = 'Linux x86_64'
   const { m } = await settings('general')
   expect(m.q('attention-signals').textContent).toContain(
-    'When BroCrew is in the background, show the count on its icon where your desktop supports it.',
+    'Show the count on the app icon in the background, where supported.',
   )
 })
 

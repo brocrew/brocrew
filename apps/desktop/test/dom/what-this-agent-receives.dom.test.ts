@@ -683,7 +683,7 @@ describe('the review’s must-fixes', () => {
   it('says the total counts only the tool names where the provider loads them on request', async () => {
     const m = popup()
     await settle()
-    expect(m.q('input-total-tools-note').textContent).toContain('Their names only')
+    expect(m.q('input-total-tools-note').textContent).toContain('Tool names only')
     // W4.184 · and the other servers' tools have a card of their own, as the total counts them.
     expect(m.q('input-total-other-tools').textContent).toContain('Other servers’ tools')
   })

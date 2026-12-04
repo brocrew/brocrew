@@ -38,9 +38,7 @@ describe('the stalled row', () => {
       ownerName: 'Pam',
       giverName: 'Ada',
     } as unknown as StalledWork
-    expect(stalledWorkLead(work)).toBe(
-      'W1.3 with Pam is not being worked on, and Ada — which gave it out — has not been told.',
-    )
+    expect(stalledWorkLead(work)).toBe('W1.3 with Pam has stalled. Ada wasn’t told.')
     expect(stalledWorkLead(work)).not.toContain('Work #')
   })
 })

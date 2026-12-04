@@ -71,11 +71,7 @@ const emit = defineEmits<{
       <div class="mk" aria-hidden="true">?</div>
       <h2 data-cy="library-no-match">Nothing matches “{{ query.trim() }}”</h2>
 
-      <p>
-        No title, working directory or provider name
-        <template v-if="counts">across your {{ counts.total }} conversations </template>
-        contains that. Try fewer words, or a directory name.
-      </p>
+      <p>Try fewer words or a folder name.</p>
 
       <p v-if="scopeNote" class="scope" data-cy="library-search-scope">{{ scopeNote }}</p>
     </template>

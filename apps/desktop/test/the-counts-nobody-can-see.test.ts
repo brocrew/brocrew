@@ -84,12 +84,12 @@ describe('the rail provider notice', () => {
     for (const limits of [null, { walls: [], unread: true }]) {
       const notice = providerStopNotice(limits)
       expect(notice?.text).toBe('nothing stopped*')
-      expect(notice?.title).toContain('the read that finds a walled provider did not answer')
+      expect(notice?.title).toContain('* provider limits couldn’t be checked')
       expect(notice?.title).not.toContain('Some rows could not be read')
     }
     const notice = providerStopNotice(band([CLAUDE_STOPPED], false))
     expect(notice?.text).toBe('Claude stopped*')
     expect(notice?.title).toContain('Work on Claude has stopped.')
-    expect(notice?.title).toContain('the read that finds a walled provider did not answer')
+    expect(notice?.title).toContain('* provider limits couldn’t be checked')
   })
 })

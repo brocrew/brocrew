@@ -280,7 +280,7 @@ describe('§1 · what a zero-question card is a consent TO, and it is the reques
     expect(says('stop-planning')).not.toContain('starts planning')
 
     expect(says('access-for-this-turn')).toContain('for this turn only')
-    expect(says('a-consent-this-window-cannot-name')).toContain('cannot say what else')
+    expect(says('a-consent-this-window-cannot-name')).toContain('can’t tell what else')
   })
 
   it('…and a grant is asked FIRST, so a Codex widening is never read as a plan card', () => {

@@ -39,7 +39,6 @@ import CloseWorkButton from './CloseWorkButton.vue'
 import MarkdownWords from './MarkdownWords.vue'
 import QuestionCard from './QuestionCard.vue'
 import PermissionCard from './PermissionCard.vue'
-import WhatComesAfter from './WhatComesAfter.vue'
 import WaitingOnWhoWrote from './WaitingOnWhoWrote.vue'
 
 /**
@@ -253,8 +252,7 @@ function openStalled(row: StalledWorkRow): void {
 const NO_ANSWER_HERE_WORDS: Readonly<Record<NoAnswerHere, string>> = {
   'not-yours-yet':
     'Nobody is holding that conversation, so its card cannot be answered from here yet.',
-  'not-in-this-window':
-    'This window holds that conversation and its card is not in the part on screen — open it to answer.',
+  'not-in-this-window': 'Open the conversation to answer.',
   'answer-sent': 'An answer is already on its way — waiting for the conversation to settle.',
   // 🔴 **468 · the only member whose next move is NOTHING**, and it is a next move. ⛔ The list
   // behind this row is up to five seconds old; the request it names was settled in this window,
@@ -497,20 +495,19 @@ function answer(row: PersonsQueueRow, response: UserInputResponse): void {
           {{ stalled.short }}
         </p>
         <p v-if="stopped?.unread" class="pq-short" data-cy="persons-queue-stopped-unread">
-          The last look for work whose agent stopped did not answer, so some may not be shown here.
+          Couldn’t check work with stopped agents. Some may be missing.
         </p>
         <p v-if="stopped?.short" class="pq-short" data-cy="persons-queue-stopped-short">
           {{ stopped.short }}
         </p>
         <p v-if="view?.partial" class="pq-short" data-cy="persons-queue-partial">
-          One of these lists could not be read just now, so there may be more than this.
+          Couldn’t read one list. There may be more.
         </p>
         <p v-if="view?.noLedger" class="pq-short" data-cy="persons-queue-no-ledger">
           Can’t read what’s waiting on you right now.
         </p>
         <p v-if="view?.rowsDropped" class="pq-short" data-cy="persons-queue-rows-dropped">
-          Part of this app’s own record could not be read, so something waiting on you may be
-          missing from this list.
+          Couldn’t read all records. Some may be missing.
         </p>
         <p v-if="view?.stale" class="pq-short" data-cy="persons-queue-stale">
           Couldn’t refresh one list. Newer items may be missing.
@@ -629,7 +626,6 @@ function answer(row: PersonsQueueRow, response: UserInputResponse): void {
             :provider="row.cardProvider ?? null"
             :queue-sent="row.noAnswerHere === 'answer-sent'"
             :queue-outcomes="permissionOutcomes(row.answers)"
-            :after-said-elsewhere="hasDetails(row)"
             compact
             @decide="(_, decision) => settlePermission(row, decision)"
           >
@@ -697,10 +693,6 @@ function answer(row: PersonsQueueRow, response: UserInputResponse): void {
             >
               <summary>Details</summary>
               <div class="pq-more-body">
-                <WhatComesAfter
-                  v-if="row.liveCard?.kind === 'permission' && row.answers.length > 0"
-                  class="pq-says"
-                />
                 <!-- ⛔ **Which population** — see `KIND_WORDS`: drawn for every decision and every
                      question that was escalated, and not on a question asked of you directly,
                      where *"nobody above has answered"* is false. -->

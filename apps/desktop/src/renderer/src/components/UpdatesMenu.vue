@@ -89,8 +89,7 @@ function otherBrobotsSay(count: number | null): string | null {
 
 const NOT_HERE: Readonly<Record<'a-development-build' | 'no-release-feed', string>> = {
   'a-development-build': 'Updates aren’t available in this build.',
-  'no-release-feed':
-    'This version of BroCrew was built without a place to check for updates. Updates come with the downloadable version of BroCrew.',
+  'no-release-feed': 'Download BroCrew to get updates.',
 }
 
 function onKey(event: KeyboardEvent): void {

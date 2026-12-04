@@ -14,14 +14,14 @@ describe('634 · three sentences that described an older app', () => {
       // ⚠️ **The PO asked three things**: whether the conversation will move, whether his own
       // messages compete, whether it matters. ⚑ This is the second, and it is on the paragraph
       // because that is where detail lives (`527`).
-      expect(ANOTHER_CALLER_MAY_REACH_IN).toContain('Your own messages are unaffected')
+      expect(ANOTHER_CALLER_MAY_REACH_IN).toContain('You can still send messages')
       // ⛔ **The clauses `395` corrected are untouched**, so this is an addition and not a rewrite
       // of a sentence two dispatches already argued over.
       // ⚠️ **D-014 · one of them moved** — *"What it may do is a grant a person made"* went when
       // ending and stopping stopped reading a grant; *"It can go as far as"* is the clause that
       // still keeps the verbs from reading as a complete list. ⚑ **D-017 · *"and ending it"* went
       // with `end_agent`**: nothing ends a conversation, so the list is the two acts a caller has.
-      expect(ANOTHER_CALLER_MAY_REACH_IN).toContain('can message or stop this conversation')
+      expect(ANOTHER_CALLER_MAY_REACH_IN).toContain('can message or stop it')
       expect(ANOTHER_CALLER_MAY_REACH_IN).not.toMatch(/\bending it\b/)
     })
   })

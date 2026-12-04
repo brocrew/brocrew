@@ -29,7 +29,6 @@ export function step82Pressing({
   labels,
   cardLabels,
   cardVerdicts,
-  afterSentence,
   sessionControl,
   decisionsFor,
   permissionRequestsIn,
@@ -264,12 +263,10 @@ export function step82Pressing({
                   kind: persons.dataset.kind ?? null,
                   runtimeFrozen: Object.isFrozen(window.api.runtime),
                   buttons: personsButtons,
-                  after: flat(persons.querySelector('.pq-after')),
                   noPositive: flat(personsCannot),
                 },
                 attention: {
                   buttons: attentionButtons,
-                  after: flat(attention.querySelector('[data-cy=attention-after]')),
                   noPositive: flat(attention.querySelector('[data-cy=attention-cannot-allow]')),
                 },
               }`),
@@ -280,13 +277,11 @@ export function step82Pressing({
       home.persons.kind !== 'a-decision' ||
       !home.persons.runtimeFrozen ||
       !isDeepStrictEqual(home.persons.buttons, expectedHomeButtons) ||
-      !isDeepStrictEqual(home.attention.buttons, expectedHomeButtons) ||
-      home.persons.after !== afterSentence ||
-      home.attention.after !== afterSentence
+      !isDeepStrictEqual(home.attention.buttons, expectedHomeButtons)
     ) {
       throw new Error(
         `${outcome} did not render the same source-backed offer on both Waiting surfaces: ` +
-          JSON.stringify({ home, expectedHomeButtons, afterSentence }),
+          JSON.stringify({ home, expectedHomeButtons }),
       )
     }
 
@@ -316,7 +311,6 @@ export function step82Pressing({
               const cannot = card.querySelector('[data-cy=permission-cannot-allow]')
               return {
                 buttons,
-                after: flat(card.querySelector('[data-cy=permission-after]')),
                 noPositive: flat(cannot),
                 noPositiveBecause: cannot?.dataset.why ?? null,
                 underDisclosed: card.querySelector('[data-cy=permission-under-disclosed]') !== null,
@@ -324,10 +318,10 @@ export function step82Pressing({
       budget(60_000),
       250,
     )
-    if (!isDeepStrictEqual(card.buttons, expectedCardButtons) || card.after !== afterSentence) {
+    if (!isDeepStrictEqual(card.buttons, expectedCardButtons)) {
       throw new Error(
         `${outcome} PermissionCard did not match both Home offers: ` +
-          JSON.stringify({ card, expectedCardButtons, afterSentence }),
+          JSON.stringify({ card, expectedCardButtons }),
       )
     }
     const surfaceCopy = {

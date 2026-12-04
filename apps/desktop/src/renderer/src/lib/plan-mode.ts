@@ -128,9 +128,7 @@ export const GO_AHEAD_AUTHORSHIP = 'Sent when you started work.'
  * §6): the plan is released first, and the message waits for that turn to end. ⛔ **So it may not
  * say *sent*** — {@link GO_AHEAD_AUTHORSHIP} does, and it is drawn once the words have gone.
  */
-export const GO_AHEAD_HELD_WHY =
-  `${GO_AHEAD_SENDER} sends this when the turn ends, because you pressed “${GO_AHEAD_LABEL}”. ` +
-  'You did not write it.'
+export const GO_AHEAD_HELD_WHY = 'Sends when this turn ends.'
 
 /**
  * 🔴 **688 · R33 — the held go-ahead's own control**, in its own words and never the person's

@@ -394,8 +394,7 @@ export function isRefusal(decision: AttentionDecision): boolean {
  *
  * ⚑ **So every sentence here is about what THIS APP does the instant the answer is sent** — the
  * row it writes, and the state the request leaves. ⛔ **Not one of them says what the agent will
- * then do**, which is the model's and is disclosed once, beside the buttons, by
- * {@link WHAT_COMES_AFTER_IS_NOT_OURS}.
+ * then do**, which is the model’s.
  *
  * ⚠️ **Keyed by the decision's own shape**, so a new `AttentionDecision` member or a new
  * `PermissionDecision['outcome']` does not compile until somebody has said what it does — the
@@ -428,7 +427,7 @@ export function whatThisAnswerDoes(decision: AttentionDecision): string {
   // 🔴 **739 · `726` F-14 — the conversation grant's own rule, where the card names it** (R94: *"the
   // card's words say what the rule covers"*): the same clause as the line without it, then the rule.
   if (decision.decision.outcome === 'allow_for_session' && decision.covers !== undefined) {
-    return `the agent may do this, and for this conversation what the provider’s own rule for it covers: ${decision.covers}`
+    return `allows this now and, for this conversation, what the provider’s rule covers: ${decision.covers}`
   }
   // 🔴 **739 · `736` F-1 — what *Always allow* keeps, and where**, where the card says so.
   if (decision.decision.outcome === 'allow_always' && decision.keeps !== undefined) {
@@ -517,7 +516,7 @@ function whatAServersCardAnswerDoes(
  *
  * ⛔ **`430`'s narrowing holds here too.** It says what leaves this window the instant the button
  * is pressed and stops — what the agent then does with the answers is
- * {@link WHAT_COMES_AFTER_IS_NOT_OURS}, drawn once beside it.
+ * the agent’s.
  *
  * ⚠️ **No count in it** (`458`). *"your three answers"* would be a live cardinality in prose, and
  * the number moves while the card is on screen.
@@ -534,13 +533,11 @@ const PERMISSION_EFFECTS: Readonly<Record<PermissionDecision['outcome'], string>
   // *"the same thing again"*: for a read outside the folder, that folder; for an edit, every edit.
   // Where the card carries the rule, the line names it (`covers`, above); this is the line for a
   // card that carries none — every Codex card, and every older row.
-  allow_for_session:
-    'the agent may do this, and what the provider’s own rule for it covers, for this conversation',
+  allow_for_session: 'allows this and what the provider’s rule covers for this conversation',
   allow_all_for_session: 'the agent may do anything of this kind for this conversation',
   // ⚑ The provider's suggested rule, kept beyond the conversation: the line where the card names
   // neither the rule nor the file ({@link whatAlwaysAllowKeeps} adds them).
-  allow_always:
-    'the agent may do this, and the provider’s own rule for it is kept beyond this conversation',
+  allow_always: 'allows this and saves the provider’s rule beyond this conversation',
   deny: 'the agent is refused this one thing',
   // 🔴 **478 · the SCOPE, which *"the request is cancelled"* left out.** ⛔ `cancel` is not a
   // louder `deny`: both adapters ask the session machine to interrupt before they answer at all —
@@ -613,20 +610,8 @@ const CONSENT_EFFECTS: Readonly<Record<ConsentAsked, string>> = {
   // and drops the implication that nothing else happens, which is what made it false on the two
   // cards this window CAN name.
   'a-consent-this-window-cannot-name':
-    'the request is approved with no answer, and this window cannot say what else that does',
+    'approves without an answer. BroCrew can’t tell what else happens.',
 }
-
-/**
- * 🔴 **The gap that must be shown rather than omitted** (434, HO-024 §5.3 · criterion 20).
- *
- * ⛔ **`430` measured that the ledger cannot answer *"what happens if I choose this"* past the
- * immediate effect**: answer descriptions are provider-authored claims, and *"request_routed /
- * escalation / stranding / interruption say where an open request went and whether it ended. They
- * do not predict the model's next action."* ⚠️ **Omitting it would read as *nothing else
- * happens***, which is the one thing nobody can promise about a model.
- */
-export const WHAT_COMES_AFTER_IS_NOT_OURS =
-  'What the agent does after that is its own next step, and this app does not predict it.'
 
 /** See {@link AttentionLimit}. Null means this question can be answered with one click. */
 function limitOf(

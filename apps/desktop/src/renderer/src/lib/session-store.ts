@@ -38,7 +38,7 @@ export type {
 export {
   A_COMMAND_HAS_NOT_ANSWERED,
   A_COMMAND_IS_WAITED_ON_MS,
-  answerNeverLeftThisWindow,
+  ANSWER_NEVER_LEFT_THIS_WINDOW,
   overTheWire,
 } from './session-store-wire'
 

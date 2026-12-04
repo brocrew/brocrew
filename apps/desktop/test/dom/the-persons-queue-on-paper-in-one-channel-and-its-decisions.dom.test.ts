@@ -425,12 +425,6 @@ describe('§10 · the answers are reachable in the corner, and they change nothi
     for (const button of buttons) expect(reachable(button)).toBe(true)
     expect(buttons[0]!.querySelector('small')?.textContent).toContain('the agent may do this once')
     expect(buttons[1]!.querySelector('small')?.textContent).toContain('refused this one thing')
-    const detail = m.q('permission-after').closest('details')!
-    expect(detail.open).toBe(false)
-    detail.querySelector('summary')!.click()
-    await nextTick()
-    expect(visible(m.q('permission-after'))).toBe(true)
-    expect(m.q('permission-after').innerText).toContain('does not predict')
   })
 
   it('🔴 pressing one settles THAT row with THAT decision — and does not travel or close', async () => {
@@ -622,8 +616,8 @@ describe('§12 · 468 · the sentence in the gap, and the refusal that used to b
     expect(said.innerText.trim()).toBe(
       'That was answered from this window — this list has not caught up yet.',
     )
-    // 🔴 **The false instruction is GONE.** Before 468 this row read *"…open it to answer"*.
-    expect(said.innerText).not.toContain('open it to answer')
+    // 🔴 **The false instruction is GONE.** Before 468 this row told the person to open the conversation.
+    expect(said.innerText).not.toContain('Open the conversation to answer')
     // ⛔ …and the row is still in the list, because the ledger has not been asked again. 468 moved
     // the words and not the authority.
     expect(m.all(`persons-queue-row-${KEY}`)).toHaveLength(1)
@@ -632,7 +626,9 @@ describe('§12 · 468 · the sentence in the gap, and the refusal that used to b
   it('⛔ …and the control: a held card this window never answered keeps the paging sentence', async () => {
     supply(ONE, { held: HELD, answerable: new Map(), answeredFromHere: new Set<string>() })
     const m = await overlay(1180)
-    expect(m.q(`persons-queue-no-answer-${KEY}`).innerText).toContain('open it to answer')
+    expect(m.q(`persons-queue-no-answer-${KEY}`).innerText).toContain(
+      'Open the conversation to answer',
+    )
   })
 
   it('🔴 a refused answer brings the buttons back WITH the host’s own sentence', async () => {

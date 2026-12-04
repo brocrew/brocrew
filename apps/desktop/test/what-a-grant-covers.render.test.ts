@@ -180,8 +180,7 @@ const RM_MEASURED_OFFER: PermissionOutcome[] = [
   'cancel',
 ]
 const RM_MEASURED_SAID =
-  'for this conversation, its grant covers: working in /tmp/x — the folder it already works in, ' +
-  'so the same request is still asked'
+  'for this conversation, its grant covers: working in /tmp/x (its current folder; you’re still asked)'
 
 describe('§2b · 740 · an `rm`’s grant says it adds nothing — its folder is the one it already works in', () => {
   it('🔴 on the card and on Home — never *"working in <folder>"* as if that covered the `rm`', async () => {

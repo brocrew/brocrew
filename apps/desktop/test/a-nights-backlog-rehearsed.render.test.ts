@@ -41,7 +41,6 @@ import {
   type TranscriptItem,
 } from '../src/renderer/src/lib/transcript'
 import {
-  WHAT_COMES_AFTER_IS_NOT_OURS,
   whatThisAnswerDoes,
   type AttentionDecision,
 } from '../src/renderer/src/lib/user-input-offer'
@@ -171,7 +170,7 @@ const CRITERION_20 = {
     effects: [
       'the agent may do this once',
       // ⚑ 736 · R94 — the CLI's own rule for the ask, no longer *"the same thing again"*.
-      'the agent may do this, and what the provider’s own rule for it covers, for this conversation',
+      'allows this and what the provider’s rule covers for this conversation',
       'the agent is refused this one thing',
       'the whole turn is asked to stop, and this request is refused',
     ],
@@ -1069,7 +1068,7 @@ describe("463 · a night's backlog, rehearsed", () => {
     })
     const shortQueueHtml = await renderQueue()
     expect(shortQueueHtml).toContain('data-cy="persons-queue-rows-dropped"')
-    expect(shortQueueHtml).toContain('something waiting on you may be missing')
+    expect(shortQueueHtml).toContain('Couldn’t read all records. Some may be missing.')
 
     const times = queue.rows
       .map((row) => row.blockedSince)
@@ -1215,7 +1214,6 @@ describe("463 · a night's backlog, rehearsed", () => {
     for (const effect of CRITERION_20['a-question'].effects) {
       expect(answerableHtml).not.toContain(effect)
     }
-    expect(answerableHtml).toContain(WHAT_COMES_AFTER_IS_NOT_OURS)
     // ── Only now attempt the transcripts forced by missing digest sentences ─────────────────
     // ⛔ The digest has no transcript action. These ids are known only because this is the fixture;
     // the manual lookup itself is a result, not a successful digest navigation path.

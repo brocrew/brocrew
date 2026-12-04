@@ -445,8 +445,8 @@ describe('732 · a retry that works, and names, not folders', () => {
         })
         // ⚑ **The sentence a person reads**, the renderer's own lead over this row.
         const lead = row === undefined ? '' : stalledWorkLead(row)
-        expect(lead).toContain('with Bob is not being worked on')
-        expect(lead).toContain('and Ada — which gave it out —')
+        expect(lead).toContain('with Bob has stalled')
+        expect(lead).toContain('Ada wasn’t told')
         expect(lead).not.toContain('worker-g')
         expect(lead).not.toContain('pm-g')
       })

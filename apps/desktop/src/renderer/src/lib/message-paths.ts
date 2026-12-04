@@ -50,7 +50,7 @@ export function pressFailedWords(
 ): string {
   if (reason === 'gone') return `That ${kind} isn't there any more. Ask the agent where it is now.`
   if (reason === 'no-path') {
-    return `BroCrew can't tell where that ${kind} is from here. Ask the agent for its full path.`
+    return `Can’t locate that ${kind}. Ask the agent for its full path.`
   }
   if (pressed === 'open') {
     return `That ${kind} didn't open. Copy its path and open it from ${fileManager}.`

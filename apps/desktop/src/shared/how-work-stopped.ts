@@ -292,8 +292,7 @@ export function howWorkStopped(entries: readonly PersistedEventInfo[]): StopRead
  * agent and its state. ⚑ What must not differ is the CLAIM, so the claim is the shared bytes and
  * each surface supplies its own subject — `stoppedBy`'s shape, one field over.
  *
- * ⚠️ **It says nothing about what the agent does next**, which is `WHAT_COMES_AFTER_IS_NOT_OURS`'s
- * job on the surfaces that draw it.
+ * ⚠️ **It says nothing about what the agent does next.**
  */
 export const ASKED_TO_STOP = 'asked to stop'
 

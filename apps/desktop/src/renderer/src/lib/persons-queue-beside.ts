@@ -293,7 +293,7 @@ export interface StalledWorkView {
  * stop and a start tell nobody anything (`05`), so there is no other telling for the lead to name.
  */
 export function stalledWorkLead(work: StalledWork): string {
-  return `${work.label} with ${work.ownerName} is not being worked on, and ${work.giverName} — which gave it out — has not been told.`
+  return `${work.label} with ${work.ownerName} has stalled. ${work.giverName} wasn’t told.`
 }
 
 /**

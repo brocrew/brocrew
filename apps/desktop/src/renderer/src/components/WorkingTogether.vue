@@ -618,9 +618,8 @@ function chipWord(card: CastCard): string | undefined {
       </p>
       <p v-if="view.childList.short > 0" class="gap" data-cy="cast-children-short">
         <strong>That list is short</strong>
-        {{ view.childList.short }}
-        {{ view.childList.short === 1 ? 'row' : 'rows' }} could not be read, so a conversation this
-        one spawned may be missing from it.
+        Couldn’t read {{ view.childList.short }} {{ view.childList.short === 1 ? 'row' : 'rows' }}.
+        A conversation may be missing.
       </p>
       <!-- Omit the general coverage reassurance but retain incomplete-read warnings: `cast-children-doubt` for unreadable sources, `cast-children-short` for dropped rows and `cast-children-empty` only for a real zero. -->
 

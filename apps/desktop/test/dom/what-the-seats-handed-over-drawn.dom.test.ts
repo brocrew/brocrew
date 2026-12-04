@@ -195,9 +195,7 @@ describe('§2 · 712 draw 2 (`702` GAP-3) — the stalled band says its giver wa
     const quiet = m.q('persons-queue-stall-says-work_quiet')
     expect(visible(quiet)).toBe(true)
     // 🔴 The whole sentence a person reads, pinned once — and the band draws the lib's own lead.
-    expect(quiet.innerText.trim()).toBe(
-      'W1.4 with Sam is not being worked on, and Ada — which gave it out — has not been told.',
-    )
+    expect(quiet.innerText.trim()).toBe('W1.4 with Sam has stalled. Ada wasn’t told.')
     expect(quiet.innerText.trim()).toBe(stalledWorkLead(NOT_TOLD))
   })
 })

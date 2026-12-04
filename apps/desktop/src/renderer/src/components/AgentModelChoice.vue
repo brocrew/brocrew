@@ -148,7 +148,7 @@ const standInSays = computed(() => {
   const listed = modelLists.value.held(menusFor.value, props.profileSlug)
   if (listed?.state !== 'answered' || listed.list.standIn === null) return null
   const named = theStandInNamed({ standIn: listed.list.standIn }, roster.value).standIn
-  return `This is ${named}’s list: this agent has no list of its own to ask.`
+  return `Showing ${named}’s model list.`
 })
 
 /**

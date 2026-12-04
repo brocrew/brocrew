@@ -16,7 +16,6 @@ import type {
 } from '../../src/renderer/src/lib/transcript'
 import {
   CANCEL_STOPS_NOTHING,
-  WHAT_COMES_AFTER_IS_NOT_OURS,
   userInputOffer,
   whatThisAnswerDoes,
 } from '../../src/renderer/src/lib/user-input-offer'
@@ -164,19 +163,12 @@ describe('§1 · every button on a permission card says what it does, in the que
     )
   })
 
-  it('⚑ the unknown is admitted once for the row, exactly as the queue admits it', () => {
-    const m = mount(PermissionCard, { item: permissionItem(WIDE_SCOPE.availableDecisions) })
-    expect(m.all('permission-after')).toHaveLength(1)
-    expect(m.q('permission-after').textContent?.trim()).toBe(WHAT_COMES_AFTER_IS_NOT_OURS)
-  })
-
   it('⛔ an ANSWERED card predicts nothing — the sentences are about a press still to come', () => {
     const m = mount(PermissionCard, {
       item: permissionItem(WIDE_SCOPE.availableDecisions, {
         outcome: 'deny',
       }),
     })
-    expect(m.all('permission-after')).toHaveLength(0)
     expect(m.all('permission-does-deny')).toHaveLength(0)
   })
 })
@@ -192,7 +184,6 @@ describe('§2 · both of a question card’s controls say what they do', () => {
     expect(smallIn(m.q('user-input-answer'))).toBe(offer.positiveDoes)
     expect(smallIn(m.q('user-input-answer'))).toBe(whatThisAnswerDoes(offer.decisions[0] as never))
     expect(smallIn(m.q('user-input-reject'))).toBe(offer.rejectDoes)
-    expect(m.q('user-input-after').textContent?.trim()).toBe(WHAT_COMES_AFTER_IS_NOT_OURS)
   })
 
   it('⚑ …and a DIFFERENT consent moves the line, so the line is about this request', () => {

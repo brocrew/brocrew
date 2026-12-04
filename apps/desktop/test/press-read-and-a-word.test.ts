@@ -37,7 +37,7 @@ describe('529 §1 · the two sentences that moved have one home', () => {
    */
   it('⛔ the commander sentence names both verbs, and the one refusal that is structural', () => {
     const ANOTHER_CALLER_MAY_REACH_IN = sentence('ANOTHER_CALLER_MAY_REACH_IN')
-    for (const verb of ['message', 'stop this conversation']) {
+    for (const verb of ['message', 'stop it']) {
       expect(ANOTHER_CALLER_MAY_REACH_IN, verb).toContain(verb)
     }
     // ⚑ **D-017 · the third verb went with `end_agent`**: nothing ends a conversation (`05` rule 2),

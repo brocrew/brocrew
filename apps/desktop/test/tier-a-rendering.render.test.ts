@@ -285,7 +285,7 @@ describe('the card shows what Allow authorizes (069 finding 1)', () => {
     const html = await card({ detail: 'x'.repeat(64), detailOmitted: 1234 })
     expect(html).toContain('data-cy="permission-detail-omitted"')
     expect(html).toContain('1,234')
-    expect(html).toContain('Approving runs all of it')
+    expect(html).toContain('Approving allows the whole request')
   })
 
   it('a whole disclosure says nothing — the marker is not decoration', async () => {

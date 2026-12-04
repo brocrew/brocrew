@@ -119,7 +119,6 @@ describe('700 · the card', () => {
       expect(at(cy), cy).toBeGreaterThan(-1)
     expect(at('permission-grant-withheld')).toBeLessThan(at('permission-default-no'))
     expect(at('permission-default-no')).toBeLessThan(at('permission-provider-reason'))
-    expect(at('permission-provider-reason')).toBeLessThan(at('permission-after'))
   })
 
   it('⛔ the reason is drawn as TEXT — markup in it is escaped, never rendered', async () => {

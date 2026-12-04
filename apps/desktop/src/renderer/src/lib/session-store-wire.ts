@@ -32,16 +32,9 @@ export function overTheWire(handed: readonly HandedPath[]): HandedPath[] {
  * stayed frozen. ⛔ **This one is drawn above buttons that are still live**, which is the only
  * reading that matches what the provider is actually doing.
  *
- * ⚑ **The cause is carried, not swallowed.** `469`'s note already contained *could not be cloned* —
- * the diagnosis reached the window and the window did not act on it — so the reason stays in the
- * sentence and `record.error` keeps its banner.
+ * ⚑ **The cause is not repeated here**: `record.error` keeps it on its banner.
  */
-export function answerNeverLeftThisWindow(cause: string | null): string {
-  return (
-    'that answer did not reach the conversation, so it is still waiting — ' +
-    `you can send it again: ${cause ?? 'this window could not say why'}`
-  )
-}
+export const ANSWER_NEVER_LEFT_THIS_WINDOW = 'answer not sent. Send it again.'
 
 /**
  * 🔴 **739 · `737` F-6 — how long a command for a conversation holds its buttons dark** before

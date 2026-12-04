@@ -65,8 +65,7 @@ const SELF_WORDS = {
   toolsToLoad: 'BroCrew tools available to load',
   tools: 'BroCrew’s tools',
   messageHandedTo: (name: string): string => `The message this app handed to ${name}`,
-  systemPromptIntro: (name: string): string =>
-    `${name}’s text comes first. BroCrew’s preamble, file headings, files and conversation details follow in the same reader.`,
+  systemPromptIntro: (name: string): string => `${name}’s text first, then BroCrew’s.`,
   paragraphIsUnderFirstMessage: 'See First message → Context.',
   toolsInsideExec: 'Starts with tool declarations.',
 } as const
@@ -879,7 +878,7 @@ function instructionsTabs(ctx: Context, messages: readonly InputMessage[]): Read
       label: 'Files and folder',
       intro: profileOnly
         ? FILES_INTRO_PROFILE_ONLY
-        : 'One user message wraps the instruction files. Each file stays inside that wrapper, followed by the environment.',
+        : 'Instruction files, then the environment, in one message.',
       copyNotice: true,
       items: files.items,
       foot: [],

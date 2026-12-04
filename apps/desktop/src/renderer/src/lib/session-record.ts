@@ -253,10 +253,7 @@ function missingSentence(short: number): string {
 
 function lateSentence(filledAHole: boolean, short: number): string {
   if (filledAHole && short === 0) {
-    return (
-      'The missing part of this conversation has reached this window — nothing is missing from ' +
-      'what you are reading.'
-    )
+    return 'The missing part arrived.'
   }
   if (short > 0) {
     return (

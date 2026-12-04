@@ -91,7 +91,7 @@ export const ANOTHER_CALLER_IS_ON_IT =
  * ⚑ **D-017 · *"and ending it"* went with `end_agent`**: nothing ends a conversation (`05` rule 2).
  */
 export const ANOTHER_CALLER_MAY_REACH_IN =
-  'Other agents can message or stop this conversation. Your own messages are unaffected. Only you approve actions.'
+  'Other agents can message or stop it. You can still send messages. Only you approve actions.'
 
 /**
  * 🔴 **739 · `730` F-1 — the label for what this session is not asked about again** — the Info

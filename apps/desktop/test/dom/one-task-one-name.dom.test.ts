@@ -245,9 +245,7 @@ describe('§2b · the person’s queue — the stalled band, which the review fo
     await nextTick()
     const says = m.q('persons-queue-stall-says-work_x')
     expect(visible(says)).toBe(true)
-    expect(says.innerText.trim()).toBe(
-      'W1.3 with Pam is not being worked on, and Ada — which gave it out — has not been told.',
-    )
+    expect(says.innerText.trim()).toBe('W1.3 with Pam has stalled. Ada wasn’t told.')
     expect(m.q('persons-queue').innerText).not.toContain('Work #')
     expect(m.q('persons-queue').innerText).not.toContain('Task #')
   })

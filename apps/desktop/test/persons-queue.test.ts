@@ -31,10 +31,7 @@ import {
   personsQueueView as foldPersonsQueue,
   type PersonsQueueWorld,
 } from '../src/renderer/src/lib/persons-queue'
-import {
-  WHAT_COMES_AFTER_IS_NOT_OURS,
-  whatThisAnswerDoes,
-} from '../src/renderer/src/lib/user-input-offer'
+import { whatThisAnswerDoes } from '../src/renderer/src/lib/user-input-offer'
 import type { AttentionRequest } from '../src/renderer/src/lib/attention'
 import type { PermissionDecision, RuntimeBridge } from '../src/shared/runtime-ipc'
 import type { ChannelRefusal } from '@brobot2/runtime'
@@ -1197,7 +1194,7 @@ describe('what a person needs to answer it', () => {
     expect(effectOf('allow')).toBe('the agent may do this once')
     // ⚑ 736 · R94 — the CLI's own rule for the ask, no longer *"the same thing again"*.
     expect(effectOf('allow_for_session')).toBe(
-      'the agent may do this, and what the provider’s own rule for it covers, for this conversation',
+      'allows this and what the provider’s rule covers for this conversation',
     )
     expect(effectOf('allow_all_for_session')).toBe(
       'the agent may do anything of this kind for this conversation',
@@ -1206,7 +1203,7 @@ describe('what a person needs to answer it', () => {
     // re-aimed — `736`'s placeholder became the line for a decision that carries no `keeps` (one
     // that does names the rule and the file, `always-allow-on-every-surface.render.test.ts`).
     expect(effectOf('allow_always')).toBe(
-      'the agent may do this, and the provider’s own rule for it is kept beyond this conversation',
+      'allows this and saves the provider’s rule beyond this conversation',
     )
     expect(effectOf('deny')).toBe('the agent is refused this one thing')
     // ⚑ **478 · the scope.** *"the request is cancelled"* read like a politer `deny`, and both
@@ -1235,7 +1232,6 @@ describe('what a person needs to answer it', () => {
         expect(said, `${outcome} promised something downstream`).not.toContain(promise)
       }
     }
-    expect(WHAT_COMES_AFTER_IS_NOT_OURS).toContain('does not predict')
   })
 })
 

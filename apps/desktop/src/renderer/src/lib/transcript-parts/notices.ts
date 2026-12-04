@@ -62,7 +62,7 @@ const REMEDY_SAID: Readonly<Record<RefusalRemedy, string>> = {
   'shorten-the-summary-and-attach-the-long-form':
     'it can shorten the summary and put the long form in a file it names',
   'shorten-the-answer-or-put-the-long-form-in-a-file':
-    'it can shorten the answer, or put the long form in a file and name its full path in the answer',
+    'it can shorten it, or put it in a file and give its full path',
   // ⚠️ **Not *"from the choices it was offered"*.** A free-form request offers none, and it reaches
   // this rail the moment a part is left out — see the vocabulary's own note.
   'answer-every-part-the-request-asks-for':

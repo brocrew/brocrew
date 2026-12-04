@@ -2,7 +2,7 @@ import type { ClientSessionApi } from '../../../shared/client-session-api'
 import type { ProviderAnswerAck } from '../../../shared/runtime-ipc'
 import type { createLiveSessionRecords } from './live-session-records'
 import { readableError, requestDraft, type SessionRecord } from './session-record'
-import { answerNeverLeftThisWindow, A_COMMAND_IS_WAITED_ON_MS } from './session-store-wire'
+import { ANSWER_NEVER_LEFT_THIS_WINDOW, A_COMMAND_IS_WAITED_ON_MS } from './session-store-wire'
 import { markAnswerRefused, markRequestFailed } from './transcript'
 import { questionSent } from './transcript-parts/messages'
 /** What the store's command groups share from the store: the bridge, the records and the command runners. */
@@ -226,9 +226,8 @@ export function createSessionCommands(
   ): Promise<string | null> {
     const out = answersOut.get(sessionId) ?? new Set<string>()
     answersOut.set(sessionId, out.add(requestId))
-    // This answer's own reply: it stops being out however it ends, even a call that throws at once,
-    // and a failure is kept in its own words. Heard beside the caller, who waits no step longer.
-    let failed: string | null = null
+    // This answer's own reply: it stops being out however it ends, even a call that throws at once.
+    // Heard beside the caller, who waits no step longer.
     const replied = (): void => {
       out.delete(requestId)
       if (out.size === 0) answersOut.delete(sessionId)
@@ -240,14 +239,7 @@ export function createSessionCommands(
       } catch (cause) {
         asked = Promise.reject(cause)
       }
-      void asked.then(replied, (cause: unknown) => {
-        replied()
-        try {
-          failed = readableError(cause)
-        } catch {
-          // A value that cannot be put into words: the card says this window could not say why.
-        }
-      })
+      void asked.then(replied, replied)
       return asked
     }
     if (!sessions.has(sessionId)) {
@@ -258,14 +250,14 @@ export function createSessionCommands(
         if (ack.outcome === 'taken') onTaken?.()
         return whatAnAnswerAckSays(ack)
       } catch {
-        noteAnswer(sessionId, requestId, false, undefined, failed)
-        return answerNeverLeftThisWindow(failed)
+        noteAnswer(sessionId, requestId, false, undefined)
+        return ANSWER_NEVER_LEFT_THIS_WINDOW
       }
     }
     markSent(sessionId, requestId)
     const { ok, value } = await forSession(sessionId, reply)
-    noteAnswer(sessionId, requestId, ok, value, failed)
-    if (!ok) return answerNeverLeftThisWindow(failed)
+    noteAnswer(sessionId, requestId, ok, value)
+    if (!ok) return ANSWER_NEVER_LEFT_THIS_WINDOW
     if (value?.outcome === 'taken') onTaken?.()
     return value === undefined ? null : whatAnAnswerAckSays(value)
   }
@@ -315,8 +307,6 @@ export function createSessionCommands(
     // ⚑ **742 · `ProviderAnswerAck`** — the host may also answer `unacknowledged` (`739` F-6). ⚠️
     // Taken here as `taken` is, and the card keeps its `sent` guard: the words for it are `743`'s.
     ack: ProviderAnswerAck | undefined,
-    /** This answer's own failure, where the caller has it; the record's last one otherwise. */
-    failed?: string | null,
   ): void {
     // ⚑ **D-017 · R1 — taken and closed, but not delivered yet**: the card is settled, and says that
     // the answer is kept for the asker's next start, and why it did not start now.
@@ -330,8 +320,7 @@ export function createSessionCommands(
     if (ok && ack?.outcome !== 'refused') return
     const record = sessions.get(sessionId)
     if (!record) return
-    const message =
-      ack?.outcome === 'refused' ? ack.reason : answerNeverLeftThisWindow(failed ?? record.error)
+    const message = ack?.outcome === 'refused' ? ack.reason : ANSWER_NEVER_LEFT_THIS_WINDOW
     // 🔴 **473 · a call that never reached the host leaves the card OPEN** (`469` F2).
     //
     // ⛔ **`!ok` is not a settlement and it never was.** `forSession` answers it when the bridge

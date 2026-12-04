@@ -132,7 +132,7 @@ const attentionHelp = /win/i.test(platformHere())
   ? 'Flash the taskbar button and show the count.'
   : /mac/i.test(platformHere())
     ? 'Bounce the Dock icon once and show the count.'
-    : 'When BroCrew is in the background, show the count on its icon where your desktop supports it.'
+    : 'Show the count on the app icon in the background, where supported.'
 
 async function tabKey(event: KeyboardEvent, current: SettingsTab): Promise<void> {
   const at = tabs.value.findIndex((item) => item.id === current)

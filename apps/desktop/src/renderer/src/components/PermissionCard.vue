@@ -38,7 +38,6 @@ import { usePathsIn, type PathsHere } from '../composables/useMessagePaths'
 import AnswerElsewhere from './AnswerElsewhere.vue'
 import PathsInText from './PathsInText.vue'
 import MarkdownWords from './MarkdownWords.vue'
-import WhatComesAfter from './WhatComesAfter.vue'
 
 /**
  * The agent is frozen until this is answered. The card may only offer the decisions the provider
@@ -49,8 +48,6 @@ import WhatComesAfter from './WhatComesAfter.vue'
 const props = defineProps<{
   item: PermissionItem & Pick<TranscriptItem, 'at'>
   compact?: boolean
-  /** Whether the page around the card says what comes after in its own Details. */
-  afterSaidElsewhere?: boolean
   stackAnswers?: boolean
   queueSent?: boolean
   queueOutcomes?: readonly PermissionOutcome[]
@@ -706,8 +703,8 @@ function decide(outcome: PermissionOutcome): void {
         class="detail-omitted"
         data-cy="permission-detail-omitted"
       >
-        ⚠️ {{ item.request.detailOmitted.toLocaleString() }} more characters are part of this
-        request and are not shown here. Approving runs all of it.
+        ⚠️ {{ item.request.detailOmitted.toLocaleString() }} more characters not shown. Approving
+        allows the whole request.
       </p>
       <p
         v-if="paths.failure.value"
@@ -876,16 +873,6 @@ function decide(outcome: PermissionOutcome): void {
         >
           {{ cannotAllow.says }}
         </span>
-        <!-- 🔴 **The gap, once for the row** (434, HO-024 §5.3) — the same sentence in the same
-             place `PersonsQueue` draws it. -->
-        <component
-          v-if="offered.length > 0 && !afterSaidElsewhere"
-          :is="compact ? 'details' : 'div'"
-          class="permission-details"
-        >
-          <summary v-if="compact">Details</summary>
-          <WhatComesAfter class="after" />
-        </component>
         <!-- Waiting on you's way to the conversation, on the same line as the answers. -->
         <slot name="door" />
       </div>

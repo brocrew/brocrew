@@ -486,8 +486,7 @@ export const decisionFor = (
  * 🔴 **739 review · re-aimed — rule first**: it said *"…, in <file> — <rule>"*; the file's path is
  * long, and what is kept is what a person weighs, so the rule now leads (*"…: <rule>, in <file>"*).
  */
-export const THE_KEPT_LINE =
-  'the agent may do this, and the provider’s own rule for it is kept beyond this conversation'
+export const THE_KEPT_LINE = 'allows this and saves the provider’s rule beyond this conversation'
 export const keptLine = (rule: string, file: string): string =>
   `${THE_KEPT_LINE}: ${rule}, in ${file}`
 export const mcpLine = (file: string): string => keptLine(`every ${TOOL} call on ${SERVER}`, file)

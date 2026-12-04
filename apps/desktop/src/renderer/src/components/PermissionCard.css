@@ -362,12 +362,6 @@
   font-size: var(--type-caption);
   line-height: var(--leading-normal);
 }
-.permission-details {
-  flex-basis: 100%;
-}
-details.permission-details:not([open]) > .after {
-  display: none;
-}
 .compact {
   margin: 0;
   max-width: none;
@@ -463,10 +457,4 @@ details.permission-details:not([open]) > .after {
   color: var(--muted);
   font-size: var(--type-caption);
   line-height: var(--leading-tight);
-}
-.compact .permission-actions:not(.stacked) .permission-details:not([open]) {
-  flex-basis: auto;
-}
-.compact .permission-details {
-  font-size: var(--type-caption);
 }

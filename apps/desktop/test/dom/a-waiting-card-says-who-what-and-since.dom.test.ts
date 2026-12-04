@@ -351,23 +351,15 @@ describe('§2 · every choice the card supplies, in its own words', () => {
 })
 
 describe('§3 · scope, effects and details', () => {
-  it('opens the shared card’s extra details by keyboard', async () => {
+  it('opens a row’s extra details by keyboard', async () => {
     brobot()
     const m = await thePage()
-    const card = request(m, BROBOT)
-    const after = card.querySelector<HTMLElement>('[data-cy="permission-after"]')!
-    const details = after.closest('details')!
-    const summary = details.querySelector('summary')!
-    expect(details.open).toBe(false)
-    expect(visible(after)).toBe(false)
-    summary.focus()
+    const more = m.q(`persons-queue-more-${BROBOT}`) as HTMLDetailsElement
+    expect(more.open).toBe(false)
+    more.querySelector('summary')!.focus()
     await userEvent.keyboard('{Enter}')
     await nextTick()
-    expect(details.open).toBe(true)
-    expect(visible(after)).toBe(true)
-    const more = m.q(`persons-queue-more-${BROBOT}`) as HTMLDetailsElement
-    more.open = true
-    await nextTick()
+    expect(more.open).toBe(true)
     expect(m.q(`persons-queue-says-${BROBOT}`).innerText).toContain('a person’s to give')
     expect(m.q(`persons-queue-work-${BROBOT}`).innerText.length).toBeGreaterThan(0)
     expect(settled).toEqual([])

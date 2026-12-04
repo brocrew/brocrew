@@ -105,10 +105,6 @@ function askForHelp(detail: string | undefined): string {
     : "Leave the workspace's data folder as it is, and ask whoever helps you with BroCrew."
 }
 
-function lowerFirst(text: string): string {
-  return text.charAt(0).toLowerCase() + text.slice(1)
-}
-
 /** The short problem and next step for each startup failure, with facts kept for the details. */
 function failureFacts(
   verdict: Extract<StartupVerdict, { kind: 'failed' }>,
@@ -140,9 +136,7 @@ function failureFacts(
     case 'recovery-unreadable':
       return {
         heading: "Can't read the restore record.",
-        body: [
-          `If a newer version of BroCrew has used this workspace, open it with that one. If not, ${lowerFirst(askForHelp(detail))}`,
-        ],
+        body: ['Open with the newer BroCrew version, or leave the data alone and ask for help.'],
       }
     case 'checkpoint-failed':
       return { heading: "Couldn't back up before updating.", body: ['Nothing changed.', ...help] }

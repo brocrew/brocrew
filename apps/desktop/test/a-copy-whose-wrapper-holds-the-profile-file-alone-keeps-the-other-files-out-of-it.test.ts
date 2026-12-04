@@ -16,8 +16,7 @@ import { givenAnswer } from './dom/what-this-agent-was-given.fixture'
 
 const PROFILE = '⟨BroBot’s part: the AGENTS file it writes for this profile⟩'
 const WORKSPACE = '⟨BroBot’s part: the workspace’s AGENTS.md⟩'
-const HISTORICAL_INTRO =
-  'One user message wraps the instruction files. Each file stays inside that wrapper, followed by the environment.'
+const HISTORICAL_INTRO = 'Instruction files, then the environment, in one message.'
 
 function part(id: string, text: string): SnapshotPart {
   return { id, title: id, where: 'user-message', when: 'first-message', text, ...sizeOf(text) }

@@ -270,7 +270,7 @@ describe('§4 · three ways to be handed nothing, three different screens', () =
     const m = await overlay(1180)
     expect(m.all('persons-queue')).toHaveLength(1)
     expect(m.all('persons-queue-row-sess_worker-7:req_1')).toEqual([])
-    expect(m.q('persons-queue-partial').innerText).toContain('could not be read')
+    expect(m.q('persons-queue-partial').innerText).toContain('Couldn’t read one list')
 
     // 🔴 **The card says ONE thing, and the photograph is what found this.** It was drawing the
     // strong line *"Nothing is waiting on you"* and a `0` badge directly above the disclosure —

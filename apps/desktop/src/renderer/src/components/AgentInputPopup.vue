@@ -256,8 +256,8 @@ const versionLine = computed(() => {
               v-if="given.size.toolsInEveryRequest.tokens !== given.size.tools.tokens"
               class="bb-caption bb-muted"
               data-cy="input-total-tools-note"
-              >Their names only, ≈{{ groupTokens(given.size.tools.tokens) }} in full: the provider
-              loads each definition when the agent asks for it.</span
+              >Tool names only. Full definitions: about
+              {{ groupTokens(given.size.tools.tokens) }} tokens.</span
             >
           </div>
           <div class="bb-card total" data-cy="input-total-other-tools">

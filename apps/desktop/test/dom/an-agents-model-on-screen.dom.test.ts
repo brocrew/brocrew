@@ -301,9 +301,7 @@ describe('685 §1 · the control, idle — it asks no provider anything until a 
     expect(idle).toBe(REACHES_ON_CLAUDE)
     await press(m, 'model-picker-face')
     // ⚑ **696** · the picker says whose list it is, NAMED — `agentName`, never the slug.
-    expect(words(m.q('model-picker-note'))).toBe(
-      'This is BroBot’s list: this agent has no list of its own to ask.',
-    )
+    expect(words(m.q('model-picker-note'))).toBe('Showing BroBot’s model list.')
     // ⚑ …and with nothing changed, the words before Save are the held row's.
     expect(drafted(m)).toBe('opus')
     expect(words(m.q('model-picker-reaches'))).toBe(idle)
@@ -546,9 +544,7 @@ describe('685 §5 · an agent that has never run, and no list', () => {
     }
     const { m } = await control()
     await press(m, 'model-picker-face')
-    expect(words(m.q('model-picker-note'))).toBe(
-      'This is BroBot’s list: this agent has no list of its own to ask.',
-    )
+    expect(words(m.q('model-picker-note'))).toBe('Showing BroBot’s model list.')
     expect(rows(m)).toEqual(['default', 'opus', 'haiku'])
     await draft(m, 'opus')
     await press(m, 'model-picker-take')

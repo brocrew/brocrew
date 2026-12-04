@@ -121,7 +121,7 @@ describe('B2 · the menu, state by state', () => {
 
   it('⚑ not-here · a build with no place to check says that', async () => {
     const { m } = await menuIn({ kind: 'not-here', why: 'no-release-feed' })
-    expect(text(m.q('updates-not-here'))).toContain('built without a place to check for updates')
+    expect(text(m.q('updates-not-here'))).toContain('Download BroCrew to get updates.')
     expect(m.host.querySelectorAll('button, input')).toHaveLength(0)
   })
 

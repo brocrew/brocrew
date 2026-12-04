@@ -17,7 +17,6 @@ import type { AttentionRequest } from '../../src/renderer/src/lib/attention'
 import { noPositiveSays } from '../../src/renderer/src/lib/permission-offer'
 import { usePersonsQueue } from '../../src/renderer/src/lib/persons-queue'
 import {
-  WHAT_COMES_AFTER_IS_NOT_OURS,
   whatThisAnswerDoes,
   type AttentionDecision,
   type ConsentAsked,
@@ -420,29 +419,10 @@ describe('481 · every answer on Home says what it does, in the queue’s own wo
     expect(new Set(theirs)).toEqual(new Set(home))
   })
 
-  it('⚠️ the gap arrives WITH the effects, and 479’s bound on no row', async () => {
+  it('⚠️ 479’s bound is on no row', async () => {
     const requests = everyKind()
     view = mount(AttentionQueue, { requests, now: NOW }, { width: 760, height: 1400 })
     await nextTick()
-
-    // 🔴 **`430`'s narrowing, on the surface that just started stating effects.** ⛔ Stating an
-    // immediate effect and stopping is what reads as *nothing else happens*.
-    const after = [
-      ...view.host.querySelectorAll<HTMLElement>(
-        '[data-cy="permission-after"], [data-cy="user-input-after"]',
-      ),
-    ]
-    for (const line of after) {
-      const details = line.closest('details')!
-      expect(details.open).toBe(false)
-      details.querySelector('summary')!.click()
-    }
-    await nextTick()
-    expect(after).toHaveLength(requests.length)
-    for (const line of after) {
-      expect(visible(line)).toBe(true)
-      expect(line.innerText.trim()).toBe(WHAT_COMES_AFTER_IS_NOT_OURS)
-    }
 
     // 🔴 **591 · `479`'s bound sentence is GONE from this queue** (HO-082 §2, relay 1). ⛔ It read
     // *a later answer does not reach it*, which is now the exact negation of what this app does.
@@ -498,22 +478,13 @@ describe('481 · every answer on Home says what it does, in the queue’s own wo
     expect(named).not.toContain(approve.effect)
 
     // ⛔ **§2.2 · neither sentence `478` retired came back**, asserted as WHOLE effect lines.
-    //
-    // ⚠️ **A substring test fires on the repair, and that is a real finding rather than a testing
-    // detail.** `478` did not delete *"the request is approved with no answer"*; it kept that
-    // clause — the payload really does carry no answer — and added the half that was missing. So
-    // the retired sentence is a PREFIX of its own replacement, and *"does this string appear"*
-    // cannot tell the defect from the fix. ⚑ Equality can: what was retired is the sentence
-    // STOPPING there.
     const everyEffect = requests.flatMap((request) =>
       answers(view!.host, request.sessionId).map((answer) => answer.effect),
     )
     expect(everyEffect).not.toContain('the request is cancelled')
     expect(everyEffect).not.toContain('the request is approved with no answer')
-    // ⚑ **And the paired positive, so the two lines above are not passing over an empty surface**:
-    // the replacement is here, it starts with the clause that stayed true, and it goes on.
-    expect(approve.effect.startsWith('the request is approved with no answer')).toBe(true)
-    expect(approve.effect.length).toBeGreaterThan('the request is approved with no answer'.length)
+    // ⚑ **And the paired positive, so the two lines above are not passing over an empty surface**.
+    expect(approve.effect).toBe('approves without an answer. BroCrew can’t tell what else happens.')
     // ⚑ The paired positive: the sentence that REPLACED the first one is on the row.
     expect(answers(view.host, 'sess_perm').map((answer) => answer.effect)).toContain(
       whatThisAnswerDoes({ kind: 'permission', label: 'Cancel', decision: { outcome: 'cancel' } }),

@@ -186,10 +186,7 @@ describe('320 · an arrival that is out of order', () => {
     // ⛔ **Asserted WHOLE, not by `toContain`**, for `320`'s own reason one claim over: the sentence
     // has to say the hole closed AND that nothing else is open, and a `toContain` would pass over a
     // line that had lost either.
-    expect(said[1]).toBe(
-      'The missing part of this conversation has reached this window — nothing is missing from ' +
-        'what you are reading.',
-    )
+    expect(said[1]).toBe('The missing part arrived.')
   })
 
   it('claims nothing about the events it has NOT seen', () => {

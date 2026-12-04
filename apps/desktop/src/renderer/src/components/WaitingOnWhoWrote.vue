@@ -58,7 +58,7 @@ function open(row: WaitingOnWhoWroteRow): void {
     :class="{ floating: props.floating }"
     :data-cy="`${cy}-replies-unread`"
   >
-    The work waiting on your reply could not be read just now, so a piece may be missing.
+    Couldn’t check work awaiting your reply. Some may be missing.
   </p>
   <!-- ⛔ **A look that answered and could not read some rows** — the one sentence every surface
        draws for that count (`rows-unread.ts`). -->

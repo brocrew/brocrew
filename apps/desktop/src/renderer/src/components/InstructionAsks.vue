@@ -47,7 +47,7 @@ const cy = computed(() => (props.floating ? 'persons-queue' : 'waiting'))
     :class="{ floating: props.floating }"
     :data-cy="props.floating ? 'persons-queue-asks-unread' : 'asks-unread'"
   >
-    The asks to set agents' rules could not be read just now, so one may be missing.
+    Couldn’t read rule requests. Some may be missing.
   </p>
   <ol
     v-if="rows.length > 0"

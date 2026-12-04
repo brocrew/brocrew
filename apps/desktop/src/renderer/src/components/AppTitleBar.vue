@@ -111,7 +111,7 @@ const buildTitle = computed(() => {
   const partly = branches.flatMap((branch) =>
     branch.held === 'older'
       ? [
-          `\n${branch.name}: holds it up to ${branch.holdsUpTo}; ${branch.behind} newer ${branch.behind === 1 ? 'commit' : 'commits'}, up to ${branch.tip}, ${branch.behind === 1 ? 'isn’t' : 'aren’t'} in this build.`,
+          `\n${branch.name} up to ${branch.holdsUpTo}; ${branch.behind} newer, to ${branch.tip}, not included.`,
         ]
       : [],
   )

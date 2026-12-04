@@ -178,8 +178,8 @@ describe('329 §4.4 · a miss does not claim what it could not look at', () => {
     expect(m.q('library-no-match').textContent).toContain('Q329_NO_MATCH')
     const scope = m.q('library-search-scope').textContent ?? ''
     expect(scope).toContain('67')
-    expect(scope).toMatch(/could not be read/i)
-    expect(scope, 'and what that means for the search').toMatch(/was searched/i)
+    expect(scope).toMatch(/couldn’t read 67/i)
+    expect(scope, 'and what that means for the search').toMatch(/to search them/i)
 
     // ⛔ It uses the number the page ALREADY shows, so the two can never disagree.
     expect(m.q('library-skipped').querySelector('summary')?.textContent).toContain('67')
@@ -190,8 +190,7 @@ describe('329 §4.4 · a miss does not claim what it could not look at', () => {
     // sentence promising the reader a complete list at the foot would have been the same overclaim
     // this whole branch exists to remove, contradicted four elements lower on the same screen.
     expect(scope, 'it may not promise an enumeration the page caps').not.toMatch(/listed/i)
-    expect(scope).toMatch(/counted at the foot of this page/i)
-    // …and the pair: the thing it points at really does carry the whole number, uncapped.
+    // …and the pair: the foot says it lists only some.
     expect(m.q('library-skipped').textContent, 'the foot says it does not list them all').toMatch(
       /more not listed here/i,
     )
@@ -199,20 +198,6 @@ describe('329 §4.4 · a miss does not claim what it could not look at', () => {
     // …and it goes with the query, so it never becomes furniture (106's other direction).
     await search(m, '')
     expect(m.all('library-search-scope')).toEqual([])
-  })
-
-  it('⚠️ the miss also names the FOURTH field it searches, which it never did', async () => {
-    const m = await open((input) =>
-      (input.query ?? '') === '' ? page() : page({ entries: [], matched: 0 }),
-    )
-    await search(m, 'Q329_NO_MATCH')
-    const body = m.q('library-empty').textContent ?? ''
-    // `matches()` has tested `entry.provider` since the merge was written and nothing tested it, so
-    // the sentence understated the search while the paragraph below it overstated its reach.
-    expect(body).toMatch(/provider name/i)
-    expect(body, 'and the other fields it searches in every row').toMatch(
-      /title, working directory/i,
-    )
   })
 
   it('promises no first-message search, which conversations this app ran do not have', async () => {
@@ -255,8 +240,8 @@ describe('329 §4.4 · a miss does not claim what it could not look at', () => {
     // `filtered` wins over `searching`, and with an empty box `matches(entry, '')` short-circuits,
     // so this screen is produced by a facet press alone. One sentence reused across two gestures
     // would report the outcome of an operation that did not run.
-    expect(m.q('library-filtered-scope').textContent).toMatch(/narrowed by these filters/i)
-    expect(m.q('library-filtered-scope').textContent).not.toMatch(/was searched/i)
+    expect(m.q('library-filtered-scope').textContent).toMatch(/to filter them/i)
+    expect(m.q('library-filtered-scope').textContent).not.toMatch(/to search/i)
   })
 
   it('⛔ silent when the read reached everything — a disclaimer about a hazard that is not there', async () => {
@@ -294,13 +279,12 @@ describe('the rule itself', () => {
     const searched = searchScopeNote({ skippedTotal: 4 }, SEARCHED) ?? ''
     const filtered = searchScopeNote({ skippedTotal: 4 }, FILTERED) ?? ''
     expect(searched).not.toBe(filtered)
-    expect(searched).toMatch(/was searched/i)
-    expect(filtered).not.toMatch(/was searched/i)
+    expect(searched).toMatch(/to search them/i)
+    expect(filtered).not.toMatch(/to search/i)
     // Both still name the set and its count — the difference is the verb, not the disclosure.
     for (const said of [searched, filtered]) {
       expect(said).toContain('4')
-      expect(said).toMatch(/could not be read/i)
-      expect(said).toMatch(/counted at the foot of this page/i)
+      expect(said).toMatch(/couldn’t read/i)
     }
   })
 

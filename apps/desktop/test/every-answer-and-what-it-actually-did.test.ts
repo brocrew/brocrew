@@ -59,14 +59,12 @@ const DRAWN_SINCE_739 = ['allow_always'] as const satisfies readonly PermissionO
 const PERMISSION_WORDS = {
   allow: 'the agent may do this once',
   // ⚑ 736 · R94 — the CLI's own rule for the ask, no longer *"the same thing again"* (`728`'s file rule).
-  allow_for_session:
-    'the agent may do this, and what the provider’s own rule for it covers, for this conversation',
+  allow_for_session: 'allows this and what the provider’s rule covers for this conversation',
   allow_all_for_session: 'the agent may do anything of this kind for this conversation',
   // ⚑ 736 · R95 — typed out, as every other row here. 🔴 739 · re-aimed — the line for a card that
   // names neither the rule nor the file (a card that names them says both, `always-allow-on-every-
   // surface.render.test.ts`); `736`'s placeholder is gone.
-  allow_always:
-    'the agent may do this, and the provider’s own rule for it is kept beyond this conversation',
+  allow_always: 'allows this and saves the provider’s rule beyond this conversation',
   deny: 'the agent is refused this one thing',
   // ⚑ **478** — this oracle said `'the request is cancelled'`, which `476` itself reported as
   // materially incomplete: both adapters call `requestInterrupt()` before they answer, so the

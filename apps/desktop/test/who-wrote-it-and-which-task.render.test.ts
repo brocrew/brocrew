@@ -521,9 +521,7 @@ describe('688 · draw who wrote it, and which task', () => {
       expect(brobots.outcome).toBeNull()
       const drawn = await drawHeld(brobots)
       expect(textsOf(drawn, 'queued-sender')).toEqual([GO_AHEAD_SENDER])
-      expect(textsOf(drawn, 'queued-go-ahead-why')).toEqual([
-        'This app sends this when the turn ends, because you pressed “Start work on this plan”. You did not write it.',
-      ])
+      expect(textsOf(drawn, 'queued-go-ahead-why')).toEqual(['Sends when this turn ends.'])
       expect(textsOf(drawn, 'take-back-go-ahead')).toEqual(['Take back the go-ahead'])
       // ⛔ **R22** — never the person's two controls.
       expect(textsOf(drawn, 'cancel-queued')).toEqual([])

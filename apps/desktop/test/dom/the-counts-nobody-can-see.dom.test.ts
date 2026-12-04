@@ -108,9 +108,7 @@ describe('the queue badge', () => {
       expect(partial.q('waiting-badge').textContent?.trim()).toBe('12*')
       expect(partial.q('waiting-badge').title).toBe(PARTIAL_WAITING_COUNT)
       assertDrawn(partial.q('waiting-badge'), 'partial badge')
-      expect(partial.q('rail-live-signal').title).toContain(
-        'the read that finds a walled provider did not answer',
-      )
+      expect(partial.q('rail-live-signal').title).toContain('* provider limits couldn’t be checked')
       expect(partial.q('rail-live-signal').title).not.toContain(PARTIAL_WAITING_COUNT)
     })
   }
@@ -169,9 +167,7 @@ describe('provider stop on the rail', () => {
 
     const unread = await rail(1, WIDTHS[0], null)
     expect(unread.q('rail-live-stopped').textContent).toBe('nothing stopped*')
-    expect(unread.q('rail-live-signal').title).toContain(
-      'the read that finds a walled provider did not answer',
-    )
+    expect(unread.q('rail-live-signal').title).toContain('* provider limits couldn’t be checked')
   })
 })
 

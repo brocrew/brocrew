@@ -22,12 +22,7 @@ import type { RequestDraft, TakenWithoutThisWindow } from '../lib/session-record
 import type { TranscriptItem, UserInputItem } from '../lib/transcript'
 import { inTheAgentsWords } from '../lib/permission-offer'
 import { escaped } from '../lib/named-in-a-reply'
-import {
-  WHAT_COMES_AFTER_IS_NOT_OURS,
-  userInputOffer,
-  whatThisAnswerDoes,
-  type AttentionDecision,
-} from '../lib/user-input-offer'
+import { userInputOffer, whatThisAnswerDoes, type AttentionDecision } from '../lib/user-input-offer'
 import { BODY_WAS_CUT } from '../lib/outgoing-card'
 import {
   ADDED_BESIDE,
@@ -725,10 +720,6 @@ watch(
           offer.rejectDoes
         }}</small>
       </button>
-      <component :is="shortcuts ? 'details' : 'div'" class="aside">
-        <summary v-if="shortcuts">Details</summary>
-        <p data-cy="user-input-after">{{ WHAT_COMES_AFTER_IS_NOT_OURS }}</p>
-      </component>
     </div>
     <div v-else-if="showSend" class="question-foot">
       <button

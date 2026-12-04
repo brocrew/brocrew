@@ -89,7 +89,7 @@ watch(
     :class="{ floating: props.floating, tools: props.place === 'tools' }"
     :data-cy="`${cy}-server-requests-unread`"
   >
-    The requests to add MCP servers could not be read just now, so one may be missing.
+    Couldn’t read MCP server requests. Some may be missing.
   </p>
   <ol
     v-if="cards.length > 0"

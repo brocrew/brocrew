@@ -353,15 +353,11 @@ describe('§3 · 40826342 · the chip and its hover', () => {
     expect(said.line).toBe('e76e7c6 · schema 7 · ui 3 behind')
     expect(said.line).not.toContain('without')
     expect(said.amber).toBe(true)
-    expect(said.title).toContain(
-      '\nui: holds it up to e0e0e0e; 3 newer commits, up to c0c0c0c, aren’t in this build.',
-    )
+    expect(said.title).toContain('\nui up to e0e0e0e; 3 newer, to c0c0c0c, not included.')
     const one = await chip([
       { name: 'ui', tip: 'c0c0c0c', held: 'older', holdsUpTo: 'e0e0e0e', behind: 1 },
     ])
-    expect(one.title).toContain(
-      '\nui: holds it up to e0e0e0e; 1 newer commit, up to c0c0c0c, isn’t in this build.',
-    )
+    expect(one.title).toContain('\nui up to e0e0e0e; 1 newer, to c0c0c0c, not included.')
   })
 
   it('⚑ why a branch is out, as far as the build could tell', async () => {

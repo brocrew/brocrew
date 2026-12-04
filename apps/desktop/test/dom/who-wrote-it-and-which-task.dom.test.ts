@@ -101,9 +101,7 @@ describe('688 §1 · R22 — a held go-ahead is BroBot’s row, and its press na
     const { m, pressed } = await aRow(heldRow({ goAhead: true, messageId: 'msg_go' }))
     expect(words(m.q('queued-sender'))).toBe('This app')
     const why = m.q('queued-go-ahead-why')
-    expect(words(why)).toBe(
-      'This app sends this when the turn ends, because you pressed “Start work on this plan”. You did not write it.',
-    )
+    expect(words(why)).toBe('Sends when this turn ends.')
     assertDrawn(why, 'the go-ahead’s why')
     const control = m.q('take-back-go-ahead')
     expect(visible(control)).toBe(true)

@@ -121,11 +121,9 @@ export function searchScopeNote(
   if (page === null || page.skippedTotal <= 0) return null
   // ⛔ Off `searching` rather than off which BRANCH is drawn: a person who typed *and* filtered gets
   // the filtered branch, and a search really did run for them.
-  const what = gesture.searching ? 'was searched' : 'was narrowed by these filters'
-  return (
-    `Nothing in the ${page.skippedTotal} that could not be read ${what} — they are counted at ` +
-    'the foot of this page.'
-  )
+  const one = page.skippedTotal === 1
+  const what = gesture.searching ? 'search' : 'filter'
+  return `Couldn’t read ${page.skippedTotal} ${one ? 'entry' : 'entries'} to ${what} ${one ? 'it' : 'them'}.`
 }
 
 export type Recency = 'today' | 'week' | 'older'

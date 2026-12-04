@@ -205,9 +205,8 @@ describe('557 · work that stalls with nobody left to tell', () => {
         UNDRIVEN_SENTENCES.turn_interrupted.replace(/\.$/, ''),
       )
       expect(work.ownerName).not.toBe(work.giverName)
-      expect(stalledWorkLead(work)).toContain('is not being worked on')
-      expect(stalledWorkLead(work)).toContain('which gave it out')
-      expect(stalledWorkLead(work)).toContain('has not been told')
+      expect(stalledWorkLead(work)).toContain('has stalled')
+      expect(stalledWorkLead(work)).toContain('wasn’t told')
       expect(stalledWorkKey(work)).toBe(nobody.task)
     })
 

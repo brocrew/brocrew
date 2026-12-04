@@ -272,9 +272,9 @@ it.each([
     await expect.poll(state).toBe('open')
     expect(send().disabled).toBe(false)
     expect(box()!.value).toBe('My long answer')
-    // The card says why in this answer's own words.
+    // The card says what happened to this answer.
     expect(view.q('outgoing').textContent).toContain(
-      fails ? 'The fictional bridge went away.' : 'The fictional host said no.',
+      fails ? 'answer not sent. Send it again.' : 'The fictional host said no.',
     )
     expect(asked.mock.calls.length).toBe(1)
   },

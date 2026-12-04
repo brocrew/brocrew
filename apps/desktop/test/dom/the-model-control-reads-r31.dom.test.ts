@@ -247,7 +247,7 @@ describe('696 §1 · a never-run agent’s menus say whose list they are, before
     await press(m, 'model-picker-face')
     const note = m.q('model-picker-note')
     expect(visible(note)).toBe(true)
-    expect(words(note)).toBe('This is BroBot’s list: this agent has no list of its own to ask.')
+    expect(words(note)).toBe('Showing BroBot’s model list.')
     await draft(m, 'gpt-5.6-terra')
     const before = words(m.q('model-picker-reaches'))
     expect(before).toMatch(/^Its new conversations start on this, on Codex — /)

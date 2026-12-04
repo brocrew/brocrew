@@ -201,7 +201,7 @@ function alwaysOnlyCommandCard(): PermissionRequest {
  * 🔴 **739 review · re-aimed — rule first** (it read *"…, in <file> — <rule>"*): the path is long,
  * and what is kept is what a person weighs.
  */
-const THE_LINE = `the agent may do this, and the provider’s own rule for it is kept beyond this conversation: every ${TOOL} call on ${SERVER}, in ${KEPT_FILE}`
+const THE_LINE = `allows this and saves the provider’s rule beyond this conversation: every ${TOOL} call on ${SERVER}, in ${KEPT_FILE}`
 /** ⚑ The `kept grant` row, and Home's scope line. */
 const THE_KEPT_ROW = `beyond this conversation, its grant keeps: every ${TOOL} call on ${SERVER} — in ${KEPT_FILE}`
 /**

@@ -24,7 +24,7 @@ import {
   type PersonsQueueWorld,
 } from '../src/renderer/src/lib/persons-queue'
 import {
-  answerNeverLeftThisWindow,
+  ANSWER_NEVER_LEFT_THIS_WINDOW,
   createSessionStore,
 } from '../src/renderer/src/lib/session-store'
 import type { SessionRecord } from '../src/renderer/src/lib/session-record'
@@ -477,7 +477,8 @@ describe('§2 · the Deny press crosses a real wire and arrives (473 §0, 469 F1
     // queue and Home — while the provider sat on `waiting_permission`.
     expect(cardOf(record).awaiting).toBe(true)
     expect(cardOf(record).note).toBeNull()
-    expect(cardOf(record).refused).toContain('could not be cloned')
+    expect(cardOf(record).refused).toBe(ANSWER_NEVER_LEFT_THIS_WINDOW)
+    expect(record.error).toContain('could not be cloned')
     expect(attentionQueue(store.live.value, () => 'waiting: permission')).toHaveLength(1)
   })
 })
@@ -495,16 +496,10 @@ describe('§3 · a rejected answer is drawn as a rejection, not as a settlement'
     const record = store.get(SESSION)
     if (record === null) throw new Error('the session is gone')
     // ⛔ **The exact words, WRITTEN OUT** (169 §2) — a sentence a person reads, pinned rather than
-    // described. ⚠️ **This compared the card against `answerNeverLeftThisWindow(…)` and nothing
-    // else until this dispatch's own review**: both sides moved together, so the pair was true of
-    // any sentence at all and `473` M6 — which drops the cause from it — was green against the
-    // section its own gate map named.
-    expect(cardOf(record).refused).toBe(
-      'that answer did not reach the conversation, so it is still waiting — ' +
-        'you can send it again: the channel is gone',
-    )
-    // ⚑ …and it is the function's, so the card and the sentence cannot come apart either.
-    expect(cardOf(record).refused).toBe(answerNeverLeftThisWindow('the channel is gone'))
+    // described.
+    expect(cardOf(record).refused).toBe('answer not sent. Send it again.')
+    // ⚑ …and it is the constant's, so the card and the sentence cannot come apart either.
+    expect(cardOf(record).refused).toBe(ANSWER_NEVER_LEFT_THIS_WINDOW)
     expect(cardOf(record).note).toBeNull()
     // ⚑ Still countable, which is what keeps the composer frozen on a provider that is still
     // frozen.
@@ -526,7 +521,7 @@ describe('§3 · a rejected answer is drawn as a rejection, not as a settlement'
     // ⛔ **The whole of criterion 17's clearing clause, from the other end.** A row whose answer
     // bounced is a row that can be answered — `noAnswerHere` is null and the words are on it.
     expect(queue.answersFor(REQUEST).map((one) => one.label)).toEqual(['Allow', 'Deny'])
-    expect(live[0]?.refused).toBe(answerNeverLeftThisWindow('the channel is gone'))
+    expect(live[0]?.refused).toBe(ANSWER_NEVER_LEFT_THIS_WINDOW)
   })
 
   /**

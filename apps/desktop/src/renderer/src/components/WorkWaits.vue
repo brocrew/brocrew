@@ -53,8 +53,7 @@ const todoCards = computed(() =>
 const workPart = computed(() => (props.part === 'recoveries' ? 'recoveries' : 'incidents'))
 
 const unreadSays: Record<Exclude<typeof props.part, 'stopped'>, string> = {
-  todos:
-    'The last look for what agents asked you to do did not answer, so some may not be shown here.',
+  todos: 'Couldn’t check agents’ requests. Some may be missing.',
   incidents: 'Couldn’t check work that needs you. Some may be missing.',
   recoveries: '',
 }

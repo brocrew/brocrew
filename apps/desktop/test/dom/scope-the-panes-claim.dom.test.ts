@@ -144,7 +144,7 @@ describe('602 · what the screen says about a question with no card', () => {
     // a button.
     const queue = m.q('persons-queue')
     expect(visible(queue)).toBe(true)
-    expect(queue.innerText).not.toContain('open it to answer')
+    expect(queue.innerText).not.toContain('Open the conversation to answer')
     expect(queue.innerText).not.toContain('the card is where you answer')
     expect(m.all('persons-queue-line')).toEqual([])
     // ⚑ **The arrival is still offered**, which is the half that was true all along.
@@ -156,7 +156,7 @@ describe('602 · what the screen says about a question with no card', () => {
    * both sentences — so the absences above are a fact about the population and not about a hook
    * this component stopped rendering.
    */
-  it('⚑ …and a provider-raised row in the same window still says open it to answer', async () => {
+  it('⚑ …and a provider-raised row in the same window still says to open the conversation', async () => {
     usePersonsQueue().supply(
       WALK([asked('the-provider')]),
       WALK<PersonsDecision>([]),
@@ -175,7 +175,7 @@ describe('602 · what the screen says about a question with no card', () => {
     m.q('persons-queue-toggle').click()
     await nextTick()
     const queue = m.q('persons-queue')
-    expect(queue.innerText).toContain('open it to answer')
+    expect(queue.innerText).toContain('Open the conversation to answer')
     // ⚑ **UI-009** — the line above the rows is gone for every population; the row keeps its own.
     expect(m.all('persons-queue-line')).toEqual([])
     expect(m.all('question-card')).toEqual([])

@@ -555,7 +555,8 @@ describe('the session store', () => {
 
     const card = store.get(id)?.transcript.items.find((item) => item.kind === 'permission')
     expect(card).toMatchObject({ outcome: null })
-    expect(card && 'refused' in card && card.refused).toContain('request req_1 is not pending')
+    expect(card && 'refused' in card && card.refused).toBe('answer not sent. Send it again.')
+    expect(store.get(id)?.error).toContain('request req_1 is not pending')
     // ⛔ The half that says which mark it got: a note is what retires a card, and this one is not
     // retired — the provider has not been told anything.
     expect(card && 'note' in card && card.note).toBeNull()

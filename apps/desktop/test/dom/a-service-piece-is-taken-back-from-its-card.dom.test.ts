@@ -192,7 +192,7 @@ describe('the Take back press on a service’s current piece', () => {
       ],
       [
         'that-work-is-being-sent',
-        'Not taken back: the brief is still on its way to the service. Try again in a moment.',
+        'Not taken back: the brief is still sending. Try again in a moment.',
       ],
     ] as const
     for (const [rail, words] of refusals) {

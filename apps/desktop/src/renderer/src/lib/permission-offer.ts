@@ -577,9 +577,7 @@ export const NO_ANSWER_ON_THIS_REQUEST = 'No answers offered.'
  * …*** (`allow_always`) is no longer a case: since `739` that answer is drawn, so the card offers a
  * way to allow it (from `736` until `739` a sentence said BroBot did not offer that choice yet).
  */
-export const NO_REASON_ON_THIS_REQUEST =
-  'BroCrew is offering no way to allow this, and this request did not record why. Refusing still ' +
-  'works, and always does.'
+export const NO_REASON_ON_THIS_REQUEST = 'Can’t allow this one. You can still refuse.'
 
 /** ⛔ **Why nothing on a card can ALLOW its request**, and the sentence that says so. */
 export interface NoWayToAllow {
@@ -766,7 +764,7 @@ function ruleSaid(rule: GrantRules[number], cwd?: string): string {
       // choice), which is the folder the conversation already works in: it adds nothing, and the same
       // `rm` is asked again (measured, K1). ⛔ *"working in <cwd>"* alone promised coverage it lacks.
       return sameFolder(rule.path, cwd)
-        ? `working in ${rule.path} — the folder it already works in, so the same request is still asked`
+        ? `working in ${rule.path} (its current folder; you’re still asked)`
         : `working in ${rule.path}`
     case 'command-prefix':
       return `commands starting with ${rule.prefix.join(' ')}`
