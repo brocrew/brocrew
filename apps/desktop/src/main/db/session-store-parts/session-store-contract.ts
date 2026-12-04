@@ -334,6 +334,8 @@ export interface SessionStore extends OwnNotesStore, WorkLedgerRead, ForestStore
     transcript?: PastWorkTranscriptScope,
   ): PastWorkSearchResult
   closePastWorkSearch(): void
+  /** Whether a profile of this name exists: the lookup a search by profile asks before it reads. */
+  knowsProfile(name: string): boolean
   pastWorkSearchSource(
     caller: string,
     profile?: string,

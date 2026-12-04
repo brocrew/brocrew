@@ -25,6 +25,7 @@ import {
   describeConversationForRead,
   isRecordedServiceConversation,
 } from '../../shared/conversation-address'
+import { profileIsKnown } from './profile-is-known'
 import { createSessionStore, type SessionStore } from './session-store'
 import { LimitsReadUnavailable } from '../database/limits-read-protocol'
 import type { EventRow } from './ledger-row-types'
@@ -256,10 +257,7 @@ export class WorkSearchEngine {
       return { ok: false, reason: 'invalid' }
     const words = searchWords(query.words)
     const profile = query.profile?.toLocaleLowerCase('en') ?? null
-    if (
-      profile !== null &&
-      this.db.prepare('SELECT 1 FROM agent_identity WHERE slug = ?').get(profile) === undefined
-    )
+    if (profile !== null && !profileIsKnown(this.db, profile))
       return { ok: false, reason: 'invalid' }
     const queryKey = JSON.stringify([
       caller,

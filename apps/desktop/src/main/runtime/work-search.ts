@@ -14,7 +14,10 @@ import type { SessionStore } from '../db/session-store'
 import type { WorkSearchReader } from '../database/work-search-reader'
 
 interface WorkSearchDependencies {
-  readonly store: Pick<SessionStore, 'conversationBinding' | 'pastWorkSearchSource'>
+  readonly store: Pick<
+    SessionStore,
+    'conversationBinding' | 'knowsProfile' | 'pastWorkSearchSource'
+  >
   readonly workSearchReader?: Pick<WorkSearchReader, 'read'>
   readonly pastWorkSearchReader?: Pick<PastWorkSearchReader, 'read'>
 }
@@ -145,6 +148,9 @@ export class WorkSearch {
     const source = this.deps.store.pastWorkSearchSource(asAgent, profile, after, recent)
     if (source === null || this.deps.pastWorkSearchReader === undefined || this.launches.closed)
       return { ok: false, reason: 'unavailable' }
+    // A name nobody has is a wrong filter: refuse it as search_work does, never read it as no matches.
+    if (profile !== undefined && !this.deps.store.knowsProfile(profile))
+      return { ok: false, reason: 'invalid' }
     const found = await this.deps.pastWorkSearchReader.read(
       transcript === undefined ? source : { ...source, transcript },
       asAgent,
