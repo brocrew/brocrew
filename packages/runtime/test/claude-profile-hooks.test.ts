@@ -145,6 +145,24 @@ describe('Claude profile settings hooks', () => {
     expect(options.settingSources).toEqual([])
   })
 
+  it.each(['start', 'resume'] as const)(
+    'runs no profile hooks on %s when the profile turns all hooks off, as Claude Code does',
+    async (kind) => {
+      settingsFile(join(providerHome, 'settings.json'), {
+        hooks: PROFILE_HOOKS,
+        disableAllHooks: true,
+        permissions: PROFILE_RULES,
+      })
+
+      const options = await launch(kind)
+
+      expect(options.settings).not.toHaveProperty('hooks')
+      expect(options.settings).not.toHaveProperty('disableAllHooks')
+      expect(options.settings).toMatchObject({ permissions: PROFILE_RULES })
+      expect(options.hooks?.PreToolUse).toHaveLength(2)
+    },
+  )
+
   it('does not turn an unmanaged home into a profile hook source', async () => {
     const unmanaged = join(root, 'unmanaged')
     mkdirSync(unmanaged)
