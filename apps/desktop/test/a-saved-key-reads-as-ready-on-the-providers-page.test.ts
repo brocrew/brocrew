@@ -208,3 +208,40 @@ for (const provider of ['claude', 'codex'] as const) {
     })
   })
 }
+
+for (const provider of ['claude', 'codex'] as const) {
+  it(`${provider}: a default that moves while it is being checked does not lend the key's answer to the sign-in`, async () => {
+    const f = fixture(provider, true)
+    const deps = Reflect.get(f.host, 'deps') as RuntimeHostDeps
+    let onTheKey = true
+    const connectionFor: DoorPieces['connectionFor'] = (name, connectionId) =>
+      resolveProviderConnection(world.db, {
+        provider: name,
+        connectionId,
+        keySaved: onTheKey,
+        signInHeld: () => !onTheKey,
+      })
+    const listConnections = () => listProviderConnections(world.db, provider)
+    deps.door = withADoor({ ...deps, listConnections, connectionFor }).door
+    // The key is removed while the check waits for its saved status.
+    const refreshStatus = vi.fn(async () => {
+      onTheKey = false
+      return f.key
+    })
+    deps.apiKeys = { ...deps.apiKeys, refreshStatus } as RuntimeHostDeps['apiKeys']
+    const account = { state: 'usable', login: 'account', expiresAt: null } as const
+    f.check.mockImplementation(async () => account)
+    vi.spyOn(f.host, 'modelList').mockResolvedValue({
+      provider,
+      models: [],
+      lastPicked: null,
+      startsOn: null,
+      standIn: null,
+      notAsked: null,
+    })
+    const choices = await f.host.providerLaunchChoices(provider, 'fern')
+    expect(choices.connections?.find((row) => row.id === `${provider}:sign-in`)?.auth).toEqual(
+      account,
+    )
+  })
+}
