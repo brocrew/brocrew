@@ -1,6 +1,10 @@
 import type { AgentRuntime } from '@brobot2/runtime'
 import type { Provider, ProviderConnection } from '@brobot2/shared'
-import type { HostDoor } from '../../src/main/providers/index'
+import {
+  preparedOnARenewedLogin,
+  type DoorOfTheHost,
+  type HostDoor,
+} from '../../src/main/providers/index'
 import {
   RuntimeHost as ProductRuntimeHost,
   type RuntimeHostDeps,
@@ -22,21 +26,33 @@ export type TestHostDeps = Omit<RuntimeHostDeps, 'createRuntime' | 'prepareProvi
 }
 
 /** A door whose launch is the test's own home preparation and runtime. */
-export function doorOver(deps: TestHostDeps): HostDoor {
+export function doorOver(deps: TestHostDeps): HostDoor & DoorOfTheHost {
   const door: HostDoor = aDoor(() => '', deps.records, {
-    folder: (connectionId, profileId) => deps.providerHomePath(providerOf(connectionId), profileId),
-    launch: async (connectionId, profileId) => {
-      const provider = providerOf(connectionId)
-      const folder = await deps.prepareProviderHome!(provider, profileId)
-      return { folder, runtime: deps.createRuntime!(provider), revision: 0 }
-    },
+    folder: (connectionId, profileId) =>
+      deps.providerHomePath(recordOf(connectionId).provider, profileId),
   })
-  function providerOf(connectionId: string): Provider {
+  function recordOf(connectionId: string): ProviderConnection {
     const record = door.recorded().find((one) => one.id === connectionId)
     if (!record) throw new Error('The selected connection is unavailable')
-    return record.provider
+    return record
   }
-  return door
+  return {
+    ...door,
+    launch: async (
+      connectionId: string,
+      profileId: string,
+      owned?: Parameters<DoorOfTheHost['launch']>[2],
+    ) => {
+      const record = recordOf(connectionId)
+      const { provider } = record
+      const { home, loginRenewed } = await preparedOnARenewedLogin(
+        record.authMethod === 'api-key' ? undefined : deps.loginRenewal?.(provider),
+        async () => deps.prepareProviderHome!(provider, profileId),
+        owned,
+      )
+      return { folder: home, runtime: deps.createRuntime!(provider), revision: 0, loginRenewed }
+    },
+  }
 }
 
 /** The product's host, behind a door. A test imports this one in place of it. */
