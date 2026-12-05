@@ -193,6 +193,23 @@ for (const provider of ['claude', 'codex'] as const) {
     }
   })
 
+  it(`${provider}: the program's login applies to a sign-in, never to a key`, () => {
+    let saved = false
+    const keys = {
+      status: () => ({ set: saved, inUse: saved, setAt: saved ? 1 : null }),
+    } as unknown as ApiKeys
+    const { door } = fixture(keys)
+    const added = addProviderConnection(world.db, { provider, name: 'Fictional harbour' })
+
+    expect(door.runsOnTheProgramLogin(provider, `${provider}:sign-in`)).toBe(true)
+    expect(door.runsOnTheProgramLogin(provider, `${provider}:api-key`)).toBe(false)
+    expect(door.runsOnTheProgramLogin(provider, added.id)).toBe(false)
+    // Naming none, it is the sign-in until a built-in key is saved.
+    expect(door.runsOnTheProgramLogin(provider)).toBe(true)
+    saved = true
+    expect(door.runsOnTheProgramLogin(provider)).toBe(false)
+  })
+
   it(`${provider}: the list marks the one connection an unasked start runs on`, async () => {
     fixture()
     addProviderConnection(world.db, { provider, name: 'Fictional harbour' })

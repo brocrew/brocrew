@@ -4,6 +4,10 @@ import type { AuthState } from './auth-state'
 export interface ProviderSignIn {
   authUrl: string
   completed: Promise<{ success: boolean; error?: string; state: AuthState }>
+  /**
+   * Ends the flow. It settles only after `completed` has: the claims on the sign-in go when this
+   * does, and the host must have dropped its own entry by then.
+   */
   cancel(): Promise<void>
 }
 
