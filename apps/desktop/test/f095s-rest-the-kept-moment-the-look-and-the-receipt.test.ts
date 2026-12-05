@@ -1,5 +1,5 @@
-import { neutralHostDeps, RecordingSink } from './lib/host-fixture'
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { closeHostFixtureFailFast, RecordingSink } from './lib/host-fixture'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -9,12 +9,18 @@ import type { Provider } from '@brobot2/shared'
 import { type AppDatabase, openDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
-import { resourcesRoot } from '../src/main/resources/resources'
 import { RuntimeHost, THE_APP_ITSELF } from '../src/main/runtime/runtime-host'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { signInChangesIn } from '../src/main/sign-in-changes'
 import { sinkOwnerId } from '../src/main/runtime/window-caller'
 import { ProviderDouble, anOpenGate } from './lib/provider-double'
+import {
+  aMoment,
+  claudeWall,
+  theSignInMovesOnUnder,
+  usageLimitConversations,
+  usageLimitHost,
+  waitFor,
+} from './lib/usage-limit-world'
 
 /**
  * # F095 · W4.172's rest — the kept moment, the look, and the receipt
@@ -93,33 +99,14 @@ describe('F095 · W4.172’s rest', () => {
 
     /** ⚑ This test's host on this test's store, the moments kept in its data folder. */
     function aHost(more: Partial<ConstructorParameters<typeof RuntimeHost>[0]> = {}): RuntimeHost {
-      return new RuntimeHost({
-        store,
-        ...neutralHostDeps(() => userData),
-        resourcesRoot: () => resourcesRoot(userData),
-        createRuntime: (provider: Provider) =>
-          new ProviderDouble(provider, handles, issued, anOpenGate()),
-        prepareProviderHome: (provider: Provider, profileId?: string) => {
-          const home = join(userData, 'provider-homes', profileId ?? 'default', provider)
-          mkdirSync(home, { recursive: true })
-          return home
-        },
-        providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-        resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
-        newSessionId: () => `sess_${String(++counter)}`,
-        commandListWaitMs: 200,
-        afterALimitResetsMs: 20,
-        signInChanges: signInChangesIn(db),
-        readProviderConfig: (_provider, home) => ({
-          home,
-          homeEnv: 'CLAUDE_CONFIG_DIR',
-          model: 'm',
-          authNote: null,
-          files: [],
-        }),
-        ...more,
-      })
+      return usageLimitHost(
+        { userData, db, store, handles, issued },
+        { newSessionId: () => `sess_${String(++counter)}`, ...more },
+      )
     }
+
+    const { turns, anIdleConversationAndItsHandle, aConversationNotYetAnswered, anotherWall } =
+      usageLimitConversations(() => ({ host, store, root, handles, window }))
 
     beforeEach(() => {
       userData = mkdtempSync(join(tmpdir(), 'brobot2-f095-'))
@@ -133,78 +120,7 @@ describe('F095 · W4.172’s rest', () => {
       host = aHost()
     })
 
-    afterEach(async () => {
-      await host.closeAll()
-      db.close()
-      rmSync(userData, { recursive: true, force: true })
-      rmSync(root, { recursive: true, force: true })
-    })
-
-    const turns = (id: string): string[] =>
-      store
-        .events(id)
-        .flatMap((entry) => (entry.event.type === 'user_turn' ? [entry.event.text] : []))
-
-    const waitFor = async (predicate: () => boolean, what: string): Promise<void> => {
-      const deadline = Date.now() + 4_000
-      while (Date.now() < deadline) {
-        if (predicate()) return
-        await new Promise((resolve) => setTimeout(resolve, 5))
-      }
-      throw new Error(`timed out waiting for ${what}`)
-    }
-
-    const aMoment = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 10))
-
-    /** ⚑ A Claude conversation that has answered once and is idle, with its provider's handle. */
-    async function anIdleConversationAndItsHandle(): Promise<{
-      id: string
-      handle: FakeSessionHandle
-    }> {
-      const { sessionId } = await host.createSession(
-        { provider: 'claude', approvalMode: 'auto', cwd: root },
-        window,
-      )
-      await host.send(sessionId, 'the first thing', window)
-      await waitFor(
-        () => store.events(sessionId).some((entry) => entry.event.type === 'turn'),
-        'the first turn to end',
-      )
-      await new Promise((resolve) => setTimeout(resolve, 20))
-      return { id: sessionId, handle: handles.at(-1)! }
-    }
-
-    /** ⚑ A Claude conversation started and given nothing yet, with its provider's handle. */
-    async function aConversationNotYetAnswered(): Promise<{
-      id: string
-      handle: FakeSessionHandle
-    }> {
-      const { sessionId } = await host.createSession(
-        { provider: 'claude', approvalMode: 'auto', cwd: root },
-        window,
-      )
-      return { id: sessionId, handle: handles.at(-1)! }
-    }
-
-    /** ⚑ A wall a conversation of its own recorded, as the adapter words it. */
-    let walls = 0
-    function anotherWall(said: string): void {
-      const id = `sess_wall_${String(++walls)}`
-      store.create({ id, provider: 'claude', cwd: root, approvalMode: 'ask', profileId: 'default' })
-      store.append(id, 0, { type: 'error', message: said, fatal: false }, Date.now())
-    }
-    const claudeWall = (resetsAt: number): string =>
-      `claude is rate-limited (five_hour) — the turn may stall until it resets; resets ${new Date(resetsAt).toISOString()}`
-
-    /** ⚑ The Mac's Claude sign-in moves on under these handles: each `checkSignIn` says so. */
-    function theSignInMovesOnUnder(...moved: FakeSessionHandle[]): void {
-      for (const handle of moved) {
-        Object.defineProperty(handle, 'checkSignIn', {
-          value: async () => true,
-          configurable: true,
-        })
-      }
-    }
+    afterEach(() => closeHostFixtureFailFast([host], db, userData, root))
 
     /** ⚑ A handle whose sign-in reads as `reads` says, each ask counted. */
     function itsSignInReads(

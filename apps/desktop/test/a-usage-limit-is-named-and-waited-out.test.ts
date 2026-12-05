@@ -1,8 +1,8 @@
 import { holdTheCatalogue } from './lib/answered-catalogue'
-import { neutralHostDeps, RecordingSink } from './lib/host-fixture'
+import { closeHostFixtureFailFast, RecordingSink } from './lib/host-fixture'
 import type { PersistedEventInfo, TranscriptEvent } from '../src/shared/conversation-events'
 import type { StoppedOnALimit } from '../src/shared/task-contracts'
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -13,14 +13,12 @@ import type { Provider } from '@brobot2/shared'
 import { type AppDatabase, openDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
-import { resourcesRoot } from '../src/main/resources/resources'
 import {
   theStallAndItsAsk,
   undrivenWorkText,
   theLimitItStoppedOn,
 } from '../src/main/runtime/reply-rails'
 import { RuntimeHost, THE_APP_ITSELF } from '../src/main/runtime/runtime-host'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { signInChangesIn } from '../src/main/sign-in-changes'
 import { sinkOwnerId } from '../src/main/runtime/window-caller'
 import { clockTime } from '../src/shared/clock'
@@ -29,6 +27,14 @@ import { derivePieces } from '../src/shared/tasks'
 import { UNDRIVEN_SENTENCES } from '../src/shared/stalled-work'
 import { applyEvent, createTranscript } from '../src/renderer/src/lib/transcript'
 import { ProviderDouble, anOpenGate } from './lib/provider-double'
+import {
+  aMoment,
+  claudeWall,
+  theSignInMovesOnUnder,
+  usageLimitConversations,
+  usageLimitHost,
+  waitFor,
+} from './lib/usage-limit-world'
 /**
  * # 🔴 F074 — a usage limit is named, with its reset, and what the app would start waits for it
  *
@@ -344,69 +350,22 @@ describe('F074 · a usage limit is named, and what the app would start waits for
      * sign-in changed kept in its data folder, as `main/index.ts` keeps them.
      */
     function aHost(more: Partial<ConstructorParameters<typeof RuntimeHost>[0]> = {}): RuntimeHost {
-      return new RuntimeHost({
-        store,
-        ...neutralHostDeps(() => userData),
-        resourcesRoot: () => resourcesRoot(userData),
-        createRuntime: (provider: Provider) =>
-          new ProviderDouble(provider, handles, issued, anOpenGate()),
-        prepareProviderHome: (provider: Provider, profileId?: string) => {
-          const home = join(userData, 'provider-homes', profileId ?? 'default', provider)
-          mkdirSync(home, { recursive: true })
-          return home
-        },
-        providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-        resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
-        newSessionId: () => `sess_${String(++counter)}`,
-        commandListWaitMs: 200,
-        afterALimitResetsMs: 20,
-        signInChanges: signInChangesIn(db),
-        readProviderConfig: (_provider, home) => ({
-          home,
-          homeEnv: 'CLAUDE_CONFIG_DIR',
-          model: 'm',
-          authNote: null,
-          files: [],
-        }),
-        ...more,
-      })
-    }
-
-    afterEach(async () => {
-      await host.closeAll()
-      db.close()
-      rmSync(userData, { recursive: true, force: true })
-      rmSync(root, { recursive: true, force: true })
-    })
-
-    const turns = (id: string): string[] =>
-      store
-        .events(id)
-        .flatMap((entry) => (entry.event.type === 'user_turn' ? [entry.event.text] : []))
-
-    const waitFor = async (predicate: () => boolean, what: string): Promise<void> => {
-      const deadline = Date.now() + 4_000
-      while (Date.now() < deadline) {
-        if (predicate()) return
-        await new Promise((resolve) => setTimeout(resolve, 5))
-      }
-      throw new Error(`timed out waiting for ${what}`)
-    }
-
-    /** ⚑ A Claude conversation that has answered once and is idle — before any wall. */
-    async function anIdleConversation(): Promise<string> {
-      const { sessionId } = await host.createSession(
-        { provider: 'claude', approvalMode: 'auto', cwd: root },
-        window,
+      return usageLimitHost(
+        { userData, db, store, handles, issued },
+        { newSessionId: () => `sess_${String(++counter)}`, ...more },
       )
-      await host.send(sessionId, 'the first thing', window)
-      await waitFor(
-        () => store.events(sessionId).some((entry) => entry.event.type === 'turn'),
-        'the first turn to end',
-      )
-      await new Promise((resolve) => setTimeout(resolve, 20))
-      return sessionId
     }
+
+    const {
+      turns,
+      anIdleConversation,
+      anIdleConversationAndItsHandle,
+      aConversationNotYetAnswered,
+      anotherWall,
+      anotherCodexWall,
+    } = usageLimitConversations(() => ({ host, store, root, handles, window }))
+
+    afterEach(() => closeHostFixtureFailFast([host], db, userData, root))
 
     /** ⚑ A wall another conversation recorded, as the adapter words it. */
     function aWall(said: string): void {
@@ -419,9 +378,6 @@ describe('F074 · a usage limit is named, and what the app would start waits for
       })
       store.append('sess_wall', 0, { type: 'error', message: said, fatal: false }, Date.now())
     }
-    const claudeWall = (resetsAt: number): string =>
-      `claude is rate-limited (five_hour) — the turn may stall until it resets; resets ${new Date(resetsAt).toISOString()}`
-
     async function twoCodexAccounts(
       knownA = true,
     ): Promise<{ a: string; b: string; resetA: number }> {
@@ -639,59 +595,6 @@ describe('F074 · a usage limit is named, and what the app would start waits for
       expect(outcome.outcome).toBe('sent')
     })
 
-    /** ⚑ A wall a conversation of its own recorded, so a test can record more than one. */
-    let walls = 0
-    function anotherWall(said: string): void {
-      const id = `sess_wall_${String(++walls)}`
-      store.create({ id, provider: 'claude', cwd: root, approvalMode: 'ask', profileId: 'default' })
-      store.append(id, 0, { type: 'error', message: said, fatal: false }, Date.now())
-    }
-    /** ⚑ {@link anotherWall}, Codex's, as its adapter words it. */
-    function anotherCodexWall(resetsAt: number): void {
-      const id = `sess_wall_${String(++walls)}`
-      store.create({ id, provider: 'codex', cwd: root, approvalMode: 'ask', profileId: 'default' })
-      const said = `codex is rate-limited (rate_limit_reached) — the turn may stall until it resets; resets ${new Date(resetsAt).toISOString()}`
-      store.append(id, 0, { type: 'error', message: said, fatal: false }, Date.now())
-    }
-
-    /** ⚑ {@link anIdleConversation}, with the handle its provider gave it as it was created. */
-    async function anIdleConversationAndItsHandle(): Promise<{
-      id: string
-      handle: FakeSessionHandle
-    }> {
-      const id = await anIdleConversation()
-      return { id, handle: handles.at(-1)! }
-    }
-
-    /**
-     * ⚑ A Claude conversation started and given nothing yet — so no turn of its own completes after
-     * a wall, which would end the wall ({@link anIdleConversation}'s first turn does).
-     */
-    async function aConversationNotYetAnswered(): Promise<{
-      id: string
-      handle: FakeSessionHandle
-    }> {
-      const { sessionId } = await host.createSession(
-        { provider: 'claude', approvalMode: 'auto', cwd: root },
-        window,
-      )
-      return { id: sessionId, handle: handles.at(-1)! }
-    }
-
-    /**
-     * ⚑ The Mac's Claude sign-in moves on under running conversations, as switching accounts does:
-     * each handle now holds a sign-in the Mac has left (its `checkSignIn` says so). ⚑ Every Claude
-     * child shares the one Keychain login, so a switch moves it under all of them at once.
-     */
-    function theSignInMovesOnUnder(...moved: FakeSessionHandle[]): void {
-      for (const handle of moved) {
-        Object.defineProperty(handle, 'checkSignIn', {
-          value: async () => true,
-          configurable: true,
-        })
-      }
-    }
-
     /**
      * ⚑ Every life this runtime starts or resumes — those to come too — reads the Mac's sign-in as
      * `reads.moved` says: a launch whose credential and the Mac's are read differently.
@@ -710,8 +613,6 @@ describe('F074 · a usage limit is named, and what the app would start waits for
       runtime.resume = async (ref, options) => reading(await resume(ref, options))
       return runtime
     }
-
-    const aMoment = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 10))
 
     it('🔴 a sign-in that changes ends the limits the sign-in before reached: what waited goes at once, on the conversation reopened on the new one', async () => {
       const held = await anIdleConversationAndItsHandle()

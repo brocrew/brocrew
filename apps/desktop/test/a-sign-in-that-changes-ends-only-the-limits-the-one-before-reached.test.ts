@@ -20,6 +20,7 @@ import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { sinkOwnerId } from '../src/main/runtime/window-caller'
 import { ProviderDouble, anOpenGate } from './lib/provider-double'
 import { fixtureProviderConfig, RecordingSink, neutralHostDeps } from './lib/host-fixture'
+import { theSignInMovesOnUnder, usageLimitConversations } from './lib/usage-limit-world'
 
 /**
  * # 🔴 13a0ab52 — a Claude sign-in that changes ends the limits the sign-in before reached, and ONLY those
@@ -301,28 +302,13 @@ describe('13a0ab52 · a sign-in that changes ends only the limits the sign-in be
       rmSync(root, { recursive: true, force: true })
     })
 
-    const turns = (id: string): string[] =>
-      store
-        .events(id)
-        .flatMap((entry) => (entry.event.type === 'user_turn' ? [entry.event.text] : []))
-
-    /** ⚑ A Claude conversation that has answered once and is idle, with its handle — before any wall. */
-    async function anIdleConversationAndItsHandle(): Promise<{
-      id: string
-      handle: FakeSessionHandle
-    }> {
-      const { sessionId } = await host.createSession(
-        { provider: 'claude', approvalMode: 'auto', cwd: root },
-        window,
-      )
-      await host.send(sessionId, 'the first thing', window)
-      await waitFor(
-        () => store.events(sessionId).some((entry) => entry.event.type === 'turn'),
-        'the first turn to end',
-      )
-      await new Promise((resolve) => setTimeout(resolve, 20))
-      return { id: sessionId, handle: handles.at(-1)! }
-    }
+    const { turns, anIdleConversationAndItsHandle } = usageLimitConversations(() => ({
+      host,
+      store,
+      root,
+      handles,
+      window,
+    }))
 
     let walls = 0
     /** ⚑ A wall a conversation of its own recorded, at an exact instant. */
@@ -330,16 +316,6 @@ describe('13a0ab52 · a sign-in that changes ends only the limits the sign-in be
       const id = `sess_wall_${String(++walls)}`
       store.create({ id, provider, cwd: root, approvalMode: 'ask', profileId: 'default' })
       store.append(id, 0, { type: 'error', message: said, fatal: false }, at)
-    }
-
-    /** ⚑ §4's: the Mac's Claude sign-in moves on under these handles (`checkSignIn` says so). */
-    function theSignInMovesOnUnder(...moved: FakeSessionHandle[]): void {
-      for (const handle of moved) {
-        Object.defineProperty(handle, 'checkSignIn', {
-          value: async () => true,
-          configurable: true,
-        })
-      }
     }
 
     const standing = (): string[] =>
