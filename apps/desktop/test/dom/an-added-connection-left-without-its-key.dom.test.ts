@@ -1,34 +1,24 @@
-import { afterEach, expect, it, vi } from 'vitest'
-import { defineComponent, h, nextTick, ref, type Component } from 'vue'
-import type { Provider, ProviderConnection } from '@brobot2/shared'
-import ProviderConnections from '../../src/renderer/src/components/ProviderConnections.vue'
+import { expect, it, vi } from 'vitest'
+import { ref } from 'vue'
+import type { Provider } from '@brobot2/shared'
 import { providersBridge, providerConnectionFixtures } from '../../look/fixtures/providers'
-import { settleTicks } from '../helpers/test-timing'
-import { mount, unmountAll } from './harness'
+import {
+  connectionsCardCleanUp,
+  fictionalAddedKey,
+  mountConnections,
+  saveKeyNamed,
+  settle,
+  type,
+} from './connections-card.fixture'
 
-const settle = (): Promise<void> =>
-  settleTicks(nextTick, { rounds: 5, timerMs: 0, tickFirst: true })
-afterEach(() => {
-  unmountAll()
-  vi.restoreAllMocks()
-  Reflect.deleteProperty(window, 'api')
-})
-function type(field: Element, value: string) {
-  const input = field as HTMLInputElement
-  input.value = value
-  input.dispatchEvent(new Event('input', { bubbles: true }))
-}
+connectionsCardCleanUp()
 
 /** An older build that saves a key keeps only the built-in ones: the added row stays, keyless. */
 it.each(['claude', 'codex'] as const)(
   '%s: an added connection without its key says so, can be re-keyed or removed, and keeps its name',
   async (provider: Provider) => {
     providersBridge()
-    const added: ProviderConnection = {
-      ...providerConnectionFixtures().find((row) => row.id === `${provider}:api-key`)!,
-      id: `${provider}:fictional-added`,
-      name: 'Fictional bakery',
-    }
+    const added = fictionalAddedKey(provider)
     const addConnection = vi.fn()
     Object.assign(window.api.runtime, {
       providerConnections: async () => [...providerConnectionFixtures(), added],
@@ -36,24 +26,7 @@ it.each(['claude', 'codex'] as const)(
       addProviderConnection: addConnection,
       onProvidersChanged: () => () => {},
     })
-    const component: Component = ProviderConnections
-    const m = mount(
-      defineComponent(
-        () => () =>
-          h(component, {
-            provider,
-            name: 'Fern',
-            keyAuth: null,
-            // The add sheet asks the built-in key what a check sends.
-            apiKey: { checkSpends: ref(undefined), keySaid: ref(null) },
-            signInAuth: { state: 'usable', login: 'account', expiresAt: null },
-            keyStatus: { provider, set: false, setAt: null, inUse: false },
-            loginMoved: 0,
-            modelsKnown: false,
-          }),
-      ),
-      {},
-    )
+    const m = mountConnections(provider)
     await settle()
 
     const pane = m
@@ -73,11 +46,7 @@ it.each(['claude', 'codex'] as const)(
     await settle()
     m.q('connection-add-api-key').click()
     await settle()
-    type(document.querySelector('[data-cy=connection-new-name]')!, 'fictional BAKERY')
-    type(document.querySelector('[data-cy=provider-key-input]')!, 'fictional-key-not-real')
-    await settle()
-    document.querySelector<HTMLButtonElement>('[data-cy=connection-key-save]')!.click()
-    await settle()
+    await saveKeyNamed('fictional BAKERY')
     expect(document.querySelector('[data-cy=connection-key-said]')?.textContent).toContain(
       'A connection with this name already exists.',
     )
@@ -101,23 +70,10 @@ it.each(['claude', 'codex'] as const)(
       addProviderConnection: addConnection,
       onProvidersChanged: () => () => {},
     })
-    const component: Component = ProviderConnections
-    const m = mount(
-      defineComponent(
-        () => () =>
-          h(component, {
-            provider,
-            name: 'Fern',
-            keyAuth: null,
-            apiKey: { checkSpends: ref(undefined), keySaid: ref(null), saveAndCheck: saveKey },
-            signInAuth: { state: 'absent', why: 'no-login' },
-            keyStatus: { provider, set: false, setAt: null, inUse: false },
-            loginMoved: 0,
-            modelsKnown: false,
-          }),
-      ),
-      {},
-    )
+    const m = mountConnections(provider, {
+      apiKey: { checkSpends: ref(undefined), keySaid: ref(null), saveAndCheck: saveKey },
+      signInAuth: { state: 'absent', why: 'no-login' },
+    })
     await settle()
     expect(
       m.all('provider-connection').map((one) => one.getAttribute('data-connection')),
@@ -127,11 +83,7 @@ it.each(['claude', 'codex'] as const)(
     // With nothing set up the kinds are offered as tiles, with no add menu to open first.
     m.q('connection-add-api-key').click()
     await settle()
-    type(document.querySelector('[data-cy=connection-new-name]')!, subscription.name.toUpperCase())
-    type(document.querySelector('[data-cy=provider-key-input]')!, 'fictional-key-not-real')
-    await settle()
-    document.querySelector<HTMLButtonElement>('[data-cy=connection-key-save]')!.click()
-    await settle()
+    await saveKeyNamed(subscription.name.toUpperCase())
     expect(document.querySelector('[data-cy=connection-key-said]')?.textContent).toContain(
       'A connection with this name already exists.',
     )
@@ -150,23 +102,7 @@ it('a rename to a taken name says only that the name is taken', async () => {
     },
     onProvidersChanged: () => () => {},
   })
-  const component: Component = ProviderConnections
-  const m = mount(
-    defineComponent(
-      () => () =>
-        h(component, {
-          provider: 'claude',
-          name: 'Fern',
-          keyAuth: null,
-          apiKey: { checkSpends: ref(undefined), keySaid: ref(null) },
-          signInAuth: { state: 'usable', login: 'account', expiresAt: null },
-          keyStatus: { provider: 'claude', set: false, setAt: null, inUse: false },
-          loginMoved: 0,
-          modelsKnown: false,
-        }),
-    ),
-    {},
-  )
+  const m = mountConnections('claude')
   await settle()
   m.q('connection-edit').click()
   await settle()

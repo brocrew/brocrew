@@ -11,6 +11,7 @@ import type { ProviderSetupBridge, ProviderSetupState } from '../../src/shared/p
 import { providerConnectionFixtures } from '../../look/fixtures/providers'
 import { CAPABILITY_FIXTURE } from '../provider-capability-fixture'
 import { mount } from './harness'
+import { IDLE_CLAUDE_SETUP } from './claude-setup-state.fixture'
 import {
   providerCardReadingProps,
   providerLaunchFixture,
@@ -25,17 +26,7 @@ const ACCOUNT: AuthState = { state: 'usable', login: 'account', expiresAt: null 
 /** Claude's card with the built-in key saved, and one added key beside it. */
 /** The program's own sign-in, which a case can move along. */
 function programSignIn() {
-  let state: ProviderSetupState = {
-    provider: 'claude',
-    supported: { install: true, signIn: true },
-    available: true,
-    phase: 'idle',
-    progress: '',
-    authUrl: null,
-    error: null,
-    details: null,
-    exitCode: null,
-  }
+  let state: ProviderSetupState = IDLE_CLAUDE_SETUP
   const listeners = new Set<(next: ProviderSetupState) => void>()
   const move = (phase: ProviderSetupState['phase']) => {
     state = { ...state, phase }

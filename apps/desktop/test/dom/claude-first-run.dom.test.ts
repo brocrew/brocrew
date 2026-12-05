@@ -12,6 +12,7 @@ import type { ProviderVersion } from '../../src/shared/runtime-ipc'
 import type { AuthState } from '../../src/shared/runtime-ipc'
 import type { ProviderSetupBridge, ProviderSetupState } from '../../src/shared/provider-setup'
 import { mount, unmountAll } from './harness'
+import { IDLE_CLAUDE_SETUP } from './claude-setup-state.fixture'
 import { readsAt } from './what-is-painted-under'
 
 const ABSENT: AuthState = { state: 'absent', why: 'no-login', reason: 'No fictional login.' }
@@ -71,17 +72,7 @@ function fixture(
   let finishState: (() => void) | undefined
   // The default list and the connection's own each warm up once.
   const afterSignIn = new Map<string | undefined, number>()
-  let snapshot: ProviderSetupState = {
-    provider: 'claude',
-    supported: { install: true, signIn: true },
-    available: true,
-    phase: 'idle',
-    progress: '',
-    authUrl: null,
-    error: null,
-    details: null,
-    exitCode: null,
-  }
+  let snapshot: ProviderSetupState = IDLE_CLAUDE_SETUP
   const listeners = new Set<(state: ProviderSetupState) => void>()
   function publish(patch: Partial<ProviderSetupState>) {
     snapshot = { ...snapshot, ...patch }
