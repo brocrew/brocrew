@@ -265,7 +265,10 @@ for (const provider of ['claude', 'codex'] as const) {
       return f.key
     })
     deps.apiKeys = { ...deps.apiKeys, refreshStatus } as RuntimeHostDeps['apiKeys']
-    f.check.mockImplementation(async () => ({ state: 'absent', reason: 'Fictional sign-in answer.' }))
+    f.check.mockImplementation(async () => ({
+      state: 'absent',
+      reason: 'Fictional sign-in answer.',
+    }))
     vi.spyOn(f.host, 'modelList').mockResolvedValue({
       provider,
       models: [],
