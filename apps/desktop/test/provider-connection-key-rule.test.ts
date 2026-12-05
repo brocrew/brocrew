@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { expect, it, vi } from 'vitest'
-import type { ProviderAuthOps } from '../src/main/providers/auth-operations'
+import type { ProviderAuthOps } from '../src/main/connections/homes'
 import { addProviderConnection } from '../src/main/connections/records'
 import { ApiKeys } from '../src/main/connections/secrets'
 import { agentCallerId } from '../src/main/runtime/agent-tools'

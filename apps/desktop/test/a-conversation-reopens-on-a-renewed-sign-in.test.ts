@@ -14,7 +14,7 @@ import {
 import type { Options, SDKMessage } from '@anthropic-ai/claude-agent-sdk'
 import type { SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost, type RuntimeEventSink } from '../src/main/runtime/runtime-host'
-import type { ProviderAuthOps } from '../src/main/providers/auth-operations'
+import type { ProviderAuthOps } from '../src/main/connections/homes'
 import { claudeAuth } from '../src/main/connections/claude/by-connection'
 import { prepareOnTheLogin } from '../src/main/connections/claude/subscription'
 import { claudeLoginRenewer } from '../../../packages/runtime/src/claude/login-renewal'

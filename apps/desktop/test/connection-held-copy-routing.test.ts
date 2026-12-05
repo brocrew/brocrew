@@ -11,7 +11,7 @@ import {
 import { codexAuth } from '../src/main/connections/codex/by-connection'
 import { providerAuthFromModules } from '../src/main/providers'
 import type { Provider, ProviderConnection } from '@brobot2/shared'
-import type { ProviderAuthOps } from '../src/main/providers/auth-operations'
+import type { ProviderAuthOps } from '../src/main/connections/homes'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { deriveProviderHome } from '../src/main/connections/homes'
 import { aServiceWorld, type AServiceWorld } from './helpers/a-service-world'

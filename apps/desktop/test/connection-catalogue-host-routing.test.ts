@@ -10,7 +10,7 @@ import type { ModelList, ModelCatalogue } from '../src/shared/model-choice-contr
 import { fixtureProviderConfig, neutralHostDeps, RecordingSink } from './lib/host-fixture'
 import { executeRuntimeCommand, runtimeCommandSchema } from '../src/main/runtime/ipc'
 import { providerVersionsFromModules } from '../src/main/providers'
-import type { ProviderAuthOps } from '../src/main/providers/auth-operations'
+import type { ProviderAuthOps } from '../src/main/connections/homes'
 import { unstartedProviderModules } from './helpers/unstarted-provider-modules'
 import { withADoor } from './helpers/a-door'
 
