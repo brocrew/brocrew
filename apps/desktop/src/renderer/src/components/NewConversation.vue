@@ -483,6 +483,7 @@ const {
   launchChoices,
   launchReadiness,
   connectionToSend,
+  connectionPickable,
 } = useLaunchConnection(props)
 
 const shownPick = computed<PickedModel | null>(() => {
@@ -610,10 +611,9 @@ const launchMode = computed(
 )
 const canChooseProvider = computed(
   () =>
-    props.choices.connectionId !== undefined ||
+    connectionPickable.value ||
     props.providerReadiness === null ||
-    Object.values(props.providerReadiness).includes(true) ||
-    launchReadiness.value?.[props.defaultProvider] === true,
+    Object.values(props.providerReadiness).includes(true),
 )
 const providerChecks = computed(() =>
   providers.value.map((provider) => ({

@@ -308,7 +308,7 @@ it('shows one clear provider setup action and no unavailable current provider wh
       defaultConnectionId: `${input.provider}:sign-in`,
       connections: offered(
         providerConnectionFixtures().filter((row) => row.provider === input.provider),
-      ),
+      ).map((row) => ({ ...row, auth: ABSENT })),
     })
   })
   await settle()

@@ -53,6 +53,18 @@ export function useLaunchConnection(
       (modelMatchesProvider.value ? props.choices.connectionId : undefined) ??
       additionalConnectionId(props.defaultProvider, readConnectionId.value),
   )
+  /**
+   * Whether there is a connection to show a picker for: one the person chose, the one read when it
+   * can run, or another of its provider's while it cannot.
+   */
+  const connectionPickable = computed(
+    () =>
+      props.choices.connectionId !== undefined ||
+      launchReadiness.value?.[props.defaultProvider] === true ||
+      (launchChoices.value?.connections ?? []).some(
+        (row) => row.id !== readConnectionId.value && (row.auth?.state ?? 'absent') !== 'absent',
+      ),
+  )
   onMounted(() => {
     watch(
       [() => props.defaultProvider, () => props.team?.profileId, readConnectionId, lists],
@@ -73,5 +85,6 @@ export function useLaunchConnection(
     launchChoices,
     launchReadiness,
     connectionToSend,
+    connectionPickable,
   }
 }
