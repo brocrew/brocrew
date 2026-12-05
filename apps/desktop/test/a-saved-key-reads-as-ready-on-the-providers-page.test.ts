@@ -104,3 +104,41 @@ for (const provider of ['claude', 'codex'] as const) {
     },
   )
 }
+
+for (const provider of ['claude', 'codex'] as const) {
+  it.each([false, true])(
+    `${provider}: after a key check that works, nothing says the check failed (refused for billing first: %s)`,
+    async (refusedFirst) => {
+      const f = fixture(provider, true)
+      const deps = Reflect.get(f.host, 'deps') as RuntimeHostDeps
+      deps.apiKeys = {
+        ...deps.apiKeys,
+        current: async () => ({ key: 'made-up-key', setAt: 1 }),
+      } as RuntimeHostDeps['apiKeys']
+      let paying = !refusedFirst
+      // A stand-in for the provider: nothing leaves this process.
+      deps.askTheProvider = async () =>
+        paying
+          ? { ok: true, answeredARequest: true }
+          : { ok: false, reason: 'Fictional account cannot pay.', cannotPay: true }
+      f.checkKey.mockRestore()
+      const page = async () => {
+        const auth = await f.host.checkProviderAuth(provider, 'fern', false, `${provider}:api-key`)
+        const key = await f.host.apiKeyStatus(provider)
+        const facts = { auth, key, version: null, atItsLimit: null }
+        return [
+          providerStanding(facts)?.words,
+          providerRowDetail(facts, null, 0, provider),
+          connectionStatus('api-key', auth),
+        ]
+      }
+      if (refusedFirst) {
+        await f.host.checkApiKey(provider)
+        expect((await page())[0]).toBe('Needs setup')
+        paying = true
+      }
+      expect(await f.host.checkApiKey(provider)).toMatchObject({ ok: true })
+      expect(await page()).toEqual(['Ready', 'Runs on the saved API key.', 'Ready'])
+    },
+  )
+}
