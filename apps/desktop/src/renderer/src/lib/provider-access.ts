@@ -13,7 +13,10 @@ export type AuthPhase = 'idle' | 'checking' | 'copying' | 'signing-in'
 export function createProviderAccess(
   provider: () => Provider,
   changed: () => void,
-  bridge: () => ClientProviderApi,
+  bridge: () => Pick<
+    ClientProviderApi,
+    'checkProviderAuth' | 'apiKeyStatus' | 'connectionKinds' | 'connectionViews'
+  >,
   signInOf: SignInFacts,
   /** Names the one connection; without it these are of the one a start with nothing picked uses. */
   connectionId?: () => string | undefined,

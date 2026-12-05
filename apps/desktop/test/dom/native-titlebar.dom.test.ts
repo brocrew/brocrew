@@ -1,13 +1,14 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { page } from 'vitest/browser'
 import { computed, defineComponent, h, nextTick } from 'vue'
-import { PROVIDER_DESCRIPTORS } from '@brobot2/shared'
+import { PROVIDER_DESCRIPTORS, type Provider } from '@brobot2/shared'
 import IconSprite from '../../src/renderer/src/components/IconSprite.vue'
 import AppTitleBar from '../../src/renderer/src/components/AppTitleBar.vue'
 import { providePlaceNavigator } from '../../src/renderer/src/composables/usePlaceNavigator'
 import { mount, unmountAll } from './harness'
 import { railFacts } from '../../src/renderer/src/composables/useWhoCalledWhom'
 import { providerConnectionFixtures } from '../../look/fixtures/providers'
+import { connectionKindFixtures } from '../../look/fixtures/connection-reads'
 import { attributedUsageFixtures, runningSignInFixtures } from './provider-launch.fixture'
 
 const ORIGINAL = { width: window.innerWidth, height: window.innerHeight }
@@ -33,6 +34,10 @@ it.each([
   railFacts().update({
     runningConversations: [{ ...runningSignInFixtures()[0]!, state: { is: 'active' } }],
   })
+  // The kinds name the subscription, whose pill goes by its provider.
+  window.api = {
+    runtime: { connectionKinds: async (provider: Provider) => connectionKindFixtures(provider) },
+  } as never
   const Root = defineComponent({
     setup() {
       providePlaceNavigator({
@@ -53,6 +58,7 @@ it.each([
   const title = m.q('window-title')
   const usage = m.q('app-usage')
   const arrows = m.q('nav-back').parentElement!
+  await expect.poll(() => m.all('usage-pill-claude')).toHaveLength(1)
   const pill = m.host.querySelector<HTMLElement>('[data-cy^="usage-pill-"]')!
   const usageGroup = usage.parentElement!
   expect(usageGroup.contains(pill)).toBe(true)

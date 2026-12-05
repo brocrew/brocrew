@@ -190,7 +190,8 @@ it('settles a rejected auth read and its queued notice burst without leaving Che
   await vi.waitFor(() => expect(runtime.checkProviderAuth).toHaveBeenCalledTimes(1))
   fail(new Error('Fictional first read refused.'))
   await first
-  expect(runtime.checkProviderAuth).toHaveBeenCalledTimes(2)
+  // The queued check reads which connection it asks about before it asks.
+  await vi.waitFor(() => expect(runtime.checkProviderAuth).toHaveBeenCalledTimes(2))
   expect(access.authBusy.value).toBe('checking')
   finish({ state: 'usable', login: 'account', account: 'latest@example.test', expiresAt: null })
   await vi.waitFor(() => expect(access.authBusy.value).toBe('idle'))

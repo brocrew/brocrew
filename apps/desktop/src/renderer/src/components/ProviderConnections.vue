@@ -173,7 +173,7 @@ onBeforeUnmount(() => {
   stopListening?.()
 })
 
-const builtInKey = computed(() => connectionKinds.builtIn(props.provider, 'api-key'))
+const builtInKey = computed(() => connectionKinds.builtIn(props.provider, 'api-key') ?? null)
 const keys = useKeyConnections(client, {
   provider: () => props.provider,
   name: () => props.name,

@@ -22,7 +22,9 @@ export interface ConnectionKinds {
   signsIn(provider: Provider, connectionId: string): boolean | undefined
 }
 
-function kindsFor(client: ClientProviderApi): ConnectionKinds {
+type KindsBridge = Pick<ClientProviderApi, 'connectionKinds'>
+
+function kindsFor(client: KindsBridge): ConnectionKinds {
   const read = shallowRef<Partial<Record<Provider, readonly ConnectionKindView[]>>>({})
   const asking = new Map<Provider, Promise<void>>()
   function ask(provider: Provider): Promise<void> {
@@ -53,10 +55,10 @@ function kindsFor(client: ClientProviderApi): ConnectionKinds {
   }
 }
 
-const byClient = new WeakMap<ClientProviderApi, ConnectionKinds>()
+const byClient = new WeakMap<KindsBridge, ConnectionKinds>()
 
 /** The kinds a provider offers don't change while the app runs, so the window reads them once. */
-export function useConnectionKinds(client: ClientProviderApi = useClientProviders()) {
+export function useConnectionKinds(client: KindsBridge = useClientProviders()) {
   let kinds = byClient.get(client)
   if (!kinds) {
     kinds = kindsFor(client)

@@ -44,6 +44,8 @@ type Options = {
   signIn?: AuthState
   readings?: readonly ProviderUsageReading[]
   limit?: ProviderCondition | null
+  /** A start with nothing picked runs on the key, not on the subscription. */
+  startsOnTheKey?: boolean
 }
 async function drawer(provider: Provider, options: Options = {}) {
   Reflect.deleteProperty(window.api, 'providerSetup')
@@ -79,6 +81,17 @@ async function drawer(provider: Provider, options: Options = {}) {
       name: row.authMethod === 'sign-in' ? 'Fictional sign-in' : 'Fictional key',
     }))
   window.api.runtime.providerConnections = async () => rows
+  if (options.startsOnTheKey) {
+    window.api.runtime.connectionViews = async () =>
+      rows.map((row) => ({
+        id: row.id,
+        provider,
+        kind: `${provider}-${row.authMethod === 'api-key' ? 'api-key' : 'subscription'}`,
+        name: row.name,
+        status: { state: 'unknown' as const, reason: 'Not asked.' },
+        ...(row.authMethod === 'api-key' ? { isDefault: true as const } : {}),
+      }))
+  }
   const copy = vi.fn<RuntimeBridge['reprovisionProviderAuth']>(async () => 'replaced' as const)
   const signIn = vi.fn<RuntimeBridge['signInProvider']>(async () => ({
     success: false,
@@ -167,11 +180,15 @@ for (const provider of ['claude', 'codex'] as const) {
   for (const unreadable of [false, true]) {
     it(`${provider}: reads the sign-in row independently of a ${unreadable ? 'unreadable' : 'saved'} key and supplied global access`, async () => {
       const f = await drawer(provider, { unreadable })
-      expect(f.auth).toHaveBeenCalledExactlyOnceWith({
-        provider,
-        profileId: DEFAULT_PROFILE_ID,
-        connectionId: f.id,
-      })
+      // Each connection is asked about once, by its own name.
+      expect(f.auth).toHaveBeenCalledTimes(2)
+      for (const connectionId of [f.id, compatibilityConnectionId(provider, 'api-key')]) {
+        expect(f.auth).toHaveBeenCalledWith({
+          provider,
+          profileId: DEFAULT_PROFILE_ID,
+          connectionId,
+        })
+      }
       const login = entry(f.m, 'Fictional sign-in')
       expect(state(login)).toBe('Subscription · Ready')
       expect(login.textContent).not.toContain('Runs on the saved API key')
@@ -179,7 +196,8 @@ for (const provider of ['claude', 'codex'] as const) {
       expect(state(entry(f.m, 'Fictional key'))).toBe(
         unreadable ? 'API key · API key needs attention' : 'API key · Ready',
       )
-      expect(f.overview.auth.value).toEqual(f.legacy)
+      // The subscription is what a start with nothing picked runs on, so the overview shows it.
+      expect(f.overview.auth.value).toEqual(ACCOUNT)
       expect(f.keyStatus).not.toHaveBeenCalled()
       expect(f.remove).not.toHaveBeenCalled()
       expect(f.save).not.toHaveBeenCalled()
@@ -202,15 +220,8 @@ for (const provider of ['claude', 'codex'] as const) {
           ...(providerDescriptor(provider).signIn.manualProbe ? { probe: true } : {}),
         },
       ],
-      [
-        {
-          provider,
-          profileId: DEFAULT_PROFILE_ID,
-          connectionId: compatibilityConnectionId(provider, 'api-key'),
-        },
-      ],
     ])
-    expect(f.overview.auth.value).toEqual(f.legacy)
+    expect(f.overview.auth.value).toEqual(STALE)
   })
 
   it(`${provider}: describes the key connection without claiming it outranks the sign-in`, async () => {
@@ -337,7 +348,7 @@ it('coalesces notice-driven row checks behind a pending sign-in without changing
 })
 
 it('a successful scoped probe remains ready when the independent overview refresh fails', async () => {
-  const f = await drawer('claude', { signIn: STALE })
+  const f = await drawer('claude', { signIn: STALE, startsOnTheKey: true })
   f.auth.mockClear()
   f.auth.mockImplementation(async (input) => {
     if (input.connectionId === f.id) return ACCOUNT

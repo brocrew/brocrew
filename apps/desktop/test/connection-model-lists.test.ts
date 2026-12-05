@@ -50,7 +50,7 @@ function fixture(
   const read = vi.fn(receive)
   const add = vi.fn(async (): Promise<readonly string[]> => [])
   const remove = vi.fn(async (): Promise<readonly string[]> => [])
-  const signInOf = ownSignInFacts()
+  const signInOf = ownSignInFacts((one) => `${one}:sign-in`)
   const lists = createModelLists(
     () => ({
       providerLaunchChoices: read,
