@@ -87,12 +87,13 @@ describe('a database the Connections build made opens with each conversation’s
     const warned = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const upgraded = await open(file, migrations, true)
     const fresh = await open(join(folder, 'fresh.sqlite'), migrations, false)
+    const reopened = createSessionStore(upgraded)
+    createSessionStore(fresh)
 
     expect(schema(upgraded)).toEqual(schema(fresh))
     expect(all(upgraded, 'SELECT count(*) AS n FROM __drizzle_migrations')).toEqual([
       { n: (await buildLineage(migrations)).length },
     ])
-    const reopened = createSessionStore(upgraded)
     expect(warned).not.toHaveBeenCalled()
     expect(CONVERSATIONS.map((one) => reopened.connectionOf(one.id))).toEqual(connectionsBefore)
     expect(connectionsBefore).toEqual(CONVERSATIONS.map((one) => one.connectionId ?? null))
