@@ -21,6 +21,7 @@ import {
 
 import type { ForestConversation, TheWholeForest } from '../src/shared/the-whole-forest'
 import type { SpawnEdge, WhoCalledWhom, WorkEdge } from '../src/shared/who-called-whom'
+import { conv, forestOf } from './lib/forest-fixture'
 
 const AT = 1_700_000_000_000
 
@@ -87,31 +88,23 @@ describe('§1 · the Team shelf says what the rail says', () => {
 /* ================================================================ §2 · the forest */
 
 /** ⚑ One forest node, as `forestReading` lists it — a stop's `ended` on it, as above. */
-const node = (over: Partial<ForestConversation> = {}): ForestConversation => ({
-  node: 'a-conversation',
-  conversation: 'sess_stopped',
-  under: { is: 'the-person' },
-  identity: 'ada',
-  provider: 'claude',
-  status: 'ended',
-  running: 'not-running',
-  standsInFor: [],
-  inItsPlace: null,
-  startedAt: AT - 300_000,
-  updatedAt: AT - 60_000,
-  ...over,
-})
+const node = (over: Partial<ForestConversation> = {}): ForestConversation =>
+  conv('sess_stopped', null, {
+    identity: 'ada',
+    status: 'ended',
+    startedAt: AT - 300_000,
+    updatedAt: AT - 60_000,
+    ...over,
+  }) as ForestConversation
 
-const forestOf = (nodes: readonly ForestConversation[]): TheWholeForest => ({
+const theForest = (nodes: readonly ForestConversation[]): TheWholeForest => ({
+  ...forestOf(nodes),
   readAt: AT,
-  nodes: walkOf(nodes, 'every-conversation-this-app-placed'),
-  conversations: nodes.length,
-  heldByNoAgent: 0,
 })
 
 const theNode = (one: ForestConversation, over: Partial<ForestViewInput> = {}): ForestRow => {
   const view = forestView({
-    forest: forestOf([one]),
+    forest: theForest([one]),
     atWork: null,
     waits: null,
     identities: null,

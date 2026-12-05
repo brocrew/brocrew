@@ -19,8 +19,9 @@ import {
 import { workingTogetherView } from '../src/renderer/src/lib/working-together'
 import type { WhoCalledWhom } from '../src/shared/who-called-whom'
 import { forestView } from '../src/renderer/src/lib/the-forest'
-import type { ForestNode, TheWholeForest } from '../src/shared/the-whole-forest'
+import type { ForestNode } from '../src/shared/the-whole-forest'
 import { NOTHING_IT_WAITS_ON } from '../src/shared/task-wait-vocabulary'
+import { forestOf, workerConversation } from './lib/forest-fixture'
 
 const NOW = 1_800_000_000_000
 
@@ -335,40 +336,21 @@ describe('every reader that draws a walk’s completeness carries the skip throu
   })
 
   it('the forest’s own coverage sentence names a whole record skipped, kept beside — never summed into — its unread-rows count', () => {
-    const conversation = (id: string): ForestNode =>
-      ({
-        node: 'a-conversation',
-        conversation: id,
-        under: { is: 'the-person' },
-        identity: 'worker',
-        provider: 'claude',
-        status: 'idle',
-        running: 'unwatched',
-        standsInFor: [],
-        inItsPlace: null,
-        startedAt: NOW - 60_000,
-        updatedAt: NOW - 1_000,
-      }) as ForestNode
+    const conversation = (id: string): ForestNode => workerConversation({ conversation: id })
 
-    const forest = (rowsUnread: number, ledgersSkipped: number | undefined) =>
-      forestView({
+    const forest = (rowsUnread: number, ledgersSkipped: number | undefined) => {
+      const read = forestOf([conversation('sess_a')], rowsUnread)
+      return forestView({
         forest: {
-          readAt: NOW,
-          nodes: {
-            rows: [conversation('sess_a')],
-            walk: 'every-conversation-this-app-placed',
-            ledgers: 1,
-            rowsUnread,
-            ...(ledgersSkipped === undefined ? {} : { ledgersSkipped }),
-          },
-          conversations: 1,
-          heldByNoAgent: 0,
-        } as TheWholeForest,
+          ...read,
+          nodes: { ...read.nodes, ...(ledgersSkipped === undefined ? {} : { ledgersSkipped }) },
+        },
         atWork: null,
         waits: null,
         identities: null,
         held: new Set<string>(),
       })!
+    }
 
     const view = forest(0, 2)
     expect(view.coverage.short).toBe(unreadSays(0, 2))

@@ -5,6 +5,7 @@ import type { ForestNode, TheWholeForest } from '../src/shared/the-whole-forest'
 import type { WhatIsBeingDone } from '../src/shared/what-is-being-done'
 
 import type { AgentIdentity } from '../src/shared/runtime-ipc'
+import { forestOf, ownTask, workerConversation } from './lib/forest-fixture'
 
 /**
  * # 🔴 641 · the forest a person reads
@@ -25,63 +26,15 @@ const NOW = 1_800_000_000_000
 const identity = (slug: string, displayName: string | null = null): AgentIdentity =>
   ({ id: `aid:${slug}`, slug, displayName }) as never
 
-const conversation = (
-  over: Partial<Extract<ForestNode, { node: 'a-conversation' }>> = {},
-): ForestNode =>
-  ({
-    node: 'a-conversation',
-    conversation: 'sess_a',
-    under: { is: 'the-person' },
-    identity: 'worker',
-    provider: 'claude',
-    status: 'idle',
-    running: 'unwatched',
-    standsInFor: [],
-    inItsPlace: null,
-    startedAt: NOW - 60_000,
-    updatedAt: NOW - 1_000,
-    ...over,
-  }) as ForestNode
+const conversation = workerConversation
 
 const task = (over: Record<string, unknown> = {}): ForestNode =>
-  ({
-    node: 'a-task',
-    under: { is: 'a-conversation', conversation: 'sess_a' },
-    givenBy: { is: 'a-conversation', conversation: 'sess_a' },
-    work: {
-      piece: 'work_1',
-      label: 'W1.1',
-      title: 'write the page and the tests under it',
-      from: 'sess_a',
-      fromIdentity: 'worker',
-      to: 'sess_a',
-      toIdentity: 'worker',
-      state: 'working',
-      givenAt: NOW - 30_000,
-      endedAt: null,
-      ...(over.work as Record<string, unknown> | undefined),
-    },
-    // ⛔ **`work` is stripped from the outer spread**, because it was merged into the object above
-    // and a second spread of the same key REPLACES it — the fixture would then hand the fold a
-    // `WorkEdge` with three fields and no `label`
-    // ([[dont-build-a-fixture-with-the-helper-under-test]] one aisle over: a fixture must not undo
-    // its own merge).
-    ...Object.fromEntries(Object.entries(over).filter(([k]) => k !== 'work')),
-  }) as ForestNode
+  ownTask('write the page and the tests under it', over)
 
-const forest = (rows: readonly ForestNode[], over: Partial<TheWholeForest> = {}): TheWholeForest =>
-  ({
-    readAt: NOW,
-    nodes: {
-      rows,
-      walk: 'every-conversation-this-app-placed',
-      ledgers: rows.filter((r) => r.node === 'a-conversation').length,
-      rowsUnread: 0,
-    },
-    conversations: rows.filter((r) => r.node === 'a-conversation').length,
-    heldByNoAgent: 0,
-    ...over,
-  }) as TheWholeForest
+const forest = (
+  rows: readonly ForestNode[],
+  over: Partial<TheWholeForest> = {},
+): TheWholeForest => ({ ...forestOf(rows), ...over })
 
 const show = (over: Partial<ForestViewInput> = {}) =>
   forestView({

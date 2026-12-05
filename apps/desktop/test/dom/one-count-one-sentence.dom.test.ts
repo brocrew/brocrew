@@ -23,9 +23,9 @@ import type { AttentionRequest } from '../../src/renderer/src/lib/attention'
 
 import type { StalledWork } from '../../src/shared/stalled-work'
 
-import type { ForestNode, TheWholeForest } from '../../src/shared/the-whole-forest'
 import type { SpawnEdge, WhoCalledWhom, WorkEdge } from '../../src/shared/who-called-whom'
 import { META, drawerProps, mount, unmountAll, visible } from './harness'
+import { forestOf, workerConversation } from './forest-fixture'
 
 /**
  * # 🔴 678 · F-R18 — one count, one sentence, read as TEXT on every surface that draws it
@@ -64,34 +64,9 @@ const walk = <Row>(
 // §1 · the Team page's forest (F-R18c)
 // ─────────────────────────────────────────────────────────────────────────────────────────────
 
-const conversation = (): ForestNode =>
-  ({
-    node: 'a-conversation',
-    conversation: 'sess_a',
-    under: { is: 'the-person' },
-    identity: 'worker',
-    provider: 'claude',
-    status: 'idle',
-    running: 'unwatched',
-    standsInFor: [],
-    inItsPlace: null,
-    startedAt: NOW - 60_000,
-    updatedAt: NOW - 1_000,
-  }) as ForestNode
-
 const forest = (rowsUnread: number) =>
   forestView({
-    forest: {
-      readAt: NOW,
-      nodes: {
-        rows: [conversation()],
-        walk: 'every-conversation-this-app-placed',
-        ledgers: 1,
-        rowsUnread,
-      },
-      conversations: 1,
-      heldByNoAgent: 0,
-    } as TheWholeForest,
+    forest: forestOf([workerConversation()], rowsUnread),
     atWork: null,
     waits: null,
     identities: null,

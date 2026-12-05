@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { forestView, type ForestView } from '../src/renderer/src/lib/the-forest'
+import type { ForestView } from '../src/renderer/src/lib/the-forest'
 import { forestNodes, waitsOnIt, type GraphNode } from '../src/renderer/src/lib/forest-graph'
 import { rightwardForest } from '../src/renderer/src/lib/forest-layout'
 import { OPEN_IN_ANOTHER_WINDOW } from '../src/renderer/src/lib/taking-over'
@@ -9,7 +9,9 @@ import {
   type AgentFacets,
   type RailSays,
 } from '../src/renderer/src/lib/agent-state'
-import type { ForestNode, TheWholeForest } from '../src/shared/the-whole-forest'
+import type { ForestNode } from '../src/shared/the-whole-forest'
+import type { TaskState } from '../src/shared/task-contracts'
+import { conv, task as pieceNode, viewOf as foldedView } from './lib/forest-fixture'
 
 /**
  * *Who called whom*, drawn as generations: the graph groups conversations and successive
@@ -21,68 +23,13 @@ import type { ForestNode, TheWholeForest } from '../src/shared/the-whole-forest'
  * `test/dom/who-called-whom-as-generations.dom.test.ts`.
  */
 
-const NOW = 1_800_000_000_000
-
-const conv = (id: string, parent: string | null, over: Record<string, unknown> = {}): ForestNode =>
-  ({
-    node: 'a-conversation',
-    conversation: id,
-    under: parent === null ? { is: 'the-person' } : { is: 'a-conversation', conversation: parent },
-    identity: id.replace('sess_', ''),
-    provider: 'claude',
-    status: 'idle',
-    running: 'not-running',
-    standsInFor: [],
-    inItsPlace: null,
-    startedAt: NOW - 60_000,
-    updatedAt: NOW - 1_000,
-    ...over,
-  }) as ForestNode
-
 const task = (holder: string, id: string, number: number): ForestNode =>
-  ({
-    node: 'a-task',
-    under: { is: 'a-conversation', conversation: holder },
-    givenBy: { is: 'the-person' },
-    work: {
-      piece: id,
-      label: `W1.${String(number)}`,
-      title: `request ${id}`,
-      from: null,
-      fromIdentity: null,
-      to: holder,
-      toIdentity: holder.replace('sess_', ''),
-      state: 'working',
-      givenAt: NOW - 30_000,
-      endedAt: null,
-    },
-  }) as unknown as ForestNode
-
-const forestOf = (rows: readonly ForestNode[]): TheWholeForest =>
-  ({
-    readAt: NOW,
-    nodes: {
-      rows,
-      walk: 'every-conversation-this-app-placed',
-      ledgers: rows.filter((r) => r.node === 'a-conversation').length,
-      rowsUnread: 0,
-    },
-    conversations: rows.filter((r) => r.node === 'a-conversation').length,
-    heldByNoAgent: 0,
-  }) as unknown as TheWholeForest
+  pieceNode(holder, id, `W1.${String(number)}`, `request ${id}`, null)
 
 const viewOf = (
   rows: readonly ForestNode[],
   over: { held?: readonly string[]; said?: ReadonlyMap<string, RailSays> | null } = {},
-): ForestView =>
-  forestView({
-    forest: forestOf(rows),
-    atWork: null,
-    waits: null,
-    identities: null,
-    held: new Set(over.held ?? []),
-    ...(over.said === undefined ? {} : { said: over.said }),
-  })!
+): ForestView => foldedView(rows, null, over.said, over.held)
 
 /**
  * The fixture has two BroBot conversations; the second starts Ana, Anh, and Ada, and Ada
@@ -345,23 +292,11 @@ describe('§3 · the rail’s plate — the person’s dotted ring, and UI-004�
 describe('§5 · UI-004 · a line is dashed while the parent holds an open piece it gave that child', () => {
   /** ⚑ A piece held by `holder`, given by `giver` (a conversation), in `state`. */
   const gave = (holder: string, giver: string, piece: string, state: string): ForestNode =>
-    ({
-      node: 'a-task',
-      under: { is: 'a-conversation', conversation: holder },
-      givenBy: { is: 'a-conversation', conversation: giver },
-      work: {
-        piece,
-        label: `W${piece}`,
-        title: piece,
-        from: giver,
-        fromIdentity: null,
-        to: holder,
-        toIdentity: null,
-        state,
-        givenAt: 1,
-        endedAt: null,
-      },
-    }) as unknown as ForestNode
+    pieceNode(holder, piece, `W${piece}`, piece, giver, state as TaskState, {
+      fromIdentity: null,
+      toIdentity: null,
+      givenAt: 1,
+    })
 
   const nodesOf = (rows: readonly ForestNode[]): Map<string, GraphNode> =>
     new Map(forestNodes(viewOf(rows)).map((node) => [node.row.conversation, node] as const))

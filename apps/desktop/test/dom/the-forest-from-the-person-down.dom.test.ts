@@ -2,10 +2,11 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { nextTick } from 'vue'
 import TeamForest from '../../src/renderer/src/components/TeamForest.vue'
 import { forestView, type ForestView } from '../../src/renderer/src/lib/the-forest'
-import type { ForestNode, TheWholeForest } from '../../src/shared/the-whole-forest'
+import type { ForestNode } from '../../src/shared/the-whole-forest'
 import type { WhatIsBeingDone } from '../../src/shared/what-is-being-done'
 import { assertClippedButTold, assertDrawn, drawnReady } from './drawn'
 import { mount, unmountAll, visible } from './harness'
+import { forestOf, ownTask, workerConversation } from './forest-fixture'
 
 /**
  * # 🔴 641 · the forest, from the person down — drawn
@@ -25,59 +26,10 @@ import { mount, unmountAll, visible } from './harness'
 
 const NOW = 1_800_000_000_000
 
-const conversation = (over: Record<string, unknown> = {}): ForestNode =>
-  ({
-    node: 'a-conversation',
-    conversation: 'sess_a',
-    under: { is: 'the-person' },
-    identity: 'worker',
-    provider: 'claude',
-    status: 'idle',
-    running: 'unwatched',
-    standsInFor: [],
-    inItsPlace: null,
-    startedAt: NOW - 60_000,
-    updatedAt: NOW - 1_000,
-    ...over,
-  }) as ForestNode
+const conversation = workerConversation
 
 const task = (over: Record<string, unknown> = {}): ForestNode =>
-  ({
-    node: 'a-task',
-    under: { is: 'a-conversation', conversation: 'sess_a' },
-    givenBy: { is: 'a-conversation', conversation: 'sess_a' },
-    work: {
-      piece: 'work_1',
-      label: 'W1.1',
-      title: 'write the world clock page',
-      from: 'sess_a',
-      fromIdentity: 'worker',
-      to: 'sess_a',
-      toIdentity: 'worker',
-      state: 'working',
-      givenAt: NOW - 30_000,
-      endedAt: null,
-      ...(over.work as Record<string, unknown> | undefined),
-    },
-    ...Object.fromEntries(Object.entries(over).filter(([k]) => k !== 'work')),
-  }) as ForestNode
-
-const forestOf = (
-  rows: readonly ForestNode[],
-  over: Record<string, unknown> = {},
-): TheWholeForest =>
-  ({
-    readAt: NOW,
-    nodes: {
-      rows,
-      walk: 'every-conversation-this-app-placed',
-      ledgers: rows.filter((r) => r.node === 'a-conversation').length,
-      rowsUnread: 0,
-    },
-    conversations: rows.filter((r) => r.node === 'a-conversation').length,
-    heldByNoAgent: 0,
-    ...over,
-  }) as TheWholeForest
+  ownTask('write the world clock page', over)
 
 const viewOf = (
   rows: readonly ForestNode[],
@@ -85,7 +37,7 @@ const viewOf = (
   atWork: WhatIsBeingDone | null = null,
 ): ForestView =>
   forestView({
-    forest: forestOf(rows, over),
+    forest: { ...forestOf(rows), ...over },
     atWork,
     waits: null,
     identities: null,

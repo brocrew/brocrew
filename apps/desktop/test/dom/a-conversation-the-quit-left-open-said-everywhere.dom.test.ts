@@ -28,6 +28,7 @@ import type { ForestConversation, TheWholeForest } from '../../src/shared/the-wh
 import type { SpawnEdge, WhoCalledWhom, WorkEdge } from '../../src/shared/who-called-whom'
 import { assertDrawn, drawnReady } from './drawn'
 import { META, drawerProps, mount, paneProps, record, unmountAll, visible } from './harness'
+import { conv, forestOf } from './forest-fixture'
 
 /**
  * # 🔴 725 · draw 6 — a conversation the quit left open, as a person SEES it on every list — ⚑ D-017b: ANY
@@ -201,31 +202,18 @@ describe('§2 · the Team shelf’s row', () => {
 
 const FOREST_AT = 1_800_000_000_000
 
-const node = (over: Partial<ForestConversation>): ForestConversation => ({
-  node: 'a-conversation',
-  conversation: 'sess_stopped',
-  under: { is: 'the-person' },
-  identity: 'ada',
-  provider: 'claude',
-  status: 'ended',
-  running: 'not-running',
-  standsInFor: [],
-  inItsPlace: null,
-  startedAt: FOREST_AT - 60_000,
-  updatedAt: FOREST_AT - 1_000,
-  ...over,
-})
+const node = (over: Partial<ForestConversation>): ForestConversation =>
+  conv('sess_stopped', null, {
+    identity: 'ada',
+    status: 'ended',
+    startedAt: FOREST_AT - 60_000,
+    updatedAt: FOREST_AT - 1_000,
+    ...over,
+  }) as ForestConversation
 
-const forestOf = (nodes: readonly ForestConversation[]): TheWholeForest => ({
+const theForest = (nodes: readonly ForestConversation[]): TheWholeForest => ({
+  ...forestOf(nodes),
   readAt: FOREST_AT,
-  nodes: {
-    rows: nodes,
-    walk: 'every-conversation-this-app-placed',
-    ledgers: nodes.length,
-    rowsUnread: 0,
-  },
-  conversations: nodes.length,
-  heldByNoAgent: 0,
 })
 
 /** ⚑ The forest's own fold, drawn — never a hand-set row. */
@@ -233,7 +221,7 @@ async function forest(one: ForestConversation) {
   await page.viewport(1200, 900)
   const pressed: string[] = []
   const view = forestView({
-    forest: forestOf([one]),
+    forest: theForest([one]),
     atWork: null,
     waits: null,
     identities: null,

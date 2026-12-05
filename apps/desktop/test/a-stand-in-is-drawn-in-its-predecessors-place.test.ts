@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { forestView, type ForestRow } from '../src/renderer/src/lib/the-forest'
 import { forestNodes, waitsOnIt } from '../src/renderer/src/lib/forest-graph'
-import type { ForestNode, NamedConversation, TheWholeForest } from '../src/shared/the-whole-forest'
+import type { ForestNode, NamedConversation } from '../src/shared/the-whole-forest'
+import type { TaskState } from '../src/shared/task-contracts'
+import { forestOf, task as pieceNode, workerConversation } from './lib/forest-fixture'
 
 /**
  * # 🔴 D-034 · a stand-in is drawn in its predecessor's place
@@ -13,8 +15,6 @@ import type { ForestNode, NamedConversation, TheWholeForest } from '../src/share
  * after it alike. ⚑ Past the bound, the predecessor stays drawn.
  */
 
-const NOW = 1_800_000_000_000
-
 const drawnAs = (id: string): NamedConversation => ({ is: 'a-conversation', conversation: id })
 const notDrawnAs = (id: string): NamedConversation => ({
   is: 'a-conversation-this-reading-did-not-draw',
@@ -24,21 +24,7 @@ const notDrawnAs = (id: string): NamedConversation => ({
 const conversation = (
   id: string,
   over: Partial<Extract<ForestNode, { node: 'a-conversation' }>> = {},
-): ForestNode =>
-  ({
-    node: 'a-conversation',
-    conversation: id,
-    under: { is: 'the-person' },
-    identity: 'worker',
-    provider: 'claude',
-    status: 'idle',
-    running: 'unwatched',
-    standsInFor: [],
-    inItsPlace: null,
-    startedAt: NOW - 60_000,
-    updatedAt: NOW - 1_000,
-    ...over,
-  }) as ForestNode
+): ForestNode => workerConversation({ conversation: id, ...over })
 
 const task = (
   piece: string,
@@ -48,39 +34,16 @@ const task = (
   giverIs: 'a-conversation' | 'a-conversation-this-reading-did-not-draw' = 'a-conversation',
 ): ForestNode =>
   ({
-    node: 'a-task',
-    under: { is: 'a-conversation', conversation: holder },
-    givenBy: { is: giverIs, conversation: giver },
-    work: {
-      piece,
-      label: piece,
-      title: `the work of ${piece}`,
-      from: giver,
+    ...pieceNode(holder, piece, piece, `the work of ${piece}`, giver, state as TaskState, {
       fromIdentity: 'pm',
-      to: holder,
       toIdentity: 'worker',
-      state,
-      givenAt: NOW - 30_000,
-      endedAt: null,
-    },
+    }),
+    givenBy: { is: giverIs, conversation: giver },
   }) as ForestNode
-
-const forest = (rows: readonly ForestNode[]): TheWholeForest =>
-  ({
-    readAt: NOW,
-    nodes: {
-      rows,
-      walk: 'every-conversation-this-app-placed',
-      ledgers: rows.filter((r) => r.node === 'a-conversation').length,
-      rowsUnread: 0,
-    },
-    conversations: rows.filter((r) => r.node === 'a-conversation').length,
-    heldByNoAgent: 0,
-  }) as TheWholeForest
 
 const view = (rows: readonly ForestNode[]) =>
   forestView({
-    forest: forest(rows),
+    forest: forestOf(rows),
     atWork: null,
     waits: null,
     identities: null,

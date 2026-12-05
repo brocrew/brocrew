@@ -4,9 +4,10 @@ import { nextTick } from 'vue'
 import WorkingTogether from '../../src/renderer/src/components/WorkingTogether.vue'
 import { screenFacts } from '../../src/renderer/src/composables/useWhoCalledWhom'
 
-import type { ForestNode, TheWholeForest } from '../../src/shared/the-whole-forest'
+import type { ForestNode } from '../../src/shared/the-whole-forest'
 import type { SpawnEdge, WhoCalledWhom, WorkEdge } from '../../src/shared/who-called-whom'
 import { mount, unmountAll } from './harness'
+import { conv, forestOf } from './forest-fixture'
 
 /**
  * # 🔴 F094 · the Sub agents strip draws a stand-in in its predecessor's place
@@ -48,36 +49,16 @@ const read = (children: readonly string[]): WhoCalledWhom => ({
 })
 
 const node = (conversation: string, over: Record<string, unknown> = {}): ForestNode =>
-  ({
-    node: 'a-conversation',
-    conversation,
-    under: { is: 'a-conversation', conversation: 'sess_w1' },
+  conv(conversation, 'sess_w1', {
     identity: 'ali',
-    provider: 'claude',
-    status: 'idle',
     running: 'unwatched',
-    standsInFor: [],
-    inItsPlace: null,
     startedAt: NOW,
     updatedAt: NOW,
     ...over,
-  }) as ForestNode
-
-const forest = (rows: readonly ForestNode[]): TheWholeForest =>
-  ({
-    readAt: NOW,
-    nodes: {
-      rows,
-      walk: 'every-conversation-this-app-placed',
-      ledgers: rows.length,
-      rowsUnread: 0,
-    },
-    conversations: rows.length,
-    heldByNoAgent: 0,
-  }) as TheWholeForest
+  })
 
 async function strip(children: readonly string[], rows: readonly ForestNode[] | null) {
-  screenFacts().update({ forest: rows === null ? null : forest(rows) })
+  screenFacts().update({ forest: rows === null ? null : { ...forestOf(rows), readAt: NOW } })
   const m = mount(
     WorkingTogether,
     {

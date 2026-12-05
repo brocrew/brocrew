@@ -3,13 +3,14 @@ import { page } from 'vitest/browser'
 import { defineComponent, h, nextTick, ref } from 'vue'
 import TeamForest from '../../src/renderer/src/components/TeamForest.vue'
 import TeamWorkspace from '../../src/renderer/src/components/TeamWorkspace.vue'
-import { forestView, type ForestView } from '../../src/renderer/src/lib/the-forest'
+import type { ForestView } from '../../src/renderer/src/lib/the-forest'
 import { OPEN_THE_CONVERSATION } from '../../src/renderer/src/lib/taking-over'
 import type { AgentFacets, RailSays } from '../../src/renderer/src/lib/agent-state'
 import type { AgentStore } from '../../src/renderer/src/lib/agent-store'
 import type { AgentIdentities } from '../../src/shared/runtime-ipc'
-import type { ForestNode, TheWholeForest } from '../../src/shared/the-whole-forest'
+import type { ForestNode } from '../../src/shared/the-whole-forest'
 import { mount, windowCleanup, type Mounted } from './harness'
+import { conv, task as pieceNode, viewOf as foldedView } from './forest-fixture'
 
 /**
  * # 🔴 668 · *Who called whom*, drawn as generations — on a real screen
@@ -26,71 +27,24 @@ import { mount, windowCleanup, type Mounted } from './harness'
  * that did not remount it.
  */
 
-const NOW = 1_800_000_000_000
 afterEach(windowCleanup())
 
-const conv = (id: string, parent: string | null, over: Record<string, unknown> = {}): ForestNode =>
-  ({
-    node: 'a-conversation',
-    conversation: id,
-    under: parent === null ? { is: 'the-person' } : { is: 'a-conversation', conversation: parent },
-    identity: id.replace('sess_', ''),
-    provider: 'claude',
-    status: 'idle',
-    running: 'not-running',
-    standsInFor: [],
-    inItsPlace: null,
-    startedAt: NOW - 60_000,
-    updatedAt: NOW - 1_000,
-    ...over,
-  }) as ForestNode
-
 const task = (holder: string, id: string, number: number, over: Record<string, unknown> = {}) =>
-  ({
-    node: 'a-task',
-    under: { is: 'a-conversation', conversation: holder },
-    givenBy: { is: 'the-person' },
-    work: {
-      piece: id,
-      label: `W1.${String(number)}`,
-      title: `the whole title of ${id}, long enough that a card of this width has to cut it`,
-      from: null,
-      fromIdentity: null,
-      to: holder,
-      toIdentity: holder.replace('sess_', ''),
-      state: 'working',
-      givenAt: NOW - 30_000,
-      endedAt: null,
-      ...over,
-    },
-  }) as unknown as ForestNode
-
-const forestOf = (rows: readonly ForestNode[]): TheWholeForest =>
-  ({
-    readAt: NOW,
-    nodes: {
-      rows,
-      walk: 'every-conversation-this-app-placed',
-      ledgers: rows.filter((r) => r.node === 'a-conversation').length,
-      rowsUnread: 0,
-    },
-    conversations: rows.filter((r) => r.node === 'a-conversation').length,
-    heldByNoAgent: 0,
-  }) as unknown as TheWholeForest
+  pieceNode(
+    holder,
+    id,
+    `W1.${String(number)}`,
+    `the whole title of ${id}, long enough that a card of this width has to cut it`,
+    null,
+    'working',
+    over,
+  )
 
 const viewOf = (
   rows: readonly ForestNode[],
   held: readonly string[] = [],
   said?: ReadonlyMap<string, RailSays> | null,
-): ForestView =>
-  forestView({
-    forest: forestOf(rows),
-    atWork: null,
-    waits: null,
-    identities: null,
-    held: new Set(held),
-    ...(said === undefined ? {} : { said }),
-  })!
+): ForestView => foldedView(rows, null, said, held)
 
 /** Two root conversations; the second has three children, whose third has two children. */
 const FAMILY: ForestNode[] = [

@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest'
 import { whatTheWaitsCouldNotRead } from '../src/renderer/src/lib/conversation-waits'
 import { forestView } from '../src/renderer/src/lib/the-forest'
 
-import type { ForestNode, TheWholeForest } from '../src/shared/the-whole-forest'
+import type { ForestNode } from '../src/shared/the-whole-forest'
+import { forestOf, workerConversation } from './lib/forest-fixture'
 
 /**
  * # 🔴 685 · §2.3 — the waits reading's own unread rows, said where its plates are (`676` F-R18a)
@@ -71,35 +72,11 @@ describe('685 §2.3 · `whatTheWaitsCouldNotRead`', () => {
 })
 
 const conversation = (id: string): ForestNode =>
-  ({
-    node: 'a-conversation',
-    conversation: id,
-    under: { is: 'the-person' },
-    identity: 'worker',
-    provider: 'claude',
-    status: 'idle',
-    running: 'unwatched',
-    standsInFor: [],
-    inItsPlace: null,
-    startedAt: NOW - 60_000,
-    updatedAt: NOW - 1_000,
-    spawnedAt: null,
-    spawnReason: null,
-  }) as ForestNode
+  workerConversation({ conversation: id, spawnedAt: null, spawnReason: null })
 
 const forest = (forestUnread: number, waits: WhatEachConversationIsWaitingOn | null) =>
   forestView({
-    forest: {
-      readAt: NOW,
-      nodes: {
-        rows: [conversation('sess_a')],
-        walk: 'every-conversation-this-app-placed',
-        ledgers: 1,
-        rowsUnread: forestUnread,
-      },
-      conversations: 1,
-      heldByNoAgent: 0,
-    } as TheWholeForest,
+    forest: forestOf([conversation('sess_a')], forestUnread),
     atWork: null,
     waits,
     identities: null,

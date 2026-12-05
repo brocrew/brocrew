@@ -44,6 +44,7 @@ export const task = (
   title: string,
   giver: string | null,
   state: TaskState = 'working',
+  work: Record<string, unknown> = {},
 ): ForestNode =>
   ({
     node: 'a-task',
@@ -60,17 +61,36 @@ export const task = (
       state,
       givenAt: NOW - 30_000,
       endedAt: null,
+      ...work,
     },
   }) as unknown as ForestNode
 
-export const forestOf = (rows: readonly ForestNode[]): TheWholeForest =>
+/** A `worker` conversation nobody is watching: `sess_a`, under the person, unless `over` says. */
+export const workerConversation = (over: Record<string, unknown> = {}): ForestNode =>
+  conv('sess_a', null, { identity: 'worker', running: 'unwatched', ...over })
+
+/** The piece `sess_a` gave itself; `work` is merged into its work, the rest replaces the node's. */
+export const ownTask = (
+  title: string,
+  { work, ...over }: Record<string, unknown> = {},
+): ForestNode =>
+  ({
+    ...task('sess_a', 'work_1', 'W1.1', title, 'sess_a', 'working', {
+      fromIdentity: 'worker',
+      toIdentity: 'worker',
+      ...(work as Record<string, unknown> | undefined),
+    }),
+    ...over,
+  }) as ForestNode
+
+export const forestOf = (rows: readonly ForestNode[], rowsUnread = 0): TheWholeForest =>
   ({
     readAt: NOW,
     nodes: {
       rows,
       walk: 'every-conversation-this-app-placed',
       ledgers: rows.filter((row) => row.node === 'a-conversation').length,
-      rowsUnread: 0,
+      rowsUnread,
     },
     conversations: rows.filter((row) => row.node === 'a-conversation').length,
     heldByNoAgent: 0,
@@ -81,13 +101,14 @@ export const viewOf = (
   rows: readonly ForestNode[],
   identities: readonly AgentIdentity[] | null = null,
   said?: ReadonlyMap<string, RailSays> | null,
+  held: readonly string[] = [],
 ): ForestView =>
   forestView({
     forest: forestOf(rows),
     atWork: null,
     waits: null,
     identities,
-    held: new Set<string>(),
+    held: new Set(held),
     ...(said === undefined ? {} : { said }),
   })!
 
