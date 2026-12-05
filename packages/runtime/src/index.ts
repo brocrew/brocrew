@@ -67,6 +67,7 @@ export {
   type ProviderUsageEvent,
   MAX_USAGE_WINDOWS,
   type TurnLimit,
+  type ProviderTurnBlock,
   type ScheduleReceipt,
 } from './events'
 

@@ -691,7 +691,7 @@ export function createGetAgentStatusTool(
       const diagnosis =
         failureToSay === null
           ? undefined
-          : `${providerFailureDiagnosis(diagnosisConversation, failureToSay.message, false)} Recorded failed turn ${String(failureToSay.turnOrdinal)}.`
+          : `${providerFailureDiagnosis(diagnosisConversation, failureToSay.message, false, failureToSay.because, failureToSay.limit)} Recorded ${failureToSay.because === undefined ? 'failed turn' : 'turn'} ${String(failureToSay.turnOrdinal)}.`
       const unknownDiagnosis =
         failureEvidence === undefined
           ? []

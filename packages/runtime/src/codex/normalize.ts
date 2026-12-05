@@ -500,7 +500,7 @@ export function codexTurnFailedOnItsCredential(params: unknown): boolean {
  * succeeds. `inProgress` on a completed notification contradicts itself and, like an unknown runtime
  * value, reports `failed`.
  */
-export function codexTurnOutcome(params: unknown): TurnOutcome {
+export function codexTurnOutcome(params: unknown, blocked = false): TurnOutcome {
   const turn = readField(params, 'turn')
   const status = readString(turn, 'status') as TurnStatus
   switch (status) {
@@ -508,11 +508,10 @@ export function codexTurnOutcome(params: unknown): TurnOutcome {
       return { outcome: 'completed' }
     case 'interrupted':
       return { outcome: 'interrupted' }
-    case 'failed':
-      return {
-        outcome: 'failed',
-        message: `turn failed: ${turnErrorText(readField(turn, 'error'))}`,
-      }
+    case 'failed': {
+      const reason = turnErrorText(readField(turn, 'error'), blocked ? '' : 'unknown')
+      return { outcome: 'failed', ...(reason === '' ? {} : { message: `turn failed: ${reason}` }) }
+    }
     case 'inProgress':
       return {
         outcome: 'failed',
@@ -1397,7 +1396,7 @@ function asyncQuestionsOf(item: Record<string, unknown>): { title: string; optio
   return questions
 }
 
-function turnErrorText(error: unknown, fallback = 'unknown'): string {
+export function turnErrorText(error: unknown, fallback = 'unknown'): string {
   const message = readString(error, 'message') || fallback
   // Keep the provider's explanation beside its message.
   const explanation = readString(readField(error, 'misalignment'), 'detailedExplanation').trim()

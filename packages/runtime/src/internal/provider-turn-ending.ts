@@ -8,24 +8,35 @@ export function providerTurnEnding(
   errorMessage: string | undefined,
   limit: TurnLimit | undefined,
   marks: Pick<TurnEvent, 'startedBy' | 'endedCommands'>,
-  refused: Pick<TurnEvent, 'loginRefused' | 'billingRefused' | 'onAKey'> = {},
+  refused: Pick<TurnEvent, 'loginRefused' | 'billingRefused' | 'onAKey'> & {
+    blocked?: TurnEvent['blocked']
+  } = {},
   providerFailure?: ProviderTurnFailure,
 ): readonly RuntimeEvent[] {
-  if (outcome !== 'failed') return [{ type: 'turn', state: outcome, ...marks }]
-  return [
-    { type: 'error', message: errorMessage ?? 'turn failed', fatal: false },
-    {
-      type: 'turn',
-      state: 'failed',
-      ...(providerFailure === undefined ? {} : { providerFailure }),
-      ...(limit === undefined ? {} : { limit }),
-      ...(refused.loginRefused === true ? { loginRefused: true } : {}),
-      ...(refused.billingRefused === true ? { billingRefused: true } : {}),
-      ...((refused.loginRefused === true || refused.billingRefused === true) &&
-      refused.onAKey === true
-        ? { onAKey: true }
-        : {}),
-      ...marks,
-    },
-  ]
+  const block = refused.blocked === undefined ? {} : { blocked: refused.blocked }
+  if (outcome !== 'failed') return [{ type: 'turn', state: outcome, ...block, ...marks }]
+  const terminal: RuntimeEvent = {
+    type: 'turn',
+    state: 'failed',
+    ...block,
+    ...(providerFailure === undefined ? {} : { providerFailure }),
+    ...(limit === undefined ? {} : { limit }),
+    ...(refused.loginRefused === true ? { loginRefused: true } : {}),
+    ...(refused.billingRefused === true ? { billingRefused: true } : {}),
+    ...((refused.loginRefused === true || refused.billingRefused === true) &&
+    refused.onAKey === true
+      ? { onAKey: true }
+      : {}),
+    ...marks,
+  }
+  const reason = refused.blocked?.reason
+  const repeatsBlock =
+    refused.blocked !== undefined &&
+    (errorMessage === undefined ||
+      errorMessage === 'turn failed' ||
+      errorMessage === reason ||
+      errorMessage === `turn failed: ${reason}`)
+  return repeatsBlock
+    ? [terminal]
+    : [{ type: 'error', message: errorMessage ?? 'turn failed', fatal: false }, terminal]
 }

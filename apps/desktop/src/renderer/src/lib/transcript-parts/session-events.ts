@@ -10,6 +10,7 @@ import {
   REPLACED_BY_A_NEW_CONVERSATION,
   TOOK_THE_PLACE_OF_ONE,
   notice,
+  blockNotice,
   signInNotice,
   currentSignInNotice,
   endSignInRetry,
@@ -111,6 +112,7 @@ export function foldEvent(
       closeStreaming(state)
       state.activity = null
       state.lastError = null
+      state.turnErrorRows = []
       if (event.oneShotCameDue === undefined) {
         notice(
           state,
@@ -172,6 +174,11 @@ export function foldEvent(
       state.provisionalId = null
       // Keep lastError through the ending: it identifies a repeated terminal cause.
       // A subsequent turn clears it, so an old failure cannot silence a new one.
+      if (event.blocked !== undefined) {
+        blockNotice(state, event.blocked)
+        if (event.state === 'failed' && event.limit !== undefined)
+          notice(state, 'warn', aTurnsLimitSays(event.limit, at))
+      }
       {
         const item = currentSignInNotice(state)
         if (item?.signIn) {
@@ -191,6 +198,7 @@ export function foldEvent(
           endSignInRetry(state, event.state === 'interrupted')
         }
       }
+      if (event.blocked !== undefined) return
       notice(
         state,
         event.state === 'completed' ? 'info' : 'warn',
@@ -236,7 +244,12 @@ export function foldEvent(
         // Display words come from the provider boundary; raw diagnostics still identify repeats.
         const shown = presentation
         if (event.presentation?.repeat !== 'same-message-once' || state.lastError?.shown !== shown)
-          notice(state, event.presentation?.level ?? (event.fatal ? 'error' : 'warn'), shown)
+          notice(
+            state,
+            event.presentation?.level ?? (event.fatal ? 'error' : 'warn'),
+            shown,
+            event.presentation?.providersWords === true,
+          )
         state.lastError = { raw: event.message, shown, diagnostic: sentence }
         if (event.presentation?.terminal ?? event.fatal)
           markTerminal(state, NOTHING_WAITS_FOR_THIS_ANSWER)

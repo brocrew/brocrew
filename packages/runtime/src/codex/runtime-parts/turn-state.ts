@@ -22,6 +22,7 @@ export const A_COMPACTION_IS_STILL_OUTSTANDING =
 
 // A local turn binds from its turn/start response; compaction alone binds from turn/started.
 export interface CodexTurn {
+  blockedReason?: string
   readonly localId: number
   providerTurnId: string | null
   interruptPending: boolean

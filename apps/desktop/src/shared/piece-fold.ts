@@ -137,6 +137,14 @@ export function failureAtTurnEnd(
   event: Extract<TranscriptEvent, { type: 'turn' }>,
   turnOrdinal: number,
 ): PieceRow['providerTurnFailure'] | null {
+  if (event.blocked !== undefined)
+    return {
+      turnOrdinal,
+      message: event.blocked.reason,
+      because: event.blocked.because,
+      ...(event.limit === undefined ? {} : { limit: event.limit }),
+      ...(event.providerFailure?.code === undefined ? {} : { code: event.providerFailure.code }),
+    }
   if (event.state === 'completed' && event.wordOf !== 'this-app') return null
   if (event.state === 'failed' && event.providerFailure !== undefined)
     return { ...event.providerFailure, turnOrdinal }

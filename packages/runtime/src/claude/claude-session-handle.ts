@@ -84,13 +84,12 @@ import { ClaudeContextWindow } from './context-window'
 import {
   claudeConversationReset,
   refAfterReset,
-  claudeResultOutcome,
-  ClaudeBillingWatch,
   ClaudeLimitWatch,
   claudeSessionRef,
   normalizeMessage,
   readCommand,
 } from './normalize'
+import { ClaudeEndingWatch } from './turn-ending-watch'
 import { decodeClaudeLimitFrame } from './limit-frame'
 import { ToolAnswers, type ToolAnswer } from '../tool-answer'
 import { ClaudeMessageReceipts } from './message-receipts'
@@ -917,7 +916,7 @@ export class ClaudeSessionHandle implements SessionHandle {
   private sentForTheTurn: { readonly turnId: number; readonly uuid: string } | null = null
   private readonly limits = new ClaudeLimitWatch()
 
-  private readonly billing = new ClaudeBillingWatch()
+  private readonly endings = new ClaudeEndingWatch()
 
   private readonly subAgentTasks = new SubAgentTasks()
 
@@ -1091,21 +1090,21 @@ export class ClaudeSessionHandle implements SessionHandle {
 
         this.limits.observe(message, limitFrame)
 
-        // A turn refused because its account can't pay carries that on its ending.
-        this.billing.observe(message)
-        const outcome = claudeResultOutcome(message)
+        // A turn refused because its account can't pay, or blocked, says so on its ending.
+        const openTurn = this.machine.openTurnId
+        this.endings.observe(message, openTurn)
+        const outcome = this.endings.outcomeOf(message, openTurn)
         if (outcome) {
           const limit = this.limits.turnEnded(outcome.outcome, Date.now())
-          const billingRefused = this.billing.turnEnded(outcome.outcome)
-          this.machine.completeTurn(
+          const said = this.endings.said(outcome.outcome, openTurn, this.launchedOnAKey)
+          const consumed = this.machine.completeTurn(
             outcome.outcome,
             outcome.message,
             limit,
             this.resultIsTheTurns(message) ? 'the-open-turn' : 'not-the-open-turn',
-            billingRefused
-              ? { billingRefused: true, ...(this.launchedOnAKey ? { onAKey: true } : {}) }
-              : undefined,
+            said,
           )
+          this.endings.settled(consumed, this.machine.openTurnId)
         }
       }
 

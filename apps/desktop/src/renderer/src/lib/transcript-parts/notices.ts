@@ -110,14 +110,39 @@ export function notice(
   level: NoticeItem['level'],
   text: string,
   providersWords = false,
-): void {
-  state.items.push({
+): NoticeItem {
+  const item: NoticeItem = {
     kind: 'notice',
     id: nextId(state, 'notice'),
     level,
     text,
     ...(providersWords ? { providersWords: true as const } : {}),
-  })
+  }
+  state.items.push(item)
+  return item
+}
+
+/** The terminal's block replaces matching reasons while distinct diagnostics remain visible. */
+export function blockNotice(
+  state: TranscriptState,
+  block: NonNullable<Extract<TranscriptEvent, { type: 'turn' }>['blocked']>,
+): void {
+  const matches = state.turnErrorRows.filter(
+    (row) => row.text === block.reason || row.text === block.message,
+  )
+  const first = matches.shift()
+  if (first === undefined) {
+    notice(state, 'warn', block.message, true)
+    return
+  }
+  first.text = block.message
+  first.level = 'warn'
+  first.providersWords = true
+  const duplicates = new Set(matches.map((row) => row.id))
+  state.items = state.items.filter((row) => !duplicates.has(row.id))
+  state.turnErrorRows = state.turnErrorRows.filter(
+    (row) => row !== first && !duplicates.has(row.id),
+  )
 }
 
 export function signInNotice(
@@ -269,7 +294,10 @@ export function followTheTurnsErrors(
   // A turn that failed on a refused sign-in is the turn a renewal follows: its ending folds too.
   if (
     event.type === 'error' ||
-    (event.type === 'turn' && event.state === 'failed' && event.loginRefused === true)
+    (event.type === 'turn' &&
+      event.state === 'failed' &&
+      event.loginRefused === true &&
+      event.blocked === undefined)
   ) {
     for (const item of state.items.slice(from)) {
       if (item.kind === 'notice') state.turnErrorRows.push(item)

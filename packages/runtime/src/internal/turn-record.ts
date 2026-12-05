@@ -1,8 +1,12 @@
+import type { ProviderBlock } from '../provider-block'
+
 /**
  * ⚑ **F076** — what a provider said about the login: that it refused the one this session was
  * launched with (Claude's fatal error, Codex's failed turn), and whether that login was an API key.
  */
 export interface RefusedLoginSaid {
+  /** An explicit content block, with the provider's reason (empty when none was supplied). */
+  readonly blocked?: ProviderBlock
   readonly loginRefused?: true
   readonly onAKey?: true
   /**

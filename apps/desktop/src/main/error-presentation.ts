@@ -6,7 +6,8 @@ import { errorFactsForEvent } from '../shared/error-diagnostic'
 import { providerDefinitions } from './providers'
 
 type ErrorEvent = Extract<TranscriptEvent, { type: 'error' }>
-type Display = Required<ErrorPresentation>
+type Display = Required<Omit<ErrorPresentation, 'providersWords'>> &
+  Pick<ErrorPresentation, 'providersWords'>
 
 const AUTH_ERROR_NOTICE =
   'This profile’s sign-in was rejected, so this conversation cannot continue. Start a new conversation to sign in again — the launcher will offer it.'
@@ -99,6 +100,7 @@ export function errorForDisplay(event: TranscriptEvent, name?: string): Transcri
   if (supplied.success && supplied.data.message.trim() !== '') {
     return presented(observed, {
       message: supplied.data.message,
+      ...(supplied.data.providersWords ? { providersWords: true } : {}),
       level: supplied.data.level ?? (observed.fatal ? 'error' : 'warn'),
       terminal: supplied.data.terminal ?? observed.fatal,
       repeat: supplied.data.repeat ?? 'each',

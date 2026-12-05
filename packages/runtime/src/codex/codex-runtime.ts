@@ -1,4 +1,5 @@
 import { openCodexCoreMcp } from './core-mcp'
+import { noteProviderBlock, blockedTurn } from './provider-block'
 import { handleAgentToolCall, type AgentCallContext } from './runtime-parts/agent-tool-call'
 import {
   namesForeignThread,
@@ -773,6 +774,7 @@ export class CodexSessionHandle implements SessionHandle {
       return preserveCompletedToolResults(method, params, this.coalescer, this.eventQueue)
     }
     this.patches.note(method, params)
+    noteProviderBlock(method, params, this.currentTurn)
     this.mcpCalls.note(method, params)
     this.noteWhatTheTurnMovedOnTo(method, params)
     for (const normalized of normalizeNotification(method, params, this.rateLimits)) {
@@ -860,11 +862,13 @@ export class CodexSessionHandle implements SessionHandle {
 
   // Only matching provider completion ends a local turn; keep the provider's own outcome.
   private onTurnCompleted(params: unknown): boolean {
-    const p = isRecord(params) ? params : {}
-    const turn = p['turn']
+    const turn = readField(params, 'turn')
     const completedTurnId = readString(turn, 'id')
     if (!this.isCurrentProviderTurn(completedTurnId)) return false
-    const outcome = codexTurnOutcome(params)
+    const error = readField(turn, 'error')
+    const block =
+      readField(turn, 'status') === 'failed' ? blockedTurn(this.currentTurn, error) : undefined
+    const outcome = codexTurnOutcome(params, block !== undefined)
     const ended = this.currentTurn
     this.messageCalls.close()
     this.currentTurn = null
@@ -876,7 +880,7 @@ export class CodexSessionHandle implements SessionHandle {
       : outOfQuota
         ? { billingRefused: true as const, onAKey: true as const }
         : undefined
-    const error = readField(turn, 'error')
+    const refusalFacts = { ...refused, ...block }
     const providerFailure =
       readField(turn, 'status') === 'failed' && !hitItsUsage && refused === undefined
         ? observedTurnFailure(error, readOptionalString(error, 'codexErrorInfo'))
@@ -884,7 +888,7 @@ export class CodexSessionHandle implements SessionHandle {
     if (ended?.interruptAsked === true && ended.commands.size > 0) {
       this.completing = {
         turn: ended,
-        done: this.completeOnceItsCommandsEnd(ended, outcome, limit, refused, providerFailure),
+        done: this.completeOnceItsCommandsEnd(ended, outcome, limit, refusalFacts, providerFailure),
       }
       return true
     }
@@ -893,7 +897,7 @@ export class CodexSessionHandle implements SessionHandle {
       outcome.message,
       limit,
       undefined,
-      refused,
+      refusalFacts,
       providerFailure,
     )
     return true

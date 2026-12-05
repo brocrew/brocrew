@@ -506,13 +506,13 @@ export class SessionMachine {
      */
     refused?: RefusedLoginSaid,
     providerFailure?: ProviderTurnFailure,
-  ): void {
-    if (this.isTerminal) return
+  ): boolean {
+    if (this.isTerminal) return false
     if (whose === 'the-open-turn' && this.turn) this.turn.absorbsForeignTerminal = false
     if (whose === 'not-the-open-turn' && this.turn && !this.turn.absorbsForeignTerminal) {
       // ⚑ A loop the provider ran for itself, inside our turn: its content was this turn's to show,
       // and its ending is not this turn's. Our message is answered next.
-      return
+      return false
     }
     // ⚑ **Attribution, oldest obligation first (123).** Each of the three ends with exactly one
     // terminal, and this order is what stops one piece of work's ending from being spent on
@@ -532,13 +532,13 @@ export class SessionMachine {
       ))
         this.say(event)
       this.sync()
-      return
+      return true
     }
     if (!this.turn) {
       // 122's branch, still silent — and now it also retires a debt that has nothing left to
       // protect: the aborted work's terminal has landed, and no turn was opened in between.
       this.foreignTerminal = false
-      return
+      return false
     }
     if (this.turn.absorbsForeignTerminal) {
       // ⛔ **This terminal belongs to the work we ended ourselves, not to the turn now open.**
@@ -546,7 +546,7 @@ export class SessionMachine {
       // replacement turn began. Without this the replacement was recorded `failed`, and the aborted
       // turn's `error_during_execution` was shown to the user as that message's reason.
       this.turn.absorbsForeignTerminal = false
-      return
+      return false
     }
     const ended = this.takeTurn()
     for (const event of providerTurnEnding(
@@ -559,6 +559,7 @@ export class SessionMachine {
     ))
       this.say(event, ended)
     this.sync()
+    return true
   }
 
   /**

@@ -1,5 +1,5 @@
 import { TASK_STALL_CAUSES } from './task-contracts'
-import type { TaskStallCause } from './task-contracts'
+import type { TaskStallCause, PieceRow } from './task-contracts'
 import type {
   HolderReconciliationReceipt,
   ReconciliationOutcome,
@@ -111,7 +111,17 @@ export function providerFailureDiagnosis(
   conversation: string,
   cause: string,
   includeRecoveryAdvice = true,
+  because?: NonNullable<PieceRow['providerTurnFailure']>['because'],
+  limit?: NonNullable<PieceRow['providerTurnFailure']>['limit'],
 ): string {
+  if (because === 'blocked-by-provider') {
+    const reset = limit?.resetsAt === undefined ? null : new Date(limit.resetsAt).toJSON()
+    const usage =
+      limit === undefined
+        ? ''
+        : `\nUsage limit reached; ${reset === null ? 'reset time not supplied' : `resets at ${reset}`}.`
+    return `${conversation} ended because the provider blocked the message: ${cause}${usage}`
+  }
   const reason = cause.replace(/[.]$/, '')
   return (
     `${conversation} couldn't run: ${reason}.` +

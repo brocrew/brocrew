@@ -1,6 +1,8 @@
 import { nativeRun, agentInput, workflowInput, runLine } from '../native-run'
 import { splitQualified } from '@brobot2/shared/tool-naming'
 import { CLAUDE_TOOL_NAMING } from './tool-naming'
+import { providerBlockPresentation, providerBlock } from '../provider-block'
+import { providerDescriptor } from '@brobot2/shared'
 import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk'
 import type {
   SystemSubtype,
@@ -263,7 +265,14 @@ export function normalizeMessage(
         ]
       }
       if (message.subtype === 'model_refusal_no_fallback') {
-        return [{ type: 'error', message: refusalNotice(message), fatal: false }]
+        return [
+          {
+            type: 'error',
+            message: refusalNotice(message),
+            fatal: false,
+            presentation: providerBlockPresentation(claudeBlock(message)),
+          },
+        ]
       }
       if (message.subtype === 'informational' && informationalLevel(message) === 'warning') {
         return [{ type: 'error', message: informationalWarning(message), fatal: false }]
@@ -838,9 +847,20 @@ function apiRetryMessage(message: Extract<SDKMessage, { type: 'system' }>): stri
   return `${why}; retrying${parts.length ? ` (${parts.join(', ')})` : ''}`
 }
 
+function refusalDetail(message: Extract<SDKMessage, { type: 'system' }>): string {
+  return readString(message, 'api_refusal_explanation') || readString(message, 'content')
+}
+
+export function claudeBlock(message: Extract<SDKMessage, { type: 'system' }>) {
+  return providerBlock(
+    providerDescriptor('claude').displayName,
+    refusalDetail(message) || readString(message, 'api_refusal_category'),
+  )
+}
+
 function refusalNotice(message: Extract<SDKMessage, { type: 'system' }>): string {
   const category = readString(message, 'api_refusal_category')
-  const detail = readString(message, 'api_refusal_explanation') || readString(message, 'content')
+  const detail = refusalDetail(message)
   const head =
     `claude declined to answer${category ? ` (${category})` : ''}` +
     ` — no fallback model was tried, so this turn produced nothing`
@@ -1105,6 +1125,7 @@ const NOTICE_END = '</task-notification>'
 
 export function claudeResultOutcome(
   message: SDKMessage,
+  blocked = false,
 ): { outcome: 'completed' | 'failed' | 'interrupted'; message?: string } | null {
   if (message.type !== 'result') return null
   if (STOPPED.has(readString(message, 'terminal_reason'))) return { outcome: 'interrupted' }
@@ -1120,6 +1141,7 @@ export function claudeResultOutcome(
       ? errors.filter((error): error is string => typeof error === 'string')
       : []),
   ].filter((detail) => detail.trim() !== '')
+  if (blocked && details.length === 0) return { outcome: 'failed' }
   const detail = details.join('\n') || message.subtype
   return { outcome: 'failed', message: `turn failed: ${detail}` }
 }

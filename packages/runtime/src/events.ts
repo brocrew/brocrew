@@ -101,6 +101,7 @@ export type TurnLimit = NonNullable<Extract<RuntimeEvent, { type: 'turn' }>['lim
 export type ProviderTurnFailure = NonNullable<
   Extract<RuntimeEvent, { type: 'turn' }>['providerFailure']
 >
+export type ProviderTurnBlock = NonNullable<Extract<RuntimeEvent, { type: 'turn' }>['blocked']>
 
 /**
  * What the meter knows, including **not knowing** — the third kind, which has no event.

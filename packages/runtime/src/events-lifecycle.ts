@@ -4,6 +4,7 @@ import { MAX_BACKGROUND_ID, MAX_BACKGROUND_WORK } from './background-work'
 import { MAX_SCHEDULE_PROMPT, MAX_SCHEDULE_TEXT } from './scheduled-work'
 import { sessionRefSchema } from './session-ref'
 import { providerRefusalSchema } from './provider-refusal'
+import { providerBlockSchema } from './provider-block'
 
 /**
  * Provider-session lifecycle. `ended` is RESERVED for the provider session
@@ -60,6 +61,8 @@ export const conversationResetEventSchema = z.object({
 export const turnEventSchema = z.object({
   type: z.literal('turn'),
   state: z.enum(['completed', 'failed', 'interrupted']),
+  /** The adapter observed an explicit provider block; state retains the provider's terminal word. */
+  blocked: providerBlockSchema.optional(),
   /** Codex `turnId` when available; correlation only. */
   turnId: z.string().optional(),
   /** The reason the provider reported for this failed turn, if one was observed. */
@@ -236,6 +239,8 @@ const errorCauseSchema = z.enum(['auth', 'auth_stale'])
 /** Opaque display words and the existing transcript fold outcome, independent of session status. */
 export const errorPresentationSchema = z.object({
   message: z.string(),
+  /** Preserve the notice's existing treatment of provider-supplied words. */
+  providersWords: z.literal(true).optional(),
   level: z.enum(['warn', 'error']).optional(),
   terminal: z.boolean().optional(),
   repeat: z.enum(['each', 'same-message-once']).optional(),

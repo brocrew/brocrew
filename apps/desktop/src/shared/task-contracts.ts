@@ -4,7 +4,7 @@ import type {
   TaskStallCause,
   TaskOutcome,
 } from './work-report-contracts'
-import type { RuntimeEvent } from '@brobot2/runtime'
+import type { RuntimeEvent, ProviderTurnBlock, TurnLimit } from '@brobot2/runtime'
 import type { ActedBy, StopAsker } from './who-did-it'
 import type { ModelAndEffort } from './model-choice-contracts'
 import type { GivenFolder } from './work-folders'
@@ -167,6 +167,8 @@ export interface PieceRow {
     readonly turnOrdinal: number
     readonly message: string
     readonly code?: string
+    readonly because?: ProviderTurnBlock['because']
+    readonly limit?: TurnLimit
   }
   /** Epoch ms of the give — the `at` of the event, not of anything derived from it. */
   readonly givenAt: number
