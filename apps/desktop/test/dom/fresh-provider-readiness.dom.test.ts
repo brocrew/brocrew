@@ -328,6 +328,17 @@ it('shows one clear provider setup action and no unavailable current provider wh
   expect(screen.all('provider-drawer')).toHaveLength(0)
   expect(screen.all('provider-row')).toHaveLength(2)
 })
+/** A front door whose agent default is the Claude key. */
+function startOnTheClaudeKey(runtime: Parameters<NonNullable<Parameters<typeof fixture>[3]>>[0]) {
+  runtime.resolveProviderLaunch = async (input) =>
+    resolveProviderLaunch(
+      input.askedProvider === null
+        ? { ...input, askedProvider: 'claude', askedConnectionId: 'claude:api-key' }
+        : input,
+      null,
+    )
+}
+
 it('keeps the picker accessible when an inherited key is unavailable and another provider is ready', async () => {
   const { screen, create } = fixture(false, false, false, (runtime) => {
     runtime.checkProviderAuth = async ({ provider }) => (provider === 'codex' ? READY : ABSENT)
@@ -341,13 +352,7 @@ it('keeps the picker accessible when an inherited key is unavailable and another
         providerConnectionFixtures().filter((row) => row.provider === provider),
       ).map((row) => ({ ...row, auth: provider === 'codex' ? READY : ABSENT })),
     })
-    runtime.resolveProviderLaunch = async (input) =>
-      resolveProviderLaunch(
-        input.askedProvider === null
-          ? { ...input, askedProvider: 'claude', askedConnectionId: 'claude:api-key' }
-          : input,
-        null,
-      )
+    startOnTheClaudeKey(runtime)
   })
   await settle()
   screen.q('new-conversation').click()
@@ -361,6 +366,41 @@ it('keeps the picker accessible when an inherited key is unavailable and another
   screen.q('model-picker-face').click()
   await settle()
   expect((screen.q('model-picker-choose-codex') as HTMLInputElement).disabled).toBe(false)
+  expect(create).not.toHaveBeenCalled()
+})
+
+it('offers the picker when the default key was removed and the same provider has its sign-in', async () => {
+  const NO_KEY = { state: 'absent', reason: 'Save an API key.' } as const
+  const { screen, create } = fixture(false, false, false, (runtime) => {
+    // With the key gone, an unnamed check asks the sign-in while the agent's default stays the key.
+    const standing = (provider: string, connectionId?: string) =>
+      provider !== 'claude' ? ABSENT : connectionId === 'claude:api-key' ? NO_KEY : READY
+    runtime.checkProviderAuth = async ({ provider, connectionId }) =>
+      standing(provider, connectionId)
+    runtime.providerLaunchChoices = async ({ provider, connectionId }) => ({
+      ...launchFacts(catalogue(provider, provider === 'claude'), standing(provider, connectionId)),
+      defaultConnectionId: provider === 'claude' ? 'claude:api-key' : 'codex:sign-in',
+      connections:
+        provider === 'claude'
+          ? offered(providerConnectionFixtures().filter((row) => row.provider === provider)).map(
+              (row) => ({ ...row, auth: standing(provider, row.id) }),
+            )
+          : [],
+    })
+    startOnTheClaudeKey(runtime)
+  })
+  await settle()
+  screen.q('new-conversation').click()
+  await settle()
+  expect(screen.all('new-provider-setup')).toHaveLength(0)
+  const composer = screen.q('prompt-input') as HTMLTextAreaElement
+  composer.value = 'Keep the fictional Harbor draft.'
+  composer.dispatchEvent(new Event('input', { bubbles: true }))
+  await settle()
+  // Nothing moves to the sign-in by itself: the removed key stays chosen and blocks the send.
+  expect((screen.q('send-prompt') as HTMLButtonElement).disabled).toBe(true)
+  expect(screen.host.textContent).toContain('Save an API key.')
+  expect(screen.all('model-picker-face')).toHaveLength(1)
   expect(create).not.toHaveBeenCalled()
 })
 
