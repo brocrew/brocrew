@@ -136,17 +136,22 @@ export function connectionKeys(inputs: ConnectionKeysInputs): ConnectionKeys & {
     const { setAt } = await apiKeys.refreshStatus(provider, id)
     // An answer about a key replaced meanwhile says nothing of the new one.
     const stale = inputs.revision(provider, id) !== asked || setAt !== current.setAt
-    const answer =
-      !said.ok && said.cannotPay === true
+    if (stale || setAt === null) return { said, changed: false }
+    const answer = said.ok
+      ? said.answeredARequest === true
+        ? 'worked'
+        : undefined
+      : said.cannotPay === true
         ? 'unpaid'
-        : said.ok && said.answeredARequest === true
-          ? 'worked'
+        : said.rejected === true
+          ? 'rejected'
           : undefined
-    return {
-      said,
-      changed:
-        !stale && answer !== undefined && setAt !== null && refusals.note(id, setAt, answer, now()),
-    }
+    // A check that only listed the models still shows the provider takes the key.
+    const changed =
+      answer === undefined
+        ? said.ok && refusals.accepted(id)
+        : refusals.note(id, setAt, answer, now())
+    return { said, changed }
   }
 
   return {
