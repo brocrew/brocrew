@@ -639,6 +639,7 @@ describe('D-029 · the host starts a stopped conversation in time for the jobs i
   })
 
   it('⛔ a start refused because the saved key cannot be read waits for the key to change: no read on a timer, a relaunch reads it once, and one start once it is saved again', async () => {
+    world.control.onTheKey = true
     const [a] = await aFirstLife(async ([first]) => makes(first!, ONE_SHOT_A), 'agent-a')
     if (a === undefined) throw new Error('a conversation was opened')
     const before = handlesOf(a).length
@@ -681,6 +682,7 @@ describe('D-029 · the host starts a stopped conversation in time for the jobs i
   })
 
   it('⚑ a person’s own start is not held back while a wake-up waits for the saved key', async () => {
+    world.control.onTheKey = true
     const [a] = await aFirstLife(async ([first]) => makes(first!, ONE_SHOT_A), 'agent-a')
     if (a === undefined) throw new Error('a conversation was opened')
     const keys = fakeKeys()

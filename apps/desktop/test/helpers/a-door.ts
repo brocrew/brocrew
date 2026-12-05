@@ -129,24 +129,24 @@ export interface DoorPieces {
 }
 
 /**
- * Host dependencies with those pieces behind a door. Without `connectionFor` the host gets no door,
- * and a given launch preparation stands in for the folder and runtime the host then asks for.
+ * Host dependencies with those pieces behind a door. A door already given stays, unless
+ * `connectionFor` asks for one of these; without it, connections are chosen as {@link aDoor} does.
  */
-export function withADoor(deps: RuntimeHostDeps & DoorPieces): RuntimeHostDeps {
-  const { connectionFor, removedConnection, listConnections, prepareProviderLaunch, ...host } = deps
-  if (connectionFor === undefined) {
-    if (prepareProviderLaunch === undefined) return host
-    const prepared = new Map<Provider, AgentRuntime>()
-    return {
-      ...host,
-      prepareProviderHome: async (provider, profileId) => {
-        const launch = await prepareProviderLaunch(provider, profileId, undefined)
-        prepared.set(provider, launch.runtime)
-        return launch.home
-      },
-      createRuntime: (provider) => prepared.get(provider)!,
-    }
-  }
+export function withADoor(
+  deps: Omit<RuntimeHostDeps, 'door'> & { door?: RuntimeHostDeps['door'] } & DoorPieces,
+): RuntimeHostDeps {
+  const {
+    connectionFor: asked,
+    removedConnection,
+    listConnections,
+    prepareProviderLaunch,
+    door: given,
+    ...host
+  } = deps
+  if (asked === undefined && given !== undefined) return { ...host, door: given }
+  const connectionFor: DoorOfTheHost['chosen'] =
+    asked ??
+    ((provider, recorded) => aDoor(() => '', listConnections?.()).chosen(provider, recorded))
   const chosen = new Map<string, ProviderConnection>()
   const keyRefusals = new KeyRefusals()
   const runsOnAKey = (connectionId: string): boolean | undefined =>

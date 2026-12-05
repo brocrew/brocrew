@@ -803,43 +803,6 @@ for (const provider of ['claude', 'codex'] as const) {
     expect(f.create).not.toHaveBeenCalled()
   })
 
-  it(`${provider}: missing named-connection capability cannot fall back to a legacy auth check`, async () => {
-    const check = vi.fn(async () => ({ state: 'unknown' as const, reason: 'Fictional status' }))
-    const f = fixture(undefined, { providerAuth: authOperations(check) }, false)
-    expect(
-      await executeRuntimeCommand(host, sink, {
-        kind: 'checkProviderAuth',
-        provider,
-        connectionId: `${provider}:sign-in`,
-      }),
-    ).toEqual({ state: 'unknown', reason: 'This app build cannot check a named connection.' })
-    expect(check).not.toHaveBeenCalled()
-    expect(f.prepared).not.toHaveBeenCalled()
-    expect(f.create).not.toHaveBeenCalled()
-  })
-
-  it(`${provider}: a named sign-in probe does not join a legacy mode probe`, async () => {
-    const hold = deferred()
-    const probe = vi.fn(async () => {
-      await hold.promise
-      return { state: 'unknown' as const, reason: 'Fictional probe' }
-    })
-    fixture(undefined, { providerAuth: authOperations(probe) })
-    const selected = Reflect.apply(host.checkProviderAuth, host, [
-      provider,
-      'fern',
-      true,
-      `${provider}:sign-in`,
-    ])
-    const legacy = host.checkProviderAuth(provider, 'fern', true)
-    try {
-      await vi.waitFor(() => expect(probe).toHaveBeenCalledTimes(2))
-    } finally {
-      hold.resolve()
-      await Promise.all([selected, legacy])
-    }
-  })
-
   it(`${provider}: aliases of one selected connection still coalesce their manual probes`, async () => {
     const hold = deferred()
     const probe = vi.fn(async () => {

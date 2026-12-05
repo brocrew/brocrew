@@ -1,5 +1,5 @@
 import type { AgentRuntime } from '@brobot2/runtime'
-import type { Provider, ProviderConnection } from '@brobot2/shared'
+import { compatibilityConnectionId, type Provider, type ProviderConnection } from '@brobot2/shared'
 import {
   preparedOnARenewedLogin,
   type DoorOfTheHost,
@@ -27,11 +27,30 @@ export type TestHostDeps = Omit<
   ): string | Promise<string>
   /** The saved connections of the door made here; each provider's sign-in when left out. */
   records?: readonly ProviderConnection[]
+  /** Whether a conversation with nothing picked runs on the provider's built-in key. */
+  keyWhenUnasked?(provider: Provider): boolean
+}
+
+function builtInRecords(methods: readonly ('sign-in' | 'api-key')[]): ProviderConnection[] {
+  return (['claude', 'codex'] as const).flatMap((provider) =>
+    methods.map((authMethod) => ({
+      id: compatibilityConnectionId(provider, authMethod),
+      provider,
+      name: authMethod,
+      authMethod,
+      credentialSource: authMethod === 'api-key' ? 'provider-api-key' : 'provider-sign-in',
+      baseUrl: null,
+      enabled: true,
+      contractVersion: 1,
+    })),
+  )
 }
 
 /** A door whose launch is the test's own home preparation and runtime. */
 export function doorOver(deps: TestHostDeps): HostDoor & DoorOfTheHost {
-  const door: HostDoor = aDoor(() => '', deps.records, {
+  const records =
+    deps.records ?? (deps.keyWhenUnasked ? builtInRecords(['sign-in', 'api-key']) : undefined)
+  const door: HostDoor = aDoor(() => '', records, {
     folder: (connectionId, profileId) =>
       deps.providerHomePath(recordOf(connectionId).provider, profileId),
   })
@@ -42,6 +61,13 @@ export function doorOver(deps: TestHostDeps): HostDoor & DoorOfTheHost {
   }
   return {
     ...door,
+    chosen: (provider, recorded) =>
+      door.chosen(
+        provider,
+        recorded === undefined && deps.keyWhenUnasked?.(provider)
+          ? compatibilityConnectionId(provider, 'api-key')
+          : recorded,
+      ),
     ownStanding: ownStandingOver(door, deps.apiKeys),
     launch: async (
       connectionId: string,

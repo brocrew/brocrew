@@ -56,7 +56,6 @@ function keyPresence(state?: 'saved' | 'throws' | 'unset') {
 
 function fixture(
   provider: Provider,
-  resolver = true,
   auth = true,
   replace?: CopyReplacement,
   options: { keyState?: 'saved' | 'throws' | 'unset'; apiKey?: boolean } = {},
@@ -123,7 +122,7 @@ function fixture(
       prepareProviderHome: async (p, profileId) => (await prepare(p, profileId)).home,
       providerHomePath: (p, profileId) => home(p, profileId),
       prepareProviderLaunch: prepare,
-      ...(resolver ? { connectionFor: resolve } : {}),
+      connectionFor: resolve,
       ...(auth ? { providerAuth: ops } : {}),
       ...(options.keyState === undefined
         ? {}
@@ -228,21 +227,19 @@ for (const id of ['Endpoint A', 'endpoint-a']) {
   })
 }
 
-for (const resolver of [false, true]) {
-  it(`a refusal does not read or replace a copied sign-in with ${resolver ? 'a built-in route' : 'legacy routing'}`, async () => {
-    const f = fixture('codex', resolver)
-    const { created, refuse } = await f.running(resolver ? f.builtin.id : undefined)
-    await refuse()
-    expect(f.credentialHome).not.toHaveBeenCalled()
-    expect(world.store.connectionOf(created.sessionId)).toBe(resolver ? f.builtin.id : null)
-  })
-}
+it('a refusal does not read or replace a copied sign-in with a built-in route', async () => {
+  const f = fixture('codex')
+  const { created, refuse } = await f.running(f.builtin.id)
+  await refuse()
+  expect(f.credentialHome).not.toHaveBeenCalled()
+  expect(world.store.connectionOf(created.sessionId)).toBe(f.builtin.id)
+})
 
 for (const keyState of [undefined, 'saved', 'throws'] as const) {
   for (const opening of ['fresh', 'resume', 'turn'] as const) {
     it(`${opening} never replaces a refused Codex sign-in on selected A with ${keyState ?? 'no'} global key status`, async () => {
       const replace = vi.fn<CopyReplacement>(async () => 'not-tried')
-      const f = fixture('codex', true, true, replace, { keyState })
+      const f = fixture('codex', true, replace, { keyState })
       const home = f.home('codex', 'fern')
       mkdirSync(home, { recursive: true })
       writeFileSync(join(home, 'auth.json'), 'Fictional old sign-in')

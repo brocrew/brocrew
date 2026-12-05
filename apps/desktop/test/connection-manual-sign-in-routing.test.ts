@@ -53,7 +53,7 @@ function deferred<T>() {
   })
   return { promise, resolve }
 }
-function fixture(held = false, resolver = true) {
+function fixture(held = false) {
   world = aServiceWorld()
   world.anAgent('fern', 'normal', 'codex')
   const builtins = listProviderConnections(world.db, 'codex')
@@ -122,7 +122,7 @@ function fixture(held = false, resolver = true) {
       prepareProviderHome: unexpected,
       providerHomePath: (_p, profile) => home(profile),
       providerAuth: ops,
-      ...(resolver ? { connectionFor: selected } : {}),
+      connectionFor: selected,
       openExternal: browser,
       providersMoved: changed,
       listProfiles: () => ['brobot', 'fern', 'pine'],
@@ -185,9 +185,9 @@ it('omitted manual sign-in retains old claim/start arities and signal position',
   ])
   expect(f.start).toHaveBeenCalledExactlyOnceWith('codex', 'fern', expect.any(AbortSignal))
 })
-for (const invalid of ['unknown', 'provider', 'no-resolver'] as const) {
+for (const invalid of ['unknown', 'provider'] as const) {
   it(`${invalid} sign-in selection fails before port/home claims, browser or invalidation`, async () => {
-    const f = fixture(false, invalid !== 'no-resolver')
+    const f = fixture()
     const port = claimResource('oauth:codex', 'Fictional existing flow')
     if (!port.ok) throw new Error('Fixture port already held')
     try {

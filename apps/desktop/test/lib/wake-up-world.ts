@@ -145,6 +145,7 @@ export function aWakeUpWorld() {
         ? {}
         : { closeDrainTimeoutMs: control.closeDrainTimeoutMs }),
       startGapMs: GAP,
+      keyWhenUnasked: () => control.onTheKey === true,
       ...(control.keys === undefined ? {} : { apiKeys: control.keys.deps }),
       idleStopAfterMs,
     })

@@ -291,16 +291,6 @@ for (const owner of ['claude', 'codex'] as const) {
     f.noWork()
   })
 
-  it(`${owner}: an absent qualifier cannot mint an explicit connection default`, async () => {
-    const f = await fixture(owner, { resolver: false })
-    expect(
-      (await f.create({ provider: owner, connectionId: f.a.id, model: `model-global-${owner}` }))[
-        'outcome'
-      ],
-    ).toBe('refused')
-    f.noWork()
-  })
-
   for (const method of ['sign-in', 'api-key'] as const) {
     for (const named of [false, true]) {
       it(`${owner}: ${method === 'sign-in' ? 'builtin connection' : 'builtin API-key connection'} creation ${named ? 'with' : 'without'} a named provider retains legacy rows`, async () => {

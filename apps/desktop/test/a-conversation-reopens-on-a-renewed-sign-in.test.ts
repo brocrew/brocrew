@@ -167,6 +167,7 @@ describe('D-004 · R101 — a login renewed elsewhere reopens the conversation i
                     }
                 : undefined,
           }),
+      keyWhenUnasked: () => keySaved,
       ...(keySaved
         ? {
             apiKeys: {

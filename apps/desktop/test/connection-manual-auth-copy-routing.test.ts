@@ -28,7 +28,7 @@ afterEach(async () => {
   vi.restoreAllMocks()
 })
 
-function fixture(resolver = true) {
+function fixture() {
   world = aServiceWorld()
   world.anAgent('fern', 'normal', 'codex')
   const rows: ProviderConnection[] = ['a', 'b'].map((id) => ({
@@ -100,7 +100,7 @@ function fixture(resolver = true) {
       providersMoved: invalidates,
       prepareProviderHome: noGesture,
       providerHomePath: home,
-      ...(resolver ? { connectionFor: resolve } : {}),
+      connectionFor: resolve,
       providerAuth: {
         credentialHome,
         reprovision: recopy,
@@ -159,9 +159,9 @@ it('an omitted re-copy selection retains old claim and writer arities without re
   expect(readFileSync(f.file(), 'utf8')).toBe(f.fresh)
 })
 
-for (const invalid of ['unknown', 'provider', 'no-resolver'] as const) {
+for (const invalid of ['unknown', 'provider'] as const) {
   it(`${invalid} explicit re-copy is refused before home claims, invalidation or writes`, async () => {
-    const f = fixture(invalid !== 'no-resolver')
+    const f = fixture()
     await expect(
       f.run(
         invalid === 'unknown' ? 'missing-connection' : f.a.id,

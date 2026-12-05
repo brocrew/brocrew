@@ -12,11 +12,7 @@ import { openDatabase, type AppDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { createMemoryService, type MemoryService } from '../src/main/runtime/agent-memory'
-import {
-  RuntimeHost,
-  THE_APP_ITSELF,
-  type RuntimeEventSink,
-} from '../src/main/runtime/runtime-host'
+import { RuntimeHost, THE_APP_ITSELF, type RuntimeEventSink } from './helpers/test-host'
 import { WINDOW_CALLER_PREFIX } from '../src/main/runtime/window-caller'
 
 // This fixture also compiles before the host adopts the existing durable service.

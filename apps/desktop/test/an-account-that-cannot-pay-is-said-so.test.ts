@@ -15,7 +15,7 @@ import {
 import type { SessionStore } from '../src/main/db/session-store'
 import { ApiKeys } from '../src/main/connections/secrets'
 import { aLoginRunsWithoutAKey } from '../src/main/providers/index'
-import { RuntimeHost } from '../src/main/runtime/runtime-host'
+import { RuntimeHost } from './helpers/test-host'
 import { theStallAndItsAsk } from '../src/main/runtime/reply-rails'
 import { applyEvent, createTranscript, type NoticeItem } from '../src/renderer/src/lib/transcript'
 import { type ApiKeyCheck, type ProvidersChangedMessage } from '../src/shared/runtime-ipc'
@@ -286,6 +286,7 @@ describe('§4 · Providers stops calling the key ready, until a turn or a check 
     const issued = new FakeProviderSessions()
     host = scratch.host({
       apiKeys: keys,
+      keyWhenUnasked: (provider) => keys.status(provider).set,
       providersMoved: (message) => moved.push(message),
       askTheProvider: async () => {
         checksStarted++
@@ -307,20 +308,23 @@ describe('§4 · Providers stops calling the key ready, until a turn or a check 
   const turnsIn = (sessionId: string): number =>
     store.events(sessionId).filter((one) => one.event.type === 'turn').length
 
-  /** A message to a conversation, and its turn as the test ends it. */
-  const aTurnOn = async (
-    sessionId: string,
-    ending: (machine: SessionMachine) => void,
-  ): Promise<string[]> => {
+  /** A message handed to the provider; the answer ends its turn as the test says. */
+  const aTurnSentOn = async (sessionId: string) => {
     const before = turnsIn(sessionId)
     const { machine, sent } = controls.get(handleOf.get(sessionId)!)!
     const count = sent.length
     await host.send(sessionId, 'hello', window)
     await waitFor(() => sent.length === count + 1, 'the message to reach the provider')
-    ending(machine)
-    await waitFor(() => turnsIn(sessionId) === before + 1, 'the turn row')
-    return sent
+    return async (ending: (machine: SessionMachine) => void): Promise<string[]> => {
+      ending(machine)
+      await waitFor(() => turnsIn(sessionId) === before + 1, 'the turn row')
+      return sent
+    }
   }
+
+  /** A message to a conversation, and its turn as the test ends it. */
+  const aTurnOn = async (sessionId: string, ending: (machine: SessionMachine) => void) =>
+    (await aTurnSentOn(sessionId))(ending)
 
   const handleOf = new Map<string, FakeSessionHandle>()
   const aConversation = async (provider: Provider = 'claude'): Promise<string> => {
@@ -397,21 +401,23 @@ describe('§4 · Providers stops calling the key ready, until a turn or a check 
 
   it('🔴 a refusal from a conversation still on a key replaced since marks nothing', async () => {
     const { sessionId } = await aTurnEndingAs(refusedForBilling)
+    const endIt = await aTurnSentOn(sessionId)
     keySavedAt = Date.now()
     await host.setApiKey('claude', 'sk-ant-another-fake')
     expect(await host.apiKeyStatus('claude')).not.toHaveProperty('refusedForBilling')
-    // The same conversation, still on the first key, is refused again.
-    await aTurnOn(sessionId, refusedForBilling)
+    // The turn already running on the first key is refused again.
+    await endIt(refusedForBilling)
     expect(await host.apiKeyStatus('claude')).not.toHaveProperty('refusedForBilling')
   })
 
   it('🔴 a turn that works on a conversation started before the key leaves the refusal standing', async () => {
     const older = await aConversation()
+    const endOlder = await aTurnSentOn(older)
     keySavedAt = Date.now()
     await host.setApiKey('claude', 'sk-ant-another-fake')
     await aTurnEndingAs(refusedForBilling)
     expect((await host.apiKeyStatus('claude')).refusedForBilling).toBeDefined()
-    await aTurnOn(older, (machine) => machine.completeTurn('completed'))
+    await endOlder((machine) => machine.completeTurn('completed'))
     expect((await host.apiKeyStatus('claude')).refusedForBilling).toBeDefined()
   })
 

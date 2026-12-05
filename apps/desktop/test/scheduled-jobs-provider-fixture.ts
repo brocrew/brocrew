@@ -30,6 +30,8 @@ interface ProviderControl {
   writeAttempts?: (kept: KeptAttempts) => Promise<void>
   /** While set, the host has a saved key, read as a launch begins, before anything starts. */
   keys?: FakeKeys
+  /** While set, a conversation with nothing picked runs on the provider's built-in key. */
+  onTheKey?: boolean
 }
 
 type KeyDeps = NonNullable<ConstructorParameters<typeof RuntimeHost>[0]['apiKeys']>

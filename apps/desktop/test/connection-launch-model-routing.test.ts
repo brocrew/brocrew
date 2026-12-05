@@ -31,7 +31,6 @@ afterEach(async () => {
 
 function fixture(
   provider: Provider,
-  namedConnections = true,
   scopedHomes = false,
   effortForA = 'medium',
   readNative = false,
@@ -110,7 +109,7 @@ function fixture(
       prepareProviderHome: prepareHome,
       providerHomePath: scopedHomes ? homeOf : prepareHome,
       prepareProviderLaunch: prepare,
-      ...(namedConnections ? { connectionFor: resolve } : {}),
+      connectionFor: resolve,
       listProfiles: () => ['brobot', 'fern'],
       resolveCwd: () => world.folder,
       readProviderConfig: fixtureProviderConfig,
@@ -210,23 +209,6 @@ for (const provider of ['claude', 'codex'] as const) {
     expect(f.prepare).not.toHaveBeenCalled()
   })
 
-  it(`${provider}: agent default save keeps absent-resolver compatibility`, async () => {
-    const f = fixture(provider, false)
-    expect(
-      await host.setAgentModelAndEffort('fern', {
-        provider,
-        model: 'shared-model',
-        effort: 'low',
-        connectionId: f.a.id,
-      }),
-    ).toEqual({
-      ok: true,
-      choice: { provider, model: 'shared-model', effort: 'low', connectionId: f.a.id },
-    })
-    expect(f.resolve).not.toHaveBeenCalled()
-    expect(f.prepare.mock.calls.every((call) => call[2] === undefined)).toBe(true)
-  })
-
   for (const profile of ['fern', 'missing-agent']) {
     it(`${provider}: invalid default connection rejects before ${profile} admission, probes or writes`, async () => {
       const f = fixture(provider)
@@ -296,7 +278,7 @@ for (const provider of ['claude', 'codex'] as const) {
 
   for (const action of ['preview', 'delete'] as const) {
     it(`${provider}: ${action} on an added connection finds its files in the agent's folder`, async () => {
-      const f = fixture(provider, true, true)
+      const f = fixture(provider, true)
       const created = await f.closedOn()
       const thread = world.store.recordedOne(created.sessionId)?.providerSessionId
       if (thread == null) throw new Error('The fixture has no provider reference')
@@ -329,7 +311,7 @@ for (const provider of ['claude', 'codex'] as const) {
   }
 
   it(`${provider}: recorded import reads the transcript without preparation`, async () => {
-    const f = fixture(provider, true, true, 'medium', true)
+    const f = fixture(provider, true, 'medium', true)
     const id = 'fictional-import'
     const thread = '11111111-1111-4111-8111-111111111111'
     recordedOn(provider, id, thread, f.a.id)
@@ -367,7 +349,7 @@ for (const provider of ['claude', 'codex'] as const) {
   })
 
   it(`${provider}: file operations keep built-ins and legacy NULL in their original home`, async () => {
-    const f = fixture(provider, true, true)
+    const f = fixture(provider, true)
     for (const id of [`${provider}:sign-in`, `${provider}:api-key`, null]) {
       const created = await f.closedOn(id ?? `${provider}:sign-in`)
       if (id === null)
@@ -399,7 +381,7 @@ for (const provider of ['claude', 'codex'] as const) {
   })
 
   it(`${provider}: user-home file and import controls stay outside managed lookup`, async () => {
-    const f = fixture(provider, true, true)
+    const f = fixture(provider, true)
     const created = await f.closedOn()
     world.db
       .prepare('UPDATE provider_session SET adopted_at=?,profile_id=NULL WHERE id=?')
@@ -420,7 +402,7 @@ for (const provider of ['claude', 'codex'] as const) {
   })
 
   it(`${provider}: a nonadopted NULL profile uses the managed default home for files`, async () => {
-    const f = fixture(provider, true, true)
+    const f = fixture(provider, true)
     const created = await f.closedOn(`${provider}:sign-in`)
     world.db
       .prepare('UPDATE provider_session SET profile_id=NULL WHERE id=?')
@@ -478,7 +460,7 @@ for (const provider of ['claude', 'codex'] as const) {
   }
 
   it(`${provider}: an unlisted recorded model uses A's own fallback effort`, async () => {
-    const f = fixture(provider, true, false, 'high')
+    const f = fixture(provider, false, 'high')
     const created = await f.closedOn()
     world.store.setReasoningEffort(created.sessionId, null)
     const changed = await host.setSessionSetting(
@@ -516,7 +498,7 @@ for (const provider of ['claude', 'codex'] as const) {
   })
 
   it(`${provider}: a legacy row with no profile still reads a managed default home`, async () => {
-    const f = fixture(provider, true, true)
+    const f = fixture(provider, true)
     const created = await f.closedOn(`${provider}:sign-in`)
     world.db
       .prepare('UPDATE provider_session SET profile_id=NULL,connection_id=NULL WHERE id=?')
@@ -536,7 +518,7 @@ for (const provider of ['claude', 'codex'] as const) {
 
   for (const adopted of [false, true]) {
     it(`${provider}: a recorded ${adopted ? 'managed adoption' : 'conversation'} on A reads the agent's one folder`, async () => {
-      const f = fixture(provider, true, true)
+      const f = fixture(provider, true)
       const created = await f.closedOn()
       expect(created.providerHome).toBe(join(world.folder, 'provider-homes', 'fern', provider))
       if (adopted)
@@ -554,7 +536,7 @@ for (const provider of ['claude', 'codex'] as const) {
   }
 
   it(`${provider}: a user-home adoption bypasses managed home lookup even with a stored ID`, async () => {
-    const f = fixture(provider, true, true)
+    const f = fixture(provider, true)
     const created = await f.closedOn()
     world.db
       .prepare('UPDATE provider_session SET adopted_at=?,profile_id=NULL WHERE id=?')
@@ -569,7 +551,7 @@ for (const provider of ['claude', 'codex'] as const) {
   })
 
   it(`${provider}: recorded built-ins and legacy NULL keep the original home without adopting today's endpoint`, async () => {
-    const f = fixture(provider, true, true)
+    const f = fixture(provider, true)
     for (const id of [`${provider}:sign-in`, `${provider}:api-key`, null]) {
       const created = await f.closedOn(id ?? `${provider}:sign-in`)
       if (id === null)
@@ -633,36 +615,6 @@ for (const provider of ['claude', 'codex'] as const) {
       expect(f.prepare).toHaveBeenCalledTimes(before + (opening === 'fresh' ? 1 : 2))
     })
   }
-
-  it(`${provider}: an absent connection resolver keeps the legacy resume ledger-read order`, async () => {
-    const f = fixture(provider, false)
-    world.store.setModelChoice('fern', null)
-    const created = await host.createSession(
-      {
-        provider,
-        profileId: 'fern',
-        cwd: world.folder,
-        model: 'shared-model',
-        reasoningEffort: 'medium',
-      },
-      world.window,
-    )
-    await host.close(created.sessionId, world.window)
-    f.prepare.mockClear()
-    const read = vi.spyOn(world.store, 'connectionOf')
-    const resumed = await host.resumeSession(created.sessionId, world.window)
-    expect(f.prepare).toHaveBeenCalledExactlyOnceWith(provider, 'fern', undefined)
-    expect(read).toHaveBeenCalledExactlyOnceWith(created.sessionId)
-    expect(f.prepare.mock.invocationCallOrder[0]).toBeLessThan(
-      read.mock.invocationCallOrder[0] ?? 0,
-    )
-    expect(f.resolve).not.toHaveBeenCalled()
-    expect(resumed).not.toHaveProperty('connectionId')
-    expect(f.resumed().at(-1)?.[1]).toMatchObject({
-      model: 'shared-model',
-      reasoningEffort: 'medium',
-    })
-  })
 
   for (const named of [false, true]) {
     it(`${provider}: a fresh ${named ? 'named model' : 'default'} uses the selected endpoint's effort and rows`, async () => {
@@ -760,7 +712,7 @@ for (const provider of ['claude', 'codex'] as const) {
 }
 
 function imageFixture(connectionId: string | null, savedPath = false) {
-  const f = fixture('codex', true, true, 'medium', true)
+  const f = fixture('codex', true, 'medium', true)
   const id = 'fictional-image-record'
   const thread = '22222222-2222-4222-8222-222222222222'
   const imageId = 'call_fictional_image'
@@ -867,7 +819,7 @@ for (const action of ['import', 'rebuild'] as const) {
 
 for (const provider of ['claude', 'codex'] as const) {
   it(`${provider}: a transcript without images performs no extra home lookup`, async () => {
-    const f = fixture(provider, true, true, 'medium', true)
+    const f = fixture(provider, true, 'medium', true)
     const id = 'fictional-text-record'
     const thread = '33333333-3333-4333-8333-333333333333'
     recordedOn(provider, id, thread, f.a.id)

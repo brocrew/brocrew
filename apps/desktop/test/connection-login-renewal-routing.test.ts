@@ -19,7 +19,7 @@ afterEach(async () => {
 })
 
 async function fixture(
-  mode: 'sign-in' | 'api-key' | 'legacy',
+  mode: 'sign-in' | 'api-key',
   global: 'saved' | 'throws' | 'unset',
   cause: 'auth' | 'auth_stale' = 'auth',
   marksKey = mode === 'api-key',
@@ -116,7 +116,7 @@ async function fixture(
       prepareProviderLaunch: prepare,
       providerHomePath: (provider, profileId) =>
         deriveProviderHome(world.folder, { provider, profileId }),
-      ...(mode === 'legacy' ? {} : { connectionFor: () => row }),
+      connectionFor: () => row,
       loginRenewal: (provider) =>
         provider === 'claude'
           ? {
@@ -146,7 +146,7 @@ async function fixture(
         profileId: 'fern',
         cwd: world.folder,
         approvalMode: 'ask',
-        ...(mode === 'legacy' ? {} : { connectionId: row.id }),
+        connectionId: row.id,
       },
       world.window,
     )
@@ -210,7 +210,7 @@ async function fixture(
   }
 }
 
-for (const mode of ['sign-in', 'api-key', 'legacy'] as const) {
+for (const mode of ['sign-in', 'api-key'] as const) {
   for (const global of ['saved', 'throws', 'unset'] as const) {
     for (const opening of ['fresh', 'resume'] as const) {
       it(`${mode}/${global}: ${opening} preparation renews only its selected login mode`, async () => {
@@ -221,17 +221,15 @@ for (const mode of ['sign-in', 'api-key', 'legacy'] as const) {
           f.clear()
           await host.resumeSession(created.sessionId, world.window)
         }
-        const expected = mode === 'sign-in' || (mode === 'legacy' && global === 'unset')
+        const expected = mode === 'sign-in'
         expect(f.renew).toHaveBeenCalledTimes(expected ? 1 : 0)
         expect(f.prepareRenewal).toHaveBeenCalledTimes(expected ? 1 : 0)
         expect(f.order[0]).toBe(expected ? 'renew' : 'prepare')
         if (expected) expect(f.order.indexOf('renew')).toBeLessThan(f.order.indexOf('prepare'))
-        if (mode !== 'legacy') expect(f.keyStatus).not.toHaveBeenCalled()
+        expect(f.keyStatus).not.toHaveBeenCalled()
         expect(f.noKeyOperation).not.toHaveBeenCalled()
-        expect(f.prepare.mock.calls.at(-1)?.[2]).toBe(mode === 'legacy' ? undefined : f.row)
-        expect(world.store.connectionOf(created.sessionId)).toBe(
-          mode === 'legacy' ? null : f.row.id,
-        )
+        expect(f.prepare.mock.calls.at(-1)?.[2]).toBe(f.row)
+        expect(world.store.connectionOf(created.sessionId)).toBe(f.row.id)
       })
     }
     for (const cause of ['auth', 'auth_stale'] as const) {
@@ -240,7 +238,7 @@ for (const mode of ['sign-in', 'api-key', 'legacy'] as const) {
         const created = await f.create()
         f.clear()
         await f.fail(created.sessionId)
-        const expected = mode === 'sign-in' || (mode === 'legacy' && global === 'unset')
+        const expected = mode === 'sign-in'
         await f.settled(created.sessionId, expected || cause === 'auth_stale')
         expect(f.renewRejected).toHaveBeenCalledTimes(expected ? 1 : 0)
         expect(f.resume).toHaveBeenCalledTimes(expected ? 1 : 0)
@@ -248,11 +246,9 @@ for (const mode of ['sign-in', 'api-key', 'legacy'] as const) {
           world.store.events(created.sessionId).some(({ event }) => event.type === 'reopened'),
         ).toBe(expected)
         if (!expected) expect(f.renew).not.toHaveBeenCalled()
-        if (mode !== 'legacy') expect(f.keyStatus).not.toHaveBeenCalled()
+        expect(f.keyStatus).not.toHaveBeenCalled()
         expect(f.noKeyOperation).not.toHaveBeenCalled()
-        expect(world.store.connectionOf(created.sessionId)).toBe(
-          mode === 'legacy' ? null : f.row.id,
-        )
+        expect(world.store.connectionOf(created.sessionId)).toBe(f.row.id)
       })
     }
   }

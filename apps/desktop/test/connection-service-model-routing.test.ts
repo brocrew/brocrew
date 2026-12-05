@@ -142,13 +142,6 @@ for (const provider of ['claude', 'codex'] as const) {
       effort: 'medium',
     },
     {
-      name: 'keeps the legacy NULL path without a resolver',
-      kind: 'wrong-model',
-      route: null,
-      expected: 'model-b',
-      effort: 'high',
-    },
-    {
       name: 'keeps the built-in sign-in family',
       kind: 'wrong-model',
       route: 'sign-in',
@@ -165,9 +158,7 @@ for (const provider of ['claude', 'codex'] as const) {
   ] as const) {
     it(`${provider}: the next service piece ${scenario.name}`, async () => {
       const connectionId =
-        scenario.route === 'endpoint-a' || scenario.route === null
-          ? scenario.route
-          : `${provider}:${scenario.route}`
+        scenario.route === 'endpoint-a' ? scenario.route : `${provider}:${scenario.route}`
       fixture(provider, connectionId)
       const caller = await world.aPersonOpens(host, 'caller')
       const one = accepted(

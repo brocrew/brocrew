@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
 import { FakeProviderSessions, FakeRuntime } from '@brobot2/runtime/testing'
 import type { Provider, ProviderConnection } from '@brobot2/shared'
@@ -7,6 +10,7 @@ import {
   removedProviderConnection,
   resolveProviderConnection,
 } from '../src/main/connections/records'
+import { ApiKeys } from '../src/main/connections/secrets'
 import { doorOverModules, type ProviderModules } from '../src/main/providers/index'
 import { RuntimeHost, type RuntimeEventSink } from '../src/main/runtime/runtime-host'
 import { aServiceWorld, type AServiceWorld } from './helpers/a-service-world'
@@ -31,7 +35,8 @@ const sink: RuntimeEventSink = {
   sendLiveness: () => {},
 }
 
-function fixture() {
+/** With `keys`, this computer holds no sign-in, and an unasked choice reads them for a saved one. */
+function fixture(keys?: ApiKeys) {
   world = aServiceWorld()
   const native = new FakeProviderSessions()
   const homeOf = syntheticProviderHome(() => world.folder)
@@ -56,7 +61,12 @@ function fixture() {
     connections: {
       list: () => listProviderConnections(world.db, provider),
       resolve: (connectionId?: string | null) =>
-        resolveProviderConnection(world.db, { provider, connectionId, keySaved: false }),
+        resolveProviderConnection(world.db, {
+          provider,
+          connectionId,
+          keySaved: keys?.status(provider).set === true,
+          ...(keys ? { signInHeld: () => false } : {}),
+        }),
     },
     prepareLaunch: async (profileId: string, connection: ProviderConnection) => {
       launched.push(connection.id)
@@ -76,6 +86,7 @@ function fixture() {
       { list: () => [], kinds: () => [] },
       (provider, connectionId) => removedProviderConnection(world.db, provider, connectionId),
       () => 0,
+      { status: (provider, connectionId) => keys!.status(provider, connectionId) },
     ),
     providerHomePath: homeOf,
     listProfiles: () => ['brobot', 'fern'],
@@ -110,6 +121,30 @@ for (const provider of ['claude', 'codex'] as const) {
 
     expect(f.launched.at(-1)).toBe(added.id)
     expect(f.renewed).toEqual([])
+  })
+
+  it(`${provider}: with a saved key and no sign-in, an unasked start and model read run on the key`, async () => {
+    const folder = mkdtempSync(join(tmpdir(), 'fictional-door-keys-'))
+    try {
+      const keys = await ApiKeys.open(folder)
+      expect(await keys.set(provider, 'sk-fictional-door-key-0000000000')).toBeNull()
+      const f = fixture(keys)
+
+      await host.modelList(provider, 'fern')
+      const { sessionId } = await host.createSession({ provider, profileId: 'fern' }, sink)
+
+      expect(new Set(f.launched)).toEqual(new Set([`${provider}:api-key`]))
+      expect(world.store.connectionOf(sessionId)).toBe(`${provider}:api-key`)
+      expect(f.renewed).toEqual([])
+
+      // The key removed: the next unasked start is on the sign-in, and the one on the key stays.
+      await keys.remove(provider)
+      await host.createSession({ provider, profileId: 'fern' }, sink)
+      expect(f.launched.at(-1)).toBe(`${provider}:sign-in`)
+      expect(world.store.connectionOf(sessionId)).toBe(`${provider}:api-key`)
+    } finally {
+      rmSync(folder, { recursive: true, force: true })
+    }
   })
 
   it(`${provider}: a model read is a launch on one connection`, async () => {

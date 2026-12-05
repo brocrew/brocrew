@@ -7,7 +7,7 @@ import { FakeProviderSessions, type FakeSessionHandle } from '@brobot2/runtime/t
 import type { Provider } from '@brobot2/shared'
 import { openDatabase, type AppDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
-import { resolveProviderConnection } from '../src/main/connections/records'
+import { listProviderConnections, resolveProviderConnection } from '../src/main/connections/records'
 import { createSessionStore } from '../src/main/db/session-store'
 import { usageKeptIn } from '../src/main/provider-usage-file'
 import { RuntimeHost, THE_APP_ITSELF } from './helpers/test-host'
@@ -35,6 +35,8 @@ function hostOn(apiKeys?: ApiKeys, lookAtTheLimitAgainMs?: number): RuntimeHost 
       ...neutralHostDeps(() => directory),
       ...(apiKeys === undefined ? {} : { apiKeys }),
       store: createSessionStore(db),
+      listConnections: () =>
+        (['claude', 'codex'] as const).flatMap((name) => listProviderConnections(db, name)),
       connectionFor: (provider, connectionId) =>
         resolveProviderConnection(db, {
           provider,

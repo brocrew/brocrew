@@ -191,10 +191,18 @@ describe('a usage reading belongs to the account it was read on', () => {
           usedPercent: 3,
           resetsAt: null,
           at: clock,
+          connectionId: 'codex:sign-in',
         },
       ])
       expect(keptReadings('codex')).toEqual([
-        { window: 'a 7-day window', usedPercent: 3, resetsAt: null, at: clock, account: OTHER },
+        {
+          window: 'a 7-day window',
+          usedPercent: 3,
+          resetsAt: null,
+          at: clock,
+          account: OTHER,
+          connectionId: 'codex:sign-in',
+        },
       ])
     })
   })
@@ -271,7 +279,14 @@ describe('a usage reading belongs to the account it was read on', () => {
         { window: 'seven_day', usedPercent: 84, resetsAt: null },
       ])
       expect(keptReadings()).toEqual([
-        { window: 'seven_day', usedPercent: 84, resetsAt: clock + WEEK, at: clock, account: id },
+        {
+          window: 'seven_day',
+          usedPercent: 84,
+          resetsAt: clock + WEEK,
+          at: clock,
+          account: id,
+          connectionId: 'claude:sign-in',
+        },
       ])
     })
 
