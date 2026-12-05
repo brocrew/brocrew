@@ -1,11 +1,7 @@
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { openDatabase, type AppDatabase } from '../src/main/db/connection'
-import { applyMigrations } from '../src/main/db/migrate'
-import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
+import type { AppDatabase } from '../src/main/db/connection'
+import type { SessionStore } from '../src/main/db/session-store'
+import { idleConversation, scratchStore } from './helpers/scratch-host'
 
 /**
  * **D-030 · a held message the launch sweep keeps, and the one it settles.**
@@ -16,48 +12,23 @@ import { createSessionStore, type SessionStore } from '../src/main/db/session-st
  * paired case, or the rule would be "never settle anything".
  */
 
-const migrations = join(dirname(fileURLToPath(import.meta.url)), '../src/main/db/migrations')
 const NOTHING_RUNNING: ReadonlySet<string> = new Set()
 const AT = 1_700_000_000_000
 
 describe('D-030 · the launch sweep and a message held for a next start', () => {
-  let dir: string
   let db: AppDatabase
   let store: SessionStore
+  let close: () => void
 
   beforeEach(() => {
-    dir = mkdtempSync(join(tmpdir(), 'brobot2-kept-'))
-    db = openDatabase(join(dir, 'db.sqlite'))
-    applyMigrations(db, migrations)
-    store = createSessionStore(db)
+    ;({ db, store, close } = scratchStore('brobot2-kept-'))
   })
 
-  afterEach(() => {
-    db.close()
-    rmSync(dir, { recursive: true, force: true })
-  })
+  afterEach(() => close())
 
   /** A conversation with a ref, its row `idle`, and `rows` appended after its start. */
-  function conversation(id: string, rows: Parameters<SessionStore['append']>[2][]): void {
-    store.create({
-      id,
-      provider: 'claude',
-      cwd: '/work',
-      approvalMode: 'ask',
-      profileId: 'default',
-    })
-    const all = [
-      {
-        type: 'session',
-        state: 'started',
-        ref: { provider: 'claude', sessionId: `p_${id}`, cwd: '/work', rotation: 0 },
-      },
-      { type: 'launched' },
-      { type: 'status', state: 'idle' },
-      ...rows,
-    ] as Parameters<SessionStore['append']>[2][]
-    all.forEach((event, ordinal) => store.append(id, ordinal, event, AT + ordinal))
-  }
+  const conversation = (id: string, rows: Parameters<SessionStore['append']>[2][]): void =>
+    idleConversation(store, id, rows, AT)
 
   const queued = (messageId: string, forItsNextStart: boolean) =>
     ({

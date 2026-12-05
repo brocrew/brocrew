@@ -1,11 +1,7 @@
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { type AppDatabase, openDatabase } from '../src/main/db/connection'
-import { applyMigrations } from '../src/main/db/migrate'
-import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
+import type { AppDatabase } from '../src/main/db/connection'
+import type { SessionStore } from '../src/main/db/session-store'
+import { scratchStore, storedConversation } from './helpers/scratch-host'
 
 /**
  * # F046 · the store's two doors for the files kept before titles were taken
@@ -21,9 +17,6 @@ import { createSessionStore, type SessionStore } from '../src/main/db/session-st
  * `addResource`, which always carries a title.
  */
 
-const here = dirname(fileURLToPath(import.meta.url))
-const migrationsFolder = join(here, '../src/main/db/migrations')
-
 describe('F046 · untitledResources and titleResource', () => {
   let userData: string
   let db: AppDatabase
@@ -32,18 +25,14 @@ describe('F046 · untitledResources and titleResource', () => {
   let piece: string
   let planted: number
   const tick = (): number => clock++
+  let close: () => void
 
   beforeEach(() => {
-    userData = mkdtempSync(join(tmpdir(), 'brobot2-f046-store-'))
-    db = openDatabase(join(userData, 'brobot2.sqlite'))
-    applyMigrations(db, migrationsFolder)
     clock = 4_600_000
-    store = createSessionStore(db, tick)
+    ;({ folder: userData, db, store, close } = scratchStore('brobot2-f046-store-', tick))
     planted = 0
     // ⚑ A conversation a person started owns a root: the piece every row below is kept on.
-    store.create({
-      id: 'sess_keeper',
-      provider: 'claude',
+    storedConversation(store, 'sess_keeper', {
       cwd: userData,
       approvalMode: 'auto',
       profileId: 'keeper',
@@ -53,10 +42,7 @@ describe('F046 · untitledResources and titleResource', () => {
     piece = root.piece
   })
 
-  afterEach(() => {
-    db.close()
-    rmSync(userData, { recursive: true, force: true })
-  })
+  afterEach(() => close())
 
   /** A row as a build before D-026 wrote it: no title at all. */
   const plantUntitled = (name: string): string => {

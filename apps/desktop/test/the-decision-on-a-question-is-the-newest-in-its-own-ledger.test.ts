@@ -1,14 +1,9 @@
 import type { TranscriptEvent } from '../src/shared/conversation-events'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { type AppDatabase, openDatabase } from '../src/main/db/connection'
-import { applyMigrations } from '../src/main/db/migrate'
-import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 
 import type { ActedBy } from '../src/shared/who-did-it'
+import type { SessionStore } from '../src/main/db/session-store'
+import { scratchStore, storedConversation } from './helpers/scratch-host'
 
 /**
  * # F026 · `SessionStore.theDecisionOn` — how one question was decided, and by whom
@@ -20,36 +15,28 @@ import type { ActedBy } from '../src/shared/who-did-it'
  *
  * ⚑ Real SQLite over the real migrations, rows written through the store's own `append`; no host.
  */
-const here = dirname(fileURLToPath(import.meta.url))
-const migrationsFolder = join(here, '../src/main/db/migrations')
 
 const A_PERSON: ActedBy = { who: 'a-person' }
 const THE_TOP: ActedBy = { who: 'an-agent', agent: 'sess_top' }
 
 describe('F026 · theDecisionOn reads the newest decision on one question, in one ledger', () => {
   let userData: string
-  let db: AppDatabase
   let store: SessionStore
   let clock: number
   let ordinals: Map<string, number>
   const tick = (): number => clock++
+  let close: () => void
 
   beforeEach(() => {
-    userData = mkdtempSync(join(tmpdir(), 'brobot2-f026-store-'))
-    db = openDatabase(join(userData, 'brobot2.sqlite'))
-    applyMigrations(db, migrationsFolder)
     clock = 9_000_000
     ordinals = new Map()
-    store = createSessionStore(db, tick)
+    ;({ folder: userData, store, close } = scratchStore('brobot2-f026-store-', tick))
   })
 
-  afterEach(() => {
-    db.close()
-    rmSync(userData, { recursive: true, force: true })
-  })
+  afterEach(() => close())
 
   const aConversation = (id: string): string => {
-    store.create({ id, provider: 'claude', cwd: userData, approvalMode: 'ask', profileId: 'p' })
+    storedConversation(store, id, { cwd: userData, profileId: 'p' })
     return id
   }
 

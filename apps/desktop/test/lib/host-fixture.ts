@@ -351,10 +351,12 @@ export function fixtureStoreStatements(prefix: string) {
     prepared.push(sql)
     return prepare(sql)
   }) as typeof db.prepare
-  createSessionStore(db, () => 1)
+  const store = createSessionStore(db, () => 1)
   ;(db as unknown as { prepare: typeof db.prepare }).prepare = prepare
   return {
+    folder,
     db,
+    store,
     prepared,
     close: () => {
       db.close()

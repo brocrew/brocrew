@@ -1,13 +1,15 @@
 import type { TranscriptEvent } from '../src/shared/conversation-events'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { openDatabase, type AppDatabase } from '../src/main/db/connection'
-import { applyMigrations } from '../src/main/db/migrate'
-import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
+import { describe, expect, it } from 'vitest'
 import { exchangePreviewLines } from '../src/shared/last-exchange'
+import {
+  ID,
+  background,
+  db,
+  put,
+  says,
+  store,
+  useAWokenConversation,
+} from './helpers/woken-conversation'
 
 /**
  * # 🔴 F080 — a turn its provider started, in the store: what it followed, where it stands, and
@@ -29,27 +31,8 @@ import { exchangePreviewLines } from '../src/shared/last-exchange'
  * ⚑ Planted straight into the store, in the order the machine and the host write them.
  */
 
-const here = dirname(fileURLToPath(import.meta.url))
-const migrationsDir = join(here, '../src/main/db/migrations')
-const ID = 'sess_woken'
 const X = 'Background command "sleep 20" completed (exit code 0)'
 
-let userData: string
-let db: AppDatabase
-let store: SessionStore
-let clock: number
-let ordinal: number
-
-const put = (...events: TranscriptEvent[]): void => {
-  for (const event of events) store.append(ID, ordinal++, event, (clock += 1_000))
-}
-const says = (text: string): TranscriptEvent => ({ type: 'assistant_message', text })
-const background = (summary: string): TranscriptEvent =>
-  ({
-    type: 'background_work',
-    ended: { id: 'b1', outcome: 'completed', summary },
-    source: 'task_notification',
-  }) as TranscriptEvent
 const wakeEnds: TranscriptEvent = { type: 'turn', state: 'completed', startedBy: 'the-provider' }
 
 /** What each wake in the transcript followed, oldest first. */
@@ -65,26 +48,7 @@ const column = (): string =>
   (db.prepare(`SELECT status FROM provider_session WHERE id = ?`).get(ID) as { status: string })
     .status
 
-beforeEach(() => {
-  userData = mkdtempSync(join(tmpdir(), 'brobot2-wake-followed-'))
-  db = openDatabase(join(userData, 'brobot2.sqlite'))
-  applyMigrations(db, migrationsDir)
-  clock = 5_000_000
-  ordinal = 0
-  store = createSessionStore(db, () => clock)
-  store.create({
-    id: ID,
-    provider: 'claude',
-    cwd: userData,
-    approvalMode: 'ask',
-    profileId: 'worker',
-  })
-})
-
-afterEach(() => {
-  db.close()
-  rmSync(userData, { recursive: true, force: true })
-})
+useAWokenConversation('brobot2-wake-followed-')
 
 describe('§1 · what a wake followed is bounded by the turn before it — each bound alone', () => {
   it('🔴 a message’s turn that never ended bounds it at its OPENING', () => {

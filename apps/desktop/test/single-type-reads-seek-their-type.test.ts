@@ -1,13 +1,8 @@
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { openDatabase, type AppDatabase } from '../src/main/db/connection'
-import { applyMigrations } from '../src/main/db/migrate'
-import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
-
-const migrations = join(dirname(fileURLToPath(import.meta.url)), '../src/main/db/migrations')
+import type { AppDatabase } from '../src/main/db/connection'
+import type { SessionStore } from '../src/main/db/session-store'
+import { fixtureStoreStatements } from './lib/host-fixture'
+import { storedConversation } from './helpers/scratch-host'
 
 /**
  * Five reads that each want one event type seek that type on the type/owner index, rather than
@@ -19,24 +14,12 @@ describe('single-type reads seek their type', () => {
   let db: AppDatabase
   let store: SessionStore
   let prepared: string[]
+  let close: () => void
 
   beforeEach(() => {
-    folder = mkdtempSync(join(tmpdir(), 'fictional-single-type-'))
-    db = openDatabase(join(folder, 'fictional.sqlite'))
-    applyMigrations(db, migrations)
-    prepared = []
-    const prepare = db.prepare.bind(db)
-    ;(db as unknown as { prepare: typeof db.prepare }).prepare = ((sql: string) => {
-      prepared.push(sql)
-      return prepare(sql)
-    }) as typeof db.prepare
-    store = createSessionStore(db, () => 1)
-    ;(db as unknown as { prepare: typeof db.prepare }).prepare = prepare
+    ;({ folder, db, store, prepared, close } = fixtureStoreStatements('fictional-single-type-'))
   })
-  afterEach(() => {
-    db.close()
-    rmSync(folder, { recursive: true, force: true })
-  })
+  afterEach(() => close())
 
   /** The one statement the store prepared that matches every one of `marks`. */
   const statement = (...marks: string[]): string => {
@@ -111,13 +94,7 @@ describe('single-type reads seek their type', () => {
       at = 0
       ordinals.clear()
       for (const id of ['alpha', 'beta', 'gamma', 'delta'])
-        store.create({
-          id,
-          provider: 'codex',
-          cwd: folder,
-          approvalMode: 'ask',
-          profileId: 'fictional',
-        })
+        storedConversation(store, id, { provider: 'codex', cwd: folder, profileId: 'fictional' })
       for (const id of ['alpha', 'beta', 'gamma', 'delta']) noise(id)
       row('alpha', 'replaced_by', '{"sessionId":"beta"}')
       row('gamma', 'replaced_by', '{"sessionId":"nobody"}')

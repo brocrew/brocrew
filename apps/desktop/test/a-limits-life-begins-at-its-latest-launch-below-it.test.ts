@@ -1,12 +1,8 @@
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { Provider } from '@brobot2/shared'
-import { type AppDatabase, openDatabase } from '../src/main/db/connection'
-import { applyMigrations } from '../src/main/db/migrate'
-import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
+import type { AppDatabase } from '../src/main/db/connection'
+import type { SessionStore } from '../src/main/db/session-store'
+import { scratchStore, storedConversation } from './helpers/scratch-host'
 
 /**
  * # A provider limit's life · when the life that recorded a limit began
@@ -26,9 +22,6 @@ import { createSessionStore, type SessionStore } from '../src/main/db/session-st
  * Rows are written straight into `events` so each one's generation, ordinal and stamp is exact.
  */
 
-const here = dirname(fileURLToPath(import.meta.url))
-const migrationsFolder = join(here, '../src/main/db/migrations')
-
 /** A Claude limit as the Claude adapter words a `rejected`. */
 const claudeWall = (window: string, resetsAt: number): string =>
   `claude is rate-limited (${window}) — the turn may stall until it resets; resets ${new Date(resetsAt).toISOString()}`
@@ -46,21 +39,16 @@ describe('a provider limit’s life begins at the latest launch below it', () =>
   let db: AppDatabase
   let store: SessionStore
   let rows = 0
+  let close: () => void
 
   beforeEach(() => {
-    dir = mkdtempSync(join(tmpdir(), 'brobot2-limit-life-'))
-    db = openDatabase(join(dir, 'brobot2.sqlite'))
-    applyMigrations(db, migrationsFolder)
-    store = createSessionStore(db)
+    ;({ folder: dir, db, store, close } = scratchStore('brobot2-limit-life-'))
   })
 
-  afterEach(() => {
-    db.close()
-    rmSync(dir, { recursive: true, force: true })
-  })
+  afterEach(() => close())
 
   function aConversation(id: string): string {
-    store.create({ id, cwd: dir, approvalMode: 'ask', provider: 'claude', profileId: 'default' })
+    storedConversation(store, id, { cwd: dir })
     return id
   }
 
