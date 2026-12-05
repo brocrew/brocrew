@@ -1,11 +1,14 @@
 import { providerAuthPolicies } from '../../providers/index'
 import type { ProviderAuthPolicy } from '@brobot2/runtime/provider-module'
 import { SUPPORTED_PROVIDERS, ResumeError } from '@brobot2/runtime'
+import { errorMessage } from '@brobot2/runtime/wire-values'
 import { type Provider } from '@brobot2/shared'
-import { PROVIDER_NAME } from '../../../shared/runtime-ipc'
+import { PROVIDER_NAME, theMessagesOf } from '../../../shared/runtime-ipc'
+import { theDriveOfTheTurn } from '../../../shared/piece-fold'
+import type { HostedSession } from './hosted-session'
 import type { TranscriptEvent } from '../../../shared/conversation-events'
 import { unavailableOf } from '../session-unavailable'
-import type { RecordedSession } from '../../db/session-store'
+import type { RecordedSession, SessionStore } from '../../db/session-store'
 import { THE_ROWS_A_REFUSED_TURN_IS_READ_IN } from '../../../shared/refused-turn-window'
 
 /**
@@ -222,12 +225,125 @@ interface BringingBack {
   readonly saying: string
 }
 
+/**
+ * What a reopen after a repaired sign-in would have the agent answer: the conversation's last turn
+ * of words, read from its own rows, when that turn was refused on its sign-in before it did
+ * anything and only a reopen's rows followed its end. `null` otherwise, and wherever the ledger
+ * cannot say: ⛔ a life whose rows stopped being kept, or a row that could not be read, or more
+ * rows than are read, which leaves a hole in the ordinals; a hole is not "nothing". ⚑ Read with no
+ * await between its reads, so all of them read one ledger. `opened` is that turn's row, so a second
+ * read can tell whether anything has come since the first; `drives` is the piece its words drove.
+ */
+export function whatACarryOnWouldAnswer(
+  store: SessionStore,
+  unrecorded: Pick<WeakSet<HostedSession>, 'has'>,
+  life: HostedSession,
+  onlyAGive = false,
+): RefusedInputReference | null {
+  if (unrecorded.has(life)) return null
+  const sessionId = life.id
+  try {
+    const opened = store.newestOfType?.(sessionId, 'user_turn') ?? null
+    if (opened === null || opened.event.type !== 'user_turn') return null
+    // A presentation reader can discard unreadable subparts while retaining this key. Their
+    // presence means the complete retained input cannot be proved to be a single give.
+    if (onlyAGive && 'parts' in opened.event) return null
+    const first = opened.ordinal + 1
+    const next = store.nextOrdinal(sessionId)
+    if (life.ordinal > next) return null
+    const expected = next - first
+    if (expected < 1 || expected > THE_ROWS_A_REFUSED_TURN_IS_READ_IN) return null
+    const since = store.eventsFrom(sessionId, first, THE_ROWS_A_REFUSED_TURN_IS_READ_IN)
+    if (since.length !== expected || since.some((row, at) => row.ordinal !== first + at)) {
+      return null
+    }
+    const ended = since.findIndex((row) => row.event.type === 'turn')
+    const end = since[ended]?.event
+    if (end?.type !== 'turn' || end.state !== 'failed' || end.loginRefused !== true) return null
+    if (
+      since
+        .slice(0, ended)
+        .some(
+          ({ event }) =>
+            !A_TURN_THAT_DID_NOTHING_HOLDS.has(event.type) &&
+            !aNoteCheckThatFoundNothing(event) &&
+            !(onlyAGive && aRefusedGiveOnlyHeardHousekeeping(event)),
+        )
+    ) {
+      return null
+    }
+    if (
+      since
+        .slice(ended + 1)
+        .some(
+          ({ event }) =>
+            !WHAT_A_REOPEN_ADDS.has(event.type) &&
+            !aNoteCheckThatFoundNothing(event) &&
+            !(onlyAGive && aGiveReopenOnlyHeardHousekeeping(event)),
+        )
+    )
+      return null
+    const parts = theMessagesOf(opened.event)
+    const drives = theDriveOfTheTurn(parts)
+    if (!onlyAGive) return { opened: opened.ordinal, drives, piece: null }
+    // Only a give's first delivery qualifies after an account change. Notes, personal words,
+    // mixed turns and replacement briefs must still be sent explicitly.
+    const part = parts[0]
+    if (parts.length !== 1 || part?.piece === undefined || part.relayedFrom === undefined) {
+      return null
+    }
+    if (part.attribution !== 'app_authored' || drives !== part.piece) return null
+    const work = store.workById(part.piece)
+    const given = store.newestOfType?.(sessionId, 'work_given') ?? null
+    if (
+      work === null ||
+      work.owner !== sessionId ||
+      work.givenBy !== part.relayedFrom ||
+      given?.event.type !== 'work_given' ||
+      given.event.piece !== part.piece ||
+      given.event.givenBy !== part.relayedFrom ||
+      given.event.label !== part.label ||
+      given.event.brief !== part.text ||
+      work.label !== part.label
+    )
+      return null
+    if (given.ordinal >= first) {
+      if (!since.slice(0, ended).some((row) => row.ordinal === given.ordinal)) return null
+    } else {
+      // A queued give can precede its input. Bound and read that interval too: any previous
+      // delivery, rebrief, take-back or ending of this piece prevents recovery of the old give.
+      const count = opened.ordinal - given.ordinal
+      if (count < 1 || count > THE_ROWS_A_REFUSED_TURN_IS_READ_IN) return null
+      const before = store.eventsFrom(sessionId, given.ordinal, count)
+      if (before.length !== count || before.some((row, at) => row.ordinal !== given.ordinal + at)) {
+        return null
+      }
+      if (
+        before.some(({ event }) => {
+          if (event.type === 'user_turn') {
+            return theMessagesOf(event).some(
+              (one) => one.piece === part.piece || one.drives === part.piece,
+            )
+          }
+          return (
+            'piece' in event &&
+            event.piece === part.piece &&
+            event.type !== 'work_given' &&
+            event.type !== 'message_queued'
+          )
+        })
+      )
+        return null
+    }
+    return { opened: opened.ordinal, drives, piece: part.piece }
+  } catch (error) {
+    console.warn(`runtime host could not read ${sessionId}'s refused turn: ${errorMessage(error)}`)
+    return null
+  }
+}
+
 export {
   A_REOPEN_WAITS_FOR,
-  A_TURN_THAT_DID_NOTHING_HOLDS,
-  aGiveReopenOnlyHeardHousekeeping,
-  aNoteCheckThatFoundNothing,
-  aRefusedGiveOnlyHeardHousekeeping,
   type BringingBack,
   compactionClearsContext,
   itCanNeverBeReopened,
@@ -235,10 +351,8 @@ export {
   REOPEN_LOOP_GUARD_MS,
   SET_ASIDE_FOR,
   type SetAsideFor,
-  THE_ROWS_A_REFUSED_TURN_IS_READ_IN,
   theProviderLostIt,
   theSignInChanged,
-  WHAT_A_REOPEN_ADDS,
   type WhatAReopenWaitsFor,
   whyNoSettingForItsNextStart,
 }
