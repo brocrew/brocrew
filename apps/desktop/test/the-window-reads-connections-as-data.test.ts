@@ -61,6 +61,7 @@ it('answers a provider’s kinds with their fields and sign-in', async () => {
       label: 'API key',
       fields: [{ name: 'key', label: 'API key', secret: true }],
       signIn: false,
+      connectionId: 'codex:api-key',
     },
   ])
 })

@@ -83,9 +83,10 @@ export function kindViews(
       label: kind.label,
       fields: kind.fields,
       signIn: kind.signIn !== undefined,
-      ...(secretField(kind) === undefined
-        ? { connectionId: compatibilityConnectionId(provider, 'sign-in') }
-        : {}),
+      connectionId: compatibilityConnectionId(
+        provider,
+        secretField(kind) === undefined ? 'sign-in' : 'api-key',
+      ),
     }))
 }
 

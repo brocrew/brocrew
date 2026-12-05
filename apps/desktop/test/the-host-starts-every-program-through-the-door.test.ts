@@ -82,7 +82,16 @@ function fixture(keys?: ApiKeys, signInHeld = false) {
   const door = doorOverModules(
     modules,
     {
-      list: () => [],
+      list: (only) =>
+        (only === undefined ? (['claude', 'codex'] as const) : [only])
+          .flatMap((p) => listProviderConnections(world.db, p))
+          .map(({ id, provider, name }) => ({
+            id,
+            provider,
+            name,
+            kind: 'fictional',
+            status: { state: 'unknown', reason: 'Not checked yet.' },
+          })),
       kinds: () => [],
       update: () => Promise.reject(new Error('This test renames nothing')),
       remove: () => Promise.reject(new Error('This test removes nothing')),
@@ -182,6 +191,18 @@ for (const provider of ['claude', 'codex'] as const) {
     } finally {
       rmSync(folder, { recursive: true, force: true })
     }
+  })
+
+  it(`${provider}: the list marks the one connection an unasked start runs on`, async () => {
+    fixture()
+    addProviderConnection(world.db, { provider, name: 'Fictional harbour' })
+
+    const marked = host
+      .connectionReads()
+      .list(provider)
+      .filter((one) => one.isDefault)
+
+    expect(marked.map((one) => one.id)).toEqual([`${provider}:sign-in`])
   })
 
   it(`${provider}: a model read is a launch on one connection`, async () => {

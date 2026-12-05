@@ -194,8 +194,30 @@ export function doorOverModules(
           return method === 'api-key'
     return undefined
   }
+  const unaskedId = (provider: Provider): string | undefined => {
+    try {
+      return bound(provider).resolve().id
+    } catch {
+      // A provider whose own choice cannot be read marks none.
+      return undefined
+    }
+  }
   return {
-    connections: { list, kinds, update, remove },
+    connections: {
+      list: (provider) => {
+        const unasked = new Map<Provider, string | undefined>()
+        const defaultOf = (of: Provider) => {
+          if (!unasked.has(of)) unasked.set(of, unaskedId(of))
+          return unasked.get(of)
+        }
+        return list(provider).map((one) =>
+          one.id === defaultOf(one.provider) ? { ...one, isDefault: true } : one,
+        )
+      },
+      kinds,
+      update,
+      remove,
+    },
     keys: keyCommands,
     ownStanding: (connectionId) =>
       ownStandingOf(

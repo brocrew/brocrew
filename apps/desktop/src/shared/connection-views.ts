@@ -23,6 +23,8 @@ export interface ConnectionView {
   readonly status: ConnectionStatus
   /** When a key connection's key was saved. */
   readonly savedAt?: number
+  /** What a start with nothing picked runs on; one of a provider's connections at most. */
+  readonly isDefault?: true
 }
 
 /** One field a kind asks for when a connection is added or changed. */
@@ -40,6 +42,9 @@ export interface ConnectionKindView {
   readonly fields: readonly KindField[]
   /** The kind is set up through the program's own sign-in. */
   readonly signIn: boolean
-  /** A subscription kind's built-in connection, set up or not: what a first sign-in names. */
+  /**
+   * The kind's built-in connection, set up or not: what a first sign-in names, and the row the
+   * first key fills.
+   */
   readonly connectionId?: string
 }
