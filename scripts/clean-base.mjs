@@ -58,22 +58,15 @@ const REPO_ROOT = dirname(dirname(fileURLToPath(import.meta.url)))
  * A migration added after it owes this count, and the sentence it sits in, a decision:
  * `a-new-durable-write-under-userdata-owes-clean-base-a-decision`. Migrations that create a table
  * empty (`0001_the_model_list`: hand-added models and the last pick; `0003_the_api_keys`: saved,
-<<<<<<< 22b090dd187313cabf0af2ca11f90b2d15a3ca12
- * sealed API keys; `0034_starred_conversations`: saved stars) make the sentence name what is gone. The rest only drop columns or rows or add
- * indexes, or add a nullable column to a table the sentence already names (`0002`, `0004` to `0009`,
- * `0011`, `0033`, `0035`), or drop objects a fresh base never had (`0036`), so the sentence names
- * nothing more.
- */
-const MIGRATIONS = 37
-=======
  * sealed API keys; `0034_starred_conversations`: saved stars) make the sentence name what is gone.
- * The rest only drop columns or rows or add indexes, or add a nullable column to a table the sentence already names (`0002`, `0004` to `0009`,
- * `0011`, `0033`, `0035`), so the sentence names nothing more.
+ * The rest only drop columns or rows or add indexes, or add a nullable column to a table the
+ * sentence already names (`0002`, `0004` to `0009`, `0011`, `0033`, `0035`, `0036`), or rebuild
+ * a table that a fresh base leaves empty (`0037`), or drop objects a fresh base never had
+ * (`0038`), so the sentence names nothing more.
  */
 // A fresh database recreates compatibility connection rows with empty descriptions.
 // Retained usage and its connection identities start empty.
-const MIGRATIONS = 38
->>>>>>> 05db785730d7440443a8fa75df7fe8aca15feff8
+const MIGRATIONS = 39
 
 const FLAGS = new Set([
   '--dry-run',

@@ -8,7 +8,7 @@ import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore } from '../src/main/db/session-store'
 
 const migrations = join(dirname(fileURLToPath(import.meta.url)), '../src/main/db/migrations')
-const DROPPING = '0036_drop_question_copies'
+const DROPPING = '0038_drop_question_copies'
 
 /** What builds before the migration made at open: the derived copies, as they were written. */
 const OLD_COPIES = [
