@@ -22,7 +22,7 @@ import {
 } from '../../../shared/conversation-title'
 import type { WorkSearchQuery, WorkSearchResult } from '../../../shared/work-search'
 import {
-  ALL_CONVERSATIONS_HOLDS,
+  allConversationsHolds,
   type PaletteAgent,
   type PaletteNavigation,
 } from '../lib/command-palette'
@@ -62,6 +62,7 @@ import {
  */
 const client = useClientApi()
 const nameOfProvider = useProviderNames(client)
+const conversationsHeld = computed(() => allConversationsHolds(nameOfProvider))
 const providerLabel = useProviderLabel()
 const props = withDefaults(
   defineProps<{
@@ -592,9 +593,7 @@ const platform = platformHere()
           <span class="rail-copy">
             <!-- Use All conversations because `session-library.ts` includes both `user-home` and `ours` origins. Origin is a filter, not the page's name. Match the rail's conversation vocabulary so one population does not appear to be two different things. -->
             <strong>All conversations</strong>
-            <small class="says" :title="ALL_CONVERSATIONS_HOLDS">{{
-              ALL_CONVERSATIONS_HOLDS
-            }}</small>
+            <small class="says" :title="conversationsHeld">{{ conversationsHeld }}</small>
           </span>
         </button>
 

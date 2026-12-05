@@ -11,6 +11,8 @@ import {
   type StorageOverview,
   type StorageDirectory,
 } from '../../src/shared/storage'
+import { PROVIDER_DESCRIPTORS } from '@brobot2/shared'
+import type { RuntimeBridge } from '../../src/shared/runtime-ipc'
 import { mount, unmountAll } from './harness'
 import { deferred, settleTicks } from '../helpers/test-timing'
 const overview: StorageOverview = {
@@ -65,7 +67,8 @@ function setup(over: Partial<StorageBridge> = {}, available = true, injected = t
       : bridge,
   })
   const client = createDesktopProviderApi(
-    wrongBridge,
+    // The section names providers from its client's catalogue; storage still comes only from it.
+    () => ({ providerCatalogue: async () => PROVIDER_DESCRIPTORS }) as unknown as RuntimeBridge,
     () => undefined,
     undefined,
     undefined,

@@ -1,32 +1,36 @@
-import { EVERY_PROVIDER_NAME } from '../../../shared/provider-names'
+import { allProviderNames, type ProviderNameLookup } from './provider-name-list'
 import type { StorageError, StoragePartId } from '../../../shared/storage'
-export const STORAGE_PARTS: Readonly<
-  Record<StoragePartId, { name: string; meaning: string; colour: string }>
-> = {
-  workspace: {
-    name: 'Workspace',
-    meaning: 'Files your agents made and project folders',
-    colour: '#5276a6',
-  },
-  'provider-conversations': {
-    name: 'Provider conversations',
-    meaning: `${EVERY_PROVIDER_NAME} conversation history for each agent`,
-    colour: '#7b68a2',
-  },
-  'agent-output': {
-    name: 'Agent output',
-    meaning: 'Logs and results from finished work',
-    colour: '#4e8c84',
-  },
-  database: { name: 'Database', meaning: 'Conversations, work and memory', colour: '#b08142' },
-  backups: { name: 'Backups', meaning: 'Copies made before updates', colour: '#a65f72' },
-  plugins: { name: 'Plugins', meaning: 'Installed plugins and their data', colour: '#6d858f' },
-  cache: { name: 'Cache', meaning: 'Temporary files BroCrew can rebuild', colour: '#8b9460' },
-  'app-resources': {
-    name: 'Attachments',
-    meaning: 'Files kept from your conversations',
-    colour: '#98999d',
-  },
+export function storageParts(
+  nameOf: ProviderNameLookup,
+): Readonly<Record<StoragePartId, { name: string; meaning: string; colour: string }>> {
+  return {
+    workspace: {
+      name: 'Workspace',
+      meaning: 'Files your agents made and project folders',
+      colour: '#5276a6',
+    },
+    'provider-conversations': {
+      name: 'Provider conversations',
+      get meaning() {
+        return `${allProviderNames(nameOf)} conversation history for each agent`
+      },
+      colour: '#7b68a2',
+    },
+    'agent-output': {
+      name: 'Agent output',
+      meaning: 'Logs and results from finished work',
+      colour: '#4e8c84',
+    },
+    database: { name: 'Database', meaning: 'Conversations, work and memory', colour: '#b08142' },
+    backups: { name: 'Backups', meaning: 'Copies made before updates', colour: '#a65f72' },
+    plugins: { name: 'Plugins', meaning: 'Installed plugins and their data', colour: '#6d858f' },
+    cache: { name: 'Cache', meaning: 'Temporary files BroCrew can rebuild', colour: '#8b9460' },
+    'app-resources': {
+      name: 'Attachments',
+      meaning: 'Files kept from your conversations',
+      colour: '#98999d',
+    },
+  }
 }
 export function storageSize(bytes: number | null): string {
   if (bytes === null) return 'Unavailable'

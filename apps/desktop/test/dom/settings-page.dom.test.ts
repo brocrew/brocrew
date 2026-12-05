@@ -18,6 +18,7 @@ import {
 import { providersBridge } from '../../look/fixtures/providers'
 import { themesBridge } from '../../look/fixtures/themes'
 import { mount, unmountAll } from './harness'
+import { emptyStorageOperations } from './storage-bridge-parts'
 
 const computer = vi.hoisted(() => ({ platform: 'MacIntel' }))
 vi.mock('../../src/renderer/src/lib/this-computer', async (original) => ({
@@ -61,15 +62,7 @@ async function settings(
         partial: false,
         parts: STORAGE_PART_IDS.map((id) => ({ id, bytes: 0, partial: false })),
       }),
-      children: async (location) => ({
-        location,
-        entries: [],
-        smallerCount: 0,
-        smallerBytes: 0,
-        totalBytes: 0,
-        partial: false,
-      }),
-      reveal: async () => ({ ok: true }),
+      ...emptyStorageOperations,
       clearCache: async () => {
         const operation = { id: (cacheState?.id ?? 0) + 1, status: 'complete' as const }
         cacheState = operation
@@ -83,7 +76,6 @@ async function settings(
           cacheListeners.delete(onState)
         }
       },
-      pruneBackups: async () => ({ ok: true, removed: 0 }),
     } satisfies StorageBridge,
     logging: logging ?? {
       getLogging: async () => ({

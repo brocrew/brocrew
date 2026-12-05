@@ -7,11 +7,14 @@ import type {
   StorageLocation,
   StoragePartId,
 } from '../../../shared/storage'
-import { STORAGE_PARTS, storageError, storageSize } from '../lib/storage-words'
+import { storageParts, storageError, storageSize } from '../lib/storage-words'
 import { platformHere } from '../lib/this-computer'
 import { readableError } from '../lib/session-record'
 import { useClientApi } from '../client-provider/injection'
-const storage = useClientApi().storage
+import { useProviderNames } from '../composables/useProviderNames'
+const client = useClientApi()
+const storage = client.storage
+const STORAGE_PARTS = storageParts(useProviderNames(client))
 const overview = ref<StorageOverview | null>(null)
 const earlyFreeBytes = ref<number | null>()
 const directory = ref<StorageDirectory | null>(null)

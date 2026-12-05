@@ -1,13 +1,15 @@
 import type { ConversationSearchHit } from '../../../shared/work-search'
 import { providerName, type Provider, type ProviderCommandSet } from '../../../shared/runtime-ipc'
-import { EVERY_PROVIDER_NAME } from '../../../shared/provider-names'
+import { allProviderNames, type ProviderNameLookup } from './provider-name-list'
 import type { WorkThatNamesIt } from '../../../shared/piece-called'
 import { conversationTitle } from './conversation-list'
 import type { AgentFacets } from './agent-state'
 import type { ConversationRowView } from './conversation-row'
 
 /** What All conversations holds, said by the rail row and the palette alike. */
-export const ALL_CONVERSATIONS_HOLDS = `Includes chats from ${EVERY_PROVIDER_NAME} on this computer.`
+export function allConversationsHolds(nameOf?: ProviderNameLookup): string {
+  return `Includes chats from ${allProviderNames(nameOf)} on this computer.`
+}
 
 /**
  * **What ⌘K can actually do, and what it looked at to answer** (249).
@@ -245,7 +247,7 @@ export interface PaletteInput {
    */
   readonly agent: PaletteAgent | null
   /** How the window says a provider's name; the palette never prints a provider's id. */
-  readonly providerName?: (provider: Provider) => string
+  readonly providerName?: ProviderNameLookup
 }
 
 /**
@@ -360,7 +362,7 @@ export function buildCommands(input: PaletteInput): PaletteCommand[] {
     // ⛔ The rail's noun, not a second one (`154`): the page holds both kinds and is named for
     // neither. A palette that called it "Sessions" would reopen the vocabulary split `154` closed.
     title: 'All conversations',
-    detail: ALL_CONVERSATIONS_HOLDS,
+    detail: allConversationsHolds(input.providerName),
     group: 'go',
     keywords: ['sessions', 'library', 'search', 'history', 'archive', 'find', 'export', 'import'],
     action: { kind: 'go', place: 'sessions' },
