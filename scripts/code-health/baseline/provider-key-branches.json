@@ -1,0 +1,5 @@
+[
+  "apps/desktop/src/main/providers/index.ts|record.authMethod === 'api-key'",
+  "apps/desktop/src/main/providers/index.ts|record.authMethod === 'api-key'|2",
+  "apps/desktop/src/main/runtime/host-split/provider-credentials.ts|result.login === 'api-key'"
+]

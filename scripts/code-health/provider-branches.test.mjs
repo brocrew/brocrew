@@ -5,12 +5,28 @@ import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { parse } from '@vue/compiler-sfc'
 import ts from 'typescript'
+import { compareKeys } from './gate.mjs'
 
 const root = fileURLToPath(new URL('../../', import.meta.url))
 const read = (file) => readFileSync(new URL('../../' + file, import.meta.url), 'utf8')
 const sourceRoot = 'apps/desktop/src/'
-const adapters =
-  /^(?:apps\/desktop\/src\/main\/providers\/(?:claude|codex)\/|apps\/desktop\/src\/main\/connections\/(?:claude|codex)\/|packages\/runtime\/src\/(?:claude|codex)(?:\/|\.ts$))/
+const connections = sourceRoot + 'main/connections/'
+// Each provider's own folders and entry file, by the ids in the registry.
+const adapters = (names) => {
+  const id = '(?:' + [...names].join('|') + ')'
+  return new RegExp(
+    '^(?:apps/desktop/src/main/(?:providers|connections)/' +
+      id +
+      '/|packages/runtime/src/' +
+      id +
+      '(?:/|\\.ts$))',
+  )
+}
+// Branches on how a connection signs in, as `file|expression`. The list may only shrink.
+const keyBaseline = 'scripts/code-health/baseline/provider-key-branches.json'
+const keyNames = /^(?:authMethod|login)$/
+// The one model-name suffix that was branched on outside its provider (S17).
+const suffix = '[1m]'
 const code = /\.(?:[cm]?[jt]s|[jt]sx|vue|sql)$/
 const tests = /(?:\.(?:test|spec)\.|(?:^|\/)(?:__tests__|__fixtures__|__mocks__|test)\/)/
 const compatibility = 'read-by-codex'
@@ -98,15 +114,42 @@ function providerNames() {
   )
 }
 
-function scriptFindings(file, text, names, lineOffset = 0) {
+// The compiler resolves a name to its declaration, so a shadowing binding is not the alias.
+function declarations(source) {
+  let checker
+  return (identifier) => {
+    if (!checker) {
+      const options = { noLib: true, noResolve: true, allowJs: true }
+      const host = { ...ts.createCompilerHost(options), getSourceFile: () => source }
+      checker = ts.createProgram([source.fileName], options, host).getTypeChecker()
+    }
+    return checker.getSymbolAtLocation(identifier)?.valueDeclaration
+  }
+}
+
+// Looks for provider names (also through a local alias, an inline table and the model suffix) or,
+// with `keys`, for sign-in branches.
+function scriptFindings(file, text, names, lineOffset = 0, keys = false) {
   const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true)
   const findings = []
+  const declarationOf = declarations(source)
+  const provider = (node) => ts.isStringLiteralLike(node) && names.has(node.text)
+  const alias = (node) => {
+    const declaration = declarationOf(node)
+    return Boolean(
+      declaration &&
+      ts.isVariableDeclaration(declaration) &&
+      ts.getCombinedNodeFlags(declaration) & ts.NodeFlags.Const &&
+      ts.isIdentifier(declaration.name) &&
+      declaration.initializer &&
+      provider(unwrap(declaration.initializer)),
+    )
+  }
   const named = (node) => {
     node = unwrap(node)
-    return (
-      (ts.isStringLiteralLike(node) && names.has(node.text)) ||
-      (ts.isIdentifier(node) && node.text === 'DEFAULT_CONVERSATION_PROVIDER')
-    )
+    if (provider(node)) return true
+    if (!ts.isIdentifier(node)) return false
+    return node.text === 'DEFAULT_CONVERSATION_PROVIDER' || alias(node)
   }
   const literal = (node) =>
     ts.isLiteralExpression(unwrap(node)) ||
@@ -119,6 +162,16 @@ function scriptFindings(file, text, names, lineOffset = 0) {
     node = unwrap(node)
     return ts.isStringLiteralLike(node) && node.text === compatibility
   }
+  const signIn = (node) => {
+    node = unwrap(node)
+    return ts.isPropertyAccessExpression(node) && keyNames.test(node.name.text)
+  }
+  const value = (node) => ts.isStringLiteralLike(unwrap(node))
+  // Whether comparing these two chooses behaviour by what is being looked for.
+  const branches = keys
+    ? (left, right) => (signIn(left) && value(right)) || (signIn(right) && value(left))
+    : providerComparison
+  const stored = (node) => !keys && legacyKind(node)
   const record = (node, expression = printer.printNode(ts.EmitHint.Unspecified, node, source)) => {
     const { line } = source.getLineAndCharacterOfPosition(node.getStart(source))
     findings.push({ line: lineOffset + line + 1, expression })
@@ -126,15 +179,12 @@ function scriptFindings(file, text, names, lineOffset = 0) {
   const visit = (node) => {
     if (ts.isBinaryExpression(node) && equality.has(node.operatorToken.kind)) {
       const { left, right } = node
-      if (providerComparison(left, right) || legacyKind(left) || legacyKind(right)) record(node)
+      if (branches(left, right) || stored(left) || stored(right)) record(node)
     }
     if (ts.isSwitchStatement(node)) {
       for (const clause of node.caseBlock.clauses) {
         if (!ts.isCaseClause(clause)) continue
-        if (
-          providerComparison(node.expression, clause.expression) ||
-          legacyKind(clause.expression)
-        ) {
+        if (branches(node.expression, clause.expression) || stored(clause.expression)) {
           record(
             clause,
             'case ' + printer.printNode(ts.EmitHint.Expression, clause.expression, source),
@@ -151,22 +201,41 @@ function scriptFindings(file, text, names, lineOffset = 0) {
       const list = unwrap(node.expression.expression)
       if (
         ts.isArrayLiteralExpression(list) &&
-        list.elements.some((entry) => providerComparison(entry, node.arguments[0]))
+        list.elements.some((entry) => branches(entry, node.arguments[0]))
       )
         record(node)
     }
+    if (!keys && ts.isElementAccessExpression(node) && !literal(node.argumentExpression)) {
+      const table = unwrap(node.expression)
+      if (
+        ts.isObjectLiteralExpression(table) &&
+        table.properties.some((entry) => entry.name && names.has(entry.name.text))
+      )
+        record(node)
+    }
+    if (!keys && suffixOperation(node)) record(node)
     ts.forEachChild(node, visit)
   }
   visit(source)
   return findings
 }
 
-function vueFindings(file, text, names) {
+function suffixOperation(node) {
+  if (node.kind === ts.SyntaxKind.RegularExpressionLiteral) return node.text.includes('\\[1m\\]')
+  return (
+    ts.isCallExpression(node) &&
+    ts.isPropertyAccessExpression(node.expression) &&
+    /^(?:endsWith|replace|replaceAll)$/.test(node.expression.name.text) &&
+    node.arguments.some((one) => ts.isStringLiteralLike(one) && one.text === suffix)
+  )
+}
+
+function vueFindings(file, text, names, keys) {
   const { descriptor, errors } = parse(text, { filename: file })
   assert.deepEqual(errors, [], file)
   const findings = []
   const scan = (content, line, lang) => {
-    findings.push(...scriptFindings(file + '.' + lang, content, names, line - 1))
+    findings.push(...scriptFindings(file + '.' + lang, content, names, line - 1, keys))
   }
   for (const block of [descriptor.script, descriptor.scriptSetup]) {
     if (block) scan(block.content, block.loc.start.line, block.lang ?? 'js')
@@ -262,28 +331,99 @@ test('provider-name branches do not depend on variable names', () => {
   )
 })
 
-test('desktop provider-name branches stay in the provider layer', (t) => {
-  const names = providerNames()
-  const files = execFileSync(
+test('hidden forms are branches too, and look-alikes are not', () => {
+  const names = new Set(['claude', 'codex'])
+  const found = (text, keys) =>
+    scriptFindings('form.ts', text, names, 0, keys).map(({ expression }) => expression)
+  for (const form of [
+    "const C = 'codex'; if (p === C) {}",
+    "const C = 'codex'; switch (p) { case C: break }",
+    "const C = 'codex' as const; [C].includes(p)",
+    '({ claude: a, codex: b })[p]()',
+    "model.replace(/\\[1m\\]$/, '')",
+    "model.endsWith('[1m]')",
+    "model.replace('[1m]', '')",
+  ])
+    assert.equal(found(form).length, 1, form)
+  for (const form of [
+    "const C = 'codex'; function f(C) { return p === C }",
+    "let C = 'codex'; if (p === C) {}",
+    "const C = 'codex'; const D = C; if (p === D) {}",
+    "const table = { claude: 1, codex: 2 }; const label = 'claude-opus-5-5[1m]'",
+    '({ other: a })[p]',
+  ])
+    assert.deepEqual(found(form), [], form)
+  for (const form of [
+    "row.authMethod === 'api-key'",
+    "'account' !== auth?.login",
+    "switch (state.login) { case 'api-key': break }",
+    "['api-key'].includes(connection.authMethod)",
+  ])
+    assert.equal(found(form, true).length, 1, form)
+  for (const form of [
+    "refusal.category === 'sign-in'",
+    "authMethod === 'api-key'",
+    'row.authMethod !== selected',
+    'state.login === null',
+    "p === 'codex'",
+  ])
+    assert.deepEqual(found(form, true), [], form)
+})
+
+const sourceFiles = () =>
+  execFileSync(
     'git',
     ['ls-files', '-z', '--', 'apps/*/src/**', 'packages/*/src/**', 'plugins/*/src/**'],
     { cwd: root },
   )
     .toString()
     .split('\0')
-    .filter((file) => code.test(file) && !tests.test(file) && !adapters.test(file))
+    .filter((file) => code.test(file) && !tests.test(file))
+
+const findingsIn = (file, names, keys = false) => {
+  const text = read(file)
+  if (file.endsWith('.sql')) return keys ? [] : sqlFindings(text, names)
+  return file.endsWith('.vue')
+    ? vueFindings(file, text, names, keys)
+    : scriptFindings(file, text, names, 0, keys)
+}
+
+test('sign-in branches outside Connections only go down', (t) => {
+  const names = providerNames()
+  const seen = new Map()
+  const keys = []
+  for (const file of sourceFiles()) {
+    if (file.startsWith(connections)) continue
+    for (const { expression } of findingsIn(file, names, true)) {
+      const key = file + '|' + expression.replace(/\s+/g, ' ')
+      const count = (seen.get(key) ?? 0) + 1
+      seen.set(key, count)
+      keys.push(count === 1 ? key : key + '|' + count)
+    }
+  }
+  const baseline = JSON.parse(read(keyBaseline))
+  const { added, resolved } = compareKeys(baseline, keys)
+  t.diagnostic(keys.length + ' sign-in branches; ' + baseline.length + ' listed in ' + keyBaseline)
+  for (const key of resolved) t.diagnostic('Resolved, drop from the list: ' + key)
+  assert.deepEqual(
+    added,
+    [],
+    'Let the connection decide how it signs in. A moved file may rename its lines in ' +
+      keyBaseline,
+  )
+})
+
+test('desktop provider-name branches stay in the provider layer', (t) => {
+  const names = providerNames()
+  const own = adapters(names)
+  const files = sourceFiles().filter((file) => !own.test(file))
   const allowed = new Map(
     exceptions.map(([file, expression, reason]) => [sourceRoot + file + '\0' + expression, reason]),
   )
   const unexpected = []
   let permitted = 0
   for (const file of files) {
-    const text = read(file)
-    const findings = file.endsWith('.sql')
-      ? sqlFindings(text, names)
-      : file.endsWith('.vue')
-        ? vueFindings(file, text, names)
-        : scriptFindings(file, text, names)
+    const findings = findingsIn(file, names)
     for (const { line, expression } of findings) {
       if (allowed.delete(file + '\0' + expression)) permitted++
       else unexpected.push(file + ':' + line + ' ' + expression)
