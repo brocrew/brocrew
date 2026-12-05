@@ -145,3 +145,55 @@ it.each(['claude', 'codex'] as const)(
     )
   },
 )
+
+it('a reading that fails as the picker opens leaves the composer where it is', async () => {
+  const runtime = window.api.runtime
+  let failing = false
+  const api: ClientProviderApi = {
+    ...createDesktopProviderApi(
+      () => runtime,
+      () => undefined,
+    ),
+    providerLaunchChoices: async (input) => {
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      if (failing) throw new Error('The fictional connections could not be read')
+      return answer(input.provider, input.connectionId)
+    },
+  }
+  const lists = createModelLists(() => api)
+  void lists.read('codex')
+  await settle()
+  const m = mount(
+    defineComponent({
+      setup() {
+        provide(CLIENT_PROVIDERS, api)
+        return () =>
+          h(NewConversation, {
+            choices: { ...NO_LAUNCH_CHOICES, provider: 'codex' },
+            defaultProvider: 'codex',
+            providerReadiness: { claude: false, codex: false },
+            defaultApprovalMode: 'ask',
+            approvalDefaultChosen: true,
+            draft: '',
+            busy: false,
+            error: null,
+            handing: createAttachmentBook().handing(draftKey('fictional-failed-reading')),
+            capabilities: null,
+            lists,
+          })
+      },
+    }),
+    {},
+    { width: 1000, height: 900 },
+  )
+  await settle()
+  const face = m.q('model-picker-face')
+
+  failing = true
+  face.click()
+  await settle()
+  await settle()
+
+  expect(m.q('model-picker-face')).toBe(face)
+  expect(face.getAttribute('aria-expanded')).toBe('true')
+})
