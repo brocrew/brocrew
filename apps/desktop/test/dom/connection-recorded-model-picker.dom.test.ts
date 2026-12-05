@@ -3,6 +3,7 @@ import { defineComponent, h, provide } from 'vue'
 import type { Provider, ProviderConnection } from '@brobot2/shared'
 import type { ClientProviderApi } from '../../src/shared/client-provider-api'
 import type { ProviderLaunchChoices } from '../../src/shared/provider-launch'
+import type { AuthState } from '../../src/shared/runtime-ipc'
 import type {
   SessionSettingsDisclosure,
   WhatAPickBecame,
@@ -31,6 +32,7 @@ async function fixture(
   fixed = false,
   nextConnection?: SessionSettingsDisclosure['nextConnection'],
   currentPendingEffort?: string,
+  recordedAuth?: AuthState,
 ) {
   const local = createDesktopProviderApi(
     () => window.api.runtime,
@@ -68,8 +70,16 @@ async function fixture(
             [],
           ),
         },
-        auth: { state: 'usable', login: 'account', expiresAt: null },
-        ready: true,
+        auth:
+          endpoint === 'a' && recordedAuth
+            ? recordedAuth
+            : { state: 'usable', login: 'account', expiresAt: null },
+        ready:
+          endpoint !== 'a' || recordedAuth === undefined || recordedAuth.state === 'usable'
+            ? true
+            : recordedAuth.state === 'unknown'
+              ? null
+              : false,
         defaultConnectionId: input.connectionId ?? idOf(provider, 'b'),
         defaultModel: { model, effort: 'low' },
         defaultModelToSend: null,
@@ -84,7 +94,14 @@ async function fixture(
             enabled: true,
             contractVersion: 1,
           })),
-        ),
+        )
+          .filter(
+            (row) =>
+              recordedAuth === undefined || row.id !== idOf(provider, 'a') || endpoint === 'a',
+          )
+          .map((row) =>
+            row.id === idOf(provider, 'a') && recordedAuth ? { ...row, auth: recordedAuth } : row,
+          ),
       }
     },
   )
@@ -142,7 +159,13 @@ async function fixture(
 
 for (const provider of ['claude', 'codex'] as const) {
   it(`${provider}: the real conversation picker carries stored A with no model and never follows fresh default B`, async () => {
-    const f = await fixture(provider, idOf(provider, 'a'))
+    const f = await fixture(provider, idOf(provider, 'a'), false, undefined, undefined, {
+      state: 'unknown',
+      reason: "Couldn't check the sign-in.",
+    })
+    expect(f.m.q('model-picker-connection-status').textContent).toBe("Couldn't check")
+    expect(f.m.q('model-picker-panel').textContent).not.toContain('Checking…')
+    expect(f.m.q('model-picker-panel').textContent).not.toContain('Not set up')
     expect(f.read).toHaveBeenCalledWith({
       provider,
       profileId: 'fern',
@@ -209,7 +232,11 @@ for (const provider of ['claude', 'codex'] as const) {
 
 for (const provider of ['claude', 'codex'] as const) {
   it(`v4 ${provider}: a fixed recorded view can choose a connection for its next message`, async () => {
-    const f = await fixture(provider, idOf(provider, 'a'), true)
+    const f = await fixture(provider, idOf(provider, 'a'), true, undefined, undefined, {
+      state: 'absent',
+      reason: 'No fictional login.',
+      why: 'no-login',
+    })
     expect(f.m.all('model-picker-providers')).toHaveLength(0)
     expect(f.m.all('model-picker-connection')).toHaveLength(2)
     const other = f.m
@@ -222,6 +249,24 @@ for (const provider of ['claude', 'codex'] as const) {
       profileId: 'fern',
       connectionId: idOf(provider, 'b'),
     })
+    const recorded = f.m
+      .all('model-picker-connection')
+      .find((row) => row.dataset.connection === idOf(provider, 'a'))
+    expect(recorded, 'the recorded connection stays offered after selecting another').toBeDefined()
+    expect(recorded!.textContent).toContain('Needs sign-in')
+    recorded!.querySelector<HTMLInputElement>('input')!.click()
+    await settle()
+    expect(f.m.all('model-picker-row').map((row) => row.dataset.model)).toEqual([
+      modelOf(provider, 'a'),
+    ])
+    expect((f.m.q('model-picker-take') as HTMLButtonElement).disabled).toBe(false)
+    expect(f.m.q('model-picker-panel').textContent).not.toContain('Not set up')
+    f.m
+      .all('model-picker-connection')
+      .find((row) => row.dataset.connection === idOf(provider, 'b'))!
+      .querySelector<HTMLInputElement>('input')!
+      .click()
+    await settle()
     const take = f.m.q('model-picker-take') as HTMLButtonElement
     expect(take.disabled, f.m.q('model-picker-panel').innerHTML).toBe(false)
     take.click()

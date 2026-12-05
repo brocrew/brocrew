@@ -87,15 +87,28 @@ export function modelPickerSection(
   suppliedName: string | undefined,
   selectedConnectionId?: string,
   readConnectionId?: string,
+  recordedConnectionId?: string,
 ) {
   const held = lists.held(provider, profileId, readConnectionId)
   const list = held?.state === 'answered' ? held.list : null
   const name = suppliedName ?? 'This provider'
   const providerHeld = readConnectionId === undefined ? held : lists.held(provider, profileId)
-  const connections =
+  const suppliedConnections =
     (held?.state === 'answered' ? held.connections : undefined) ??
     (providerHeld?.state === 'answered' ? providerHeld.connections : undefined) ??
     []
+  const recorded =
+    recordedConnectionId === undefined
+      ? undefined
+      : lists.held(provider, profileId, recordedConnectionId)
+  const own =
+    recorded?.state === 'answered'
+      ? recorded.connections?.find((row) => row.id === recordedConnectionId)
+      : undefined
+  const connections =
+    own !== undefined && !suppliedConnections.some((row) => row.id === own.id)
+      ? [...suppliedConnections, own]
+      : suppliedConnections
   const failure =
     held?.state === 'unread' || (held?.state === 'answered' && !held.refreshing)
       ? held.why
@@ -118,6 +131,7 @@ export function modelPickerSection(
   })
   const current = startsOn?.provider === provider ? startsOn.model : null
   const chosen = connections.find((row) => row.id === selectedConnectionId)
+  const auth = chosen?.auth ?? lists.choices(provider, profileId, readConnectionId)?.auth
   return {
     provider,
     ready,
@@ -128,7 +142,16 @@ export function modelPickerSection(
       (readConnectionId === undefined || held?.state === 'answered') &&
       (ready === true || chosen !== undefined),
     name,
-    readyWords: ready === false ? ' · Not set up' : ready !== true ? ' · Checking…' : ' · Ready',
+    readyWords:
+      chosen !== undefined
+        ? ` · ${connectionStatus(chosen.authMethod, chosen.auth)}`
+        : auth?.state === 'unknown'
+          ? " · Couldn't check"
+          : ready === false
+            ? ' · Not set up'
+            : ready !== true
+              ? ' · Checking…'
+              : ' · Ready',
     list,
     // A set-up connection that is failing says where it stands, never that nothing is set up.
     field:

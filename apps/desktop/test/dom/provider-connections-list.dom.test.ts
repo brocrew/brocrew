@@ -89,7 +89,7 @@ it('shows named compatibility rows only in their provider drawer', async () => {
   expect(m.all('provider-usage')).toHaveLength(0)
 })
 
-it('reads metadata beside separate overview and sign-in checks without adding mutations', async () => {
+it('reads metadata beside the shared sign-in check without adding mutations', async () => {
   const auth = vi.fn(window.api.runtime.checkProviderAuth)
   const model = vi.fn(window.api.runtime.modelList)
   const login = vi.fn(window.api.runtime.signInProvider)
@@ -107,7 +107,6 @@ it('reads metadata beside separate overview and sign-in checks without adding mu
         connectionId: compatibilityConnectionId('claude', 'sign-in'),
       },
     ],
-    [{ provider: 'claude', profileId: DEFAULT_PROFILE_ID }],
   ])
   expect(model).toHaveBeenCalledTimes(1)
   expect(login).not.toHaveBeenCalled()

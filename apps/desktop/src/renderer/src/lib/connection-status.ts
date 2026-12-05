@@ -7,6 +7,7 @@ export function connectionStatus(
   auth: AuthState | null | undefined,
 ): string {
   if (auth?.state === 'usable') return 'Ready'
+  if (auth?.state === 'unknown') return "Couldn't check"
   if (auth?.state !== 'absent' && auth?.state !== 'stale') return 'Not checked'
   if (method !== 'api-key') return 'Needs sign-in'
   return auth.state === 'stale' ? 'Key refused' : 'API key needs attention'

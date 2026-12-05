@@ -115,6 +115,7 @@ const sections = computed(() =>
         ? selectedConnectionId.value
         : undefined,
       readConnection(provider),
+      props.recordedConnection ? shownConnection(provider) : undefined,
     ),
   ),
 )
