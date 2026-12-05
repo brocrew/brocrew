@@ -46,7 +46,7 @@ export const ROSTER_EVERY_MS = ACTIVITY_READ_EVERY_MS
 export type TeamFilter = 'all' | 'never-run' | 'worked'
 
 /** Show each running conversation for an identity, since no one conversation represents the rest. */
-export interface AtWorkNow {
+interface AtWorkNow {
   /** ⚑ **The conversation's own id** — what an `Open` press needs and what the reading is keyed by. */
   readonly conversation: string
   /**

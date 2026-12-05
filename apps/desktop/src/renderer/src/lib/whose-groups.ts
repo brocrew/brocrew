@@ -108,7 +108,7 @@ type FileBlock = ToldBlock & {
 }
 
 /** One group: a heading, the sentence that decides membership, and what is in it. */
-export interface WhoseGroup {
+interface WhoseGroup {
   readonly whose: WhoseText
   readonly heading: string
   /** The one line a person reads without asking — see {@link WhoseWords.short}. */

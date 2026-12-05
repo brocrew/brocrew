@@ -474,7 +474,7 @@ export function liveDisposition(window: WindowState): 'fold' | 'behind' {
   return window.atTail ? 'fold' : 'behind'
 }
 
-export const LOAD_OLDER_THRESHOLD_PX = 400
+const LOAD_OLDER_THRESHOLD_PX = 400
 
 /** A scroll container, reduced to the three numbers this arithmetic needs. */
 export interface ScrollView {

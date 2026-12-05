@@ -41,7 +41,7 @@ export function matchesAgent(node: GraphNode, words: readonly string[]): boolean
   const text = `${node.name} ${node.profile}`.normalize('NFKC').toLocaleLowerCase()
   return words.every((word) => text.includes(word))
 }
-export function lineCount(edge: GraphEdge, line: LineMetric): number {
+function lineCount(edge: GraphEdge, line: LineMetric): number {
   return line === 'all' ? edge.work + edge.messages + edge.questions : edge[line]
 }
 export function normalized(value: number, maximum: number, scaling: Scaling): number {

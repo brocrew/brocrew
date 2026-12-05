@@ -15,7 +15,7 @@ import { refusalWords } from './refusal-words'
 import { toolDeclarationWords, toolWasSent } from './given-tool-declarations'
 import { Stream, type Piece, type ReaderRow, type ReaderTab } from './request-reader'
 
-export type { Piece, ReaderRow, ReaderTab }
+export type { ReaderRow, ReaderTab }
 
 /**
  * "What this agent receives" in request order: one tab per position in the request, and in each

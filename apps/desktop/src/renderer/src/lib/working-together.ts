@@ -23,7 +23,7 @@ import { A_PERSON_ADDRESSED } from './outgoing-card'
  */
 
 /** ⛔ **The ONE empty that is about the conversation**, rather than about a read or about this app. */
-export const NO_SPAWNED_CONVERSATIONS = 'No conversations started'
+const NO_SPAWNED_CONVERSATIONS = 'No conversations started'
 
 /** Shared with tests that verify the retired empty-parent wording stays off screen. */
 export const NOBODY_IN_THIS_APP_SPAWNED_IT = 'Nothing in this app spawned this conversation'
@@ -47,13 +47,13 @@ export const LIST_DOUBT_WORDS: Readonly<Record<ListDoubt, string>> = {
 }
 
 /** A refused refresh keeps the previous cards and timestamp. Show the refusal once for the whole read. */
-export const THE_READ_DID_NOT_ANSWER = "Couldn't refresh. Showing last known conversations."
+const THE_READ_DID_NOT_ANSWER = "Couldn't refresh. Showing last known conversations."
 
 /**
  * 🔴 **What is known about ONE of this band's lists** — `543` §4's *every list needs a completeness
  * signal of its own*, as a shape rather than as four fields repeated three times.
  */
-export interface ListCoverage {
+interface ListCoverage {
   /** 🔴 Why this list may not be current, or `null`. See {@link ListDoubt}. */
   readonly doubt: ListDoubt | null
   /**

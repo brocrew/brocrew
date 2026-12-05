@@ -131,7 +131,7 @@ export interface ForestRow {
 }
 
 /** ⚑ What only a CONVERSATION row carries. */
-export interface ConversationRow {
+interface ConversationRow {
   readonly updatedAt?: number
   readonly context?: 'window' | 'limit'
   /**
@@ -151,7 +151,7 @@ export interface ConversationRow {
 }
 
 /** ⚑ What only a TASK row carries — a piece of work, since D-016. */
-export interface TaskRow {
+interface TaskRow {
   readonly piece: string
   /** ⚑ The label and the state's own word — `work-report.ts`, shared with three other surfaces. */
   readonly reading: WorkReading

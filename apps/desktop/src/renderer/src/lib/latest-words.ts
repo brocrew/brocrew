@@ -20,7 +20,7 @@ export interface LatestWords {
   readonly at: number | null
 }
 
-export function latestWords(state: TranscriptState): LatestWords | null {
+function latestWords(state: TranscriptState): LatestWords | null {
   for (let i = state.items.length - 1; i >= 0; i -= 1) {
     const item = state.items[i]
     if (item?.kind !== 'assistant' || item.parentToolCallId !== undefined) continue

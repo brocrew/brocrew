@@ -15,7 +15,7 @@ export interface ProviderCommand {
 }
 
 /** A skill's own file, as the provider listed it. */
-export interface ProviderSkill {
+interface ProviderSkill {
   /** The full path of its `SKILL.md`. */
   readonly path: string
   /** Where the provider found it: `system`, `user`, `repo`… */

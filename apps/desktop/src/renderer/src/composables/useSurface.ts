@@ -68,7 +68,7 @@ export interface Surface {
  * two only mean something together — `place: null` says "the conversation you picked" and is silent
  * about which one.
  */
-export interface View {
+interface View {
   readonly place: string | null
   readonly activeId: string | null
 }

@@ -95,7 +95,7 @@ export const WORK_DOUBT_WORDS: Readonly<Record<WorkDoubt, string>> = {
 }
 
 /** One piece of work this conversation gave out, as the tab draws it. */
-export interface WorkGivenOutRow extends WorkReading {
+interface WorkGivenOutRow extends WorkReading {
   /** The piece's id — the row's key, and never drawn: its label is what a person reads. */
   readonly piece: string
   /**

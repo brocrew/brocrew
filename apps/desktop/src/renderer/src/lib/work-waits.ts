@@ -129,7 +129,7 @@ function recoveryOf(one: WorkIncident): RecoveryDetail | undefined {
 }
 
 /** Whether Take back is offered: only on a piece a conversation gave, and never while it picks up. */
-export function mayTakeBack(one: Pick<WorkIncident, 'giver' | 'kind'>): boolean {
+function mayTakeBack(one: Pick<WorkIncident, 'giver' | 'kind'>): boolean {
   return one.giver !== null && one.kind !== 'recovery-pending'
 }
 
