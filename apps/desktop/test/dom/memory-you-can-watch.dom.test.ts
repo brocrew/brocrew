@@ -276,7 +276,7 @@ describe('318 §2.2 · the panel says what it is not', () => {
    *
    * ⛔ **`HO-073` §4 regrouped the sheet BY WHOSE, as a tab strip where only ONE tab is in the DOM
    * at a time.** `memory-store-not-a-reading` now renders under `told-tab-learned` —
-   * `WHOSE_LAYER['agent-store'] = 'learned'` in `shared/whose-text.ts` puts the agent's own memory
+   * `WHOSE_FILE` in `shared/whose-text.ts` puts the agent's own memory
    * there, same as it always claimed to be the agent's. ⚠️ **The fixture's `agentMemory` entry also
    * means `learned` is never the LANDING tab here**: `configured` is drawn empty ahead of it in
    * `WHOSE_TEXT` order, so every test below presses the tab and awaits the render before it looks

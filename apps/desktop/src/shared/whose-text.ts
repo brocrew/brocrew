@@ -1,7 +1,5 @@
 import type { InjectedInstructionKind } from './injected-instruction-kind'
 
-import type { ToldLayerKind } from './told'
-
 /**
  * 🔴 **Whose a block of an agent's prompt is** (583, `HO-073` §4) — the axis the instructions
  * sheet is organised on, in the vocabulary the ruling that created the layers already uses.
@@ -11,10 +9,8 @@ import type { ToldLayerKind } from './told'
  * > ⚑ **`HO-073` §4: *"The sheet is organised by WHERE text came from. The question a person has
  * > is WHOSE it is."***
  *
- * ⚠️ **The old organisation is not wrong and is not removed.** `442`'s layer account says what
- * reached the model and what this app cannot see of it; `158`'s file list says which file each
- * block was read from. ⛔ **Neither of them answers *may I change this*, and that is the question
- * a person opens the sheet with.**
+ * ⚠️ `158`'s file list says which file each block was read from. ⛔ **It does not answer *may I
+ * change this*, and that is the question a person opens the sheet with.**
  *
  * ## ⚑ Derived from `HO-009` §2 and §3, not invented here
  *
@@ -43,9 +39,9 @@ import type { ToldLayerKind } from './told'
  * ⛔ **{@link 'not-held'} exists because `583` §3 forbids folding the absences into *ours*:** *"the
  * provider's own instructions — it has never held a byte of this layer. That is an honest absence
  * and it belongs in none of the three groups. Give it its own place rather than filing it under
- * ours."* ⚑ Its members are the two layers this app can name and not show, plus the files the
- * provider says it read for itself — **one group, one property: this app holds none of these
- * bytes.**
+ * ours."*
+ * ⚑ **One group, one property: this app holds none of these bytes.** No file kind is filed under
+ * it today.
  *
  * 🔴 **`442` §2.1's rule is what makes the group mandatory rather than tidy**: omitted, everything
  * else on the sheet reads as a complete account of the prompt, which is the strongest false claim
@@ -250,37 +246,3 @@ export const WHOSE_FILE: Readonly<Record<InjectedInstructionKind, WhoseFile>> = 
   'agent-memory-note': 'learned',
   'agent-memory-topic': 'learned',
 }
-
-/**
- * ⛔ **Whose each layer of the account is** — exhaustive over {@link ToldLayerKind}.
- *
- * ⚠️ **A layer is a CLAIM about the prompt and a file is a block of it**, which `536` had to
- * establish before it could land a sentence — so the two maps are separate even where they name
- * the same bytes. ⛔ `app-composed` is the whole of what this app appended, as one string; it is
- * this app's own composition and belongs with the account rather than in an owner's group, which
- * is why it is the one layer {@link LAYER_STAYS_IN_THE_ACCOUNT} names.
- */
-export const WHOSE_LAYER: Readonly<Record<ToldLayerKind, WhoseText | null>> = {
-  // ⛔ *"It has never held a byte of this layer"* — `583` §3's first named absence.
-  'provider-base': 'not-held',
-  // ⚑ The composition itself. Not an owner's: it is the account, and its PARTS are what carry
-  // owners — see {@link LAYER_STAYS_IN_THE_ACCOUNT}.
-  'app-composed': null,
-  'agent-store': 'learned',
-  // ⚠️ Paths and no content (`430`) — this app holds no text for any of them.
-  'provider-discovered': 'not-held',
-  // ⛔ *"The 18 tool definitions — composed by the provider; the app holds none of that text"* —
-  // `583` §3's second named absence.
-  'published-tools': 'not-held',
-}
-
-/**
- * ⚑ **The layers that stay where `442` put them, above the groups**, because they are the account
- * of the prompt rather than a part of it.
- *
- * ⛔ **Derived from {@link WHOSE_LAYER} rather than typed**, so a layer given an owner leaves this
- * list in the same edit.
- */
-export const LAYER_STAYS_IN_THE_ACCOUNT: readonly ToldLayerKind[] = (
-  Object.keys(WHOSE_LAYER) as ToldLayerKind[]
-).filter((kind) => WHOSE_LAYER[kind] === null)

@@ -338,9 +338,7 @@ export interface ClaimedLine extends LineFacts {
  * `kind`** — see {@link LINE_REGISTERS} for why a DECLARED set of legal registers per kind is not
  * the derivation `438` refused. ⚠️ **`unknown` has no arm here**, for {@link DIGEST_REGISTERS}'s
  * own stated reason: what the ledger cannot answer is a {@link DigestGap}, which carries the count
- * a line has no field for. ⛔ **The renderer still refuses to draw a register it does not
- * recognise** — the preload casts the wire, so a main process one build ahead can hand it one this
- * union says is impossible, and `canBeDrawn` is where that is caught.
+ * a line has no field for.
  */
 export type DigestLine = ObservedLine | ClaimedLine
 
@@ -426,9 +424,8 @@ export interface NativeFanOut {
  * ⚠️ **`463` F3 asked for three facts by name** — *"candidate set / ledgers opened / rows
  * unreadable for the digest reader"* — **and they are the three `453` already built** for a
  * person's queue. ⛔ `466`'s brief: *"Reuse that vocabulary. Do not fork a second one."* ⚑ So this
- * is {@link LedgerWalk} with its payload removed, which is the same move `told.ts` made with
- * {@link DigestRegister} — *"one register vocabulary, shared with the digest, never forked"* — and
- * the rules on each field are that interface's, not restated here.
+ * is {@link LedgerWalk} with its payload removed, and the rules on each field are that
+ * interface's, not restated here.
  *
  * 🔴 **Its rows are dropped because they never cross the wire.** `digestWindow` hands
  * `LedgerWalk<DigestRow>` to `RuntimeHost.digest`, which folds the rows into lines and gaps; what

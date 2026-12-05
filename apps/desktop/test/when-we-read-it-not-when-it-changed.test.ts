@@ -25,8 +25,7 @@ import { readSessionInstructions } from '../src/main/runtime/instructions'
  *
  * ⛔ **The re-read has a documented cost:** *"a file changed mid-conversation does not take effect
  * until the next launch."* 🔴 **It was invisible.** A person who edits an instruction file while a
- * conversation runs has no way to see that the conversation is still on the older text, and
- * `TOLD_IS_THE_LAST_LAUNCH` — *"from the files as they were then"* — could not say when *then* was.
+ * conversation runs has no way to see that the conversation is still on the older text.
  *
  * ## 🔴 Three claims, and each section is one of them
  *

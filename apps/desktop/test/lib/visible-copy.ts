@@ -37,9 +37,8 @@ import { parse as parseSfc } from 'vue/compiler-sfc'
  * `'` inside a double-quoted string is not a delimiter, and a `"` inside a comment is not copy.
  *
  * ⚑ **Template literals are copy on this surface and the measurement is in the response** (542
- * §3.3): `renderer/src/lib/told.ts` builds a layer's size as `` `${String(bytes)} B` `` and
- * `` `${(bytes / 1024).toFixed(1)} KB` ``, and `SessionInstructions.vue` builds
- * `` `not read: ${reason}` `` — user-visible sentences the single-quote census never saw, before
+ * §3.3): sizes built as `` `${String(bytes)} B` `` and refusals built as
+ * `` `not read: ${reason}` `` are user-visible sentences the single-quote census never saw, before
  * any question of which quote prettier chose.
  *
  * ## ⛔ Attributes are read by EXCLUSION, and that is a measurement rather than a taste
@@ -70,8 +69,8 @@ import { parse as parseSfc } from 'vue/compiler-sfc'
  *    script, and the over-read costs nothing a census would act on.
  *  - **Anything assembled rather than written** — `'cl' + 'aude'`, a computed key, text arriving
  *    from main. This is a guard against DRIFT, the same bound `provider-neutrality.test.ts` states.
- *    ⚠️ **And the seam is real, not hypothetical**: `TOLD_REMEMBERS_NOTHING` is three literals `+`
- *    together, so this reader returns it in chunks. ⛔ **The `+` is hand-written and prettier never
+ *    ⚠️ **And the seam is real, not hypothetical**: a sentence written as literals `+`ed together
+ *    comes out of this reader in chunks. ⛔ **The `+` is hand-written and prettier never
  *    introduces or moves one** — measured at `542` with `prettier --stdin-filepath`, which leaves a
  *    mid-word split exactly where an author put it. **So there is no formatter guarantee that a
  *    seam falls between words**, and a name straddling one is past this reader.

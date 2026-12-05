@@ -9,15 +9,11 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
   BY_ITS_SECTIONS,
-  LAYER_STAYS_IN_THE_ACCOUNT,
   WHOSE_FILE,
-  WHOSE_LAYER,
   WHOSE_TEXT,
   WHOSE_WORDS,
   type WhoseText,
 } from '../src/shared/whose-text'
-import { TOLD_LAYER_KINDS } from '../src/shared/told'
-import { toldView } from '../src/renderer/src/lib/told'
 import { whoseGroups } from '../src/renderer/src/lib/whose-groups'
 import {
   composeProfileBundle,
@@ -127,9 +123,9 @@ function instructions(over: Partial<SessionInstructions> = {}): SessionInstructi
   }
 }
 
-/** The grouped view, fed the account's own layers exactly as the component feeds it. */
+/** The grouped view, as the component reads it. */
 function grouped(said: SessionInstructions) {
-  return whoseGroups(said, toldView(said, null, false).layers)
+  return whoseGroups(said)
 }
 
 /** Which group one file of this kind really lands in — the PLACED reading. */
@@ -200,29 +196,11 @@ describe('§1 · the vocabulary has no escape hatch (583 §5.1)', () => {
     }
   })
 
-  it('⛔ every file kind and every layer kind is claimed, and only by a member', () => {
+  it('⛔ every file kind is claimed, and only by a member', () => {
     const owners: readonly string[] = [...WHOSE_TEXT, BY_ITS_SECTIONS]
     for (const [kind, whose] of Object.entries(WHOSE_FILE)) {
       expect(owners, `${kind} is filed under something that is not an owner`).toContain(whose)
     }
-    for (const kind of TOLD_LAYER_KINDS) {
-      const whose = WHOSE_LAYER[kind]
-      if (whose !== null) expect(WHOSE_TEXT as readonly string[]).toContain(whose)
-    }
-    // ⚠️ **Both directions.** A table keyed by the type cannot go short — the compiler sees to
-    // that — but it CAN go long, and a key nothing enumerates is a row nothing draws.
-    expect(Object.keys(WHOSE_LAYER).sort()).toEqual([...TOLD_LAYER_KINDS].sort())
-  })
-
-  /**
-   * ⛔ **The account keeps exactly the layers nobody owns**, and the list is derived rather than
-   * typed — so a layer given an owner leaves it in the same edit.
-   */
-  it('⚑ the account keeps the layers with no owner, and it is not empty', () => {
-    expect(LAYER_STAYS_IN_THE_ACCOUNT.length).toBeGreaterThan(0)
-    for (const kind of LAYER_STAYS_IN_THE_ACCOUNT) expect(WHOSE_LAYER[kind]).toBeNull()
-    const owned = TOLD_LAYER_KINDS.filter((kind) => WHOSE_LAYER[kind] !== null)
-    expect(owned.length, 'no layer has an owner — the grouping draws nothing').toBeGreaterThan(0)
   })
 })
 
@@ -323,7 +301,6 @@ describe('§2 · a heading and what is under it (583 §5.3, the 577 shape)', () 
     expect(notHeld?.blocks ?? [], 'a file with bytes is under the group that holds none').toEqual(
       [],
     )
-    expect(notHeld?.layers.length, 'the absences are not drawn at all').toBeGreaterThan(0)
     expect(notHeld?.bytes, 'the group that holds nothing has a size').toBe(0)
   })
 
@@ -348,7 +325,7 @@ describe('§2 · a heading and what is under it (583 §5.3, the 577 shape)', () 
 
   it('⛔ a group is drawn when it has anything, and every drawn group has a heading', () => {
     for (const group of grouped(EVERYTHING).groups) {
-      if (group.layers.length > 0 || group.blocks.length > 0) expect(group.drawn).toBe(true)
+      if (group.blocks.length > 0) expect(group.drawn).toBe(true)
       if (group.drawn) expect(group.heading).toBe(WHOSE_WORDS[group.whose].heading)
     }
   })

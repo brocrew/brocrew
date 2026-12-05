@@ -45,8 +45,7 @@ export interface InjectedInstruction {
    * semantic — and it says the price out loud: *"a file changed mid-conversation does not take
    * effect until the next launch."* ⚠️ **That cost is real and otherwise invisible.** A person who
    * edits an instruction file while a conversation is running has no way to see that the running
-   * conversation is still on the older text; {@link TOLD_IS_THE_LAST_LAUNCH} says *"from the files
-   * as they were then"* and cannot say when *then* was. ⚑ This is that number, per file, so the
+   * conversation is still on the older text. ⚑ The read time, per file, is here so the
    * comparison a person actually makes — *my edit, against this read* — is one they can make.
    *
    * ## ⚠️ Stamped on the ASK, and the direction of its error is the reason
@@ -393,8 +392,7 @@ export interface SessionInstructions {
    *
    * ⚠️ **It is not what the PROVIDER's prompt contains.** Both adapters place this text
    * ADDITIVELY — appended to a named preset on one, in front of a first message on the other —
-   * and neither replaces the base instructions this app has never held a byte of. See
-   * `TOLD_LAYER_KINDS` in `shared/told.ts`, which draws that layer rather than omitting it.
+   * and neither replaces the base instructions this app has never held a byte of.
    *
    * 🔴 **And the limit runs the OTHER WAY TOO.** ⛔ *We do not replace theirs* is one direction;
    * *ours stays in force* is the other, and on Codex it is bounded: a `collaborationMode` update

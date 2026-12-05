@@ -4,12 +4,10 @@ import type {
   SessionInstructions,
 } from '../../../shared/instruction-contracts'
 
-import type { ToldLayer } from '../../../shared/told'
 import { pathTail } from '../../../shared/path-tail'
 import {
   BY_ITS_SECTIONS,
   WHOSE_FILE,
-  WHOSE_LAYER,
   WHOSE_TEXT,
   WHOSE_WORDS,
   type WhoseText,
@@ -20,19 +18,6 @@ import {
  *
  * > ⚑ **`HO-073` §4: *"The sheet is organised by WHERE text came from. The question a person has
  * > is WHOSE it is."*** ⛔ *"All three currently read as one undifferentiated wall."*
- *
- * ## ⛔ What this is NOT
- *
- * ⚠️ **It is not a replacement for {@link toldView}.** `442`'s layer account answers *has this
- * surface accounted for the whole prompt*, including the parts this app cannot see — and
- * `HO-073` §4 is explicit that the account is right: *"It is honest and it is complete… That is
- * real and it is more than most products would show."* ⛔ **This is a second question over the
- * same material**, and the account keeps the one layer only it can answer for — the composition
- * as sent.
- *
- * ⚑ **And it removes nothing** (583 §6). Every row the sheet drew before is in exactly one group
- * here; the compiled bundle is the only thing that is drawn differently, and it is drawn as
- * MORE — its own sections, each under the owner that wrote it.
  *
  * ## 🔴 The one thing that makes this answerable at all
  *
@@ -119,9 +104,7 @@ interface WhoseGroup {
    *
    * ⛔ **Not *what BroBot appended*, and the first version said that and was wrong in both
    * directions** (found reviewing this dispatch's own diff). ⚠️ `learned` is built from
-   * `agentMemory`, which this app reads for DISPLAY and never appends — `told.ts` says so on the
-   * layer itself: *"Written by the agent and loaded by the provider — BroBot appended none of
-   * it."* ⛔ And the composed string's own preamble and per-file headers, which BroBot really did
+   * `agentMemory`, which this app reads for DISPLAY and never appends. ⛔ And the composed string's own preamble and per-file headers, which BroBot really did
    * append, are on no row at all.
    *
    * ⚑ **So the whole is what the sheet HOLDS**, which is exactly the sum these numbers make, and
@@ -129,8 +112,6 @@ interface WhoseGroup {
    * `442` §2.1's false claim drawn rather than written.
    */
   readonly bytes: number
-  /** The account layers whose owner this is — drawn here rather than in the account (`442`). */
-  readonly layers: readonly ToldLayer[]
   /** Files and file sections. */
   readonly blocks: readonly ToldBlock[]
   /**
@@ -142,7 +123,7 @@ interface WhoseGroup {
    * ⚑ **Two exceptions, and `536` is the precedent for both rather than an indulgence.**
    *
    *  - Draw {@link 'configured'} even when empty so the person can see where their standing rules belong.
-   *  - Draw {@link 'learned'} with `TOLD_REMEMBERS_NOTHING` when no memory files exist. Gating solely on rows would hide that source and its empty-state explanation.
+   *  - Draw {@link 'learned'} when no memory files exist. Gating solely on rows would hide that source.
    */
   readonly drawn: boolean
 }
@@ -160,7 +141,7 @@ interface UnsplitBundle {
   readonly block: FileBlock
 }
 
-/** What the sheet draws, once the account has had its say. */
+/** What the sheet draws. */
 export interface WhoseView {
   readonly groups: readonly WhoseGroup[]
   readonly unsplit: UnsplitBundle | null
@@ -299,12 +280,8 @@ function conversationBlocks(instructions: SessionInstructions): ToldBlock[] {
  * The whole grouped view for one live conversation.
  *
  * @param instructions what this session was launched with (`158`), as the host read it.
- * @param layers the account's drawable layers — {@link ToldView.layers}, already fail-closed.
  */
-export function whoseGroups(
-  instructions: SessionInstructions,
-  layers: readonly ToldLayer[],
-): WhoseView {
+export function whoseGroups(instructions: SessionInstructions): WhoseView {
   const blocks = new Map<WhoseText, ToldBlock[]>()
   for (const whose of WHOSE_TEXT) blocks.set(whose, [])
   let unsplit: UnsplitBundle | null = null
@@ -327,18 +304,16 @@ export function whoseGroups(
   for (const block of conversationBlocks(instructions)) blocks.get(block.whose)?.push(block)
 
   const groups = WHOSE_TEXT.map((whose): WhoseGroup => {
-    const mine = layers.filter((layer) => WHOSE_LAYER[layer.kind] === whose)
     const held = named(blocks.get(whose) ?? [])
     return {
       whose,
       heading: WHOSE_WORDS[whose].heading,
       short: WHOSE_WORDS[whose].short,
       says: WHOSE_WORDS[whose].says,
-      layers: mine,
       blocks: held,
       bytes: held.reduce((sum, block) => sum + bytesOf(block.text), 0),
       // ⛔ **Two groups are drawn empty and no others are** — see {@link WhoseGroup.drawn}.
-      drawn: whose === 'configured' || whose === 'learned' || mine.length > 0 || held.length > 0,
+      drawn: whose === 'configured' || whose === 'learned' || held.length > 0,
     }
   })
 

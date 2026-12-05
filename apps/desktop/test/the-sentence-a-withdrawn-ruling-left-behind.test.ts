@@ -268,7 +268,6 @@ describe('§0 · the prose reader, and a census is only as good as it', () => {
     // reader that returns nothing.
     for (const path of [
       'apps/desktop/src/main/runtime/factory-text.ts',
-      'apps/desktop/src/shared/told.ts',
       'packages/runtime/src/codex/codex-runtime.ts',
       'apps/desktop/src/renderer/src/components/ConversationPane.vue',
     ]) {

@@ -72,7 +72,6 @@ import {
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { sinkOwnerId } from '../src/main/runtime/window-caller'
 import { A_PERSON_SENT_IT } from '../src/main/runtime/turn-origin'
-import { toldView } from '../src/renderer/src/lib/told'
 import { whoseGroups } from '../src/renderer/src/lib/whose-groups'
 import { ProviderDouble as GatedDouble, anOpenGate, type ResumeGate } from './lib/provider-double'
 import { withoutWhatThisAppAdds } from './lib/what-this-app-adds'
@@ -518,8 +517,7 @@ describe('§2 · the tools’ words as a section of this conversation’s text',
       composed: null,
       thisConversation,
     })
-    const grouped = (said: SessionInstructions) =>
-      whoseGroups(said, toldView(said, null, false).layers)
+    const grouped = (said: SessionInstructions) => whoseGroups(said)
     const namesIn = (view: ReturnType<typeof grouped>, whose: string): (string | null)[] =>
       view.groups.find((group) => group.whose === whose)?.blocks.map((block) => block.heading) ?? []
 

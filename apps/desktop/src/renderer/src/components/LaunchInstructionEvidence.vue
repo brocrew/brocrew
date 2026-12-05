@@ -43,7 +43,7 @@ function isProviderMemory(file: ToldBlock): boolean {
   return file.kind.startsWith('agent-memory')
 }
 
-const evidence = computed(() => whoseGroups(props.instructions, []))
+const evidence = computed(() => whoseGroups(props.instructions))
 const blocks = computed(() => evidence.value.groups.flatMap((group) => group.blocks))
 const hasMemory = computed(() => blocks.value.some(isProviderMemory))
 </script>
