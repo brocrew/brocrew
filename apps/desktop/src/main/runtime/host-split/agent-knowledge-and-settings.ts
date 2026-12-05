@@ -401,7 +401,7 @@ export class AgentKnowledgeAndSettings {
   private async setUpConnections(
     provider: Provider,
     profileId: string,
-    judged: { readonly connectionId?: string; readonly auth: AuthState },
+    judged: { readonly connectionId?: string; readonly answers?: string; readonly auth: AuthState },
   ): Promise<OfferedConnection[]> {
     const agents = this.deps.store.modelChoiceOf(profileId)
     const recorded = new Set([
@@ -418,12 +418,10 @@ export class AgentKnowledgeAndSettings {
       ),
     )
     const rows = declared.filter((row) => keys.get(row.id)?.set !== false || recorded.has(row.id))
-    // With no connection asked, the answer already judged is the unchosen connection's.
-    const alreadyJudged = judged.connectionId ?? this.deps.door?.chosen(provider)?.id
     const standing = async (row: ProviderConnection): Promise<AuthState> => {
       const key = keys.get(row.id)
       if (key !== undefined) return keyConnectionAuth(key)
-      if (row.id === alreadyJudged) return judged.auth
+      if (row.id === judged.answers) return judged.auth
       return this.host.checkProviderAuth(provider, profileId, false, row.id)
     }
     const judge = async (row: ProviderConnection) => ({ ...row, auth: await standing(row) })
@@ -480,6 +478,8 @@ export class AgentKnowledgeAndSettings {
       selected === undefined
         ? await this.host.modelList(provider, profileId)
         : await this.host.modelList(provider, profileId, selected)
+    // Settled before the check waits: with no connection asked, it answers for the one chosen now.
+    const answers = selected ?? this.deps.door?.chosen(provider)?.id
     const auth =
       explicit !== undefined && this.takesAKey(explicit.id)
         ? keyConnectionAuth(await this.host.apiKeyStatus(provider, explicit.id))
@@ -490,6 +490,7 @@ export class AgentKnowledgeAndSettings {
     if (this.deps.door === undefined) return choices
     const connections = await this.setUpConnections(provider, profileId, {
       ...(selected === undefined ? {} : { connectionId: selected }),
+      ...(answers === undefined ? {} : { answers }),
       auth,
     })
     const preferred = this.freshConnectionId(provider, profileId, selected)
