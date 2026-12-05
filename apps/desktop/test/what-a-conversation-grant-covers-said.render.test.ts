@@ -1,18 +1,13 @@
+import { AT, homeRow, queueOver, textsOf, wordOn } from './helpers/permission-surfaces'
 import { createdSession } from './lib/created-session'
-import { decode, escapeRegExp, permissionAnswers, render, shown } from './helpers/rendered-markup'
-import type { LedgerWalk, PersonsDecision } from '../src/shared/question-contracts'
+import { permissionAnswers, render } from './helpers/rendered-markup'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { CanUseTool, Options, SDKMessage } from '@anthropic-ai/claude-agent-sdk'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
-import {
-  askedOfTheChannel,
-  CHANNEL_REFUSAL_SENTENCES,
-  type PermissionOutcome,
-  type RuntimeEvent,
-} from '@brobot2/runtime'
+import { type PermissionOutcome, type RuntimeEvent } from '@brobot2/runtime'
 import { ClaudeRuntime, type ClaudeQuery } from '@brobot2/runtime/claude'
 import { CodexRuntime } from '@brobot2/runtime/codex'
 import { AsyncQueue } from '../../../packages/runtime/src/internal/async-queue'
@@ -20,18 +15,14 @@ import { toWireEvent } from '../src/main/runtime/event-wire'
 import AttentionQueue from '../src/renderer/src/components/AttentionQueue.vue'
 import PermissionCard from '../src/renderer/src/components/PermissionCard.vue'
 import PersonsQueue from '../src/renderer/src/components/PersonsQueue.vue'
-import { attentionQueue, type AttentionRequest } from '../src/renderer/src/lib/attention'
+import { type AttentionRequest } from '../src/renderer/src/lib/attention'
 import {
   ALLOW_FOR_THIS_CONVERSATION,
   conversationGrantCovers,
   conversationGrantSaid,
   permissionDecisionFor,
 } from '../src/renderer/src/lib/permission-offer'
-import {
-  usePersonsQueue,
-  type PersonsQueueDoors,
-  type PersonsQueueRow,
-} from '../src/renderer/src/lib/persons-queue'
+import { usePersonsQueue } from '../src/renderer/src/lib/persons-queue'
 import {
   acceptEvent,
   createSessionRecord,
@@ -42,11 +33,8 @@ import {
   whatThisAnswerDoes,
   type AttentionDecision,
 } from '../src/renderer/src/lib/user-input-offer'
-import { decisionReading, readingSentence } from '../src/shared/questions'
 import { DEFAULT_PROFILE_ID, type CreatedSession } from '../src/shared/runtime-ipc'
 import { ScriptedAppServer, waitFor } from './lib/scripted-codex-host'
-
-const AT = 1_700_000_000_000
 
 const LINE_WITHOUT_RULE = 'allows this and what the provider’s rule covers for this conversation'
 
@@ -270,30 +258,10 @@ function cardItem(record: SessionRecord): PermissionItem {
 const renderCard = (card: PermissionRequest, provider: 'claude' | 'codex' = 'claude') =>
   render(PermissionCard, { item: cardItem(frozenOn(card, provider)), provider })
 
-const textsOf = (markup: string, cy: string): string[] =>
-  [
-    ...shown(markup).matchAll(new RegExp(`data-cy="${escapeRegExp(cy)}"[^>]*>([\\s\\S]*?)</`, 'g')),
-  ].map((one) => decode(one[1]!.trim()).replace(/\s+/g, ' '))
-
-function wordOn(markup: string, outcome: PermissionOutcome): string | undefined {
-  const button = new RegExp(`data-cy="permission-${outcome}"[^>]*>([\\s\\S]*?)</button>`).exec(
-    shown(markup),
-  )?.[1]
-  const strong =
-    button === undefined ? undefined : /<strong[^>]*>([\s\S]*?)<\/strong>/.exec(button)?.[1]
-  return strong === undefined ? undefined : decode(strong.trim())
-}
-
 function cardLine(markup: string): string {
   const lines = textsOf(markup, 'permission-does-allow_for_session')
   expect(lines, 'the card draws one line under its conversation grant').toHaveLength(1)
   return lines[0]!
-}
-
-function homeRow(record: SessionRecord): AttentionRequest {
-  const rows = attentionQueue([record], () => 'waiting: permission')
-  expect(rows, 'the projection produced no row').toHaveLength(1)
-  return rows[0]!
 }
 
 function homesGrant(row: AttentionRequest): Extract<AttentionDecision, { kind: 'permission' }> {
@@ -320,60 +288,6 @@ function conversationGrantIn(html: string): string {
   expect(grants).toHaveLength(1)
   expect(grants[0]!.word).toBe(ALLOW_FOR_THIS_CONVERSATION)
   return grants[0]!.says
-}
-
-function decisionFor(row: AttentionRequest, sent: PermissionRequest): PersonsDecision {
-  const verdict = askedOfTheChannel(sent)
-  if (verdict === null || verdict.travels) throw new Error('the channel let a permission travel')
-  const reading = decisionReading(row.sessionId, (sessionId) => sessionId)
-  return {
-    request: {
-      requestId: row.requestId,
-      askedBy: row.sessionId,
-      parent: 'sess_parent',
-      went: { is: 'the-person-the-channel-left-it-with', to: 'a-person', because: verdict.because },
-      at: AT - 1_000,
-      state: 'open',
-      endedAt: null,
-      escalatedAt: null,
-    },
-    reading,
-    sentence: readingSentence(reading),
-    says: CHANNEL_REFUSAL_SENTENCES[verdict.because],
-    work: [],
-  }
-}
-
-const DOORS: PersonsQueueDoors = {
-  travel: () => {},
-  settle: () => {},
-  takeOver: () => {},
-  open: () => {},
-}
-
-function queueOver(row: AttentionRequest, sent: PermissionRequest): PersonsQueueRow {
-  const walked: LedgerWalk<PersonsDecision> = {
-    rows: [decisionFor(row, sent)],
-    walk: 'every-conversation-that-routed',
-    ledgers: 1,
-    rowsUnread: 0,
-  }
-  const queue = usePersonsQueue()
-  queue.supply(
-    null,
-    walked,
-    {
-      held: new Set([row.sessionId]),
-      answerable: new Map([[row.key, row]]),
-      answeredFromHere: new Set<string>(),
-      now: AT,
-      lastLookAnswered: { questions: true, decisions: true },
-    },
-    DOORS,
-  )
-  const drawn = queue.view.value?.rows.find((one) => one.key === row.key)
-  if (drawn === undefined) throw new Error('the person’s queue drew no row')
-  return drawn
 }
 
 async function queueLine(row: AttentionRequest, sent: PermissionRequest): Promise<string> {

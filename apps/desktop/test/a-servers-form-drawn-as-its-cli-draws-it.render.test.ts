@@ -1,18 +1,11 @@
-import { permissionAnswers } from './helpers/rendered-markup'
-import type { LedgerWalk, PersonsDecision } from '../src/shared/question-contracts'
+import { AT, homeRow, queueOver, textsOf, wordOn } from './helpers/permission-surfaces'
+import { permissionAnswers, render, shown, decode } from './helpers/rendered-markup'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeAll, describe, expect, it } from 'vitest'
-import { createSSRApp, h } from 'vue'
-import { renderToString } from 'vue/server-renderer'
-import {
-  askedOfTheChannel,
-  CHANNEL_REFUSAL_SENTENCES,
-  type PermissionOutcome,
-  type RuntimeEvent,
-} from '@brobot2/runtime'
+import { type PermissionOutcome, type RuntimeEvent } from '@brobot2/runtime'
 import {
   codexElicitation,
   externalMcpElicitationPrompt,
@@ -24,18 +17,14 @@ import AttentionQueue from '../src/renderer/src/components/AttentionQueue.vue'
 import PermissionCard from '../src/renderer/src/components/PermissionCard.vue'
 import PersonsQueue from '../src/renderer/src/components/PersonsQueue.vue'
 import TranscriptView from '../src/renderer/src/components/TranscriptView.vue'
-import { attentionQueue, type AttentionRequest } from '../src/renderer/src/lib/attention'
+import { type AttentionRequest } from '../src/renderer/src/lib/attention'
 import {
   ALLOW_ONCE,
   MCP_TOOL_KIND,
   permissionDecisionFor,
 } from '../src/renderer/src/lib/permission-offer'
 import * as since737 from '../src/renderer/src/lib/permission-offer'
-import {
-  usePersonsQueue,
-  type PersonsQueueDoors,
-  type PersonsQueueRow,
-} from '../src/renderer/src/lib/persons-queue'
+import { usePersonsQueue } from '../src/renderer/src/lib/persons-queue'
 import {
   acceptEvent,
   createSessionRecord,
@@ -51,7 +40,6 @@ import {
   whatThisAnswerDoes,
   type AttentionDecision,
 } from '../src/renderer/src/lib/user-input-offer'
-import { decisionReading, readingSentence } from '../src/shared/questions'
 import { type CreatedSession, type RuntimeEventMessage } from '../src/shared/runtime-ipc'
 import {
   aHostOverScriptedCodex,
@@ -100,8 +88,6 @@ import {
  * same markup does hold, with the templates' comments stripped. The engine's half — drawn whole, in a
  * conversation at 972 px and on Home — is `test/dom/a-servers-form-drawn-as-its-cli-draws-it.dom.test.ts`.
  */
-
-const AT = 1_700_000_000_000
 
 /* ------------------------------------------------------------------ the frames Codex sends */
 
@@ -310,46 +296,14 @@ function without(card: PermissionRequest, key: 'mcpServerAsks' | 'mcpToolCall'):
   return copy as PermissionRequest
 }
 
-const render = (component: unknown, props: Record<string, unknown>): Promise<string> =>
-  renderToString(createSSRApp({ render: () => h(component as never, props) }))
-
 const card = (item: PermissionItem): Promise<string> =>
   render(PermissionCard, { item, provider: 'codex' })
-
-/** ⚑ What a person reads — the templates carry their reasoning inline, as comments. */
-const shown = (markup: string): string => markup.replace(/<!--[\s\S]*?-->/g, '')
-
-const decode = (text: string): string =>
-  text
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
-    .replace(/&amp;/g, '&')
 
 /** ⚑ The text a person can read, tags removed and whitespace folded. */
 const words = (markup: string): string =>
   decode(shown(markup).replace(/<[^>]+>/g, ' '))
     .replace(/\s+/g, ' ')
     .trim()
-
-const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-
-/** ⚑ Every text a `data-cy` element holds, decoded, in document order — the element's own text only. */
-const textsOf = (markup: string, cy: string): string[] =>
-  [
-    ...shown(markup).matchAll(new RegExp(`data-cy="${escapeRegExp(cy)}"[^>]*>([\\s\\S]*?)</`, 'g')),
-  ].map((one) => decode(one[1]!.trim()).replace(/\s+/g, ' '))
-
-/** ⚑ The word on a card's button for one outcome — its `<strong>` — or `undefined` when there is none. */
-function wordOn(markup: string, outcome: PermissionOutcome): string | undefined {
-  const button = new RegExp(`data-cy="permission-${outcome}"[^>]*>([\\s\\S]*?)</button>`).exec(
-    shown(markup),
-  )?.[1]
-  const strong =
-    button === undefined ? undefined : /<strong[^>]*>([\s\S]*?)<\/strong>/.exec(button)?.[1]
-  return strong === undefined ? undefined : decode(strong.trim())
-}
 
 /** ⚑ The outcomes a card draws a button for, in document order. */
 const buttonsOf = (markup: string): string[] =>
@@ -380,74 +334,8 @@ const TOLD_NO = `${SERVER} is told no`
 
 /* ------------------------------------------------------------------ Home and the person's queue */
 
-/** ⚑ The row Home draws for the conversation, off the real projection. */
-function homeRow(record: SessionRecord): AttentionRequest {
-  const rows = attentionQueue([record], () => 'waiting: permission')
-  expect(rows, 'the projection produced no row').toHaveLength(1)
-  return rows[0]!
-}
-
 const renderHome = (row: AttentionRequest): Promise<string> =>
   render(AttentionQueue, { requests: [row], now: AT + 60_000 })
-
-/**
- * ⚑ **A spawned child's decision, in the shape main's walk writes TODAY** — the refusal read off the
- * channel's own classifier over the card the host sent, and the vocabulary's sentence for it.
- */
-function decisionFor(row: AttentionRequest, sent: PermissionRequest): PersonsDecision {
-  const verdict = askedOfTheChannel(sent)
-  if (verdict === null || verdict.travels) throw new Error('the channel let a server’s card travel')
-  const reading = decisionReading(row.sessionId, (sessionId) => sessionId)
-  return {
-    request: {
-      requestId: row.requestId,
-      askedBy: row.sessionId,
-      parent: 'sess_parent',
-      went: { is: 'the-person-the-channel-left-it-with', to: 'a-person', because: verdict.because },
-      at: AT - 1_000,
-      state: 'open',
-      endedAt: null,
-      escalatedAt: null,
-    },
-    reading,
-    sentence: readingSentence(reading),
-    says: CHANNEL_REFUSAL_SENTENCES[verdict.because],
-    work: [],
-  }
-}
-
-const DOORS: PersonsQueueDoors = {
-  travel: () => {},
-  settle: () => {},
-  takeOver: () => {},
-  open: () => {},
-}
-
-/** ⚑ The person's queue over one live Home row this window holds — `725`'s supply. */
-function queueOver(row: AttentionRequest, sent: PermissionRequest): PersonsQueueRow {
-  const walked: LedgerWalk<PersonsDecision> = {
-    rows: [decisionFor(row, sent)],
-    walk: 'every-conversation-that-routed',
-    ledgers: 1,
-    rowsUnread: 0,
-  }
-  const queue = usePersonsQueue()
-  queue.supply(
-    null,
-    walked,
-    {
-      held: new Set([row.sessionId]),
-      answerable: new Map([[row.key, row]]),
-      answeredFromHere: new Set<string>(),
-      now: AT,
-      lastLookAnswered: { questions: true, decisions: true },
-    },
-    DOORS,
-  )
-  const drawn = queue.view.value?.rows.find((one) => one.key === row.key)
-  if (drawn === undefined) throw new Error('the person’s queue drew no row')
-  return drawn
-}
 
 /**
  * ⚑ Each answer button on the queue's row: its word and what it does — the line inside a broader
