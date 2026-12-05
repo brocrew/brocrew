@@ -246,9 +246,10 @@ describe('the provider’s key check', () => {
 
   it('a key the provider does not accept is said rejected, and no other refusal is', async () => {
     for (const provider of ['claude', 'codex'] as const) {
-      expect(await askTheProvider(provider, KEY, answering(401))).toMatchObject({ rejected: true })
+      const { check } = keyPolicies[provider]
+      expect(await check(KEY, answering(401))).toMatchObject({ rejected: true })
       for (const status of [403, 429, 500]) {
-        const other = await askTheProvider(provider, KEY, answering(status))
+        const other = await check(KEY, answering(status))
         expect(other, String(status)).not.toHaveProperty('rejected')
       }
     }
