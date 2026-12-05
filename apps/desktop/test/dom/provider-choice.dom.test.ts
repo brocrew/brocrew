@@ -216,7 +216,7 @@ it('opens only the requested provider setup inside Settings', async () => {
     'targeted setup',
     m.host,
   )
-  expect(claude).toBeNull()
+  expect(claude.querySelector('[data-cy="provider-inline-setup"]')).toBeNull()
 })
 it('offers setup with no send control or keyboard launch when no provider is ready', async () => {
   const start = vi.fn()

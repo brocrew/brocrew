@@ -1,0 +1,45 @@
+import type { AuthState } from '@brobot2/runtime'
+import type { Provider } from '@brobot2/shared'
+
+/** Drops, from every state, the two facts that say whether a key or a sign-in is behind it. */
+type WithoutCredentialMode<State> = State extends unknown
+  ? Omit<State, 'login' | 'loginBehindTheKey'>
+  : never
+
+/**
+ * What a connection's key or sign-in can do now. Never carries a key or a token, nor which of the
+ * two it is: a screen draws the connection's kind as data and does not branch on it.
+ */
+export type ConnectionStatus = WithoutCredentialMode<AuthState>
+
+/** One set-up connection, as pickers and the Connections panel list it. */
+export interface ConnectionView {
+  readonly id: string
+  readonly provider: Provider
+  /** The id of its {@link ConnectionKindView}. */
+  readonly kind: string
+  readonly name: string
+  readonly description?: string | null
+  readonly status: ConnectionStatus
+  /** When a key connection's key was saved. */
+  readonly savedAt?: number
+}
+
+/** One field a kind asks for when a connection is added or changed. */
+export interface KindField {
+  readonly name: string
+  readonly label: string
+  /** Typed hidden, and never sent back to a screen. */
+  readonly secret: boolean
+}
+
+/** A kind of connection a provider offers, as data a screen draws without knowing the kind. */
+export interface ConnectionKindView {
+  readonly id: string
+  readonly label: string
+  readonly fields: readonly KindField[]
+  /** The kind is set up through the program's own sign-in. */
+  readonly signIn: boolean
+  /** A subscription kind's built-in connection, set up or not: what a first sign-in names. */
+  readonly connectionId?: string
+}

@@ -9,7 +9,7 @@ import { type AppDatabase, openDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
-import { profileHome } from '../src/main/connections/homes'
+import { profileHome } from '../src/main/profiles'
 import {
   SPAWN_RAILS,
   describeRail,

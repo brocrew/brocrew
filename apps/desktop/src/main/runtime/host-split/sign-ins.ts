@@ -1,5 +1,5 @@
 import { A_CHECK_NOT_ANSWERED_SAYS, signInNotCheckedInTime } from '@brobot2/runtime'
-import { additionalConnectionId, type Provider } from '@brobot2/shared'
+import type { Provider } from '@brobot2/shared'
 import { providerDefinitions } from '../../providers'
 import type { HostedSession } from './hosted-session'
 import type { ProviderSignIn } from '@brobot2/runtime/provider-module'
@@ -91,19 +91,12 @@ function credentialHomeKey(home: string): string {
 }
 
 /** A switch belongs to one home even when OAuth ports are shared. */
-function profileSignInKey(
-  provider: Provider,
-  profileId: string,
-  connectionId?: string | null,
-): string {
-  const own = additionalConnectionId(provider, connectionId)
-  return own === undefined ? `${provider}:${profileId}` : `${provider}:${profileId}:${own}`
+function profileSignInKey(provider: Provider, profileId: string): string {
+  return `${provider}:${profileId}`
 }
 
-function sessionSignInKey(
-  session: Pick<HostedSession, 'provider' | 'profileId' | 'connection'>,
-): string {
-  return profileSignInKey(session.provider, session.profileId, session.connection?.id)
+function sessionSignInKey(session: Pick<HostedSession, 'provider' | 'profileId'>): string {
+  return profileSignInKey(session.provider, session.profileId)
 }
 
 /**

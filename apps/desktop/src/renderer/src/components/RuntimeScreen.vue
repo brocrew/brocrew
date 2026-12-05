@@ -121,6 +121,7 @@ import { NO_LAUNCH_CHOICES, type LaunchChoices } from '../lib/launch-choices'
 import { pickInAConversation, type PickedModel } from '../lib/model-lists'
 import { useModelLists } from '../composables/useModelLists'
 import { useFrontDoorResolve } from '../composables/useFrontDoorResolve'
+import { useUsageDoors } from '../composables/useUsageDoors'
 import { useProfileSignIn } from '../composables/useProfileSignIn'
 import { useClientApi, useClientProviders } from '../client-provider/injection'
 import { desktopProviderApi } from '../client-provider/window'
@@ -1449,6 +1450,7 @@ const {
   waitingCount,
   waitingHere,
 } = attention
+useUsageDoors({ store, surface, activeId, openConnections: () => openSettings() })
 const readings = useRuntimeScreenReadings({
   store,
   attention,
@@ -1931,6 +1933,7 @@ onUnmounted(() => {
             </p>
             <NewConversation
               v-if="frontDoorProvider !== null"
+              ref="frontDoor"
               :recent="rail?.theOneList ?? null"
               :recent-error="rail?.listError ?? null"
               @open="select"

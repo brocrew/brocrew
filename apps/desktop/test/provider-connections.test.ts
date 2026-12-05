@@ -144,11 +144,11 @@ it('refuses a missing, cross-provider, disabled or noncompatibility explicit sel
   expect(() => resolveProviderConnection(db, { provider: 'claude', keySaved: false })).toThrow()
 })
 
-it('does not expose extra rows even if a future or foreign writer inserted one', () => {
+it('does not expose a row it cannot run, one with a remote address', () => {
   db.prepare(
     `INSERT INTO provider_connection
     (id,provider,name,auth_method,credential_source,base_url,enabled,contract_version)
-    VALUES ('fictional-extra','claude','company gateway','api-key','provider-api-key',NULL,1,1)`,
+    VALUES ('fictional-remote','claude','company gateway','api-key','provider-api-key','https://gateway.invalid',1,1)`,
   ).run()
   expect(listProviderConnections(db, 'claude').map((row) => row.id)).toEqual([
     'claude:sign-in',
@@ -157,7 +157,7 @@ it('does not expose extra rows even if a future or foreign writer inserted one',
   expect(() =>
     resolveProviderConnection(db, {
       provider: 'claude',
-      connectionId: 'fictional-extra',
+      connectionId: 'fictional-remote',
       keySaved: false,
     }),
   ).toThrow()

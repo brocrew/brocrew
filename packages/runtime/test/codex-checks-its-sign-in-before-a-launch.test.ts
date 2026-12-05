@@ -11,8 +11,13 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { AuthUnavailableError, ResumeError, type RuntimeEvent } from '../src/index'
-import { CodexRefusedItsSignInError, codexCopyIdentityIn, codexAccountIn } from '../src/codex'
+import { AuthUnavailableError, ResumeError, type AuthState, type RuntimeEvent } from '../src/index'
+import {
+  CodexRefusedItsSignInError,
+  codexCopyIdentityIn,
+  codexAccountIn,
+  codexFolderSignIn,
+} from '../src/codex'
 import { CodexRuntime, CodexSessionHandle, type CodexLaunchContext } from '../src/codex'
 import { codexAppServerArgs, createSpawnTransportFactory } from '../src/codex/codex-runtime'
 import { CODEX_PROTOCOL_VERSION, codexVersionFromUserAgent } from '../src/codex/protocol-version'
@@ -33,6 +38,17 @@ import {
   startCodex,
   startCodexOn,
 } from './helpers/fake-codex-transport'
+
+/** The program's word on a key, as a Codex connection judges it. */
+const answersOnAKey = (state: AuthState): boolean =>
+  state.state === 'usable' && state.login === 'api-key'
+
+/** A runtime that reads the sign-in file its folder holds, as a launch on a sign-in does. */
+const onItsSignIn = (
+  factory: ConstructorParameters<typeof CodexRuntime>[0],
+  authHealth?: ConstructorParameters<typeof CodexRuntime>[1],
+): CodexRuntime =>
+  new CodexRuntime(factory, authHealth, undefined, { ...codexFolderSignIn, answersOnAKey })
 
 describe('CodexRuntime — the credential pre-flight (098)', () => {
   /** `getAuthStatus`/`account/read` as the app-server really answers them, per state. */
@@ -79,7 +95,7 @@ describe('CodexRuntime — the credential pre-flight (098)', () => {
         }),
       )
     const started = () =>
-      new CodexRuntime(adopt(transportAnswering(STATUS('chatgpt'), ACCOUNT(SIGNED_IN)))).start({
+      onItsSignIn(adopt(transportAnswering(STATUS('chatgpt'), ACCOUNT(SIGNED_IN)))).start({
         cwd: home,
         providerHome: home,
       })
@@ -182,12 +198,23 @@ describe('CodexRuntime — the credential pre-flight (098)', () => {
     })
   })
 
+  it('takes the start’s word on whether the program’s answer is a key’s', async () => {
+    const transport = transportAnswering(STATUS('apikey'), ACCOUNT({ type: 'apiKey' }))
+    transport.onRequest('account/login/start', () => ({ type: 'apiKey' }))
+    const never = { ...codexFolderSignIn, answersOnAKey: () => false }
+    const runtime = new CodexRuntime(adopt(transport), undefined, 'fictional-key', never)
+
+    await expect(runtime.start({ cwd: '/tmp/x', providerHome: '/tmp/x/home' })).rejects.toThrow(
+      'did not start with the selected API key',
+    )
+  })
+
   it('refuses to start on an expired credential — before a thread exists, let alone a turn', async () => {
     // The provider can accept `thread/start` with a refused credential and fail only when a
     // turn begins. The app must refuse earlier, before spending the person’s message on a
     // conversation that cannot run.
     const transport = transportAnswering(STATUS('chatgpt'), ACCOUNT(null))
-    const runtime = new CodexRuntime(adopt(transport))
+    const runtime = onItsSignIn(adopt(transport))
 
     await expect(runtime.start({ cwd: '/tmp/x', providerHome: '/tmp/x/home' })).rejects.toThrow(
       /sign-in has expired/,
@@ -206,7 +233,7 @@ describe('CodexRuntime — the credential pre-flight (098)', () => {
       account: unknown,
     ): Promise<RuntimeEvent[]> => {
       const transport = transportAnswering(status, account)
-      const handle = await new CodexRuntime(adopt(transport)).start({
+      const handle = await onItsSignIn(adopt(transport)).start({
         cwd: '/tmp/x',
         providerHome: '/tmp/x/home',
       })
@@ -249,7 +276,7 @@ describe('CodexRuntime — the credential pre-flight (098)', () => {
       message = 'refused',
     ): Promise<RuntimeEvent[]> => {
       const transport = transportAnswering(status, account)
-      const handle = await new CodexRuntime(adopt(transport)).start({
+      const handle = await onItsSignIn(adopt(transport)).start({
         cwd: '/tmp/x',
         providerHome: '/tmp/x/home',
       })
@@ -333,7 +360,7 @@ describe('CodexRuntime — the credential pre-flight (098)', () => {
     it('🔴 …and its `error` notification says the same, on a key only', async () => {
       const quotaOn = async (status: unknown, account: unknown): Promise<RuntimeEvent[]> => {
         const transport = transportAnswering(status, account)
-        const handle = await new CodexRuntime(adopt(transport)).start({
+        const handle = await onItsSignIn(adopt(transport)).start({
           cwd: '/tmp/x',
           providerHome: '/tmp/x/home',
         })
@@ -383,7 +410,7 @@ describe('CodexRuntime — the credential pre-flight (098)', () => {
 
   it('🔴 a turn that carries on hands Codex no input; a turn of words hands it its words', async () => {
     const transport = transportAnswering(STATUS('chatgpt'), ACCOUNT(SIGNED_IN))
-    const handle = await new CodexRuntime(adopt(transport)).start({
+    const handle = await onItsSignIn(adopt(transport)).start({
       cwd: '/tmp/x',
       providerHome: '/tmp/x/home',
     })
@@ -417,7 +444,7 @@ describe('CodexRuntime — the credential pre-flight (098)', () => {
   it('starts normally on a working credential — the same code path, the other answer', async () => {
     // The pairing. Without it, the refusal above is equally satisfied by a runtime that never starts.
     const transport = transportAnswering(STATUS('chatgpt'), ACCOUNT(SIGNED_IN))
-    const runtime = new CodexRuntime(adopt(transport))
+    const runtime = onItsSignIn(adopt(transport))
     const handle = await runtime.start({ cwd: '/tmp/x', providerHome: '/tmp/x/home' })
 
     expect(transport.requests.map((r) => r.method)).toContain('thread/start')
@@ -436,7 +463,7 @@ describe('CodexRuntime — the credential pre-flight (098)', () => {
       writeFileSync(copy, fictional, { mode: 0o600 })
       const beganOn = codexCopyIdentityIn(home)
       expect(beganOn).not.toBeNull()
-      const refused = new CodexRuntime(
+      const refused = onItsSignIn(
         adopt(transportAnswering(STATUS('chatgpt'), ACCOUNT(null))),
       ).start({ cwd: '/tmp/x', providerHome: home })
       await expect(refused).rejects.toBeInstanceOf(CodexRefusedItsSignInError)
@@ -445,7 +472,7 @@ describe('CodexRuntime — the credential pre-flight (098)', () => {
       // ⛔ Another copy under the same name, after the app-server is started and before it answers:
       // not the one this launch began on, so the refusal names none.
       const started = adopt(transportAnswering(STATUS('chatgpt'), ACCOUNT(null)))
-      const withAnotherPutThere = new CodexRuntime((context) => {
+      const withAnotherPutThere = onItsSignIn((context) => {
         writeFileSync(`${copy}.new`, fictional, { mode: 0o600 })
         renameSync(`${copy}.new`, copy)
         return started(context)
@@ -459,7 +486,7 @@ describe('CodexRuntime — the credential pre-flight (098)', () => {
 
   it('refuses a RESUME on an expired credential too — reopening is a launch (095)', async () => {
     const transport = transportAnswering(STATUS('chatgpt'), ACCOUNT(null))
-    const runtime = new CodexRuntime(adopt(transport))
+    const runtime = onItsSignIn(adopt(transport))
     const resuming = runtime.resume(
       { provider: 'codex', sessionId: 'th_1', cwd: '/tmp/x', rotation: 3 },
       { providerHome: '/tmp/x/home' },
@@ -479,7 +506,7 @@ describe('CodexRuntime — the credential pre-flight (098)', () => {
 
     // Paired on the same path: a working credential reopens.
     const ok = transportAnswering(STATUS('chatgpt'), ACCOUNT(SIGNED_IN))
-    const handle = await new CodexRuntime(adopt(ok)).resume(
+    const handle = await onItsSignIn(adopt(ok)).resume(
       { provider: 'codex', sessionId: 'th_1', cwd: '/tmp/x', rotation: 3 },
       { providerHome: '/tmp/x/home' },
     )
@@ -498,7 +525,7 @@ describe('CodexRuntime — the credential pre-flight (098)', () => {
 
   it('🔒 the pre-flight never asks the provider to refresh', async () => {
     const transport = transportAnswering(STATUS('chatgpt'), ACCOUNT(SIGNED_IN))
-    const handle = await new CodexRuntime(adopt(transport)).start({
+    const handle = await onItsSignIn(adopt(transport)).start({
       cwd: '/tmp/x',
       providerHome: '/tmp/x/home',
     })
@@ -526,7 +553,7 @@ describe('CodexRuntime — provider-home isolation (021)', () => {
     let ctx: unknown
     const transport = new FakeTransport()
     transport.onRequest('thread/start', () => okThread('th_1', '/work/dir'))
-    const runtime = new CodexRuntime((c) => {
+    const runtime = onItsSignIn((c) => {
       ctx = c
       transport.codexHome = c.providerHome
       return transport
@@ -540,7 +567,7 @@ describe('CodexRuntime — provider-home isolation (021)', () => {
     let ctx: unknown
     const transport = new FakeTransport()
     transport.onRequest('thread/resume', () => okThread('th_x'))
-    const runtime = new CodexRuntime((c) => {
+    const runtime = onItsSignIn((c) => {
       ctx = c
       transport.codexHome = c.providerHome
       return transport
@@ -591,7 +618,7 @@ describe('CodexRuntime — every launch keeps Codex’s own agents (D-014)', () 
     const startedContexts: CodexLaunchContext[] = []
     const startTransport = new FakeTransport()
     startTransport.onRequest('thread/start', () => okThread('th_start'))
-    const started = await new CodexRuntime((context) => {
+    const started = await onItsSignIn((context) => {
       startedContexts.push(context)
       startTransport.codexHome = context.providerHome
       return startTransport
@@ -604,7 +631,7 @@ describe('CodexRuntime — every launch keeps Codex’s own agents (D-014)', () 
     const resumedContexts: CodexLaunchContext[] = []
     const resumeTransport = new FakeTransport()
     resumeTransport.onRequest('thread/resume', () => okThread('th_resume', '/tmp/d014/resume'))
-    const resumed = await new CodexRuntime((context) => {
+    const resumed = await onItsSignIn((context) => {
       resumedContexts.push(context)
       resumeTransport.codexHome = context.providerHome
       return resumeTransport
@@ -622,7 +649,7 @@ describe('CodexRuntime — every launch keeps Codex’s own agents (D-014)', () 
 describe('CodexRuntime — auth inheritance (022)', () => {
   it('fails closed (AuthUnavailableError) at start when managed auth is unhealthy — no spawn, no fallback', async () => {
     let spawned = false
-    const runtime = new CodexRuntime(
+    const runtime = onItsSignIn(
       () => {
         spawned = true
         return new FakeTransport()
@@ -639,14 +666,14 @@ describe('CodexRuntime — auth inheritance (022)', () => {
   it('proceeds when managed auth is healthy', async () => {
     const transport = new FakeTransport()
     transport.onRequest('thread/start', () => okThread('th_1'))
-    const runtime = new CodexRuntime(adopt(transport), () => ({ ok: true }))
+    const runtime = onItsSignIn(adopt(transport), () => ({ ok: true }))
     const handle = await runtime.start({ cwd: '/tmp/x', providerHome: '/managed/profile' })
     expect(handle.ref?.sessionId).toBe('th_1')
     await handle.close()
   })
 
   it('fails closed on resume when managed auth is unhealthy (AuthUnavailableError, not a silent fallback)', async () => {
-    const runtime = new CodexRuntime(
+    const runtime = onItsSignIn(
       () => new FakeTransport(),
       () => ({ ok: false, reason: 'unhealthy' }),
     )
@@ -681,7 +708,7 @@ describe('CodexRuntime — CLI ↔ vendored-protocol version gate (043 P2-6)', (
     const drifted = CODEX_PROTOCOL_VERSION.replace(/(\d+)$/, (patch) => String(Number(patch) + 1))
     transport.userAgent = uaFor(drifted)
     transport.onRequest('thread/start', () => okThread('th_1'))
-    const runtime = new CodexRuntime(adopt(transport))
+    const runtime = onItsSignIn(adopt(transport))
     await expect(runtime.start({ cwd: '/tmp/x', providerHome: '/tmp/x/home' })).rejects.toThrow(
       new RegExp(
         `${drifted.replace(/\./g, '\\.')}.*${CODEX_PROTOCOL_VERSION.replace(/\./g, '\\.')}`,
@@ -697,7 +724,7 @@ describe('CodexRuntime — CLI ↔ vendored-protocol version gate (043 P2-6)', (
       const transport = new FakeTransport()
       transport.userAgent = userAgent
       transport.onRequest('thread/start', () => okThread('th_1'))
-      const runtime = new CodexRuntime(adopt(transport))
+      const runtime = onItsSignIn(adopt(transport))
       await expect(runtime.start({ cwd: '/tmp/x', providerHome: '/tmp/x/home' })).rejects.toThrow(
         /version not reported/,
       )
@@ -727,7 +754,7 @@ describe('CodexRuntime — handshake validation & ref honesty', () => {
       closed = true
       realClose()
     }
-    const runtime = new CodexRuntime(adopt(transport))
+    const runtime = onItsSignIn(adopt(transport))
     await expect(runtime.start({ cwd: '/tmp/x', providerHome: '/tmp/x/home' })).rejects.toThrow()
     expect(closed).toBe(true)
   })
@@ -735,7 +762,7 @@ describe('CodexRuntime — handshake validation & ref honesty', () => {
   it('start: empty thread id is rejected (sessionId:"" never surfaces)', async () => {
     const transport = new FakeTransport()
     transport.onRequest('thread/start', () => threadStartResponseWithEmptyId())
-    const runtime = new CodexRuntime(adopt(transport))
+    const runtime = onItsSignIn(adopt(transport))
     await expect(runtime.start({ cwd: '/tmp/x', providerHome: '/tmp/x/home' })).rejects.toThrow()
   })
 

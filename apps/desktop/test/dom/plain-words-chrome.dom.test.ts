@@ -83,13 +83,14 @@ it('explains unknown title-bar usage through its tooltip and accessible name', a
   const m = mount(AppTitleBar, { info: null, error: null }, { width: 1180, height: 32 })
   await settle()
   const usage = m.q('app-usage')
-  expect(m.q('app-usage-line').textContent?.trim()).toBe('2 agents · 0 working · ?')
+  expect(usage.getAttribute('title')).toContain('0 working of 2 agents open')
+  expect(usage.getAttribute('title')).toContain('Their memory: not read yet')
   assertDrawn(usage, 'unknown usage', m.host)
   expect(usage.scrollWidth).toBeLessThanOrEqual(usage.clientWidth + 1)
   for (const words of [
-    'Claude 5-hour usage: unknown',
-    'Claude weekly usage: unknown',
-    'Codex weekly usage: unknown',
+    'Claude · subscription 5-hour usage: unknown',
+    'Claude · subscription weekly usage: unknown',
+    'Codex · ChatGPT weekly usage: unknown',
   ]) {
     expect(usage.getAttribute('title')).toContain(words)
     expect(usage.getAttribute('aria-label')).toContain(words)
@@ -105,34 +106,32 @@ it('explains the provider connection and the empty API key in plain words', asyn
   )
   await settle()
   assertDrawn(m.q('providers-screen'), 'Providers page', m.host)
-  expect(m.host.textContent).toContain('Connect an AI service to start.')
+  expect(m.host.textContent).toContain(
+    'Each provider has its own connections. Each connection has its own models.',
+  )
   expect(m.q('providers-per-workspace').textContent?.trim()).toBe(
     'Keys are saved for this workspace only.',
   )
-  // Each provider's existing explanation is now read inside its selected drawer.
+  // The key field is in the sheet that adds a key.
   for (const provider of ['claude', 'codex']) {
-    const row = m.host.querySelector<HTMLButtonElement>(
-      `[data-cy="provider-row"][data-provider="${provider}"]`,
+    const card = m.host.querySelector<HTMLElement>(
+      `[data-cy="provider-card"][data-provider="${provider}"]`,
     )
-    expect(row).not.toBeNull()
-    row!.click()
+    expect(card).not.toBeNull()
+    card!.querySelector<HTMLButtonElement>('[data-cy="connection-add"]')!.click()
     await settle()
-    expect(m.q('provider-card').getAttribute('data-provider')).toBe(provider)
-    const key = m.q('provider-key')
-    expect(
-      key.closest('[data-cy="provider-connection"]')?.querySelector('.meta')?.textContent,
-    ).toContain('API key')
-    // The key part keeps its fold, inside its own entry.
-    expect(key.querySelector('button.fold')).not.toBeNull()
-    assertDrawn(key, `${provider} API key entry`, m.host)
+    m.q('connection-add-api-key').click()
+    await settle()
     expect(m.all('provider-key-none')).toHaveLength(0)
     const field = m.q('provider-key-input') as HTMLInputElement
     assertDrawn(field, `${provider} API key paste field`, m.host)
     expect(field.placeholder).toContain('API key')
     expect(field.value).toBe('')
-    m.q('provider-drawer').querySelector<HTMLButtonElement>('.drawer-close')!.click()
+    m.q('connection-key-sheet')
+      .querySelector<HTMLButtonElement>('[data-cy="close-overlay"]')!
+      .click()
     await settle()
-    expect(m.all('provider-card')).toHaveLength(0)
+    expect(m.all('connection-key-sheet')).toHaveLength(0)
   }
 })
 

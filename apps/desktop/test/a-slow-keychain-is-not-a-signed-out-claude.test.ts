@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
-import { claudeAuth } from '../src/main/providers/claude/index'
+import { claudeAuth } from '../src/main/connections/claude/by-connection'
 
 vi.mock('node:child_process', async (original) => ({
   ...(await original<typeof import('node:child_process')>()),

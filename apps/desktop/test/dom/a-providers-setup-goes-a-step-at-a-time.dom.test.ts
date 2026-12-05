@@ -277,16 +277,18 @@ describe('§8 · the Providers card’s Set up opens it', () => {
     expect(m.all('provider-status')).toHaveLength(0)
     expect(m.all('provider-key')).toHaveLength(0)
     expect((m.q('setup-check') as HTMLButtonElement).disabled).toBe(true)
+    // A key is typed in the new-key sheet, which takes the sign-in sheet's place.
     m.q('setup-use-key').click()
     await settled()
-    expect(m.q('setup-key-input').getAttribute('type')).toBe('password')
-    const cancel = [...m.q('provider-inline-setup').querySelectorAll('button')].find(
+    expect(m.all('provider-inline-setup')).toHaveLength(0)
+    expect(m.q('provider-key-input').getAttribute('type')).toBe('password')
+    const cancel = [...m.q('connection-key-sheet').querySelectorAll('button')].find(
       (b) => b.textContent?.trim() === 'Cancel',
     )!
     cancel.click()
     await settled()
-    expect(m.all('provider-inline-setup')).toHaveLength(0)
-    expect(m.all('provider-status')).toHaveLength(1)
+    expect(m.all('connection-key-sheet')).toHaveLength(0)
+    expect(m.all('connections-empty')).toHaveLength(1)
   })
   it('Check re-reads readiness and closes the flow without another provider prompt', async () => {
     const { m, runtime, readVersions } = theCard(SIGNED_IN)
@@ -325,11 +327,11 @@ describe('§8 · the Providers card’s Set up opens it', () => {
     await settled()
     m.q('setup-use-key').click()
     await settled()
-    const field = m.q('setup-key-input') as HTMLInputElement
+    const field = m.q('provider-key-input') as HTMLInputElement
     field.value = 'fictional-key-for-test'
     field.dispatchEvent(new Event('input', { bubbles: true }))
     await nextTick()
-    m.q('setup-check').click()
+    m.q('connection-key-save').click()
     await settled()
     expect(runtime.setApiKey).toHaveBeenCalledWith({
       provider: 'claude',
@@ -338,7 +340,29 @@ describe('§8 · the Providers card’s Set up opens it', () => {
     expect(runtime.checkApiKey).not.toHaveBeenCalled()
     expect(field.value).toBe('')
     expect(m.all('setup-done')).toHaveLength(0)
-    expect(m.q('provider-inline-setup').textContent).toContain('Storage unavailable.')
+    expect(m.q('connection-key-sheet').textContent).toContain('Storage unavailable.')
+  })
+  it('with a key saved, Use an API key adds a connection and leaves that key alone', async () => {
+    const { m, runtime } = theCard(SIGNED_OUT, version('tested'), { savedKey: true })
+    const addProviderConnection = vi.fn(async () => ({ refused: 'Fictional refusal.' }))
+    Object.assign(window.api.runtime, { addProviderConnection })
+    await settled()
+    openSetup(m)
+    await settled()
+    m.q('setup-use-key').click()
+    await settled()
+    const field = m.q('provider-key-input') as HTMLInputElement
+    field.value = 'fictional-second-key'
+    field.dispatchEvent(new Event('input', { bubbles: true }))
+    await nextTick()
+    m.q('connection-key-save').click()
+    await settled()
+    expect(addProviderConnection).toHaveBeenCalledWith({
+      provider: 'claude',
+      name: 'API key 2',
+      key: 'fictional-second-key',
+    })
+    expect(runtime.setApiKey).not.toHaveBeenCalled()
   })
   it.each([{ savedKey: true }, { capabilities: null }])(
     'sign-in setup follows capability availability independently of a saved key: %j',

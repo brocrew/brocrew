@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { CodexRuntime } from '../src/codex/codex-runtime'
+import { codexFolderSignIn } from '../src/codex/folder-sign-in'
 import type { CodexTransport } from '../src/codex/codex-transport'
 import { CODEX_PROTOCOL_VERSION } from '../src/codex/protocol-version'
 import { shareCodexSignIn, stopKeepingCodexSignInsInStep } from '../src/codex/shared-sign-in'
@@ -71,7 +72,12 @@ describe('a home kept as a file starts each turn on its account’s newest sign-
       close: () => queue.close(),
       exited: undefined,
     } as unknown as CodexTransport
-    const handle = await new CodexRuntime(() => transport).start({
+    const handle = await new CodexRuntime(
+      () => transport,
+      undefined,
+      undefined,
+      codexFolderSignIn,
+    ).start({
       cwd: '/tmp/x',
       providerHome: homeOf('ilse'),
     })

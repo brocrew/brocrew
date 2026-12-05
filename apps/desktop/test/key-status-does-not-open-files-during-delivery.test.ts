@@ -3,7 +3,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { API_KEYS_FILE, ApiKeys } from '../src/main/runtime/api-keys'
+import { API_KEYS_FILE, ApiKeys } from '../src/main/connections/secrets'
 
 vi.mock('node:fs', async (original) => {
   const fs = await original<typeof import('node:fs')>()

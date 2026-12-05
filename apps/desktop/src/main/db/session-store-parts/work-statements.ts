@@ -223,8 +223,8 @@ export function createWorkStatementsPart(deps: WorkStatementsPartDeps) {
     return agentIdentityRowId(profileSlug)
   }
   const insertAdopted = db.prepare(
-    `INSERT INTO provider_session (id, provider, external_ref, cwd, status, approval_mode, profile_id, created_at, updated_at, adopted_at, child_descent)
-     VALUES (?, ?, ?, ?, 'ended', NULL, ?, ?, ?, ?, ?)`,
+    `INSERT INTO provider_session (id, provider, external_ref, cwd, status, approval_mode, profile_id, created_at, updated_at, adopted_at, child_descent, connection_id)
+     VALUES (?, ?, ?, ?, 'ended', NULL, ?, ?, ?, ?, ?, ?)`,
   )
   const touchAdopted = db.prepare(
     `UPDATE provider_session SET updated_at = ?
@@ -664,6 +664,7 @@ export function createWorkStatementsPart(deps: WorkStatementsPartDeps) {
       record.updatedAt,
       at,
       record.child ? JSON.stringify(record.child) : null,
+      record.connectionId ?? null,
     )
     if (identityId !== null) spawnSql().writeIdentityOnSession.run(identityId, record.id)
     openRoot(record.id, at)

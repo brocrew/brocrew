@@ -12,7 +12,8 @@ import { FakeTransport, adopt, okThread } from './helpers/fake-codex-transport'
  * What a fresh start and a resume send, as bytes: `thread/start` and `thread/resume`, key order
  * included, and the launch settings read back from the handle, for model and developer hint absent,
  * empty and given, beside effort, work folders, external and managed MCP and the core tools.
- * The expected text is the output of the code before the two requests shared their common part.
+ * The expected text comes from before the two requests shared their common part, with the
+ * required setting added to the owned relay for Card 942.
  */
 const GOLDEN = join(
   dirname(fileURLToPath(import.meta.url)),
@@ -117,7 +118,7 @@ async function opened(
   }
 }
 
-it('start and resume send exactly the bytes they sent before they shared their common part', async () => {
+it('start and resume send the pinned bytes, including required discovery for the owned relay', async () => {
   const seen: Record<string, string> = {}
   for (const door of ['start', 'resume'] as const) {
     for (const approvalMode of ['ask', 'auto'] as const) {

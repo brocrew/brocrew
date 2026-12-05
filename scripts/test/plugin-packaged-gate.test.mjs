@@ -86,8 +86,6 @@ describe.skipIf(process.platform === 'win32')('the packaged Chrome gate', () => 
     const config = read('apps/desktop/src/main/plugins/catalogue/build-config.ts')
     const entry = read('apps/desktop/src/main/index.ts')
     const composition = read('apps/desktop/src/main/runtime-host-composition.ts')
-    const homePreparation =
-      'const home = providerModules[provider].home\n      return connectionId === undefined\n        ? home.prepare(profileId)\n        : home.prepare(profileId, connectionId)'
     const projected = projectBuild(
       config,
       entry,
@@ -99,13 +97,7 @@ describe.skipIf(process.platform === 'win32')('the packaged Chrome gate', () => 
     expect(projected.composition).toContain(
       "import { RuntimeHost, type RuntimeHostDeps } from './runtime/runtime-host'",
     )
-    const homeDerivation = [
-      'deriveProviderHome(userData, {',
-      '        profileId,',
-      '        provider,',
-      '        ...(connectionId === undefined ? {} : { connectionId }),',
-      '      })',
-    ].join('\n')
+    const homeDerivation = 'deriveProviderHome(userData, { profileId, provider })'
     expect(composition.split(homeDerivation)).toHaveLength(2)
     expect(projected.composition.split(homeDerivation)).toHaveLength(2)
     expect(projected.composition).toContain(
@@ -118,7 +110,7 @@ describe.skipIf(process.platform === 'win32')('the packaged Chrome gate', () => 
     )
     expect(projected.composition).not.toContain('providerModules[provider].createRuntime(')
     expect(projected.composition).not.toContain('providerModules[provider].prepareLaunch(')
-    expect(projected.composition.match(/new PackagedGateRuntime\(/g)).toHaveLength(2)
+    expect(projected.composition.match(/new PackagedGateRuntime\(/g)).toHaveLength(1)
     expect(projected.composition).not.toContain('home.prepare(profileId')
     expect(projected.entry).toContain('fixtureSource: "/private/tmp/fictional/a/repo-fixture"')
     expect(projected.entry).toContain(
@@ -134,7 +126,7 @@ describe.skipIf(process.platform === 'win32')('the packaged Chrome gate', () => 
     expect(scratchSelection).toBeLessThan(reopenRead)
     expect(reopenRead).toBeLessThan(projected.entry.indexOf('pinTheDataFolder(app'))
     expect(projected.composition).toContain(
-      'return preparePackagedGateHome("/private/tmp/fictional", userData, provider, profileId)',
+      'home: preparePackagedGateHome("/private/tmp/fictional", userData, provider, profileId)',
     )
     expect(projected.composition).toContain('loginRenewal: undefined')
     expect(projected.composition).not.toContain('loginRenewal: providerAuth.loginRenewal')
@@ -169,9 +161,7 @@ describe.skipIf(process.platform === 'win32')('the packaged Chrome gate', () => 
       [true, 'const updateReopenAtLaunch ='],
       [true, 'pinTheDataFolder(app,'],
       [false, '    loginRenewal: providerAuth.loginRenewal,\n'],
-      [false, 'providerModules[provider].createRuntime()'],
-      [false, 'return providerModules[provider].prepareLaunch(profileId, connection)'],
-      [false, homePreparation],
+      [false, 'door: doorOverModules(\n      providerModules,'],
     ]) {
       const holder = inEntry ? entry : composition
       expect(holder.split(anchor)).toHaveLength(2)

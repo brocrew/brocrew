@@ -7,6 +7,7 @@ import type { LoginRenewalOperations } from '@brobot2/runtime/provider-module'
 import { deriveProviderHome } from '../src/main/connections/homes'
 import { aServiceWorld, type AServiceWorld } from './helpers/a-service-world'
 import { fixtureProviderConfig, neutralHostDeps } from './lib/host-fixture'
+import { withADoor } from './helpers/a-door'
 
 const MARKER = 'Fictional renewal fixture fatal error'
 let world: AServiceWorld
@@ -94,48 +95,50 @@ async function fixture(
   const resume = vi
     .spyOn(runtime, 'resume')
     .mockImplementation(async (...args) => decorate(await originalResume(...args)))
-  const prepare = vi.fn(
-    async (provider: 'claude' | 'codex', profileId: string, selected?: ProviderConnection) => {
-      order.push('prepare')
-      const home = deriveProviderHome(world.folder, {
-        provider,
-        profileId,
-        connectionId: selected?.id,
-      })
-      mkdirSync(home, { recursive: true })
-      return { home, runtime }
-    },
-  )
-  host = new RuntimeHost({
-    ...neutralHostDeps(() => world.folder),
-    store: world.store,
-    createRuntime: () => runtime,
-    prepareProviderHome: async (provider, profileId) => (await prepare(provider, profileId)).home,
-    prepareProviderLaunch: prepare,
-    providerHomePath: (provider, profileId) =>
-      deriveProviderHome(world.folder, { provider, profileId }),
-    ...(mode === 'legacy' ? {} : { connectionFor: () => row }),
-    loginRenewal: (provider) =>
-      provider === 'claude'
-        ? {
-            launchLabel: 'Fictional Claude renewal',
-            renew,
-            renewRejected,
-            rejectedTurnContinuation: 'Continue the fictional message.',
-            prepare: prepareRenewal,
-          }
-        : undefined,
-    apiKeys: {
-      status: keyStatus,
-      set: noKeyOperation,
-      read: noKeyOperation,
-      remove: noKeyOperation,
-    },
-    listProfiles: () => ['brobot', 'fern'],
-    resolveCwd: () => world.folder,
-    readProviderConfig: fixtureProviderConfig,
-    newSessionId: () => 'fictional-renewal-session',
+  const prepare = vi.fn<
+    (
+      provider: 'claude' | 'codex',
+      profileId: string,
+      selected?: ProviderConnection,
+    ) => Promise<{ home: string; runtime: FakeRuntime }>
+  >(async (provider, profileId) => {
+    order.push('prepare')
+    const home = deriveProviderHome(world.folder, { provider, profileId })
+    mkdirSync(home, { recursive: true })
+    return { home, runtime }
   })
+  host = new RuntimeHost(
+    withADoor({
+      ...neutralHostDeps(() => world.folder),
+      store: world.store,
+      createRuntime: () => runtime,
+      prepareProviderHome: async (provider, profileId) => (await prepare(provider, profileId)).home,
+      prepareProviderLaunch: prepare,
+      providerHomePath: (provider, profileId) =>
+        deriveProviderHome(world.folder, { provider, profileId }),
+      ...(mode === 'legacy' ? {} : { connectionFor: () => row }),
+      loginRenewal: (provider) =>
+        provider === 'claude'
+          ? {
+              launchLabel: 'Fictional Claude renewal',
+              renew,
+              renewRejected,
+              rejectedTurnContinuation: 'Continue the fictional message.',
+              prepare: prepareRenewal,
+            }
+          : undefined,
+      apiKeys: {
+        status: keyStatus,
+        set: noKeyOperation,
+        read: noKeyOperation,
+        remove: noKeyOperation,
+      },
+      listProfiles: () => ['brobot', 'fern'],
+      resolveCwd: () => world.folder,
+      readProviderConfig: fixtureProviderConfig,
+      newSessionId: () => 'fictional-renewal-session',
+    }),
+  )
   const create = () =>
     host.createSession(
       {

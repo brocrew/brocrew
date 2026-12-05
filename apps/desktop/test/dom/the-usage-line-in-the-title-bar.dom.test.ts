@@ -21,11 +21,12 @@ import {
   provideIdlePlaceNavigator,
   runningSignInFixtures,
 } from './provider-launch.fixture'
+import { connectionCards, openCard, usagePills, words } from './usage-cards'
 
 /**
- * The window's usage on one line in its title bar, for every screen: each provider's windows, the
- * agents running and their memory. A press opens the usage cards under it; Escape closes them.
- * Fictional readings only.
+ * The window's usage in its title bar, for every screen: a pill for each connection with an agent
+ * working, the agents' memory and an arrow whose name says it all. A press opens the usage panel;
+ * Escape closes it. Fictional readings only.
  */
 
 const ORIGINAL = { width: window.innerWidth, height: window.innerHeight }
@@ -74,6 +75,9 @@ async function bar(
   return m
 }
 
+const working = (): RunningConversation[] =>
+  runningSignInFixtures().map((one) => ({ ...one, state: { is: 'active' } }))
+
 const READ: Usage = (() => {
   const now = Date.now()
   return {
@@ -105,7 +109,7 @@ const READ: Usage = (() => {
   }
 })()
 
-describe('the usage line', () => {
+describe('the title bar’s usage', () => {
   it('🔴 shows the agents and their memory, and names each window’s use on hover', async () => {
     railFacts().update({
       runningConversations: [
@@ -138,33 +142,52 @@ describe('the usage line', () => {
     })
     const m = await bar(READ, useWhoCalledWhom().runningConversations.value)
     const line = m.q('app-usage')
-    expect(m.q('app-usage-line').textContent?.trim()).toBe('2 agents · 1 working · 1.3 GB')
-    expect(line.textContent).toContain('Usage')
-    // Short cells retain full plain usage sentences for hover and accessibility.
+    expect(words(m.q('app-usage-memory'))).toBe('1.3 GB')
+    // The short bar retains the full plain usage sentences for hover and accessibility.
     expect(line.getAttribute('aria-label')).toBe(line.title)
-    expect(line.title).toContain('Claude 5-hour usage: 28% used')
-    expect(line.title).toContain('Claude weekly usage: 61% used')
-    expect(line.title).toContain('Codex weekly usage: 35% used')
+    expect(line.title).toContain('1 working of 2 agents open. Their memory: 1.3 GB')
+    expect(line.title).toContain('Claude · subscription 5-hour usage: 28% used')
+    expect(line.title).toContain('Claude · subscription weekly usage: 61% used')
+    expect(line.title).toContain('Codex · ChatGPT weekly usage: 35% used')
+    // Only the connection with an agent working has a pill, with its count and highest amount.
+    expect(usagePills(m)).toHaveLength(1)
+    const pill = usagePills(m)[0]!
+    expect(pill.dataset['cy']).toBe('usage-pill-claude')
+    expect(words(pill.querySelector('.pill-name')!)).toBe('Claude subscription')
+    expect(words(pill.querySelector('.pill-count')!)).toBe('1')
+    expect(words(pill.querySelector('.pill-usage')!)).toBe('61%')
+    expect(pill.querySelectorAll('.pill-bar')).toHaveLength(2)
   })
 
   it('⚑ before the running list is read it says unknown without inventing provider windows', async () => {
     const m = await bar({ claude: [], codex: [] }, null)
-    expect((m.q('app-usage-line').textContent ?? '').trim()).toBe('? agents · ?')
-    expect(m.all('shelf-usage-claude-5h')).toHaveLength(0)
-    expect(m.all('shelf-usage-codex-week')).toHaveLength(0)
+    expect(m.q('app-usage').title).toBe('Agents: not read yet. Their memory: not read yet')
+    expect(usagePills(m)).toHaveLength(0)
+    expect(m.all('app-usage-memory')).toHaveLength(0)
+    m.q('app-usage').click()
+    await nextTick()
+    expect(words(m.q('usage-working'))).toBe('Agents not read yet')
+    expect(connectionCards(m)).toHaveLength(0)
+    expect(m.q('app-usage-cards').textContent).not.toMatch(/5-hour|weekly|%/i)
   })
 
   it('⛔ it can be pressed inside the bar the window is moved by', async () => {
-    const m = await bar(READ)
-    const line = m.q('app-usage')
+    const m = await bar(READ, working())
     expect(
       getComputedStyle(m.q('app-titlebar')).getPropertyValue('-webkit-app-region').trim(),
     ).toBe('drag')
-    expect(getComputedStyle(line).getPropertyValue('-webkit-app-region').trim()).toBe('no-drag')
-    const box = line.getBoundingClientRect()
-    expect(
-      line.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)),
-    ).toBe(true)
+    expect(usagePills(m)).toHaveLength(2)
+    for (const control of [...usagePills(m), m.q('app-usage')]) {
+      expect(control.tagName).toBe('BUTTON')
+      expect(control.tabIndex).toBe(0)
+      expect(getComputedStyle(control).getPropertyValue('-webkit-app-region').trim()).toBe(
+        'no-drag',
+      )
+      const box = control.getBoundingClientRect()
+      expect(
+        control.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)),
+      ).toBe(true)
+    }
   })
 
   it('🔴 a press opens the usage cards under it, and Escape closes them', async () => {
@@ -174,23 +197,25 @@ describe('the usage line', () => {
     m.q('app-usage').click()
     await nextTick()
     expect(cards.matches(':popover-open')).toBe(true)
+    expect(cards.getAttribute('role')).toBe('dialog')
     expect(cards.getAttribute('aria-label')).toBe('Usage and agents')
-    expect(cards.querySelector('[data-cy="shelf-usage-claude-5h"]')!.textContent).toContain(
-      '28% · resets in',
-    )
+    expect((await openCard(m, 'claude')).textContent).toContain('5-hour 28% used · resets in')
     expect(cards.getBoundingClientRect().top).toBeGreaterThanOrEqual(
       m.q('app-usage').getBoundingClientRect().bottom - 0.5,
     )
+    expect(cards.getBoundingClientRect().right).toBeLessThanOrEqual(window.innerWidth)
     await userEvent.keyboard('{Escape}')
     await nextTick()
     expect(cards.matches(':popover-open')).toBe(false)
   })
 
   it('places usage after the left-aligned window title', async () => {
-    const m = await bar(READ)
+    const m = await bar(READ, working())
     const title = m.q('window-title').getBoundingClientRect()
-    const usage = m.q('app-usage').getBoundingClientRect()
-    expect(title.right).toBeLessThanOrEqual(usage.left + 0.5)
+    for (const part of [...usagePills(m), m.q('app-usage')]) {
+      expect(title.right).toBeLessThanOrEqual(part.getBoundingClientRect().left + 0.5)
+    }
+    expect(m.q('app-usage').getBoundingClientRect().right).toBeLessThanOrEqual(1180)
     expect(title.left).toBeLessThan(1180 / 2)
   })
 })
@@ -200,9 +225,10 @@ describe('a long window title leaves usage its own room', () => {
   const LONG = `BroCrew — ${'bakery-menu-design-review-and-autumn-recipes-'.repeat(6).slice(0, 255)}`
 
   it.each([760, 1180])('at %ipx the title ends before the usage line', async (width) => {
+    railFacts().update({ runningConversations: working() })
     ;(window as { api?: unknown }).api = {
       runtime: {
-        providerUsage: () => Promise.resolve(READ),
+        providerUsage: () => Promise.resolve(attributedUsageFixtures(READ)),
         onProvidersChanged: () => () => {},
       },
     }
@@ -219,8 +245,19 @@ describe('a long window title leaves usage its own room', () => {
     await nextTick()
     const title = m.q('window-title').getBoundingClientRect()
     const usage = m.q('app-usage').getBoundingClientRect()
+    expect(usagePills(m)).toHaveLength(2)
+    for (const pill of usagePills(m)) {
+      expect(title.right, 'the title runs under a pill').toBeLessThanOrEqual(
+        pill.getBoundingClientRect().left + 0.5,
+      )
+      // The pills give way first: none reaches the arrow.
+      expect(pill.parentElement!.getBoundingClientRect().right).toBeLessThanOrEqual(
+        usage.left + 0.5,
+      )
+    }
     expect(title.right, 'the title runs under usage').toBeLessThanOrEqual(usage.left + 0.5)
     expect(usage.width).toBeGreaterThan(0)
+    expect(usage.right).toBeLessThanOrEqual(width)
     expect(m.q('window-title').title).toBe(LONG)
     expect(m.host.textContent).not.toContain('Saved locally')
   })
@@ -291,19 +328,19 @@ async function namedTitle(name: string, delayed = false) {
 it('uses selected names in real title usage with the same numbers and popover action', async () => {
   const first = await namedTitle('Fern')
   const line = first.m.q('app-usage')
-  expect(first.m.q('app-usage-line').textContent?.trim()).toBe('2 agents · 0 working · ?')
-  expect(line.title).toContain('Birch weekly usage: 35% used')
+  expect(line.title).toContain('0 working of 2 agents open. Their memory: not read yet')
+  expect(line.title).toContain('Birch · ChatGPT weekly usage: 35% used')
   expect(line.getAttribute('aria-label')).toBe(line.title)
-  expect(line.title).toContain('Fern 5-hour usage: 28% used')
+  expect(line.title).toContain('Fern · subscription 5-hour usage: 28% used')
   const second = await namedTitle('Willow')
-  expect(second.m.q('app-usage').title).toContain('Willow 5-hour usage: 28% used')
-  expect(line.title).toContain('Fern 5-hour usage: 28% used')
+  expect(second.m.q('app-usage').title).toContain('Willow · subscription 5-hour usage: 28% used')
+  expect(line.title).toContain('Fern · subscription 5-hour usage: 28% used')
   line.click()
   await nextTick()
   expect(first.m.q('app-usage-cards').matches(':popover-open')).toBe(true)
-  expect(
-    first.m.q('app-usage-cards').querySelector('[data-cy="shelf-usage-claude-5h"]')!.textContent,
-  ).toContain('28% · resets in')
+  const card = await openCard(first.m, 'claude')
+  expect(words(card.querySelector('.connection')!)).toContain('Fern subscription')
+  expect(card.textContent).toContain('5-hour 28% used · resets in')
   expect(first.runtime.providerUsage.mock.results).toHaveLength(1)
   expect(first.raw).not.toHaveBeenCalled()
   expect(second.raw).not.toHaveBeenCalled()
@@ -316,7 +353,7 @@ it('retains title usage amounts while names are unread and updates on their sele
   expect(line.title).toMatch(/provider/i)
   expect(line.title).not.toContain('Claude')
   out.release()
-  await vi.waitFor(() => expect(line.title).toContain('Fern 5-hour usage: 28% used'))
+  await vi.waitFor(() => expect(line.title).toContain('Fern · subscription 5-hour usage: 28% used'))
   expect(out.runtime.providerCatalogue).toHaveBeenCalledTimes(1)
   expect(out.raw).not.toHaveBeenCalled()
 })

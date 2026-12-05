@@ -21,7 +21,11 @@ type ProviderTransport = Pick<
   | 'providerVersions'
   | 'providerResources'
   | 'providerConnections'
+  | 'connectionKinds'
+  | 'connectionViews'
   | 'updateProviderConnection'
+  | 'addProviderConnection'
+  | 'removeProviderConnection'
   | 'providerLaunchChoices'
   | 'resolveProviderLaunch'
   | 'addHandAddedModel'
@@ -62,7 +66,11 @@ export function createDesktopProviderApi(
     providerVersions: () => runtime().providerVersions(),
     providerResources: () => runtime().providerResources(),
     providerConnections: () => runtime().providerConnections(),
+    connectionKinds: (provider) => runtime().connectionKinds(provider),
+    connectionViews: (provider) => runtime().connectionViews(provider),
     updateProviderConnection: (input) => runtime().updateProviderConnection(input),
+    addProviderConnection: (input) => runtime().addProviderConnection(input),
+    removeProviderConnection: (input) => runtime().removeProviderConnection(input),
     providerLaunchChoices: (input) => runtime().providerLaunchChoices(input),
     resolveProviderLaunch: (input) => runtime().resolveProviderLaunch(input),
     addHandAddedModel: (input) => runtime().addHandAddedModel(input),

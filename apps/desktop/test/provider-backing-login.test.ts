@@ -4,8 +4,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AuthState } from '@brobot2/runtime'
-import * as claude from '../src/main/providers/claude'
-import { askedOnceAMoment } from '../src/main/providers/claude/backing-login'
+import * as claude from '../src/main/connections/claude/subscription'
+import { askedOnceAMoment } from '../src/main/connections/claude/subscription'
 import { createProviderModules } from '../src/main/providers'
 
 const native = vi.hoisted(() => ({

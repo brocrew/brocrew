@@ -1,13 +1,30 @@
 <script setup lang="ts">
 import { oneReadAtATime } from '../lib/one-read-at-a-time'
 import { useClientProviders } from '../client-provider/injection'
-import { onBeforeUnmount, onMounted, ref, shallowRef, useId, watch } from 'vue'
+import {
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  shallowRef,
+  toRef,
+  useId,
+  watch,
+} from 'vue'
 import SheetShell from './SheetShell.vue'
 import OverlayHost from './OverlayHost.vue'
-import { compatibilityConnectionId, type Provider, type ProviderConnection } from '@brobot2/shared'
+import { compatibilityConnectionId, type Provider } from '@brobot2/shared'
+import type { ConnectionKindView, ConnectionView } from '../../../shared/connection-views'
+import { takesAKey, useConnectionKinds } from '../composables/useConnectionKinds'
 import { localFormat } from '../../../shared/local-time'
 import type { ApiKeyStatus, AuthState } from '../../../shared/runtime-ipc'
 import LoadingCards from './LoadingCards.vue'
+import ProviderKeyPart from './ProviderKeyPart.vue'
+import ProviderKeySheet from './ProviderKeySheet.vue'
+import { useKeyConnections } from '../composables/useKeyConnections'
+import type { useProviderKey } from '../composables/useProviderKey'
+import { readableError } from '../lib/session-record'
 import { connectionStatus } from '../lib/connection-status'
 
 const props = defineProps<{
@@ -16,18 +33,29 @@ const props = defineProps<{
   keyAuth: AuthState | null
   signInAuth: AuthState | null
   keyStatus: ApiKeyStatus | null
+  /** The built-in key's state and actions, which the card's setup reads too. */
+  apiKey: ReturnType<typeof useProviderKey>
   loginMoved: number
+  /** Hold the list as it is, so a read doesn't redraw what a person is using. */
   keepControls?: boolean
+  /** A sign-in or key action is under way. */
+  renameOff?: boolean
+  /** The program isn't installed, so nothing can be added yet. */
+  missing?: boolean
+  installName?: string
 }>()
+/** A person chose to add the subscription; a key is added here. */
+const emit = defineEmits<{ signIn: [] }>()
 const client = useClientProviders()
+const connectionKinds = useConnectionKinds(client)
 const heading = useId()
-const reading = shallowRef<readonly ProviderConnection[] | null>(null)
+const reading = shallowRef<readonly ConnectionView[] | null>(null)
 const failed = shallowRef(false)
 const pending = shallowRef(true)
 let ticket = 0
 let open = true
 let stopListening: (() => void) | undefined
-const editing = shallowRef<ProviderConnection | null>(null)
+const editing = shallowRef<ConnectionView | null>(null)
 const nameDraft = ref('')
 const descriptionDraft = ref('')
 const saving = ref(false)
@@ -36,7 +64,7 @@ const formId = useId()
 const nameField = useId()
 const descriptionField = useId()
 
-function edit(row: ProviderConnection): void {
+function edit(row: ConnectionView): void {
   editing.value = row
   nameDraft.value = row.name
   descriptionDraft.value = row.description ?? ''
@@ -58,14 +86,18 @@ async function save(): Promise<void> {
       description: descriptionDraft.value.trim() || null,
     })
     if (open && editing.value === selected) {
-      reading.value = reading.value?.map((row) => (row.id === changed.id ? changed : row)) ?? null
+      reading.value =
+        reading.value?.map((row) =>
+          row.id === changed.id
+            ? { ...row, name: changed.name, description: changed.description }
+            : row,
+        ) ?? null
       editing.value = null
       ticket++
       pending.value = false
     }
   } catch (error) {
-    if (open && editing.value === selected)
-      saveError.value = error instanceof Error ? error.message : String(error)
+    if (open && editing.value === selected) saveError.value = readableError(error)
   } finally {
     if (open && (editing.value === selected || editing.value === null)) saving.value = false
   }
@@ -77,9 +109,11 @@ async function readOnce(): Promise<void> {
   pending.value = true
   failed.value = false
   try {
-    const rows = await client.providerConnections()
+    const [ours] = await Promise.all([
+      client.connectionViews(props.provider),
+      connectionKinds.read(props.provider),
+    ])
     if (open && mine === ticket) {
-      const ours = rows.filter((row) => row.provider === props.provider)
       reading.value =
         props.keepControls && reading.value !== null
           ? reading.value.map((row) => ours.find(({ id }) => id === row.id) ?? row)
@@ -97,7 +131,7 @@ watch(
     () => props.provider,
     () => props.keyStatus?.set,
     () => props.keyStatus?.setAt,
-    () => (props.signInAuth?.state === 'usable' ? props.signInAuth.login : undefined),
+    () => props.signInAuth?.state === 'usable',
     () => (props.signInAuth?.state === 'usable' ? props.signInAuth.account : undefined),
   ],
   (next, before) => {
@@ -140,90 +174,421 @@ onBeforeUnmount(() => {
   stopListening?.()
 })
 
-function hasGlobalControls(row: ProviderConnection): boolean {
-  return row.id === compatibilityConnectionId(row.provider, row.authMethod)
+const builtInKey = computed(() => compatibilityConnectionId(props.provider, 'api-key'))
+const keys = useKeyConnections(client, {
+  provider: () => props.provider,
+  name: () => props.name,
+  signInAuth: toRef(props, 'signInAuth'),
+  builtIn: () => ({ auth: () => props.keyAuth, apiKey: props.apiKey }),
+  loginMoved: () => props.loginMoved,
+})
+const kinds = computed(() => connectionKinds.of(props.provider) ?? [])
+const kindOf = (row: ConnectionView): ConnectionKindView | undefined =>
+  kinds.value.find((kind) => kind.id === row.kind)
+const signsIn = (row: ConnectionView): boolean => {
+  const kind = kindOf(row)
+  return kind !== undefined && !takesAKey(kind)
 }
+/** The host lists the connections that are set up; their kinds say how each is drawn. */
+const rows = computed(() =>
+  kinds.value.length === 0 || (props.missing && props.signInAuth === null)
+    ? []
+    : (reading.value ?? []).filter((row) => !(props.missing && signsIn(row))),
+)
+/** Whether the list, the kinds and the key have answered, so a missing row means not set up. */
+const known = computed(
+  () =>
+    reading.value !== null &&
+    kinds.value.length > 0 &&
+    props.signInAuth !== null &&
+    props.keyStatus !== null,
+)
+watch(
+  rows,
+  (listed) => {
+    for (const row of listed) if (!signsIn(row)) keys.of(row.id)
+  },
+  { immediate: true },
+)
+/** A kind that signs in is offered until it is set up; a key can be added again and again. */
+const addable = computed(() =>
+  kinds.value.filter(
+    (kind) => takesAKey(kind) || !rows.value.some((row) => row.id === kind.connectionId),
+  ),
+)
+/** The marks a kind's controls carry, and what its first-run tile says. */
+const kindMark = (kind: ConnectionKindView) => (takesAKey(kind) ? 'api-key' : 'sign-in')
+const kindSays = (kind: ConnectionKindView) =>
+  takesAKey(kind) ? 'Paste a key.' : 'Sign in with your account.'
+const keyKind = computed(() => kinds.value.find(takesAKey))
+const menuOpen = ref(false)
+const menuRoot = ref<HTMLElement | null>(null)
+const menuItems = (): HTMLButtonElement[] => [
+  ...(menuRoot.value?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not(:disabled)') ??
+    []),
+]
+watch(menuOpen, (open) => open && menuItems()[0]?.focus(), { flush: 'post' })
+function menuLeft(event: FocusEvent): void {
+  const to = event.relatedTarget
+  if (to instanceof Node && !menuRoot.value?.contains(to)) menuOpen.value = false
+}
+/** The control that adds a connection, wherever the list stands. */
+function focusAdd(): void {
+  root.value
+    ?.querySelector<HTMLElement>('[data-cy="connection-add"], [data-cy^="connection-add-"]')
+    ?.focus()
+}
+function add(kind: ConnectionKindView): void {
+  // The sheet gives focus back to what had it: this button outlasts the menu.
+  menuRoot.value?.querySelector('button')?.focus()
+  menuOpen.value = false
+  if (takesAKey(kind)) openKeySheet()
+  else emit('signIn')
+}
+
+/** The name the add sheet offers, `null` while it is closed. */
+const addingAs = ref<string | null>(null)
+const addBusy = ref(false)
+const addSaid = ref<{ text: string; summary?: string } | null>(null)
+/** Whether the built-in key has no key yet, so the next one added is its. */
+const builtInFree = computed(() => props.keyStatus?.set === false)
+function openKeySheet(): void {
+  // A suggestion only: saving checks the name against every record.
+  const taken = new Set((reading.value ?? []).map((row) => row.name.toLowerCase()))
+  const label = keyKind.value?.label ?? 'API key'
+  let name = label
+  for (let number = 2; taken.has(name.toLowerCase()); number++) name = `${label} ${number}`
+  addSaid.value = null
+  addingAs.value = name
+}
+const couldntSave = (text: string) => ({ text, summary: "Couldn't save the key. Try again." })
+/** Saves the key as the built-in connection while that has none, else as a new connection. */
+async function saveNewKey({ name, key }: { name: string; key: string }): Promise<void> {
+  if (addBusy.value) return
+  addBusy.value = true
+  addSaid.value = null
+  const provider = props.provider
+  try {
+    // A row holds its name before it is set up, so the records say which names are taken.
+    const records = (await client.providerConnections()).filter((row) => row.provider === provider)
+    const builtIn = builtInFree.value
+      ? records.find((row) => row.id === builtInKey.value)
+      : undefined
+    const wanted = name.toLowerCase()
+    if (records.some((row) => row !== builtIn && row.name.toLowerCase() === wanted)) {
+      addSaid.value = { text: 'A connection with this name already exists.' }
+      return
+    }
+    let id: string
+    if (builtIn) {
+      if (!(await props.apiKey.saveAndCheck(key))) {
+        addSaid.value = props.apiKey.keySaid.value
+        return
+      }
+      if (name !== title(builtIn))
+        await client.updateProviderConnection({
+          provider,
+          connectionId: builtIn.id,
+          name,
+          description: builtIn.description ?? null,
+        })
+      id = builtIn.id
+    } else {
+      const added = await client.addProviderConnection({ provider, name, key })
+      if ('refused' in added) {
+        addSaid.value = couldntSave(`The key wasn’t saved. ${added.refused}`)
+        return
+      }
+      id = added.connection.id
+    }
+    if (!open) return
+    addingAs.value = null
+    await readOnce()
+    chosenId.value = id
+    await nextTick()
+    // The tile that opened the sheet is gone once there is a connection.
+    if (document.activeElement === document.body) focusAdd()
+    // The built-in key was checked as it was saved.
+    if (!builtIn) await keys.of(id).apiKey.checkKey()
+  } catch (error) {
+    addSaid.value = couldntSave(readableError(error))
+  } finally {
+    addBusy.value = false
+  }
+}
+
+const root = ref<HTMLElement | null>(null)
+// A removed connection takes the button that was pressed with it. The list can empty while it is
+// read again, so what left is looked for once the list is back.
+let left: string[] = []
+watch(
+  [rows, known],
+  ([now, back], [before]) => {
+    const listed = (id: string) => now.some((row) => row.id === id)
+    left.push(...before.map(({ id }) => id).filter((id) => !listed(id)))
+    if (!back || left.length === 0) return
+    const removed = left.some((id) => !listed(id))
+    left = []
+    if (removed && document.activeElement === document.body) focusAdd()
+  },
+  { flush: 'post' },
+)
+/** Goes to the provider's key: its field when there is none, else its connection's actions. */
+function showKey(): void {
+  if (builtInFree.value) {
+    openKeySheet()
+    return
+  }
+  chosenId.value = builtInKey.value
+  // After the dialog layer has given focus back to what opened it.
+  void nextTick(() =>
+    setTimeout(() => {
+      const part = root.value?.querySelector<HTMLElement>(
+        '.pane:not(.away) [data-cy="provider-key"]',
+      )
+      part?.scrollIntoView({ block: 'center' })
+      part?.querySelector<HTMLElement>('.part-body button:not(:disabled)')?.focus()
+    }, 0),
+  )
+}
+defineExpose({ showKey, addKey: openKeySheet })
+function menuKey(event: KeyboardEvent): void {
+  if (!menuOpen.value) return
+  const by = event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0
+  if (by !== 0) {
+    event.preventDefault()
+    const items = menuItems()
+    const at = items.indexOf(document.activeElement as HTMLButtonElement)
+    // From Add connection itself, Down starts at the first item and Up at the last.
+    const next = at < 0 ? (by > 0 ? 0 : items.length - 1) : (at + by + items.length) % items.length
+    items[next]?.focus()
+    return
+  }
+  if (event.key !== 'Escape') return
+  event.stopPropagation()
+  menuOpen.value = false
+  menuRoot.value?.querySelector<HTMLButtonElement>('button')?.focus()
+}
+function outside(event: Event): void {
+  if (event.target instanceof Node && !menuRoot.value?.contains(event.target))
+    menuOpen.value = false
+}
+onMounted(() => document.addEventListener('pointerdown', outside))
+onBeforeUnmount(() => document.removeEventListener('pointerdown', outside))
+
+const chosenId = ref<string | null>(null)
+const selected = computed(
+  () => rows.value.find((row) => row.id === chosenId.value) ?? rows.value[0] ?? null,
+)
+
 const savedOn = localFormat({ day: 'numeric', month: 'short' })
 const signInExpiryDay = localFormat({ day: 'numeric', month: 'long', year: 'numeric' })
-function method(row: ProviderConnection): string {
-  if (!hasGlobalControls(row))
-    return `${row.authMethod === 'api-key' ? 'API key' : 'Sign-in'} · ${row.baseUrl ?? 'Standard address'}`
-  if (row.authMethod === 'api-key') {
-    return props.keyStatus?.set
-      ? `API key · saved${props.keyStatus.setAt === null ? '' : ` ${savedOn(props.keyStatus.setAt)}`} ••••`
-      : 'API key · Standard address'
-  }
-  const auth = props.signInAuth
-  const plan = auth?.state === 'usable' ? auth.plan : undefined
-  const words = plan
-    ? `Sign-in · ${plan[0]!.toUpperCase()}${plan.slice(1)} plan`
-    : 'Sign-in · Standard address'
-  return auth?.state === 'usable' && auth.login === 'account' && auth.expiresAt !== null
-    ? `${words} · Until ${signInExpiryDay(auth.expiresAt)}`
-    : words
+function kindName(row: ConnectionView): string {
+  return kindOf(row)?.label ?? ''
 }
-function status(row: ProviderConnection): string {
-  if (!hasGlobalControls(row)) return 'Not checked'
-  if (row.authMethod === 'sign-in') {
-    const auth = props.signInAuth
-    return auth?.state === 'usable' && auth.login !== 'account'
-      ? 'Not checked'
-      : connectionStatus('sign-in', auth)
+function title(row: { readonly name: string }): string {
+  return row.name.charAt(0).toUpperCase() + row.name.slice(1)
+}
+/** What is known about a connection; a line the app doesn't report is left out. */
+function facts(row: ConnectionView): [string, string][] {
+  const said: [string, string][] = [['Kind', kindName(row)]]
+  if (!signsIn(row)) {
+    const at = keys.of(row.id).apiKey.keyStatus.value?.setAt
+    if (at != null) said.push(['Saved', savedOn(at)])
+  } else if (props.signInAuth?.state === 'usable') {
+    const { plan, account, expiresAt } = props.signInAuth
+    if (plan) said.push(['Plan', plan.charAt(0).toUpperCase() + plan.slice(1)])
+    if (account) said.push(['Account', account])
+    if (expiresAt !== null) said.push(['Until', signInExpiryDay(expiresAt)])
   }
-  const key = props.keyStatus
-  if (key?.set !== true) return 'Not checked'
+  return said
+}
+function summary(row: ConnectionView): string {
+  const [, second] = facts(row)
+  if (!second) return kindName(row)
+  const [label, value] = second
+  return `${kindName(row)} · ${label === 'Plan' ? `${value} plan` : `${label.toLowerCase()} ${value}`}`
+}
+function status(row: ConnectionView): string {
+  if (signsIn(row)) return connectionStatus(true, props.signInAuth)
+  const connection = keys.of(row.id)
+  const key = connection.apiKey.keyStatus.value
+  if (key === null) return 'Not checked'
+  // An added connection can be left without its key; Replace key and Remove are there for it.
+  if (!key.set) return 'API key needs attention'
   if (key.rejected) return 'Key refused'
   if (key.readState === 'unreadable' || key.refusedForBilling !== undefined)
     return 'API key needs attention'
-  const auth = props.keyAuth
-  return auth?.state === 'usable' && auth.login !== 'api-key'
-    ? 'Not checked'
-    : connectionStatus('api-key', auth)
+  return connectionStatus(false, connection.auth())
 }
 </script>
 
 <template>
   <section
+    ref="root"
     class="connections"
     data-cy="provider-connections"
     :aria-labelledby="heading"
     :aria-busy="pending"
   >
     <h3 :id="heading">Connections</h3>
+    <slot v-if="!rows.some(signsIn)" name="unlisted" />
     <p v-if="failed" class="note" role="status">Connections could not be read.</p>
-    <LoadingCards v-else-if="pending && reading === null" :count="2" />
+    <LoadingCards v-else-if="!known && !props.missing" :count="2" />
     <p v-else-if="pending && editing !== null" class="note" role="status">Reading…</p>
-    <p v-else-if="reading?.length === 0" class="note">No connections available.</p>
-    <template v-if="reading && reading.length > 0">
-      <ul class="entries">
-        <li v-for="row in reading" :key="row.id" class="entry" data-cy="provider-connection">
-          <div class="entry-title">
-            <strong>{{ props.name }} · {{ row.name }}</strong>
-            <span
-              class="standing"
-              :class="{ ready: status(row) === 'Ready' }"
-              data-cy="connection-status"
-              >{{ status(row) }}</span
-            >
+
+    <div v-if="rows.length > 0" class="split">
+      <ul class="rows" :aria-label="`${props.name} connections`">
+        <li v-for="row in rows" :key="row.id">
+          <button
+            type="button"
+            class="row"
+            data-cy="connection-row"
+            :aria-current="selected?.id === row.id"
+            @click="chosenId = row.id"
+          >
+            <span class="row-words">
+              <strong>{{ title(row) }}</strong>
+              <span class="meta">{{ summary(row) }}</span>
+            </span>
+            <span class="standing" :class="{ ready: status(row) === 'Ready' }">{{
+              status(row)
+            }}</span>
+          </button>
+        </li>
+        <li ref="menuRoot" class="add-anchor" @keydown="menuKey" @focusout="menuLeft">
+          <button
+            type="button"
+            class="row add"
+            data-cy="connection-add"
+            aria-haspopup="menu"
+            :aria-expanded="menuOpen"
+            :disabled="props.missing"
+            @click="menuOpen = !menuOpen"
+          >
+            + Add connection
+          </button>
+          <div v-if="menuOpen" class="add-menu" role="menu">
             <button
-              v-if="hasGlobalControls(row)"
+              v-for="kind in addable"
+              :key="kind.id"
               type="button"
-              data-cy="connection-edit"
-              :disabled="props.keepControls || saving"
-              @click="edit(row)"
+              role="menuitem"
+              :data-cy="`connection-add-${kindMark(kind)}`"
+              @click="add(kind)"
             >
-              Edit
+              {{ kind.label }}
             </button>
+            <button type="button" role="menuitem" disabled>Local address · later</button>
           </div>
-          <p class="meta">{{ method(row) }}</p>
-          <p v-if="row.description" class="meta">{{ row.description }}</p>
-          <template v-if="hasGlobalControls(row)">
-            <slot v-if="row.authMethod === 'sign-in'" name="sign-in" />
-            <slot v-else name="api-key" />
-          </template>
         </li>
       </ul>
-    </template>
+
+      <!-- Every connection's details share one cell, so opening one moves nothing. -->
+      <div class="panes">
+        <section
+          v-for="row in rows"
+          :key="row.id"
+          class="pane"
+          :class="{ away: selected?.id !== row.id }"
+          :inert="selected?.id !== row.id"
+          data-cy="provider-connection"
+          :data-connection="row.id"
+        >
+          <div class="about">
+            <div class="pane-title">
+              <strong>{{ title(row) }}</strong>
+              <span
+                class="standing"
+                :class="{ ready: status(row) === 'Ready' }"
+                data-cy="connection-status"
+                >{{ status(row) }}</span
+              >
+            </div>
+            <dl class="facts">
+              <div v-for="[label, value] in facts(row)" :key="label">
+                <dt>{{ label }}</dt>
+                <dd>{{ value }}</dd>
+              </div>
+            </dl>
+            <p v-if="row.description" class="meta">{{ row.description }}</p>
+          </div>
+          <div class="models">
+            <slot name="models" :connection-id="row.id" :ready="status(row) === 'Ready'" />
+          </div>
+          <div class="pane-actions">
+            <template v-if="signsIn(row)">
+              <slot name="sign-in" />
+              <button
+                type="button"
+                class="bb-button"
+                data-cy="connection-edit"
+                :disabled="props.renameOff || saving"
+                @click="edit(row)"
+              >
+                Rename
+              </button>
+            </template>
+            <ProviderKeyPart
+              v-else-if="!props.missing"
+              class="key-controls"
+              :name="props.name"
+              :connection-name="title(row)"
+              :api-key="keys.of(row.id).apiKey"
+            >
+              <button
+                type="button"
+                data-cy="connection-edit"
+                :disabled="props.renameOff || saving"
+                @click="edit(row)"
+              >
+                Rename
+              </button>
+            </ProviderKeyPart>
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <div v-else-if="known || props.missing" class="empty" data-cy="connections-empty">
+      <p class="empty-says">
+        {{
+          props.missing
+            ? `Install ${props.installName ?? props.name} first, then add a connection.`
+            : 'No connections yet. Add one to start.'
+        }}
+      </p>
+      <div class="choices">
+        <button
+          v-for="kind in kinds"
+          :key="kind.id"
+          type="button"
+          class="choice"
+          :data-cy="`connection-add-${kindMark(kind)}`"
+          :disabled="props.missing"
+          @click="add(kind)"
+        >
+          <strong>+ {{ kind.label }}</strong>
+          <span>{{ kindSays(kind) }}</span>
+        </button>
+        <button type="button" class="choice" disabled>
+          <strong>Local address</strong>
+          <span>Later.</span>
+        </button>
+      </div>
+    </div>
+    <ProviderKeySheet
+      v-if="addingAs !== null"
+      title="Add connection"
+      :subtitle="`${props.name} · ${keyKind?.label ?? ''}`"
+      :name="props.name"
+      :suggested-name="addingAs"
+      :check-spends="props.apiKey.checkSpends.value"
+      :busy="addBusy"
+      :said="addSaid"
+      @save="saveNewKey"
+      @close="addingAs = null"
+    />
     <OverlayHost v-if="editing" label="Edit connection" @close="cancel">
       <SheetShell glyph="C" data-cy="connection-editor" @close="cancel">
         <template #header
@@ -248,9 +613,7 @@ function status(row: ProviderConnection): string {
               :disabled="saving"
               rows="3"
             />
-            <p class="note">
-              {{ editing.authMethod === 'api-key' ? 'API key' : 'Sign-in' }} · Standard address
-            </p>
+            <p class="note">{{ kindName(editing) }} · Standard address</p>
             <p v-if="saveError" class="note" role="alert" data-cy="connection-error">
               {{ saveError }}
             </p>
@@ -271,10 +634,6 @@ function status(row: ProviderConnection): string {
         </template>
       </SheetShell>
     </OverlayHost>
-    <slot
-      v-if="!reading?.some((row) => hasGlobalControls(row) && row.authMethod === 'sign-in')"
-      name="unlisted"
-    />
   </section>
 </template>
 
@@ -289,42 +648,172 @@ textarea {
   box-sizing: border-box;
 }
 .connections {
-  margin-top: var(--space-5);
-  padding-bottom: var(--space-5);
   color: var(--text);
 }
 h3 {
   margin: 0 0 var(--space-4);
-  font-size: var(--type-small);
+  color: var(--faint);
+  font-size: var(--type-caption);
   font-weight: var(--fw-semibold);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
 }
-.entries {
+.split {
   display: grid;
-  gap: var(--space-4);
+  grid-template-columns: minmax(0, 280px) minmax(0, 1fr);
+  gap: var(--space-6);
+  align-items: stretch;
+}
+.rows {
+  display: grid;
+  align-content: start;
+  gap: var(--space-3);
   margin: 0;
   padding: 0;
   list-style: none;
 }
-.entry {
-  min-width: 0;
-  padding: var(--space-5);
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  padding: var(--space-4) var(--space-5);
   border: var(--border-width) solid var(--line);
   border-radius: var(--radius-md);
   background: var(--panel-2);
+  color: var(--text);
+  text-align: left;
 }
-.entry-title {
+.row[aria-current='true'] {
+  border-color: var(--accent-border);
+  background: var(--accent-fill);
+}
+.row.add {
+  border-style: dashed;
+  border-color: var(--accent-border);
+  background: transparent;
+  color: var(--accent-text);
+  font-size: var(--type-small);
+  font-weight: var(--fw-semibold);
+}
+.row-words {
+  display: grid;
+  min-width: 0;
+  flex: 1;
+  gap: var(--space-1);
+}
+.add-anchor {
+  position: relative;
+}
+.add-menu {
+  position: absolute;
+  left: 0;
+  top: calc(100% + var(--space-2));
+  z-index: 3;
+  display: grid;
+  min-width: 13rem;
+  padding: var(--space-3);
+  border: var(--border-width) solid var(--line-strong);
+  border-radius: var(--radius-card);
+  background: var(--panel);
+  box-shadow: var(--shadow);
+}
+.add-menu button {
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  padding: var(--space-4) var(--space-6);
+  text-align: left;
+  white-space: nowrap;
+}
+.add-menu button:disabled {
+  color: var(--faint);
+}
+.panes {
+  display: grid;
+  min-width: 0;
+}
+.pane {
+  grid-area: 1 / 1;
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+  grid-template-rows: 1fr auto;
+  gap: var(--space-5) var(--space-8);
+  min-width: 0;
+  padding: var(--space-6) var(--space-8) var(--space-5);
+  border: var(--border-width) solid var(--accent-border);
+  border-radius: var(--radius-md);
+  background: var(--panel);
+}
+.pane.away {
+  visibility: hidden;
+}
+.about,
+.models {
+  min-width: 0;
+}
+.models {
+  padding-left: var(--space-8);
+  border-left: var(--border-width) solid var(--line);
+}
+.pane-title {
   display: flex;
-  align-items: start;
-  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-4);
+  margin-bottom: var(--space-4);
+}
+.pane-title strong {
+  font-size: var(--type-reading);
+}
+.facts {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+}
+.facts div {
+  display: grid;
+  grid-template-columns: 5.5rem minmax(0, 1fr);
+  align-items: baseline;
+  gap: var(--space-4);
+}
+dt {
+  color: var(--faint);
+  font-size: var(--type-caption);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+}
+dd {
+  margin: 0;
+  font-size: var(--type-small);
+  overflow-wrap: anywhere;
+}
+.pane-actions {
+  grid-column: 1 / -1;
+  display: flex;
   flex-wrap: wrap;
+  align-items: flex-start;
   gap: var(--space-3);
+  padding-top: var(--space-5);
+  border-top: var(--border-width) solid var(--line);
+}
+.pane-actions > :deep(p),
+.pane-actions > .key-controls,
+.pane-actions > :deep(.card-section) {
+  flex: 1 1 100%;
+}
+/* Sized to its buttons, so Rename joins their row where it fits. */
+.pane-actions > :deep(.connection-details:not(.key-controls)) {
+  flex: 0 1 auto;
+  min-width: 0;
 }
 .standing {
+  flex: none;
   padding: var(--space-1) var(--space-3);
   border: var(--border-width) solid var(--line);
   border-radius: var(--radius-pill);
   color: var(--muted);
   font-size: var(--type-caption);
+  white-space: nowrap;
 }
 .standing.ready {
   color: var(--success-text);
@@ -338,8 +827,9 @@ strong {
   overflow-wrap: anywhere;
 }
 .meta,
-.note {
-  margin: var(--space-2) 0 0;
+.note,
+.empty-says {
+  margin: 0;
   color: var(--muted);
   font-size: var(--type-caption);
   line-height: var(--leading-normal);
@@ -347,5 +837,53 @@ strong {
 }
 .note {
   margin-top: var(--space-4);
+}
+.empty-says {
+  margin-bottom: var(--space-5);
+  font-size: var(--type-small);
+}
+.choices {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-5);
+}
+.choice {
+  display: grid;
+  align-content: start;
+  gap: var(--space-2);
+  padding: var(--space-6) var(--space-8);
+  border: var(--border-width) solid var(--accent-border-weak);
+  border-radius: var(--radius-md);
+  background: var(--accent-fill);
+  color: var(--text);
+  text-align: left;
+}
+.choice strong {
+  color: var(--accent-text);
+}
+.choice:disabled {
+  border-style: dashed;
+  border-color: var(--line-strong);
+  background: transparent;
+}
+.choice:disabled strong,
+.choice:disabled span {
+  color: var(--faint);
+}
+@container (max-width: 780px) {
+  .split {
+    grid-template-columns: minmax(0, 252px) minmax(0, 1fr);
+    gap: var(--space-4);
+  }
+  .pane {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto 1fr auto;
+  }
+  .models {
+    padding-left: 0;
+    padding-top: var(--space-5);
+    border-left: 0;
+    border-top: var(--border-width) solid var(--line);
+  }
 }
 </style>

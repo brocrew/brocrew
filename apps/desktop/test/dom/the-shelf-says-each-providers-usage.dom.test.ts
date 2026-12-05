@@ -13,13 +13,13 @@ import {
 } from '../../src/renderer/src/composables/useWhoCalledWhom'
 import { conv, forestOf } from './forest-fixture'
 import { unmountAll, type Mounted } from './harness'
-import { usageCards } from './usage-cards'
+import { connectionCards, openCard, usageCards, windowsIn } from './usage-cards'
 import { drawnReady } from './drawn'
 
 /**
- * The title bar's usage cards say each provider's usage, one cell per window: the provider and
- * window with the reading's age, then how much is used and when it resets. The exact reset is on
- * the cell's title and in its accessible name, and the cell takes focus, so a keyboard reaches it.
+ * The usage panel says each connection's usage in its card, one line per window: how much is used
+ * and when it resets, under the age of the oldest reading. The exact reset is on the line's title
+ * and in the window's accessible name, and the window takes focus, so a keyboard reaches it.
  */
 
 afterEach(() => {
@@ -56,7 +56,9 @@ async function shelf(
   ;(window as { api?: unknown }).api = {
     runtime: {
       providerCatalogue: async () => PROVIDER_DESCRIPTORS,
-      providerConnections: async () => providerConnectionFixtures(),
+      // Only the sign-ins are declared, so the cards are the two this file reads.
+      providerConnections: async () =>
+        providerConnectionFixtures().filter((row) => row.authMethod === 'sign-in'),
       providerUsage: () => Promise.resolve(current),
       onProvidersChanged: (listener: (message: ProvidersChangedMessage) => void) => {
         listeners.add(listener)
@@ -158,39 +160,39 @@ function both(now: number): Usage {
   }
 }
 
-const CELLS = ['claude-5h', 'claude-week', 'codex-5h', 'codex-week'] as const
-
-/** The usage cells, in order; the two totals after them are read on their own. */
-function cells(m: Mounted): HTMLElement[] {
-  return ([...m.q('shelf-settings').children] as HTMLElement[]).filter(
-    (cell) =>
-      cell.dataset['cy'] !== 'shelf-usage-agents' && cell.dataset['cy'] !== 'shelf-usage-memory',
+/** A connection's windows, by the line each one says. The card need not be open to be read. */
+function lines(m: Mounted, provider: 'claude' | 'codex'): string[] {
+  return windowsIn(m.q(`usage-card-${provider}`)).map((box) =>
+    text(box.querySelector('[data-cy="provider-usage-reading"]')!),
   )
 }
+
+const keys = (m: Mounted) => connectionCards(m).map((card) => card.dataset['cy'])
+const facts = (m: Mounted) => m.all('usage-fact').map(text)
 
 describe('the shelf says each provider’s usage', () => {
   it('🔴 four cells, both providers: window and age above, amount and relative reset below', async () => {
     const m = await shelf(both(Date.now()))
-    expect(cells(m).map((cell) => cell.dataset['cy'])).toEqual(
-      CELLS.map((key) => `shelf-usage-${key}`),
-    )
-    const said = (key: string): [string, string, string] => {
-      const cell = m.q(`shelf-usage-${key}`)
-      return [
-        text(cell.querySelector('.usage-label > span')!),
-        text(cell.querySelector('[data-cy="shelf-usage-age"]')!),
-        text(cell.querySelector('[data-cy="shelf-usage-value"]')!),
-      ]
-    }
-    expect(said('claude-5h')).toEqual(['Claude · 5h', 'read 4m ago', '28% · resets in 3 h 12 min'])
-    expect(said('claude-week')).toEqual(['Claude · week', 'read 4m ago', '61% · resets in 2 days'])
-    expect(said('codex-5h')).toEqual(['Codex · 5h', 'read 4m ago', '12% · resets in 1 h 14 min'])
-    expect(said('codex-week')).toEqual(['Codex · week', 'read 4m ago', '35% · resets in 4 days'])
-    // ⛔ A bucket the provider named and Claude's Opus week are not the strip's windows: four cells,
-    // never more, and neither reading reached a cell.
-    expect(text(m.q('shelf-settings'))).not.toContain('90%')
-    expect(text(m.q('shelf-settings'))).not.toContain('3%')
-    expect(m.all('shelf-missing')).toHaveLength(0)
+    expect(keys(m)).toEqual(['usage-card-claude', 'usage-card-codex'])
+    expect(text(m.q('usage-read'))).toBe('Read 4m ago')
+    expect(lines(m, 'claude')).toEqual([
+      '5-hour 28% used · resets in 3 h 12 min',
+      'Weekly 61% used · resets in 2 days',
+    ])
+    expect(lines(m, 'codex')).toEqual([
+      '5-hour 12% used · resets in 1 h 14 min',
+      'Weekly 35% used · resets in 4 days',
+    ])
+    // A closed card says its tightest window.
+    expect(facts(m)).toEqual([
+      'Weekly 61% used · resets in 2 days',
+      'Weekly 35% used · resets in 4 days',
+    ])
+    // ⛔ A bucket the provider named and Claude's Opus week are not drawn: two windows a card,
+    // never more, and neither reading reached one.
+    expect(text(m.q('usage-cards'))).not.toContain('90%')
+    expect(text(m.q('usage-cards'))).not.toContain(' 3%')
+    expect(text(m.q('usage-cards'))).not.toContain('not read')
   })
 
   it('waits through a delayed resize after an initially steady layout', async () => {
@@ -222,28 +224,28 @@ describe('the shelf says each provider’s usage', () => {
       codex: four.codex.slice(0, 2),
     }
     const a = await shelf(plain)
-    const height = await steadyHeight(a.q('shelf-settings'))
+    await openCard(a, 'claude')
+    const height = await steadyHeight(a.q('usage-cards'))
     a.unmount()
     const b = await shelf(four)
-    expect(cells(b)).toHaveLength(4)
-    expect(await steadyHeight(b.q('shelf-settings'))).toBeCloseTo(height, 1)
+    await openCard(b, 'claude')
+    expect(windowsIn(b.q('usage-cards'))).toHaveLength(4)
+    expect(await steadyHeight(b.q('usage-cards'))).toBeCloseTo(height, 1)
   })
 
   it('🔴 a running group without returned windows stays unknown, without age or title, beside read windows', async () => {
     const now = Date.now()
     const m = await shelf({ claude: both(now).claude, codex: [] })
-    for (const [key, label] of [['codex-unknown', 'Codex']] as const) {
-      const cell = m.q(`shelf-usage-${key}`)
-      expect(text(cell.querySelector('.usage-label')!)).toBe(label)
-      expect(text(cell.querySelector('[data-cy="shelf-missing"]')!)).toBe('Not read yet')
-      expect(cell.querySelector('[data-cy="shelf-usage-age"]')).toBeNull()
-      expect(cell.hasAttribute('title')).toBe(false)
-      expect(cell.getAttribute('aria-label')).toBe('Codex usage: unknown')
-    }
-    expect(m.all('shelf-usage-codex-week')).toHaveLength(0)
-    // ⚑ The control, in the same mount: Claude's cells are read.
-    expect(m.q('shelf-usage-claude-5h').querySelector('[data-cy="shelf-missing"]')).toBeNull()
-    expect(m.all('shelf-missing')).toHaveLength(1)
+    const codex = await openCard(m, 'codex')
+    expect(text(codex.querySelector('.connection')!)).toBe('Codex ChatGPT · subscription')
+    expect(text(codex)).toContain('Usage not read yet')
+    expect(windowsIn(codex)).toHaveLength(0)
+    expect(codex.querySelector('meter, [title]')).toBeNull()
+    expect(codex.textContent).not.toMatch(/ago|%/)
+    expect(m.q('app-usage').title).toContain('Codex · ChatGPT usage: unknown')
+    // ⚑ The control, in the same mount: Claude's windows are read.
+    expect(lines(m, 'claude')).toHaveLength(2)
+    expect(text(m.q('usage-card-claude'))).not.toContain('not read')
   })
 
   it.each(['absent', 'present', 'unread'] as const)(
@@ -266,18 +268,20 @@ describe('the shelf says each provider’s usage', () => {
         ],
         codex: readings.codex.slice(1, 2),
       })
-      expect(m.all('shelf-usage-claude-5h')).toHaveLength(state === 'absent' ? 0 : 1)
-      expect(text(m.q('shelf-usage-claude-week'))).toContain('61%')
+      expect(lines(m, 'claude')).toHaveLength(state === 'absent' ? 1 : 2)
+      expect(lines(m, 'claude').at(-1)).toContain('61%')
       const line = m.q('app-usage').title
       if (state === 'absent') {
-        expect(line).not.toContain('Claude 5-hour')
-        expect(m.all('shelf-missing')).toHaveLength(0)
+        expect(line).not.toContain('Claude · subscription 5-hour')
+        expect(text(m.q('usage-card-claude'))).not.toContain('5-hour')
       } else if (state === 'unread') {
-        expect(text(m.q('shelf-usage-claude-5h'))).toContain('Not read yet')
-        expect(line).toContain('Claude 5-hour usage: unknown')
+        expect(lines(m, 'claude')[0]).toBe(
+          '5-hour limit: how much is used isn’t said; it hasn’t said when it resets.',
+        )
+        expect(line).toContain('Claude · subscription 5-hour usage: unknown')
       } else {
-        expect(text(m.q('shelf-usage-claude-5h'))).toContain('28%')
-        expect(line).toContain('Claude 5-hour usage: 28% used')
+        expect(lines(m, 'claude')[0]).toContain('28%')
+        expect(line).toContain('Claude · subscription 5-hour usage: 28% used')
       }
     },
   )
@@ -286,42 +290,24 @@ describe('the shelf says each provider’s usage', () => {
     const now = Date.now()
     const weekly = both(now).codex.slice(1, 2)
     const m = await shelf({ claude: both(now).claude, codex: weekly })
-    expect(m.all('shelf-usage-codex-5h')).toHaveLength(0)
-    expect(text(m.q('shelf-usage-codex-week'))).toContain('Codex · week')
-    expect(text(m.q('shelf-usage-codex-week'))).toContain('35%')
-    expect(m.q('shelf-usage-codex-week').querySelector('[data-cy="shelf-missing"]')).toBeNull()
-    expect(m.all('shelf-missing')).toHaveLength(0)
-    expect(cells(m).map((cell) => cell.dataset['cy'])).toEqual([
-      'shelf-usage-claude-5h',
-      'shelf-usage-claude-week',
-      'shelf-usage-codex-week',
-    ])
-    expect(
-      cells(m)
-        .map((cell) => cell.textContent)
-        .join(' '),
-    ).not.toContain('Not read yet')
+    expect(lines(m, 'codex')).toEqual(['Weekly 35% used · resets in 4 days'])
+    expect(text(m.q('usage-card-codex'))).not.toContain('5-hour')
+    expect(text(m.q('usage-cards'))).not.toContain('not read')
+    expect(windowsIn(m.q('usage-cards'))).toHaveLength(3)
   })
 
   it('🔴 an empty answer retains both running groups without inventing any quota window', async () => {
     const m = await shelf({ claude: [], codex: [] })
-    expect(m.all('shelf-usage-codex-5h')).toHaveLength(0)
-    expect(cells(m).map((cell) => cell.dataset['cy'])).toEqual([
-      'shelf-usage-claude-unknown',
-      'shelf-usage-codex-unknown',
-    ])
-    for (const key of ['claude-unknown', 'codex-unknown']) {
-      expect(text(m.q(`shelf-usage-${key}`).querySelector('[data-cy="shelf-missing"]')!)).toBe(
-        'Not read yet',
-      )
-    }
-    expect(m.all('shelf-missing')).toHaveLength(2)
+    expect(keys(m)).toEqual(['usage-card-claude', 'usage-card-codex'])
+    expect(windowsIn(m.q('usage-cards'))).toHaveLength(0)
+    expect(facts(m)).toEqual(['Usage not read yet', 'Usage not read yet'])
+    expect(m.all('usage-read')).toHaveLength(0)
   })
 
   it('⚑ the control: a 5-hour reading from Codex is drawn, so a real reading is never lost', async () => {
     const m = await shelf(both(Date.now()))
-    expect(text(m.q('shelf-usage-codex-5h'))).toContain('12%')
-    expect(cells(m)).toHaveLength(4)
+    expect(lines(m, 'codex')[0]).toContain('5-hour 12%')
+    expect(windowsIn(m.q('usage-cards'))).toHaveLength(4)
   })
 
   it('⚑ an amount or a reset the provider did not say is said as not said', async () => {
@@ -345,12 +331,10 @@ describe('the shelf says each provider’s usage', () => {
       ],
       codex: [],
     })
-    expect(text(m.q('shelf-usage-claude-5h').querySelector('[data-cy="shelf-usage-value"]')!)).toBe(
-      'Amount not said · resets in 2 h',
-    )
-    expect(
-      text(m.q('shelf-usage-claude-week').querySelector('[data-cy="shelf-usage-value"]')!),
-    ).toBe('40% · reset time not said')
+    expect(lines(m, 'claude')).toEqual([
+      '5-hour limit: how much is used isn’t said; it resets in 2 h.',
+      'Weekly limit: 40% used; it hasn’t said when it resets.',
+    ])
   })
 
   it('🔴 a reset already past is said in the past, never as the window now', async () => {
@@ -367,68 +351,79 @@ describe('the shelf says each provider’s usage', () => {
       ],
       codex: [],
     })
-    const cell = m.q('shelf-usage-claude-5h')
-    expect(text(cell.querySelector('[data-cy="shelf-usage-value"]')!)).toBe(
-      'was 95% · reset 2 h ago',
-    )
-    expect(cell.title).toContain(`Reset ${fullTime(now - 2 * HOUR)}`)
+    expect(lines(m, 'claude')).toEqual(['5-hour limit: was 95% used; it reset 2 h ago.'])
+    const title = windowsIn(m.q('usage-card-claude'))[0]!.querySelector<HTMLElement>(
+      '[title]',
+    )!.title
+    expect(title).toContain(`Reset ${fullTime(now - 2 * HOUR)}`)
     // ⚑ The control: one ahead is "resets in".
-    expect(cell.title).not.toContain('Resets ')
+    expect(title).not.toContain('Resets ')
   })
 
   it('🔴 the exact reset is on hover and in the name a keyboard reaches', async () => {
     const now = Date.now()
     const usage = both(now)
     const m = await shelf(usage)
-    const cell = m.q('shelf-usage-claude-5h')
+    const box = windowsIn(await openCard(m, 'claude'))[0]!
     const exact = fullTime(usage.claude[0]!.resetsAt!)
     expect(exact).not.toBe('')
     // Hover: the title carries the exact moment and when the reading came.
-    expect(cell.title).toBe(`Resets ${exact}\nRead ${fullTime(usage.claude[0]!.at)}`)
-    // Keyboard: the cell takes focus, and its accessible name is the whole of what it says.
-    expect(cell.tabIndex).toBe(0)
-    cell.focus()
-    expect(document.activeElement).toBe(cell)
-    const name = cell.getAttribute('aria-label')!
-    expect(name).toContain('Claude 5-hour limit: 28% · resets in 3 h 12 min.')
+    const title = box.querySelector<HTMLElement>('[data-cy="provider-usage-reading"]')!.title
+    expect(title).toContain(`Resets ${exact}\nReceived ${fullTime(usage.claude[0]!.at)}`)
+    // Before it is reached, the visible words do not carry the exact moment.
+    expect(box.innerText).not.toContain(exact)
+    // Keyboard: the window takes focus, and its accessible name is the whole of what it says.
+    expect(box.tabIndex).toBe(0)
+    expect(box.getAttribute('role')).toBe('group')
+    box.focus()
+    expect(document.activeElement).toBe(box)
+    const name = box.getAttribute('aria-label')!
+    expect(name).toContain('5-hour limit: 28% used; it resets in 3 h 12 min.')
     expect(name).toContain(exact)
-    // ⛔ The control: the visible words do not carry the exact moment, so the name adds it.
-    expect(text(cell)).not.toContain(exact)
   })
 
   it('🔴 every value line is one weight, read or not', async () => {
     const now = Date.now()
     const m = await shelf({ claude: [], codex: both(now).codex.slice(0, 2) })
-    const values = cells(m).map((cell) => cell.querySelector('.fact-value') as HTMLElement)
-    expect(values).toHaveLength(3)
-    // Codex's 5-hour cell is drawn here because a reading for it arrived.
+    const read = [
+      ...m
+        .q('usage-card-codex')
+        .querySelectorAll<HTMLElement>('[data-cy="provider-usage-reading"]'),
+    ]
+    const claude = await openCard(m, 'claude')
+    const unread = [...claude.querySelectorAll('p')].filter(
+      (el) => text(el) === 'Usage not read yet',
+    )
     // The mix: Claude's group unknown, Codex's two reported windows read.
-    expect(values.filter((el) => el.dataset['cy'] === 'shelf-missing')).toHaveLength(1)
-    const weights = values.map((el) => getComputedStyle(el).fontWeight)
+    expect(unread).toHaveLength(1)
+    expect(read).toHaveLength(2)
+    const weights = [...read, ...unread].map((el) => getComputedStyle(el).fontWeight)
     expect(new Set(weights).size, `weights ${weights.join(', ')}`).toBe(1)
-    // ⚑ The control: the reading can tell weights apart — the line that opens the cards is heavier.
-    expect(getComputedStyle(m.q('app-usage')).fontWeight).not.toBe(weights[0])
+    // ⚑ The control: the reading can tell weights apart — a card's connection is heavier.
+    expect(getComputedStyle(claude.querySelector('.connection strong')!).fontWeight).not.toBe(
+      weights[0],
+    )
   })
 
   it('a usage notice fills reported unread windows; nothing polls', async () => {
     const now = Date.now()
     const m = await shelf({ claude: [], codex: [] })
-    expect(m.all('shelf-missing')).toHaveLength(2)
+    expect(facts(m)).toHaveLength(2)
     current = attributedUsageFixtures(both(now))
     // ⛔ The control: nothing moves without a notice.
     await new Promise((done) => setTimeout(done, 50))
-    expect(m.all('shelf-missing')).toHaveLength(2)
+    expect(facts(m)).toEqual(['Usage not read yet', 'Usage not read yet'])
     told!({ what: 'usage', provider: 'claude' })
     await settled()
-    expect(m.all('shelf-missing')).toHaveLength(0)
+    expect(text(m.q('usage-cards'))).not.toContain('not read')
+    expect(windowsIn(m.q('usage-cards'))).toHaveLength(4)
   })
 })
 
 describe('the agents running now, and the memory they hold', () => {
   const MB = 1024 ** 2
   let m: Mounted
-  const value = (key: string): string =>
-    text(m.q(`shelf-usage-${key}`).querySelector('[data-cy="shelf-usage-value"]')!)
+  const counts = () => connectionCards(m).map((card) => text(card.querySelector('.count')!))
   const FOREST = forestOf([
     conv('sess_a', null, { running: 'in-a-window' }),
     conv('sess_b', 'sess_a', { running: 'unwatched' }),
@@ -469,13 +464,14 @@ describe('the agents running now, and the memory they hold', () => {
       ]),
     })
     m = await shelf(both(Date.now()), 900, useWhoCalledWhom().runningConversations.value)
-    expect(value('agents')).toBe('Claude 2 (1 working) Codex 1 (1 working)')
-    expect(value('memory')).toBe('600 MB')
-    expect(m.q('shelf-usage-agents').getAttribute('aria-label')).toBe(
-      'Agents running: Claude 2 (1 working)\nCodex 1 (1 working)',
+    expect(text(m.q('usage-working'))).toBe('2 working')
+    expect(text(m.q('usage-totals'))).toBe('of 3 agents open · 600 MB memory')
+    expect(counts()).toEqual(['1 working', '1 working'])
+    expect(m.q('app-usage').getAttribute('aria-label')).toContain(
+      '2 working of 3 agents open. Their memory: 600 MB',
     )
-    // The usage cells come first, and are unchanged.
-    expect(cells(m)).toHaveLength(4)
+    // The windows are unchanged.
+    expect(windowsIn(m.q('usage-cards'))).toHaveLength(4)
   })
 
   it('🔴 where main could not measure memory, the block says so as the agent cards do', async () => {
@@ -485,29 +481,28 @@ describe('the agents running now, and the memory they hold', () => {
     screenFacts().update({ memoryUnmeasured: said })
     m = await shelf(both(Date.now()), 900, useWhoCalledWhom().runningConversations.value)
     // The count does not need the memory reading.
-    expect(value('agents')).toBe('Claude 2 (1 working) Codex 1 (none working)')
-    expect(value('memory')).toBe('not measured')
-    expect(m.q('shelf-usage-memory').title).toBe(said)
-    expect(m.q('shelf-usage-memory').getAttribute('aria-label')).toBe(`Their memory: ${said}`)
+    expect(counts()).toEqual(['1 working', 'None working'])
+    expect(text(m.q('usage-totals'))).toBe('of 3 agents open · not measured')
+    expect(m.q('usage-memory').title).toBe(said)
+    expect(m.q('app-usage').getAttribute('aria-label')).toContain(`Their memory: ${said}`)
   })
 
   it('⚑ the control: before the forest is read, both blocks say not read yet', async () => {
     m = await shelf(both(Date.now()), 900, useWhoCalledWhom().runningConversations.value)
-    for (const key of ['agents', 'memory']) {
-      expect(
-        text(m.q(`shelf-usage-${key}`).querySelector('[data-cy="shelf-total-missing"]')!),
-      ).toBe('Not read yet')
-      expect(text(m.q(`shelf-usage-${key}`).querySelector('.usage-label')!)).toBe(
-        key === 'agents' ? 'Agents' : 'Memory',
-      )
-    }
+    expect(text(m.q('usage-working'))).toBe('Agents not read yet')
+    expect(m.all('usage-totals')).toHaveLength(0)
+    expect(m.q('app-usage').getAttribute('aria-label')).toBe(
+      'Agents: not read yet. Their memory: not read yet',
+    )
   })
 
   it('⚑ none running: no agents, nothing held', async () => {
     screenFacts().update({ forest: forestOf([conv('sess_a', null)]) })
     railFacts().update({ runningConversations: [] })
     m = await shelf(both(Date.now()), 900, useWhoCalledWhom().runningConversations.value)
-    expect(value('agents')).toBe('0')
-    expect(value('memory')).toBe('0 MB')
+    expect(text(m.q('usage-working'))).toBe('0 working')
+    expect(text(m.q('usage-totals'))).toBe('of 0 agents open · 0 MB memory')
+    // No launch read has named a set-up connection here, and none is in use.
+    expect(connectionCards(m)).toHaveLength(0)
   })
 })

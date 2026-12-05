@@ -166,6 +166,7 @@ export class ScriptedAppServer implements CodexTransport {
     }
     // ⚑ D-042 · R1 — a launch naming no model reads this list and names its `isDefault` row.
     if (method === 'model/list') return Promise.resolve(THE_MODEL_LIST)
+    if (method === 'hooks/list') return Promise.resolve({ data: [] })
     if (method === 'thread/start' || method === 'thread/resume') {
       const cwd = typeof asked['cwd'] === 'string' ? asked['cwd'] : '/tmp/x'
       return Promise.resolve(threadStartResponse('th_1', cwd) as unknown as Record<string, unknown>)

@@ -7,15 +7,7 @@ import {
   type LimitsDisplayState,
 } from '../lib/limits-display'
 import { fullTime } from '../lib/clock'
-import {
-  atItsLimitSays,
-  readingSays,
-  readingStatus,
-  readingTitle,
-  timeGone,
-  usageSays,
-  usageTitle,
-} from '../lib/usage-limit'
+import { atItsLimitSays, usageSays, usageTitle } from '../lib/usage-limit'
 import type { ProviderCondition } from '../../../shared/provider-limit'
 import type { ProviderUsageReading } from '../../../shared/runtime-ipc'
 
@@ -98,25 +90,5 @@ export function useProviderCardUsage(props: Readonly<UsageProps>, name: Readonly
   })
   const signInUsage = computed(() => connectionUsageWarning(signInReadings.value, props.clock))
 
-  const readingLines = computed(
-    () =>
-      signInReadings.value?.map((reading) => {
-        const time = timeGone(reading, props.clock)
-        const fullText = readingSays(reading, props.clock)
-        return {
-          key: reading.window,
-          text: readingSays(reading, props.clock, 'compact'),
-          fullText,
-          status: readingStatus(reading, props.clock),
-          title: `${fullText}\n${readingTitle(reading, props.clock)}`,
-          time,
-          paceTitle:
-            time === null || reading.usedPercent === null
-              ? ''
-              : `${String(Math.round(reading.usedPercent))}% used; ${String(Math.round(time.fraction * 100))}% of the window’s time gone.`,
-        }
-      }) ?? null,
-  )
-
-  return { usage, atItsLimit, signInReadings, signInUsage, readingLines }
+  return { usage, atItsLimit, signInUsage }
 }

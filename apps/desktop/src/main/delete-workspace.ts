@@ -15,7 +15,7 @@ import { isPastedImageName } from '../shared/runtime-ipc'
 import { PASTED_PART, pastedImagesRoot } from './runtime/pasted-image'
 import { WORKSPACE_DIRNAME } from './runtime/workspace'
 import { isAProfilesWork, providerDefinitions, workspaceInstructionNames } from './providers/index'
-import { PROVIDER_HOMES_DIRNAME } from './connections/homes'
+import { PROVIDER_HOMES_DIRNAME } from './profiles'
 import { insideBySpelling, sameFolder, samePath } from './same-folder'
 import { asStartedOn, BROBOT_FOLDER_SIGNS, forgetWorkspace, isBroBotsFolder } from './workspaces'
 

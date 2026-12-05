@@ -12,7 +12,6 @@ export {
   changeCodexKeyInHome,
   probeCodexAuthInHome,
   startCodexLogin,
-  type CodexKeyChange,
   type CodexKeyOutcome,
   type CodexLoginOutcome,
 } from './codex/codex-login'
@@ -70,10 +69,12 @@ export {
 
 export {
   aCodexSignInIsKept,
-  codexSignInHome,
   codexSignInIsKeptAsAFile,
   makeRoomForACodexSignIn,
   shareCodexSignIn,
 } from './codex/shared-sign-in'
 
 export { CODEX_LAUNCH_SETTING_KEYS } from './codex/launch-setting-keys'
+
+export { codexFolderSignIn } from './codex/folder-sign-in'
+export type { CodexStart } from './codex/start'

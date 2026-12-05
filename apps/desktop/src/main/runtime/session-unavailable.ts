@@ -470,6 +470,7 @@ export interface UnavailableContext {
    * nowhere else. Absent when the provider gave no reason.
    */
   providerSaid?: string
+  requiredToolsTimedOut?: true
   /**
    * 🔴 **D-042 · for `nothing-names-a-model` — the provider whose list named no default, and why it
    * could not be read** (the probe's own word or its provider's diagnostic sentence, never a
@@ -753,6 +754,9 @@ export function describeUnavailable(reason: Unavailable, context: UnavailableCon
       return `This conversation did not continue: ${where} is no longer there. Put that folder back, then ${reopenIt}.`
     }
     case 'its-provider-refused-it': {
+      if (context.requiredToolsTimedOut === true) {
+        return 'BroCrew’s tools didn’t load in time. Try again.'
+      }
       // 🔴 **D-039 · R2 — what failed, in its provider's own words, what was not done, and what will
       // not help** — never the protocol's envelope, and never *"try again"*: the provider refuses the
       // same start the same way until what it refused is changed. ⚑ The gesture differs by door, as

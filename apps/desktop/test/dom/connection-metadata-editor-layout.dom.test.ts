@@ -25,7 +25,7 @@ afterEach(async () => {
 })
 for (const provider of ['claude', 'codex'] as const) {
   for (const width of [1180, 760]) {
-    it(`${provider}: metadata editor is fully visible at ${width} and Escape returns to its drawer`, async () => {
+    it(`${provider}: metadata editor is fully visible at ${width} and Escape returns to its page`, async () => {
       await page.viewport(width, 900)
       providersBridge()
       const signIn = vi.spyOn(window.api.runtime, 'signInProvider')
@@ -49,15 +49,10 @@ for (const provider of ['claude', 'codex'] as const) {
       })
       const m = mount(Frame, {}, { width, height: 900 })
       await settle()
-      const row = m.host.querySelector<HTMLButtonElement>(
-        `[data-cy=provider-row][data-provider=${provider}]`,
-      )!
-      row.click()
-      await settle()
       const entry = m
         .all('provider-connection')
         .find((one) =>
-          one.textContent?.includes(provider === 'claude' ? 'subscription' : 'ChatGPT'),
+          one.textContent?.includes(provider === 'claude' ? 'Subscription' : 'ChatGPT'),
         )!
       const edit = entry.querySelector<HTMLButtonElement>('[data-cy=connection-edit]')!
       edit.focus()
@@ -86,7 +81,6 @@ for (const provider of ['claude', 'codex'] as const) {
       window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
       await settle()
       expect(m.all('connection-editor')).toHaveLength(0)
-      expect(m.all('provider-drawer')).toHaveLength(1)
       expect(document.activeElement).toBe(edit)
       expect(update).not.toHaveBeenCalled()
       edit.click()
@@ -121,7 +115,6 @@ for (const provider of ['claude', 'codex'] as const) {
           .dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))
         await settle()
         expect(m.all('connection-editor')).toHaveLength(1)
-        expect(m.all('provider-drawer')).toHaveLength(1)
         expect(field.value).toBe('Fictional pending edit')
         expect(update.mock.calls).toEqual([
           [

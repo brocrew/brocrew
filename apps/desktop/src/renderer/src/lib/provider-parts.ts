@@ -1,20 +1,16 @@
 /**
- * The parts of a provider's card on the Providers screen, in the order they are drawn. Each folds,
- * and a fold holds for every provider's card. A new part is one name here, its first-time state
- * below, and its part on `ProviderCard.vue`.
+ * The parts of a provider's Details sheet, in the order they are drawn. Each folds, and a fold
+ * holds for every provider. A new part is one name here, its first-time state below, and its part
+ * on `ProviderCard.vue`.
  */
-export const PROVIDER_PARTS = ['login', 'key', 'version', 'usage', 'resources', 'models'] as const
+export const PROVIDER_PARTS = ['version', 'resources'] as const
 
 export type ProviderPart = (typeof PROVIDER_PARTS)[number]
 
-/** Usage and running work open at first. Setup is the entry to login and API keys. */
+/** Running work is open at first. */
 export const OPEN_AT_FIRST: Readonly<Record<ProviderPart, boolean>> = {
-  login: false,
-  key: false,
   version: false,
-  usage: true,
   resources: true,
-  models: false,
 }
 
 /** Where a part's open or folded state is remembered on this computer. */

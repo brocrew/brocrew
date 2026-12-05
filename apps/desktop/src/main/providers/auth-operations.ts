@@ -45,7 +45,7 @@ export interface ProviderAuthOps {
    * that one is provider-wide because the OAuth redirect PORT is, and this one is per home because
    * the credential file is. They are two resources and a gesture can need both.
    */
-  credentialHome(provider: Provider, profileId: string, connection?: ProviderConnection): string
+  credentialHome(provider: Provider, profileId: string): string
   /**
    * Ask the provider whether this profile's credential can run a turn. Never spends or refreshes it.
    *

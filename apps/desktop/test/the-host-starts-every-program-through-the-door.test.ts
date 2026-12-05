@@ -1,0 +1,124 @@
+import { afterEach, expect, it } from 'vitest'
+import { FakeProviderSessions, FakeRuntime } from '@brobot2/runtime/testing'
+import type { Provider, ProviderConnection } from '@brobot2/shared'
+import {
+  addProviderConnection,
+  listProviderConnections,
+  removedProviderConnection,
+  resolveProviderConnection,
+} from '../src/main/connections/records'
+import { doorOverModules, type ProviderModules } from '../src/main/providers/index'
+import { RuntimeHost, type RuntimeEventSink } from '../src/main/runtime/runtime-host'
+import { aServiceWorld, type AServiceWorld } from './helpers/a-service-world'
+import { fixtureProviderConfig, neutralHostDeps, syntheticProviderHome } from './lib/host-fixture'
+
+/**
+ * Card 994: with the door the app builds and no runtime or folder on no connection, every start,
+ * reopen and model read goes through a launch on one connection.
+ */
+let world: AServiceWorld
+let host: RuntimeHost
+afterEach(async () => {
+  await host?.closeAll()
+  await world?.cleanUp()
+})
+
+const sink: RuntimeEventSink = {
+  ownerId: 'fictional-window',
+  aPersonIsBehindIt: true,
+  alive: true,
+  send: () => {},
+  sendLiveness: () => {},
+}
+
+function fixture() {
+  world = aServiceWorld()
+  const native = new FakeProviderSessions()
+  const homeOf = syntheticProviderHome(() => world.folder)
+  const launched: string[] = []
+  const renewed: Provider[] = []
+  const bound = (provider: Provider) => ({
+    auth: {
+      renewal: {
+        launchLabel: 'Fictional renewal',
+        renew: async () => {
+          renewed.push(provider)
+          return 'renewed' as const
+        },
+        renewRejected: async () => 'renewed' as const,
+        rejectedTurnContinuation: 'Go on.',
+        prepare: async (prepare: () => string | Promise<string>, renew: () => Promise<unknown>) => {
+          await renew()
+          return { home: await prepare(), loginRenewed: true }
+        },
+      },
+    },
+    connections: {
+      list: () => listProviderConnections(world.db, provider),
+      resolve: (connectionId?: string | null) =>
+        resolveProviderConnection(world.db, { provider, connectionId, keySaved: false }),
+    },
+    prepareLaunch: async (profileId: string, connection: ProviderConnection) => {
+      launched.push(connection.id)
+      return {
+        home: homeOf(provider, profileId),
+        runtime: new FakeRuntime(provider, { sessions: native }),
+      }
+    },
+  })
+  const modules = { claude: bound('claude'), codex: bound('codex') } as unknown as ProviderModules
+  let serial = 0
+  host = new RuntimeHost({
+    ...neutralHostDeps(() => world.folder),
+    store: world.store,
+    door: doorOverModules(
+      modules,
+      { list: () => [], kinds: () => [] },
+      (provider, connectionId) => removedProviderConnection(world.db, provider, connectionId),
+      () => 0,
+    ),
+    providerHomePath: homeOf,
+    listProfiles: () => ['brobot', 'fern'],
+    resolveCwd: () => world.folder,
+    readProviderConfig: fixtureProviderConfig,
+    newSessionId: () => `fictional-through-the-door-${++serial}`,
+  })
+  return { launched, renewed }
+}
+
+for (const provider of ['claude', 'codex'] as const) {
+  it(`${provider}: a conversation with none recorded starts and reopens on the built-in one`, async () => {
+    const f = fixture()
+
+    const { sessionId } = await host.createSession({ provider, profileId: 'fern' }, sink)
+    expect(f.launched.at(-1)).toBe(`${provider}:sign-in`)
+    expect(world.store.connectionOf(sessionId)).toBe(`${provider}:sign-in`)
+
+    expect(f.renewed).toEqual([provider])
+
+    await host.close(sessionId, sink)
+    const before = f.launched.length
+    await host.resumeSession(sessionId, sink)
+    expect(f.launched.slice(before)).toContain(`${provider}:sign-in`)
+  })
+
+  it(`${provider}: a start on an added key connection renews no login`, async () => {
+    const f = fixture()
+    const added = addProviderConnection(world.db, { provider, name: 'Fictional harbour' })
+
+    await host.createSession({ provider, profileId: 'fern', connectionId: added.id }, sink)
+
+    expect(f.launched.at(-1)).toBe(added.id)
+    expect(f.renewed).toEqual([])
+  })
+
+  it(`${provider}: a model read is a launch on one connection`, async () => {
+    const f = fixture()
+
+    await host.modelList(provider, 'fern')
+
+    expect(f.launched).toEqual([`${provider}:sign-in`])
+    // A model read renews no login.
+    expect(f.renewed).toEqual([])
+  })
+}

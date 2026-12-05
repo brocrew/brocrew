@@ -646,7 +646,7 @@ describe('D-029 · the host starts a stopped conversation in time for the jobs i
     world.control.keys = keys
     restartsAt(LATE)
     await waitFor(
-      () => wakeUpsOf(world.host).get(a)?.waitingForItsKey === 'claude',
+      () => wakeUpsOf(world.host).get(a)?.waitingForItsKey === 'claude:api-key',
       'A to wait for its key',
     )
     expect(keys.reads).toBe(1)
@@ -662,7 +662,7 @@ describe('D-029 · the host starts a stopped conversation in time for the jobs i
     keys.knownUnreadable = false
     restartsAt(LATE + 1_000)
     await waitFor(
-      () => wakeUpsOf(world.host).get(a)?.waitingForItsKey === 'claude',
+      () => wakeUpsOf(world.host).get(a)?.waitingForItsKey === 'claude:api-key',
       'A to wait again',
     )
     expect(keys.reads).toBe(2)
@@ -687,7 +687,7 @@ describe('D-029 · the host starts a stopped conversation in time for the jobs i
     world.control.keys = keys
     restartsAt(LATE)
     await waitFor(
-      () => wakeUpsOf(world.host).get(a)?.waitingForItsKey === 'claude',
+      () => wakeUpsOf(world.host).get(a)?.waitingForItsKey === 'claude:api-key',
       'A to wait for its key',
     )
     const reads = keys.reads

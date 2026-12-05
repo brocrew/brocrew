@@ -12,7 +12,7 @@ import {
   type ProviderLimitAccountLife,
   type ProviderLimitSeen,
 } from '../../../shared/provider-limit'
-import { DEFAULT_PROFILE_ID } from '../../connections/homes'
+import { DEFAULT_PROFILE_ID } from '../../profiles'
 import {
   newNoticeId,
   withoutOldCuts,

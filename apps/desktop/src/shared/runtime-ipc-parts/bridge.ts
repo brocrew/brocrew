@@ -1,3 +1,5 @@
+import type { ConnectionKindView, ConnectionView } from '../connection-views'
+import type { AddedProviderConnection } from '../provider-connection-edit'
 import type { UpdateProviderConnectionInput } from '../provider-connection-edit'
 import type { AgentIdentity } from '../agent-identity-contracts'
 import type {
@@ -572,7 +574,20 @@ export interface RuntimeBridge {
   providerCatalogue(): Promise<readonly ProviderDescriptor[]>
   /** Existing connection metadata only; no credential, home preparation or provider probe. */
   providerConnections(): Promise<readonly ProviderConnection[]>
+  /** The kinds a provider offers, as data. */
+  connectionKinds(provider: Provider): Promise<readonly ConnectionKindView[]>
+  /**
+   * The set-up connections, and an added one that lost its key, each with its kind. Status is only
+   * what the door itself learned.
+   */
+  connectionViews(provider?: Provider): Promise<readonly ConnectionView[]>
   updateProviderConnection(input: UpdateProviderConnectionInput): Promise<ProviderConnection>
+  addProviderConnection(input: {
+    provider: Provider
+    name: string
+    key: string
+  }): Promise<AddedProviderConnection>
+  removeProviderConnection(input: { provider: Provider; connectionId: string }): Promise<void>
   /**
    * 🔴 **D-042 · R3 — the one list a person picks from** ({@link ModelList}): one provider's rows and
    * the person's own, the last pick, and what a new conversation starts on.
@@ -583,16 +598,20 @@ export interface RuntimeBridge {
   /** ⚑ **D-042 · R3** — take a hand-added model off the list; answers the hand-added models. */
   deleteHandAddedModel(input: { provider: Provider; model: string }): Promise<readonly string[]>
   /** 🔒 Where a provider's API key stands — never the key. */
-  apiKeyStatus(input: { provider: Provider }): Promise<ApiKeyStatus>
+  apiKeyStatus(input: { provider: Provider; connectionId?: string }): Promise<ApiKeyStatus>
   /**
    * 🔒 Keep a provider's API key, replacing any before it; answers where it stands now, and
    * `refused` — words to act on, never the key — when it was not kept.
    */
-  setApiKey(input: { provider: Provider; key: string }): Promise<ApiKeyChanged>
+  setApiKey(input: {
+    provider: Provider
+    key: string
+    connectionId?: string
+  }): Promise<ApiKeyChanged>
   /** 🔒 Stop using a provider's API key; answers where it stands now. */
-  removeApiKey(input: { provider: Provider }): Promise<ApiKeyChanged>
+  removeApiKey(input: { provider: Provider; connectionId?: string }): Promise<ApiKeyChanged>
   /** 🔒 Ask the provider whether it accepts the key that is set — only when a person asks. */
-  checkApiKey(input: { provider: Provider }): Promise<ApiKeyCheck>
+  checkApiKey(input: { provider: Provider; connectionId?: string }): Promise<ApiKeyCheck>
   /** ⚑ Each provider's program as this install bundles it ({@link ProviderVersion}). */
   providerVersions(): Promise<Readonly<Record<Provider, ProviderVersion>>>
   /** Every rule an *Always allow* kept beyond its conversation, file by file. */

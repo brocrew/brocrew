@@ -29,6 +29,10 @@ it.each([
   await page.viewport(1180, 840)
   const back = vi.fn()
   const forward = vi.fn()
+  // One connection with an agent working, so the bar has a pill to place.
+  railFacts().update({
+    runningConversations: [{ ...runningSignInFixtures()[0]!, state: { is: 'active' } }],
+  })
   const Root = defineComponent({
     setup() {
       providePlaceNavigator({
@@ -49,16 +53,18 @@ it.each([
   const title = m.q('window-title')
   const usage = m.q('app-usage')
   const arrows = m.q('nav-back').parentElement!
+  const pill = m.host.querySelector<HTMLElement>('[data-cy^="usage-pill-"]')!
+  const usageGroup = usage.parentElement!
+  expect(usageGroup.contains(pill)).toBe(true)
   expect(bar.dataset['platform']).toBe(platform)
   expect(title.textContent?.trim()).toBe('BroCrew')
   expect(arrows.nextElementSibling).toBe(title)
-  expect(title.nextElementSibling).toBe(usage)
+  expect(title.nextElementSibling).toBe(usageGroup)
   expect(arrows.getBoundingClientRect().right).toBeLessThanOrEqual(
     title.getBoundingClientRect().left,
   )
-  expect(title.getBoundingClientRect().right).toBeLessThanOrEqual(
-    usage.getBoundingClientRect().left,
-  )
+  expect(title.getBoundingClientRect().right).toBeLessThanOrEqual(pill.getBoundingClientRect().left)
+  expect(pill.getBoundingClientRect().right).toBeLessThanOrEqual(usage.getBoundingClientRect().left)
   expect(title.getBoundingClientRect().left).toBeLessThan(1180 / 2)
   expect(Math.round(bar.getBoundingClientRect().height)).toBe(32)
   expect(m.host.querySelector('.window-controls')).toBeNull()
@@ -90,7 +96,7 @@ it.each([
     expect(style.paddingRight).toBe(inset)
   }
 
-  for (const cy of ['nav-back', 'nav-forward', 'app-usage']) {
+  for (const cy of ['nav-back', 'nav-forward', pill.dataset['cy']!, 'app-usage']) {
     const button = m.q(cy)
     expect(getComputedStyle(button).getPropertyValue('-webkit-app-region').trim()).toBe('no-drag')
     const box = button.getBoundingClientRect()

@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import { ClaudeRuntime, claudeKeychainTokenProvider } from '@brobot2/runtime/claude'
-import { CodexRuntime, codexAuthHealth, provisionCodexAuth } from '@brobot2/runtime/codex'
+import { codexAuthHealth, provisionCodexAuth } from '@brobot2/runtime/codex'
 
 import { type AgentRuntime } from '@brobot2/runtime'
 import { bundledCodexTransportFactory } from '../../../packages/runtime/smoke/bundled-codex'
@@ -15,6 +15,7 @@ import {
   smokeSay,
   smokeWorld,
 } from './live-smoke-kit'
+import { codexOnItsSignIn } from './codex-on-its-sign-in'
 /**
  * ⚑ **584 · a LOCAL constant** (`HO-078` §1). ⛔ `PROJECT_MANAGER_PROFILE_ID` named the one other
  * identity this app used to ship, and a fresh install now ships `brobot` and nothing else — so the
@@ -252,7 +253,7 @@ it(
     await drive({
       provider: 'codex',
       model: CODEX_MODEL,
-      runtime: () => new CodexRuntime(bundledCodexTransportFactory(), codexAuthHealth),
+      runtime: () => codexOnItsSignIn(bundledCodexTransportFactory(), codexAuthHealth),
       homeEnv: 'CODEX_HOME',
       codex: true,
     })

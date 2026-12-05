@@ -1,7 +1,7 @@
 import type { Provider, ProviderConnection } from '@brobot2/shared'
 import type { ModelCatalogue } from '../../../shared/model-choice-contracts'
 import { type AgentRuntime, didNotAnswerInTime } from '@brobot2/runtime'
-import { connectionForLaunch } from '../../connections/runtime'
+import { connectionForLaunch, launchOrFolder, runtimeOfLaunch } from '../../connections/runtime'
 import { errorMessage } from '@brobot2/runtime/wire-values'
 import { modelSetupRequired } from '../launch-refusal'
 import type { Launch, LaunchRegistry } from '../launch-registry'
@@ -12,18 +12,13 @@ import type { RuntimeHostDeps } from '../host-dependencies'
 interface ModelProbeHost {
   launches(): LaunchRegistry
   homeCopyJobs(): ReadonlyMap<string, Promise<void>>
-  rememberHomeLaunch(
-    provider: Provider,
-    profileId: string,
-    launch: Launch,
-    connectionId?: string | null,
-  ): void
+  rememberHomeLaunch(provider: Provider, profileId: string, launch: Launch): void
   howAFailureReads(error: unknown): string
 }
 
 type ModelProbeDeps = Pick<
   RuntimeHostDeps,
-  'connectionFor' | 'createRuntime' | 'prepareProviderHome' | 'prepareProviderLaunch' | 'store'
+  'door' | 'createRuntime' | 'prepareProviderHome' | 'store'
 >
 
 /** The provider model-list probe: a launch in the profile's own home that asks the provider which models it offers. */
@@ -69,16 +64,9 @@ export class ModelProbe {
       const preparation = this.host.launches().open(`${provider} model home preparation`)
       try {
         preparation.signal.throwIfAborted()
-        if (this.deps.prepareProviderLaunch !== undefined) {
-          const prepared = await this.deps.prepareProviderLaunch(provider, profileId, connection)
-          providerHome = prepared.home
-          preparedRuntime = prepared.runtime
-        } else {
-          providerHome =
-            connectionId === undefined
-              ? await this.deps.prepareProviderHome(provider, profileId)
-              : await this.deps.prepareProviderHome(provider, profileId, connectionId)
-        }
+        const prepared = await launchOrFolder(this.deps, provider, profileId, connection)
+        providerHome = prepared.home
+        preparedRuntime = prepared.runtime
       } finally {
         this.host.launches().finish(preparation)
       }
@@ -97,14 +85,13 @@ export class ModelProbe {
     try {
       let copying: Promise<void> | undefined
       while (
-        (copying = this.host
-          .homeCopyJobs()
-          .get(profileSignInKey(provider, profileId, connection?.id))) !== undefined
+        (copying = this.host.homeCopyJobs().get(profileSignInKey(provider, profileId))) !==
+        undefined
       )
         await copying
       launch = this.host.launches().open(`${provider} model probe`)
-      this.host.rememberHomeLaunch(provider, profileId, launch, connection?.id)
-      const runtime = preparedRuntime ?? this.deps.createRuntime(provider)
+      this.host.rememberHomeLaunch(provider, profileId, launch)
+      const runtime = runtimeOfLaunch(this.deps, provider, preparedRuntime)
       const listing = runtime.listModels({ providerHome, signal: launch.signal })
       // Owned until the probe's own promise settles — both adapters close their child in a
       // `finally`, so that is the nearest thing to a termination receipt a probe has. Handed

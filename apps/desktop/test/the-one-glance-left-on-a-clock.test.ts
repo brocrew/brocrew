@@ -118,8 +118,15 @@ describe('§1 · no re-read of the work on a clock', () => {
   })
 
   it('⚑ what no push carries IS glanced at: what each agent is doing, and its memory', () => {
-    expect(GLANCE.match(/store\.whatIsBeingDone\(\)/g) ?? []).toHaveLength(1)
-    expect(GRAPH_READ.match(/store\.whatIsBeingDone\(\)/g) ?? []).toHaveLength(1)
+    // One read a pass, on one of two paths: with a conversation on screen, or for the open panel.
+    expect(GLANCE.match(/atWorkNow\(\)/g) ?? []).toHaveLength(2)
+    expect(GLANCE).toContain(
+      'if (asked === null) return void (usagePanelOpen.value && (await atWorkNow()))',
+    )
+    expect(GRAPH_READ.match(/atWorkNow\(\)/g) ?? []).toHaveLength(1)
+    // Each is the one read of what each agent is doing, shared with the usage panel.
+    expect(SCREEN).toContain('const atWorkNow = sharedAtWork(store, castFacts)')
+    expect(SCREEN).not.toContain('store.whatIsBeingDone()')
     expect(linesWith(GLANCE, 'readProcessMemory()')).toHaveLength(1)
   })
 })

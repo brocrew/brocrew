@@ -16,7 +16,6 @@ import { basename, dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { expect, it } from 'vitest'
 import { claudeVersionTheSdkShips } from '@brobot2/runtime/claude'
-import { CodexRuntime } from '@brobot2/runtime/codex'
 import { provisionProviderHome, type AgentRuntime } from '@brobot2/runtime'
 import type { Provider } from '@brobot2/shared'
 import { codexAppServerArgs } from '../../../packages/runtime/src/codex/codex-runtime'
@@ -56,6 +55,7 @@ import {
 } from './provider-snapshot-parts'
 import type { ProviderSnapshotFile, SnapshotPart } from '../src/shared/provider-snapshots'
 import { RecordingSink as Window } from '../test/lib/host-fixture'
+import { codexOnItsSignIn } from './codex-on-its-sign-in'
 
 /**
  * 🔴 **W4.164 · F093 R3 — `pnpm run snapshots:providers`: what each bundled provider puts in front
@@ -578,7 +578,7 @@ it(
         })
         const fakeHome = join(scratch, 'home')
         mkdirSync(fakeHome, { recursive: true })
-        const runtime = new CodexRuntime(
+        const runtime = codexOnItsSignIn(
           (context) =>
             new SignedInByKey(
               new SpawnCodexTransport(bundledCodexBinary(), codexAppServerArgs(), {

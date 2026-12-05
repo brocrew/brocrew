@@ -6,6 +6,7 @@ import ProviderConnections from '../../src/renderer/src/components/ProviderConne
 import type { ProvidersChangedMessage } from '../../src/shared/runtime-ipc'
 import { providersBridge, providerConnectionFixtures } from '../../look/fixtures/providers'
 import { mount, unmountAll, type Mounted } from './harness'
+import { connectionViewFixtures } from '../../look/fixtures/connection-reads'
 
 type MetadataEdit = {
   provider: Provider
@@ -29,18 +30,29 @@ function input(m: Mounted, id: string, value: string) {
   field.value = value
   field.dispatchEvent(new Event('input', { bubbles: true }))
 }
+/** A connection's title as the page writes its name. */
+const titled = (name: string) => name.charAt(0).toUpperCase() + name.slice(1)
 function editSelected(m: Mounted, selected: ProviderConnection) {
   const entry = m
     .all('provider-connection')
-    .find(
-      (row) =>
-        row.querySelector('strong')?.textContent ===
-        `${selected.provider === 'claude' ? 'Fern' : 'Birch'} · ${selected.name}`,
-    )
+    .find((row) => row.querySelector('strong')?.textContent === titled(selected.name))
   expect(entry).toBeDefined()
   const edit = entry!.querySelector<HTMLButtonElement>('[data-cy=connection-edit]')
   expect(edit).not.toBeNull()
   edit!.click()
+}
+/** The host's set-up list over these rows, with the bridge's answers as they are now. */
+function setUpList(records: () => Promise<ProviderConnection[]>) {
+  const { apiKeyStatus, checkProviderAuth } = window.api.runtime
+  return (provider?: Provider) =>
+    connectionViewFixtures(
+      {
+        providerConnections: records,
+        apiKeyStatus: (asked) => apiKeyStatus(asked),
+        checkProviderAuth,
+      },
+      provider,
+    )
 }
 async function drawer(provider: Provider) {
   providersBridge()
@@ -49,7 +61,7 @@ async function drawer(provider: Provider) {
     description: row.id === `${provider}:sign-in` ? 'Fictional existing description' : null,
   }))
   const selected = rows.find((row) => row.id === `${provider}:sign-in`)!
-  const read = vi.fn(async () => rows)
+  const read = vi.fn(setUpList(async () => rows))
   const listeners = new Set<(message: ProvidersChangedMessage) => void>()
   const update = vi.fn<(edit: MetadataEdit) => Promise<ProviderConnection>>(async (edit) => {
     const row = rows.find((row) => row.provider === edit.provider && row.id === edit.connectionId)!
@@ -60,7 +72,8 @@ async function drawer(provider: Provider) {
   const auth = vi.spyOn(window.api.runtime, 'signInProvider')
   const key = vi.spyOn(window.api.runtime, 'setApiKey')
   Object.assign(window.api.runtime, {
-    providerConnections: read,
+    providerConnections: async () => rows,
+    connectionViews: read,
     updateProviderConnection: update,
     onProvidersChanged: (listener: (message: ProvidersChangedMessage) => void) => {
       listeners.add(listener)
@@ -77,8 +90,9 @@ async function drawer(provider: Provider) {
         provider: shown.value,
         name: shown.value === 'claude' ? 'Fern' : 'Birch',
         keyAuth: null,
-        signInAuth: null,
-        keyStatus: null,
+        // The subscription is signed in, so it is listed; no key is saved.
+        signInAuth: { state: 'usable', login: 'account', expiresAt: null },
+        keyStatus: { provider: shown.value, set: false, setAt: null, inUse: false },
         loginMoved: 0,
         modelsKnown: false,
       }),
@@ -148,7 +162,7 @@ for (const provider of ['claude', 'codex'] as const) {
     await settle()
     expect(f.update).not.toHaveBeenCalled()
     expect(f.m.all('connection-editor')).toHaveLength(0)
-    expect(f.m.host.textContent).toContain(f.selected.name)
+    expect(f.m.host.textContent).toContain(titled(f.selected.name))
     expect(f.m.host.textContent).not.toContain('Fictional unsaved name')
     expect(f.auth).not.toHaveBeenCalled()
     expect(f.key).not.toHaveBeenCalled()
@@ -197,11 +211,7 @@ for (const provider of ['claude', 'codex'] as const) {
     expect(f.m.all('connection-editor')).toHaveLength(0)
     const changed = f.m
       .all('provider-connection')
-      .find(
-        (row) =>
-          row.querySelector('strong')?.textContent ===
-          `${provider === 'claude' ? 'Fern' : 'Birch'} · Fictional unique retry`,
-      )
+      .find((row) => row.querySelector('strong')?.textContent === 'Fictional unique retry')
     expect(changed).toBeDefined()
     expect(changed!.textContent).toContain('Fictional retained draft')
     expect(f.rows().find((row) => row.id === f.selected.id)).toMatchObject({
@@ -221,8 +231,16 @@ for (const provider of ['claude', 'codex'] as const) {
     providersBridge()
     let rows = providerConnectionFixtures()
     const selected = rows.find((row) => row.id === `${provider}:sign-in`)!
+    // A saved key, so the key connection is listed too.
+    window.api.runtime.apiKeyStatus = async ({ provider }) => ({
+      provider,
+      set: true,
+      setAt: 1,
+      inUse: true,
+    })
     const listeners = new Set<(message: { what: 'connections'; provider: Provider }) => void>()
-    const read = vi.fn(async () => rows)
+    // The host's list, built before the spies below so its own look-ups are not counted.
+    const read = vi.fn(setUpList(async () => rows))
     const auth = vi.spyOn(window.api.runtime, 'checkProviderAuth')
     const keyRead = vi.spyOn(window.api.runtime, 'apiKeyStatus')
     const keyWrite = vi.spyOn(window.api.runtime, 'setApiKey')
@@ -239,7 +257,8 @@ for (const provider of ['claude', 'codex'] as const) {
       return changed
     })
     Object.assign(window.api.runtime, {
-      providerConnections: read,
+      providerConnections: async () => rows,
+      connectionViews: read,
       updateProviderConnection: update,
       onProvidersChanged: (
         listener: (message: { what: 'connections'; provider: Provider }) => void,
@@ -259,12 +278,6 @@ for (const provider of ['claude', 'codex'] as const) {
         displayName: row.id === 'claude' ? 'Fern' : 'Birch',
       })),
     })
-    await settle()
-    const providerRow = m.host.querySelector<HTMLButtonElement>(
-      `[data-cy=provider-row][data-provider=${provider}]`,
-    )
-    expect(providerRow).not.toBeNull()
-    providerRow!.click()
     await settle()
     editSelected(m, selected)
     await settle()

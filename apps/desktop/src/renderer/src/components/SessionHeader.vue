@@ -2,11 +2,10 @@
 import ProviderLabel from './ProviderLabel.vue'
 import { useProviderLabel } from '../composables/useProviderLabel'
 import { useHeaderStanding } from '../composables/useHeaderStanding'
-import { useHeaderTools } from '../composables/useHeaderTools'
 import ConversationRow from './ConversationRow.vue'
 import MarkdownWords from './MarkdownWords.vue'
 import ProviderLimitHistory from './ProviderLimitHistory.vue'
-import { computed, ref, watch } from 'vue'
+import { computed, ref, useId, watch } from 'vue'
 import { theWorkThatNamesItSaid } from '../../../shared/piece-called'
 import { clockTime } from '../../../shared/clock'
 import ActivityPill from './ActivityPill.vue'
@@ -59,7 +58,6 @@ const props = withDefaults(defineProps<SessionHeaderProps>(), {
   waiting: 0,
   defaultProvider: undefined,
   starting: false,
-  tools: undefined,
   named: null,
   rename: undefined,
   archive: undefined,
@@ -74,7 +72,6 @@ const emit = defineEmits<{
   delete: []
 
   toggleDrawer: []
-  openTools: []
 }>()
 
 /**
@@ -88,7 +85,7 @@ const emit = defineEmits<{
  */
 const handBack = computed(() => handBackOffer(props.session))
 
-const { toolCount, toolsTitle } = useHeaderTools(props)
+const moreId = `conversation-more-${useId()}`
 
 const identity = computed(() =>
   props.identity?.conversation === props.session?.sessionId ? (props.identity ?? null) : null,
@@ -238,7 +235,6 @@ const panelToggleName = computed(() =>
     <ConversationRow
       form="compact"
       id-prefix="header"
-      :star-target="props.session?.sessionId"
       :row="{
         id: props.session?.sessionId ?? 'new',
         facets: props.plate && !(unstarted && props.starting) ? props.facets : null,
@@ -384,62 +380,68 @@ const panelToggleName = computed(() =>
          so the acts keep their words at every width the app can be and the state beside them is
          what yields. ⚠️ The order inside is unchanged and its argument is unchanged with it. -->
     <div class="header-acts">
-      <!-- 🔴 **Hand it back** (523 — `519` item 3, HO-045 §1) — the press that undoes *Take it over
-         and open it*, so a look at a conversation costs nothing permanent.
-         ⛔ **FIRST in the act cluster**, right after `.sep` — this bar's states-versus-acts
-         boundary.
-         One press hands back the conversation. The person can take it over again.
-         ⛔ **Drawn only where the host says the press would be allowed** — `handBackOffer` reads
-         `CreatedSession.mayHandItBack`, which is `RuntimeHost.mayHandBack`'s own answer. A
-         conversation this window STARTED offers nothing here (`106`: a control that cannot act is
-         not offered), and the host refuses the same call `started-here` if anything sends it. -->
-      <button
-        v-if="handBack"
-        class="ghost-button"
-        type="button"
-        data-cy="hand-it-back"
-        @click="emit('handBack')"
-      >
-        <svg class="icon"><use href="#i-revert" /></svg>{{ handBack.action }}
-      </button>
-
-      <!-- Archive is the everyday way to put a conversation away: it keeps everything. Delete
-           opens a confirmation that lists what it would remove, and removes nothing by itself. -->
-      <button
-        v-if="session && props.archive"
-        class="ghost-button"
-        type="button"
-        :disabled="archiving"
-        title="Stop and archive; history stays in All conversations."
-        data-cy="archive-conversation"
-        @click="archiveIt"
-      >
-        <svg class="icon"><use href="#i-archive" /></svg>Archive
-      </button>
-      <button
-        v-if="session && props.archive"
-        class="ghost-button"
-        type="button"
-        title="See what deleting this conversation would remove, and choose"
-        data-cy="delete-conversation"
-        @click="emit('delete')"
-      >
-        Delete…
-      </button>
-
-      <!-- Expose the MCP tool inventory and its count in the header. Launch-time tools need not appear in `config.toml`, and a count hidden behind a drawer tab is hard to discover. The strip has no room for another tab at its minimum width. When unknown, omit the count rather than show zero; see {@link toolCount}. -->
-      <button
-        v-if="session && toolCount !== null"
-        class="icon-button badged"
-        type="button"
-        :title="toolsTitle"
-        data-cy="open-session-tools"
-        :data-count="toolCount"
-        @click="emit('openTools')"
-      >
-        <svg class="icon"><use href="#i-tool" /></svg>
-        <span class="count" data-cy="session-tools-count">{{ toolCount }}</span>
-      </button>
+      <!-- The acts on a whole conversation, behind one press. Each is drawn only where it can act:
+           Hand it back where the host allows it (`handBackOffer`), Archive and Delete… where the
+           screen supplies an archive. Archive keeps everything; Delete… opens a confirmation. -->
+      <template v-if="handBack || (session && props.archive)">
+        <button
+          class="icon-button"
+          type="button"
+          :popovertarget="moreId"
+          :style="{ anchorName: `--${moreId}` }"
+          aria-label="More actions"
+          title="More actions"
+          data-cy="conversation-more"
+        >
+          ⋯
+        </button>
+        <div
+          :id="moreId"
+          class="bb-menu more-menu"
+          popover="auto"
+          role="group"
+          aria-label="More actions"
+          data-cy="conversation-more-menu"
+          :style="{ positionAnchor: `--${moreId}` }"
+        >
+          <button
+            v-if="handBack"
+            class="bb-menu-item"
+            type="button"
+            :popovertarget="moreId"
+            popovertargetaction="hide"
+            data-cy="hand-it-back"
+            @click="emit('handBack')"
+          >
+            <svg class="icon"><use href="#i-revert" /></svg>{{ handBack.action }}
+          </button>
+          <template v-if="session && props.archive">
+            <button
+              class="bb-menu-item"
+              type="button"
+              :popovertarget="moreId"
+              popovertargetaction="hide"
+              :disabled="archiving"
+              title="Stop and archive; history stays in All conversations."
+              data-cy="archive-conversation"
+              @click="archiveIt"
+            >
+              <svg class="icon"><use href="#i-archive" /></svg>Archive
+            </button>
+            <button
+              class="bb-menu-item"
+              type="button"
+              :popovertarget="moreId"
+              popovertargetaction="hide"
+              title="See what deleting this conversation would remove, and choose"
+              data-cy="delete-conversation"
+              @click="emit('delete')"
+            >
+              Delete…
+            </button>
+          </template>
+        </div>
+      </template>
 
       <!-- The drawer, and the badge that is the point of it. Attention trace #1: it is OUTSIDE the
          drawer, so a shut drawer hides the list and never the fact. -->
@@ -530,6 +532,14 @@ const panelToggleName = computed(() =>
   grid-column: 1 / 3;
   grid-row: 2;
   flex-wrap: wrap;
+}
+
+/* Under its ⋯, ending where the ⋯ ends. */
+.more-menu {
+  position: fixed;
+  margin: 0;
+  inset: auto;
+  position-area: block-end span-inline-start;
 }
 
 .header-acts {
@@ -780,42 +790,6 @@ const panelToggleName = computed(() =>
   text-align: center;
 }
 
-.count {
-  position: absolute;
-  top: -5px;
-  right: -5px;
-  min-width: 14px;
-  height: 14px;
-  padding: 0 3px;
-  border: var(--border-width) solid var(--line-strong);
-  border-radius: var(--radius-pill);
-  background: var(--panel);
-  color: var(--muted);
-  font-size: var(--type-caption);
-  font-weight: var(--fw-bold);
-  font-variant-numeric: tabular-nums;
-  line-height: 12px;
-  text-align: center;
-}
-
-.ghost-button {
-  display: inline-flex;
-  height: var(--control-h);
-  align-items: center;
-  padding: 0 var(--space-5);
-  border: var(--border-width) solid var(--line-strong);
-  border-radius: var(--radius-sm);
-  background: var(--wash-2);
-  color: var(--muted);
-  font-size: var(--type-caption);
-  gap: var(--space-4);
-}
-
-.ghost-button:hover {
-  background: var(--wash-5);
-  color: var(--text-soft);
-}
-
 .liveness-detail {
   flex: 0 0 auto;
   margin: 0;
@@ -825,7 +799,7 @@ const panelToggleName = computed(() =>
   font-size: var(--type-caption);
 }
 
-.ghost-button:disabled {
+.more-menu .bb-menu-item:disabled {
   cursor: default;
   opacity: 0.6;
 }

@@ -141,7 +141,13 @@ export function useRailRows(
           (row) =>
             [
               row.sessionId,
-              { provider: row.provider, connectionId: row.connectionId ?? null },
+              {
+                provider: row.provider,
+                connectionId: row.connectionId ?? null,
+                ...('model' in row
+                  ? { model: row.model, reasoningEffort: row.reasoningEffort }
+                  : {}),
+              },
             ] as const,
         ),
     )

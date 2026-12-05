@@ -70,15 +70,13 @@ it('says an install is starting while it waits, and not as an error', async () =
 it('hides Plugins without an injected or available real controller', async () => {
   const m = mount(settingsWindow('plugins', 'classic'), {}, { width: 1180, height: 900 })
   await vi.waitFor(() =>
-    expect(m.all('provider-row')).toHaveLength(visibleProviderDescriptors(false).length),
+    expect(m.all('provider-card')).toHaveLength(visibleProviderDescriptors(false).length),
   )
   expect(m.all('settings-tab-plugins')).toHaveLength(0)
   expect(m.all('plugins-section')).toHaveLength(0)
-  expect(m.all('provider-row').map((row) => row.dataset['provider'])).toEqual(
+  expect(m.all('provider-card').map((row) => row.dataset['provider'])).toEqual(
     visibleProviderDescriptors(false).map((provider) => provider.id),
   )
-  expect(m.all('provider-card')).toHaveLength(0)
-  expect(m.all('provider-drawer')).toHaveLength(0)
 })
 it('shows the approved failure and tears down a revoked configuration', async () => {
   const f = fictionalPlugins(),

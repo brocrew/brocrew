@@ -66,6 +66,7 @@ async function opened(
           url: string
           tools: unknown
           tool_timeout_sec: number
+          required?: boolean
         }
       >
     }
@@ -207,6 +208,9 @@ it('fresh and resumed threads discover the current core catalogue, without fresh
   )
   expect(first.launch.dynamicTools).toBeUndefined()
   expect(first.endpoint).not.toHaveProperty('http_headers')
+  expect(first.endpoint.required).toBe(true)
+  expect(first.endpoint).not.toHaveProperty('startup_timeout_sec')
+  expect(first.endpoint).not.toHaveProperty('startup_timeout_ms')
   expect(first.endpoint.tools).toEqual({ compact_agent: { approval_mode: 'approve' } })
   expect(first.endpoint.tool_timeout_sec).toBe(CORE_TOOL_WAIT_SECONDS)
   expect(CORE_TOOL_WAIT_SECONDS).toBe(24 * 60 * 60 + 60)
@@ -234,6 +238,9 @@ it('fresh and resumed threads discover the current core catalogue, without fresh
     },
     { ref, location: first.location },
   )
+  expect(next.endpoint.required).toBe(true)
+  expect(next.endpoint).not.toHaveProperty('startup_timeout_sec')
+  expect(next.endpoint).not.toHaveProperty('startup_timeout_ms')
   const list = await next.client.listTools()
   expect(list.tools.map((one) => [one.name, one.description])).toEqual([
     ['compact_agent', 'Current description.'],

@@ -10,7 +10,7 @@ const root = fileURLToPath(new URL('../../', import.meta.url))
 const read = (file) => readFileSync(new URL('../../' + file, import.meta.url), 'utf8')
 const sourceRoot = 'apps/desktop/src/'
 const adapters =
-  /^(?:apps\/desktop\/src\/main\/providers\/(?:claude|codex)\/|packages\/runtime\/src\/(?:claude|codex)(?:\/|\.ts$))/
+  /^(?:apps\/desktop\/src\/main\/providers\/(?:claude|codex)\/|apps\/desktop\/src\/main\/connections\/(?:claude|codex)\/|packages\/runtime\/src\/(?:claude|codex)(?:\/|\.ts$))/
 const code = /\.(?:[cm]?[jt]s|[jt]sx|vue|sql)$/
 const tests = /(?:\.(?:test|spec)\.|(?:^|\/)(?:__tests__|__fixtures__|__mocks__|test)\/)/
 const compatibility = 'read-by-codex'

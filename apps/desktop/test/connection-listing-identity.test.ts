@@ -6,6 +6,7 @@ import { executeRuntimeCommand } from '../src/main/runtime/ipc'
 import { resolveProviderConnection } from '../src/main/connections/records'
 import { aServiceWorld, type AServiceWorld } from './helpers/a-service-world'
 import { fixtureProviderConfig, neutralHostDeps } from './lib/host-fixture'
+import { withADoor } from './helpers/a-door'
 
 const worlds: AServiceWorld[] = []
 const hosts: RuntimeHost[] = []
@@ -26,18 +27,20 @@ function fixture(provider: Provider) {
   const connectionFor = vi.fn((provider: Provider, connectionId?: string | null) =>
     resolveProviderConnection(world.db, { provider, connectionId, keySaved: saved.has(provider) }),
   )
-  const host = new RuntimeHost({
-    ...neutralHostDeps(() => world.folder),
-    store: world.store,
-    resolveCwd: () => world.folder,
-    newSessionId: () => 'fictional-unused-listing',
-    readProviderConfig: fixtureProviderConfig,
-    providerHomePath: () => world.folder,
-    createRuntime: create,
-    connectionFor,
-    prepareProviderHome: prepare,
-    listProfiles: () => ['fern'],
-  })
+  const host = new RuntimeHost(
+    withADoor({
+      ...neutralHostDeps(() => world.folder),
+      store: world.store,
+      resolveCwd: () => world.folder,
+      newSessionId: () => 'fictional-unused-listing',
+      readProviderConfig: fixtureProviderConfig,
+      providerHomePath: () => world.folder,
+      createRuntime: create,
+      connectionFor,
+      prepareProviderHome: prepare,
+      listProfiles: () => ['fern'],
+    }),
+  )
   hosts.push(host)
   return {
     store: world.store,

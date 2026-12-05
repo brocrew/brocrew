@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { ClaudeRuntime, claudeKeychainTokenProvider } from '@brobot2/runtime/claude'
-import { CodexRuntime, codexAuthHealth, provisionCodexAuth } from '@brobot2/runtime/codex'
+import { codexAuthHealth, provisionCodexAuth } from '@brobot2/runtime/codex'
 import { provisionProviderHome, type AgentRuntime } from '@brobot2/runtime'
 import type { Provider } from '@brobot2/shared'
 import { openDatabase } from '../src/main/db/connection'
@@ -41,6 +41,7 @@ import {
   note,
   Watcher,
 } from './lifecycle-stage-steps'
+import { codexOnItsSignIn } from './codex-on-its-sign-in'
 
 export function openLifecycleRig() {
   const userData = join(ROOT, 'userData')
@@ -75,7 +76,7 @@ export function openLifecycleRig() {
     createRuntime: (): AgentRuntime =>
       PROVIDER === 'claude'
         ? new ClaudeRuntime(undefined, undefined, claudeKeychainTokenProvider())
-        : new CodexRuntime(bundledCodexTransportFactory(), codexAuthHealth),
+        : codexOnItsSignIn(bundledCodexTransportFactory(), codexAuthHealth),
     prepareProviderHome: async (_provider: Provider, profileId: string) => {
       const home = homeOf(profileId)
       await provisionProviderHome(homes, home)

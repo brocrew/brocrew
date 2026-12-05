@@ -13,8 +13,11 @@ export function useProviderKey(
   client: ReturnType<typeof useClientProviders>,
   provider: () => Provider,
   name: () => string,
+  /** An added connection's id; without it these are the provider's built-in key. */
+  connectionId?: () => string,
 ) {
   const { auth } = access
+  const own = () => (connectionId === undefined ? {} : { connectionId: connectionId() })
 
   const keyStatus = access.keyStatus
   /** A key is saved and this computer can't read it; one not yet read is not that. */
@@ -56,7 +59,7 @@ export function useProviderKey(
     keyBusy.value = true
     keySaid.value = null
     try {
-      const changed = await client.setApiKey({ provider: provider(), key })
+      const changed = await client.setApiKey({ provider: provider(), key, ...own() })
       keyStatus.value = changed
       if (changed.refused !== undefined) {
         keySaid.value = {
@@ -84,11 +87,31 @@ export function useProviderKey(
     }
   }
 
+  /** Saves a key and asks the provider whether it takes it; whether it was kept. */
+  async function saveAndCheck(key: string): Promise<boolean> {
+    keyDraft.value = key
+    await saveKey()
+    const saved = keySaid.value
+    if (saved?.tone === 'warn') return false
+    await checkKey()
+    // What saving said stays unless the check found something wrong.
+    if (keySaid.value?.tone !== 'warn') keySaid.value = saved
+    return true
+  }
+
   async function removeKey(): Promise<void> {
     if (keyBusy.value) return
     keyBusy.value = true
     keySaid.value = null
     try {
+      // An added connection goes with its key; the provider's built-in one stays, without it.
+      if (connectionId !== undefined) {
+        await client.removeProviderConnection({
+          provider: provider(),
+          connectionId: connectionId(),
+        })
+        return
+      }
       const changed = await client.removeApiKey({ provider: provider() })
       keyStatus.value = changed
       keySaid.value = {
@@ -112,10 +135,7 @@ export function useProviderKey(
    * Only a confirmed sign-in is offered as an option for a new conversation.
    */
   const loginBehindTheKey = computed(() => {
-    const state = signInAuth.value
-    return (
-      state?.state === 'usable' && (state.login === 'account' || state.loginBehindTheKey === true)
-    )
+    return signInAuth.value?.state === 'usable'
   })
 
   /** The provider's own short line about this sign-in, when it has one. */
@@ -145,7 +165,7 @@ export function useProviderKey(
     keyChecking.value = true
     keySaid.value = null
     try {
-      const said = await client.checkApiKey({ provider: provider() })
+      const said = await client.checkApiKey({ provider: provider(), ...own() })
       keySaid.value = said.ok
         ? {
             text: 'Key works.',
@@ -204,6 +224,7 @@ export function useProviderKey(
     loginBehindTheKey,
     readKey,
     removeKey,
+    saveAndCheck,
     saveKey,
   }
 }

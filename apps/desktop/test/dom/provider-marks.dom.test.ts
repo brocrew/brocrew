@@ -38,7 +38,7 @@ function synthwave(): Theme {
   return resolveTheme(found.theme, base.theme)
 }
 
-/** The mark and name a person sees for Codex: the header of its drawer on the Providers screen. */
+/** The mark and name a person sees for Codex: the top band of its card on the Providers screen. */
 async function drawerHead(capabilities: ProviderCapabilityMap | null): Promise<HTMLElement> {
   providersBridge()
   const view = mount(
@@ -53,16 +53,14 @@ async function drawerHead(capabilities: ProviderCapabilityMap | null): Promise<H
     }
   }
   await settle()
-  view.host
-    .querySelector<HTMLButtonElement>('[data-cy="provider-row"][data-provider="codex"]')!
-    .click()
-  await settle()
-  return view.q('provider-drawer').querySelector<HTMLElement>('.drawer-head')!
+  return view.host.querySelector<HTMLElement>(
+    '[data-cy="provider-card"][data-provider="codex"] header',
+  )!
 }
 
 function visibleBlossom(host: HTMLElement, variant: 'black' | 'white', size: number): void {
   const mark = host.querySelector<HTMLElement>('[data-provider-mark="codex"]')
-  expect(mark, 'the real drawer drew no Codex mark').not.toBeNull()
+  expect(mark, 'the real card drew no Codex mark').not.toBeNull()
   expect(getComputedStyle(mark!).width).toBe(`${size}px`)
   expect(getComputedStyle(mark!).height).toBe(`${size}px`)
   expect(mark!.getBoundingClientRect().width).toBeGreaterThan(0)
@@ -75,7 +73,7 @@ function visibleBlossom(host: HTMLElement, variant: 'black' | 'white', size: num
 }
 
 describe('provider marks beside the provider name', () => {
-  it('draws the descriptor mark in the drawer while capabilities are pending', async () => {
+  it('draws the descriptor mark in the card while capabilities are pending', async () => {
     const head = await drawerHead(null)
     expect(head.querySelector('h2')?.textContent).toBe('Codex')
     expect(
@@ -169,7 +167,7 @@ describe('provider marks beside the provider name', () => {
     expect(getComputedStyle(white).display).toBe('none')
   })
 
-  it('uses the surface scheme in the real provider drawer, even when their scope is called light', async () => {
+  it('uses the surface scheme in the real provider card, even when their scope is called light', async () => {
     const host = await drawerHead(allProviderCapabilities())
     applyTheme(PAPER)
     expect(document.documentElement.dataset.contentScheme).toBe('light')

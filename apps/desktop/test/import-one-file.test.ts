@@ -75,6 +75,7 @@ describe('importing one conversation from its file', () => {
       adoption: asyncLibraryAdoption(store),
       generations: asyncLedgerGenerations(store),
       newSessionId: () => `sess_${++issued}`,
+      connectionIdFor: () => undefined,
       lines: (path) => (from, maxLines) => readLines(path, from, maxLines),
       ...overrides,
     }

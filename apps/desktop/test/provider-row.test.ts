@@ -1,12 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { usagePeriod } from '../src/main/usage-readings/usage-period'
 import type { AuthState, ProviderProgramStanding, ProviderVersion } from '../src/shared/runtime-ipc'
 import { isReady } from '../src/renderer/src/lib/provider-setup-steps'
-import {
-  providerRowDetail,
-  providerStanding,
-  type ProviderRowFacts,
-} from '../src/renderer/src/lib/provider-row'
+import { providerStanding, type ProviderRowFacts } from '../src/renderer/src/lib/provider-row'
 
 const NOW = 2_000_000
 const facts: ProviderRowFacts = {
@@ -15,7 +10,7 @@ const facts: ProviderRowFacts = {
   version: null,
   atItsLimit: null,
 }
-describe('one status vocabulary and one tightest limit line', () => {
+describe('one status vocabulary', () => {
   it.each<ProviderProgramStanding>([
     'missing',
     'older-than-tested',
@@ -88,7 +83,6 @@ describe('one status vocabulary and one tightest limit line', () => {
   })
   it('keeps a pending check distinct from a failed check', () => {
     expect(providerStanding({ ...facts, auth: null })).toBeNull()
-    expect(providerRowDetail({ ...facts, auth: null }, null, NOW, 'claude')).toBe('Checking…')
     expect(
       providerStanding({ ...facts, auth: { state: 'unknown', reason: 'No answer.' } }),
     ).toEqual({ words: "Couldn't check", tone: 'unknown' })
@@ -101,100 +95,5 @@ describe('one status vocabulary and one tightest limit line', () => {
         atItsLimit: 'At its limit.',
       })?.words,
     ).toBe('Needs setup')
-  })
-  it('says a failed login check as a short problem, not a setup instruction or the raw reason', () => {
-    expect(
-      providerRowDetail(
-        { ...facts, auth: { state: 'unknown', reason: 'Fictional bridge did not answer.' } },
-        [],
-        NOW,
-        'claude',
-      ),
-    ).toBe("Couldn't check the sign-in.")
-  })
-  it('says a check that ran out of time as that', () => {
-    expect(
-      providerRowDetail(
-        { ...facts, auth: { state: 'unknown', reason: 'Fictional wait.', timedOut: true } },
-        [],
-        NOW,
-        'claude',
-      ),
-    ).toBe('The check timed out.')
-  })
-  it('reads the windows of the connection the row stands for, never one kept with none', () => {
-    const window = (usedPercent: number, connectionId?: string) => ({
-      window: 'seven_day',
-      period: usagePeriod('claude', 'seven_day'),
-      usedPercent,
-      resetsAt: NOW + 86400000,
-      at: NOW,
-      ...(connectionId === undefined ? { unconfirmed: true as const } : { connectionId }),
-    })
-    const older = window(57)
-    expect(providerRowDetail(facts, [older], NOW, 'claude')).toBe('No usage reading yet.')
-    const readings = [older, window(4, 'claude:sign-in'), window(88, 'claude:api-key')]
-    expect(providerRowDetail(facts, readings, NOW, 'claude')).toContain('Weekly limit: 4% used')
-    expect(
-      providerRowDetail(
-        { ...facts, auth: { state: 'usable', login: 'api-key', expiresAt: null } },
-        readings,
-        NOW,
-        'claude',
-      ),
-    ).toContain('Weekly limit: 88% used')
-  })
-  it('uses the highest percentage without mutating the windows', () => {
-    const readings = [
-      {
-        window: 'five_hour',
-        period: usagePeriod('claude', 'five_hour'),
-        usedPercent: 42,
-        resetsAt: NOW + 3600000,
-        at: NOW,
-        connectionId: 'claude:sign-in',
-      },
-      {
-        window: 'seven_day',
-        period: usagePeriod('claude', 'seven_day'),
-        usedPercent: 67,
-        resetsAt: NOW + 86400000,
-        at: NOW,
-        connectionId: 'claude:sign-in',
-      },
-    ]
-    expect(providerRowDetail(facts, readings, NOW, 'claude')).toContain('Weekly limit: 67% used')
-    expect(readings.map((reading) => reading.usedPercent)).toEqual([42, 67])
-  })
-  it('shows nothing of a window that has already reset', () => {
-    expect(
-      providerRowDetail(
-        facts,
-        [
-          {
-            window: 'seven_day',
-            period: usagePeriod('claude', 'seven_day'),
-            usedPercent: 95,
-            resetsAt: NOW - 3600000,
-            at: NOW - 86400000,
-            unconfirmed: true,
-            connectionId: 'claude:sign-in',
-          },
-        ],
-        NOW,
-        'claude',
-      ),
-    ).toBe('No usage reading yet.')
-  })
-  it('distinguishes a saved key without usage windows from no usage reading', () => {
-    expect(
-      providerRowDetail(
-        { ...facts, auth: { state: 'usable', login: 'api-key', expiresAt: null } },
-        [],
-        NOW,
-        'claude',
-      ),
-    ).toBe('Runs on the saved API key.')
-    expect(providerRowDetail(facts, [], NOW, 'claude')).toBe('No usage reading yet.')
   })
 })

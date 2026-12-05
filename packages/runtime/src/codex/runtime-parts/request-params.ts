@@ -215,15 +215,24 @@ export function reportedAgentInfo(
 }
 
 // Keep provider refusals and exited processes distinct; leave errno, cancellation and sign-in errors intact.
-export function aFailedStart(error: unknown): unknown {
+export function aFailedStart(error: unknown, coreServer?: string): unknown {
   if (error instanceof CodexExited) return new StartFailed(error.message, { cause: error })
   if (!(error instanceof CodexRequestRefused)) return error
   const { message } = (
     typeof error.refusal === 'object' && error.refusal !== null ? error.refusal : {}
   ) as { message?: unknown }
-  return new StartRefused('codex', error.method, typeof message === 'string' ? message : null, {
-    cause: error,
-  })
+  const said = typeof message === 'string' ? message : null
+  const requiredFailure = said?.split('required MCP servers failed to initialize: ')[1]
+  const requiredToolsTimedOut =
+    coreServer !== undefined &&
+    requiredFailure !== undefined &&
+    requiredFailure.startsWith(`${coreServer}: `) &&
+    !requiredFailure.includes('; ') &&
+    (requiredFailure.includes('MCP client startup timed out after ') ||
+      /timed out (?:awaiting tools\/list|handshaking with MCP server after)\b/.test(
+        requiredFailure,
+      ))
+  return new StartRefused('codex', error.method, said, { cause: error, requiredToolsTimedOut })
 }
 
 /**

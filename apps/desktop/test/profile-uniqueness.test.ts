@@ -13,10 +13,12 @@ import { executeRuntimeCommand } from '../src/main/runtime/ipc'
 import {
   HOME_FOLDER,
   assertProfileMayBeOpened,
-  createProviderAuthOps,
-  deriveProviderHome,
   listProfileIds,
   listProviderHomes,
+} from '../src/main/profiles'
+import {
+  createProviderAuthOps,
+  deriveProviderHome,
   prepareProviderHome,
 } from '../src/main/connections/homes'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'

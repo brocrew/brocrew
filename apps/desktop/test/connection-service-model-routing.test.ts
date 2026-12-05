@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { mkdirSync } from 'node:fs'
-import { join, sep } from 'node:path'
+import { join } from 'node:path'
 import type { ModelChoice } from '@brobot2/runtime'
 import type { Provider, ProviderConnection } from '@brobot2/shared'
 import { agentCallerId } from '../src/main/runtime/agent-tools'
@@ -42,15 +42,15 @@ function fixture(provider: Provider, connectionId: string | null) {
       )
       .run(id, provider, value.name, value.authMethod, value.credentialSource)
   }
-  const home = vi.fn((p: Provider, profile?: string, id?: string) => {
-    const path = join(world.folder, 'provider-homes', id ?? 'legacy', profile ?? 'default', p)
+  const home = vi.fn((p: Provider, profile?: string) => {
+    const path = join(world.folder, 'provider-homes', profile ?? 'default', p)
     world.preparedIn.push(path)
     mkdirSync(path, { recursive: true })
     return path
   })
   const models = vi.fn(
-    async (_p: Provider, context: { readonly providerHome: string }): Promise<ModelChoice[]> => {
-      const a = context.providerHome.split(sep).includes('endpoint-a')
+    async (_p: Provider, _context: unknown, connectionId?: string): Promise<ModelChoice[]> => {
+      const a = connectionId === 'endpoint-a'
       return [
         {
           id: a ? 'model-a' : 'model-legacy',
@@ -86,6 +86,7 @@ function fixture(provider: Provider, connectionId: string | null) {
       : { connectionFor: (p: Provider, id?: string | null) => row(p, id ?? `${p}:sign-in`) }),
     prepareProviderHome: home,
     modelRows: models,
+    launchesPerConnection: true,
   })
   world.store.setModelChoice('fern', {
     provider,
@@ -106,17 +107,17 @@ for (const provider of ['claude', 'codex'] as const) {
 
   for (const scenario of [
     {
-      name: 'rejects an inherited model from B',
+      name: 'keeps an inherited model that A does not list',
       kind: 'wrong-model',
       route: 'endpoint-a',
-      expected: 'model-a',
-      effort: 'medium',
+      expected: 'model-b',
+      effort: 'high',
     },
     {
-      name: 'rejects an inherited effort from B',
+      name: 'keeps an inherited model from B at an effort A offers',
       kind: 'wrong-effort',
       route: 'endpoint-a',
-      expected: 'model-a',
+      expected: 'shared-model',
       effort: 'medium',
     },
     {
@@ -155,7 +156,7 @@ for (const provider of ['claude', 'codex'] as const) {
       effort: 'high',
     },
     {
-      name: 'keeps the built-in key family',
+      name: 'keeps an inherited model the built-in key does not list',
       kind: 'wrong-model',
       route: 'api-key',
       expected: 'model-b',

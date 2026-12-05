@@ -244,7 +244,7 @@ describe('a provider’s usage, held once for the window', () => {
       },
     })
     const bar = mount(titleBar, {})
-    const screen = mount(
+    mount(
       ProvidersScreen,
       { capabilities: null, warnings: { walls: [], unread: false }, clock: Date.now() },
       { width: 1180, height: 900 },
@@ -260,8 +260,5 @@ describe('a provider’s usage, held once for the window', () => {
     await settled()
 
     expect(bar.q('title-usage').textContent).toBe('80')
-    const row = screen.host.querySelector('[data-cy="provider-row"][data-provider="claude"]')
-    expect(row?.textContent).toContain('80% used')
-    expect(row?.textContent).not.toContain('20% used')
   })
 })

@@ -24,6 +24,8 @@ export interface DiscoveredRowTerms {
   mayName(id: string): boolean
   /** The id of the row a conversation not yet held is recorded under; asked only when it is. */
   newId(): string
+  /** The connection such a row records; absent where connections are not kept. */
+  connectionIdFor(provider: Provider): string | undefined
 }
 
 /** A conversation a person imports out of a provider home, to be recorded under `id`. */
@@ -37,6 +39,7 @@ interface HomeAdoption {
   readonly updatedAt: number
   readonly createdAt: number
   readonly child?: ChildDescent
+  readonly connectionId?: string
 }
 
 /** One discovered conversation, recorded: looked up, named, refreshed or inserted. */

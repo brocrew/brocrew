@@ -105,6 +105,19 @@ async function drawer(
   }
 }
 
+type Drawn = Awaited<ReturnType<typeof drawer>>['m']
+/** A listed connection's open pane, by its name; opened first, as only the open one is seen. */
+async function open(m: Drawn, name: string): Promise<HTMLElement> {
+  const named = (one: HTMLElement) => one.querySelector('strong')?.textContent === name
+  m.all('connection-row').find(named)!.click()
+  await settle()
+  return m.all('provider-connection').find(named)!
+}
+const button = (inside: Element, label: string) =>
+  [...inside.querySelectorAll<HTMLButtonElement>('button')].find(
+    (one) => one.textContent?.trim() === label,
+  )
+
 for (const provider of ['claude', 'codex'] as const) {
   it(`${provider}: offers native sign-in when the current provider reading describes its key`, async () => {
     const { m, signIn, remove, save } = await drawer(provider, {
@@ -112,10 +125,15 @@ for (const provider of ['claude', 'codex'] as const) {
       login: 'api-key',
       expiresAt: null,
     })
-    const button = m.q('native-sign-in-again') as HTMLButtonElement
-    expect(button.textContent?.trim()).toBe('Sign in')
-    expect(button.disabled).toBe(false)
-    button.click()
+    // The subscription isn't set up, so signing in is offered by adding it.
+    m.q('connection-add').click()
+    await settle()
+    m.q('connection-add-sign-in').click()
+    await settle()
+    const offered = m.q('setup-sign-in') as HTMLButtonElement
+    expect(offered.textContent?.trim()).toBe('Sign in')
+    expect(offered.disabled).toBe(false)
+    offered.click()
     await settle()
     expect(signIn).toHaveBeenCalledExactlyOnceWith(provider)
     expect(remove).not.toHaveBeenCalled()
@@ -153,89 +171,27 @@ for (const provider of ['claude', 'codex'] as const) {
 
   it(`${provider}: keeps sign-in and key actions inside their own connection entries`, async () => {
     const { m, check, signIn } = await drawer(provider)
-    const entries = m.all('provider-connection')
-    const subscription = entries.find((row) => row.textContent?.includes('· subscription'))!
-    const key = entries.find((row) => row.textContent?.includes('· API key'))!
+    const subscription = await open(m, 'Subscription')
     expect(subscription.textContent).toContain('Check again')
     expect(subscription.textContent).toContain('Sign in again')
-    const signInAgain = [...subscription.querySelectorAll('button')].find(
-      (button) => button.textContent?.trim() === 'Sign in again',
-    )!
+    const signInAgain = button(subscription, 'Sign in again')!
     expect(signInAgain.disabled).toBe(false)
     signInAgain.click()
     await settle()
     expect(signIn).toHaveBeenCalledExactlyOnceWith(provider)
     expect(await window.api.runtime.apiKeyStatus({ provider })).toMatchObject({ set: true })
-    const checkKey = [...key.querySelectorAll('button')].find(
-      (button) => button.textContent?.trim() === 'Check key',
-    )
+    const key = await open(m, 'API key')
+    const checkKey = button(key, 'Check again')
     expect(checkKey).toBeDefined()
     checkKey!.click()
     await settle()
     expect(check).toHaveBeenCalledExactlyOnceWith({ provider })
     const headings = [...m.host.querySelectorAll('h3')].map((h) => h.textContent?.trim())
     expect(headings).not.toContain('Login')
-    // Key and Usage keep their fold headings, but only inside their own connection entries.
-    for (const part of [...m.all('provider-key'), ...m.all('provider-usage')])
+    // Key controls stay inside their own connection entry.
+    for (const part of m.all('provider-key'))
       expect(part.closest('[data-cy="provider-connection"]')).not.toBeNull()
     expect(m.q('provider-connections').textContent).not.toContain('In use')
-  })
-
-  it(`${provider}: puts subscription usage and time-gone bars inside the subscription entry`, async () => {
-    const { m } = await drawer(provider)
-    const entries = m.all('provider-connection')
-    const subscription = entries.find((row) => row.textContent?.includes('· subscription'))!
-    const key = entries.find((row) => row.textContent?.includes('· API key'))!
-    expect(subscription.textContent).toContain('Weekly')
-    expect(subscription.querySelectorAll('meter').length).toBeGreaterThanOrEqual(2)
-    expect(subscription.textContent).toContain('time gone')
-    expect(key.querySelectorAll('meter')).toHaveLength(0)
-    expect(key.textContent).not.toContain('Weekly')
-    expect(m.q('provider-connections').textContent).not.toContain(
-      "Usage and cost per connection aren't shown yet.",
-    )
-  })
-}
-
-for (const width of [1180, 760]) {
-  it(`two usage windows stack across their shared block at ${width}px`, async () => {
-    const { m } = await drawer('claude')
-    m.host.style.width = `${width}px`
-    await settle()
-    const grid = m.host.querySelector<HTMLElement>('.usage-windows')!
-    expect(grid).not.toBeNull()
-    expect(grid.children).toHaveLength(2)
-    const row = grid.getBoundingClientRect()
-    expect(row.width).toBeGreaterThan(200)
-    const style = getComputedStyle(grid)
-    const contentWidth =
-      row.width - parseFloat(style.borderLeftWidth) - parseFloat(style.borderRightWidth)
-    const cards = [...grid.children].map((card) => card.getBoundingClientRect())
-    for (const card of cards) {
-      expect(card.width).toBeGreaterThan(0)
-      expect(card.height).toBeGreaterThan(0)
-      expect(Math.abs(card.width - contentWidth)).toBeLessThan(1)
-      expect(Math.abs(card.left - row.left - parseFloat(style.borderLeftWidth))).toBeLessThan(1)
-    }
-    expect(cards[1]!.top).toBeGreaterThanOrEqual(cards[0]!.bottom)
-  })
-
-  it(`a lone usage card spans its row at ${width}px`, async () => {
-    const { m } = await drawer('codex')
-    m.host.style.width = `${width}px`
-    await settle()
-    const grid = m.host.querySelector<HTMLElement>('.usage-windows')!
-    expect(grid).not.toBeNull()
-    expect(grid.children).toHaveLength(1)
-    const row = grid.getBoundingClientRect()
-    const card = grid.children[0]!.getBoundingClientRect()
-    expect(row.width).toBeGreaterThan(200)
-    const style = getComputedStyle(grid)
-    const contentWidth =
-      row.width - parseFloat(style.borderLeftWidth) - parseFloat(style.borderRightWidth)
-    expect(card.height).toBeGreaterThan(0)
-    expect(Math.abs(card.width - contentWidth)).toBeLessThan(1)
-    expect(Math.abs(card.left - row.left - parseFloat(style.borderLeftWidth))).toBeLessThan(1)
   })
 }
 
@@ -272,6 +228,7 @@ for (const provider of ['claude', 'codex'] as const) {
   it(`${provider}: a saved key ends editor protection and accepts an empty refresh`, async () => {
     const f = await drawer(provider)
     f.save.mockResolvedValue(await window.api.runtime.apiKeyStatus({ provider }))
+    await open(f.m, 'API key')
     f.m.q('provider-key-replace').click()
     await settle()
     const input = f.m.q('provider-key-input') as HTMLInputElement
@@ -279,7 +236,7 @@ for (const provider of ['claude', 'codex'] as const) {
     input.value = 'fictional key for UI only'
     input.dispatchEvent(new Event('input', { bubbles: true }))
     await settle()
-    input.closest('form')!.querySelector<HTMLButtonElement>('button[type="submit"]')!.click()
+    f.m.q('connection-key-save').click()
     await settle()
     expect(f.save).toHaveBeenCalledExactlyOnceWith({ provider, key: 'fictional key for UI only' })
     expect(f.m.all('provider-key-input')).toHaveLength(0)
@@ -321,6 +278,7 @@ for (const provider of ['claude', 'codex'] as const) {
   it(`${provider}: preserves the focused key input and draft across a late empty result and failed refresh`, async () => {
     const f = await drawer(provider)
     const pending = pendingRows()
+    await open(f.m, 'API key')
     window.api.runtime.providerConnections = () => pending.promise
     f.refresh()
     await settle()
@@ -331,7 +289,7 @@ for (const provider of ['claude', 'codex'] as const) {
     input.value = 'fictional unsaved draft'
     input.dispatchEvent(new Event('input', { bubbles: true }))
     await settle()
-    const save = input.closest('form')!.querySelector<HTMLButtonElement>('button[type="submit"]')!
+    const save = f.m.q('connection-key-save') as HTMLButtonElement
     save.focus()
     pending.resolve([])
     await settle()
@@ -357,45 +315,45 @@ for (const provider of ['claude', 'codex'] as const) {
     expect(f.m.q('provider-key-input')).toBe(input)
     expect(input.value).toBe('fictional unsaved draft')
     expect(document.activeElement).toBe(save)
-    const cancel = [...input.closest('form')!.querySelectorAll<HTMLButtonElement>('button')].find(
-      (button) => button.textContent?.trim() === 'Cancel',
-    )!
+    const cancel = button(f.m.q('connection-key-sheet'), 'Cancel')!
     window.api.runtime.providerConnections = async () => f.rows
     cancel.click()
     await settle()
     f.refresh()
     await settle()
+    await open(f.m, 'API key')
     f.m.q('provider-key-replace').click()
     await settle()
     expect((f.m.q('provider-key-input') as HTMLInputElement).value).toBe('')
     expect(f.save).not.toHaveBeenCalled()
   })
 
-  for (const method of ['sign-in', 'api-key'] as const) {
-    it(`${provider}: never lends global status, controls or usage to an additional ${method} row`, async () => {
-      const f = await drawer(provider, {
-        state: 'usable',
-        login: method === 'api-key' ? 'api-key' : 'account',
-        expiresAt: null,
-      })
-      const other = {
-        ...f.rows.find((row) => row.authMethod === method)!,
-        id: `fictional-additional-${method}`,
-        name: 'fictional extra',
-      }
-      window.api.runtime.providerConnections = async () => [...f.rows, other]
-      f.refresh()
-      await settle()
-      const row = f.m
-        .all('provider-connection')
-        .find((entry) => entry.textContent?.includes('· fictional extra'))!
-      expect(row).toBeDefined()
-      expect(row.querySelectorAll('button,input,meter')).toHaveLength(0)
-      expect(row.textContent).toContain('Not checked')
-      expect(row.textContent).not.toContain('Weekly')
-      expect(row.textContent).not.toContain('Ready')
+  it(`${provider}: never lends global status, controls or usage to an additional api-key row`, async () => {
+    const f = await drawer(provider, { state: 'usable', login: 'api-key', expiresAt: null })
+    const other = {
+      ...f.rows.find((row) => row.authMethod === 'api-key')!,
+      id: 'fictional-additional-api-key',
+      name: 'fictional extra',
+    }
+    // Only the built-in key is saved: the added connection reads its own status, which has none.
+    window.api.runtime.apiKeyStatus = async (asked) => ({
+      provider,
+      set: !('connectionId' in asked),
+      setAt: null,
+      inUse: !('connectionId' in asked),
     })
-  }
+    window.api.runtime.providerConnections = async () => [...f.rows, other]
+    f.refresh()
+    await settle()
+    const row = f.m
+      .all('provider-connection')
+      .find((entry) => entry.querySelector('strong')?.textContent === 'Fictional extra')!
+    expect(row).toBeDefined()
+    expect(row.querySelectorAll('meter')).toHaveLength(0)
+    expect(row.textContent).toContain('API key needs attention')
+    expect(row.textContent).not.toContain('Weekly')
+    expect(row.textContent).not.toContain('Ready')
+  })
 }
 
 it('a provider change clears old rows and cancels the original setup intent on its owner', async () => {

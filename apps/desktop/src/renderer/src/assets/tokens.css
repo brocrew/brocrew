@@ -315,6 +315,10 @@
   --accent-border-hover: rgba(255, 138, 92, 0.7);
   --surface-edge: rgba(226, 231, 241, 0.5);
 }
+/* A dark theme's content draws its own controls and scrollbars dark; a white card stays light. */
+:root[data-content-scheme='dark'] [data-chat-theme='light']:not([data-on-white]) {
+  color-scheme: dark;
+}
 [data-chat-theme='light'],
 [data-on-white] {
   color-scheme: light;

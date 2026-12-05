@@ -26,7 +26,7 @@ import {
   type GivingConversation,
   type WhatItRunsOn,
 } from '../src/main/runtime/spawn-rails'
-import { judgeAnAgentsChoice } from '../src/main/connections/model-rails'
+import { judgeAnAgentsChoice } from '../src/main/models/model-rails'
 import {
   MODEL_CHOICE_SAID,
   judgeAgainstTheList,

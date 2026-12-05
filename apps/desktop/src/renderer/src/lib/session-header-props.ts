@@ -12,7 +12,6 @@ import type {
 } from '../../../shared/conversation-title'
 import type { WorkThatNamesIt } from '../../../shared/piece-called'
 import type { ActivityLine, AgentFacets } from './agent-state'
-import type { ToolRegistry } from './transcript'
 
 /** What `SessionHeader` is given (moved out of `SessionHeader.vue` unchanged). */
 export interface SessionHeaderProps {
@@ -77,15 +76,6 @@ export interface SessionHeaderProps {
    * two"*, and the slot is the composer foot, where the launch was pressed.
    */
   starting?: boolean
-  /**
-   * 🔴 **What tools this conversation has** (358) — the fold's registry, handed down for the one
-   * button that opens the sheet and for the count on it.
-   *
-   * ⚠️ **Optional, and absent means the button is not drawn at all.** The launcher renders this
-   * header with no session; a tools button there would open a sheet about a conversation that
-   * does not exist, which is `106`'s rule — a control that cannot act is not offered.
-   */
-  tools?: ToolRegistry
   /** Linked task details and marks from the conversation list. */
   named?: WorkThatNamesIt | null
   identity?: ConversationIdentity | null

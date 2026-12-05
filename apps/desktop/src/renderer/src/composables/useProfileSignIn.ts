@@ -114,17 +114,20 @@ export function useProfileSignIn(
 }
 
 /**
- * The sign-in a conversation depends on: none for one that runs on the saved API key, whatever is
- * known of the profile's sign-in.
+ * The sign-in a conversation depends on: none for one that runs on a saved API key, whatever is
+ * known of the profile's sign-in. A provider's one subscription is built in, so any other recorded
+ * connection takes a key.
  */
 export function useSignInOfConversation(
   conversation: { readonly provider: Provider; readonly connectionId?: string },
   profileId: string,
   api: ClientProviderApi,
 ): ProfileSignIn | null {
-  return conversation.connectionId === compatibilityConnectionId(conversation.provider, 'api-key')
-    ? null
-    : useProfileSignIn(conversation.provider, profileId, api)
+  const { provider, connectionId } = conversation
+  return connectionId === undefined ||
+    connectionId === compatibilityConnectionId(provider, 'sign-in')
+    ? useProfileSignIn(provider, profileId, api)
+    : null
 }
 
 /** Forget every held sign-in and what is known of it: for tests, where each mount is its own run. */

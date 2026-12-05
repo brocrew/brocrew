@@ -78,6 +78,7 @@ export function grantKeptTools(
 
 import { AuthUnavailableError, type AuthHealth } from '../../internal/auth'
 import { createSpawnTransportFactory } from '../codex-transport'
+import type { CodexFolderSignIn } from '../start'
 
 export function assertAuthHealthy(
   providerHome: string,
@@ -94,11 +95,15 @@ const defaultTransport = createSpawnTransportFactory()
 
 export { defaultTransport }
 
-export async function logInWithCodexKey(transport: CodexTransport, apiKey: string): Promise<void> {
+export async function logInWithCodexKey(
+  transport: CodexTransport,
+  apiKey: string,
+  signIn: Pick<CodexFolderSignIn, 'answersOnAKey'> | undefined,
+): Promise<void> {
   const response = await transport.request('account/login/start', { type: 'apiKey', apiKey })
   if (readString(response, 'type') !== 'apiKey')
     throw new AuthUnavailableError('codex', 'Codex did not accept the selected API-key mode')
   const state = await probeCodexAuth(transport)
-  if (state.state !== 'usable' || state.login !== 'api-key')
+  if (signIn?.answersOnAKey?.(state) !== true)
     throw new AuthUnavailableError('codex', 'Codex did not start with the selected API key')
 }

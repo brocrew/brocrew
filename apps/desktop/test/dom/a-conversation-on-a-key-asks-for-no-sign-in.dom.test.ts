@@ -29,8 +29,11 @@ afterEach(() => {
 })
 
 /** A conversation on one connection, after something found no sign-in on this computer. */
-function conversation(provider: Provider, method: 'sign-in' | 'api-key') {
-  const connectionId = compatibilityConnectionId(provider, method)
+function conversation(provider: Provider, method: 'sign-in' | 'api-key' | 'added-key') {
+  const connectionId =
+    method === 'added-key'
+      ? `${provider}:fictional-added`
+      : compatibilityConnectionId(provider, method)
   const meta = { ...META, provider, profileId: DEFAULT_PROFILE_ID, connectionId }
   // What Providers reads of the subscription is the window's one fact for this profile.
   useProfileSignIn(provider, DEFAULT_PROFILE_ID).auth = absent
@@ -40,6 +43,7 @@ function conversation(provider: Provider, method: 'sign-in' | 'api-key') {
 for (const provider of ['claude', 'codex'] as const) {
   it.each([
     ['api-key', 0],
+    ['added-key', 0],
     ['sign-in', 1],
   ] as const)(
     `${provider}: above the message box, a conversation on its %s shows %i sign-in panels`,
@@ -57,6 +61,7 @@ for (const provider of ['claude', 'codex'] as const) {
 
   it.each([
     ['api-key', 0],
+    ['added-key', 0],
     ['sign-in', 1],
   ] as const)(
     `${provider}: in the Agent tab, a conversation on its %s shows %i sign-in panels`,

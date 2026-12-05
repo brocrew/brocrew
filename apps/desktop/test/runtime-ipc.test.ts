@@ -139,7 +139,7 @@ describe('runtime IPC boundary', () => {
     const lowByDefault = new RuntimeHost({
       ...deps,
       createRuntime: (provider) => {
-        const runtime = deps.createRuntime(provider)
+        const runtime = deps.createRuntime!(provider)
         const list = runtime.listModels.bind(runtime)
         runtime.listModels = async (context) =>
           (await list(context)).map((row) =>

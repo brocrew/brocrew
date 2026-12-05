@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import { ClaudeRuntime, claudeKeychainTokenProvider } from '@brobot2/runtime/claude'
-import { CodexRuntime, codexAuthHealth } from '@brobot2/runtime/codex'
+import { codexAuthHealth } from '@brobot2/runtime/codex'
 
 import { type AgentRuntime } from '@brobot2/runtime'
 import { bundledCodexTransportFactory } from '../../../packages/runtime/smoke/bundled-codex'
@@ -19,6 +19,7 @@ import {
   smokeSay,
   smokeWorld,
 } from './live-smoke-kit'
+import { codexOnItsSignIn } from './codex-on-its-sign-in'
 /**
  * 🔴 **437 · criterion 29, PERFORMED: a real worker asks its parent for a decision, keeps its piece
  * of work open, and finishes the work when the answer arrives.**
@@ -303,7 +304,7 @@ it.skipIf(!codexIsSignedIn)(
       // Use the cheap model because the measured behavior does not depend on model quality.
       model: CODEX_CHEAP,
       listedModel: CODEX_CHEAP,
-      runtime: () => new CodexRuntime(bundledCodexTransportFactory()),
+      runtime: () => codexOnItsSignIn(bundledCodexTransportFactory()),
       homeEnv: 'CODEX_HOME',
     })
   },

@@ -24,7 +24,7 @@ import {
   visible,
   type Mounted,
 } from './harness'
-import { usageCards, unreadUsage } from './usage-cards'
+import { connectionCards, openCard, usageCards, unreadUsage, windowsIn } from './usage-cards'
 import { providersBridge } from '../../look/fixtures/providers'
 import { railFacts } from '../../src/renderer/src/composables/useWhoCalledWhom'
 import { attributedUsageFixtures, runningSignInFixtures } from './provider-launch.fixture'
@@ -120,11 +120,20 @@ async function reportedUsageCards(width: number, height: number): Promise<Mounte
   return usageCards(width, height)
 }
 
-/** The acts, likewise: the bar's controls, never anything in the identity block. */
+/** The acts, likewise: the bar's controls, never anything in the identity block or in a menu. */
 function acts(m: Mounted): HTMLElement[] {
   return [...m.q('session-header').querySelectorAll<HTMLElement>('button')].filter(
-    (el) => el.closest('.header-title') === null,
+    (el) => el.closest('.header-title') === null && el.closest('[popover]') === null,
   )
+}
+
+/** Presses ⋯ as a person does, and answers the open menu. */
+async function openMore(m: Mounted): Promise<HTMLElement> {
+  m.q('conversation-more').click()
+  await nextTick()
+  const menu = m.q('conversation-more-menu')
+  expect(menu.matches(':popover-open')).toBe(true)
+  return menu
 }
 
 /**
@@ -189,26 +198,33 @@ describe('§0 · the bar and the strip, drawn as themselves (the ledger’s own 
         true,
       )
     }
-    // ⚑ **D-017b** — the act drawn whole here was *End conversation*; it is *Hand it back* now.
-    assertDrawn(m.q('hand-it-back'), 'Hand it back, in the bar’s own box')
+    assertDrawn(m.q('conversation-more'), 'the ⋯, in the bar’s own box')
     assertDrawn(m.q('session-status'), 'the standing, in the bar’s own box')
+    await openMore(m)
+    assertDrawn(m.q('hand-it-back'), 'Hand it back, in its menu')
   })
 
   it('🔴 `UsageCards` draws every cell it carries, in its own box', async () => {
     const width = PANE_WIDTHS[0]
     await page.viewport(width, PANE_H)
-    // ⚑ The cards as the title bar opens them, at the pane's narrowest.
+    // ⚑ The panel as the title bar opens it, at the pane's narrowest.
     const m = await reportedUsageCards(width, 300)
     await drawnReady()
 
-    const strip = m.q('shelf-settings')
-    // ⚑ The usage cells, each drawn whole in the strip's own box at the pane's narrowest.
-    for (const key of ['claude-5h', 'claude-week', 'codex-week']) {
-      assertDrawn(m.q(`shelf-usage-${key}`), `the ${key} cell in the strip’s own box`, strip)
+    // ⚑ Each connection's card and each of its windows, drawn whole.
+    for (const [key, windows] of [
+      ['claude', 2],
+      ['codex', 1],
+    ] as const) {
+      const card = await openCard(m, key)
+      await drawnReady()
+      const drawn = windowsIn(card)
+      expect(drawn).toHaveLength(windows)
+      for (const box of drawn) assertDrawn(box, `a ${key} window in its card’s own box`, card)
     }
-    // ⛔ **Named, so the list is a measurement**: the session's settings left the strip.
-    for (const key of ['model', 'reasoning', 'profile', 'plan', 'approval']) {
-      expect(m.all(`shelf-${key}`)).toHaveLength(0)
+    // ⛔ The session's settings are the Agent panel's, never the usage panel's.
+    for (const setting of ['claude-opus-5', 'Approval', 'Plan mode']) {
+      expect(m.q('app-usage-cards').textContent).not.toContain(setting)
     }
   })
 })
@@ -224,8 +240,9 @@ describe('§1 · the act that carries a word keeps it, at every width the app ca
       await nextTick()
       await drawnReady()
 
-      // ⚑ **D-017b · re-aimed from `End conversation`**, which left the bar, onto the one act that
-      // still carries a word.
+      // The one press that leads to the acts, then the act's own word in the menu it opens.
+      assertDrawn(m.q('conversation-more'), `the ⋯ at ${width}px`)
+      await openMore(m)
       const act = m.q('hand-it-back')
       // ⛔ **The word, not the element.** A button drawn as a 30px box with `Han` in it passes every
       // assertion about markup.
@@ -241,9 +258,12 @@ describe('§1 · the act that carries a word keeps it, at every width the app ca
     await nextTick()
     await drawnReady()
 
-    // ⚑ **Derived from the mount**: every button in the bar, whatever it happens to be today.
-    // ⚑ **D-017b · three, not four** — *End conversation* left the bar; hand-back, the lifecycle
-    // toggle and the drawer toggle stood in it. Two now: the debug-mode toggle left with Debug mode.
+    // The bar draws no star and no tools count: the one is the list's, the other the Agent panel's.
+    for (const cy of ['conversation-star', 'open-session-tools', 'session-tools-count']) {
+      expect(m.q('session-header').querySelector(`[data-cy="${cy}"]`), cy).toBeNull()
+    }
+    // ⚑ **Derived from the mount**: every button in the bar, whatever it happens to be today — the
+    // ⋯ and the drawer toggle at least.
     const buttons = acts(m)
     expect(
       buttons.length,
@@ -253,6 +273,18 @@ describe('§1 · the act that carries a word keeps it, at every width the app ca
       expect(visible(act), `an act is not visible at ${width}px`).toBe(true)
       assertDrawn(act, `${act.dataset['cy'] ?? act.className} at ${width}px`)
     }
+    // …and every act behind the ⋯, drawn in a menu that stays inside the window.
+    const menu = await openMore(m)
+    const items = [...menu.querySelectorAll<HTMLElement>('button')]
+    expect(items.length).toBeGreaterThanOrEqual(1)
+    for (const item of items) {
+      expect(visible(item), `a menu act is not visible at ${width}px`).toBe(true)
+      assertDrawn(item, `${item.dataset['cy']} at ${width}px`)
+    }
+    const box = menu.getBoundingClientRect()
+    expect(box.left).toBeGreaterThanOrEqual(0)
+    expect(box.right).toBeLessThanOrEqual(width)
+    expect(box.bottom).toBeLessThanOrEqual(PANE_H)
   })
 
   it('⚑ the standing cannot give either — it and the acts are the two that never shrink', async () => {
@@ -302,7 +334,7 @@ describe('§1 · the act that carries a word keeps it, at every width the app ca
     // which is its job. The plant is re-sized; the rule it presses on is not.
     hazard.textContent =
       'a state nobody has written yet, stated at length and unwilling to wrap, ' +
-      'and then stated again at greater length still'
+      'and then stated again at greater length still, and once more, as the acts take less room'
     hazard.style.cssText = 'white-space:nowrap;font-size:14px;flex:0 0 auto'
     group!.append(hazard)
     await nextTick()
@@ -314,8 +346,10 @@ describe('§1 · the act that carries a word keeps it, at every width the app ca
     const bar = m.q('session-header')
     expect(group!.scrollWidth).toBeGreaterThan(group!.clientWidth)
 
-    assertDrawn(m.q('hand-it-back'), 'Hand it back under pressure', bar)
+    assertDrawn(m.q('conversation-more'), 'the ⋯ under pressure', bar)
     assertDrawn(m.q('session-status'), 'the standing under pressure', bar)
+    await openMore(m)
+    assertDrawn(m.q('hand-it-back'), 'Hand it back under pressure')
     expect(m.q('hand-it-back').innerText.replace(/\s+/g, ' ').trim()).toBe('Hand it back')
   })
 
@@ -441,8 +475,7 @@ describe('§3 · a state word is not styled as a control (EXT-010 §1.3, and §2
    */
   it('🔴 no state element wears button chrome, and every control does', async () => {
     await page.viewport(PANE_WIDTHS[1], PANE_H)
-    // ⚑ **D-017b · taken over**, so the bar still holds a word-carrying `ghost-button` among its
-    // controls now that *End conversation* — the one that was — has left it.
+    // ⚑ Taken over, so the bar holds its ⋯ among its controls.
     const m = pane(LOUD_TAKEN, PANE_WIDTHS[1])
     await nextTick()
 
@@ -648,7 +681,13 @@ describe('§4 · the facts the header used to answer with a row cost it no heigh
         0,
       )
       expect(quiet.q('session-cwd').innerText.trim()).toBe('/work/checkout')
-      for (const cy of ['info-has-a-commander', 'info-grants', 'info-kept', 'hand-it-back']) {
+      for (const cy of [
+        'info-has-a-commander',
+        'info-grants',
+        'info-kept',
+        'conversation-more',
+        'hand-it-back',
+      ]) {
         expect(quiet.all(cy), `${cy} on the ordinary conversation`).toHaveLength(0)
       }
       quiet.unmount()
@@ -670,9 +709,12 @@ describe('§4 · the facts the header used to answer with a row cost it no heigh
           )
         }
         if (what.meta.mayHandItBack) {
+          await openMore(m)
           expect(m.q('hand-it-back').innerText.replace(/\s+/g, ' ').trim()).toBe(HAND_IT_BACK)
           // ⛔ …and its sentence did not move onto the press as a tooltip.
           expect(m.q('hand-it-back').getAttribute('title') ?? '').not.toContain('lets go of it')
+          m.q('conversation-more').click()
+          await nextTick()
         }
         if (what.status === 'waiting_permission') {
           expect(m.q('session-status').dataset['status']).toBe('waiting_permission')
@@ -730,54 +772,23 @@ describe('§5 · the strip below the bar says usage; the settings are the Agent 
     // ⚑ …and the bar drew: it names the provider. The usage cells are the title bar's now.
     const claude = PROVIDER_DESCRIPTORS.find((one) => one.id === 'claude')!.displayName
     expect(m.q('session-header').innerText).toContain(claude)
-    expect(m.all('shelf-usage-claude-5h')).toHaveLength(0)
+    expect(m.all('usage-cards')).toHaveLength(0)
     const cards = await reportedUsageCards(PANE_WIDTHS[0], 300)
+    const card = await openCard(cards, 'claude')
     await drawnReady()
-    assertDrawn(cards.q('shelf-usage-claude-5h'), 'the first usage cell')
+    assertDrawn(windowsIn(card)[0]!, 'the first usage window')
   })
 
-  /**
-   * 🔴 **`579` relay 3 · this test caught a shipped defect, and then the CLAIM was re-derived.**
-   *
-   * ⛔ **It read `toHaveLength(5)` and a division by five and six, all typed.** ⚠️ When the
-   * `APPROVAL MODE` cell went, the count went red — correctly — but the stylesheet still said
-   * `repeat(5, minmax(0, 1fr))`, so the strip drew **four cells and an empty fifth column**, and
-   * the *fix* that only edited the number here would have gone green over it.
-   *
-   * ⚑ **So the grid counts its own children now** (`grid-auto-flow: column`), and this asserts the
-   * PROPERTY rather than the number: **every cell is an equal share of the strip, whatever there
-   * are of them, and nothing is left over.** ⛔ A typed `4` here would be the same trap one cell
-   * further on.
-   */
+  /** Every card is the list's whole width, whatever number there are: no empty column. */
   it('⚠️ the cells share the strip equally, and none of it is left over', async () => {
     await page.viewport(PANE_WIDTHS[0], PANE_H)
     const m = await reportedUsageCards(PANE_WIDTHS[0], 300)
-    const strip = m.host.querySelector<HTMLElement>('[data-cy="shelf-settings"]')
-    expect(strip).not.toBeNull()
-    // ⚑ The strip's own children: each cell holds hooks of its own (its age, its value).
-    const cells = [...strip!.children].filter(
-      (el): el is HTMLElement => el instanceof HTMLElement && el.matches('[data-cy^="shelf-"]'),
-    )
-    // ⚑ **A floor, not a count** — the strip has to have drawn something for the rest to mean
-    // anything, and pinning the number is what went stale twice.
-    expect(cells.length, 'the strip drew nothing').toBeGreaterThan(2)
-
-    // 🔴 **Every cell is 1/N of the strip, and N is what the strip DREW.** ⛔ This is the
-    // assertion that catches the empty-column defect: with `repeat(5, …)` and four cells each
-    // cell is a fifth, `4 × (w/5) < w`, and the leftover is the hole.
-    // ⚠️ **`clientWidth`, not the bounding box** — `.shelf-settings` carries a 1px border, so the
-    // grid's tracks fill the CONTENT box and the two borders are exactly the 2px the first
-    // version of this assertion was out by. ⛔ Measured, not nudged: the tolerance stayed at 2px
-    // and the denominator was corrected, because a tolerance widened to absorb a known offset is
-    // a tolerance that would also absorb the hole this test exists to find.
-    const stripWidth = strip!.clientWidth
-    const widths = cells.map((cell) => cell.getBoundingClientRect().width)
-    for (const width of widths) {
-      expect(Math.abs(width - stripWidth / cells.length)).toBeLessThan(2)
+    const list = m.q('usage-cards')
+    const cards = connectionCards(m)
+    expect(cards.length, 'the panel drew nothing').toBeGreaterThan(1)
+    for (const card of cards) {
+      expect(Math.abs(card.getBoundingClientRect().width - list.clientWidth)).toBeLessThan(2)
     }
-    // ⛔ **…and they add up to the whole strip**, which is the same claim said once and is the one
-    // a hole cannot satisfy.
-    expect(Math.abs(widths.reduce((a, b) => a + b, 0) - stripWidth)).toBeLessThan(2)
   })
 })
 

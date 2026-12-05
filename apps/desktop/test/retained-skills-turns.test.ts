@@ -52,6 +52,7 @@ class CatalogueTransport implements CodexTransport {
     if (method === 'thread/start' || method === 'thread/resume')
       return threadStartResponse('th_1', this.cwd)
     if (method === 'turn/start') return turnStartResponse(`tn_${++this.turns}`)
+    if (method === 'hooks/list') return { data: [] }
     return {}
   }
   finish(): void {

@@ -1,7 +1,6 @@
 import { refusalWords } from './refusal-words'
-import { keyPolicy } from './api-key'
 import { CodexUnavailableError } from './program'
-import { NoCodexSignInOnThisComputerError, codexSignInTagIn } from '@brobot2/runtime/codex'
+import { NoCodexSignInOnThisComputerError } from '@brobot2/runtime/codex'
 import type {
   IdentityHandle,
   IdentityFact,
@@ -47,7 +46,6 @@ export const authPolicy: ProviderAuthPolicy = {
   remembersRejectedMachineLogin: {
     says: 'Codex refused this sign-in. Sign in again.',
     aCheckEndsIt: false,
-    loginIn: codexSignInTagIn,
   },
   launchRefusal: (error) =>
     error instanceof NoCodexSignInOnThisComputerError
@@ -57,7 +55,6 @@ export const authPolicy: ProviderAuthPolicy = {
         : null,
   setup: () => null,
   renewedNotice: null,
-  key: keyPolicy,
   identity: { waitsForAccount: false, launch: tagOf, limit: tagOf },
   // No agent holds a copy of its own to replace: a refused sign-in is signed in again.
   copy: {

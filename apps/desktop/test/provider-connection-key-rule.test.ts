@@ -1,7 +1,9 @@
 import { randomUUID } from 'node:crypto'
 import { expect, it, vi } from 'vitest'
 import type { ProviderAuthOps } from '../src/main/providers/auth-operations'
-import { ApiKeys } from '../src/main/runtime/api-keys'
+import { addProviderConnection } from '../src/main/connections/records'
+import { ApiKeys } from '../src/main/connections/secrets'
+import { agentCallerId } from '../src/main/runtime/agent-tools'
 import {
   authOperations,
   db,
@@ -77,6 +79,73 @@ for (const provider of ['claude', 'codex'] as const) {
       host.linkOlderConversations()
 
       expect(f.store.connectionOf(id)).toBe(`${provider}:${method}`)
+    })
+  }
+
+  /** Keys of added connections, saved in the order given; the built-in key stays unset. */
+  async function addedKeys(keys: ApiKeys, ...names: string[]): Promise<string[]> {
+    const ids: string[] = []
+    for (const name of names) {
+      const { id } = addProviderConnection(db, { provider, name })
+      expect(await keys.set(provider, `fictional-added-key-${ids.length}`, id)).toBeNull()
+      ids.push(id)
+    }
+    return ids
+  }
+
+  it(`${provider}: with only added keys set up, unnamed work takes the first and nothing older moves`, async () => {
+    fixture()
+    const older = await unrecorded()
+    await host.closeAll()
+    const keys = await ApiKeys.open(dir)
+    const [first] = await addedKeys(keys, 'Fictional first', 'Fictional second')
+    signedOut.add(provider)
+    const f = fixture(keys)
+    f.store.createAgentIdentity({ slug: 'fern', displayName: null, provider }, { by: 'a-person' })
+
+    host.linkOlderConversations()
+    const started = await host.createSession(
+      { provider, profileId: 'moss', model: `fake-${provider}-a`, reasoningEffort: 'medium' },
+      sink,
+    )
+    const given = await host.giveWork(
+      {
+        profile: 'fern',
+        to: 'new',
+        conversation_title: 'Fictional job',
+        title: 'Fictional check',
+        brief: 'Return the fictional result.',
+        definition_of_done: 'The fictional result is recorded.',
+      } as never,
+      { ownerId: agentCallerId(started.sessionId) },
+    )
+
+    expect(f.store.connectionOf(older)).toBe(`${provider}:sign-in`)
+    expect(f.store.connectionOf(started.sessionId)).toBe(first)
+    if (!given.ok) throw new Error(given.refusal.reason)
+    expect(f.store.connectionOf(given.owner)).toBe(first)
+  })
+
+  for (const [setUp, keySaved, signedIn, method] of [
+    ['the sign-in', false, true, 'sign-in'],
+    ['the built-in key', true, false, 'api-key'],
+  ] as const) {
+    it(`${provider}: an added key changes no unnamed choice beside ${setUp}`, async () => {
+      const keys = await ApiKeys.open(dir)
+      if (keySaved) {
+        await keys.set(provider, 'fictional-first-key')
+        saved.add(provider)
+      }
+      if (!signedIn) signedOut.add(provider)
+      await addedKeys(keys, 'Fictional added')
+      const f = fixture(keys)
+
+      const started = await host.createSession(
+        { provider, profileId: 'moss', model: `fake-${provider}-a`, reasoningEffort: 'medium' },
+        sink,
+      )
+
+      expect(f.store.connectionOf(started.sessionId)).toBe(`${provider}:${method}`)
     })
   }
 

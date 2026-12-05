@@ -113,15 +113,17 @@ export function neutralHostDeps(
 
 export function fixtureHostPaths(
   rootGetter: () => string,
-): Pick<
-  RuntimeHostDeps,
-  | 'discoverSessions'
-  | 'nativeTranscriptPath'
-  | 'exportDirectory'
-  | 'resourcesRoot'
-  | 'prepareProviderHome'
-  | 'providerHomePath'
-  | 'resolveCwd'
+): Required<
+  Pick<
+    RuntimeHostDeps,
+    | 'discoverSessions'
+    | 'nativeTranscriptPath'
+    | 'exportDirectory'
+    | 'resourcesRoot'
+    | 'prepareProviderHome'
+    | 'providerHomePath'
+    | 'resolveCwd'
+  >
 > {
   return {
     ...neutralHostDeps(rootGetter),

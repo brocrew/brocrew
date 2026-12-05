@@ -42,13 +42,16 @@ const screen = (extra: Record<string, unknown> = {}, width = 1180) =>
     { capabilities: null, warnings: { walls: [], unread: false }, clock: NOW, ...extra },
     { width, height: 900 },
   )
-const row = (m: Mounted, provider: string) => {
-  const found = m.host.querySelector<HTMLButtonElement>(
-    `[data-cy="provider-row"][data-provider="${provider}"]`,
+const card = (m: Mounted, provider: string) => {
+  const found = m.host.querySelector<HTMLElement>(
+    `[data-cy="provider-card"][data-provider="${provider}"]`,
   )
-  expect(found, 'a provider gets a row').not.toBeNull()
+  expect(found, 'a provider gets a card').not.toBeNull()
   return found!
 }
+const details = (m: Mounted, provider: string) =>
+  card(m, provider).querySelector<HTMLButtonElement>('[data-cy="provider-details"]')!
+const ids = (m: Mounted) => m.all('provider-card').map((item) => item.getAttribute('data-provider'))
 
 function fableConnectionFixtures(): ProviderConnection[] {
   return providerConnectionFixtures()
@@ -60,7 +63,7 @@ function fableConnectionFixtures(): ProviderConnection[] {
     }))
 }
 
-describe('the Providers list opens the existing controls in one drawer', () => {
+describe('the Providers page holds each provider’s controls on its own card', () => {
   it('draws no heading or page icon of its own: the Settings page owns the one heading', async () => {
     const m = screen()
     await settle()
@@ -117,55 +120,15 @@ describe('the Providers list opens the existing controls in one drawer', () => {
     await settle()
     expect(m.host.querySelectorAll('[role="dialog"]')).toHaveLength(0)
   })
-  it('draws descriptor rows with counts and the tightest usage reading, without cards on the page', async () => {
+  it('draws a card per descriptor with its running count', async () => {
     const m = screen()
     await settle()
-    expect(m.all('provider-row')).toHaveLength(PROVIDER_DESCRIPTORS.length)
-    expect(row(m, 'claude').textContent).toContain('3 agents running')
-    expect(row(m, 'claude').textContent).toContain('Weekly limit: 67% used')
-    expect(row(m, 'claude').textContent).not.toContain('5-hour limit: 42%')
-    expect(row(m, 'codex').textContent).toContain('1 agent running')
-    expect(m.all('provider-card')).toHaveLength(0)
-  })
-  it('recomputes the usage reset countdown after the system clock moves back', async () => {
-    const hour = 3_600_000
-    const noon = Date.UTC(2026, 10, 28, 12)
-    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
-    vi.setSystemTime(noon)
-    window.api.runtime.providerUsage = async () => ({
-      claude: [
-        {
-          window: 'Fictional limit',
-          connectionId: compatibilityConnectionId('claude', 'sign-in'),
-          usedPercent: 28,
-          resetsAt: noon + hour,
-          at: noon - 2 * hour,
-        },
-      ],
-      codex: [],
-    })
-
-    try {
-      const m = screen({ clock: noon })
-      await vi.advanceTimersByTimeAsync(0)
-      await nextTick()
-      expect(row(m, 'claude').textContent).toContain('resets in 1 h.')
-
-      await vi.advanceTimersByTimeAsync(60_000)
-      await nextTick()
-      expect(row(m, 'claude').textContent).toContain('resets in 59 min.')
-
-      vi.setSystemTime(noon - hour)
-      await vi.advanceTimersByTimeAsync(60_000)
-      await nextTick()
-      expect(row(m, 'claude').textContent).toContain('resets in 1 h 59 min.')
-    } finally {
-      unmountAll()
-      vi.useRealTimers()
-    }
+    expect(m.all('provider-card')).toHaveLength(PROVIDER_DESCRIPTORS.length)
+    expect(card(m, 'claude').textContent).toContain('3 agents running')
+    expect(card(m, 'codex').textContent).toContain('1 agent running')
   })
 
-  it('adds a made-up descriptor row and letter mark without another UI branch', async () => {
+  it('adds a made-up descriptor card and letter mark without another UI branch', async () => {
     const check = window.api.runtime.checkProviderAuth
     window.api.runtime.checkProviderAuth = async (asked) =>
       (asked.provider as string) === 'fable'
@@ -196,15 +159,14 @@ describe('the Providers list opens the existing controls in one drawer', () => {
     })
     const m = mount(listed, {}, { width: 1180, height: 900 })
     await settle()
-    expect(m.all('provider-row')).toHaveLength(3)
-    expect(row(m, 'fable').textContent).toContain('Fable')
-    expect(row(m, 'fable').querySelector('[data-provider-mark="fable"]')?.textContent).toContain(
+    expect(m.all('provider-card')).toHaveLength(3)
+    expect(card(m, 'fable').textContent).toContain('Fable')
+    expect(card(m, 'fable').querySelector('[data-provider-mark="fable"]')?.textContent).toContain(
       'F',
     )
-    row(m, 'fable').click()
+    details(m, 'fable').click()
     await settle()
-    expect(m.q('provider-drawer').textContent).toContain('Fable')
-    expect(m.q('provider-card').getAttribute('data-provider')).toBe('fable')
+    expect(m.q('provider-details-sheet').textContent).toContain('Fable')
     expect(m.q('kept-rules-provider').getAttribute('data-provider')).toBe('fable')
     expect(m.q('kept-rules-provider').querySelector('h3')?.textContent).toBe('Fable')
     expect(m.q('kept-rules-none').textContent).toContain('None kept.')
@@ -223,22 +185,17 @@ describe('the Providers list opens the existing controls in one drawer', () => {
     }
     let m = screen({ descriptors: [experiment, ...PROVIDER_DESCRIPTORS] })
     await settle()
-    const ids = () => m.all('provider-row').map((item) => item.getAttribute('data-provider'))
-    expect(ids()).toEqual(['claude', 'codex'])
+    expect(ids(m)).toEqual(['claude', 'codex'])
     localStorage.setItem('brobot2.debugMode', 'true')
     m.unmount()
     m = screen({ descriptors: [experiment, ...PROVIDER_DESCRIPTORS] })
     await settle()
-    expect(ids()).toEqual(['claude', 'codex', 'lumen'])
-    row(m, 'lumen').click()
-    await settle()
-    expect(m.q('provider-card').getAttribute('data-provider')).toBe('lumen')
+    expect(ids(m)).toEqual(['claude', 'codex', 'lumen'])
     localStorage.removeItem('brobot2.debugMode')
     m.unmount()
     m = screen({ descriptors: [experiment, ...PROVIDER_DESCRIPTORS] })
     await settle()
-    expect(ids()).toEqual(['claude', 'codex'])
-    expect(m.host.querySelector('[data-cy="provider-drawer"]')).toBeNull()
+    expect(ids(m)).toEqual(['claude', 'codex'])
   })
   it('keeps an injected descriptor’s login wording without offering a bulk sign-in action', async () => {
     window.api.runtime.providerConnections = async () => fableConnectionFixtures()
@@ -255,10 +212,8 @@ describe('the Providers list opens the existing controls in one drawer', () => {
     }
     const m = screen({ descriptors: [...PROVIDER_DESCRIPTORS, descriptor] })
     await settle()
-    row(m, 'fable').click()
-    await settle()
     expect(m.all('copy-all-sign-ins')).toHaveLength(0)
-    expect(m.q('provider-card').textContent).toContain('Fable')
+    expect(card(m, 'fable').textContent).toContain('Fable')
   })
   it('uses supplied success words for a fictional provider’s manual check', async () => {
     window.api.runtime.providerConnections = async () => fableConnectionFixtures()
@@ -282,75 +237,52 @@ describe('the Providers list opens the existing controls in one drawer', () => {
     }
     const m = screen({ descriptors: [descriptor] })
     await settle()
-    row(m, 'fable').click()
-    await settle()
-    const button = Array.from(m.q('provider-card').querySelectorAll('button')).find(
+    const button = Array.from(card(m, 'fable').querySelectorAll('button')).find(
       (item) => item.textContent?.trim() === 'Check again',
     )!
     expect(button).toBeDefined()
     button.click()
     await settle()
     expect(asked.mock.calls.some(([request]) => request.probe === true)).toBe(true)
-    expect(m.q('provider-card').textContent).toContain('Fable is ready to answer.')
-    expect(m.q('provider-card').textContent).toContain('Ready')
-    expect(m.q('provider-card').textContent).not.toContain('Claude sign-in works.')
+    expect(card(m, 'fable').textContent).toContain('Fable is ready to answer.')
+    expect(card(m, 'fable').textContent).toContain('Ready')
+    expect(card(m, 'fable').textContent).not.toContain('Claude sign-in works.')
   })
-  it('opens the reused card and only that provider’s kept rules, then restores focus on Escape', async () => {
+  it('opens Details with only that provider’s kept rules, then restores focus on Escape', async () => {
     const check = vi.spyOn(window.api.runtime, 'checkProviderAuth')
     const key = vi.spyOn(window.api.runtime, 'apiKeyStatus')
     const m = screen()
     await settle()
     const before = check.mock.calls.length
     const keysBefore = key.mock.calls.length
-    row(m, 'claude').focus()
-    row(m, 'claude').click()
+    details(m, 'claude').focus()
+    details(m, 'claude').click()
     await settle()
-    const dialog = m.q('provider-drawer')
+    const dialog = m.q('provider-details-sheet')
     expect(dialog.closest('[role="dialog"]')).not.toBeNull()
-    expect(dialog.contains(document.activeElement)).toBe(true)
-    expect(dialog.querySelector('[data-cy="provider-card"][data-provider="claude"]')).not.toBeNull()
-    expect(dialog.querySelector('[data-cy="provider-card"][data-provider="codex"]')).toBeNull()
+    expect(dialog.closest('[role="dialog"]')!.contains(document.activeElement)).toBe(true)
     expect(dialog.textContent).toContain('Kept rules')
     expect(dialog.querySelectorAll('[data-cy="kept-rules-provider"]')).toHaveLength(1)
     expect(
       dialog.querySelector('[data-cy="kept-rules-provider"]')?.getAttribute('data-provider'),
     ).toBe('claude')
-    expect(check.mock.calls.slice(before)).toEqual([[CLAUDE_SIGN_IN]])
     await userEvent.keyboard('{Escape}')
     await settle()
-    expect(m.host.querySelector('[data-cy="provider-drawer"]')).toBeNull()
-    expect(document.activeElement).toBe(row(m, 'claude'))
-    row(m, 'claude').click()
+    expect(m.host.querySelector('[data-cy="provider-details-sheet"]')).toBeNull()
+    expect(document.activeElement).toBe(details(m, 'claude'))
+    details(m, 'claude').click()
     await settle()
-    expect(check.mock.calls.slice(before)).toEqual([[CLAUDE_SIGN_IN], [CLAUDE_SIGN_IN]])
+    // The card is already on the page, so opening its Details asks nothing again.
+    expect(check).toHaveBeenCalledTimes(before)
     expect(key).toHaveBeenCalledTimes(keysBefore)
   })
-  it('puts setup first when signed out, without a tested-version badge or repeated instruction', async () => {
+  it('offers both ways to set up a signed-out provider', async () => {
     providersBridge(true)
     const m = screen()
     await settle()
-    expect(row(m, 'claude').textContent).toContain('Needs setup')
-    row(m, 'claude').click()
-    await settle()
-    const dialog = m.q('provider-drawer')
-    expect(dialog.querySelector('[data-cy="provider-inline-setup"]')).not.toBeNull()
-    expect(dialog.textContent).not.toContain('Tested version')
-    expect(dialog.textContent?.match(/Sign in or use an API key\./g)).toHaveLength(1)
-  })
-  it('moves Set up into the options menu after the provider is Ready', async () => {
-    const m = screen()
-    await settle()
-    row(m, 'claude').click()
-    await settle()
-    const dialog = m.q('provider-drawer')
-    expect(dialog.querySelector('[data-cy="provider-set-up"]')).toBeNull()
-    m.q('provider-options').click()
-    await settle()
-    m.q('provider-set-up').focus()
-    await userEvent.keyboard('{Enter}')
-    await settle()
-    expect(dialog.querySelector('[data-cy="provider-inline-setup"]')).not.toBeNull()
-    expect(m.q('provider-inline-setup').contains(document.activeElement)).toBe(true)
+    const empty = card(m, 'claude').querySelector('[data-cy="connections-empty"]')!
+    expect(empty.querySelector('[data-cy="connection-add-sign-in"]')).not.toBeNull()
+    expect(empty.querySelector('[data-cy="connection-add-api-key"]')).not.toBeNull()
   })
   it('starts and cancels the workspace sign-in from the existing Login section button', async () => {
     let finish!: (result: ProviderSignInResult) => void
@@ -372,9 +304,9 @@ describe('the Providers list opens the existing controls in one drawer', () => {
     )
     const m = screen({ capabilities })
     await settle()
-    row(m, 'codex').click()
-    await settle()
-    const item = m.q('native-sign-in-again') as HTMLButtonElement
+    const item = card(m, 'codex').querySelector(
+      '[data-cy="native-sign-in-again"]',
+    ) as HTMLButtonElement
     expect(item.textContent?.trim()).toBe('Sign in again')
     expect(item.offsetWidth).toBeGreaterThan(0)
     expect(item.disabled).toBe(false)
@@ -388,9 +320,9 @@ describe('the Providers list opens the existing controls in one drawer', () => {
     m.q('provider-cancel-sign-in').click()
     await settle()
     expect(cancel).toHaveBeenCalledExactlyOnceWith({ provider: 'codex', profileId: 'brobot' })
-    expect(row(m, 'codex').textContent).toContain('Ready')
+    expect(card(m, 'codex').textContent).toContain('Ready')
   })
-  it('a login notice updates the row without restarting setup inside an open drawer', async () => {
+  it('a login notice updates the card without opening setup', async () => {
     const listeners = new Set<Parameters<typeof window.api.runtime.onProvidersChanged>[0]>()
     window.api.runtime.onProvidersChanged = (listener) => {
       listeners.add(listener)
@@ -405,49 +337,38 @@ describe('the Providers list opens the existing controls in one drawer', () => {
         ? Promise.resolve({ state: 'absent', reason: 'No fictional login.', why: 'no-login' })
         : original(asked)
     const check = vi.spyOn(window.api.runtime, 'checkProviderAuth')
-    const key = vi.spyOn(window.api.runtime, 'apiKeyStatus')
     const m = screen()
     await settle()
-    row(m, 'claude').click()
-    await settle()
     expect(m.host.querySelector('[data-cy="provider-inline-setup"]')).toBeNull()
+    check.mockClear()
     signedOut = true
     for (const listener of listeners) listener({ what: 'login', provider: 'claude' })
     await settle()
-    expect(row(m, 'claude').textContent).toContain('Needs setup')
+    expect(card(m, 'claude').querySelector('[data-cy="connections-empty"]')).not.toBeNull()
     // Each check names the sign-in connection the saved-key metadata resolves it to.
-    expect(check.mock.calls).toEqual([
-      [CLAUDE_SIGN_IN],
-      [expect.objectContaining({ provider: 'codex', connectionId: 'codex:sign-in' })],
-      [CLAUDE_SIGN_IN],
-      [CLAUDE_SIGN_IN],
-      [CLAUDE_SIGN_IN],
-    ])
-    expect(key).toHaveBeenCalledTimes(3)
+    expect(check.mock.calls.length).toBeGreaterThan(0)
+    for (const call of check.mock.calls) expect(call).toEqual([CLAUDE_SIGN_IN])
     expect(m.host.querySelector('[data-cy="provider-inline-setup"]')).toBeNull()
-    await userEvent.keyboard('{Escape}')
-    await settle()
-    row(m, 'claude').click()
-    await settle()
-    expect(m.q('provider-inline-setup')).toBeDefined()
   })
-  it('discards an unsaved fictional key draft when the drawer closes', async () => {
+  it('discards an unsaved fictional key draft when setup closes', async () => {
     providersBridge(true)
     const save = vi.spyOn(window.api.runtime, 'setApiKey')
     const m = screen()
     await settle()
-    row(m, 'claude').click()
-    await settle()
-    m.q('setup-use-key').click()
-    await settle()
-    await userEvent.fill(m.q('setup-key-input'), 'fictional-draft-only')
+    const setUp = async () => {
+      card(m, 'claude')
+        .querySelector<HTMLButtonElement>('[data-cy="connection-add-sign-in"]')!
+        .click()
+      await settle()
+      m.q('setup-use-key').click()
+      await settle()
+    }
+    await setUp()
+    await userEvent.fill(m.q('provider-key-input'), 'fictional-draft-only')
     await userEvent.keyboard('{Escape}')
     await settle()
-    row(m, 'claude').click()
-    await settle()
-    m.q('setup-use-key').click()
-    await settle()
-    expect((m.q('setup-key-input') as HTMLInputElement).value).toBe('')
+    await setUp()
+    expect((m.q('provider-key-input') as HTMLInputElement).value).toBe('')
     expect(save).not.toHaveBeenCalled()
   })
   it('reads kept rules once per opening and refreshes after removal', async () => {
@@ -456,7 +377,7 @@ describe('the Providers list opens the existing controls in one drawer', () => {
     const m = screen()
     await settle()
     expect(read).not.toHaveBeenCalled()
-    row(m, 'claude').click()
+    details(m, 'claude').click()
     await settle()
     expect(read).toHaveBeenCalledTimes(1)
     m.q('kept-rule-remove').click()
@@ -469,7 +390,7 @@ describe('the Providers list opens the existing controls in one drawer', () => {
     expect(read).toHaveBeenCalledTimes(2)
     await userEvent.keyboard('{Escape}')
     await settle()
-    row(m, 'codex').click()
+    details(m, 'codex').click()
     await settle()
     expect(read).toHaveBeenCalledTimes(3)
     expect(m.all('kept-rules-provider')).toHaveLength(1)
@@ -497,9 +418,8 @@ describe('the Providers list opens the existing controls in one drawer', () => {
       },
     })
     await settle()
-    expect(row(m, 'claude').textContent).toContain('At its limit')
-    expect(row(m, 'claude').textContent).not.toContain('Ready')
-    expect(row(m, 'codex').textContent).toContain("Couldn't check")
+    expect(card(m, 'claude').textContent).toContain('At its limit')
+    expect(card(m, 'codex').textContent).toContain("Couldn't check")
   })
   it('opens the requested setup provider through the existing Settings route', async () => {
     window.api.runtime.checkProviderAuth = async () => ({
@@ -508,10 +428,9 @@ describe('the Providers list opens the existing controls in one drawer', () => {
     })
     const m = screen({ setupProvider: 'codex' })
     await settle()
-    expect(m.q('provider-drawer').textContent).toContain('Codex')
-    expect(m.q('provider-inline-setup')).toBeDefined()
+    expect(card(m, 'codex').contains(m.q('provider-inline-setup'))).toBe(true)
     await userEvent.keyboard('{Escape}')
     await settle()
-    expect(document.activeElement).toBe(row(m, 'codex'))
+    expect(m.all('provider-inline-setup')).toHaveLength(0)
   })
 })

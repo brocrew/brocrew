@@ -71,16 +71,22 @@ export function registerRootProviderCases(RuntimeScreen: Component) {
       await expect.poll(() => read.mock.calls.length).toBe(1)
       await nextTick()
       await new Promise((resolve) => setTimeout(resolve, 0))
-      expect(screen.all('provider-drawer')).toHaveLength(0)
+      expect(screen.all('provider-inline-setup')).toHaveLength(0)
       answer(PROVIDER_DESCRIPTORS)
-      await expect.poll(() => screen.all('provider-row').length).toBe(2)
-      screen
-        .all('provider-row')
-        .find((row) => row.getAttribute('data-provider') === 'codex')!
+      await expect.poll(() => screen.all('provider-card').length).toBe(2)
+      const codex = '[data-cy="provider-card"][data-provider="codex"]'
+      await expect
+        .poll(() => screen.host.querySelector(`${codex} [data-cy="connection-add-sign-in"]`))
+        .not.toBeNull()
+      screen.host
+        .querySelector<HTMLButtonElement>(`${codex} [data-cy="connection-add-sign-in"]`)!
         .click()
-      await expect.poll(() => screen.all('provider-card').length).toBe(1)
-      expect(screen.q('provider-card').getAttribute('data-provider')).toBe('codex')
       await expect.poll(() => screen.all('provider-inline-setup').length).toBe(1)
+      // The sheet is drawn in the screen's dialog layer, and names its provider.
+      expect(
+        screen.q('provider-inline-setup').closest('[role="dialog"]')?.querySelector('small')
+          ?.textContent,
+      ).toBe('Codex')
     } finally {
       unmountAll()
       window.api = original

@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import { ClaudeRuntime, claudeKeychainTokenProvider } from '@brobot2/runtime/claude'
-import { CodexRuntime, codexAuthHealth, provisionCodexAuth } from '@brobot2/runtime/codex'
+import { codexAuthHealth, provisionCodexAuth } from '@brobot2/runtime/codex'
 
 import { provisionProviderHome, type AgentRuntime } from '@brobot2/runtime'
 import type { Provider } from '@brobot2/shared'
@@ -27,6 +27,7 @@ import { brobotWorkspace, workspaceOwnFilesIn } from '../src/main/runtime/worksp
 import { bundledCodexTransportFactory } from '../../../packages/runtime/smoke/bundled-codex'
 import { runScratch } from '../../../packages/runtime/smoke/run-paths'
 import { RecordingSink } from '../test/lib/host-fixture'
+import { codexOnItsSignIn } from './codex-on-its-sign-in'
 
 /**
  * 🔴 **377 · a real child, on BOTH providers, quoting a marker only its rendered bundle contains —
@@ -141,7 +142,7 @@ it.each(['claude', 'codex'] as const)(
       exportDirectory: () => join(userData, 'exports'),
       createRuntime: (): AgentRuntime =>
         provider === 'codex'
-          ? new CodexRuntime(bundledCodexTransportFactory(), codexAuthHealth)
+          ? codexOnItsSignIn(bundledCodexTransportFactory(), codexAuthHealth)
           : new ClaudeRuntime(undefined, undefined, claudeKeychainTokenProvider()),
       prepareProviderHome: async (which: Provider, profileId?: string) => {
         const home = join(managedRoot, `377-${which}-${profileId ?? 'default'}-${process.pid}`)
@@ -365,7 +366,7 @@ it(
         exportDirectory: () => join(userData, 'exports'),
         createRuntime: (): AgentRuntime =>
           provider === 'codex'
-            ? new CodexRuntime(bundledCodexTransportFactory(), codexAuthHealth)
+            ? codexOnItsSignIn(bundledCodexTransportFactory(), codexAuthHealth)
             : new ClaudeRuntime(undefined, undefined, claudeKeychainTokenProvider()),
         prepareProviderHome: async (which: Provider, profileId?: string) => {
           const home = join(

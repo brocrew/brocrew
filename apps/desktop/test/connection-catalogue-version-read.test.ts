@@ -1,11 +1,11 @@
 import { expect, it, vi } from 'vitest'
 import type { ModelChoice } from '@brobot2/runtime'
 import type { Provider } from '@brobot2/shared'
-import { ModelCatalogues } from '../src/main/connections/catalogues'
-import { providerLaunchChoices } from '../src/main/connections/launch'
+import { ModelCatalogues } from '../src/main/models/catalogues'
+import { providerLaunchChoices } from '../src/main/models/launch'
 import { NULL_SESSION_STORE } from './lib/null-session-store'
 import { DEFAULT_PROFILE_ID } from '../src/shared/runtime-ipc'
-import type { ListsAsLastRead } from '../src/main/connections/model-rails'
+import type { ListsAsLastRead } from '../src/main/models/model-rails'
 import type { ModelList, SelectedModel } from '../src/shared/model-choice-contracts'
 
 const firstId = 'fictional-server-a'
@@ -121,16 +121,21 @@ for (const provider of ['claude', 'codex'] as const) {
     expect(probe).not.toHaveBeenCalled()
   })
 
-  it(`${provider}: omitted and both built-in scopes never add a version callback`, async () => {
+  it(`${provider}: omitted and built-in scopes are read apart and never add a version callback`, async () => {
     const readVersion = vi.fn(async () => 'unused')
     const { holder, probe } = fixture(readVersion)
     for (const id of [undefined, `${provider}:sign-in`, `${provider}:api-key`]) {
+      // The fixture names a row it has no list for `unrecognized-route`.
       expect((await list(holder, provider, id)).models.map((row) => row.id)).toEqual([
-        'legacy-model',
+        id === undefined ? 'legacy-model' : 'unrecognized-route',
       ])
     }
     expect(readVersion).not.toHaveBeenCalled()
-    expect(probe).toHaveBeenCalledExactlyOnceWith(provider, DEFAULT_PROFILE_ID)
+    expect(probe.mock.calls).toEqual([
+      [provider, DEFAULT_PROFILE_ID],
+      [provider, DEFAULT_PROFILE_ID, `${provider}:sign-in`],
+      [provider, DEFAULT_PROFILE_ID, `${provider}:api-key`],
+    ])
   })
 
   it(`${provider}: cached tool rows come from the requested connection without changing the default view`, async () => {
@@ -177,7 +182,7 @@ for (const provider of ['claude', 'codex'] as const) {
     expect(probe).not.toHaveBeenCalled()
   })
 
-  it(`${provider}: compatible extra picks and raw default-family picks keep their projection`, async () => {
+  it(`${provider}: compatible extra picks and raw picks keep their projection`, async () => {
     let pick = { model: 'a-1', effort: 'gentle' }
     const { holder } = fixture(
       async () => '1',
@@ -197,7 +202,7 @@ for (const provider of ['claude', 'codex'] as const) {
   })
 
   for (const wrong of ['model', 'effort'] as const) {
-    it(`${provider}: an inherited wrong ${wrong} falls back to this endpoint's own default`, async () => {
+    it(`${provider}: an inherited wrong ${wrong} ${wrong === 'model' ? 'is kept' : 'falls to the default effort'}`, async () => {
       const store = {
         ...NULL_SESSION_STORE,
         lastPicked: () => ({
@@ -218,7 +223,12 @@ for (const provider of ['claude', 'codex'] as const) {
         named: { model?: string; effort?: string },
         id?: string,
       ) => Promise<SelectedModel> = holder.theSelectedModel.bind(holder)
-      const expected = { model: 'a-1', effort: 'gentle', from: 'the-providers-default' }
+      // The model is never replaced; only a listed model's effort falls.
+      const kept = {
+        model: wrong === 'model' ? 'another-endpoint-model' : 'a-1',
+        effort: 'gentle',
+      }
+      const expected = { ...kept, from: 'the-last-pick' }
       expect(await selected(provider, null, {}, firstId)).toEqual(expected)
       const offered = await list(holder, provider, firstId)
       expect(offered.startsOn).toEqual(expected)
@@ -226,9 +236,9 @@ for (const provider of ['claude', 'codex'] as const) {
         state: 'unknown',
         reason: 'Fictional mode check',
       })
-      expect(launch.defaultModel).toEqual({ model: 'a-1', effort: 'gentle' })
+      expect(launch.defaultModel).toEqual(kept)
       expect(launch.defaultModelToSend).toBeNull()
-      expect(offered.lastPicked).toBeNull()
+      expect(offered.lastPicked).toEqual(wrong === 'model' ? kept : null)
       expect(store.aPersonPicked).not.toHaveBeenCalled()
       expect(store.setModelChoice).not.toHaveBeenCalled()
     })

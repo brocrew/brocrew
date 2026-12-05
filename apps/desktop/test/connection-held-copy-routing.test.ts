@@ -8,7 +8,7 @@ import {
   codexCopyIdentityIn,
   codexSignInTagIn,
 } from '@brobot2/runtime/codex'
-import { codexAuth } from '../src/main/providers/codex'
+import { codexAuth } from '../src/main/connections/codex/by-connection'
 import { providerAuthFromHomes } from '../src/main/providers'
 import type { Provider, ProviderConnection } from '@brobot2/shared'
 import type { ProviderAuthOps } from '../src/main/providers/auth-operations'
@@ -16,6 +16,7 @@ import { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { deriveProviderHome } from '../src/main/connections/homes'
 import { aServiceWorld, type AServiceWorld } from './helpers/a-service-world'
 import { fixtureProviderConfig, neutralHostDeps } from './lib/host-fixture'
+import { withADoor } from './helpers/a-door'
 
 let world: AServiceWorld
 let host: RuntimeHost
@@ -75,8 +76,8 @@ function fixture(
         'INSERT INTO provider_connection(id, provider, name, auth_method, credential_source) VALUES(?,?,?,?,?)',
       )
       .run(row.id, row.provider, row.name, row.authMethod, row.credentialSource)
-  const home = (p: Provider, profileId: string, row?: ProviderConnection) =>
-    deriveProviderHome(world.folder, { provider: p, profileId, connectionId: row?.id })
+  const home = (p: Provider, profileId: string) =>
+    deriveProviderHome(world.folder, { provider: p, profileId })
   const credentialHome = vi.fn<ProviderAuthOps['credentialHome']>(home)
   const noGesture = vi.fn((): never => {
     throw new Error('No credential gesture')
@@ -102,7 +103,7 @@ function fixture(
   const runtime = new FakeRuntime(provider)
   const start = vi.spyOn(runtime, 'start')
   const prepare = vi.fn(async (p: Provider, profileId: string, row?: ProviderConnection) => {
-    const path = home(p, profileId, row)
+    const path = home(p, profileId)
     mkdirSync(path, { recursive: true })
     writeFileSync(
       join(path, 'auth.json'),
@@ -114,33 +115,35 @@ function fixture(
     return { home: path, runtime }
   })
   let nextSession = 0
-  host = new RuntimeHost({
-    ...neutralHostDeps(() => world.folder),
-    store: world.store,
-    createRuntime: () => runtime,
-    prepareProviderHome: async (p, profileId) => (await prepare(p, profileId)).home,
-    providerHomePath: (p, profileId) => home(p, profileId),
-    prepareProviderLaunch: prepare,
-    ...(resolver ? { connectionFor: resolve } : {}),
-    ...(auth ? { providerAuth: ops } : {}),
-    ...(options.keyState === undefined
-      ? {}
-      : {
-          apiKeys: {
-            status: (p: Provider) => {
-              const set = keyPresent()
-              return { provider: p, set, setAt: set ? 123 : null, inUse: set }
+  host = new RuntimeHost(
+    withADoor({
+      ...neutralHostDeps(() => world.folder),
+      store: world.store,
+      createRuntime: () => runtime,
+      prepareProviderHome: async (p, profileId) => (await prepare(p, profileId)).home,
+      providerHomePath: (p, profileId) => home(p, profileId),
+      prepareProviderLaunch: prepare,
+      ...(resolver ? { connectionFor: resolve } : {}),
+      ...(auth ? { providerAuth: ops } : {}),
+      ...(options.keyState === undefined
+        ? {}
+        : {
+            apiKeys: {
+              status: (p: Provider) => {
+                const set = keyPresent()
+                return { provider: p, set, setAt: set ? 123 : null, inUse: set }
+              },
+              read: noGesture,
+              set: noGesture,
+              remove: noGesture,
             },
-            read: noGesture,
-            set: noGesture,
-            remove: noGesture,
-          },
-        }),
-    listProfiles: () => ['brobot', 'fern'],
-    resolveCwd: () => world.folder,
-    readProviderConfig: fixtureProviderConfig,
-    newSessionId: () => `fictional-held-copy-${++nextSession}`,
-  })
+          }),
+      listProfiles: () => ['brobot', 'fern'],
+      resolveCwd: () => world.folder,
+      readProviderConfig: fixtureProviderConfig,
+      newSessionId: () => `fictional-held-copy-${++nextSession}`,
+    }),
+  )
   const running = async (connectionId?: string) => {
     const created = await host.createSession(
       {
@@ -155,13 +158,7 @@ function fixture(
     if (result?.type !== 'return') throw new Error('No fake start')
     const handle = await result.value
     const checkSignIn = vi.fn(async () => false)
-    const tag = codexSignInTagIn(
-      home(
-        provider,
-        'fern',
-        connectionId === undefined ? builtin : resolve(provider, connectionId),
-      ),
-    )
+    const tag = codexSignInTagIn(home(provider, 'fern'))
     Object.assign(handle, { checkSignIn, signInTag: () => tag })
     credentialHome.mockClear()
     prepare.mockClear()
@@ -222,11 +219,12 @@ for (const id of ['Endpoint A', 'endpoint-a']) {
     expect(await host.checkProviderAuth('codex', 'fern', false, f.a.id)).toMatchObject({
       state: 'stale',
     })
-    expect(f.credentialHome).toHaveBeenCalledExactlyOnceWith('codex', 'fern', f.a)
+    expect(f.credentialHome).toHaveBeenCalledExactlyOnceWith('codex', 'fern')
+    // B signs in with the same file in the same folder, so the refusal is its refusal too.
     expect(await host.checkProviderAuth('codex', 'fern', false, f.b.id)).toMatchObject({
-      state: 'usable',
+      state: 'stale',
     })
-    expect(f.credentialHome.mock.calls.at(-1)).toEqual(['codex', 'fern', f.b])
+    expect(f.credentialHome.mock.calls.at(-1)).toEqual(['codex', 'fern'])
   })
 }
 
@@ -237,7 +235,6 @@ for (const resolver of [false, true]) {
     await refuse()
     expect(f.credentialHome).not.toHaveBeenCalled()
     expect(world.store.connectionOf(created.sessionId)).toBe(resolver ? f.builtin.id : null)
-    expect(f.home('codex', 'fern', f.builtin)).toBe(f.home('codex', 'fern'))
   })
 }
 
@@ -246,7 +243,7 @@ for (const keyState of [undefined, 'saved', 'throws'] as const) {
     it(`${opening} never replaces a refused Codex sign-in on selected A with ${keyState ?? 'no'} global key status`, async () => {
       const replace = vi.fn<CopyReplacement>(async () => 'not-tried')
       const f = fixture('codex', true, true, replace, { keyState })
-      const home = f.home('codex', 'fern', f.a)
+      const home = f.home('codex', 'fern')
       mkdirSync(home, { recursive: true })
       writeFileSync(join(home, 'auth.json'), 'Fictional old sign-in')
       const copy = codexCopyIdentityIn(home)
@@ -288,7 +285,7 @@ for (const keyState of [undefined, 'saved', 'throws'] as const) {
 for (const method of ['sign-in', 'api-key'] as const) {
   it(`the native and bound Codex adapters never replace a refused ${method} with another copy`, async () => {
     const f = fixture('codex')
-    const home = f.home('codex', 'fern', f.a)
+    const home = f.home('codex', 'fern')
     mkdirSync(home, { recursive: true })
     writeFileSync(join(home, 'auth.json'), 'Fictional held sign-in')
     const copy = codexCopyIdentityIn(home)

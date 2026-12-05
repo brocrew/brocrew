@@ -11,7 +11,7 @@ import type { Provider } from '@brobot2/shared'
 import { type AppDatabase } from '../src/main/db/connection'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost } from './helpers/giver-notice-host'
-import { profileHome } from '../src/main/connections/homes'
+import { profileHome } from '../src/main/profiles'
 import { describeUnavailable } from '../src/main/runtime/session-unavailable'
 import {
   fixtureFolder,

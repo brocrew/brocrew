@@ -36,9 +36,9 @@ function fixture(program?: ProviderProgramOperations) {
   const module: ProviderModule = {
     ...modules.claude,
     ...(program === undefined ? {} : { program }),
-    createRuntime: () => new FakeRuntime(harnessProvider),
+    runtimeFor: () => new FakeRuntime(harnessProvider),
     async prepareLaunch(profileId) {
-      return { home: `/fictional/${profileId}`, runtime: this.createRuntime() }
+      return { home: `/fictional/${profileId}`, runtime: new FakeRuntime(harnessProvider) }
     },
   }
   const bound: ProviderModules = { ...modules, [harnessProvider]: module }

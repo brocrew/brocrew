@@ -97,7 +97,7 @@ describe('the first step to do', () => {
     })
     expect(firstToDo(facts({ version: program('newer-than-tested') }))).toEqual({
       step: 'ready',
-      kind: 'account',
+      kind: 'ready',
     })
   })
 
@@ -109,9 +109,9 @@ describe('the first step to do', () => {
     expect(at({ state: 'unknown', reason: 'r' })?.kind).toBe('cannot-check')
     expect(at({ state: 'absent', reason: 'r', why: 'unreadable' })?.kind).toBe('cannot-check')
     expect(at(ON_A_KEY, true)).toEqual({ step: 'sign-in', kind: 'key-refused' })
-    expect(at(ON_A_KEY)).toEqual({ step: 'ready', kind: 'api-key' })
-    // A refused key matters only while the key is what runs.
-    expect(at(SIGNED_IN, true)).toEqual({ step: 'ready', kind: 'account' })
+    expect(at(ON_A_KEY)).toEqual({ step: 'ready', kind: 'ready' })
+    // Whether a refused key is what would run is the caller's to say.
+    expect(at(SIGNED_IN, true)).toEqual({ step: 'sign-in', kind: 'key-refused' })
   })
 
   it('a carried copy goes straight to its sign-in', () => {

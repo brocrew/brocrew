@@ -7,7 +7,7 @@ import {
   API_KEYS_FILE,
   ApiKeyUnreadableError,
   whyNotAKey,
-} from '../src/main/runtime/api-keys'
+} from '../src/main/connections/secrets'
 
 let folder: string
 beforeEach(() => {

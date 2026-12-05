@@ -109,14 +109,7 @@ import {
 } from '../runtime'
 import type { SessionRef } from '../session-ref'
 import { AuthUnavailableError, type AuthHealth } from '../internal/auth'
-import {
-  codexAccountInNow,
-  codexCopyIdentityIn,
-  type CodexCopyIdentity,
-  codexAccountIn,
-  CodexRefusedItsSignInError,
-  isTheSameCodexCopy,
-} from './auth'
+import { type CodexCopyIdentity, CodexRefusedItsSignInError, isTheSameCodexCopy } from './auth'
 import { assertNotCancelled, cancelWith, withTimeout } from '../internal/bounded'
 import { codexNoLongerHasTheThread } from './lost-thread'
 import { beginCodexHomeBoot } from './home-boot'
@@ -126,8 +119,9 @@ import {
   initializeShortLivedServer,
   spawnShortLivedServer,
 } from './short-lived-server'
-import { catchUpCodexSignIn } from './shared-sign-in'
+import { signInAtLaunch, type CodexFolderSignIn } from './start'
 import { ensureCodexMemoryConfig, type CodexMemoryConfigResult } from './memory-config'
+import { trustHooksInProfileHome } from './hook-trust'
 import { removeStaleCodexPermissionConfig } from './stale-permission-config'
 import { elicitationCard } from './runtime-parts/request-cards'
 import { nativeAccountTag } from './account-identity'
@@ -306,6 +300,7 @@ export class CodexSessionHandle implements SessionHandle {
     private readonly managedPluginMcp?: readonly ManagedPluginMcpServer[],
     private readonly managedPluginObserver?: ManagedPluginObserver,
     private readonly apiKey?: string,
+    private readonly signIn?: CodexFolderSignIn,
   ) {
     this._targetRef = targetRef ?? null
     this._ref = null
@@ -465,6 +460,7 @@ export class CodexSessionHandle implements SessionHandle {
     this.validateProtocolVersion(initResult)
     this.transport.notify('initialized', {})
     await this.assertCredentialUsable()
+    await trustHooksInProfileHome(this.transport, this.providerHome, this.cwd)
     if (this.builtInSkills) {
       try {
         await prepareCodexSkills(this.beforeSkillDiscovery, this.transport.closedSignal)
@@ -553,7 +549,7 @@ export class CodexSessionHandle implements SessionHandle {
   async checkSignIn(): Promise<boolean> {
     if (this._signInSuperseded) return true
     if (this.launchAccount === null || this.launchAccount === undefined) return false
-    const current = await codexAccountIn(this.providerHome)
+    const current = (await this.signIn?.account(this.providerHome)) ?? null
     if (current === null || current === this.launchAccount) return false
     this._signInSuperseded = true
     return true
@@ -580,17 +576,17 @@ export class CodexSessionHandle implements SessionHandle {
 
   private async assertCredentialUsable(): Promise<void> {
     if (this.apiKey !== undefined) {
-      await logInWithCodexKey(this.transport, this.apiKey)
+      await logInWithCodexKey(this.transport, this.apiKey, this.signIn)
       this.launchedOnAKey = true
       return
     }
     if (this.launchAccount === undefined)
-      this.noteLaunchAccount(await codexAccountIn(this.providerHome))
+      this.noteLaunchAccount((await this.signIn?.account(this.providerHome)) ?? null)
     const state = await probeCodexAuth(this.transport)
-    this.launchedOnAKey = state.state === 'usable' && state.login === 'api-key'
+    this.launchedOnAKey = this.signIn?.answersOnAKey?.(state) === true
     if (!blocksLaunch(state)) return
     if (state.state === 'stale') {
-      const now = codexCopyIdentityIn(this.providerHome)
+      const now = this.signIn?.copyIdentity(this.providerHome) ?? null
       throw new CodexRefusedItsSignInError(
         authStateReason(state),
         isTheSameCodexCopy(this.launchCopy, now) ? now : null,
@@ -1402,7 +1398,7 @@ export class CodexSessionHandle implements SessionHandle {
     this.startAfterManagedPlugins(localId, () => {
       const send = () => {
         // Where this home holds its account's sign-in as a file, it starts on the newest one.
-        catchUpCodexSignIn(this.providerHome)
+        this.signIn?.beforeTurn(this.providerHome)
         return this.transport.request(
           'turn/start',
           turnStartParams(
@@ -1803,6 +1799,7 @@ export class CodexRuntime implements AgentRuntime {
     transportFactory: TransportFactory = defaultTransport,
     authHealth?: (providerHome: string) => AuthHealth,
     private readonly apiKey?: string,
+    private readonly signIn?: CodexFolderSignIn,
   ) {
     this.transportFactory = transportFactory
     this.authHealth = authHealth
@@ -1841,6 +1838,7 @@ export class CodexRuntime implements AgentRuntime {
       context.managedPluginMcp,
       context.observeManagedPlugins,
       this.apiKey,
+      this.signIn,
     )
   }
 
@@ -1857,8 +1855,11 @@ export class CodexRuntime implements AgentRuntime {
       phase,
     )
     phase('boot-gate-passed')
-    const launchAccount = this.apiKey === undefined ? codexAccountInNow(opts.providerHome) : null
-    const launchCopy = this.apiKey === undefined ? codexCopyIdentityIn(opts.providerHome) : null
+    const { launchAccount, launchCopy } = signInAtLaunch(
+      this.signIn,
+      this.apiKey,
+      opts.providerHome,
+    )
     let transport: CodexTransport
     try {
       transport = this.transportFactory({
@@ -1882,7 +1883,7 @@ export class CodexRuntime implements AgentRuntime {
     } catch (error) {
       await handle.closeCoreTools()
       await transport.close() // bounded process teardown, no leak, before rejecting
-      throw aFailedStart(error)
+      throw aFailedStart(error, opts.agentTools?.server)
     } finally {
       bootSettled()
       cancel.release()
@@ -1913,7 +1914,7 @@ export class CodexRuntime implements AgentRuntime {
       bootSettled() // the state runtime exists; `model/list` below is a network wait (180)
       transport.notify('initialized', {})
       if (this.apiKey !== undefined)
-        await bounded(logInWithCodexKey(transport, this.apiKey), 'key login')
+        await bounded(logInWithCodexKey(transport, this.apiKey, this.signIn), 'key login')
       const choices = await readEveryModelPage(transport, bounded)
       if (cancel.cancelled) throw new Error('codex model list was cancelled')
       return choices
@@ -1945,8 +1946,11 @@ export class CodexRuntime implements AgentRuntime {
       )
       phase('boot-gate-passed')
       bootSettled = settled
-      launchAccount = this.apiKey === undefined ? codexAccountInNow(options.providerHome) : null
-      launchCopy = this.apiKey === undefined ? codexCopyIdentityIn(options.providerHome) : null
+      ;({ launchAccount, launchCopy } = signInAtLaunch(
+        this.signIn,
+        this.apiKey,
+        options.providerHome,
+      ))
       try {
         transport = this.transportFactory({
           cwd: ref.cwd,
@@ -1978,7 +1982,7 @@ export class CodexRuntime implements AgentRuntime {
       if (error instanceof AuthUnavailableError) throw error
       const noSuchSession = codexNoLongerHasTheThread(error, ref.sessionId, options.providerHome)
       throw new ResumeError(ref, `resume failed: ${errorMessage(error)}`, {
-        cause: noSuchSession ? error : aFailedStart(error),
+        cause: noSuchSession ? error : aFailedStart(error, options.agentTools?.server),
         noSuchSession,
       })
     } finally {

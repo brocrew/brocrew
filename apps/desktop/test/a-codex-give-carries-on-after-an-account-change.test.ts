@@ -15,8 +15,8 @@ import { openDatabase, type AppDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { eventTrimWriter, trimOldEvents } from '../src/main/db/event-retention'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
+import { DEFAULT_PROFILE_ID } from '../src/main/profiles'
 import {
-  DEFAULT_PROFILE_ID,
   createProviderAuthOps,
   deriveProviderHome,
   prepareProviderHome,

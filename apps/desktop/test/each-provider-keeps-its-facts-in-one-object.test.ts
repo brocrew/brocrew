@@ -92,10 +92,11 @@ describe('each provider keeps its facts in one object', () => {
       if (facts === undefined) throw new Error(`${provider} keeps no one object of its facts`)
       const { modules, unread } = bound()
 
-      for (const member of MODULE_FACTS)
+      for (const member of MODULE_FACTS.filter((name) => name !== 'authPolicy'))
         expect(modules[provider][member], member).toBe(Reflect.get(facts, member))
       expect(registry.providerDefinitions[provider]).toBe(facts)
       expect(registry.providerKnowledge[provider]).toBe(facts)
+      expect(modules[provider].authPolicy).toBe(registry.providerAuthPolicies[provider])
       expect(registry.providerAuthPolicies[provider]).toBe(Reflect.get(facts, 'authPolicy'))
       expect(unread).not.toHaveBeenCalled()
     },
@@ -111,12 +112,12 @@ describe('what sign-in and keys are built from is as it was', () => {
       const module = modules[provider]
 
       expect(Object.keys(module).sort()).toEqual(
-        [...MODULE_FACTS, 'auth', 'createRuntime', 'home', 'prepareLaunch'].sort(),
+        [...MODULE_FACTS, 'auth', 'home', 'prepareLaunch', 'runtimeFor'].sort(),
       )
       expect(Object.keys(module.auth).sort()).toEqual(was.auth)
       expect(Object.keys(module.home)).toEqual(['prepare'])
+      expect(module.authPolicy).toBe(registry.providerAuthPolicies[provider])
       expect(module.authPolicy).toBe(was.authPolicy)
-      expect(registry.providerAuthPolicies[provider]).toBe(was.authPolicy)
 
       const definition = registry.providerDefinitions[provider]
       expect(definition.signInKey('fern')).toBe(was.signInKey)

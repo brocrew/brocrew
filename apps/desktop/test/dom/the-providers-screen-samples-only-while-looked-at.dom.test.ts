@@ -8,7 +8,6 @@ import { nextTick, type Component } from 'vue'
 import SettingsScreen, {
   type SettingsTab,
 } from '../../src/renderer/src/components/SettingsScreen.vue'
-import { readingSays } from '../../src/renderer/src/lib/usage-limit'
 import type {
   ApiKeyStatus,
   AuthState,
@@ -197,23 +196,29 @@ function theScreen(
 }
 
 const card = async (m: Mounted, provider: Provider): Promise<HTMLElement> => {
-  const row = m.host.querySelector<HTMLButtonElement>(
-    `[data-cy="provider-row"][data-provider="${provider}"]`,
-  )
-  expect(row).not.toBeNull()
-  row!.click()
-  await flush()
   const el = m.host.querySelector<HTMLElement>(
     `[data-cy="provider-card"][data-provider="${provider}"]`,
   )
   expect(el, `no card for ${provider}`).not.toBeNull()
   return el!
 }
+/** The provider's Details sheet, opening it in place of another provider's. */
+const details = async (m: Mounted, provider: Provider): Promise<HTMLElement> => {
+  const own = await card(m, provider)
+  const open = m.host.querySelector<HTMLElement>('[data-cy="provider-details-sheet"]')
+  if (open !== null && own.contains(open)) return open
+  open?.querySelector<HTMLButtonElement>('[data-cy="close-overlay"]')!.click()
+  await flush()
+  own.querySelector<HTMLButtonElement>('[data-cy="provider-details"]')!.click()
+  await flush()
+  return own.querySelector<HTMLElement>('[data-cy="provider-details-sheet"]')!
+}
+/** Version and what is running are in the Details sheet; the rest is on the card. */
 const inCard = async (m: Mounted, provider: Provider, cy: string): Promise<HTMLElement> => {
-  await card(m, provider)
-  if (cy === 'provider-standing')
-    return m.q('provider-drawer').querySelector<HTMLElement>('[data-cy="provider-standing"]')!
-  const el = (await card(m, provider)).querySelector<HTMLElement>(`[data-cy="${cy}"]`)
+  const where = /^provider-(version|resources)/.test(cy)
+    ? await details(m, provider)
+    : await card(m, provider)
+  const el = where.querySelector<HTMLElement>(`[data-cy="${cy}"]`)
   expect(el, `no ${cy} on the ${provider} card`).not.toBeNull()
   return el!
 }
@@ -352,14 +357,15 @@ describe('§1 · 25cca325 · what is running is sampled only while a person can 
   it('⛔ leaving the screen clears the timer, the listeners and the subscription', async () => {
     const { m, runtime, unsubscribe } = theScreen()
     await flush()
-    // Two listeners: the screen's own, and the window's usage holder while this screen reads it.
-    expect(runtime.onProvidersChanged).toHaveBeenCalledTimes(2)
+    // The screen's own listener, the window's usage holder while this screen reads it, and each
+    // card's connections.
+    expect(runtime.onProvidersChanged).toHaveBeenCalledTimes(4)
     m.unmount()
     await vi.advanceTimersByTimeAsync(60_000)
     await flush()
     expect(runtime.providerResources).toHaveBeenCalledTimes(1)
-    // This screen was the holder's only reader, so both go.
-    expect(unsubscribe).toHaveBeenCalledTimes(2)
+    // This screen was the holder's only reader, so all of them go.
+    expect(unsubscribe).toHaveBeenCalledTimes(4)
     // ⚑ The window's own events no longer reach it.
     await leaveTheFront()
     await comeBack()
@@ -389,11 +395,9 @@ describe('§1 · 25cca325 · what is running is sampled only while a person can 
     await flush()
     expect(await running(m)).toContain('Couldn’t measure just now:')
     expect(await running(m)).toContain('ps did not answer within 2 s')
-    const row = m.host.querySelector<HTMLElement>(
-      '[data-cy="provider-row"][data-provider="claude"]',
-    )!
-    expect(row.textContent).not.toContain('2 agents running')
-    expect(row.textContent).toContain("Couldn't measure running agents")
+    const band = await inCard(m, 'claude', 'provider-band-facts')
+    expect(band.textContent).not.toContain('2 agents running')
+    expect(band.textContent).toContain('Couldn’t measure just now:')
   })
 })
 
@@ -404,14 +408,7 @@ describe('§2 · 25cca325 · the provider’s own change notices redraw the scre
     const { m, runtime, usageMoved, tell } = theScreen()
     await settled()
     expect(runtime.providerUsage).toHaveBeenCalledTimes(1)
-    // ⚑ The reset is said relative to now: the window's clock, or the screen's own minute clock when
-    // that is later — this fixture's clock is days behind the machine's.
-    expect(text(await inCard(m, 'claude', 'provider-usage-reading'))).toBe(
-      readingSays(FIVE_HOURS, Math.max(NOW, Date.now())),
-    )
-    await inCard(m, 'codex', 'provider-key')
-    expect(m.all('provider-usage-none')).toHaveLength(0)
-    expect(m.all('provider-usage-reading')).toHaveLength(0)
+    expect(m.all('provider-card')).toHaveLength(2)
     const checkedBefore = runtime.checkProviderAuth.mock.calls.slice()
     tell({ what: 'usage', provider: 'claude' })
     await settled()
@@ -428,11 +425,16 @@ describe('§2 · 25cca325 · the provider’s own change notices redraw the scre
       runtime.checkProviderAuth.mock.calls.filter(([one]) => one.provider === provider).length
     const keyAsked = (provider: Provider) =>
       runtime.apiKeyStatus.mock.calls.filter(([one]) => one.provider === provider).length
-    expect([asked('claude'), asked('codex')]).toEqual([1, 1])
+    // Every card is on the page, and each connection is asked once.
+    const opened = asked('claude')
+    expect(opened).toBe(1)
+    expect(asked('codex')).toBe(opened)
+    const keys = keyAsked('claude')
+    expect(keyAsked('codex')).toBe(keys)
     tell({ what: 'login', provider: 'codex' })
     await settled()
-    expect([asked('claude'), asked('codex')]).toEqual([1, 2])
-    expect([keyAsked('claude'), keyAsked('codex')]).toEqual([1, 2])
+    expect([asked('claude'), asked('codex')]).toEqual([opened, opened + 1])
+    expect([keyAsked('claude'), keyAsked('codex')]).toEqual([keys, keys + 1])
     // The window's usage holder reads usage again on a login, for every surface at once.
     expect(runtime.providerUsage).toHaveBeenCalledTimes(2)
     expect(usageMoved).not.toHaveBeenCalled()
@@ -477,10 +479,12 @@ describe('§2 · 25cca325 · the provider’s own change notices redraw the scre
     const said = await inCard(m, 'codex', 'provider-version-said')
     expect(text(said)).toBe(`Codex 0.160.0, the copy BroCrew carries, at ${path}.`)
     expect(said.classList.contains('warn')).toBe(false)
-    expect((await card(m, 'codex')).querySelector('[data-cy="provider-version-help"]')).toBeNull()
+    expect(
+      (await details(m, 'codex')).querySelector('[data-cy="provider-version-help"]'),
+    ).toBeNull()
     // ⚑ …and Claude's, a program a person installed, keeps its link.
     expect(
-      (await card(m, 'claude')).querySelector('[data-cy="provider-version-help"]'),
+      (await details(m, 'claude')).querySelector('[data-cy="provider-version-help"]'),
     ).not.toBeNull()
   })
 
@@ -519,7 +523,7 @@ describe('§2 · 25cca325 · the provider’s own change notices redraw the scre
     expect((await inCard(m, 'claude', 'provider-version-said')).classList.contains('warn')).toBe(
       false,
     )
-    expect(text(await inCard(m, 'claude', 'provider-standing'))).toBe('Ready')
+    expect(text(await inCard(m, 'claude', 'connection-status'))).toBe('Ready')
   })
 
   it('⚑ the control: older than tested is a warning', async () => {
@@ -547,7 +551,9 @@ describe('§2 · 25cca325 · the provider’s own change notices redraw the scre
       '2.1.245, installed with Homebrew, at /opt/homebrew/bin/claude',
     ])
     // ⚑ …and none is drawn where there is none.
-    expect((await card(m, 'codex')).querySelector('[data-cy="provider-version-others"]')).toBeNull()
+    expect(
+      (await details(m, 'codex')).querySelector('[data-cy="provider-version-others"]'),
+    ).toBeNull()
   })
 
   it('⚑ an update that landed is said: Updated to its version, from the one before', async () => {
@@ -562,7 +568,7 @@ describe('§2 · 25cca325 · the provider’s own change notices redraw the scre
     )
     // ⚑ …and nothing is said where nothing changed.
     expect(
-      (await card(m, 'codex')).querySelector('[data-cy="provider-version-updated"]'),
+      (await details(m, 'codex')).querySelector('[data-cy="provider-version-updated"]'),
     ).toBeNull()
   })
 

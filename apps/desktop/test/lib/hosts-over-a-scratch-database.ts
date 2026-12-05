@@ -20,7 +20,7 @@ export const providerConfigOf =
 
 /** One fake runtime per provider, shared by every host given it: a relaunch keeps its state. */
 export const oneRuntimePerProvider =
-  (runtimes: () => Map<string, FakeRuntime>): RuntimeHostDeps['createRuntime'] =>
+  (runtimes: () => Map<string, FakeRuntime>): NonNullable<RuntimeHostDeps['createRuntime']> =>
   (provider) => {
     const existing = runtimes().get(provider)
     if (existing) return existing
@@ -32,7 +32,7 @@ export const oneRuntimePerProvider =
 /** Provider homes laid out per profile: `provider-homes/default/<profile>/<provider>`. */
 export function homesPerProfileUnder(
   root: () => string,
-): Pick<RuntimeHostDeps, 'prepareProviderHome' | 'providerHomePath'> {
+): Required<Pick<RuntimeHostDeps, 'prepareProviderHome' | 'providerHomePath'>> {
   const home = (provider: string, profileId: string) =>
     join(root(), 'provider-homes', 'default', profileId, provider)
   return { prepareProviderHome: home, providerHomePath: home }
@@ -42,7 +42,7 @@ export function homesPerProfileUnder(
 export function oneProviderHomeUnder(
   root: () => string,
   provider: string,
-): Pick<RuntimeHostDeps, 'prepareProviderHome' | 'providerHomePath'> {
+): Required<Pick<RuntimeHostDeps, 'prepareProviderHome' | 'providerHomePath'>> {
   const home = () => join(root(), 'provider-homes', provider)
   return {
     prepareProviderHome: () => {
@@ -56,9 +56,11 @@ export function oneProviderHomeUnder(
 /** `homesUnder`'s homes and conversation folders under `root`, with the fixture config. */
 export function syntheticHomesUnder(
   root: () => string,
-): Pick<
-  RuntimeHostDeps,
-  'prepareProviderHome' | 'providerHomePath' | 'resolveCwd' | 'readProviderConfig'
+): Required<
+  Pick<
+    RuntimeHostDeps,
+    'prepareProviderHome' | 'providerHomePath' | 'resolveCwd' | 'readProviderConfig'
+  >
 > {
   return { ...homesUnder(root), readProviderConfig: fixtureProviderConfig }
 }

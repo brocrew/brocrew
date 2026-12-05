@@ -14,8 +14,9 @@ module.exports = {
       severity: 'error',
       from: {
         path: '^(apps/desktop/src/|packages/shared/src/)',
+        // A connection folder may reach its own provider's runtime; the rules below keep it there.
         pathNot:
-          '^apps/desktop/src/main/providers/(index\\.ts$|worker-safe\\.ts$|workspace-layout\\.mjs$|claude/|codex/)',
+          '^apps/desktop/src/main/(providers/(index\\.ts$|worker-safe\\.ts$|workspace-layout\\.mjs$|claude/|codex/)|connections/(claude|codex)/)',
       },
       to: {
         path: '^(apps/desktop/src/main/providers/(claude|codex)/|packages/runtime/src/(claude|codex)(/|\\.ts$))',
@@ -40,7 +41,7 @@ module.exports = {
       name: `${provider}-not-to-other-provider`,
       severity: 'error',
       from: {
-        path: `^(apps/desktop/src/main/providers/${provider}/|packages/runtime/src/${provider}(/|\\.ts$))`,
+        path: `^(apps/desktop/src/main/(providers|connections)/${provider}/|packages/runtime/src/${provider}(/|\\.ts$))`,
       },
       to: {
         path: `^(apps/desktop/src/main/providers/${providers[1 - index]}/|packages/runtime/src/${providers[1 - index]}(/|\\.ts$))`,

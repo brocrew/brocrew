@@ -23,6 +23,7 @@ import {
 import { readableError } from '../lib/session-record'
 import { ROLE_PROPERTIES } from '../lib/text-roles'
 import { useClientProviders } from '../client-provider/injection'
+import { useConnectionKinds } from '../composables/useConnectionKinds'
 import { useProviderNames } from '../composables/useProviderNames'
 import { useProviderConnections } from '../composables/useProviderConnections'
 import { useModelLists } from '../composables/useModelLists'
@@ -30,6 +31,7 @@ import ErrorDetails from './ErrorDetails.vue'
 
 const props = withDefaults(defineProps<ModelPickerProps>(), modelPickerDefaults)
 const providerName = useProviderNames(useClientProviders())
+const kinds = useConnectionKinds()
 const connectionMetadata = useProviderConnections()
 const words = modelPickerWords(providerName)
 const store = computed(() => props.lists ?? useModelLists())
@@ -94,6 +96,20 @@ function suppliedReady(provider: Provider): boolean | null {
     ? (props.readiness[provider] ?? null)
     : (store.value.choices(provider, props.profileId)?.ready ?? null)
 }
+// What a switch drafts has a row even where the list lacks it: the shown pick on its own
+// connection, else the pick the connection being read starts on. Never the live draft.
+function thePickItsRowsHold(provider: Provider): PickedModel | null {
+  const held = startsOn.value
+  const connectionId = readConnection(provider)
+  if (
+    held?.provider === provider &&
+    ((!props.chooseConnection && held.connectionId === undefined) ||
+      held.connectionId === connectionId)
+  )
+    return held
+  const own = store.value.choices(provider, props.profileId, connectionId)?.defaultModel
+  return own ? { provider, model: own.model, effort: own.effort } : null
+}
 const sections = computed(() =>
   props.providers.map((provider) =>
     modelPickerSection(
@@ -105,10 +121,7 @@ const sections = computed(() =>
         provider in resolvedReadiness.value
         ? (resolvedReadiness.value[provider] ?? null)
         : suppliedReady(provider),
-      (!props.chooseConnection && startsOn.value?.connectionId === undefined) ||
-        startsOn.value?.connectionId === readConnection(provider)
-        ? startsOn.value
-        : null,
+      thePickItsRowsHold(provider),
       props.capabilities,
       providerName(provider),
       props.chooseConnection && selectedProvider.value === provider
@@ -116,6 +129,7 @@ const sections = computed(() =>
         : undefined,
       readConnection(provider),
       props.recordedConnection ? shownConnection(provider) : undefined,
+      (connectionId) => kinds.signsIn(provider, connectionId),
     ),
   ),
 )
@@ -431,7 +445,7 @@ async function open(): Promise<void> {
     const afresh =
       held?.state === 'answered' &&
       held.connections?.some(
-        (row) => row.authMethod === 'sign-in' && row.auth && row.auth.state !== 'usable',
+        (row) => kinds.signsIn(provider, row.id) && row.auth && row.auth.state !== 'usable',
       )
     return store.value.read(provider, props.profileId, {
       once: suppliedReady(provider) === true,
@@ -733,7 +747,7 @@ async function focusAddOpen(provider: Provider): Promise<void> {
                 connection.name
               }}</span>
               <span class="tag" data-cy="model-picker-connection-status">{{
-                connectionStatus(connection.authMethod, connection.auth)
+                connectionStatus(kinds.signsIn(section.provider, connection.id), connection.auth)
               }}</span>
             </label>
           </template>

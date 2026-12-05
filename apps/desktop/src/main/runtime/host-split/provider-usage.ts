@@ -1,5 +1,4 @@
 import {
-  compatibilityConnectionId,
   type Provider,
   type ProviderConnection,
   providerRecord,
@@ -32,7 +31,7 @@ import type { RuntimeHostDeps } from '../host-dependencies'
 
 type ProviderUsageDeps = Pick<
   RuntimeHostDeps,
-  'accountsKept' | 'listConnections' | 'listProcesses' | 'usageKept'
+  'accountsKept' | 'door' | 'listProcesses' | 'usageKept'
 >
 
 /** What ProviderUsage reaches in RuntimeHost, each read only when called. */
@@ -551,12 +550,11 @@ export class ProviderUsage {
    * ({@link takeTheUsage}). Otherwise they are forgotten ({@link forgetTheUsage}).
    */
   doubtTheUsage(provider: Provider): void {
-    const metadata = this.deps.listConnections?.() ?? []
     const forgotten = new Set<string | null>()
     const unconfirmed = this.usageUnconfirmed.get(provider) ?? new Set<string | null>()
     let moved = false
     for (const connectionId of this.usage.get(provider)?.keys() ?? []) {
-      if (this.usageAuthMethod(provider, connectionId, metadata) === 'api-key') continue
+      if (this.readOnAKey(provider, connectionId) === true) continue
       const held = this.oneAccountHeld(provider, connectionId)
       if (held === undefined || held !== this.knownAccount?.id) forgotten.add(connectionId)
       else if (!unconfirmed.has(connectionId)) {
@@ -605,27 +603,20 @@ export class ProviderUsage {
     method: ProviderConnection['authMethod'],
     inScope: (connectionId: string | null) => boolean,
   ): void {
-    const metadata = this.deps.listConnections?.() ?? []
     const changed = new Set(
       [...(this.usage.get(provider)?.keys() ?? [])].filter((id) => {
-        const known = this.usageAuthMethod(provider, id, metadata)
-        return inScope(id) && (known === null || known === method)
+        const onAKey = this.readOnAKey(provider, id)
+        return inScope(id) && (onAKey === undefined || onAKey === (method === 'api-key'))
       }),
     )
     this.forgetTheUsage(provider, changed)
   }
 
-  private usageAuthMethod(
-    provider: Provider,
-    connectionId: string | null,
-    metadata: readonly ProviderConnection[],
-  ): ProviderConnection['authMethod'] | null {
-    if (connectionId === null) return null
-    const row = metadata.find((row) => row.provider === provider && row.id === connectionId)
-    if (row) return row.authMethod
-    for (const method of ['sign-in', 'api-key'] as const)
-      if (connectionId === compatibilityConnectionId(provider, method)) return method
-    return null
+  /** Whether a reading's connection takes a key; undefined for none, or one since removed. */
+  private readOnAKey(provider: Provider, connectionId: string | null): boolean | undefined {
+    const door = this.deps.door
+    if (connectionId === null || door === undefined) return undefined
+    return door.removed(provider, connectionId) ? undefined : door.runsOnAKey(connectionId)
   }
 
   /** An exact recorded account, absent, or ambiguous; never infer it from the latest launch. */

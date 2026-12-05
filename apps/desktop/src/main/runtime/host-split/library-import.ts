@@ -19,7 +19,7 @@ import type { DiscoveredRowTerms, LibraryAdoption } from '../../database/library
 import { asyncLibraryAdoption } from '../../database/sqlite/ledger/library-adoption'
 import type { StarredConversations } from '../../database/starred-conversations'
 import { asyncStarredConversations } from '../../database/sqlite/starring'
-import { DEFAULT_PROFILE_ID } from '../../connections/homes'
+import { DEFAULT_PROFILE_ID } from '../../profiles'
 import type { Provider } from '@brobot2/shared'
 import { readLines } from '../../archive/native-file'
 import {
@@ -79,6 +79,7 @@ export class LibraryImport {
   constructor(
     private readonly deps: { readonly store: SessionStore } & Pick<
       RuntimeHostDeps,
+      | 'door'
       | 'discoverSessions'
       | 'indexedDescriptions'
       | 'nativeTranscriptPath'
@@ -158,6 +159,7 @@ export class LibraryImport {
       // R87's close-receipt timeout — is not live here.
       mayName: (id) => this.host.runningStateOf(id) === 'not-running',
       newId: () => this.deps.newSessionId(),
+      connectionIdFor: (provider) => this.deps.door?.chosen(provider).id,
     }
     for (const session of found) {
       // One operation a row: the lookup, the naming, the refresh and the insert, each as its own
@@ -565,6 +567,7 @@ export class LibraryImport {
               adoption: this.adoption,
               generations: this.generations,
               newSessionId: () => this.deps.newSessionId(),
+              connectionIdFor: (provider) => this.deps.door?.chosen(provider).id,
               lines: (path) => (from, maxLines) => {
                 try {
                   return readLines(path, from, maxLines)

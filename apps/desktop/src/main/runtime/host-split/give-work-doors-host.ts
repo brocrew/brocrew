@@ -8,7 +8,7 @@ import type {
 import type { KeptFiles } from '../kept-files'
 import type { RuntimeHostDeps } from '../host-dependencies'
 import type { SessionSlot } from './session-slot'
-import type { ModelCatalogues } from '../../connections/catalogues'
+import type { ModelCatalogues } from '../../models/catalogues'
 import type { AgentCreationBook } from '../../database/agents'
 import type { RowsUnread } from '../../../shared/rows-unread'
 import type { StateLedger, WorkOutOf } from '../work-records'

@@ -239,6 +239,33 @@ for (const provider of ['claude', 'codex'] as const) {
     await takeB(f, provider, true)
   })
 
+  it(`${provider}: switching to a connection whose own pick it does not list draws that pick, marked`, async () => {
+    const b = pending()
+    const kept = { model: `${provider}-kept-model`, effort: 'b-low' }
+    b.resolve({ ...answer(provider, idOf(provider, 'b')), defaultModel: kept })
+    const f = await fixture(provider, { b })
+    await open(f.m)
+    select(f.m, idOf(provider, 'b'))
+    await settle()
+    const rows = f.m.all('model-picker-row')
+    expect(rows.map((row) => row.dataset.model)).toEqual([modelOf(provider, 'b'), kept.model])
+    expect(rows[1]!.querySelector<HTMLInputElement>('input')!.checked).toBe(true)
+    expect(rows[1]!.textContent).toContain('no longer listed')
+    // Choosing another row leaves the kept one there to go back to.
+    rows[0]!.querySelector<HTMLInputElement>('input')!.click()
+    await settle()
+    expect(f.m.all('model-picker-row')).toHaveLength(2)
+    f.m.all('model-picker-row')[1]!.querySelector<HTMLInputElement>('input')!.click()
+    await settle()
+    f.m.q('model-picker-take').click()
+    await settle()
+    expect(f.take).toHaveBeenCalledExactlyOnceWith({
+      provider,
+      connectionId: idOf(provider, 'b'),
+      ...kept,
+    })
+  })
+
   it(`${provider}: a late old model read cannot replace a newer selected connection`, async () => {
     const a = pending()
     const f = await fixture(provider, { a })

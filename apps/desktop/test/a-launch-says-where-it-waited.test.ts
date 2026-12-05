@@ -399,7 +399,8 @@ describe('a launch says where it waited', () => {
       expect(ended()).toHaveLength(0)
       await vi.advanceTimersByTimeAsync(1)
       expect(await failure).toMatchObject({
-        message: expect.stringContaining('no further launch progress for 15s'),
+        message:
+          'BroCrew observed no further launch progress for 15s, so it stopped waiting and requested cancellation. No conversation was made: start it again.',
       })
       expect(lines).toMatchObject([
         { stage: 'began', opening: 'fresh', timeoutMs: 15_000 },

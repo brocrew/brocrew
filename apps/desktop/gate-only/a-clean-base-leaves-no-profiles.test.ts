@@ -17,9 +17,9 @@ import {
   DEFAULT_PROFILE_ID,
   HOME_FOLDER,
   listProfileIds,
-  prepareProviderHome,
   providerHomesRoot,
-} from '../src/main/connections/homes'
+} from '../src/main/profiles'
+import { prepareProviderHome } from '../src/main/connections/homes'
 import {
   fixture,
   mustNameScratch,

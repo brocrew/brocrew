@@ -1,0 +1,17 @@
+import type {
+  ClaudeApiKeyProviderAsync,
+  ClaudeAuthTokenProvider,
+  ClaudeAuthTokenProviderAsync,
+} from './auth'
+
+/** What a Claude program is started with: a connection fills it, the runtime reads it. */
+export interface ClaudeStart {
+  /** The key a launch runs on; absent or null: it runs on the login. */
+  readonly apiKeyProvider?: ClaudeApiKeyProviderAsync
+  /** The login a launch runs on, read when there is no key. */
+  readonly launchTokenProvider: ClaudeAuthTokenProvider | ClaudeAuthTokenProviderAsync
+  /** The login now, read without blocking before each turn. */
+  readonly authTokenProviderAsync: ClaudeAuthTokenProviderAsync
+  /** What a person reads when there is nothing to run on. */
+  readonly whyNoLogin: () => string
+}

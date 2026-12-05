@@ -16,19 +16,23 @@ import {
   type KeptProfileExecution,
 } from '../../src/main/profile-execution-file'
 import type { ProviderAuthOps } from '../../src/main/providers/auth-operations'
-import type { ApiKeys } from '../../src/main/runtime/api-keys'
+import type { ApiKeys } from '../../src/main/connections/secrets'
 import {
   RuntimeHost,
   type RuntimeEventSink,
   type RuntimeHostDeps,
 } from '../../src/main/runtime/runtime-host'
 import { neutralHostDeps } from '../lib/host-fixture'
+import { withADoor } from './a-door'
+import type { DoorPieces } from './a-door'
 
 export let db: AppDatabase
 export const saved = new Set<Provider>()
 export const signedOut = new Set<Provider>()
 export let dir: string
 export let host: RuntimeHost
+/** Session ids stay distinct across the hosts one case opens over its database. */
+let sessionNumber = 0
 export const sink: RuntimeEventSink = {
   ownerId: 'fictional-window',
   aPersonIsBehindIt: true,
@@ -42,6 +46,7 @@ export function useConnectionWorld(): void {
   beforeEach(() => {
     saved.clear()
     signedOut.clear()
+    sessionNumber = 0
     dir = mkdtempSync(join(tmpdir(), 'brocrew-connections-'))
     db = openDatabase(':memory:')
     applyMigrations(
@@ -69,7 +74,6 @@ export function fixture(
     revisionOf?: (provider: Provider) => number
   } = { revision: 0 }
   const rawRuntimes: FakeRuntime[] = []
-  let number = 0
   const prepare = vi.fn<(provider: Provider, profile: string) => string | Promise<string>>(
     (provider, profile) => {
       const home = join(dir, profile, provider)
@@ -82,6 +86,7 @@ export function fixture(
       provider,
       connectionId: id,
       keySaved: saved.has(provider),
+      addedKeySaved: (connectionId) => apiKeys?.status(provider, connectionId).set === true,
       signInHeld: () => !signedOut.has(provider),
     })
   const connectionFor = vi.fn(resolve)
@@ -107,7 +112,7 @@ export function fixture(
     prepareProviderHome: prepare,
     providerHomePath: (provider: Provider, profile: string) => join(dir, profile, provider),
     resolveCwd: () => dir,
-    newSessionId: () => `fictional-session-${++number}`,
+    newSessionId: () => `fictional-session-${++sessionNumber}`,
     readProviderConfig: (_provider: Provider, home: string) => ({
       home,
       homeEnv: 'CLAUDE_CONFIG_DIR',
@@ -119,15 +124,19 @@ export function fixture(
   if (namedConnections) Reflect.set(deps, 'connectionFor', connectionFor)
   const revision = vi.fn((provider: Provider) => state.revisionOf?.(provider) ?? state.revision)
   Reflect.set(deps, 'connectionRevision', revision)
-  const prepared = vi.fn<NonNullable<RuntimeHostDeps['prepareProviderLaunch']>>(
+  const prepared = vi.fn<NonNullable<DoorPieces['prepareProviderLaunch']>>(
     async (provider: Provider, profile: string, connection) => {
-      if (connection?.authMethod === 'api-key' && !saved.has(provider))
+      if (
+        connection?.authMethod === 'api-key' &&
+        !saved.has(provider) &&
+        apiKeys?.status(provider, connection.id).set !== true
+      )
         throw new AuthUnavailableError(provider, 'The selected API key is unavailable')
       return { home: await prepare(provider, profile), runtime: create(provider) }
     },
   )
   Reflect.set(deps, 'prepareProviderLaunch', prepared)
-  host = new RuntimeHost(deps)
+  host = new RuntimeHost(withADoor(deps))
   return { store, prepare, create, connectionFor, revision, state, deps, rawRuntimes, prepared }
 }
 

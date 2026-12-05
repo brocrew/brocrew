@@ -34,6 +34,7 @@ export function asyncLibraryAdoption(
         profileId: session.profileId,
         updatedAt: session.updatedAt,
         createdAt: session.createdAt,
+        connectionId: terms.connectionIdFor(session.provider),
         // Recorded here or nowhere: discovery reads the descent only while the provider holds the thread.
         ...(session.child ? { child: session.child } : {}),
       })

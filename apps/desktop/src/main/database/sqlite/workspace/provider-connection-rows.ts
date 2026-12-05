@@ -39,17 +39,83 @@ export function connectionIdNamed(
   return row?.id
 }
 
-/** Store a row's name and description. */
+/** Store a row's name and description; `false` when the provider already has one by this name. */
 export function nameConnectionRow(
   db: AppDatabase,
   row: { readonly id: string; readonly provider: string },
   name: string,
   description: string | null,
 ): boolean {
+  return unlessTheNameIsTaken(() =>
+    db
+      .prepare(
+        'UPDATE provider_connection SET name = ?, description = ? WHERE id = ? AND provider = ?',
+      )
+      .run(name, description, row.id, row.provider),
+  )
+}
+
+/** The enabled rows, a provider's or all: the built-in rows, then each as it was added. */
+export function enabledConnectionRows(db: AppDatabase, provider?: string): ConnectionRow[] {
+  return db
+    .prepare(
+      `SELECT id, provider, name, description, auth_method, credential_source, base_url, enabled, contract_version
+       FROM provider_connection
+       WHERE enabled = 1 AND (provider = @provider OR @provider IS NULL)
+       ORDER BY id NOT IN (provider || ':sign-in', provider || ':api-key'),
+         id <> provider || ':sign-in', rowid`,
+    )
+    .all({ provider: provider ?? null }) as ConnectionRow[]
+}
+
+/** Store a new row; `false` when the provider already has one by this name. */
+export function insertConnectionRow(db: AppDatabase, row: ConnectionRow): boolean {
+  return unlessTheNameIsTaken(() =>
+    db
+      .prepare(
+        `INSERT INTO provider_connection
+           (id, provider, name, description, auth_method, credential_source, base_url, enabled, contract_version)
+         VALUES (@id, @provider, @name, @description, @auth_method, @credential_source, @base_url, @enabled, @contract_version)`,
+      )
+      .run(row),
+  )
+}
+
+/** Whether a conversation or an agent records this connection. */
+export function connectionIsRecorded(db: AppDatabase, id: string): boolean {
+  return (
+    db
+      .prepare(
+        `SELECT 1 FROM provider_session WHERE connection_id = @id
+         UNION ALL SELECT 1 FROM agent_identity WHERE connection_id = @id LIMIT 1`,
+      )
+      .get({ id }) !== undefined
+  )
+}
+
+/** Move what conversations and agents record from one connection to another. */
+export function moveConnectionRecords(db: AppDatabase, from: string, to: string): void {
+  for (const table of ['provider_session', 'agent_identity'])
+    db.prepare(`UPDATE ${table} SET connection_id = @to WHERE connection_id = @from`).run({
+      from,
+      to,
+    })
+}
+
+export function deleteConnectionRow(db: AppDatabase, id: string): void {
+  db.prepare('DELETE FROM provider_connection WHERE id = ?').run(id)
+}
+
+/** Disable a row under a new name; `false` when the provider already has one by this name. */
+export function disableConnectionRow(db: AppDatabase, id: string, name: string): boolean {
+  return unlessTheNameIsTaken(() =>
+    db.prepare('UPDATE provider_connection SET name = ?, enabled = 0 WHERE id = ?').run(name, id),
+  )
+}
+
+function unlessTheNameIsTaken(write: () => unknown): boolean {
   try {
-    db.prepare(
-      'UPDATE provider_connection SET name = ?, description = ? WHERE id = ? AND provider = ?',
-    ).run(name, description, row.id, row.provider)
+    write()
     return true
   } catch (error) {
     if (error instanceof Database.SqliteError && error.code === 'SQLITE_CONSTRAINT_UNIQUE')

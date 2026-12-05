@@ -6,7 +6,10 @@ import { compatibilityConnectionId, providerRecord, type Provider } from '@brobo
 import type { RunningConversation } from '../../src/renderer/src/composables/useWhoCalledWhom'
 import { providerConnectionFixtures, providersBridge } from '../../look/fixtures/providers'
 import { unmountAll } from './harness'
-import { createModelLists } from '../lib/provider-launch-fixture'
+import { createModelLists, launchFacts } from '../lib/provider-launch-fixture'
+import type { ClientProviderApi } from '../../src/shared/client-provider-api'
+import { desktopProviderApi } from '../../src/renderer/src/client-provider/window'
+import { useModelLists } from '../../src/renderer/src/composables/useModelLists'
 import type { ProviderUsageReading } from '../../src/shared/runtime-ipc'
 import { providePlaceNavigator } from '../../src/renderer/src/composables/usePlaceNavigator'
 
@@ -71,6 +74,36 @@ export function runningSignInFixtures(): RunningConversation[] {
       connectionId: row.id,
       state: { is: 'idle' as const },
     }))
+}
+
+/** A launch read that names these rows as the set-up connections, each usable. */
+export function launchReadNaming(
+  rows: readonly ProviderConnection[],
+): ClientProviderApi['providerLaunchChoices'] {
+  return async ({ provider }) => ({
+    ...launchFacts(
+      { provider, notAsked: null, standIn: null, models: [], lastPicked: null, startsOn: null },
+      { state: 'usable', login: 'account', expiresAt: null },
+    ),
+    connections: offered(rows.filter((row) => row.provider === provider)),
+  })
+}
+
+/**
+ * The read the screen makes as it arrives, into the holder the title bar takes its set-up
+ * connections from. The title bar reads nothing of its own.
+ */
+export async function readSetUpConnections(
+  api: ClientProviderApi = desktopProviderApi,
+): Promise<void> {
+  const lists = useModelLists(api)
+  await lists.read('claude')
+  await lists.read('codex')
+}
+
+/** Fictional sign-in connections: what is set up where no key is saved. */
+export function signInConnections(): ProviderConnection[] {
+  return providerConnectionFixtures().filter((row) => row.authMethod === 'sign-in')
 }
 
 /** These fictional readings belong to the fixture's compatibility sign-ins. */

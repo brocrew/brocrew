@@ -7,7 +7,7 @@ import type { Provider, ProviderConnection } from '@brobot2/shared'
 import type { ProviderSignIn } from '@brobot2/runtime/provider-module'
 import type { ProviderAuthOps } from '../src/main/providers/auth-operations'
 import type { ProviderHomePaths } from '../src/main/providers/module'
-import { codexAuth } from '../src/main/providers/codex'
+import { codexAuth } from '../src/main/connections/codex/by-connection'
 import { providerAuthFromHomes } from '../src/main/providers'
 import {
   listProviderConnections,
@@ -18,6 +18,7 @@ import { executeRuntimeCommand } from '../src/main/runtime/ipc'
 import { claimResource } from '../src/main/runtime/held-resources'
 import { aServiceWorld, type AServiceWorld } from './helpers/a-service-world'
 import { neutralHostDeps, fixtureProviderConfig } from './lib/host-fixture'
+import { withADoor } from './helpers/a-door'
 
 type Start = (
   provider: Provider,
@@ -83,11 +84,8 @@ function fixture(held = false, resolver = true) {
     if (!row) throw new ProviderConnectionUnavailable()
     return row
   })
-  const home = (profile: string, row?: ProviderConnection) =>
-    join(world.folder, 'fictional-login-homes', profile, row?.id ?? 'legacy')
-  const credentialHome = vi.fn((_provider: Provider, profile: string, row?: ProviderConnection) =>
-    home(profile, row),
-  )
+  const home = (profile: string) => join(world.folder, 'fictional-login-homes', profile)
+  const credentialHome = vi.fn((_provider: Provider, profile: string) => home(profile))
   const completed = deferred<Awaited<ProviderSignIn['completed']>>()
   release.push(() => completed.resolve(outcome))
   if (!held) completed.resolve(outcome)
@@ -115,21 +113,23 @@ function fixture(held = false, resolver = true) {
     replaceARefusedCopy: unexpected,
     check: unexpected,
   }
-  host = new RuntimeHost({
-    ...neutralHostDeps(() => world.folder),
-    store: world.store,
-    newSessionId: () => 'fictional-oauth-session',
-    createRuntime: () => new FakeRuntime('codex'),
-    prepareProviderHome: unexpected,
-    providerHomePath: (_p, profile) => home(profile),
-    providerAuth: ops,
-    ...(resolver ? { connectionFor: selected } : {}),
-    openExternal: browser,
-    providersMoved: changed,
-    listProfiles: () => ['brobot', 'fern', 'pine'],
-    resolveCwd: () => world.folder,
-    readProviderConfig: fixtureProviderConfig,
-  })
+  host = new RuntimeHost(
+    withADoor({
+      ...neutralHostDeps(() => world.folder),
+      store: world.store,
+      newSessionId: () => 'fictional-oauth-session',
+      createRuntime: () => new FakeRuntime('codex'),
+      prepareProviderHome: unexpected,
+      providerHomePath: (_p, profile) => home(profile),
+      providerAuth: ops,
+      ...(resolver ? { connectionFor: selected } : {}),
+      openExternal: browser,
+      providersMoved: changed,
+      listProfiles: () => ['brobot', 'fern', 'pine'],
+      resolveCwd: () => world.folder,
+      readProviderConfig: fixtureProviderConfig,
+    }),
+  )
   const run = (id?: string, provider: Provider = 'codex') =>
     executeRuntimeCommand(host, world.window, {
       kind: 'signInProvider',
@@ -164,8 +164,8 @@ for (const alias of [false, true]) {
     })
     expect(f.selected).toHaveBeenCalledExactlyOnceWith('codex', alias ? f.a.name : f.a.id)
     expect(f.credentialHome.mock.calls).toEqual([
-      ['codex', 'fern', f.a],
-      ['codex', 'fern', f.a],
+      ['codex', 'fern'],
+      ['codex', 'fern'],
     ])
     expect(f.start).toHaveBeenCalledExactlyOnceWith('codex', 'fern', expect.any(AbortSignal), f.a)
     expect(f.start.mock.calls[0]?.[3]).toBe(f.a)
@@ -248,14 +248,14 @@ it('selected home and provider port stay held until the sign-in teardown actuall
   f.cancel.mockImplementation(() => teardown.promise)
   const running = f.run(f.a.id)
   await vi.waitFor(() => expect(f.cancel).toHaveBeenCalledOnce())
-  for (const key of [`credential:${f.home('fern', f.a)}`, 'oauth:codex']) {
+  for (const key of [`credential:${f.home('fern')}`, 'oauth:codex']) {
     const held = claimResource(key, 'Fictional next gesture')
     if (held.ok) held.claim.release()
     expect(held.ok).toBe(false)
   }
   teardown.resolve()
   expect(await running).toMatchObject({ success: true })
-  for (const key of [`credential:${f.home('fern', f.a)}`, 'oauth:codex']) {
+  for (const key of [`credential:${f.home('fern')}`, 'oauth:codex']) {
     const free = claimResource(key, 'Fictional next gesture')
     expect(free.ok).toBe(true)
     if (free.ok) free.claim.release()
@@ -268,9 +268,7 @@ function nativeFixture(status: 'saved' | 'throws' | 'unset') {
     if (status === 'throws') throw new Error('Fictional unreadable status')
     return status === 'saved'
   })
-  const homeOf = vi.fn((profile: string, id?: string) =>
-    join(world.folder, 'fictional-native-login', profile, id ?? 'legacy'),
-  )
+  const homeOf = vi.fn((profile: string) => join(world.folder, 'fictional-native-login', profile))
   const paths: ProviderHomePaths = {
     managedRoot: world.folder,
     defaultProfile: 'brobot',
@@ -336,10 +334,7 @@ for (const adapted of [false, true]) {
         state: { state: 'usable', login: 'account' },
       })
       expect(f.keyPresence).not.toHaveBeenCalled()
-      expect(f.homeOf.mock.calls).toEqual([
-        ['brobot', f.a.id],
-        ['brobot', f.a.id],
-      ])
+      expect(f.homeOf.mock.calls).toEqual([['brobot'], ['brobot']])
       expect(f.login).toHaveBeenCalledWith(
         expect.any(Function),
         expect.stringMatching(/\.login-/),

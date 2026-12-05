@@ -42,7 +42,6 @@ type Options = {
   unreadable?: boolean
   saved?: boolean
   signIn?: AuthState
-  extra?: boolean
   readings?: readonly ProviderUsageReading[]
   limit?: ProviderCondition | null
 }
@@ -79,8 +78,6 @@ async function drawer(provider: Provider, options: Options = {}) {
       ...row,
       name: row.authMethod === 'sign-in' ? 'Fictional sign-in' : 'Fictional key',
     }))
-  if (options.extra)
-    rows.push({ ...rows[0]!, id: 'fictional-additional-sign-in', name: 'Fictional additional' })
   window.api.runtime.providerConnections = async () => rows
   const copy = vi.fn<RuntimeBridge['reprovisionProviderAuth']>(async () => 'replaced' as const)
   const signIn = vi.fn<RuntimeBridge['signInProvider']>(async () => ({
@@ -153,12 +150,18 @@ async function drawer(provider: Provider, options: Options = {}) {
 function entry(m: Mounted, name: string): HTMLElement {
   const row = m
     .all('provider-connection')
-    .find((one) => one.querySelector('strong')?.textContent?.endsWith(` · ${name}`))
+    .find((one) => one.querySelector('strong')?.textContent === name)
   expect(row, `the ${name} connection entry`).toBeDefined()
   return row!
 }
+/** The open connection's named fact, such as its kind. */
+const fact = (row: HTMLElement, label: string): string | undefined =>
+  [...row.querySelectorAll('.facts > div')]
+    .find((one) => one.querySelector('dt')?.textContent === label)
+    ?.querySelector('dd')
+    ?.textContent?.trim()
 const state = (row: HTMLElement) =>
-  `${row.querySelector('.meta')?.textContent?.trim().split(' · ')[0]} · ${row.querySelector('[data-cy=connection-status]')?.textContent?.trim()}`
+  `${fact(row, 'Kind')} · ${row.querySelector('[data-cy=connection-status]')?.textContent?.trim()}`
 
 for (const provider of ['claude', 'codex'] as const) {
   for (const unreadable of [false, true]) {
@@ -170,8 +173,7 @@ for (const provider of ['claude', 'codex'] as const) {
         connectionId: f.id,
       })
       const login = entry(f.m, 'Fictional sign-in')
-      expect(state(login)).toBe('Sign-in · Ready')
-      expect(login.querySelector('.meta')?.textContent).toContain('Sign-in')
+      expect(state(login)).toBe('Subscription · Ready')
       expect(login.textContent).not.toContain('Runs on the saved API key')
       expect(login.textContent).not.toContain('Models not checked.')
       expect(state(entry(f.m, 'Fictional key'))).toBe(
@@ -186,7 +188,7 @@ for (const provider of ['claude', 'codex'] as const) {
 
   it(`${provider}: a global usable key does not make the stale sign-in row ready`, async () => {
     const f = await drawer(provider, { signIn: STALE })
-    expect(state(entry(f.m, 'Fictional sign-in'))).toBe('Sign-in · Needs sign-in')
+    expect(state(entry(f.m, 'Fictional sign-in'))).toBe('Subscription · Needs sign-in')
     expect(entry(f.m, 'Fictional sign-in').textContent).toContain(STALE.reason)
     const before = f.auth.mock.calls.length
     f.m.q('sign-in-check').click()
@@ -215,7 +217,7 @@ for (const provider of ['claude', 'codex'] as const) {
     const f = await drawer(provider)
     const key = entry(f.m, 'Fictional key')
     expect(key.textContent).not.toContain('outranks')
-    expect(key.querySelector('.meta')?.textContent).toContain('API key · saved')
+    expect(fact(key, 'Saved')).toBeDefined()
     if (provider === 'claude') {
       expect(f.m.host.querySelector('[data-cy=provider-login-renewal]')).toBeNull()
     }
@@ -224,13 +226,18 @@ for (const provider of ['claude', 'codex'] as const) {
 
   it(`${provider}: an empty key entry describes an explicit connection choice`, async () => {
     const f = await drawer(provider, { saved: false })
-    const key = entry(f.m, 'Fictional key')
-    expect(key.querySelector('[data-cy=provider-key-none]')).toBeNull()
-    expect(
-      key.querySelector<HTMLInputElement>('[data-cy=provider-key-input]')?.placeholder,
-    ).toContain('API key')
-    expect(state(key)).toBe('API key · Not checked')
-    expect(state(entry(f.m, 'Fictional sign-in'))).toBe('Sign-in · Ready')
+    // The page asks about the connection it reads; with no key that is the sign-in.
+    await f.overview.check()
+    await settle()
+    // A key that isn't saved is not listed; the add menu offers one.
+    expect(f.m.all('provider-connection')).toHaveLength(1)
+    f.m.q('connection-add').click()
+    await settle()
+    f.m.q('connection-add-api-key').click()
+    await settle()
+    expect(f.m.host.querySelector('[data-cy=provider-key-none]')).toBeNull()
+    expect((f.m.q('provider-key-input') as HTMLInputElement).placeholder).toContain('API key')
+    expect(state(entry(f.m, 'Fictional sign-in'))).toBe('Subscription · Ready')
     expect(f.overview.auth.value).toEqual(ACCOUNT)
     expect(f.save).not.toHaveBeenCalled()
     expect(f.remove).not.toHaveBeenCalled()
@@ -250,14 +257,6 @@ for (const provider of ['claude', 'codex'] as const) {
     expect(f.auth.mock.calls).toEqual(before)
     expect(f.save).not.toHaveBeenCalled()
     expect(f.remove).not.toHaveBeenCalled()
-  })
-
-  it(`${provider}: additional rows borrow neither builtin auth nor controls`, async () => {
-    const f = await drawer(provider, { extra: true })
-    const additional = entry(f.m, 'Fictional additional')
-    expect(state(additional)).toBe('Sign-in · Not checked')
-    expect(additional.querySelectorAll('button, input, meter')).toHaveLength(0)
-    expect(additional.textContent).not.toContain('Models not checked.')
   })
 }
 
@@ -346,7 +345,7 @@ it('a successful scoped probe remains ready when the independent overview refres
   })
   f.m.q('sign-in-check').click()
   await settle()
-  expect(state(entry(f.m, 'Fictional sign-in'))).toBe('Sign-in · Ready')
+  expect(state(entry(f.m, 'Fictional sign-in'))).toBe('Subscription · Ready')
   expect(f.overview.auth.value).toEqual({
     state: 'unknown',
     reason: 'The fictional overview read failed.',
@@ -369,62 +368,11 @@ it('keeps the localized expiry on the builtin sign-in entry', async () => {
   const expiresAt = Date.UTC(2026, 11, 15, 12)
   const { m } = await drawer('codex', {
     signIn: { state: 'usable', login: 'account', expiresAt },
-    extra: true,
   })
   const day = localFormat({ day: 'numeric', month: 'long', year: 'numeric' })(expiresAt)
-  expect(entry(m, 'Fictional sign-in').querySelector('.meta')?.textContent).toContain(
-    `Until ${day}`,
-  )
-  expect(entry(m, 'Fictional key').querySelector('.meta')?.textContent).not.toContain(day)
-  expect(entry(m, 'Fictional additional').querySelector('.meta')?.textContent).not.toContain(day)
+  expect(fact(entry(m, 'Fictional sign-in'), 'Until')).toBe(day)
+  expect(entry(m, 'Fictional key').textContent).not.toContain(day)
 })
-
-for (const provider of ['claude', 'codex'] as const) {
-  for (const hasOwn of [true, false]) {
-    it(`${provider}: the sign-in entry ${hasOwn ? 'shows only its attributed figures' : 'stays unknown without an attributed reading'}`, async () => {
-      const now = Date.now()
-      const reading = (usedPercent: number, connectionId?: string): ProviderUsageReading => ({
-        window: 'seven_day',
-        usedPercent,
-        resetsAt: now + 3_600_000,
-        at: now,
-        period: { word: 'weekly', durationMs: 7 * 24 * 3_600_000, bucket: false, bucketName: null },
-        ...(connectionId === undefined ? {} : { connectionId }),
-      })
-      const ownId = compatibilityConnectionId(provider, 'sign-in')
-      const f = await drawer(provider, {
-        readings: [
-          reading(99, compatibilityConnectionId(provider, 'api-key')),
-          reading(88, 'fictional-additional-sign-in'),
-          reading(77),
-          ...(hasOwn ? [reading(40, ownId)] : []),
-        ],
-        extra: true,
-      })
-      const signIn = entry(f.m, 'Fictional sign-in')
-      const amounts = [...signIn.querySelectorAll<HTMLMeterElement>('meter:not(.time-meter)')]
-      expect(amounts.map((meter) => meter.value)).toEqual(hasOwn ? [40] : [])
-      expect(signIn.querySelectorAll('[data-cy=provider-usage-reading]')).toHaveLength(
-        hasOwn ? 1 : 0,
-      )
-      if (hasOwn) {
-        expect(signIn.querySelector('[data-cy=provider-usage-reading]')?.textContent).toContain(
-          '40%',
-        )
-        expect(signIn.querySelectorAll('[data-cy=provider-usage-time]')).toHaveLength(1)
-      } else {
-        expect(signIn.querySelector('[data-cy=provider-usage-none]')).toBeNull()
-      }
-      for (const percent of ['99%', '88%', '77%']) expect(signIn.textContent).not.toContain(percent)
-      expect(entry(f.m, 'Fictional key').querySelectorAll('meter')).toHaveLength(0)
-      expect(entry(f.m, 'Fictional additional').querySelectorAll('meter')).toHaveLength(0)
-      expect(f.copy).not.toHaveBeenCalled()
-      expect(f.signIn).not.toHaveBeenCalled()
-      expect(f.save).not.toHaveBeenCalled()
-      expect(f.remove).not.toHaveBeenCalled()
-    })
-  }
-}
 
 function warnedReading(
   provider: Provider,
@@ -451,61 +399,7 @@ function warnedReading(
 }
 
 for (const provider of ['claude', 'codex'] as const) {
-  for (const other of ['api-key', 'additional', 'legacy'] as const) {
-    it(`${provider}: a ${other} warning does not belong to the sign-in usage entry`, async () => {
-      const own = {
-        ...warnedReading(provider, compatibilityConnectionId(provider, 'sign-in'), 29),
-        warning: null,
-      }
-      const foreign = warnedReading(
-        provider,
-        other === 'api-key'
-          ? compatibilityConnectionId(provider, 'api-key')
-          : other === 'additional'
-            ? 'fictional-additional-sign-in'
-            : undefined,
-        95,
-      )
-      const f = await drawer(provider, {
-        readings: [foreign, own],
-        limit: providerConditions([foreign.warning!], Date.now())[0]!,
-        extra: true,
-      })
-      const row = entry(f.m, 'Fictional sign-in')
-      expect(row.querySelector('[data-cy=provider-usage-says]')).toBeNull()
-      expect(row.textContent).not.toContain('95%')
-      expect(row.textContent).not.toContain('is near')
-      expect(row.querySelector('[data-cy=provider-usage-reading]')?.textContent).toContain(
-        '29% used',
-      )
-      expect(
-        [...row.querySelectorAll<HTMLMeterElement>('meter:not(.time-meter)')].map(
-          (meter) => meter.value,
-        ),
-      ).toEqual([29])
-      expect(entry(f.m, 'Fictional key').querySelector('[data-cy=provider-usage-says]')).toBeNull()
-      expect(
-        entry(f.m, 'Fictional additional').querySelector('[data-cy=provider-usage-says]'),
-      ).toBeNull()
-      expect(f.save).not.toHaveBeenCalled()
-      expect(f.remove).not.toHaveBeenCalled()
-    })
-  }
-
-  it(`${provider}: a supplied sign-in warning is visible without a provider-wide condition`, async () => {
-    const own = warnedReading(provider, compatibilityConnectionId(provider, 'sign-in'), 84)
-    const f = await drawer(provider, { readings: [own], limit: null })
-    const warning = entry(f.m, 'Fictional sign-in').querySelector('[data-cy=provider-usage-says]')!
-    expect(visible(warning)).toBe(true)
-    expect(warning.textContent).toContain('84% used')
-    expect(warning.textContent).toContain('1 h')
-    expect(warning.classList.contains('warn')).toBe(true)
-    expect(warning.getAttribute('title')).toContain(own.warning!.said)
-    expect(f.save).not.toHaveBeenCalled()
-    expect(f.remove).not.toHaveBeenCalled()
-  })
-
-  it(`${provider}: an unattributed reported stop stays in the provider header and is not borrowed by the sign-in entry`, async () => {
+  it(`${provider}: an unattributed reported stop is said at the top of the subscription's pane`, async () => {
     const stop = {
       ...readProviderLimit(`${provider} is rate-limited (seven_day)`, Date.now())!,
       meaning: { word: 'weekly', used: null, untimed: true },
@@ -522,9 +416,6 @@ for (const provider of ['claude', 'codex'] as const) {
     expect(visible(header)).toBe(true)
     expect(header.textContent).toContain('At its limit')
     expect(header.getAttribute('title')).toContain(stop.said)
-    const row = entry(f.m, 'Fictional sign-in')
-    expect(row.querySelector('[data-cy=provider-usage-says]')).toBeNull()
-    expect(row.textContent).not.toMatch(/has reached|At its limit/)
-    expect(row.querySelector('[data-cy=provider-usage-reading]')?.textContent).toContain('29% used')
+    expect(entry(f.m, 'Fictional sign-in').contains(header)).toBe(true)
   })
 }

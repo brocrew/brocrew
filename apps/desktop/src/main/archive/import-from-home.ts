@@ -45,6 +45,8 @@ export interface HomeImportDeps {
   generations: LedgerGenerations
   newSessionId(): string
 
+  connectionIdFor(provider: Provider): string | undefined
+
   lines(path: string): ProviderLines
 
   resolveImage?: ResolveImagePath
@@ -75,6 +77,7 @@ export async function importFromHome(
 
       updatedAt: source.updatedAt,
       createdAt: source.createdAt,
+      connectionId: deps.connectionIdFor(source.provider),
       ...(source.child ? { child: source.child } : {}),
     })
   }

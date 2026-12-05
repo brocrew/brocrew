@@ -110,6 +110,7 @@ class FakeTransport implements CodexTransport {
     if (this.failing.has(method)) return Promise.reject(new Error(`transport: ${method} failed`))
     const responder = this.responders.get(method)
     if (responder) return Promise.resolve(responder(params))
+    if (method === 'hooks/list') return Promise.resolve({ data: [] })
     // A conformant app-server echoes the adopted CODEX_HOME in `initialize` (P1-H) and reports
     // its version in the userAgent's first token, `<clientName>/<codexVersion>` (043).
     if (method === 'initialize') {

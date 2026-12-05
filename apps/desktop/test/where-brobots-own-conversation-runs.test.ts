@@ -8,7 +8,7 @@ import { agentToolsFor, type ToolName } from '../src/main/runtime/agent-tools'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { executeRuntimeCommand } from '../src/main/runtime/ipc'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
-import { profileHome } from '../src/main/connections/homes'
+import { profileHome } from '../src/main/profiles'
 import { DEFAULT_PROFILE_ID } from '../src/shared/runtime-ipc'
 import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
 

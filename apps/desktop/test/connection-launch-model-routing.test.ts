@@ -17,7 +17,9 @@ import { aServiceWorld, type AServiceWorld } from './helpers/a-service-world'
 import { fixtureProviderConfig, neutralHostDeps, syntheticProviderHome } from './lib/host-fixture'
 import { userProviderHomePath } from '../src/main/adopt/user-homes'
 import { DEFAULT_PROFILE_ID } from '../src/shared/runtime-ipc'
-import { ModelCatalogues } from '../src/main/connections/catalogues'
+import { ModelCatalogues } from '../src/main/models/catalogues'
+import { withADoor } from './helpers/a-door'
+import type { DoorPieces } from './helpers/a-door'
 
 let world: AServiceWorld
 let host: RuntimeHost
@@ -50,11 +52,10 @@ function fixture(
   }
   const b: ProviderConnection = { ...a, id: 'endpoint-b', name: 'Endpoint B' }
   const rows = [a, b]
-  const homeOf = vi.fn((p: Provider, profile: string, id?: string) => {
-    const legacy = join(world.folder, 'provider-homes', profile, p)
-    const row = rows.find((one) => one.id === id)
-    return row === undefined ? legacy : join(legacy, row.id)
-  })
+  /** One folder per profile and provider, whichever connection a conversation records. */
+  const homeOf = vi.fn((p: Provider, profile: string) =>
+    join(world.folder, 'provider-homes', profile, p),
+  )
   for (const row of rows)
     world.db
       .prepare(
@@ -66,7 +67,7 @@ function fixture(
     return row ?? { ...a, id: id ?? `${p}:sign-in`, provider: p }
   })
   const runtimes: FakeRuntime[] = []
-  const prepare = vi.fn<NonNullable<RuntimeHostDeps['prepareProviderLaunch']>>(
+  const prepare = vi.fn<NonNullable<DoorPieces['prepareProviderLaunch']>>(
     async (p, profile, row) => {
       const scope = rows.findIndex((one) => one.id === row?.id)
       const suffix = scope < 0 ? 'legacy' : scope === 0 ? 'a' : 'b'
@@ -91,7 +92,7 @@ function fixture(
       vi.spyOn(runtime, 'start')
       vi.spyOn(runtime, 'resume')
       runtimes.push(runtime)
-      const home = scopedHomes ? homeOf(p, profile, row?.id) : prepareHome(p, profile)
+      const home = scopedHomes ? homeOf(p, profile) : prepareHome(p, profile)
       if (scopedHomes) mkdirSync(home, { recursive: true })
       return { home, runtime }
     },
@@ -100,20 +101,22 @@ function fixture(
     readNative ? join(home, `fixture-${ref.sessionId}.jsonl`) : null,
   )
   let number = 0
-  host = new RuntimeHost({
-    ...neutralHostDeps(() => world.folder),
-    store: world.store,
-    nativeTranscriptPath: nativePath,
-    createRuntime: (p) => new FakeRuntime(p, { sessions }),
-    prepareProviderHome: prepareHome,
-    providerHomePath: scopedHomes ? homeOf : prepareHome,
-    prepareProviderLaunch: prepare,
-    ...(namedConnections ? { connectionFor: resolve } : {}),
-    listProfiles: () => ['brobot', 'fern'],
-    resolveCwd: () => world.folder,
-    readProviderConfig: fixtureProviderConfig,
-    newSessionId: () => `fictional-launch-${++number}`,
-  })
+  host = new RuntimeHost(
+    withADoor({
+      ...neutralHostDeps(() => world.folder),
+      store: world.store,
+      nativeTranscriptPath: nativePath,
+      createRuntime: (p) => new FakeRuntime(p, { sessions }),
+      prepareProviderHome: prepareHome,
+      providerHomePath: scopedHomes ? homeOf : prepareHome,
+      prepareProviderLaunch: prepare,
+      ...(namedConnections ? { connectionFor: resolve } : {}),
+      listProfiles: () => ['brobot', 'fern'],
+      resolveCwd: () => world.folder,
+      readProviderConfig: fixtureProviderConfig,
+      newSessionId: () => `fictional-launch-${++number}`,
+    }),
+  )
   world.store.setModelChoice('fern', {
     provider,
     model: 'model-b',
@@ -202,7 +205,8 @@ for (const provider of ['claude', 'codex'] as const) {
     })
     expect(await host.setAgentModelAndEffort('fern', null)).toEqual({ ok: true, choice: null })
     expect(world.store.modelChoiceOf('fern')).toBeNull()
-    expect(f.resolve).not.toHaveBeenCalled()
+    // Only the default is looked up, to find its cached list.
+    expect(f.resolve.mock.calls).toEqual([[provider]])
     expect(f.prepare).not.toHaveBeenCalled()
   })
 
@@ -291,15 +295,12 @@ for (const provider of ['claude', 'codex'] as const) {
   })
 
   for (const action of ['preview', 'delete'] as const) {
-    it(`${provider}: ${action} uses A's recorded files and leaves B and legacy files alone`, async () => {
+    it(`${provider}: ${action} on an added connection finds its files in the agent's folder`, async () => {
       const f = fixture(provider, true, true)
       const created = await f.closedOn()
       const thread = world.store.recordedOne(created.sessionId)?.providerSessionId
       if (thread == null) throw new Error('The fixture has no provider reference')
-      const a = keptFile(provider, f.homeOf(provider, 'fern', f.a.id), thread)
-      const b = keptFile(provider, f.homeOf(provider, 'fern', f.b.id), thread)
-      const legacy = keptFile(provider, f.homeOf(provider, 'fern'), thread)
-      f.homeOf.mockClear()
+      const a = keptFile(provider, f.homeOf(provider, 'fern'), thread)
       f.prepare.mockClear()
       if (action === 'preview') {
         const verdict = host.deleteVerdict(created.sessionId)
@@ -322,15 +323,12 @@ for (const provider of ['claude', 'codex'] as const) {
         expect(existsSync(a)).toBe(false)
         expect(world.store.recordedOne(created.sessionId)).not.toBeNull()
       }
-      expect(existsSync(b)).toBe(true)
-      expect(existsSync(legacy)).toBe(true)
-      expect(f.homeOf.mock.calls.every((call) => call[2] === f.a.id)).toBe(true)
       expect(f.prepare).not.toHaveBeenCalled()
       expect(world.store.connectionOf(created.sessionId)).toBe(f.a.id)
     })
   }
 
-  it(`${provider}: recorded import reads A's own transcript without preparation`, async () => {
+  it(`${provider}: recorded import reads the transcript without preparation`, async () => {
     const f = fixture(provider, true, true, 'medium', true)
     const id = 'fictional-import'
     const thread = '11111111-1111-4111-8111-111111111111'
@@ -344,18 +342,14 @@ for (const provider of ['claude', 'codex'] as const) {
       ),
       'utf8',
     )
-    for (const [connection, marker] of [
-      [f.a.id, 'Endpoint A imported message'],
-      [f.b.id, 'Endpoint B imported message'],
-      [undefined, 'Legacy imported message'],
-    ] as const) {
-      const home = f.homeOf(provider, 'fern', connection)
-      mkdirSync(home, { recursive: true })
-      const contents = original
-        .replaceAll('PINGPONG', marker)
-        .replaceAll('There are 12 lines.', marker)
-      writeFileSync(join(home, `fixture-${thread}.jsonl`), contents)
-    }
+    const home = f.homeOf(provider, 'fern')
+    mkdirSync(home, { recursive: true })
+    writeFileSync(
+      join(home, `fixture-${thread}.jsonl`),
+      original
+        .replaceAll('PINGPONG', 'Endpoint A imported message')
+        .replaceAll('There are 12 lines.', 'Endpoint A imported message'),
+    )
     f.homeOf.mockClear()
     f.prepare.mockClear()
     expect(world.store.ledgerStatus(id).present).toBe(false)
@@ -363,11 +357,9 @@ for (const provider of ['claude', 'codex'] as const) {
     expect(result).toMatchObject({ outcome: 'imported', readable: true })
     const ledger = JSON.stringify(world.store.events(id))
     expect(ledger).toContain('Endpoint A imported message')
-    expect(ledger).not.toContain('Legacy imported message')
-    expect(ledger).not.toContain('Endpoint B imported message')
     expect(f.nativePath).toHaveBeenCalledExactlyOnceWith(
       provider,
-      join(world.folder, 'provider-homes', 'fern', provider, f.a.id),
+      join(world.folder, 'provider-homes', 'fern', provider),
       expect.objectContaining({ sessionId: thread }),
     )
     expect(f.prepare).not.toHaveBeenCalled()
@@ -385,7 +377,6 @@ for (const provider of ['claude', 'codex'] as const) {
       const thread = world.store.recordedOne(created.sessionId)?.providerSessionId
       if (thread == null) throw new Error('The fixture has no provider reference')
       const legacy = keptFile(provider, f.homeOf(provider, 'fern'), thread)
-      const b = keptFile(provider, f.homeOf(provider, 'fern', f.b.id), thread)
       f.homeOf.mockClear()
       f.prepare.mockClear()
       const verdict = host.deleteVerdict(created.sessionId)
@@ -401,7 +392,6 @@ for (const provider of ['claude', 'codex'] as const) {
         ),
       ).toMatchObject({ done: true, left: [] })
       expect(existsSync(legacy)).toBe(false)
-      expect(existsSync(b)).toBe(true)
       if (id === null) expect(f.homeOf.mock.calls.every((call) => call.length === 2)).toBe(true)
       expect(f.prepare).not.toHaveBeenCalled()
       expect(world.store.connectionOf(created.sessionId)).toBe(id)
@@ -545,12 +535,10 @@ for (const provider of ['claude', 'codex'] as const) {
   })
 
   for (const adopted of [false, true]) {
-    it(`${provider}: a recorded ${adopted ? 'managed adoption' : 'conversation'} reads A's home while the agent defaults to B`, async () => {
+    it(`${provider}: a recorded ${adopted ? 'managed adoption' : 'conversation'} on A reads the agent's one folder`, async () => {
       const f = fixture(provider, true, true)
       const created = await f.closedOn()
-      expect(created.providerHome).toBe(
-        join(world.folder, 'provider-homes', 'fern', provider, f.a.id),
-      )
+      expect(created.providerHome).toBe(join(world.folder, 'provider-homes', 'fern', provider))
       if (adopted)
         world.db
           .prepare('UPDATE provider_session SET adopted_at=? WHERE id=?')
@@ -560,7 +548,6 @@ for (const provider of ['claude', 'codex'] as const) {
       const shown = await host.look(created.sessionId, world.window, false)
       expect(shown.providerHome).toBe(created.providerHome)
       expect(f.homeOf).toHaveBeenCalled()
-      expect(f.homeOf.mock.calls.every((call) => call[2] === f.a.id)).toBe(true)
       expect(f.prepare).not.toHaveBeenCalled()
       expect(world.store.connectionOf(created.sessionId)).toBe(f.a.id)
     })
@@ -691,10 +678,12 @@ for (const provider of ['claude', 'codex'] as const) {
         world.window,
       )
       expect(f.launched()).toHaveLength(1)
-      expect(f.launched()[0]?.[0]).toMatchObject({
-        model: named ? 'shared-model' : 'model-a',
-        reasoningEffort: 'medium',
-      })
+      // The agent's default is never replaced, though A's list lacks it.
+      expect(f.launched()[0]?.[0]).toMatchObject(
+        named
+          ? { model: 'shared-model', reasoningEffort: 'medium' }
+          : { model: 'model-b', reasoningEffort: 'high' },
+      )
       expect(world.store.connectionOf(created.sessionId)).toBe(f.a.id)
       expect(f.prepare.mock.calls.every((call) => call[2]?.id === f.a.id)).toBe(true)
     })
@@ -717,10 +706,11 @@ for (const provider of ['claude', 'codex'] as const) {
       world.store.setReasoningEffort(created.sessionId, null)
       await host.resumeSession(created.sessionId, world.window)
       expect(f.resumed()).toHaveLength(1)
-      expect(f.resumed()[0]?.[1]).toMatchObject({
-        model: named ? 'shared-model' : 'model-a',
-        reasoningEffort: 'medium',
-      })
+      expect(f.resumed()[0]?.[1]).toMatchObject(
+        named
+          ? { model: 'shared-model', reasoningEffort: 'medium' }
+          : { model: 'model-b', reasoningEffort: 'high' },
+      )
       expect(world.store.connectionOf(created.sessionId)).toBe(f.a.id)
       expect(f.prepare.mock.calls.every((call) => call[2]?.id === f.a.id)).toBe(true)
     })
@@ -781,12 +771,9 @@ function imageFixture(connectionId: string | null, savedPath = false) {
     writeFileSync(path, Buffer.from('89504e470d0a1a0a', 'hex'))
     return realpathSync(path)
   }
-  const aHome = f.homeOf('codex', 'fern', f.a.id)
-  const legacyHome = f.homeOf('codex', 'fern')
-  const a = imageAt(aHome)
-  const b = imageAt(f.homeOf('codex', 'fern', f.b.id))
-  const legacy = imageAt(legacyHome)
-  const home = connectionId === f.a.id ? aHome : legacyHome
+  const home = f.homeOf('codex', 'fern')
+  const convention = imageAt(home)
+  const elsewhere = imageAt(join(world.folder, 'fictional-elsewhere'))
   const file = join(home, `fixture-${thread}.jsonl`)
   const frames = [
     {
@@ -807,7 +794,7 @@ function imageFixture(connectionId: string | null, savedPath = false) {
         status: 'completed',
         revised_prompt: 'A fictional scene',
         result: 'A'.repeat(64),
-        ...(savedPath ? { saved_path: b } : {}),
+        ...(savedPath ? { saved_path: elsewhere } : {}),
       },
     },
   ]
@@ -816,30 +803,40 @@ function imageFixture(connectionId: string | null, savedPath = false) {
   f.nativePath.mockClear()
   f.prepare.mockClear()
   const image = () => world.store.events(id).find((entry) => entry.event.type === 'image')?.event
-  return { ...f, id, thread, file, home, images: { a, b, legacy }, image }
+  return { ...f, id, thread, file, home, images: { convention, elsewhere }, image }
 }
 
 for (const action of ['import', 'rebuild'] as const) {
   for (const scenario of [
-    { name: 'uses its endpoint-a home', route: 'endpoint-a', saved: false, expected: 'a' },
     {
-      name: 'uses its codex:sign-in home',
+      name: 'reads the folder for its endpoint-a',
+      route: 'endpoint-a',
+      saved: false,
+      expected: 'convention',
+    },
+    {
+      name: 'reads the folder for its codex:sign-in',
       route: 'codex:sign-in',
       saved: false,
-      expected: 'legacy',
+      expected: 'convention',
     },
     {
-      name: 'uses its codex:api-key home',
+      name: 'reads the folder for its codex:api-key',
       route: 'codex:api-key',
       saved: false,
-      expected: 'legacy',
+      expected: 'convention',
     },
-    { name: 'uses its legacy NULL home', route: null, saved: false, expected: 'legacy' },
     {
-      name: "keeps an absolute saved path ahead of A's convention",
+      name: 'reads the folder for its legacy NULL',
+      route: null,
+      saved: false,
+      expected: 'convention',
+    },
+    {
+      name: "keeps an absolute saved path ahead of the folder's convention",
       route: 'endpoint-a',
       saved: true,
-      expected: 'b',
+      expected: 'elsewhere',
     },
   ] as const) {
     it(`codex: recorded image ${action} ${scenario.name}`, async () => {
@@ -861,8 +858,6 @@ for (const action of ['import', 'rebuild'] as const) {
       }
       expect(f.image()).toMatchObject({ path: f.images[scenario.expected] })
       expect(f.nativePath.mock.calls.every((call) => call[1] === f.home)).toBe(true)
-      if (scenario.route === null)
-        expect(f.homeOf.mock.calls.every((call) => call.length === 2)).toBe(true)
       expect(f.prepare).not.toHaveBeenCalled()
       expect(world.store.connectionOf(f.id)).toBe(scenario.route)
       expect(world.store.modelChoiceOf('fern')?.connectionId).toBe(f.b.id)
@@ -876,7 +871,7 @@ for (const provider of ['claude', 'codex'] as const) {
     const id = 'fictional-text-record'
     const thread = '33333333-3333-4333-8333-333333333333'
     recordedOn(provider, id, thread, f.a.id)
-    const home = f.homeOf(provider, 'fern', f.a.id)
+    const home = f.homeOf(provider, 'fern')
     mkdirSync(home, { recursive: true })
     const frame =
       provider === 'claude'
@@ -901,7 +896,7 @@ for (const provider of ['claude', 'codex'] as const) {
       outcome: 'imported',
       readable: true,
     })
-    expect(f.homeOf).toHaveBeenCalledExactlyOnceWith(provider, 'fern', f.a.id)
+    expect(f.homeOf).toHaveBeenCalledExactlyOnceWith(provider, 'fern')
     expect(world.store.events(id).some((entry) => entry.event.type === 'image')).toBe(false)
     expect(f.prepare).not.toHaveBeenCalled()
   })

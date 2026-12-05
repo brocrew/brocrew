@@ -11,10 +11,11 @@ import { resolveProviderConnection } from '../src/main/connections/records'
 import { createSessionStore } from '../src/main/db/session-store'
 import { usageKeptIn } from '../src/main/provider-usage-file'
 import { RuntimeHost, THE_APP_ITSELF } from '../src/main/runtime/runtime-host'
-import { ApiKeys } from '../src/main/runtime/api-keys'
+import { ApiKeys } from '../src/main/connections/secrets'
 import { neutralHostDeps, RecordingSink, syntheticProviderHome } from './lib/host-fixture'
 import { sinkOwnerId } from '../src/main/runtime/window-caller'
 import { anOpenGate, ProviderDouble } from './lib/provider-double'
+import { withADoor } from './helpers/a-door'
 
 let db: AppDatabase
 let directory: string
@@ -29,34 +30,36 @@ const sink = new RecordingSink(sinkOwnerId({ id: 1 }))
 const sessions = new FakeProviderSessions()
 
 function hostOn(apiKeys?: ApiKeys, lookAtTheLimitAgainMs?: number): RuntimeHost {
-  return new RuntimeHost({
-    ...neutralHostDeps(() => directory),
-    ...(apiKeys === undefined ? {} : { apiKeys }),
-    store: createSessionStore(db),
-    connectionFor: (provider, connectionId) =>
-      resolveProviderConnection(db, {
-        provider,
-        connectionId,
-        keySaved: saved,
-        signInHeld: () => signedIn,
+  return new RuntimeHost(
+    withADoor({
+      ...neutralHostDeps(() => directory),
+      ...(apiKeys === undefined ? {} : { apiKeys }),
+      store: createSessionStore(db),
+      connectionFor: (provider, connectionId) =>
+        resolveProviderConnection(db, {
+          provider,
+          connectionId,
+          keySaved: saved,
+          signInHeld: () => signedIn,
+        }),
+      createRuntime: (provider) => new ProviderDouble(provider, handles, sessions, anOpenGate()),
+      prepareProviderHome: syntheticProviderHome(() => directory),
+      providerHomePath: (provider, profile) => join(directory, profile, provider),
+      resolveCwd: () => directory,
+      newSessionId: () => `fictional-usage-${++count}`,
+      usageKept: usageKeptIn(db),
+      lookAtTheLimitAgainMs,
+      readProviderConfig: (_provider, home) => ({
+        home,
+        homeEnv: 'FICTIONAL_PROVIDER_HOME',
+        model: 'fictional-small',
+        authNote: null,
+        files: [],
       }),
-    createRuntime: (provider) => new ProviderDouble(provider, handles, sessions, anOpenGate()),
-    prepareProviderHome: syntheticProviderHome(() => directory),
-    providerHomePath: (provider, profile) => join(directory, profile, provider),
-    resolveCwd: () => directory,
-    newSessionId: () => `fictional-usage-${++count}`,
-    usageKept: usageKeptIn(db),
-    lookAtTheLimitAgainMs,
-    readProviderConfig: (_provider, home) => ({
-      home,
-      homeEnv: 'FICTIONAL_PROVIDER_HOME',
-      model: 'fictional-small',
-      authNote: null,
-      files: [],
+      now: () => clock,
+      providersMoved: moved,
     }),
-    now: () => clock,
-    providersMoved: moved,
-  })
+  )
 }
 
 beforeEach(() => {

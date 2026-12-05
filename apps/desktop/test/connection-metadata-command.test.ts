@@ -13,6 +13,7 @@ import { createSessionStore } from '../src/main/db/session-store'
 import { executeRuntimeCommand } from '../src/main/runtime/ipc'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { fixtureProviderConfig, neutralHostDeps, RecordingSink } from './lib/host-fixture'
+import { withADoor } from './helpers/a-door'
 
 const migrations = join(dirname(fileURLToPath(import.meta.url)), '../src/main/db/migrations')
 const sink = new RecordingSink('fictional-metadata-window')
@@ -27,21 +28,23 @@ const resolve = vi.fn(() => {
   throw new Error('Metadata does not resolve a launch.')
 })
 function bind(): void {
-  host = new RuntimeHost({
-    ...neutralHostDeps(() => folder),
-    store: createSessionStore(db),
-    createRuntime: create,
-    prepareProviderHome: prepare,
-    connectionFor: resolve,
-    providerHomePath: () => folder,
-    resolveCwd: () => folder,
-    newSessionId: () => 'fictional-unused-metadata',
-    readProviderConfig: fixtureProviderConfig,
-    listConnections: () =>
-      (['claude', 'codex'] as const).flatMap((p) => listProviderConnections(db, p)),
-    updateConnectionMetadata: (input) => updateProviderConnection(db, input),
-    providersMoved: moved,
-  })
+  host = new RuntimeHost(
+    withADoor({
+      ...neutralHostDeps(() => folder),
+      store: createSessionStore(db),
+      createRuntime: create,
+      prepareProviderHome: prepare,
+      connectionFor: resolve,
+      providerHomePath: () => folder,
+      resolveCwd: () => folder,
+      newSessionId: () => 'fictional-unused-metadata',
+      readProviderConfig: fixtureProviderConfig,
+      listConnections: () =>
+        (['claude', 'codex'] as const).flatMap((p) => listProviderConnections(db, p)),
+      updateConnectionMetadata: (input) => updateProviderConnection(db, input),
+      providersMoved: moved,
+    }),
+  )
 }
 beforeEach(() => {
   folder = mkdtempSync(join(tmpdir(), 'fictional-connection-edit-'))

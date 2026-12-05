@@ -33,6 +33,9 @@ export function createProviderAccess(
   let checkAgain = false
   let probeAgain = false
 
+  /** The one connection these readings are of, when they are of one. */
+  const own = () => (connectionId === undefined ? {} : { connectionId: connectionId() })
+
   const asked = () => ({
     provider: provider(),
     profileId: DEFAULT_PROFILE_ID,
@@ -89,7 +92,7 @@ export function createProviderAccess(
 
   async function readKey(): Promise<void> {
     try {
-      keyStatus.value = await bridge().apiKeyStatus({ provider: provider() })
+      keyStatus.value = await bridge().apiKeyStatus({ provider: provider(), ...own() })
       keyError.value = null
     } catch (error) {
       keyError.value = readableError(error)

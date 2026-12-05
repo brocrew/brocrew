@@ -5,7 +5,7 @@ import {
   type ProfileExecutionRead,
 } from '../../profile-execution-file'
 import type { ServiceAtAGive, WhatItRunsOn } from '../spawn-rails'
-import { additionalConnectionId, type Provider } from '@brobot2/shared'
+import type { Provider } from '@brobot2/shared'
 import type { AgentModelChoice, ModelAndEffort } from '../../../shared/model-choice-contracts'
 import { agentName, type RuntimeChangeMessage } from '../../../shared/runtime-ipc'
 import type { ThePieceWrittenDown } from '../message-records'
@@ -29,7 +29,7 @@ import type { IntoItsLedger } from './deliveries'
 import type { RuntimeHostDeps } from '../host-dependencies'
 import type { ItsProvider } from '../../../shared/agent-roster'
 import type { LaunchRegistry } from '../launch-registry'
-import type { ModelCatalogues } from '../../connections/catalogues'
+import type { ModelCatalogues } from '../../models/catalogues'
 import type { TurnOrigin } from '../turn-origin'
 import type { AgentKnowledgeAndSettings } from './agent-knowledge-and-settings'
 
@@ -39,7 +39,7 @@ interface ServiceConversationsHost {
   arrivals(): Map<string, Promise<void>>
   deps(): Pick<
     RuntimeHostDeps,
-    'connectionFor' | 'newSessionId' | 'profileExecution' | 'resolveCwd' | 'store'
+    'door' | 'newSessionId' | 'profileExecution' | 'resolveCwd' | 'store'
   >
   freshConnectionId(
     provider: Provider,
@@ -203,13 +203,13 @@ export class ServiceConversations {
     )
     const pair =
       asked ??
-      (additionalConnectionId(provider, selected) === undefined
-        ? this.host.modelCatalogues().theSelectedPairIfNamed(provider, itsName)
-        : null)
+      (this.host.modelCatalogues().keepsToItsOwnList(provider, selected)
+        ? null
+        : this.host.modelCatalogues().theSelectedPairIfNamed(provider, itsName))
     const connection =
       selected === undefined
-        ? this.host.deps().connectionFor?.(provider)
-        : this.host.deps().connectionFor?.(provider, selected)
+        ? this.host.deps().door?.chosen(provider)
+        : this.host.deps().door?.chosen(provider, selected)
     this.host.keepTheProfileEntry(agent.identity, { ...entry, reserved: id }, true)
     try {
       this.host.deps().store.create({
@@ -389,7 +389,7 @@ export class ServiceConversations {
   private readTheHeadsPair(life: HostedSession, piece: string): void {
     const conversation = life.id
     const agent = this.host.deps().store.identityOf(conversation)?.profileSlug ?? null
-    const connectionId = this.host.deps().connectionFor
+    const connectionId = this.host.deps().door
       ? this.host.deps().store.connectionOf(conversation)
       : null
     this.host.servicesReadingAPair().add(conversation)
@@ -466,9 +466,10 @@ export class ServiceConversations {
     const provider = this.host.theProviderOfConversation(conversation)
     if (agent === null || provider === null) return null
     if (
-      this.host.deps().connectionFor &&
-      additionalConnectionId(provider, this.host.deps().store.connectionOf(conversation)) !==
-        undefined
+      this.host.deps().door &&
+      this.host
+        .modelCatalogues()
+        .keepsToItsOwnList(provider, this.host.deps().store.connectionOf(conversation) ?? undefined)
     )
       return null
     return this.host.modelCatalogues().theSelectedPairIfNamed(provider, agent.profileSlug)

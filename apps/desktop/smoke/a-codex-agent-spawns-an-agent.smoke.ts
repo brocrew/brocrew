@@ -1,11 +1,6 @@
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { expect, it } from 'vitest'
-import {
-  CODEX_TOOL_NAMING,
-  CodexRuntime,
-  codexAuthHealth,
-  provisionCodexAuth,
-} from '@brobot2/runtime/codex'
+import { CODEX_TOOL_NAMING, codexAuthHealth, provisionCodexAuth } from '@brobot2/runtime/codex'
 import { qualify } from '@brobot2/shared/tool-naming'
 import { type AgentRuntime } from '@brobot2/runtime'
 import { bundledCodexTransportFactory } from '../../../packages/runtime/smoke/bundled-codex'
@@ -20,6 +15,7 @@ import {
   smokeSay,
   smokeWorld,
 } from './live-smoke-kit'
+import { codexOnItsSignIn } from './codex-on-its-sign-in'
 /**
  * 🔴 **348 · a REAL Codex child calls a BroBot tool, gives another agent work, and talks to it.**
  *
@@ -72,7 +68,7 @@ it(
     const host = smokeHost(world, {
       tag: '348',
       createRuntime: (): AgentRuntime =>
-        new CodexRuntime(bundledCodexTransportFactory(), codexAuthHealth),
+        codexOnItsSignIn(bundledCodexTransportFactory(), codexAuthHealth),
       homeEnv: 'CODEX_HOME',
       prepareHome: provisionCodexAuth,
     })

@@ -438,10 +438,20 @@ const HOW_EACH_VERB_IS_BUILT: Record<RuntimeCommandKind, VerbRow> = {
   capabilities: { how: 'nothing' },
   providerCatalogue: { how: 'nothing' },
   providerConnections: { how: 'nothing' },
+  connectionKinds: {
+    how: 'plain-by-construction',
+    note: 'A provider id string; preload builds the command literal.',
+  },
+  connectionViews: {
+    how: 'plain-by-construction',
+    note: 'An optional provider id string; preload builds the command literal.',
+  },
   updateProviderConnection: {
     how: 'plain-by-construction',
     note: 'The editor captures provider/id and copies primitive name/description fields into a fresh literal; preload builds the command literal.',
   },
+  addProviderConnection: { how: 'plain-by-construction' },
+  removeProviderConnection: { how: 'plain-by-construction' },
   profiles: { how: 'nothing' },
   checkProviderAuth: { how: 'plain-by-construction' },
   reprovisionProviderHomes: { how: 'plain-by-construction' },

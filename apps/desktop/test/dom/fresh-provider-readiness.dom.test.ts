@@ -1,4 +1,5 @@
 import { readingOf } from './forest-fixture'
+import { connectionViewFixtures } from '../../look/fixtures/connection-reads'
 import { offered } from './provider-launch.fixture'
 import { settleTicks } from '../helpers/test-timing'
 import type { ForestScope } from '../../src/shared/the-whole-forest'
@@ -325,8 +326,8 @@ it('shows one clear provider setup action and no unavailable current provider wh
   expect(screen.all('send-prompt')).toHaveLength(0)
   action.click()
   await settle()
-  expect(screen.all('provider-drawer')).toHaveLength(0)
-  expect(screen.all('provider-row')).toHaveLength(2)
+  expect(screen.all('provider-inline-setup')).toHaveLength(0)
+  expect(screen.all('provider-card')).toHaveLength(2)
 })
 /** A front door whose agent default is the Claude key. */
 function startOnTheClaudeKey(runtime: Parameters<NonNullable<Parameters<typeof fixture>[3]>>[0]) {
@@ -369,41 +370,57 @@ it('keeps the picker accessible when an inherited key is unavailable and another
   expect(create).not.toHaveBeenCalled()
 })
 
-it('offers the picker when the default key was removed and the same provider has its sign-in', async () => {
-  const NO_KEY = { state: 'absent', reason: 'Save an API key.' } as const
-  const { screen, create } = fixture(false, false, false, (runtime) => {
-    // With the key gone, an unnamed check asks the sign-in while the agent's default stays the key.
-    const standing = (provider: string, connectionId?: string) =>
-      provider !== 'claude' ? ABSENT : connectionId === 'claude:api-key' ? NO_KEY : READY
-    runtime.checkProviderAuth = async ({ provider, connectionId }) =>
-      standing(provider, connectionId)
-    runtime.providerLaunchChoices = async ({ provider, connectionId }) => ({
-      ...launchFacts(catalogue(provider, provider === 'claude'), standing(provider, connectionId)),
-      defaultConnectionId: provider === 'claude' ? 'claude:api-key' : 'codex:sign-in',
-      connections:
-        provider === 'claude'
-          ? offered(providerConnectionFixtures().filter((row) => row.provider === provider)).map(
-              (row) => ({ ...row, auth: standing(provider, row.id) }),
-            )
-          : [],
+it.each(['claude:api-key', 'claude:fictional-removed'])(
+  'offers the picker when the default %s has nothing and the same provider has its sign-in',
+  async (gone) => {
+    const NO_KEY = { state: 'absent', reason: 'Save an API key.' } as const
+    const { screen, create } = fixture(false, false, false, (runtime) => {
+      // With the key gone, an unnamed check asks the sign-in while the agent's default stays the key.
+      const standing = (provider: string, connectionId?: string) =>
+        provider !== 'claude' ? ABSENT : connectionId === gone ? NO_KEY : READY
+      runtime.checkProviderAuth = async ({ provider, connectionId }) =>
+        standing(provider, connectionId)
+      runtime.providerLaunchChoices = async ({ provider, connectionId }) => ({
+        ...launchFacts(
+          catalogue(provider, provider === 'claude'),
+          standing(provider, connectionId),
+        ),
+        defaultConnectionId: provider === 'claude' ? gone : 'codex:sign-in',
+        connections:
+          provider === 'claude'
+            ? offered(
+                // A removed connection is listed beside the ones still there.
+                providerConnectionFixtures()
+                  .filter((row) => row.provider === provider)
+                  .flatMap((row) =>
+                    row.id === 'claude:api-key' && gone !== row.id ? [{ ...row, id: gone }] : [row],
+                  ),
+              ).map((row) => ({ ...row, auth: standing(provider, row.id) }))
+            : [],
+      })
+      runtime.resolveProviderLaunch = async (input) =>
+        resolveProviderLaunch(
+          input.askedProvider === null
+            ? { ...input, askedProvider: 'claude', askedConnectionId: gone }
+            : input,
+          null,
+        )
     })
-    startOnTheClaudeKey(runtime)
-  })
-  await settle()
-  screen.q('new-conversation').click()
-  await settle()
-  expect(screen.all('new-provider-setup')).toHaveLength(0)
-  const composer = screen.q('prompt-input') as HTMLTextAreaElement
-  composer.value = 'Keep the fictional Harbor draft.'
-  composer.dispatchEvent(new Event('input', { bubbles: true }))
-  await settle()
-  // Nothing moves to the sign-in by itself: the removed key stays chosen and blocks the send.
-  expect((screen.q('send-prompt') as HTMLButtonElement).disabled).toBe(true)
-  expect(screen.host.textContent).toContain('Save an API key.')
-  expect(screen.all('model-picker-face')).toHaveLength(1)
-  expect(create).not.toHaveBeenCalled()
-})
-
+    await settle()
+    screen.q('new-conversation').click()
+    await settle()
+    expect(screen.all('new-provider-setup')).toHaveLength(0)
+    const composer = screen.q('prompt-input') as HTMLTextAreaElement
+    composer.value = 'Keep the fictional Harbor draft.'
+    composer.dispatchEvent(new Event('input', { bubbles: true }))
+    await settle()
+    // Nothing moves to the sign-in by itself: the removed key stays chosen and blocks the send.
+    expect((screen.q('send-prompt') as HTMLButtonElement).disabled).toBe(true)
+    expect(screen.host.textContent).toContain('Save an API key.')
+    expect(screen.all('model-picker-face')).toHaveLength(1)
+    expect(create).not.toHaveBeenCalled()
+  },
+)
 it('keeps an explicit ready route when the default is signed out and uses its current name', async () => {
   const selected = 'claude:api-key'
   let connections = providerConnectionFixtures()
@@ -548,8 +565,8 @@ it('reopens a Codex picker with cached rows after both catalogue reads fail', as
 it('refreshes Claude across the real window after native browser sign-in completes without remount', async () => {
   const { screen, providerSetup, complete, usage } = fixture()
   await settle()
-  screen.host
-    .querySelector<HTMLButtonElement>('[data-cy="provider-row"][data-provider="claude"]')!
+  providersCard(screen.host, 'claude')
+    .querySelector<HTMLButtonElement>('[data-cy="connection-add-sign-in"]')!
     .click()
   await settle()
   screen.q('setup-sign-in').click()
@@ -557,7 +574,7 @@ it('refreshes Claude across the real window after native browser sign-in complet
   expect(providerSetup.signIn).toHaveBeenCalledExactlyOnceWith('claude')
   complete()
   await settle()
-  expect(screen.q('provider-standing').textContent).toContain('Ready')
+  expect(standingIn(providersCard(screen.host, 'claude'))).toBe('Ready')
   screen.q('new-conversation').click()
   await settle()
   expect(screen.q('provider-chip').textContent).toContain('Claude · Ready')
@@ -567,7 +584,9 @@ it('refreshes Claude across the real window after native browser sign-in complet
     'Claude',
   )
   expect((screen.q('model-picker-choose-claude') as HTMLInputElement).disabled).toBe(false)
-  expect(screen.q('app-usage-line').textContent?.trim()).toBe('0 agents · 0 MB')
+  expect(screen.q('app-usage-memory').textContent?.trim()).toBe('0 MB')
+  expect(screen.q('app-usage').title).toContain('0 working of 0 agents open')
+  expect(screen.host.querySelectorAll('[data-cy^="usage-pill-"]')).toHaveLength(0)
   expect(screen.q('app-usage').title).not.toContain('28%')
   expect(usage.mock.calls.length).toBeGreaterThan(1)
 })
@@ -585,7 +604,9 @@ it('does not treat an open browser, failure or cancellation as a ready provider'
   expect(screen.q('new-provider-setup').textContent).toContain('Set up a provider')
   await providerSetup.cancel('claude')
   await settle()
-  expect(screen.q('app-usage-line').textContent?.trim()).toBe('0 agents · 0 MB')
+  expect(screen.q('app-usage-memory').textContent?.trim()).toBe('0 MB')
+  expect(screen.q('app-usage').title).toContain('0 working of 0 agents open')
+  expect(screen.host.querySelectorAll('[data-cy^="usage-pill-"]')).toHaveLength(0)
   expect(screen.all('send-prompt')).toHaveLength(0)
 })
 
@@ -596,7 +617,9 @@ it('rechecks the real auth answer rather than trusting a signed-in setup phase',
   screen.q('new-conversation').click()
   await settle()
   expect(screen.q('new-provider-setup').textContent).toContain('Set up a provider')
-  expect(screen.q('app-usage-line').textContent?.trim()).toBe('0 agents · 0 MB')
+  expect(screen.q('app-usage-memory').textContent?.trim()).toBe('0 MB')
+  expect(screen.q('app-usage').title).toContain('0 working of 0 agents open')
+  expect(screen.host.querySelectorAll('[data-cy^="usage-pill-"]')).toHaveLength(0)
   expect(screen.all('provider-chip')).toHaveLength(0)
 })
 
@@ -685,10 +708,10 @@ it('immediately disowns an old account model reply when another login notice joi
   }
 })
 
-const providersRow = (host: HTMLElement, provider: Provider): HTMLElement =>
-  host.querySelector<HTMLElement>(`[data-cy="provider-row"][data-provider="${provider}"]`)!
-const standingIn = (row: HTMLElement): string =>
-  row.querySelector('[data-cy="provider-standing"]')?.textContent?.trim() ?? ''
+const providersCard = (host: HTMLElement, provider: Provider): HTMLElement =>
+  host.querySelector<HTMLElement>(`[data-cy="provider-card"][data-provider="${provider}"]`)!
+const standingIn = (card: HTMLElement): string =>
+  card.querySelector('[data-cy="connection-status"]')?.textContent?.trim() ?? ''
 
 async function codexReadyOnBothSurfaces() {
   const { screen, checkAuth } = fixture(true)
@@ -704,15 +727,25 @@ async function codexReadyOnBothSurfaces() {
 
 it('Providers and the shared model list keep Codex ready while it asks again', async () => {
   const { screen, checkAuth, signIn } = await codexReadyOnBothSurfaces()
+  // The host lists its connections from its own records, without waiting on a check.
+  window.api.runtime.connectionViews = (provider) =>
+    connectionViewFixtures(
+      {
+        providerConnections: window.api.runtime.providerConnections,
+        apiKeyStatus: window.api.runtime.apiKeyStatus,
+        checkProviderAuth: async () => READY,
+      },
+      provider,
+    )
   // The next Codex check starts a program and has not answered yet.
   checkAuth.mockImplementation(({ provider }) =>
     provider === 'codex' ? new Promise<AuthState>(() => {}) : Promise.resolve(READY),
   )
   screen.q('rail-settings').click()
   await settle()
-  const row = providersRow(screen.host, 'codex')
-  expect(row.textContent).not.toContain('Checking')
-  expect(standingIn(row)).toBe('Ready')
+  const card = providersCard(screen.host, 'codex')
+  expect(card.querySelector('[data-cy="connection-row"]')?.textContent).not.toContain('Checking')
+  expect(standingIn(card)).toBe('Ready')
   expect(signIn.auth?.state).toBe('usable')
   expect(lists.readiness('codex', DEFAULT_PROFILE_ID)).toMatchObject({ ready: true })
 })
@@ -722,7 +755,107 @@ it('the shared model list follows when Providers finds Codex signed out', async 
   checkAuth.mockImplementation(async ({ provider }) => (provider === 'codex' ? ABSENT : READY))
   screen.q('rail-settings').click()
   await settle()
-  expect(standingIn(providersRow(screen.host, 'codex'))).toBe('Needs setup')
+  // A signed-out subscription isn't set up, so the card offers to add one.
+  expect(
+    providersCard(screen.host, 'codex').querySelector('[data-cy="connections-empty"]'),
+  ).not.toBeNull()
   expect(signIn.auth?.state).toBe('absent')
   expect(lists.readiness('codex', DEFAULT_PROFILE_ID)).toMatchObject({ ready: false })
 })
+
+/**
+ * The screen, Claude signed in, whose launch reads name these as set up: the sign-ins, and whatever
+ * a test adds.
+ */
+async function screenWithSetUp() {
+  const setUp = new Set(['claude:sign-in', 'codex:sign-in'])
+  let answers: 'at-once' | 'held' | 'refused' = 'at-once'
+  const asked = vi.fn()
+  const window_ = fixture(true, false, false, (runtime) => {
+    const read = runtime.providerLaunchChoices
+    runtime.providerLaunchChoices = async (input) => {
+      asked(input.provider)
+      if (answers === 'held') await new Promise(() => {})
+      if (answers === 'refused') throw new Error('Fictional launch read refused')
+      return {
+        ...(await read(input)),
+        connections: offered(
+          providerConnectionFixtures().filter(
+            (row) => row.provider === input.provider && setUp.has(row.id),
+          ),
+        ),
+      }
+    }
+  })
+  await settle()
+  const { screen, listeners } = window_
+  const cards = () =>
+    [...screen.host.querySelectorAll<HTMLElement>('details[data-cy^="usage-card-"]')].map((card) =>
+      card.querySelector('.connection')!.textContent!.replace(/\s+/g, ' ').trim(),
+    )
+  return {
+    screen,
+    asked,
+    cards,
+    setUp,
+    answer(next: typeof answers) {
+      answers = next
+    },
+    keyChanged() {
+      for (const one of listeners) one({ what: 'key', provider: 'claude' })
+    },
+  }
+}
+const SIGN_INS = ['Claude subscription', 'Codex ChatGPT · subscription']
+
+it('gives set-up connections idle cards from the screen’s own read on arrival, on every page', async () => {
+  const { screen, asked, cards } = await screenWithSetUp()
+  const read = asked.mock.calls.length
+  expect(new Set(asked.mock.calls.flat())).toEqual(new Set(['claude', 'codex']))
+  screen.q('app-usage').click()
+  await settle()
+  expect(cards()).toEqual(SIGN_INS)
+  // The title bar reads nothing of its own for them.
+  expect(asked.mock.calls).toHaveLength(read)
+  for (const place of ['rail-team', 'rail-waiting', 'rail-settings', 'new-conversation']) {
+    screen.q(place).click()
+    await settle()
+    expect(cards(), place).toEqual(SIGN_INS)
+  }
+})
+
+it('adds a key’s card once the key is saved', async () => {
+  const { cards, setUp, keyChanged } = await screenWithSetUp()
+  expect(cards()).toEqual(SIGN_INS)
+  setUp.add('claude:api-key')
+  keyChanged()
+  await settle()
+  expect(cards()).toEqual(['Claude API key', ...SIGN_INS])
+})
+
+it('takes a key’s card away once a later read answers without it', async () => {
+  const { cards, setUp, keyChanged } = await screenWithSetUp()
+  setUp.add('claude:api-key')
+  keyChanged()
+  await settle()
+  expect(cards()).toEqual(['Claude API key', ...SIGN_INS])
+  setUp.delete('claude:api-key')
+  keyChanged()
+  await settle()
+  expect(cards()).toEqual(SIGN_INS)
+})
+
+it.each(['held', 'refused'] as const)(
+  'keeps the idle cards while a later read of them is %s',
+  async (next) => {
+    const { cards, asked, answer, keyChanged } = await screenWithSetUp()
+    expect(cards()).toEqual(SIGN_INS)
+    const read = asked.mock.calls.length
+    answer(next)
+    keyChanged()
+    await settle()
+    // The control: the read really was made again.
+    expect(asked.mock.calls.length).toBeGreaterThan(read)
+    expect(cards()).toEqual(SIGN_INS)
+  },
+)

@@ -400,19 +400,21 @@ export const START_REFUSED_SAID_MAX = 300
 export class StartRefused extends Error {
   /** Expose the first bounded refusal line without UUIDs; retain paths and keep the complete message in the log. */
   readonly said: string | null
+  readonly requiredToolsTimedOut: boolean
 
   constructor(
     provider: Provider,
     /** What the provider was asked, for the log — e.g. `thread/start`. */
     asked: string,
     providerWords: string | null,
-    options: { readonly cause: unknown },
+    options: { readonly cause: unknown; readonly requiredToolsTimedOut?: boolean },
   ) {
     // Keep the complete provider message in the log; said is the displayed first line.
     super(`${provider} refused ${asked}: ${providerWords ?? 'it gave no reason'}`, {
       cause: options.cause,
     })
     this.said = firstLineOf(providerWords)
+    this.requiredToolsTimedOut = options.requiredToolsTimedOut === true
   }
 }
 

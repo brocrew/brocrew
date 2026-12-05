@@ -30,7 +30,7 @@ export function scratchHostState(prefix: string, now: () => number) {
 /** Provider homes and conversation folders laid out under one scratch data folder. */
 export function homesUnder(
   userData: () => string,
-): Pick<RuntimeHostDeps, 'prepareProviderHome' | 'providerHomePath' | 'resolveCwd'> {
+): Required<Pick<RuntimeHostDeps, 'prepareProviderHome' | 'providerHomePath' | 'resolveCwd'>> {
   return {
     prepareProviderHome: syntheticProviderHome(userData),
     providerHomePath: (provider: Provider) => join(userData(), 'provider-homes', provider),

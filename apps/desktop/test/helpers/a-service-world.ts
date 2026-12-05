@@ -31,6 +31,7 @@ import { agentCallerId, agentToolsFor, type ToolName } from '../../src/main/runt
 import { RuntimeHost, type GiveOutcome } from '../../src/main/runtime/runtime-host'
 import { resourcesRoot } from '../../src/main/resources/resources'
 import { resolveSessionCwd } from '../../src/main/runtime/scratch-cwd'
+import { withADoor, type DoorPieces } from './a-door'
 
 /**
  * A data folder with a database and a services list, and hosts over it, for the tests of service
@@ -158,12 +159,15 @@ export interface AServiceWorld {
     windowReader?: ConstructorParameters<typeof RuntimeHost>[0]['windowReader']
     limitsWriterStamp?: ConstructorParameters<typeof RuntimeHost>[0]['limitsWriterStamp']
     listProfiles?: (provider?: Provider) => string[]
-    connectionFor?: ConstructorParameters<typeof RuntimeHost>[0]['connectionFor']
+    connectionFor?: DoorPieces['connectionFor']
     prepareProviderHome?: ConstructorParameters<typeof RuntimeHost>[0]['prepareProviderHome']
     modelRows?: (
       provider: Provider,
       context: ProviderRuntimeContext,
+      connectionId?: string,
     ) => ReturnType<FakeRuntime['listModels']>
+    /** Each launch gets its own runtime, which lists models for the connection it was made for. */
+    launchesPerConnection?: true
     readInstructions?: ConstructorParameters<typeof RuntimeHost>[0]['readInstructions']
     announce?: ConstructorParameters<typeof RuntimeHost>[0]['announce']
     statesMoved?: ConstructorParameters<typeof RuntimeHost>[0]['statesMoved']
@@ -316,6 +320,7 @@ export function aServiceWorld(fixture: { holderReminders?: 'declined' } = {}): A
         return handle
       }
       class ProviderOfThisWorld extends FakeRuntime {
+        connectionId?: string
         override async start(options: StartOptions): ReturnType<FakeRuntime['start']> {
           const as = profileOf(options.providerHome)
           world.startedAs.push(as)
@@ -353,75 +358,94 @@ export function aServiceWorld(fixture: { holderReminders?: 'declined' } = {}): A
           world.listedOn.push(this.provider)
           if (world.listsWait !== null) await world.listsWait
           if (world.listsFail) throw new Error('the provider could not list its models')
-          if (opts.modelRows !== undefined) return opts.modelRows(this.provider, context)
+          if (opts.modelRows !== undefined)
+            return opts.modelRows(this.provider, context, this.connectionId)
           return super.listModels(context)
         }
       }
+      const prepareHome =
+        opts.prepareProviderHome ??
+        ((provider: Provider, profileId?: string) => {
+          const home = join(folder, 'provider-homes', profileId ?? 'default', provider)
+          world.preparedIn.push(home)
+          mkdirSync(home, { recursive: true })
+          return opts.beforePreparingHome?.(profileId)?.then(() => home) ?? home
+        })
       const switched = readProfileExecution(db)
       if (opts.retiredServicesOff === true && switched.readable && !keptLost) {
         writeProfileExecution(db, { ...switched.kept, servicesOff: true })
       }
       const Host = fixture.holderReminders === 'declined' ? GiverNoticeHost : RuntimeHost
-      const host = new Host({
-        store: opts.store ?? world.store,
-        deferStartupUntilFirstList: opts.deferStartupUntilFirstList ?? false,
-        ...neutralHostDeps(() => folder),
-        ...(opts.archived === undefined ? {} : { archived: opts.archived }),
-        resourcesRoot: () => resourcesRoot(folder),
-        createRuntime: (provider: Provider) =>
-          new ProviderOfThisWorld(provider, { sessions: issued }),
-        ...(opts.connectionFor === undefined ? {} : { connectionFor: opts.connectionFor }),
-        prepareProviderHome:
-          opts.prepareProviderHome ??
-          ((provider: Provider, profileId?: string) => {
-            const home = join(folder, 'provider-homes', profileId ?? 'default', provider)
-            world.preparedIn.push(home)
-            mkdirSync(home, { recursive: true })
-            return opts.beforePreparingHome?.(profileId)?.then(() => home) ?? home
+      const host = new Host(
+        withADoor({
+          store: opts.store ?? world.store,
+          deferStartupUntilFirstList: opts.deferStartupUntilFirstList ?? false,
+          ...neutralHostDeps(() => folder),
+          ...(opts.archived === undefined ? {} : { archived: opts.archived }),
+          resourcesRoot: () => resourcesRoot(folder),
+          createRuntime: (provider: Provider) =>
+            new ProviderOfThisWorld(provider, { sessions: issued }),
+          ...(opts.connectionFor === undefined ? {} : { connectionFor: opts.connectionFor }),
+          prepareProviderHome: prepareHome,
+          ...(opts.launchesPerConnection === undefined
+            ? {}
+            : {
+                prepareProviderLaunch: async (
+                  provider: Provider,
+                  profileId: string,
+                  connection?: { readonly id: string },
+                ) => {
+                  const runtime = new ProviderOfThisWorld(provider, { sessions: issued })
+                  runtime.connectionId = connection?.id
+                  return { home: await prepareHome(provider, profileId), runtime }
+                },
+              }),
+          providerHomePath: (provider: Provider) => join(folder, 'provider-homes', provider),
+          ...(opts.listProfiles === undefined ? {} : { listProfiles: opts.listProfiles }),
+          ...(opts.readInstructions === undefined
+            ? {}
+            : { readInstructions: opts.readInstructions }),
+          resolveCwd: (sessionId, requested) => resolveSessionCwd(folder, sessionId, requested),
+          newSessionId: () => `sess_${String(tick())}`,
+          ...(opts.windowWriterStamp === undefined
+            ? {}
+            : { windowWriterStamp: opts.windowWriterStamp }),
+          ...(opts.windowReader === undefined ? {} : { windowReader: opts.windowReader }),
+          ...(opts.limitsWriterStamp === undefined
+            ? {}
+            : { limitsWriterStamp: opts.limitsWriterStamp }),
+          now: tick,
+          readProviderConfig: (_provider, home) => ({
+            home,
+            homeEnv: 'CLAUDE_CONFIG_DIR',
+            model: 'm',
+            authNote: null,
+            files: [],
           }),
-        providerHomePath: (provider: Provider) => join(folder, 'provider-homes', provider),
-        ...(opts.listProfiles === undefined ? {} : { listProfiles: opts.listProfiles }),
-        ...(opts.readInstructions === undefined ? {} : { readInstructions: opts.readInstructions }),
-        resolveCwd: (sessionId, requested) => resolveSessionCwd(folder, sessionId, requested),
-        newSessionId: () => `sess_${String(tick())}`,
-        ...(opts.windowWriterStamp === undefined
-          ? {}
-          : { windowWriterStamp: opts.windowWriterStamp }),
-        ...(opts.windowReader === undefined ? {} : { windowReader: opts.windowReader }),
-        ...(opts.limitsWriterStamp === undefined
-          ? {}
-          : { limitsWriterStamp: opts.limitsWriterStamp }),
-        now: tick,
-        readProviderConfig: (_provider, home) => ({
-          home,
-          homeEnv: 'CLAUDE_CONFIG_DIR',
-          model: 'm',
-          authNote: null,
-          files: [],
-        }),
-        profileExecution: {
-          read: () => readProfileExecution(db),
-          write: (kept: KeptProfileExecution) => {
-            const field = world.writesFail
-            const failing =
-              field === 'all' ||
-              (field !== 'none' &&
-                Object.values(kept.profiles).some((entry) => entry[field] !== undefined))
-            if (failing) throw new Error('the disk is full')
-            writeProfileExecution(db, kept)
+          profileExecution: {
+            read: () => readProfileExecution(db),
+            write: (kept: KeptProfileExecution) => {
+              const field = world.writesFail
+              const failing =
+                field === 'all' ||
+                (field !== 'none' &&
+                  Object.values(kept.profiles).some((entry) => entry[field] !== undefined))
+              if (failing) throw new Error('the disk is full')
+              writeProfileExecution(db, kept)
+            },
+            owned: opts.owned ?? true,
           },
-          owned: opts.owned ?? true,
-        },
-        ...(opts.announce === undefined ? {} : { announce: opts.announce }),
-        ...(opts.statesMoved === undefined ? {} : { statesMoved: opts.statesMoved }),
-        ...(opts.interruptWaitMs === undefined ? {} : { interruptWaitMs: opts.interruptWaitMs }),
-        ...(opts.closeDrainTimeoutMs === undefined
-          ? {}
-          : { closeDrainTimeoutMs: opts.closeDrainTimeoutMs }),
-        ...(opts.deliveryWaitMs === undefined ? {} : { deliveryWaitMs: opts.deliveryWaitMs }),
-        ...(opts.startGapMs === undefined ? {} : { startGapMs: opts.startGapMs }),
-        ...(opts.launchTimeoutMs === undefined ? {} : { launchTimeoutMs: opts.launchTimeoutMs }),
-      })
+          ...(opts.announce === undefined ? {} : { announce: opts.announce }),
+          ...(opts.statesMoved === undefined ? {} : { statesMoved: opts.statesMoved }),
+          ...(opts.interruptWaitMs === undefined ? {} : { interruptWaitMs: opts.interruptWaitMs }),
+          ...(opts.closeDrainTimeoutMs === undefined
+            ? {}
+            : { closeDrainTimeoutMs: opts.closeDrainTimeoutMs }),
+          ...(opts.deliveryWaitMs === undefined ? {} : { deliveryWaitMs: opts.deliveryWaitMs }),
+          ...(opts.startGapMs === undefined ? {} : { startGapMs: opts.startGapMs }),
+          ...(opts.launchTimeoutMs === undefined ? {} : { launchTimeoutMs: opts.launchTimeoutMs }),
+        }),
+      )
       hosts.push(host)
       return host
     },

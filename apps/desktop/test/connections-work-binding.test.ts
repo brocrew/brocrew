@@ -6,6 +6,7 @@ import { PROVIDER_NAME } from '../src/shared/runtime-ipc'
 import type { RuntimeHostDeps } from '../src/main/runtime/runtime-host'
 import { aServiceWorld, type AServiceWorld } from './helpers/a-service-world'
 import { join } from 'node:path'
+import { withADoor } from './helpers/a-door'
 
 let world: AServiceWorld
 let keySaved: boolean
@@ -19,8 +20,11 @@ afterEach(async () => world.cleanUp())
 function connectedHost() {
   const host = world.aHost()
   const deps = Reflect.get(host, 'deps') as RuntimeHostDeps
-  deps.connectionFor = (provider, connectionId) =>
-    resolveProviderConnection(world.db, { provider, connectionId, keySaved })
+  deps.door = withADoor({
+    ...deps,
+    connectionFor: (provider, connectionId) =>
+      resolveProviderConnection(world.db, { provider, connectionId, keySaved }),
+  }).door
   return host
 }
 
@@ -247,10 +251,13 @@ for (const provider of ['claude', 'codex'] as const satisfies readonly Provider[
     const caller = await world.aPersonOpens(host, 'moss')
     const error = new TypeError('Fictional connection reader failed')
     const deps = Reflect.get(host, 'deps') as RuntimeHostDeps
-    deps.connectionFor = (name, connectionId) => {
-      if (connectionId !== undefined) throw error
-      return resolveProviderConnection(world.db, { provider: name, keySaved })
-    }
+    deps.door = withADoor({
+      ...deps,
+      connectionFor: (name, connectionId) => {
+        if (connectionId !== undefined) throw error
+        return resolveProviderConnection(world.db, { provider: name, keySaved })
+      },
+    }).door
     const tool = agentToolsFor(host, caller).tools.find((entry) => entry.name === 'create_agent')!
     await expect(
       tool.call({
@@ -303,10 +310,13 @@ for (const provider of ['claude', 'codex'] as const satisfies readonly Provider[
       const caller = await world.aPersonOpens(host, 'moss')
       const error = new TypeError('Fictional give connection lookup failed')
       const deps = Reflect.get(host, 'deps') as RuntimeHostDeps
-      deps.connectionFor = (name, connectionId) => {
-        if (connectionId !== undefined) throw error
-        return resolveProviderConnection(world.db, { provider: name, keySaved })
-      }
+      deps.door = withADoor({
+        ...deps,
+        connectionFor: (name, connectionId) => {
+          if (connectionId !== undefined) throw error
+          return resolveProviderConnection(world.db, { provider: name, keySaved })
+        },
+      }).door
       const before = dispatchState()
       const tool = agentToolsFor(host, caller).tools.find((entry) => entry.name === 'give_work')!
       await expect(

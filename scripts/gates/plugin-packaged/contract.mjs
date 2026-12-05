@@ -125,23 +125,13 @@ export function projectBuild(config, entry, composition, appData, browser) {
   )
   composition = replace(
     composition,
-    'const home = providerModules[provider].home\n      return connectionId === undefined\n        ? home.prepare(profileId)\n        : home.prepare(profileId, connectionId)',
-    `/* ${GATE_BUILD_MARKER} */ return preparePackagedGateHome(${JSON.stringify(path.dirname(appData))}, userData, provider, profileId)`,
-  )
-  composition = replace(
-    composition,
     '    loginRenewal: providerAuth.loginRenewal,\n',
     `    /* ${GATE_BUILD_MARKER} */ loginRenewal: undefined,\n`,
   )
   composition = replace(
     composition,
-    'providerModules[provider].createRuntime()',
-    `/* ${GATE_BUILD_MARKER} */ new PackagedGateRuntime(provider, ${JSON.stringify(path.dirname(appData))})`,
-  )
-  composition = replace(
-    composition,
-    'return providerModules[provider].prepareLaunch(profileId, connection)',
-    `/* ${GATE_BUILD_MARKER} */ return Promise.resolve({ home: preparePackagedGateHome(${JSON.stringify(path.dirname(appData))}, userData, provider, profileId), runtime: new PackagedGateRuntime(provider, ${JSON.stringify(path.dirname(appData))}) })`,
+    'door: doorOverModules(\n      providerModules,',
+    `/* ${GATE_BUILD_MARKER} */ door: doorOverModules(\n      Object.fromEntries(Object.entries(providerModules).map(([provider, module]) => [provider, { ...module, auth: { ...module.auth, renewal: undefined }, prepareLaunch: (profileId) => Promise.resolve({ home: preparePackagedGateHome(${JSON.stringify(path.dirname(appData))}, userData, provider, profileId), runtime: new PackagedGateRuntime(provider, ${JSON.stringify(path.dirname(appData))}) }) }])),`,
   )
   if (together) [entry, composition] = [composition, null]
   entry = replace(

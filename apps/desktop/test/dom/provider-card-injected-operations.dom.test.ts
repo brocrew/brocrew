@@ -12,6 +12,10 @@ import type { ModelList } from '../../src/shared/model-choice-contracts'
 import { useModelLists } from '../../src/renderer/src/composables/useModelLists'
 import { DEFAULT_PROFILE_ID } from '../../src/shared/runtime-ipc'
 import { mount, unmountAll } from './harness'
+import {
+  connectionKindFixtures,
+  connectionViewFixtures,
+} from '../../look/fixtures/connection-reads'
 
 const settle = (): Promise<void> =>
   settleTicks(nextTick, { rounds: 6, timerMs: 0, tickFirst: true })
@@ -40,8 +44,25 @@ function card(models: ModelList['models'] = []) {
     providerSetup: async () => ({ claude: null, codex: null }),
     providerUsage: async () => ({ claude: [], codex: [] }),
     providerConnections: async () => providerConnectionFixtures(),
+    connectionKinds: async (provider) => connectionKindFixtures(provider),
+    // The host's list over this client's own records, read without counting as the card's calls.
+    connectionViews: async (provider) =>
+      connectionViewFixtures(
+        {
+          providerConnections: async () => providerConnectionFixtures(),
+          apiKeyStatus: async () => stored,
+          checkProviderAuth: async () => ({ state: 'usable', login: 'account', expiresAt: null }),
+        },
+        provider,
+      ),
     updateProviderConnection: async () => {
       throw new Error('No metadata edit expected by this card test')
+    },
+    addProviderConnection: async () => {
+      throw new Error('No connection is added by this card')
+    },
+    removeProviderConnection: async () => {
+      throw new Error('No connection is removed by this card')
     },
     providerVersions: async () => {
       throw new Error('No version read expected by this card')
@@ -157,6 +178,10 @@ function card(models: ModelList['models'] = []) {
 it('uses injected key operations, clears the draft before completion and keeps supplied refusal words', async () => {
   const out = card()
   await settle()
+  out.m.q('connection-add').click()
+  await settle()
+  out.m.q('connection-add-api-key').click()
+  await settle()
   let finish!: (value: ApiKeyStatus) => void
   vi.mocked(out.api.setApiKey).mockImplementationOnce(
     () =>
@@ -178,8 +203,7 @@ it('uses injected key operations, clears the draft before completion and keeps s
   })
   out.store(out.saved)
   finish(out.saved)
-  await settle()
-  out.m.q('provider-key-check').click()
+  // Save and check: the new key is checked without another press.
   await settle()
   expect(out.api.checkApiKey).toHaveBeenCalledExactlyOnceWith({ provider: 'claude' })
   expect(out.m.q('provider-key-said').textContent?.trim()).toBe('Key check failed. Try again.')
@@ -187,14 +211,19 @@ it('uses injected key operations, clears the draft before completion and keeps s
     out.m.host.querySelector('[data-cy="provider-key"] [data-cy="error-details-text"]')
       ?.textContent,
   ).toBe('Fern supplied refusal.')
+  // The host no longer lists a key once it is removed.
+  out.store({ provider: 'claude', set: false, setAt: null, inUse: false })
   out.m.q('provider-key-remove').click()
   await settle()
   expect(out.api.removeApiKey).toHaveBeenCalledExactlyOnceWith({ provider: 'claude' })
-  expect(out.m.all('provider-key-input')).toHaveLength(1)
+  // The removed key is no longer listed.
+  expect(out.m.all('provider-key')).toHaveLength(0)
   expect(out.forbidden).not.toHaveBeenCalled()
 })
 it('renders supplied installer words and preserves an older observation without guessing its owner', async () => {
   const { m, props } = card()
+  await settle()
+  m.q('provider-details').click()
   await settle()
   expect(m.q('provider-version').textContent).toContain('Fern’s supplied installer')
   expect(m.q('provider-version').textContent).not.toContain('Anthropic')
@@ -271,8 +300,9 @@ it('one refreshed provider catalogue feeds the drawer, the agent picker and the 
   ;(picker.q('model-picker-face') as HTMLElement).click()
   await settle()
   out.list.models = rows(true)
-  lists.forget(DEFAULT_PROFILE_ID)
-  await lists.read('claude')
+  // As the window does when a provider's account moves.
+  lists.forget(DEFAULT_PROFILE_ID, { retainAnswered: true })
+  await lists.reread()
   await settle()
   const drawerRows = out.m.all('provider-model-row')
   const pickerRows = picker.all('model-picker-row')

@@ -11,7 +11,7 @@ import { usePersonsQueue } from '../../src/renderer/src/lib/persons-queue'
 import { providerConditions, type ProviderLimitSeen } from '../../src/shared/provider-limit'
 import type { ProviderUsageReading, ProvidersChangedMessage } from '../../src/shared/runtime-ipc'
 import { mount, unmountAll, type Mounted } from './harness'
-import { usageCards } from './usage-cards'
+import { openCard, usageCards, usagePills, windowsIn } from './usage-cards'
 import { answerTheCatalogue } from './answered-catalogue'
 import { railFacts } from '../../src/renderer/src/composables/useWhoCalledWhom'
 import { runningSignInFixtures } from './provider-launch.fixture'
@@ -78,7 +78,9 @@ function bridge(usage: Usage): void {
   }
   ;(window as unknown as { api: unknown }).api = {
     runtime: {
-      providerConnections: async () => providerConnectionFixtures(),
+      // Only the sign-ins are declared, so the cards are the two this file reads.
+      providerConnections: async () =>
+        providerConnectionFixtures().filter((row) => row.authMethod === 'sign-in'),
       providerUsage: async () => current,
       onProvidersChanged: (listener: (message: ProvidersChangedMessage) => void) => {
         listeners.add(listener)
@@ -203,31 +205,45 @@ beforeAll(answerTheCatalogue)
 describe('a kept usage reading is not yet confirmed', () => {
   it('marks all four top-bar readings with their age and a focusable honest name', async () => {
     const m = await shelf(readings(Date.now(), true), 720)
-    expect(m.all('shelf-usage-age')).toHaveLength(4)
-    for (const age of m.all('shelf-usage-age')) {
-      expect(text(age)).toBe('read 4m ago')
-      const cell = age.closest<HTMLElement>('.fact')!
-      expect(cell.title).toContain('Not yet confirmed')
-      expect(cell.getAttribute('aria-label')).toContain('Not yet confirmed')
-      expect(cell.getAttribute('aria-label')!.match(/Not yet confirmed/g)).toHaveLength(1)
-      expect(cell.querySelector('.fact-value')?.textContent).toContain('82%')
-      expect(cell.querySelector('.fact-value')?.textContent).toContain('Not yet confirmed')
-      const value = cell.querySelector<HTMLElement>('.fact-value')!
-      const node = value.firstChild!
-      const start = node.textContent!.indexOf('Not yet confirmed')
-      const range = document.createRange()
-      range.setStart(node, start)
-      range.setEnd(node, start + 'Not yet confirmed'.length)
-      const bounds = cell.getBoundingClientRect()
-      const rects = [...range.getClientRects()]
-      expect(rects.length).toBeGreaterThan(0)
-      for (const rect of rects) {
-        expect(rect.left).toBeGreaterThanOrEqual(bounds.left)
-        expect(rect.right).toBeLessThanOrEqual(bounds.right)
-        expect(rect.bottom).toBeLessThanOrEqual(bounds.bottom)
+    let seen = 0
+    for (const provider of ['claude', 'codex']) {
+      const card = await openCard(m, provider)
+      for (const box of windowsIn(card)) {
+        seen += 1
+        const note = box.querySelector<HTMLElement>('[data-cy="provider-usage-unconfirmed"]')!
+        expect(text(note)).toBe('Not yet confirmed · read 4m ago')
+        expect(box.getAttribute('aria-label')).toContain('Not yet confirmed')
+        expect(box.getAttribute('aria-label')!.match(/Not yet confirmed/g)).toHaveLength(1)
+        expect(text(box)).toContain('82% used')
+        expect(box.querySelector('[title]')!.getAttribute('title')).toContain('Not yet confirmed')
+        const bounds = card.getBoundingClientRect()
+        const mark = note.getBoundingClientRect()
+        expect(mark.width).toBeGreaterThan(0)
+        expect(mark.left).toBeGreaterThanOrEqual(bounds.left)
+        expect(mark.right).toBeLessThanOrEqual(bounds.right)
+        expect(mark.bottom).toBeLessThanOrEqual(bounds.bottom)
+        expect(box.tabIndex).toBe(0)
+        expect(box.querySelector('.warn, .ahead, [data-cy="provider-usage-ahead"]')).toBeNull()
+        expect(box.querySelector('meter')!.classList.contains('historical')).toBe(true)
       }
-      expect(cell.tabIndex).toBe(0)
-      expect(cell.querySelector('.warn, .ahead')).toBeNull()
+    }
+    expect(seen).toBe(4)
+  })
+
+  it('names a kept reading on a working connection’s pill as not yet confirmed', async () => {
+    bridge(readings(Date.now(), true))
+    railFacts().update({
+      runningConversations: runningSignInFixtures().map((row) => ({
+        ...row,
+        state: { is: 'active' as const },
+      })),
+    })
+    const m = await usageCards(900, 200)
+    await settled()
+    expect(usagePills(m)).toHaveLength(2)
+    for (const pill of usagePills(m)) {
+      expect(pill.getAttribute('aria-label')).toContain('(Not yet confirmed)')
+      expect(pill.title).toBe(pill.getAttribute('aria-label'))
     }
   })
 
@@ -237,9 +253,15 @@ describe('a kept usage reading is not yet confirmed', () => {
     current = readings(now, false)
     notify!({ what: 'usage', provider: 'claude' })
     await settled()
-    for (const age of m.all('shelf-usage-age')) expect(text(age)).toBe('read 4m ago')
+    expect(text(m.q('usage-read'))).toBe('Read 4m ago')
     expect(text(m.host)).not.toContain('Not yet confirmed')
-    expect(m.q('shelf-usage-claude-week').title).not.toContain('Not yet confirmed')
+    const boxes = windowsIn(m.host)
+    expect(boxes).toHaveLength(4)
+    for (const box of boxes) {
+      expect(text(box)).toContain('82% used')
+      expect(box.getAttribute('aria-label')).not.toContain('Not yet confirmed')
+    }
+    expect(m.q('app-usage').title).not.toContain('Not yet confirmed')
   })
 
   it('keeps running groups unknown without quota windows when another sign-in drops retained readings', async () => {
@@ -247,56 +269,13 @@ describe('a kept usage reading is not yet confirmed', () => {
     current = { claude: [], codex: [] }
     notify!({ what: 'usage', provider: 'claude' })
     await settled()
-    expect(m.all('shelf-missing')).toHaveLength(2)
-    for (const missing of m.all('shelf-missing')) expect(text(missing)).toBe('Not read yet')
-    for (const key of ['claude-5h', 'claude-week', 'codex-week'])
-      expect(m.all(`shelf-usage-${key}`)).toHaveLength(0)
-    expect(m.all('shelf-usage-age')).toHaveLength(0)
-    for (const key of ['claude-5h', 'claude-week', 'codex-5h', 'codex-week'])
-      expect(m.all(`shelf-usage-${key}`)).toHaveLength(0)
-    expect(m.all('shelf-usage-claude-unknown')).toHaveLength(1)
-    expect(m.all('shelf-usage-codex-unknown')).toHaveLength(1)
+    expect(m.all('usage-fact').map(text)).toEqual(['Usage not read yet', 'Usage not read yet'])
+    expect(windowsIn(m.host)).toHaveLength(0)
+    expect(m.all('usage-read')).toHaveLength(0)
+    expect(m.q('app-usage').title).toContain('· subscription usage: unknown')
+    expect(m.q('app-usage').title).toContain('· ChatGPT usage: unknown')
     expect(text(m.host)).not.toContain('Not yet confirmed')
-  })
-
-  it('shows kept Providers readings with age and neutral bars despite usage ahead of time', async () => {
-    const now = Date.now()
-    const m = await provider(now, readings(now, true))
-    expect(m.all('provider-usage-unconfirmed')).toHaveLength(2)
-    for (const note of m.all('provider-usage-unconfirmed'))
-      expect(text(note)).toBe('Not yet confirmed · read 4m ago')
-    expect(m.all('provider-usage-time')).toHaveLength(2)
-    expect(m.all('provider-usage-ahead')).toHaveLength(0)
-    for (const box of m.host.querySelectorAll('.usage-window')) {
-      const bar = box.querySelector<HTMLMeterElement>('meter')!
-      expect(bar.value).toBe(82)
-      expect(bar.classList.contains('historical')).toBe(true)
-      expect(bar.classList.contains('ahead')).toBe(false)
-      expect(bar.getAttribute('aria-label')).toContain('82% used')
-      expect(bar.getAttribute('aria-label')).toContain('Not yet confirmed · read 4m ago')
-    }
-    for (const bar of m.all('provider-usage-time'))
-      expect(bar.getAttribute('aria-label')).toBe(
-        'Time gone in this window · Not yet confirmed · read 4m ago',
-      )
-    expect(m.all('provider-usage-says')).toHaveLength(0)
-    expect(text(m.q('provider-usage'))).not.toContain('is near')
-  })
-
-  it('keeps confirmed Providers warning, pace and meter behavior', async () => {
-    const now = Date.now()
-    const m = await provider(now, readings(now, false), true)
-    expect(m.all('provider-usage-unconfirmed')).toHaveLength(0)
-    expect(m.all('provider-usage-ahead')).toHaveLength(2)
-    expect(m.q('provider-usage-says').classList.contains('warn')).toBe(true)
-    expect(text(m.q('provider-usage-says'))).toContain('Claude is near its weekly limit (82% used)')
-    for (const bar of m.host.querySelectorAll('.usage-window > meter:first-of-type')) {
-      expect(bar.classList.contains('ahead')).toBe(true)
-      expect(bar.classList.contains('historical')).toBe(false)
-      expect(bar.getAttribute('aria-label')).not.toContain('Not yet confirmed')
-    }
-    for (const bar of m.all('provider-usage-time'))
-      expect(bar.getAttribute('aria-label')).toBe('Time gone in this window')
+    expect(text(m.host)).not.toContain('82%')
   })
 
   it('keeps the Providers empty state for readings dropped on another sign-in', async () => {
@@ -347,13 +326,14 @@ describe('a kept usage reading is not yet confirmed', () => {
     )
     expect(m.all('persons-queue-wall-codex')).toHaveLength(0)
     expect(text(m.host)).not.toContain('Not yet confirmed')
-    const shelfHost = document.querySelector('[data-cy="app-usage-cards"]')!
-    const ages = [...shelfHost.querySelectorAll('[data-cy="shelf-usage-age"]')].map(text)
-    expect(ages).toEqual(['read 4m ago', 'read 4m ago', 'read 4m ago', 'read 4m ago'])
+    const panel = document.querySelector('[data-cy="app-usage-cards"]')!
+    expect(text(panel.querySelector('[data-cy="usage-read"]')!)).toBe('Read 4m ago')
     for (const provider of ['claude', 'codex']) {
-      for (const window of ['5h', 'week']) {
-        const cell = shelfHost.querySelector(`[data-cy="shelf-usage-${provider}-${window}"]`)!
-        expect(text(cell).includes('Not yet confirmed')).toBe(provider === 'codex')
+      const card = panel.querySelector(`[data-cy="usage-card-${provider}"]`)!
+      const boxes = windowsIn(card)
+      expect(boxes).toHaveLength(2)
+      for (const box of boxes) {
+        expect(text(box).includes('Not yet confirmed · read 4m ago')).toBe(provider === 'codex')
       }
     }
   })

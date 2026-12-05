@@ -12,6 +12,7 @@ import { executeRuntimeCommand, runtimeCommandSchema } from '../src/main/runtime
 import { listProviderConnections, resolveProviderConnection } from '../src/main/connections/records'
 import { aServiceWorld, type AServiceWorld } from './helpers/a-service-world'
 import { fixtureProviderConfig, neutralHostDeps, syntheticProviderHome } from './lib/host-fixture'
+import { withADoor } from './helpers/a-door'
 
 let world: AServiceWorld
 let host: RuntimeHost
@@ -85,40 +86,42 @@ function fixture(
   const homeOf = syntheticProviderHome(() => world.folder)
   const launches: { connection: ProviderConnection | undefined; runtime: FakeRuntime }[] = []
   let serial = 0
-  host = new RuntimeHost({
-    ...neutralHostDeps(() => world.folder),
-    store: world.store,
-    createRuntime: (p) => new FakeRuntime(p, { sessions: native, ...options }),
-    prepareProviderHome: homeOf,
-    providerHomePath: homeOf,
-    connectionFor: (p, connectionId) =>
-      options.extraConnection?.provider === p && options.extraConnection.id === connectionId
-        ? options.extraConnection
-        : resolveProviderConnection(world.db, { provider: p, connectionId, keySaved: true }),
-    listConnections: () => listProviderConnections(world.db, provider),
-    prepareProviderLaunch: async (p, profile, connection) => {
-      options.beforePrepare?.(p, connection)
-      const runtime = new FakeRuntime(p, { sessions: native, ...options })
-      vi.spyOn(runtime, 'start')
-      vi.spyOn(runtime, 'resume')
-      vi.spyOn(runtime, 'listModels').mockImplementation(async () => {
-        await options.modelsRead?.(connection)
-        return ['small', 'large'].map((size) => ({
-          id: `fictional-${size}`,
-          label: size,
-          isDefault: size === 'small' ? (true as const) : undefined,
-          efforts: [{ id: 'low', label: 'Low' }],
-          defaultEffort: 'low',
-        }))
-      })
-      launches.push({ connection, runtime })
-      return { home: homeOf(p, profile), runtime }
-    },
-    listProfiles: () => ['brobot', 'fern'],
-    resolveCwd: () => world.folder,
-    readProviderConfig: fixtureProviderConfig,
-    newSessionId: () => `fictional-next-connection-${++serial}`,
-  })
+  host = new RuntimeHost(
+    withADoor({
+      ...neutralHostDeps(() => world.folder),
+      store: world.store,
+      createRuntime: (p) => new FakeRuntime(p, { sessions: native, ...options }),
+      prepareProviderHome: homeOf,
+      providerHomePath: homeOf,
+      connectionFor: (p, connectionId) =>
+        options.extraConnection?.provider === p && options.extraConnection.id === connectionId
+          ? options.extraConnection
+          : resolveProviderConnection(world.db, { provider: p, connectionId, keySaved: true }),
+      listConnections: () => listProviderConnections(world.db, provider),
+      prepareProviderLaunch: async (p, profile, connection) => {
+        options.beforePrepare?.(p, connection)
+        const runtime = new FakeRuntime(p, { sessions: native, ...options })
+        vi.spyOn(runtime, 'start')
+        vi.spyOn(runtime, 'resume')
+        vi.spyOn(runtime, 'listModels').mockImplementation(async () => {
+          await options.modelsRead?.(connection)
+          return ['small', 'large'].map((size) => ({
+            id: `fictional-${size}`,
+            label: size,
+            isDefault: size === 'small' ? (true as const) : undefined,
+            efforts: [{ id: 'low', label: 'Low' }],
+            defaultEffort: 'low',
+          }))
+        })
+        launches.push({ connection, runtime })
+        return { home: homeOf(p, profile), runtime }
+      },
+      listProfiles: () => ['brobot', 'fern'],
+      resolveCwd: () => world.folder,
+      readProviderConfig: fixtureProviderConfig,
+      newSessionId: () => `fictional-next-connection-${++serial}`,
+    }),
+  )
   const start = () =>
     host.createSession(
       {

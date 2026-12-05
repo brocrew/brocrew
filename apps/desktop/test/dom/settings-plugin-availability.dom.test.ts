@@ -81,7 +81,7 @@ it.each(['absent', 'refused', 'rejected'] as const)(
     })
     const { m, raw } = availability(mode === 'absent' ? undefined : request, undefined, true)
     await nextTick()
-    await vi.waitFor(() => expect(m.all('provider-row').length).toBeGreaterThan(0))
+    await vi.waitFor(() => expect(m.all('provider-card').length).toBeGreaterThan(0))
     expect(m.all('settings-tab-plugins')).toHaveLength(0)
     expect(m.all('plugins-section')).toHaveLength(0)
     expect(raw.request).not.toHaveBeenCalled()

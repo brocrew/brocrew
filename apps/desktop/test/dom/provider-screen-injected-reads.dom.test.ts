@@ -1,7 +1,9 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { settleTicks } from '../helpers/test-timing'
 import { nextTick, reactive } from 'vue'
-import { providerDescriptor, type ProviderConnection } from '@brobot2/shared'
+import { providerDescriptor } from '@brobot2/shared'
+import type { ConnectionView } from '../../src/shared/connection-views'
+import { connectionKindFixtures } from '../../look/fixtures/connection-reads'
 import type { ClientApi } from '../../src/shared/client-api'
 import type { ApiKeyStatus, Provider, ProviderVersion } from '../../src/shared/runtime-ipc'
 import { createDesktopProviderApi } from '../../src/renderer/src/client-provider/desktop'
@@ -103,6 +105,8 @@ function fixture() {
       },
     })),
     providerConnections: vi.fn<ClientApi['providerConnections']>(async () => []),
+    connectionKinds: async (provider: Provider) => connectionKindFixtures(provider),
+    connectionViews: vi.fn<ClientApi['connectionViews']>(async () => []),
     apiKeyStatus: vi.fn<ClientApi['apiKeyStatus']>(async ({ provider }) => emptyKey(provider)),
     checkProviderAuth: vi.fn<ClientApi['checkProviderAuth']>(async ({ provider }) =>
       provider === 'claude'
@@ -127,7 +131,6 @@ it('uses injected versions and resources on arrival and focus, then stops after 
   const out = fixture()
   let focused = true
   vi.spyOn(document, 'hasFocus').mockImplementation(() => focused)
-  out.api.providerVersions.mockResolvedValue({ claude: version(true), codex: version(false) })
   const m = surface(ProvidersScreen, out.api, {
     descriptors: [out.descriptor],
     capabilities: null,
@@ -135,9 +138,14 @@ it('uses injected versions and resources on arrival and focus, then stops after 
     clock: Date.now(),
   })
   await settle()
-  expect(m.q('provider-row').textContent).toContain('Fern supplied installation observation.')
-  expect(m.q('provider-row').querySelector('.running')?.textContent?.trim()).toBe(
-    '7 agents running',
+  expect(m.q('provider-band-facts').textContent).toContain('8.0')
+  expect(m.q('provider-band-facts').textContent).toContain(
+    '7 agents running. No process measurements supplied.',
+  )
+  m.q('provider-details').click()
+  await settle()
+  expect(m.q('provider-details-sheet').textContent).toContain(
+    'Fern supplied installation observation.',
   )
   expect(out.api.providerVersions).toHaveBeenCalledTimes(1)
   expect(out.api.providerResources).toHaveBeenCalledTimes(1)
@@ -152,7 +160,8 @@ it('uses injected versions and resources on arrival and focus, then stops after 
   window.dispatchEvent(new Event('focus'))
   await settle()
   expect(out.api.providerResources).toHaveBeenCalledTimes(2)
-  expect(out.off).toHaveBeenCalledTimes(1)
+  // The screen's listener and the card's connections.
+  expect(out.off).toHaveBeenCalledTimes(2)
   expect(out.usageOff).toHaveBeenCalledTimes(1)
   expect(out.forbidden).not.toHaveBeenCalled()
 })
@@ -161,29 +170,27 @@ function connectionProps() {
   return reactive({
     provider: 'claude' as Provider,
     name: 'Fern',
-    auth: null,
-    keyStatus: null,
+    keyAuth: null,
+    signInAuth: { state: 'usable', login: 'account', expiresAt: null },
+    keyStatus: emptyKey('claude'),
     loginMoved: 0,
     modelsKnown: false,
   })
 }
 
-const rows = (provider: Provider, name: string): ProviderConnection[] => [
+const rows = (provider: Provider, name: string): ConnectionView[] => [
   {
     id: provider,
     provider,
+    kind: `${provider}-subscription`,
     name,
-    authMethod: 'sign-in',
-    credentialSource: 'provider-sign-in',
-    baseUrl: null,
-    enabled: true,
-    contractVersion: 1,
+    status: { state: 'unknown', reason: 'Not asked.' },
   },
 ]
 it('keeps injected connection reads scoped to the current provider and ignores late and unmounted replies', async () => {
   const out = fixture()
-  let finish!: (value: readonly ProviderConnection[]) => void
-  out.api.providerConnections.mockImplementationOnce(
+  let finish!: (value: readonly ConnectionView[]) => void
+  out.api.connectionViews.mockImplementationOnce(
     () =>
       new Promise((resolve) => {
         finish = resolve
@@ -194,21 +201,21 @@ it('keeps injected connection reads scoped to the current provider and ignores l
   expect(m.q('provider-connections').querySelector('[data-cy="loading-cards"]')).not.toBeNull()
   props.loginMoved++
   await nextTick()
-  expect(out.api.providerConnections).toHaveBeenCalledTimes(1)
-  out.api.providerConnections.mockResolvedValueOnce(rows('codex', 'Supplied second account'))
+  expect(out.api.connectionViews).toHaveBeenCalledTimes(1)
+  out.api.connectionViews.mockResolvedValueOnce(rows('codex', 'Supplied second account'))
   props.provider = 'codex'
   props.name = 'Cedar'
   await settle()
-  expect(m.q('provider-connections').textContent).toContain('Cedar · Supplied second account')
+  expect(m.q('provider-connections').textContent).toContain('Supplied second account')
   finish(rows('claude', 'Obsolete first account'))
   await settle()
   expect(m.q('provider-connections').textContent).not.toContain('Obsolete first account')
-  expect(out.api.providerConnections).toHaveBeenCalledTimes(2)
-  out.api.providerConnections.mockRejectedValueOnce(new Error('Supplied metadata refusal'))
+  expect(out.api.connectionViews).toHaveBeenCalledTimes(2)
+  out.api.connectionViews.mockRejectedValueOnce(new Error('Supplied metadata refusal'))
   props.loginMoved++
   await settle()
   expect(m.q('provider-connections').textContent).toContain('Connections could not be read.')
-  out.api.providerConnections.mockImplementationOnce(
+  out.api.connectionViews.mockImplementationOnce(
     () =>
       new Promise((resolve) => {
         finish = resolve
@@ -220,7 +227,7 @@ it('keeps injected connection reads scoped to the current provider and ignores l
   finish(rows('codex', 'After leaving'))
   await settle()
   expect(m.host.isConnected).toBe(false)
-  expect(out.api.providerConnections).toHaveBeenCalledTimes(4)
+  expect(out.api.connectionViews).toHaveBeenCalledTimes(4)
   expect(out.forbidden).not.toHaveBeenCalled()
 })
 
@@ -253,9 +260,9 @@ it.each([false, true])(
 
 it('coalesces fifty same-scope connection notices into the current read and one follow-up', async () => {
   const out = fixture()
-  let finishCurrent!: (value: readonly ProviderConnection[]) => void
-  let finishTrailing!: (value: readonly ProviderConnection[]) => void
-  out.api.providerConnections
+  let finishCurrent!: (value: readonly ConnectionView[]) => void
+  let finishTrailing!: (value: readonly ConnectionView[]) => void
+  out.api.connectionViews
     .mockImplementationOnce(
       () =>
         new Promise((resolve) => {
@@ -274,14 +281,14 @@ it('coalesces fifty same-scope connection notices into the current read and one 
     props.loginMoved++
     await nextTick()
   }
-  expect(out.api.providerConnections).toHaveBeenCalledTimes(1)
+  expect(out.api.connectionViews).toHaveBeenCalledTimes(1)
   finishCurrent(rows('claude', 'Known supplied account'))
   await settle()
-  expect(out.api.providerConnections).toHaveBeenCalledTimes(2)
-  expect(m.q('provider-connections').textContent).toContain('Fern · Known supplied account')
+  expect(out.api.connectionViews).toHaveBeenCalledTimes(2)
+  expect(m.q('provider-connections').textContent).toContain('Known supplied account')
   finishTrailing(rows('claude', 'Latest supplied account'))
   await settle()
-  expect(m.q('provider-connections').textContent).toContain('Fern · Latest supplied account')
-  expect(out.api.providerConnections).toHaveBeenCalledTimes(2)
+  expect(m.q('provider-connections').textContent).toContain('Latest supplied account')
+  expect(out.api.connectionViews).toHaveBeenCalledTimes(2)
   expect(out.forbidden).not.toHaveBeenCalled()
 })

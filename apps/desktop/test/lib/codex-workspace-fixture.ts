@@ -2,8 +2,8 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { vi } from 'vitest'
 import * as codex from '@brobot2/runtime/codex'
-import { createCodexModule } from '../../src/main/providers/codex'
-import type { CodexKeySeam } from '../../src/main/providers/codex/types'
+import { bindCodexModule } from '../../src/main/providers'
+import type { CodexKeySeam } from '../../src/main/connections/codex/key-login'
 
 /** A Codex module over fictional homes, with no program ever started. */
 export function aCodexWorkspace(
@@ -11,8 +11,8 @@ export function aCodexWorkspace(
   homeOf: (profile: string) => string,
   profiles: readonly string[],
   key: CodexKeySeam,
-): ReturnType<typeof createCodexModule> {
-  return createCodexModule(
+): ReturnType<typeof bindCodexModule> {
+  return bindCodexModule(
     {
       managedRoot: root,
       defaultProfile: 'brobot',

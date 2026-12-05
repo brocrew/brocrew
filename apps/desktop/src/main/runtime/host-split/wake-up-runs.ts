@@ -67,7 +67,7 @@ interface WakeUpRunsHost {
     /** Sender and attachment facts when an outbound message is held before starting. */
     left?: WordsForTheNextStart,
   ): void
-  itsSavedKeyCannotBeRead(provider: Provider): boolean
+  itsSavedKeyCannotBeRead(conversation: string, provider: Provider): boolean
   keepScheduleReservation<T>(result: Promise<T>): Promise<T>
   keptStopped(sessionId: string): boolean
   letGoOfItsReservation(conversation: string, reserved?: ScheduleStartReservation): Promise<void>
@@ -330,7 +330,7 @@ export class WakeUpRuns {
       }
       // ⛔ A saved key a start already could not read is not read again for a start of this app's
       // own: it waits for the key to change ({@link waitForItsKey}).
-      if (this.host.itsSavedKeyCannotBeRead(startable.provider)) {
+      if (this.host.itsSavedKeyCannotBeRead(conversation, startable.provider)) {
         this.host.waitForItsKey(conversation, wakeUp, startable.provider, null)
         return
       }
@@ -455,7 +455,7 @@ export class WakeUpRuns {
     // Refused because its saved key can't be used: it waits for the key to be saved again, removed
     // or moved, rather than failing again on a timer.
     const provider = this.host.startable(conversation)?.provider
-    if (provider !== undefined && this.host.itsSavedKeyCannotBeRead(provider)) {
+    if (provider !== undefined && this.host.itsSavedKeyCannotBeRead(conversation, provider)) {
       this.host.waitForItsKey(conversation, wakeUp, provider, error)
       return
     }

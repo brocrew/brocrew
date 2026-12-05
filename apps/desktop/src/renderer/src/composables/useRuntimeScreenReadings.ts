@@ -34,6 +34,7 @@ import type {
 import { filesReadFor } from '../lib/files-kept'
 import { keptIfSame } from '../lib/kept-if-same'
 import { screenFacts, useWhoCalledWhom } from './useWhoCalledWhom'
+import { sharedAtWork, usagePanelOpen } from './useUsageDoors'
 import { MAX_DIGEST_SPAN_MS } from '../../../shared/digest'
 import type { RecentActivityReading } from '../../../shared/recent-activity'
 import {
@@ -225,7 +226,7 @@ export function useRuntimeScreenReadings({
     forestPending.value = true
     forestError.value = null
     let received = false
-    const doing = store.whatIsBeingDone()
+    const doing = atWorkNow()
     const complete = await readForestPages(
       store,
       { is: 'the-workspace', window },
@@ -375,6 +376,7 @@ export function useRuntimeScreenReadings({
    */
   const cast = useWhoCalledWhom()
   const castFacts = screenFacts()
+  const atWorkNow = sharedAtWork(store, castFacts)
   /** ⛔ **Which read is the newest, because the conversation id alone cannot say** — `workRead`'s. */
   let castRead = 0
   /** The newest answered read's own `readAt`, which a kept answer may not carry (see `workAnsweredAt`). */
@@ -395,7 +397,7 @@ export function useRuntimeScreenReadings({
     // re-read would redraw every card that reads it.
     if (last?.conversation !== asked || !last.answered) castFacts.update({ loadingFor: asked })
     const answerPending = store.whoCalledWhom(asked)
-    const doingPending = store.whatIsBeingDone()
+    const doingPending = atWorkNow()
     const answer = await answerPending
     if (mine !== castRead || asked !== activeId.value) return
     castFacts.update({ loadingFor: null })
@@ -506,7 +508,8 @@ export function useRuntimeScreenReadings({
       return
     }
     const asked = surface.value === 'conversation' ? activeId.value : null
-    if (asked === null) return
+    // Away from a conversation, only the open usage panel needs what each agent is doing.
+    if (asked === null) return void (usagePanelOpen.value && (await atWorkNow()))
     // ⚑ Rows kept after a read that did not answer are asked again, whole.
     if (work.value?.conversation === asked && !work.value.answered) void readTheWork()
     const files = cast.treeFiles.value
@@ -515,7 +518,7 @@ export function useRuntimeScreenReadings({
       void readTheCast()
       return
     }
-    const doing = await store.whatIsBeingDone()
+    const doing = await atWorkNow()
     // ⚑ The doing words refine the band's last reading, of this conversation only; ⛔ a refusal drops
     // them rather than keep a tool name from a minute ago (`632`, {@link readTheCast}).
     const reading = cast.reading.value

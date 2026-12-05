@@ -56,7 +56,7 @@ interface WakeUpRead {
   startAt: number
   failed: number
   timer: ReturnType<typeof setTimeout> | null
-  waitingForItsKey: Provider | null
+  waitingForItsKey: string | null
 }
 
 /** What the host keeps about scheduled jobs, as a test reads it. */

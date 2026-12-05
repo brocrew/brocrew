@@ -26,11 +26,7 @@ interface TeardownHost {
   forgetARefusedLogin(key: string | null, provider: Provider): boolean
   forgetModels(provider: Provider, connectionId?: string): void
   nonPersonStopRefusal(session: HostedSession, by: Caller): ReturnType<typeof admitInterrupt> | null
-  refusedLoginOfProfile(
-    provider: Provider,
-    profileId: string,
-    connection?: ProviderConnection,
-  ): string | null
+  refusedLoginOfProfile(provider: Provider, profileId: string): string | null
   runFinalize(session: HostedSession, ending: SessionEnding): Promise<void>
   stateMayHaveMoved(conversation: string): void
   theWorldMoved(what: RuntimeChangeMessage['what']): void
@@ -116,7 +112,7 @@ export class Teardown {
       // A sign-in that worked ends the refusal of the login its home now holds, and only that one.
       if (outcome.success) {
         this.host.forgetARefusedLogin(
-          this.host.refusedLoginOfProfile(provider, profileId, connection),
+          this.host.refusedLoginOfProfile(provider, profileId),
           provider,
         )
       }

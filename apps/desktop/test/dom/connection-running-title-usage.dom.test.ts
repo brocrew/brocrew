@@ -9,9 +9,17 @@ import { createDesktopProviderApi } from '../../src/renderer/src/client-provider
 import AppTitleBar from '../../src/renderer/src/components/AppTitleBar.vue'
 import { railFacts, screenFacts } from '../../src/renderer/src/composables/useWhoCalledWhom'
 import { providersBridge, providerConnectionFixtures } from '../../look/fixtures/providers'
-import { mount, unmountAll, visible } from './harness'
+import { mount, unmountAll, visible, type Mounted } from './harness'
 import { drawnReady } from './drawn'
-import { provideIdlePlaceNavigator } from './provider-launch.fixture'
+import { forgetClientModelLists } from '../../src/renderer/src/client-provider/model-lists'
+import {
+  launchReadNaming,
+  provideIdlePlaceNavigator,
+  readSetUpConnections,
+  signInConnections,
+} from './provider-launch.fixture'
+import { connectionCards, openCard, usagePills, windowsIn, words } from './usage-cards'
+import { cutsOf } from './drawn'
 
 const HOUR = 3_600_000
 const original = { width: window.innerWidth, height: window.innerHeight }
@@ -26,6 +34,7 @@ const settle = async () => {
 }
 afterEach(async () => {
   unmountAll()
+  forgetClientModelLists()
   vi.restoreAllMocks()
   railFacts().update({ runningConversations: null })
   screenFacts().update({ forest: null, processMemory: new Map(), memoryUnmeasured: null })
@@ -76,13 +85,20 @@ async function bar(
     metadata?: () => Promise<readonly ProviderConnection[]>
     client?: ClientApi
     beforeMount?: () => void
+    /** The connections the screen's launch read names as set up; the sign-ins unless said. */
+    setUp?: readonly ProviderConnection[]
   } = {},
 ) {
   providersBridge()
   window.api.runtime.providerUsage = async () => usage
   window.api.runtime.providerConnections =
     options.metadata ?? (async () => [...providerConnectionFixtures(), work])
+  window.api.runtime.providerLaunchChoices = launchReadNaming(
+    options.setUp ?? [...signInConnections(), work],
+  )
   options.beforeMount?.()
+  forgetClientModelLists()
+  await readSetUpConnections(options.client)
   railFacts().update({ runningConversations: runs })
   const width = options.width ?? 1180
   await page.viewport(width, 840)
@@ -101,32 +117,62 @@ async function bar(
   return m
 }
 
-function expectUsageLabelsFit(cards: HTMLElement): void {
-  for (const fact of cards.querySelectorAll<HTMLElement>('.fact')) {
-    const cell = fact.getBoundingClientRect()
-    const label = fact.querySelector<HTMLElement>('.usage-label')!
-    const value = fact.querySelector<HTMLElement>('.fact-value')!.getBoundingClientRect()
-    const parts = [...label.children].map((part) => part.getBoundingClientRect())
-    for (const part of [...parts, value]) {
-      expect(part.width).toBeGreaterThan(0)
-      expect(part.height).toBeGreaterThan(0)
-      expect(part.left).toBeGreaterThanOrEqual(cell.left)
-      expect(part.right).toBeLessThanOrEqual(cell.right)
-      expect(part.top).toBeGreaterThanOrEqual(cell.top)
-      expect(part.bottom).toBeLessThanOrEqual(cell.bottom)
+/** Every card, opened in turn, draws all of its own words inside itself and the window. */
+async function expectCardsFit(m: Mounted): Promise<void> {
+  const panel = m.q('app-usage-cards')
+  const cards = connectionCards(m)
+  expect(cards.length).toBeGreaterThan(0)
+  for (const drawn of cards) {
+    const card = await openCard(m, drawn.dataset['cy']!.slice('usage-card-'.length))
+    await settle()
+    expect(card.open).toBe(true)
+    expect(card.scrollWidth).toBeLessThanOrEqual(card.clientWidth)
+    const box = card.getBoundingClientRect()
+    const carriers = [...card.querySelectorAll<HTMLElement>('*')].filter(
+      (el) =>
+        el.checkVisibility() && el.children.length === 0 && (el.textContent ?? '').trim() !== '',
+    )
+    expect(carriers.length).toBeGreaterThan(2)
+    // No two of them are drawn over each other.
+    const drawnAt = carriers.map((el) => el.getBoundingClientRect())
+    for (const [index, a] of drawnAt.entries()) {
+      for (const [other, b] of drawnAt.slice(index + 1).entries()) {
+        const overlaps =
+          a.left < b.right - 0.5 &&
+          b.left < a.right - 0.5 &&
+          a.top < b.bottom - 0.5 &&
+          b.top < a.bottom - 0.5
+        expect(
+          overlaps,
+          `${words(carriers[index]!)} / ${words(carriers[index + 1 + other]!)}`,
+        ).toBe(false)
+      }
     }
-    expect(label.getBoundingClientRect().bottom).toBeLessThanOrEqual(value.top)
-    if (parts.length === 2) {
-      const [name, age] = parts
-      const overlaps =
-        name!.left < age!.right &&
-        age!.left < name!.right &&
-        name!.top < age!.bottom &&
-        age!.top < name!.bottom
-      expect(overlaps).toBe(false)
+    for (const el of carriers) {
+      const part = el.getBoundingClientRect()
+      expect(part.width, words(el)).toBeGreaterThan(0)
+      expect(part.left, words(el)).toBeGreaterThanOrEqual(box.left - 0.5)
+      expect(part.right, words(el)).toBeLessThanOrEqual(box.right + 0.5)
+      expect(
+        cutsOf(el, panel).filter((cut) => cut.axis === 'x'),
+        words(el),
+      ).toEqual([])
     }
   }
+  const box = panel.getBoundingClientRect()
+  expect(box.left).toBeGreaterThanOrEqual(0)
+  expect(box.right).toBeLessThanOrEqual(window.innerWidth)
+  expect(box.bottom).toBeLessThanOrEqual(window.innerHeight)
 }
+
+/** What the closed or open card of the connection called this holds. */
+const cardText = (m: Mounted, connection: string): string =>
+  words(
+    connectionCards(m).find(
+      (card) => words(card.querySelector('.connection strong')!) === connection,
+    )!,
+  )
+const times = (said: string, what: string): number => said.split(what).length - 1
 
 it('omits default-only providers and usage when no conversation is running', async () => {
   const m = await bar([], {
@@ -134,12 +180,23 @@ it('omits default-only providers and usage when no conversation is running', asy
     codex: [reading('codex:sign-in', 88)],
   })
   const line = m.q('app-usage')
-  expect(line.textContent).toContain('0 agents')
-  expect(line.textContent).not.toMatch(/Claude|Codex|99%|88%/)
-  expect(line.title).not.toMatch(/99%|88%/)
+  expect(usagePills(m)).toHaveLength(0)
+  expect(line.title).toContain('0 working of 0 agents open')
+  expect(m.q('app-usage').parentElement!.textContent).not.toMatch(/Claude|Codex|99%|88%/)
+  // Each declared connection says only its own reading, under its own name.
+  expect(line.title).toContain('Claude · subscription weekly usage: 99% used')
+  expect(line.title).toContain('Codex · ChatGPT weekly usage: 88% used')
+  expect(times(line.title, '99%')).toBe(1)
+  expect(times(line.title, '88%')).toBe(1)
   line.click()
   await nextTick()
-  expect(m.q('app-usage-cards').textContent).not.toMatch(/99%|88%/)
+  expect(words(m.q('usage-working'))).toBe('0 working')
+  // The key slots nobody set up have no card.
+  expect(connectionCards(m)).toHaveLength(3)
+  expect(cardText(m, 'subscription')).toContain('99%')
+  expect(cardText(m, 'ChatGPT')).toContain('88%')
+  expect(cardText(m, 'work account')).not.toMatch(/99%|88%/)
+  for (const card of connectionCards(m)) expect(words(card)).toContain('None working')
 })
 
 it('reads only the running connection, without borrowing another mode or a default provider', async () => {
@@ -147,9 +204,26 @@ it('reads only the running connection, without borrowing another mode or a defau
     claude: [reading('claude:api-key', 99), reading('claude:sign-in', 42)],
     codex: [reading('codex:sign-in', 88)],
   })
-  expect(m.q('app-usage').title).toContain('42%')
-  expect(m.q('app-usage').title).not.toMatch(/99%|88%|Codex/)
-  expect(m.q('app-usage-line').textContent).not.toMatch(/Claude|42%/)
+  const title = m.q('app-usage').title
+  expect(title).toContain('Claude · subscription weekly usage: 42% used')
+  expect(title).toContain('Codex · ChatGPT weekly usage: 88% used')
+  expect(times(title, '88%')).toBe(1)
+  // The key has no limit to show, so the reading attributed to it is said nowhere.
+  expect(title).not.toContain('99%')
+  expect(usagePills(m)).toHaveLength(1)
+  const pill = usagePills(m)[0]!
+  expect(words(pill)).toContain('42%')
+  expect(words(pill)).not.toMatch(/99%|88%|Codex/)
+  expect(pill.getAttribute('aria-label')).toContain('Claude · subscription weekly usage: 42% used')
+  expect(pill.title).toBe(pill.getAttribute('aria-label'))
+  expect(connectionCards(m)).toHaveLength(3)
+  expect(cardText(m, 'subscription')).toContain('42%')
+  expect(cardText(m, 'subscription')).not.toMatch(/99%|88%|Codex/)
+  expect(cardText(m, 'ChatGPT')).toContain('88%')
+  expect(cardText(m, 'ChatGPT')).not.toContain('42%')
+  // 99% was attributed to the key: it is on no other connection's card.
+  for (const card of connectionCards(m).filter((one) => !words(one).includes('API key')))
+    expect(card.textContent).not.toContain('99%')
 })
 
 it('keeps two running connections of one provider separate and counts each agent once', async () => {
@@ -166,12 +240,22 @@ it('keeps two running connections of one provider separate and counts each agent
   expect(line.title).toContain('Claude · work account')
   expect(line.title).toContain('42%')
   expect(line.title).toContain('12%')
+  const pills = usagePills(m)
+  expect(pills.map((pill) => words(pill.querySelector('.pill-count')!)).sort()).toEqual(['1', '2'])
+  const own = pills.find((pill) => words(pill).includes('subscription'))!
+  const other = pills.find((pill) => words(pill).includes('work account'))!
+  expect(words(own)).toContain('42%')
+  expect(words(own)).not.toContain('12%')
+  expect(words(other)).toContain('12%')
+  expect(words(other)).not.toContain('42%')
   line.click()
   await nextTick()
-  const cards = m.q('app-usage-cards')
-  expect(cards.textContent).toContain('subscription')
-  expect(cards.textContent).toContain('work account')
-  expect(cards.querySelector('[data-cy="shelf-usage-agents"]')?.textContent).toContain('3')
+  expect(connectionCards(m)).toHaveLength(3)
+  expect(connectionCards(m).filter((card) => !words(card).includes('None working'))).toHaveLength(2)
+  expect(cardText(m, 'subscription')).toContain('2 working')
+  expect(cardText(m, 'work account')).toContain('1 working')
+  expect(words(m.q('usage-working'))).toBe('3 working')
+  expect(words(m.q('usage-totals'))).toContain('of 3 agents open')
   expect(line.getAttribute('aria-label')).toBe(line.title)
 })
 
@@ -181,21 +265,41 @@ it('removes a stopped connection without losing the remaining provider', async (
     codex: [reading('codex:sign-in', 23)],
   })
   expect(m.q('app-usage').title).toContain('87%')
+  expect(usagePills(m)).toHaveLength(2)
   railFacts().update({ runningConversations: [running('codex', 'codex:sign-in')] })
   await settle()
-  expect(m.q('app-usage').title).not.toMatch(/Claude|87%/)
+  expect(usagePills(m)).toHaveLength(1)
+  expect(words(usagePills(m)[0]!)).not.toMatch(/Claude|87%/)
+  // The stopped connection stays declared: its card, with its own usage and nobody working.
+  expect(cardText(m, 'work account')).toContain('None working')
+  expect(cardText(m, 'work account')).toContain('87%')
+  expect(cardText(m, 'ChatGPT')).not.toContain('87%')
+  expect(m.q('app-usage').title).toContain('Claude · work account: 0 working')
+  expect(times(m.q('app-usage').title, '87%')).toBe(1)
   expect(m.q('app-usage').title).toContain('Codex')
   expect(m.q('app-usage').title).toContain('23%')
 })
+
+/** With 91% attributed to the sign-in and 88% to nobody, an unknown binding is lent neither. */
+function expectNothingLentToTheUnknownBinding(m: Awaited<ReturnType<typeof bar>>): void {
+  const title = m.q('app-usage').title
+  expect(title).toContain('Claude · unknown connection usage: unknown')
+  // The attributed reading is its own sign-in's alone; the unattributed one is nobody's.
+  expect(title).toContain('Claude · subscription weekly usage: 91% used')
+  expect(times(title, '91%')).toBe(1)
+  expect(title).not.toContain('88%')
+  expect(words(usagePills(m)[0]!)).toContain('?')
+  expect(words(usagePills(m)[0]!)).not.toMatch(/91%|88%/)
+  expect(cardText(m, 'unknown connection')).not.toMatch(/91%|88%/)
+  expect(m.q('app-usage-cards').textContent).not.toContain('88%')
+}
 
 it('does not lend attributed or unattributed usage to a legacy unknown binding', async () => {
   const m = await bar([running('claude', null)], {
     claude: [reading('claude:sign-in', 91), reading(undefined, 88)],
     codex: [],
   })
-  expect(m.q('app-usage').title).toContain('Claude')
-  expect(m.q('app-usage').title).not.toMatch(/91%|88%/)
-  expect(m.q('app-usage').textContent).toContain('?')
+  expectNothingLentToTheUnknownBinding(m)
 })
 
 for (const failed of [false, true]) {
@@ -273,9 +377,10 @@ it.each([760, 1180])(
     const cards = m.q('app-usage-cards')
     expect(cards.matches(':popover-open')).toBe(true)
     expect(visible(cards)).toBe(true)
-    for (const words of ['subscription', 'work account', 'Codex', 'Agents', 'Memory'])
-      expect(cards.textContent).toContain(words)
-    expectUsageLabelsFit(cards)
+    for (const said of ['subscription', 'work account', 'Codex', 'working', 'memory'])
+      expect(cards.textContent).toContain(said)
+    expect(connectionCards(m)).toHaveLength(3)
+    await expectCardsFit(m)
   },
 )
 
@@ -287,41 +392,35 @@ it('keeps an omitted binding unknown without borrowing an attributed provider de
       codex: [],
     },
   )
-  expect(m.q('app-usage').title).toContain('Claude')
-  expect(m.q('app-usage').title).not.toMatch(/91%|88%/)
-  expect(m.q('app-usage').textContent).toContain('?')
+  expectNothingLentToTheUnknownBinding(m)
 })
 
 it('keeps legacy NULL and the opaque ID unknown as distinct running groups through reorder and removal', async () => {
   const legacy = running('claude', null, 'fictional-null-binding')
   const named = running('claude', 'unknown', 'fictional-opaque-binding')
-  const m = await bar([legacy, named], { claude: [], codex: [] }, { metadata: async () => [] })
+  const m = await bar(
+    [legacy, named],
+    { claude: [], codex: [] },
+    { metadata: async () => [], setUp: [] },
+  )
   m.q('app-usage').click()
   await nextTick()
-  const cards = m.q('app-usage-cards')
-  const usageEntries = () =>
-    [...cards.querySelectorAll<HTMLElement>('[role="group"]')].filter(
-      (el) =>
-        !['shelf-usage-agents', 'shelf-usage-memory'].includes(el.getAttribute('data-cy') ?? ''),
-    )
-  const entries = usageEntries()
+  const entries = connectionCards(m)
   expect(entries).toHaveLength(2)
   expect(new Set(entries.map((el) => el.getAttribute('data-cy'))).size).toBe(2)
-  const legacyEntry = entries.find(
-    (el) => el.querySelector('.fact-label')?.textContent?.trim() === 'Claude · unknown connection',
-  )!
-  const namedEntry = entries.find(
-    (el) => el.querySelector('.fact-label')?.textContent?.trim() === 'Claude · unnamed connection',
-  )!
+  const entryNamed = (name: string) =>
+    entries.find((el) => words(el.querySelector('.connection')!) === `Claude ${name}`)!
+  const legacyEntry = entryNamed('unknown connection')
+  const namedEntry = entryNamed('unnamed connection')
   expect(legacyEntry).toBeDefined()
   expect(namedEntry).toBeDefined()
   railFacts().update({ runningConversations: [named, legacy] })
   await settle()
-  expect(usageEntries()).toContain(legacyEntry)
-  expect(usageEntries()).toContain(namedEntry)
+  expect(connectionCards(m)).toContain(legacyEntry)
+  expect(connectionCards(m)).toContain(namedEntry)
   railFacts().update({ runningConversations: [named] })
   await settle()
-  expect(usageEntries()).toEqual([namedEntry])
+  expect(connectionCards(m)).toEqual([namedEntry])
   expect(legacyEntry.isConnected).toBe(false)
 })
 
@@ -338,15 +437,17 @@ it('uses running process memory before any graph is opened, excluding stopped pr
     claude: [],
     codex: [],
   })
-  expect(m.q('app-usage').title).toContain('1 agents · 1 working · 2 MB')
+  expect(m.q('app-usage').title).toContain('1 working of 1 agents open. Their memory: 2 MB')
   expect(m.q('app-usage').title).not.toContain('11 MB')
+  expect(words(m.q('app-usage-memory'))).toBe('2 MB')
   m.q('app-usage').click()
   await nextTick()
-  expect(m.q('shelf-usage-memory').textContent).toContain('2 MB')
+  expect(words(m.q('usage-memory'))).toBe('2 MB')
   railFacts().update({ runningConversations: [] })
   await settle()
-  expect(m.q('app-usage').title).toContain('0 agents · 0 MB')
-  expect(m.q('shelf-usage-memory').textContent).toContain('0 MB')
+  expect(m.q('app-usage').title).toContain('0 working of 0 agents open. Their memory: 0 MB')
+  expect(words(m.q('app-usage-memory'))).toBe('0 MB')
+  expect(words(m.q('usage-memory'))).toBe('0 MB')
 })
 
 it('keeps an unread population and an explicitly unmeasured process reading distinct', async () => {
@@ -363,11 +464,17 @@ it('keeps an unread population and an explicitly unmeasured process reading dist
   expect(m.q('app-usage').title).toContain('Their memory: Fictional process read unavailable.')
   m.q('app-usage').click()
   await nextTick()
-  expect(m.q('shelf-usage-memory').textContent).toContain('not measured')
+  expect(words(m.q('usage-memory'))).toBe('not measured')
+  expect(m.q('usage-memory').title).toBe('Fictional process read unavailable.')
+  expect(words(m.q('app-usage-memory'))).toBe('not measured')
   railFacts().update({ runningConversations: null })
   await settle()
   expect(m.q('app-usage').title).toContain('Their memory: not read yet')
+  expect(m.q('app-usage').title).toContain('Agents: not read yet')
   expect(m.q('app-usage').title).not.toContain('0 MB')
+  expect(m.all('app-usage-memory')).toHaveLength(0)
+  expect(words(m.q('usage-working'))).toBe('Agents not read yet')
+  expect(m.all('usage-totals')).toHaveLength(0)
 })
 
 it('keeps missing process samples unknown and accepts a measured zero', async () => {
@@ -380,9 +487,10 @@ it('keeps missing process samples unknown and accepts a measured zero', async ()
     { claude: [], codex: [] },
   )
   expect(m.q('app-usage').title).toContain('Their memory: not read yet')
+  expect(m.all('app-usage-memory')).toHaveLength(0)
   m.q('app-usage').click()
   await nextTick()
-  expect(m.q('shelf-usage-memory').textContent).toContain('Not read yet')
+  expect(words(m.q('usage-memory'))).toBe('memory not read yet')
   const samples = new Map([
     ['fictional-first', 2 * 1024 * 1024],
     ['fictional-stopped', 9 * 1024 * 1024],
@@ -393,8 +501,9 @@ it('keeps missing process samples unknown and accepts a measured zero', async ()
   expect(m.q('app-usage').title).not.toContain('11 MB')
   screenFacts().update({ processMemory: new Map([...samples, ['fictional-second', 0]]) })
   await settle()
-  expect(m.q('app-usage').title).toContain('2 agents · 2 working · 2 MB')
-  expect(m.q('shelf-usage-memory').textContent).toContain('2 MB')
+  expect(m.q('app-usage').title).toContain('2 working of 2 agents open. Their memory: 2 MB')
+  expect(words(m.q('app-usage-memory'))).toBe('2 MB')
+  expect(words(m.q('usage-memory'))).toBe('2 MB')
 })
 
 it.each(['claude', 'codex'] as const)(
@@ -442,7 +551,7 @@ it.each(['claude', 'codex'] as const)(
     )
     const line = m.q('app-usage')
     expect(read).toHaveBeenCalledOnce()
-    const who = provider === 'claude' ? 'Claude' : 'Codex'
+    const who = provider === 'claude' ? 'Claude · subscription' : 'Codex · ChatGPT'
     expect(line.title).toContain(`${who} usage: unknown`)
     expect(line.title).not.toMatch(/5-hour|weekly/)
     finish(answer)
@@ -452,9 +561,11 @@ it.each(['claude', 'codex'] as const)(
     await nextTick()
     const cards = m.q('app-usage-cards')
     expect(visible(cards)).toBe(true)
-    expect(cards.textContent).toContain('Amount not said')
+    const card = await openCard(m, provider)
+    expect(words(card)).toContain('Weekly limit: how much is used isn’t said')
     expect(line.title).toContain(`${who} weekly usage: unknown`)
-    expect(cards.querySelectorAll(`[data-cy=shelf-usage-${provider}-5h]`)).toHaveLength(0)
+    expect(windowsIn(card)).toHaveLength(1)
+    expect(words(card)).not.toContain('5-hour')
     answer = {
       claude: [],
       codex: [],
@@ -464,16 +575,14 @@ it.each(['claude', 'codex'] as const)(
     await settle()
     expect(line.title).toContain(`${who} weekly usage: 0% used`)
     expect(line.title).not.toMatch(/5-hour|99%/)
-    expect(cards.textContent).toContain('0%')
+    expect(words(card)).toContain('Weekly 0% used')
+    expect(words(usagePills(m)[0]!)).toContain('0%')
     answer = { claude: [], codex: [] }
     for (const listener of listeners) listener({ what: 'usage', provider })
     await settle()
     expect(line.title).not.toContain('weekly usage')
-    expect(
-      cards.querySelectorAll(
-        `[data-cy=shelf-usage-${provider}-5h], [data-cy=shelf-usage-${provider}-week]`,
-      ),
-    ).toHaveLength(0)
+    expect(windowsIn(card)).toHaveLength(0)
+    expect(words(card)).toContain('Usage not read yet')
     expect(cards.textContent).toContain(provider === 'claude' ? 'Claude' : 'Codex')
     answer = { claude: [], codex: [], [provider]: [reading(`${provider}:api-key`, 99)] }
     for (const listener of listeners) listener({ what: 'usage', provider })
@@ -496,5 +605,5 @@ it('keeps an unbroken recorded name, age and value inside its usage card', async
   expect(cards.matches(':popover-open')).toBe(true)
   expect(cards.textContent).toContain(named.name)
   expect(cards.textContent).toContain('84%')
-  expectUsageLabelsFit(cards)
+  await expectCardsFit(m)
 })

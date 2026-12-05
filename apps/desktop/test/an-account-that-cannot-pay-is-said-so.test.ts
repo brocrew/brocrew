@@ -13,7 +13,8 @@ import {
   transcriptMessageForDisplay,
 } from '../src/main/error-presentation'
 import type { SessionStore } from '../src/main/db/session-store'
-import { ApiKeys, aLoginRunsWithoutAKey } from '../src/main/runtime/api-keys'
+import { ApiKeys } from '../src/main/connections/secrets'
+import { aLoginRunsWithoutAKey } from '../src/main/providers/index'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { theStallAndItsAsk } from '../src/main/runtime/reply-rails'
 import { applyEvent, createTranscript, type NoticeItem } from '../src/renderer/src/lib/transcript'
@@ -447,6 +448,28 @@ describe('§4 · Providers stops calling the key ready, until a turn or a check 
     checkSays = { ok: true, answeredARequest: true }
     await host.checkApiKey('claude')
     expect(await host.apiKeyStatus('claude')).not.toHaveProperty('refusedForBilling')
+  })
+
+  it('🔴 a check that rejects the key marks it as a rejected turn does, until a check passes', async () => {
+    moved = []
+    checkSays = { ok: false, rejected: true, reason: 'Fictional rejection' }
+    await host.checkApiKey('claude')
+    expect(await host.apiKeyStatus('claude')).toMatchObject({ rejected: true })
+    expect(await host.apiKeyStatus('codex')).not.toHaveProperty('rejected')
+    expect(moved).toContainEqual({ what: 'key', provider: 'claude' })
+    moved = []
+    checkSays = { ok: true }
+    await host.checkApiKey('claude')
+    expect(await host.apiKeyStatus('claude')).not.toHaveProperty('rejected')
+    expect(moved).toContainEqual({ what: 'key', provider: 'claude' })
+  })
+
+  it('⚑ a check refused any other way, as a 403, leaves the key as it was', async () => {
+    moved = []
+    checkSays = { ok: false, reason: 'Key refused for this check. Check key permissions.' }
+    await host.checkApiKey('claude')
+    expect(await host.apiKeyStatus('claude')).not.toHaveProperty('rejected')
+    expect(moved).toEqual([])
   })
 
   it.each(['save', 'remove-and-save'] as const)(

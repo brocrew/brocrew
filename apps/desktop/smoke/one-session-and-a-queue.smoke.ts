@@ -2,7 +2,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import { ClaudeRuntime, claudeKeychainTokenProvider } from '@brobot2/runtime/claude'
-import { CodexRuntime, codexAuthHealth } from '@brobot2/runtime/codex'
+import { codexAuthHealth } from '@brobot2/runtime/codex'
 
 import { type AgentRuntime } from '@brobot2/runtime'
 import { bundledCodexTransportFactory } from '../../../packages/runtime/smoke/bundled-codex'
@@ -19,6 +19,7 @@ import {
   smokeSay,
   smokeWorld,
 } from './live-smoke-kit'
+import { codexOnItsSignIn } from './codex-on-its-sign-in'
 /**
  * 🔴 **440 · a real model is TOLD NO when it adds to work it did not give — and its own give reaches
  * its own conversation, never the one another caller started** (D-014, re-aimed at D-016).
@@ -318,7 +319,7 @@ it.skipIf(!codexIsSignedIn)(
       provider: 'codex',
       model: CODEX_CHEAP,
       listedModel: CODEX_CHEAP,
-      runtime: () => new CodexRuntime(bundledCodexTransportFactory()),
+      runtime: () => codexOnItsSignIn(bundledCodexTransportFactory()),
       homeEnv: 'CODEX_HOME',
     })
   },

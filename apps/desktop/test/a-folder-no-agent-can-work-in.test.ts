@@ -9,7 +9,7 @@ import {
   type RuntimeEventSink,
   type CallerIdentity,
 } from '../src/main/runtime/runtime-host'
-import { profileHome } from '../src/main/connections/homes'
+import { profileHome } from '../src/main/profiles'
 import { agentCallerId } from '../src/main/runtime/agent-tools'
 import { DEFAULT_PROFILE_ID, type RuntimeEventMessage } from '../src/shared/runtime-ipc'
 import { hostsOverAScratchDatabase, syntheticHomesUnder } from './lib/hosts-over-a-scratch-database'

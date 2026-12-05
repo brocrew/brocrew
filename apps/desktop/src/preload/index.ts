@@ -179,6 +179,9 @@ import type {
   MemoryCheckAsked,
 } from '../shared/agent-memory'
 
+/** A provider's key command, on the named connection or on its built-in key. */
+type KeyOfConnection = { provider: Provider; connectionId?: string }
+
 /**
  * Minimal typed IPC bridge. contextIsolation is on, so contextBridge is what
  * isolates the renderer from Node and the full ipcRenderer — the renderer only
@@ -459,6 +462,8 @@ const runtime: RuntimeBridge = Object.freeze({
   providerCatalogue: () => command({ kind: 'providerCatalogue' }),
   providerConnections: (): Promise<readonly ProviderConnection[]> =>
     command({ kind: 'providerConnections' }),
+  connectionKinds: (provider: Provider) => command({ kind: 'connectionKinds', provider }),
+  connectionViews: (provider?: Provider) => command({ kind: 'connectionViews', provider }),
   updateProviderConnection: (input: UpdateProviderConnectionInput): Promise<ProviderConnection> =>
     command({ kind: 'updateProviderConnection', ...input }),
   // Which profiles exist (167) — the launcher's menu. Re-asked after a launch, because starting a
@@ -526,11 +531,14 @@ const runtime: RuntimeBridge = Object.freeze({
     command({ kind: 'addHandAddedModel', ...input }),
   deleteHandAddedModel: (input: { provider: Provider; model: string }) =>
     command({ kind: 'deleteHandAddedModel', ...input }),
-  apiKeyStatus: (input: { provider: Provider }) => command({ kind: 'apiKeyStatus', ...input }),
-  setApiKey: (input: { provider: Provider; key: string }) =>
-    command({ kind: 'setApiKey', ...input }),
-  removeApiKey: (input: { provider: Provider }) => command({ kind: 'removeApiKey', ...input }),
-  checkApiKey: (input: { provider: Provider }) => command({ kind: 'checkApiKey', ...input }),
+  apiKeyStatus: (input: KeyOfConnection) => command({ kind: 'apiKeyStatus', ...input }),
+  setApiKey: (input: KeyOfConnection & { key: string }) => command({ kind: 'setApiKey', ...input }),
+  removeApiKey: (input: KeyOfConnection) => command({ kind: 'removeApiKey', ...input }),
+  checkApiKey: (input: KeyOfConnection) => command({ kind: 'checkApiKey', ...input }),
+  addProviderConnection: (input: { provider: Provider; name: string; key: string }) =>
+    command({ kind: 'addProviderConnection', ...input }),
+  removeProviderConnection: (input: { provider: Provider; connectionId: string }) =>
+    command({ kind: 'removeProviderConnection', ...input }),
   providerVersions: () => command({ kind: 'providerVersions' }),
   keptRules: () => command({ kind: 'keptRules' }),
   removeKeptRule: (input: { provider: Provider; file: string; kept: string }) =>

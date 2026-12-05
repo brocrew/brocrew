@@ -5,12 +5,12 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { ClaudeQuery } from '@brobot2/runtime/claude'
 import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk'
-import { ApiKeys } from '../src/main/runtime/api-keys'
+import { ApiKeys } from '../src/main/connections/secrets'
 import { openDatabase, type AppDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore } from '../src/main/db/session-store'
 import { resolveProviderConnection } from '../src/main/connections/records'
-import { createClaudeModule } from '../src/main/providers/claude'
+import { bindClaudeModule } from '../src/main/providers'
 
 const native = vi.hoisted(() => ({
   queryFactory: vi.fn<(params: unknown) => ClaudeQuery>(),
@@ -82,7 +82,7 @@ afterEach(async () => {
 })
 
 function moduleOn(key: () => string | null | Promise<string | null>) {
-  return createClaudeModule(
+  return bindClaudeModule(
     {
       managedRoot: dir,
       defaultProfile: 'fictional-profile',
@@ -185,7 +185,7 @@ for (const method of ['sign-in', 'api-key'] as const) {
       ...resolveProviderConnection(db, { provider: 'claude', keySaved: method === 'api-key' }),
       authMethod: method,
     }
-    const module = createClaudeModule(
+    const module = bindClaudeModule(
       {
         managedRoot: dir,
         defaultProfile: 'fictional-profile',

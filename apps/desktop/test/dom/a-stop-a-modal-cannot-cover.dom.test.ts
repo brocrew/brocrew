@@ -180,7 +180,7 @@ const PATHS = [
   {
     host: 'ProvidersScreen',
     panel: 'ProviderCard',
-    cy: 'provider-drawer',
+    cy: 'provider-inline-setup',
     selfHosted: true,
     open: () =>
       h(ProvidersScreen, {

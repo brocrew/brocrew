@@ -45,6 +45,14 @@ const MISSING: ProviderVersion = {
     updatedFrom: null,
   },
 }
+/** The Check again in the provider's Details sheet. */
+async function checkAgain(m: ReturnType<typeof mount>): Promise<HTMLButtonElement> {
+  m.q('provider-details').click()
+  await settle()
+  return [...m.q('provider-details-sheet').querySelectorAll('button')].find(
+    (button) => button.textContent?.trim() === 'Check again',
+  )!
+}
 async function settle() {
   for (let i = 0; i < 6; i++) {
     await new Promise((resolve) => setTimeout(resolve, 0))
@@ -56,11 +64,13 @@ function fixture(
   persistentModelsFailure = false,
   slowRead = false,
   setupReady = true,
+  initial: AuthState = ABSENT,
 ) {
   providersBridge(true)
-  let auth: AuthState = ABSENT
+  let auth: AuthState = initial
   let finishState: (() => void) | undefined
-  let afterSignIn = 0
+  // The default list and the connection's own each warm up once.
+  const afterSignIn = new Map<string | undefined, number>()
   let snapshot: ProviderSetupState = {
     provider: 'claude',
     supported: { install: true, signIn: true },
@@ -109,10 +119,11 @@ function fixture(
       return { ok: true as const }
     }),
   } satisfies ProviderSetupBridge
-  const modelList = vi.fn(async () => {
+  const modelList = vi.fn(async (input?: { connectionId?: string }) => {
     if (auth.state !== 'usable') return WARMING
-    afterSignIn++
-    return persistentModelsFailure || afterSignIn === 1 ? WARMING : GOOD
+    const asked = (afterSignIn.get(input?.connectionId) ?? 0) + 1
+    afterSignIn.set(input?.connectionId, asked)
+    return persistentModelsFailure || asked === 1 ? WARMING : GOOD
   })
   const legacySignIn = vi.fn(window.api.runtime.signInProvider)
   window.api = {
@@ -226,6 +237,8 @@ it.each(['classic', 'defined', 'crew-night'] as const)(
         ]),
     })
     const m = mount(fixture, {}, { width: 800, height: 1200 })
+    m.q('provider-details').click()
+    await settle()
     const location = m.host.querySelector<HTMLDetailsElement>('.program-location')!
     location.open = true
     await vi.waitFor(() => expect(location.open).toBe(true))
@@ -337,13 +350,15 @@ it('automatically re-reads the program after installation and reveals connection
   expect(bridge.install).toHaveBeenCalledTimes(1)
   expect(readVersions).toHaveBeenCalledTimes(1)
   expect(m.all('setup-sign-in')).toHaveLength(1)
-  expect(m.all('provider-version')).toHaveLength(1)
+  expect(m.all('provider-band-facts')).toHaveLength(1)
 })
 
 it('uses CLI-owned browser sign-in and automatically retries a warming model catalogue', async () => {
   const { m, bridge, publish, signedIn, modelList, legacySignIn } = fixture(true)
   await settle()
-  m.q('native-sign-in').click()
+  m.q('connection-add-sign-in').click()
+  await settle()
+  m.q('setup-sign-in').click()
   await settle()
   expect(bridge.signIn).toHaveBeenCalledExactlyOnceWith('claude')
   expect(legacySignIn).not.toHaveBeenCalled()
@@ -362,7 +377,8 @@ it('uses CLI-owned browser sign-in and automatically retries a warming model cat
   expect(m.q('provider-models-said').textContent?.trim()).toBe('Updating models…')
   expect(m.q('provider-models-said').textContent).not.toContain('Try again')
   await vi.waitFor(() => expect(m.all('provider-model-row')).toHaveLength(1))
-  expect(modelList).toHaveBeenCalledTimes(3)
+  // One before signing in, then each list's first answer and its retry.
+  await vi.waitFor(() => expect(modelList).toHaveBeenCalledTimes(5))
   await vi.waitFor(() =>
     expect(
       m
@@ -378,16 +394,15 @@ it('shows a persistent catalogue failure only after the bounded post-Check retri
   const { m, signedIn, modelList } = fixture(true, true)
   signedIn()
   await settle()
-  const check = [...m.host.querySelectorAll<HTMLButtonElement>('button')].find(
-    (button) => button.textContent?.trim() === 'Check again',
-  )!
+  const check = await checkAgain(m)
   const before = modelList.mock.calls.length
   check.click()
   await settle()
   expect(m.q('provider-models-said').textContent?.trim()).toBe('Updating models…')
   expect(m.q('provider-models-said').textContent).not.toContain('Try again')
   await vi.waitFor(() => expect(m.q('provider-models-said').textContent).toContain('Try again'))
-  expect(modelList).toHaveBeenCalledTimes(before + 3)
+  // The default list and the connection's own, three tries each.
+  expect(modelList).toHaveBeenCalledTimes(before + 6)
 })
 
 it('drops late setup completion after the card closes and cancels its own operation', async () => {
@@ -413,9 +428,7 @@ it('does not start a catalogue retry when a pending Check finishes after close',
         finish = resolve
       }),
   )
-  const check = [...m.host.querySelectorAll<HTMLButtonElement>('button')].find(
-    (button) => button.textContent?.trim() === 'Check again',
-  )!
+  const check = await checkAgain(m)
   check.click()
   await settle()
   expect(readVersions).toHaveBeenCalledTimes(1)
@@ -448,11 +461,16 @@ it('closes wizard-owned native sign-in only after completion and the readiness r
   signedIn()
   publish({ phase: 'signed-in', progress: 'Signed in.', authUrl: null, exitCode: 0 })
   await vi.waitFor(() => expect(m.all('provider-inline-setup')).toHaveLength(0))
-  expect(m.all('provider-account')).toHaveLength(1)
+  expect(m.q('connection-status').textContent?.trim()).toBe('Ready')
 })
 
 it('does not close later explicit setup for a native sign-in started outside it', async () => {
-  const { m, props, publish, signedIn } = fixture(true)
+  // A sign-in that stopped working stays listed, with its own sign-in outside setup.
+  const { m, props, publish, signedIn } = fixture(true, false, false, true, {
+    state: 'absent',
+    why: 'expired',
+    reason: 'The fictional login expired.',
+  })
   await settle()
   m.q('native-sign-in').click()
   await settle()

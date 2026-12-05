@@ -20,11 +20,14 @@ export async function modelsAfterConnection(
   provider: Provider,
   signal: AbortSignal,
   wait: (ms: number, signal: AbortSignal) => Promise<void> = pause,
+  /** The one connection whose list this is; the provider's default list when not named. */
+  connectionId?: string,
 ): Promise<void> {
   for (let attempt = 0; attempt < 3 && !signal.aborted; attempt++) {
-    await lists.read(provider)
+    if (connectionId === undefined) await lists.read(provider)
+    else await lists.read(provider, undefined, { connectionId })
     if (signal.aborted) return
-    const held = lists.held(provider)
+    const held = lists.held(provider, undefined, connectionId)
     if (held?.state === 'answered' && held.list.notAsked === null) return
     if (attempt < 2) await wait(150 * (attempt + 1), signal)
   }

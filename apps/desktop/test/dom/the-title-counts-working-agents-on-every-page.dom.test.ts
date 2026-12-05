@@ -19,14 +19,22 @@ import type {
   UnresumableSessionInfo,
 } from '../../src/shared/runtime-ipc'
 import { conv, forestOf } from './forest-fixture'
-import { assertDrawn, drawnReady, inkRects, lineCount } from './drawn'
+import { assertDrawn, drawnReady } from './drawn'
 import { mount, unmountAll, type Mounted } from './harness'
-import { provideIdlePlaceNavigator } from './provider-launch.fixture'
+import { forgetClientModelLists } from '../../src/renderer/src/client-provider/model-lists'
+import {
+  launchReadNaming,
+  provideIdlePlaceNavigator,
+  readSetUpConnections,
+  signInConnections,
+} from './provider-launch.fixture'
+import { connectionCards, openCard, usagePills, words } from './usage-cards'
 import { providerConnectionFixtures } from '../../look/fixtures/providers'
 
 const original = { width: window.innerWidth, height: window.innerHeight }
 afterEach(async () => {
   unmountAll()
+  forgetClientModelLists()
   vi.useRealTimers()
   delete (window as { api?: unknown }).api
   railFacts().update({ runningConversations: null })
@@ -97,10 +105,20 @@ function castTheRows(rows: readonly ResumableSessionInfo[]): void {
     processMemory: new Map(rows.map((one) => [one.sessionId, 100 * 1024 * 1024])),
   })
 }
-const expected = '8 agents · 3 working'
-const split = 'Claude 5 (2 working)\nCodex 3 (1 working)'
-const text = (m: Mounted) => (m.q('app-usage-line').textContent ?? '').trim()
+const expected = '3 working of 8 agents open'
 const fullText = (m: Mounted) => m.q('app-usage').title
+/** What each pill says: its connection and how many work on it. */
+const pillCounts = (m: Mounted) =>
+  usagePills(m).map(
+    (pill) =>
+      `${words(pill.querySelector('.pill-name')!)}: ${words(pill.querySelector('.pill-count')!)}`,
+  )
+/** What each card says: its connection and how many work on it. */
+const cardCounts = (m: Mounted) =>
+  connectionCards(m).map(
+    (card) =>
+      `${words(card.querySelector('.connection')!)}: ${words(card.querySelector('.count')!)}`,
+  )
 async function settle(): Promise<void> {
   await settleTicks(nextTick, { timerMs: 0 })
   await drawnReady()
@@ -132,9 +150,12 @@ async function windowWith(
       listResumable: () => reply(),
       listUnresumable: async () => unreadable,
       providerUsage: async () => usage,
+      providerLaunchChoices: launchReadNaming(signInConnections()),
       onProvidersChanged: () => () => {},
     },
   }
+  forgetClientModelLists()
+  await readSetUpConnections()
   const rail = ref<Rail | null>(null)
   const navigation = reactive({ activeId: null as string | null, place: 'tools' as string | null })
   const shell = defineComponent(() => {
@@ -187,6 +208,7 @@ describe('working counts in the title bar', () => {
       [noRef, outside, restored],
     )
     expect(fullText(m)).toContain(expected)
+    expect(pillCounts(m)).toEqual(['Claude subscription: 2', 'Codex ChatGPT: 1'])
     expect(useWhoCalledWhom().runningConversations.value).toHaveLength(8)
     expect(useWhoCalledWhom().forest.value).toBeNull()
   })
@@ -205,7 +227,12 @@ describe('working counts in the title bar', () => {
       },
     ]
     const { m } = await windowWith(rows)
-    expect(fullText(m)).toContain('6 agents · 0 working')
+    expect(fullText(m)).toContain('0 working of 6 agents open')
+    expect(usagePills(m)).toHaveLength(0)
+    expect(cardCounts(m)).toEqual([
+      'Claude subscription: None working',
+      'Codex ChatGPT · subscription: None working',
+    ])
     expect(useWhoCalledWhom().runningConversations.value?.map((one) => one.state.is)).toEqual(
       rows.map((one) => one.state.is),
     )
@@ -213,21 +240,24 @@ describe('working counts in the title bar', () => {
 
   it('a read with no running conversations gives real zeros', async () => {
     const { m } = await windowWith([row('stopped', 'claude', { is: 'active' }, 'not-running')])
-    expect(fullText(m)).toContain('0 agents')
-    expect(fullText(m)).not.toContain(' working')
+    expect(fullText(m)).toContain('0 working of 0 agents open')
+    expect(usagePills(m)).toHaveLength(0)
+    expect(cardCounts(m).map((card) => card.split(': ')[1])).toEqual(
+      Array<string>(2).fill('None working'),
+    )
   })
 
   it('updates immediately from the same state push the rail receives', async () => {
     const { m, rail } = await windowWith()
     rail.value!.hearStates(moved('menu', { is: 'active' }))
     await nextTick()
-    expect(fullText(m)).toContain('8 agents · 4 working')
+    expect(fullText(m)).toContain('4 working of 8 agents open')
     rail.value!.hearStates(moved('design', { is: 'idle' }))
     await nextTick()
-    expect(fullText(m)).toContain('8 agents · 3 working')
+    expect(fullText(m)).toContain('3 working of 8 agents open')
     rail.value!.hearStates(moved('stock', { is: 'in-the-background', what: 'read the stock list' }))
     await nextTick()
-    expect(fullText(m)).toContain('8 agents · 4 working')
+    expect(fullText(m)).toContain('4 working of 8 agents open')
   })
 
   it('a state push wins over a list reply already in flight', async () => {
@@ -240,11 +270,11 @@ describe('working counts in the title bar', () => {
     pending.resolve(mixed())
     await refresh
     await nextTick()
-    expect(fullText(m)).toContain('8 agents · 4 working')
+    expect(fullText(m)).toContain('4 working of 8 agents open')
     setReply(() => Promise.resolve(mixed()))
     await rail.value!.refreshResumable()
     await nextTick()
-    expect(fullText(m)).toContain('8 agents · 3 working')
+    expect(fullText(m)).toContain('3 working of 8 agents open')
   })
 
   it('a queued list refresh replaces the completed active reading in the title', async () => {
@@ -259,17 +289,21 @@ describe('working counts in the title bar', () => {
     newer.resolve([row('fresh', 'codex', { is: 'active' })])
     await nextTick()
     expect(read).toHaveBeenCalledTimes(1)
-    expect(fullText(m)).toContain('8 agents · 3 working')
+    expect(fullText(m)).toContain('3 working of 8 agents open')
     older.resolve(mixed())
     await oldRead
     await nextTick()
-    expect(fullText(m)).toContain('8 agents · 3 working')
+    expect(fullText(m)).toContain('3 working of 8 agents open')
     await vi.advanceTimersByTimeAsync(1_000)
     await nextTick()
     expect(read).toHaveBeenCalledTimes(2)
     await joined
-    expect(fullText(m)).toContain('1 agents · 1 working')
-    expect(m.q('shelf-usage-agents').textContent).toContain('Codex 1 (1 working)')
+    expect(fullText(m)).toContain('1 working of 1 agents open')
+    expect(pillCounts(m)).toEqual(['Codex ChatGPT: 1'])
+    expect(cardCounts(m)).toEqual([
+      'Claude subscription: None working',
+      'Codex ChatGPT · subscription: 1 working',
+    ])
   })
 
   it('a queued successful refresh replaces an active failed read without an error flash', async () => {
@@ -290,13 +324,13 @@ describe('working counts in the title bar', () => {
     reject(new Error('Fictional older read failed'))
     await oldRead
     await nextTick()
-    expect(fullText(m)).toContain('8 agents · 3 working')
+    expect(fullText(m)).toContain('3 working of 8 agents open')
     expect(m.all('conversations-error')).toHaveLength(0)
     await vi.advanceTimersByTimeAsync(1_000)
     await nextTick()
     expect(read).toHaveBeenCalledTimes(2)
     await joined
-    expect(fullText(m)).toContain('1 agents · 1 working')
+    expect(fullText(m)).toContain('1 working of 1 agents open')
     expect(m.all('conversations-error')).toHaveLength(0)
   })
 
@@ -305,7 +339,7 @@ describe('working counts in the title bar', () => {
     setReply(() => Promise.resolve([...mixed(), row('new-worker', 'codex', { is: 'active' })]))
     await rail.value!.refreshResumable()
     await nextTick()
-    expect(fullText(m)).toContain('9 agents · 4 working')
+    expect(fullText(m)).toContain('4 working of 9 agents open')
   })
 
   it('does not depend on which conversation or destination is open', async () => {
@@ -327,14 +361,15 @@ describe('working counts in the title bar', () => {
     unmountAll()
     expect(useWhoCalledWhom().runningConversations.value).toBeNull()
     const next = await windowWith([row('new', 'codex', { is: 'active' })])
-    expect(fullText(next.m)).toContain('1 agents · 1 working')
+    expect(fullText(next.m)).toContain('1 working of 1 agents open')
   })
 
   it('an initial list still in flight says unknown, then updates when it answers', async () => {
     const pending = deferred<ResumableSessionInfo[]>()
     const { m } = await windowWith([], [], () => pending.promise)
-    expect(fullText(m)).toContain('? agents')
+    expect(fullText(m)).toContain('Agents: not read yet')
     expect(fullText(m)).not.toContain(' working')
+    expect(usagePills(m)).toHaveLength(0)
     pending.resolve(mixed())
     await settle()
     expect(fullText(m)).toContain(expected)
@@ -344,8 +379,9 @@ describe('working counts in the title bar', () => {
     const { m } = await windowWith([], [], () =>
       Promise.reject(new Error('Fictional first read failed')),
     )
-    expect(fullText(m)).toContain('? agents')
+    expect(fullText(m)).toContain('Agents: not read yet')
     expect(fullText(m)).not.toContain(' working')
+    expect(usagePills(m)).toHaveLength(0)
   })
 
   it('a failed later list read keeps the last good count', async () => {
@@ -356,20 +392,23 @@ describe('working counts in the title bar', () => {
     expect(fullText(m)).toContain(expected)
   })
 
-  it('puts each provider’s working subset in the popup and keeps memory detail', async () => {
+  it('puts each connection’s working subset in the panel and keeps memory detail', async () => {
     const rows = mixed()
     castTheRows(rows)
     const { m } = await windowWith(rows)
     m.q('app-usage').click()
     await nextTick()
-    expect(m.q('shelf-usage-agents').textContent).toContain(split)
-    expect(m.q('shelf-usage-memory').textContent).toContain('800 MB')
-    expect(m.q('shelf-usage-agents').getAttribute('aria-label')).toBe('Agents running: ' + split)
+    expect(cardCounts(m)).toEqual([
+      'Claude subscription: 2 working',
+      'Codex ChatGPT · subscription: 1 working',
+    ])
+    expect(words(m.q('usage-working'))).toBe('3 working')
+    expect(words(m.q('usage-totals'))).toBe('of 8 agents open · 800 MB memory')
     expect(m.q('app-usage-cards').matches(':popover-open')).toBe(true)
   })
 
   it.each([true, false])(
-    'the popup has one provider per line, with no total or separator, working=%s',
+    'the panel has one card per connection, one under the other, working=%s',
     async (working) => {
       const sample = mixed().map((one) => ({
         ...one,
@@ -379,40 +418,38 @@ describe('working counts in the title bar', () => {
             : one.state,
       }))
       const { m } = await windowWith(sample)
-      const lines = working ? split : 'Claude 5 (none working)\nCodex 3 (none working)'
       m.q('app-usage').click()
       await nextTick()
       await drawnReady()
-      const value = m
-        .q('shelf-usage-agents')
-        .querySelector<HTMLElement>('[data-cy=shelf-usage-value]')!
-      expect(value.textContent).toBe(lines)
-      expect(value.textContent).not.toContain('·')
-      expect(getComputedStyle(value).whiteSpace).toBe('pre-line')
-      assertDrawn(value, 'both provider counts', m.host)
-      expect(lineCount(value)).toBe(2)
-      const drawn = inkRects(value)
-      expect(drawn[1]!.top).toBeGreaterThanOrEqual(drawn[0]!.bottom)
-      expect(drawn[1]!.left).toBe(drawn[0]!.left)
+      const cards = connectionCards(m)
+      expect(cards).toHaveLength(2)
+      expect(cards.map((card) => words(card.querySelector('.count')!))).toEqual(
+        working ? ['2 working', '1 working'] : Array<string>(2).fill('None working'),
+      )
+      for (const card of cards)
+        for (const part of ['.connection', '.count'])
+          assertDrawn(card.querySelector<HTMLElement>(part)!, `the card’s ${part}`, m.host)
+      const boxes = cards.map((card) => card.getBoundingClientRect())
+      for (const [index, box] of boxes.slice(1).entries()) {
+        expect(box.top).toBeGreaterThanOrEqual(boxes[index]!.bottom)
+        expect(box.left).toBe(boxes[0]!.left)
+      }
     },
   )
 
-  it('only one provider in use draws just one line in the popup', async () => {
+  it('only one connection in use has one pill, and only its card says it works', async () => {
     const { m } = await windowWith([row('recipe', 'claude', { is: 'active' })])
     m.q('app-usage').click()
     await nextTick()
-    const value = m
-      .q('shelf-usage-agents')
-      .querySelector<HTMLElement>('[data-cy=shelf-usage-value]')!
-    expect(value.textContent).toBe('Claude 1 (1 working)')
-    expect(value.textContent).not.toMatch(/[·\n]/)
-    await drawnReady()
-    assertDrawn(value, 'the single provider count', m.host)
-    expect(lineCount(value)).toBe(1)
+    expect(cardCounts(m)).toEqual([
+      'Claude subscription: 1 working',
+      'Codex ChatGPT · subscription: None working',
+    ])
+    expect(pillCounts(m)).toEqual(['Claude subscription: 1'])
   })
 
   it.each([true, false])(
-    'the title line fits at1180 and retains whole usage/count/memory accessibly, working=%s',
+    'the title bar fits at1180 and retains whole usage/count/memory accessibly, working=%s',
     async (working) => {
       const rows = mixed().map((one) => ({
         ...one,
@@ -463,35 +500,58 @@ describe('working counts in the title bar', () => {
           },
         ],
       })
-      const line = m.q('app-usage')
-      const whole = `8 agents · ${working ? '3 working' : '0 working'} · 800 MB`
-      expect(text(m)).toBe(whole)
-      // The short line keeps the approved full usage sentences in its tooltip and name.
-      const description = `${whole}. Claude 5-hour usage: 28% used; resets in 1 h. Claude weekly usage: 61% used; resets in 2 h. Codex weekly usage: 35% used; resets in 2 h. Agents running: Claude 5 (${working ? '2 working' : 'none working'})\nCodex 3 (${working ? '1 working' : 'none working'}). Their memory: 800 MB`
-      expect(line.title).toBe(description)
-      expect(line.getAttribute('aria-label')).toBe(description)
+      const arrow = m.q('app-usage')
+      // The pills keep it short; the arrow's tooltip and name keep the full usage sentences.
+      const description = [
+        `${working ? 3 : 0} working of 8 agents open`,
+        'Their memory: 800 MB',
+        `Claude · subscription: ${working ? 2 : 0} working`,
+        'Claude · subscription 5-hour usage: 28% used; resets in 1 h',
+        'Claude · subscription weekly usage: 61% used; resets in 2 h',
+        `Codex · ChatGPT: ${working ? 1 : 0} working`,
+        'Codex · ChatGPT weekly usage: 35% used; resets in 2 h',
+      ].join('. ')
+      expect(arrow.title).toBe(description)
+      expect(arrow.getAttribute('aria-label')).toBe(description)
       await drawnReady()
-      const rect = line.getBoundingClientRect()
+      const pills = usagePills(m)
+      expect(pills).toHaveLength(working ? 2 : 0)
+      if (working)
+        expect(pills.map((pill) => words(pill.querySelector('.pill-usage')!))).toEqual([
+          '61%',
+          '35%',
+        ])
+      const memory = m.q('app-usage-memory')
+      expect(words(memory)).toBe('800 MB')
       const title = m.q('window-title').getBoundingClientRect()
-      expect(title.right).toBeLessThanOrEqual(rect.left + 0.5)
-      assertDrawn(line, 'the complete usage/count/memory line', m.host)
-      expect(lineCount(m.q('app-usage-line'))).toBe(1)
-      expect(line.scrollWidth).toBeLessThanOrEqual(line.clientWidth)
-      for (const ink of inkRects(line)) {
+      let from = title.right
+      for (const part of [...pills, memory, arrow]) {
+        const box = part.getBoundingClientRect()
+        expect(box.left, words(part)).toBeGreaterThanOrEqual(from - 0.5)
+        expect(box.right, words(part)).toBeLessThanOrEqual(1180)
+        from = box.right
+        // One line, inside the bar's own height.
+        expect(box.top, words(part)).toBeGreaterThanOrEqual(0)
+        expect(box.bottom, words(part)).toBeLessThanOrEqual(32)
+        // A wrapped pill would be taller than a control of this bar.
+        expect(box.height, words(part)).toBeLessThanOrEqual(22)
+        expect(part.scrollWidth, words(part)).toBeLessThanOrEqual(part.clientWidth)
         expect(
-          line.contains(
-            document.elementFromPoint(ink.left + ink.width / 2, ink.top + ink.height / 2),
-          ),
+          part.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)),
+          words(part),
         ).toBe(true)
+        if (part !== arrow) assertDrawn(part, `the title bar’s ${words(part)}`, m.host)
       }
-      line.click()
+      arrow.click()
       await nextTick()
-      const values = m
-        .q('app-usage-cards')
-        .querySelectorAll<HTMLElement>('[data-cy=shelf-usage-value]')
-      expect(values).toHaveLength(5)
-      for (const value of values) assertDrawn(value, 'the usage or memory reading', m.host)
-      expect(m.q('shelf-usage-memory').textContent).toContain('800 MB')
+      for (const card of connectionCards(m))
+        assertDrawn(card.querySelector<HTMLElement>('[data-cy="usage-fact"]')!, 'the fact', m.host)
+      const claude = await openCard(m, 'claude')
+      const lines = claude.querySelectorAll<HTMLElement>('[data-cy="provider-usage-reading"]')
+      expect(lines).toHaveLength(2)
+      for (const line of lines) assertDrawn(line, 'the usage reading', m.host)
+      assertDrawn(m.q('usage-memory'), 'the memory', m.host)
+      expect(words(m.q('usage-memory'))).toBe('800 MB')
     },
   )
 })
@@ -500,6 +560,8 @@ it('carries recorded connection identity through both real rail list paths witho
   const known = {
     ...row('fictional-title-known', 'claude', { is: 'active' }),
     connectionId: 'claude:sign-in',
+    model: 'fern-large',
+    reasoningEffort: 'high',
   }
   const legacy = { ...row('fictional-title-legacy', 'claude', { is: 'idle' }), connectionId: null }
   const withoutRef = {
@@ -520,6 +582,8 @@ it('carries recorded connection identity through both real rail list paths witho
       sessionId: known.sessionId,
       provider: 'claude',
       connectionId: known.connectionId,
+      model: 'fern-large',
+      reasoningEffort: 'high',
     }),
     expect.objectContaining({
       sessionId: legacy.sessionId,

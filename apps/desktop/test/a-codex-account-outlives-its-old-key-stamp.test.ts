@@ -13,7 +13,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import * as codex from '@brobot2/runtime/codex'
 import { stopKeepingCodexSignInsInStep } from '../../../packages/runtime/src/codex/shared-sign-in'
-import { bringTheCodexKeyTo } from '../src/main/providers/codex'
+import { leaveTheCodexKeyLogin } from '../src/main/connections/codex/key-login'
 import { aCodexWorkspace, aFakeNativeSignIn } from './lib/codex-workspace-fixture'
 
 vi.mock('node:fs/promises', async (original) => {
@@ -102,10 +102,10 @@ for (const noLinks of [true, false]) {
   })
 }
 
-it('legacy no-key cleanup preserves a confirmed account instead of logging it out', async () => {
+it('no-key cleanup preserves a confirmed account instead of logging it out', async () => {
   const f = fixture()
   writeFileSync(join(f.home, 'auth.json'), f.b)
-  expect(await bringTheCodexKeyTo(f.home, f.key)).toBe('its-login')
+  await leaveTheCodexKeyLogin(f.home, () => f.key.change(f.home))
   expect(readFileSync(join(f.home, 'auth.json'), 'utf8')).toBe(f.b)
   expect(existsSync(join(f.home, stamp))).toBe(false)
   expect(f.change).not.toHaveBeenCalled()
@@ -167,7 +167,7 @@ it('implicit cleanup preserves a confirmed account when stamp removal is refused
   const f = fixture()
   writeFileSync(join(f.home, 'auth.json'), f.b)
   await holdStamp(f.home)
-  expect(await bringTheCodexKeyTo(f.home, f.key)).toBe('its-login')
+  await leaveTheCodexKeyLogin(f.home, () => f.key.change(f.home))
   expect(existsSync(join(f.home, stamp))).toBe(true)
   expect(readFileSync(join(f.home, 'auth.json'), 'utf8')).toBe(f.b)
   expect(f.change).not.toHaveBeenCalled()

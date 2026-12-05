@@ -1,4 +1,5 @@
 import type { PersonsQuestionsRead } from '../../shared/persons-questions-read'
+import type { AddedProviderConnection } from '../../shared/provider-connection-edit'
 import { type AskHandoffInput, type AskLedgerReference } from '../../shared/ask-delivery-contracts'
 import { RecordWriteFailed } from './record-write'
 import { InstructionDecisions } from './host-split/instruction-decisions'
@@ -86,9 +87,16 @@ import { LocationAccess } from './host-split/location-access'
 import type { RuntimeHostDeps } from './host-dependencies'
 export type { RuntimeHostDeps } from './host-dependencies'
 import { ConversationIdle } from './conversation-idle'
-import { ModelCatalogues } from '../connections/catalogues'
+import { ModelCatalogues } from '../models/catalogues'
 import { ModelProbe } from './host-split/model-probe'
-import { aKeyIsSaved, connectionForLaunch, prepareConnectionHome } from '../connections/runtime'
+import {
+  aKeyIsSaved,
+  catalogueConnections,
+  connectionForLaunch,
+  itsConnectionTakesAKey,
+  prepareConnectionHome,
+  runtimeOfLaunch,
+} from '../connections/runtime'
 import type { UpdateProviderConnectionInput } from '../../shared/provider-connection-edit'
 import { AgentKnowledge } from './host-split/agent-knowledge'
 import { AgentInputReads } from './host-split/agent-input-reads'
@@ -333,6 +341,7 @@ import {
   type LaunchSetting,
 } from '@brobot2/runtime'
 import {
+  compatibilityConnectionId,
   providerDescriptor,
   providerRecord,
   type Provider,
@@ -372,7 +381,7 @@ import type {
   PendingCompactionEvent,
 } from '../../shared/conversation-events'
 import { SessionUnavailable } from './session-unavailable'
-import type { ListsAsLastRead, ModelRefusal } from '../connections/model-rails'
+import type { ListsAsLastRead, ModelRefusal } from '../models/model-rails'
 import type {
   AdmittedSpawn,
   AStallAGiveNames,
@@ -728,7 +737,7 @@ import { type DigestReading } from '../../shared/digest'
 import { newQueuedMessageId, rowOfHeldMessage } from './queued-message'
 import { type McpServerRequestWaiting } from '../../shared/mcp-server-requests'
 import type { QueuedMessage } from './queued-message'
-import { DEFAULT_PROFILE_ID, assertProfileMayBeCreated } from '../connections/homes'
+import { DEFAULT_PROFILE_ID, assertProfileMayBeCreated } from '../profiles'
 // ⚑ **575 · the sibling of the line above** — see {@link BeingDoneTracker}, which is fed from the
 // same line of {@link RuntimeHost.deliver} and for the same reason.
 import type { WhatIsBeingDone } from '../../shared/what-is-being-done'
@@ -884,7 +893,7 @@ import { ListingsAndWindowReads } from './host-split/listings-and-window-reads'
  * renderer that asked for them.
  *
  * It holds no provider specifics — those live in the adapters behind
- * {@link RuntimeHostDeps.createRuntime} — and it never renders anything. Its whole
+ * {@link RuntimeHostDeps.door} — and it never renders anything. Its whole
  * job is lifecycle: create, pump, address, tear down.
  */
 
@@ -1752,11 +1761,11 @@ export class RuntimeHost implements LiveHost {
       profileOf: (conversation) =>
         this.profileOf(conversation) ?? this.slots.get(conversation)?.profileId ?? null,
       connectionIdOf: (provider, requested) =>
-        this.deps.connectionFor?.(provider, requested)?.id ?? requested,
+        this.deps.door?.chosen(provider, requested)?.id ?? requested,
       freshConnectionId: (provider, profile, requested) =>
         this.freshConnectionId(provider, profile, requested),
       connectionOf: (conversation) =>
-        this.deps.connectionFor === undefined
+        this.deps.door === undefined
           ? null
           : (this.slots.get(conversation)?.session?.connection?.id ??
             this.deps.store.connectionOf(conversation)),
@@ -1955,11 +1964,12 @@ export class RuntimeHost implements LiveHost {
       () => this.theWorldMoved('agents'),
       errorMessage,
       async (provider, connectionId) => {
-        const connection = this.deps.connectionFor?.(provider, connectionId)
+        const connection = this.deps.door?.chosen(provider, connectionId)
         return connection === undefined
           ? null
           : (await this.providerVersions(connection))[provider].version
       },
+      catalogueConnections(() => this.deps),
     )
     deps.limitsReader?.observeReads({
       before: () => ({
@@ -2901,11 +2911,9 @@ export class RuntimeHost implements LiveHost {
     now: () => this.now(),
     rejectedConnectionTermination: (error, launch) =>
       this.rejectedConnectionTermination(error, launch),
-    keyChange: (provider) => this.providerCredentials.keyChange(provider),
-    connectionOf: (id) =>
-      this.deps.connectionFor === undefined ? undefined : this.deps.store.connectionOf(id),
-    rememberHomeLaunch: (provider, profileId, launch, connectionId) =>
-      this.rememberHomeLaunch(provider, profileId, launch, connectionId),
+    keyChange: () => this.providerCredentials.keyChange(),
+    rememberHomeLaunch: (provider, profileId, launch) =>
+      this.rememberHomeLaunch(provider, profileId, launch),
     startedAfterARefusedCopy: (provider, profileId, launch, stillWanted, connection) =>
       this.startedAfterARefusedCopy(provider, profileId, launch, stillWanted, connection),
     stateMayHaveMoved: (conversation) => this.stateMayHaveMoved(conversation),
@@ -3807,12 +3815,14 @@ export class RuntimeHost implements LiveHost {
   }
 
   /**
-   * Whether the newest read of a provider's saved key, in this process, could not read it — the
-   * Providers card's own fact ({@link ApiKeys.status}), which opens no key.
+   * Whether the newest read of the saved key a conversation runs on, in this process, could not
+   * read it ({@link ApiKeys.status}, which opens no key). A sign-in's conversation reads none.
    */
-  private itsSavedKeyCannotBeRead(provider: Provider): boolean {
+  private itsSavedKeyCannotBeRead(conversation: string, provider: Provider): boolean {
+    const id = this.deps.store.connectionOf(conversation) ?? undefined
+    if (id === compatibilityConnectionId(provider, 'sign-in')) return false
     try {
-      return this.deps.apiKeys?.status(provider).readState === 'unreadable'
+      return this.deps.apiKeys?.status(provider, id).readState === 'unreadable'
     } catch {
       return false
     }
@@ -3833,7 +3843,8 @@ export class RuntimeHost implements LiveHost {
   ): void {
     if (wakeUp.timer !== null) clearTimeout(wakeUp.timer)
     wakeUp.timer = null
-    wakeUp.waitingForItsKey = provider
+    wakeUp.waitingForItsKey =
+      this.deps.store.connectionOf(conversation) ?? compatibilityConnectionId(provider, 'api-key')
     console.warn(
       `runtime host: ${conversation}'s start for its scheduled jobs waits until its saved ` +
         `${provider} key is saved again or removed` +
@@ -3841,10 +3852,10 @@ export class RuntimeHost implements LiveHost {
     )
   }
 
-  /** ⚑ A provider's saved key changed: the wake-ups that waited for it are started as owed. */
-  private letTheWakeUpsWaitingForItsKeyGo(provider: Provider): void {
+  /** ⚑ A connection's saved key changed: the wake-ups that waited for it are started as owed. */
+  private letTheWakeUpsWaitingForItsKeyGo(connectionId: string): void {
     for (const [conversation, wakeUp] of this.wakeUps) {
-      if (wakeUp.waitingForItsKey !== provider) continue
+      if (wakeUp.waitingForItsKey !== connectionId) continue
       wakeUp.waitingForItsKey = null
       wakeUp.failed = 0
       wakeUp.startAt = this.now()
@@ -7233,7 +7244,7 @@ export class RuntimeHost implements LiveHost {
     readonly loginRenewed: boolean
     readonly runtime?: AgentRuntime
   }> {
-    const key = profileSignInKey(provider, profileId, connection?.id)
+    const key = profileSignInKey(provider, profileId)
     const barrier = this.homeCopyBarriers.get(key)
     const launch = sessionId === undefined ? undefined : this.slots.get(sessionId)?.launch
     const home = launch === undefined ? undefined : this.homeLaunches.get(launch)
@@ -7364,8 +7375,7 @@ export class RuntimeHost implements LiveHost {
     //  - ⛔ **everything that was already named before the await**, because `187`'s ruling is that on
     //    a tree holding BOTH spellings *"the exact one wins"* — and asking this question against the
     //    whole list would refuse a launch into `dev` on a volume that has long held `dev` and `Dev`
-    //    side by side. That is 149's stranded conversation, arriving through a revalidation. Found
-    //    by reading this diff back, not by a test: nothing covered that tree at a launch.
+    //    side by side. That is 149's stranded conversation, arriving through a revalidation.
     //
     // ⚠️ **A refusal and not a repair.** Both homes exist by now and this deletes neither; what it
     // refuses is running a session in one of two directories the database folds to a single agent
@@ -7377,7 +7387,7 @@ export class RuntimeHost implements LiveHost {
     // The runtime first: it is made with the program it runs, so a program this computer lacks is
     // refused here in its own words, before a model list is asked whose failure would read as a
     // list that names no model.
-    const rawRuntime = preparedRuntime ?? this.deps.createRuntime(input.provider)
+    const rawRuntime = runtimeOfLaunch(this.deps, input.provider, preparedRuntime)
     // 🔴 **D-042 · R1 — every start names its model and effort** (024's effort, 038's model): what
     // the caller named, else this agent's default, else the last pair a person picked on this
     // provider, else the provider's own default BY NAME — {@link theSelectedModel}, after the home is
@@ -9468,7 +9478,9 @@ export class RuntimeHost implements LiveHost {
     commandListWaitMs: () => this.commandListWaitMs,
     now: () => this.now(),
     slots: () => this.slots,
-    keyChange: (provider) => this.providerCredentials.keyChange(provider),
+    itsConnectionTakesAKey: (session) => itsConnectionTakesAKey(this.deps, session),
+    keyChangedSince: (connectionId, mark) =>
+      this.providerCredentials.keyChangedSince(connectionId, mark),
     forgetTheUsage: (provider, connections) => this.forgetTheUsage(provider, connections),
     queueANewerHomeCopy: (provider, profileId, stillWanted, connection) =>
       this.queueANewerHomeCopy(provider, profileId, stillWanted, connection),
@@ -9917,7 +9929,7 @@ export class RuntimeHost implements LiveHost {
         if (
           oldTag !== null &&
           session?.provider === provider &&
-          session.connection?.authMethod !== 'api-key' &&
+          !itsConnectionTakesAKey(this.deps, session) &&
           session.handle.signInTag?.() === oldTag &&
           (session.id === reporter || session.lifeSince < lifeSince)
         ) {
@@ -9932,7 +9944,7 @@ export class RuntimeHost implements LiveHost {
       for (const { session } of this.slots.values()) {
         if (
           session?.provider === provider &&
-          session.connection?.authMethod !== 'api-key' &&
+          !itsConnectionTakesAKey(this.deps, session) &&
           session.lifeSince <= lifeSince
         ) {
           session.runsOnAnOlderLogin = true
@@ -9943,7 +9955,7 @@ export class RuntimeHost implements LiveHost {
       for (const { session } of this.slots.values()) {
         if (
           session?.provider === provider &&
-          session.connection?.authMethod !== 'api-key' &&
+          !itsConnectionTakesAKey(this.deps, session) &&
           olderLogins.has(session.handle.signInTag?.() ?? '')
         ) {
           session.runsOnAnOlderLogin = true
@@ -9952,7 +9964,7 @@ export class RuntimeHost implements LiveHost {
     }
     const changed = [...this.slots.values()].flatMap(({ session }) =>
       session?.provider === provider &&
-      session.connection?.authMethod !== 'api-key' &&
+      !itsConnectionTakesAKey(this.deps, session) &&
       session.runsOnAnOlderLogin === true
         ? [session.id]
         : [],
@@ -10015,7 +10027,7 @@ export class RuntimeHost implements LiveHost {
     for (const slot of this.slots.values()) {
       const session = slot.session
       if (session === null || session.provider !== provider) continue
-      if (session.connection?.authMethod === 'api-key') continue
+      if (itsConnectionTakesAKey(this.deps, session)) continue
       if (session.itsSignInMovedOn === true || session.handle.checkSignIn === undefined) continue
       if (noted !== undefined && session.lifeSince < noted) continue
       if (oldest === null || session.lifeSince < oldest.lifeSince) oldest = session
@@ -10927,12 +10939,12 @@ export class RuntimeHost implements LiveHost {
     forgetTheUsageOfALogin: (provider, method, inScope) =>
       this.usageReadings.forgetTheUsageOfALogin(provider, method, inScope),
     publishProviderLimitFactsSoon: () => this.publishProviderLimitFactsSoon(),
-    letTheWakeUpsWaitingForItsKeyGo: (provider) => this.letTheWakeUpsWaitingForItsKeyGo(provider),
+    letTheWakeUpsWaitingForItsKeyGo: (id) => this.letTheWakeUpsWaitingForItsKeyGo(id),
     aKeyIsSaved: (provider, connection) => this.aKeyIsSaved(provider, connection),
-    connectionFor: (provider, connectionId) => this.deps.connectionFor?.(provider, connectionId),
+    connectionFor: (provider, connectionId) => this.deps.door?.chosen(provider, connectionId),
     logAuthDiagnostic: (verb, provider, error) => this.logAuthDiagnostic(verb, provider, error),
-    rememberHomeLaunch: (provider, profileId, launch, connectionId) =>
-      this.rememberHomeLaunch(provider, profileId, launch, connectionId),
+    rememberHomeLaunch: (provider, profileId, launch) =>
+      this.rememberHomeLaunch(provider, profileId, launch),
     readsAnOlderLogin: (session) => this.readsAnOlderLogin(session),
   })
   /**
@@ -10945,20 +10957,16 @@ export class RuntimeHost implements LiveHost {
     return this.providerCredentials.refusedLoginOfSession(session)
   }
 
-  private refusedLoginOfProfile(
-    provider: Provider,
-    profileId: string,
-    connection?: ProviderConnection,
-  ): string | null {
-    return this.providerCredentials.refusedLoginOfProfile(provider, profileId, connection)
+  private refusedLoginOfProfile(provider: Provider, profileId: string): string | null {
+    return this.providerCredentials.refusedLoginOfProfile(provider, profileId)
   }
 
   private forgetARefusedLogin(key: string | null, provider: Provider): boolean {
     return this.providerCredentials.forgetARefusedLogin(key, provider)
   }
 
-  apiKeyStatus(provider: Provider): Promise<ApiKeyStatus> {
-    return this.providerCredentials.apiKeyStatus(provider)
+  apiKeyStatus(provider: Provider, connectionId?: string): Promise<ApiKeyStatus> {
+    return this.providerCredentials.apiKeyStatus(provider, connectionId)
   }
 
   private noteWhatATurnSaysOfTheKey(
@@ -10973,16 +10981,28 @@ export class RuntimeHost implements LiveHost {
     this.providerCredentials.linkOlderConversations()
   }
 
-  setApiKey(provider: Provider, key: string): Promise<ApiKeyChanged> {
-    return this.providerCredentials.setApiKey(provider, key)
+  setApiKey(provider: Provider, key: string, connectionId?: string): Promise<ApiKeyChanged> {
+    return this.providerCredentials.setApiKey(provider, key, connectionId)
   }
 
-  removeApiKey(provider: Provider): Promise<ApiKeyChanged> {
-    return this.providerCredentials.removeApiKey(provider)
+  removeApiKey(provider: Provider, connectionId?: string): Promise<ApiKeyChanged> {
+    return this.providerCredentials.removeApiKey(provider, connectionId)
   }
 
-  checkApiKey(provider: Provider): Promise<ApiKeyCheck> {
-    return this.providerCredentials.checkApiKey(provider)
+  checkApiKey(provider: Provider, connectionId?: string): Promise<ApiKeyCheck> {
+    return this.providerCredentials.checkApiKey(provider, connectionId)
+  }
+
+  addProviderConnection(input: {
+    provider: Provider
+    name: string
+    key: string
+  }): Promise<AddedProviderConnection> {
+    return this.providerCredentials.addConnection(input)
+  }
+
+  removeProviderConnection(input: { provider: Provider; connectionId: string }): Promise<void> {
+    return this.providerCredentials.removeConnection(input)
   }
 
   providerVersions(
@@ -11162,13 +11182,8 @@ export class RuntimeHost implements LiveHost {
       this.runSignIn(ops, provider, profileId, key, port, credential, connection),
   })
 
-  private rememberHomeLaunch(
-    provider: Provider,
-    profileId: string,
-    launch: Launch,
-    connectionId?: string | null,
-  ): void {
-    return this.homeLaunchesAndSignIns.rememberHomeLaunch(provider, profileId, launch, connectionId)
+  private rememberHomeLaunch(provider: Provider, profileId: string, launch: Launch): void {
+    return this.homeLaunchesAndSignIns.rememberHomeLaunch(provider, profileId, launch)
   }
 
   private queueANewerHomeCopy(
@@ -11274,8 +11289,7 @@ export class RuntimeHost implements LiveHost {
     forgetARefusedLogin: (key, provider) => this.forgetARefusedLogin(key, provider),
     forgetModels: (provider, connectionId) => this.forgetModels(provider, connectionId),
     nonPersonStopRefusal: (session, by) => this.nonPersonStopRefusal(session, by),
-    refusedLoginOfProfile: (provider, profileId, connection) =>
-      this.refusedLoginOfProfile(provider, profileId, connection),
+    refusedLoginOfProfile: (provider, profileId) => this.refusedLoginOfProfile(provider, profileId),
     runFinalize: (session, ending) => this.runFinalize(session, ending),
     stateMayHaveMoved: (conversation) => this.stateMayHaveMoved(conversation),
     theWorldMoved: (what) => this.theWorldMoved(what),
@@ -11871,10 +11885,7 @@ export class RuntimeHost implements LiveHost {
       return userProviderHomePath(session.provider)
     }
     const profileId = session.profileId ?? DEFAULT_PROFILE_ID
-    const connectionId = this.deps.store.connectionOf(session.sessionId)
-    return connectionId == null
-      ? this.deps.providerHomePath(session.provider, profileId)
-      : this.deps.providerHomePath(session.provider, profileId, connectionId)
+    return this.deps.providerHomePath(session.provider, profileId)
   }
 
   readChildState(sessionId: string, agentId: string, by: Caller): Promise<ChildStateResult> {
@@ -11897,12 +11908,11 @@ export class RuntimeHost implements LiveHost {
     instructionDecisions: () => this.instructionDecisions,
     mcpServerRequests: () => this.mcpServerRequests,
     modelCatalogues: () => this.modelCatalogues,
-    apiKeyStatus: (provider) => this.apiKeyStatus(provider),
+    apiKeyStatus: (provider, connectionId) => this.apiKeyStatus(provider, connectionId),
     checkProviderAuth: (...args) => this.checkProviderAuth(...args),
     modelList: (...args) => this.modelList(...args),
     slots: () => this.slots,
     theProviderOfConversation: (conversation) => this.theProviderOfConversation(conversation),
-    theUnnamedBesideAKey: (name) => this.providerCredentials.theUnnamedBesideAKey(name),
     record: (...args) => this.record(...args),
     runningAs: (sessionId) => this.runningAs(sessionId),
     theWorldMoved: (what) => this.theWorldMoved(what),
@@ -11942,6 +11952,9 @@ export class RuntimeHost implements LiveHost {
     return this.agentBookAndModels.providerCatalogue()
   }
 
+  connectionReads() {
+    return this.deps.door?.connections
+  }
   providerConnections(): readonly ProviderConnection[] {
     return this.agentBookAndModels.providerConnections()
   }
@@ -12639,7 +12652,7 @@ export class RuntimeHost implements LiveHost {
     connectionId?: string,
   ): Promise<ModelCatalogue> {
     if (connectionId === undefined) return this.modelCatalogues.providerModels(profileId, provider)
-    const selected = this.deps.connectionFor?.(provider, connectionId)?.id ?? connectionId
+    const selected = this.deps.door?.chosen(provider, connectionId)?.id ?? connectionId
     return this.modelCatalogues.providerModels(profileId, provider, selected)
   }
 
@@ -12650,8 +12663,8 @@ export class RuntimeHost implements LiveHost {
   private readonly modelProbe = new ModelProbe(() => this.deps, {
     launches: () => this.launches,
     homeCopyJobs: () => this.homeCopyJobs,
-    rememberHomeLaunch: (provider, profileId, launch, connectionId) =>
-      this.rememberHomeLaunch(provider, profileId, launch, connectionId),
+    rememberHomeLaunch: (provider, profileId, launch) =>
+      this.rememberHomeLaunch(provider, profileId, launch),
     howAFailureReads: (error) => this.howAFailureReads(error),
   })
 

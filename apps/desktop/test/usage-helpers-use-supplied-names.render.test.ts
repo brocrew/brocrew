@@ -3,7 +3,7 @@ import { effectScope, shallowRef } from 'vue'
 import type { Provider } from '@brobot2/shared'
 import type { ProviderCondition } from '../src/shared/provider-limit'
 import type { ListedConversation } from '../src/renderer/src/lib/conversation-list'
-import { useUsageCells } from '../src/renderer/src/composables/useUsageCells'
+import { useConnectionUsage } from '../src/renderer/src/composables/useConnectionUsage'
 import { usageSays, usageTitle } from '../src/renderer/src/lib/usage-limit'
 import {
   providerLimitDisplay,
@@ -165,39 +165,24 @@ it('keeps Team rows tied to their facts while names come from each current calle
   expect(theirConversations([], 'ada', new Set(), names)).toEqual([])
 })
 
-it('relabels cells, accessibility words, totals and title line when only current names change', () => {
+it('relabels each connection’s words and the description when only current names change', () => {
   vi.useFakeTimers()
   vi.setSystemTime(NOW)
   const selected = shallowRef<Names>(names)
   const scope = effectScope()
-  const cells = scope.run(() => useUsageCells(() => selected.value))!
+  const usage = scope.run(() => useConnectionUsage(() => selected.value))!
   try {
-    const first = cells.cells.value
-    expect(first.find((cell) => cell.key === 'claude-5h')?.label).toBe('Fern · 5h')
-    expect(first.find((cell) => cell.key === 'claude-5h')?.name).toContain('Fern 5-hour limit: 73%')
-    expect(cells.description.value).toContain('Birch usage: unknown')
-    expect(cells.description.value).toContain('Fern 5-hour usage: 73% used')
-    expect(first.find((cell) => cell.key === 'agents')?.value).toBe(
-      'Fern 1 (1 working)\nBirch 1 (none working)',
-    )
+    const claude = () => usage.groups.value.find((group) => group.provider === 'claude')!
+    const first = claude()
+    expect(first.words).toContain('Fern · unnamed connection: 1 working')
+    expect(first.words).toContain('Fern · unnamed connection 5-hour usage: 73% used')
+    expect(usage.description.value).toContain('Birch · unnamed connection usage: unknown')
+    expect(usage.description.value).toContain('1 working of 2 agents open')
     selected.value = opposite
-    const next = cells.cells.value
-    expect(next.find((cell) => cell.key === 'claude-5h')?.label).toBe('Birch · 5h')
-    expect(next.find((cell) => cell.key === 'claude-5h')?.name).toContain('Birch 5-hour limit: 73%')
-    expect(cells.description.value).toContain('Fern usage: unknown')
-    expect(cells.description.value).toContain('Birch 5-hour usage: 73% used')
-    expect(next.find((cell) => cell.key === 'agents')?.value).toBe(
-      'Birch 1 (1 working)\nFern 1 (none working)',
-    )
-    expect(
-      next
-        .filter((cell) => cell.key !== 'agents')
-        .map(({ key, value, age, title }) => ({ key, value, age, title })),
-    ).toEqual(
-      first
-        .filter((cell) => cell.key !== 'agents')
-        .map(({ key, value, age, title }) => ({ key, value, age, title })),
-    )
+    const next = claude()
+    expect(next.words).toContain('Birch · unnamed connection 5-hour usage: 73% used')
+    expect(usage.description.value).toContain('Fern · unnamed connection usage: unknown')
+    expect(next.windows).toEqual(first.windows)
   } finally {
     scope.stop()
   }

@@ -112,12 +112,7 @@ describe('changeCodexKeyInHome', () => {
   it('⚑ a gesture already cancelled never starts an app-server', async () => {
     const controller = new AbortController()
     controller.abort()
-    const outcome = await changeCodexKeyInHome(
-      factory(answers()),
-      home,
-      { to: 'no-key' },
-      controller.signal,
-    )
+    const outcome = await changeCodexKeyInHome(factory(answers()), home, controller.signal)
     expect(outcome.ok).toBe(false)
     expect(made).toHaveLength(0)
   })

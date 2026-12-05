@@ -25,5 +25,14 @@ export interface ProviderFacts extends ProviderDefinition, ProviderKnowledge {
 export function moduleFacts(facts: ProviderFacts) {
   const { authPolicy, transcripts, discovery, instructions, memory, snapshot, skills, keptRules } =
     facts
-  return { authPolicy, transcripts, discovery, instructions, memory, snapshot, skills, keptRules }
+  return {
+    authPolicy,
+    transcripts,
+    discovery,
+    instructions,
+    memory,
+    snapshot,
+    skills,
+    keptRules,
+  }
 }

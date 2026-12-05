@@ -11,6 +11,7 @@ import { FakeRuntime } from '@brobot2/runtime/testing'
 import { ClaudeRuntime } from '@brobot2/runtime/claude'
 import { CodexRuntime } from '@brobot2/runtime/codex'
 import type { Provider, ProviderConnection } from '@brobot2/shared'
+import { claudeStartAtEachLaunch, codexStartOnTheFolder } from '../src/main/connections'
 import { createProviderModules } from '../src/main/providers'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -57,7 +58,12 @@ function keyBoundRuntime(failure?: 'rejected' | 'malformed' | 'subscription' | '
     close()
   })
   const factory = vi.fn(() => server)
-  const runtime = new CodexRuntime(factory, health, 'fictional-once-selected')
+  const runtime = new CodexRuntime(
+    factory,
+    health,
+    'fictional-once-selected',
+    codexStartOnTheFolder.signIn,
+  )
   return { home, original, server, runtime, factory, health, closed, entered }
 }
 
@@ -107,6 +113,8 @@ for (const operation of ['start', 'resume', 'models'] as const) {
     expect(requests.slice(login + 1, work).map((one) => one.method)).toEqual([
       'getAuthStatus',
       'account/read',
+      // A launch also lists the profile's hooks to trust them; a model list opens no thread.
+      ...(operation === 'models' ? [] : ['hooks/list']),
     ])
     expect(readFileSync(join(f.home, 'auth.json'), 'utf8')).toBe(f.original)
     if (operation === 'models') expect(f.closed).toHaveBeenCalled()
@@ -189,7 +197,12 @@ function fixture(provider: Provider) {
   )
   const selected = modules[provider].connections!.resolve()
   return {
-    runtime: modules[provider].createRuntime(),
+    runtime: modules[provider].runtimeFor({
+      connectionId: selected.id,
+      revision: 0,
+      folder: '/fictional/state',
+      start: provider === 'claude' ? claudeStartAtEachLaunch({ key }) : codexStartOnTheFolder,
+    }),
     resolve,
     key,
     selected,

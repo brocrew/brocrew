@@ -16,12 +16,8 @@ import { mount, unmountAll, visible, type Mounted } from './harness'
 const ORIGINAL = { width: window.innerWidth, height: window.innerHeight }
 const WIDTHS = [1180, 760] as const
 const CY: Readonly<Record<ProviderPart, string>> = {
-  login: 'provider-status',
-  key: 'provider-key',
   version: 'provider-version',
-  usage: 'provider-usage',
   resources: 'provider-resources',
-  models: 'provider-models',
 }
 function forgetFolds(): void {
   for (const part of PROVIDER_PARTS) localStorage.removeItem(partKey(part))
@@ -51,31 +47,33 @@ async function screen(width: number, versions?: unknown, height = 900): Promise<
   await drawnReady()
   return m
 }
-function row(m: Mounted, provider: string): HTMLButtonElement {
-  const found = m.host.querySelector<HTMLButtonElement>(
-    `[data-cy="provider-row"][data-provider="${provider}"]`,
+function cardOf(m: Mounted, provider: string): HTMLElement {
+  const found = m.host.querySelector<HTMLElement>(
+    `[data-cy="provider-card"][data-provider="${provider}"]`,
   )
   expect(found).not.toBeNull()
   return found!
 }
-async function close(m: Mounted): Promise<void> {
-  m.q('provider-drawer').querySelector<HTMLButtonElement>('.drawer-close')!.click()
+async function drawn(): Promise<void> {
+  await new Promise((done) => setTimeout(done, 20))
   await nextTick()
   await drawnReady()
 }
-async function open(m: Mounted, provider: string): Promise<HTMLElement> {
-  if (m.all('provider-drawer').length) await close(m)
-  row(m, provider).click()
-  await nextTick()
-  await drawnReady()
-  const found = m
-    .q('provider-drawer')
-    .querySelector<HTMLElement>(`[data-cy="provider-card"][data-provider="${provider}"]`)
-  expect(found).not.toBeNull()
-  return found!
+/** The provider's Details sheet, opening it in place of another provider's. */
+async function details(m: Mounted, provider: string): Promise<HTMLElement> {
+  const own = cardOf(m, provider)
+  const other = m.host.querySelector<HTMLElement>('[data-cy="provider-details-sheet"]')
+  if (other !== null && own.contains(other)) return other
+  other?.querySelector<HTMLButtonElement>('[data-cy="close-overlay"]')!.click()
+  await drawn()
+  own.querySelector<HTMLButtonElement>('[data-cy="provider-details"]')!.click()
+  await drawn()
+  return own.querySelector<HTMLElement>('[data-cy="provider-details-sheet"]')!
 }
 async function partOf(m: Mounted, provider: string, part: ProviderPart) {
-  const section = (await open(m, provider)).querySelector<HTMLElement>(`[data-cy="${CY[part]}"]`)!
+  const section = (await details(m, provider)).querySelector<HTMLElement>(
+    `[data-cy="${CY[part]}"]`,
+  )!
   const press = section.querySelector<HTMLButtonElement>('h3 button.fold')!
   const body = document.getElementById(press.getAttribute('aria-controls') ?? '')
   return { section, press, body }
@@ -86,96 +84,70 @@ const shown = (el: HTMLElement | null): boolean => {
   return [...el.children].some((child) => child.getClientRects().length > 0)
 }
 
-describe('the Providers rows fit and the selected drawer reuses every part', () => {
-  it.each(WIDTHS)('at %ipx rows share an edge without horizontal overflow', async (width) => {
+describe('the Providers cards fit and each holds every part', () => {
+  it.each(WIDTHS)('at %ipx cards share an edge without horizontal overflow', async (width) => {
     const m = await screen(width)
-    const rows = m.all('provider-row')
-    expect(rows).toHaveLength(2)
-    const bounds = rows.map((el) => el.getBoundingClientRect())
+    const cards = m.all('provider-card')
+    expect(cards).toHaveLength(2)
+    const bounds = cards.map((el) => el.getBoundingClientRect())
     expect(bounds[0]!.left).toBeCloseTo(bounds[1]!.left, 1)
     expect(bounds[0]!.right).toBeCloseTo(bounds[1]!.right, 1)
     expect(bounds[0]!.right).toBeLessThanOrEqual(m.host.getBoundingClientRect().right)
     expect(m.q('providers-screen').scrollWidth).toBeLessThanOrEqual(
       m.q('providers-screen').clientWidth,
     )
-    expect(m.all('provider-card')).toHaveLength(0)
     for (const provider of ['claude', 'codex']) {
-      const card = await open(m, provider)
-      expect(m.all('provider-card')).toHaveLength(1)
+      for (const cy of ['provider-status', 'provider-models'])
+        expect(cardOf(m, provider).querySelector(`[data-cy="${cy}"]`)).not.toBeNull()
       for (const part of PROVIDER_PARTS)
-        expect(card.querySelector(`[data-cy="${CY[part]}"]`)).not.toBeNull()
-      expect(m.q('provider-drawer').getBoundingClientRect().right).toBeLessThanOrEqual(
-        m.host.getBoundingClientRect().right,
-      )
-      expect(m.q('provider-drawer').getBoundingClientRect().top).toBeGreaterThanOrEqual(
-        m.q('settings-tab-providers').getBoundingClientRect().bottom,
-      )
+        expect((await details(m, provider)).querySelector(`[data-cy="${CY[part]}"]`)).not.toBeNull()
     }
   })
-  it.each(['claude', 'codex'])(
-    'setup for %s does not stretch the background rows',
-    async (provider) => {
-      const m = await screen(WIDTHS[0])
-      const other = provider === 'claude' ? 'codex' : 'claude'
-      const height = row(m, other).getBoundingClientRect().height
-      await open(m, provider)
-      m.q('provider-options').click()
-      await nextTick()
-      m.q('provider-set-up').click()
-      await nextTick()
-      await drawnReady()
-      assertDrawn(
-        m.q('provider-inline-setup').querySelector<HTMLElement>('h3')!,
-        'setup heading',
-        m.host,
-      )
-      expect(row(m, other).getBoundingClientRect().height).toBeCloseTo(height, 0)
-      expect(m.all('provider-card')).toHaveLength(1)
-    },
-  )
-  it('the page’s own words end above rows even when the page must scroll', async () => {
+  it.each(['claude', 'codex'])('adding to %s does not stretch the other card', async (provider) => {
+    const m = await screen(WIDTHS[0])
+    const other = provider === 'claude' ? 'codex' : 'claude'
+    const height = cardOf(m, other).getBoundingClientRect().height
+    cardOf(m, provider).querySelector<HTMLButtonElement>('[data-cy="connection-add"]')!.click()
+    await nextTick()
+    m.q('connection-add-api-key').click()
+    await drawn()
+    assertDrawn(m.q('provider-key-input'), 'the key field', m.host)
+    expect(cardOf(m, other).getBoundingClientRect().height).toBeCloseTo(height, 0)
+    expect(m.all('connection-key-sheet')).toHaveLength(1)
+  })
+  it('the page’s own words end above cards even when the page must scroll', async () => {
     const m = await screen(WIDTHS[0], undefined, 220)
     const scroller = m.host.querySelector<HTMLElement>('.page')!
     expect(scroller.scrollHeight).toBeGreaterThan(scroller.clientHeight)
-    const first = row(m, 'claude').getBoundingClientRect().top
+    const first = cardOf(m, 'claude').getBoundingClientRect().top
     for (const words of m.host.querySelectorAll<HTMLElement>('.page-head p'))
       expect(words.getBoundingClientRect().bottom).toBeLessThanOrEqual(first)
   })
 })
 
-describe('the same part-fold preferences apply in each provider drawer', () => {
+describe('the same part-fold preferences apply to each provider', () => {
   it('the first visit keeps Version and Models folded and connection details visible', async () => {
     const m = await screen(WIDTHS[0])
     for (const provider of ['claude', 'codex']) {
-      const card = await open(m, provider)
+      const login = cardOf(m, provider).querySelector<HTMLElement>('[data-cy="provider-status"]')!
+      expect(login.querySelector('h3 button.fold')).toBeNull()
+      expect(login.closest('[data-cy="provider-connection"]')?.textContent).toContain(
+        'Subscription',
+      )
+      expect(visible(login)).toBe(true)
       for (const part of PROVIDER_PARTS) {
-        const section = card.querySelector<HTMLElement>(`[data-cy="${CY[part]}"]`)!
-        if (part === 'login') {
-          expect(section.querySelector('h3 button.fold')).toBeNull()
-          expect(
-            section.closest('[data-cy="provider-connection"]')?.querySelector('.meta')?.textContent,
-          ).toContain('Sign-in')
-          expect(visible(section)).toBe(true)
-          continue
-        }
-        // Key and Usage sit inside their own connection entry and keep their fold there.
-        if (part === 'key' || part === 'usage')
-          expect(
-            section.closest('[data-cy="provider-connection"]')?.querySelector('.meta')?.textContent,
-          ).toContain(part === 'key' ? 'API key' : 'Sign-in')
-        const press = section.querySelector<HTMLButtonElement>('h3 button.fold')!
-        const body = document.getElementById(press.getAttribute('aria-controls') ?? '')
+        const { press, body } = await partOf(m, provider, part)
         expect(body).not.toBeNull()
         expect(body!.closest(`[data-cy="${CY[part]}"]`)).not.toBeNull()
         expect(press.getAttribute('aria-expanded')).toBe(String(OPEN_AT_FIRST[part]))
         expect(shown(body), `${provider} ${part}`).toBe(OPEN_AT_FIRST[part])
       }
-      expect(shown(card.querySelector('[data-cy="provider-version"] .bb-chip'))).toBe(true)
+      expect(
+        shown((await details(m, provider)).querySelector('[data-cy="provider-version"] .bb-chip')),
+      ).toBe(true)
     }
   })
   it('a folded part stays folded for the other provider and the next visit', async () => {
-    for (const part of ['login', 'key', 'usage'] as const)
-      localStorage.setItem(partKey(part), 'false')
     const m = await screen(WIDTHS[0])
     ;(await partOf(m, 'claude', 'resources')).press.click()
     await nextTick()
@@ -185,9 +157,6 @@ describe('the same part-fold preferences apply in each provider drawer', () => {
     ;(await partOf(m, 'codex', 'version')).press.click()
     await nextTick()
     expect(shown((await partOf(m, 'claude', 'version')).body)).toBe(true)
-    const card = await open(m, 'claude')
-    for (const part of ['login', 'key', 'usage'] as const)
-      expect(visible(card.querySelector<HTMLElement>(`[data-cy="${CY[part]}"]`)!)).toBe(true)
     unmountAll()
     const again = await screen(WIDTHS[0])
     expect((await partOf(again, 'claude', 'resources')).press.getAttribute('aria-expanded')).toBe(
@@ -196,17 +165,14 @@ describe('the same part-fold preferences apply in each provider drawer', () => {
     expect((await partOf(again, 'codex', 'version')).press.getAttribute('aria-expanded')).toBe(
       'true',
     )
-    const reopened = await open(again, 'codex')
-    for (const part of ['login', 'key', 'usage'] as const)
-      expect(visible(reopened.querySelector<HTMLElement>(`[data-cy="${CY[part]}"]`)!)).toBe(true)
   })
   it('a heading remains a keyboard-reachable button named by its word', async () => {
     const m = await screen(WIDTHS[0])
-    const { press } = await partOf(m, 'codex', 'models')
+    const { press } = await partOf(m, 'codex', 'version')
     expect(press.tagName).toBe('BUTTON')
     expect(press.type).toBe('button')
     expect(press.tabIndex).toBe(0)
-    expect(press.textContent?.trim()).toBe('Models')
+    expect(press.textContent?.trim()).toBe('Version')
     press.focus()
     expect(document.activeElement).toBe(press)
   })
@@ -233,7 +199,7 @@ describe('the same part-fold preferences apply in each provider drawer', () => {
   })
   it('Kept rules folds under its heading and is remembered', async () => {
     const m = await screen(WIDTHS[0])
-    await open(m, 'codex')
+    await details(m, 'codex')
     const press = m.q('kept-rules-fold') as HTMLButtonElement
     const body = document.getElementById(press.getAttribute('aria-controls') ?? '')
     expect(press.textContent?.trim()).toBe('Kept rules')
@@ -247,14 +213,7 @@ describe('the same part-fold preferences apply in each provider drawer', () => {
     expect(shown(m.q('kept-rules-provider'))).toBe(false)
     unmountAll()
     const again = await screen(WIDTHS[0])
-    await open(again, 'codex')
+    await details(again, 'codex')
     expect(again.q('kept-rules-fold').getAttribute('aria-expanded')).toBe('false')
-  })
-  it('the drawer uses the real card’s bodies without its old frame', async () => {
-    const m = await screen(WIDTHS[0])
-    const card = await open(m, 'claude')
-    expect(getComputedStyle(card).borderTopWidth).toBe('0px')
-    expect(getComputedStyle(card).boxShadow).toBe('none')
-    expect(card.querySelector('.card-head')).toBeNull()
   })
 })

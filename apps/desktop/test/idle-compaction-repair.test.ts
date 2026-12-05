@@ -16,7 +16,7 @@ import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk'
 import type { AppDatabase } from '../src/main/db/connection'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost, type RuntimeEventSink } from '../src/main/runtime/runtime-host'
-import { claudeAuth } from '../src/main/providers/claude/index'
+import { claudeAuth } from '../src/main/connections/claude/by-connection'
 import { claudeLoginRenewer } from '../../../packages/runtime/src/claude/login-renewal'
 
 // Queued compaction across a sign-in repair reopen and a preamble a provider turn interrupts.

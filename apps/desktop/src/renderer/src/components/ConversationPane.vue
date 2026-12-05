@@ -53,6 +53,7 @@ import { useConversationSignIn } from '../composables/useConversationSignIn'
 import { useConversationOverlays } from '../composables/useConversationOverlays'
 import { useToolRowControls } from '../composables/useToolRowControls'
 import { useDrawerFit } from '../composables/useDrawerFit'
+import { usePanelTools } from '../composables/usePanelTools'
 import { useConversationCast } from '../composables/useConversationCast'
 import { usePaneAgentState } from '../composables/usePaneAgentState'
 import { useComposerFacts } from '../composables/useComposerFacts'
@@ -324,9 +325,21 @@ onUnmounted(() => {
   window.removeEventListener('keydown', onKey)
 })
 
+const { toolCount, toolsTitle } = usePanelTools(() => control.value.tools)
+
 /** What this pane knows for the drawer's Open tab; getters, so each fact still moves on its own. */
 const fromPane: PanelFromThePane = {
   canOpenInputs: true,
+  get tools() {
+    const count = toolCount.value
+    return count === null
+      ? undefined
+      : {
+          count,
+          title: toolsTitle.value,
+          open: () => (overlays.toolsFor = props.record.sessionId),
+        }
+  },
   get approvalSaving() {
     return props.record.busy
   },
@@ -401,7 +414,6 @@ const fromPane: PanelFromThePane = {
       :waits-on-purpose="waitsOnPurpose"
       :own-wait="ownWait"
       :capabilities="props.capabilities"
-      :tools="control.tools"
       :named="props.named ?? null"
       :identity="props.identity"
       :open-task="showTaskSection"
@@ -413,7 +425,6 @@ const fromPane: PanelFromThePane = {
       @hand-back="emit('handBack')"
       @delete="emit('delete')"
       @toggle-drawer="emit('toggleDrawer')"
-      @open-tools="overlays.toolsFor = props.record.sessionId"
     />
 
     <!-- ⛔ **The shared shelf** — a `flex: 0 0 auto` sibling of `.pane-body`, so it spans

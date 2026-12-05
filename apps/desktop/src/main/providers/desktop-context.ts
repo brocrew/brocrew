@@ -1,10 +1,5 @@
 import type { Provider } from '@brobot2/shared'
-
-/** A saved key and when it was saved, when that is recorded. */
-export interface SavedProviderKey {
-  readonly key: string
-  readonly setAt: number | null
-}
+import type { SavedProviderKey } from '../../shared/saved-provider-key'
 
 /** App services only; each provider chooses how to bind its program and credentials. */
 export interface DesktopProviderContext {
@@ -23,9 +18,13 @@ export interface DesktopProviderContext {
     hasSwitch(name: string): boolean
     getSwitchValue(name: string): string
   }
+  /** A connection left out is the provider's built-in key connection. */
   readonly keys: {
-    read(provider: Provider): Promise<string | null>
-    current(provider: Provider): Promise<SavedProviderKey | null>
-    status(provider: Provider): { readonly set: boolean; readonly unreadableReason?: string }
+    read(provider: Provider, connectionId?: string): Promise<string | null>
+    current(provider: Provider, connectionId?: string): Promise<SavedProviderKey | null>
+    status(
+      provider: Provider,
+      connectionId?: string,
+    ): { readonly set: boolean; readonly unreadableReason?: string }
   }
 }

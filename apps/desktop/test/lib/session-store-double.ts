@@ -586,8 +586,16 @@ function fakeBridge() {
     // a shape this file invented and nothing would notice if it stopped matching the wire.
     capabilities: async () => allProviderCapabilities(),
     providerConnections: async () => [],
+    connectionKinds: async () => [],
+    connectionViews: async () => [],
     updateProviderConnection: async () => {
       throw new Error('No connection metadata edit expected by this store test')
+    },
+    addProviderConnection: async () => {
+      throw new Error('No connection is added by this store test')
+    },
+    removeProviderConnection: async () => {
+      throw new Error('No connection is removed by this store test')
     },
     // 167 — the launcher's menu. Nothing in this file drives it; the entry exists so the stub is a
     // whole `RuntimeBridge` rather than one with a hole in it.

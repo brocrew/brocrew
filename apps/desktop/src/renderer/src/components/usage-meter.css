@@ -1,0 +1,27 @@
+/* A usage window's bar, wherever one is drawn. */
+meter,
+.empty-meter {
+  display: block;
+  width: 100%;
+  height: var(--meter-h);
+  margin-top: var(--space-3);
+  border: none;
+  border-radius: var(--radius-pill);
+  overflow: hidden;
+  background: var(--accent-fill-strong);
+}
+meter::-webkit-meter-bar {
+  border: none;
+  background: var(--accent-fill-strong);
+  border-radius: var(--radius-pill);
+}
+meter::-webkit-meter-optimum-value {
+  background: var(--accent);
+  border-radius: var(--radius-pill);
+}
+meter.historical::-webkit-meter-optimum-value {
+  background: var(--muted);
+}
+meter.ahead::-webkit-meter-optimum-value {
+  background: var(--waiting);
+}

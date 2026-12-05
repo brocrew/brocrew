@@ -90,7 +90,7 @@ export const MANIFEST = Object.freeze([
     name: 'provider-homes',
     expect: 'dir',
     why: HOMES,
-    source: 'main/connections/homes.ts:80',
+    source: 'main/profiles.ts:54',
   },
   { name: 'one-host.sock', expect: 'unlink', why: GATE, source: 'main/one-host-gate.ts:127' },
   {
@@ -122,7 +122,7 @@ export const MANIFEST = Object.freeze([
     name: 'api-keys.json',
     expect: 'file',
     why: LEDGER,
-    source: 'main/runtime/api-keys.ts (API_KEYS_FILE)',
+    source: 'main/connections/secrets.ts (API_KEYS_FILE)',
   },
   {
     name: 'turns-the-app-cut.json',

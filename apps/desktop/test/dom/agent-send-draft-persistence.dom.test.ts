@@ -289,16 +289,78 @@ it.each(['front', 'team'] as const)(
   },
 )
 
-// Expected to fail: the signed-out answer also makes the door drop the provider it was signing
-// into, which takes the panel down again.
+/** The refused start has shown its panel, and whatever its sign-in answer set off has settled. */
+async function refusedForSignIn(entry: 'front' | 'team') {
+  const held = await heldSignedOutLaunch(entry)
+  held.finish()
+  await expect.poll(() => held.view.all('sign-in-panel').length).toBe(1)
+  await new Promise((resolve) => setTimeout(resolve, 100))
+  return held
+}
+
 it.each(['front', 'team'] as const)(
-  'shows the shared sign-in panel for %s after a signed-out launch',
-  { fails: true },
+  'keeps the shared sign-in panel up for %s after a signed-out launch',
   async (entry) => {
-    const { view, finish } = await heldSignedOutLaunch(entry)
-    finish()
-    await expect.poll(() => view.all('sign-in-panel').length).toBe(1)
+    const { view } = await refusedForSignIn(entry)
+    expect(view.all('sign-in-panel')).toHaveLength(1)
     expect(view.q('sign-in-panel').hasAttribute(scopeOf(SignInPanel))).toBe(true)
     expect(view.q('sign-in-panel').textContent).toContain('The fictional account is signed out.')
+    expect((view.q('prompt-input') as HTMLTextAreaElement).value).toBe(
+      'Keep this draft while signing in.',
+    )
   },
 )
+
+it.each(['front', 'team'] as const)(
+  'takes the panel down for %s once the sign-in checks out, on the same provider',
+  async (entry) => {
+    const { view, check } = await refusedForSignIn(entry)
+    const refused = runtime.createSession.mock.calls[0]![0].provider
+    check.mockResolvedValue({ state: 'usable', login: 'account', expiresAt: null })
+    view.q('sign-in-check').click()
+    await expect.poll(() => view.all('sign-in-panel').length).toBe(0)
+    await expect.poll(() => (view.q('send-prompt') as HTMLButtonElement).disabled).toBe(false)
+    runtime.createSession.mockResolvedValueOnce({ ...META, sessionId: 'after-sign-in' })
+    const send = vi.spyOn(sessions, 'send').mockResolvedValue(true)
+    try {
+      view.q('send-prompt').click()
+      await expect.poll(() => runtime.createSession.mock.calls.length).toBe(2)
+      expect(runtime.createSession.mock.calls[1]![0].provider).toBe(refused)
+    } finally {
+      send.mockRestore()
+    }
+  },
+)
+
+it('moves the front door off a signed-out provider when the person picks another one', async () => {
+  const { view, check, finish } = await heldSignedOutLaunch('front')
+  const refused = runtime.createSession.mock.calls[0]![0].provider
+  const other = refused === 'codex' ? 'claude' : 'codex'
+  check.mockImplementation(async ({ provider }) =>
+    provider === refused
+      ? { state: 'absent', why: 'no-login', reason: 'The fictional account is signed out.' }
+      : { state: 'usable', login: 'account', expiresAt: null },
+  )
+  finish()
+  await expect.poll(() => view.all('sign-in-panel').length).toBe(1)
+  ;(view.q('model-picker-face') as HTMLButtonElement).click()
+  const row = () =>
+    view.host.ownerDocument.querySelector<HTMLInputElement>(
+      `[data-cy="model-picker-provider"][data-provider="${other}"] [data-cy="model-picker-row"] input`,
+    )
+  await expect.poll(row).not.toBeNull()
+  row()!.click()
+  await nextTick()
+  view.q('model-picker-take').click()
+  await expect.poll(() => view.all('sign-in-panel').length).toBe(0)
+  await expect.poll(() => (view.q('send-prompt') as HTMLButtonElement).disabled).toBe(false)
+  runtime.createSession.mockResolvedValueOnce({ ...META, sessionId: 'on-the-other' })
+  const send = vi.spyOn(sessions, 'send').mockResolvedValue(true)
+  try {
+    view.q('send-prompt').click()
+    await expect.poll(() => runtime.createSession.mock.calls.length).toBe(2)
+    expect(runtime.createSession.mock.calls[1]![0].provider).toBe(other)
+  } finally {
+    send.mockRestore()
+  }
+})

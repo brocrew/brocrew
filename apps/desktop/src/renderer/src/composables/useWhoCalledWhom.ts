@@ -1,5 +1,6 @@
 import { ref, shallowRef, type Ref } from 'vue'
 import type { TheWholeForest } from '../../../shared/the-whole-forest'
+import type { WhatIsBeingDone } from '../../../shared/what-is-being-done'
 import type { PickedModel } from '../lib/model-lists'
 import type { RailSays } from '../lib/agent-state'
 import type { FilesRead } from '../lib/files-kept'
@@ -8,7 +9,8 @@ import type { ResumableSessionInfo } from '../../../shared/runtime-ipc'
 import type { ListedConversation } from '../lib/conversation-list'
 
 export type RunningConversation = Readonly<
-  Pick<ResumableSessionInfo, 'sessionId' | 'provider' | 'connectionId' | 'state'>
+  Pick<ResumableSessionInfo, 'sessionId' | 'provider' | 'connectionId' | 'state'> &
+    Partial<Pick<ResumableSessionInfo, 'model' | 'reasoningEffort'>>
 >
 
 /**
@@ -122,6 +124,14 @@ interface CastState {
    * card the right panel draws. ⛔ `null`: not read yet.
    */
   readonly cardFiles: FilesRead | null
+  /** The conversation on screen, or null where the screen shows none. */
+  readonly shownConversation: string | null
+  /** The newest answer of any read of what each conversation is doing; null until one answers. */
+  readonly atWork: WhatIsBeingDone | null
+  /** Read {@link atWork} now. Null until a screen supplies it. */
+  readonly readAtWork: (() => void) | null
+  /** Show the provider connections. Null until a screen supplies it, and nothing offers it. */
+  readonly openConnections: (() => void) | null
 }
 
 /** What every reader of the cast sees: the same refs, read-only. */
@@ -167,6 +177,10 @@ function refs(): CastRefs {
     memoryUnmeasured: ref<string | null>(null),
     treeFiles: ref<FilesRead | null>(null),
     cardFiles: ref<FilesRead | null>(null),
+    shownConversation: ref<string | null>(null),
+    atWork: shallowRef<WhatIsBeingDone | null>(null),
+    readAtWork: ref<(() => void) | null>(null),
+    openConnections: ref<(() => void) | null>(null),
   }
   return shared
 }
@@ -206,6 +220,9 @@ export function screenFacts(): ScreenFacts {
         memoryUnmeasured: null,
         treeFiles: null,
         cardFiles: null,
+        shownConversation: null,
+        readAtWork: null,
+        openConnections: null,
       }),
   }
 }

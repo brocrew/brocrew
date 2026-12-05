@@ -22,7 +22,7 @@ import {
   type InstructionContext,
 } from '../src/main/runtime/factory-text'
 import { aLaunchRecordIn } from '../src/main/runtime/what-this-agent-was-given'
-import { savedMethodsFolder } from '../src/main/connections/homes'
+import { savedMethodsFolder } from '../src/main/profiles'
 import { requestTabs, type ReaderRow } from '../src/renderer/src/lib/request-order'
 import { givenAnswer } from './dom/what-this-agent-was-given.fixture'
 

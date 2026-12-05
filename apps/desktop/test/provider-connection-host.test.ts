@@ -9,9 +9,9 @@ import { ScriptedAppServer } from './lib/scripted-codex-host'
 import { threadStartResponse } from '../../../packages/runtime/test/fixtures/codex-protocol'
 import { createProviderModules, providerAuthFromModules } from '../src/main/providers'
 import { ProviderConnectionUnavailable } from '../src/main/connections/records'
-import { DEFAULT_PROFILE_ID } from '../src/main/connections/homes'
-import { createCodexModule } from '../src/main/providers/codex/index'
-import { ApiKeys } from '../src/main/runtime/api-keys'
+import { DEFAULT_PROFILE_ID } from '../src/main/profiles'
+import { bindCodexModule } from '../src/main/providers'
+import { ApiKeys } from '../src/main/connections/secrets'
 import { agentCallerId } from '../src/main/runtime/agent-tools'
 import { executeRuntimeCommand } from '../src/main/runtime/ipc'
 import { type RuntimeEventSink } from '../src/main/runtime/runtime-host'
@@ -37,7 +37,7 @@ it('Codex home preparation uses the once-selected method instead of a newly save
   const changed = vi.fn(async () => ({ ok: true as const, authMethod: null }))
   const copied = vi.fn()
   f.prepared.mockImplementation(async (provider, profile, connection) => {
-    const module = createCodexModule(
+    const module = bindCodexModule(
       {
         managedRoot: dir,
         defaultProfile: 'fern',
@@ -170,7 +170,8 @@ for (const provider of ['claude', 'codex'] as const) {
       } else {
         await expect(pending).resolves.toHaveProperty('sessionId')
       }
-      expect(f.connectionFor).toHaveBeenCalledTimes(1)
+      // A model list finds its connection's cache entry, then the probe reads that same record.
+      expect(f.connectionFor).toHaveBeenCalledTimes(opening === 'models' ? 2 : 1)
       expect(f.prepared).toHaveBeenCalledExactlyOnceWith(
         provider,
         opening === 'models' ? DEFAULT_PROFILE_ID : 'fern',

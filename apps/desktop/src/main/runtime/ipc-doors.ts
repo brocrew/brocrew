@@ -87,7 +87,11 @@ const DURING_A_QUIT: Record<RuntimeCommandKind, QuitRuling> = {
 
   // Connection names and references are database records, not build-time capabilities.
   providerConnections: 'refused',
+  connectionKinds: 'refused',
+  connectionViews: 'refused',
   updateProviderConnection: 'refused',
+  addProviderConnection: 'refused',
+  removeProviderConnection: 'refused',
 
   // ⛔ **The capability door, refused for its neighbours' reason** (355). Both statements are the
   // ledger's. The READ is worth nothing — the surface asking is on a window that is going — and the

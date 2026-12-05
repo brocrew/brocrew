@@ -376,27 +376,22 @@ export async function probeCodexAuthInHome(
   }
 }
 
-/** The legacy profile login change; explicit API-key connections keep their login in the child. */
-export type CodexKeyChange =
-  /** Log the home in with this key — Codex keeps it in its own `auth.json`. */
-  | { readonly to: 'the-key'; readonly apiKey: string }
-  /** Log the home out, so its account's shared sign-in can take its place again. */
-  | { readonly to: 'no-key' }
-
 /** What the home holds after a {@link changeCodexKeyInHome}. */
 export type CodexKeyOutcome =
   | { readonly ok: true; readonly authMethod: string | null }
   | { readonly ok: false; readonly reason: string }
 
-/** Update a legacy profile login through Codex; bound startup and always close the child. */
+/**
+ * Log a home out of the key login an older build left in its `auth.json`, so the account's shared
+ * sign-in can take its place again; bound startup and always close the child.
+ */
 export async function changeCodexKeyInHome(
   transports: TransportFactory,
   providerHome: string,
-  change: CodexKeyChange = { to: 'no-key' },
   signal?: AbortSignal,
 ): Promise<CodexKeyOutcome> {
   let server: ShortLivedServer | undefined
-  const what = change.to === 'the-key' ? 'log this profile in with the key' : 'log this profile out'
+  const what = 'log this profile out'
   try {
     assertNotCancelled(signal, 'codex api key')
     const bootSettled = await beginCodexHomeBoot(providerHome, { signal })
@@ -406,14 +401,7 @@ export async function changeCodexKeyInHome(
     await initializeShortLivedServer(server, bounded)
     bootSettled()
     try {
-      if (change.to === 'the-key') {
-        await bounded(
-          spawned.request('account/login/start', { type: 'apiKey', apiKey: change.apiKey }),
-          'account/login/start',
-        )
-      } else {
-        await bounded(spawned.request('account/logout', undefined), 'account/logout')
-      }
+      await bounded(spawned.request('account/logout', undefined), 'account/logout')
     } catch {
       return { ok: false, reason: `Codex would not ${what}.` }
     }

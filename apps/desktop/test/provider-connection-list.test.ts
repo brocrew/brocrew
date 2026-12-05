@@ -9,6 +9,7 @@ import { listProviderConnections, resolveProviderConnection } from '../src/main/
 import { NO_DISCOVERY } from '../src/main/adopt/discover-sessions'
 import { RuntimeHost, type RuntimeEventSink } from '../src/main/runtime/runtime-host'
 import { executeRuntimeCommand, runtimeCommandSchema } from '../src/main/runtime/ipc'
+import { aDoor } from './helpers/a-door'
 
 let db: AppDatabase
 const saved = new Set<'claude' | 'codex'>()
@@ -62,7 +63,11 @@ function fixture(read?: () => readonly ProviderConnection[]) {
       files: [],
     }),
   }
-  Reflect.set(deps, 'listConnections', list)
+  Reflect.set(
+    deps,
+    'door',
+    aDoor(() => '/fictional', [], { recorded: list }),
+  )
   host = new RuntimeHost(deps)
   return { prepare, create, list }
 }

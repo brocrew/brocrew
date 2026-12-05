@@ -1,4 +1,4 @@
-import { resolveProviderLaunchSchema } from '../connections/launch-schema'
+import { resolveProviderLaunchSchema } from '../models/launch-schema'
 import { SkillsRequest } from '../../shared/skills-window'
 import { FOREST_PAGE, FOREST_WINDOWS } from '../../shared/the-whole-forest'
 import { z } from 'zod'
@@ -38,6 +38,8 @@ export const runtimeCommandSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('capabilities') }),
   z.object({ kind: z.literal('providerCatalogue') }),
   z.object({ kind: z.literal('providerConnections') }),
+  z.object({ kind: z.literal('connectionKinds'), provider: providerSchema }).strict(),
+  z.object({ kind: z.literal('connectionViews'), provider: providerSchema.optional() }).strict(),
   z
     .object({
       kind: z.literal('updateProviderConnection'),
@@ -45,6 +47,21 @@ export const runtimeCommandSchema = z.discriminatedUnion('kind', [
       connectionId: z.string().min(1),
       name: z.string(),
       description: z.string().nullable(),
+    })
+    .strict(),
+  z
+    .object({
+      kind: z.literal('addProviderConnection'),
+      provider: providerSchema,
+      name: z.string().max(200),
+      key: z.string().max(4096),
+    })
+    .strict(),
+  z
+    .object({
+      kind: z.literal('removeProviderConnection'),
+      provider: providerSchema,
+      connectionId: z.string().min(1),
     })
     .strict(),
   /**
@@ -308,10 +325,27 @@ export const runtimeCommandSchema = z.discriminatedUnion('kind', [
    * provider's key: what a key may be is `api-keys.ts`'s to say, in words a person can act on.
    * ⚠️ A refusal here would be logged with its message, and a bound's message never quotes the value.
    */
-  z.object({ kind: z.literal('apiKeyStatus'), provider: providerSchema }),
-  z.object({ kind: z.literal('setApiKey'), provider: providerSchema, key: z.string().max(4096) }),
-  z.object({ kind: z.literal('removeApiKey'), provider: providerSchema }),
-  z.object({ kind: z.literal('checkApiKey'), provider: providerSchema }),
+  z.object({
+    kind: z.literal('apiKeyStatus'),
+    provider: providerSchema,
+    connectionId: z.string().min(1).optional(),
+  }),
+  z.object({
+    kind: z.literal('setApiKey'),
+    provider: providerSchema,
+    key: z.string().max(4096),
+    connectionId: z.string().min(1).optional(),
+  }),
+  z.object({
+    kind: z.literal('removeApiKey'),
+    provider: providerSchema,
+    connectionId: z.string().min(1).optional(),
+  }),
+  z.object({
+    kind: z.literal('checkApiKey'),
+    provider: providerSchema,
+    connectionId: z.string().min(1).optional(),
+  }),
   // ⚑ The Providers screen's four reads: no fields, so nothing to bound.
   z.object({ kind: z.literal('providerVersions') }),
   z.object({ kind: z.literal('providerSetup') }),

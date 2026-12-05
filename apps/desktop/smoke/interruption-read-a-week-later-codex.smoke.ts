@@ -5,7 +5,6 @@ import { join, resolve, sep } from 'node:path'
 import { loadavg } from 'node:os'
 import { expect, it } from 'vitest'
 import {
-  CodexRuntime,
   type CodexIncoming,
   type CodexTransport,
   type TransportFactory,
@@ -19,14 +18,12 @@ import { NO_DISCOVERY } from '../src/main/adopt/discover-sessions'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { agentToolsFor } from '../src/main/runtime/agent-tools'
-import {
-  deriveProviderHome,
-  prepareProviderHome,
-  providerHomesRoot,
-} from '../src/main/connections/homes'
+import { providerHomesRoot } from '../src/main/profiles'
+import { deriveProviderHome, prepareProviderHome } from '../src/main/connections/homes'
 import { bundledCodexTransportFactory } from '../../../packages/runtime/smoke/bundled-codex'
 import { runEvidence, runScratch } from '../../../packages/runtime/smoke/run-paths'
 import { RecordingSink as Recorder } from '../test/lib/host-fixture'
+import { codexOnItsSignIn } from './codex-on-its-sign-in'
 
 /**
  * 443 relay 1: the same criterion-8 observation through the product's live Codex path.
@@ -187,7 +184,7 @@ it(
       discoverSessions: NO_DISCOVERY,
       nativeTranscriptPath: () => null,
       exportDirectory: () => join(userData, 'exports'),
-      createRuntime: (): AgentRuntime => new CodexRuntime(observedTransport(taps), codexAuthHealth),
+      createRuntime: (): AgentRuntime => codexOnItsSignIn(observedTransport(taps), codexAuthHealth),
       prepareProviderHome: (provider, profileId) =>
         prepareProviderHome(userData, { profileId, provider }),
       providerHomePath: (provider, profileId) =>

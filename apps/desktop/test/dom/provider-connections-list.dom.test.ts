@@ -75,12 +75,12 @@ it('shows named compatibility rows only in their provider drawer', async () => {
   const { m } = card(async () => [...rows('claude'), ...rows('codex', 'Other account')])
   await settle()
   const text = m.q('provider-connections').textContent
-  expect(text).toContain('Claude · Fictional subscription')
+  expect(text).toContain('Fictional subscription')
   expect(text).not.toContain('In use')
   expect(text).toContain('Ready')
   expect(text).not.toContain('Other account')
-  expect(text).toContain('Sign-in · Max plan')
-  expect(m.q('provider-connection').querySelectorAll('.meta')).toHaveLength(1)
+  expect(text).toContain('Subscription · Max plan')
+  expect(m.all('connection-row')).toHaveLength(1)
   const entry = m.q('provider-connection')
   expect(entry.querySelectorAll('[data-cy="provider-status"]')).toHaveLength(1)
   expect(entry.querySelectorAll('[data-cy="provider-usage"]')).toHaveLength(0)
@@ -108,7 +108,8 @@ it('reads metadata beside the shared sign-in check without adding mutations', as
       },
     ],
   ])
-  expect(model).toHaveBeenCalledTimes(1)
+  // The provider's own list, and the listed connection's.
+  expect(model).toHaveBeenCalledTimes(2)
   expect(login).not.toHaveBeenCalled()
 })
 
@@ -134,8 +135,8 @@ it('does not advertise models below when the existing catalog read failed', asyn
 it('shows an empty metadata result without a setup or selection control', async () => {
   const { m } = card(async () => [])
   await settle()
-  expect(m.q('provider-connections').textContent).toContain('No connections available.')
-  expect(m.q('provider-connections').querySelectorAll('input,select,button,a')).toHaveLength(0)
+  expect(m.q('provider-connections').textContent).toContain('No connections yet. Add one to start.')
+  expect(m.q('provider-connections').querySelectorAll('input,select,a')).toHaveLength(0)
 })
 
 it('keeps a known billing refusal from becoming a Ready key connection', async () => {
@@ -172,10 +173,12 @@ it('does not let an older metadata answer replace the selected provider reading'
   )
   await settle()
   props.provider = 'codex'
+  // The screen gives each provider its own card; one card moved over is told to ask again.
+  props.loginMoved++
   await settle()
   pending.answer(rows('codex', 'Old name'))
   await settle()
-  expect(m.q('provider-connections').textContent).toContain('Codex · New name')
+  expect(m.q('provider-connections').textContent).toContain('New name')
   expect(m.q('provider-connections').textContent).not.toContain('Old name')
 })
 
@@ -200,22 +203,16 @@ it('does not claim per-connection totals or checked models for an inactive conne
   })
   const { m } = card(async () => [...rows('claude'), key])
   await settle()
+  // The sign-in check says a key is in use, so the unused subscription isn't listed.
   const entries = m.all('provider-connection')
-  expect(entries).toHaveLength(2)
-  expect(entries[0]!.textContent).toContain('Not checked')
-  expect(entries[0]!.textContent).not.toContain('Models not checked.')
-  expect(entries[0]!.textContent).not.toContain('Ready')
-  expect(entries[1]!.querySelector('[data-cy=connection-status]')?.textContent).toContain('Ready')
-  expect(entries[1]!.textContent).not.toContain('Models are shown below.')
-  expect(entries[0]!.querySelectorAll('[data-cy="provider-status"]')).toHaveLength(1)
-  expect(entries[1]!.querySelectorAll('[data-cy="provider-key"]')).toHaveLength(1)
-  expect(entries[0]!.querySelector('[data-cy="provider-key"]')).toBeNull()
-  expect(entries[1]!.querySelector('[data-cy="provider-status"]')).toBeNull()
-  expect(entries[1]!.querySelector('[data-cy="provider-usage"]')).toBeNull()
-  expect(m.all('provider-status')).toHaveLength(1)
+  expect(entries).toHaveLength(1)
+  expect(entries[0]!.querySelector('[data-cy=connection-status]')?.textContent).toContain('Ready')
+  expect(entries[0]!.textContent).not.toContain('Models are shown below.')
+  expect(entries[0]!.querySelectorAll('[data-cy="provider-key"]')).toHaveLength(1)
+  expect(entries[0]!.querySelector('[data-cy="provider-status"]')).toBeNull()
+  expect(entries[0]!.querySelector('[data-cy="provider-usage"]')).toBeNull()
   expect(m.all('provider-key')).toHaveLength(1)
   expect(entries[0]!.querySelectorAll('meter')).toHaveLength(0)
-  expect(entries[1]!.querySelectorAll('meter')).toHaveLength(0)
   expect(m.q('provider-connections').textContent).not.toContain('In use')
 })
 
@@ -262,12 +259,13 @@ it('clears known connections immediately when switching provider during a read',
   expect(m.q('provider-connection').textContent).toContain('Previous provider')
   switching = true
   props.provider = 'codex'
+  props.loginMoved++
   await settle()
   expect(m.all('provider-connection')).toHaveLength(0)
   expect(m.q('provider-connections').textContent).not.toContain('Previous provider')
   pending.answer(rows('codex', 'Next provider'))
   await settle()
-  expect(m.q('provider-connection').textContent).toContain('Codex · Next provider')
+  expect(m.q('provider-connection').textContent).toContain('Next provider')
 })
 
 it('clears the previous metadata when the recheck identifies a different account', async () => {
@@ -332,6 +330,8 @@ for (const state of ['absent', 'unknown'] as const) {
     window.api.runtime.checkProviderAuth = async () => ({ state, reason: 'Fictional status' })
     const { m } = card(async () => rows('claude'))
     await settle()
-    expect(m.q('provider-connection').textContent).not.toMatch(/Selected|In use/)
+    // A sign-in that was never made isn't set up, so it has no entry of its own.
+    const said = state === 'absent' ? 'provider-connections' : 'provider-connection'
+    expect(m.q(said).textContent).not.toMatch(/Selected|In use/)
   })
 }

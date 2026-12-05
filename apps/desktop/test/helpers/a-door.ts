@@ -1,0 +1,157 @@
+import { join } from 'node:path'
+import type { AgentRuntime } from '@brobot2/runtime'
+import { FakeRuntime } from '@brobot2/runtime/testing'
+import { compatibilityConnectionId, type Provider, type ProviderConnection } from '@brobot2/shared'
+import {
+  preparedOnARenewedLogin,
+  type DoorOfTheHost,
+  type HostDoor,
+} from '../../src/main/providers/index'
+import type { RuntimeHostDeps } from '../../src/main/runtime/runtime-host'
+
+/** A built-in sign-in record, as a test's saved connection. */
+function aSignInRecord(provider: Provider): ProviderConnection {
+  return {
+    id: compatibilityConnectionId(provider, 'sign-in'),
+    provider,
+    name: 'subscription',
+    authMethod: 'sign-in',
+    credentialSource: 'provider-sign-in',
+    baseUrl: null,
+    enabled: true,
+    contractVersion: 1,
+  }
+}
+
+/** As the real door answers: a named record's way, else the built-in id's, else nothing known. */
+function keyed(records: readonly ProviderConnection[], connectionId: string): boolean | undefined {
+  const record = records.find((one) => one.id === connectionId)
+  if (record) return record.authMethod === 'api-key'
+  for (const provider of ['claude', 'codex'] as const)
+    for (const method of ['sign-in', 'api-key'] as const)
+      if (connectionId === compatibilityConnectionId(provider, method)) return method === 'api-key'
+  return undefined
+}
+
+const notInThisTest = (what: string) => (): never => {
+  throw new Error(`This test's door has no ${what}`)
+}
+
+/**
+ * Build every test door with this and its overrides, never a HostDoor literal, so a member added to
+ * the door breaks no test.
+ *
+ * A door over the records a test names, with a fake runtime for every launch and a folder per
+ * profile and provider under `root`. A test overrides what it is about.
+ */
+export function aDoor(
+  root: () => string,
+  records: readonly ProviderConnection[] = [aSignInRecord('claude'), aSignInRecord('codex')],
+  overrides: Partial<HostDoor> = {},
+): HostDoor {
+  const saved = (connectionId: string): ProviderConnection => {
+    const record = records.find((one) => one.id === connectionId)
+    if (!record) throw new Error('The selected connection is unavailable')
+    return record
+  }
+  const folder = (connectionId: string, profileId: string) =>
+    join(root(), 'provider-homes', profileId, saved(connectionId).provider)
+  return {
+    chosen: (provider, recorded) => {
+      const record = saved(recorded ?? compatibilityConnectionId(provider, 'sign-in'))
+      if (record.provider !== provider) throw new Error('The selected connection is unavailable')
+      return record
+    },
+    removed: () => undefined,
+    runsOnAKey: (connectionId) => keyed(records, connectionId),
+    recorded: () => records,
+    launch: async (connectionId, profileId) => ({
+      runtime: new FakeRuntime(saved(connectionId).provider),
+      folder: folder(connectionId, profileId),
+      revision: 0,
+    }),
+    folder,
+    connections: {
+      list: notInThisTest('connection list'),
+      kinds: notInThisTest('connection kinds'),
+      add: notInThisTest('add'),
+      update: notInThisTest('update'),
+      remove: notInThisTest('remove'),
+      signIn: notInThisTest('sign-in'),
+      check: notInThisTest('check'),
+    },
+    ...overrides,
+  }
+}
+
+/** The separate pieces an older host test gives in place of a door. */
+export interface DoorPieces {
+  connectionFor?: DoorOfTheHost['chosen']
+  removedConnection?: DoorOfTheHost['removed']
+  listConnections?: DoorOfTheHost['recorded']
+  prepareProviderLaunch?: (
+    provider: Provider,
+    profileId: string,
+    connection?: ProviderConnection,
+  ) => Promise<{ readonly home: string; readonly runtime: AgentRuntime }>
+}
+
+/**
+ * Host dependencies with those pieces behind a door. Without `connectionFor` the host gets no door,
+ * and a given launch preparation stands in for the folder and runtime the host then asks for.
+ */
+export function withADoor(deps: RuntimeHostDeps & DoorPieces): RuntimeHostDeps {
+  const { connectionFor, removedConnection, listConnections, prepareProviderLaunch, ...host } = deps
+  if (connectionFor === undefined) {
+    if (prepareProviderLaunch === undefined) return host
+    const prepared = new Map<Provider, AgentRuntime>()
+    return {
+      ...host,
+      prepareProviderHome: async (provider, profileId) => {
+        const launch = await prepareProviderLaunch(provider, profileId, undefined)
+        prepared.set(provider, launch.runtime)
+        return launch.home
+      },
+      createRuntime: (provider) => prepared.get(provider)!,
+    }
+  }
+  const chosen = new Map<string, ProviderConnection>()
+  return {
+    ...host,
+    door: {
+      connections: { list: () => [], kinds: () => [] },
+      chosen: (provider, recorded) => {
+        // An omitted choice stays omitted: a test asserts how it was asked.
+        const record =
+          recorded === undefined ? connectionFor(provider) : connectionFor(provider, recorded)
+        chosen.set(record.id, record)
+        return record
+      },
+      removed: (provider, id) => removedConnection?.(provider, id),
+      recorded: () => listConnections?.() ?? [],
+      runsOnAKey: (connectionId) =>
+        keyed([...chosen.values(), ...(listConnections?.() ?? [])], connectionId),
+      launch: async (connectionId, profileId, owned) => {
+        const record = chosen.get(connectionId)!
+        const renewal =
+          record.authMethod === 'api-key' ? undefined : host.loginRenewal?.(record.provider)
+        let runtime: AgentRuntime | undefined
+        const { home, loginRenewed } = await preparedOnARenewedLogin(
+          renewal,
+          async () => {
+            if (prepareProviderLaunch !== undefined) {
+              const launch = await prepareProviderLaunch(record.provider, profileId, record)
+              runtime = launch.runtime
+              return launch.home
+            }
+            const folder = await host.prepareProviderHome!(record.provider, profileId)
+            runtime = host.createRuntime!(record.provider)
+            return folder
+          },
+          owned,
+        )
+        return { runtime: runtime!, folder: home, revision: 0, loginRenewed }
+      },
+    },
+  }
+}

@@ -17,13 +17,13 @@ import {
   API_KEYS_FILE,
   ApiKeyUnreadableError,
   ApiKeys,
-  askTheProvider,
-  theCheapestModel,
   whyNotAKey,
-} from '../src/main/runtime/api-keys'
+} from '../src/main/connections/secrets'
+import { theCheapestModel } from '../src/main/connections/claude/api-key'
+import { askTheProvider } from '../src/main/providers/index'
 import { prepareProviderHome } from '../src/main/connections/homes'
-import { prepareCodexHome } from '../src/main/providers/codex'
-import type { CodexKeySeam } from '../src/main/providers/codex/types'
+import { prepareCodexHome } from '../src/main/connections/codex/by-connection'
+import type { CodexKeySeam } from '../src/main/connections/codex/key-login'
 
 /**
  * API keys: the keys file, the provider check, and the Codex home's stamp. No test here holds a
@@ -244,6 +244,16 @@ describe('askTheProvider', () => {
     for (const sentence of said) expect(sentence).not.toContain(KEY)
   })
 
+  it('a key the provider does not accept is said rejected, and no other refusal is', async () => {
+    for (const provider of ['claude', 'codex'] as const) {
+      expect(await askTheProvider(provider, KEY, answering(401))).toMatchObject({ rejected: true })
+      for (const status of [403, 429, 500]) {
+        const other = await askTheProvider(provider, KEY, answering(status))
+        expect(other, String(status)).not.toHaveProperty('rejected')
+      }
+    }
+  })
+
   it('a connection that fails says it could not reach the provider — and not what the failure said', async () => {
     const down = vi.fn(async () => {
       throw new Error(`getaddrinfo ENOTFOUND while sending ${KEY}`)
@@ -381,12 +391,13 @@ describe('prepareProviderHome with a key', () => {
     expect(seam.change).not.toHaveBeenCalled()
   })
 
-  it('applies an undated legacy key and clears its login for an explicit sign-in', async () => {
+  it('clears an undated old key login for an explicit sign-in', async () => {
     const home = join(userData, 'codex')
     mkdirSync(home)
-    writeFileSync(join(home, 'auth.json'), '{"auth_mode":"chatgpt"}')
-    const change = vi.fn(async (): Promise<CodexKeyOutcome> => ({ ok: true, authMethod: 'apikey' }))
-    const key: CodexKeySeam = { current: () => ({ key: KEY, setAt: null }), change }
+    writeFileSync(join(home, 'auth.json'), '{"auth_mode":"apikey"}')
+    writeFileSync(join(home, 'brobot-api-key-login.json'), '{"setAt":null}')
+    const change = vi.fn(async (): Promise<CodexKeyOutcome> => ({ ok: true, authMethod: null }))
+    const key: CodexKeySeam = { current: () => null, change }
     const paths = {
       managedRoot: userData,
       defaultProfile: 'default',
@@ -394,13 +405,11 @@ describe('prepareProviderHome with a key', () => {
       profiles: () => ['default'],
       assertMayOpen: () => {},
     }
-    const config = { ...seams(), provisionCodexAuth: vi.fn(), key }
+    const config = { provisionCodexAuth: vi.fn(), key }
+    const folder = async (): Promise<string> => home
 
-    await prepareCodexHome(paths, 'default', config, undefined, key)
-    expect(change).toHaveBeenCalledExactlyOnceWith(home, { to: 'the-key', apiKey: KEY })
-
-    await prepareCodexHome(paths, 'default', config, 'codex:sign-in')
-    expect(change).toHaveBeenNthCalledWith(2, home)
+    await prepareCodexHome(paths, folder, 'default', config, true)
+    expect(change).toHaveBeenCalledExactlyOnceWith(home)
     expect(existsSync(join(home, 'brobot-api-key-login.json'))).toBe(false)
   })
 

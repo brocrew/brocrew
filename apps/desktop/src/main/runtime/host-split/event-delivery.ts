@@ -260,9 +260,7 @@ export class EventDelivery {
       event.onAKey !== true &&
       providerAuthPolicies[session.provider].remembersRejectedMachineLogin &&
       !this.host.readsAnOlderLogin(session) &&
-      (session.connection?.authMethod === 'sign-in' ||
-        (session.connection === undefined &&
-          !this.host.aKeyIsSaved(session.provider, session.connection)))
+      !this.host.aKeyIsSaved(session.provider, session.connection)
     ) {
       const refusedLogin = this.host.refusedLoginOfSession(session)
       if (refusedLogin !== null) {

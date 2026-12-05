@@ -138,7 +138,7 @@ describe('528 · a short-lived Codex server keeps each caller’s outcome', () =
     })
 
     it('the key change says Codex could not be started', async () => {
-      expect(await changeCodexKeyInHome(failingToSpawn, home, { to: 'no-key' })).toEqual({
+      expect(await changeCodexKeyInHome(failingToSpawn, home)).toEqual({
         ok: false,
         reason: 'Codex could not be started to log this profile out.',
       })
@@ -163,10 +163,7 @@ describe('528 · a short-lived Codex server keeps each caller’s outcome', () =
         'the sign-in check',
         (factory: () => CodexTransport) => probeCodexAuthInHome(factory, home, home),
       ],
-      [
-        'the key change',
-        (factory: () => CodexTransport) => changeCodexKeyInHome(factory, home, { to: 'no-key' }),
-      ],
+      ['the key change', (factory: () => CodexTransport) => changeCodexKeyInHome(factory, home)],
       [
         'the model list',
         (factory: () => CodexTransport) =>
@@ -199,9 +196,9 @@ describe('528 · a short-lived Codex server keeps each caller’s outcome', () =
       await expect(
         probeCodexAuthInHome(serving(ANSWERS, failingClose), home, home),
       ).rejects.toThrow('fictional close failure')
-      await expect(
-        changeCodexKeyInHome(serving(ANSWERS, failingClose), home, { to: 'no-key' }),
-      ).rejects.toThrow('fictional close failure')
+      await expect(changeCodexKeyInHome(serving(ANSWERS, failingClose), home)).rejects.toThrow(
+        'fictional close failure',
+      )
       await expect(
         new CodexRuntime(serving(ANSWERS, failingClose)).listModels({ providerHome: home }),
       ).rejects.toThrow('fictional close failure')
@@ -211,18 +208,13 @@ describe('528 · a short-lived Codex server keeps each caller’s outcome', () =
 
   it('an abort while the key change is handshaking closes its server, and says it could not start', async () => {
     const stopping = new AbortController()
-    const changing = changeCodexKeyInHome(
-      serving({}),
-      home,
-      { to: 'the-key', apiKey: 'sk-fictional' },
-      stopping.signal,
-    )
+    const changing = changeCodexKeyInHome(serving({}), home, stopping.signal)
     await vi.waitFor(() => expect(servers[0]?.asked).toEqual(['initialize']))
     stopping.abort()
     expect(servers[0]!.closed, 'the abort reached the server, not only its awaiter').toBe(1)
     expect(await changing).toEqual({
       ok: false,
-      reason: 'Codex could not be started to log this profile in with the key.',
+      reason: 'Codex could not be started to log this profile out.',
     })
     expect(await gateIsFree()).toBe(true)
   })
@@ -245,7 +237,7 @@ describe('528 · a short-lived Codex server keeps each caller’s outcome', () =
         'the key change',
         'ask account/logout',
         (factory: () => CodexTransport, signal: AbortSignal) =>
-          changeCodexKeyInHome(factory, home, { to: 'no-key' }, signal),
+          changeCodexKeyInHome(factory, home, signal),
       ],
       [
         'the model list',

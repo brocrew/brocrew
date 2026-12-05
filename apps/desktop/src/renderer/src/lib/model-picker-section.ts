@@ -88,6 +88,8 @@ export function modelPickerSection(
   selectedConnectionId?: string,
   readConnectionId?: string,
   recordedConnectionId?: string,
+  /** Whether a connection is set up by sign-in, by its kind. */
+  signsIn: (connectionId: string) => boolean | undefined = () => undefined,
 ) {
   const held = lists.held(provider, profileId, readConnectionId)
   const list = held?.state === 'answered' ? held.list : null
@@ -144,7 +146,7 @@ export function modelPickerSection(
     // A chosen connection says where it stands; without one, the provider's readiness is said.
     readyWords:
       chosen !== undefined
-        ? ` · ${connectionStatus(chosen.authMethod, chosen.auth)}`
+        ? ` · ${connectionStatus(signsIn(chosen.id), chosen.auth)}`
         : ready === false
           ? ' · Not set up'
           : ready !== true
@@ -156,7 +158,7 @@ export function modelPickerSection(
       field.notSetUp === true && chosen !== undefined
         ? {
             ...field,
-            message: `${connectionStatus(chosen.authMethod, chosen.auth)}. Check it in Settings → Providers.`,
+            message: `${connectionStatus(signsIn(chosen.id), chosen.auth)}. Check it in Settings → Providers.`,
             retry: true,
           }
         : field,

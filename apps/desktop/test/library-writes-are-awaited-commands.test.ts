@@ -157,6 +157,7 @@ describe('importing from a home writes its row through awaited commands', () => 
         adoption: adoptionATurnLater(asyncLibraryAdoption(scratch.store), meanwhile),
         generations: asyncLedgerGenerations(scratch.store),
         newSessionId: () => `sess_${++issued}`,
+        connectionIdFor: () => undefined,
         lines: (path) => (from, maxLines) => readLines(path, from, maxLines),
       },
       from,

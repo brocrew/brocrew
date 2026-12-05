@@ -35,9 +35,9 @@ interface FernValues extends ProviderHostValues {
 /** A fictional package supplies its own host protocol in a currently registered provider slot. */
 function fernModule(): ProviderModule<FernValues> {
   return {
-    createRuntime: () => new FakeRuntime('claude'),
+    runtimeFor: () => new FakeRuntime('claude'),
     async prepareLaunch(profileId) {
-      return { home: `/fictional/${profileId}`, runtime: this.createRuntime() }
+      return { home: `/fictional/${profileId}`, runtime: new FakeRuntime('claude') }
     },
     home: { prepare: async (profile) => `/fictional/${profile}` },
     auth: {
@@ -60,10 +60,6 @@ function fernModule(): ProviderModule<FernValues> {
       refusalWords: { 'sign-in': null, settings: null, 'no-sign-in-to-copy': null },
       setup: () => null,
       renewedNotice: null,
-      key: {
-        check: async () => ({ ok: false, reason: 'Fictional harness has no key' }),
-        loginRunsWithoutAKey: () => true,
-      },
       identity: { waitsForAccount: false, launch: () => null, limit: () => null },
       copy: { carriesAcceptedAfterAccountChange: false, same: () => false, refused: () => null },
       protocol: { refusedGive: () => false, reopenedGive: () => false },
@@ -199,7 +195,7 @@ describe('the portable module consumer', () => {
         calls.push(['prepare', profile, connection])
         return {
           home: connection?.workspace ?? '/fictional/default',
-          runtime: this.createRuntime(),
+          runtime: new FakeRuntime('claude'),
         }
       },
     }

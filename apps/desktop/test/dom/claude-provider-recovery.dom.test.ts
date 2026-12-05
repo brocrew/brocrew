@@ -119,14 +119,10 @@ async function screen() {
     { width: 1180, height: 900 },
   )
   await settle()
-  m.host
-    .querySelector<HTMLButtonElement>('[data-cy="provider-row"][data-provider="claude"]')!
-    .click()
-  await settle()
   const login = m.q('provider-status')
   expect(
-    login.closest('[data-cy="provider-connection"]')?.querySelector('.meta')?.textContent,
-  ).toContain('Sign-in')
+    login.closest('[data-cy="provider-connection"]')?.querySelector('.facts dd')?.textContent,
+  ).toContain('Subscription')
   expect(login.querySelector('button.fold')).toBeNull()
   expect(visible(login)).toBe(true)
   return m
@@ -156,7 +152,7 @@ describe('a sign-in check that runs out of time', () => {
     )!
     check.click()
     await settle()
-    expect(m.q('provider-standing').innerText).toBe('Ready')
+    expect(m.q('connection-status').innerText).toBe('Ready')
     expect(m.all('native-sign-in')).toHaveLength(0)
     expect(m.q('provider-auth-notice').innerText).toBe('The check timed out. Check again.')
     expect(
@@ -195,19 +191,19 @@ describe('a sign-in check that runs out of time', () => {
   })
 })
 
-describe('Claude recovery in the real Providers drawer', () => {
+describe('Claude recovery on the real Providers page', () => {
   it('offers native Sign in again even while the local login still says Ready', async () => {
     const api = fixture()
     const m = await screen()
-    expect(m.q('provider-standing').innerText).toBe('Ready')
+    expect(m.q('connection-status').innerText).toBe('Ready')
     const action = m.q('native-sign-in-again') as HTMLButtonElement
     expect(visible(action)).toBe(true)
     expect(action.disabled).toBe(false)
     await drawnReady()
-    assertDrawn(action, 'drawer Sign in again')
+    assertDrawn(action, 'card Sign in again')
     if (import.meta.env.VITE_CLAUDE_CAPTURE)
       await page.screenshot({
-        element: m.q('provider-drawer'),
+        element: m.q('provider-card'),
         path: `${import.meta.env.VITE_CLAUDE_CAPTURE}/drawer-current.png`,
       })
     action.click()
@@ -223,14 +219,14 @@ describe('Claude recovery in the real Providers drawer', () => {
     const m = await screen()
     api.rejected()
     await settle()
-    expect(m.q('provider-standing').innerText).not.toBe('Ready')
+    expect(m.q('connection-status').innerText).not.toBe('Ready')
     const action = m.q('native-sign-in') as HTMLButtonElement
     expect(visible(action)).toBe(true)
     expect(action.innerText).toBe('Sign in again')
     expect(action.disabled).toBe(false)
     if (import.meta.env.VITE_CLAUDE_CAPTURE)
       await page.screenshot({
-        element: m.q('provider-drawer'),
+        element: m.q('provider-card'),
         path: `${import.meta.env.VITE_CLAUDE_CAPTURE}/drawer-rejected.png`,
       })
     action.click()
@@ -259,7 +255,7 @@ describe('Claude recovery in the real Providers drawer', () => {
       connectionId: compatibilityConnectionId('claude', 'sign-in'),
       probe: true,
     })
-    expect(m.q('provider-standing').innerText).not.toBe('Ready')
+    expect(m.q('connection-status').innerText).not.toBe('Ready')
     expect(m.q('provider-auth-result').innerText).toBe("Couldn't check the sign-in.")
     expect(
       m.q('provider-auth-result').parentElement?.querySelector('[data-cy="error-details-text"]')
@@ -281,7 +277,7 @@ describe('Claude recovery in the real Providers drawer', () => {
     check.click()
     await settle()
     expect(api.check.mock.calls.filter(([input]) => input.probe === true)).toHaveLength(1)
-    expect(m.q('provider-standing').innerText).toBe('Ready')
+    expect(m.q('connection-status').innerText).toBe('Ready')
     const again = m.q('native-sign-in-again')
     expect(visible(again)).toBe(true)
     expect(
@@ -322,7 +318,7 @@ describe('Claude recovery in the real Providers drawer', () => {
     api.checked(READY)
     finish(READY)
     await settle()
-    expect(m.q('provider-standing').innerText).toBe('Ready')
+    expect(m.q('connection-status').innerText).toBe('Ready')
     expect((m.q('native-sign-in-again') as HTMLButtonElement).disabled).toBe(false)
   })
 })

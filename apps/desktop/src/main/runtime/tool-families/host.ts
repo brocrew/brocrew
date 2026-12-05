@@ -72,7 +72,7 @@ import type {
   WhatAPieceIsToIt,
 } from '../work-records'
 import type { MailboxKind } from '../../../shared/conversation-events'
-import type { ModelRefusal } from '../../connections/model-rails'
+import type { ModelRefusal } from '../../models/model-rails'
 import type { NewAgent, QueueOutcome } from '../../../shared/runtime-ipc'
 import type {
   PastWorkSearchResult,

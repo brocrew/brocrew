@@ -5,7 +5,7 @@ import { nextTick } from 'vue'
 import ConversationPane from '../../src/renderer/src/components/ConversationPane.vue'
 import type { SessionRecord } from '../../src/renderer/src/lib/session-record'
 import type { ToolRegistry } from '../../src/renderer/src/lib/transcript'
-import { mount, paneProps, permission, record, unmountAll, visible } from './harness'
+import { mount, paneProps, permission, record, unmountAll, visible, type Mounted } from './harness'
 import {
   cleanUp,
   STATED_AT,
@@ -125,13 +125,30 @@ describe('§9 · reaching the workbench from the conversation (358)', () => {
     return r
   }
 
+  /** The pane with the Agent panel open on its card, where the tools button stands. */
+  async function withTheCard(
+    tools: ToolRegistry,
+    events: TranscriptEvent[] = [],
+  ): Promise<Mounted> {
+    const m = mount(
+      ConversationPane,
+      paneProps({ record: withTools(tools, events), drawerOpen: true, drawerTab: 'open' }),
+      { width: 1200, height: 808 },
+    )
+    await nextTick()
+    return m
+  }
+
   it('⛔ the button carries BroBot’s own count — not the published total — and opens the workbench', async () => {
     await page.viewport(1200, 808)
-    const m = mount(ConversationPane, paneProps({ record: withTools(CLAUDE) }), {
-      width: 1200,
-      height: 808,
-    })
-    await nextTick()
+    const m = await withTheCard(CLAUDE)
+
+    // The header offers it no longer: the Agent panel does, in words.
+    expect(m.q('session-header').querySelector('[data-cy="open-session-tools"]')).toBeNull()
+    const door = m.q('open-session-tools')
+    expect(visible(door)).toBe(true)
+    expect(door.tagName).toBe('BUTTON')
+    expect(door.innerText.replace(/\s+/g, ' ').trim()).toBe('Tools 3')
 
     // ⛔ **The count is BroBot's own — three in this fixture.** `PUBLISHED_37` carries 37 names, of
     // which 32 are the provider's built-ins; a `37` here would count those as ours.
@@ -162,18 +179,12 @@ describe('§9 · reaching the workbench from the conversation (358)', () => {
 
   it('⛔ no button at all when nothing has been reported — absent, never `0`', async () => {
     await page.viewport(1200, 808)
-    const m = mount(ConversationPane, paneProps({ record: withTools(UNTOLD) }), {
-      width: 1200,
-      height: 808,
-    })
-    await nextTick()
+    const m = await withTheCard(UNTOLD)
+    // The card is drawn, with its other door.
+    expect(visible(m.q('card-open-inputs'))).toBe(true)
     expect(m.all('open-session-tools')).toHaveLength(0)
     // ⚑ The pair: the very same mount DOES draw it when there is something to say.
-    const other = mount(ConversationPane, paneProps({ record: withTools(CODEX) }), {
-      width: 1200,
-      height: 808,
-    })
-    await nextTick()
+    const other = await withTheCard(CODEX)
     expect(other.q('session-tools-count').innerText).toBe('3')
   })
 
@@ -181,17 +192,10 @@ describe('§9 · reaching the workbench from the conversation (358)', () => {
     await page.viewport(1200, 808)
     // ⛔ **A card really waiting**: the attention badge is `v-if="props.waiting > 0"` and `waiting`
     // is DERIVED by the pane, so a fixture without one makes the comparison unreachable.
-    const m = mount(
-      ConversationPane,
-      paneProps({
-        record: withTools(CLAUDE, [
-          permission('req_1'),
-          { type: 'status', state: 'waiting_permission' } as TranscriptEvent,
-        ]),
-      }),
-      { width: 1200, height: 808 },
-    )
-    await nextTick()
+    const m = await withTheCard(CLAUDE, [
+      permission('req_1'),
+      { type: 'status', state: 'waiting_permission' } as TranscriptEvent,
+    ])
 
     const badge = m.q('session-panel-badge')
     expect(

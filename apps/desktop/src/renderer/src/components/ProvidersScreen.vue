@@ -24,13 +24,9 @@ import { useClientProviders } from '../client-provider/injection'
 import { providerCatalogue } from '../client-provider/catalogue'
 import { useKeyAsked } from '../composables/useKeyAsked'
 import { useProviderUsage } from '../composables/useProviderUsage'
-import { aDialogIsOpen } from '../lib/a-dialog-is-open'
 import { useModelLists } from '../composables/useModelLists'
 import { createProviderAccess } from '../lib/provider-access'
 import { signInFact } from '../composables/useProfileSignIn'
-import { providerStanding, providerRowDetail } from '../lib/provider-row'
-import { atItsLimitSays } from '../lib/usage-limit'
-import { limitsDisplayWords } from '../lib/limits-display'
 import { useSettledLimits } from '../composables/useSettledLimits'
 import type { ProviderLimitsView } from '../lib/persons-queue'
 import type { ModelLists } from '../lib/model-lists'
@@ -39,10 +35,6 @@ import { useMinuteClock } from '../composables/useMinuteClock'
 import { usePersistentToggle } from '../composables/usePersistentToggle'
 import { OPEN_AT_FIRST, PROVIDER_PARTS, partKey, type ProviderPart } from '../lib/provider-parts'
 import ProviderCard from './ProviderCard.vue'
-import KeptRules from './KeptRules.vue'
-import ProviderMark from './ProviderMark.vue'
-import ProviderOptions from './ProviderOptions.vue'
-import OverlayHost from './OverlayHost.vue'
 import LoadingCards from './LoadingCards.vue'
 import ErrorDetails from './ErrorDetails.vue'
 
@@ -135,69 +127,22 @@ function readVisibleAccess(): void {
     void modelLists.value.read(provider, undefined, { once: true })
   }
 }
-const selected = ref<Provider | null>(null)
-const setupOnEntry = ref(false)
 const surface = ref<HTMLElement | null>(null)
-const drawerFrame = shallowRef<{
-  top: number
-  right: number
-  width: number
-  height: number
-} | null>(null)
-let frameObserver: ResizeObserver | null = null
-function measureDrawer(): void {
-  const box = surface.value?.getBoundingClientRect()
-  if (!box || box.width <= 0 || box.height <= 0) return
-  drawerFrame.value = {
-    top: box.top,
-    right: window.innerWidth - box.right,
-    width: box.width,
-    height: box.height,
-  }
-}
-const drawerStyle = computed(() => {
-  const frame = drawerFrame.value
-  return frame === null
-    ? undefined
-    : {
-        top: `${frame.top}px`,
-        right: `${frame.right}px`,
-        height: `${frame.height}px`,
-        width: `min(${frame.width}px, clamp(var(--drawer-w-min), ${frame.width * 0.52}px, var(--drawer-w-max)))`,
-      }
-})
-const selectedDescriptor = computed(
-  () => descriptors.value.find((item) => item.id === selected.value) ?? null,
-)
-const providerCard = ref<InstanceType<typeof ProviderCard> | null>(null)
+/** The provider another screen asked for, until its card is drawn. */
 let pendingEntry: { provider: Provider; setup: boolean } | null = null
+const setupAsked = ref<Provider | null>(null)
 function fulfillPendingEntry(): void {
   if (pendingEntry === null || !providers.value.includes(pendingEntry.provider)) return
-  setupOnEntry.value = pendingEntry.setup
-  selected.value = pendingEntry.provider
+  const { provider, setup: wanted } = pendingEntry
   pendingEntry = null
-}
-function openProvider(provider: Provider, event?: MouseEvent): void {
-  pendingEntry = null
-  if (event?.currentTarget instanceof HTMLElement) event.currentTarget.focus()
-  measureDrawer()
-  setupOnEntry.value = standingOf(provider)?.tone === 'not-ready'
-  selected.value = provider
-}
-function closeProvider(): void {
-  pendingEntry = null
-  const provider = selected.value
-  selected.value = null
-  void nextTick(() => {
-    if (aDialogIsOpen()) return
-    const rows = surface.value?.querySelectorAll<HTMLButtonElement>('[data-cy="provider-row"]')
-    Array.from(rows ?? [])
-      .find((row) => row.dataset.provider === provider)
-      ?.focus()
-  })
+  setupAsked.value = wanted ? provider : null
+  void nextTick(() =>
+    surface.value
+      ?.querySelector(`[data-cy="provider-card"][data-provider="${provider}"]`)
+      ?.scrollIntoView({ block: 'nearest' }),
+  )
 }
 watch(providers, () => {
-  if (selected.value !== null && !providers.value.includes(selected.value)) selected.value = null
   if (mounted) readVisibleAccess()
   fulfillPendingEntry()
 })
@@ -327,12 +272,6 @@ let stopListening: (() => void) | null = null
 onMounted(() => {
   mounted = true
   if (props.descriptors === undefined) void catalogue.read()
-  measureDrawer()
-  if (surface.value) {
-    frameObserver = new ResizeObserver(measureDrawer)
-    frameObserver.observe(surface.value)
-  }
-  window.addEventListener('resize', measureDrawer)
   void readVersions()
   readVisibleAccess()
   stopListening = client.onProvidersChanged((message) => {
@@ -351,8 +290,6 @@ onMounted(() => {
 onBeforeUnmount(() => {
   pendingEntry = null
   mounted = false
-  frameObserver?.disconnect()
-  window.removeEventListener('resize', measureDrawer)
   stopListening?.()
   document.removeEventListener('visibilitychange', lookAgain)
   window.removeEventListener('focus', lookAgain)
@@ -380,35 +317,6 @@ const limitsDisplay = useSettledLimits(() => props.warnings?.display)
 function limitOf(provider: Provider) {
   return props.warnings?.walls.find((wall) => wall.provider === provider) ?? null
 }
-function rowFacts(provider: Provider) {
-  const condition = limitOf(provider)
-  const reading = props.warnings?.display?.reading
-  const atLimit =
-    condition === null ? null : atItsLimitSays(condition, reading?.evaluatedAt ?? now.value)
-  return {
-    auth: accessFor(provider).auth.value,
-    key: accessFor(provider).keyStatus.value,
-    version: versions.value?.[provider] ?? null,
-    atItsLimit:
-      atLimit === null || !reading
-        ? atLimit
-        : limitsDisplayWords.condition(atLimit, reading.evaluatedAt),
-  }
-}
-const standingOf = (provider: Provider) => providerStanding(rowFacts(provider))
-const detailOf = (provider: Provider) =>
-  providerRowDetail(rowFacts(provider), usage.value?.[provider] ?? null, now.value, provider)
-const configured = (provider: Provider) =>
-  ['ready', 'at-limit'].includes(standingOf(provider)?.tone ?? '')
-const markOf = (descriptor: ProviderDescriptor) =>
-  props.capabilities?.[descriptor.id as Provider]?.mark ?? descriptor.capabilities.mark
-const runningOf = (provider: Provider) => {
-  if (resourcesError.value !== null) return "Couldn't measure running agents"
-  const count = resources.value?.[provider]?.running
-  return count === undefined
-    ? 'Reading running agents…'
-    : `${count} ${count === 1 ? 'agent' : 'agents'} running`
-}
 </script>
 
 <template>
@@ -421,7 +329,7 @@ const runningOf = (provider: Provider) => {
   >
     <div class="page bb-register-page">
       <header class="page-head">
-        <p>Connect an AI service to start.</p>
+        <p>Each provider has its own connections. Each connection has its own models.</p>
         <!-- ⚑ A3 · a fact of every workspace (A2): saved API keys live in its own database. Sign-ins
              are expected to be per workspace too, but not yet confirmed, so not said. -->
         <p class="per-workspace" data-cy="providers-per-workspace">
@@ -449,125 +357,43 @@ const runningOf = (provider: Provider) => {
         :detail="catalogueState.why"
       />
       <div class="provider-list">
-        <button
+        <ProviderCard
           v-for="descriptor in descriptors"
           :key="descriptor.id"
-          type="button"
-          class="provider-row"
-          data-cy="provider-row"
-          :data-provider="descriptor.id"
-          :aria-label="`${descriptor.displayName} provider`"
-          :aria-expanded="selected === descriptor.id"
-          aria-haspopup="dialog"
-          @click="openProvider(descriptor.id as Provider, $event)"
-        >
-          <span class="provider-logo" :class="{ picture: markOf(descriptor).kind === 'picture' }">
-            <ProviderMark
-              :provider="descriptor.id"
-              :name="descriptor.displayName"
-              :mark="markOf(descriptor)"
-            />
-          </span>
-          <span class="provider-copy">
-            <span class="provider-row-heading"
-              ><strong>{{ descriptor.displayName }}</strong
-              ><span class="running"
-                ><svg class="icon" aria-hidden="true"><use href="#i-bot" /></svg
-                >{{ runningOf(descriptor.id as Provider) }}</span
-              ></span
-            >
-            <span class="provider-detail">{{ detailOf(descriptor.id as Provider) }}</span>
-          </span>
-          <span
-            v-if="standingOf(descriptor.id as Provider)"
-            class="standing"
-            :class="standingOf(descriptor.id as Provider)!.tone"
-            data-cy="provider-standing"
-            >{{ standingOf(descriptor.id as Provider)!.words }}</span
-          >
-          <svg class="icon row-chevron" aria-hidden="true"><use href="#i-chevron" /></svg>
-        </button>
+          :provider="descriptor.id as Provider"
+          :descriptor="descriptor"
+          :display-name="descriptor.displayName"
+          :access="accessFor(descriptor.id as Provider)"
+          :setup-requested="setupAsked === descriptor.id"
+          :capabilities="props.capabilities"
+          :limit="limitOf(descriptor.id as Provider)"
+          :limits-read="limitsRead"
+          :limits-display="limitsDisplay"
+          :clock="now"
+          :version="versions?.[descriptor.id as Provider] ?? null"
+          :setup="setup === null ? undefined : setup[descriptor.id as Provider]"
+          :readings="usage === null ? null : (usage[descriptor.id as Provider] ?? [])"
+          :resources="resources?.[descriptor.id as Provider] ?? null"
+          :resources-paused="!looking"
+          :resources-error="resourcesError"
+          :login-moved="loginMoved[descriptor.id as Provider] ?? 0"
+          :lists="props.lists"
+          :open="open"
+          @toggle="(part) => (openParts[part].value = !openParts[part].value)"
+          @reveal="(part) => (openParts[part].value = true)"
+          @auth-changed="(profileId) => emit('authChanged', profileId)"
+          :read-versions="readVersions"
+          @checked-again="readVersions"
+        />
       </div>
     </div>
-    <OverlayHost
-      v-if="selectedDescriptor && selected && drawerFrame"
-      :label="`${selectedDescriptor.displayName} provider`"
-      @close="closeProvider"
-    >
-      <section class="provider-drawer" :style="drawerStyle" data-cy="provider-drawer">
-        <header class="drawer-head">
-          <span
-            class="provider-logo"
-            :class="{ picture: markOf(selectedDescriptor).kind === 'picture' }"
-            ><ProviderMark
-              :provider="selected"
-              :name="selectedDescriptor.displayName"
-              :mark="markOf(selectedDescriptor)"
-          /></span>
-          <h2>{{ selectedDescriptor.displayName }}</h2>
-          <span
-            v-if="standingOf(selected) && versions?.[selected]?.program?.standing !== 'missing'"
-            class="standing"
-            data-cy="provider-standing"
-            :class="standingOf(selected)!.tone"
-            >{{ standingOf(selected)!.words }}</span
-          >
-          <ProviderOptions
-            v-if="configured(selected) && versions?.[selected]?.program?.standing !== 'missing'"
-            :name="selectedDescriptor.displayName"
-            @setup="providerCard?.beginSetup()"
-          />
-          <button
-            type="button"
-            class="drawer-close"
-            :aria-label="`Close ${selectedDescriptor.displayName}`"
-            @click="closeProvider"
-          >
-            <svg class="icon" aria-hidden="true"><use href="#i-x" /></svg>
-          </button>
-        </header>
-        <div class="drawer-body">
-          <ProviderCard
-            :key="selected"
-            :provider="selected!"
-            :descriptor="selectedDescriptor"
-            ref="providerCard"
-            :display-name="selectedDescriptor.displayName"
-            :access="accessFor(selected!)"
-            :setup-requested="setupOnEntry"
-            :capabilities="props.capabilities"
-            :limit="limitOf(selected!)"
-            :limits-read="limitsRead"
-            :limits-display="limitsDisplay"
-            :clock="now"
-            :version="versions?.[selected!] ?? null"
-            :setup="setup === null ? undefined : setup[selected!]"
-            :readings="usage === null ? null : (usage[selected!] ?? [])"
-            :resources="resources?.[selected!] ?? null"
-            :resources-paused="!looking"
-            :resources-error="resourcesError"
-            :login-moved="loginMoved[selected!] ?? 0"
-            :lists="props.lists"
-            :open="open"
-            @toggle="(part) => (openParts[part].value = !openParts[part].value)"
-            @reveal="(part) => (openParts[part].value = true)"
-            @auth-changed="(profileId) => emit('authChanged', profileId)"
-            :read-versions="readVersions"
-            @checked-again="readVersions"
-          />
-          <KeptRules
-            v-if="versions?.[selected]?.program?.standing !== 'missing'"
-            :providers="[selected]"
-          />
-        </div>
-      </section>
-    </OverlayHost>
   </section>
 </template>
 
 <style scoped>
 .providers-surface {
   position: relative;
+  overflow-y: auto;
 }
 
 .page {
@@ -590,154 +416,18 @@ const runningOf = (provider: Provider) => {
 .page-head .per-workspace {
   color: var(--text-soft);
 }
+.page-head,
+.provider-list {
+  flex: none;
+}
 .provider-list {
   display: flex;
   flex-direction: column;
-  gap: var(--space-5);
-}
-.provider-row {
-  display: flex;
-  align-items: center;
   gap: var(--space-8);
-  min-width: 0;
-  width: 100%;
-  padding: var(--space-5) var(--space-8);
-  text-align: left;
-  border: var(--border-width) solid var(--line);
-  border-radius: var(--radius-lg);
-  background: var(--panel);
-  color: var(--text);
-  box-shadow: var(--shadow-card);
 }
-.provider-row[aria-expanded='true'] {
-  border-color: var(--accent-border);
-}
-.provider-logo {
-  display: grid;
-  place-items: center;
-  width: var(--row-icon);
-  height: var(--row-icon);
-  flex: none;
-  border: var(--border-width) solid var(--accent-border);
-  border-radius: var(--radius-card);
-  background: var(--accent-fill);
-}
-.provider-logo.picture {
-  border-color: var(--line);
-  background: var(--paper-bg);
-}
-.provider-logo :deep(.provider-mark) {
-  width: var(--icon-lg);
-  height: var(--icon-lg);
-}
-.provider-logo :deep(.provider-mark__letter) {
-  background: var(--accent-text);
-  color: var(--accent-fill);
-}
-.provider-copy {
-  display: flex;
-  min-width: 0;
-  flex: 1;
-  flex-direction: column;
-  gap: var(--space-1);
-}
-.provider-row-heading {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--space-1) var(--space-6);
-}
-.provider-row-heading strong {
-  font-size: var(--type-reading);
-  font-weight: var(--fw-semibold);
-}
-.running {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  font-size: var(--type-small);
-  color: var(--text-soft);
-  white-space: nowrap;
-}
-.running .icon {
-  width: var(--icon-sm);
-  height: var(--icon-sm);
-}
-.provider-detail {
-  color: var(--text-soft);
-  font-size: var(--type-small);
-  line-height: var(--leading-relaxed);
-  overflow-wrap: anywhere;
-}
-.row-chevron {
-  width: var(--icon-sm);
-  height: var(--icon-sm);
-  color: var(--muted);
-  flex: none;
-}
-.standing {
-  flex: none;
-  padding: var(--space-2) var(--space-5);
-  border: var(--border-width) solid var(--line);
-  border-radius: var(--radius-pill);
-  color: var(--muted);
-  font-size: var(--type-small);
-  white-space: nowrap;
-}
-.standing.ready {
-  color: var(--success-text);
-  border-color: var(--success-border);
-  background: var(--success-bg);
-}
-.standing.not-ready,
-.standing.at-limit {
-  color: var(--waiting);
-  border-color: var(--waiting-card-border);
-  background: var(--waiting-bg);
-}
-.provider-drawer {
-  position: absolute;
-  width: min(100%, clamp(var(--drawer-w-min), 52%, var(--drawer-w-max)));
-  height: 100%;
-  margin-left: auto;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  border-left: var(--border-width) solid var(--line-strong);
-  background: var(--drawer-solid, var(--panel));
-  box-shadow: var(--shadow);
-}
-.drawer-head {
-  display: flex;
-  align-items: center;
-  gap: var(--space-8);
-  padding: var(--space-10);
-  border-bottom: var(--border-width) solid var(--line);
-  flex: none;
-}
-.drawer-head h2 {
-  margin: 0;
-  font-size: var(--type-title);
-}
-.drawer-close {
-  display: grid;
-  place-items: center;
-  width: var(--control-icon);
-  height: var(--control-icon);
-  padding: 0;
-  flex: none;
-  margin-left: auto;
-}
-.drawer-head .provider-options + .drawer-close {
-  margin-left: 0;
-}
-.drawer-body {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-10);
-  padding: var(--space-10);
-  overflow-y: auto;
-  min-height: 0;
-  flex: 1;
+@media (max-width: 1000px) {
+  .page {
+    padding: var(--space-6) var(--space-8);
+  }
 }
 </style>

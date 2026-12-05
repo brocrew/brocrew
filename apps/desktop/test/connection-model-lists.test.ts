@@ -153,11 +153,11 @@ for (const provider of ['claude', 'codex'] as const) {
     expect(f.choices(firstId)?.list.models).toEqual(facts(provider, firstId).list.models)
   })
 
-  it(`${provider}: built-in modes share current model rows and retain distinct readiness facts`, async () => {
+  it(`${provider}: built-in modes keep their own model rows and distinct readiness facts`, async () => {
     let revision = 0
     const f = fixture(provider, async (input) => {
       const answer = facts(provider, input.connectionId)
-      const model = `shared-${++revision}`
+      const model = `own-${++revision}`
       const auth =
         input.connectionId === `${provider}:api-key`
           ? { state: 'absent' as const, reason: 'Fictional key refused.' }
@@ -188,8 +188,8 @@ for (const provider of ['claude', 'codex'] as const) {
     expect(f.signInOf({ provider, profileId: DEFAULT_PROFILE_ID, connectionId: key })).not.toBe(
       f.signInOf({ provider, profileId: DEFAULT_PROFILE_ID, connectionId: signin }),
     )
-    expect(f.choices(signin)?.list.models).toEqual(f.choices(key)?.list.models)
-    expect(f.choices(signin)?.list.models[0]?.id).toBe('shared-2')
+    expect(f.choices(signin)?.list.models[0]?.id).toBe('own-1')
+    expect(f.choices(key)?.list.models[0]?.id).toBe('own-2')
   })
 
   it(`${provider}: forgetting credentials retires old responses across connection scopes`, async () => {

@@ -133,14 +133,7 @@ async function card(theme: Look, provider: Provider) {
           resourcesError: null,
           loginMoved: 0,
           lists,
-          open: {
-            login: false,
-            key: false,
-            version: false,
-            usage: false,
-            resources: false,
-            models: true,
-          },
+          open: { version: false, resources: false },
         }),
       ]),
   })
@@ -157,15 +150,13 @@ it.each(PROVIDERS)(
     expect(rows.every((row) => row.tagName === 'LI' && row.getAttribute('role') === null)).toBe(
       true,
     )
-    expect(rows[0]!.textContent).toContain('default')
     expect(rows[0]!.textContent).toContain('listed-model')
     expect(rows[1]!.textContent).toContain('added by you')
     const texts = [...view.q('provider-model-rows').querySelectorAll('.model-name, .tag')]
-    expect(texts).toHaveLength(5)
+    // Each model's efforts are a tag too.
+    expect(texts).toHaveLength(6)
     console.info('model-colours', JSON.stringify({ theme, provider, readings: texts.map(reading) }))
     for (const text of texts) readable(text)
-    if (theme === 'classic')
-      expect(getComputedStyle(rows[0]!).backgroundColor).toBe('rgb(243, 242, 238)')
     view.unmount()
   },
 )

@@ -1,4 +1,4 @@
-import { PROVIDER_HOMES_DIRNAME } from '../connections/homes'
+import { PROVIDER_HOMES_DIRNAME } from '../profiles'
 import type { RestoreRule } from './contract'
 import { BACKUPS_DIRNAME, DATABASE_FILE, RECOVERY_DIRNAME, familyOf } from './layout'
 

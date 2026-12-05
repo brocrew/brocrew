@@ -17,7 +17,7 @@ export type SetupState =
       readonly kind:
         'sign-in' | 'expired' | 'cannot-check' | 'key-refused' | 'key-unreadable' | 'signed-in'
     }
-  | { readonly step: 'ready'; readonly kind: 'account' | 'api-key' }
+  | { readonly step: 'ready'; readonly kind: 'ready' }
 
 export interface SetupFacts {
   /** `null` before the read lands. */
@@ -76,9 +76,7 @@ function stateAt(step: SetupStep, facts: SetupFacts): SetupState | null {
       // sign-in behind it says.
       if (facts.keyUnreadable != null) return { step, kind: 'key-unreadable' }
       if (auth.state === 'usable') {
-        return auth.login === 'api-key' && facts.keyRefused
-          ? { step, kind: 'key-refused' }
-          : { step, kind: 'signed-in' }
+        return facts.keyRefused ? { step, kind: 'key-refused' } : { step, kind: 'signed-in' }
       }
       if (auth.state === 'stale') return { step, kind: 'expired' }
       if (auth.state === 'unknown') return { step, kind: 'cannot-check' }
@@ -88,9 +86,7 @@ function stateAt(step: SetupStep, facts: SetupFacts): SetupState | null {
       return { step, kind: 'sign-in' }
     }
     case 'ready': {
-      const auth = facts.auth
-      if (auth?.state !== 'usable') return null
-      return { step, kind: auth.login === 'api-key' ? 'api-key' : 'account' }
+      return facts.auth?.state === 'usable' ? { step, kind: 'ready' } : null
     }
   }
 }

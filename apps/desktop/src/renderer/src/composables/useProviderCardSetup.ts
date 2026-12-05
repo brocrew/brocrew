@@ -9,10 +9,9 @@ import type { ProviderAccess } from '../lib/provider-access'
 import type { ProviderSetupSays } from '../lib/provider-setup'
 import { checkRanOutOfTime } from '../lib/credential-words'
 import { isReady } from '../lib/provider-setup-steps'
-import type { useProviderKey } from './useProviderKey'
 import type { useProviderSetup } from './useProviderSetup'
 
-/** The card's inline setup: which way in was chosen, its check, and when it is done. */
+/** The card's inline sign-in: its check, and when it is done. A key is added in its own sheet. */
 export function useProviderCardSetup(
   props: {
     readonly setupRequested?: boolean
@@ -23,10 +22,8 @@ export function useProviderCardSetup(
   },
   cardRoot: Readonly<Ref<HTMLElement | null>>,
   card: {
-    readonly access: ProviderAccess
     readonly signInAuth: ProviderAccess['auth']
     readonly authBusy: ProviderAccess['authBusy']
-    readonly apiKey: ReturnType<typeof useProviderKey>
     readonly nativeSetup: ReturnType<typeof useProviderSetup>
     readonly nativeSignIn: Readonly<Ref<boolean>>
     readonly signIn: Readonly<Ref<CapabilityStatus>>
@@ -35,39 +32,22 @@ export function useProviderCardSetup(
   },
 ) {
   const { signInAuth, authBusy, nativeSetup, nativeSignIn, signIn, signInHere, checkAgain } = card
-  const auth = card.access.auth
-  const {
-    checkKey,
-    keyBusy,
-    keyCantBeRead,
-    keyDraft,
-    keyInUseSays,
-    keyRefusedSays,
-    keySaid,
-    keyStatus,
-    readKey,
-    saveKey,
-  } = card.apiKey
-
   const settingUp = ref(false)
-  const setupKey = ref(false)
   const setupExternal = ref(false)
   const setupCopySays = ref<string | null>(null)
   const setupCheckFailure = ref<string | null>(null)
   const setupStep = ref<1 | 2>(1)
   const setupChecking = ref(false)
   const setupReady = computed(() => {
-    const reading = setupKey.value ? auth.value : signInAuth.value
-    if (reading?.state !== 'usable' || reading.login !== (setupKey.value ? 'api-key' : 'account'))
-      return false
-    if (setupKey.value && keyStatus.value?.set !== true) return false
+    const reading = signInAuth.value
+    if (reading?.state !== 'usable') return false
     return (
       isReady({
         version: props.version,
         setup: props.setup,
         auth: reading,
-        keyRefused: setupKey.value && keyRefusedSays.value !== null,
-        keyUnreadable: setupKey.value && keyCantBeRead.value ? keyInUseSays.value : null,
+        keyRefused: false,
+        keyUnreadable: null,
       }) === true
     )
   })
@@ -77,8 +57,7 @@ export function useProviderCardSetup(
     }
   })
   const setupBusy = computed(
-    () =>
-      setupChecking.value || keyBusy.value || authBusy.value !== 'idle' || nativeSetup.busy.value,
+    () => setupChecking.value || authBusy.value !== 'idle' || nativeSetup.busy.value,
   )
   const canSetUpSignIn = computed(
     () =>
@@ -88,7 +67,6 @@ export function useProviderCardSetup(
   )
   function beginSetup(): void {
     setupStep.value = 1
-    setupKey.value = false
     setupExternal.value = false
     setupCopySays.value = null
     setupCheckFailure.value = null
@@ -107,13 +85,8 @@ export function useProviderCardSetup(
     },
     { immediate: true },
   )
-  function useSetupKey(): void {
-    setupKey.value = true
-    setupExternal.value = false
-  }
   async function setupSignIn(): Promise<void> {
     if (setupBusy.value || !canSetUpSignIn.value) return
-    setupKey.value = false
     if (nativeSignIn.value) {
       await nativeSetup.signIn(() => {
         if (setupReady.value) settingUp.value = false
@@ -133,7 +106,6 @@ export function useProviderCardSetup(
   }
   function closeSetup(): void {
     if (setupBusy.value) return
-    keyDraft.value = ''
     settingUp.value = false
   }
   async function checkSetup(): Promise<void> {
@@ -142,19 +114,10 @@ export function useProviderCardSetup(
     setupChecking.value = true
     setupStep.value = 2
     try {
-      if (setupKey.value && keyDraft.value.trim()) {
-        await saveKey()
-        if (keySaid.value?.tone === 'warn') return
-      }
-      if (setupKey.value) {
-        await checkKey()
-        if (keySaid.value?.tone === 'warn') return
-      }
       await checkAgain()
-      await readKey()
       if (setupReady.value) settingUp.value = false
       else {
-        const reading = setupKey.value ? auth.value : signInAuth.value
+        const reading = signInAuth.value
         setupCheckFailure.value = checkRanOutOfTime(reading)
           ? 'The check timed out. Check again.'
           : reading?.state === 'usable'
@@ -169,7 +132,6 @@ export function useProviderCardSetup(
   }
   return {
     settingUp,
-    setupKey,
     setupExternal,
     setupCopySays,
     setupCheckFailure,
@@ -178,7 +140,6 @@ export function useProviderCardSetup(
     setupBusy,
     canSetUpSignIn,
     beginSetup,
-    useSetupKey,
     setupSignIn,
     copySetupCommand,
     closeSetup,

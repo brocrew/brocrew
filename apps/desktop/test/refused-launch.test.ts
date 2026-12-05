@@ -8,12 +8,8 @@ import { provisionCodexAuth } from '@brobot2/runtime/codex'
 import type { Provider } from '@brobot2/shared'
 import { NULL_SESSION_STORE } from './lib/null-session-store'
 import { executeRuntimeCommand } from '../src/main/runtime/ipc'
-import {
-  HOME_FOLDER,
-  deriveProviderHome,
-  listProfileIds,
-  prepareProviderHome,
-} from '../src/main/connections/homes'
+import { HOME_FOLDER, listProfileIds } from '../src/main/profiles'
+import { deriveProviderHome, prepareProviderHome } from '../src/main/connections/homes'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { DEFAULT_PROFILE_ID, type CwdVerdict } from '../src/shared/runtime-ipc'

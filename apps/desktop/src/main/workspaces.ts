@@ -20,7 +20,7 @@ import {
   WORKSPACE_FILE,
   WORKSPACE_NAME_MAX,
 } from './data-folder'
-import { PROVIDER_HOMES_DIRNAME } from './connections/homes'
+import { PROVIDER_HOMES_DIRNAME } from './profiles'
 import { insideBySpelling, samePath } from './same-folder'
 import { withWorkspaceListWrite } from './workspace-routing-store'
 

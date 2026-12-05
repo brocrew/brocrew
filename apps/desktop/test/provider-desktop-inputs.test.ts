@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { providerRecord } from '@brobot2/shared'
 import * as registry from '../src/main/providers'
-import { claudeAuth } from '../src/main/providers/claude/index'
+import { claudeAuth } from '../src/main/connections/claude/by-connection'
 import { LOOK_FOR_THE_INSTALLED_ONE } from '../src/main/providers/claude/program'
 
 type Inputs = Parameters<typeof registry.createProviderModules>[1]
@@ -233,7 +233,7 @@ describe('provider-owned desktop inputs', () => {
       '/fictional/profile',
     )
     await key.current()
-    expect(f.env.keys.current).toHaveBeenCalledExactlyOnceWith('codex')
+    expect(f.env.keys.current).toHaveBeenCalledExactlyOnceWith('codex', undefined)
     expect(key.isSaved?.()).toBe(false)
     expect(f.env.keys.status).toHaveBeenCalledExactlyOnceWith('codex')
     expect(f.env.keys.read).not.toHaveBeenCalled()

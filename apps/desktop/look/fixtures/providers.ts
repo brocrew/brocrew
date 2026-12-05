@@ -3,12 +3,13 @@
  * current versions; or one signed out and the other running on a saved key. Fake data only: no
  * account, plan or figure here is anybody's.
  */
+import { suppliesConnectionReads } from './connection-reads'
 import {
   PROVIDER_DESCRIPTORS,
   compatibilityConnectionId,
   type ProviderConnection,
 } from '@brobot2/shared'
-import { providerLaunchChoices, resolveProviderLaunch } from '../../src/main/connections/launch'
+import { providerLaunchChoices, resolveProviderLaunch } from '../../src/main/models/launch'
 
 const NOW = Date.now()
 const HOUR = 3_600_000
@@ -230,4 +231,5 @@ export function providersBridge(signedOut = false): void {
   runtime.providerLaunchChoices = async (input) =>
     providerLaunchChoices(await runtime.modelList(input), await runtime.checkProviderAuth(input))
   runtime.resolveProviderLaunch = async (input) => resolveProviderLaunch(input, null)
+  suppliesConnectionReads(window.api.runtime as unknown as Record<string, unknown>)
 }

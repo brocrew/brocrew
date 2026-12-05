@@ -5,7 +5,13 @@ import type { SessionHandle } from './runtime'
 /** The provider's answer to an explicit API-key check. */
 export type ApiKeyCheck =
   | { readonly ok: true; readonly answeredARequest?: true }
-  | { readonly ok: false; readonly reason: string; readonly cannotPay?: true }
+  | {
+      readonly ok: false
+      readonly reason: string
+      readonly cannotPay?: true
+      /** The provider did not accept the key itself. */
+      readonly rejected?: true
+    }
 
 export type IdentityHandle = Pick<SessionHandle, 'account' | 'signInTag'>
 
@@ -34,13 +40,12 @@ export interface ProviderAuthPolicy {
   /**
    * Whether a refused sign-in is remembered, what a check says while it is, and whether a usable
    * answer from a person's check ends it. Where that check reads only a local file, it cannot tell
-   * a refused sign-in from a working one. With `loginIn`, a refusal is remembered per login: the
-   * login a home holds, named as the conversation's `signInTag`; without it, once per provider.
+   * a refused sign-in from a working one. Which login a refusal is remembered under is the
+   * connection's to name.
    */
   readonly remembersRejectedMachineLogin?: {
     readonly says: string
     readonly aCheckEndsIt: boolean
-    loginIn?(home: string): string | null
   }
   /** Profile faults take priority over generic sign-in faults; wording stays at the shared door. */
   launchRefusal(error: unknown): 'profile' | 'program' | 'no-copy' | null
@@ -53,10 +58,6 @@ export interface ProviderAuthPolicy {
   /** A provider asks for its installed program only if its own setup steps need one. */
   setup(platform: NodeJS.Platform, installedPath: () => string | null): ProviderSetup | null
   readonly renewedNotice: string | null
-  readonly key: {
-    check(key: string, fetchFor?: typeof fetch): Promise<ApiKeyCheck>
-    loginRunsWithoutAKey(platform?: NodeJS.Platform, readLogin?: () => string | null): boolean
-  }
   readonly identity: {
     readonly waitsForAccount: boolean
     /** Undefined means that this life has not answered yet. */

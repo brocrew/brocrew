@@ -62,7 +62,8 @@ function factsOf(provider: Provider): SetupFacts {
     version: versions.value?.[provider] ?? null,
     setup: setup.value === null ? undefined : setup.value[provider],
     auth: signIns[provider].auth,
-    keyRefused: key?.set === true && key.refusedForBilling !== undefined,
+    // A refused key doesn't stop a provider that a login can still run.
+    keyRefused: key?.set === true && key.refusedForBilling?.aLoginRunsWithoutIt === false,
     keyUnreadable:
       key !== undefined && keyCantBeRead(key)
         ? unreadableKeySays(

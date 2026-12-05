@@ -157,17 +157,6 @@ export function createModelLists(
     connectionId === undefined
       ? `${provider}:${profileOf(profileId)}`
       : JSON.stringify([provider, profileOf(profileId), connectionId])
-  /**
-   * The model rows a provider's two built-in connections share, in one profile: one provider
-   * answers both with the same models, so the newest answer of either is the rows of both. ⛔ Only
-   * the rows are shared. What was asked, what is refreshing, what failed and what is ready stay
-   * with the connection asked, so a read on one never changes what the other settled on.
-   */
-  const builtInRows = shallowRef<Readonly<Record<string, ModelList['models']>>>({})
-  const sharesRows = (provider: Provider, connectionId?: string): boolean =>
-    connectionId !== undefined && additionalConnectionId(provider, connectionId) === undefined
-  const rowsKey = (provider: Provider, profileId: string | undefined): string =>
-    keyOf(provider, profileId, 'built-in')
   const catalogueKey = (provider: Provider, connectionId?: string): string => {
     const own = additionalConnectionId(provider, connectionId)
     return own === undefined ? provider : JSON.stringify([provider, own])
@@ -178,13 +167,7 @@ export function createModelLists(
   }
 
   function heldFor(provider: Provider, profileId?: string, connectionId?: string): HeldList | null {
-    const held = lists.value[keyOf(provider, profileId, connectionId)] ?? null
-    const shared = sharesRows(provider, connectionId)
-      ? builtInRows.value[rowsKey(provider, profileId)]
-      : undefined
-    return held?.state === 'answered' && shared !== undefined
-      ? { ...held, list: { ...held.list, models: shared } }
-      : held
+    return lists.value[keyOf(provider, profileId, connectionId)] ?? null
   }
 
   function ask(
@@ -251,11 +234,6 @@ export function createModelLists(
             list,
             ...(connections === undefined ? {} : { connections }),
           })
-          if (sharesRows(provider, connectionId) && list.notAsked === null)
-            builtInRows.value = {
-              ...builtInRows.value,
-              [rowsKey(provider, profileId)]: list.models,
-            }
         }
       } catch (error) {
         // A failed refresh retains rows without retaining launch readiness.
@@ -422,11 +400,6 @@ export function createModelLists(
           continue
         }
         delete next[slot]
-        if (sharesRows(parts.provider, parts.connectionId)) {
-          const rest = { ...builtInRows.value }
-          delete rest[rowsKey(parts.provider, parts.profileId)]
-          builtInRows.value = rest
-        }
         choices.delete(key)
         inFlight.delete(key)
         asked.delete(key)

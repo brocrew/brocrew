@@ -1,4 +1,4 @@
-import { additionalConnectionId, type Provider } from '@brobot2/shared'
+import type { Provider } from '@brobot2/shared'
 import { ProviderConnectionUnavailable } from '../connections/records'
 import { newWorkId } from '../ids'
 import { aConversationTitle } from '../../shared/conversation-title'
@@ -8,8 +8,8 @@ import type { ItsProvider } from '../../shared/agent-roster'
 import type { ModelAndEffort, WhereItCameFrom } from '../../shared/model-choice-contracts'
 import type { CreatedSession, CwdVerdict, QueueOutcome } from '../../shared/runtime-ipc'
 import { theListedRow } from '../../shared/model-choice'
-import { judgeAnAgentsChoice, refuseModel, type TheListAsked } from '../connections/model-rails'
-import type { ModelCatalogues } from '../connections/catalogues'
+import { judgeAnAgentsChoice, refuseModel, type TheListAsked } from '../models/model-rails'
+import type { ModelCatalogues } from '../models/catalogues'
 import type { OfferedFile, ResourceRefusal } from '../resources/resources'
 import type { BytesToKeep } from './kept-files'
 import { THE_APP_ITSELF, sessionSpeakingAs, type Caller } from './conversation-caller'
@@ -364,10 +364,10 @@ export class GiveWork {
       asked.model === undefined &&
       h.itsProvider(asked.profile).provider === start.provider
     const connectionId = h.freshConnectionId(start.provider, start.profileId, asked.connectionId)
-    const resolved =
-      additionalConnectionId(start.provider, connectionId) === undefined
-        ? h.modelCatalogues().theSelectedPairIfNamed(start.provider, start.profileId)
-        : null
+    // A key connection judges an inherited effort against its list, which the launch reads.
+    const resolved = h.modelCatalogues().keepsToItsOwnList(start.provider, connectionId)
+      ? null
+      : h.modelCatalogues().theSelectedPairIfNamed(start.provider, start.profileId)
     const startsOn: ModelAndEffort | null = choice ?? (resolved?.effort == null ? null : resolved)
     const from: WhereItCameFrom = named.model
       ? 'named'

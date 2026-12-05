@@ -1,3 +1,4 @@
+import type { PreparedConnection } from './prepared-connection'
 import type { AgentRuntime } from './runtime'
 import type { AuthState } from './auth-state'
 import type { ReprovisionOutcome } from './internal/auth'
@@ -23,7 +24,7 @@ export type ProvisionHome = (managedRoot: string, home: string) => void | Promis
 export interface ProviderHomePaths {
   readonly managedRoot: string
   readonly defaultProfile: string
-  homeOf(profileId: string, connectionId?: string): string
+  homeOf(profileId: string): string
   profiles(): string[]
   assertMayOpen(profileId: string): void
 }
@@ -38,7 +39,7 @@ export interface HomeAuthOperations {
     signal?: AbortSignal,
     connection?: ProviderConnection,
   ): Promise<AuthState>
-  credentialHome(profileId: string, connection?: ProviderConnection): string
+  credentialHome(profileId: string): string
   check(
     profileId: string,
     signal?: AbortSignal,
@@ -70,7 +71,7 @@ export interface HomeAuthOperations {
  * those folders, or first provide a profile registry. Existing conversations keep their paths.
  */
 export interface ProviderHomeStrategy {
-  prepare(profileId: string, connectionId?: string): Promise<string>
+  prepare(profileId: string): Promise<string>
 }
 
 /** Bound selection operations; adapters own the connection value and its native protocol. */
@@ -79,7 +80,7 @@ export interface ProviderConnectionOperations<Connection = ProviderConnection> {
   resolve(connectionId?: string | null): Connection
 }
 
-export interface PreparedProviderLaunch {
+interface PreparedProviderLaunch {
   readonly home: string
   readonly runtime: AgentRuntime
 }
@@ -94,8 +95,11 @@ export interface ProviderModule<H extends ProviderHostValues, Connection = Provi
   readonly snapshot: SnapshotPolicy<H>
   readonly skills: SkillPolicy<H>
   readonly keptRules: KeptRulePolicy
-  /** A fresh runtime for this launch; the program is resolved only when called. */
-  createRuntime(): AgentRuntime
+  /**
+   * A fresh runtime on one prepared connection; the program is resolved only when called, and the
+   * provider reads nothing of its start.
+   */
+  runtimeFor(prepared: PreparedConnection): AgentRuntime
   prepareLaunch(profileId: string, connection?: Connection): Promise<PreparedProviderLaunch>
   /** Bound by the desktop composition; legacy runtime-only constructions may omit it. */
   readonly connections?: ProviderConnectionOperations<Connection>
@@ -115,6 +119,7 @@ export type {
   ProviderProgramUpdate,
   ProviderProgramOperations,
 } from './provider-program'
+export type * from './prepared-connection'
 export type * from './provider-auth'
 export type * from './provider-auth-policy'
 export type * from './provider-policies'

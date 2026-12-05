@@ -10,7 +10,7 @@ import {
   savedMethodsLeftOutNotice,
   savedMethodsUseOf,
 } from '../src/main/saved-methods'
-import { savedMethodsFolder } from '../src/main/connections/homes'
+import { savedMethodsFolder } from '../src/main/profiles'
 import { aLaunchRecordIn } from '../src/main/runtime/what-this-agent-was-given'
 
 const NOW = Date.UTC(2026, 9, 14, 5, 30)

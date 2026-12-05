@@ -136,6 +136,8 @@ export interface AdoptedSessionRecord {
   createdAt: number
   rotation?: number
   child?: ChildDescent
+  /** The connection an unchosen conversation runs on as it is taken in. */
+  connectionId?: string
 }
 
 export interface SessionSnapshot {

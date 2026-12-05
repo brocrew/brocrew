@@ -131,17 +131,15 @@ async function settled() {
 it('does not repeat a retained 90% warning over the current 29% weekly card', async () => {
   const { m } = card(29, NOW + 7.75 * HOUR, null)
   await settled()
-  expect(words(m.q('provider-usage-reading'))).toContain('29% used')
-  expect(words(m.q('provider-usage-reading'))).toContain('7 h 45 min')
-  expect(words(m.host.querySelector('[data-cy=provider-usage-says]'))).not.toContain('90% used')
-  expect(words(m.host.querySelector('[data-cy=provider-usage-says]'))).not.toContain('2 days')
+  expect(words(m.host)).not.toContain('90% used')
+  expect(words(m.host)).not.toContain('resets in 2 days')
 })
 
 it('takes both the percentage and reset from the same current near-limit reading', async () => {
   const { m, props } = card(84, NOW + 7.75 * HOUR, 84)
   await settled()
-  expect(words(m.host.querySelector('[data-cy=provider-usage-says]'))).toContain('84% used')
-  expect(words(m.host.querySelector('[data-cy=provider-usage-says]'))).toContain('7 h 45 min')
+  expect(words(m.host.querySelector('[data-cy=provider-usage-overview]'))).toContain('84% used')
+  expect(words(m.host.querySelector('[data-cy=provider-usage-overview]'))).toContain('7 h 45 min')
   props.readings = [
     {
       window: 'seven_day',
@@ -153,14 +151,14 @@ it('takes both the percentage and reset from the same current near-limit reading
     },
   ]
   await settled()
-  expect(words(m.host.querySelector('[data-cy=provider-usage-says]'))).not.toContain('is near')
+  expect(words(m.host.querySelector('[data-cy=provider-usage-overview]'))).not.toContain('is near')
 })
 
 it('keeps a matching current near-limit warning', async () => {
   const { m } = card(90, NOW + 48 * HOUR, 90)
   await settled()
-  expect(words(m.host.querySelector('[data-cy=provider-usage-says]'))).toContain('90% used')
-  expect(words(m.host.querySelector('[data-cy=provider-usage-says]'))).toContain('2 days')
+  expect(words(m.host.querySelector('[data-cy=provider-usage-overview]'))).toContain('90% used')
+  expect(words(m.host.querySelector('[data-cy=provider-usage-overview]'))).toContain('2 days')
 })
 
 it('pairs each near-limit window with its own percentage and reset', async () => {
@@ -181,7 +179,7 @@ it('pairs each near-limit window with its own percentage and reset', async () =>
     },
   })
   await settled()
-  const warning = words(m.host.querySelector('[data-cy=provider-usage-says]'))
+  const warning = words(m.host.querySelector('[data-cy=provider-usage-overview]'))
   expect(warning).toContain('its 5-hour limit (88% used); it resets in 1 h.')
   expect(warning).toContain('its weekly limit (91% used); it resets in 3 days.')
 })
@@ -190,10 +188,10 @@ it('does not confirm a retained warning from unconfirmed or absent readings', as
   const { m, props } = card(90, NOW + 48 * HOUR, 90)
   props.readings = [{ ...props.readings[0]!, unconfirmed: true }]
   await settled()
-  expect(words(m.host.querySelector('[data-cy=provider-usage-says]'))).not.toContain('is near')
+  expect(words(m.host.querySelector('[data-cy=provider-usage-overview]'))).not.toContain('is near')
   props.readings = []
   await settled()
-  expect(words(m.host.querySelector('[data-cy=provider-usage-says]'))).not.toContain('90% used')
+  expect(words(m.host.querySelector('[data-cy=provider-usage-overview]'))).not.toContain('90% used')
 })
 
 it('keeps the separately reported stop without changing it into a measured percentage', async () => {
@@ -206,7 +204,6 @@ it('keeps the separately reported stop without changing it into a measured perce
   await settled()
   expect(words(m.q('provider-usage-overview'))).toContain('has reached its weekly limit')
   expect(words(m.q('provider-usage-overview'))).not.toContain('29% used')
-  expect(words(m.host.querySelector('[data-cy=provider-usage-says]'))).not.toContain('has reached')
 })
 
 it('retains the supplied consequence for an intentionally raw-only legacy warning', async () => {
@@ -219,7 +216,6 @@ it('retains the supplied consequence for an intentionally raw-only legacy warnin
   )
   expect(words(m.q('provider-usage-overview'))).not.toContain('weekly limit')
   expect(raw.meaning).toBeUndefined()
-  expect(words(m.host.querySelector('[data-cy=provider-usage-says]'))).not.toContain('has reached')
 })
 
 it('uses supplied warning facts despite contradictory raw figures and window names', async () => {
@@ -233,23 +229,21 @@ it('uses supplied warning facts despite contradictory raw figures and window nam
     },
   ]
   await settled()
-  expect(words(m.q('provider-usage-reading'))).toContain('12% used')
-  expect(words(m.host.querySelector('[data-cy=provider-usage-says]'))).toContain(
+  expect(words(m.host.querySelector('[data-cy=provider-usage-overview]'))).toContain(
     'its Fern limit (92% used)',
   )
   props.readings = [{ ...props.readings[0]!, usedPercent: 99, warning: null }]
   await settled()
-  expect(words(m.host.querySelector('[data-cy=provider-usage-says]'))).not.toContain('is near')
+  expect(words(m.host.querySelector('[data-cy=provider-usage-overview]'))).not.toContain('is near')
 })
 
 it('retires a supplied warning at its reset without recreating it from raw usage', async () => {
   const { m, props } = card(90, NOW + HOUR, 90)
   await settled()
-  expect(words(m.host.querySelector('[data-cy=provider-usage-says]'))).toContain('90% used')
+  expect(words(m.host.querySelector('[data-cy=provider-usage-overview]'))).toContain('90% used')
   props.clock = NOW + HOUR
   await settled()
-  expect(words(m.host.querySelector('[data-cy=provider-usage-says]'))).not.toContain('is near')
-  expect(words(m.q('provider-usage-reading'))).toContain('was 90% used')
+  expect(words(m.host.querySelector('[data-cy=provider-usage-overview]'))).not.toContain('is near')
 })
 
 it('does not invent a warning for old readings without a supplied decision', async () => {
@@ -258,12 +252,10 @@ it('does not invent a warning for old readings without a supplied decision', asy
   delete legacy.warning
   props.readings = [legacy]
   await settled()
-  expect(words(m.q('provider-usage-reading'))).toContain('90% used')
-  expect(words(m.host.querySelector('[data-cy=provider-usage-says]'))).not.toContain('is near')
+  expect(words(m.host.querySelector('[data-cy=provider-usage-overview]'))).not.toContain('is near')
   props.limitsDisplay = undefined
   await settled()
   expect(words(m.q('provider-usage-overview'))).toContain('90% used')
-  expect(words(m.host.querySelector('[data-cy=provider-usage-says]'))).not.toContain('is near')
 })
 
 for (const status of ['updating', 'unavailable', 'ready'] as const) {
@@ -287,9 +279,5 @@ for (const status of ['updating', 'unavailable', 'ready'] as const) {
       expect(words(overview)).toBe(limitsDisplayWords[status])
       expect(overview!.getAttribute('title')).toBe(limitsDisplayWords.lastReading(NOW))
     }
-    expect(words(m.host.querySelector('[data-cy=provider-usage-says]'))).not.toMatch(
-      /is near|has reached|Updating limits|Limits unavailable/,
-    )
-    expect(words(m.q('provider-usage-reading'))).toContain('29% used')
   })
 }

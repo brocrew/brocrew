@@ -1,9 +1,4 @@
 import {
-  claudeLoginRenewer,
-  defaultKeychainReaderAsync,
-  probeClaudeCodeLogin,
-} from '@brobot2/runtime/claude'
-import {
   CLAUDE_CODE_SWITCH,
   LOOK_FOR_THE_INSTALLED_ONE,
   findClaudeProgramHere,
@@ -11,21 +6,18 @@ import {
 } from './program'
 import { claudeVersionReader } from './program-versions'
 import type { DesktopProviderContext } from '../desktop-context'
-import type { ClaudeModuleSeams } from './index'
+import type { ClaudeProgramSeams } from './index'
 
-export interface ClaudeDesktopSeams {
+export interface ClaudeProgramDesktopSeams {
   readonly findProgram?: typeof findClaudeProgramHere
-  readonly renewal?: typeof claudeLoginRenewer
-  readonly probe?: typeof probeClaudeCodeLogin
-  readonly readLogin?: typeof defaultKeychainReaderAsync
   readonly versionReader?: typeof claudeVersionReader
 }
 
 /** The same per-launch program lookup serves launches, renewal and version reads. */
 export function claudeDesktopInputs(
   context: DesktopProviderContext,
-  seams: ClaudeDesktopSeams = {},
-): ClaudeModuleSeams {
+  seams: ClaudeProgramDesktopSeams = {},
+) {
   const find = seams.findProgram ?? findClaudeProgramHere
   const installed = (): string | null => {
     const given = context.commandLine.getSwitchValue(CLAUDE_CODE_SWITCH)
@@ -44,34 +36,14 @@ export function claudeDesktopInputs(
         : undefined,
       everyCopy,
     })
-  const key = (): Promise<string | null> => context.keys.read('claude')
-  const renew = (seams.renewal ?? claudeLoginRenewer)({
-    readLogin: seams.readLogin ?? defaultKeychainReaderAsync,
-    signal: context.signal,
-    findProgram: installed,
-  })
+  const runtime: ClaudeProgramSeams & { readonly programFound: () => string | null } = {
+    program: () => program().path,
+    programFound: installed,
+    managedRoot: context.managedRoot,
+    readableFolders: context.readableFolders,
+  }
   return {
-    runtime: {
-      program: () => program().path,
-      programFound: installed,
-      managedRoot: context.managedRoot,
-      readableFolders: context.readableFolders,
-      key,
-    },
-    home: { key, programFound: installed },
-    auth: {
-      platform: context.platform,
-      key,
-      keyStatus: () => context.keys.status('claude'),
-      programFound: installed,
-      renewLogin: renew,
-      probeLogin: (signal) =>
-        (seams.probe ?? probeClaudeCodeLogin)({
-          findProgram: installed,
-          platform: context.platform,
-          signal: signal === undefined ? context.signal : AbortSignal.any([context.signal, signal]),
-        }),
-    },
+    runtime,
     program: {
       version: (seams.versionReader ?? claudeVersionReader)(() => program(true)),
       installedPath: installed,

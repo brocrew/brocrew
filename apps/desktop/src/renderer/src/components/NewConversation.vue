@@ -54,7 +54,6 @@ import { A_STANDING_WARNS, DEFAULT_PROFILE_ID } from '../../../shared/runtime-ip
 import { sessionFacets } from '../lib/agent-state'
 import type { ConversationRowView } from '../lib/conversation-row'
 import type { LaunchChoices } from '../lib/launch-choices'
-// 🔴 **UI-012 · the one model picker, and the lists it reads** — see `lib/model-lists.ts`.
 import { theFormSends, type PickedModel } from '../lib/model-lists'
 import { useLaunchConnection } from '../composables/useLaunchConnection'
 import { CHANGEABLE_LIVE_IN, launchFailureWords } from '../lib/front-door-words'
@@ -484,7 +483,9 @@ const {
   launchReadiness,
   connectionToSend,
   connectionPickable,
-} = useLaunchConnection(props)
+} = useLaunchConnection(props, () =>
+  choose({ connectionId: undefined, model: '', reasoningEffort: '' }),
+)
 
 const shownPick = computed<PickedModel | null>(() => {
   if (readConnectionId.value !== undefined && launchChoices.value === null) return null
@@ -609,8 +610,15 @@ const needsApproval = computed(
 const launchMode = computed(
   () => firstApproval.value ?? (needsApproval.value ? null : (props.defaultApprovalMode ?? 'ask')),
 )
+/** A sign-in shown or running here stays until the person acts or it succeeds. */
+const signInUp = computed(
+  () =>
+    signInHere.busy !== 'idle' || blockingGroupShows({ error: null, authState: signInHere.auth }),
+)
+defineExpose({ signInUp })
 const canChooseProvider = computed(
   () =>
+    signInUp.value ||
     connectionPickable.value ||
     props.providerReadiness === null ||
     Object.values(props.providerReadiness).includes(true),

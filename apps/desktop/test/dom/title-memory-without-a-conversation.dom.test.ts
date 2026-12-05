@@ -37,7 +37,7 @@ it('reads memory on arrival and focus while no conversation or graph is open', a
       { sessionId: 'fictional-worker', provider: 'codex', state: { is: 'active' } },
     ],
   })
-  await expect.poll(() => screen.q('app-usage').textContent).toContain('240 MB')
+  await expect.poll(() => screen.all('app-usage-memory')[0]?.textContent).toContain('240 MB')
   expect(useWhoCalledWhom().forest.value).toBeNull()
   expect(runtime.forestReading).not.toHaveBeenCalled()
 
@@ -47,6 +47,6 @@ it('reads memory on arrival and focus while no conversation or graph is open', a
   vi.spyOn(document, 'hasFocus').mockReturnValue(true)
   window.dispatchEvent(new Event('focus'))
   await nextTick()
-  await expect.poll(() => screen.q('app-usage').textContent).toContain('360 MB')
+  await expect.poll(() => screen.all('app-usage-memory')[0]?.textContent).toContain('360 MB')
   expect(runtime.forestReading).not.toHaveBeenCalled()
 })

@@ -62,6 +62,8 @@ const SIGNED_IN: AuthState = {
   expiresAt: null,
 }
 const SIGNED_OUT: AuthState = { state: 'absent', reason: 'This profile has never been signed in.' }
+/** A sign-in that stopped working stays listed; one never made is not. */
+const STALE: AuthState = { state: 'stale', reason: 'This fictional sign-in expired.' }
 
 const NO_KEY: ApiKeyStatus = { provider: 'claude', set: false, setAt: null, inUse: false }
 const A_KEY: ApiKeyStatus = { provider: 'claude', set: true, setAt: NOW - 60_000, inUse: true }
@@ -173,31 +175,60 @@ function theCard(
   return { m, runtime, moved, limit, authChanged }
 }
 
-/** The card's standing as its body shows it: the drawer's pill says it in words. */
-const standingShown = (m: Mounted): string =>
-  m.all('provider-at-limit').length
-    ? 'At its limit'
-    : m.all('provider-set-up').length
-      ? 'Needs setup'
-      : m.all('provider-status').length
-        ? 'Ready'
-        : 'nothing shown'
+type Kind = 'Subscription' | 'API key'
+const rowOf = (m: Mounted, kind: Kind): HTMLElement | undefined =>
+  m.all('connection-row').find((one) => text(one.querySelector('.meta')!).startsWith(kind))
+/** A listed connection's standing, or the provider's limit where the page says it. */
+const standingShown = (m: Mounted, kind: Kind = 'Subscription'): string => {
+  if (m.all('provider-at-limit').length) return 'At its limit'
+  const row = rowOf(m, kind)
+  return row ? text(row.querySelector('.standing')!) : 'nothing shown'
+}
+/** Opens a listed connection: only the open one's controls can be seen or focused. */
+async function open(m: Mounted, kind: Kind): Promise<void> {
+  const row = rowOf(m, kind)
+  expect(row, `no ${kind} connection is listed`).toBeDefined()
+  row!.click()
+  await nextTick()
+}
+/** The add sheet for a kind, from its first-run tile or the add menu. */
+async function add(m: Mounted, kind: 'api-key' | 'sign-in'): Promise<void> {
+  if (!m.all(`connection-add-${kind}`).length) {
+    m.q('connection-add').click()
+    await nextTick()
+  }
+  m.q(`connection-add-${kind}`).click()
+  await nextTick()
+}
+const addKey = (m: Mounted) => add(m, 'api-key')
 const keyInput = (m: Mounted): HTMLInputElement => m.q('provider-key-input') as HTMLInputElement
 const keyForm = (m: Mounted): HTMLFormElement => {
   const form = keyInput(m).closest('form')
   expect(form, 'the key field is in no form').not.toBeNull()
   return form!
 }
-const saveButton = (m: Mounted): HTMLButtonElement => {
-  const button = keyForm(m).querySelector<HTMLButtonElement>('button[type="submit"]')
-  expect(button, 'the key form has no Save button').not.toBeNull()
-  return button!
-}
+const saveButton = (m: Mounted): HTMLButtonElement =>
+  m.q('connection-key-save') as HTMLButtonElement
 async function typeKey(m: Mounted, key: string): Promise<void> {
   const input = keyInput(m)
   input.value = key
   input.dispatchEvent(new Event('input'))
   await nextTick()
+}
+/** A key status that is set once a save lands and unset once it is removed. */
+function savedKey(start: ApiKeyStatus, changed: Partial<ApiKeyChanged> = {}) {
+  let status = start
+  return {
+    apiKeyStatus: async () => status,
+    setApiKey: async () => {
+      status = A_KEY
+      return { ...A_KEY, ...changed }
+    },
+    removeApiKey: async () => {
+      status = NO_KEY
+      return { ...NO_KEY, ...changed }
+    },
+  }
 }
 
 function authReadings(
@@ -218,6 +249,7 @@ describe('§1 · 25cca325 · the API key field — the key leaves the field as i
     const door = held<ApiKeyChanged>()
     const { m, runtime } = theCard({ setApiKey: () => door.promise })
     await settled()
+    await addKey(m)
     expect(m.all('provider-key-none')).toHaveLength(0)
     expect(keyInput(m).placeholder).toBe('Paste your Claude API key')
 
@@ -232,10 +264,11 @@ describe('§1 · 25cca325 · the API key field — the key leaves the field as i
 
     door.answer({ ...NO_KEY, refused: 'An API key has no spaces or line breaks.' })
     await settled()
-    const said = m.q('provider-key-said')
+    const said = m.q('connection-key-said')
     expect(text(said)).toBe("Couldn't save the key. Try again.")
     expect(
-      m.host.querySelector('[data-cy="provider-key"] [data-cy="error-details-text"]')?.textContent,
+      m.host.querySelector('[data-cy="connection-key-sheet"] [data-cy="error-details-text"]')
+        ?.textContent,
     ).toBe('The key wasn’t saved. An API key has no spaces or line breaks.')
     expect(said.classList.contains('warn')).toBe(true)
     expect(m.all('provider-key-none')).toHaveLength(0)
@@ -248,10 +281,9 @@ describe('§1 · 25cca325 · the API key field — the key leaves the field as i
   })
 
   it('⚑ the control: an accepted key — "Key saved", a key is set for its explicit connection, and still nowhere on the page', async () => {
-    const { m, runtime } = theCard({
-      setApiKey: async () => ({ ...A_KEY }),
-    })
+    const { m, runtime } = theCard(savedKey(NO_KEY))
     await settled()
+    await addKey(m)
     await typeKey(m, FAKE)
     saveButton(m).click()
     await settled()
@@ -259,20 +291,16 @@ describe('§1 · 25cca325 · the API key field — the key leaves the field as i
     expect(text(m.q('provider-key-said'))).toBe('Key saved for this API-key connection.')
     expect(m.q('provider-key-said').classList.contains('warn')).toBe(false)
     expect(m.host.querySelector('[data-cy=provider-key-input]')).toBeNull()
-    expect(
-      m
-        .all('provider-connection')
-        .find((one) => one.textContent?.includes('API key'))
-        ?.querySelector('.meta')?.textContent,
-    ).toContain('API key · saved')
+    expect(text(rowOf(m, 'API key')!.querySelector('.meta')!)).toContain('API key · saved')
     expect(m.all('provider-key-in-use')).toHaveLength(0)
     expect(m.host.innerHTML).not.toContain('sk-ant-fake')
   })
 
   it('⚑ the host’s own notice, when it has one, is what the card says', async () => {
     const notice = 'Saved. Codex profiles that are running pick it up at their next start.'
-    const { m } = theCard({ setApiKey: async () => ({ ...A_KEY, notice }) })
+    const { m } = theCard(savedKey(NO_KEY, { notice }))
     await settled()
+    await addKey(m)
     await typeKey(m, FAKE)
     saveButton(m).click()
     await settled()
@@ -285,6 +313,7 @@ describe('§1 · 25cca325 · the API key field — the key leaves the field as i
   it('⛔ a blank key is not sent', async () => {
     const { m, runtime } = theCard()
     await settled()
+    await addKey(m)
     await typeKey(m, '   ')
     expect(saveButton(m).disabled).toBe(true)
     // ⚑ Even submitted by the form itself (Enter in the field), nothing reaches the host.
@@ -311,8 +340,9 @@ describe('§1 · 25cca325 · the API key field — the key leaves the field as i
       checkApiKey: () => door.promise,
     })
     await settled()
+    await open(m, 'API key')
     const button = m.q('provider-key-check') as HTMLButtonElement
-    expect(text(button)).toBe('Check key')
+    expect(text(button)).toBe('Check again')
     button.click()
     await nextTick()
     expect(text(button)).toBe('Checking…')
@@ -322,7 +352,7 @@ describe('§1 · 25cca325 · the API key field — the key leaves the field as i
     door.answer({ ok: false, reason: 'Anthropic did not accept this key.' })
     await settled()
     expect(runtime.checkApiKey).toHaveBeenCalledTimes(1)
-    expect(text(button)).toBe('Check key')
+    expect(text(button)).toBe('Check again')
     expect(text(m.q('provider-key-said'))).toBe('Key check failed. Try again.')
     expect(
       m.host.querySelector('[data-cy="provider-key"] [data-cy="error-details-text"]')?.textContent,
@@ -331,15 +361,16 @@ describe('§1 · 25cca325 · the API key field — the key leaves the field as i
   })
 
   it('⚑ Remove: the key connection needs a key, and the field is offered again', async () => {
-    const { m, runtime } = theCard({ apiKeyStatus: async () => ({ ...A_KEY }) })
+    const { m, runtime } = theCard(savedKey(A_KEY))
     await settled()
+    await open(m, 'API key')
     m.q('provider-key-remove').click()
     await settled()
     expect(runtime.removeApiKey).toHaveBeenCalledWith({ provider: 'claude' })
-    expect(text(m.q('provider-key-said'))).toBe(
-      'Key removed. This API-key connection needs a key before it can start.',
-    )
+    // The removed key's row leaves the list.
+    expect(rowOf(m, 'API key')).toBeUndefined()
     expect(m.all('provider-key-none')).toHaveLength(0)
+    await addKey(m)
     expect(keyInput(m).placeholder).toContain('API key')
   })
 })
@@ -349,7 +380,7 @@ describe('§1 · 25cca325 · the API key field — the key leaves the field as i
 describe('§2 · 25cca325 · a saved key does not suppress sign-in controls', () => {
   it('a saved key does not hide an available sign-in', async () => {
     const { m, runtime } = theCard({
-      checkProviderAuth: async () => SIGNED_OUT,
+      checkProviderAuth: async () => STALE,
       apiKeyStatus: async () => ({ ...A_KEY }),
     })
     await settled()
@@ -363,7 +394,7 @@ describe('§2 · 25cca325 · a saved key does not suppress sign-in controls', ()
 
   it('an unusable saved key does not hide an available sign-in', async () => {
     const { m, runtime } = theCard({
-      checkProviderAuth: async () => SIGNED_OUT,
+      checkProviderAuth: async () => STALE,
       apiKeyStatus: async () => ({ ...A_KEY, inUse: false }),
     })
     await settled()
@@ -377,12 +408,13 @@ describe('§2 · 25cca325 · a saved key does not suppress sign-in controls', ()
   it('⚑ the control: no key saved — Sign in and Copy are both offered, and the field is pointed at', async () => {
     const { m } = theCard({ checkProviderAuth: async () => SIGNED_OUT })
     await settled()
+    // A sign-in never made isn't listed: both are offered in the sheet that adds it.
+    await add(m, 'sign-in')
     expect(m.all('provider-key-none')).toHaveLength(0)
-    expect(visible(keyInput(m))).toBe(true)
-    expect(m.all('sign-in-start')).toHaveLength(1)
+    expect(m.all('setup-sign-in')).toHaveLength(1)
     expect(m.all('sign-in-reprovision')).toHaveLength(1)
     expect(m.all('sign-in-unavailable')).toHaveLength(0)
-    expect(text(m.q('provider-key-prompt'))).toBe('Or add an API key below.')
+    expect(m.all('setup-use-key')).toHaveLength(1)
     // ⚑ The panel offers no "Open Providers" here: this IS that screen (2caad6d2).
     expect(m.all('sign-in-open-providers')).toHaveLength(0)
   })
@@ -397,7 +429,7 @@ describe('§3 · 25cca325 · a login notice that lands while a copy is out is no
     connectionId: compatibilityConnectionId('claude', 'sign-in'),
   }
   it('🔴 the check the notice asked for runs once the copy settles, and the card turns Ready', async () => {
-    let reading: AuthState = SIGNED_OUT
+    let reading: AuthState = STALE
     const copy = held<'replaced' | 'unchanged'>()
     const { m, runtime, moved, authChanged } = theCard({
       checkProviderAuth: async () => reading,
@@ -405,7 +437,7 @@ describe('§3 · 25cca325 · a login notice that lands while a copy is out is no
     })
     await settled()
     expect(runtime.checkProviderAuth.mock.calls).toEqual([[asked]])
-    expect(standingShown(m)).toBe('Needs setup')
+    expect(standingShown(m)).toBe('Needs sign-in')
 
     m.q('sign-in-reprovision').click()
     await settled()
@@ -429,14 +461,9 @@ describe('§3 · 25cca325 · a login notice that lands while a copy is out is no
     expect(runtime.checkProviderAuth.mock.calls).toEqual([[asked], [asked]])
     expect(standingShown(m)).toBe('Ready')
     // The person's own login, named by its tool: BroBot made no sign-in.
-    expect(
-      m
-        .all('provider-connection')
-        .find((one) => one.querySelector('.meta')?.textContent?.includes('Sign-in'))
-        ?.querySelector('.meta')?.textContent,
-    ).toBe('Sign-in · Max plan')
-    // The account line main added stays in the sign-in entry, beside the donor's meta words.
-    expect(m.all('provider-account')).toHaveLength(1)
+    expect(text(rowOf(m, 'Subscription')!.querySelector('.meta')!)).toBe('Subscription · Max plan')
+    // The account is named among the open connection's facts.
+    expect(text(m.q('provider-connection'))).toContain('someone@example.com')
     expect(text(m.q('provider-auth-notice'))).toBe('Sign-in copied.')
     expect(m.q('provider-auth-notice').nextElementSibling?.textContent).toContain(
       'Copied your machine sign-in into this profile.',
@@ -445,7 +472,7 @@ describe('§3 · 25cca325 · a login notice that lands while a copy is out is no
   })
 
   it('⚑ the control: a copy with no notice asks nothing by itself — the notice is what asks', async () => {
-    const reading = SIGNED_OUT
+    const reading = STALE
     const { m, runtime, authChanged } = theCard({
       checkProviderAuth: async () => reading,
       reprovisionProviderAuth: async () => 'replaced',
@@ -455,7 +482,7 @@ describe('§3 · 25cca325 · a login notice that lands while a copy is out is no
     await settled()
     expect(runtime.reprovisionProviderAuth).toHaveBeenCalledTimes(1)
     expect(runtime.checkProviderAuth.mock.calls).toEqual([[asked]])
-    expect(standingShown(m)).toBe('Needs setup')
+    expect(standingShown(m)).toBe('Needs sign-in')
     expect(authChanged).toEqual([DEFAULT_PROFILE_ID])
   })
 
@@ -525,6 +552,7 @@ describe('a check that finds the saved key unusable', () => {
       },
     })
     await settled()
+    await open(m, 'API key')
     ;(m.q('provider-key-check') as HTMLButtonElement).click()
     await settled()
     expect(text(m.q('provider-key-in-use'))).toBe(reason)
@@ -556,7 +584,7 @@ describe('a saved key this computer can’t read: the card says one true thing',
         { provider },
       )
       await settled()
-      expect(standingShown(m)).toBe('Needs setup')
+      expect(standingShown(m, 'API key')).toBe('API key needs attention')
       expect(m.all('provider-account')).toHaveLength(0)
       expect(text(m.host)).not.toContain('Runs on the saved API key')
       expect(text(m.q('provider-key-in-use'))).toBe(REASON)
@@ -573,18 +601,18 @@ describe('a saved key this computer can’t read: the card says one true thing',
         { provider },
       )
       await settled()
-      expect(standingShown(onTheKey.m)).toBe('Ready')
-      expect(onTheKey.m.all('provider-account')).toHaveLength(1)
+      expect(standingShown(onTheKey.m, 'API key')).toBe('Ready')
+      expect(onTheKey.m.host.textContent).toContain('someone@example.com')
       expect(onTheKey.m.all('provider-key-in-use')).toHaveLength(0)
-      expect(onTheKey.m.host.textContent).toContain('Sign-in · Max plan')
+      expect(onTheKey.m.host.textContent).toContain('Subscription · Max plan')
       expect(onTheKey.m.host.textContent).toContain('API key · saved')
       unmountAll()
 
       const noKey = theCard({ apiKeyStatus: async () => ({ ...NO_KEY, provider }) }, { provider })
       await settled()
       expect(standingShown(noKey.m)).toBe('Ready')
-      expect(noKey.m.all('provider-account')).toHaveLength(1)
-      expect(noKey.m.host.textContent).toContain('Sign-in · Max plan')
+      expect(noKey.m.host.textContent).toContain('someone@example.com')
+      expect(noKey.m.host.textContent).toContain('Subscription · Max plan')
     })
   }
 })
@@ -595,7 +623,7 @@ describe('the setup window at launch asked for a provider’s key field', () => 
     const { m } = theCard()
     await settled()
     await new Promise((resolve) => setTimeout(resolve, 20))
-    expect(m.q('provider-key').contains(document.activeElement)).toBe(true)
+    expect(document.activeElement).toBe(keyInput(m))
     expect(useKeyAsked().value).toBeNull()
   })
 
@@ -604,7 +632,7 @@ describe('the setup window at launch asked for a provider’s key field', () => 
     const { m } = theCard()
     await settled()
     await new Promise((resolve) => setTimeout(resolve, 20))
-    expect(m.q('provider-key').contains(document.activeElement)).toBe(false)
+    expect(m.all('connection-key-sheet')).toHaveLength(0)
     expect(useKeyAsked().value).toBe('codex')
     useKeyAsked().value = null
   })
@@ -648,7 +676,7 @@ describe('§5 · a saved key whose account can’t pay is not ready', () => {
       apiKeyStatus: async () => refused(true),
     })
     await settled()
-    expect(standingShown(m)).toBe('Needs setup')
+    expect(standingShown(m, 'API key')).toBe('API key needs attention')
     const line = text(m.q('provider-key-refused'))
     expect(line).toBe(
       "This key's account can't pay. Add credit or replace the key, or choose a sign-in connection for a new conversation.",
@@ -688,7 +716,7 @@ describe('§5 · a saved key whose account can’t pay is not ready', () => {
       apiKeyStatus: async () => ({ ...A_KEY }),
     })
     await settled()
-    expect(standingShown(m)).toBe('Ready')
+    expect(standingShown(m, 'API key')).toBe('Ready')
     expect(m.host.querySelector('[data-cy="provider-key-refused"]')).toBeNull()
   })
 
@@ -698,6 +726,7 @@ describe('§5 · a saved key whose account can’t pay is not ready', () => {
       checkApiKey: async () => ({ ok: true, answeredARequest: true }),
     })
     await settled()
+    await open(m, 'API key')
     expect(text(m.q('provider-key-check-sends'))).toBe(
       'Checking sends Claude “Hi”, which costs a tiny amount.',
     )
@@ -725,7 +754,7 @@ describe('what the app sends to a provider is said where a person sees it', () =
     const { m } = theCard()
     await settled()
     expect(m.all('provider-login-renewal')).toHaveLength(0)
-    expect(m.all('provider-connection')).toHaveLength(2)
+    expect(m.all('provider-connection')).toHaveLength(1)
   })
 
   it.each([
@@ -765,132 +794,14 @@ describe('what the app sends to a provider is said where a person sees it', () =
   })
 })
 
-/* ================================================================ §6 · time gone beside usage */
-
-describe('§6 · each usage box shows how much of its window has gone, and says when usage is ahead', () => {
-  const HOUR = 3_600_000
-  const DAY = 24 * HOUR
-  const reading = (
-    window: string,
-    usedPercent: number | null,
-    resetsAt: number | null,
-    period?: ProviderUsageReading['period'],
-  ): ProviderUsageReading => ({
-    connectionId: compatibilityConnectionId('claude', 'sign-in'),
-    window,
-    usedPercent,
-    resetsAt,
-    at: NOW,
-    period,
-  })
-  const boxes = (m: Mounted) => [...m.host.querySelectorAll<HTMLElement>('.usage-window')]
-  const inBox = (box: HTMLElement, cy: string): HTMLElement | null =>
-    box.querySelector<HTMLElement>(`[data-cy="${cy}"]`)
-
-  it('🔴 a known window with a reset ahead gets a grey time bar and its words', async () => {
-    const { m } = theCard(
-      {},
-      {
-        readings: [
-          reading('five_hour', 42, NOW + 2.5 * HOUR, {
-            word: '5-hour',
-            durationMs: 5 * HOUR,
-            bucket: false,
-            bucketName: null,
-          }),
-        ],
-      },
-    )
-    await settled()
-    const [box] = boxes(m)
-    const bar = inBox(box!, 'provider-usage-time') as HTMLMeterElement
-    expect(bar.tagName).toBe('METER')
-    expect(bar.value).toBe(0.5)
-    expect(bar.getAttribute('aria-label')).toBe('Time gone in this window')
-    expect(bar.getAttribute('aria-valuetext')).toBe('2 h 30 min of 5 h gone')
-    expect(text(inBox(box!, 'provider-usage-time-words')!)).toBe(
-      'time gone · 2 h 30 min of 5 h gone',
-    )
-    expect(visible(bar)).toBe(true)
-    // Usage trails time: no warning, and the usage bar keeps its colour.
-    expect(inBox(box!, 'provider-usage-ahead')).toBeNull()
-    expect(box!.querySelector('meter:not(.time-meter)')!.classList.contains('ahead')).toBe(false)
-  })
-
-  it('🔴 usage ahead of time turns the usage bar amber and says so in words', async () => {
-    const { m } = theCard(
-      {},
-      {
-        readings: [
-          reading('seven_day', 67, NOW + 3 * DAY, {
-            word: 'weekly',
-            durationMs: 7 * DAY,
-            bucket: false,
-            bucketName: null,
-          }),
-        ],
-      },
-    )
-    await settled()
-    const [box] = boxes(m)
-    expect(text(inBox(box!, 'provider-usage-time-words')!)).toBe('time gone · 4 of 7 days gone')
-    expect(text(inBox(box!, 'provider-usage-ahead')!)).toBe('Usage ahead of time')
-    const usage = box!.querySelector<HTMLMeterElement>('meter:not(.time-meter)')!
-    expect(usage.classList.contains('ahead')).toBe(true)
-    expect(getComputedStyle(inBox(box!, 'provider-usage-ahead')!).color).not.toBe(
-      getComputedStyle(inBox(box!, 'provider-usage-time-words')!).color,
-    )
-  })
-
-  it('⚑ control: no time bar for an unknown window, an unsaid reset, or a reset already past', async () => {
-    const { m } = theCard(
-      {},
-      {
-        readings: [
-          reading('overage', 10, NOW + HOUR),
-          reading('five_hour', 10, null, {
-            word: '5-hour',
-            durationMs: 5 * HOUR,
-            bucket: false,
-            bucketName: null,
-          }),
-          reading('seven_day', 95, NOW - DAY, {
-            word: 'weekly',
-            durationMs: 7 * DAY,
-            bucket: false,
-            bucketName: null,
-          }),
-          reading('seven_day_opus', 3, NOW + DAY, {
-            word: 'weekly Opus',
-            durationMs: 7 * DAY,
-            bucket: false,
-            bucketName: null,
-          }),
-        ],
-      },
-    )
-    await settled()
-    const all = boxes(m)
-    expect(all).toHaveLength(4)
-    for (const box of all.slice(0, 3)) {
-      expect(inBox(box, 'provider-usage-time')).toBeNull()
-      expect(inBox(box, 'provider-usage-time-words')).toBeNull()
-      expect(inBox(box, 'provider-usage-ahead')).toBeNull()
-    }
-    // The usage line for each stays as it was.
-    expect(text(inBox(all[2]!, 'provider-usage-reading')!)).toBe(
-      'Weekly limit: was 95% used; it reset 1 day ago.',
-    )
-    expect(inBox(all[3]!, 'provider-usage-time')).not.toBeNull()
-  })
-})
-
 describe('Codex sign-in without a manual bulk action', () => {
   it('keeps the current login and API-key controls without a bulk sign-in button or results', async () => {
     const { m } = theCard({}, { provider: 'codex' })
     await settled()
     expect(m.q('provider-status').textContent).toContain('Check again')
-    expect(m.all('provider-key-input')).toHaveLength(1)
+    m.q('connection-add').click()
+    await nextTick()
+    expect(m.all('connection-add-api-key')).toHaveLength(1)
     expect(m.all('copy-all-sign-ins')).toHaveLength(0)
     expect(text(m.host)).not.toContain('Copies this Mac’s sign-in for every agent')
     expect(text(m.host)).not.toContain('switched now')
@@ -911,7 +822,8 @@ describe('Codex sign-in without a manual bulk action', () => {
       { provider: 'codex' },
     )
     await settled()
-    expect(m.all('sign-in-start')).toHaveLength(1)
+    await add(m, 'sign-in')
+    expect(m.all('setup-sign-in')).toHaveLength(1)
     expect(m.all('sign-in-reprovision')).toHaveLength(1)
     m.q('sign-in-reprovision').click()
     await settled()

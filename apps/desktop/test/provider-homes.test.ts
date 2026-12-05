@@ -14,11 +14,13 @@ import { AuthUnavailableError } from '@brobot2/runtime'
 import {
   DEFAULT_PROFILE_ID,
   HOME_FOLDER,
+  listProfileIds,
+  providerHomesRoot,
+} from '../src/main/profiles'
+import {
   createProviderRuntime,
   deriveProviderHome,
-  listProfileIds,
   prepareProviderHome,
-  providerHomesRoot,
 } from '../src/main/connections/homes'
 import { PATH_SEGMENT_MAX_LENGTH, isPathSegment } from '../src/shared/runtime-ipc'
 

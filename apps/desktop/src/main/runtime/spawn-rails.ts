@@ -16,7 +16,7 @@ import { aConversationTitle } from '../../shared/conversation-title'
 import type { CallerIdentity } from './conversation-caller'
 import type { TellDelivery } from './message-records'
 import type { ResourceRefusal } from '../resources/resources'
-import type { ModelRefusal } from '../connections/model-rails'
+import type { ModelRefusal } from '../models/model-rails'
 import type { SendOverflow } from './send-overflow'
 import {
   type AStallAGiveNames,

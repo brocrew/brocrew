@@ -14,16 +14,15 @@ import type {
 } from '../../../shared/runtime-ipc'
 import { A_STANDING_WARNS, DEFAULT_PROFILE_ID } from '../../../shared/runtime-ipc'
 import type { ProviderCondition } from '../../../shared/provider-limit'
-import { localFormat } from '../../../shared/local-time'
 import {
   limitsDisplayLabel,
   limitsDisplayWords,
   type LimitsDisplayState,
 } from '../lib/limits-display'
-import { modelListSays, resourcesSays } from '../lib/provider-card-says'
+import { resourcesSays } from '../lib/provider-card-says'
 import type { ModelLists } from '../lib/model-lists'
 import { readableError } from '../lib/session-record'
-import { checkRanOutOfTime, signInProblem } from '../lib/credential-words'
+import { checkRanOutOfTime, COPY_MACHINE_SIGN_IN, signInProblem } from '../lib/credential-words'
 import { usageTitle } from '../lib/usage-limit'
 import { useModelLists } from '../composables/useModelLists'
 import type { ProviderSetupSays } from '../lib/provider-setup'
@@ -38,14 +37,19 @@ import { useProviderSetup } from '../composables/useProviderSetup'
 import { useProviderCardUsage } from '../composables/useProviderCardUsage'
 import { useProviderCardSetup } from '../composables/useProviderCardSetup'
 import ProviderInstall from './ProviderInstall.vue'
+import ProviderLimitLines from './ProviderLimitLines.vue'
+import ProviderMark from './ProviderMark.vue'
+import ProviderBandFacts from './ProviderBandFacts.vue'
+import ProviderDetailsSheet from './ProviderDetailsSheet.vue'
+import OverlayHost from './OverlayHost.vue'
+import SheetShell from './SheetShell.vue'
 import ErrorDetails from './ErrorDetails.vue'
 import ProviderSetupProgress from './ProviderSetupProgress.vue'
 import ProviderConnections from './ProviderConnections.vue'
+import { useFocusKept } from '../composables/useFocusKept'
 import LoadingCards from './LoadingCards.vue'
-import ProviderKeyPart from './ProviderKeyPart.vue'
 import ProviderModelsPart from './ProviderModelsPart.vue'
 import ProviderResourcesPart from './ProviderResourcesPart.vue'
-import ProviderUsagePart from './ProviderUsagePart.vue'
 import ProviderVersionPart from './ProviderVersionPart.vue'
 
 /**
@@ -189,13 +193,8 @@ function noticeSays(text: string | null, warns: boolean, summary?: string): void
 /** A person's Check again: the login, and the program and its version with it. */
 async function aPersonChecksAgain(publishChange = true): Promise<void> {
   const provider = props.provider
-  const keyMode = settingUp.value && setupKey.value
-  const target = keyMode ? access : signInAccess
-  const probe =
-    publishChange &&
-    !keyMode &&
-    descriptor.value?.signIn.manualProbe === true &&
-    !(target.auth.value?.state === 'usable' && target.auth.value.login === 'api-key')
+  const target = signInAccess
+  const probe = publishChange && descriptor.value?.signIn.manualProbe === true
   if (props.readVersions === undefined) {
     emit('checkedAgain')
     await target.check(probe)
@@ -203,8 +202,7 @@ async function aPersonChecksAgain(publishChange = true): Promise<void> {
     await Promise.all([props.readVersions(), target.check(probe)])
   }
   const late = target.unanswered.value
-  if (target !== access && target.asked().connectionId !== access.asked().connectionId)
-    await access.check()
+  if (target.asked().connectionId !== access.asked().connectionId) await access.check()
   if (late !== null) noticeSays(late, true, 'The check timed out. Check again.')
   // The last notice stays while a new check runs, so what is under it holds its place.
   else if (probe && provider === props.provider) {
@@ -227,6 +225,15 @@ async function aPersonChecksAgain(publishChange = true): Promise<void> {
   }
 }
 
+/** Offered where this computer's sign-in can be copied and none is working here. */
+const canCopySignIn = computed(
+  () =>
+    reprovision.value.state === 'available' &&
+    !nativeSignIn.value &&
+    signInAuth.value !== null &&
+    signInAuth.value.state !== 'usable' &&
+    !checkRanOutOfTime(signInAuth.value),
+)
 async function copyMachineSignIn(): Promise<void> {
   await withGesture('copying', async () => {
     noticeSays(null, false)
@@ -301,6 +308,10 @@ const descriptor = computed(
       : undefined),
 )
 
+const mark = computed(
+  () => props.capabilities?.[props.provider]?.mark ?? descriptor.value!.capabilities.mark,
+)
+
 const standing = computed(() =>
   providerStanding({
     auth: auth.value,
@@ -312,16 +323,6 @@ const standing = computed(() =>
 const configured = computed(
   () => standing.value?.tone === 'ready' || standing.value?.tone === 'at-limit',
 )
-/** Something is set up here, working or not: a saved key, or any sign-in but none at all. */
-const hasConnection = computed(() => {
-  const signIn = signInAuth.value
-  if (configured.value || keyStatus.value?.set === true) return true
-  if (signIn?.state === 'absent') return (signIn.why ?? 'no-login') !== 'no-login'
-  return signIn?.state === 'usable' || signIn?.state === 'stale'
-})
-/** Nothing says it needs setting up: it is ready, or the check ran out of time. */
-const offersSetup = computed(() => !configured.value && !checkRanOutOfTime(auth.value))
-
 /* ------------------------------------------------------------------ API key */
 
 const apiKey = useProviderKey(
@@ -331,20 +332,7 @@ const apiKey = useProviderKey(
   () => props.provider,
   () => name.value,
 )
-const {
-  authHint,
-  checkSpends,
-  keyBusy,
-  keyCantBeRead,
-  keyDraft,
-  keyEditing,
-  keyInUseSays,
-  keyRefusedSays,
-  keySaid,
-  keyStatus,
-  keyHasFocus,
-  readKey,
-} = apiKey
+const { authHint, keyBusy, keyEditing, keyStatus, keyHasFocus, readKey } = apiKey
 
 /* ------------------------------------------------------------------ models */
 
@@ -359,7 +347,12 @@ async function refreshConnectedModels(): Promise<void> {
   modelsRefreshing.value = true
   await nextTick()
   try {
-    await modelsAfterConnection(lists.value, props.provider, refresh.signal)
+    // The provider's default list, and the subscription's own, which its pane shows.
+    await Promise.all(
+      [undefined, compatibilityConnectionId(props.provider, 'sign-in')].map((connectionId) =>
+        modelsAfterConnection(lists.value, props.provider, refresh.signal, undefined, connectionId),
+      ),
+    )
   } finally {
     if (modelRefresh === refresh) modelsRefreshing.value = false
   }
@@ -376,25 +369,29 @@ onBeforeUnmount(() => {
   modelRefresh?.abort()
 })
 
-/** What the Models part says, read here too so a folded part opens for a warning. */
-const modelsHeld = computed(() => lists.value.held(props.provider))
-const listSays = computed(() =>
-  modelListSays({
-    held: modelsHeld.value,
-    refreshing: modelsRefreshing.value,
-    name: name.value,
-    signIn: signIn.value,
-    reprovision: reprovision.value,
-  }),
-)
-const modelSaid = ref<string | null>(null)
-
 /* ------------------------------------------------------------------ usage */
 
-const { usage, atItsLimit, signInReadings, signInUsage, readingLines } = useProviderCardUsage(
-  props,
-  name,
-)
+const { usage, atItsLimit, signInUsage } = useProviderCardUsage(props, name)
+
+/** The limit lines: in the subscription's pane, or above the connections while none is listed. */
+const limitLines = computed(() => {
+  const unread =
+    props.limitsDisplay !== undefined &&
+    [limitsDisplayWords.updating, limitsDisplayWords.unavailable].includes(
+      limitsDisplayLabel(props.limitsDisplay),
+    )
+  // With nothing said of the whole provider, the subscription's own warning is the news.
+  const said =
+    usage.value.tone !== 'warn' && signInUsage.value.tone === 'warn'
+      ? signInUsage.value
+      : usage.value
+  const { text, title, tone } = said
+  return {
+    usage: tone === 'warn' || unread ? { text, title, warn: tone === 'warn' } : null,
+    atItsLimit: atItsLimit.value,
+    limitTitle: props.limit ? usageTitle(props.limit) : undefined,
+  }
+})
 
 const resourcesSaid = computed(() =>
   resourcesSays(props.resources, props.resourcesPaused, props.resourcesError),
@@ -408,7 +405,6 @@ const resourcesWarn = computed(() =>
 const cardRoot = ref<HTMLElement | null>(null)
 const {
   settingUp,
-  setupKey,
   setupExternal,
   setupCopySays,
   setupCheckFailure,
@@ -417,35 +413,42 @@ const {
   setupBusy,
   canSetUpSignIn,
   beginSetup,
-  useSetupKey,
   setupSignIn,
   copySetupCommand,
   closeSetup,
   checkSetup,
 } = useProviderCardSetup(props, cardRoot, {
-  access,
   signInAuth,
   authBusy,
-  apiKey,
   nativeSetup,
   nativeSignIn,
   signIn,
   signInHere,
   checkAgain: aPersonChecksAgain,
 })
-const keyPart = ref<InstanceType<typeof ProviderKeyPart> | null>(null)
 
-/** The key lives on this card: close setup and put focus in its part. */
-function toTheKeyField(): void {
-  if (!isOpen('key')) emit('reveal', 'key')
-  // After the dialog layer has given focus back to what opened it.
-  void nextTick(() =>
-    setTimeout(() => {
-      const part = keyPart.value?.$el as HTMLElement | undefined
-      part?.scrollIntoView({ block: 'center' })
-      part?.querySelector<HTMLElement>('.part-body :is(input, button)')?.focus()
-    }, 0),
-  )
+const controlsBusy = computed(
+  () =>
+    setupChecking.value ||
+    keyBusy.value ||
+    keyEditing.value ||
+    authBusy.value === 'copying' ||
+    authBusy.value === 'signing-in' ||
+    nativeSetup.busy.value,
+)
+// Check again and Sign in turn their buttons off; the sign-in sheet is drawn outside this card.
+useFocusKept(
+  () => setupBusy.value || setupChecking.value || authBusy.value !== 'idle',
+  () =>
+    document.querySelector<HTMLElement>('[data-cy="setup-cancel-sign-in"]') ??
+    cardRoot.value?.querySelector<HTMLElement>('[data-cy="provider-cancel-sign-in"]') ??
+    null,
+)
+const connections = ref<InstanceType<typeof ProviderConnections> | null>(null)
+/** A key has one way in: the new-key sheet, which never writes over a saved one. */
+function addKeyInstead(): void {
+  closeSetup()
+  connections.value?.addKey()
 }
 
 /** The setup window at launch asked for this provider's key field: go to it once it is drawn. */
@@ -455,9 +458,9 @@ watch(
   ([asked, read]) => {
     if (asked !== props.provider || !read) return
     keyAsked.value = null
-    toTheKeyField()
+    connections.value?.showKey()
   },
-  { immediate: true },
+  { immediate: true, flush: 'post' },
 )
 
 async function readOwnAccess(): Promise<void> {
@@ -465,11 +468,24 @@ async function readOwnAccess(): Promise<void> {
   if (signInAccess.asked().connectionId !== access.asked().connectionId) await access.check()
 }
 
+/**
+ * The list asks about the connection it reads, so the sign-in is asked here only when it is another
+ * one, or when a sign-in under way has to be asked again once it ends.
+ */
+function checkSignIn(): void {
+  if (
+    props.access === undefined ||
+    authBusy.value !== 'idle' ||
+    signInAccess.asked().connectionId !== access.asked().connectionId
+  )
+    void check()
+}
+
 /** ⚑ The provider said its login moved (a key, a sign-in, a copy): ask again. */
 watch(
   () => props.loginMoved,
   () => {
-    void check()
+    checkSignIn()
     if (props.access === undefined) {
       void readOwnAccess()
     }
@@ -478,7 +494,7 @@ watch(
 
 onMounted(() => {
   if (props.descriptor === undefined) void catalogue.read()
-  void check()
+  checkSignIn()
   if (props.access === undefined) {
     void readOwnAccess()
   }
@@ -488,49 +504,12 @@ watch(programMissing, (missing) => {
   if (!missing) void lists.value.read(props.provider, undefined, { once: true })
 })
 
-/** The plan in the provider's own word, as a person writes it: `max` → *Max*. */
-const plan = computed(() => {
-  const said = signInAuth.value?.state === 'usable' ? signInAuth.value.plan : undefined
-  return said === undefined || said === '' ? null : `${said[0]!.toUpperCase()}${said.slice(1)}`
-})
-
-const dayFormat = localFormat({ day: 'numeric', month: 'long', year: 'numeric' })
-
-/** Names the person's usable sign-in, with expiry only when supplied by the provider. */
-const loginSays = computed<string | null>(() => {
-  const state = signInAuth.value
-  if (state?.state !== 'usable') return null
-  // A saved key this computer can't read starts nothing, so the card says only how to recover.
-  if (keyCantBeRead.value) return null
-  if (state.login === 'api-key') return `Runs on the saved API key.`
-  const facts = [state.account, plan.value === null ? null : `${plan.value} plan`].filter(Boolean)
-  const of = facts.length === 0 ? '' : ` (${facts.join(', ')})`
-  const until = state.expiresAt === null ? '' : `, until ${dayFormat(state.expiresAt)}`
-  return `Runs on your ${props.setup?.tool ?? name.value} login${of}${until}.`
-})
-
-/* ------------------------------------------------------------------ folding */
-
 /**
- * New warnings or refusals reveal folded parts; folding seen words again keeps them folded.
- * Progress, successful gestures and steady usage pace do not reveal a part.
- * The card's top always shows the at-limit line and limits reading.
+ * New warnings reveal folded parts; folding seen words again keeps them folded.
  */
 const whatEachPartSays = computed<Record<ProviderPart, string | null>>(() => {
-  const loginSays = [
-    auth.value !== null && auth.value.state !== 'usable' && auth.value.state !== 'absent'
-      ? auth.value.state
-      : null,
-    authNoticeWarns.value ? authNotice.value : null,
-  ].filter((said): said is string => said !== null)
-  const key = keyStatus.value
   const version = props.version
   return {
-    login: loginSays.length === 0 ? null : loginSays.join(' · '),
-    key:
-      keyRefusedSays.value ??
-      (keySaid.value?.tone === 'warn' ? keySaid.value.text : null) ??
-      (key?.set === true && !key.inUse ? keyInUseSays.value : null),
     version:
       version === null
         ? null
@@ -541,9 +520,7 @@ const whatEachPartSays = computed<Record<ProviderPart, string | null>>(() => {
           : version.version === null
             ? version.reason
             : null,
-    usage: usage.value.tone === 'warn' ? usage.value.text : null,
     resources: resourcesWarn.value,
-    models: modelSaid.value ?? (listSays.value?.tone === 'warn' ? listSays.value.message : null),
   }
 })
 
@@ -557,6 +534,7 @@ watch(
   },
   { immediate: true },
 )
+const detailsOpen = ref(false)
 defineExpose({ beginSetup })
 </script>
 
@@ -568,14 +546,19 @@ defineExpose({ beginSetup })
     data-cy="provider-card"
     :data-provider="props.provider"
   >
-    <!-- Everything above its sections, however much of it there is. -->
-    <div class="card-top">
-      <p v-if="authHint && !programMissing" class="line" data-cy="provider-hint">{{ authHint }}</p>
+    <!-- The provider's own facts: its program, not any connection's. -->
+    <header class="provider-zone">
+      <div class="provider-id">
+        <span class="provider-logo">
+          <ProviderMark :provider="props.provider" :name="name" :mark="mark" />
+        </span>
+        <h2>{{ name }}</h2>
+      </div>
       <p v-if="programMissing && !props.setup?.install" class="line" role="status">
         Reading installation details…
       </p>
       <ProviderInstall
-        v-if="programMissing && props.setup?.install"
+        v-else-if="programMissing && props.setup?.install"
         :tool="props.setup?.tool ?? name"
         :busy="nativeSetup.busy.value"
         :progress="nativeSetup.state.value?.progress ?? ''"
@@ -585,198 +568,40 @@ defineExpose({ beginSetup })
         @install="nativeSetup.install()"
         @cancel="nativeSetup.cancel()"
       />
-      <p
-        v-if="
-          !programMissing &&
-          (usage.tone === 'warn' ||
-            (props.limitsDisplay !== undefined &&
-              [limitsDisplayWords.updating, limitsDisplayWords.unavailable].includes(
-                limitsDisplayLabel(props.limitsDisplay),
-              )))
-        "
-        class="line"
-        :class="{ warn: usage.tone === 'warn' }"
-        :title="usage.title ?? undefined"
-        data-cy="provider-usage-overview"
+      <ProviderBandFacts v-else :version="props.version" :running="resourcesSaid.text" />
+      <button
+        v-if="!programMissing"
+        type="button"
+        class="bb-button provider-act"
+        data-cy="provider-details"
+        @click="detailsOpen = true"
       >
-        {{ usage.text }}
-      </p>
-      <p
-        v-if="atItsLimit && !programMissing"
-        class="at-limit"
-        role="status"
-        :title="props.limit ? usageTitle(props.limit) : undefined"
-        data-cy="provider-at-limit"
-      >
-        <svg class="icon" aria-hidden="true"><use href="#i-clock" /></svg>
-        {{ atItsLimit }}
-      </p>
-      <!-- The steps open where their button stood, so nothing above them moves. -->
-      <section
-        v-if="!programMissing && settingUp"
-        class="part inline-setup"
-        data-cy="provider-inline-setup"
-      >
-        <div class="setup-heading">
-          <h3>{{ hasConnection ? 'Change sign-in or key' : `Set up ${name}` }}</h3>
-          <button
-            type="button"
-            class="bb-button bb-button--quiet"
-            :disabled="setupBusy"
-            @click="closeSetup"
-          >
-            Cancel
-          </button>
-        </div>
-        <ol class="setup-steps" aria-label="Setup steps">
-          <li :aria-current="setupStep === 1 ? 'step' : undefined">1 · Connect</li>
-          <li :aria-current="setupStep === 2 ? 'step' : undefined">2 · Check</li>
-        </ol>
-        <p v-if="!hasConnection" class="line">Sign in or use an API key.</p>
-        <div class="actions">
-          <button
-            type="button"
-            class="bb-button"
-            data-cy="setup-sign-in"
-            :disabled="setupBusy || !canSetUpSignIn"
-            :title="!canSetUpSignIn ? 'Sign-in unavailable.' : undefined"
-            @click="setupSignIn"
-          >
-            Sign in
-          </button>
-          <button
-            type="button"
-            class="bb-button"
-            data-cy="setup-use-key"
-            :disabled="setupBusy"
-            @click="useSetupKey"
-          >
-            Use an API key
-          </button>
-          <button
-            v-if="authBusy === 'signing-in' || nativeSetup.busy.value"
-            type="button"
-            class="bb-button"
-            @click="cancelSignIn"
-          >
-            Cancel sign-in
-          </button>
-        </div>
-        <div v-if="setupExternal && props.setup" class="setup-command">
-          <p class="line">Run this in {{ props.setup.shell }}, then come back.</p>
-          <p v-if="props.setup.signInInstructions" class="line" data-cy="setup-instructions">
-            {{ props.setup.signInInstructions }}
-          </p>
-          <code data-cy="setup-command">{{ props.setup.signInCommand }}</code>
-          <button type="button" class="bb-button" data-cy="setup-copy" @click="copySetupCommand">
-            Copy command
-          </button>
-          <p v-if="setupCopySays" class="line quiet" role="status">{{ setupCopySays }}</p>
-        </div>
-        <label v-if="setupKey" class="setup-key"
-          >API key<input
-            v-model="keyDraft"
-            class="bb-input"
-            type="password"
-            autocomplete="off"
-            :disabled="setupBusy"
-            :placeholder="`Paste your ${name} API key`"
-            data-cy="setup-key-input"
-        /></label>
-        <p v-if="setupKey || keyStatus?.set" class="line quiet">{{ checkSpends }}</p>
-        <template v-if="signIn.state !== 'available' && !setupKey && !props.setup">
-          <p class="line quiet">Sign-in unavailable.</p>
-          <ErrorDetails :detail="signIn.reason" />
-        </template>
-        <ProviderSetupProgress
-          v-if="nativeSignIn"
-          :progress="nativeSetup.state.value?.progress ?? ''"
-          :auth-url="nativeSetup.state.value?.authUrl ?? null"
-          :error="nativeSetup.error.value"
-        />
-        <div class="actions">
-          <button
-            type="button"
-            class="bb-button bb-button--primary"
-            data-cy="setup-check"
-            :disabled="
-              setupBusy ||
-              !(setupKey
-                ? keyStatus?.set || keyDraft.trim()
-                : setupExternal || signInAuth?.state === 'usable')
-            "
-            @click="checkSetup"
-          >
-            {{ setupChecking ? 'Checking…' : 'Check' }}
-          </button>
-        </div>
-        <p v-if="authNotice" class="line" :class="{ warn: authNoticeWarns }" role="status">
-          {{ authNoticeSummary }}
-        </p>
-        <ErrorDetails v-if="authNotice && authNoticeSummary !== authNotice" :detail="authNotice" />
-        <p v-if="setupCheckFailure" class="line warn" role="status">
-          {{ setupCheckFailure }}
-        </p>
-        <p v-if="keySaid" class="line" :class="{ warn: keySaid.tone === 'warn' }" role="status">
-          {{ keySaid.summary ?? keySaid.text }}
-        </p>
-        <ErrorDetails
-          v-if="keySaid?.summary && keySaid.summary !== keySaid.text"
-          :detail="keySaid.text"
-        />
-      </section>
-      <div v-if="!programMissing && offersSetup && !settingUp" class="setup-entry">
-        <p v-if="!hasConnection" class="line">Set up {{ name }}: Sign in or use an API key.</p>
-        <button
-          type="button"
-          class="bb-button"
-          :class="{ 'bb-button--primary': !configured }"
-          data-cy="provider-set-up"
-          @click="beginSetup"
-        >
-          {{ hasConnection ? 'Change sign-in or key' : `Set up ${name}` }}
-        </button>
-      </div>
+        Details
+      </button>
+    </header>
+
+    <div class="connections-zone">
+      <p v-if="authHint && !programMissing" class="line" data-cy="provider-hint">{{ authHint }}</p>
       <ProviderConnections
+        ref="connections"
         :provider="props.provider"
         :name="name"
+        :missing="programMissing"
+        :install-name="props.setup?.tool ?? name"
         :key-auth="auth"
         :sign-in-auth="signInAuth"
         :key-status="keyStatus"
+        :api-key="apiKey"
         :login-moved="props.loginMoved"
-        :keep-controls="
-          setupChecking ||
-          keyBusy ||
-          keyEditing ||
-          keyHasFocus ||
-          authBusy === 'copying' ||
-          authBusy === 'signing-in' ||
-          nativeSetup.busy.value
-        "
+        :keep-controls="controlsBusy || keyHasFocus"
+        :rename-off="controlsBusy"
+        @sign-in="beginSetup"
       >
         <template #sign-in>
-          <ProviderUsagePart
-            v-if="
-              !programMissing && ((readingLines?.length ?? 0) > 0 || signInUsage.tone === 'warn')
-            "
-            :open="isOpen('usage')"
-            :body-id="`${partIds}-usage`"
-            :usage="signInUsage"
-            :readings="signInReadings"
-            :reading-lines="readingLines"
-            :clock="props.clock"
-            @toggle="emit('toggle', 'usage')"
-          />
-          <section
-            v-if="!programMissing && !settingUp"
-            class="connection-details"
-            data-cy="provider-status"
-          >
+          <ProviderLimitLines v-if="!programMissing" v-bind="limitLines" />
+          <section v-if="!programMissing" class="connection-details" data-cy="provider-status">
             <div class="part-body">
               <template v-if="signInAuth?.state === 'usable'">
-                <p v-if="loginSays !== null" class="line" data-cy="provider-account">
-                  {{ loginSays }}
-                </p>
                 <div class="actions">
                   <button
                     type="button"
@@ -793,14 +618,9 @@ defineExpose({ beginSetup })
                     :disabled="setupBusy"
                     @click="signInHere"
                   >
-                    {{ signInAuth.login === 'api-key' ? 'Sign in' : 'Sign in again' }}
+                    Sign in again
                   </button>
-                  <button
-                    v-else-if="signInAuth.login !== 'api-key'"
-                    type="button"
-                    disabled
-                    title="Sign out is not available yet"
-                  >
+                  <button v-else type="button" disabled title="Sign out is not available yet">
                     Sign out
                   </button>
                   <button
@@ -877,13 +697,6 @@ defineExpose({ beginSetup })
                   @sign-in="signInHere"
                   @cancel-sign-in="cancelSignIn"
                 />
-                <p
-                  v-if="keyStatus !== null && !keyStatus.set && !checkRanOutOfTime(signInAuth)"
-                  class="line"
-                  data-cy="provider-key-prompt"
-                >
-                  Or add an API key below.
-                </p>
               </template>
               <p
                 v-if="signInAuth?.state === 'usable' && authNotice"
@@ -903,18 +716,24 @@ defineExpose({ beginSetup })
             </div>
           </section>
         </template>
-        <template #api-key>
-          <ProviderKeyPart
-            v-if="!programMissing && !settingUp"
-            ref="keyPart"
-            :open="isOpen('key')"
-            :body-id="`${partIds}-key`"
+        <template #models="{ connectionId, ready }">
+          <ProviderModelsPart
+            v-if="!programMissing"
+            :provider="props.provider"
+            :connection-id="connectionId"
+            :ready="ready"
             :name="name"
-            :api-key="apiKey"
-            @toggle="emit('toggle', 'key')"
+            :lists="lists"
+            :sign-in="signIn"
+            :reprovision="reprovision"
+            :models-refreshing="
+              modelsRefreshing &&
+              connectionId === compatibilityConnectionId(props.provider, 'sign-in')
+            "
           />
         </template>
         <template #unlisted>
+          <ProviderLimitLines v-if="!programMissing" v-bind="limitLines" />
           <button
             v-if="authBusy === 'signing-in' || nativeSetup.busy.value"
             type="button"
@@ -926,38 +745,144 @@ defineExpose({ beginSetup })
       </ProviderConnections>
     </div>
 
-    <ProviderVersionPart
-      v-if="!programMissing"
-      :open="isOpen('version')"
-      :body-id="`${partIds}-version`"
-      :version="props.version"
-      :configured="configured"
-      @toggle="emit('toggle', 'version')"
-    />
+    <!-- The steps open over the page, so nothing on it moves. -->
+    <OverlayHost v-if="!programMissing && settingUp" label="Add connection" @close="closeSetup">
+      <SheetShell glyph="+" @close="closeSetup">
+        <template #header
+          ><strong>Add connection</strong><small>{{ name }}</small></template
+        >
+        <template #body>
+          <section class="inline-setup" data-cy="provider-inline-setup">
+            <div class="setup-heading">
+              <button
+                type="button"
+                class="bb-button bb-button--quiet"
+                :disabled="setupBusy"
+                @click="closeSetup"
+              >
+                Cancel
+              </button>
+            </div>
+            <ol class="setup-steps" aria-label="Setup steps">
+              <li :aria-current="setupStep === 1 ? 'step' : undefined">1 · Connect</li>
+              <li :aria-current="setupStep === 2 ? 'step' : undefined">2 · Check</li>
+            </ol>
+            <p class="line">Sign in or use an API key.</p>
+            <div class="actions">
+              <button
+                type="button"
+                class="bb-button"
+                data-cy="setup-sign-in"
+                :disabled="setupBusy || !canSetUpSignIn"
+                :title="!canSetUpSignIn ? 'Sign-in unavailable.' : undefined"
+                @click="setupSignIn"
+              >
+                Sign in
+              </button>
+              <button
+                v-if="canCopySignIn"
+                type="button"
+                class="bb-button"
+                data-cy="sign-in-reprovision"
+                :disabled="setupBusy"
+                @click="copyMachineSignIn"
+              >
+                {{ authBusy === 'copying' ? 'Copying…' : COPY_MACHINE_SIGN_IN }}
+              </button>
+              <button
+                type="button"
+                class="bb-button"
+                data-cy="setup-use-key"
+                :disabled="setupBusy"
+                @click="addKeyInstead"
+              >
+                Use an API key
+              </button>
+              <button
+                v-if="authBusy === 'signing-in' || nativeSetup.busy.value"
+                type="button"
+                class="bb-button"
+                data-cy="setup-cancel-sign-in"
+                @click="cancelSignIn"
+              >
+                Cancel sign-in
+              </button>
+            </div>
+            <div v-if="setupExternal && props.setup" class="setup-command">
+              <p class="line">Run this in {{ props.setup.shell }}, then come back.</p>
+              <p v-if="props.setup.signInInstructions" class="line" data-cy="setup-instructions">
+                {{ props.setup.signInInstructions }}
+              </p>
+              <code data-cy="setup-command">{{ props.setup.signInCommand }}</code>
+              <button
+                type="button"
+                class="bb-button"
+                data-cy="setup-copy"
+                @click="copySetupCommand"
+              >
+                Copy command
+              </button>
+              <p v-if="setupCopySays" class="line quiet" role="status">{{ setupCopySays }}</p>
+            </div>
+            <template v-if="signIn.state !== 'available' && !props.setup">
+              <p class="line quiet">Sign-in unavailable.</p>
+              <ErrorDetails :detail="signIn.reason" />
+            </template>
+            <ProviderSetupProgress
+              v-if="nativeSignIn"
+              :progress="nativeSetup.state.value?.progress ?? ''"
+              :auth-url="nativeSetup.state.value?.authUrl ?? null"
+              :error="nativeSetup.error.value"
+            />
+            <div class="actions">
+              <button
+                type="button"
+                class="bb-button bb-button--primary"
+                data-cy="setup-check"
+                :disabled="setupBusy || !(setupExternal || signInAuth?.state === 'usable')"
+                @click="checkSetup"
+              >
+                {{ setupChecking ? 'Checking…' : 'Check' }}
+              </button>
+            </div>
+            <p v-if="authNotice" class="line" :class="{ warn: authNoticeWarns }" role="status">
+              {{ authNoticeSummary }}
+            </p>
+            <ErrorDetails
+              v-if="authNotice && authNoticeSummary !== authNotice"
+              :detail="authNotice"
+            />
+            <p v-if="setupCheckFailure" class="line warn" role="status">
+              {{ setupCheckFailure }}
+            </p>
+          </section>
+        </template>
+      </SheetShell>
+    </OverlayHost>
 
-    <!-- Show this provider's running-agent count, memory and CPU on one line. -->
-    <ProviderResourcesPart
-      v-if="!programMissing"
-      :open="isOpen('resources')"
-      :body-id="`${partIds}-resources`"
-      :resources="props.resources"
-      :resources-paused="props.resourcesPaused"
-      :resources-says="resourcesSaid"
-      @toggle="emit('toggle', 'resources')"
-    />
-
-    <ProviderModelsPart
-      v-if="!programMissing"
-      :open="isOpen('models')"
-      :body-id="`${partIds}-models`"
+    <ProviderDetailsSheet
+      v-if="detailsOpen"
       :provider="props.provider"
       :name="name"
-      :lists="lists"
-      :list-says="listSays"
-      :models-refreshing="modelsRefreshing"
-      v-model:said="modelSaid"
-      @toggle="emit('toggle', 'models')"
-    />
+      @close="detailsOpen = false"
+      @check="aPersonChecksAgain()"
+    >
+      <ProviderVersionPart
+        :open="isOpen('version')"
+        :body-id="`${partIds}-version`"
+        :version="props.version"
+        :configured="configured"
+        @toggle="emit('toggle', 'version')"
+      />
+      <ProviderResourcesPart
+        :open="isOpen('resources')"
+        :body-id="`${partIds}-resources`"
+        :resources="props.resources"
+        :resources-paused="props.resourcesPaused"
+        :resources-says="resourcesSaid"
+        @toggle="emit('toggle', 'resources')"
+      />
+    </ProviderDetailsSheet>
   </article>
   <LoadingCards v-else-if="catalogueState.state === 'loading'" :count="1" />
   <div v-else data-cy="provider-catalogue-status" role="status">

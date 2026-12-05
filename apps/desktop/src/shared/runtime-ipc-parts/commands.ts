@@ -343,7 +343,11 @@ export type RuntimeCommand =
   | { kind: 'capabilities' }
   | { kind: 'providerCatalogue' }
   | { kind: 'providerConnections' }
+  | { kind: 'connectionKinds'; provider: Provider }
+  | { kind: 'connectionViews'; provider?: Provider }
   | ({ kind: 'updateProviderConnection' } & UpdateProviderConnectionInput)
+  | { kind: 'addProviderConnection'; provider: Provider; name: string; key: string }
+  | { kind: 'removeProviderConnection'; provider: Provider; connectionId: string }
   /**
    * 🔴 **D-042 · R3 — the one list a person picks from**, for one provider and one agent
    * ({@link ModelList}). ⚑ `profileId` absent is BroBot's own.
@@ -359,16 +363,16 @@ export type RuntimeCommand =
   /** ⚑ **D-042 · R3 — a person takes a model they added off the list.** */
   | { kind: 'deleteHandAddedModel'; provider: Provider; model: string }
   /** 🔒 **Where a provider's API key stands** ({@link ApiKeyStatus}) — never the key. */
-  | { kind: 'apiKeyStatus'; provider: Provider }
+  | { kind: 'apiKeyStatus'; provider: Provider; connectionId?: string }
   /**
    * 🔒 **A person keeps an API key for a provider**, replacing any before it. The one time a key
    * crosses the wire, and only this way: nothing ever sends one back.
    */
-  | { kind: 'setApiKey'; provider: Provider; key: string }
+  | { kind: 'setApiKey'; provider: Provider; key: string; connectionId?: string }
   /** 🔒 **A person stops using a provider's API key**; the provider runs on its login again. */
-  | { kind: 'removeApiKey'; provider: Provider }
+  | { kind: 'removeApiKey'; provider: Provider; connectionId?: string }
   /** 🔒 **A person asks the provider whether it accepts the key that is set** ({@link ApiKeyCheck}). */
-  | { kind: 'checkApiKey'; provider: Provider }
+  | { kind: 'checkApiKey'; provider: Provider; connectionId?: string }
   /** ⚑ **Each provider's program as this install bundles it** ({@link ProviderVersion}). */
   | { kind: 'providerVersions' }
   /** Every rule an *Always allow* kept beyond its conversation, file by file ({@link KeptRules}). */

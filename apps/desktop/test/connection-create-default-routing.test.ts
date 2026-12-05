@@ -4,7 +4,7 @@ import { type ModelChoice } from '@brobot2/runtime'
 import { FakeRuntime } from '@brobot2/runtime/testing'
 import { providerRecord, type Provider, type ProviderConnection } from '@brobot2/shared'
 import { RuntimeHost, type RuntimeHostDeps } from '../src/main/runtime/runtime-host'
-import { ModelCatalogues } from '../src/main/connections/catalogues'
+import { ModelCatalogues } from '../src/main/models/catalogues'
 import { ProviderConnectionUnavailable } from '../src/main/connections/records'
 import { deriveProviderHome } from '../src/main/connections/homes'
 import { agentToolsFor } from '../src/main/runtime/agent-tools'
@@ -13,6 +13,8 @@ import { STAND_IN_PROFILE } from '../src/shared/model-choice'
 import { aServiceWorld, type AServiceWorld } from './helpers/a-service-world'
 import { callOn } from './helpers/call-tool'
 import { fixtureProviderConfig, neutralHostDeps } from './lib/host-fixture'
+import { withADoor } from './helpers/a-door'
+import type { DoorPieces } from './helpers/a-door'
 
 let world: AServiceWorld
 let host: RuntimeHost
@@ -60,7 +62,7 @@ async function fixture(
       .run(row.id, row.provider, row.name, row.authMethod, row.credentialSource)
   const a = rows.find((row) => row.id === `${owner}-a`)!
   const b = rows.find((row) => row.id === `${owner}-b`)!
-  const resolve = vi.fn<NonNullable<RuntimeHostDeps['connectionFor']>>((provider, id) => {
+  const resolve = vi.fn<NonNullable<DoorPieces['connectionFor']>>((provider, id) => {
     const found = rows.find(
       (row) =>
         row.provider === provider && (row.id === (id ?? `${provider}:sign-in`) || row.name === id),
@@ -99,34 +101,36 @@ async function fixture(
       })
     return result
   }
-  const home = (provider: Provider, profileId: string, row?: ProviderConnection) => {
-    const path = deriveProviderHome(world.folder, { provider, profileId, connectionId: row?.id })
+  const home = (provider: Provider, profileId: string) => {
+    const path = deriveProviderHome(world.folder, { provider, profileId })
     mkdirSync(path, { recursive: true })
     return path
   }
-  const prepare = vi.fn<NonNullable<RuntimeHostDeps['prepareProviderLaunch']>>(
+  const prepare = vi.fn<NonNullable<DoorPieces['prepareProviderLaunch']>>(
     async (provider, profileId, row) => {
       const runtime = new FakeRuntime(provider)
       vi.spyOn(runtime, 'listModels').mockResolvedValue(models(provider, row))
-      return { home: home(provider, profileId, row), runtime }
+      return { home: home(provider, profileId), runtime }
     },
   )
   let number = 0
-  host = new RuntimeHost({
-    ...neutralHostDeps(() => world.folder),
-    store: world.store,
-    createRuntime: (provider) => new FakeRuntime(provider),
-    prepareProviderHome: async (provider, profileId) => home(provider, profileId),
-    providerHomePath: (provider, profileId) => home(provider, profileId),
-    prepareProviderLaunch: prepare,
-    ...(options.resolver === false ? {} : { connectionFor: resolve }),
-    listConnections: () => rows,
-    providerVersions: versions,
-    listProfiles: () => ['brobot', 'caller', 'defaults'],
-    resolveCwd: () => world.folder,
-    readProviderConfig: fixtureProviderConfig,
-    newSessionId: () => `fictional-creator-${++number}`,
-  })
+  host = new RuntimeHost(
+    withADoor({
+      ...neutralHostDeps(() => world.folder),
+      store: world.store,
+      createRuntime: (provider) => new FakeRuntime(provider),
+      prepareProviderHome: async (provider, profileId) => home(provider, profileId),
+      providerHomePath: (provider, profileId) => home(provider, profileId),
+      prepareProviderLaunch: prepare,
+      ...(options.resolver === false ? {} : { connectionFor: resolve }),
+      listConnections: () => rows,
+      providerVersions: versions,
+      listProfiles: () => ['brobot', 'caller', 'defaults'],
+      resolveCwd: () => world.folder,
+      readProviderConfig: fixtureProviderConfig,
+      newSessionId: () => `fictional-creator-${++number}`,
+    }),
+  )
   const created = await host.createSession(
     { provider: caller, profileId: 'caller', connectionId: `${caller}:sign-in`, cwd: world.folder },
     world.window,

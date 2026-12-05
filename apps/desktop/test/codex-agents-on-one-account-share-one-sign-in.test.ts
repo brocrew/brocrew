@@ -13,8 +13,8 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { codexCopyIdentityIn } from '@brobot2/runtime/codex'
+import { DEFAULT_PROFILE_ID } from '../src/main/profiles'
 import {
-  DEFAULT_PROFILE_ID,
   createProviderAuthOps,
   deriveProviderHome,
   prepareProviderHome,

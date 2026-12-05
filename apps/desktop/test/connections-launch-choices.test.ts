@@ -7,6 +7,7 @@ import type { RuntimeHostDeps } from '../src/main/runtime/runtime-host'
 import type { ApiKeyStatus } from '../src/shared/runtime-ipc'
 import { RecordingSink } from './lib/host-fixture'
 import { aServiceWorld, type AServiceWorld } from './helpers/a-service-world'
+import { withADoor, type DoorPieces } from './helpers/a-door'
 
 let world: AServiceWorld
 beforeEach(() => {
@@ -25,15 +26,16 @@ function fixture(provider: Provider) {
   world.anAgent('moss', 'normal', provider)
   const host = world.aHost()
   const deps = Reflect.get(host, 'deps') as RuntimeHostDeps
-  deps.listConnections = () =>
+  const listConnections: DoorPieces['listConnections'] = () =>
     (['claude', 'codex'] as const).flatMap((name) => listProviderConnections(world.db, name))
-  deps.connectionFor = (name, connectionId) =>
+  const connectionFor: DoorPieces['connectionFor'] = (name, connectionId) =>
     resolveProviderConnection(world.db, {
       provider: name,
       connectionId,
       keySaved: true,
       signInHeld: () => true,
     })
+  deps.door = withADoor({ ...deps, listConnections, connectionFor }).door
   const models = vi.spyOn(host, 'modelList').mockResolvedValue({
     provider,
     models: [],

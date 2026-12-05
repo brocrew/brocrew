@@ -28,9 +28,8 @@ export function compatibilityConnectionId(
 }
 
 /**
- * The two built-in modes retain the existing local home and provider catalogue. A key using
- * that default home is accepted under the existing local account/machine compatibility rule.
- * Separating these modes later requires a migration of their recorded homes.
+ * An added connection's id, for what it keeps of its own. Every connection, the built-in ones too,
+ * has its own model list; all of a provider's connections share one program folder.
  */
 export function additionalConnectionId(
   provider: Provider,

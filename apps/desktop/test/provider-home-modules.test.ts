@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { createCodexModule } from '../src/main/providers/codex'
+import { bindCodexModule } from '../src/main/providers'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import * as codexRuntimeModule from '@brobot2/runtime/codex'
 import { ScriptedAppServer } from './lib/scripted-codex-host'
@@ -63,7 +63,7 @@ it('overlapping legacy cleanups converge to OAuth without reading the global key
     rmSync(join(home, 'auth.json'), { force: true })
     return { ok: true as const, authMethod: null }
   })
-  const module = createCodexModule(homePaths(root, home), {
+  const module = bindCodexModule(homePaths(root, home), {
     runtime: { command: () => '/fictional/codex' },
     home: {
       provisionHome: () => {
@@ -117,7 +117,7 @@ it('a refused legacy cleanup retains its stamp for retry and leaves another home
       return { ok: true, authMethod: null }
     })
   const copy = vi.fn(() => writeFileSync(join(home, 'auth.json'), '{"auth_mode":"chatgpt"}'))
-  const module = createCodexModule(homePaths(root, home, ['fern', 'moss']), {
+  const module = bindCodexModule(homePaths(root, home, ['fern', 'moss']), {
     runtime: { command: () => '/fictional/codex' },
     home: { provisionHome: () => {}, key: { current, change }, provisionCodexAuth: copy },
     auth: { command: () => '/fictional/codex' },
@@ -151,7 +151,7 @@ for (const error of [
     const home = join(root, 'fern', 'codex')
     const provision = vi.fn()
     const change = vi.fn()
-    const module = createCodexModule(homePaths(root, home), {
+    const module = bindCodexModule(homePaths(root, home), {
       runtime: { command: () => '/fictional/codex' },
       home: {
         provisionHome: provision,
@@ -204,7 +204,7 @@ for (const oldApiCopy of [false, true]) {
       rmSync(join(target, 'auth.json'))
       return { ok: true as const, authMethod: null }
     })
-    const module = createCodexModule(homePaths(root, home), {
+    const module = bindCodexModule(homePaths(root, home), {
       runtime: { command: () => '/fictional/codex' },
       home: {
         provisionHome: () => {},
@@ -384,13 +384,14 @@ describe('bound provider home modules', () => {
 
   it('constructs a fresh runtime per launch and asks only its own program', () => {
     const state = fixture()
-    const first = state.modules.claude.createRuntime()
-    const second = state.modules.claude.createRuntime()
+    const prepared = { connectionId: 'fictional', revision: 0, folder: '/fictional', start: {} }
+    const first = state.modules.claude.runtimeFor(prepared)
+    const second = state.modules.claude.runtimeFor(prepared)
     expect(first).not.toBe(second)
     expect(first.provider).toBe('claude')
     expect(state.program).toHaveBeenCalledTimes(2)
     expect(state.command).not.toHaveBeenCalled()
-    const other = state.modules.codex.createRuntime()
+    const other = state.modules.codex.runtimeFor(prepared)
     expect(other.provider).toBe('codex')
     expect(state.command).toHaveBeenCalledTimes(1)
     expect(state.key).not.toHaveBeenCalled()
@@ -441,7 +442,7 @@ for (const available of [true, false]) {
       const copy = vi.fn()
       const server = new ScriptedAppServer(home)
       vi.spyOn(codexRuntimeModule, 'createSpawnTransportFactory').mockReturnValue(() => server)
-      const module = createCodexModule(homePaths(root, home), {
+      const module = bindCodexModule(homePaths(root, home), {
         runtime: { command: () => '/fictional/codex' },
         home: {
           provisionHome: (_root, target) => {

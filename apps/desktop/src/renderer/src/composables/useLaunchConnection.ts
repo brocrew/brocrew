@@ -1,5 +1,8 @@
 import { computed, onMounted, watch } from 'vue'
-import { additionalConnectionId } from '@brobot2/shared/provider-connections'
+import {
+  additionalConnectionId,
+  compatibilityConnectionId,
+} from '@brobot2/shared/provider-connections'
 import type { NewConversationProps } from '../lib/new-conversation-props'
 import { useModelLists } from './useModelLists'
 
@@ -8,6 +11,8 @@ export function useLaunchConnection(
   props: Readonly<NewConversationProps> & {
     readonly providerReadiness: NonNullable<NewConversationProps['providerReadiness']> | null
   },
+  /** Drops the connection the form holds, with the model picked on it. */
+  forgetThePick: () => void,
 ) {
   /** ⚑ **The window's model lists** — see {@link props.lists}. */
   const lists = computed(() => props.lists ?? useModelLists())
@@ -53,6 +58,14 @@ export function useLaunchConnection(
       (modelMatchesProvider.value ? props.choices.connectionId : undefined) ??
       additionalConnectionId(props.defaultProvider, readConnectionId.value),
   )
+  /** A held key pick the saved connections no longer offer: its key or the connection is gone. */
+  const heldPickIsGone = computed(() => {
+    const held = modelMatchesProvider.value ? props.choices.connectionId : undefined
+    if (held === undefined || props.team) return false
+    if (held === compatibilityConnectionId(props.defaultProvider, 'sign-in')) return false
+    const offered = lists.value.choices(props.defaultProvider)?.connections
+    return offered !== undefined && !offered.some(({ id }) => id === held)
+  })
   /**
    * Whether there is a connection to show a picker for: one the person chose, the one read when it
    * can run, or another of its provider's while it cannot.
@@ -66,6 +79,7 @@ export function useLaunchConnection(
       ),
   )
   onMounted(() => {
+    watch(heldPickIsGone, (gone) => gone && forgetThePick(), { immediate: true })
     watch(
       [() => props.defaultProvider, () => props.team?.profileId, readConnectionId, lists],
       () => {

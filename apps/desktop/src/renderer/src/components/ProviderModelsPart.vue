@@ -1,36 +1,53 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
-import type { Provider } from '../../../shared/runtime-ipc'
+import { computed, onMounted, ref } from 'vue'
+import type { CapabilityStatus, Provider } from '../../../shared/runtime-ipc'
 import { theListedRow } from '../../../shared/model-choice'
-import type { modelListSays } from '../lib/provider-card-says'
+import { modelListSays } from '../lib/provider-card-says'
 import { inTheListsSpelling, theFormStartsOn, type ModelLists } from '../lib/model-lists'
-import CardSection from './CardSection.vue'
 import ErrorDetails from './ErrorDetails.vue'
 import LoadingCards from './LoadingCards.vue'
 
 /** A provider card's Models part: what new conversations start on, the list, and a person's own. */
 const props = defineProps<{
-  open: boolean
-  bodyId: string
   provider: Provider
+  /** The connection whose models these are; the provider's default when not named. */
+  connectionId?: string
+  /** That connection reads Ready. */
+  ready?: boolean
   name: string
   lists: ModelLists
-  /** What the part says over its list, which the card also reads to open for a warning. */
-  listSays: ReturnType<typeof modelListSays>
+  signIn: CapabilityStatus
+  reprovision: CapabilityStatus
   /** The card is reading the list again after a new connection. */
   modelsRefreshing: boolean
 }>()
 
-const emit = defineEmits<{ toggle: [] }>()
+/** The answer to a person's add or remove. */
+const modelSaid = ref<string | null>(null)
 
-/** The answer to a person's add or remove, which a folded part opens for. */
-const modelSaid = defineModel<string | null>('said', { required: true })
-
-const held = computed(() => props.lists.held(props.provider))
+const held = computed(() => props.lists.held(props.provider, undefined, props.connectionId))
+onMounted(() => {
+  if (props.connectionId !== undefined)
+    void props.lists.read(props.provider, undefined, {
+      once: true,
+      connectionId: props.connectionId,
+    })
+})
 const list = computed(() => (held.value?.state === 'answered' ? held.value.list : null))
+/** What this connection's own list says over its rows. */
+const listSays = computed(() =>
+  modelListSays({
+    held: held.value,
+    refreshing: props.modelsRefreshing,
+    name: props.name,
+    signIn: props.signIn,
+    reprovision: props.reprovision,
+    ready: props.ready,
+  }),
+)
 
 const startsOn = computed(() => {
-  const pair = theFormStartsOn(props.lists.choices(props.provider))
+  const pair = theFormStartsOn(props.lists.choices(props.provider, undefined, props.connectionId))
   if (pair === null) return `${props.name}’s own default`
   const model = inTheListsSpelling(list.value, pair.model)
   return pair.effort === null ? model : `${model} · ${pair.effort}`
@@ -72,28 +89,13 @@ async function removeModel(id: string): Promise<void> {
 }
 
 function readModelsAgain(): void {
-  void props.lists.read(props.provider)
+  void props.lists.read(props.provider, undefined, { connectionId: props.connectionId })
 }
 </script>
 
 <template>
-  <CardSection
-    class="provider-part"
-    data-cy="provider-models"
-    :data-open="open"
-    heading
-    accent
-    icon="#i-list"
-    :open="open"
-    :body-id="bodyId"
-    @toggle="emit('toggle')"
-  >
-    <template #title>Models</template>
-    <p v-if="list" class="line starts-on" data-cy="provider-starts-on">
-      <svg class="icon" aria-hidden="true"><use href="#i-spark" /></svg>
-      Starts on <strong>{{ startsOn }}</strong>
-      <span v-if="startsOnWhy" class="quiet"> {{ startsOnWhy }}</span>
-    </p>
+  <section class="models-part" data-cy="provider-models">
+    <h3 class="models-heading">Models and efforts</h3>
     <LoadingCards v-if="held === null || held.state === 'asking'" :count="2" />
     <p
       v-else-if="listSays?.message"
@@ -125,10 +127,14 @@ function readModelsAgain(): void {
         :data-model="row.id"
         :title="row.description ?? row.id"
       >
-        <span class="model-name">{{ row.label }}</span>
-        <span v-if="row.resolvesTo" class="tag">→ {{ row.resolvesTo }}</span>
-        <span v-if="row.isDefault" class="tag">default</span>
-        <span v-if="row.addedBy === 'a-person'" class="tag">added by you</span>
+        <span class="model-name">
+          {{ row.label }}
+          <span v-if="row.resolvesTo" class="tag">→ {{ row.resolvesTo }}</span>
+          <span v-if="row.addedBy === 'a-person'" class="tag">added by you</span>
+        </span>
+        <span class="tag model-efforts">{{
+          (row.efforts ?? []).map((effort) => effort.label).join(' · ') || 'No effort levels'
+        }}</span>
         <button
           v-if="row.addedBy === 'a-person'"
           class="delete"
@@ -142,6 +148,9 @@ function readModelsAgain(): void {
         </button>
       </li>
     </ul>
+    <p v-if="list" class="line quiet" data-cy="provider-starts-on">
+      Starts on {{ startsOn }}{{ startsOnWhy === '' ? '' : ` ${startsOnWhy}` }}
+    </p>
     <form v-if="adding" class="key-form" @submit.prevent="addModel">
       <input
         v-model="addName"
@@ -163,7 +172,7 @@ function readModelsAgain(): void {
       + Add a {{ name }} model…
     </button>
     <p v-if="modelSaid" class="line warn" role="status">{{ modelSaid }}</p>
-  </CardSection>
+  </section>
 </template>
 
 <style scoped src="./ProviderCard.css"></style>

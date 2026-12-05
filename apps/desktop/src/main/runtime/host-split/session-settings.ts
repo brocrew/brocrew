@@ -16,8 +16,8 @@ import type {
   ReportedModel,
 } from '../../../shared/model-choice-contracts'
 import { resolveReasoningEffort, theDefaultByName } from '@brobot2/runtime'
-import type { TheListAsked } from '../../connections/model-rails'
-import { DEFAULT_PROFILE_ID } from '../../connections/homes'
+import type { TheListAsked } from '../../models/model-rails'
+import { DEFAULT_PROFILE_ID } from '../../profiles'
 import {
   theListedRow,
   theEffortsOf,
@@ -30,7 +30,7 @@ import type { RecordedSession, SessionStore } from '../../db/session-store'
 import { whyNoSettingForItsNextStart } from './reopens'
 import type { HostedSession } from './hosted-session'
 import { onItsWayOut, type SessionSlot } from './session-slot'
-import type { ModelCatalogues } from '../../connections/catalogues'
+import type { ModelCatalogues } from '../../models/catalogues'
 import type { RuntimeHostDeps } from '../host-dependencies'
 import type { SessionSettingRows } from '../../database/session-settings'
 
@@ -55,8 +55,11 @@ interface SessionSettingsHost {
 }
 
 type SessionSettingsDeps = {
-  readonly store: Pick<SessionStore, 'connectionOf' | 'findLive' | 'recordedOne' | 'whatItRunsOn'>
-} & Pick<RuntimeHostDeps, 'connectionFor' | 'readProviderConfig'>
+  readonly store: Pick<
+    SessionStore,
+    'connectionOf' | 'findLive' | 'modelChoiceOf' | 'recordedOne' | 'whatItRunsOn'
+  >
+} & Pick<RuntimeHostDeps, 'door' | 'readProviderConfig'>
 
 type SettingChange =
   | { kind: 'model'; model: string | undefined; connectionId?: string }
@@ -332,7 +335,13 @@ export class SessionSettings {
         thePick:
           list === null || overtaken
             ? null
-            : await this.aPersonPickedItFor(recorded.provider, recorded.profileId, pair, list),
+            : await this.aPersonPickedItFor(
+                sessionId,
+                recorded.provider,
+                recorded.profileId,
+                pair,
+                list,
+              ),
       }
     }
     const session = this.host.require(sessionId, by)
@@ -356,6 +365,7 @@ export class SessionSettings {
         list === null
           ? null
           : await this.aPersonPickedItFor(
+              sessionId,
               session.provider,
               session.profileId,
               row?.model == null ? null : { model: row.model, effort: row.reasoningEffort },
@@ -428,6 +438,7 @@ export class SessionSettings {
       list === null
         ? null
         : await this.aPersonPickedItFor(
+            sessionId,
             session.provider,
             session.profileId,
             model.requested === undefined
@@ -470,7 +481,7 @@ export class SessionSettings {
     if (provider === undefined) throw new Error('there is no record of this conversation here')
     const requestedConnection =
       change.kind === 'model' && change.connectionId !== undefined
-        ? (this.deps.connectionFor?.(provider, change.connectionId)?.id ?? change.connectionId)
+        ? (this.deps.door?.chosen(provider, change.connectionId)?.id ?? change.connectionId)
         : undefined
     const connectionId = requestedConnection ?? this.deps.store.connectionOf(sessionId)
     const scope: [] | [string] = connectionId == null ? [] : [connectionId]
@@ -550,6 +561,7 @@ export class SessionSettings {
    * default is said from the write itself, so an agent with no row of its own is never told it.
    */
   private async aPersonPickedItFor(
+    conversation: string,
     provider: Provider,
     profileSlug: string | null,
     pair: ModelAndEffort | null,
@@ -570,7 +582,11 @@ export class SessionSettings {
     const saved =
       profileSlug === null
         ? null
-        : await writes.saveModelChoice(profileSlug, { provider, ...listed }, this.host.now())
+        : await writes.saveModelChoice(
+            profileSlug,
+            { provider, ...listed, ...this.inPlaceOfARemovedDefault(conversation, profileSlug) },
+            this.host.now(),
+          )
     if (saved?.kind !== 'saved') await writes.recordLastPick(provider, listed, this.host.now())
     this.host.theWorldMoved('agents')
     if (saved?.kind === 'saved') return { itsAgentsDefault: true, theLastPick: true }
@@ -582,6 +598,21 @@ export class SessionSettings {
           ? 'its-agent-runs-on-another-provider'
           : 'it-names-no-agent',
     }
+  }
+
+  /**
+   * A default on a removed connection can start nothing, so a pick takes its conversation's
+   * connection with it; a live default keeps its own.
+   */
+  private inPlaceOfARemovedDefault(
+    conversation: string,
+    profileSlug: string,
+  ): { readonly connectionId?: string } {
+    const held = this.deps.store.modelChoiceOf(profileSlug)
+    if (held?.connectionId === undefined) return {}
+    if (this.deps.door?.removed(held.provider, held.connectionId) === undefined) return {}
+    const connectionId = this.deps.store.connectionOf(conversation)
+    return connectionId === null ? {} : { connectionId }
   }
 
   /**

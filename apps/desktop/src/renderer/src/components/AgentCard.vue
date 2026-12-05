@@ -34,6 +34,8 @@ export interface FromThePane {
   readonly compaction?: CompactionFacts | null | undefined
   /** ⚑ **F093** · `true` where "What this agent receives" can open — absent draws no button. */
   readonly canOpenInputs?: boolean | undefined
+  /** BroBot's tools in this conversation and their viewer — absent until they are reported. */
+  readonly tools?: { count: number; title: string; open: () => void } | undefined
 }
 </script>
 
@@ -632,6 +634,19 @@ const fileManager = fileManagerHere()
     >
       <svg class="icon" aria-hidden="true"><use href="#i-info" /></svg>
       Instructions, memory and tools
+    </button>
+    <button
+      v-if="props.fromPane?.tools"
+      type="button"
+      class="bb-button bb-button--quiet inputs-door"
+      :title="props.fromPane.tools.title"
+      data-cy="open-session-tools"
+      :data-count="props.fromPane.tools.count"
+      @click="props.fromPane.tools.open()"
+    >
+      <svg class="icon" aria-hidden="true"><use href="#i-tool" /></svg>
+      Tools
+      <span class="bb-chip" data-cy="session-tools-count">{{ props.fromPane.tools.count }}</span>
     </button>
 
     <!-- ⚑ **3 · Whatever else is known about it**, and the caller's slot at the end. ⚠️ On the

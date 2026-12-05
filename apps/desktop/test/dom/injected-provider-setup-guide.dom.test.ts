@@ -104,7 +104,6 @@ it('the real Providers screen displays selected tool, command and supplied instr
   m.q('provider-inline-setup').querySelector<HTMLButtonElement>('.setup-heading > button')!.click()
   await settle()
   expect(m.host.querySelector('[data-cy="provider-inline-setup"]')).toBeNull()
-  expect(m.q('provider-card').textContent).toContain('Set up Fern')
   expect(m.q('provider-card').textContent).not.toContain('Ambient')
 })
 

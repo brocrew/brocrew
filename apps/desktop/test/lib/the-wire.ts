@@ -236,7 +236,7 @@ export function everythingOverTheWire<T>(stub: T, prefix = 'api', depth = 0): T 
     }
     changed = true
     const answer = member as (...args: unknown[]) => unknown
-    wrapped[name] = (...args: unknown[]): unknown => {
+    const carry = (...args: unknown[]): unknown => {
       // ⛔ **It REJECTS rather than throwing, and that is `221`'s line about this exact boundary**:
       // *"`ipcRenderer.invoke` returns a rejected promise and a synchronous throw travels
       // differently through a caller that forgot to await."* ⚠️ Electron's `invoke` is an `async`
@@ -255,6 +255,8 @@ export function everythingOverTheWire<T>(stub: T, prefix = 'api', depth = 0): T 
       }
       return answer(...carried)
     }
+    // What was wrapped stays reachable, so a made-up host can look without counting as a call.
+    wrapped[name] = Object.assign(carry, { wrappedAnswer: answer })
   }
   return changed ? (wrapped as T) : stub
 }

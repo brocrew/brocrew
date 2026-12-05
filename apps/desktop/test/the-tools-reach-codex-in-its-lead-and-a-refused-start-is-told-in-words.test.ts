@@ -400,10 +400,6 @@ function context(over: Partial<InstructionContext> = {}): InstructionContext {
 /** The first sentence of the instructions' own clause that no namespace sentence may carry. */
 const A_CLAUSE_OF_THE_INSTRUCTIONS = 'A conversation’s address is the label of its first task'
 
-// ─────────────────────────────────────────────────────────────────────────────
-// §1 · what Codex is handed on thread/start
-// ─────────────────────────────────────────────────────────────────────────────
-
 describe('§1 · the namespace Codex is handed', () => {
   const cleanup: (() => Promise<void> | void)[] = []
   let app: Harness
@@ -458,10 +454,6 @@ describe('§1 · the namespace Codex is handed', () => {
     expect(held.instructions).toContain(A_CLAUSE_OF_THE_INSTRUCTIONS)
   })
 })
-
-// ─────────────────────────────────────────────────────────────────────────────
-// §2 · which provider is told the instructions in text, and the section it makes
-// ─────────────────────────────────────────────────────────────────────────────
 
 describe('§2 · the tools’ words as a section of this conversation’s text', () => {
   it('toolsToldInTextFor gives the instructions to Codex and nothing to Claude', () => {
@@ -545,10 +537,6 @@ describe('§2 · the tools’ words as a section of this conversation’s text',
     }
   })
 })
-
-// ─────────────────────────────────────────────────────────────────────────────
-// §3 · the lead a Codex life carries
-// ─────────────────────────────────────────────────────────────────────────────
 
 describe('§3 · the lead a Codex life carries', () => {
   const cleanup: (() => Promise<void> | void)[] = []
@@ -722,10 +710,6 @@ describe('§3 · the lead a Codex life carries', () => {
   })
 })
 
-// ─────────────────────────────────────────────────────────────────────────────
-// §4 · the two types, and how they are found
-// ─────────────────────────────────────────────────────────────────────────────
-
 describe('§4 · StartRefused and StartFailed', () => {
   const refusedWith = (words: string | null): StartRefused =>
     new StartRefused('codex', 'thread/start', words, { cause: new Error('x') })
@@ -786,10 +770,6 @@ describe('§4 · StartRefused and StartFailed', () => {
   })
 })
 
-// ─────────────────────────────────────────────────────────────────────────────
-// §5 · the adapter: which launch failure becomes which type
-// ─────────────────────────────────────────────────────────────────────────────
-
 describe('§5 · Codex’s own launch failures, as the app reads them', () => {
   const cleanup: (() => Promise<void> | void)[] = []
   afterEach(async () => {
@@ -827,6 +807,30 @@ describe('§5 · Codex’s own launch failures, as the app reads them', () => {
     const SAID_AT_RESUME = `failed to load thread history for thread ${THREAD}: Too many open files (os error 24)`
     const openCodex = () =>
       app.host.createSession({ provider: 'codex', approvalMode: 'auto', cwd: app.root }, app.window)
+
+    it.each([
+      'MCP startup failed: timed out awaiting tools/list after 30s',
+      'MCP client startup timed out after 30s',
+      'timed out handshaking with MCP server after 30s: deadline has elapsed',
+    ])('says to try again after the owned relay fails with %s', async (reason) => {
+      vi.spyOn(console, 'warn').mockImplementation(() => {})
+      const message = `required MCP servers failed to initialize: brobot: ${reason}`
+      const retry = 'BroCrew’s tools didn’t load in time. Try again.'
+
+      script.refuse = { method: 'thread/start', message }
+      await expect(openCodex()).rejects.toThrow(retry)
+      expect(app.host.sessionIds).toEqual([])
+
+      script.refuse = null
+      const { sessionId } = await openCodex()
+      await app.host.close(sessionId, app.window)
+      script.refuse = { method: 'thread/resume', message }
+      await expect(app.host.resumeSession(sessionId, app.window)).rejects.toThrow(retry)
+
+      script.refuse = null
+      await app.host.resumeSession(sessionId, app.window)
+      expect(app.host.sessionIds).toEqual([sessionId])
+    })
 
     it('Codex refusing thread/start (F055) reaches a person as the refusal in words, not as the JSON-RPC envelope; a resume refused for another reason reads as a reopen', async () => {
       vi.spyOn(console, 'warn').mockImplementation(() => {})
@@ -990,10 +994,6 @@ describe('§5 · Codex’s own launch failures, as the app reads them', () => {
     })
   })
 })
-
-// ─────────────────────────────────────────────────────────────────────────────
-// §6 to §8 · every door, over a provider that fails the way a provider says so
-// ─────────────────────────────────────────────────────────────────────────────
 
 const THREAD_ID = '01a0d52b-4ac7-7060-9f71-9ad6fd1088dc'
 

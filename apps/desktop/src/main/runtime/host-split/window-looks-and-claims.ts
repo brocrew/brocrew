@@ -20,7 +20,7 @@ import {
   type SessionLiveness,
 } from '../../../shared/runtime-ipc'
 import { SessionUnavailable, describeUnavailable } from '../session-unavailable'
-import { DEFAULT_PROFILE_ID } from '../../connections/homes'
+import { DEFAULT_PROFILE_ID } from '../../profiles'
 import { ownerName } from './whose-words'
 import { NO_SURFACE, type UnclaimedSession } from './unclaimed-sessions'
 import type { OneLook } from './answer-reads'

@@ -21,7 +21,7 @@ import {
 import { SUPPORTED_PROVIDERS, type ProviderConnection, type Provider } from '@brobot2/shared'
 import { freshConnectionId, providerConnections } from '../../connections/runtime'
 import { ProviderConnectionUnavailable } from '../../connections/records'
-import { DEFAULT_PROFILE_ID } from '../../connections/homes'
+import { DEFAULT_PROFILE_ID } from '../../profiles'
 import { theProviderForAnAgentStart } from '../../../shared/agent-roster'
 import { CHECKING_A_FOLDER } from './unclaimed-sessions'
 import { errorMessage } from '@brobot2/runtime/wire-values'
@@ -62,15 +62,15 @@ import {
   keyConnectionAuth,
   providerLaunchChoices as launchChoicesFor,
   resolveProviderLaunch as resolveLaunch,
-} from '../../connections/launch'
-import type { ModelRefusal, ListsAsLastRead } from '../../connections/model-rails'
+} from '../../models/launch'
+import type { ModelRefusal, ListsAsLastRead } from '../../models/model-rails'
 import type { HostedSession } from './hosted-session'
 import type { SessionSlot } from './session-slot'
 import type { AgentCreation } from '../agent-creation'
 import type { ConversationInspection } from './conversation-inspection'
 import type { InstructionDecisions } from './instruction-decisions'
 import type { McpServerRequests } from './mcp-server-decisions'
-import type { ModelCatalogues } from '../../connections/catalogues'
+import type { ModelCatalogues } from '../../models/catalogues'
 import type { GivingConversation } from '../spawn-rails'
 import type { RuntimeHostDeps } from '../host-dependencies'
 import type { SessionStore } from '../../db/session-store'
@@ -79,7 +79,7 @@ import type { SessionStore } from '../../db/session-store'
 interface AgentKnowledgeAndSettingsHost {
   agentCreation(): AgentCreation
   agentKnowledgeOperations(): Set<Promise<unknown>>
-  apiKeyStatus(provider: Provider): Promise<ApiKeyStatus>
+  apiKeyStatus(provider: Provider, connectionId?: string): Promise<ApiKeyStatus>
   checkProviderAuth(
     provider: Provider,
     profileId: string,
@@ -94,7 +94,6 @@ interface AgentKnowledgeAndSettingsHost {
   record(session: HostedSession, write: () => void, table?: string): void
   slots(): ReadonlyMap<string, SessionSlot>
   theProviderOfConversation(conversation: string): Provider | null
-  theUnnamedBesideAKey(provider: Provider): string | undefined
   runningAs(sessionId: string): GivingConversation | null
   theWorldMoved(what: RuntimeChangeMessage['what']): void
 }
@@ -110,7 +109,12 @@ type AgentKnowledgeAndSettingsDeps = {
     | 'setReportedModel'
     | 'whatItRunsOn'
   >
-} & Pick<RuntimeHostDeps, 'connectionFor' | 'listConnections' | 'listProfiles' | 'resolveCwd'>
+} & Pick<RuntimeHostDeps, 'door' | 'listProfiles' | 'resolveCwd'>
+
+const REMOVED = {
+  state: 'absent',
+  reason: 'This connection was removed. Pick another.',
+} as const satisfies AuthState
 
 /** Whether a sign-in check found no sign-in at all, rather than one that is failing. */
 function noSignInHere(auth: AuthState): boolean {
@@ -359,7 +363,7 @@ export class AgentKnowledgeAndSettings {
     if (choice === null || choice.connectionId === undefined)
       return this.host.modelCatalogues().setAgentModelAndEffort(profileSlug, choice)
     const connectionId =
-      this.deps.connectionFor?.(choice.provider, choice.connectionId)?.id ?? choice.connectionId
+      this.deps.door?.chosen(choice.provider, choice.connectionId)?.id ?? choice.connectionId
     return this.host
       .modelCatalogues()
       .setAgentModelAndEffort(profileSlug, { ...choice, connectionId })
@@ -376,12 +380,16 @@ export class AgentKnowledgeAndSettings {
   ): Promise<ModelList> {
     if (connectionId === undefined)
       return this.host.modelCatalogues().modelList(provider, profileId)
-    const selected = this.deps.connectionFor?.(provider, connectionId)?.id ?? connectionId
+    const selected = this.deps.door?.chosen(provider, connectionId)?.id ?? connectionId
     return this.host.modelCatalogues().modelList(provider, profileId, selected)
   }
 
   freshConnectionId(provider: Provider, profileId: string, requested?: string): string | undefined {
     return freshConnectionId(this.deps, provider, profileId, requested)
+  }
+
+  private takesAKey(connectionId: string): boolean {
+    return this.deps.door?.runsOnAKey(connectionId) === true
   }
 
   /**
@@ -393,30 +401,69 @@ export class AgentKnowledgeAndSettings {
   private async setUpConnections(
     provider: Provider,
     profileId: string,
-    judged: { readonly connectionId?: string; readonly answers?: string; readonly auth: AuthState },
+    judged: { readonly connectionId?: string; readonly auth: AuthState },
   ): Promise<OfferedConnection[]> {
-    const key = await this.host.apiKeyStatus(provider)
     const agents = this.deps.store.modelChoiceOf(profileId)
     const recorded = new Set([
       judged.connectionId,
       agents?.provider === provider ? agents.connectionId : undefined,
     ])
-    const rows = this.providerConnections().filter(
-      (row) =>
-        row.provider === provider &&
-        (key.set || row.authMethod !== 'api-key' || recorded.has(row.id)),
+    const declared = this.providerConnections().filter((row) => row.provider === provider)
+    const withoutKey = new Set(
+      await Promise.all(
+        declared
+          .filter((row) => this.takesAKey(row.id))
+          .map(async (row) =>
+            (await this.host.apiKeyStatus(provider, row.id)).set ? undefined : row.id,
+          ),
+      ),
     )
+    const rows = declared.filter((row) => !withoutKey.has(row.id) || recorded.has(row.id))
+    // With no connection asked, the answer already judged is the unchosen connection's.
+    const alreadyJudged = judged.connectionId ?? this.deps.door?.chosen(provider)?.id
     const standing = async (row: ProviderConnection): Promise<AuthState> => {
-      if (row.id === judged.answers) return judged.auth
-      if (row.authMethod === 'api-key') return keyConnectionAuth(key)
+      if (this.takesAKey(row.id))
+        return keyConnectionAuth(await this.host.apiKeyStatus(provider, row.id))
+      if (row.id === alreadyJudged) return judged.auth
       return this.host.checkProviderAuth(provider, profileId, false, row.id)
     }
     const judge = async (row: ProviderConnection) => ({ ...row, auth: await standing(row) })
     const offered = await Promise.all(rows.map(judge))
-    return offered.filter(
-      ({ id, authMethod, auth }) =>
-        recorded.has(id) || authMethod === 'api-key' || !noSignInHere(auth),
-    )
+    // A removed connection is shown to what records it, and offered to nobody else.
+    const removed = [...recorded].flatMap((id) => {
+      const gone = id === undefined ? undefined : this.deps.door?.removed(provider, id)
+      return gone === undefined ? [] : [{ ...gone, auth: REMOVED }]
+    })
+    return [
+      ...offered.filter(
+        ({ id, auth }) => recorded.has(id) || this.takesAKey(id) || !noSignInHere(auth),
+      ),
+      ...removed,
+    ]
+  }
+
+  /** What a removed connection offers: no model, and the connections still there to pick. */
+  private async choicesOnARemovedConnection(
+    provider: Provider,
+    profileId: string,
+    connectionId: string,
+  ): Promise<ProviderLaunchChoices> {
+    const list: ModelList = {
+      provider,
+      notAsked: { ok: false, reason: 'refused', detail: REMOVED.reason },
+      standIn: null,
+      models: [],
+      lastPicked: null,
+      startsOn: null,
+    }
+    return {
+      ...launchChoicesFor(list, REMOVED),
+      connections: await this.setUpConnections(provider, profileId, {
+        connectionId,
+        auth: REMOVED,
+      }),
+      defaultConnectionId: connectionId,
+    }
   }
 
   async providerLaunchChoices(
@@ -424,34 +471,34 @@ export class AgentKnowledgeAndSettings {
     profileId: string = DEFAULT_PROFILE_ID,
     connectionId?: string,
   ): Promise<ProviderLaunchChoices> {
+    const named = connectionId ?? this.freshConnectionId(provider, profileId)
+    if (named !== undefined && this.deps.door?.removed(provider, named) !== undefined)
+      return this.choicesOnARemovedConnection(provider, profileId, named)
     const explicit =
-      connectionId === undefined ? undefined : this.deps.connectionFor?.(provider, connectionId)
+      connectionId === undefined ? undefined : this.deps.door?.chosen(provider, connectionId)
     const selected = explicit?.id ?? connectionId
     const list =
       selected === undefined
         ? await this.host.modelList(provider, profileId)
         : await this.host.modelList(provider, profileId, selected)
-    const named = selected ?? this.host.theUnnamedBesideAKey(provider)
-    const unnamed = named === undefined ? this.deps.connectionFor?.(provider) : undefined
-    // Settled before the check waits. An unnamed check asks a sign-in, so it never answers a key.
-    const answers = named ?? (unnamed?.authMethod === 'api-key' ? undefined : unnamed?.id)
     const auth =
-      named === undefined
-        ? await this.host.checkProviderAuth(provider, profileId)
-        : await this.host.checkProviderAuth(provider, profileId, false, named)
+      explicit !== undefined && this.takesAKey(explicit.id)
+        ? keyConnectionAuth(await this.host.apiKeyStatus(provider, explicit.id))
+        : selected === undefined
+          ? await this.host.checkProviderAuth(provider, profileId)
+          : await this.host.checkProviderAuth(provider, profileId, false, selected)
     const choices = launchChoicesFor(list, auth)
-    if (this.deps.listConnections === undefined) return choices
+    if (this.deps.door === undefined) return choices
     const connections = await this.setUpConnections(provider, profileId, {
       ...(selected === undefined ? {} : { connectionId: selected }),
-      ...(answers === undefined ? {} : { answers }),
       auth,
     })
     const preferred = this.freshConnectionId(provider, profileId, selected)
     const connection =
       explicit ??
       (preferred === undefined
-        ? this.deps.connectionFor?.(provider)
-        : this.deps.connectionFor?.(provider, preferred))
+        ? this.deps.door?.chosen(provider)
+        : this.deps.door?.chosen(provider, preferred))
     return {
       ...choices,
       connections,
@@ -471,13 +518,17 @@ export class AgentKnowledgeAndSettings {
     const resolved = resolveLaunch(input, provider)
     const selected = this.freshConnectionId(resolved.provider, profileId, input.askedConnectionId)
     if (selected !== undefined) {
-      const connectionId = this.deps.connectionFor?.(resolved.provider, selected)?.id ?? selected
+      // A removed connection is still named, so what asks can show it and offer another.
+      const connectionId =
+        this.deps.door?.removed(resolved.provider, selected) === undefined
+          ? (this.deps.door?.chosen(resolved.provider, selected)?.id ?? selected)
+          : selected
       return resolveLaunch(
         { ...input, askedProvider: resolved.provider, askedConnectionId: connectionId },
         provider,
       )
     }
-    const connection = this.deps.connectionFor?.(resolved.provider)
+    const connection = this.deps.door?.chosen(resolved.provider)
     return connection === undefined ? resolved : { ...resolved, connectionId: connection.id }
   }
 
@@ -504,7 +555,7 @@ export class AgentKnowledgeAndSettings {
     const requested = asked.connectionId
     if (requested === undefined)
       return this.host.modelCatalogues().judgeTheDefaultItNames(me, named, asked)
-    const qualify = this.deps.connectionFor?.bind(this.deps)
+    const qualify = this.deps.door?.chosen.bind(this.deps.door)
     if (qualify === undefined) throw new ProviderConnectionUnavailable()
     const declared = this.providerConnections().find((row) => row.id === requested)
     const providers = declared === undefined ? SUPPORTED_PROVIDERS : [declared.provider]
@@ -537,7 +588,7 @@ export class AgentKnowledgeAndSettings {
     const slot = this.host.slots().get(sessionId)
     const provider = this.host.theProviderOfConversation(sessionId)
     const connectionId =
-      slot?.connectionId === undefined && this.deps.connectionFor !== undefined
+      slot?.connectionId === undefined && this.deps.door !== undefined
         ? this.deps.store.connectionOf(sessionId)
         : slot?.connectionId
     return connectionId == null

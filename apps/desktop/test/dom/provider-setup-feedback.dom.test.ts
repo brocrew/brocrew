@@ -146,13 +146,17 @@ function card(provider: Provider = 'claude', initial: AuthState = ABSENT, setupR
     },
     readVersions: vi.fn(async () => undefined),
   })
-  const host = defineComponent({ setup: () => () => h(ProviderCard, { ...props }) })
+  // A card is a size container: it takes its width from the block around it, as on the page.
+  const host = defineComponent({
+    setup: () => () => h('div', { style: 'width:100%' }, [h(ProviderCard, { ...props })]),
+  })
   const m = mount(host, {}, { width: 760, height: 1400 })
   return { m, auth, runtime, props, copied }
 }
 
+/** Setting the subscription up starts from its first-run tile. */
 async function begin(m: Mounted) {
-  m.q('provider-set-up').click()
+  m.q('connection-add-sign-in').click()
   await settled()
 }
 
@@ -193,6 +197,8 @@ describe('setup feedback follows the latest facts', () => {
     })
     await settled()
     await begin(out.m)
+    // The host lists the connection once its sign-in works.
+    out.auth.value = USABLE
     out.m.q('setup-sign-in').click()
     await settled()
     expect(words(out.m.q('provider-auth-notice'))).toBe('Signed in.')
@@ -231,7 +237,7 @@ describe('setup feedback follows the latest facts', () => {
       out.m.q('setup-check').click()
       await settled()
       expect(out.m.all('provider-inline-setup')).toHaveLength(0)
-      expect(out.m.all('provider-account')).toHaveLength(1)
+      expect(words(out.m.q('connection-status'))).toBe('Ready')
       expect(words(out.m.q('provider-status'))).not.toContain('Not connected.')
     },
   )
@@ -240,14 +246,15 @@ describe('setup feedback follows the latest facts', () => {
     'drops obsolete feedback when %s updates Login after leaving setup',
     async (event) => {
       const out = card()
-      await failCheck(out)
+      // An expired sign-in stays listed, with its own Check again.
+      await failCheck(out, EXPIRED)
       cancel(out.m)
       await settled()
       out.auth.value = USABLE
       if (event === 'check-again') out.m.q('sign-in-check').click()
       else out.props.loginMoved++
       await settled()
-      expect(out.m.all('provider-account')).toHaveLength(1)
+      expect(words(out.m.q('connection-status'))).toBe('Ready')
       expect(words(out.m.q('provider-status'))).not.toContain('Not connected.')
     },
   )
@@ -256,9 +263,9 @@ describe('setup feedback follows the latest facts', () => {
     const out = card('codex')
     await settled()
     await begin(out.m)
+    out.auth.value = USABLE
     out.m.q('setup-sign-in').click()
     await settled()
-    out.auth.value = USABLE
     expect(out.m.all('provider-inline-setup')).toHaveLength(0)
     const checks = out.runtime.checkProviderAuth.mock.calls.length
     const check = [...out.m.q('provider-status').querySelectorAll('button')].find(
@@ -286,7 +293,7 @@ describe('setup feedback follows the latest facts', () => {
     out.m.q('setup-check').click()
     await settled()
     expect(out.m.all('provider-inline-setup')).toHaveLength(0)
-    expect(out.m.all('provider-account')).toHaveLength(1)
+    expect(words(out.m.q('connection-status'))).toBe('Ready')
   })
 
   it('keeps a genuine program failure after the local sign-in becomes usable', async () => {

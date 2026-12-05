@@ -288,7 +288,7 @@ describe('the scenarios', () => {
 
   it('look for the folders main makes only once it opened its data, by their names in main', () => {
     expect(MADE_ONLY_BY_AN_OPEN_START).toEqual(['provider-homes'])
-    expect(read('src/main/connections/homes.ts')).toContain(
+    expect(read('src/main/profiles.ts')).toContain(
       `PROVIDER_HOMES_DIRNAME = '${MADE_ONLY_BY_AN_OPEN_START[0]}'`,
     )
   })

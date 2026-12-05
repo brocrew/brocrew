@@ -1,4 +1,5 @@
 import { withPaneFacts } from '../lib/pane-facts'
+import { suppliesConnectionReads } from '../../look/fixtures/connection-reads'
 import { createdSession } from '../lib/created-session'
 import type { TranscriptEvent } from '../../src/shared/conversation-events'
 import type { PermissionRequestEvent } from '../../src/renderer/src/lib/transcript-tool-contracts'
@@ -49,6 +50,18 @@ export interface Mounted {
 
 const live: (() => void)[] = []
 
+/** A made-up bridge that lists connections also answers what a screen draws them from. */
+function offerConnectionReads(): void {
+  try {
+    const runtime = (window as unknown as { api?: { runtime?: Record<string, unknown> } }).api
+      ?.runtime
+    // Asked with `in`, which reads nothing: a bridge that traps reads counts them.
+    if (runtime && 'providerConnections' in runtime) suppliesConnectionReads(runtime)
+  } catch {
+    // A test that traps the desktop globals is left to its own injected client.
+  }
+}
+
 /**
  * Mount a component into a real, SIZED box.
  *
@@ -69,6 +82,7 @@ export function mount(
   host.style.display = 'flex'
   document.body.append(host)
 
+  offerConnectionReads()
   const app = createApp(component, props)
   // ⚠️ **Registered BEFORE the mount, because a mount can throw.** The host is already in the
   // document by this line; if `app.mount` raised and cleanup were registered after it, the div

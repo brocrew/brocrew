@@ -105,6 +105,7 @@ function aFailedStartAsARefusal(error: unknown, id: string, reopening = false): 
     `session ${id} was not ${reopening ? 'reopened' : 'started'}: ${errorMessage(error)}`,
     {
       ...(refused === null || refused.said === null ? {} : { providerSaid: refused.said }),
+      ...(refused?.requiredToolsTimedOut === true ? { requiredToolsTimedOut: true as const } : {}),
       ...(reopening ? { reopening: true as const } : {}),
     },
     { cause: error },

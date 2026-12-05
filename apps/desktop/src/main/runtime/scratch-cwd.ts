@@ -3,7 +3,7 @@ import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterTheHome } from '../../shared/home-spelling'
 import type { CwdVerdict } from '../../shared/runtime-ipc'
-import { profileHome } from '../connections/homes'
+import { profileHome } from '../profiles'
 import { realPathOrResolved } from '../real-path'
 
 /**

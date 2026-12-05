@@ -18,12 +18,9 @@ import type { UpdateProviderConnectionInput } from '../../shared/provider-connec
 import type { ArchivedConversations } from '../archived-file'
 import type { InstructionContext, TheBuildRunning } from './factory-text'
 import type { MessagePathPlace } from '../message-paths'
-import type {
-  LoginRenewalOperations,
-  PreparedProviderLaunch,
-} from '@brobot2/runtime/provider-module'
-import type { ProviderAuthOps } from '../providers'
-import type { ApiKeys } from './api-keys'
+import type { LoginRenewalOperations } from '@brobot2/runtime/provider-module'
+import type { DoorOfTheHost, ProviderAuthOps } from '../providers'
+import type { ApiKeys } from '../connections/secrets'
 import type { SignInChanges } from '../sign-in-changes'
 import type { ListedProcess } from './process-listing'
 import type {
@@ -76,17 +73,17 @@ export interface RuntimeHostDeps {
   readonly themes?: Pick<ThemeStore, 'refresh' | 'snapshot' | 'raw' | 'save' | 'set'>
   /** Records synchronous work without timing provider waits. */
   mainThreadWork?: Pick<MainThreadWork, 'start' | 'timed'>
-  /** The adapter for a provider, already wired with its auth seam. */
-  createRuntime(provider: Provider): AgentRuntime
-  /** Resolve metadata before home/provider work; absence preserves legacy test/runtime wiring. */
-  connectionFor?(provider: Provider, recordedConnection?: string | null): ProviderConnection
-  listConnections?(): readonly ProviderConnection[]
+  /**
+   * A runtime on no connection. Only host tests supply it; the product starts every program through
+   * {@link RuntimeHostDeps.door}.
+   */
+  createRuntime?(provider: Provider): AgentRuntime
+  /**
+   * The door to connections: which one a conversation is on, and a launch on it. The product always
+   * supplies it; absence preserves legacy host-test wiring.
+   */
+  door?: DoorOfTheHost
   updateConnectionMetadata?(input: UpdateProviderConnectionInput): ProviderConnection
-  prepareProviderLaunch?(
-    provider: Provider,
-    profileId: string,
-    connection?: ProviderConnection,
-  ): Promise<PreparedProviderLaunch>
   /**
    * Provision the app-owned home for a provider IN A GIVEN PROFILE and return its path.
    * The profile is passed rather than pinned because it decides what the provider remembers:
@@ -103,7 +100,7 @@ export interface RuntimeHostDeps {
    * outright is still telling the truth about where the home is, so declaring `Promise<string>`
    * would have turned dozens of honest stubs into compile errors for nothing.
    */
-  prepareProviderHome(
+  prepareProviderHome?(
     provider: Provider,
     profileId: string,
     connectionId?: string,
@@ -185,11 +182,19 @@ export interface RuntimeHostDeps {
   apiKeys?: Pick<ApiKeys, 'status'> & {
     refreshStatus?: ApiKeys['refreshStatus']
     current?: ApiKeys['current']
-    remove(provider: Provider): boolean | Promise<boolean>
-    revision?(provider: Provider): number
-    set(provider: Provider, key: string): string | null | Promise<string | null>
-    read(provider: Provider): string | null | Promise<string | null>
+    remove(provider: Provider, connectionId?: string): boolean | Promise<boolean>
+    revision?(provider: Provider, connectionId?: string): number
+    set(
+      provider: Provider,
+      key: string,
+      connectionId?: string,
+    ): string | null | Promise<string | null>
+    read(provider: Provider, connectionId?: string): string | null | Promise<string | null>
   }
+  /** A new key connection, as data; its key is saved apart. */
+  addConnection?(input: { provider: Provider; name: string }): ProviderConnection
+  /** Remove a connection and its key; one something records stays, disabled. */
+  removeConnection?(input: { provider: Provider; connectionId: string }): Promise<void>
   /**
    * 🔒 Asks a provider whether it accepts a key (`api-keys.ts`' `askTheProvider`). Optional: a host
    * without it checks nothing, and says so.

@@ -26,7 +26,7 @@ import {
   type RecordedSession,
   type WaitingMessage,
 } from '../../db/session-store'
-import { DEFAULT_PROFILE_ID } from '../../connections/homes'
+import { DEFAULT_PROFILE_ID } from '../../profiles'
 import { NO_SURFACE } from './unclaimed-sessions'
 import type { HostedSession } from './hosted-session'
 import { ITS_JOB_MESSAGES_WERE_NOT_DELIVERED } from './wakes-and-restarts'

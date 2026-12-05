@@ -21,7 +21,7 @@ export function usageProviderName(
 
 export const UNCONFIRMED_USAGE = 'Not yet confirmed'
 
-export function readingStatus(reading: ProviderUsageReading, now: number): string | null {
+function readingStatus(reading: ProviderUsageReading, now: number): string | null {
   return reading.unconfirmed === true
     ? `${UNCONFIRMED_USAGE} · read ${agoWords(reading.at, now)}`
     : null
@@ -289,4 +289,27 @@ export function atItsLimitSays(condition: ProviderCondition, now: number): strin
   // An untimed wall makes this the minimum wait rather than a promised return.
   const untimed = condition.meaning.some((one) => one.untimed)
   return `At its limit ${untimed ? 'at least ' : ''}until ${clockTimeFrom(at, now)}`
+}
+
+/** One window of a connection's usage, as the usage bars draw it. */
+export function usageWindowLine(reading: ProviderUsageReading, now: number) {
+  const time = timeGone(reading, now)
+  const fullText = readingSays(reading, now)
+  return {
+    key: reading.window,
+    text: readingSays(reading, now, 'compact'),
+    fullText,
+    status: readingStatus(reading, now),
+    title: `${fullText}\n${readingTitle(reading, now)}`,
+    time,
+    paceTitle:
+      time === null || reading.usedPercent === null
+        ? ''
+        : `${String(Math.round(reading.usedPercent))}% used; ${String(Math.round(time.fraction * 100))}% of the window’s time gone.`,
+  }
+}
+
+/** Whether a reading no longer says how things stand: not yet confirmed, or its window has reset. */
+export function isNotCurrent(reading: ProviderUsageReading, now: number): boolean {
+  return reading.unconfirmed === true || (reading.resetsAt !== null && reading.resetsAt <= now)
 }

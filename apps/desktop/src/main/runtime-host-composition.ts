@@ -42,7 +42,11 @@ import { MainThreadWork, timedMethods } from './stall-watch'
 import { PS_READ_DEADLINE_MS, PS_TIMEOUT_MS, psArgsFor, residentSizesIn } from './process-tree'
 import type { AppDatabase } from './db/connection'
 import {
+  keyConnectionIds,
   listProviderConnections,
+  removedProviderConnection,
+  addProviderConnection,
+  removeProviderConnection,
   resolveProviderConnection,
   updateProviderConnection,
 } from './connections/records'
@@ -62,15 +66,18 @@ import { readProviderConfig } from './runtime/provider-config'
 import {
   listProfileIds,
   listProviderHomes,
-  deriveProviderHome,
-  homePathsForProvider,
   providerHomesRoot,
   savedMethodsFolder,
-} from './connections/homes'
+  DEFAULT_PROFILE_ID,
+} from './profiles'
+import { deriveProviderHome, homePathsForProvider } from './connections/homes'
 import {
+  askTheProvider,
   createProviderModules,
+  doorOverModules,
   desktopProviderInputs,
   providerAuthFromModules,
+  providerFolders,
   providerVersionsFromModules,
   providerProgramPathsFromModules,
 } from './providers'
@@ -83,7 +90,8 @@ import {
   stageKnowledgeFile,
   sweepKnowledgeStages,
 } from './runtime/agent-memory'
-import { ApiKeys, askTheProvider } from './runtime/api-keys'
+import { createConnections, registeredKinds } from './connections'
+import { ApiKeys } from './connections/secrets'
 import { asyncSealedApiKeys } from './database/sqlite/sealed-api-keys'
 import { listProcesses, memoryOf } from './runtime/process-listing'
 import { usageKeptIn } from './provider-usage-file'
@@ -224,7 +232,9 @@ export async function composeRuntimeHost(
       personsOwn: SUPPORTED_PROVIDERS.map((provider) => userProviderHomePath(provider)),
     }
   }
-  const apiKeys = await ApiKeys.open(userData, Date.now, asyncSealedApiKeys(store))
+  const apiKeys = await ApiKeys.open(userData, Date.now, asyncSealedApiKeys(store), () =>
+    keyConnectionIds(database),
+  )
   wiring.assertStarting?.(database)
   const stopProviderServices = new AbortController()
   app.once('will-quit', () => stopProviderServices.abort())
@@ -250,12 +260,8 @@ export async function composeRuntimeHost(
   })
   wiring.assertStarting?.(database)
   const providerHomePaths: Pick<RuntimeHostDeps, 'providerHomePath'> = {
-    providerHomePath: (provider, profileId, connectionId) =>
-      deriveProviderHome(userData, {
-        profileId,
-        provider,
-        ...(connectionId === undefined ? {} : { connectionId }),
-      }),
+    providerHomePath: (provider, profileId) =>
+      deriveProviderHome(userData, { profileId, provider }),
   }
   const memoryKnowledge = await createMemoryService({
     store,
@@ -270,23 +276,20 @@ export async function composeRuntimeHost(
     changed: (slug) => knowledgeChanged(slug),
   })
   wiring.assertStarting?.(database)
+  const providerInputs = desktopProviderInputs({
+    isPackaged: app.isPackaged,
+    resourcesPath: process.resourcesPath,
+    platform: process.platform,
+    arch: process.arch,
+    managedRoot: providerHomesRoot(userData),
+    readableFolders: [resourcesRoot(userData), toolRepliesFolder()],
+    signal: stopProviderServices.signal,
+    commandLine: app.commandLine,
+    keys: apiKeys,
+  })
   const providerModules = createProviderModules(
     (provider) => homePathsForProvider(userData, provider),
-    desktopProviderInputs({
-      isPackaged: app.isPackaged,
-      resourcesPath: process.resourcesPath,
-      platform: process.platform,
-      arch: process.arch,
-      managedRoot: providerHomesRoot(userData),
-      readableFolders: [resourcesRoot(userData), toolRepliesFolder()],
-      signal: stopProviderServices.signal,
-      commandLine: app.commandLine,
-      keys: {
-        read: (provider) => apiKeys.read(provider),
-        current: (provider) => apiKeys.current(provider),
-        status: (provider) => apiKeys.status(provider),
-      },
-    }),
+    providerInputs,
     (provider) => ({
       list: () => listProviderConnections(database, provider),
       resolve: (connectionId) =>
@@ -294,11 +297,27 @@ export async function composeRuntimeHost(
           provider,
           connectionId,
           keySaved: apiKeys.status(provider).set,
+          addedKeySaved: (id) => apiKeys.status(provider, id).set,
           signInHeld: () => providerModules[provider].auth.signInHeld(),
         }),
     }),
   )
   const providerAuth = providerAuthFromModules(providerModules)
+  const folders = providerFolders(
+    (provider) => homePathsForProvider(userData, provider),
+    providerInputs,
+  )
+  const connections = createConnections({
+    db: database,
+    apiKeys,
+    kinds: registeredKinds({
+      claude: providerInputs.claude.auth,
+      codex: { ...providerInputs.codex.auth, paths: homePathsForProvider(userData, 'codex') },
+    }),
+    folderOf: (provider, profileId) => providerHomePaths.providerHomePath(provider, profileId),
+    makeFolder: (provider, profileId) => folders[provider](profileId),
+    defaultProfile: DEFAULT_PROFILE_ID,
+  })
   announceTurnEndings(database, (change) => windowChangeNotices.announce(change))
   const runtimeHost = new RuntimeHost({
     plugins: pluginController,
@@ -357,24 +376,15 @@ export async function composeRuntimeHost(
     ),
     signInChanges: signInChangesIn(database),
     archived: archivedConversationsIn(database),
-    createRuntime: (provider) => providerModules[provider].createRuntime(),
-    prepareProviderLaunch: (provider, profileId, connection) => {
-      return providerModules[provider].prepareLaunch(profileId, connection)
-    },
-    connectionFor: (provider, connectionId) => {
-      const connections = providerModules[provider].connections
-      if (!connections) throw new Error('Provider connection services were not bound')
-      return connections.resolve(connectionId)
-    },
+    door: doorOverModules(
+      providerModules,
+      connections,
+      (provider, connectionId) => removedProviderConnection(database, provider, connectionId),
+      (provider, connectionId) => apiKeys.revision(provider, connectionId),
+    ),
     updateConnectionMetadata: (input) => updateProviderConnection(database, input),
-    listConnections: () =>
-      Object.values(providerModules).flatMap((module) => module.connections?.list() ?? []),
-    prepareProviderHome: async (provider, profileId, connectionId) => {
-      const home = providerModules[provider].home
-      return connectionId === undefined
-        ? home.prepare(profileId)
-        : home.prepare(profileId, connectionId)
-    },
+    addConnection: (input) => addProviderConnection(database, input),
+    removeConnection: (input) => removeProviderConnection(database, apiKeys, input),
     prepareBuiltInSkills: ({ pack, ...input }) =>
       prepareBuiltInSkills({
         ...input,

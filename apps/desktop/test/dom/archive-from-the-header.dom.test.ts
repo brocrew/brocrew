@@ -2,6 +2,7 @@ import type { TranscriptEvent } from '../../src/shared/conversation-events'
 import { settleTicks } from '../helpers/test-timing'
 import { afterEach, describe, expect, it } from 'vitest'
 import { nextTick } from 'vue'
+import { userEvent } from 'vitest/browser'
 import ConversationPane from '../../src/renderer/src/components/ConversationPane.vue'
 import SessionHeader from '../../src/renderer/src/components/SessionHeader.vue'
 import { archiveConversation } from '../../src/renderer/src/lib/archive-and-delete'
@@ -57,6 +58,13 @@ function bar(over: Record<string, unknown> = {}): { m: Mounted; deletes: number[
 
 const settle = (): Promise<void> => settleTicks(nextTick, { timerMs: 0 })
 
+/** Presses ⋯ as a person does: the acts on a whole conversation are behind it. */
+async function openMore(m: Mounted): Promise<void> {
+  m.q('conversation-more').click()
+  await nextTick()
+  expect(m.q('conversation-more-menu').matches(':popover-open')).toBe(true)
+}
+
 afterEach(() => {
   unmountAll()
   delete stubbed().api
@@ -66,6 +74,8 @@ describe('Archive on the conversation header', () => {
   it('one press asks main to archive this conversation, and nothing is said when it does', async () => {
     stub({ done: true, conversations: [META.sessionId] })
     const { m } = bar()
+    expect(visible(m.q('archive-conversation'))).toBe(false)
+    await openMore(m)
     expect(visible(m.q('archive-conversation'))).toBe(true)
     expect(m.q('archive-conversation').textContent).toContain('Archive')
 
@@ -74,6 +84,8 @@ describe('Archive on the conversation header', () => {
 
     expect(asked).toEqual([{ sessionId: META.sessionId }])
     expect(m.all('archive-refused')).toHaveLength(0)
+    // The press closes the menu it was in.
+    expect(m.q('conversation-more-menu').matches(':popover-open')).toBe(false)
   })
 
   it('a refusal is drawn as main wrote it, whole', async () => {
@@ -126,6 +138,7 @@ describe('Delete on the conversation header', () => {
   it('one press asks for the confirmation, and asks main for nothing', async () => {
     stub({ done: true, conversations: [META.sessionId] })
     const { m, deletes } = bar()
+    await openMore(m)
     expect(m.q('delete-conversation').textContent?.trim()).toBe('Delete…')
 
     m.q('delete-conversation').click()
@@ -133,6 +146,46 @@ describe('Delete on the conversation header', () => {
 
     expect(deletes).toHaveLength(1)
     expect(asked).toEqual([])
+    expect(m.q('conversation-more-menu').matches(':popover-open')).toBe(false)
+  })
+})
+
+describe('the ⋯ menu', () => {
+  it('is a named button a keyboard opens and Escape closes, giving the ⋯ its focus back', async () => {
+    stub({ done: true, conversations: [META.sessionId] })
+    const { m } = bar()
+    const more = m.q('conversation-more')
+    expect(more.tagName).toBe('BUTTON')
+    expect(more.getAttribute('aria-label')).toBe('More actions')
+    expect(more.title).toBe('More actions')
+    const menu = m.q('conversation-more-menu')
+    expect(menu.getAttribute('aria-label')).toBe('More actions')
+
+    more.focus()
+    await userEvent.keyboard('{Enter}')
+    expect(menu.matches(':popover-open')).toBe(true)
+    await userEvent.tab()
+    expect(document.activeElement).toBe(m.q('archive-conversation'))
+    await userEvent.tab()
+    expect(document.activeElement).toBe(m.q('delete-conversation'))
+    await userEvent.keyboard('{Escape}')
+    expect(menu.matches(':popover-open')).toBe(false)
+    expect(document.activeElement).toBe(more)
+    expect(asked).toEqual([])
+  })
+
+  it('offers Hand it back where the host allows it, and closes on the press', async () => {
+    const handed: number[] = []
+    const { m } = bar({
+      session: { ...META, mayHandItBack: true, startedWithoutAWindow: true },
+      onHandBack: () => handed.push(1),
+    })
+    await openMore(m)
+    expect(visible(m.q('hand-it-back'))).toBe(true)
+    m.q('hand-it-back').click()
+    await settle()
+    expect(handed).toHaveLength(1)
+    expect(m.q('conversation-more-menu').matches(':popover-open')).toBe(false)
   })
 })
 
@@ -141,6 +194,8 @@ describe('where the header offers neither', () => {
     const { m } = bar({ archive: undefined })
     expect(m.all('archive-conversation')).toHaveLength(0)
     expect(m.all('delete-conversation')).toHaveLength(0)
+    // Nothing to offer, so no ⋯ either.
+    expect(m.all('conversation-more')).toHaveLength(0)
     // The control: the bar is drawn, with the acts it always has.
     expect(m.all('toggle-debug-mode')).toHaveLength(0)
   })
@@ -167,6 +222,7 @@ describe('the conversation pane hands both through', () => {
     const m = pane([], { archive, onDelete: () => deletes.push(1) })
     await settle()
 
+    await openMore(m)
     m.q('archive-conversation').click()
     await settle()
     expect(asked).toEqual([{ sessionId: META.sessionId }])

@@ -17,7 +17,7 @@ import {
   visible,
   type Mounted,
 } from './harness'
-import { usageCards } from './usage-cards'
+import { connectionCards, openCard, usageCards, windowsIn, words } from './usage-cards'
 import { providerConnectionFixtures } from '../../look/fixtures/providers'
 import { railFacts } from '../../src/renderer/src/composables/useWhoCalledWhom'
 import { attributedUsageFixtures, runningSignInFixtures } from './provider-launch.fixture'
@@ -82,7 +82,9 @@ async function cards(usage: Usage): Promise<Mounted> {
   railFacts().update({ runningConversations: runningSignInFixtures() })
   ;(window as { api?: unknown }).api = {
     runtime: {
-      providerConnections: async () => providerConnectionFixtures(),
+      // Only the sign-ins are declared, so the cards are the two this file reads.
+      providerConnections: async () =>
+        providerConnectionFixtures().filter((row) => row.authMethod === 'sign-in'),
       providerUsage: () => Promise.resolve(attributedUsageFixtures(usage)),
       onProvidersChanged: () => () => {},
     },
@@ -119,21 +121,14 @@ describe('§2 · the usage cells, and each one answers for itself', () => {
   it('🔴 an empty answer keeps each running group unknown, then agents and memory; the shelf spans the transcript AND the companion', async () => {
     await page.viewport(1200, 808)
     const usage = await cards(NO_USAGE)
-    expect(
-      [...usage.q('app-usage-cards').querySelectorAll<HTMLElement>('[data-cy^="shelf-usage-"]')]
-        .map((el) => el.dataset['cy'])
-        .filter((cy) => cy !== 'shelf-usage-age' && cy !== 'shelf-usage-value'),
-    ).toEqual([
-      'shelf-usage-claude-unknown',
-      'shelf-usage-codex-unknown',
-      'shelf-usage-agents',
-      'shelf-usage-memory',
+    expect(connectionCards(usage).map((card) => card.dataset['cy'])).toEqual([
+      'usage-card-claude',
+      'usage-card-codex',
     ])
-    // ⛔ The session's settings left the strip for the Agent panel; named so their removal is a
-    // measurement rather than a list that forgot them.
-    for (const key of ['model', 'reasoning', 'profile', 'plan', 'approval', 'home']) {
-      expect(usage.all(`shelf-${key}`), `the cards still draw ${key}`).toHaveLength(0)
-    }
+    expect(usage.all('usage-fact').map(words)).toEqual(['Usage not read yet', 'Usage not read yet'])
+    // The agents and their memory head the panel.
+    expect(words(usage.q('usage-working'))).toBe('0 working')
+    expect(words(usage.q('usage-totals'))).toContain('of 2 agents open · memory not read yet')
     usage.unmount()
 
     // ⛔ **The usage left the conversation for the title bar**, and the shelf that is left still
@@ -141,7 +136,7 @@ describe('§2 · the usage cells, and each one answers for itself', () => {
     const m = pane({ drawerOpen: true })
     await settled()
     const shelf = m.q('session-shelf')
-    expect(m.all('shelf-settings')).toHaveLength(0)
+    expect(m.all('usage-cards')).toHaveLength(0)
     const shelfBox = shelf.getBoundingClientRect()
     const reading = m.q('reading-surface').getBoundingClientRect()
     const drawer = m.q('session-drawer').getBoundingClientRect()
@@ -163,25 +158,29 @@ describe('§2 · the usage cells, and each one answers for itself', () => {
 
   it('🔴 unreported windows stay absent beside a read window and an unknown running group', async () => {
     const m = await cardsWithUnreadWeeks()
-    expect(m.q('shelf-usage-claude-5h').querySelector('[data-cy="shelf-missing"]')).toBeNull()
-    expect(m.q('shelf-usage-claude-5h').innerText).toContain('28% · resets in 3 h')
-    for (const key of ['claude-week', 'codex-week', 'codex-5h']) {
-      expect(m.all(`shelf-usage-${key}`)).toHaveLength(0)
-    }
-    expect(m.q('shelf-usage-codex-unknown').innerText).toContain('Not read yet')
-    expect(m.all('shelf-missing')).toHaveLength(1)
+    const claude = await openCard(m, 'claude')
+    expect(windowsIn(claude)).toHaveLength(1)
+    expect(claude.innerText).toContain('5-hour 28% used · resets in 3 h')
+    expect(claude.innerText).not.toMatch(/weekly|not read yet/i)
+    const codex = await openCard(m, 'codex')
+    expect(windowsIn(codex)).toHaveLength(0)
+    expect(codex.innerText).toContain('Usage not read yet')
   })
 
   it('⚠️ an absence is drawn by its colour, at the same weight as a value', async () => {
     const m = await cardsWithUnreadWeeks()
-    const missing = m.q('shelf-usage-codex-unknown').querySelector('[data-cy="shelf-missing"]')
-    const present = m.q('shelf-usage-claude-5h').querySelector('[data-cy="shelf-usage-value"]')
-    expect(missing).not.toBeNull()
-    expect(present).not.toBeNull()
-    const a = getComputedStyle(missing as Element)
-    const b = getComputedStyle(present as Element)
+    const present = m
+      .q('usage-card-claude')
+      .querySelector<HTMLElement>('[data-cy="provider-usage-reading"]')!
+    const codex = await openCard(m, 'codex')
+    const missing = [...codex.querySelectorAll('p')].find(
+      (el) => words(el) === 'Usage not read yet',
+    )!
+    expect(missing).toBeDefined()
+    const a = getComputedStyle(missing)
+    const b = getComputedStyle(present)
     expect(a.color).not.toBe(b.color)
-    // ⚑ Every value line in the strip is one weight, read or not.
+    // ⚑ Every value line is one weight, read or not.
     expect(a.fontWeight).toBe(b.fontWeight)
   })
 
@@ -199,7 +198,7 @@ describe('§2 · the usage cells, and each one answers for itself', () => {
     const m = mount(ConversationPane, props, { width: 1200, height: 808 })
     await nextTick()
     expect(m.all('session-shelf')).toHaveLength(0)
-    expect(m.all('shelf-missing')).toHaveLength(0)
+    expect(m.all('usage-fact')).toHaveLength(0)
     // ⚑ The positive: the pane itself rendered, so the absence above is the shelf's and not a
     // mount that failed.
     expect(m.all('reading-surface')).toHaveLength(1)
@@ -397,7 +396,7 @@ describe('§4 · the archived variant is reduced, and it cannot borrow (389 §3)
     }
     // ⛔ **And no absence of them either.** A record has no model, and *"Model — Not reported"*
     // would be this surface answering a question a `LibraryEntry` cannot be asked.
-    expect(m.all('shelf-missing')).toHaveLength(0)
+    expect(m.all('usage-fact')).toHaveLength(0)
     expect(m.all('shelf-now')).toHaveLength(0)
     // ⚑ The positive: the pane rendered its own reduced header, so the absences are deliberate.
     expect(m.q('reading-title').innerText).toContain('A recorded conversation')

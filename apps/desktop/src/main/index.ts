@@ -149,7 +149,7 @@ import { createRecoveryCalls, type RecoveryCalls } from './recovery/window-calls
 import { openRecoveryWindow, registerRecoveryIpc, tellTheWindow } from './recovery-window'
 import { aCommandsKind, registerRuntimeIpc, webContentsSink } from './runtime/ipc'
 import { sinkOwnerId } from './runtime/window-caller'
-import { providerHomesRoot } from './connections/homes'
+import { providerHomesRoot } from './profiles'
 import { ASSET_SCHEME_PRIVILEGES, installAssetProtocol } from './asset-protocol'
 import { THEME_SCHEME_PRIVILEGES, installThemeProtocol } from './themes/asset-protocol'
 import {

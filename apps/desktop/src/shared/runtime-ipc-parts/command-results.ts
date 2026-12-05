@@ -1,3 +1,5 @@
+import type { ConnectionKindView, ConnectionView } from '../connection-views'
+import type { AddedProviderConnection } from '../provider-connection-edit'
 import type { AgentIdentity } from '../agent-identity-contracts'
 import type { AgentMemoryAmended, AgentMemoryReading, MemoryChecked } from '../agent-memory'
 import type { AgentRemoved } from '../agent-roster'
@@ -367,7 +369,11 @@ export interface RuntimeCommandResults {
   capabilities: ProviderCapabilityMap
   providerCatalogue: readonly ProviderDescriptor[]
   providerConnections: readonly ProviderConnection[]
+  connectionKinds: readonly ConnectionKindView[]
+  connectionViews: readonly ConnectionView[]
   updateProviderConnection: ProviderConnection
+  addProviderConnection: AddedProviderConnection
+  removeProviderConnection: void
   /**
    * Every profile that exists, {@link DEFAULT_PROFILE_ID} first (167).
    *

@@ -28,6 +28,8 @@ import { providersBridge } from '../../look/fixtures/providers'
 import { META, mount, paneProps, record, unmountAll, type Mounted } from './harness'
 
 const absent: AuthState = { state: 'absent', reason: 'Selected account needs a sign-in.' }
+/** The card lists a sign-in that has expired; one never made is not set up there. */
+const expired: AuthState = { ...absent, state: 'absent', why: 'expired' }
 const usable: AuthState = { state: 'usable', login: 'account', expiresAt: null }
 const capability = { state: 'available', checkedAgainst: 'Fictional selected provider' } as const
 const capabilities = allProviderCapabilities()
@@ -48,7 +50,7 @@ afterEach(() => {
   Reflect.deleteProperty(window, 'api')
 })
 
-function selected(name = 'Fern', state = absent) {
+function selected(name = 'Fern', state: AuthState = absent) {
   const descriptors = PROVIDER_DESCRIPTORS.map((descriptor) => ({
     ...descriptor,
     displayName: descriptor.id === 'claude' ? name : 'Birch',
@@ -173,11 +175,13 @@ async function caller(
 it.each(['card', 'launcher', 'pane'] as const)(
   '%s uses the selected ancestor name, supplied reason and original check gesture',
   async (kind) => {
-    const out = selected()
+    const out = selected('Fern', kind === 'card' ? expired : absent)
     const { m } = await caller(kind, out)
     await settle()
     expect(m.q('sign-in-heading').textContent).toBe('Sign in to use Fern with this agent')
-    expect(m.q('sign-in-reason').textContent).toBe('Not signed in.')
+    expect(m.q('sign-in-reason').textContent).toBe(
+      kind === 'card' ? 'Sign-in expired.' : 'Not signed in.',
+    )
     expect(
       m.q('sign-in-panel').querySelector('[data-cy="error-details-text"]')?.textContent,
     ).toContain(absent.reason)
@@ -274,7 +278,7 @@ it.each([
 })
 
 it('the card passes its explicitly supplied descriptor name to its nested panel', async () => {
-  const out = selected('Catalogue Fern')
+  const out = selected('Catalogue Fern', expired)
   const props = reactive({
     ...cardProps(),
     descriptor: { ...providerDescriptor('claude'), displayName: 'Explicit Willow' },
@@ -288,15 +292,15 @@ it('the card passes its explicitly supplied descriptor name to its nested panel'
 })
 
 it('updates a real card heading when the live provider key changes', async () => {
-  const out = selected()
-  signInFact({ provider: 'codex', profileId: DEFAULT_PROFILE_ID }, out.api).auth = absent
+  const out = selected('Fern', expired)
+  signInFact({ provider: 'codex', profileId: DEFAULT_PROFILE_ID }, out.api).auth = expired
   const { m, props } = await caller('card', out)
   await settle()
   expect(m.q('sign-in-heading').textContent).toBe('Sign in to use Fern with this agent')
   props.provider = 'codex'
   await settle()
   expect(m.q('sign-in-heading').textContent).toBe('Sign in to use Birch with this agent')
-  expect(m.q('sign-in-reason').textContent).toBe('Not signed in.')
+  expect(m.q('sign-in-reason').textContent).toBe('Sign-in expired.')
   expect(
     m.q('sign-in-panel').querySelector('[data-cy="error-details-text"]')?.textContent,
   ).toContain(absent.reason)

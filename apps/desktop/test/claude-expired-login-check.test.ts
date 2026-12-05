@@ -6,8 +6,8 @@ import {
   claudeLoginRenewer,
   parseClaudeOAuthToken,
 } from '@brobot2/runtime/claude'
-import { claudeDesktopInputs } from '../src/main/providers/claude/desktop'
-import { claudeAuth, createClaudeModule } from '../src/main/providers/claude/index'
+import { claudeAuth } from '../src/main/connections/claude/by-connection'
+import { bindClaudeModule, desktopProviderInputs } from '../src/main/providers'
 
 const store = vi.hoisted(() => ({ login: null as string | null }))
 vi.mock('@brobot2/runtime/claude', async (original) => ({
@@ -55,13 +55,15 @@ function inputsFor(run: Run, found: boolean, key: string | null = null) {
       status: () => ({ set: key !== null }),
     },
   }
-  const inputs = claudeDesktopInputs(context as never, {
-    findProgram: (() => {
-      if (!found) throw new Error('No Claude Code here')
-      return { path: '/fictional/claude', from: 'given', update: null, others: [] }
-    }) as never,
-    readLogin: async () => store.login,
-    renewal: (seams) => claudeLoginRenewer({ ...seams, run }),
+  const { claude: inputs } = desktopProviderInputs(context as never, {
+    claude: {
+      findProgram: (() => {
+        if (!found) throw new Error('No Claude Code here')
+        return { path: '/fictional/claude', from: 'given', update: null, others: [] }
+      }) as never,
+      readLogin: async () => store.login,
+      renewal: (seams) => claudeLoginRenewer({ ...seams, run }),
+    },
   })
   return inputs
 }
@@ -75,7 +77,7 @@ function check(run: Run, found = true) {
 /** The launch a model list reads through, which says whether the provider needs setup. */
 function modelListLaunch(run: Run, key: string | null = null) {
   const inputs = inputsFor(run, true, key)
-  const claude = createClaudeModule(paths, {
+  const claude = bindClaudeModule(paths, {
     ...inputs,
     home: {
       ...inputs.home,

@@ -1,0 +1,62 @@
+import { shallowRef } from 'vue'
+import type { Provider } from '@brobot2/shared'
+import type { ClientProviderApi } from '../../../shared/client-provider-api'
+import type { ConnectionKindView } from '../../../shared/connection-views'
+import { useClientProviders } from '../client-provider/injection'
+
+/**
+ * Whether a kind is set up by a key a person types; the others run on the program's own sign-in,
+ * whether or not this app can start that sign-in (`signIn`).
+ */
+export const takesAKey = (kind: ConnectionKindView): boolean =>
+  kind.fields.some((field) => field.secret)
+
+export interface ConnectionKinds {
+  /** A provider's kinds of connection, `null` until they are read. */
+  of(provider: Provider): readonly ConnectionKindView[] | null
+  /** Reads them unless they are held; a read that failed is asked again. */
+  read(provider: Provider): Promise<void>
+  /** Whether this connection is set up by the program's sign-in; `undefined` until known. */
+  signsIn(provider: Provider, connectionId: string): boolean | undefined
+}
+
+function kindsFor(client: ClientProviderApi): ConnectionKinds {
+  const read = shallowRef<Partial<Record<Provider, readonly ConnectionKindView[]>>>({})
+  const asking = new Map<Provider, Promise<void>>()
+  function ask(provider: Provider): Promise<void> {
+    if (read.value[provider] !== undefined) return Promise.resolve()
+    let going = asking.get(provider)
+    if (!going) {
+      going = (async () => {
+        const kinds = await client.connectionKinds(provider)
+        read.value = { ...read.value, [provider]: kinds }
+      })().finally(() => asking.delete(provider))
+      asking.set(provider, going)
+    }
+    return going
+  }
+  function of(provider: Provider): readonly ConnectionKindView[] | null {
+    const held = read.value[provider]
+    // A picker asks as it draws; one that fails is asked again by the next to need it.
+    if (held === undefined && !asking.has(provider)) ask(provider).catch(() => {})
+    return held ?? null
+  }
+  return {
+    of,
+    read: ask,
+    signsIn: (provider, connectionId) =>
+      of(provider)?.some((kind) => !takesAKey(kind) && kind.connectionId === connectionId),
+  }
+}
+
+const byClient = new WeakMap<ClientProviderApi, ConnectionKinds>()
+
+/** The kinds a provider offers don't change while the app runs, so the window reads them once. */
+export function useConnectionKinds(client: ClientProviderApi = useClientProviders()) {
+  let kinds = byClient.get(client)
+  if (!kinds) {
+    kinds = kindsFor(client)
+    byClient.set(client, kinds)
+  }
+  return kinds
+}

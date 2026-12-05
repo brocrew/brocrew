@@ -17,7 +17,7 @@ import {
 } from '../../archive/export-session'
 import { readBundleFile } from '../../archive/read-bundle'
 import { errorMessage } from '@brobot2/runtime/wire-values'
-import { DEFAULT_PROFILE_ID } from '../../connections/homes'
+import { DEFAULT_PROFILE_ID } from '../../profiles'
 import type { ResumableSession, SessionStore } from '../../db/session-store'
 import type { RuntimeHostDeps } from '../host-dependencies'
 import type { BundleImports } from '../../database/bundle-imports'
@@ -33,7 +33,7 @@ type SessionBundlesDeps = {
     | 'recordedOne'
     | 'sourceSessionIds'
   >
-} & Pick<RuntimeHostDeps, 'exportDirectory' | 'nativeTranscriptPath' | 'newSessionId'>
+} & Pick<RuntimeHostDeps, 'door' | 'exportDirectory' | 'nativeTranscriptPath' | 'newSessionId'>
 
 /** What SessionBundles reaches in RuntimeHost, each read only when called. */
 interface SessionBundlesHost {
@@ -317,6 +317,7 @@ export class SessionBundles {
           session: {
             id: this.deps.newSessionId(),
             provider: bundle.meta.provider,
+            connectionId: this.deps.door?.chosen(bundle.meta.provider).id,
             sessionId: bundle.meta.ref.sessionId,
             cwd: bundle.meta.cwd,
             // ⛔ **An explicit `null` in the bundle SURVIVES; only a missing field defaults** (188 §1,

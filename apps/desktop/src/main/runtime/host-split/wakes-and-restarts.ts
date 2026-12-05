@@ -254,7 +254,8 @@ interface WakeUp {
    * The provider whose saved key its start could not read, while it waits for that key to be saved
    * again or removed ({@link RuntimeHost.waitForItsKey}); `null` otherwise.
    */
-  waitingForItsKey: Provider | null
+  /** The connection whose saved key the start waits for. */
+  waitingForItsKey: string | null
   /** Its timer, while one is set. */
   timer: ReturnType<typeof setTimeout> | null
   /** Its last life's provider going: the launch registry refuses the id until then. */

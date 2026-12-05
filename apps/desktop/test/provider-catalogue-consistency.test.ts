@@ -3,7 +3,7 @@ import type { Provider } from '@brobot2/shared'
 import type { ModelChoice } from '@brobot2/runtime'
 import type { ModelCatalogue, ModelList } from '../src/shared/model-choice-contracts'
 import { createModelLists } from '../src/renderer/src/lib/model-lists'
-import { ModelCatalogues } from '../src/main/connections/catalogues'
+import { ModelCatalogues } from '../src/main/models/catalogues'
 import { NULL_SESSION_STORE } from './lib/null-session-store'
 import { DEFAULT_PROFILE_ID } from '../src/shared/runtime-ipc'
 
@@ -367,13 +367,17 @@ for (const provider of ['claude', 'codex'] as const) {
 }
 
 for (const provider of ['claude', 'codex'] as const) {
-  it(`${provider}: both built-in modes share the unchanged default catalogue memo`, async () => {
+  it(`${provider}: each built-in mode keeps its own catalogue memo`, async () => {
     const { holder, probe } = catalogue(async () => endpointRows('legacy-model'))
-    const original = await holder.modelList(provider)
-    for (const method of ['sign-in', 'api-key'] as const) {
-      expect(await scopedList(holder, provider, `${provider}:${method}`)).toEqual(original)
+    for (let read = 0; read < 2; read++) {
+      for (const method of ['sign-in', 'api-key'] as const) {
+        await scopedList(holder, provider, `${provider}:${method}`)
+      }
     }
-    expect(probe).toHaveBeenCalledExactlyOnceWith(provider, DEFAULT_PROFILE_ID)
+    expect(probe.mock.calls.map((call) => call[2])).toEqual([
+      `${provider}:sign-in`,
+      `${provider}:api-key`,
+    ])
   })
 }
 

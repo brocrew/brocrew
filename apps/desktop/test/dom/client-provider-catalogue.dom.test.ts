@@ -10,6 +10,10 @@ import { createDesktopProviderApi } from '../../src/renderer/src/client-provider
 import { useModelLists } from '../../src/renderer/src/composables/useModelLists'
 import ProvidersScreen from '../../src/renderer/src/components/ProvidersScreen.vue'
 import { providersBridge } from '../../look/fixtures/providers'
+import {
+  connectionKindFixtures,
+  connectionViewFixtures,
+} from '../../look/fixtures/connection-reads'
 import { mount, unmountAll } from './harness'
 
 const settle = (): Promise<void> =>
@@ -43,6 +47,10 @@ function screen(api: ClientProviderApi, props: ScreenProps = {}) {
   )
 }
 
+/** Whose card holds the one thing of this kind on the page. */
+const on = (m: ReturnType<typeof screen>, cy: string): string | null | undefined =>
+  m.q(cy).closest('[data-cy="provider-card"]')?.getAttribute('data-provider')
+
 function client(): ClientProviderApi {
   return createDesktopProviderApi(
     () => window.api.runtime,
@@ -59,12 +67,12 @@ it('shows loading without native rows until the supplied catalogue answers', asy
   )
   const m = screen({ ...client(), providerCatalogue: () => pending })
   await settle()
-  expect(m.all('provider-row')).toHaveLength(0)
+  expect(m.all('provider-card')).toHaveLength(0)
   expect(m.all('provider-catalogue-status')).toHaveLength(0)
   expect(m.all('loading-cards')).toHaveLength(1)
   finish([])
   await settle()
-  expect(m.all('provider-row')).toHaveLength(0)
+  expect(m.all('provider-card')).toHaveLength(0)
   expect(m.q('provider-catalogue-empty')).toBeDefined()
 })
 
@@ -95,14 +103,29 @@ it('loads a fictional catalogue through the injected client before its actual mo
       defaultModelToSend: null,
     }),
     checkProviderAuth: async () => ({ state: 'usable', login: 'account', expiresAt: null }),
+    providerConnections: async () => [
+      {
+        id: 'fable:sign-in',
+        provider: 'fable' as Provider,
+        name: 'subscription',
+        authMethod: 'sign-in',
+        credentialSource: 'provider-sign-in',
+        baseUrl: null,
+        enabled: true,
+        contractVersion: 1,
+      },
+    ],
+    connectionKinds: async (provider) => connectionKindFixtures(provider),
+    connectionViews: async (provider) => connectionViewFixtures(api, provider),
   }
   const m = screen(api)
   await settle()
   expect(catalogue).toHaveBeenCalledTimes(1)
-  expect(m.all('provider-row')).toHaveLength(1)
-  expect(m.q('provider-row').getAttribute('data-provider')).toBe('fable')
-  expect(m.q('provider-row').textContent).toContain('Fable')
-  expect(models).toHaveBeenCalledTimes(1)
+  expect(m.all('provider-card')).toHaveLength(1)
+  expect(m.q('provider-card').getAttribute('data-provider')).toBe('fable')
+  expect(m.q('provider-card').textContent).toContain('Fable')
+  // The provider's own list, and the listed connection's.
+  expect(models).toHaveBeenCalledTimes(2)
   const held = useModelLists(api).held(
     'fable' as Parameters<RuntimeBridge['modelList']>[0]['provider'],
   )
@@ -110,8 +133,6 @@ it('loads a fictional catalogue through the injected client before its actual mo
     state: 'answered',
     list: { notAsked: null, startsOn: { model: 'fable-one' } },
   })
-  m.q('provider-row').click()
-  await settle()
   expect(m.q('provider-card').textContent).toContain('Fable One')
   expect(m.q('provider-card').querySelector('[data-cy="loading-cards"]')).toBeNull()
 })
@@ -120,7 +141,7 @@ it('keeps a supplied empty catalogue empty instead of restoring native rows', as
   const api = { ...client(), providerCatalogue: async () => [] }
   const m = screen(api)
   await settle()
-  expect(m.all('provider-row')).toHaveLength(0)
+  expect(m.all('provider-card')).toHaveLength(0)
   expect(m.q('provider-catalogue-empty').textContent?.trim()).toBe('No providers are available.')
 })
 
@@ -131,7 +152,7 @@ it('shows unread state and retries the same supplied read without native rows', 
     .mockResolvedValueOnce([])
   const m = screen({ ...client(), providerCatalogue: read })
   await settle()
-  expect(m.all('provider-row')).toHaveLength(0)
+  expect(m.all('provider-card')).toHaveLength(0)
   expect(m.q('provider-catalogue-status').textContent).toContain("Couldn't load providers.")
   const details = m.q('provider-catalogue-status').nextElementSibling as HTMLDetailsElement
   expect(details.open).toBe(false)
@@ -140,7 +161,7 @@ it('shows unread state and retries the same supplied read without native rows', 
   m.q('provider-catalogue-status').querySelector('button')!.click()
   await settle()
   expect(read).toHaveBeenCalledTimes(2)
-  expect(m.all('provider-row')).toHaveLength(0)
+  expect(m.all('provider-card')).toHaveLength(0)
   expect(m.q('provider-catalogue-empty')).toBeDefined()
 })
 
@@ -164,11 +185,11 @@ it('fulfills a setup request that arrives while the real catalogue is pending', 
   await settle()
   props.setupProvider = 'codex'
   await settle()
-  expect(m.all('provider-drawer')).toHaveLength(0)
+  expect(m.all('provider-inline-setup')).toHaveLength(0)
   catalogue.answer(suppliedProviders)
   await settle()
-  expect(m.q('provider-card').getAttribute('data-provider')).toBe('codex')
-  expect(m.q('provider-inline-setup')).toBeDefined()
+  expect(m.all('provider-inline-setup')).toHaveLength(1)
+  expect(on(m, 'provider-inline-setup')).toBe('codex')
 })
 
 it('uses the latest setup request made during catalogue loading', async () => {
@@ -180,8 +201,8 @@ it('uses the latest setup request made during catalogue loading', async () => {
   await settle()
   catalogue.answer(suppliedProviders)
   await settle()
-  expect(m.q('provider-card').getAttribute('data-provider')).toBe('codex')
-  expect(m.q('provider-inline-setup')).toBeDefined()
+  expect(m.all('provider-inline-setup')).toHaveLength(1)
+  expect(on(m, 'provider-inline-setup')).toBe('codex')
 })
 
 it('lets a later key request select and focus its actual field after catalogue readiness', async () => {
@@ -201,7 +222,7 @@ it('lets a later key request select and focus its actual field after catalogue r
   await settle()
   catalogue.answer(suppliedProviders)
   await settle()
-  expect(m.q('provider-card').getAttribute('data-provider')).toBe('claude')
+  expect(on(m, 'provider-key-input')).toBe('claude')
   expect(useKeyAsked().value).toBeNull()
   expect(document.activeElement).toBe(m.q('provider-key-input'))
 })
@@ -227,8 +248,8 @@ it('fulfills the current setup request after an unread catalogue is retried', as
   catalogue.answer(suppliedProviders)
   await settle()
   expect(read).toHaveBeenCalledTimes(2)
-  expect(m.q('provider-card').getAttribute('data-provider')).toBe('claude')
-  expect(m.q('provider-inline-setup')).toBeDefined()
+  expect(m.all('provider-inline-setup')).toHaveLength(1)
+  expect(on(m, 'provider-inline-setup')).toBe('claude')
 })
 
 it('retains a one-shot setup request through the parent prop cleanup before the catalogue answers', async () => {
@@ -240,8 +261,7 @@ it('retains a one-shot setup request through the parent prop cleanup before the 
   await settle()
   catalogue.answer(suppliedProviders)
   await settle()
-  expect(m.q('provider-card').getAttribute('data-provider')).toBe('claude')
-  expect(m.q('provider-inline-setup')).toBeDefined()
+  expect(on(m, 'provider-inline-setup')).toBe('claude')
 })
 
 it('keeps a newer manual choice and close ahead of the earlier catalogue continuation', async () => {
@@ -251,22 +271,19 @@ it('keeps a newer manual choice and close ahead of the earlier catalogue continu
   await settle()
   props.descriptors = suppliedProviders
   await settle()
-  expect(m.q('provider-card').getAttribute('data-provider')).toBe('claude')
-  m.q('provider-drawer').querySelector<HTMLButtonElement>('[aria-label="Close Claude"]')!.click()
+  expect(on(m, 'provider-inline-setup')).toBe('claude')
+  const cancel = [...m.q('provider-inline-setup').querySelectorAll('button')].find(
+    (one) => one.textContent?.trim() === 'Cancel',
+  )!
+  cancel.click()
   await settle()
-  expect(m.all('provider-drawer')).toHaveLength(0)
-  const row = m.all('provider-row').find((one) => one.dataset.provider === 'codex')!
-  row.click()
-  await settle()
-  expect(m.q('provider-card').getAttribute('data-provider')).toBe('codex')
+  expect(m.all('provider-inline-setup')).toHaveLength(0)
   catalogue.answer(suppliedProviders)
   await settle()
-  expect(m.q('provider-card').getAttribute('data-provider')).toBe('codex')
-  m.q('provider-drawer').querySelector<HTMLButtonElement>('[aria-label="Close Codex"]')!.click()
-  await settle()
+  expect(m.all('provider-inline-setup')).toHaveLength(0)
   props.descriptors = undefined
   await settle()
-  expect(m.all('provider-drawer')).toHaveLength(0)
+  expect(m.all('provider-inline-setup')).toHaveLength(0)
 })
 
 it('disposes selection ownership before an unmounted screen catalogue answers', async () => {
@@ -289,9 +306,9 @@ it('disposes selection ownership before an unmounted screen catalogue answers', 
   expect(usageOff).toHaveBeenCalledTimes(1)
   catalogue.answer(suppliedProviders)
   await settle()
-  expect(document.querySelector('[data-cy="provider-drawer"]')).toBeNull()
+  expect(document.querySelector('[data-cy="provider-inline-setup"]')).toBeNull()
   const next = screen(api)
   await settle()
-  expect(next.all('provider-row')).toHaveLength(suppliedProviders.length)
-  expect(next.all('provider-drawer')).toHaveLength(0)
+  expect(next.all('provider-card')).toHaveLength(suppliedProviders.length)
+  expect(next.all('provider-inline-setup')).toHaveLength(0)
 })

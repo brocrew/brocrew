@@ -15,6 +15,7 @@ import { createModelLists, type PickedModel } from '../../src/renderer/src/lib/m
 import { useConversationModelPick } from '../../src/renderer/src/composables/useConversationModelPick'
 import ModelPicker from '../../src/renderer/src/components/ModelPicker.vue'
 import { META, mount } from './harness'
+import { connectionKindFixtures } from '../../look/fixtures/connection-reads'
 import {
   providerLaunchFixture,
   settleProviderLaunch as settle,
@@ -109,6 +110,11 @@ async function fixture(
   )
   const api = {
     ...local,
+    // A signed-out connection reads by its kind: endpoint A is the one that signs in.
+    connectionKinds: async () =>
+      connectionKindFixtures(provider).map((kind) =>
+        kind.fields.length === 0 ? { ...kind, connectionId: idOf(provider, 'a') } : kind,
+      ),
     providerLaunchChoices: read,
     resolveProviderLaunch: async (input: Parameters<typeof local.resolveProviderLaunch>[0]) => ({
       provider,

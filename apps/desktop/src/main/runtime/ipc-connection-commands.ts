@@ -1,5 +1,5 @@
 import type { RuntimeCommand, RuntimeCommandResult } from '../../shared/runtime-ipc'
-import { DEFAULT_PROFILE_ID } from '../connections/homes'
+import { DEFAULT_PROFILE_ID } from '../profiles'
 import type { RuntimeEventSink, RuntimeHost } from './runtime-host'
 import { requireAPerson } from './ipc-doors'
 
@@ -12,18 +12,60 @@ type ConnectionCommand = Extract<
       | 'signInProvider'
       | 'providerLaunchChoices'
       | 'modelList'
+      | 'apiKeyStatus'
+      | 'setApiKey'
+      | 'removeApiKey'
+      | 'checkApiKey'
+      | 'addProviderConnection'
+      | 'removeProviderConnection'
+      | 'connectionKinds'
+      | 'connectionViews'
   }
 >
 type Answer<K extends ConnectionCommand['kind']> =
   RuntimeCommandResult<K> | Promise<RuntimeCommandResult<K>>
 
-/** The commands that name a profile and may name one of its provider's connections. */
+/** The commands that name one of a provider's connections, or may. */
 export async function executeConnectionCommand(
   host: RuntimeHost,
   sink: RuntimeEventSink,
   command: ConnectionCommand,
 ): Promise<unknown> {
   switch (command.kind) {
+    // What a screen draws a connection from: its kind as data, and the ones set up.
+    case 'connectionKinds':
+      return (host.connectionReads()?.kinds(command.provider) ??
+        []) satisfies Answer<'connectionKinds'>
+    case 'connectionViews':
+      return (host.connectionReads()?.list(command.provider) ??
+        []) satisfies Answer<'connectionViews'>
+    case 'apiKeyStatus':
+      // ⚑ Ungated, `capabilities`' reason: where a key stands is not the key, and a surface
+      // deciding what to offer asks it before anything is started.
+      return (await host.apiKeyStatus(
+        command.provider,
+        command.connectionId,
+      )) satisfies Answer<'apiKeyStatus'>
+    case 'setApiKey':
+      return host.setApiKey(
+        command.provider,
+        command.key,
+        command.connectionId,
+      ) satisfies Answer<'setApiKey'>
+    case 'removeApiKey':
+      return host.removeApiKey(
+        command.provider,
+        command.connectionId,
+      ) satisfies Answer<'removeApiKey'>
+    case 'checkApiKey':
+      return host.checkApiKey(
+        command.provider,
+        command.connectionId,
+      ) satisfies Answer<'checkApiKey'>
+    case 'addProviderConnection':
+      return host.addProviderConnection(command) satisfies Answer<'addProviderConnection'>
+    case 'removeProviderConnection':
+      return host.removeProviderConnection(command) satisfies Answer<'removeProviderConnection'>
     // 098. The profile defaults HERE rather than in the host, so that every credential path resolves
     // "which profile" in one place — the same rule `createSession` follows.
     case 'checkProviderAuth':

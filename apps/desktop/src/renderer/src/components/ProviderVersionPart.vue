@@ -2,6 +2,7 @@
 import type { ProviderVersion } from '../../../shared/runtime-ipc'
 import { A_STANDING_IN_A_WORD, A_STANDING_WARNS } from '../../../shared/runtime-ipc'
 import CardSection from './CardSection.vue'
+import { programFrom } from '../lib/program-from'
 
 /** A provider card's Version part: which program runs, from where, and how it stands. */
 const props = defineProps<{
@@ -51,21 +52,7 @@ const emit = defineEmits<{ toggle: [] }>()
         </div>
         <div v-if="props.version.program.from">
           <dt>From</dt>
-          <dd>
-            {{
-              {
-                given: 'Given to this launch',
-                'development-checkout': 'Development checkout',
-                'native-installer':
-                  props.version.program.installerLabel ?? props.version.program.from,
-                homebrew: 'Homebrew',
-                winget: 'WinGet',
-                npm: 'npm',
-                path: 'PATH',
-                carried: 'Comes with BroCrew',
-              }[props.version.program.from]
-            }}
-          </dd>
+          <dd>{{ programFrom(props.version.program) }}</dd>
         </div>
       </dl>
       <details v-if="props.version.program.path" class="program-location">

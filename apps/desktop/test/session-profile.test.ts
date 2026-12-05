@@ -12,12 +12,8 @@ import { composeSystemHint, readSessionInstructions } from '../src/main/runtime/
 import type { AppDatabase } from '../src/main/db/connection'
 import type { SessionStore } from '../src/main/db/session-store'
 import { runtimeCommandSchema } from '../src/main/runtime/ipc'
-import {
-  DEFAULT_PROFILE_ID,
-  HOME_FOLDER,
-  deriveProviderHome,
-  prepareProviderHome,
-} from '../src/main/connections/homes'
+import { DEFAULT_PROFILE_ID, HOME_FOLDER } from '../src/main/profiles'
+import { deriveProviderHome, prepareProviderHome } from '../src/main/connections/homes'
 import type { RuntimeEventSink, RuntimeHostDeps } from '../src/main/runtime/runtime-host'
 
 /**

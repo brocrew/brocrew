@@ -11,7 +11,7 @@ import {
 import { AGENT_MEMORY_NOTES_SHOWN } from './instructions'
 import type { RuntimeEventSink, RuntimeHost } from './runtime-host'
 import type { MainThreadWork } from '../stall-watch'
-import { DEFAULT_PROFILE_ID } from '../connections/homes'
+import { DEFAULT_PROFILE_ID } from '../profiles'
 import { whyALaunchWasRefused } from './launch-refusal'
 import { sinkOwnerId } from './window-caller'
 import { isAPageReport, type PageReceipt } from './page-performance'
@@ -660,6 +660,14 @@ export async function executeRuntimeCommand(
     case 'signInProvider':
     case 'providerLaunchChoices':
     case 'modelList':
+    case 'apiKeyStatus':
+    case 'setApiKey':
+    case 'removeApiKey':
+    case 'checkApiKey':
+    case 'addProviderConnection':
+    case 'removeProviderConnection':
+    case 'connectionKinds':
+    case 'connectionViews':
       return executeConnectionCommand(host, sink, command)
     case 'reprovisionProviderHomes':
       return (await host.reprovisionProviderHomes(
@@ -754,16 +762,6 @@ export async function executeRuntimeCommand(
         command.provider,
         command.model,
       )) satisfies Answer<'deleteHandAddedModel'>
-    case 'apiKeyStatus':
-      // ⚑ Ungated, `capabilities`' reason: where a key stands is not the key, and a surface
-      // deciding what to offer asks it before anything is started.
-      return (await host.apiKeyStatus(command.provider)) satisfies Answer<'apiKeyStatus'>
-    case 'setApiKey':
-      return host.setApiKey(command.provider, command.key) satisfies Answer<'setApiKey'>
-    case 'removeApiKey':
-      return host.removeApiKey(command.provider) satisfies Answer<'removeApiKey'>
-    case 'checkApiKey':
-      return host.checkApiKey(command.provider) satisfies Answer<'checkApiKey'>
     // ⚑ **The Providers screen's four reads** — open to any window, as `checkProviderAuth` is: none
     // carries a credential, a conversation or anything a person wrote.
     case 'providerVersions':

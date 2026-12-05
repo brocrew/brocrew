@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { profileHome } from '../src/main/connections/homes'
+import { profileHome } from '../src/main/profiles'
 import { checkSessionCwd, expandHome, resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 
 describe('resolveSessionCwd', () => {

@@ -1,12 +1,13 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { Provider } from '@brobot2/shared'
 import { listProviderConnections, resolveProviderConnection } from '../src/main/connections/records'
-import { claudeAuth } from '../src/main/providers/claude'
-import { codexAuth } from '../src/main/providers/codex'
+import { claudeAuth } from '../src/main/connections/claude/by-connection'
+import { codexAuth } from '../src/main/connections/codex/by-connection'
 import type { RuntimeHostDeps } from '../src/main/runtime/runtime-host'
 import { connectionStatus } from '../src/renderer/src/lib/connection-status'
-import { providerRowDetail, providerStanding } from '../src/renderer/src/lib/provider-row'
+import { providerStanding } from '../src/renderer/src/lib/provider-row'
 import { aServiceWorld, type AServiceWorld } from './helpers/a-service-world'
+import { withADoor, type DoorPieces } from './helpers/a-door'
 
 let world: AServiceWorld
 beforeEach(() => {
@@ -27,14 +28,15 @@ function fixture(provider: Provider, saved: boolean) {
   world.anAgent('fern', 'normal', provider)
   const host = world.aHost()
   const deps = Reflect.get(host, 'deps') as RuntimeHostDeps
-  deps.listConnections = () => listProviderConnections(world.db, provider)
-  deps.connectionFor = (name, connectionId) =>
+  const listConnections = () => listProviderConnections(world.db, provider)
+  const connectionFor: DoorPieces['connectionFor'] = (name, connectionId) =>
     resolveProviderConnection(world.db, {
       provider: name,
       connectionId,
       keySaved: true,
       signInHeld: () => false,
     })
+  deps.door = withADoor({ ...deps, listConnections, connectionFor }).door
   const ops =
     provider === 'claude'
       ? claudeAuth(paths, { keyStatus: () => ({ set: saved }), platform: 'linux' })
@@ -59,8 +61,7 @@ for (const provider of ['claude', 'codex'] as const) {
       expect(auth).toEqual({ state: 'usable', login: 'api-key', expiresAt: null })
       const facts = { auth, key: f.key, version: null, atItsLimit: null }
       expect(providerStanding(facts)?.words).toBe('Ready')
-      expect(providerRowDetail(facts, null, 0, provider)).toBe('Runs on the saved API key.')
-      expect(connectionStatus('api-key', auth)).toBe('Ready')
+      expect(connectionStatus(false, auth)).toBe('Ready')
       expect(f.check).not.toHaveBeenCalled()
       expect(f.checkKey).not.toHaveBeenCalled()
     },
@@ -83,13 +84,17 @@ for (const provider of ['claude', 'codex'] as const) {
     async (signedIn) => {
       const f = fixture(provider, true)
       const deps = Reflect.get(f.host, 'deps') as RuntimeHostDeps
-      deps.connectionFor = (name, connectionId) =>
-        resolveProviderConnection(world.db, {
-          provider: name,
-          connectionId,
-          keySaved: true,
-          signInHeld: () => signedIn,
-        })
+      deps.door = withADoor({
+        ...deps,
+        listConnections: () => listProviderConnections(world.db, provider),
+        connectionFor: (name, connectionId) =>
+          resolveProviderConnection(world.db, {
+            provider: name,
+            connectionId,
+            keySaved: true,
+            signInHeld: () => signedIn,
+          }),
+      }).door
       // What a provider answers from a home with no login in it, as a key-only person's is.
       f.check.mockResolvedValue({ state: 'absent', reason: 'No fictional login.' })
       const auth = await f.host.checkProviderAuth(provider, 'fern')

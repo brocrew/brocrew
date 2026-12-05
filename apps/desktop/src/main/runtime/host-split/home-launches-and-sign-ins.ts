@@ -85,10 +85,7 @@ interface HomeLaunchesAndSignInsHost {
   ): Promise<ProviderSignInResult>
 }
 
-type HomeLaunchesAndSignInsDeps = Pick<
-  RuntimeHostDeps,
-  'apiKeys' | 'connectionFor' | 'providerAuth'
->
+type HomeLaunchesAndSignInsDeps = Pick<RuntimeHostDeps, 'apiKeys' | 'door' | 'providerAuth'>
 
 /** A provider's home copies and sign-in: launches that keep a home owned, re-copying a sign-in into each profile's home, and the sign-in itself. */
 export class HomeLaunchesAndSignIns {
@@ -103,13 +100,8 @@ export class HomeLaunchesAndSignIns {
   }
 
   /** A launch keeps its home owned after its session slot goes, until process teardown settles. */
-  rememberHomeLaunch(
-    provider: Provider,
-    profileId: string,
-    launch: Launch,
-    connectionId?: string | null,
-  ): void {
-    const home = { key: profileSignInKey(provider, profileId, connectionId) }
+  rememberHomeLaunch(provider: Provider, profileId: string, launch: Launch): void {
+    const home = { key: profileSignInKey(provider, profileId) }
     this.host.homeLaunches().set(launch, home)
     void launch.settled.then(() => {
       if (this.host.homeLaunches().get(launch)?.uncertain !== true)
@@ -133,7 +125,7 @@ export class HomeLaunchesAndSignIns {
     connection?: ProviderConnection,
   ): boolean {
     if (this.host.aKeyIsSaved(provider, connection)) return false
-    const key = profileSignInKey(provider, profileId, connection?.id)
+    const key = profileSignInKey(provider, profileId)
     const rows = this.host.homeCopies().get(provider)
     const pending = rows?.get(key)
     const ops = this.deps.providerAuth
@@ -229,7 +221,7 @@ export class HomeLaunchesAndSignIns {
     const keySaved = (): boolean =>
       connection === undefined
         ? this.deps.apiKeys?.status(provider).set === true
-        : connection.authMethod === 'api-key'
+        : this.host.aKeyIsSaved(provider, connection)
     const copying = this.host.homeCopyJobs().get(key)
     if (copying) return copying
     if (request.newerOnly === true && request.stillWanted?.() === false) {
@@ -262,7 +254,7 @@ export class HomeLaunchesAndSignIns {
         slot.profileId === profileId &&
         (slot.session === null
           ? (this.host.homeLaunches().get(slot.launch)?.key ??
-            profileSignInKey(provider, profileId, slot.connectionId))
+            profileSignInKey(provider, profileId))
           : sessionSignInKey(slot.session)) === key &&
         !this.host.homeCopyWaitingLaunches().has(slot.launch),
     )
@@ -488,10 +480,7 @@ export class HomeLaunchesAndSignIns {
     const copy = providerAuthPolicies[session.provider].copy
     if (copy.read === undefined || !ops) return null
     try {
-      const home =
-        session.connection === undefined
-          ? ops.credentialHome(session.provider, session.profileId)
-          : ops.credentialHome(session.provider, session.profileId, session.connection)
+      const home = ops.credentialHome(session.provider, session.profileId)
       return copy.read(home)
     } catch {
       return null
@@ -521,7 +510,6 @@ export class HomeLaunchesAndSignIns {
         provider,
         profileId,
         'a refused copy’s replacement',
-        connection,
       )
     } catch {
       return false
@@ -557,7 +545,7 @@ export class HomeLaunchesAndSignIns {
     if (!ops) throw new Error('this app build cannot re-copy provider sign-ins')
     // 🔴 **The second writer, admitted through the same door as the first since 265 §2.** This method
     // used to delegate immediately, consulting nothing — see {@link claimCredentialHome}.
-    const credential = this.claimCredentialHome(ops, provider, profileId, 'a re-copy', connection)
+    const credential = this.claimCredentialHome(ops, provider, profileId, 'a re-copy')
     // ⛔ **A credential landing in this home is an auth change, so the menu for it is dropped**
     // (257 §2) — the same reason as {@link signInProvider}'s, and this is the other door that moves
     // one. ⚠️ AFTER the copy settles rather than before it: a probe that starts mid-copy would
@@ -616,15 +604,11 @@ export class HomeLaunchesAndSignIns {
     provider: Provider,
     profileId: string,
     gesture: string,
-    connection?: ProviderConnection,
   ): ResourceClaim {
     // ⚠️ **Resolved through the ops seam and not from a copy of the layout here.** The key has to be
     // the same string for both writers, and the only way to guarantee that is for one thing to
     // compute it. Synchronous, so nothing runs between deciding and claiming.
-    const home =
-      connection === undefined
-        ? ops.credentialHome(provider, profileId)
-        : ops.credentialHome(provider, profileId, connection)
+    const home = ops.credentialHome(provider, profileId)
     // 🔴 **Process-wide since 293 §2**, so a second `RuntimeHost` over the same home sees this claim
     // instead of an empty private map of its own. See `held-resources.ts` for the three things the
     // map this replaces could not do.
@@ -648,11 +632,11 @@ export class HomeLaunchesAndSignIns {
   ): ProviderConnection | undefined {
     const named =
       connectionId ??
-      (this.deps.connectionFor !== undefined && this.host.aKeyIsSaved(provider)
+      (this.deps.door !== undefined && this.host.aKeyIsSaved(provider)
         ? compatibilityConnectionId(provider, 'sign-in')
         : undefined)
     if (named === undefined) return undefined
-    const connection = this.deps.connectionFor?.(provider, named)
+    const connection = this.deps.door?.chosen(provider, named)
     if (connection === undefined) throw new ProviderConnectionUnavailable()
     return connection
   }
@@ -703,7 +687,7 @@ export class HomeLaunchesAndSignIns {
     // only it knows: a non-OAuth writer is in the same home.
     let credential: ResourceClaim
     try {
-      credential = this.claimCredentialHome(ops, provider, profileId, 'a sign-in', connection)
+      credential = this.claimCredentialHome(ops, provider, profileId, 'a sign-in')
     } catch (error) {
       port.claim.release() // nothing was started, so nothing has to be waited for
       throw error

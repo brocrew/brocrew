@@ -1,0 +1,108 @@
+import { compatibilityConnectionId, type Provider, type ProviderConnection } from '@brobot2/shared'
+import type { ConnectionKindView, ConnectionView } from '../../src/shared/connection-views'
+import type { ApiKeyStatus, AuthState } from '../../src/shared/runtime-ipc'
+
+/** The two kinds each provider offers, as the host supplies them. */
+export function connectionKindFixtures(provider: Provider): ConnectionKindView[] {
+  return [
+    {
+      id: `${provider}-subscription`,
+      label: 'Subscription',
+      fields: [],
+      // As the host says it: Claude Code is signed in outside this app.
+      signIn: provider !== 'claude',
+      connectionId: compatibilityConnectionId(provider, 'sign-in'),
+    },
+    {
+      id: `${provider}-api-key`,
+      label: 'API key',
+      fields: [{ name: 'key', label: 'API key', secret: true }],
+      signIn: false,
+    },
+  ]
+}
+
+interface Records {
+  providerConnections(): Promise<readonly ProviderConnection[]>
+  apiKeyStatus(input: { provider: Provider }): Promise<ApiKeyStatus>
+  checkProviderAuth(input: {
+    provider: Provider
+    profileId: string
+    connectionId: string
+  }): Promise<AuthState>
+}
+
+/** What a DOM test's bridge wraps as it is installed, however often it was copied and installed. */
+function unwrapped<T>(ask: T): T {
+  const inner = (ask as { wrappedAnswer?: T }).wrappedAnswer
+  return inner === undefined ? ask : unwrapped(inner)
+}
+
+/**
+ * A test's mock answers here without counting as a call the screen made. A mock is looked through
+ * first: a spy carries its original's own properties too.
+ */
+function quietly<T>(ask: T): T {
+  const held = ask as { getMockImplementation?: () => T | undefined; wrappedAnswer?: T }
+  const next = held.getMockImplementation ? held.getMockImplementation() : held.wrappedAnswer
+  return next === undefined || next === ask ? ask : quietly(next)
+}
+
+/**
+ * The host's set-up list over a made-up bridge's own records: a subscription unless it was never
+ * signed in, the built-in key once one is saved, and every added key.
+ */
+export async function connectionViewFixtures(
+  runtime: Records,
+  provider?: Provider,
+): Promise<ConnectionView[]> {
+  const records = (await quietly(runtime.providerConnections)()).filter(
+    (row) => provider === undefined || row.provider === provider,
+  )
+  const listed = await Promise.all(
+    records.map(async (row) => {
+      // A bridge that can't be asked about a sign-in or a key lists what it records.
+      if (row.authMethod === 'sign-in') {
+        if (!runtime.checkProviderAuth) return true
+        const auth = await quietly(runtime.checkProviderAuth)({
+          provider: row.provider,
+          profileId: 'brobot',
+          connectionId: row.id,
+        })
+        if (auth.state === 'absent') return (auth.why ?? 'no-login') !== 'no-login'
+        return !(auth.state === 'usable' && auth.login === 'api-key')
+      }
+      if (row.id !== compatibilityConnectionId(row.provider, 'api-key')) return true
+      if (!runtime.apiKeyStatus) return false
+      return (await quietly(runtime.apiKeyStatus)({ provider: row.provider })).set
+    }),
+  )
+  return records
+    .filter((_, index) => listed[index])
+    .map((row) => ({
+      id: row.id,
+      provider: row.provider,
+      kind: `${row.provider}-${row.authMethod === 'api-key' ? 'api-key' : 'subscription'}`,
+      name: row.name,
+      description: row.description ?? null,
+      status: { state: 'unknown', reason: 'Not asked.' },
+    }))
+}
+
+/** The reads this file made, so a bridge copied from another is given its own. */
+const madeUp = new WeakSet<object>()
+
+/** Gives a made-up bridge that has only records the two reads a screen draws connections from. */
+export function suppliesConnectionReads(runtime: Record<string, unknown>): void {
+  const supply = (name: string, read: (provider: Provider) => Promise<unknown>) => {
+    const held = runtime[name]
+    // A read a test wrote itself stays.
+    if (held !== undefined && !madeUp.has(unwrapped(held) as object)) return
+    madeUp.add(read)
+    runtime[name] = read
+  }
+  supply('connectionKinds', async (provider) => connectionKindFixtures(provider))
+  supply('connectionViews', async (provider) =>
+    connectionViewFixtures(runtime as unknown as Records, provider),
+  )
+}

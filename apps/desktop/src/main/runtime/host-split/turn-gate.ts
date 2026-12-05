@@ -20,20 +20,16 @@ import {
 } from '@brobot2/runtime'
 import { ItsSignInMovedOn } from './sign-ins'
 import { REOPEN_LOOP_GUARD_MS } from './reopens'
-import {
-  compatibilityConnectionId,
-  providerDescriptor,
-  type Provider,
-  type ProviderConnection,
-} from '@brobot2/shared'
+import { providerDescriptor, type Provider, type ProviderConnection } from '@brobot2/shared'
 import type { SessionSlot } from './session-slot'
 
 /** What TurnGate reaches in RuntimeHost, each read only when called. */
 interface TurnGateHost {
+  itsConnectionTakesAKey(session: HostedSession): boolean
   commandListWaitMs(): number
   now(): number
   slots(): ReadonlyMap<string, SessionSlot>
-  keyChange(provider: Provider): number
+  keyChangedSince(connectionId: string, mark: number): boolean
   forgetTheUsage(provider: Provider, connections?: ReadonlySet<string | null>): void
   queueANewerHomeCopy(
     provider: Provider,
@@ -308,8 +304,11 @@ export class TurnGate {
    */
   async assertSignInCurrent(session: HostedSession, verb: 'send' | 'queue'): Promise<void> {
     const keyChanged =
-      session.connection?.id === compatibilityConnectionId(session.provider, 'api-key') &&
-      this.host.slots().get(session.id)?.keyChange !== this.host.keyChange(session.provider)
+      this.host.itsConnectionTakesAKey(session) &&
+      this.host.keyChangedSince(
+        session.connection!.id,
+        this.host.slots().get(session.id)?.keyChange ?? 0,
+      )
     if (!keyChanged && (await session.handle.checkSignIn?.()) !== true) {
       this.host.queueANewerHomeCopy(
         session.provider,
@@ -347,8 +346,8 @@ export class TurnGate {
         // ⛔ **The loop guard, decided now** ({@link HostedSession.reopenedForWhatWaited}): no
         // change of sign-in, and no reopen by this app again.
         reopened.didNotHelp = true
-      } else if (session.connection?.authMethod === 'api-key') {
-        const connectionId = session.connection.id
+      } else if (this.host.itsConnectionTakesAKey(session)) {
+        const connectionId = session.connection!.id
         for (const { session: peer } of this.host.slots().values()) {
           if (peer?.provider === provider && peer.connection?.id === connectionId)
             peer.runsOnAnOlderLogin = true

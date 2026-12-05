@@ -15,11 +15,9 @@ import { executeRuntimeCommand } from '../src/main/runtime/ipc'
 import { createSessionStore } from '../src/main/db/session-store'
 import { openDatabase, type AppDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
-import {
-  deriveProviderHome,
-  listProfileIds,
-  type ProviderAuthOps,
-} from '../src/main/connections/homes'
+import { listProfileIds } from '../src/main/profiles'
+import { deriveProviderHome, type ProviderAuthOps } from '../src/main/connections/homes'
+import { withADoor } from './helpers/a-door'
 
 const messages: RuntimeEventMessage[] = []
 const sink: RuntimeEventSink = {
@@ -108,107 +106,109 @@ describe('copying this install’s provider sign-ins', () => {
     }
     let counter = 0
     const runtime = new FakeRuntime('codex')
-    host = new RuntimeHost({
-      store: createSessionStore(db),
-      ...neutralHostDeps(() => root),
-      connectionFor: (provider, connectionId) =>
-        selectedConnection?.provider === provider && selectedConnection.id === connectionId
-          ? selectedConnection
-          : resolveProviderConnection(db, { provider, connectionId, keySaved }),
-      pluginAttachments: {
-        agent: () => {
-          if (!pluginEnabled) throw new Error('fictional plugins disabled')
-          return {
-            read: async () => ({
-              revision: pluginRevision,
-              servers: [
-                {
-                  name: 'plugin-fern',
-                  url: 'http://127.0.0.1:8123/mcp',
-                  capability: pluginRevision.repeat(64),
-                },
-              ],
-            }),
-            close: async () => {},
-          }
+    host = new RuntimeHost(
+      withADoor({
+        store: createSessionStore(db),
+        ...neutralHostDeps(() => root),
+        connectionFor: (provider, connectionId) =>
+          selectedConnection?.provider === provider && selectedConnection.id === connectionId
+            ? selectedConnection
+            : resolveProviderConnection(db, { provider, connectionId, keySaved }),
+        pluginAttachments: {
+          agent: () => {
+            if (!pluginEnabled) throw new Error('fictional plugins disabled')
+            return {
+              read: async () => ({
+                revision: pluginRevision,
+                servers: [
+                  {
+                    name: 'plugin-fern',
+                    url: 'http://127.0.0.1:8123/mcp',
+                    capability: pluginRevision.repeat(64),
+                  },
+                ],
+              }),
+              close: async () => {},
+            }
+          },
         },
-      },
-      createRuntime: () => ({
-        provider: 'codex',
-        listModels: runtime.listModels.bind(runtime),
-        start: async (options) => {
-          await beforeStart?.()
-          const handle = await runtime.start(options)
-          activeHandle = handle
-          Object.assign(handle, { checkSignIn: currentSignIn })
-          handle.awaitProcessExit = () => oldProcessExit
-          const close = handle.close.bind(handle)
-          handle.close = async () => {
-            stopped++
-            await close()
-            if (activeCloseFails) throw new Error('fictional active child close failed')
-          }
-          await beforeReturn?.()
-          launches++
-          if (refuseReturnedHandle) {
-            refuseReturnedHandle = false
-            throw new RejectedSessionLaunch(
-              new Error('fictional native launch refusal'),
-              handle,
-              handle.close(),
-            )
-          }
-          return handle
-        },
-        resume: async (ref, options) => {
-          await beforeResume?.()
-          if (resumeFails) throw new Error('fictional restart failure')
-          const handle = await runtime.resume(ref, options)
-          const close = handle.close.bind(handle)
-          handle.close = async () => {
-            stopped++
-            await close()
-            if (replacementCloseFails) throw new Error('fictional replacement close failed')
-          }
-          activeHandle = handle
-          Object.assign(handle, { checkSignIn: currentSignIn })
-          handle.awaitProcessExit = () => oldProcessExit
-          await beforeReturn?.()
-          launches++
-          if (refuseReturnedHandle) {
-            refuseReturnedHandle = false
-            throw new RejectedSessionLaunch(
-              new Error('fictional native launch refusal'),
-              handle,
-              handle.close(),
-            )
-          }
-          return handle
-        },
+        createRuntime: () => ({
+          provider: 'codex',
+          listModels: runtime.listModels.bind(runtime),
+          start: async (options) => {
+            await beforeStart?.()
+            const handle = await runtime.start(options)
+            activeHandle = handle
+            Object.assign(handle, { checkSignIn: currentSignIn })
+            handle.awaitProcessExit = () => oldProcessExit
+            const close = handle.close.bind(handle)
+            handle.close = async () => {
+              stopped++
+              await close()
+              if (activeCloseFails) throw new Error('fictional active child close failed')
+            }
+            await beforeReturn?.()
+            launches++
+            if (refuseReturnedHandle) {
+              refuseReturnedHandle = false
+              throw new RejectedSessionLaunch(
+                new Error('fictional native launch refusal'),
+                handle,
+                handle.close(),
+              )
+            }
+            return handle
+          },
+          resume: async (ref, options) => {
+            await beforeResume?.()
+            if (resumeFails) throw new Error('fictional restart failure')
+            const handle = await runtime.resume(ref, options)
+            const close = handle.close.bind(handle)
+            handle.close = async () => {
+              stopped++
+              await close()
+              if (replacementCloseFails) throw new Error('fictional replacement close failed')
+            }
+            activeHandle = handle
+            Object.assign(handle, { checkSignIn: currentSignIn })
+            handle.awaitProcessExit = () => oldProcessExit
+            await beforeReturn?.()
+            launches++
+            if (refuseReturnedHandle) {
+              refuseReturnedHandle = false
+              throw new RejectedSessionLaunch(
+                new Error('fictional native launch refusal'),
+                handle,
+                handle.close(),
+              )
+            }
+            return handle
+          },
+        }),
+        prepareProviderHome: (_provider, id) => home(id),
+        providerHomePath: (_provider, id) => home(id),
+        resolveCwd: () => root,
+        newSessionId: () => `session_${++counter}`,
+        readProviderConfig: (provider, home) => ({
+          home,
+          homeEnv: provider === 'codex' ? 'CODEX_HOME' : 'CLAUDE_CONFIG_DIR',
+          model: 'fake',
+          authNote: null,
+          files: [],
+        }),
+        listProfiles: (provider) => listProfileIds(root, provider),
+        providerAuth: ops,
+        apiKeys: {
+          status: () => {
+            if (keyStatusFails) throw new Error('status unavailable')
+            return { set: keySaved }
+          },
+          read: keyRead,
+          remove: vi.fn(),
+          set: vi.fn(),
+        } as never,
       }),
-      prepareProviderHome: (_provider, id) => home(id),
-      providerHomePath: (_provider, id) => home(id),
-      resolveCwd: () => root,
-      newSessionId: () => `session_${++counter}`,
-      readProviderConfig: (provider, home) => ({
-        home,
-        homeEnv: provider === 'codex' ? 'CODEX_HOME' : 'CLAUDE_CONFIG_DIR',
-        model: 'fake',
-        authNote: null,
-        files: [],
-      }),
-      listProfiles: (provider) => listProfileIds(root, provider),
-      providerAuth: ops,
-      apiKeys: {
-        status: () => {
-          if (keyStatusFails) throw new Error('status unavailable')
-          return { set: keySaved }
-        },
-        read: keyRead,
-        remove: vi.fn(),
-        set: vi.fn(),
-      } as never,
-    })
+    )
   })
 
   afterEach(async () => {

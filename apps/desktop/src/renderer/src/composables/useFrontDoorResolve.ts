@@ -1,4 +1,4 @@
-import { computed, onBeforeUnmount, watch, type Ref } from 'vue'
+import { computed, onBeforeUnmount, useTemplateRef, watch, type Ref } from 'vue'
 import type { Provider, ProviderProgram } from '../../../shared/runtime-ipc'
 import { DEFAULT_PROFILE_ID } from '../../../shared/runtime-ipc'
 import type { AgentStore } from '../lib/agent-store'
@@ -29,6 +29,11 @@ export function useFrontDoorResolve(screen: {
     frontDoorResolving,
     frontDoorChoiceError,
   } = screen
+  /** The form under `ref="frontDoor"`, which says whether a sign-in is up on it. */
+  const form = useTemplateRef<{ readonly signInUp: boolean }>('frontDoor')
+  const signInUp = (): boolean => form.value?.signInUp === true
+  /** The person's own pick that the provider now shown answered. */
+  let shownFor = ''
   let frontDoorChoiceRead = 0
   let frontDoorChoicesAlive = true
   onBeforeUnmount(() => {
@@ -68,7 +73,11 @@ export function useFrontDoorResolve(screen: {
         launchReadiness.value = Object.fromEntries(
           answer.readiness.map(({ provider, ready }) => [provider, ready]),
         ) as Record<Provider, boolean | null>
-        frontDoorProvider.value = answer.provider
+        // A sign-in on screen is about the provider shown, whose signed-out answer must not move
+        // the door off it: only the person's own pick does.
+        const pick = JSON.stringify([askedProvider, connectionId])
+        if (!signInUp() || pick !== shownFor) frontDoorProvider.value = answer.provider
+        shownFor = pick
       }
     } catch (error) {
       if (frontDoorChoicesAlive && ours === frontDoorChoiceRead)
@@ -89,5 +98,8 @@ export function useFrontDoorResolve(screen: {
     () => void resolveFrontDoor(),
     { immediate: true, flush: 'sync' },
   )
+  watch(signInUp, (up) => {
+    if (!up) void resolveFrontDoor()
+  })
   return resolveFrontDoor
 }

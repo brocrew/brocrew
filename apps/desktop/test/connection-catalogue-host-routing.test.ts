@@ -12,6 +12,7 @@ import { executeRuntimeCommand, runtimeCommandSchema } from '../src/main/runtime
 import { providerVersionsFromModules } from '../src/main/providers'
 import type { ProviderAuthOps } from '../src/main/providers/auth-operations'
 import { unstartedProviderModules } from './helpers/unstarted-provider-modules'
+import { withADoor } from './helpers/a-door'
 
 const hosts: RuntimeHost[] = []
 afterEach(async () => {
@@ -81,33 +82,35 @@ function fixture(provider: Provider, useModule = true, defaultId?: string, auth?
   const prepareHome = vi.fn(
     (_p: Provider, _profile: string, id?: string) => `/fictional/${id ?? 'legacy'}`,
   )
-  const host = new RuntimeHost({
-    ...neutralHostDeps(() => '/fictional'),
-    store:
-      defaultId === undefined
-        ? NULL_SESSION_STORE
-        : {
-            ...NULL_SESSION_STORE,
-            modelChoiceOf: () => ({
-              provider,
-              model: 'unlisted-default',
-              effort: null,
-              connectionId: defaultId,
-            }),
-          },
-    readProviderConfig: fixtureProviderConfig,
-    listProfiles: () => [DEFAULT_PROFILE_ID, 'fern'],
-    resolveCwd: () => '/fictional/work',
-    newSessionId: () => 'fictional-unused-session',
-    createRuntime: (p) => new FakeRuntime(p),
-    prepareProviderHome: prepareHome,
-    providerHomePath: () => '/fictional/home',
-    ...(useModule ? { prepareProviderLaunch: prepare } : {}),
-    connectionFor: resolve,
-    listConnections: () => [legacy, a, b],
-    providerVersions: readVersions,
-    ...(auth === undefined ? {} : { providerAuth: auth }),
-  })
+  const host = new RuntimeHost(
+    withADoor({
+      ...neutralHostDeps(() => '/fictional'),
+      store:
+        defaultId === undefined
+          ? NULL_SESSION_STORE
+          : {
+              ...NULL_SESSION_STORE,
+              modelChoiceOf: () => ({
+                provider,
+                model: 'unlisted-default',
+                effort: null,
+                connectionId: defaultId,
+              }),
+            },
+      readProviderConfig: fixtureProviderConfig,
+      listProfiles: () => [DEFAULT_PROFILE_ID, 'fern'],
+      resolveCwd: () => '/fictional/work',
+      newSessionId: () => 'fictional-unused-session',
+      createRuntime: (p) => new FakeRuntime(p),
+      prepareProviderHome: prepareHome,
+      providerHomePath: () => '/fictional/home',
+      ...(useModule ? { prepareProviderLaunch: prepare } : {}),
+      connectionFor: resolve,
+      listConnections: () => [legacy, a, b],
+      providerVersions: readVersions,
+      ...(auth === undefined ? {} : { providerAuth: auth }),
+    }),
+  )
   hosts.push(host)
   const read: (p: Provider, profile: string, id?: string) => Promise<ModelList> =
     host.modelList.bind(host)
@@ -171,7 +174,7 @@ for (const provider of ['claude', 'codex'] as const) {
     expect(f.prepare).toHaveBeenCalledExactlyOnceWith(provider, DEFAULT_PROFILE_ID, f.a)
   })
 
-  it(`${provider}: the omitted and built-in family preserves the old version-read arity`, async () => {
+  it(`${provider}: each built-in connection is listed on its own with no version read`, async () => {
     const f = fixture(provider)
     for (const id of [undefined, `${provider}:sign-in`, `${provider}:api-key`]) {
       expect((await f.read(provider, DEFAULT_PROFILE_ID, id)).models.map((row) => row.id)).toEqual([
@@ -179,7 +182,11 @@ for (const provider of ['claude', 'codex'] as const) {
       ])
     }
     expect(f.readVersions).not.toHaveBeenCalled()
-    expect(f.prepare).toHaveBeenCalledExactlyOnceWith(provider, DEFAULT_PROFILE_ID, f.legacy)
+    // The unnamed ask is on the default, the sign-in here, so the two share one read.
+    expect(f.prepare.mock.calls.map((call) => call[2]?.id)).toEqual([
+      `${provider}:sign-in`,
+      `${provider}:api-key`,
+    ])
     await f.host.providerVersions()
     expect(f.readVersions.mock.calls).toEqual([[]])
   })
@@ -201,10 +208,10 @@ for (const provider of ['claude', 'codex'] as const) {
     expect(f.prepare).not.toHaveBeenCalled()
   })
 
-  it(`${provider}: the existing home adapter also receives the selected ID without a module preparer`, async () => {
+  it(`${provider}: the home adapter prepares the profile's one home without a module preparer`, async () => {
     const f = fixture(provider, false)
     await f.read(provider, DEFAULT_PROFILE_ID, f.a.id)
-    expect(f.prepareHome).toHaveBeenCalledExactlyOnceWith(provider, DEFAULT_PROFILE_ID, f.a.id)
+    expect(f.prepareHome).toHaveBeenCalledExactlyOnceWith(provider, DEFAULT_PROFILE_ID)
     expect(f.prepare).not.toHaveBeenCalled()
   })
 

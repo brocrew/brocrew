@@ -34,14 +34,8 @@ interface LaunchingHost {
   monotonicNow(): number
   now(): number
   rejectedConnectionTermination(error: unknown, launch: Launch): Promise<void> | undefined
-  keyChange(provider: Provider): number
-  connectionOf(id: string): string | null | undefined
-  rememberHomeLaunch(
-    provider: Provider,
-    profileId: string,
-    launch: Launch,
-    connectionId?: string | null,
-  ): void
+  keyChange(): number
+  rememberHomeLaunch(provider: Provider, profileId: string, launch: Launch): void
   startedAfterARefusedCopy(
     provider: Provider,
     profileId: string | null,
@@ -225,7 +219,7 @@ export class Launching {
     const slot: SessionSlot = {
       id,
       provider,
-      keyChange: provider === null ? 0 : this.host.keyChange(provider),
+      keyChange: this.host.keyChange(),
       ownerId,
       // ⛔ **Beside the id it qualifies, and taken from the same argument** (349). Both halves of
       // *"who is watching this"* are written here and move together from here on — see
@@ -256,12 +250,7 @@ export class Launching {
     }
     this.host.slots().set(id, slot)
     if (slot.provider !== null && profileId !== null)
-      this.host.rememberHomeLaunch(
-        slot.provider,
-        profileId,
-        slot.launch,
-        held.connectionId ?? this.host.connectionOf(id),
-      )
+      this.host.rememberHomeLaunch(slot.provider, profileId, slot.launch)
     // ⚑ **D-019 · a reservation whose provider has not come up is *active*.**
     this.host.stateMayHaveMoved(id)
     return slot
