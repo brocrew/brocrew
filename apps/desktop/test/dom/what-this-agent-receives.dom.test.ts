@@ -1,5 +1,5 @@
 import type { TranscriptEvent } from '../../src/shared/conversation-events'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { page } from 'vitest/browser'
 import { defineComponent, h, nextTick, provide } from 'vue'
 import AgentInputPopup from '../../src/renderer/src/components/AgentInputPopup.vue'
@@ -19,6 +19,7 @@ import type {
 } from '../../src/shared/what-this-agent-was-given'
 import { META, mount, record, unmountAll, type Mounted, openWorkReports } from './harness'
 import { givenAnswer, modelGotAnswer } from './what-this-agent-was-given.fixture'
+import { answerTheCatalogue } from './answered-catalogue'
 
 /**
  * **"Instructions, memory and tools"** — each tab draws the one read, and a part the app does
@@ -78,6 +79,8 @@ async function openPart(m: Mounted, key: string): Promise<HTMLDetailsElement> {
 
 const labelOf = (part: Element, cy: string): string =>
   part.querySelector(`summary [data-cy="${cy}"]`)?.textContent?.trim() ?? ''
+
+beforeAll(answerTheCatalogue)
 
 describe('the overview', () => {
   it('says which launch it describes, the provider version, and the sizes', async () => {

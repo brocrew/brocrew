@@ -5,6 +5,9 @@ import {
   providerLimitDisplay,
 } from '../src/renderer/src/lib/provider-limit-status'
 import type { LastKnownProviderBlock } from '../src/shared/runtime-ipc'
+import { holdTheCatalogue } from './lib/answered-catalogue'
+
+holdTheCatalogue()
 
 const AT = Date.UTC(2026, 9, 8, 21)
 const history: LastKnownProviderBlock = {

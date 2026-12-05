@@ -1,5 +1,5 @@
 import { readdirSync, readFileSync } from 'node:fs'
-import { dirname, join, relative } from 'node:path'
+import { dirname, join, relative, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 
@@ -72,6 +72,28 @@ describe('one provider label', () => {
       }
     }
     expect(printed).toEqual([])
+  })
+
+  it('no renderer source takes a provider name from the static table', () => {
+    const sources = (dir: string): string[] =>
+      readdirSync(dir, { withFileTypes: true }).flatMap((entry) =>
+        entry.isDirectory()
+          ? sources(join(dir, entry.name))
+          : /\.(ts|vue)$/.test(entry.name)
+            ? [join(dir, entry.name)]
+            : [],
+      )
+    const importing = sources(renderer).filter((path) =>
+      [...readFileSync(path, 'utf8').matchAll(/import\s*\{([^}]*)\}\s*from\s*'[^']*'/g)].some(
+        (match) => /\b(PROVIDER_NAME|providerName|providerPossessives)\b/.test(match[1]!),
+      ),
+    )
+    // These surfaces enumerate the table's keys without displaying its names.
+    // Written with forward slashes whatever the platform's separator is.
+    expect(importing.map((path) => relative(renderer, path).split(sep).join('/'))).toEqual([
+      'components/RuntimeOverlaySheets.vue',
+      'components/RuntimeScreen.vue',
+    ])
   })
 
   it('the label reads the name from the Client API catalogue', () => {

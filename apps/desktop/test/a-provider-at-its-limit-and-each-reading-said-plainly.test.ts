@@ -21,6 +21,9 @@ import {
 } from '../src/shared/provider-limit'
 import type { LedgerWalk } from '../src/shared/question-contracts'
 import type { Provider, ProviderUsageReading } from '../src/shared/runtime-ipc'
+import { holdTheCatalogue } from './lib/answered-catalogue'
+
+holdTheCatalogue()
 
 /**
  * # W4.26 · W4.63 — the Providers card's usage, in a person's words

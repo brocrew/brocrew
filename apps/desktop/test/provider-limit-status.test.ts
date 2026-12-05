@@ -15,6 +15,9 @@ import {
 } from '../src/renderer/src/lib/session-record'
 
 import { createProviderBlockStore } from '../src/renderer/src/lib/provider-limit-facts'
+import { holdTheCatalogue } from './lib/answered-catalogue'
+
+holdTheCatalogue()
 
 const NOW = Date.UTC(2026, 9, 8, 14)
 const current = {

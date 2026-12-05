@@ -91,6 +91,8 @@ export interface HistoryConversation {
   readonly title: string | null
   readonly agent: string | null
   readonly provider: Provider
+  /** The provider's name, as a person reads it. */
+  readonly providerName: string
   readonly createdAt: number
   readonly updatedAt: number
 }

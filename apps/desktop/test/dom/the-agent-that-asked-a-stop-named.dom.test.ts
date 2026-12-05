@@ -1,5 +1,6 @@
+import { answerTheCatalogue } from './answered-catalogue'
 import type { TranscriptEvent } from '../../src/shared/conversation-events'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { page } from 'vitest/browser'
 import { nextTick, reactive } from 'vue'
 import ConversationPane from '../../src/renderer/src/components/ConversationPane.vue'
@@ -177,6 +178,8 @@ function theLine(m: Mounted, starts: string): HTMLElement {
 const stopTitle = (m: Mounted): string | null => m.q('interrupt-session').getAttribute('title')
 
 /* ------------------------------------------------------------------ §1 */
+
+beforeAll(answerTheCatalogue)
 
 describe('§1 · a running Codex conversation Grace asked to stop, and Codex has not answered — at 972 px', () => {
   it('🔴 with the roster, the ask’s line, R83’s line and the composer’s foot name Grace — each drawn whole; the Stop’s title names her', async () => {

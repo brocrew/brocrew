@@ -1,8 +1,10 @@
 <script setup lang="ts">
+import { useProviderNames } from '../composables/useProviderNames'
+import { SUPPORTED_PROVIDERS } from '@brobot2/shared/providers'
 import { useClientProviders } from '../client-provider/injection'
 import { onMounted, ref, shallowRef, watchEffect } from 'vue'
 import type { ApiKeyStatus, Provider, ProviderVersion } from '../../../shared/runtime-ipc'
-import { DEFAULT_PROFILE_ID, PROVIDER_NAME } from '../../../shared/runtime-ipc'
+import { DEFAULT_PROFILE_ID } from '../../../shared/runtime-ipc'
 import { useProfileSignIn, type ProfileSignIn } from '../composables/useProfileSignIn'
 import { readProviderSetup } from '../lib/provider-setup'
 import { isReady, type SetupFacts } from '../lib/provider-setup-steps'
@@ -14,7 +16,8 @@ const emit = defineEmits<{
 }>()
 
 const client = useClientProviders()
-const providers = Object.keys(PROVIDER_NAME) as Provider[]
+const providers = [...SUPPORTED_PROVIDERS]
+const nameOf = useProviderNames(client)
 
 const versions = shallowRef<Readonly<Record<Provider, ProviderVersion>> | null>(null)
 const setup = shallowRef<Awaited<ReturnType<typeof readProviderSetup>>>(null)
@@ -64,7 +67,7 @@ function factsOf(provider: Provider): SetupFacts {
       key !== undefined && keyCantBeRead(key)
         ? unreadableKeySays(
             key,
-            PROVIDER_NAME[provider],
+            nameOf(provider) ?? 'the provider',
             (signIns[provider].auth as { loginBehindTheKey?: boolean } | null)
               ?.loginBehindTheKey === true,
           )

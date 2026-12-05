@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useProviderLabel } from '../composables/useProviderLabel'
 import { inject, onMounted, ref } from 'vue'
 import type { WhatTheModelGot } from '../../../shared/what-this-agent-was-given'
 import {
@@ -11,7 +12,6 @@ import {
   sizeWords,
 } from '../lib/agent-inputs'
 import { readableError } from '../lib/session-record'
-import { PROVIDER_NAME } from '../../../shared/runtime-ipc'
 import AttachmentChips from './AttachmentChips.vue'
 
 /**
@@ -24,6 +24,7 @@ import AttachmentChips from './AttachmentChips.vue'
  * draws what the message itself keeps: `sent`, the whole text the provider was handed. ⛔ A part
  * that is not recorded says so.
  */
+const providerLabel = useProviderLabel()
 const props = defineProps<{
   words: string
   sent?: string
@@ -126,7 +127,7 @@ onMounted(async () => {
         <p
           v-if="
             recordLeavesOutWords(
-              PROVIDER_NAME[got.providersRecord.provider],
+              providerLabel(got.providersRecord.provider) || 'The provider',
               got.providersRecord.leavesOut,
             )
           "
@@ -135,7 +136,7 @@ onMounted(async () => {
         >
           {{
             recordLeavesOutWords(
-              PROVIDER_NAME[got.providersRecord.provider],
+              providerLabel(got.providersRecord.provider) || 'The provider',
               got.providersRecord.leavesOut,
             )
           }}

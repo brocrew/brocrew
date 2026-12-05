@@ -28,6 +28,7 @@ import {
   neutralHostDeps,
   syntheticProviderHome,
 } from './lib/host-fixture'
+import { holdTheCatalogue } from './lib/answered-catalogue'
 
 const NOW = Date.UTC(2026, 10, 11)
 const HOUR = 3_600_000
@@ -63,6 +64,8 @@ function makeHost(): RuntimeHost {
     providersMoved: (message) => notices.push(message),
   })
 }
+
+holdTheCatalogue()
 
 beforeEach(() => {
   directory = mkdtempSync(join(tmpdir(), 'fictional-warning-identity-'))

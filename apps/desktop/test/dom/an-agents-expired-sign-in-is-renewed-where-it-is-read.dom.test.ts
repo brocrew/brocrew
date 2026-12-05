@@ -1,5 +1,6 @@
 import type { TranscriptEvent } from '../../src/shared/conversation-events'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import { answerTheCatalogue } from './answered-catalogue'
 import { nextTick, type Component } from 'vue'
 import ConversationPane from '../../src/renderer/src/components/ConversationPane.vue'
 import SessionDrawer from '../../src/renderer/src/components/SessionDrawer.vue'
@@ -55,6 +56,10 @@ const settled = async (): Promise<void> => {
 afterEach(() => {
   unmountAll()
   forgetProfileSignIns()
+})
+
+beforeAll(async () => {
+  await answerTheCatalogue()
 })
 
 describe('an agent’s expired sign-in, renewed where it is read', () => {

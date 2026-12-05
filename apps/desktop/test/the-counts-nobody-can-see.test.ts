@@ -1,3 +1,4 @@
+import { holdTheCatalogue } from './lib/answered-catalogue'
 import { describe, expect, it } from 'vitest'
 import { providerStopNotice } from '../src/renderer/src/lib/live-signal'
 import { providerLimitsView, type ProviderLimitsView } from '../src/renderer/src/lib/persons-queue'
@@ -93,3 +94,5 @@ describe('the rail provider notice', () => {
     expect(notice?.title).toContain('* provider limits couldn’t be checked')
   })
 })
+
+holdTheCatalogue()

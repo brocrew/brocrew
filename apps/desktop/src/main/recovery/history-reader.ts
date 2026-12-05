@@ -4,7 +4,7 @@ import { providerSchema } from '@brobot2/shared'
 import Database from 'better-sqlite3'
 import { pieceCalled, pieceLine } from '../../shared/piece-called'
 import type { HistoryConversation, HistoryEvent, HistoryReader } from '../../shared/recovery'
-import { agentName } from '../../shared/runtime-ipc'
+import { agentName, providerName } from '../../shared/runtime-ipc'
 import { PIECE_EVENT_TYPES } from '../../shared/tasks'
 import { toPersistedEvents, type EventRow } from '../db/session-store'
 import { recordedWorkAncestry } from '../runtime/work-ancestry'
@@ -101,6 +101,7 @@ export function createHistoryReader(
               title: titleOf(c, row.id),
               agent: agentOf(row),
               provider,
+              providerName: providerName(provider),
               createdAt: row.created_at,
               updatedAt: row.updated_at,
             },

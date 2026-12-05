@@ -1,4 +1,5 @@
-import { providerName, type PermissionDecision, type Provider } from '../../../shared/runtime-ipc'
+import { heldProviderName } from './held-provider-names'
+import type { PermissionDecision, Provider } from '../../../shared/runtime-ipc'
 
 import type { NoPositiveBecause, PermissionOutcome, PermissionRequestEvent } from './transcript'
 
@@ -219,13 +220,13 @@ export function inTheProvidersWords(reason: string): string {
  * beside it is not. The quotation marks say where the provider's words begin and end; they do not
  * vouch for what the model put inside the command.
  *
- * ⚑ **The provider is NAMED where the surface knows it** — composed from {@link providerName}, never
+ * ⚑ **The provider is NAMED where the surface knows it** — composed from {@link heldProviderName}, never
  * typed (`317`) — and is *the provider* where it does not (a card mounted without its conversation).
  */
 export function inItsRulesWords(rule: string, provider: Provider | null): string {
   return provider === null
     ? `The provider’s rule: “${rule}”`
-    : `${providerName(provider)}’s rule: “${rule}”`
+    : `${heldProviderName(provider) ?? 'The provider'}’s rule: “${rule}”`
 }
 
 /** 🔴 725 · R44 — who said it, where a surface cannot name the agent. */
@@ -388,13 +389,13 @@ export function wideGrantLabel(action: string, marks: AskMarks = {}): string {
 
 /**
  * 🔴 **730 · R80 — who asks, on the card Codex raised before an MCP tool runs.** ⚑ The provider is
- * NAMED where the surface knows it — composed from {@link providerName}, never typed (`317`) — and
+ * NAMED where the surface knows it — composed from {@link heldProviderName}, never typed (`317`) — and
  * is *the provider* where it does not. ⛔ **Only on a card carrying `mcpToolCall`**: a request a
  * server makes on its own is the server asking, never Codex (`730` §2) — ⚑ since `728` that card
  * carries `mcpServerAsks` and is drawn as {@link MCP_SERVER_KIND}, in the server's own words (`737`).
  */
 export function mcpToolAsker(provider: Provider | null): string {
-  const who = provider === null ? `The provider` : providerName(provider)
+  const who = (provider === null ? undefined : heldProviderName(provider)) ?? 'The provider'
   return `${who} asks to run an MCP tool`
 }
 

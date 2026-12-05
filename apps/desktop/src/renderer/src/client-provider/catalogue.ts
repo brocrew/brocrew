@@ -1,3 +1,4 @@
+import { holdProviderNames } from '../lib/held-provider-names'
 import { shallowReadonly, shallowRef } from 'vue'
 import type { ProviderDescriptor } from '@brobot2/shared'
 import type { ClientProviderApi } from '../../../shared/client-provider-api'
@@ -19,7 +20,9 @@ function createCatalogue(api: ClientProviderApi) {
     held.value = { state: 'loading' }
     const going: Promise<void> = (async () => {
       try {
-        held.value = { state: 'answered', providers: await api.providerCatalogue() }
+        const providers = await api.providerCatalogue()
+        holdProviderNames(providers)
+        held.value = { state: 'answered', providers }
       } catch (error) {
         held.value = { state: 'unread', why: readableError(error) }
       }

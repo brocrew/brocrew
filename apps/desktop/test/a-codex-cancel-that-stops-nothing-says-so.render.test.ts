@@ -34,6 +34,7 @@ import {
   recordHolding,
   renderHome,
 } from './when-codex-asks-to-run-an-mcp-tool.render.fixture'
+import { answerTheCatalogue } from './dom/answered-catalogue'
 
 /**
  * R81: a card whose Cancel cannot stop the turn does not say it will, on the card, on Home’s row and
@@ -41,6 +42,7 @@ import {
  * fixture is `when-codex-asks-to-run-an-mcp-tool.render.fixture.ts`.
  */
 
+beforeAll(answerTheCatalogue)
 beforeAll(captureTheCards)
 
 // ─────────────────────────────────────────────────────────────────────────────────────────────

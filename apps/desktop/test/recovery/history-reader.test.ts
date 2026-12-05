@@ -24,7 +24,7 @@ import { errorFactsForEvent } from '../../src/shared/error-diagnostic'
 import { createHistoryReader } from '../../src/main/recovery/history-reader'
 import { theWorkThatNamesItSaid } from '../../src/shared/piece-called'
 import type { HistoryConversation, HistoryEvent } from '../../src/shared/recovery'
-import { DEFAULT_PROFILE_ID } from '../../src/shared/runtime-ipc'
+import { DEFAULT_PROFILE_ID, providerName } from '../../src/shared/runtime-ipc'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const MIGRATIONS = join(here, '../../src/main/db/migrations')
@@ -284,6 +284,7 @@ async function aRestoredCopy(): Promise<Fixture> {
         title: named === null ? null : theWorkThatNamesItSaid(named),
         agent: AGENTS[row.sessionId] ?? null,
         provider: row.provider,
+        providerName: providerName(row.provider),
         createdAt: row.createdAt,
         updatedAt: row.updatedAt,
       }

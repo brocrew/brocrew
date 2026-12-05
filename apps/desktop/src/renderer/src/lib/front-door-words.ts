@@ -1,4 +1,6 @@
-import { PROVIDER_NAME, providerName, type Provider } from '../../../shared/runtime-ipc'
+import type { Provider } from '../../../shared/runtime-ipc'
+import { SUPPORTED_PROVIDERS } from '@brobot2/shared/providers'
+import { heldProviderName } from './held-provider-names'
 import type { LaunchRefusal } from '../../../shared/runtime-ipc'
 import type { ItsProvider } from '../../../shared/agent-roster'
 import { DRAWER_TABS, TAB_OF_THE_SETTINGS } from './drawer'
@@ -27,7 +29,7 @@ export function recordFailureWords(record: {
 
 export function providerNamesIn(lookup: (provider: Provider) => string | undefined): ProviderNames {
   return Object.fromEntries(
-    (Object.keys(PROVIDER_NAME) as Provider[]).flatMap((provider) => {
+    SUPPORTED_PROVIDERS.flatMap((provider) => {
       const name = lookup(provider)
       return name === undefined ? [] : [[provider, name]]
     }),
@@ -35,7 +37,7 @@ export function providerNamesIn(lookup: (provider: Provider) => string | undefin
 }
 
 const nameOf = (provider: Provider, names: ProviderNames | undefined): string =>
-  names === undefined ? providerName(provider) : (names[provider] ?? 'the provider')
+  (names === undefined ? heldProviderName(provider) : names[provider]) ?? 'the provider'
 
 /**
  * # ⛔ The one decision the front door still makes for you (417 §3, HO-022 §2)
@@ -71,7 +73,7 @@ const nameOf = (provider: Provider, names: ProviderNames | undefined): string =>
  * Standing rule 5. Every clause below is pinned by `a-front-door-that-asks-nothing.dom.test.ts`
  * against the thing that makes it true, not against itself:
  *
- * - the provider NAME comes from the caller, through {@link providerName} — `151`'s rule, that a
+ * - the provider NAME comes from the caller, through {@link heldProviderName} — `151`'s rule, that a
  *   provider named in running prose is spelled the way a person reads it and never as the wire id;
  *   and the two providers must produce different text;
  * - *"cannot be changed"* is pinned by a source census over the main process — no
@@ -126,7 +128,7 @@ export function providerIsFixed(provider: Provider, names?: ProviderNames): stri
  * work, and a sentence that recommended anything would be this app holding an opinion it was told
  * not to hold.
  *
- * ⚑ **The provider NAME comes through {@link providerName}** — 151's rule, that a provider in
+ * ⚑ **The provider NAME comes through {@link heldProviderName}** — 151's rule, that a provider in
  * running prose is spelled the way a person reads it and never as the wire id.
  *
  * 🔴 **`696` · *you start*, where it said *started*** (`691` §8.3, found by its seam reviewer). ⛔ The

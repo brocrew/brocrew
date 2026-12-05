@@ -1,5 +1,6 @@
+import { answerTheCatalogue } from './answered-catalogue'
 import type { TranscriptEvent } from '../../src/shared/conversation-events'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { page } from 'vitest/browser'
 import { nextTick, reactive } from 'vue'
 import ConversationPane from '../../src/renderer/src/components/ConversationPane.vue'
@@ -110,6 +111,8 @@ const r83Lines = (m: Mounted): HTMLElement[] =>
 const stopTitle = (m: Mounted): string | null => m.q('interrupt-session').getAttribute('title')
 
 /* ------------------------------------------------------------------ §1 */
+
+beforeAll(answerTheCatalogue)
 
 describe('§1 · a running Codex conversation whose Stop Codex has not answered', () => {
   it('🔴 the notice names Codex and is drawn whole; the Stop and the foot say a press joins that ask — the foot drawn whole at the composer’s width', async () => {

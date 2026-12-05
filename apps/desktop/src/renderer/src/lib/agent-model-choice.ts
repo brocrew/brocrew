@@ -1,11 +1,12 @@
+import { heldProviderName } from './held-provider-names'
 import type { AgentModelChoice } from '../../../shared/model-choice-contracts'
 import type { AgentIdentity, Provider } from '../../../shared/runtime-ipc'
-import { PROVIDER_NAME, agentName } from '../../../shared/runtime-ipc'
+import { agentName } from '../../../shared/runtime-ipc'
 import { aChoiceIsInForce, whatAModelChoiceReaches } from '../../../shared/model-choice'
 
 type ProviderNames = Readonly<Partial<Record<Provider, string>>>
 const nameOf = (provider: Provider, names: ProviderNames | undefined): string =>
-  names === undefined ? PROVIDER_NAME[provider] : (names[provider] ?? 'the provider')
+  (names === undefined ? heldProviderName(provider) : names[provider]) ?? 'the provider'
 
 /**
  * # 🔴 685 · the control `677` built the doors for — a person chooses each agent's model and effort

@@ -6,7 +6,8 @@ import type {
   ModelList,
 } from '../../src/shared/model-choice-contracts'
 import type { TranscriptEvent } from '../../src/shared/conversation-events'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeAll, describe, expect, it } from 'vitest'
+import { answerTheCatalogue } from './answered-catalogue'
 import { page } from 'vitest/browser'
 import { defineComponent, h, nextTick, provide, ref, type Component } from 'vue'
 import { SUPPORTED_PROVIDERS, providerDescriptor } from '@brobot2/shared'
@@ -301,6 +302,10 @@ async function choose(
 const WILL_CLEAR_OPUS_HIGH = 'Another provider clears this model.'
 /** ⚑ `696`'s after-press sentence, unchanged by `712` — pinned by name as the r31 file pins it. */
 const CLEARED_OPUS_HIGH_NOW_CODEX = 'Model cleared: provider changed.'
+
+beforeAll(async () => {
+  await answerTheCatalogue()
+})
 
 describe('712 §1 · R56 — the provider row says what a press would clear, BEFORE the press', () => {
   it('🔴 a held Claude choice: the line is there before any press, after the select, in the note’s register — and a press to Codex takes it and says what it took', async () => {

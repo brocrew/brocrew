@@ -1,5 +1,5 @@
 import type { TranscriptEvent } from '../../src/shared/conversation-events'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { page } from 'vitest/browser'
 import { nextTick } from 'vue'
 // ⚠️ **The modules, not the package barrel.** `@brobot2/runtime`'s index pulls in the adapters and
@@ -21,6 +21,7 @@ import { attentionQueue, type AttentionRequest } from '../../src/renderer/src/li
 import { permissionDecisionFor, wideGrantLabel } from '../../src/renderer/src/lib/permission-offer'
 import * as since730 from '../../src/renderer/src/lib/permission-offer'
 import { acceptEvent, createSessionRecord } from '../../src/renderer/src/lib/session-record'
+import { answerTheCatalogue } from './answered-catalogue'
 import {
   applyEvent,
   createTranscript,
@@ -286,6 +287,8 @@ const plainCancel = (outcome: PermissionOutcome = 'cancel'): string =>
   })
 
 /* ------------------------------------------------------------------ §1 · the R80 card */
+
+beforeAll(answerTheCatalogue)
 
 describe('§1 · R80 — the card Codex raises before an MCP tool runs, at the transcript’s measure', () => {
   it('🔴 who asks, the server, the tool and every parameter are drawn whole — the long value wraps inside the card and is never cut', async () => {

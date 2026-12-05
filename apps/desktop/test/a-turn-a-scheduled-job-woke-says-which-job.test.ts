@@ -11,6 +11,9 @@ import {
   type NoticeItem,
   type TranscriptState,
 } from '../src/renderer/src/lib/transcript'
+import { holdTheCatalogue } from './lib/answered-catalogue'
+
+holdTheCatalogue()
 
 /**
  * # 🔴 F035's window half — a turn a scheduled job woke says which job (`9c566be7`)

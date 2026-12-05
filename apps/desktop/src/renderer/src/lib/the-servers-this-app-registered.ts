@@ -1,6 +1,5 @@
 import { agoWords } from './clock'
 import { EXTERNAL_MCP_EVERYONE } from '../../../shared/external-mcp'
-import { providerName } from '../../../shared/runtime-ipc'
 import type {
   AgentIdentities,
   CapabilityStatus,
@@ -82,8 +81,6 @@ export function registeredWords(registeredAt: number, now: number): string {
  */
 export interface ProviderStanding {
   readonly provider: Provider
-  /** The display name, through {@link providerName} — never printed from the key. */
-  readonly name: string
   /**
    * ⛔ **Whether a conversation on this provider is handed these servers at all.** `available` is the
    * only true arm; `unwired` is *we have not built it* and `absent` is *the provider does not have
@@ -178,7 +175,6 @@ export function whatEachProviderDoesWithThem(
     return [
       {
         provider,
-        name: providerName(provider),
         handsThemOver: status.state === 'available',
         says:
           status.state === 'available'

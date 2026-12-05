@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { SUPPORTED_PROVIDERS } from '@brobot2/shared/providers'
 import SheetShell from './SheetShell.vue'
 import type { AgentModelChoice as HeldModelChoice } from '../../../shared/model-choice-contracts'
 
@@ -11,7 +12,7 @@ import type {
   Provider,
   ProviderCapabilityMap,
 } from '../../../shared/runtime-ipc'
-import { PROVIDER_NAME, agentName } from '../../../shared/runtime-ipc'
+import { agentName } from '../../../shared/runtime-ipc'
 import { identityIn, runsOnIn, type AgentStore } from '../lib/agent-store'
 import { calendarDay } from '../lib/clock'
 import {
@@ -246,7 +247,7 @@ watch(
 /* ------------------------------------------------------- what it runs on, which is not a rail */
 
 /** Provider values stay in their existing order; names come from the selected catalogue. */
-const providers = computed<Provider[]>(() => Object.keys(PROVIDER_NAME) as Provider[])
+const providers = computed<Provider[]>(() => [...SUPPORTED_PROVIDERS])
 const nameOf = useProviderNames(useClientProviders())
 const names = computed(() => providerNamesIn(nameOf))
 

@@ -1,5 +1,6 @@
+import { heldProviderName } from './held-provider-names'
 import type { ConversationSearchHit } from '../../../shared/work-search'
-import { providerName, type Provider, type ProviderCommandSet } from '../../../shared/runtime-ipc'
+import type { Provider, ProviderCommandSet } from '../../../shared/runtime-ipc'
 import { allProviderNames, type ProviderNameLookup } from './provider-name-list'
 import type { WorkThatNamesIt } from '../../../shared/piece-called'
 import { conversationTitle } from './conversation-list'
@@ -70,7 +71,7 @@ export const GROUP_LABEL: Record<PaletteGroup, string> = {
  */
 export function groupLabel(group: PaletteGroup, agent: PaletteAgent | null): string {
   if (group !== 'agent' || agent === null) return GROUP_LABEL[group]
-  return `${providerName(agent.provider)}'s own commands`
+  return `${heldProviderName(agent.provider) ?? 'The provider'}'s own commands`
 }
 
 /**
@@ -127,13 +128,13 @@ export type PaletteNavigation = Exclude<PaletteAction, { kind: 'export' }>
  */
 export interface PaletteAgent {
   /**
-   * Which provider this conversation runs — **read through {@link providerName}, never printed
+   * Which provider this conversation runs — **read through {@link heldProviderName}, never printed
    * raw** (`151`'s register, applied by `169` §2).
    *
    * ⚠️ **`Provider`, not `string`, and the narrowing is what buys the table.** `PaletteOpenRow`'s
    * own `meta.provider` is a bare `string` and this file prints it raw one band up, which is how
    * *"codex · idle"* reads on a row today. That is tolerable on a detail line and is not tolerable
-   * in a HEADING and a sentence: `PROVIDER_NAME` exists precisely so a surface says *Claude* rather
+   * in a HEADING and a sentence: the catalogue's name exists precisely so a surface says *Claude* rather
    * than *claude*, and `reading-pane.render.test.ts` enforces that a label in running prose is not
    * something the renderer writes for itself.
    *
@@ -676,13 +677,15 @@ export function agentNote(agent: PaletteAgent | null | undefined): string | null
   // and throws on its sentence, which is how 26 of `command-palette.dom.test.ts`'s tests went red on
   // a prop none of them was about.
   if (!agent) return null
-  const named = providerName(agent.provider)
+  const name = heldProviderName(agent.provider)
+  const named = name ?? 'the provider'
+  const Named = name ?? 'The provider'
   if (agent.set === null) {
-    return `${named}’s commands aren’t known yet.`
+    return `${Named}’s commands aren’t known yet.`
   }
   const { commands, prefix } = agent.set
   if (commands.length === 0) {
-    return `${named} reports no commands of its own for this conversation.`
+    return `${Named} reports no commands of its own for this conversation.`
   }
   const short = agent.dropped > 0 ? ` ${agent.dropped} more not listed.` : ''
   const many = commands.length === 1 ? 'command' : 'commands'

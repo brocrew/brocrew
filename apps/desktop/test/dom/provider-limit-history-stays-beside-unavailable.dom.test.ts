@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { answerTheCatalogue } from './answered-catalogue'
+import { afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { nextTick, reactive, type ComponentInternalInstance } from 'vue'
 import ConversationPane from '../../src/renderer/src/components/ConversationPane.vue'
 import ProviderLimitHistory from '../../src/renderer/src/components/ProviderLimitHistory.vue'
@@ -13,6 +14,10 @@ const original = {
   asOf: NOW - 60_000,
 } as const
 afterEach(unmountAll)
+
+beforeAll(async () => {
+  await answerTheCatalogue()
+})
 
 describe('historical provider stops are visible as history', () => {
   it('both real surfaces retain current unavailable and explicitly remove a retired historical line', async () => {

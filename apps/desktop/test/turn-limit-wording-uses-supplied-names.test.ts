@@ -2,6 +2,9 @@ import { afterEach, expect, it, vi } from 'vitest'
 import type { TurnLimit } from '@brobot2/runtime'
 import { clockTimeFrom } from '../src/shared/clock'
 import { aTurnsLimitSays, type UsageProviderNames } from '../src/renderer/src/lib/usage-limit'
+import { holdTheCatalogue } from './lib/answered-catalogue'
+
+holdTheCatalogue()
 
 const AT = Date.UTC(2026, 10, 11, 12)
 const RESET = AT + 2 * 3_600_000

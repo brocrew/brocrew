@@ -1,5 +1,5 @@
+import { heldProviderName } from '../held-provider-names'
 import { A_RENEWED_SIGN_IN_SAYS } from '../../../../shared/a-renewed-sign-in'
-import { PROVIDER_NAME } from '../../../../shared/runtime-ipc'
 import { aTurnsLimitSays } from '../usage-limit'
 import { endMessageRun } from '../message-receipts'
 import { textPackRefusedSaid } from '../../../../shared/text-pack'
@@ -115,7 +115,7 @@ export function foldEvent(
         notice(
           state,
           'info',
-          `turn started by ${state.ref === null ? 'the agent' : PROVIDER_NAME[state.ref.provider]} itself`,
+          `turn started by ${state.ref === null ? 'the agent' : (heldProviderName(state.ref.provider) ?? 'the provider')} itself`,
         )
       } else {
         state.items.push({
@@ -282,7 +282,7 @@ export function foldEvent(
           const index = state.items.indexOf(row)
           if (index >= 0) state.items.splice(index, 1)
         }
-        const name = PROVIDER_NAME[state.ref.provider]
+        const name = heldProviderName(state.ref.provider) ?? 'Provider'
         notice(state, 'warn', A_RENEWED_SIGN_IN_SAYS.sendAgain(name))
         const line = state.items[state.items.length - 1]
         if (line?.kind === 'notice') state.renewedLine = { line, name, replacedCopy: true }
@@ -291,7 +291,7 @@ export function foldEvent(
         notice(state, 'warn', REOPENED_ON_A_RENEWED_SIGN_IN)
         const line = state.items[state.items.length - 1]
         if (state.ref !== null && line?.kind === 'notice') {
-          state.renewedLine = { line, name: PROVIDER_NAME[state.ref.provider] }
+          state.renewedLine = { line, name: heldProviderName(state.ref.provider) ?? 'Provider' }
         }
       }
       if (event.because === 'the-sign-in-moved-on') notice(state, 'warn', REOPENED_FOR_WHAT_WAITED)

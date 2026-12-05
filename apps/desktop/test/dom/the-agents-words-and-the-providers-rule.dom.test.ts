@@ -1,5 +1,6 @@
 import type { TranscriptEvent } from '../../src/shared/conversation-events'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeAll, describe, expect, it } from 'vitest'
+import { answerTheCatalogue } from './answered-catalogue'
 import { page } from 'vitest/browser'
 import { nextTick } from 'vue'
 import AttentionQueue from '../../src/renderer/src/components/AttentionQueue.vue'
@@ -211,6 +212,10 @@ const above = (a: Element, b: Element): boolean =>
   a.getBoundingClientRect().bottom <= b.getBoundingClientRect().top + 0.5
 
 /* ------------------------------------------------------------------ §1 · the conversation */
+
+beforeAll(async () => {
+  await answerTheCatalogue()
+})
 
 describe('§1 · R44 + R73 — in a Codex conversation run as Ada', () => {
   it('🔴 the command card draws *Ada says* — drawn whole, legible, inside the card and ABOVE what Allow runs', async () => {

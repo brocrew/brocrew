@@ -1,6 +1,6 @@
 import { createdSession } from './lib/created-session'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
-import { describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it } from 'vitest'
 import { decode, escapeRegExp, render, shown } from './helpers/rendered-markup'
 import ConversationPane from '../src/renderer/src/components/ConversationPane.vue'
 import NoticeEntry from '../src/renderer/src/components/NoticeEntry.vue'
@@ -27,6 +27,9 @@ import {
   type CreatedSession,
   type Provider,
 } from '../src/shared/runtime-ipc'
+import { answerTheCatalogue } from './dom/answered-catalogue'
+
+beforeAll(answerTheCatalogue)
 
 /** ⚑ A notice as the fold hands it out — the item, placed and timed. */
 type NoticeItem = Extract<TranscriptItem, { kind: 'notice' }>

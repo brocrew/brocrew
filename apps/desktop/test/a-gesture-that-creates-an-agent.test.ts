@@ -14,6 +14,7 @@ import {
   providerForALaunch,
 } from '../src/renderer/src/lib/agent-store'
 import { providerIsFixed } from '../src/renderer/src/lib/front-door-words'
+import { holdTheCatalogue } from './lib/answered-catalogue'
 import {
   DEFAULT_PROFILE_ID,
   type AgentIdentities,
@@ -267,6 +268,7 @@ describe('§2 · the provider the front door runs on, resolved', () => {
 
   it('⚑ …and the two providers really do produce different words, so the sentence is a measurement', () => {
     // `151`'s rule: a provider named in running prose is spelled the way a person reads it.
+    holdTheCatalogue()
     expect(providerIsFixed('claude')).toContain('Claude')
     expect(providerIsFixed('codex')).toContain('Codex')
     expect(providerIsFixed('claude')).not.toBe(providerIsFixed('codex'))
@@ -492,11 +494,11 @@ describe('§4 · the form and the wire agree about what a creation is', () => {
     expect(form).toContain('isPathSegment(folded.value)')
   })
 
-  it('⛔ neither provider is typed into the renderer — the options come from the table', () => {
+  it('⛔ neither provider is typed into the renderer — the options come from the supported list', () => {
     // `provider-neutrality.test.ts` owns the tree-wide rule; this is the same rule asked of the one
     // file that has to OFFER both, where the temptation to type them is highest.
     expect(form).not.toMatch(/'(claude|codex)'/)
-    expect(form).toContain('Object.keys(PROVIDER_NAME) as Provider[]')
+    expect(form).toContain('[...SUPPORTED_PROVIDERS]')
   })
 })
 

@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
-import { providerName } from '../../../shared/runtime-ipc'
 import type { HistoryConversation, RecoveryBridge, StartupVerdict } from '../../../shared/recovery'
 import {
   copyDate,
@@ -218,7 +217,7 @@ function titleOf(conversation: HistoryConversation): string {
  * as nobody: the same answer the live pane and a recording give.
  */
 function whoOf(conversation: HistoryConversation): string {
-  return conversation.agent ?? providerName(conversation.provider)
+  return conversation.agent ?? conversation.providerName
 }
 
 /** The conversation being read: its agent's name or `null`, and the heading over its replies. */

@@ -9,6 +9,9 @@ import {
   opensTurn,
   type TranscriptState,
 } from '../src/renderer/src/lib/transcript'
+import { holdTheCatalogue } from './lib/answered-catalogue'
+
+holdTheCatalogue()
 
 /**
  * # 🔴 F080 — a turn its provider started, on screen: a quiet line, and a fresh start

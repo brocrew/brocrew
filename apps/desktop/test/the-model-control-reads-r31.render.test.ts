@@ -1,3 +1,4 @@
+import { holdTheCatalogue } from './lib/answered-catalogue'
 import { createModelLists } from './lib/provider-launch-fixture'
 import type { ModelList } from '../src/shared/model-choice-contracts'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs'
@@ -579,3 +580,5 @@ describe('696 §6 · D-042 — a default a stand-in’s list admitted is what it
     expect(setAsideRows(child)).toEqual([])
   })
 })
+
+holdTheCatalogue()

@@ -3,7 +3,8 @@ import type {
   PersonsDecision,
   RequestOnlyAPersonCanSettle,
 } from '../../src/shared/question-contracts'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeAll, describe, expect, it } from 'vitest'
+import { answerTheCatalogue } from './answered-catalogue'
 import { nextTick } from 'vue'
 import WaitingOnYou from '../../src/renderer/src/components/WaitingOnYou.vue'
 import PersonsQueue from '../../src/renderer/src/components/PersonsQueue.vue'
@@ -137,6 +138,10 @@ afterEach(() => {
   view = null
   persons.forget()
   unmountAll()
+})
+
+beforeAll(async () => {
+  await answerTheCatalogue()
 })
 
 describe('§1 · his two walls, on the surface he was not being told on', () => {

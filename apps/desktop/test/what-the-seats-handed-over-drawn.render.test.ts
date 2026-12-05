@@ -1,3 +1,4 @@
+import { holdTheCatalogue } from './lib/answered-catalogue'
 import type { AgentModelChoice } from '../src/shared/model-choice-contracts'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -59,6 +60,8 @@ const HELD_ON: Record<Provider, AgentModelChoice> = {
 }
 
 const PROVIDERS = Object.keys(PROVIDER_NAME) as Provider[]
+
+holdTheCatalogue()
 
 class CatalogueOnly extends FakeRuntime {
   override async listModels(context: ProviderRuntimeContext): Promise<ModelChoice[]> {

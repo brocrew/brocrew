@@ -12,6 +12,7 @@ import type {
 import type { TranscriptEvent } from '../../src/shared/conversation-events'
 import { expandAgentCards } from './harness'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { answerTheCatalogue } from './answered-catalogue'
 import { nextTick, reactive } from 'vue'
 import ConversationPane from '../../src/renderer/src/components/ConversationPane.vue'
 import PersonsQueue from '../../src/renderer/src/components/PersonsQueue.vue'
@@ -34,7 +35,6 @@ import {
   type TranscriptState,
 } from '../../src/renderer/src/lib/transcript'
 import { usageSays } from '../../src/renderer/src/lib/usage-limit'
-
 import type { ProviderCondition, ProviderLimitMeaning } from '../../src/shared/provider-limit'
 // Ordinary rows here run as a non-BroBot agent.
 import type {
@@ -84,7 +84,6 @@ const settle = (): Promise<void> => settleTicks(nextTick, { timerMs: 0 })
 
 /** One animation frame, which is when a scroll event the engine queued is delivered. */
 const frame = (): Promise<void> => new Promise((resolve) => requestAnimationFrame(() => resolve()))
-
 const frames = async (count: number): Promise<void> => {
   for (let i = 0; i < count; i += 1) await frame()
   await nextTick()
@@ -116,7 +115,8 @@ const keydown = (box: HTMLElement, init: KeyboardEventInit): KeyboardEvent => {
 /** ⚑ This file's own `localStorage`, for the rail's fold (the dom project shares one origin). */
 let storage: Storage
 
-beforeEach(() => {
+beforeEach(async () => {
+  await answerTheCatalogue()
   storage = memoryStorage()
   vi.stubGlobal('localStorage', storage)
 })

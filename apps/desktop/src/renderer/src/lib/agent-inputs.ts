@@ -43,6 +43,12 @@ export const PLACEMENT_WORDS: Readonly<Record<'system-prompt' | 'first-message',
 /** A go-ahead whose turn handed over more than its words: it went out with the closing block. */
 export const SENT_WITH_THE_CLOSING_BLOCK = 'Sent with the closing block.'
 
+/** The popup's provider and version, with no name until the catalogue answers. */
+export function versionLineWords(name: string, version: string | null): string {
+  if (version === null) return name ? `${name}, version not read` : 'Version not read'
+  return name ? `${name} ${version}` : version
+}
+
 /** What a provider's own record of a turn leaves out, in its words: `Codex’s record: first answer only.` */
 export function recordLeavesOutWords(
   name: string,

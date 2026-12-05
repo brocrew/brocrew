@@ -1,12 +1,8 @@
+import { heldProviderName } from './held-provider-names'
 import type { StopUnansweredEvent } from '../../../shared/conversation-events'
 import type { WorkInterruptedEvent } from '../../../shared/task-contracts'
 import { ASKED_TO_STOP, stoppedBy } from '../../../shared/how-work-stopped'
-import {
-  agentName,
-  providerName,
-  type AgentIdentity,
-  type Provider,
-} from '../../../shared/runtime-ipc'
+import { agentName, type AgentIdentity, type Provider } from '../../../shared/runtime-ipc'
 
 /**
  * # 🔴 730 · R83 — a Stop the provider has not answered, said
@@ -77,7 +73,7 @@ export function askedToStopSays(
 
 /**
  * 🔴 **The notice's sentence** — *"Codex has not answered the stop asked for by a person"*.
- * ⚑ The provider is NAMED where the surface knows it — composed from {@link providerName}, never
+ * ⚑ The provider is NAMED where the surface knows it — composed from {@link heldProviderName}, never
  * typed (`317`) — and is *the provider* where it does not. ⚠️ **The fold always writes the second
  * form** (`provider: null`), before the provider is known; `NoticeEntry`
  * says it again with the pane's provider.
@@ -87,7 +83,7 @@ export function stopUnansweredSays(
   provider: Provider | null,
   identities: readonly AgentIdentity[] | null = null,
 ): string {
-  const who = provider === null ? `The provider` : providerName(provider)
+  const who = (provider === null ? undefined : heldProviderName(provider)) ?? 'The provider'
   return `${who} has not answered the stop asked for by ${whoAskedItToStop(fact, identities)}`
 }
 

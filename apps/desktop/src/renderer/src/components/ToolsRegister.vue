@@ -17,6 +17,7 @@ import { useAgentStore } from '../composables/useAgentStore'
 import { usePersonsQueue } from '../lib/persons-queue'
 import McpServerRequests from './McpServerRequests.vue'
 import LoadingCards from './LoadingCards.vue'
+import ProviderLabel from './ProviderLabel.vue'
 
 /**
  * 🔴 **The Tools register — every external server this app has registered, and what each one is**
@@ -222,7 +223,7 @@ const settledHere = computed(() => queue.serverRequestsSettled.value.length)
             class="provider"
             :data-cy="`tools-provider-${standing.provider}`"
           >
-            <strong>{{ standing.name }}</strong>
+            <strong><ProviderLabel :provider="standing.provider" /></strong>
             <p :data-cy="`tools-provider-says-${standing.provider}`">{{ standing.says }}</p>
           </div>
         </section>

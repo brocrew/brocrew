@@ -1,4 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { answerTheCatalogue } from './answered-catalogue'
 import { page } from 'vitest/browser'
 import { nextTick } from 'vue'
 import CapabilitiesSheet from '../../src/renderer/src/components/CapabilitiesSheet.vue'
@@ -183,6 +184,10 @@ afterEach(cleanWindow)
 /* ─────────────────────────────────────────────────────────────────────────────
    §1 · two servers of DIFFERENT REACH — 566 §5.2's first planted world
    ───────────────────────────────────────────────────────────────────────────── */
+
+beforeAll(async () => {
+  await answerTheCatalogue()
+})
 
 describe('566 §1 · every server this app registered, and what each one is', () => {
   beforeEach(() => {

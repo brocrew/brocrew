@@ -8,6 +8,9 @@ import {
   REOPENED_ON_A_RENEWED_SIGN_IN,
   type TranscriptState,
 } from '../src/renderer/src/lib/transcript'
+import { holdTheCatalogue } from './lib/answered-catalogue'
+
+holdTheCatalogue()
 
 /**
  * # A sign-in this app renewed by itself is said in one short line

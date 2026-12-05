@@ -1,4 +1,4 @@
-import { PROVIDER_NAME } from '../../../shared/runtime-ipc'
+import { heldProviderName } from './held-provider-names'
 import type { ProviderSnapshot, SnapshotPart } from '../../../shared/provider-snapshots'
 import type {
   GivenFile,
@@ -533,7 +533,7 @@ const FIRST_MESSAGE_NOT_LOADED = 'First message not loaded.'
 const MESSAGES_INTRO = 'Messages in order. Open one to read it.'
 
 function systemPromptTabs(ctx: Context, messages: readonly InputMessage[]): ReaderTab[] {
-  const name = PROVIDER_NAME[ctx.given.provider]
+  const name = heldProviderName(ctx.given.provider) ?? 'the provider'
   const system = new Stream(1)
   const inSystem = ctx.given.placement === 'system-prompt'
   let joined = false
@@ -752,7 +752,7 @@ function skillsOf(ctx: Context): Piece[] {
   return [
     {
       kind: 'skills',
-      listedBy: `Listed by ${PROVIDER_NAME[ctx.given.provider]}`,
+      listedBy: `Listed by ${heldProviderName(ctx.given.provider) ?? 'the provider'}`,
       skills: listed,
       dropped: skills.dropped ?? 0,
       none:

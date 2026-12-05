@@ -1,6 +1,7 @@
 <script lang="ts">
+import { heldProviderName } from '../lib/held-provider-names'
 import type { Provider } from '@brobot2/shared'
-import { isNotImported, providerName, type LibraryOrigin } from '../../../shared/runtime-ipc'
+import { isNotImported, type LibraryOrigin } from '../../../shared/runtime-ipc'
 
 /** Where a conversation came from, in one chip. */
 interface OriginChip {
@@ -33,7 +34,8 @@ export function originChipOf(
   // was the shortest sentence in the app that only made sense to someone who had read the source.
   if (entry.recordId === null) {
     const name =
-      suppliedName === undefined ? providerName(entry.provider) : (suppliedName ?? 'the provider')
+      (suppliedName === undefined ? heldProviderName(entry.provider) : suppliedName) ??
+      'the provider'
     return { kind: 'home', label: `in ${name}'s folder` }
   }
   return entry.onDisk

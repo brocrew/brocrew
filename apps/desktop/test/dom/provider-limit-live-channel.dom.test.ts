@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { nextTick } from 'vue'
 import ConversationPane from '../../src/renderer/src/components/ConversationPane.vue'
 import { createSessionStore, type SessionStore } from '../../src/renderer/src/lib/session-store'
@@ -8,6 +8,7 @@ import type {
   SessionLivenessMessage,
 } from '../../src/shared/runtime-ipc'
 import { META, mount, paneProps, unmountAll } from './harness'
+import { answerTheCatalogue } from './answered-catalogue'
 
 const stores: SessionStore[] = []
 const NOW = Date.now()
@@ -19,6 +20,8 @@ afterEach(() => {
   unmountAll()
   for (const store of stores.splice(0)) store.dispose()
 })
+
+beforeAll(answerTheCatalogue)
 
 describe('The real store receives current provider facts on its liveness channel', () => {
   it('changes reasons with unchanged queue IDs, invalidates failed reads and clears both surfaces without a start or history read', async () => {

@@ -1,7 +1,7 @@
 <script setup lang="ts">
+import { useProviderLabel } from '../composables/useProviderLabel'
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import type { Provider } from '../../../shared/runtime-ipc'
-import { PROVIDER_NAME } from '../../../shared/runtime-ipc'
 import type { WhatThisAgentWasGiven } from '../../../shared/what-this-agent-was-given'
 import { WHEN_SAVED_RULES_APPLY } from '../../../shared/own-instructions'
 import type { ProviderSnapshot } from '../../../shared/provider-snapshots'
@@ -21,6 +21,7 @@ import {
   PLACEMENT_WORDS,
   shareWords,
   sizeWords,
+  versionLineWords,
 } from '../lib/agent-inputs'
 import { requestTabs, SKILL_CUT, skillsNotShown, TRUST, type ReaderRow } from '../lib/request-order'
 import { MODE_DIFFERS, modeDiffersFromCopy, settingRows } from '../lib/launch-settings'
@@ -153,22 +154,21 @@ async function openAll(): Promise<void> {
     inner.open = true
 }
 
+const providerLabel = useProviderLabel()
 const snapshot = computed<ProviderSnapshot | null>(
   () => given.value?.providerParts.snapshot ?? null,
 )
 const copyNotice = computed(() =>
   snapshot.value
-    ? `Stored copy from ${PROVIDER_NAME[props.provider]} ${snapshot.value.version}, not this launch.${given.value && modeDiffersFromCopy(given.value) ? ` ${MODE_DIFFERS}` : ''}`
+    ? `Stored copy from ${providerLabel(props.provider) || 'the provider'} ${snapshot.value.version}, not this launch.${given.value && modeDiffersFromCopy(given.value) ? ` ${MODE_DIFFERS}` : ''}`
     : null,
 )
 const settings = computed(() =>
   settingRows(given.value?.launchSettings, given.value?.launchSettingDisplay),
 )
-const versionLine = computed(() => {
-  const version = given.value?.providerParts.version ?? null
-  const name = PROVIDER_NAME[props.provider]
-  return version === null ? `${name}, version not read` : `${name} ${version}`
-})
+const versionLine = computed(() =>
+  versionLineWords(providerLabel(props.provider), given.value?.providerParts.version ?? null),
+)
 </script>
 
 <template>

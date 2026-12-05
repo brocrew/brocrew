@@ -1,3 +1,4 @@
+import { holdTheCatalogue } from './lib/answered-catalogue'
 import { neutralHostDeps, RecordingSink } from './lib/host-fixture'
 import type { PersistedEventInfo, TranscriptEvent } from '../src/shared/conversation-events'
 import type { StoppedOnALimit } from '../src/shared/task-contracts'
@@ -45,10 +46,8 @@ import { ProviderDouble, anOpenGate } from './lib/provider-double'
  *
  * ⛔ Fake values only: a provider double, no login.
  */
-
 const here = dirname(fileURLToPath(import.meta.url))
 const migrationsFolder = join(here, '../src/main/db/migrations')
-
 const GIVEN: PersistedEventInfo = {
   ordinal: 0,
   at: 10,
@@ -1114,3 +1113,5 @@ describe('F074 · a usage limit is named, and what the app would start waits for
     })
   })
 })
+
+holdTheCatalogue()

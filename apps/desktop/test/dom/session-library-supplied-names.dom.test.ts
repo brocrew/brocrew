@@ -6,6 +6,7 @@ import type { LibraryQuery, RebuiltLedger } from '../../src/shared/runtime-ipc'
 import { CLIENT_PROVIDERS } from '../../src/renderer/src/client-provider/injection'
 import { createDesktopProviderApi } from '../../src/renderer/src/client-provider/desktop'
 import SessionLibrary, { originChipOf } from '../../src/renderer/src/components/SessionLibrary.vue'
+import { holdTheCatalogue } from '../lib/answered-catalogue'
 import { providersBridge } from '../../look/fixtures/providers'
 import { ROWS, page } from './library-filter-fixture'
 import { mount, unmountAll } from './harness'
@@ -205,6 +206,7 @@ it('keeps unread and explicitly empty selected names distinct on home and gone p
     recordId: null,
     onDisk: true,
   }
+  holdTheCatalogue()
   expect(originChipOf(homeFact).label).toBe("in Claude's folder")
   expect(originChipOf(homeFact, null).label).toBe("in the provider's folder")
   expect(originChipOf(homeFact, '').label).toBe("in 's folder")

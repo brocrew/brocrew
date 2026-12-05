@@ -1,7 +1,7 @@
 import { decode, render, shown } from './helpers/rendered-markup'
 import type { LedgerWalk, PersonsDecision } from '../src/shared/question-contracts'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { parse as parseSfc } from 'vue/compiler-sfc'
 import type { PermissionOutcome, RuntimeEvent } from '@brobot2/runtime'
 import { toWireEvent } from '../src/main/runtime/event-wire'
@@ -40,6 +40,9 @@ import {
   type Provider,
   type RuntimeEventMessage,
 } from '../src/shared/runtime-ipc'
+import { answerTheCatalogue } from './dom/answered-catalogue'
+
+beforeAll(answerTheCatalogue)
 
 /**
  * # 🔴 725 · Draws 1 and 2 — the agent's words and the provider's rule, on every card that carries them

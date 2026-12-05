@@ -1,7 +1,8 @@
+import { answerTheCatalogue } from './answered-catalogue'
 import { createModelLists } from '../lib/provider-launch-fixture'
 import { providerDescriptor } from '@brobot2/shared'
 import { memoryStorage } from './memory-storage'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { page } from 'vitest/browser'
 import { nextTick, type Component } from 'vue'
 import ProviderCard from '../../src/renderer/src/components/ProviderCard.vue'
@@ -161,6 +162,8 @@ const CAPS = {
 } as unknown as ProviderCapabilityMap
 
 // The Claude-first popup was replaced by equal provider cards. Unknown facts do not redirect.
+beforeAll(answerTheCatalogue)
+
 describe('first run routes only when no provider is ready', () => {
   it.each([
     [SIGNED_OUT, SIGNED_OUT, 1],

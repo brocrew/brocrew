@@ -1,3 +1,4 @@
+import { holdTheCatalogue } from './lib/answered-catalogue'
 import { permissionAnswers } from './helpers/rendered-markup'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { join } from 'node:path'
@@ -107,7 +108,10 @@ import {
  * `test/dom/when-codex-asks-to-run-an-mcp-tool.dom.test.ts`.
  */
 
-beforeAll(captureTheCards)
+beforeAll(async () => {
+  holdTheCatalogue()
+  await captureTheCards()
+})
 
 // ─────────────────────────────────────────────────────────────────────────────────────────────
 // §0 · the wire

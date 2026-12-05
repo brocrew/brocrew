@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeAll, describe, expect, it } from 'vitest'
+import { answerTheCatalogue } from './answered-catalogue'
 import { nextTick } from 'vue'
 import CommandPalette from '../../src/renderer/src/components/CommandPalette.vue'
 import type {
@@ -126,6 +127,10 @@ afterEach(() => {
   unmountAll()
   useOverlays().close()
   for (const toast of useOverlays().toasts.value) useOverlays().dismiss(toast.id)
+})
+
+beforeAll(async () => {
+  await answerTheCatalogue()
 })
 
 describe('279 · the band is on screen and says whose it is', () => {

@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { answerTheCatalogue } from './answered-catalogue'
+import { afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { nextTick } from 'vue'
 import { page, userEvent } from 'vitest/browser'
 import { usePersonsQueue } from '../../src/renderer/src/lib/persons-queue'
@@ -64,6 +65,8 @@ async function eachList(
     )
   }
 }
+
+beforeAll(answerTheCatalogue)
 
 describe('every kind of card is a card like the request cards', () => {
   it('in every list, each card is one to a row, at one width', async () => {

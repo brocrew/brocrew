@@ -37,6 +37,9 @@ import {
 } from '../src/renderer/src/lib/usage-limit'
 import type { ProviderUsageReading } from '../src/shared/runtime-ipc'
 import { ProviderDouble, anOpenGate } from './lib/provider-double'
+import { holdTheCatalogue } from './lib/answered-catalogue'
+
+holdTheCatalogue()
 
 /**
  * # F096 · each provider's usage is kept, told to agents, and warned about near its limit

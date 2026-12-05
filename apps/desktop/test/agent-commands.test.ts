@@ -14,6 +14,9 @@ import {
 } from '../src/renderer/src/lib/command-palette'
 import { applyEvent, createTranscript } from '../src/renderer/src/lib/transcript'
 import { carryForward, foldWindow } from '../src/renderer/src/lib/transcript-window'
+import { holdTheCatalogue } from './lib/answered-catalogue'
+
+holdTheCatalogue()
 
 /**
  * **The commands the agent already has** (279) — the renderer half.

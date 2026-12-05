@@ -29,6 +29,9 @@ import {
 } from '../src/renderer/src/lib/model-lists'
 import { everythingOverTheWire } from './lib/the-wire'
 import { fixtureProviderConfig, neutralHostDeps } from './lib/host-fixture'
+import { holdTheCatalogue } from './lib/answered-catalogue'
+
+holdTheCatalogue()
 
 /**
  * # 🔴 685 · a person chooses each agent's model and effort — the control, over the REAL doors

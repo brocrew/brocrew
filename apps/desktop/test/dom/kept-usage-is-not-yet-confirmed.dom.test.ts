@@ -1,7 +1,7 @@
 import { createModelLists } from '../lib/provider-launch-fixture'
 import { providerDescriptor } from '@brobot2/shared'
 import type { ModelList } from '../../src/shared/model-choice-contracts'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { nextTick } from 'vue'
 import ProviderCard from '../../src/renderer/src/components/ProviderCard.vue'
 import WaitingOnYou from '../../src/renderer/src/components/WaitingOnYou.vue'
@@ -11,6 +11,7 @@ import { providerConditions, type ProviderLimitSeen } from '../../src/shared/pro
 import type { ProviderUsageReading, ProvidersChangedMessage } from '../../src/shared/runtime-ipc'
 import { mount, unmountAll, type Mounted } from './harness'
 import { usageCards } from './usage-cards'
+import { answerTheCatalogue } from './answered-catalogue'
 
 const MIN = 60_000
 const HOUR = 60 * MIN
@@ -185,6 +186,8 @@ afterEach(() => {
   queue.forget()
   delete (window as { api?: unknown }).api
 })
+
+beforeAll(answerTheCatalogue)
 
 describe('a kept usage reading is not yet confirmed', () => {
   it('marks all four top-bar readings with their age and a focusable honest name', async () => {

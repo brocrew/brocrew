@@ -12,6 +12,9 @@ import {
   whatTheProviderPressCleared,
 } from '../src/renderer/src/lib/agent-model-choice'
 import type { AgentModelChoice } from '../src/shared/model-choice-contracts'
+import { holdTheCatalogue } from './lib/answered-catalogue'
+
+holdTheCatalogue()
 
 it.each(['claude', 'codex'] as const)(
   'explains new gives and existing work after a %s default change',

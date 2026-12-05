@@ -1,6 +1,7 @@
+import { heldProviderName } from './held-provider-names'
 import { clockTimeFrom } from '../../../shared/clock'
 import type { Provider } from '@brobot2/shared'
-import { PROVIDER_NAME, type ProviderUsageReading } from '../../../shared/runtime-ipc'
+import type { ProviderUsageReading } from '../../../shared/runtime-ipc'
 import {
   ON_ONE_SIGN_IN,
   type LimitStanding,
@@ -15,7 +16,7 @@ export function usageProviderName(
   names: UsageProviderNames | undefined,
   generic: string,
 ): string {
-  return names === undefined ? PROVIDER_NAME[provider] : (names[provider] ?? generic)
+  return (names === undefined ? heldProviderName(provider) : names[provider]) ?? generic
 }
 
 export const UNCONFIRMED_USAGE = 'Not yet confirmed'

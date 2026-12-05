@@ -1,3 +1,4 @@
+import { heldProviderName } from './held-provider-names'
 import type { PersistedEventInfo } from '../../../shared/conversation-events'
 import type { AgentState } from '../../../shared/agent-state-contracts'
 import type { RuntimeStatesMessage } from '../../../shared/runtime-ipc'
@@ -8,7 +9,7 @@ import type {
   SessionLiveness,
   LaunchRefusal,
 } from '../../../shared/runtime-ipc'
-import { agentName, HELD_ELSEWHERE, providerName } from '../../../shared/runtime-ipc'
+import { agentName, HELD_ELSEWHERE } from '../../../shared/runtime-ipc'
 import type { AgentIdentity } from '../../../shared/runtime-ipc'
 import {
   mergeProviderBlock,
@@ -115,12 +116,15 @@ export function profileItRunsAs(meta: CreatedSession | null): string | null {
 
 export function whoIsIn(meta: CreatedSession, identities: readonly AgentIdentity[] | null): string {
   const profile = profileItRunsAs(meta)
-  return profile === null ? providerName(meta.provider) : agentName(profile, identities)
+  return profile === null
+    ? (heldProviderName(meta.provider) ?? 'The provider')
+    : agentName(profile, identities)
 }
 
 export function whereItCameFrom(meta: CreatedSession): string | null {
   if (meta.ranAsNobody === 'bundle') return 'from a bundle'
-  if (meta.ranAsNobody === 'user-home') return `from ${providerName(meta.provider)}'s own folder`
+  if (meta.ranAsNobody === 'user-home')
+    return `from ${heldProviderName(meta.provider) ?? 'the provider'}'s own folder`
   return null
 }
 

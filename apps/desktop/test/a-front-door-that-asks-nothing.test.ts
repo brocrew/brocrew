@@ -2,15 +2,17 @@ import { describe, expect, it } from 'vitest'
 import { DRAWER_TABS, TAB_OF_THE_SETTINGS } from '../src/renderer/src/lib/drawer'
 import { CHANGEABLE_LIVE_IN, providerIsFixed } from '../src/renderer/src/lib/front-door-words'
 import { SUPPORTED_PROVIDERS } from '../../../packages/runtime/src'
-import { providerName } from '../src/shared/runtime-ipc'
+import { holdTheCatalogue, suppliedName } from './lib/answered-catalogue'
+
+holdTheCatalogue()
 
 describe('the short provider summary and settings destination', () => {
   it('the short sentence names each provider and its fixed choice', () => {
     for (const provider of SUPPORTED_PROVIDERS) {
       const said = providerIsFixed(provider)
-      expect(said).toContain(providerName(provider))
+      expect(said).toContain(suppliedName(provider))
       expect(said, 'the wire id reached a sentence a person reads').not.toContain(provider)
-      expect(said).toBe(`Runs on ${providerName(provider)}. Can't change later.`)
+      expect(said).toBe(`Runs on ${suppliedName(provider)}. Can't change later.`)
     }
   })
 

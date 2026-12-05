@@ -1,4 +1,5 @@
 <script lang="ts">
+import { SUPPORTED_PROVIDERS } from '@brobot2/shared/providers'
 import type { LaunchRefusal } from '../../../shared/runtime-ipc'
 
 /**
@@ -55,7 +56,7 @@ import type {
   Provider,
   ProviderProgram,
 } from '../../../shared/runtime-ipc'
-import { A_STANDING_WARNS, DEFAULT_PROFILE_ID, PROVIDER_NAME } from '../../../shared/runtime-ipc'
+import { A_STANDING_WARNS, DEFAULT_PROFILE_ID } from '../../../shared/runtime-ipc'
 import { sessionFacets } from '../lib/agent-state'
 import type { ConversationRowView } from '../lib/conversation-row'
 import type { LaunchChoices } from '../lib/launch-choices'
@@ -469,7 +470,7 @@ async function cancelSignIn(): Promise<void> {
  * here would be a provider decision in the renderer, which `provider-neutrality.test.ts` allows in
  * two places and this is not one.
  */
-const providers = computed<Provider[]>(() => Object.keys(PROVIDER_NAME) as Provider[])
+const providers = computed<Provider[]>(() => [...SUPPORTED_PROVIDERS])
 
 /**
  * Hand one answer up to the screen that holds them — see {@link LaunchChoices} for why it holds them.

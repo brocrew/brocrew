@@ -13,6 +13,7 @@ import {
   readProviderLimit,
   type ProviderLimitSeen,
 } from '../src/shared/provider-limit'
+import { holdTheCatalogue } from './lib/answered-catalogue'
 
 /**
  * Two of a person's agents can run on two sign-ins of one provider, and the limits read keeps each
@@ -79,6 +80,8 @@ function toldAsBefore(told: ReturnType<typeof surfaces>): void {
     expect([one.chip, one.rail, one.card, one.cardHead].join(' ')).not.toContain('sign-in')
   }
 }
+
+holdTheCatalogue()
 
 describe('one sign-in’s wall does not speak for another’s', () => {
   it('on one sign-in, the stopped wall speaks alone and says nothing of sign-ins', () => {
