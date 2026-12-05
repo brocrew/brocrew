@@ -90,7 +90,6 @@ export { codexStartOnTheFolder } from './codex/subscription'
 export { ProviderConnectionUnavailable }
 export { unrecordedRanOn, type Unrecorded } from './unrecorded'
 export { registeredKinds } from './kinds'
-export type { CodexKeySeam } from './codex/key-login'
 
 /** What composition gives the face. */
 export interface ConnectionsInputs {

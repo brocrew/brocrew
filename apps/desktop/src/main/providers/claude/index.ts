@@ -10,7 +10,7 @@ export interface ClaudeProgramSeams {
   readonly readableFolders?: readonly string[]
 }
 
-export function claudeRuntime(seams: ClaudeProgramSeams, start: ClaudeStart): AgentRuntime {
+function claudeRuntime(seams: ClaudeProgramSeams, start: ClaudeStart): AgentRuntime {
   return new ClaudeRuntime(
     undefined,
     undefined,

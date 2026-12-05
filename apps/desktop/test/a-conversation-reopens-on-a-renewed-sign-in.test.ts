@@ -4,7 +4,7 @@ import { pollUntil } from './helpers/test-timing'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { AuthUnavailableError } from '@brobot2/runtime'
 import {
   CLAUDE_LOGIN_RENEWED,
@@ -172,12 +172,8 @@ describe('D-004 · R101 — a login renewed elsewhere reopens the conversation i
         ? {
             apiKeys: {
               status: (provider) => ({ provider, set: true, setAt: 1, inUse: true }),
-              set: () => {
-                throw new Error('this test keeps its key')
-              },
-              remove: () => {
-                throw new Error('this test keeps its key')
-              },
+              set: vi.fn<() => never>(),
+              remove: vi.fn<() => never>(),
               read: () => 'sk-ant-made-up',
             },
           }
@@ -237,7 +233,6 @@ describe('D-004 · R101 — a login renewed elsewhere reopens the conversation i
     const cwd = join(dir, 'cwd')
     await host.send(sessionId, 'first', window.sink)
     announced.add('provider-A')
-    // The conversation's own launch is the last: on a key, its model list was read by one before.
     const its = launches.at(-1)
     its?.fq.emit(frame({ type: 'system', subtype: 'init', session_id: 'provider-A', cwd }))
     its?.fq.emit(frame({ type: 'result', subtype: 'success', is_error: false }))

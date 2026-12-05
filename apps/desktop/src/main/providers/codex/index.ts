@@ -14,7 +14,7 @@ export interface CodexRuntimeSeams {
   readonly command: () => string
 }
 
-export function codexRuntime(seams: CodexRuntimeSeams, start: CodexStart): AgentRuntime {
+function codexRuntime(seams: CodexRuntimeSeams, start: CodexStart): AgentRuntime {
   return new CodexRuntime(
     createSpawnTransportFactory(seams.command()),
     start.authHealth,

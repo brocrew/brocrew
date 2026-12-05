@@ -8,7 +8,6 @@ export type {
   ProvisionHome,
   ProviderHomePaths,
   HomeAuthOperations,
-  ProviderHomeStrategy,
   ProviderConnectionOperations,
 } from '@brobot2/runtime/provider-module'
 export type ProviderModule = PortableModule<DesktopProviderValues>
