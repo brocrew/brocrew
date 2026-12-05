@@ -1,4 +1,4 @@
-import { withoutProse } from './lib/source-without-prose'
+import { membersOf, withoutProse } from './lib/source-without-prose'
 import { EventEmitter } from 'node:events'
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -590,22 +590,6 @@ const HOW_EACH_VERB_IS_BUILT: Record<RuntimeCommandKind, VerbRow> = {
 }
 
 /* ------------------------------------------- §3 · the exempt roster comes from the preload itself */
-
-/**
- * The members of one object literal, sliced ⛔ **to the NEXT member rather than by a fixed width** —
- * a member's body runs until the next one begins, and a fixed slice reads the neighbour's code.
- */
-function membersOf(objectSource: string): Map<string, string> {
-  const anchors = [...objectSource.matchAll(/^ {2}([A-Za-z_$][\w$]*)\s*:/gm)]
-  const members = new Map<string, string>()
-  anchors.forEach((anchor, index) => {
-    const from = anchor.index ?? 0
-    const to = anchors[index + 1]?.index ?? objectSource.length
-    const name = anchor[1]
-    if (name !== undefined) members.set(name, objectSource.slice(from, to))
-  })
-  return members
-}
 
 function preloadSurface(): Map<string, string> {
   const preload = withoutProse(source('src/preload/index.ts'))

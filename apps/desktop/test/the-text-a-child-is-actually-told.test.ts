@@ -7,7 +7,6 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
-  readdirSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -50,6 +49,7 @@ import { agentPreamble } from '../src/main/runtime/agent-preamble'
 import { APPROVALS_ARE_THE_PERSONS, howYouWork } from './lib/the-core'
 import { RecordingSink as Sink, numberedFixtureHostPaths } from './lib/host-fixture'
 import { callOn } from './helpers/call-tool'
+import { walk } from './lib/source-without-prose'
 import { PREVIEW_CHARS } from '../src/shared/text-budgets'
 
 const PROJECT_MANAGER_PROFILE_ID = 'project-manager'
@@ -70,15 +70,6 @@ function withoutProse(source: string): string {
     .replace(/\/\*[\s\S]*?\*\//g, ' ')
     .replace(/<!--[\s\S]*?-->/g, ' ')
     .replace(/^[ \t]*\/\/.*$/gm, ' ')
-}
-
-function walk(dir: string, out: string[] = []): string[] {
-  for (const entry of readdirSync(dir)) {
-    const at = join(dir, entry)
-    if (lstatSync(at).isDirectory()) walk(at, out)
-    else if (/\.(ts|vue)$/.test(entry)) out.push(at)
-  }
-  return out
 }
 
 const NOT_ONE_DOMAIN: Record<string, RegExp> = {
