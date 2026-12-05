@@ -24,7 +24,7 @@ import {
   type RuntimeEvent,
   type TurnLimit,
 } from '@brobot2/runtime'
-import type { Provider, ProviderConnection } from '@brobot2/shared'
+import type { Provider } from '@brobot2/shared'
 import type { QuestionDelivery } from './question-delivery'
 import type { StallNotices } from './stall-notices'
 import type { WakeUpArming } from './wake-up-arming'
@@ -52,7 +52,6 @@ interface EventDeliveryHost {
   theResets(): Map<Provider, { readonly at: number; readonly timer: ReturnType<typeof setTimeout> }>
   setDeliveryFailures(value: { session: HostedSession; errors: RecordWriteFailed[] } | null): void
   setWallsForTheHold(value: null): void
-  aKeyIsSaved(provider: Provider, connection?: ProviderConnection): boolean
   theProgramLoginReaches(session: HostedSession): boolean
   aScheduleRowWasKept: WakeUpArming['aScheduleRowWasKept']
   aWindowSeesIt(session: HostedSession): boolean
@@ -274,7 +273,6 @@ export class EventDelivery {
       const canRenewRejected =
         (event.cause === 'auth_stale' || event.cause === 'auth') &&
         event.onAKey !== true &&
-        !this.host.aKeyIsSaved(session.provider, session.connection) &&
         session.itRetriedRejectedLogin !== true &&
         session.diedOnAStaleSignIn !== true &&
         session.renewal?.renewRejected !== undefined

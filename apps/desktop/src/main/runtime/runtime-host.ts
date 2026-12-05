@@ -14103,7 +14103,6 @@ export class RuntimeHost implements LiveHost {
     setWallsForTheHold: (value) => {
       this.wallsForTheHold = value
     },
-    aKeyIsSaved: (provider, connection) => this.aKeyIsSaved(provider, connection),
     aScheduleRowWasKept: (conversation, ordinal, event, at) =>
       this.aScheduleRowWasKept(conversation, ordinal, event, at),
     aWindowSeesIt: (session) => this.aWindowSeesIt(session),
