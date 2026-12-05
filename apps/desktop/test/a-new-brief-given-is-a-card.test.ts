@@ -3,9 +3,7 @@ import type { WorkSentEvent } from '../src/shared/task-contracts'
 import { describe, expect, it } from 'vitest'
 import {
   applyEvent,
-  createTranscript,
   type NoticeItem,
-  type ToolItem,
   type TranscriptState,
 } from '../src/renderer/src/lib/transcript'
 import { drawsAsACard } from '../src/renderer/src/lib/draws-as-a-card'
@@ -14,12 +12,22 @@ import { joinsARun, transcriptRows } from '../src/renderer/src/lib/tool-runs'
 import {
   AN_UNNAMED_RECIPIENT,
   NEW_BRIEF_MARK,
-  outgoingCard,
   type OutgoingCardReading,
-  type OutgoingCardWords,
 } from '../src/renderer/src/lib/outgoing-card'
-import type { AgentIdentity } from '../src/shared/runtime-ipc'
 import type { WorkEdge } from '../src/shared/who-called-whom'
+import {
+  CLAUDE,
+  CODEX,
+  inventoryOf,
+  OWNER,
+  TITLE,
+  result,
+  cutCall,
+  edge,
+  foldingWith,
+  tool,
+  cardFrom,
+} from './lib/give-card-fixture'
 
 /**
  * # 🔴 D-047 · a new brief given with `update_work` draws as a card
@@ -42,25 +50,8 @@ import type { WorkEdge } from '../src/shared/who-called-whom'
  * | 4 | every surface asks one predicate | a refusal's receipt, printed on its notice only when no card prints it |
  */
 
-const CLAUDE = { prefix: 'mcp__', separator: '__' }
-const CODEX = { prefix: '', separator: '__' }
+const inventory = (naming = CLAUDE) => inventoryOf(['give_work', 'update_work'], naming)
 
-const inventory = (naming = CLAUDE): TranscriptEvent =>
-  ({
-    type: 'tool_inventory',
-    naming,
-    declared: {
-      server: 'brobot',
-      tools: [
-        { name: 'give_work', description: '', parameters: [] },
-        { name: 'update_work', description: '', parameters: [] },
-      ],
-    },
-    published: null,
-  }) as unknown as TranscriptEvent
-
-const OWNER = 'sess_0d870a6d-1c2b-4e5f-8a9b-0c1d2e3f4a5b'
-const TITLE = 'Make the rail say what the card says'
 const FIRST_BRIEF = 'The rail and the card disagree. Find why.'
 /** ⚑ A new brief well past the 200 characters a call's arguments are cut at — plain words, no escapes. */
 const NEW_BRIEF =
@@ -69,23 +60,11 @@ const NEW_BRIEF =
     .trim()
 const ANOTHER_BRIEF = 'Leave the tables alone; look at the cache instead.'
 
-/** ⚑ The provider's tool row: the arguments as JSON, cut at 200 as both adapters cut them. */
 const call = (
   id: string,
   args: Record<string, unknown>,
   name = 'mcp__brobot__update_work',
-): TranscriptEvent => {
-  const whole = JSON.stringify(args)
-  return {
-    type: 'tool_call',
-    id,
-    name,
-    summary: whole.length > 200 ? `${whole.slice(0, 200)}…` : whole,
-  } as TranscriptEvent
-}
-
-const result = (id: string, summary: string, ok = true): TranscriptEvent =>
-  ({ type: 'tool_result', id, summary, ok }) as TranscriptEvent
+): TranscriptEvent => cutCall(id, args, name) as TranscriptEvent
 
 const RECEIPT = 'W1.2 · its new brief went to Ayo straight away.'
 
@@ -104,50 +83,15 @@ const rebriefed = (over: Partial<WorkSentEvent> = {}): WorkSentEvent => ({
 /** ⚑ A new brief for W1.2, named by its label. */
 const BRIEF_ARGS = { piece: 'W1.2', brief: NEW_BRIEF }
 
-const GAVE_OUT: WorkEdge[] = [
-  {
-    piece: 'work_12',
-    label: 'W1.2',
-    title: TITLE,
-    from: 'sess_giver',
-    fromIdentity: 'brobot',
-    to: OWNER,
-    toIdentity: 'dev',
-    state: 'working',
-    givenAt: 0,
-    endedAt: null,
-  },
-]
+const GAVE_OUT = [edge('W1.2', 'work_12')]
 
-const IDS = [
-  { id: 'aid:brobot', slug: 'brobot', displayName: 'BroBot' },
-  { id: 'aid:dev', slug: 'dev', displayName: 'Ayo' },
-] as unknown as AgentIdentity[]
-
-const fold = (events: readonly TranscriptEvent[]): TranscriptState => {
-  const state = createTranscript()
-  for (const event of events) applyEvent(state, event)
-  return state
-}
-
-const tool = (state: TranscriptState, callId: string): ToolItem => {
-  const found = state.items.find(
-    (item): item is ToolItem & (typeof state.items)[number] =>
-      item.kind === 'tool' && item.callId === callId,
-  )
-  expect(found, `no tool row for ${callId}`).toBeDefined()
-  return found as ToolItem
-}
+const fold = foldingWith(applyEvent)
 
 const cardIn = (
   state: TranscriptState,
   callId = 'u1',
   gaveOut: readonly WorkEdge[] | null = null,
-): OutgoingCardReading => {
-  const item = tool(state, callId)
-  expect(item.outgoing, 'the call was not recognised').toBeDefined()
-  return outgoingCard(item, item.outgoing as OutgoingCardWords, IDS, new Set(), gaveOut)
-}
+): OutgoingCardReading => cardFrom(state, callId, gaveOut)
 
 /** ⚑ The new brief its row put on the call — `null` where none landed, `undefined` where not a candidate. */
 const rebriefOn = (state: TranscriptState, callId: string) => {

@@ -1,11 +1,6 @@
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { describe, expect, it } from 'vitest'
-import {
-  applyEvent,
-  createTranscript,
-  type ToolItem,
-  type TranscriptState,
-} from '../src/renderer/src/lib/transcript'
+import { applyEvent } from '../src/renderer/src/lib/transcript'
 import { joinsARun } from '../src/renderer/src/lib/tool-runs'
 import {
   A_HANDLE_READ_ALOUD,
@@ -15,28 +10,24 @@ import {
   type OutgoingCardReading,
   type OutgoingCardWords,
 } from '../src/renderer/src/lib/outgoing-card'
-import type { AgentIdentity } from '../src/shared/runtime-ipc'
-import type { WorkEdge } from '../src/shared/who-called-whom'
+import {
+  CLAUDE,
+  CODEX,
+  inventoryOf,
+  OWNER,
+  result,
+  edge,
+  IDS,
+  foldingWith,
+  tool,
+  cardFrom,
+} from './lib/give-card-fixture'
 
-const CLAUDE = { prefix: 'mcp__', separator: '__' }
-const CODEX = { prefix: '', separator: '__' }
-
-const inventory = (naming = CLAUDE): TranscriptEvent =>
-  ({
-    type: 'tool_inventory',
-    naming,
-    declared: {
-      server: 'brobot',
-      tools: [{ name: 'give_work', description: '', parameters: [] }],
-    },
-    published: null,
-  }) as unknown as TranscriptEvent
+const inventory = (naming = CLAUDE) => inventoryOf(['give_work'], naming)
 
 const call = (id: string, args: Record<string, unknown>, name = 'mcp__brobot__give_work') =>
   ({ type: 'tool_call', id, name, summary: JSON.stringify(args) }) as TranscriptEvent
 
-const result = (id: string, summary: string, ok = true): TranscriptEvent =>
-  ({ type: 'tool_result', id, summary, ok }) as TranscriptEvent
 const WITH_THE_REST =
   'with whatever else is held for it, oldest first (a person’s command goes on its own)'
 
@@ -48,8 +39,6 @@ const receipt = (label: string, name: string, profile: string, held = false) =>
       : `; it went to ${name} straight away`
   }.`
 
-const OWNER = 'sess_0d870a6d-1c2b-4e5f-8a9b-0c1d2e3f4a5b'
-
 /** ⚑ A piece this conversation gave to another agent, in another conversation. */
 const ELSEWHERE = 'sess_7a1c2e3f-4b5d-4e6f-8a9b-0c1d2e3f4a5c'
 
@@ -58,20 +47,11 @@ const ELSEWHERE = 'sess_7a1c2e3f-4b5d-4e6f-8a9b-0c1d2e3f4a5c'
  * ⛔ **And, FIRST, one it gave somebody else**, so a card that pressed any edge but the one its
  * receipt names would open the wrong conversation.
  */
-const edge = (label: string, to = OWNER): WorkEdge => ({
-  piece: `work_${label}`,
-  label,
-  title: 'Make the rail say what the card says',
-  from: 'sess_giver',
-  fromIdentity: 'brobot',
-  to,
-  toIdentity: to === OWNER ? 'dev' : 'qa',
-  state: 'working',
-  givenAt: 0,
-  endedAt: null,
-})
-
-const GAVE_OUT = [edge('W1.1', ELSEWHERE), edge('W1.2'), edge('W1.2.3')]
+const GAVE_OUT = [
+  edge('W1.1', 'work_W1.1', ELSEWHERE),
+  edge('W1.2', 'work_W1.2'),
+  edge('W1.2.3', 'work_W1.2.3'),
+]
 
 const ARGS = {
   definition_of_done: 'The requested result and its checks are recorded.',
@@ -80,35 +60,13 @@ const ARGS = {
   brief: 'The rail and the card disagree about an agent. Find why and make them agree.',
 }
 
-const fold = (events: readonly TranscriptEvent[]): TranscriptState => {
-  const state = createTranscript()
-  for (const event of events) applyEvent(state, event)
-  return state
-}
-
-const tool = (state: TranscriptState, callId: string): ToolItem => {
-  const found = state.items.find(
-    (item): item is ToolItem & (typeof state.items)[number] =>
-      item.kind === 'tool' && item.callId === callId,
-  )
-  expect(found, `no tool row for ${callId}`).toBeDefined()
-  return found as ToolItem
-}
-
-const ident = (slug: string, displayName: string | null): AgentIdentity =>
-  ({ id: `aid:${slug}`, slug, displayName }) as unknown as AgentIdentity
-
-const IDS = [ident('brobot', 'BroBot'), ident('dev', 'Ayo')]
+const fold = foldingWith(applyEvent)
 
 const cardOf = (
   events: readonly TranscriptEvent[],
   callId = 'c1',
   held: ReadonlySet<string> | null = new Set(),
-): OutgoingCardReading => {
-  const item = tool(fold(events), callId)
-  expect(item.outgoing, 'the call was not recognised').toBeDefined()
-  return outgoingCard(item, item.outgoing as OutgoingCardWords, IDS, held, GAVE_OUT)
-}
+): OutgoingCardReading => cardFrom(fold(events), callId, GAVE_OUT, held)
 
 describe('§2 · the call is recognised and leaves the tool run', () => {
   it('🔴 on Claude and on Codex, by the names the session was handed', () => {
