@@ -1,8 +1,9 @@
 import { expect, it, vi } from 'vitest'
-import { defineComponent, h, provide, ref } from 'vue'
+import { defineComponent, h, nextTick, provide, ref } from 'vue'
 import type { Provider, ProviderConnection } from '@brobot2/shared'
 import type { ClientProviderApi } from '../../src/shared/client-provider-api'
 import type { ProviderLaunchChoices } from '../../src/shared/provider-launch'
+import { DEFAULT_PROFILE_ID } from '../../src/shared/runtime-ipc'
 import { CLIENT_PROVIDERS } from '../../src/renderer/src/client-provider/injection'
 import { createDesktopProviderApi } from '../../src/renderer/src/client-provider/desktop'
 import { createModelLists } from '../../src/renderer/src/lib/model-lists'
@@ -150,3 +151,166 @@ it.each(['failed', 'pending'] as const)(
     expect(door.choices.value.connectionId).toBe('codex:api-key')
   },
 )
+
+const first = (provider: Provider) => `${provider}:api-key`
+const spareOf = (provider: Provider) => `${provider}:fictional-spare`
+
+/** As the app answers when the agent's default is the first key, since removed, and a spare is saved. */
+function defaultGone(provider: Provider, connectionId?: string): ProviderLaunchChoices {
+  const gone = connectionId !== spareOf(provider)
+  const pair = { model: `fictional-${provider}-model`, effort: 'fictional-low' }
+  return {
+    list: {
+      provider,
+      models: gone
+        ? []
+        : [
+            {
+              id: pair.model,
+              label: pair.model,
+              addedBy: 'the-provider',
+              isDefault: true,
+              efforts: [{ id: pair.effort, label: 'low' }],
+              defaultEffort: pair.effort,
+            },
+          ],
+      // A list that could not be asked is asked again whenever the picker opens.
+      notAsked: gone ? ({ ok: false, reason: 'No connection to ask.' } as never) : null,
+      standIn: null,
+      lastPicked: null,
+      startsOn: gone ? null : { ...pair, from: 'the-providers-default' },
+    },
+    auth: gone
+      ? { state: 'absent', reason: 'This connection was removed. Pick another.' }
+      : { state: 'usable', login: 'api-key', expiresAt: null },
+    ready: !gone,
+    connections: [
+      {
+        ...saved(provider, first(provider), 'api-key'),
+        auth: { state: 'absent' as const, reason: 'Removed.' },
+      },
+      ...offered([saved(provider, spareOf(provider), 'api-key')]),
+    ],
+    defaultConnectionId: connectionId ?? first(provider),
+    defaultModel: gone ? null : pair,
+    defaultModelToSend: null,
+  }
+}
+
+/** A launcher on an agent whose default is gone, with no provider ready. */
+async function aDoorWithItsDefaultGone(
+  provider: Provider,
+  team?: { profileId: string; name: string },
+) {
+  const runtime = window.api.runtime
+  const reading = { fails: false }
+  const api: ClientProviderApi = {
+    ...createDesktopProviderApi(
+      () => runtime,
+      () => undefined,
+    ),
+    // Answered a turn of the event loop later, so the reading in between is drawn.
+    providerLaunchChoices: async (input) => {
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      if (reading.fails) throw new Error('The fictional connections could not be read')
+      return defaultGone(input.provider, input.connectionId)
+    },
+  }
+  const lists = createModelLists(() => api)
+  void lists.read(provider, team?.profileId)
+  await settle()
+  const choices = ref<LaunchChoices>({ ...NO_LAUNCH_CHOICES, provider })
+  const started = vi.fn()
+  const m = mount(
+    defineComponent({
+      setup() {
+        provide(CLIENT_PROVIDERS, api)
+        return () =>
+          h(NewConversation, {
+            choices: choices.value,
+            'onUpdate:choices': (next: LaunchChoices) => (choices.value = next),
+            defaultProvider: provider,
+            providerReadiness: { claude: false, codex: false },
+            defaultApprovalMode: 'ask',
+            approvalDefaultChosen: true,
+            draft: 'Keep these fictional words.',
+            busy: false,
+            error: null,
+            handing: createAttachmentBook().handing(draftKey('fictional-removed-default')),
+            capabilities: null,
+            lists,
+            onStart: started,
+            ...(team === undefined ? {} : { team }),
+          })
+      },
+    }),
+    {},
+    { width: 1000, height: 900 },
+  )
+  await settle()
+  return { m, lists, reading, choices, started, face: m.q('model-picker-face') }
+}
+
+it.each([
+  ['claude', 'New conversation'],
+  ['codex', 'New conversation'],
+  ['claude', 'the Team popup'],
+  ['codex', 'the Team popup'],
+] as const)(
+  '%s, %s: with the default removed, the picker opens, takes the spare key and starts',
+  async (provider, door) => {
+    const team =
+      door === 'the Team popup' ? { profileId: 'fictional-fern', name: 'Fern' } : undefined
+    const f = await aDoorWithItsDefaultGone(provider, team)
+    const { m, face } = f
+
+    face.click()
+    await settle()
+    await settle()
+    expect(m.q('model-picker-face')).toBe(face)
+    expect(face.getAttribute('aria-expanded')).toBe('true')
+
+    const spare = m
+      .all('model-picker-connection')
+      .find((one) => one.dataset.connection === spareOf(provider))
+    spare!.querySelector<HTMLInputElement>('input')!.click()
+    await settle()
+    await settle()
+    m.all('model-picker-row')[0]!.querySelector<HTMLInputElement>('input')!.click()
+    await settle()
+    m.q('model-picker-take').click()
+    await settle()
+    await settle()
+    expect(f.choices.value).toMatchObject({ connectionId: spareOf(provider) })
+
+    m.q('send-prompt').click()
+    await settle()
+    expect(f.started.mock.calls[0]?.[0]).toMatchObject({ connectionId: spareOf(provider) })
+  },
+)
+
+it('a reading that fails as the picker opens leaves the composer where it is', async () => {
+  const f = await aDoorWithItsDefaultGone('codex')
+
+  f.reading.fails = true
+  f.face.click()
+  await settle()
+  await settle()
+
+  expect(f.m.q('model-picker-face')).toBe(f.face)
+  expect(f.face.getAttribute('aria-expanded')).toBe('true')
+})
+
+it('a key notice, whose read then fails, leaves the composer where it is', async () => {
+  const f = await aDoorWithItsDefaultGone('codex')
+
+  f.reading.fails = true
+  // What a "key" or "login" notice does: every held reading of the provider is retired.
+  f.lists.forget(DEFAULT_PROFILE_ID, { retainAnswered: true, provider: 'codex' })
+  await nextTick()
+  expect(f.m.q('model-picker-face')).toBe(f.face)
+  await f.lists.reread('codex')
+  await settle()
+
+  expect(f.m.q('model-picker-face')).toBe(f.face)
+})
