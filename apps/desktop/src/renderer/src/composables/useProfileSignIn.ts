@@ -1,4 +1,5 @@
 import { reactive } from 'vue'
+import { compatibilityConnectionId } from '@brobot2/shared'
 import type { AuthState, Provider } from '../../../shared/runtime-ipc'
 import type { ClientProviderApi } from '../../../shared/client-provider-api'
 import { useClientProviders } from '../client-provider/injection'
@@ -110,6 +111,20 @@ export function useProfileSignIn(
   })
   held.set(keyOf(pair), one)
   return one
+}
+
+/**
+ * The sign-in a conversation depends on: none for one that runs on the saved API key, whatever is
+ * known of the profile's sign-in.
+ */
+export function useSignInOfConversation(
+  conversation: { readonly provider: Provider; readonly connectionId?: string },
+  profileId: string,
+  api: ClientProviderApi,
+): ProfileSignIn | null {
+  return conversation.connectionId === compatibilityConnectionId(conversation.provider, 'api-key')
+    ? null
+    : useProfileSignIn(conversation.provider, profileId, api)
 }
 
 /** Forget every held sign-in and what is known of it: for tests, where each mount is its own run. */

@@ -42,7 +42,7 @@ import { useAgentPanel } from '../composables/useAgentPanel'
 import { useConversationControls } from '../composables/useConversationControls'
 import { useProviderNames } from '../composables/useProviderNames'
 import { useConversationModelPick } from '../composables/useConversationModelPick'
-import { useProfileSignIn } from '../composables/useProfileSignIn'
+import { useSignInOfConversation } from '../composables/useProfileSignIn'
 import { useClientProviders } from '../client-provider/injection'
 import {
   parentCardOf,
@@ -237,11 +237,11 @@ const controls = useConversationControls({
   setApprovalMode: (mode) => emit('setApprovalMode', mode),
   setSessionSetting: (body) => emit('setSessionSetting', body),
 })
-/** This agent's own profile sign-in, shared with its conversation; `null` without a profile. */
+/** The sign-in this conversation depends on, shared with its pane; `null` without a profile. */
 const signInClient = useClientProviders()
 const profileSignIn = computed(() => {
-  const provider = props.session?.provider
-  return provider && props.profile ? useProfileSignIn(provider, props.profile, signInClient) : null
+  const { session, profile } = props
+  return session && profile ? useSignInOfConversation(session, profile, signInClient) : null
 })
 const telemetry = computed(
   () => new Map(agent.panel.value.subAgents.cards.map((card) => [card.conversation, card])),

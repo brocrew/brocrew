@@ -1,6 +1,6 @@
 import { computed, ref, watch, type ComputedRef } from 'vue'
 import { DEFAULT_CONVERSATION_PROVIDER } from '@brobot2/shared'
-import { useProfileSignIn, type ProfileSignIn } from './useProfileSignIn'
+import { useSignInOfConversation, type ProfileSignIn } from './useProfileSignIn'
 import { useClientApi } from '../client-provider/injection'
 import { useProviderNames } from './useProviderNames'
 import { useProviderSetup } from './useProviderSetup'
@@ -38,7 +38,7 @@ export function useConversationSignIn(
     const meta = props.record.meta
     const profileId = profileItRunsAs(meta)
     return meta && profileId !== null
-      ? useProfileSignIn(meta.provider, profileId, signInClient)
+      ? useSignInOfConversation(meta, profileId, signInClient)
       : null
   })
   const signInRefused = computed(() => {
