@@ -208,12 +208,13 @@ function observeFirstList(
         discovery.list = receipt
         const { response } = request
         response.once('finish', () => {
+          if (receipt.outcome !== 'pending') return
           receipt.outcome = 'finished'
           receipt.finishedMs = discoveryMs(discovery)
           receipt.status = response.statusCode
         })
         response.once('close', () => {
-          if (response.writableFinished) return
+          if (receipt.outcome !== 'pending') return
           receipt.outcome = 'closed'
           receipt.closedMs = discoveryMs(discovery)
         })

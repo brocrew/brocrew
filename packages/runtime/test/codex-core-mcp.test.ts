@@ -144,6 +144,10 @@ it.each(['unseen', 'abandoned', 'closed', 'finished'])(
     if (outcome === 'closed') {
       observePostResponse((response) => {
         disconnect = () => {
+          // Older Node can report writableFinished on close without emitting finish.
+          response.prependOnceListener('close', () => {
+            vi.spyOn(response, 'writableFinished', 'get').mockReturnValue(true)
+          })
           response.once('close', () => disconnected.resolve())
           response.destroy()
         }
