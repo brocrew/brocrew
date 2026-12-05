@@ -1,3 +1,4 @@
+import { openWarningLine } from './open-warning-line'
 import { afterEach, describe, expect, it } from 'vitest'
 import { page } from 'vitest/browser'
 import NoticeEntry from '../../src/renderer/src/components/NoticeEntry.vue'
@@ -72,10 +73,15 @@ function after(...ordinals: readonly number[]) {
   return record
 }
 
-/** Every notice row on screen, and the element the browser had to fit its sentence into. */
-function rows(items: unknown[]): { said: string; what: HTMLElement }[] {
+/** Checks each warning's closed line, then opens it for the full-text measurements. */
+async function rows(items: unknown[]): Promise<{ said: string; what: HTMLElement }[]> {
   const view = mount(TranscriptView, { items }, READING)
-  return [...view.host.querySelectorAll<HTMLElement>('[data-cy^="notice-"] .what')].map((what) => ({
+  const lines = [...view.host.querySelectorAll<HTMLElement>('[data-cy^="notice-"] .what')]
+  await drawnReady()
+  for (const what of lines) {
+    await openWarningLine(what)
+  }
+  return lines.map((what) => ({
     said: (what.textContent ?? '').replace(/\s+/g, ' ').trim(),
     what,
   }))
@@ -101,7 +107,7 @@ describe('623 · every sentence this instrument can write fits on its row', () =
     await drawnReady()
     const seen: string[] = []
     for (const run of RUNS) {
-      for (const row of rows(after(...run.ordinals).control.items)) {
+      for (const row of await rows(after(...run.ordinals).control.items)) {
         seen.push(row.said)
         // ⛔ **The sensor, which names WHICH box did the cutting when one did** — a bare boolean
         // would leave the failure saying only that something, somewhere, was short.
@@ -142,7 +148,7 @@ describe('623 · every sentence this instrument can write fits on its row', () =
     // made every warning's instruction readable (`NoticeEntry.vue`) — ⚑ **and the subject's
     // measurement FIRES on it at the subject's own level**: it takes more than one line, which is
     // what the line count above refuses.
-    const [warned] = rows([planted('warn')])
+    const [warned] = await rows([planted('warn')])
     expect(warned?.said, 'the planted notice never rendered').toContain('Part of this conversation')
     assertDrawn(warned!.what, 'the 200-character first draft, as a warning')
     expect(lineCount(warned!.what), 'the first draft fits on one line after all').toBeGreaterThan(1)

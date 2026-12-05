@@ -1,3 +1,4 @@
+import { openWarningLine } from './open-warning-line'
 import type { TranscriptEvent } from '../../src/shared/conversation-events'
 import { afterEach, describe, expect, it } from 'vitest'
 import { page } from 'vitest/browser'
@@ -86,6 +87,9 @@ describe('685 §2.1 · the notice quotes what the refused call was told', () => 
   it('🔴 the act is ON the notice, drawn whole, inside what the notice says', async () => {
     const m = await aLivePane(async () => null)
     const told = m.q('refusal-told')
+    const what = told.closest<HTMLElement>('[data-cy="what-the-notice-says"]')!
+    await drawnReady()
+    await openWarningLine(what)
     // ⛔ The receipt was cut at the row's bound, and the cut mark is the normalizer's — so it is not
     // inside the quotation; *in part* says the words are the first part (`685`'s review).
     expect(words(told)).toBe(
@@ -93,7 +97,6 @@ describe('685 §2.1 · the notice quotes what the refused call was told', () => 
     )
     expect(words(told)).toContain(ACT)
     expect(m.q('what-the-notice-says').contains(told)).toBe(true)
-    await drawnReady()
     assertDrawn(told, 'what the refused call was told')
   })
 

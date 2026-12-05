@@ -17,6 +17,7 @@ import {
 import { assertDrawn, drawnReady, lineCount } from './drawn'
 import { feed } from './conversation-records'
 import { META, mount, paneProps, visible, windowCleanup, type Mounted } from './harness'
+import { openWarningLine } from './open-warning-line'
 
 /**
  * # 🔴 737 · Draw 2, first half, DRAWN — the agent that asked a turn to stop, named in a real engine
@@ -165,14 +166,16 @@ async function pane(record: SessionRecord, over: Record<string, unknown>): Promi
 
 const text = (el: Element): string => (el.textContent ?? '').replace(/\s+/g, ' ').trim()
 
-/** ⚑ The one notice line whose words start so — asserted to be ONE. */
-function theLine(m: Mounted, starts: string): HTMLElement {
+/** Finds the notice by its words and opens its own toggle. */
+async function theLine(m: Mounted, starts: string): Promise<HTMLElement> {
   const found = m.all('what-the-notice-says').filter((el) => text(el).startsWith(starts))
   expect(
     found.map(text),
     `lines: ${JSON.stringify(m.all('what-the-notice-says').map(text))}`,
   ).toHaveLength(1)
-  return found[0]!
+  const line = found[0]!
+  await openWarningLine(line)
+  return line
 }
 
 const stopTitle = (m: Mounted): string | null => m.q('interrupt-session').getAttribute('title')
@@ -193,14 +196,14 @@ describe('§1 · a running Codex conversation Grace asked to stop, and Codex has
     const m = await pane(record, { identities: ROSTER })
 
     // ⛔ What `main` draws — the handle — first, so a RED there is about it.
-    const ask = theLine(m, `${ASKED_TO_STOP} by `)
+    const ask = await theLine(m, `${ASKED_TO_STOP} by `)
     expect(text(ask)).not.toBe(`${ASKED_TO_STOP} by ${HANDLE}`)
     expect(text(ask)).toBe(ASKED_BY_GRACE)
     expect(ask.getAttribute('title')).toBe(ASKED_BY_GRACE)
     expect(visible(ask)).toBe(true)
     assertDrawn(ask, 'the ask’s line naming Grace', m.host)
 
-    const r83 = theLine(m, `${providerName('codex')} has not answered the stop`)
+    const r83 = await theLine(m, `${providerName('codex')} has not answered the stop`)
     expect(text(r83)).not.toBe(CODEX_NOT_ANSWERED_AN_AGENT)
     expect(text(r83)).toBe(CODEX_NOT_ANSWERED_GRACE)
     expect(r83.getAttribute('title')).toBe(CODEX_NOT_ANSWERED_GRACE)
@@ -238,7 +241,7 @@ describe('§1 · a running Codex conversation Grace asked to stop, and Codex has
       agentsUnanswered(GRACE_SLUG),
     )
     const m = await pane(record, { identities: null })
-    const r83 = theLine(m, `${providerName('codex')} has not answered the stop`)
+    const r83 = await theLine(m, `${providerName('codex')} has not answered the stop`)
     expect(text(r83)).toBe(CODEX_NOT_ANSWERED_AN_AGENT)
     assertDrawn(r83, 'R83’s line with the category', m.host)
     expect(stopTitle(m)).toBe(`${CODEX_JOINS_AN_AGENT} (Esc)`)
@@ -266,14 +269,14 @@ describe('§2 · the longest name a person may give, beside the drawer — the n
     )
     const m = await pane(record, { identities: roster, drawerOpen: true })
 
-    const ask = theLine(m, `${ASKED_TO_STOP} by `)
+    const ask = await theLine(m, `${ASKED_TO_STOP} by `)
     expect(text(ask)).not.toBe(`${ASKED_TO_STOP} by ${HANDLE}`)
     expect(text(ask)).toBe(`${ASKED_TO_STOP} by ${LONGEST}`)
     expect(lineCount(ask), 'the ask’s line did not wrap').toBeGreaterThan(1)
     assertDrawn(ask, 'the ask’s line with the longest name', m.host)
 
     const says = `${providerName('codex')} has not answered the stop asked for by ${LONGEST}`
-    const r83 = theLine(m, `${providerName('codex')} has not answered the stop`)
+    const r83 = await theLine(m, `${providerName('codex')} has not answered the stop`)
     expect(text(r83)).toBe(says)
     expect(lineCount(r83), 'R83’s line did not wrap').toBeGreaterThan(1)
     assertDrawn(r83, 'R83’s line with the longest name', m.host)
@@ -291,7 +294,7 @@ describe('§2 · the longest name a person may give, beside the drawer — the n
     const roster = rosterNaming(LONGEST)
     const record = conversation(started, asked, working, agentsAsk(), agentsUnanswered())
     const m = await pane(record, { identities: roster, drawerOpen: true })
-    const r83 = theLine(m, `${providerName('codex')} has not answered the stop`)
+    const r83 = await theLine(m, `${providerName('codex')} has not answered the stop`)
     expect(text(r83)).toBe(CODEX_NOT_ANSWERED_AN_AGENT)
     assertDrawn(r83, 'R83’s line with the category', m.host)
     const foot = m.q('composer-hint')

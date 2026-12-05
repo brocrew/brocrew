@@ -63,6 +63,7 @@ export const WHOSE_WORDS = {
   memoryRecall: 'this-conversation',
   turnSummary: 'this-conversation',
   commandSummary: 'this-conversation',
+  codeChange: 'this-conversation',
   continuation: 'the-app',
   appNotice: 'the-app',
   notice: 'the-app',

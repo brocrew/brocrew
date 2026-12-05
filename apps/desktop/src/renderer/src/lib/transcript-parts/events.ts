@@ -782,6 +782,18 @@ export function foldEvent(
         description: event.description,
       })
       return
+    case 'code_change_published': {
+      state.items.push({
+        kind: 'codeChange',
+        id: nextId(state, 'codeChange'),
+        provider: event.provider,
+        url: event.url,
+        repo: event.repo,
+        identifier: event.identifier,
+        action: event.action,
+      })
+      return
+    }
     case 'unknown': {
       state.items.push({
         kind: 'unknown',

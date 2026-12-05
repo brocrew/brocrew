@@ -601,3 +601,13 @@ export const fileChangeEventSchema = z.object({
   dropped: z.number().int().nonnegative().optional(),
   source: z.string().max(120),
 })
+
+/** A provider-reported published change, mapped into a neutral transcript fact. */
+export const codeChangePublishedSchema = z.object({
+  type: z.literal('code_change_published'),
+  provider: z.string().regex(/\S/),
+  url: z.url({ protocol: /^https?$/ }),
+  repo: z.string().regex(/\S/),
+  identifier: z.string().regex(/\S/),
+  action: z.string().regex(/\S/),
+})

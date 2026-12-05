@@ -88,7 +88,7 @@ describe('320 · the two notices, drawn', () => {
 
     // ⚠️ **Measured off the painted element, not off the token file.** `--waiting` is `#f2b865`;
     // reading it out of `tokens.css` would only prove the file says what I read.
-    const clock = view.host.querySelector<SVGElement>('[data-cy="notice-warn"] .icon')
+    const clock = view.host.querySelector<SVGElement>('[data-cy="notice-warn"] .line-icon')
     expect(clock, 'the notice has no clock').not.toBeNull()
     expect(clock!.querySelector('use')?.getAttribute('href')).toBe('#i-clock')
     const painted = getComputedStyle(clock!).stroke

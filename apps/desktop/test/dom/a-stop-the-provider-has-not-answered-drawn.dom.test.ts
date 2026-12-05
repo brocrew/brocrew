@@ -8,6 +8,7 @@ import { createSessionRecord, type SessionRecord } from '../../src/renderer/src/
 import { assertDrawn, drawnReady, lineCount } from './drawn'
 import { CODEX_META, feed } from './conversation-records'
 import { mount, paneProps, permission, visible, windowCleanup, type Mounted } from './harness'
+import { openWarningLine } from './open-warning-line'
 
 /**
  * # 🔴 730 · Draw 3, DRAWN — a Stop Codex has not answered, in a real engine
@@ -125,8 +126,9 @@ describe('§1 · a running Codex conversation whose Stop Codex has not answered'
 
     // ⛔ On `main` there is no such line: the ask, and then silence.
     const lines = r83Lines(m)
-    expect(lines.map(text)).toEqual([CODEX_HAS_NOT_ANSWERED])
     const line = lines[0]!
+    await openWarningLine(line)
+    expect(lines.map(text)).toEqual([CODEX_HAS_NOT_ANSWERED])
     expect(visible(line)).toBe(true)
     assertDrawn(line, 'R83’s notice', m.host)
     expect(line.getAttribute('title')).toBe(CODEX_HAS_NOT_ANSWERED)
@@ -172,6 +174,8 @@ describe('§1 · a running Codex conversation whose Stop Codex has not answered'
     )
     const m = await pane(record, { drawerOpen: true })
     const says = 'Codex has not answered the stop asked for by a caller this app has no word for'
+    const line = r83Lines(m)[0]!
+    await openWarningLine(line)
     expect(r83Lines(m).map(text)).toEqual([says])
     assertDrawn(r83Lines(m)[0]!, 'R83’s notice beside the drawer', m.host)
     const foot = m.q('composer-hint')

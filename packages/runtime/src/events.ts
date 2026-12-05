@@ -25,6 +25,7 @@ import {
   contextReadingSchema,
   compactionEventSchema,
   fileChangeEventSchema,
+  codeChangePublishedSchema,
 } from './events-conversation'
 import {
   permissionRequestSchema,
@@ -56,6 +57,7 @@ export const runtimeEventSchema = z.discriminatedUnion('type', [
   turnEventSchema,
   turnSummarySchema,
   commandSummarySchema,
+  codeChangePublishedSchema,
   providerTurnSchema,
   assistantDeltaSchema,
   assistantMessageSchema,
@@ -121,6 +123,7 @@ export const RUNTIME_EVENT_TYPES = [
   'turn',
   'turn_summary',
   'command_summary',
+  'code_change_published',
   'provider_turn',
   'assistant_delta',
   'assistant_message',

@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import { clockTime } from '../../../shared/clock'
 import { fullTime } from '../lib/clock'
 import type { TranscriptItem } from '../lib/transcript-message-contracts'
+import { useLineFold } from '../lib/line-fold'
 import { turnSummaryLine } from '../lib/summary-line'
 import MarkdownWords from './MarkdownWords.vue'
 
@@ -12,19 +13,31 @@ const props = defineProps<{
 const text = computed(() =>
   props.item.kind === 'turnSummary' ? turnSummaryLine(props.item) : props.item.description,
 )
+const { open, toggle, linePressed } = useLineFold()
 </script>
 
 <template>
   <div class="line-lane">
     <div
       class="summary line-card"
+      :class="{ 'line-open': open }"
+      @click="linePressed"
       :data-cy="item.kind === 'turnSummary' ? 'turn-summary' : 'command-summary'"
     >
+      <button
+        class="line-toggle"
+        type="button"
+        :aria-expanded="open"
+        :aria-label="open ? 'Collapse summary' : 'Expand summary'"
+        @click="toggle"
+      >
+        <svg class="icon line-chevron" aria-hidden="true"><use href="#i-chevron" /></svg>
+      </button>
       <svg class="icon line-icon" aria-hidden="true">
         <use :href="item.kind === 'turnSummary' ? '#i-check' : '#i-terminal'" />
       </svg>
       <MarkdownWords
-        compact
+        :compact="!open"
         class="line-words"
         data-cy="summary-words"
         :title="text"
@@ -44,6 +57,9 @@ const text = computed(() =>
 <style scoped src="./summary-notice-presentation.css"></style>
 <style scoped>
 .summary {
+  width: 100%;
   margin: 0;
+  text-align: left;
+  cursor: pointer;
 }
 </style>

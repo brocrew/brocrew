@@ -15,6 +15,7 @@
   color: var(--line-card-text, var(--text-soft));
   font-size: var(--type-caption);
   line-height: var(--leading-normal);
+  text-rendering: inherit;
 }
 
 .line-icon {
@@ -37,4 +38,41 @@
   color: var(--faint);
   font-family: var(--font-mono);
   font-size: var(--type-caption);
+}
+
+.line-toggle {
+  display: flex;
+  flex: none;
+  align-self: center;
+  padding: 0;
+  /* Share half the gap with the icon so the words keep their width. */
+  margin-inline-end: calc(-1 * var(--space-2));
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.line-chevron {
+  width: 9px;
+  height: 9px;
+  color: var(--muted);
+}
+
+.line-card.line-open {
+  align-items: flex-start;
+}
+
+.line-open .line-toggle {
+  align-self: flex-start;
+}
+
+.line-open .line-chevron {
+  margin-top: var(--space-2);
+  transform: rotate(90deg);
+}
+
+.line-open .line-words {
+  overflow: visible;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }

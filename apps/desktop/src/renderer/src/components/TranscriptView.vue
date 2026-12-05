@@ -33,6 +33,7 @@ import ToolRun from './ToolRun.vue'
 import UnknownEntry from './UnknownEntry.vue'
 import SummaryEntry from './SummaryEntry.vue'
 import QuestionCard from './QuestionCard.vue'
+import CodeChangeEntry from './CodeChangeEntry.vue'
 import UserMessage from './UserMessage.vue'
 import QueuedMessage from './QueuedMessage.vue'
 import { filesOnScreen } from '../lib/files-kept'
@@ -599,6 +600,7 @@ defineExpose({ focusItem })
           v-else-if="row.item.kind === 'turnSummary' || row.item.kind === 'commandSummary'"
           :item="row.item"
         />
+        <CodeChangeEntry v-else-if="row.item.kind === 'codeChange'" :item="row.item" />
         <UnknownEntry v-else :item="row.item" />
       </div>
     </template>

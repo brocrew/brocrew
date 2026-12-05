@@ -815,6 +815,10 @@ type CommandSummaryItem = { kind: 'commandSummary'; id: string } & Omit<
   Extract<RuntimeEvent, { type: 'command_summary' }>,
   'type'
 >
+type CodeChangeItem = { kind: 'codeChange'; id: string } & Omit<
+  Extract<RuntimeEvent, { type: 'code_change_published' }>,
+  'type'
+>
 
 export type TranscriptItem = (
   | UserItem
@@ -839,6 +843,7 @@ export type TranscriptItem = (
   | MemoryLoadedItem
   | TurnSummaryItem
   | CommandSummaryItem
+  | CodeChangeItem
   | UnknownItem
 ) &
   Timed &

@@ -354,13 +354,21 @@ describe('FakeRuntime — exercises every RuntimeEvent variant', () => {
     handle.simulateMemoryRecall()
     handle.simulateProviderLimitClear()
     handle.simulateProviderUsage()
-    handle.simulateSummary({
+    handle.simulateLine({
       type: 'turn_summary',
       status: 'completed',
       detail: 'Checked the change',
       needsAction: '',
     })
-    handle.simulateSummary({ type: 'command_summary', description: 'Checking the change' })
+    handle.simulateLine({ type: 'command_summary', description: 'Checking the change' })
+    handle.simulateLine({
+      type: 'code_change_published',
+      provider: 'github',
+      url: 'https://github.com/fictional-bakery/checkout/pull/42',
+      repo: 'fictional-bakery/checkout',
+      identifier: '42',
+      action: 'edited',
+    })
     handle.simulateUnknown({ provider_specific: 'blob' })
     await handle.close()
     await consumer

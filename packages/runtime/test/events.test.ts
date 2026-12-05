@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { publishedCodeChange } from './fixtures/published-code-change'
 import {
   DEGRADED_LABEL_PREFIX,
   DEGRADED_UNNAMED,
@@ -31,6 +32,7 @@ const validEvents: Record<RuntimeEvent['type'], RuntimeEvent> = {
     needsAction: '',
   },
   command_summary: { type: 'command_summary', description: 'Checking the change' },
+  code_change_published: publishedCodeChange,
   provider_turn: { type: 'provider_turn' },
   provider_usage: {
     type: 'provider_usage',
@@ -317,7 +319,7 @@ describe('runtimeEventSchema', () => {
     expect(new Set(Object.keys(validEvents))).toEqual(new Set(RUNTIME_EVENT_TYPES))
     // ⚑ 28 → 29: `provider_usage`, a reading the host keeps for the Providers screen and never records.
     // 30 since F080 added `provider_turn`: a turn the provider started by itself.
-    expect(RUNTIME_EVENT_TYPES).toHaveLength(32)
+    expect(RUNTIME_EVENT_TYPES).toHaveLength(33)
   })
 
   it('the 027 additions are ADDITIVE — every pre-027 event still parses unchanged', () => {

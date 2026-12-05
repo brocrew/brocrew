@@ -26,6 +26,7 @@ export function isVisibleIn(item: TranscriptItem, debug = false): boolean {
     case 'memoryLoaded':
     case 'turnSummary':
     case 'commandSummary':
+    case 'codeChange':
       return true
     case 'reset':
     case 'user':

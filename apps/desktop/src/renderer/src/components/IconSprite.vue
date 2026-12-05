@@ -90,6 +90,12 @@
       <path d="M20 11.5 12 19.5a5 5 0 0 1-7-7l8-8a3.5 3.5 0 0 1 5 5l-8 8a2 2 0 0 1-3-3l7.5-7.5" />
     </symbol>
     <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6" /></symbol>
+    <symbol id="i-branch" viewBox="0 0 24 24">
+      <circle cx="6" cy="5" r="2" />
+      <circle cx="6" cy="19" r="2" />
+      <circle cx="18" cy="8" r="2" />
+      <path d="M6 7v10M18 10c0 4-6 3-11 7" />
+    </symbol>
     <symbol id="i-terminal" viewBox="0 0 24 24">
       <path d="m4 7 4 4-4 4M11 17h8" />
       <rect x="2.5" y="3.5" width="19" height="17" rx="2" />

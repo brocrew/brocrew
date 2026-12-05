@@ -1,6 +1,7 @@
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { describe, expect, it } from 'vitest'
 import { RUNTIME_EVENT_TYPES, type RuntimeEvent } from '@brobot2/runtime'
+import { publishedCodeChange } from '../../../packages/runtime/test/fixtures/published-code-change'
 import { aLaunchRecordIn } from '../src/main/runtime/what-this-agent-was-given'
 import {
   NOTHING_WAITS_FOR_THIS_ANSWER,
@@ -363,6 +364,7 @@ describe('transcript fold', () => {
         needsAction: '',
       },
       command_summary: { type: 'command_summary', description: 'Checking the change' },
+      code_change_published: publishedCodeChange,
       provider_turn: { type: 'provider_turn' },
       assistant_delta: { type: 'assistant_delta', text: 'x' },
       assistant_message: { type: 'assistant_message', text: 'x' },
@@ -475,6 +477,7 @@ describe('transcript fold', () => {
         'memoryRecall',
         'turnSummary',
         'commandSummary',
+        'codeChange',
         'unknown',
       ]),
     )

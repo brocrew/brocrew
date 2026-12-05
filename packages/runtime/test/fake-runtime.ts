@@ -1264,10 +1264,10 @@ export class FakeSessionHandle implements SessionHandle {
     this.push({ type: 'provider_usage', readings })
   }
 
-  simulateSummary(
-    summary: Extract<RuntimeEvent, { type: 'turn_summary' | 'command_summary' }>,
+  simulateLine(
+    line: Extract<RuntimeEvent, { type: `${string}_summary` | 'code_change_published' }>,
   ): void {
-    this.push(summary)
+    this.push(line)
   }
 
   /** Drive a turn that fails: `error → turn:'failed' → status:'idle'` via the machine. */

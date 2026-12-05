@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import { clockTime } from '../../../shared/clock'
 import { fullTime } from '../lib/clock'
 import { instructionAskedSentence } from '../lib/instruction-asked'
+import { useLineFold } from '../lib/line-fold'
 import { lostReplySentence } from '../lib/lost-reply'
 import { askedToStopSays, stopUnansweredSays } from '../lib/stop-unanswered'
 import type { AgentIdentity, Provider } from '../../../shared/runtime-ipc'
@@ -33,6 +34,7 @@ const props = defineProps<{
 }>()
 
 defineEmits<{ signIn: []; retrySignIn: [] }>()
+const { open, toggle, linePressed } = useLineFold()
 const expired = computed(
   () => props.signInExpired || (props.item.signIn?.needsSignIn === true && !props.signInRenewed),
 )
@@ -81,23 +83,32 @@ const told = computed(() => toldClause(props.item.told, props.item.toldInPart ==
     class="notice-entry"
     :class="[
       item.level,
-      { 'line-lane': item.level === 'warn', 'line-card': item.level === 'warn' },
+      {
+        'line-lane': item.level === 'warn',
+        'line-card': item.level === 'warn',
+        'line-open': item.level === 'warn' && open,
+      },
     ]"
     :data-cy="`notice-${item.level}`"
     :aria-live="item.signIn ? 'polite' : undefined"
+    @click="item.level === 'warn' && linePressed($event)"
   >
+    <button
+      v-if="item.level === 'warn'"
+      class="line-toggle"
+      type="button"
+      :aria-expanded="open"
+      :aria-label="open ? 'Collapse warning' : 'Expand warning'"
+      @click="toggle"
+    >
+      <svg class="icon line-chevron" aria-hidden="true"><use href="#i-chevron" /></svg>
+    </button>
     <svg v-if="item.level === 'warn'" class="icon line-icon" aria-hidden="true">
       <use href="#i-clock" />
     </svg>
     <span v-else class="dot"></span>
     <!-- ⚠️ **Not `notice-…`**: `[data-cy^="notice-"]` is how every test counts NOTICES, and a child
          hook under that prefix counted each one twice. -->
-    <!-- 🔴 **672 · a notice a person has to act on is drawn WHOLE, and every notice can be read
-         whole.** ⛔ `.what` was one line with an ellipsis and no title, so the stale sign-in
-         notice's instruction — where to press — was cut after its first clause on every width
-         this column is drawn at, before `672` rewrote it and after. ⚑ An `error` or a `warn`
-         wraps (the style below); an `info` notice stays a hairline and carries its whole
-         sentence on the title. -->
     <span
       class="what"
       :class="{
@@ -171,6 +182,7 @@ const told = computed(() => toldClause(props.item.told, props.item.toldInPart ==
 }
 
 .notice-entry.warn {
+  cursor: pointer;
   --line-card-border: var(--waiting-card-border);
   --line-card-background: var(--waiting-bg);
   --line-card-text: var(--waiting);
@@ -185,10 +197,7 @@ const told = computed(() => toldClause(props.item.told, props.item.toldInPart ==
   background: var(--danger);
 }
 
-/* 🔴 **672 · the two levels a person acts on wrap** — see the template. ⚠️ The hairlines either
-   side give way to the sentence: they are `flex: 1` and the sentence is the flexible middle. */
-.notice-entry.error .what,
-.notice-entry.warn .what {
+.notice-entry.error .what {
   white-space: normal;
 }
 
@@ -196,7 +205,7 @@ const told = computed(() => toldClause(props.item.told, props.item.toldInPart ==
    bounds them on the way in, and a wrapped wall of a provider's response body is not a sentence a
    person acts on; three lines of it and the whole on the title is. The app's own sentences are not
    clamped — they are the instruction, and they are bounded by being written here. */
-.notice-entry .what.providers-words {
+.notice-entry:not(.warn) .what.providers-words {
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 3;

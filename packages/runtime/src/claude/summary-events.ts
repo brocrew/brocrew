@@ -1,8 +1,13 @@
 import type { RuntimeEvent } from '../events'
+import { codeChangePublishedSchema } from '../events-conversation'
 
 // Only observed fields supply a summary; malformed frames retain the unknown-event path.
 export function summaryEvents(message: { readonly subtype: string }): RuntimeEvent[] | null {
   const fields = message as Record<string, unknown>
+  if (message.subtype === 'code_change_published') {
+    const parsed = codeChangePublishedSchema.safeParse({ ...fields, type: 'code_change_published' })
+    return parsed.success ? [parsed.data] : null
+  }
   if (message.subtype === 'post_turn_summary') {
     const status = fields['status_category']
     const detail = fields['status_detail']
