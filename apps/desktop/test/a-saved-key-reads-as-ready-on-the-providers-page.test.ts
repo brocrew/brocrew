@@ -76,3 +76,31 @@ for (const provider of ['claude', 'codex'] as const) {
     expect(f.checkKey).not.toHaveBeenCalled()
   })
 }
+
+for (const provider of ['claude', 'codex'] as const) {
+  it.each([false, true])(
+    `${provider}: with only a key, a check that names no connection answers for the key (a sign-in here: %s)`,
+    async (signedIn) => {
+      const f = fixture(provider, true)
+      const deps = Reflect.get(f.host, 'deps') as RuntimeHostDeps
+      deps.connectionFor = (name, connectionId) =>
+        resolveProviderConnection(world.db, {
+          provider: name,
+          connectionId,
+          keySaved: true,
+          signInHeld: () => signedIn,
+        })
+      // What a provider answers from a home with no login in it, as a key-only person's is.
+      f.check.mockResolvedValue({ state: 'absent', reason: 'No fictional login.' })
+      const auth = await f.host.checkProviderAuth(provider, 'fern')
+      if (signedIn) {
+        // The sign-in is what a new conversation runs on, so it is what is asked.
+        expect(auth.state).toBe('absent')
+        expect(f.check).toHaveBeenCalledOnce()
+        return
+      }
+      expect(auth).toEqual({ state: 'usable', login: 'api-key', expiresAt: null })
+      expect(f.check).not.toHaveBeenCalled()
+    },
+  )
+}
