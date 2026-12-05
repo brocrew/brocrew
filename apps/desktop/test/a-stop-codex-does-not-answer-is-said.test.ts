@@ -65,6 +65,8 @@ describe('723 · R83 — a Stop the provider does not answer is said', () => {
   })
 
   afterEach(async () => {
+    // A turn Codex never ended would hold the close for its whole bound; the case is over, end it.
+    for (const server of servers) server.end(server.lastTurn, 'interrupted')
     await host.closeAll()
     db.close()
     for (const dir of [userData, root]) rmSync(dir, { recursive: true, force: true })
