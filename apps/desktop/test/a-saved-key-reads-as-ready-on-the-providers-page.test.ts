@@ -131,10 +131,7 @@ for (const provider of ['claude', 'codex'] as const) {
         const auth = await f.host.checkProviderAuth(provider, 'fern', false, `${provider}:api-key`)
         const key = await f.host.apiKeyStatus(provider)
         const facts = { auth, key, version: null, atItsLimit: null }
-        return [
-          providerStanding(facts)?.words,
-          connectionStatus(false, auth),
-        ]
+        return [providerStanding(facts)?.words, connectionStatus(false, auth)]
       }
       if (refusedFirst) {
         await f.host.checkApiKey(provider)
