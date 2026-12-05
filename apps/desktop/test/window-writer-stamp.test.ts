@@ -240,9 +240,9 @@ describe('window writer revisions follow the selected facts', () => {
     expect(sameWindowWriter(before, sample(leads))).toBe(true)
     for (let i = 11; i < 280; i++) other({ ...leads, before: i })
     expect(sameWindowWriter(before, sample(leads))).toBe(false)
-    // 256 kept leads watchers and the routes, folds, reset, complete, touched and untracked counters.
+    // 256 kept leads watchers and seven shared counters, including the queue counter.
     expect(db.prepare('SELECT count(*) AS n FROM temp.window_read_revision').get()).toEqual({
-      n: 262,
+      n: 263,
     })
   })
 

@@ -321,6 +321,11 @@ describe('canonical window worker folds and independent live-store reads', () =>
 
   const anotherQuestion = () => recordEscalatedQuestion('second', 'Another fictional option?')
 
+  const readerWith = (read: WindowStoreReader['read']): WindowStoreReader => ({
+    read,
+    close: async () => {},
+  })
+
   function recordEscalatedQuestion(requestId: string, prompt: string, asker = 'alpha') {
     row(asker, 'question_asked', {
       type: 'question_asked',
@@ -392,13 +397,7 @@ describe('canonical window worker folds and independent live-store reads', () =>
 
   it('the actual question IPC composes the same answer without either writer fold', async () => {
     const directHost = hostWith().host
-    const { host, writer } = hostWith(
-      {
-        read: async (query) => engine.read(query),
-        close: async () => {},
-      },
-      true,
-    )
+    const { host, writer } = hostWith(readerWith(async (query) => engine.read(query)), true)
     anotherQuestion()
     const direct = directHost.questionsForAPerson()
     expect(direct.rows).toHaveLength(1)
@@ -410,15 +409,12 @@ describe('canonical window worker folds and independent live-store reads', () =>
   it('retries a changed writer and never composes stale routing answers', async () => {
     let calls = 0
     const { host } = hostWith(
-      {
-        read: async (query: WindowReadQuery) => {
-          const answer = engine.read(query)
-          if (calls++ === 0)
-            row('alpha', 'request_resolved', { type: 'request_resolved', id: 'second' })
-          return answer
-        },
-        close: async () => {},
-      },
+      readerWith(async (query) => {
+        const answer = engine.read(query)
+        if (calls++ === 0)
+          row('alpha', 'request_resolved', { type: 'request_resolved', id: 'second' })
+        return answer
+      }),
       true,
     )
     anotherQuestion()
@@ -599,13 +595,10 @@ describe('canonical window worker folds and independent live-store reads', () =>
     })
     expect(read).toHaveBeenCalledTimes(2)
     expect(queue.questions?.rows.map((one) => one.request.requestId)).toEqual(['second'])
-    const { questions, decisions, ...mixed } = queue.published.covers
+    const { questions, decisions } = queue.published.covers
     expect([questions.complete, decisions.complete, !queue.incidents]).toEqual([true, true, false])
-    for (const covers of Object.values(mixed)) expect(covers).toHaveProperty('behind', true)
-    expect([questions, decisions]).toEqual([
-      expect.objectContaining({ behind: true }),
-      expect.objectContaining({ behind: true }),
-    ])
+    for (const covers of Object.values(queue.published.covers))
+      expect(covers).toHaveProperty('behind', true)
     const next = await look()
     expect(next.questions?.rows.map((one) => one.request.requestId)).toEqual(['second', 'third'])
   })
@@ -632,13 +625,12 @@ describe('canonical window worker folds and independent live-store reads', () =>
       finish: (answer: WindowReadResult) => void
     }[] = []
     const { host } = hostWith(
-      {
-        read: (query) =>
+      readerWith(
+        (query) =>
           new Promise((finish) => {
             reads.push({ answer: engine.read(query), finish })
           }),
-        close: async () => {},
-      },
+      ),
       true,
     )
     anotherQuestion()
@@ -765,14 +757,13 @@ describe('canonical window worker folds and independent live-store reads', () =>
     let finish!: (answer: WindowReadResult) => void
     let pinned!: WindowReadResult
     const { host } = hostWith(
-      {
-        read: (query) =>
+      readerWith(
+        (query) =>
           new Promise((resolve) => {
             pinned = engine.read(query)
             finish = resolve
           }),
-        close: async () => {},
-      },
+      ),
       true,
     )
     anotherQuestion()
@@ -977,10 +968,7 @@ describe('canonical window worker folds and independent live-store reads', () =>
     }
 
     it('a forest reading and its page are the worker’s, and read as a host with no worker reads them', async () => {
-      const { host } = hostWith({
-        read: async (asked) => engine.read(asked),
-        close: async () => {},
-      })
+      const { host } = hostWith(readerWith(async (asked) => engine.read(asked)))
       const { host: direct } = hostWith()
       const reading = await host.forestReading(workspace)
       expect([...reading.members.admitted].sort()).toEqual(['alpha', 'beta'])
@@ -1015,10 +1003,7 @@ describe('canonical window worker folds and independent live-store reads', () =>
     })
 
     it('an answer that fails on the worker’s snapshot is refused, and not read again here', async () => {
-      const { host } = hostWith({
-        read: async (query) => engine.read(query),
-        close: async () => {},
-      })
+      const { host } = hostWith(readerWith(async (query) => engine.read(query)))
       const answer = vi.fn((): never => {
         throw new Error('the answer could not be composed')
       })
