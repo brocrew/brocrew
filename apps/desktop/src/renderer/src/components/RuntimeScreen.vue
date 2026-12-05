@@ -120,6 +120,7 @@ import { useAgentStore } from '../composables/useAgentStore'
 import { NO_LAUNCH_CHOICES, type LaunchChoices } from '../lib/launch-choices'
 import { pickInAConversation, type PickedModel } from '../lib/model-lists'
 import { useModelLists } from '../composables/useModelLists'
+import { useFrontDoorResolve } from '../composables/useFrontDoorResolve'
 import { useProfileSignIn } from '../composables/useProfileSignIn'
 import { useClientApi, useClientProviders } from '../client-provider/injection'
 import { desktopProviderApi } from '../client-provider/window'
@@ -638,12 +639,6 @@ const frontDoorApproval = computed<'ask' | 'auto' | null>(
 const frontDoorProvider = ref<Provider | null>(null)
 const frontDoorResolving = ref(true)
 const frontDoorChoiceError = ref<string | null>(null)
-let frontDoorChoiceRead = 0
-let frontDoorChoicesAlive = true
-onBeforeUnmount(() => {
-  frontDoorChoicesAlive = false
-  frontDoorChoiceRead++
-})
 
 /** Live roster names for the screen's attention and queue readers. */
 function agentHeadingFor(profileSlug: string): string {
@@ -922,59 +917,17 @@ const draftKeyForActive = computed(() => draftSlot(activeId.value))
  * never be two of it.
  */
 const launchChoices = ref<LaunchChoices>({ ...NO_LAUNCH_CHOICES })
-const selectedConnectionReady = computed(() => {
-  const { provider, connectionId } = launchChoices.value
-  return provider === null || connectionId === undefined
-    ? null
-    : (modelLists.choices(provider, undefined, connectionId)?.ready ?? null)
+const resolveFrontDoor = useFrontDoorResolve({
+  launchChoices,
+  modelLists,
+  heldLaunchReadiness,
+  programs,
+  agentStore,
+  launchReadiness,
+  frontDoorProvider,
+  frontDoorResolving,
+  frontDoorChoiceError,
 })
-async function resolveFrontDoor(): Promise<void> {
-  const ours = ++frontDoorChoiceRead
-  frontDoorResolving.value = true
-  frontDoorChoiceError.value = null
-  try {
-    const { provider: askedProvider, connectionId } = launchChoices.value
-    const answer = await modelLists.resolve({
-      profileId: DEFAULT_PROFILE_ID,
-      askedProvider,
-      ...(connectionId === undefined ? {} : { askedConnectionId: connectionId }),
-      providers: Object.entries(heldLaunchReadiness.value).map(([provider, ready]) => {
-        const program = programs.value?.[provider as Provider]
-        return {
-          provider: provider as Provider,
-          ready:
-            connectionId !== undefined && provider === askedProvider
-              ? selectedConnectionReady.value
-              : ready,
-          program: program === undefined ? null : { standing: program.standing },
-        }
-      }),
-    })
-    if (frontDoorChoicesAlive && ours === frontDoorChoiceRead) {
-      launchReadiness.value = Object.fromEntries(
-        answer.readiness.map(({ provider, ready }) => [provider, ready]),
-      ) as Record<Provider, boolean | null>
-      frontDoorProvider.value = answer.provider
-    }
-  } catch (error) {
-    if (frontDoorChoicesAlive && ours === frontDoorChoiceRead)
-      frontDoorChoiceError.value = readableError(error)
-  } finally {
-    if (frontDoorChoicesAlive && ours === frontDoorChoiceRead) frontDoorResolving.value = false
-  }
-}
-watch(
-  [
-    () => launchChoices.value.provider,
-    () => launchChoices.value.connectionId,
-    selectedConnectionReady,
-    heldLaunchReadiness,
-    programs,
-    () => agentStore.identities.value,
-  ],
-  () => void resolveFrontDoor(),
-  { immediate: true, flush: 'sync' },
-)
 
 /**
  * A draft belongs to a conversation for as long as that conversation is open — OR for as long as
