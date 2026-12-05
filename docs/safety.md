@@ -3,7 +3,7 @@
 BroCrew doesn't sandbox its agents itself. What an agent may do is decided by Claude's or Codex's own permission system, the same one you'd get running their command-line tools directly:
 
 - **Claude**, in the default "ask" mode, asks you before each new kind of action, such as running a command or changing a file.
-- **Codex**, in the default "ask" mode, works the way Codex itself does by default: it runs commands inside its own sandbox without asking you, and asks before anything past that. Inside the sandbox, commands can read anything your account can, change files only in the conversation's folder and temporary folders, and have no network access.
+- **Codex**, in the default "ask" mode, works the way Codex itself does by default: it runs commands inside its own sandbox without asking you, and asks before anything past that. Inside the sandbox, commands can read anything your account can, change files only in the conversation's folder and temporary folders, and have no network access. On Windows, unless you have set up Codex's sandbox, there is none: Codex asks you before every command and file change, even one that only reads, and what you approve runs with your account's full rights.
 - **"Auto" mode**, which you turn on per conversation, switches the approvals off, and Codex then runs without its sandbox. It's a deliberate choice you make, never the default.
 
 One rule BroCrew enforces itself: when an agent starts another agent, the new one runs in the starter's mode, so an agent in "ask" mode can't start one in "auto" mode.

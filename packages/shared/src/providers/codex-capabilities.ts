@@ -135,7 +135,7 @@ export const CODEX_CAPABILITIES: ProviderCapabilities = {
    */
   approvals: {
     state: 'available',
-    note: 'On Codex this mode takes the sandbox off: with approvals on it writes in your folder and the temporary folders without asking, and cannot write anywhere else or reach the network unless you approve it or the config.toml of this identity opens it; with them off it runs danger-full-access, which applies no sandbox at all. Neither mode limits what it can read.',
+    note: 'On Codex this mode takes the sandbox off: with approvals on it writes in your folder and the temporary folders without asking, and cannot write anywhere else or reach the network unless you approve it or the config.toml of this identity opens it; with them off it runs danger-full-access, which applies no sandbox at all. In Ask on Windows without Codex’s sandbox, commands and edits ask first. Neither mode limits what it can read.',
   },
   /**
    * A granted server is declared through `ThreadStartParams.config` (`codexExternalMcpConfig`) and its tools reach

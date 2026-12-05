@@ -296,6 +296,8 @@ export function turnInterruptParams(threadId: string, turnId: string): TurnInter
 }
 
 // Validate the complete native profile for each mode, including its reviewer and sandbox.
+// On Windows with no sandbox set up, Codex answers a requested workspace-write with read-only and
+// asks before every command and file change, so Ask takes that answer there.
 export function approvalProfileProblems(
   reviewer: unknown,
   policy: unknown,
@@ -310,7 +312,9 @@ export function approvalProfileProblems(
     problems.push(`approvalsReviewer=${JSON.stringify(reviewer)} (must be '${expected.reviewer}')`)
   if (policy !== expected.policy)
     problems.push(`approvalPolicy=${JSON.stringify(policy)} (must be '${expected.policy}')`)
-  if (sandboxType !== expected.sandbox)
+  const asksWithoutASandbox =
+    process.platform === 'win32' && !isAutoApprove({ approvalMode }) && sandboxType === 'readOnly'
+  if (sandboxType !== expected.sandbox && !asksWithoutASandbox)
     problems.push(`sandbox=${JSON.stringify(sandboxType)} (must be '${expected.sandbox}')`)
   return problems
 }

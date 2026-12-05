@@ -11,7 +11,12 @@ import type { AgentToolset } from '../../src/agent-tools'
 import { CODEX_PLAN_TOOL_CONFIG, CODEX_QUESTION_TOOL_CONFIG } from '../../src/codex/codex-runtime'
 import { AsyncQueue } from '../../src/internal/async-queue'
 import { CODEX_PROTOCOL_VERSION } from '../../src/codex/protocol-version'
-import { threadStartResponse, turnStartResponse } from '../fixtures/codex-protocol'
+import {
+  completedTurn,
+  threadStartResponse,
+  turnCompletedNotification,
+  turnStartResponse,
+} from '../fixtures/codex-protocol'
 
 /** ⚑ What every thread's overlay carries: Codex's planning tool on, and its own question tool off. */
 const EVERY_THREAD_OVERLAY = { ...CODEX_PLAN_TOOL_CONFIG, ...CODEX_QUESTION_TOOL_CONFIG }
@@ -348,10 +353,27 @@ async function inTurn(
   return { transport, handle, events }
 }
 
+/** The params of every `turn/start` sent, in order. */
+const turnParams = (transport: FakeTransport) =>
+  transport.requests
+    .filter((r) => r.method === 'turn/start')
+    .map((r) => r.params as Record<string, unknown>)
+
+/** End the running turn as the server would, and wait for the session to be idle again. */
+async function endTurn(transport: FakeTransport, handle: SessionHandle): Promise<void> {
+  transport.notification(
+    'turn/completed',
+    turnCompletedNotification('th_1', completedTurn(transport.lastTurnId)),
+  )
+  await vi.waitFor(() => expect(handle.status()).toBe('idle'))
+}
+
 export {
   adopt,
   collect,
   commandParams,
+  endTurn,
+  turnParams,
   EVERY_THREAD_OVERLAY,
   FakeTransport,
   firstOfType,

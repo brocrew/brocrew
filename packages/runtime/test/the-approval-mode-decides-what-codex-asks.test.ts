@@ -2,19 +2,20 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { type RuntimeEvent, type SessionHandle } from '../src/index'
+import { type RuntimeEvent } from '../src/index'
 import { CodexRuntime } from '../src/codex'
-import { completedTurn, turnCompletedNotification } from './fixtures/codex-protocol'
 import {
   EVERY_THREAD_OVERLAY,
   FakeTransport,
   adopt,
   collect,
+  endTurn,
   firstOfType,
   has,
   okThread,
   resumeCodexOn,
   startCodexOn,
+  turnParams,
 } from './helpers/fake-codex-transport'
 
 const AUTO_ECHO = {
@@ -34,20 +35,6 @@ async function startWith(approvalMode?: 'ask' | 'auto', providerHome = '/tmp/x/h
     ...(approvalMode ? { approvalMode } : {}),
   })
   return { transport, handle }
-}
-
-const turnParams = (transport: FakeTransport) =>
-  transport.requests
-    .filter((r) => r.method === 'turn/start')
-    .map((r) => r.params as Record<string, unknown>)
-
-/** End the running turn as the server would, and wait for the session to be idle again. */
-async function endTurn(transport: FakeTransport, handle: SessionHandle): Promise<void> {
-  transport.notification(
-    'turn/completed',
-    turnCompletedNotification('th_1', completedTurn(transport.lastTurnId)),
-  )
-  await vi.waitFor(() => expect(handle.status()).toBe('idle'))
 }
 
 /** The server reporting that the thread now runs the unattended profile. */

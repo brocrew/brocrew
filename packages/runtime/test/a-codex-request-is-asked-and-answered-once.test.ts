@@ -363,9 +363,17 @@ describe('CodexRuntime — config-independent prompting (007 P1-6)', () => {
       sandbox: { type: 'readOnly', networkAccess: false },
     }))
     const runtime = new CodexRuntime(adopt(transport))
-    await expect(runtime.start({ cwd: '/tmp/x', providerHome: '/tmp/x/home' })).rejects.toThrow(
-      /approval profile/,
-    )
+    // On Windows with no sandbox set up Ask takes read-only (a-codex-ask-conversation-on-windows-
+    // takes-read-only.test.ts); everywhere else it is refused.
+    const here = Object.getOwnPropertyDescriptor(process, 'platform')!
+    Object.defineProperty(process, 'platform', { value: 'linux', configurable: true })
+    try {
+      await expect(runtime.start({ cwd: '/tmp/x', providerHome: '/tmp/x/home' })).rejects.toThrow(
+        /approval profile/,
+      )
+    } finally {
+      Object.defineProperty(process, 'platform', here)
+    }
     // ⚑ The pair, one fact over: the workspace-write echo (with a writable root of its own) starts.
     const accepted = new FakeTransport()
     accepted.onRequest('thread/start', () => ({
