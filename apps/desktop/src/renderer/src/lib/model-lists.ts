@@ -391,7 +391,8 @@ export function createModelLists(
           continue
         }
         if (options?.retainAnswered) {
-          if (held?.state === 'answered' && held.list.notAsked === null) {
+          // Any answer keeps its connection rows: a screen judges what can be picked on them.
+          if (held?.state === 'answered') {
             next[slot] = { ...held, refreshing: true }
           } else {
             choices.delete(key)
