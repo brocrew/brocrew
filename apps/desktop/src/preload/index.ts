@@ -1,4 +1,4 @@
-import { command } from './runtime-command'
+import { command, subscription } from './runtime-command'
 import type { UpdateProviderConnectionInput } from '../shared/provider-connection-edit'
 import { loggingClient } from '../shared/logging'
 import type { ResolveProviderLaunchInput, ProviderModelReadInput } from '../shared/provider-launch'
@@ -192,23 +192,6 @@ import type {
  */
 
 if (process.isMainFrame) themeBeforePaint(ipcRenderer)
-
-/**
- * One subscription on a channel: the listener gets the first payload only, never the `IpcRendererEvent`
- * (its privileged `sender` stays here), and the returned function lets go of this registration's own
- * wrapper, so one callback registered twice is two subscriptions.
- */
-function subscription<Payload>(
-  channel: string,
-): (listener: (payload: Payload) => void) => () => void {
-  return (listener) => {
-    const forward = (_event: IpcRendererEvent, payload: Payload): void => listener(payload)
-    ipcRenderer.on(channel, forward)
-    return () => {
-      ipcRenderer.off(channel, forward)
-    }
-  }
-}
 
 const runtime: RuntimeBridge = Object.freeze({
   providerLaunchChoices: (input: ProviderModelReadInput) =>
