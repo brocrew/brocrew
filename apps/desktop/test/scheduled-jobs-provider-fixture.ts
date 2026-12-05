@@ -5,7 +5,7 @@ import {
   type FakeSessionHandle,
 } from '@brobot2/runtime/testing'
 import type { Provider } from '@brobot2/shared'
-import type { RuntimeHost } from '../src/main/runtime/runtime-host'
+import type { TestKeys } from './helpers/a-door'
 import type { KeptAttempts } from '../src/main/schedule-attempts-file'
 import { pollUntil, settle } from './helpers/test-timing'
 
@@ -34,7 +34,7 @@ interface ProviderControl {
   onTheKey?: boolean
 }
 
-type KeyDeps = NonNullable<ConstructorParameters<typeof RuntimeHost>[0]['apiKeys']>
+type KeyDeps = Required<Pick<TestKeys, 'status' | 'remove' | 'set' | 'read'>>
 const UNREADABLE_KEY = 'BroCrew can’t read the API key saved for Claude on this computer.'
 
 /** A saved key that cannot be read until it is saved again, and how often it was read. */

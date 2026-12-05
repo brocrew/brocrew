@@ -14,18 +14,15 @@ import type { TextPackUse } from '../../shared/text-pack'
 import type { TextPackRead } from '../skills/text-pack'
 import type { SessionRef } from '@brobot2/runtime'
 import type { Provider, ProviderConnection } from '@brobot2/shared'
-import type { UpdateProviderConnectionInput } from '../../shared/provider-connection-edit'
 import type { ArchivedConversations } from '../archived-file'
 import type { InstructionContext, TheBuildRunning } from './factory-text'
 import type { MessagePathPlace } from '../message-paths'
 import type { DoorOfTheHost, ProviderAuthOps } from '../providers'
-import type { ApiKeys } from '../connections/secrets'
 import type { SignInChanges } from '../sign-in-changes'
 import type { ListedProcess } from './process-listing'
 import type {
   RuntimeChangeMessage,
   RuntimeStatesMessage,
-  ApiKeyCheck,
   KeptRuleRemoved,
   KeptRules,
   ProviderConfigInfo,
@@ -74,7 +71,6 @@ export interface RuntimeHostDeps {
   mainThreadWork?: Pick<MainThreadWork, 'start' | 'timed'>
   /** The door to connections: which one a conversation is on, and a launch on it. */
   door: DoorOfTheHost
-  updateConnectionMetadata?(input: UpdateProviderConnectionInput): ProviderConnection
   prepareBuiltInSkills?: (input: {
     provider: Provider
     providerHome: string
@@ -140,31 +136,6 @@ export interface RuntimeHostDeps {
    * this repo is such a host, which is also why nothing here reaches a real `~/.codex`.
    */
   providerAuth?: ProviderAuthOps
-  /**
-   * 🔒 **The API keys a person enters** (`api-keys.ts`). Optional: a host without them runs every
-   * provider on its machine login, and refuses to keep a key, saying so.
-   */
-  apiKeys?: Pick<ApiKeys, 'status'> & {
-    refreshStatus?: ApiKeys['refreshStatus']
-    current?: ApiKeys['current']
-    remove(provider: Provider, connectionId?: string): boolean | Promise<boolean>
-    revision?(provider: Provider, connectionId?: string): number
-    set(
-      provider: Provider,
-      key: string,
-      connectionId?: string,
-    ): string | null | Promise<string | null>
-    read(provider: Provider, connectionId?: string): string | null | Promise<string | null>
-  }
-  /** A new key connection, as data; its key is saved apart. */
-  addConnection?(input: { provider: Provider; name: string }): ProviderConnection
-  /** Remove a connection and its key; one something records stays, disabled. */
-  removeConnection?(input: { provider: Provider; connectionId: string }): Promise<void>
-  /**
-   * 🔒 Asks a provider whether it accepts a key (`api-keys.ts`' `askTheProvider`). Optional: a host
-   * without it checks nothing, and says so.
-   */
-  askTheProvider?(provider: Provider, key: string): Promise<ApiKeyCheck>
   /**
    * Each provider's program as this computer runs it: the bundled Codex
    * read once per run, the person's Claude Code whenever it changed. Optional: without it each

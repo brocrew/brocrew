@@ -10,28 +10,26 @@ import {
   RuntimeHost as ProductRuntimeHost,
   type RuntimeHostDeps,
 } from '../../src/main/runtime/runtime-host'
-import { aDoor, ownStandingOver } from './a-door'
+import { aDoor, keysOver, ownStandingOver, type KeyPieces } from './a-door'
 
 export * from '../../src/main/runtime/runtime-host'
 
 /** The host's dependencies as a test writes them: a door, or the two pieces one is made from. */
-export type TestHostDeps = Omit<
-  RuntimeHostDeps,
-  'door' | 'createRuntime' | 'prepareProviderHome'
-> & {
-  door?: RuntimeHostDeps['door']
-  createRuntime?(provider: Provider): AgentRuntime
-  prepareProviderHome?(
-    provider: Provider,
-    profileId: string,
-    connectionId?: string,
-  ): string | Promise<string>
-  loginRenewal?(provider: Provider): LoginRenewalOperations | undefined
-  /** The saved connections of the door made here; each provider's sign-in when left out. */
-  records?: readonly ProviderConnection[]
-  /** Whether a conversation with nothing picked runs on the provider's built-in key. */
-  keyWhenUnasked?(provider: Provider): boolean
-}
+export type TestHostDeps = Omit<RuntimeHostDeps, 'door' | 'createRuntime' | 'prepareProviderHome'> &
+  KeyPieces & {
+    door?: RuntimeHostDeps['door']
+    createRuntime?(provider: Provider): AgentRuntime
+    prepareProviderHome?(
+      provider: Provider,
+      profileId: string,
+      connectionId?: string,
+    ): string | Promise<string>
+    loginRenewal?(provider: Provider): LoginRenewalOperations | undefined
+    /** The saved connections of the door made here; each provider's sign-in when left out. */
+    records?: readonly ProviderConnection[]
+    /** Whether a conversation with nothing picked runs on the provider's built-in key. */
+    keyWhenUnasked?(provider: Provider): boolean
+  }
 
 function builtInRecords(methods: readonly ('sign-in' | 'api-key')[]): ProviderConnection[] {
   return (['claude', 'codex'] as const).flatMap((provider) =>
@@ -61,8 +59,11 @@ export function doorOver(deps: TestHostDeps): HostDoor & DoorOfTheHost {
     if (!record) throw new Error('The selected connection is unavailable')
     return record
   }
+  const keys = keysOver(() => door.recorded(), deps, deps.now)
   return {
     ...door,
+    keys,
+    keyRefusals: keys.refusals,
     chosen: (provider, recorded) =>
       door.chosen(
         provider,
@@ -70,7 +71,7 @@ export function doorOver(deps: TestHostDeps): HostDoor & DoorOfTheHost {
           ? compatibilityConnectionId(provider, 'api-key')
           : recorded,
       ),
-    ownStanding: ownStandingOver(door, deps.apiKeys),
+    ownStanding: ownStandingOver({ ...door, keyRefusals: keys.refusals }, deps.apiKeys),
     launch: async (
       connectionId: string,
       profileId: string,

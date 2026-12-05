@@ -45,10 +45,7 @@ import {
   keyConnectionIds,
   listProviderConnections,
   removedProviderConnection,
-  addProviderConnection,
-  removeProviderConnection,
   resolveProviderConnection,
-  updateProviderConnection,
 } from './connections/records'
 import { newProviderSessionId } from './ids'
 import { discoverSessionsIn } from './adopt/discover-sessions'
@@ -72,7 +69,6 @@ import {
 } from './profiles'
 import { deriveProviderHome, homePathsForProvider } from './connections/homes'
 import {
-  askTheProvider,
   createProviderModules,
   doorOverModules,
   desktopProviderInputs,
@@ -383,9 +379,6 @@ export async function composeRuntimeHost(
       (provider, connectionId) => apiKeys.revision(provider, connectionId),
       apiKeys,
     ),
-    updateConnectionMetadata: (input) => updateProviderConnection(database, input),
-    addConnection: (input) => addProviderConnection(database, input),
-    removeConnection: (input) => removeProviderConnection(database, apiKeys, input),
     prepareBuiltInSkills: ({ pack, ...input }) =>
       prepareBuiltInSkills({
         ...input,
@@ -398,9 +391,7 @@ export async function composeRuntimeHost(
     ...providerHomePaths,
     listProfiles: (provider) => listProfileIds(userData, provider),
     providerAuth,
-    apiKeys,
     programFound: providerProgramPathsFromModules(providerModules),
-    askTheProvider: (provider, key) => askTheProvider(provider, key),
     providerVersions: providerVersionsFromModules(providerModules),
     keptRules: async () => {
       const folders = ruleFolders()

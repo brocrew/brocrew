@@ -74,7 +74,7 @@ interface HomeLaunchesAndSignInsHost {
   ): Promise<ProviderSignInResult>
 }
 
-type HomeLaunchesAndSignInsDeps = Pick<RuntimeHostDeps, 'apiKeys' | 'door' | 'providerAuth'>
+type HomeLaunchesAndSignInsDeps = Pick<RuntimeHostDeps, 'door' | 'providerAuth'>
 
 /** A provider's home copies and sign-in: launches that keep a home owned, re-copying a sign-in into each profile's home, and the sign-in itself. */
 export class HomeLaunchesAndSignIns {
@@ -209,7 +209,7 @@ export class HomeLaunchesAndSignIns {
     const { profileId, connection } = request
     const keySaved = (): boolean =>
       connection === undefined
-        ? this.deps.apiKeys?.status(provider).set === true
+        ? this.deps.door.keys.saved(provider).set
         : this.host.aKeyIsSaved(provider, connection)
     const copying = this.host.homeCopyJobs().get(key)
     if (copying) return copying

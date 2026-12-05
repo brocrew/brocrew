@@ -1,15 +1,15 @@
 import {
-  compatibilityConnectionId,
   type Provider,
   type ProviderConnection,
-  providerDescriptor,
   providerRecord,
   SUPPORTED_PROVIDERS,
 } from '@brobot2/shared'
-import { whyNotAKey } from '../../connections/secrets'
-import type { AddedProviderConnection } from '../../../shared/provider-connection-edit'
+import type {
+  AddedProviderConnection,
+  UpdateProviderConnectionInput,
+} from '../../../shared/provider-connection-edit'
 import type { HostedSession } from './hosted-session'
-import { aLoginRunsWithoutAKey, loginReaders, providerAuthPolicies } from '../../providers/index'
+import { loginReaders, providerAuthPolicies } from '../../providers/index'
 import {
   refusedLoginKey,
   profileSignInKey,
@@ -54,7 +54,6 @@ interface ProviderCredentialsHost {
   forgetTheUsageOfALogin(provider: Provider, changedKey?: string): void
   publishProviderLimitFactsSoon(): void
   letTheWakeUpsWaitingForItsKeyGo(connectionId: string): void
-  aKeyIsSaved(provider: Provider, connection?: ProviderConnection): boolean
   connectionFor(provider: Provider, connectionId: string): ProviderConnection
   logAuthDiagnostic(verb: string, provider: Provider, error: unknown): Record<never, never>
   rememberHomeLaunch(provider: Provider, profileId: string, launch: Launch): void
@@ -63,16 +62,12 @@ interface ProviderCredentialsHost {
 
 type ProviderCredentialsDeps = Pick<
   RuntimeHostDeps,
-  | 'addConnection'
-  | 'apiKeys'
-  | 'askTheProvider'
   | 'door'
   | 'keptRules'
   | 'limitsReader'
   | 'programFound'
   | 'providerAuth'
   | 'providerVersions'
-  | 'removeConnection'
   | 'removeKeptRule'
 > & { readonly store: Pick<RuntimeHostDeps['store'], 'linkUnrecordedConversations'> }
 
@@ -101,15 +96,6 @@ export class ProviderCredentials {
 
   keyChangedSince(connectionId: string, mark: number): boolean {
     return (this.keyChanges.get(connectionId) ?? 0) > mark
-  }
-
-  /** The connection whose key a command or a turn means; one left out is the built-in key's. */
-  private keyConnection(provider: Provider, connectionId?: string): string {
-    if (connectionId === undefined) return compatibilityConnectionId(provider, 'api-key')
-    const connection = this.host.connectionFor(provider, connectionId)
-    if (!this.host.aKeyIsSaved(provider, connection))
-      throw new Error('This connection takes no key.')
-    return connection.id
   }
 
   /** The login a conversation's refusal is remembered under, or null where it cannot be told. */
@@ -143,27 +129,8 @@ export class ProviderCredentials {
   private readonly manualAuthChecks = new Map<string, Promise<AuthState>>()
 
   /** 🔒 **Where a connection's API key stands** — never the key, which the window is not told. */
-  async apiKeyStatus(provider: Provider, connectionId?: string): Promise<ApiKeyStatus> {
-    const id = this.keyConnection(provider, connectionId)
-    const keys = this.deps.apiKeys
-    const status = await (keys?.refreshStatus?.(provider, id) ??
-      keys?.status(provider, id) ?? {
-        provider,
-        set: false,
-        setAt: null,
-        inUse: false,
-      })
-    if (!status.set) return status
-    const held = this.deps.door.keyRefusals.against(id, status.setAt)
-    const said = held.rejected ? { ...status, rejected: true as const } : status
-    if (held.unpaidAt === undefined) return said
-    return {
-      ...said,
-      refusedForBilling: {
-        at: held.unpaidAt,
-        aLoginRunsWithoutIt: aLoginRunsWithoutAKey(provider),
-      },
-    }
+  apiKeyStatus(provider: Provider, connectionId?: string): Promise<ApiKeyStatus> {
+    return this.deps.door.keys.status(provider, connectionId)
   }
 
   /**
@@ -185,8 +152,8 @@ export class ProviderCredentials {
     const rejected = onAKey && event.loginRefused === true
     const worked = event.state === 'completed' && this.deps.door.keyRefusals.holds(id)
     if (!unpaid && !rejected && !worked) return
-    const status = this.deps.apiKeys?.status(provider, id)
-    if (status === undefined || !status.set || status.setAt === null) return
+    const status = this.deps.door.keys.saved(provider, id)
+    if (!status.set || status.setAt === null) return
     if (session.lifeSince < status.setAt || this.host.readsAnOlderLogin(session)) return
     this.noteTheKeyAnswer(
       provider,
@@ -209,17 +176,10 @@ export class ProviderCredentials {
    * on the launch that selects it.
    */
   async setApiKey(provider: Provider, key: string, connectionId?: string): Promise<ApiKeyChanged> {
-    const id = this.keyConnection(provider, connectionId)
-    const keys = this.deps.apiKeys
-    if (!keys) {
-      return {
-        ...(await this.apiKeyStatus(provider, id)),
-        refused: 'This build of BroCrew cannot keep an API key.',
-      }
-    }
-    const refused = await keys.set(provider, key, id)
-    if (refused !== null) return { ...(await this.apiKeyStatus(provider, id)), refused }
-    return this.theKeyChanged(provider, id, keys)
+    const saved = await this.deps.door.keys.set(provider, key, connectionId)
+    if (saved.refused !== undefined) return { ...saved.status, refused: saved.refused }
+    this.theKeyChanged(provider, saved.connectionId)
+    return saved.status
   }
 
   /**
@@ -227,16 +187,9 @@ export class ProviderCredentials {
    * its records; the first key's row is for the next key, so what ran on it moves off it.
    */
   async removeApiKey(provider: Provider, connectionId?: string): Promise<ApiKeyChanged> {
-    const id = this.keyConnection(provider, connectionId)
-    const keys = this.deps.apiKeys
-    if (!keys) return this.apiKeyStatus(provider, id)
-    const { removeConnection } = this.deps
-    const first = id === compatibilityConnectionId(provider, 'api-key')
-    if (first && removeConnection) await removeConnection({ provider, connectionId: id })
-    else await keys.remove(provider, id)
-    const changed = await this.theKeyChanged(provider, id, keys)
-    if (first) this.host.providersMoved({ what: 'connections', provider })
-    return changed
+    const removed = await this.deps.door.keys.forget(provider, connectionId)
+    this.theKeyChanged(provider, removed.connectionId)
+    return removed.status
   }
 
   /** A new key connection with its key; a key that is not kept leaves no connection behind. */
@@ -245,35 +198,31 @@ export class ProviderCredentials {
     readonly name: string
     readonly key: string
   }): Promise<AddedProviderConnection> {
-    const { addConnection, apiKeys: keys } = this.deps
-    if (!addConnection || !keys)
-      throw new Error('Adding a connection is unavailable in this build.')
-    const why = whyNotAKey(input.key)
-    if (why !== null) return { refused: why }
-    const connection = addConnection({ provider: input.provider, name: input.name })
-    const refused = await keys.set(input.provider, input.key, connection.id)
-    if (refused !== null) {
-      await this.deps.removeConnection?.({
-        provider: input.provider,
-        connectionId: connection.id,
-      })
-      return { refused }
-    }
-    await this.theKeyChanged(input.provider, connection.id, keys)
+    const added = await this.deps.door.keys.add(input)
+    if ('refused' in added) return added
+    this.theKeyChanged(input.provider, added.connection.id)
     this.host.providersMoved({ what: 'connections', provider: input.provider })
-    return { connection }
+    return added
   }
 
   async removeConnection(input: {
     readonly provider: Provider
     readonly connectionId: string
   }): Promise<void> {
-    const { removeConnection, apiKeys: keys } = this.deps
-    if (!removeConnection || !keys)
-      throw new Error('Removing a connection is unavailable in this build.')
-    await removeConnection(input)
-    await this.theKeyChanged(input.provider, input.connectionId, keys)
+    await this.deps.door.connections.remove(input.connectionId, input.provider)
+    this.theKeyChanged(input.provider, input.connectionId)
     this.host.providersMoved({ what: 'connections', provider: input.provider })
+  }
+
+  async updateConnection(input: UpdateProviderConnectionInput): Promise<ProviderConnection> {
+    const { provider, connectionId, name, description } = input
+    await this.deps.door.connections.update(connectionId, {
+      provider,
+      name,
+      description: description ?? null,
+    })
+    this.host.providersMoved({ what: 'connections', provider })
+    return this.deps.door.recorded().find((one) => one.id === connectionId)!
   }
 
   /**
@@ -289,72 +238,19 @@ export class ProviderCredentials {
   }
 
   /** A key saved or removed: the windows and the waiting wake-ups follow it. */
-  private async theKeyChanged(
-    provider: Provider,
-    id: string,
-    keys: NonNullable<ProviderCredentialsDeps['apiKeys']>,
-  ): Promise<ApiKeyChanged> {
+  private theKeyChanged(provider: Provider, id: string): void {
     this.keyChanges.set(id, ++this.keyChangeCount)
-    this.deps.door.keyRefusals.forget(id)
     this.providerLoginChanged(provider, undefined, id)
     this.host.letTheWakeUpsWaitingForItsKeyGo(id)
-    return keys.status(provider, id)
   }
 
   /**
    * 🔒 Asks the provider whether it accepts the key that is set, only when a person presses the
-   * check ({@link RuntimeHostDeps.askTheProvider}). The answer never quotes the key. What it learns
-   * about the key's account is kept
-   * for the card: a check that finds the account can't pay marks the key refused, and one that saw
-   * a request answered clears that.
+   * check. The answer never quotes the key.
    */
   async checkApiKey(provider: Provider, connectionId?: string): Promise<ApiKeyCheck> {
-    const id = this.keyConnection(provider, connectionId)
-    const keys = this.deps.apiKeys
-    const ask = this.deps.askTheProvider
-    if (!keys || !ask)
-      return { ok: false, reason: 'This build of BroCrew cannot check an API key.' }
-    const card = providerDescriptor(provider).displayName
-    const change = this.keyChanges.get(id)
-    const revision = keys.revision?.(provider, id)
-    let setAt: number | null
-    let key: string | null
-    try {
-      if (keys.current !== undefined) {
-        const current = await keys.current(provider, id)
-        key = current?.key ?? null
-        setAt = current?.setAt ?? null
-      } else {
-        key = await keys.read(provider, id)
-        setAt = (await (keys.refreshStatus?.(provider, id) ?? keys.status(provider, id))).setAt
-      }
-    } catch (error) {
-      return { ok: false, reason: errorMessage(error) }
-    }
-    if (key === null) {
-      return {
-        ok: false,
-        reason: `No API key is saved for ${card}. Save one under “API key” on the ${card} card first.`,
-      }
-    }
-    const said = await ask(provider, key)
-    const status = await (keys.refreshStatus?.(provider, id) ?? keys.status(provider, id))
-    if (
-      this.keyChanges.get(id) !== change ||
-      keys.revision?.(provider, id) !== revision ||
-      status.setAt !== setAt
-    )
-      return said
-    if (!said.ok && said.cannotPay === true && setAt !== null) {
-      this.noteTheKeyAnswer(provider, id, setAt, 'unpaid')
-    }
-    if (!said.ok && said.rejected === true && setAt !== null)
-      this.noteTheKeyAnswer(provider, id, setAt, 'rejected')
-    if (said.ok && said.answeredARequest === true && setAt !== null)
-      this.noteTheKeyAnswer(provider, id, setAt, 'worked')
-    // A check that only listed the models still shows the provider takes the key.
-    else if (said.ok && this.deps.door.keyRefusals.accepted(id))
-      this.host.providersMoved({ what: 'key', provider })
+    const { said, changed } = await this.deps.door.keys.check(provider, connectionId)
+    if (changed) this.host.providersMoved({ what: 'key', provider })
     return said
   }
 

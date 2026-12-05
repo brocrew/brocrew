@@ -3809,7 +3809,7 @@ export class RuntimeHost implements LiveHost {
     const id = this.deps.store.connectionOf(conversation)
     if (id === null) return false
     try {
-      return this.deps.apiKeys?.status(provider, id).readState === 'unreadable'
+      return this.deps.door.keys.saved(provider, id).readState === 'unreadable'
     } catch {
       return false
     }
@@ -10923,7 +10923,6 @@ export class RuntimeHost implements LiveHost {
       this.usageReadings.forgetTheUsageOfALogin(provider, changedKey),
     publishProviderLimitFactsSoon: () => this.publishProviderLimitFactsSoon(),
     letTheWakeUpsWaitingForItsKeyGo: (id) => this.letTheWakeUpsWaitingForItsKeyGo(id),
-    aKeyIsSaved: (provider, connection) => this.aKeyIsSaved(provider, connection),
     connectionFor: (provider, connectionId) => this.deps.door.chosen(provider, connectionId),
     logAuthDiagnostic: (verb, provider, error) => this.logAuthDiagnostic(verb, provider, error),
     rememberHomeLaunch: (provider, profileId, launch) =>
@@ -11922,12 +11921,8 @@ export class RuntimeHost implements LiveHost {
     return this.agentBookAndModels.capabilities()
   }
 
-  updateProviderConnection(input: UpdateProviderConnectionInput): ProviderConnection {
-    if (!this.deps.updateConnectionMetadata)
-      throw new Error('Connection editing is unavailable in this build.')
-    const changed = this.deps.updateConnectionMetadata(input)
-    this.providersMoved({ what: 'connections', provider: changed.provider })
-    return changed
+  updateProviderConnection(input: UpdateProviderConnectionInput): Promise<ProviderConnection> {
+    return this.providerCredentials.updateConnection(input)
   }
   providerCatalogue(): ReturnType<typeof registeredProviderCatalogue> {
     return this.agentBookAndModels.providerCatalogue()

@@ -2,11 +2,14 @@ import { join } from 'node:path'
 import type { AgentRuntime } from '@brobot2/runtime'
 import type { LoginRenewalOperations } from '@brobot2/runtime/provider-module'
 import { FakeRuntime } from '@brobot2/runtime/testing'
-import { KeyRefusals } from '../../src/main/connections/key-refusals'
+import { connectionKeys, type ConnectionKeys } from '../../src/main/connections/keys'
+import type { ApiKeys } from '../../src/main/connections/secrets'
+import type { ApiKeyCheck, ApiKeyStatus } from '../../src/shared/runtime-ipc'
 import { reachedByTheProgramLogin } from '../../src/main/connections/program-login'
 import { ownStandingOf, type SavedKeys } from '../../src/main/connections/saved-key-standing'
 import { unrecordedRanOn } from '../../src/main/connections/unrecorded'
 import { compatibilityConnectionId, type Provider, type ProviderConnection } from '@brobot2/shared'
+import type { UpdateProviderConnectionInput } from '../../src/shared/provider-connection-edit'
 import {
   preparedOnARenewedLogin,
   type DoorOfTheHost,
@@ -53,6 +56,78 @@ const notInThisTest = (what: string) => (): never => {
   throw new Error(`This test's door has no ${what}`)
 }
 
+/** The saved keys a test gives: only what it is about. */
+export type TestKeys = Pick<ApiKeys, 'status'> & {
+  refreshStatus?: ApiKeys['refreshStatus']
+  current?: ApiKeys['current']
+  remove?(provider: Provider, connectionId?: string): boolean | Promise<boolean>
+  revision?(provider: Provider, connectionId?: string): number
+  set?(
+    provider: Provider,
+    key: string,
+    connectionId?: string,
+  ): string | null | Promise<string | null>
+  read?(provider: Provider, connectionId?: string): string | null | Promise<string | null>
+}
+
+/** The pieces a host test gives for the key commands. */
+export interface KeyPieces {
+  apiKeys?: TestKeys
+  askTheProvider?(provider: Provider, key: string): Promise<ApiKeyCheck>
+  addConnection?(input: { provider: Provider; name: string }): ProviderConnection
+  removeConnection?(input: { provider: Provider; connectionId: string }): Promise<void>
+}
+
+const noKey = (provider: Provider): ApiKeyStatus => ({
+  provider,
+  set: false,
+  setAt: null,
+  inUse: false,
+})
+
+/** The app's own key commands over a test's pieces. */
+export function keysOver(
+  recorded: () => readonly ProviderConnection[],
+  pieces: KeyPieces,
+  now?: () => number,
+): ConnectionKeys {
+  const keys = () => pieces.apiKeys
+  const status = (provider: Provider, id?: string) =>
+    keys()?.status(provider, id) ?? noKey(provider)
+  const refreshStatus = async (provider: Provider, id?: string) =>
+    (await keys()?.refreshStatus?.(provider, id)) ?? status(provider, id)
+  return connectionKeys({
+    apiKeys: {
+      status,
+      refreshStatus,
+      current: async (provider, id) => {
+        if (keys()?.current) return keys()!.current!(provider, id)
+        const key = (await keys()?.read?.(provider, id)) ?? null
+        return key === null ? null : { key, setAt: (await refreshStatus(provider, id)).setAt }
+      },
+      revision: (provider, id) => keys()?.revision?.(provider, id) ?? 0,
+      set: async (provider, key, id) =>
+        keys()?.set ? keys()!.set!(provider, key, id) : notInThisTest('key store')(),
+      remove: async (provider, id) => (await keys()?.remove?.(provider, id)) ?? false,
+    },
+    // The built-in key connection is always there, named by the test's records or not.
+    listed: (provider) => {
+      const saved = recorded().filter((one) => one.provider === provider)
+      const id = compatibilityConnectionId(provider, 'api-key')
+      return saved.some((one) => one.id === id)
+        ? saved
+        : [...saved, { ...aSignInRecord(provider), id, authMethod: 'api-key' }]
+    },
+    add: (input) => (pieces.addConnection ?? notInThisTest('add'))(input),
+    remove: (provider, connectionId) =>
+      (pieces.removeConnection ?? notInThisTest('remove'))({ provider, connectionId }),
+    checkKey: (record) =>
+      pieces.askTheProvider && ((key) => pieces.askTheProvider!(record.provider, key)),
+    revision: (provider, id) => keys()?.revision?.(provider, id) ?? 0,
+    ...(now === undefined ? {} : { now }),
+  })
+}
+
 /** A door's own standing over the keys a test gives, as the real door answers. */
 export function ownStandingOver(
   door: Pick<HostDoor, 'recorded' | 'runsOnAKey' | 'keyRefusals'>,
@@ -90,6 +165,7 @@ export function aDoor(
   }
   const folder = (connectionId: string, profileId: string) =>
     join(root(), 'provider-homes', profileId, saved(connectionId).provider)
+  const commands = keysOver(() => records, {})
   const door: HostDoor = {
     chosen: (provider, recorded) => {
       const record = saved(recorded ?? compatibilityConnectionId(provider, 'sign-in'))
@@ -101,7 +177,8 @@ export function aDoor(
     recorded: () => records,
     reachedByTheProgramLogin: (provider) =>
       reachedByTheProgramLogin(records.filter((one) => one.provider === provider)),
-    keyRefusals: new KeyRefusals(),
+    keyRefusals: commands.refusals,
+    keys: commands,
     ownStanding: (connectionId) => ownStandingOver(door, undefined)(connectionId),
     unrecorded: (provider) => ({ connectionId: compatibilityConnectionId(provider, 'sign-in') }),
     launch: async (connectionId, profileId) => ({
@@ -125,8 +202,9 @@ export function aDoor(
 }
 
 /** The separate pieces an older host test gives in place of a door. */
-export interface DoorPieces {
+export interface DoorPieces extends KeyPieces {
   loginRenewal?: (provider: Provider) => LoginRenewalOperations | undefined
+  updateConnectionMetadata?(input: UpdateProviderConnectionInput): ProviderConnection
   createRuntime?(provider: Provider): AgentRuntime
   prepareProviderHome?(
     provider: Provider,
@@ -157,6 +235,11 @@ export function withADoor(
     prepareProviderLaunch,
     door: given,
     loginRenewal,
+    apiKeys,
+    askTheProvider,
+    addConnection,
+    removeConnection,
+    updateConnectionMetadata,
     ...host
   } = deps
   if (asked === undefined && given !== undefined) return { ...host, door: given }
@@ -164,7 +247,18 @@ export function withADoor(
     asked ??
     ((provider, recorded) => aDoor(() => '', listConnections?.()).chosen(provider, recorded))
   const chosen = new Map<string, ProviderConnection>()
-  const keyRefusals = new KeyRefusals()
+  const commands = keysOver(
+    // The records the test lists, and any the host has chosen since.
+    () => [...chosen.values(), ...(listConnections?.() ?? [])],
+    {
+      ...(apiKeys === undefined ? {} : { apiKeys }),
+      ...(askTheProvider === undefined ? {} : { askTheProvider }),
+      ...(addConnection === undefined ? {} : { addConnection }),
+      ...(removeConnection === undefined ? {} : { removeConnection }),
+    },
+    host.now,
+  )
+  const keyRefusals = commands.refusals
   const runsOnAKey = (connectionId: string): boolean | undefined =>
     keyed([...chosen.values(), ...(listConnections?.() ?? [])], connectionId)
   return {
@@ -172,14 +266,36 @@ export function withADoor(
     door: {
       ownStanding: ownStandingOver(
         { recorded: () => listConnections?.() ?? [], runsOnAKey, keyRefusals },
-        host.apiKeys,
+        apiKeys,
       ),
-      connections: { list: () => [], kinds: aSignInKind },
+      keys: commands,
+      connections: {
+        list: () => [],
+        kinds: aSignInKind,
+        update: async (connectionId, change) => {
+          const provider = change.provider!
+          const changed = (updateConnectionMetadata ?? notInThisTest('update'))({
+            provider,
+            connectionId,
+            name: change.name!,
+            description: change.description ?? null,
+          })
+          return {
+            ...changed,
+            kind: changed.authMethod,
+            status: { state: 'unknown', reason: 'Not checked yet.' },
+          }
+        },
+        remove: async (connectionId, meant) => {
+          const provider = meant!
+          await (removeConnection ?? notInThisTest('remove'))({ provider, connectionId })
+        },
+      },
       unrecorded: (provider) =>
         unrecordedRanOn(
           provider,
           (id) => (id === undefined ? connectionFor(provider) : connectionFor(provider, id)),
-          host.apiKeys?.status(provider).setAt ?? null,
+          apiKeys?.status(provider).setAt ?? null,
         ),
       chosen: (provider, recorded) => {
         // An omitted choice stays omitted: a test asserts how it was asked.

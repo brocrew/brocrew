@@ -27,7 +27,6 @@ import {
   type CodexConnectionSeams,
   type CodexHomeSeams,
   claudeHomeStrategy,
-  keyPolicies,
   KeyRefusals,
   loginReaders,
   prepareClaudeLaunch,
@@ -41,6 +40,7 @@ import {
   type ClaudeHomeSeams,
   type ClaudeRuntimeConnectionSeams,
   type ComposedConnections,
+  type ConnectionKeys,
   ProviderConnectionUnavailable,
   unrecordedRanOn,
   type Unrecorded,
@@ -50,7 +50,6 @@ import { createCodexModule, writeCodexSettings, type CodexRuntimeSeams } from '.
 import { claudeDesktopInputs, type ClaudeProgramDesktopSeams } from './claude/desktop'
 import { codexDesktopInputs, type CodexDesktopSeams } from './codex/desktop'
 import type { DesktopProviderContext } from './desktop-context'
-import type { ApiKeyCheck } from '../../shared/runtime-ipc'
 import { orderedProgramVersions } from './program-policy'
 import type { ProviderAuthOps } from './auth-operations'
 import type {
@@ -107,6 +106,8 @@ export type HostDoor = ReturnType<typeof createProviderDoor> & {
   readonly keyRefusals: KeyRefusals
   /** What a conversation from before connections were recorded ran on. */
   unrecorded(provider: Provider): Unrecorded
+  /** The key commands. */
+  readonly keys: ConnectionKeys
 }
 
 /** The part of the door the host takes today. */
@@ -120,8 +121,9 @@ export type DoorOfTheHost = Pick<
   | 'ownStanding'
   | 'keyRefusals'
   | 'unrecorded'
+  | 'keys'
 > & {
-  readonly connections: Pick<HostDoor['connections'], 'list' | 'kinds'>
+  readonly connections: Pick<HostDoor['connections'], 'list' | 'kinds' | 'update' | 'remove'>
   /**
    * A start on one connection. With `owned`, a login that needs renewing is renewed first, inside a
    * launch the caller owns so a quit reaches it; without it nothing is renewed.
@@ -159,7 +161,13 @@ export async function preparedOnARenewedLogin(
  */
 export function doorOverModules(
   modules: ProviderModules,
-  { list, kinds }: DoorOfTheHost['connections'],
+  {
+    list,
+    kinds,
+    update,
+    remove,
+    keys: keyCommands,
+  }: DoorOfTheHost['connections'] & { readonly keys: ConnectionKeys },
   removed: (provider: Provider, connectionId: string) => ProviderConnection | undefined,
   revision: (provider: Provider, connectionId: string) => number,
   keys: SavedKeys,
@@ -190,9 +198,10 @@ export function doorOverModules(
           return method === 'api-key'
     return undefined
   }
-  const keyRefusals = new KeyRefusals()
+  const keyRefusals = keyCommands.refusals
   return {
-    connections: { list, kinds },
+    connections: { list, kinds, update, remove },
+    keys: keyCommands,
     ownStanding: (connectionId) =>
       ownStandingOf(
         recorded().find((one) => one.id === connectionId) ??
@@ -465,23 +474,6 @@ export const providerAuthPolicies: Readonly<Record<Provider, ProviderAuthPolicy>
 }
 
 export { loginReaders }
-
-export function aLoginRunsWithoutAKey(
-  provider: Provider,
-  platform: NodeJS.Platform = process.platform,
-  readClaudeLogin?: () => string | null,
-): boolean {
-  return keyPolicies[provider].loginRunsWithoutAKey(platform, readClaudeLogin)
-}
-
-/** Whether the provider takes this key, asked of the provider itself. */
-export async function askTheProvider(
-  provider: Provider,
-  key: string,
-  fetchFor: typeof fetch = fetch,
-): Promise<ApiKeyCheck> {
-  return await keyPolicies[provider].check(key, fetchFor)
-}
 
 import { claudeSetupService, type ClaudeSetupDependencies } from './claude/setup-service'
 import type { SetupServices } from '../provider-setup/service'

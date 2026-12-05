@@ -11,6 +11,7 @@ import type {
   ConnectionStatus,
   ConnectionView,
 } from '../../shared/connection-views'
+import { connectionKeys, type ConnectionKeys } from './keys'
 import type { OwnedConnection } from './kind'
 import { isSetUp, kindIdOf, kindViews, secretField, type RegisteredKind } from './kinds'
 import {
@@ -20,7 +21,7 @@ import {
   removeProviderConnection,
   updateProviderConnection,
 } from './records'
-import { ApiKeyUnreadableError, whyNotAKey, type ApiKeys } from './secrets'
+import { whyNotAKey, type ApiKeys } from './secrets'
 
 type SignInResult = Awaited<ProviderSignIn['completed']>
 
@@ -47,12 +48,14 @@ interface Connections {
   update(
     id: string,
     change: {
+      /** The provider the caller means; another's connection is unavailable. */
+      provider?: Provider
       name?: string
       description?: string | null
       fields?: Readonly<Record<string, string>>
     },
   ): Promise<ConnectionView>
-  remove(id: string): Promise<void>
+  remove(id: string, provider?: Provider): Promise<void>
   /** The program's own sign-in, for a kind that has one. */
   signIn(id: string, signal?: AbortSignal): Promise<SignInFlow>
   check(id: string, signal?: AbortSignal): Promise<ConnectionStatus>
@@ -83,6 +86,7 @@ export {
 } from './codex/by-connection'
 export { codexConnectionInputs, type CodexConnectionDesktopSeams } from './codex/desktop'
 export { keyPolicies, loginReaders } from './kinds'
+export { connectionKeys, type ConnectionKeys } from './keys'
 export { KeyRefusals } from './key-refusals'
 export { reachedByTheProgramLogin } from './program-login'
 export { ownStandingOf, type SavedKeys, type OwnStanding } from './saved-key-standing'
@@ -104,6 +108,8 @@ export interface ConnectionsInputs {
   readonly makeFolder: (provider: Provider, profileId: string) => Promise<string>
   /** Where a sign-in and its check run: the workspace's own settings folder. */
   readonly defaultProfile: string
+  /** The clock a refusal is dated by. */
+  readonly now?: () => number
 }
 
 /** A status says what can be done now, never whether a key or a sign-in is behind it. */
@@ -133,6 +139,7 @@ export type ComposedConnections = Connections & {
   providerOf(id: string): Provider
   /** Rises when the connection's key changes or its sign-in finishes; none named is the built-in key. */
   revision(provider: Provider, connectionId?: string): number
+  readonly keys: ConnectionKeys
 }
 
 export function createConnections(inputs: ConnectionsInputs): ComposedConnections {
@@ -154,8 +161,8 @@ export function createConnections(inputs: ConnectionsInputs): ComposedConnection
     if (!registered) throw new ProviderConnectionUnavailable()
     return registered
   }
-  const found = (id: string): ProviderConnection => {
-    for (const provider of providerSchema.options) {
+  const found = (id: string, meant?: Provider): ProviderConnection => {
+    for (const provider of meant === undefined ? providerSchema.options : [meant]) {
       const record = listed(provider).find((one) => one.id === id)
       if (record) return record
     }
@@ -194,28 +201,26 @@ export function createConnections(inputs: ConnectionsInputs): ComposedConnection
   const atWorkspace = async (record: ProviderConnection) =>
     owned(record, await inputs.makeFolder(record.provider, inputs.defaultProfile))
 
+  const keys = connectionKeys({
+    apiKeys,
+    listed,
+    add: (input) => addProviderConnection(db, input),
+    remove: removeSaved,
+    checkKey: (record) => kindOf(record).checkKey,
+    revision,
+    keyMoved: (connectionId) => statuses.delete(connectionId),
+    ...(inputs.now === undefined ? {} : { now: inputs.now }),
+  })
   const saveKey = async (record: ProviderConnection, key: string) => {
-    const refused = await apiKeys.set(record.provider, key, record.id)
+    const refused = await keys.keep(record, key)
     if (refused !== null) throw new Error(refused)
-    statuses.delete(record.id)
   }
-  /** What the provider says now of this connection's own saved key. */
-  const checkSavedKey = async (
-    record: ProviderConnection,
-    checkKey: NonNullable<RegisteredKind['checkKey']>,
-  ): Promise<ConnectionStatus> => {
-    let key: string | null
-    try {
-      key = await apiKeys.read(record.provider, record.id)
-    } catch (error) {
-      if (!(error instanceof ApiKeyUnreadableError)) throw error
-      return { state: 'unknown', reason: error.message }
-    }
-    if (key === null) return NO_KEY
-    const checked = await checkKey(key)
-    return checked.ok
+  const statusOfCheckedKey = async (record: ProviderConnection): Promise<ConnectionStatus> => {
+    if (apiKeys.status(record.provider, record.id).set === false) return NO_KEY
+    const { said } = await keys.check(record.provider, record.id)
+    return said.ok
       ? { state: 'usable', expiresAt: null }
-      : { state: 'unknown', reason: checked.reason }
+      : { state: 'unknown', reason: said.reason }
   }
   const typedKey = (registered: RegisteredKind, fields: Readonly<Record<string, string>>) => {
     const name = secretField(registered.kind)
@@ -224,6 +229,7 @@ export function createConnections(inputs: ConnectionsInputs): ComposedConnection
 
   return {
     revision,
+    keys,
     providerOf: (id) => found(id).provider,
     list(provider) {
       return (provider === undefined ? providerSchema.options : [provider])
@@ -241,17 +247,12 @@ export function createConnections(inputs: ConnectionsInputs): ComposedConnection
       const key = registered && typedKey(registered, fields)
       // Only a key connection is added; a provider's one subscription is built in.
       if (!registered || key === undefined) throw new ProviderConnectionUnavailable()
-      const record = addProviderConnection(db, { provider, name })
-      try {
-        await saveKey(record, key)
-      } catch (error) {
-        await removeSaved(provider, record.id)
-        throw error
-      }
-      return view(record)
+      const added = await keys.add({ provider, name, key })
+      if ('refused' in added) throw new Error(added.refused)
+      return view(added.connection)
     },
     async update(id, change) {
-      let record = found(id)
+      let record = found(id, change.provider)
       const registered = kindOf(record)
       const key = change.fields && typedKey(registered, change.fields)
       // A key that is not one is said before the name is written.
@@ -269,9 +270,10 @@ export function createConnections(inputs: ConnectionsInputs): ComposedConnection
       if (key) await saveKey(record, key)
       return view(record)
     },
-    async remove(id) {
-      await removeSaved(found(id).provider, id)
+    async remove(id, provider) {
+      await removeSaved(found(id, provider).provider, id)
       statuses.delete(id)
+      keys.refusals.forget(id)
     },
     async signIn(id, signal): Promise<SignInFlow> {
       const record = found(id)
@@ -294,7 +296,7 @@ export function createConnections(inputs: ConnectionsInputs): ComposedConnection
       const asked = revision(record.provider, id)
       const status =
         secretField(kind) !== undefined && checkKey
-          ? await checkSavedKey(record, checkKey)
+          ? await statusOfCheckedKey(record)
           : statusOf((await kind.check(await atWorkspace(record), signal)) as AuthState)
       // An answer about a key replaced meanwhile is not kept against the new one.
       if (revision(record.provider, id) === asked) statuses.set(id, status)

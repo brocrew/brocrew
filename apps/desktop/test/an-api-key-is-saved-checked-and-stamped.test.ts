@@ -20,7 +20,7 @@ import {
   whyNotAKey,
 } from '../src/main/connections/secrets'
 import { theCheapestModel } from '../src/main/connections/claude/api-key'
-import { askTheProvider } from '../src/main/providers/index'
+import { keyPolicies } from '../src/main/connections/index'
 import { prepareCodexHome } from '../src/main/connections/codex/by-connection'
 import type { CodexKeySeam } from '../src/main/connections/codex/key-login'
 import { providerModulesIn } from './helpers/provider-modules-in'
@@ -205,14 +205,14 @@ it('a key saved again outranks a sealed row the save did not get to clear', asyn
   expect(await keys.read('codex')).toBe(KEY)
 })
 
-describe('askTheProvider', () => {
+describe('the provider’s key check', () => {
   const answering = (status: number) =>
     vi.fn(async () => ({ status }) as Response) as unknown as typeof fetch &
       ReturnType<typeof vi.fn>
 
   it('asks Anthropic’s free list of models with the key in x-api-key, and OpenAI’s with a bearer', async () => {
     const claude = answering(200)
-    expect(await askTheProvider('claude', KEY, claude)).toEqual({ ok: true })
+    expect(await keyPolicies.claude.check(KEY, claude)).toEqual({ ok: true })
     const [claudeUrl, claudeInit] = (claude as unknown as ReturnType<typeof vi.fn>).mock.calls[0]!
     expect(claudeUrl).toBe('https://api.anthropic.com/v1/models?limit=100')
     expect(claudeInit).toMatchObject({
@@ -222,7 +222,7 @@ describe('askTheProvider', () => {
     expect(claudeInit.signal).toBeInstanceOf(AbortSignal)
 
     const codex = answering(204)
-    expect(await askTheProvider('codex', KEY, codex)).toEqual({ ok: true })
+    expect(await keyPolicies.codex.check(KEY, codex)).toEqual({ ok: true })
     const [codexUrl, codexInit] = (codex as unknown as ReturnType<typeof vi.fn>).mock.calls[0]!
     expect(codexUrl).toBe('https://api.openai.com/v1/models')
     expect(codexInit.headers).toEqual({ authorization: `Bearer ${KEY}` })
@@ -231,7 +231,7 @@ describe('askTheProvider', () => {
   it('every answer is a sentence in BroBot’s own words, and none holds the key', async () => {
     const said: string[] = []
     for (const status of [401, 403, 429, 500]) {
-      const answer = await askTheProvider('claude', KEY, answering(status))
+      const answer = await keyPolicies.claude.check(KEY, answering(status))
       expect(answer.ok, String(status)).toBe(false)
       if (!answer.ok) said.push(answer.reason)
     }
@@ -239,7 +239,7 @@ describe('askTheProvider', () => {
     expect(said[1]).toBe('Key refused for this check. Check key permissions.')
     expect(said[2]).toContain('answered 429')
     expect(said[3]).toContain('answered 500')
-    const refusedOpenAI = await askTheProvider('codex', KEY, answering(401))
+    const refusedOpenAI = await keyPolicies.codex.check(KEY, answering(401))
     expect(refusedOpenAI).toMatchObject({ ok: false, reason: expect.stringContaining('OpenAI') })
     for (const sentence of said) expect(sentence).not.toContain(KEY)
   })
@@ -258,7 +258,7 @@ describe('askTheProvider', () => {
     const down = vi.fn(async () => {
       throw new Error(`getaddrinfo ENOTFOUND while sending ${KEY}`)
     }) as unknown as typeof fetch
-    const answer = await askTheProvider('codex', KEY, down)
+    const answer = await keyPolicies.codex.check(KEY, down)
     expect(answer).toEqual({
       ok: false,
       reason: expect.stringContaining(
@@ -283,7 +283,7 @@ describe('askTheProvider', () => {
 
     it('Claude: one one-token request on the newest Haiku the list names, and a funded key says so', async () => {
       const fetched = listThenAnswer(200)
-      expect(await askTheProvider('claude', KEY, fetched)).toEqual({
+      expect(await keyPolicies.claude.check(KEY, fetched)).toEqual({
         ok: true,
         answeredARequest: true,
       })
@@ -306,7 +306,7 @@ describe('askTheProvider', () => {
         [402, {}],
         [400, { error: { type: 'billing_error', message: 'x' } }],
       ] as const) {
-        const answer = await askTheProvider('claude', KEY, listThenAnswer(status, body))
+        const answer = await keyPolicies.claude.check(KEY, listThenAnswer(status, body))
         expect(answer, String(status)).toMatchObject({ ok: false, cannotPay: true })
         if (!answer.ok) {
           expect(answer.reason).toBe('This key’s account can’t pay. Add credit or replace the key.')
@@ -316,8 +316,7 @@ describe('askTheProvider', () => {
     })
 
     it('control: another refusal of the request is not read as the account', async () => {
-      const answer = await askTheProvider(
-        'claude',
+      const answer = await keyPolicies.claude.check(
         KEY,
         listThenAnswer(400, { error: { type: 'invalid_request_error', message: 'bad model' } }),
       )
@@ -326,7 +325,7 @@ describe('askTheProvider', () => {
 
     it('Codex is asked for its list only', async () => {
       const fetched = listThenAnswer(200)
-      expect(await askTheProvider('codex', KEY, fetched)).toEqual({ ok: true })
+      expect(await keyPolicies.codex.check(KEY, fetched)).toEqual({ ok: true })
       expect(fetched).toHaveBeenCalledTimes(1)
     })
 

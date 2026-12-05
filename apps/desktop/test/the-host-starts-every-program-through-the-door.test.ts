@@ -15,6 +15,7 @@ import { doorOverModules, type ProviderModules } from '../src/main/providers/ind
 import { RuntimeHost, type RuntimeEventSink } from '../src/main/runtime/runtime-host'
 import { aServiceWorld, type AServiceWorld } from './helpers/a-service-world'
 import { fixtureProviderConfig, neutralHostDeps, syntheticProviderHome } from './lib/host-fixture'
+import { keysOver } from './helpers/a-door'
 
 /**
  * Card 994: with the door the app builds and no runtime or folder on no connection, every start,
@@ -80,7 +81,16 @@ function fixture(keys?: ApiKeys, signInHeld = false) {
   let serial = 0
   const door = doorOverModules(
     modules,
-    { list: () => [], kinds: () => [] },
+    {
+      list: () => [],
+      kinds: () => [],
+      update: () => Promise.reject(new Error('This test renames nothing')),
+      remove: () => Promise.reject(new Error('This test removes nothing')),
+      keys: keysOver(
+        () => (['claude', 'codex'] as const).flatMap((p) => listProviderConnections(world.db, p)),
+        { apiKeys: { status: (provider, id) => keys!.status(provider, id) } },
+      ),
+    },
     (provider, connectionId) => removedProviderConnection(world.db, provider, connectionId),
     () => 0,
     { status: (provider, connectionId) => keys!.status(provider, connectionId) },

@@ -23,13 +23,13 @@ export function providerConnections(
 
 /** The selected mode, or legacy saved-key precedence when no connection was captured. */
 export function aKeyIsSaved(
-  deps: Pick<RuntimeHostDeps, 'apiKeys' | 'door'>,
+  deps: Pick<RuntimeHostDeps, 'door'>,
   provider: Provider,
   connection?: ProviderConnection,
 ): boolean {
   if (connection !== undefined) return deps.door.runsOnAKey(connection.id) === true
   try {
-    return deps.apiKeys?.status(provider).set === true
+    return deps.door.keys.saved(provider).set
   } catch {
     return true
   }
@@ -63,7 +63,7 @@ export function nextConnectionPick(
  * moves when that connection's saved key changes. A finished sign-in forgets its list instead.
  */
 export function catalogueConnections(
-  deps: () => Pick<RuntimeHostDeps, 'door' | 'apiKeys'>,
+  deps: () => Pick<RuntimeHostDeps, 'door'>,
 ): CatalogueConnections {
   return {
     of: (provider) => {
@@ -83,6 +83,6 @@ export function catalogueConnections(
       connectionId === compatibilityConnectionId(provider, 'api-key'),
     // With no connection named, the store answers for the built-in key, whose route an unresolved
     // list takes.
-    revision: (provider, connectionId) => deps().apiKeys?.revision?.(provider, connectionId) ?? 0,
+    revision: (provider, connectionId) => deps().door.keys.revision(provider, connectionId),
   }
 }

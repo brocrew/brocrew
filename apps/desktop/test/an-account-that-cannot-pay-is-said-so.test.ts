@@ -14,7 +14,7 @@ import {
 } from '../src/main/error-presentation'
 import type { SessionStore } from '../src/main/db/session-store'
 import { ApiKeys } from '../src/main/connections/secrets'
-import { aLoginRunsWithoutAKey } from '../src/main/providers/index'
+import { keyPolicies } from '../src/main/connections/index'
 import { RuntimeHost } from './helpers/test-host'
 import { theStallAndItsAsk } from '../src/main/runtime/reply-rails'
 import { applyEvent, createTranscript, type NoticeItem } from '../src/renderer/src/lib/transcript'
@@ -353,7 +353,7 @@ describe('§4 · Providers stops calling the key ready, until a turn or a check 
     const { sent } = await aTurnEndingAs(refusedForBilling)
     expect((await host.apiKeyStatus('claude')).refusedForBilling).toEqual({
       at: expect.any(Number),
-      aLoginRunsWithoutIt: aLoginRunsWithoutAKey('claude'),
+      aLoginRunsWithoutIt: keyPolicies.claude.loginRunsWithoutAKey(),
     })
     expect(moved).toContainEqual({ what: 'key', provider: 'claude' })
     // No retry: the one message was sent once, and nothing was sent again.
@@ -541,12 +541,12 @@ describe('§4 · Providers stops calling the key ready, until a turn or a check 
 
   it('⚑ the words for the way out follow the platform: on Windows, whether Claude Code’s login is there', () => {
     const aLogin = JSON.stringify({ claudeAiOauth: { accessToken: 'fake-token', expiresAt: 1 } })
-    expect(aLoginRunsWithoutAKey('claude', 'win32', () => null)).toBe(false)
+    expect(keyPolicies.claude.loginRunsWithoutAKey('win32', () => null)).toBe(false)
     expect(
-      aLoginRunsWithoutAKey('claude', 'win32', () => aLogin),
+      keyPolicies.claude.loginRunsWithoutAKey('win32', () => aLogin),
       'an expired one is renewed',
     ).toBe(true)
-    expect(aLoginRunsWithoutAKey('claude', 'darwin', () => null)).toBe(true)
-    expect(aLoginRunsWithoutAKey('codex', 'win32', () => null)).toBe(true)
+    expect(keyPolicies.claude.loginRunsWithoutAKey('darwin', () => null)).toBe(true)
+    expect(keyPolicies.codex.loginRunsWithoutAKey('win32', () => null)).toBe(true)
   })
 })
