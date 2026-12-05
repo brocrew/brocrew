@@ -985,6 +985,7 @@ export class ClaudeSessionHandle implements SessionHandle {
     try {
       for await (const message of this.query) {
         if (this.terminated) break
+        this.endings.observe(message, this.machine)
         let fatalReported = false
 
         let loginRefused = false
@@ -1092,7 +1093,6 @@ export class ClaudeSessionHandle implements SessionHandle {
 
         // A turn refused because its account can't pay, or blocked, says so on its ending.
         const openTurn = this.machine.openTurnId
-        this.endings.observe(message, openTurn)
         const outcome = this.endings.outcomeOf(message, openTurn)
         if (outcome) {
           const limit = this.limits.turnEnded(outcome.outcome, Date.now())
