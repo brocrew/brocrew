@@ -650,7 +650,7 @@ const providersRow = (host: HTMLElement, provider: Provider): HTMLElement =>
 const standingIn = (row: HTMLElement): string =>
   row.querySelector('[data-cy="provider-standing"]')?.textContent?.trim() ?? ''
 
-it('Providers and the shared model list keep Codex ready while it asks again', async () => {
+async function codexReadyOnBothSurfaces() {
   const { screen, checkAuth } = fixture(true)
   checkAuth.mockImplementation(async () => READY)
   await settle()
@@ -659,6 +659,11 @@ it('Providers and the shared model list keep Codex ready while it asks again', a
   await lists.read('codex', DEFAULT_PROFILE_ID)
   expect(signIn.auth?.state).toBe('usable')
   expect(lists.readiness('codex', DEFAULT_PROFILE_ID)).toMatchObject({ ready: true })
+  return { screen, checkAuth, signIn }
+}
+
+it('Providers and the shared model list keep Codex ready while it asks again', async () => {
+  const { screen, checkAuth, signIn } = await codexReadyOnBothSurfaces()
   // The next Codex check starts a program and has not answered yet.
   checkAuth.mockImplementation(({ provider }) =>
     provider === 'codex' ? new Promise<AuthState>(() => {}) : Promise.resolve(READY),
@@ -673,14 +678,7 @@ it('Providers and the shared model list keep Codex ready while it asks again', a
 })
 
 it('the shared model list follows when Providers finds Codex signed out', async () => {
-  const { screen, checkAuth } = fixture(true)
-  checkAuth.mockImplementation(async () => READY)
-  await settle()
-  const signIn = useProfileSignIn('codex', DEFAULT_PROFILE_ID, desktopProviderApi)
-  await signIn.check()
-  await lists.read('codex', DEFAULT_PROFILE_ID)
-  expect(signIn.auth?.state).toBe('usable')
-  expect(lists.readiness('codex', DEFAULT_PROFILE_ID)).toMatchObject({ ready: true })
+  const { screen, checkAuth, signIn } = await codexReadyOnBothSurfaces()
   checkAuth.mockImplementation(async ({ provider }) => (provider === 'codex' ? ABSENT : READY))
   screen.q('rail-settings').click()
   await settle()
