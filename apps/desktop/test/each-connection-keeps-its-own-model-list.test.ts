@@ -43,6 +43,7 @@ function rig(
     {
       of,
       builtIns: () => [signIn, key],
+      keepsToItsOwnList: (_provider, id) => id === key,
       revision: (...asked) => revisions.get(asked[1] ?? '') ?? 0,
     },
   )

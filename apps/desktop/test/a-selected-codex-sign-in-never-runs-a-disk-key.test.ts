@@ -85,13 +85,12 @@ it('with no sign-in in the workspace, a sign-in connection cannot run a disk key
   const f = fixture()
   rmSync(join(f.homeOf('brobot'), 'auth.json'))
   const home = f.homeOf('fern')
-  writeFileSync(
-    join(home, 'auth.json'),
-    JSON.stringify({ auth_mode: 'apikey', OPENAI_API_KEY: 'fictional-unstamped-key' }),
-  )
+  const login = JSON.stringify({ auth_mode: 'apikey', OPENAI_API_KEY: 'fictional-unstamped-key' })
+  writeFileSync(join(home, 'auth.json'), login)
   await expect(
     f.module.prepareLaunch('fern', { ...selected, id: 'codex:sign-in' }),
   ).rejects.toBeInstanceOf(codex.NoCodexSignInOnThisComputerError)
+  expect(readFileSync(join(home, 'auth.json'), 'utf8')).toBe(login)
   expect(f.change).not.toHaveBeenCalled()
 })
 
