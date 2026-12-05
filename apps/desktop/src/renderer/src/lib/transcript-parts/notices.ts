@@ -10,8 +10,7 @@ import { withoutHandles } from '../outgoing-card'
 import { nextId } from './items'
 import { everyToolRow } from './cards'
 
-export const REOPENED_ON_A_RENEWED_SIGN_IN =
-  'Reopened on the new sign-in. Send your message again to continue.'
+export const REOPENED_ON_A_RENEWED_SIGN_IN = 'Reopened. Send your message again to continue.'
 
 /**
  * ⚑ **What a conversation this app reopened on the current sign-in, for words held for it, says**
@@ -19,8 +18,7 @@ export const REOPENED_ON_A_RENEWED_SIGN_IN =
  * goes in next, and the one cost it paid is named: the reopen waited until it would stop no turn,
  * card, background work or planning.
  */
-export const REOPENED_FOR_WHAT_WAITED =
-  'Reopened on the new sign-in. “Allow for this conversation” approvals reset.'
+export const REOPENED_FOR_WHAT_WAITED = 'Reopened. “Allow for this conversation” approvals reset.'
 
 /**
  * What a conversation that could never be reopened says, once, as its last line

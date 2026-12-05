@@ -3,6 +3,7 @@ import type { FakeRuntime } from '@brobot2/runtime/testing'
 import { addProviderConnection } from '../src/main/connections/records'
 import { ApiKeys } from '../src/main/connections/secrets'
 import type { RuntimeEventSink } from '../src/main/runtime/runtime-host'
+import { applyEvent, createTranscript } from '../src/renderer/src/lib/transcript'
 import {
   db,
   dir,
@@ -46,10 +47,13 @@ it('a key change reaches only the running conversations on that key’s connecti
     const { id } = addProviderConnection(db, { provider: 'claude', name })
     await keys.set('claude', `fictional-${profileId}-key`, id)
     const events: string[] = []
+    /** The conversation as its window draws it. */
+    const drawn = createTranscript()
     const by: RuntimeEventSink = {
       ...sink,
       send(message) {
         const { event } = message
+        applyEvent(drawn, event)
         events.push(event.type === 'turn' ? `turn ${event.state}` : event.type)
       },
     }
@@ -65,7 +69,8 @@ it('a key change reaches only the running conversations on that key’s connecti
       await vi.waitFor(() => expect(times('turn completed')).toBeGreaterThan(done))
     }
     await send('carry on')
-    return { id, send, reopens: () => times('reopened') }
+    const notices = () => drawn.items.flatMap((item) => (item.kind === 'notice' ? [item.text] : []))
+    return { id, send, reopens: () => times('reopened'), notices }
   }
 
   const moss = await conversationOn('Moss', 'moss')
@@ -76,6 +81,9 @@ it('a key change reaches only the running conversations on that key’s connecti
   expect(ranOn(moss.id)).toEqual(['fictional-moss-key'])
   await willow.send('after my key changed')
   expect(willow.reopens()).toBe(1)
+  // A key was replaced, so the reopened conversation's line says nothing of a sign-in.
+  expect(willow.notices()).toContain('Reopened. “Allow for this conversation” approvals reset.')
+  expect(willow.notices().filter((said) => /sign-in/i.test(said))).toEqual([])
   expect(ranOn(willow.id)).toEqual(['fictional-willow-key', 'fictional-willow-key-two'])
 
   // Neither runs on the built-in key.
