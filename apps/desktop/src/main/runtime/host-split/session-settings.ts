@@ -610,7 +610,7 @@ export class SessionSettings {
   ): { readonly connectionId?: string } {
     const held = this.deps.store.modelChoiceOf(profileSlug)
     if (held?.connectionId === undefined) return {}
-    if (this.deps.door?.removed(held.provider, held.connectionId) === undefined) return {}
+    if (this.deps.door.removed(held.provider, held.connectionId) === undefined) return {}
     const connectionId = this.deps.store.connectionOf(conversation)
     return connectionId === null ? {} : { connectionId }
   }
