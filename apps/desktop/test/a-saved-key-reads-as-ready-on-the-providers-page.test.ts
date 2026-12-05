@@ -53,10 +53,13 @@ function fixture(provider: Provider, saved: boolean) {
       ? claudeAuth(paths, { keyStatus: () => ({ set: saved }), platform: 'linux' })
       : codexAuth(paths, { command: () => '/fictional/codex' })
   const check = vi.fn(ops.check)
-  deps.providerAuth = {
-    ...deps.providerAuth,
-    check: (_provider, profileId, signal, connection) => check(profileId, signal, connection),
-  } as RuntimeHostDeps['providerAuth']
+  deps.door = {
+    ...deps.door,
+    programLogin: {
+      ...deps.door.programLogin!,
+      check: (_provider, profileId, signal, connection) => check(profileId, signal, connection),
+    },
+  }
   const checkKey = vi.spyOn(host, 'checkApiKey')
   return { host, key, apiKeys, asked, check, checkKey }
 }

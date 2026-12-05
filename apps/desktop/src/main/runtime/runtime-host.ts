@@ -89,7 +89,7 @@ export type { RuntimeHostDeps } from './host-dependencies'
 import { ConversationIdle } from './conversation-idle'
 import { ModelCatalogues } from '../models/catalogues'
 import { ModelProbe } from './host-split/model-probe'
-import { aKeyIsSaved, catalogueConnections } from '../connections/runtime'
+import { catalogueConnections } from '../connections/runtime'
 import type { UpdateProviderConnectionInput } from '../../shared/provider-connection-edit'
 import { AgentKnowledge } from './host-split/agent-knowledge'
 import { AgentInputReads } from './host-split/agent-input-reads'
@@ -7281,11 +7281,6 @@ export class RuntimeHost implements LiveHost {
     return sharedRoot ? { ...installed, sharedRoot } : installed
   }
 
-  /** The selected mode, or legacy saved-key precedence when no connection was captured. */
-  private aKeyIsSaved(provider: Provider, connection?: ProviderConnection): boolean {
-    return aKeyIsSaved(this.deps, provider, connection)
-  }
-
   private runtimeWithPlugins(
     runtime: AgentRuntime,
     provider: Provider,
@@ -11149,7 +11144,6 @@ export class RuntimeHost implements LiveHost {
     slots: () => this.slots,
     signInStops: () => this.signInStops,
     launches: () => this.launches,
-    aKeyIsSaved: (provider, connection) => this.aKeyIsSaved(provider, connection),
     profiles: (provider) => this.profiles(provider),
     aTurnRunsIn: (session) => this.aTurnRunsIn(session),
     whatAReopenWaitsFor: (session) => this.whatAReopenWaitsFor(session),
@@ -13609,7 +13603,7 @@ export class RuntimeHost implements LiveHost {
     heldAtAStop: () => this.heldAtAStop,
     now: () => this.now(),
     keptStopped: (sessionId) => this.keptStopped(sessionId),
-    aKeyIsSaved: (provider, connection) => this.aKeyIsSaved(provider, connection),
+    runsOnTheProgramLogin: (provider, id) => this.deps.door.runsOnTheProgramLogin(provider, id),
     signInReopens: () => this.signInReopens,
     writeIntoItsLedger: (sessionId, row, landed) => this.writeIntoItsLedger(sessionId, row, landed),
     timedReopen: (phase, work) => this.timedReopen(phase, work),

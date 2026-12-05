@@ -129,14 +129,6 @@ export interface RuntimeHostDeps {
   /** Awaited before the host is constructed; owns memory operations and their shutdown. */
   memoryKnowledge?: MemoryService
   /**
-   * The credential gestures a person can make about a profile home (098) — check, re-copy, sign in.
-   *
-   * Optional, and its absence is the honest answer for a host wired without one: the commands
-   * refuse by saying so, rather than silently reporting a healthy credential. Every test host in
-   * this repo is such a host, which is also why nothing here reaches a real `~/.codex`.
-   */
-  providerAuth?: ProviderAuthOps
-  /**
    * Each provider's program as this computer runs it: the bundled Codex
    * read once per run, the person's Claude Code whenever it changed. Optional: without it each
    * says it cannot be told.

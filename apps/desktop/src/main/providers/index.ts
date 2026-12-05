@@ -88,10 +88,12 @@ export type HostDoor = ReturnType<typeof createProviderDoor> & {
   /** Every saved connection. */
   recorded(): readonly ProviderConnection[]
   /**
-   * Whether it takes a saved key: any recorded connection, a removed one too, and the built-in ids;
-   * nothing where the id is unknown.
+   * Whether what is done about the program's own login, its copy in an agent's folder above all,
+   * applies to this connection. None named asks for what runs unasked.
    */
-  runsOnAKey(connectionId: string): boolean | undefined
+  runsOnTheProgramLogin(provider: Provider, connectionId?: string): boolean
+  /** The gestures on the program's own login; absent where the build has none. */
+  readonly programLogin?: ProviderAuthOps
   /**
    * The provider's connections that a change to the program's own login reaches: a login moved,
    * refused or working. It says nothing about the ones left out.
@@ -115,7 +117,8 @@ export type DoorOfTheHost = Pick<
   | 'chosen'
   | 'removed'
   | 'recorded'
-  | 'runsOnAKey'
+  | 'runsOnTheProgramLogin'
+  | 'programLogin'
   | 'reachedByTheProgramLogin'
   | 'ownStanding'
   | 'unrecorded'
@@ -236,7 +239,11 @@ export function doorOverModules(
     },
     removed,
     recorded,
-    runsOnAKey,
+    runsOnTheProgramLogin: (provider, connectionId) =>
+      connectionId === undefined
+        ? !keyCommands.saved(provider).set
+        : runsOnAKey(connectionId) !== true,
+    programLogin: providerAuthFromModules(modules),
     unrecorded: (provider) =>
       unrecordedRanOn(
         provider,

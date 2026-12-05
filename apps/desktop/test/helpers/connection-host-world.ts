@@ -64,8 +64,8 @@ export function useConnectionWorld(): void {
 
 export function fixture(
   apiKeys?: ApiKeys,
-  auth: Partial<Pick<RuntimeHostDeps, 'providerAuth' | 'providersMoved'>> &
-    Pick<DoorPieces, 'askTheProvider'> = {},
+  auth: Partial<Pick<RuntimeHostDeps, 'providersMoved'>> &
+    Pick<DoorPieces, 'askTheProvider' | 'providerAuth'> = {},
   namedConnections = true,
 ) {
   const store = createSessionStore(db)

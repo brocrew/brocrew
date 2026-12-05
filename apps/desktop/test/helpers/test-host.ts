@@ -18,6 +18,7 @@ export * from '../../src/main/runtime/runtime-host'
 export type TestHostDeps = Omit<RuntimeHostDeps, 'door' | 'createRuntime' | 'prepareProviderHome'> &
   KeyPieces & {
     door?: RuntimeHostDeps['door']
+    providerAuth?: HostDoor['programLogin']
     createRuntime?(provider: Provider): AgentRuntime
     prepareProviderHome?(
       provider: Provider,
@@ -63,6 +64,11 @@ export function doorOver(deps: TestHostDeps): HostDoor & DoorOfTheHost {
   return {
     ...door,
     keys,
+    runsOnTheProgramLogin: (provider, connectionId) =>
+      connectionId === undefined
+        ? !keys.saved(provider).set
+        : recordOf(connectionId).authMethod !== 'api-key',
+    ...(deps.providerAuth === undefined ? {} : { programLogin: deps.providerAuth }),
     chosen: (provider, recorded) =>
       door.chosen(
         provider,

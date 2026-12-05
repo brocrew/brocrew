@@ -21,20 +21,6 @@ export function providerConnections(
   }))
 }
 
-/** The selected mode, or legacy saved-key precedence when no connection was captured. */
-export function aKeyIsSaved(
-  deps: Pick<RuntimeHostDeps, 'door'>,
-  provider: Provider,
-  connection?: ProviderConnection,
-): boolean {
-  if (connection !== undefined) return deps.door.runsOnAKey(connection.id) === true
-  try {
-    return deps.door.keys.saved(provider).set
-  } catch {
-    return true
-  }
-}
-
 export function freshConnectionId(
   deps: { readonly store: Pick<RuntimeHostDeps['store'], 'modelChoiceOf'> },
   provider: Provider,

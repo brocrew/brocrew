@@ -133,11 +133,11 @@ export function keysOver(
 
 /** A door's own standing over the keys a test gives, as the real door answers. */
 export function ownStandingOver(
-  door: Pick<HostDoor, 'recorded' | 'runsOnAKey' | 'keys'>,
+  door: Pick<HostDoor, 'recorded' | 'keys'>,
   keys: SavedKeys | undefined,
 ): HostDoor['ownStanding'] {
   return (connectionId) => {
-    if (!door.runsOnAKey(connectionId)) return null
+    if (!keyed(door.recorded(), connectionId)) return null
     const provider =
       door.recorded().find((one) => one.id === connectionId)?.provider ??
       (connectionId.startsWith('codex') ? 'codex' : 'claude')
@@ -176,7 +176,10 @@ export function aDoor(
       return record
     },
     removed: () => undefined,
-    runsOnAKey: (connectionId) => keyed(records, connectionId),
+    runsOnTheProgramLogin: (provider, connectionId) =>
+      connectionId === undefined
+        ? !commands.saved(provider).set
+        : keyed(records, connectionId) !== true,
     recorded: () => records,
     reachedByTheProgramLogin: (provider) =>
       reachedByTheProgramLogin(records.filter((one) => one.provider === provider)),
@@ -205,6 +208,7 @@ export function aDoor(
 
 /** The separate pieces an older host test gives in place of a door. */
 export interface DoorPieces extends KeyPieces {
+  providerAuth?: HostDoor['programLogin']
   loginRenewal?: (provider: Provider) => LoginRenewalOperations | undefined
   updateConnectionMetadata?(input: UpdateProviderConnectionInput): ProviderConnection
   createRuntime?(provider: Provider): AgentRuntime
@@ -242,9 +246,12 @@ export function withADoor(
     addConnection,
     removeConnection,
     updateConnectionMetadata,
+    providerAuth,
     ...host
   } = deps
-  if (asked === undefined && given !== undefined) return { ...host, door: given }
+  const programLogin = providerAuth === undefined ? {} : { programLogin: providerAuth }
+  if (asked === undefined && given !== undefined)
+    return { ...host, door: { ...given, ...programLogin } }
   const connectionFor: DoorOfTheHost['chosen'] =
     asked ??
     ((provider, recorded) => aDoor(() => '', listConnections?.()).chosen(provider, recorded))
@@ -266,7 +273,7 @@ export function withADoor(
     ...host,
     door: {
       ownStanding: ownStandingOver(
-        { recorded: () => listConnections?.() ?? [], runsOnAKey, keys: commands },
+        { recorded: () => listConnections?.() ?? [], keys: commands },
         apiKeys,
       ),
       keys: commands,
@@ -313,7 +320,11 @@ export function withADoor(
             (one) => one.provider === provider,
           ),
         ),
-      runsOnAKey,
+      runsOnTheProgramLogin: (provider, connectionId) =>
+        connectionId === undefined
+          ? !commands.saved(provider).set
+          : runsOnAKey(connectionId) !== true,
+      ...programLogin,
       launch: async (connectionId, profileId, owned) => {
         const record = chosen.get(connectionId)!
         const renewal =

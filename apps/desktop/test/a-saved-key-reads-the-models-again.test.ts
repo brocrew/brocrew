@@ -160,7 +160,7 @@ describe('a saved or removed API key and the model list', () => {
             completed: Promise.resolve({ success: true, state: { state: 'usable' as const } }),
             cancel: async () => {},
           }),
-        } as unknown as RuntimeHostDeps['providerAuth'],
+        } as unknown as DoorPieces['providerAuth'],
         openExternal: async () => {},
       })
       const both = async (): Promise<number> => {

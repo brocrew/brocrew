@@ -48,7 +48,6 @@ interface HomeLaunchesAndSignInsHost {
   homeCopyRestarts(): Map<string, Promise<void>>
   homeCopyJobs(): Map<string, Promise<void>>
   signInStops(): Set<HostedSession>
-  aKeyIsSaved(provider: Provider, connection?: ProviderConnection): boolean
   profiles(provider?: Provider): string[]
   aTurnRunsIn(session: HostedSession): boolean
   whatAReopenWaitsFor(session: HostedSession): WhatAReopenWaitsFor | null
@@ -74,7 +73,7 @@ interface HomeLaunchesAndSignInsHost {
   ): Promise<ProviderSignInResult>
 }
 
-type HomeLaunchesAndSignInsDeps = Pick<RuntimeHostDeps, 'door' | 'providerAuth'>
+type HomeLaunchesAndSignInsDeps = Pick<RuntimeHostDeps, 'door'>
 
 /** A provider's home copies and sign-in: launches that keep a home owned, re-copying a sign-in into each profile's home, and the sign-in itself. */
 export class HomeLaunchesAndSignIns {
@@ -113,11 +112,11 @@ export class HomeLaunchesAndSignIns {
     stillWanted?: () => boolean,
     connection?: ProviderConnection,
   ): boolean {
-    if (this.host.aKeyIsSaved(provider, connection)) return false
+    if (!this.deps.door.runsOnTheProgramLogin(provider, connection?.id)) return false
     const key = profileSignInKey(provider, profileId)
     const rows = this.host.homeCopies().get(provider)
     const pending = rows?.get(key)
-    const ops = this.deps.providerAuth
+    const ops = this.deps.door.programLogin
     const hasNewerCopy = () =>
       connection === undefined
         ? ops?.hasNewerCopy?.(provider, profileId)
@@ -207,10 +206,7 @@ export class HomeLaunchesAndSignIns {
     const request = rows?.get(key)
     if (rows === undefined || request?.state !== 'pending') return Promise.resolve()
     const { profileId, connection } = request
-    const keySaved = (): boolean =>
-      connection === undefined
-        ? this.deps.door.keys.saved(provider).set
-        : this.host.aKeyIsSaved(provider, connection)
+    const keySaved = (): boolean => !this.deps.door.runsOnTheProgramLogin(provider, connection?.id)
     const copying = this.host.homeCopyJobs().get(key)
     if (copying) return copying
     if (request.newerOnly === true && request.stillWanted?.() === false) {
@@ -435,8 +431,8 @@ export class HomeLaunchesAndSignIns {
     return event.type === 'error' &&
       event.cause === 'auth' &&
       event.onAKey !== true &&
-      this.deps.providerAuth !== undefined &&
-      !this.host.aKeyIsSaved(session.provider, session.connection) &&
+      this.deps.door.programLogin !== undefined &&
+      this.deps.door.runsOnTheProgramLogin(session.provider, session.connection.id) &&
       providerAuthPolicies[session.provider].copy.same(
         session.handle.signInCopyAtLaunch?.(),
         this.theCopyHeldNow(session),
@@ -457,15 +453,15 @@ export class HomeLaunchesAndSignIns {
   ): unknown | null {
     const copy = providerAuthPolicies[provider].copy.refused(error)
     return copy !== null &&
-      this.deps.providerAuth !== undefined &&
-      !this.host.aKeyIsSaved(provider, connection)
+      this.deps.door.programLogin !== undefined &&
+      this.deps.door.runsOnTheProgramLogin(provider, connection?.id)
       ? copy
       : null
   }
 
   /** A Codex conversation's copy of its sign-in as it stands now, by what tells it from another. */
   theCopyHeldNow(session: HostedSession): unknown | null {
-    const ops = this.deps.providerAuth
+    const ops = this.deps.door.programLogin
     const copy = providerAuthPolicies[session.provider].copy
     if (copy.read === undefined || !ops) return null
     try {
@@ -490,8 +486,8 @@ export class HomeLaunchesAndSignIns {
     stillWanted: () => boolean,
     connection?: ProviderConnection,
   ): Promise<boolean> {
-    const ops = this.deps.providerAuth
-    if (!ops || this.host.aKeyIsSaved(provider, connection)) return false
+    const ops = this.deps.door.programLogin
+    if (!ops || !this.deps.door.runsOnTheProgramLogin(provider, connection?.id)) return false
     let credential: ResourceClaim
     try {
       credential = this.claimCredentialHome(
@@ -530,7 +526,7 @@ export class HomeLaunchesAndSignIns {
     stillWanted?: () => boolean,
     connection?: ProviderConnection,
   ): Promise<ReprovisionOutcome> {
-    const ops = this.deps.providerAuth
+    const ops = this.deps.door.programLogin
     if (!ops) throw new Error('this app build cannot re-copy provider sign-ins')
     // 🔴 **The second writer, admitted through the same door as the first since 265 §2.** This method
     // used to delegate immediately, consulting nothing — see {@link claimCredentialHome}.
@@ -647,7 +643,7 @@ export class HomeLaunchesAndSignIns {
     connectionId?: string,
   ): Promise<ProviderSignInResult> {
     const connection = this.theConnectionAGestureMeans(provider, connectionId)
-    const ops = this.deps.providerAuth
+    const ops = this.deps.door.programLogin
     if (!ops) throw new Error('this app build cannot start provider sign-ins')
     const key = providerDefinitions[provider].signInKey(profileId)
     // ⚠️ **Reserved BEFORE the await, not after** (review finding 5). `has()` → `await` → `set()` is

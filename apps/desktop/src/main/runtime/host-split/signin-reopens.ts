@@ -33,7 +33,7 @@ interface SignInReopensHost {
   heldAtAStop(): Map<string, QueuedMessage[]>
   now(): number
   keptStopped(sessionId: string): boolean
-  aKeyIsSaved(provider: Provider, connection?: ProviderConnection): boolean
+  runsOnTheProgramLogin(provider: Provider, connectionId: string): boolean
   signInReopens(): ReopenQueue
   writeIntoItsLedger(sessionId: string, row: IntoItsLedger, landed?: () => void): void
   timedReopen<T>(
@@ -179,7 +179,7 @@ export class SignInReopens {
           if (
             !(await ready) ||
             !stillWanted() ||
-            this.host.aKeyIsSaved(session.provider, session.connection)
+            !this.host.runsOnTheProgramLogin(session.provider, session.connection.id)
           )
             return
         } else if (

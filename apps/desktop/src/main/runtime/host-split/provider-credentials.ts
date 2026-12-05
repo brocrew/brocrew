@@ -61,13 +61,7 @@ interface ProviderCredentialsHost {
 
 type ProviderCredentialsDeps = Pick<
   RuntimeHostDeps,
-  | 'door'
-  | 'keptRules'
-  | 'limitsReader'
-  | 'programFound'
-  | 'providerAuth'
-  | 'providerVersions'
-  | 'removeKeptRule'
+  'door' | 'keptRules' | 'limitsReader' | 'programFound' | 'providerVersions' | 'removeKeptRule'
 > & { readonly store: Pick<RuntimeHostDeps['store'], 'linkUnrecordedConversations'> }
 
 /** The credential a profile runs on: the saved API key, refused sign-ins, the Providers screen's reads, and the sign-in check. */
@@ -108,7 +102,7 @@ export class ProviderCredentials {
   refusedLoginOfProfile(provider: Provider, profileId: string): string | null {
     const loginIn = loginReaders[provider]
     if (loginIn === undefined) return refusedLoginKey(provider, '')
-    const ops = this.deps.providerAuth
+    const ops = this.deps.door.programLogin
     if (!ops) return null
     try {
       const home = ops.credentialHome(provider, profileId)
@@ -420,7 +414,7 @@ export class ProviderCredentials {
     probe: boolean,
     connection: ProviderConnection,
   ): Promise<AuthState> {
-    const ops = this.deps.providerAuth
+    const ops = this.deps.door.programLogin
     if (!ops) return { state: 'unknown', reason: 'this app build cannot check provider sign-ins' }
     // ⛔ **The one door, and it is the SAME door a session start goes through** (202, from 191 H1).
     // This method used to make its own `AbortController` and add it to a private set that only

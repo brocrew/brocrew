@@ -72,7 +72,6 @@ import {
   createProviderModules,
   doorOverModules,
   desktopProviderInputs,
-  providerAuthFromModules,
   providerFolders,
   providerVersionsFromModules,
   providerProgramPathsFromModules,
@@ -298,7 +297,6 @@ export async function composeRuntimeHost(
         }),
     }),
   )
-  const providerAuth = providerAuthFromModules(providerModules)
   const folders = providerFolders(
     (provider) => homePathsForProvider(userData, provider),
     providerInputs,
@@ -390,7 +388,6 @@ export async function composeRuntimeHost(
     recordStartAttempt: (line) => logInfo('launch', line.stage, { ...line }),
     ...providerHomePaths,
     listProfiles: (provider) => listProfileIds(userData, provider),
-    providerAuth,
     programFound: providerProgramPathsFromModules(providerModules),
     providerVersions: providerVersionsFromModules(providerModules),
     keptRules: async () => {
