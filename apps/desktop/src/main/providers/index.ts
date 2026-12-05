@@ -203,6 +203,8 @@ import {
 } from './codex'
 import type { CodexKeySeam } from './codex/types'
 
+export type { SavedProviderKey } from './desktop-context'
+
 /**
  * The credential seams, defaulted to the real ones. They are injectable so tests —
  * and `pnpm run ci` — never read the machine Keychain.

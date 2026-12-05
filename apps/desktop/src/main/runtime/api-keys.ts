@@ -1,12 +1,11 @@
 import { copyFile, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { providerAuthPolicies } from '../providers/index'
+import { providerAuthPolicies, type SavedProviderKey } from '../providers/index'
 import { providerDescriptor, SUPPORTED_PROVIDERS, type Provider } from '@brobot2/shared'
 import type { ApiKeyCheck, ApiKeyStatus } from '../../shared/runtime-ipc'
 import type { SealedApiKeys } from '../database/sealed-api-keys'
 import { writeAtomically } from '../recovery/files'
 import { ApiKeyUnreadableError, SAVED_KEY_UNREADABLE } from '../../shared/api-key-error'
-import type { SavedProviderKey } from '../providers/desktop-context'
 export { ApiKeyUnreadableError } from '../../shared/api-key-error'
 
 /** Saved API keys, in the clear, readable by the person's own account only. */
