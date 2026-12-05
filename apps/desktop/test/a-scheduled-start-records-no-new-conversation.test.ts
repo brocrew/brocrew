@@ -1,0 +1,38 @@
+import { expect, it, vi } from 'vitest'
+import { resolveProviderConnection } from '../src/main/connections/records'
+import type { RuntimeHost, RuntimeHostDeps } from '../src/main/runtime/runtime-host'
+import { local } from './lib/scheduled-wall-time'
+import { aWakeUpWorld } from './lib/wake-up-world'
+import { ONE_SHOT_A } from './scheduled-jobs-clock-fixture'
+import { waitFor } from './scheduled-jobs-provider-fixture'
+
+const world = aWakeUpWorld()
+
+it('a start made for a scheduled job makes no conversation and runs on the one recorded', async () => {
+  const connectionFor = vi.fn<NonNullable<RuntimeHostDeps['connectionFor']>>(
+    (provider, connectionId) =>
+      resolveProviderConnection(world.db, {
+        provider,
+        connectionId,
+        keySaved: true,
+        signInHeld: () => false,
+      }),
+  )
+  const linked = (host: RuntimeHost): void => {
+    ;(Reflect.get(host, 'deps') as RuntimeHostDeps).connectionFor = connectionFor
+  }
+  const rows = (): unknown[] =>
+    world.db.prepare('SELECT id, connection_id FROM provider_session').all()
+  linked(world.host)
+  const [id] = await world.aFirstLife(([first]) => world.makes(first!, ONE_SHOT_A), 'agent-a')
+  const before = rows()
+  expect(before).toEqual([{ id, connection_id: 'claude:api-key' }])
+  connectionFor.mockClear()
+
+  // The job's time passed while the app was down, so the next launch starts the conversation.
+  linked(world.restartsAt(local(9, 28, 15, 0)))
+  await waitFor(() => world.handlesOf(id!).length === 2, 'the conversation to be started')
+
+  expect(rows()).toEqual(before)
+  expect(connectionFor).toHaveBeenCalledWith('claude', 'claude:api-key')
+})

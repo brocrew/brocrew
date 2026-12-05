@@ -1,0 +1,109 @@
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { resolveProviderConnection } from '../src/main/connections/records'
+import type { AppDatabase } from '../src/main/db/connection'
+import type { RuntimeHost, RuntimeHostDeps } from '../src/main/runtime/runtime-host'
+import { acceptedGive, aServiceWorld, callAs, type AServiceWorld } from './helpers/a-service-world'
+
+/**
+ * Where a conversation's row is made, it says which connection it is on. These are the ways a host
+ * makes one for itself; rows taken in from outside are in
+ * a-conversation-taken-into-the-library-records-its-connection.test.ts.
+ */
+
+/** With a key saved and no sign-in, a choice nobody made is the built-in key, as the app resolves it. */
+const UNASKED = 'claude:api-key'
+
+let world: AServiceWorld
+let host: RuntimeHost
+beforeEach(() => {
+  world = aServiceWorld()
+})
+afterEach(async () => {
+  await world.cleanUp()
+  vi.restoreAllMocks()
+})
+
+function asTheAppResolves(db: () => AppDatabase): NonNullable<RuntimeHostDeps['connectionFor']> {
+  return (provider, connectionId) =>
+    resolveProviderConnection(db(), {
+      provider,
+      connectionId,
+      keySaved: true,
+      signInHeld: () => false,
+    })
+}
+
+/** A host reads the services list as it starts, so a service is made before it. */
+const aHost = (): RuntimeHost =>
+  (host = world.aHost({ connectionFor: asTheAppResolves(() => world.db) }))
+
+/** The connection of every conversation recorded for an agent. */
+const recordedFor = (profile: string): (string | null)[] =>
+  (
+    world.db.prepare('SELECT id FROM provider_session WHERE profile_id = ?').all(profile) as {
+      id: string
+    }[]
+  ).map(({ id }) => world.store.connectionOf(id))
+
+async function aCaller(): Promise<string> {
+  world.anAgent('caller', 'nothing kept')
+  world.store.setDefaultApprovalMode('auto')
+  return world.aPersonOpens(aHost(), 'caller')
+}
+
+it('a person starts one', async () => {
+  await aCaller()
+  expect(recordedFor('caller')).toEqual([UNASKED])
+})
+
+it('give_work starts one', async () => {
+  const caller = await aCaller()
+  world.anAgent('helper', 'normal')
+
+  const given = acceptedGive(await world.gives(host, caller, 'helper'))
+
+  expect(world.startedAs).toContain('helper')
+  expect(world.store.connectionOf(given.owner)).toBe(UNASKED)
+})
+
+it('a give records one that is still waiting for its first start', async () => {
+  const caller = await aCaller()
+  world.anAgent('helper', 'normal')
+  world.startsFail = true
+
+  const given = acceptedGive(await world.gives(host, caller, 'helper'))
+
+  expect(world.store.messagesWaitingIn(given.owner)).toHaveLength(1)
+  expect(world.store.connectionOf(given.owner)).toBe(UNASKED)
+})
+
+it('a give to a service records the service’s conversation', async () => {
+  world.anAgent('browser-driver')
+  const caller = await aCaller()
+  expect(recordedFor('browser-driver')).toEqual([])
+
+  const given = acceptedGive(await world.gives(host, caller, 'browser-driver'))
+
+  expect(world.store.connectionOf(given.owner)).toBe(UNASKED)
+})
+
+it('a person makes a service', async () => {
+  await aHost().createAgent({
+    slug: 'browser-driver',
+    displayName: null,
+    provider: 'claude',
+    asAService: true,
+  })
+
+  expect(recordedFor('browser-driver')).toEqual([UNASKED])
+})
+
+it('create_agent makes a service, and a normal agent gets no conversation yet', async () => {
+  const caller = await aCaller()
+
+  await callAs(host, caller, 'create_agent', { profile_slug: 'fetcher', kind: 'service' })
+  await callAs(host, caller, 'create_agent', { profile_slug: 'writer' })
+
+  expect(recordedFor('fetcher')).toEqual([UNASKED])
+  expect(recordedFor('writer')).toEqual([])
+})
