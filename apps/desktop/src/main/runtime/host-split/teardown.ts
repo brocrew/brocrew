@@ -1,4 +1,4 @@
-import { type Provider, providerDescriptor } from '@brobot2/shared'
+import { type Provider, type ProviderConnection, providerDescriptor } from '@brobot2/shared'
 import type { ResourceClaim } from '../held-resources'
 import type { ProviderSignInResult, RuntimeChangeMessage } from '../../../shared/runtime-ipc'
 import { pendingSignIn, SIGN_IN_TIMEOUT_MS, SIGN_IN_CANCEL_TIMEOUT_MS } from './sign-ins'
@@ -16,7 +16,7 @@ import type { RuntimeHostDeps } from '../host-dependencies'
 
 /** What Teardown reaches in RuntimeHost, each read only when called. */
 interface TeardownHost {
-  homeLaunches(): Map<Launch, { provider: Provider; profileId: string; uncertain?: boolean }>
+  homeLaunches(): Map<Launch, { key: string; uncertain?: boolean }>
   launches(): LaunchRegistry
   signIns(): Map<string, { profileId: string; signIn: ProviderSignIn }>
   slots(): ReadonlyMap<string, SessionSlot>
@@ -24,9 +24,13 @@ interface TeardownHost {
   quitRecorded(): boolean
   aPersonEndedItsWait(conversation: string): void
   forgetARefusedLogin(key: string | null, provider: Provider): boolean
-  forgetModels(provider: Provider): void
+  forgetModels(provider: Provider, connectionId?: string): void
   nonPersonStopRefusal(session: HostedSession, by: Caller): ReturnType<typeof admitInterrupt> | null
-  refusedLoginOfProfile(provider: Provider, profileId: string): string | null
+  refusedLoginOfProfile(
+    provider: Provider,
+    profileId: string,
+    connection?: ProviderConnection,
+  ): string | null
   runFinalize(session: HostedSession, ending: SessionEnding): Promise<void>
   stateMayHaveMoved(conversation: string): void
   theWorldMoved(what: RuntimeChangeMessage['what']): void
@@ -59,6 +63,7 @@ export class Teardown {
     key: string,
     port: ResourceClaim,
     credential: ResourceClaim,
+    connection?: ProviderConnection,
   ): Promise<ProviderSignInResult> {
     // ⛔ **The same door as a session start, and a quit closes it** (202, from 191 H1) — see
     // {@link checkProviderAuth} for the window this shuts. It throws when admission is closed, so a
@@ -72,7 +77,9 @@ export class Teardown {
 
     let signIn: ProviderSignIn
     try {
-      signIn = await ops.signIn(provider, profileId, launch.signal)
+      signIn = await (connection === undefined
+        ? ops.signIn(provider, profileId, launch.signal)
+        : ops.signIn(provider, profileId, launch.signal, connection))
     } catch (error) {
       this.host.signIns().delete(key) // the reservation must not outlive a start that never happened
       // Nothing survived the start, so there is nothing for ownership to wait on — `finish` with no
@@ -87,14 +94,11 @@ export class Teardown {
     // have: tear the app-server down and report the sign-in as cancelled.
     if (launch.signal.aborted) {
       this.host.signIns().delete(key)
-      this.host.forgetModels(provider)
+      this.host.forgetModels(provider, connection?.id)
       // ⛔ **Both claims outlive this method** (293 §2). There is an app-server here and it is being
       // torn down; the port is not free and the home may still receive an `auth.json` until that
       // teardown really settles.
-      const { teardown, bounded } = this.startCancel(signIn, launch)
-      port.release(teardown)
-      credential.release(teardown)
-      await bounded
+      await this.cancelAndRelease(signIn, launch, port, credential)
       return { success: false, detail: 'canceled', state: { state: 'unknown', reason: 'canceled' } }
     }
     this.host.signIns().set(key, { profileId, signIn })
@@ -112,7 +116,7 @@ export class Teardown {
       // A sign-in that worked ends the refusal of the login its home now holds, and only that one.
       if (outcome.success) {
         this.host.forgetARefusedLogin(
-          this.host.refusedLoginOfProfile(provider, profileId),
+          this.host.refusedLoginOfProfile(provider, profileId, connection),
           provider,
         )
       }
@@ -136,10 +140,9 @@ export class Teardown {
       // fail after writing one, and the timeout path has no outcome at all — and the cost of being
       // wrong is one short-lived child on the NEXT ask, against a menu that silently describes
       // somebody else's account. Nothing re-probes on its own; see {@link providerModels}.
-      this.host.forgetModels(provider)
+      this.host.forgetModels(provider, connection?.id)
       // Idempotent, reached on the timeout and throw paths too — and itself bounded, because the
       // thing being cancelled is exactly the app-server that may have stopped answering.
-      const { teardown, bounded } = this.startCancel(signIn, launch)
       // 🔴 **THIS is 289 rank 4's first interleaving** (293 §2). Both claims used to be dropped
       // here — the port immediately above this line, the credential home in the caller's `finally`
       // three lines later — and both of those are BEFORE the app-server has gone. The arithmetic is
@@ -150,10 +153,21 @@ export class Teardown {
       // ⚑ **The un-deadlined promise, deliberately** — the one `LaunchRegistry.finish` already
       // holds, for the same reason it holds it: *"a bounded caller may stop waiting while ownership
       // does not"*.
-      port.release(teardown)
-      credential.release(teardown)
-      await bounded
+      await this.cancelAndRelease(signIn, launch, port, credential)
     }
+  }
+
+  /** Cancel a sign-in's app-server and let both claims go only once that child is really gone. */
+  private async cancelAndRelease(
+    signIn: ProviderSignIn,
+    launch: Launch,
+    port: ResourceClaim,
+    credential: ResourceClaim,
+  ): Promise<void> {
+    const { teardown, bounded } = this.startCancel(signIn, launch)
+    port.release(teardown)
+    credential.release(teardown)
+    await bounded
   }
 
   /**

@@ -1,3 +1,4 @@
+import { additionalConnectionId, type ProviderConnection } from '@brobot2/shared'
 import { moduleFacts } from '../provider-facts'
 import { codexFacts } from './registration'
 import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
@@ -8,6 +9,7 @@ import {
   codexAccountIn,
   codexAuthHealth,
   codexSignInIsKeptAsAFile,
+  codexSignInHome,
   makeRoomForACodexSignIn,
   shareCodexSignIn,
   CodexRuntime,
@@ -54,12 +56,12 @@ function isPresent(path: string): Promise<boolean> {
   )
 }
 
-async function codexKeyStampOf(home: string): Promise<number | null> {
+async function codexKeyStampOf(home: string): Promise<{ setAt: number | null } | null> {
   try {
     const read = JSON.parse(await readFile(join(home, CODEX_KEY_STAMP), 'utf8')) as {
       setAt?: unknown
     }
-    return typeof read.setAt === 'number' ? read.setAt : null
+    return typeof read.setAt === 'number' || read.setAt === null ? { setAt: read.setAt } : null
   } catch {
     return null
   }
@@ -98,7 +100,12 @@ async function bringTheCodexKeyToNow(
   }
   const stamp = await codexKeyStampOf(home)
   if (current !== null) {
-    if (stamp === current.setAt && (await isPresent(join(home, 'auth.json')))) return 'the-key'
+    if (
+      stamp?.setAt != null &&
+      stamp.setAt === current.setAt &&
+      (await isPresent(join(home, 'auth.json')))
+    )
+      return 'the-key'
     // The key's login writes this home's own file, never the sign-in its account's agents share.
     const putBack = await makeRoomForACodexSignIn(home)
     const done = await codexKey.change(home, { to: 'the-key', apiKey: current.key })
@@ -119,24 +126,10 @@ async function bringTheCodexKeyToNow(
     return 'the-key'
   }
   if (stamp === null) return 'its-login'
-  // A stamp left by a key removal that did not finish, over a sign-in to an account: the sign-in
-  // stays, and only the stamp goes.
-  const account = await codexAccountIn(home)
-  if (account !== null && account !== 'api-key') {
-    await retireCodexKeyStamp(home)
-    return 'its-login'
-  }
-  // The logout ends this home's key login, never the sign-in its account's agents share.
-  const putBack = await makeRoomForACodexSignIn(home)
-  const done = await codexKey.change(home, { to: 'no-key' })
-  await putBack()
-  if (!done.ok) throw new AuthUnavailableError('codex', `${done.reason} Try again in a moment.`)
-  // Logged out: a stamp left now only asks for the same logout again.
-  await retireCodexKeyStamp(home)
+  await leaveTheCodexKeyLogin(home, () => codexKey.change(home, { to: 'no-key' }))
   return 'its-login'
 }
 
-/** Remove a key stamp a sign-in has made obsolete; one that cannot go now changes nothing. */
 async function retireCodexKeyStamp(home: string): Promise<void> {
   try {
     await rm(join(home, CODEX_KEY_STAMP), { force: true })
@@ -147,48 +140,89 @@ async function retireCodexKeyStamp(home: string): Promise<void> {
   }
 }
 
-/** Put a home on its account's one sign-in; see {@link shareCodexSignIn}. */
+async function leaveTheCodexKeyLogin(
+  home: string,
+  logout: () => ReturnType<CodexKeySeam['change']>,
+): Promise<void> {
+  const account = await codexAccountIn(home)
+  if (account !== null && account !== 'api-key') {
+    await retireCodexKeyStamp(home)
+    return
+  }
+  const putBack = await makeRoomForACodexSignIn(home)
+  const done = await logout()
+  await putBack()
+  if (!done.ok) throw new AuthUnavailableError('codex', `${done.reason} Try again in a moment.`)
+  await retireCodexKeyStamp(home)
+}
+
+function signInScope(paths: ProviderHomePaths, connectionId?: string) {
+  const own = additionalConnectionId('codex', connectionId)
+  return {
+    managedRoot:
+      own === undefined
+        ? paths.managedRoot
+        : join(paths.managedRoot, 'connections', Buffer.from(own).toString('hex')),
+    ownHome:
+      own === undefined
+        ? paths.homeOf(paths.defaultProfile)
+        : paths.homeOf(paths.defaultProfile, own),
+    settingsMayPublish: own === undefined,
+  }
+}
+
+/** Put a home on the sign-in selected for its connection. */
 function share(
   paths: ProviderHomePaths,
   home: string,
+  connectionId?: string,
   completedSignInHome?: string,
 ): ReturnType<typeof shareCodexSignIn> {
   return shareCodexSignIn(home, {
-    managedRoot: paths.managedRoot,
-    ownHome: paths.homeOf(paths.defaultProfile),
+    ...signInScope(paths, connectionId),
+    ...(connectionId === undefined ? {} : { authMethod: 'sign-in' as const }),
     completedSignInHome,
   })
 }
 
-function codexRuntime(seams: CodexRuntimeSeams): AgentRuntime {
-  return new CodexRuntime(createSpawnTransportFactory(seams.command()), codexAuthHealth)
+function codexRuntime(seams: CodexRuntimeSeams, apiKey?: string): AgentRuntime {
+  return new CodexRuntime(createSpawnTransportFactory(seams.command()), codexAuthHealth, apiKey)
 }
 
-async function prepareCodexHome(
+export async function prepareCodexHome(
   paths: ProviderHomePaths,
   profileId: string,
   seams: CodexHomeSeams,
+  connectionId?: string,
+  legacyKey?: CodexKeySeam,
 ): Promise<string> {
-  const home = await prepareStateHome(paths, profileId, seams.provisionHome)
+  const home = await prepareStateHome(paths, profileId, seams.provisionHome, connectionId)
 
   removeStaleCodexPermissionConfig(home)
 
   ensureCodexMemoryConfig(home)
 
-  const key = seams.key
-  if (key !== undefined && (await bringTheCodexKeyTo(home, key)) === 'the-key') {
-    return home
+  if (legacyKey !== undefined) {
+    if ((await bringTheCodexKeyTo(home, legacyKey)) === 'the-key') return home
+  } else if ((await codexKeyStampOf(home)) !== null && seams.key !== undefined) {
+    const key = seams.key
+    await leaveTheCodexKeyLogin(home, () => key.change(home))
   }
 
   if (seams.provisionCodexAuth) await seams.provisionCodexAuth(home)
-  else await share(paths, home)
+  else await share(paths, home, connectionId)
   return home
 }
 
 export function codexAuth(paths: ProviderHomePaths, seams: CodexAuthSeams): HomeAuthOperations {
   const transports = (): TransportFactory => createSpawnTransportFactory(seams.command())
 
-  const refuseWhileAKeyIsSaved = (): void => {
+  const refuseWhileAKeyIsSaved = (connection?: ProviderConnection): void => {
+    if (connection?.authMethod === 'sign-in') return
+    if (connection?.authMethod === 'api-key')
+      throw new Error(
+        'Choose a sign-in connection to copy a machine sign-in; this connection uses an API key.',
+      )
     let saved: boolean
     try {
       if (seams.key?.isSaved !== undefined) saved = seams.key.isSaved()
@@ -211,50 +245,61 @@ export function codexAuth(paths: ProviderHomePaths, seams: CodexAuthSeams): Home
     }
   }
 
-  const homePathFor = (profileId: string): string => {
+  const homePathFor = (profileId: string, connectionId?: string): string => {
     paths.assertMayOpen(profileId)
-    return paths.homeOf(profileId)
+    return connectionId === undefined
+      ? paths.homeOf(profileId)
+      : paths.homeOf(profileId, connectionId)
   }
-  const homeFor = async (profileId: string): Promise<string> => {
-    const home = homePathFor(profileId)
+  const homeFor = async (profileId: string, connectionId?: string): Promise<string> => {
+    const home = homePathFor(profileId, connectionId)
     await provisionProviderHome(paths.managedRoot, home)
     return home
   }
   /** Every Codex agent in a workspace runs on the sign-in BroBot's own home holds. */
-  const theSettingsHome = (profileId: string): Promise<string> => {
+  const theSettingsHome = (profileId: string, connectionId?: string): Promise<string> => {
     paths.assertMayOpen(profileId)
-    return homeFor(paths.defaultProfile)
+    return homeFor(paths.defaultProfile, connectionId)
   }
   return {
-    credentialHome(profileId) {
+    signInHeld: () => aCodexSignInIsKept(signInScope(paths).managedRoot),
+    credentialHome(profileId, connection) {
       // The profile's own name is still checked; the sign-in it uses is the workspace's.
       paths.homeOf(profileId)
-      return paths.homeOf(paths.defaultProfile)
+      return signInScope(paths, connection?.id).ownHome
     },
-    async check(profileId, signal) {
-      const providerHome = await theSettingsHome(profileId)
+    async check(profileId, signal, connection) {
+      if (connection?.authMethod === 'api-key')
+        return { state: 'unknown', reason: 'Use Check key to check this API-key connection.' }
+      const scope = signInScope(paths, connection?.id)
+      const providerHome = await theSettingsHome(profileId, connection?.id)
+      if (!scope.settingsMayPublish) {
+        if (!aCodexSignInIsKept(scope.managedRoot))
+          return { state: 'absent', reason: 'This profile has no Codex sign-in yet.' }
+      }
 
-      const state = await probeCodexAuthInHome(transports(), providerHome, providerHome, signal)
+      const probeHome = scope.settingsMayPublish ? providerHome : codexSignInHome(scope.managedRoot)
+      const state = await probeCodexAuthInHome(transports(), probeHome, providerHome, signal)
       if (state.state !== 'usable' || signal?.aborted) return state
       if (state.login === 'api-key') {
-        return { ...state, loginBehindTheKey: aCodexSignInIsKept(paths.managedRoot) }
+        return { ...state, loginBehindTheKey: aCodexSignInIsKept(scope.managedRoot) }
       }
       // Without links, agents' copies are kept in step; Developer Mode gives them one file.
-      return codexSignInIsKeptAsAFile(providerHome, paths.managedRoot)
+      return codexSignInIsKeptAsAFile(providerHome, scope.managedRoot)
         ? { ...state, hint: TURN_ON_DEVELOPER_MODE }
         : state
     },
-    reprovision(profileId, _newerOnly, stillWanted) {
-      refuseWhileAKeyIsSaved()
-      const home = homePathFor(profileId)
+    reprovision(profileId, _newerOnly, stillWanted, connection) {
+      refuseWhileAKeyIsSaved(connection)
+      const home = homePathFor(profileId, connection?.id)
       return provisionProviderHome(paths.managedRoot, home).then(async () => {
         if (stillWanted?.() === false) return 'unchanged'
-        return (await share(paths, home)) === 'joined' ? 'replaced' : 'unchanged'
+        return (await share(paths, home, connection?.id)) === 'joined' ? 'replaced' : 'unchanged'
       })
     },
-    async signIn(profileId, signal) {
-      refuseWhileAKeyIsSaved()
-      const providerHome = await theSettingsHome(profileId)
+    async signIn(profileId, signal, connection) {
+      refuseWhileAKeyIsSaved(connection)
+      const providerHome = await theSettingsHome(profileId, connection?.id)
       // Codex writes the new sign-in here while agents keep using the workspace's current one.
       const loginHome = await mkdtemp(join(providerHome, '.login-'))
       const clean = () =>
@@ -273,7 +318,7 @@ export function codexAuth(paths: ProviderHomePaths, seams: CodexAuthSeams): Home
       const completed = login.completed().then(async (outcome) => {
         try {
           if (outcome.success) {
-            await share(paths, providerHome, loginHome)
+            await share(paths, providerHome, connection?.id, loginHome)
             await retireCodexKeyStamp(providerHome)
           }
           return outcome
@@ -292,34 +337,6 @@ export function codexAuth(paths: ProviderHomePaths, seams: CodexAuthSeams): Home
     },
     // One sign-in per workspace is shared, never copied: a refused one is signed in again.
     replaceARefusedCopy: () => Promise.resolve('not-tried'),
-    async bringTheKeyToItsHomes() {
-      const codexKey = seams.key
-      if (codexKey === undefined) return null
-
-      const homes: string[] = []
-      for (const home of paths.profiles().map((profileId) => paths.homeOf(profileId))) {
-        if (await isPresent(home)) homes.push(home)
-      }
-      let failed = 0
-      for (const home of homes) {
-        try {
-          if ((await bringTheCodexKeyTo(home, codexKey)) === 'its-login') {
-            await share(paths, home).catch((error: unknown) => {
-              if (!(error instanceof AuthUnavailableError)) throw error
-            })
-          }
-        } catch (error) {
-          failed += 1
-          console.warn(
-            `could not bring a Codex profile in line with its API key: ${
-              error instanceof Error ? error.message : String(error)
-            }`,
-          )
-        }
-      }
-      if (failed === 0) return null
-      return 'Saved. Applies from the next conversation.'
-    },
   }
 }
 
@@ -336,7 +353,7 @@ export const codexModuleFactory = {
     () =>
       codexRuntime(seams),
   home: (paths: ProviderHomePaths, seams: CodexHomeSeams): ProviderHomeStrategy => ({
-    prepare: (profileId) => prepareCodexHome(paths, profileId, seams),
+    prepare: (profileId, connectionId) => prepareCodexHome(paths, profileId, seams, connectionId),
   }),
   auth: codexAuth,
 }
@@ -350,6 +367,10 @@ export function createCodexModule(
     ...moduleFacts(codexFacts),
     createRuntime: codexModuleFactory.runtime(seams.runtime),
     async prepareLaunch(profileId, connection) {
+      if (connection === undefined) {
+        const home = await prepareCodexHome(paths, profileId, seams.home, undefined, seams.home.key)
+        return { home, runtime: codexRuntime(seams.runtime) }
+      }
       const reader = seams.home.key
       let current: Awaited<ReturnType<CodexKeySeam['current']>>
       try {
@@ -361,15 +382,18 @@ export function createCodexModule(
           throw new AuthUnavailableError('codex', error.message)
         throw error
       }
-      const key =
-        reader === undefined
-          ? undefined
-          : {
-              current: () => current,
-              change: (home: string, change: Parameters<CodexKeySeam['change']>[1]) =>
-                reader.change(home, change),
-            }
-      const home = await prepareCodexHome(paths, profileId, { ...seams.home, key })
+      if (current !== null) {
+        const home = await prepareStateHome(
+          paths,
+          profileId,
+          seams.home.provisionHome,
+          connection.id,
+        )
+        removeStaleCodexPermissionConfig(home)
+        ensureCodexMemoryConfig(home)
+        return { home, runtime: codexRuntime(seams.runtime, current.key) }
+      }
+      const home = await prepareCodexHome(paths, profileId, seams.home, connection.id)
       return { home, runtime: codexRuntime(seams.runtime) }
     },
     home: codexModuleFactory.home(paths, seams.home),

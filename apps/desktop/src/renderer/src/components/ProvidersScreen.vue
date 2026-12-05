@@ -31,6 +31,7 @@ import { signInFact } from '../composables/useProfileSignIn'
 import { providerStanding, providerRowDetail } from '../lib/provider-row'
 import { atItsLimitSays } from '../lib/usage-limit'
 import { limitsDisplayWords } from '../lib/limits-display'
+import { useSettledLimits } from '../composables/useSettledLimits'
 import type { ProviderLimitsView } from '../lib/persons-queue'
 import type { ModelLists } from '../lib/model-lists'
 import { readableError } from '../lib/session-record'
@@ -116,7 +117,9 @@ function readAccess(provider: Provider): Promise<void> {
     const access = accessFor(provider)
     refresh = oneReadAtATime(async () => {
       if (!mounted) return
-      await Promise.all([access.check(), access.readKey()])
+      await access.readKey()
+      await access.check()
+      if (!mounted) return
       loginMoved.value = {
         ...loginMoved.value,
         [provider]: (loginMoved.value[provider] ?? 0) + 1,
@@ -335,7 +338,7 @@ onMounted(() => {
   stopListening = client.onProvidersChanged((message) => {
     if (message.what === 'usage') {
       emit('usageMoved')
-    } else {
+    } else if (message.what === 'login' || message.what === 'key') {
       if (providers.value.includes(message.provider)) void readAccess(message.provider)
     }
   })
@@ -372,6 +375,7 @@ watch(
 watch(minute, (sampled) => (now.value = sampled))
 
 const limitsRead = computed(() => (props.warnings === null ? null : !props.warnings.unread))
+const limitsDisplay = useSettledLimits(() => props.warnings?.display)
 
 function limitOf(provider: Provider) {
   return props.warnings?.walls.find((wall) => wall.provider === provider) ?? null
@@ -393,7 +397,7 @@ function rowFacts(provider: Provider) {
 }
 const standingOf = (provider: Provider) => providerStanding(rowFacts(provider))
 const detailOf = (provider: Provider) =>
-  providerRowDetail(rowFacts(provider), usage.value?.[provider] ?? null, now.value)
+  providerRowDetail(rowFacts(provider), usage.value?.[provider] ?? null, now.value, provider)
 const configured = (provider: Provider) =>
   ['ready', 'at-limit'].includes(standingOf(provider)?.tone ?? '')
 const markOf = (descriptor: ProviderDescriptor) =>
@@ -534,7 +538,7 @@ const runningOf = (provider: Provider) => {
             :capabilities="props.capabilities"
             :limit="limitOf(selected!)"
             :limits-read="limitsRead"
-            :limits-display="props.warnings?.display"
+            :limits-display="limitsDisplay"
             :clock="now"
             :version="versions?.[selected!] ?? null"
             :setup="setup === null ? undefined : setup[selected!]"

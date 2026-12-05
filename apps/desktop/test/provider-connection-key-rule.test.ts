@@ -1,0 +1,131 @@
+import { randomUUID } from 'node:crypto'
+import { expect, it, vi } from 'vitest'
+import type { ProviderAuthOps } from '../src/main/providers/auth-operations'
+import { ApiKeys } from '../src/main/runtime/api-keys'
+import {
+  authOperations,
+  db,
+  dir,
+  fixture,
+  host,
+  saved,
+  signedOut,
+  sink,
+  useConnectionWorld,
+} from './helpers/connection-host-world'
+
+useConnectionWorld()
+
+for (const provider of ['claude', 'codex'] as const) {
+  /** A conversation from before connections were recorded. */
+  async function unrecorded(): Promise<string> {
+    const created = await host.createSession(
+      { provider, profileId: 'fern', model: `fake-${provider}-a`, reasoningEffort: 'medium' },
+      sink,
+    )
+    await host.close(created.sessionId, sink)
+    db.prepare('UPDATE provider_session SET connection_id=NULL WHERE id=?').run(created.sessionId)
+    return created.sessionId
+  }
+
+  /** History rows of an older conversation, written where the app writes them. */
+  function wrote(id: string, at: number, ...rows: { type: string; state?: string }[]): void {
+    const last = db
+      .prepare('SELECT COALESCE(MAX(ordinal), -1) AS ordinal FROM events WHERE session_id=?')
+      .get(id) as { ordinal: number }
+    rows.forEach((row, offset) =>
+      db
+        .prepare(
+          'INSERT INTO events (id, session_id, ordinal, type, payload, created_at) VALUES (?,?,?,?,?,?)',
+        )
+        .run(randomUUID(), id, last.ordinal + 1 + offset, row.type, JSON.stringify(row), at),
+    )
+  }
+
+  for (const [history, keySaved, signedIn, method] of [
+    ['no key', false, true, 'sign-in'],
+    ['no key and no sign-in', false, false, 'sign-in'],
+    ['a key it has not run since', true, true, 'sign-in'],
+    ['a turn completed in a run started since the key', true, true, 'api-key'],
+    ['a turn completed since the key in a run started before it', true, true, 'sign-in'],
+    ['only a failed turn since the key', true, true, 'sign-in'],
+    ['a key and no sign-in', true, false, 'api-key'],
+  ] as const) {
+    it(`${provider}: the next start links an older conversation to what it ran on: ${history}`, async () => {
+      fixture()
+      const id = await unrecorded()
+      await host.closeAll()
+      const keys = await ApiKeys.open(dir)
+      if (keySaved) {
+        await keys.set(provider, 'fictional-first-key')
+        saved.add(provider)
+      }
+      if (!signedIn) signedOut.add(provider)
+      const since = keys.status(provider).setAt ?? Date.now()
+      const launched = { type: 'launched' }
+      const completed = { type: 'turn', state: 'completed' }
+      if (history === 'a turn completed in a run started since the key')
+        wrote(id, since + 1000, launched, completed)
+      if (history === 'a turn completed since the key in a run started before it') {
+        wrote(id, since - 1000, launched)
+        wrote(id, since + 1000, completed)
+      }
+      if (history === 'only a failed turn since the key')
+        wrote(id, since + 1000, launched, { type: 'turn', state: 'failed' })
+
+      const f = fixture(keys)
+      host.linkOlderConversations()
+
+      expect(f.store.connectionOf(id)).toBe(`${provider}:${method}`)
+    })
+  }
+
+  it(`${provider}: a sign-in gesture with a key saved and no sign-in acts on the sign-in`, async () => {
+    const keys = await ApiKeys.open(dir)
+    await keys.set(provider, 'fictional-first-key')
+    saved.add(provider)
+    signedOut.add(provider)
+    const signIn = vi.fn<ProviderAuthOps['signIn']>(async () => {
+      throw new Error('Fictional sign-in stops here')
+    })
+    const reprovision = vi.fn<ProviderAuthOps['reprovision']>(() => 'unchanged')
+    fixture(keys, { providerAuth: { ...authOperations(vi.fn()), signIn, reprovision } })
+
+    await host.signInProvider(provider, 'fern').catch(() => undefined)
+    await host.reprovisionProviderAuth(provider, 'fern')
+
+    expect(signIn.mock.lastCall?.[3]).toMatchObject({ id: `${provider}:sign-in` })
+    expect(reprovision.mock.lastCall?.[4]).toMatchObject({ id: `${provider}:sign-in` })
+  })
+
+  it(`${provider}: an existing agent's new work stays on the sign-in after a first key`, async () => {
+    const keys = await ApiKeys.open(dir)
+    const f = fixture(keys)
+    f.store.createAgentIdentity({ slug: 'fern', displayName: null, provider }, { by: 'a-person' })
+    f.store.setModelChoice('fern', { provider, model: `fake-${provider}-a`, effort: 'medium' })
+    await host.createSession({ provider, profileId: 'fern' }, sink)
+
+    await host.setApiKey(provider, 'fictional-first-key')
+    saved.add(provider)
+    const next = await host.createSession({ provider, profileId: 'fern' }, sink)
+
+    expect(f.store.connectionOf(next.sessionId)).toBe(`${provider}:sign-in`)
+  })
+
+  it(`${provider}: an unnamed sign-in check beside a saved key judges what a new conversation runs on`, async () => {
+    const keys = await ApiKeys.open(dir)
+    await keys.set(provider, 'fictional-first-key')
+    saved.add(provider)
+    const check = vi.fn<ProviderAuthOps['check']>(async () => ({
+      state: 'unknown',
+      reason: 'Fictional check',
+    }))
+    fixture(keys, { providerAuth: authOperations(check) })
+
+    await host.checkProviderAuth(provider, 'fern')
+    expect(check.mock.lastCall?.[3]).toMatchObject({ id: `${provider}:sign-in` })
+    signedOut.add(provider)
+    await host.checkProviderAuth(provider, 'fern')
+    expect(check.mock.lastCall?.[3]).toBeUndefined()
+  })
+}

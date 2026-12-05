@@ -39,7 +39,9 @@ type SessionBundlesDeps = {
 interface SessionBundlesHost {
   bundleImports(): BundleImports
   theWorldMoved(what: RuntimeChangeMessage['what']): void
-  providerHomeFor(session: Pick<ResumableSession, 'adoptedAt' | 'profileId' | 'provider'>): string
+  providerHomeFor(
+    session: Pick<ResumableSession, 'sessionId' | 'adoptedAt' | 'profileId' | 'provider'>,
+  ): string
   announceStarredRecordsChanged(recordIds: Iterable<string>): void
 }
 

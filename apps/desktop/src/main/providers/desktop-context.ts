@@ -1,5 +1,11 @@
 import type { Provider } from '@brobot2/shared'
 
+/** A saved key and when it was saved, when that is recorded. */
+export interface SavedProviderKey {
+  readonly key: string
+  readonly setAt: number | null
+}
+
 /** App services only; each provider chooses how to bind its program and credentials. */
 export interface DesktopProviderContext {
   readonly isPackaged: boolean
@@ -19,7 +25,7 @@ export interface DesktopProviderContext {
   }
   readonly keys: {
     read(provider: Provider): Promise<string | null>
-    current(provider: Provider): Promise<{ readonly key: string; readonly setAt: number } | null>
+    current(provider: Provider): Promise<SavedProviderKey | null>
     status(provider: Provider): { readonly set: boolean; readonly unreadableReason?: string }
   }
 }

@@ -922,19 +922,30 @@ const draftKeyForActive = computed(() => draftSlot(activeId.value))
  * never be two of it.
  */
 const launchChoices = ref<LaunchChoices>({ ...NO_LAUNCH_CHOICES })
+const selectedConnectionReady = computed(() => {
+  const { provider, connectionId } = launchChoices.value
+  return provider === null || connectionId === undefined
+    ? null
+    : (modelLists.choices(provider, undefined, connectionId)?.ready ?? null)
+})
 async function resolveFrontDoor(): Promise<void> {
   const ours = ++frontDoorChoiceRead
   frontDoorResolving.value = true
   frontDoorChoiceError.value = null
   try {
+    const { provider: askedProvider, connectionId } = launchChoices.value
     const answer = await modelLists.resolve({
       profileId: DEFAULT_PROFILE_ID,
-      askedProvider: launchChoices.value.provider,
+      askedProvider,
+      ...(connectionId === undefined ? {} : { askedConnectionId: connectionId }),
       providers: Object.entries(heldLaunchReadiness.value).map(([provider, ready]) => {
         const program = programs.value?.[provider as Provider]
         return {
           provider: provider as Provider,
-          ready,
+          ready:
+            connectionId !== undefined && provider === askedProvider
+              ? selectedConnectionReady.value
+              : ready,
           program: program === undefined ? null : { standing: program.standing },
         }
       }),
@@ -955,6 +966,8 @@ async function resolveFrontDoor(): Promise<void> {
 watch(
   [
     () => launchChoices.value.provider,
+    () => launchChoices.value.connectionId,
+    selectedConnectionReady,
     heldLaunchReadiness,
     programs,
     () => agentStore.identities.value,
@@ -1694,7 +1707,7 @@ onUnmounted(() => {
         {{ persons.view.value?.announcement ?? '' }}
       </div>
 
-      <AppTitleBar :info="info" :error="infoError" :provider-readiness="launchReadiness" />
+      <AppTitleBar :info="info" :error="infoError" />
 
       <div class="shell" :data-rail="railFold.collapsed.value ? 'collapsed' : 'open'">
         <!-- ⛔ **`:agents` SURVIVES the AGENTS section that is gone** (570). `449` folds this roster

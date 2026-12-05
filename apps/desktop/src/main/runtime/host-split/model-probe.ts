@@ -12,7 +12,12 @@ import type { RuntimeHostDeps } from '../host-dependencies'
 interface ModelProbeHost {
   launches(): LaunchRegistry
   homeCopyJobs(): ReadonlyMap<string, Promise<void>>
-  rememberHomeLaunch(provider: Provider, profileId: string, launch: Launch): void
+  rememberHomeLaunch(
+    provider: Provider,
+    profileId: string,
+    launch: Launch,
+    connectionId?: string | null,
+  ): void
   howAFailureReads(error: unknown): string
 }
 
@@ -33,7 +38,11 @@ export class ModelProbe {
     return this.readDeps()
   }
 
-  async askProviderForModels(provider: Provider, profileId: string): Promise<ModelCatalogue> {
+  async askProviderForModels(
+    provider: Provider,
+    profileId: string,
+    connectionId?: string,
+  ): Promise<ModelCatalogue> {
     // ⚠️ **A probe is a LAUNCH** (070, from 068 finding 7), and this is the whole of that
     // finding: it spawns a real, authenticated provider child — Claude ~1.4 s, Codex ~0.6 s
     // measured, and up to fifteen seconds bounded — while `closeAll()` owned only session slots.
@@ -56,7 +65,7 @@ export class ModelProbe {
     let preparedRuntime: AgentRuntime | undefined
     let connection: ProviderConnection | undefined
     try {
-      connection = connectionForLaunch(this.deps, provider)
+      connection = connectionForLaunch(this.deps, provider, undefined, connectionId)
       const preparation = this.host.launches().open(`${provider} model home preparation`)
       try {
         preparation.signal.throwIfAborted()
@@ -65,7 +74,10 @@ export class ModelProbe {
           providerHome = prepared.home
           preparedRuntime = prepared.runtime
         } else {
-          providerHome = await this.deps.prepareProviderHome(provider, profileId)
+          providerHome =
+            connectionId === undefined
+              ? await this.deps.prepareProviderHome(provider, profileId)
+              : await this.deps.prepareProviderHome(provider, profileId, connectionId)
         }
       } finally {
         this.host.launches().finish(preparation)
@@ -85,12 +97,13 @@ export class ModelProbe {
     try {
       let copying: Promise<void> | undefined
       while (
-        (copying = this.host.homeCopyJobs().get(profileSignInKey(provider, profileId))) !==
-        undefined
+        (copying = this.host
+          .homeCopyJobs()
+          .get(profileSignInKey(provider, profileId, connection?.id))) !== undefined
       )
         await copying
       launch = this.host.launches().open(`${provider} model probe`)
-      this.host.rememberHomeLaunch(provider, profileId, launch)
+      this.host.rememberHomeLaunch(provider, profileId, launch, connection?.id)
       const runtime = preparedRuntime ?? this.deps.createRuntime(provider)
       const listing = runtime.listModels({ providerHome, signal: launch.signal })
       // Owned until the probe's own promise settles — both adapters close their child in a

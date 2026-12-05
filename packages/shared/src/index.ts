@@ -20,7 +20,7 @@ export {
 } from './providers'
 export type { ProviderDescriptor } from './providers'
 export { limitWindowFromNotice, usedFigureFromNotice } from './provider-limit-window'
-export { compatibilityConnectionId } from './provider-connections'
+export { compatibilityConnectionId, additionalConnectionId } from './provider-connections'
 export type {
   ConnectionAuthMethod,
   ConnectionCredentialSource,

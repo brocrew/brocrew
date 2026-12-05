@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "1a7a1a19-42f1-43dd-88e2-79e916a7bc38",
+  "id": "d1208e75-1fb7-47bd-9db2-fb9df7efc231",
   "prevId": "4e3d69ff-750f-43c3-a2b9-948ce2ea96d7",
   "tables": {
     "agent_identity": {
@@ -1633,6 +1633,13 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true,
+          "autoincrement": false
+        },
+        "description": {
+          "name": "description",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
           "autoincrement": false
         },
         "auth_method": {

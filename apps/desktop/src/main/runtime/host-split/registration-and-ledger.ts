@@ -26,7 +26,8 @@ import { type HostedSession, livenessFor, NO_INSTRUCTIONS } from './hosted-sessi
 import type { SessionSlot } from './session-slot'
 import type { WakeUp } from './wakes-and-restarts'
 import type { SessionHandle } from '@brobot2/runtime'
-import type { Provider } from '@brobot2/shared'
+import type { Provider, ProviderConnection } from '@brobot2/shared'
+import { nextConnectionPick } from '../../connections/runtime'
 
 /** What RegistrationAndLedger reaches in RuntimeHost, each read only when called. */
 interface RegistrationHost {
@@ -98,6 +99,7 @@ export class RegistrationAndLedger {
       cwd: string
       providerHome: string
       profileId: string
+      connection?: ProviderConnection
       createdApprovalMode: 'ask' | 'auto'
       handle: SessionHandle
       sink: RuntimeEventSink
@@ -166,11 +168,13 @@ export class RegistrationAndLedger {
     const woken = wakeUp?.level ?? null
     const session: HostedSession = {
       currentProviderLimits: () => this.host.providerLimitDisclosures(session),
+      nextConnectionPick: () => nextConnectionPick(this.deps, id, session.connection),
       id,
       provider,
       cwd: options.cwd,
       providerHome: options.providerHome,
       profileId: options.profileId,
+      ...(options.connection === undefined ? {} : { connection: options.connection }),
       // ⚠️ **`NO_INSTRUCTIONS`, never a fabricated one.** A host with no reader appended nothing,
       // and the empty value says exactly that — the UI renders nothing at all for it, which is the
       // difference between "we injected nothing" and "we did not say".

@@ -25,6 +25,7 @@ describe('the list and provider controls share one serialized login reading', ()
     expect(runtime.checkProviderAuth).toHaveBeenCalledExactlyOnceWith({
       provider: 'claude',
       profileId: DEFAULT_PROFILE_ID,
+      connectionId: 'claude:sign-in',
       probe: true,
     })
   })
@@ -40,17 +41,19 @@ describe('the list and provider controls share one serialized login reading', ()
     )
     const first = access.check()
     await access.check(true)
-    expect(runtime.checkProviderAuth).toHaveBeenCalledTimes(1)
+    await vi.waitFor(() => expect(runtime.checkProviderAuth).toHaveBeenCalledTimes(1))
     release({ state: 'usable', login: 'account', expiresAt: null })
     await first
     await vi.waitFor(() => expect(runtime.checkProviderAuth).toHaveBeenCalledTimes(2))
     expect(runtime.checkProviderAuth.mock.calls[0]?.[0]).toEqual({
       provider: 'claude',
       profileId: DEFAULT_PROFILE_ID,
+      connectionId: 'claude:sign-in',
     })
     expect(runtime.checkProviderAuth).toHaveBeenLastCalledWith({
       provider: 'claude',
       profileId: DEFAULT_PROFILE_ID,
+      connectionId: 'claude:sign-in',
       probe: true,
     })
   })
@@ -60,8 +63,13 @@ describe('the list and provider controls share one serialized login reading', ()
     expect(runtime.checkProviderAuth).toHaveBeenCalledExactlyOnceWith({
       provider: 'claude',
       profileId: DEFAULT_PROFILE_ID,
+      connectionId: 'claude:sign-in',
     })
-    expect(runtime.apiKeyStatus).toHaveBeenCalledExactlyOnceWith({ provider: 'claude' })
+    expect(runtime.apiKeyStatus).toHaveBeenCalledTimes(2)
+    expect(runtime.apiKeyStatus.mock.calls).toEqual([
+      [{ provider: 'claude' }],
+      [{ provider: 'claude' }],
+    ])
     expect(access.auth.value).toMatchObject({ state: 'usable', login: 'account' })
     expect(access.keyStatus.value).toMatchObject({ set: false })
     expect(changed).not.toHaveBeenCalled()
@@ -179,7 +187,7 @@ it('settles a rejected auth read and its queued notice burst without leaving Che
     )
   const first = access.check()
   await Promise.all(Array.from({ length: 50 }, () => access.check()))
-  expect(runtime.checkProviderAuth).toHaveBeenCalledTimes(1)
+  await vi.waitFor(() => expect(runtime.checkProviderAuth).toHaveBeenCalledTimes(1))
   fail(new Error('Fictional first read refused.'))
   await first
   expect(runtime.checkProviderAuth).toHaveBeenCalledTimes(2)

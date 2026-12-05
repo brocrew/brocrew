@@ -25,6 +25,7 @@ export const NULL_SESSION_STORE: SessionStore = {
   setStarredLibraryId: () => false,
   create: () => {},
   connectionOf: () => null,
+  linkUnrecordedConversations: () => {},
   firstLaunchOf: () => false,
   aLaunchWentUnnamed: () => false,
   forgetALaunchThatWroteNothing: () => {},

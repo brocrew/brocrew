@@ -42,7 +42,7 @@ export class LocationAccess {
     private readonly deps: LocationDependencies,
     private readonly liveSession: (sessionId: string) => LiveLocation | null | undefined,
     private readonly providerHomeFor: (
-      row: Pick<ResumableSession, 'adoptedAt' | 'profileId' | 'provider'>,
+      row: Pick<ResumableSession, 'adoptedAt' | 'profileId' | 'provider' | 'sessionId'>,
     ) => string,
   ) {}
 

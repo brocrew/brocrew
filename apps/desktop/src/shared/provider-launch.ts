@@ -1,12 +1,24 @@
-import type { Provider } from '@brobot2/shared'
+import type { Provider, ProviderConnection } from '@brobot2/shared'
 import type { AuthState } from '@brobot2/runtime'
 import type { ProviderProgram } from '@brobot2/runtime/provider-module'
 import type { ModelAndEffort, ModelList } from './model-choice-contracts'
+
+/** A model read names configuration without invoking a credential gesture. */
+export interface ProviderModelReadInput {
+  readonly provider: Provider
+  readonly profileId?: string
+  readonly connectionId?: string
+}
+
+/** A connection that is set up. The host says where it stands now. */
+export type OfferedConnection = ProviderConnection & { readonly auth?: AuthState }
 
 export interface ProviderLaunchChoices {
   readonly list: ModelList
   /** The sign-in answer readiness was judged on; the window keeps it for every surface. */
   readonly auth: AuthState
+  readonly connections?: readonly OfferedConnection[]
+  readonly defaultConnectionId?: string
   /** Settled knowledge; null is unknown readiness, not an outstanding read. */
   readonly ready: boolean | null
   readonly reason?: string
@@ -46,6 +58,7 @@ export function launchStanding(
 export interface ResolveProviderLaunchInput {
   readonly profileId?: string
   readonly askedProvider: Provider | null
+  readonly askedConnectionId?: string
   readonly providers: readonly {
     readonly provider: Provider
     readonly ready: boolean | null
@@ -54,6 +67,7 @@ export interface ResolveProviderLaunchInput {
 }
 
 export interface ResolvedProviderLaunch {
+  readonly connectionId?: string
   readonly provider: Provider
   readonly pickerProvider: Provider | null
   readonly readiness: readonly { readonly provider: Provider; readonly ready: boolean | null }[]

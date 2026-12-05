@@ -31,6 +31,7 @@ import {
 } from './runtime-parts/session-views'
 import {
   assertAuthHealthy,
+  logInWithCodexKey,
   openingParams,
   assertPromptingProfile,
   grantKeptTools,
@@ -197,11 +198,7 @@ import type { ThreadCompactStartParams } from './protocol/v2/ThreadCompactStartP
 import type { ThreadResumeParams } from './protocol/v2/ThreadResumeParams'
 import type { ThreadStartParams } from './protocol/v2/ThreadStartParams'
 import { CodexRequestRefused, type CodexTransport, type TransportFactory } from './codex-transport'
-import {
-  MODEL_LIST_PAGE_LIMIT,
-  MODEL_PROBE_TIMEOUT_MS,
-  modelChoiceOf,
-} from './runtime-parts/model-catalogue'
+import { MODEL_PROBE_TIMEOUT_MS, readEveryModelPage } from './runtime-parts/model-catalogue'
 import { seedRateLimitBaseline, readProviderCommands } from './runtime-parts/initial-observations'
 export {
   codexAppServerArgs,
@@ -307,6 +304,7 @@ export class CodexSessionHandle implements SessionHandle {
     private readonly beforeSkillDiscovery?: () => Promise<void>,
     private readonly managedPluginMcp?: readonly ManagedPluginMcpServer[],
     private readonly managedPluginObserver?: ManagedPluginObserver,
+    private readonly apiKey?: string,
   ) {
     this._targetRef = targetRef ?? null
     this._ref = null
@@ -580,6 +578,11 @@ export class CodexSessionHandle implements SessionHandle {
   }
 
   private async assertCredentialUsable(): Promise<void> {
+    if (this.apiKey !== undefined) {
+      await logInWithCodexKey(this.transport, this.apiKey)
+      this.launchedOnAKey = true
+      return
+    }
     if (this.launchAccount === undefined)
       this.noteLaunchAccount(await codexAccountIn(this.providerHome))
     const state = await probeCodexAuth(this.transport)
@@ -1795,13 +1798,14 @@ export class CodexRuntime implements AgentRuntime {
   constructor(
     transportFactory: TransportFactory = defaultTransport,
     authHealth?: (providerHome: string) => AuthHealth,
+    private readonly apiKey?: string,
   ) {
     this.transportFactory = transportFactory
     this.authHealth = authHealth
   }
 
   private assertAuthHealthy(providerHome: string): void {
-    assertAuthHealthy(providerHome, this.authHealth)
+    if (this.apiKey === undefined) assertAuthHealthy(providerHome, this.authHealth)
   }
 
   // A resumed session keeps the mode, effort and plan state its context carries, like a new one.
@@ -1832,6 +1836,7 @@ export class CodexRuntime implements AgentRuntime {
       context.beforeSkillDiscovery,
       context.managedPluginMcp,
       context.observeManagedPlugins,
+      this.apiKey,
     )
   }
 
@@ -1848,13 +1853,14 @@ export class CodexRuntime implements AgentRuntime {
       phase,
     )
     phase('boot-gate-passed')
-    const launchAccount = codexAccountInNow(opts.providerHome)
-    const launchCopy = codexCopyIdentityIn(opts.providerHome)
+    const launchAccount = this.apiKey === undefined ? codexAccountInNow(opts.providerHome) : null
+    const launchCopy = this.apiKey === undefined ? codexCopyIdentityIn(opts.providerHome) : null
     let transport: CodexTransport
     try {
       transport = this.transportFactory({
         cwd: opts.cwd,
         providerHome: opts.providerHome,
+        ...(this.apiKey === undefined ? {} : { apiKeyBound: true }),
       })
     } catch (error) {
       bootSettled()
@@ -1887,7 +1893,11 @@ export class CodexRuntime implements AgentRuntime {
     const bootSettled = await beginCodexHomeBoot(context.providerHome, { signal: context.signal })
     const server = spawnShortLivedServer(
       bootSettled,
-      (launch) => this.transportFactory(launch),
+      (launch) =>
+        this.transportFactory({
+          ...launch,
+          ...(this.apiKey === undefined ? {} : { apiKeyBound: true }),
+        }),
       context.providerHome,
       context.providerHome,
       context.signal,
@@ -1898,25 +1908,9 @@ export class CodexRuntime implements AgentRuntime {
       await initializeShortLivedServer(server, bounded)
       bootSettled() // the state runtime exists; `model/list` below is a network wait (180)
       transport.notify('initialized', {})
-      const choices: ModelChoice[] = []
-      let cursor: string | undefined
-      for (let page = 0; page < MODEL_LIST_PAGE_LIMIT; page++) {
-        const response = await bounded(
-          transport.request('model/list', {
-            ...(cursor === undefined ? {} : { cursor }),
-          }),
-          'model/list',
-        )
-        const record = isRecord(response) ? response : {}
-        const data = Array.isArray(record['data']) ? record['data'] : []
-        for (const row of data) {
-          const choice = modelChoiceOf(row)
-          if (choice) choices.push(choice)
-        }
-        const next = readOptionalString(record, 'nextCursor')
-        if (!next) break
-        cursor = next
-      }
+      if (this.apiKey !== undefined)
+        await bounded(logInWithCodexKey(transport, this.apiKey), 'key login')
+      const choices = await readEveryModelPage(transport, bounded)
       if (cancel.cancelled) throw new Error('codex model list was cancelled')
       return choices
     } finally {
@@ -1947,12 +1941,13 @@ export class CodexRuntime implements AgentRuntime {
       )
       phase('boot-gate-passed')
       bootSettled = settled
-      launchAccount = codexAccountInNow(options.providerHome)
-      launchCopy = codexCopyIdentityIn(options.providerHome)
+      launchAccount = this.apiKey === undefined ? codexAccountInNow(options.providerHome) : null
+      launchCopy = this.apiKey === undefined ? codexCopyIdentityIn(options.providerHome) : null
       try {
         transport = this.transportFactory({
           cwd: ref.cwd,
           providerHome: options.providerHome,
+          ...(this.apiKey === undefined ? {} : { apiKeyBound: true }),
         })
       } catch (error) {
         settled()

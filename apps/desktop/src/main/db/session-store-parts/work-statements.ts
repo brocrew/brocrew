@@ -115,8 +115,12 @@ export function createWorkStatementsPart(deps: WorkStatementsPartDeps) {
       ),
       writeProvider: db.prepare(`UPDATE agent_identity SET provider = ? WHERE id = ?`),
       writeDisplayName: db.prepare(`UPDATE agent_identity SET display_name = ? WHERE id = ?`),
-      readModelChoice: db.prepare(`SELECT model_choice FROM agent_identity WHERE slug = ?`),
-      writeModelChoice: db.prepare(`UPDATE agent_identity SET model_choice = ? WHERE id = ?`),
+      readModelChoice: db.prepare(
+        `SELECT model_choice, connection_id FROM agent_identity WHERE slug = ?`,
+      ),
+      writeModelChoice: db.prepare(
+        `UPDATE agent_identity SET model_choice = ?, connection_id = ? WHERE id = ?`,
+      ),
 
       deleteIdentity: db.prepare(`DELETE FROM agent_identity WHERE id = ?`),
       conversationsPerIdentity: db.prepare(

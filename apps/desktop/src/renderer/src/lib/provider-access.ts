@@ -1,4 +1,5 @@
 import { computed, ref, shallowRef } from 'vue'
+import { compatibilityConnectionId } from '@brobot2/shared'
 import type { ApiKeyStatus, AuthState, Provider } from '../../../shared/runtime-ipc'
 import type { ClientProviderApi } from '../../../shared/client-provider-api'
 import { DEFAULT_PROFILE_ID } from '../../../shared/runtime-ipc'
@@ -14,6 +15,7 @@ export function createProviderAccess(
   changed: () => void,
   bridge: () => Pick<ClientProviderApi, 'checkProviderAuth' | 'apiKeyStatus'>,
   signInOf: SignInFacts,
+  connectionId?: () => string,
 ) {
   /** The window's one answer about this sign-in, which the title bar reads too. */
   const auth = computed<AuthState | null>({
@@ -31,7 +33,13 @@ export function createProviderAccess(
   let checkAgain = false
   let probeAgain = false
 
-  const asked = () => ({ provider: provider(), profileId: DEFAULT_PROFILE_ID })
+  const asked = () => ({
+    provider: provider(),
+    profileId: DEFAULT_PROFILE_ID,
+    connectionId:
+      connectionId?.() ??
+      compatibilityConnectionId(provider(), keyStatus.value?.set ? 'api-key' : 'sign-in'),
+  })
 
   async function withGesture(
     phase: Exclude<AuthPhase, 'idle'>,
@@ -60,6 +68,7 @@ export function createProviderAccess(
       return
     }
     await withGesture('checking', async () => {
+      if (connectionId === undefined && keyStatus.value === null) await readKey()
       const pair = asked()
       const fact = signInOf(pair)
       const ticket = ticketFor(fact)

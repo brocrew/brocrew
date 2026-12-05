@@ -1,4 +1,5 @@
 import { readingOf } from './forest-fixture'
+import { offered } from './provider-launch.fixture'
 import { settleTicks } from '../helpers/test-timing'
 import type { ForestScope } from '../../src/shared/the-whole-forest'
 import { launchFacts, resolveProviderLaunch } from '../lib/provider-launch-fixture'
@@ -9,12 +10,15 @@ import RuntimeScreen from '../../src/renderer/src/components/RuntimeScreen.vue'
 import { createSessionStore, type SessionStore } from '../../src/renderer/src/lib/session-store'
 import { createAgentStore } from '../../src/renderer/src/lib/agent-store'
 
-import { forgetProfileSignIns } from '../../src/renderer/src/composables/useProfileSignIn'
+import {
+  forgetProfileSignIns,
+  useProfileSignIn,
+} from '../../src/renderer/src/composables/useProfileSignIn'
 import { useModelLists } from '../../src/renderer/src/composables/useModelLists'
 import { forgetClientModelLists } from '../../src/renderer/src/client-provider/model-lists'
 import { desktopProviderApi } from '../../src/renderer/src/client-provider/window'
 import { useOverlays } from '../../src/renderer/src/lib/overlay-store'
-import { providersBridge } from '../../look/fixtures/providers'
+import { providerConnectionFixtures, providersBridge } from '../../look/fixtures/providers'
 import { DEFAULT_PROFILE_ID } from '../../src/shared/runtime-ipc'
 import { CAPABILITY_FIXTURE } from '../provider-capability-fixture'
 import type {
@@ -25,6 +29,7 @@ import type {
   Provider,
   RefusedLaunch,
   RuntimeBridge,
+  ResumableSessionInfo,
 } from '../../src/shared/runtime-ipc'
 import type { ProviderSetupBridge, ProviderSetupState } from '../../src/shared/provider-setup'
 import { mount, unmountAll, META } from './harness'
@@ -74,7 +79,12 @@ function catalogue(provider: Provider, ready: boolean): ModelList {
     startsOn: ready ? { model: 'harbor-default', effort: null, from: 'its-default' } : null,
   }
 }
-function fixture(claudeReady = false, holdFirstUsage = false) {
+function fixture(
+  claudeReady = false,
+  holdFirstUsage = false,
+  withRunningConnection = false,
+  configure?: (runtime: RuntimeBridge) => void,
+) {
   providersBridge()
   let signedIn = claudeReady
   const listeners = new Set<Parameters<RuntimeBridge['onProvidersChanged']>[0]>()
@@ -142,6 +152,7 @@ function fixture(claudeReady = false, holdFirstUsage = false) {
       claude: authenticated
         ? [
             {
+              connectionId: 'claude:sign-in',
               window: 'five_hour',
               period: {
                 word: '5-hour',
@@ -158,6 +169,33 @@ function fixture(claudeReady = false, holdFirstUsage = false) {
       codex: [],
     }
   })
+  const running: ResumableSessionInfo[] = withRunningConnection
+    ? [
+        {
+          ...META,
+          connectionId: 'claude:sign-in',
+          status: 'idle',
+          ref: {
+            provider: 'claude',
+            sessionId: 'fictional-usage-thread',
+            cwd: '/fictional/harbor',
+            rotation: 0,
+          },
+          running: 'unwatched',
+          state: { is: 'idle' },
+          named: null,
+          model: null,
+          reasoningEffort: null,
+          planMode: null,
+          adoptedAt: null,
+          hasTranscript: true,
+          lastEnding: null,
+          child: null,
+          updatedAt: 1_800_000_000_000,
+          resumeRefusal: null,
+        },
+      ]
+    : []
   window.api = {
     ...window.api,
     providerSetup,
@@ -186,7 +224,7 @@ function fixture(claudeReady = false, holdFirstUsage = false) {
         }
       },
       attachOpen: async () => [],
-      listResumable: async () => [],
+      listResumable: async () => running,
       listUnresumable: async () => [],
       agentIdentities: async () => identities,
       profiles: async () => [DEFAULT_PROFILE_ID],
@@ -212,6 +250,7 @@ function fixture(claudeReady = false, holdFirstUsage = false) {
       send,
     },
   }
+  configure?.(window.api.runtime)
   sessions = createSessionStore(window.api.runtime)
   agents = createAgentStore(window.api.runtime)
   lists = useModelLists(desktopProviderApi)
@@ -262,7 +301,16 @@ it('starts on Claude and sends when only Claude is ready on a fresh profile', as
   expect(send).toHaveBeenCalledOnce()
 })
 it('shows one clear provider setup action and no unavailable current provider when none is ready', async () => {
-  const { screen } = fixture()
+  const { screen } = fixture(false, false, false, (runtime) => {
+    const read = runtime.providerLaunchChoices
+    runtime.providerLaunchChoices = async (input) => ({
+      ...(await read(input)),
+      defaultConnectionId: `${input.provider}:sign-in`,
+      connections: offered(
+        providerConnectionFixtures().filter((row) => row.provider === input.provider),
+      ),
+    })
+  })
   await settle()
   screen.q('new-conversation').click()
   await settle()
@@ -280,6 +328,183 @@ it('shows one clear provider setup action and no unavailable current provider wh
   expect(screen.all('provider-drawer')).toHaveLength(0)
   expect(screen.all('provider-row')).toHaveLength(2)
 })
+it('keeps the picker accessible when an inherited key is unavailable and another provider is ready', async () => {
+  const { screen, create } = fixture(false, false, false, (runtime) => {
+    runtime.checkProviderAuth = async ({ provider }) => (provider === 'codex' ? READY : ABSENT)
+    runtime.providerLaunchChoices = async ({ provider }) => ({
+      ...launchFacts(
+        catalogue(provider, provider === 'codex'),
+        provider === 'codex' ? READY : ABSENT,
+      ),
+      defaultConnectionId: provider === 'claude' ? 'claude:api-key' : 'codex:sign-in',
+      connections: offered(
+        providerConnectionFixtures().filter((row) => row.provider === provider),
+      ).map((row) => ({ ...row, auth: provider === 'codex' ? READY : ABSENT })),
+    })
+    runtime.resolveProviderLaunch = async (input) =>
+      resolveProviderLaunch(
+        input.askedProvider === null
+          ? { ...input, askedProvider: 'claude', askedConnectionId: 'claude:api-key' }
+          : input,
+        null,
+      )
+  })
+  await settle()
+  screen.q('new-conversation').click()
+  await settle()
+  const composer = screen.q('prompt-input') as HTMLTextAreaElement
+  composer.value = 'Keep the fictional Harbor draft.'
+  composer.dispatchEvent(new Event('input', { bubbles: true }))
+  await settle()
+  expect((screen.q('send-prompt') as HTMLButtonElement).disabled).toBe(true)
+  expect(screen.all('new-provider-setup')).toHaveLength(0)
+  screen.q('model-picker-face').click()
+  await settle()
+  expect((screen.q('model-picker-choose-codex') as HTMLInputElement).disabled).toBe(false)
+  expect(create).not.toHaveBeenCalled()
+})
+
+it('keeps an explicit ready route when the default is signed out and uses its current name', async () => {
+  const selected = 'claude:api-key'
+  let connections = providerConnectionFixtures()
+  const read = vi.fn<RuntimeBridge['providerLaunchChoices']>(async ({ provider, connectionId }) => {
+    const ready = provider === 'codex' || connectionId === selected
+    return {
+      ...launchFacts(catalogue(provider, ready), ready ? READY : ABSENT),
+      defaultConnectionId: connectionId ?? `${provider}:sign-in`,
+      connections: offered(connections.filter((row) => row.provider === provider)),
+    }
+  })
+  const { screen, create, send, listeners } = fixture(false, false, false, (runtime) => {
+    runtime.providerLaunchChoices = read
+    runtime.providerConnections = async () => connections
+  })
+  await settle()
+  screen.q('new-conversation').click()
+  await settle()
+  expect(screen.q('provider-chip').textContent).toContain('Codex · Ready')
+  screen.q('model-picker-face').click()
+  await settle()
+  screen.q('model-picker-choose-claude').click()
+  await settle()
+  const route = screen
+    .all('model-picker-connection')
+    .find((row) => row.dataset.connection === selected)!
+  expect(route.textContent).toContain('API key')
+  const calls = read.mock.calls.length
+  connections = connections.map((row) =>
+    row.id === selected ? { ...row, name: 'Harbor key' } : row,
+  )
+  for (const listener of listeners) listener({ what: 'connections', provider: 'claude' })
+  await settle()
+  expect(route.textContent).toContain('Harbor key')
+  expect(read).toHaveBeenCalledTimes(calls)
+  route.querySelector('input')!.click()
+  await settle()
+  screen.q('model-picker-take').click()
+  await settle()
+  expect(screen.q('model-picker-face').textContent).toContain('Harbor key')
+  expect(screen.q('provider-chip').textContent).toContain('Claude · Ready')
+  const composer = screen.host.querySelector<HTMLTextAreaElement>('textarea')!
+  composer.value = 'Review the fictional Harbor plan.'
+  composer.dispatchEvent(new Event('input', { bubbles: true }))
+  await settle()
+  screen.q('send-prompt').click()
+  await settle()
+  expect(create).toHaveBeenCalledOnce()
+  expect(create.mock.calls[0]?.[0]).toMatchObject({ provider: 'claude', connectionId: selected })
+  expect(send).toHaveBeenCalledOnce()
+})
+
+it('reopens a Codex picker with cached rows after both catalogue reads fail', async () => {
+  const selected = 'codex:api-key'
+  let fail = false
+  const read = vi.fn<RuntimeBridge['providerLaunchChoices']>(async ({ provider, connectionId }) => {
+    if (fail && provider === 'codex') throw new Error('Fictional Codex catalogue unavailable.')
+    return {
+      ...launchFacts(catalogue(provider, true), READY),
+      defaultConnectionId: connectionId ?? `${provider}:sign-in`,
+      connections: offered(providerConnectionFixtures().filter((row) => row.provider === provider)),
+    }
+  })
+  const resolve = vi.fn<RuntimeBridge['resolveProviderLaunch']>(async (input) => {
+    const provider = input.askedProvider ?? 'claude'
+    if (
+      input.askedConnectionId !== undefined &&
+      !input.askedConnectionId.startsWith(`${provider}:`)
+    )
+      throw new Error('The selected connection is unavailable')
+    return resolveProviderLaunch(input, 'claude')
+  })
+  const { screen, create, listeners } = fixture(true, false, false, (runtime) => {
+    runtime.providerLaunchChoices = read
+    runtime.resolveProviderLaunch = resolve
+  })
+  await settle()
+  screen.q('new-conversation').click()
+  await settle()
+  screen.q('model-picker-face').click()
+  await settle()
+  screen.q('model-picker-choose-codex').click()
+  await settle()
+  screen
+    .all('model-picker-connection')
+    .find((row) => row.dataset.connection === selected)!
+    .querySelector('input')!
+    .click()
+  await settle()
+  screen.q('model-picker-take').click()
+  await settle()
+  const composer = screen.q('prompt-input') as HTMLTextAreaElement
+  composer.value = 'Keep the fictional Harbor draft.'
+  composer.dispatchEvent(new Event('input', { bubbles: true }))
+  await settle()
+  expect((screen.q('send-prompt') as HTMLButtonElement).disabled).toBe(false)
+
+  fail = true
+  read.mockClear()
+  resolve.mockClear()
+  for (const listener of listeners) listener({ what: 'key', provider: 'codex' })
+  await settle()
+  expect(read).toHaveBeenCalledWith({ provider: 'codex', profileId: DEFAULT_PROFILE_ID })
+  expect(read).toHaveBeenCalledWith({ provider: 'codex', connectionId: selected })
+  expect((screen.q('send-prompt') as HTMLButtonElement).disabled).toBe(true)
+  expect(screen.host.textContent).toContain('Fictional Codex catalogue unavailable.')
+  screen.q('model-picker-face').click()
+  await settle()
+  expect(resolve).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      askedProvider: 'codex',
+      askedConnectionId: selected,
+    }),
+  )
+  expect(read).not.toHaveBeenCalledWith({ provider: 'claude', connectionId: selected })
+  expect(screen.q('model-picker-provider').dataset.provider).toBe('codex')
+  expect(screen.q('model-picker-row').textContent).toContain('Harbor')
+  expect(
+    screen.all('model-picker-connection').some((row) => row.dataset.connection === selected),
+  ).toBe(true)
+  expect(create).not.toHaveBeenCalled()
+
+  fail = false
+  read.mockClear()
+  screen.q('model-picker-retry').click()
+  await settle()
+  expect(read).toHaveBeenCalledExactlyOnceWith({ provider: 'codex', connectionId: selected })
+  screen.q('model-picker-cancel').click()
+  await settle()
+  const send = screen.q('send-prompt') as HTMLButtonElement
+  expect(send.disabled).toBe(false)
+  send.click()
+  await settle()
+  expect(create).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({
+      provider: 'codex',
+      connectionId: selected,
+    }),
+  )
+})
+
 it('refreshes Claude across the real window after native browser sign-in completes without remount', async () => {
   const { screen, providerSetup, complete, usage } = fixture()
   await settle()
@@ -298,11 +523,12 @@ it('refreshes Claude across the real window after native browser sign-in complet
   expect(screen.q('provider-chip').textContent).toContain('Claude · Ready')
   screen.q('model-picker-face').click()
   await settle()
-  expect(screen.q('model-picker-choose-claude').closest('label')?.textContent).toContain(
-    'Claude · Ready',
+  expect(screen.q('model-picker-choose-claude').closest('label')?.textContent?.trim()).toBe(
+    'Claude',
   )
-  expect(screen.q('app-usage').textContent).toContain('Claude · Ready')
-  expect(screen.q('app-usage').textContent).toContain('5h 28%')
+  expect((screen.q('model-picker-choose-claude') as HTMLInputElement).disabled).toBe(false)
+  expect(screen.q('app-usage-line').textContent?.trim()).toBe('0 agents · 0 MB')
+  expect(screen.q('app-usage').title).not.toContain('28%')
   expect(usage.mock.calls.length).toBeGreaterThan(1)
 })
 
@@ -319,7 +545,7 @@ it('does not treat an open browser, failure or cancellation as a ready provider'
   expect(screen.q('new-provider-setup').textContent).toContain('Set up a provider')
   await providerSetup.cancel('claude')
   await settle()
-  expect(screen.q('app-usage').textContent).toContain('Claude · Needs setup')
+  expect(screen.q('app-usage-line').textContent?.trim()).toBe('0 agents · 0 MB')
   expect(screen.all('send-prompt')).toHaveLength(0)
 })
 
@@ -330,7 +556,7 @@ it('rechecks the real auth answer rather than trusting a signed-in setup phase',
   screen.q('new-conversation').click()
   await settle()
   expect(screen.q('new-provider-setup').textContent).toContain('Set up a provider')
-  expect(screen.q('app-usage').textContent).toContain('Claude · Needs setup')
+  expect(screen.q('app-usage-line').textContent?.trim()).toBe('0 agents · 0 MB')
   expect(screen.all('provider-chip')).toHaveLength(0)
 })
 
@@ -347,17 +573,17 @@ it('releases provider notices with the window so late completion cannot refresh 
 })
 
 it('drains the pending signed-out usage read before publishing the post-login answer', async () => {
-  const { screen, complete, releaseUsage, usage } = fixture(false, true)
+  const { screen, complete, releaseUsage, usage } = fixture(false, true, true)
   await settle()
   expect(usage).toHaveBeenCalledTimes(1)
   complete()
   await settle()
   expect(usage).toHaveBeenCalledTimes(1)
-  expect(screen.q('app-usage').textContent).toContain('usage not read yet')
+  expect(screen.q('app-usage').title).toContain('usage: unknown')
   releaseUsage()
   await settle()
   expect(usage).toHaveBeenCalledTimes(2)
-  expect(screen.q('app-usage').textContent).toContain('5h 28%')
+  expect(screen.q('app-usage').title).toContain('5-hour usage: 28% used')
 })
 
 it('immediately disowns an old account model reply when another login notice joins its refresh', async () => {
@@ -424,11 +650,15 @@ const providersRow = (host: HTMLElement, provider: Provider): HTMLElement =>
 const standingIn = (row: HTMLElement): string =>
   row.querySelector('[data-cy="provider-standing"]')?.textContent?.trim() ?? ''
 
-it('Providers says Codex is ready, as the title bar does, while it asks Codex again', async () => {
+it('Providers and the shared model list keep Codex ready while it asks again', async () => {
   const { screen, checkAuth } = fixture(true)
   checkAuth.mockImplementation(async () => READY)
   await settle()
-  expect(screen.q('app-usage').textContent).toContain('Codex · Ready')
+  const signIn = useProfileSignIn('codex', DEFAULT_PROFILE_ID, desktopProviderApi)
+  await signIn.check()
+  await lists.read('codex', DEFAULT_PROFILE_ID)
+  expect(signIn.auth?.state).toBe('usable')
+  expect(lists.readiness('codex', DEFAULT_PROFILE_ID)).toMatchObject({ ready: true })
   // The next Codex check starts a program and has not answered yet.
   checkAuth.mockImplementation(({ provider }) =>
     provider === 'codex' ? new Promise<AuthState>(() => {}) : Promise.resolve(READY),
@@ -438,17 +668,23 @@ it('Providers says Codex is ready, as the title bar does, while it asks Codex ag
   const row = providersRow(screen.host, 'codex')
   expect(row.textContent).not.toContain('Checking')
   expect(standingIn(row)).toBe('Ready')
-  expect(screen.q('app-usage').textContent).toContain('Codex · Ready')
+  expect(signIn.auth?.state).toBe('usable')
+  expect(lists.readiness('codex', DEFAULT_PROFILE_ID)).toMatchObject({ ready: true })
 })
 
-it('the title bar follows when the Providers page finds Codex signed out', async () => {
+it('the shared model list follows when Providers finds Codex signed out', async () => {
   const { screen, checkAuth } = fixture(true)
   checkAuth.mockImplementation(async () => READY)
   await settle()
-  expect(screen.q('app-usage').textContent).toContain('Codex · Ready')
+  const signIn = useProfileSignIn('codex', DEFAULT_PROFILE_ID, desktopProviderApi)
+  await signIn.check()
+  await lists.read('codex', DEFAULT_PROFILE_ID)
+  expect(signIn.auth?.state).toBe('usable')
+  expect(lists.readiness('codex', DEFAULT_PROFILE_ID)).toMatchObject({ ready: true })
   checkAuth.mockImplementation(async ({ provider }) => (provider === 'codex' ? ABSENT : READY))
   screen.q('rail-settings').click()
   await settle()
   expect(standingIn(providersRow(screen.host, 'codex'))).toBe('Needs setup')
-  expect(screen.q('app-usage').textContent).toContain('Codex · Needs setup')
+  expect(signIn.auth?.state).toBe('absent')
+  expect(lists.readiness('codex', DEFAULT_PROFILE_ID)).toMatchObject({ ready: false })
 })

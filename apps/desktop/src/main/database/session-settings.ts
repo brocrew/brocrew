@@ -2,6 +2,8 @@
 interface APersonsChoice {
   readonly model?: string | null
   readonly effort?: string | null
+  /** The connection a chosen model runs through, when the person chose one. */
+  readonly connectionId?: string
   /** When the person chose it. */
   readonly at: number
 }

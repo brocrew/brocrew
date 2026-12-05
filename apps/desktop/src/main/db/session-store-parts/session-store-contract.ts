@@ -156,6 +156,15 @@ export interface SessionStore extends OwnNotesStore, WorkLedgerRead, ForestStore
   create(record: NewSessionRecord): void
   /** A recorded binding only; reading an older row never chooses or writes a default. */
   connectionOf(sessionId: string): string | null
+  /**
+   * Link every conversation of this provider that recorded no connection: to the key, those that
+   * completed a turn in a run started on it since `since`; the rest to `connectionId`.
+   */
+  linkUnrecordedConversations(
+    provider: Provider,
+    connectionId: string,
+    onTheKey?: { readonly connectionId: string; readonly since: number },
+  ): void
   firstLaunchOf(
     record: Pick<
       NewSessionRecord,
@@ -277,7 +286,7 @@ export interface SessionStore extends OwnNotesStore, WorkLedgerRead, ForestStore
   ): { timestampChanged: boolean; descentChanged: boolean }
   learnDescent(sessionId: string, child?: ChildDescent): boolean
   setApprovalMode(sessionId: string, mode: 'ask' | 'auto'): void
-  setModel(sessionId: string, model: string | null): void
+  setModel(sessionId: string, model: string | null, connectionId?: string): void
   setReasoningEffort(sessionId: string, effort: string | null): void
   aPersonSetItsModelOrEffort(sessionId: string, at: number): void
   setReportedModel(sessionId: string, model: string | null, effort: string | null): void

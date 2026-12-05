@@ -1,5 +1,6 @@
 import { computed, type ComputedRef } from 'vue'
 import { SUPPORTED_PROVIDERS } from '@brobot2/shared/providers'
+import { compatibilityConnectionId, type ProviderConnection } from '@brobot2/shared'
 import type { Provider, ProviderUsageReading } from '../../../shared/runtime-ipc'
 import { drawnInTheTitleBar, TITLE_BAR_WINDOWS } from '../../../shared/usage-window'
 import { agoWords, fullTime } from '../lib/clock'
@@ -16,8 +17,8 @@ import { useProviderUsage } from './useProviderUsage'
 import { useWhoCalledWhom, type RunningConversation } from './useWhoCalledWhom'
 
 /**
- * Each provider's usage, window by window, and the agents running now with their memory: the cells
- * the usage cards draw and the words the title bar's line is made of. Providers are iterated and
+ * Each running connection's attributed windows and the agents running now with their memory: the cells
+ * the usage cards draw, and the totals the title bar says. Providers are iterated and
  * never named (`provider-neutrality.test.ts`).
  *
  * The readings are the window's own (`useProviderUsage`), read on a notice and never polled; the
@@ -33,6 +34,7 @@ export interface UsageCell {
   /** The provider and window a provider's cell is labelled with, drawn by `ProviderLabel`. */
   readonly provider?: Provider
   readonly window?: string
+  readonly connectionName?: string
   /** `null` while there is no reading. */
   readonly age: string | null
   /** `null` while there is no reading. */
@@ -93,71 +95,118 @@ function usedWords(reading: ProviderUsageReading | null, now: number): string {
 }
 
 export interface UsageCells {
-  /** One cell per provider window, then the agents and their memory. */
+  /** Running connection windows only, then the agents and their memory. */
   readonly cells: ComputedRef<readonly UsageCell[]>
-  /** Provider usage, running and working totals, then process memory. */
+  /** Running and working totals, then process memory: short at any number of connections. */
   readonly line: ComputedRef<string>
+  /** Every running connection's usage and the totals, for the title's hover and accessible name. */
   readonly description: ComputedRef<string>
 }
 
 export function useUsageCells(
-  readiness: () => Readonly<Partial<Record<Provider, boolean | null>>> | null = () => null,
   names?: () => UsageProviderNames,
+  connections: () => readonly ProviderConnection[] = () => [],
 ): UsageCells {
   const nameOf = (provider: Provider): string => usageProviderName(provider, names?.(), 'Provider')
   const usage = useProviderUsage()
   const cast = useWhoCalledWhom()
   const minute = useMinuteClock()
 
-  /** Each provider's windows, as `[short, reading or null]`, in the order the cells draw them. */
-  const windows = computed(() =>
-    PROVIDERS.map((provider) => {
-      const readings = (usage.value?.[provider] ?? []).map((reading) => ({
-        reading,
-        window: reading.period,
-      }))
+  const windows = computed(() => {
+    const running = cast.runningConversations.value ?? []
+    const identities = PROVIDERS.flatMap((provider) =>
+      [
+        ...new Set(
+          running.filter((row) => row.provider === provider).map((row) => row.connectionId ?? null),
+        ),
+      ]
+        .sort((a, b) => (a ?? '').localeCompare(b ?? ''))
+        .map((connectionId) => ({ provider, connectionId })),
+    ).sort(
+      (a, b) =>
+        a.provider.localeCompare(b.provider) ||
+        (a.connectionId ?? '').localeCompare(b.connectionId ?? ''),
+    )
+    return identities.map(({ provider, connectionId }) => {
+      const metadata = connections().find(
+        (row) => row.provider === provider && row.id === connectionId,
+      )
+      const several = identities.filter((row) => row.provider === provider).length > 1
+      const label =
+        connectionId === null
+          ? `${nameOf(provider)} · unknown connection`
+          : several
+            ? `${nameOf(provider)} · ${metadata?.name ?? 'unnamed connection'}`
+            : nameOf(provider)
+      const readings =
+        connectionId === null
+          ? []
+          : (usage.value?.[provider] ?? [])
+              .filter((reading) => reading.connectionId === connectionId)
+              .map((reading) => ({ reading, window: reading.period }))
+      const key =
+        connectionId === compatibilityConnectionId(provider, 'sign-in')
+          ? provider
+          : JSON.stringify([provider, connectionId])
       return {
         provider,
+        connectionName: several ? (metadata?.name ?? 'unnamed connection') : undefined,
+        key,
+        label,
         windows: TITLE_BAR_WINDOWS.flatMap(({ word, short }) => {
           const reading = readingIn(readings, word)
           if (reading === null) return []
           return [{ word, short, reading }]
         }),
       }
-    }),
-  )
+    })
+  })
 
   const usageCells = computed<UsageCell[]>(() => {
-    // The minute clock is what moves the words; a reading newer than its last tick reads from now.
     const now = Math.max(minute.value, Date.now())
-    return windows.value.flatMap(({ provider, windows: theirs }) =>
-      theirs.map(({ word, short, reading }): UsageCell => {
-        const label = `${nameOf(provider)} · ${short}`
-        if (reading.usedPercent === null && reading.resetsAt === null) {
+    return windows.value.flatMap(
+      ({ provider, connectionName, key, label: groupLabel, windows: theirs }) => {
+        if (theirs.length === 0)
+          return [
+            {
+              key: `${key}-unknown`,
+              label: groupLabel,
+              age: null,
+              value: null,
+              title: null,
+              name: `${groupLabel} usage: unknown`,
+            },
+          ]
+        return theirs.map(({ word, short, reading }): UsageCell => {
+          const label = `${groupLabel} · ${short}`
+          if (reading.usedPercent === null && reading.resetsAt === null) {
+            return {
+              key: `${key}-${short}`,
+              label,
+              provider,
+              connectionName,
+              window: short,
+              age: null,
+              value: null,
+              title: null,
+              name: `${groupLabel} ${word} limit: not read yet`,
+            }
+          }
+          const value = valueWords(reading, now)
+          const title = titleWords(reading, now)
           return {
-            key: `${provider}-${short}`,
+            key: `${key}-${short}`,
             label,
             provider,
+            connectionName,
             window: short,
-            age: null,
-            value: null,
-            title: null,
-            name: `${nameOf(provider)} ${word} limit: not read yet`,
+            age: `read ${agoWords(reading.at, now)}`,
+            value,
+            title,
+            name: `${groupLabel} ${word} limit: ${value}. ${title.replace(`\n${UNCONFIRMED_USAGE}`, '').replace('\n', '. ')}.`,
           }
-        }
-        const value = valueWords(reading, now)
-        const title = titleWords(reading, now)
-        return {
-          key: `${provider}-${short}`,
-          label,
-          provider,
-          window: short,
-          age: `read ${agoWords(reading.at, now)}`,
-          value,
-          title,
-          name: `${nameOf(provider)} ${word} limit: ${value}. ${title.replace(`\n${UNCONFIRMED_USAGE}`, '').replace('\n', '. ')}.`,
-        }
-      }),
+        })
+      },
     )
   })
 
@@ -167,6 +216,8 @@ export function useUsageCells(
     if (rows === null) return null
     // Where main could measure no process, the memory says so as the agent cards do.
     const unmeasured = cast.memoryUnmeasured.value
+    if (unmeasured === null && rows.some((row) => !cast.processMemory.value.has(row.sessionId)))
+      return null
     const bytes = rows.reduce(
       (sum, node) => sum + (cast.processMemory.value.get(node.sessionId) ?? 0),
       0,
@@ -238,48 +289,33 @@ export function useUsageCells(
   })
 
   const line = computed(() => {
-    const now = Math.max(minute.value, Date.now())
     const population = agentsNow.value
     const agents =
       population === null
         ? `${NOT_READ_MARK} agents`
         : `${population.count} agents${population.count === 0 ? '' : ` · ${population.working} working`}`
-    const providers = windows.value.flatMap(({ provider, windows: theirs }) => {
-      const ready = readiness()?.[provider]
-      if (ready === false) return [`${nameOf(provider)} · Needs setup`]
-      if (ready === true && theirs.every(({ reading }) => reading === null))
-        return [`${nameOf(provider)} · Ready · usage not read yet`]
-      return theirs.map(({ short, reading }, index) => {
-        const used = (reading === null ? null : amountWords(reading, now)) ?? NOT_READ_MARK
-        return `${index === 0 ? `${nameOf(provider)}${ready === true ? ' · Ready' : ''} ` : ''}${short} ${used}`
-      })
-    })
-    const memory = running.value
-    return [...providers, agents, memory === null ? NOT_READ_MARK : memory.memory].join(' · ')
+    return `${agents} · ${running.value?.memory ?? NOT_READ_MARK}`
   })
 
   const description = computed(() => {
     const now = Math.max(minute.value, Date.now())
     return [
-      ...PROVIDERS.flatMap((provider) => {
-        const ready = readiness()?.[provider]
-        return ready === true
-          ? [`${nameOf(provider)} is ready`]
-          : ready === false
-            ? [`${nameOf(provider)} needs setup`]
-            : []
-      }),
-      ...windows.value.flatMap(({ provider, windows: theirs }) =>
-        theirs.map(
-          ({ word, reading }) =>
-            `${nameOf(provider)} ${word} usage: ${usedWords(reading, now)}${
-              reading?.unconfirmed === true ? ` (${UNCONFIRMED_USAGE})` : ''
-            }`,
-        ),
+      line.value,
+      ...windows.value.flatMap(({ label, windows: theirs }) =>
+        theirs.length === 0
+          ? [`${label} usage: unknown`]
+          : theirs.map(
+              ({ word, reading }) =>
+                `${label} ${word} usage: ${usedWords(reading, now)}${reading?.unconfirmed === true ? ` (${UNCONFIRMED_USAGE})` : ''}${reading ? `; ${resetWords(reading.resetsAt, now) ?? 'reset time not said'}` : ''}`,
+            ),
       ),
       ...totals.value.map((cell) => cell.name),
     ].join('. ')
   })
 
-  return { cells: computed(() => [...usageCells.value, ...totals.value]), line, description }
+  return {
+    cells: computed(() => [...usageCells.value, ...totals.value]),
+    line,
+    description,
+  }
 }

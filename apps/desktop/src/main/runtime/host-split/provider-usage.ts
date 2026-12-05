@@ -1,4 +1,10 @@
-import { type Provider, providerRecord, providerDescriptor } from '@brobot2/shared'
+import {
+  compatibilityConnectionId,
+  type Provider,
+  type ProviderConnection,
+  providerRecord,
+  providerDescriptor,
+} from '@brobot2/shared'
 import type {
   ProviderUsageReading,
   ProviderResources,
@@ -24,7 +30,10 @@ import { randomBytes } from 'node:crypto'
 import type { SessionSlot } from './session-slot'
 import type { RuntimeHostDeps } from '../host-dependencies'
 
-type ProviderUsageDeps = Pick<RuntimeHostDeps, 'accountsKept' | 'listProcesses' | 'usageKept'>
+type ProviderUsageDeps = Pick<
+  RuntimeHostDeps,
+  'accountsKept' | 'listConnections' | 'listProcesses' | 'usageKept'
+>
 
 /** What ProviderUsage reaches in RuntimeHost, each read only when called. */
 interface ProviderUsageHost {
@@ -37,21 +46,22 @@ interface ProviderUsageHost {
 /** Each provider's usage readings by window, the account each was read on, the windows seen, and the agents' resource sample. */
 export class ProviderUsage {
   /**
-   * ⚑ Each provider's newest usage reading, by window ({@link providerUsage}), with the account it
-   * was read on when that is known ({@link accountOf}).
+   * ⚑ Each connection's newest usage reading, by window ({@link providerUsage}), with the account it
+   * was read on when that is known ({@link accountOf}). `null` is the group a run before connections
+   * kept.
    */
-  private readonly usage = new Map<Provider, Map<string, KeptReading>>()
+  private readonly usage = new Map<Provider, Map<string | null, Map<string, KeptReading>>>()
   /** The Claude account this computer was last seen on, and the id its readings carry. */
   private knownAccount: KnownAccount | null = null
   private knownAccounts: readonly KnownAccount[] = []
   /**
-   * The sign-in each provider's latest reading was read on, as the conversation that reported it
+   * The sign-in each connection's latest reading was read on, as the conversation that reported it
    * tagged it ({@link SessionHandle.signInTag}), and when the latest life that reported on that
    * sign-in began (0 for readings a run before this one kept); none when that reading came untagged.
    */
   private readonly usageReadOn = new Map<
     Provider,
-    { readonly tag: string; readonly lifeSince: number }
+    Map<string | null, { readonly tag: string; readonly lifeSince: number }>
   >()
   /**
    * For a sign-in every profile shares, the tag of the latest life whose reading was taken and
@@ -61,14 +71,14 @@ export class ProviderUsage {
    */
   private readonly usageOrderedBy = new Map<
     Provider,
-    { readonly tag: string; readonly lifeSince: number }
+    Map<string | null, { readonly tag: string; readonly lifeSince: number }>
   >()
   /**
-   * The providers whose held readings were kept by a run before this one, and that no conversation
-   * of this run has reported usage for yet: they may be another sign-in's, so they are shown and
-   * raise no warning ({@link takeTheUsage} settles them).
+   * The connection groups whose held readings were kept by a run before this one, and that no
+   * conversation of this run has reported usage for yet: they may be another sign-in's, so they are
+   * shown and raise no warning ({@link takeTheUsage} settles them).
    */
-  private readonly usageUnconfirmed = new Set<Provider>()
+  private readonly usageUnconfirmed = new Map<Provider, Set<string | null>>()
   /** ⚑ F096 — each window a provider has reported, first and last ({@link usageWindowsSeen}). */
   private readonly windowsSeen = new Map<Provider, Map<string, UsageWindowSeen>>()
   /** ⚑ F096 — a window was seen for the first time since the readings were last kept. */
@@ -102,22 +112,25 @@ export class ProviderUsage {
    * same ones the limit notices read ({@link readingsOfTheAccountInUse}).
    */
   providerUsage(): Readonly<Record<Provider, readonly ProviderUsageReading[]>> {
-    const held = this.usageAsHeld()
     const now = this.host.now()
     // ⛔ Without the account a reading was read on: it is told to no window and no agent.
-    const shown = (provider: Provider): readonly ProviderUsageReading[] =>
-      usageForDisplay(
-        provider,
-        readingsOfTheAccountInUse(provider, held[provider]),
-        this.usageUnconfirmed.has(provider),
-        now,
-      )
-    return providerRecord(shown)
+    return providerRecord((provider) =>
+      [...(this.usage.get(provider) ?? [])].flatMap(([connectionId, held]) =>
+        usageForDisplay(
+          provider,
+          readingsOfTheAccountInUse(provider, [...held.values()]),
+          this.usageUnconfirmed.get(provider)?.has(connectionId) === true,
+          now,
+        ),
+      ),
+    )
   }
 
   /** Each provider's readings as they are held and kept, each with the account it was read on. */
   private usageAsHeld(): Record<Provider, readonly KeptReading[]> {
-    return providerRecord((provider) => [...(this.usage.get(provider)?.values() ?? [])])
+    return providerRecord((provider) =>
+      [...(this.usage.get(provider)?.values() ?? [])].flatMap((held) => [...held.values()]),
+    )
   }
 
   /**
@@ -126,16 +139,19 @@ export class ProviderUsage {
    * nothing ({@link limitsOfTheAccountInUse}).
    */
   usageInUse(): Record<Provider, ReadingInUse[]> {
-    const held = this.usageAsHeld()
     return providerRecord((provider) =>
-      held[provider].map(({ window, usedPercent, resetsAt, at, account }) => ({
-        window,
-        usedPercent,
-        resetsAt,
-        at,
-        ...(account === undefined ? {} : { account }),
-        ...(this.usageUnconfirmed.has(provider) ? { unconfirmed: true as const } : {}),
-      })),
+      [...(this.usage.get(provider) ?? [])].flatMap(([connectionId, held]) =>
+        [...held.values()].map(({ window, usedPercent, resetsAt, at, account }) => ({
+          window,
+          usedPercent,
+          resetsAt,
+          at,
+          ...(account === undefined ? {} : { account }),
+          ...(this.usageUnconfirmed.get(provider)?.has(connectionId) === true
+            ? { unconfirmed: true as const }
+            : {}),
+        })),
+      ),
     )
   }
 
@@ -211,6 +227,7 @@ export class ProviderUsage {
    */
   takeTheUsage(session: HostedSession, event: ProviderUsageEvent): void {
     const { provider } = session
+    const connectionId = session.connection?.id ?? null
     const named = this.accountOf(session)
     const by = {
       signIn: session.handle.signInTag?.() ?? null,
@@ -219,21 +236,28 @@ export class ProviderUsage {
     }
     const at = this.host.now()
     let moved = false
-    const inUseBefore = accountInUse(provider, [...(this.usage.get(provider)?.values() ?? [])])
-    const heldOn = this.usageReadOn.get(provider)
+    const groups = this.usage.get(provider) ?? new Map<string | null, Map<string, KeptReading>>()
+    const inUseBefore = accountInUse(provider, [...(groups.get(connectionId)?.values() ?? [])])
+    const tags =
+      this.usageReadOn.get(provider) ??
+      new Map<string | null, { readonly tag: string; readonly lifeSince: number }>()
+    const heldOn = tags.get(connectionId)
     const onTheSignIn = providerDescriptor(provider).signIn.changeReaches === 'lives-on-the-sign-in'
-    const orderedBy = onTheSignIn ? this.usageOrderedBy.get(provider) : undefined
+    const ordered =
+      this.usageOrderedBy.get(provider) ??
+      new Map<string | null, { readonly tag: string; readonly lifeSince: number }>()
+    const orderedBy = onTheSignIn ? ordered.get(connectionId) : undefined
     // ⚑ The account decides when it is known for this reading and for what is held; otherwise the
     // sign-in does.
-    const heldAccount = this.oneAccountHeld(provider)
+    const heldAccount = this.oneAccountHeld(provider, connectionId)
     const onAnotherSignIn =
       by.account !== null && heldAccount !== undefined
         ? by.account !== heldAccount
         : by.signIn === null || heldOn?.tag !== by.signIn
-    if (this.usageUnconfirmed.delete(provider)) {
+    if (this.usageUnconfirmed.get(provider)?.delete(connectionId)) {
       // The first reading of this run settles what a run before it kept: read on the same
       // sign-in, those readings count again; on another, or on one nobody can name, they go.
-      if (onAnotherSignIn) this.usage.delete(provider)
+      if (onAnotherSignIn) groups.delete(connectionId)
       moved = true
     } else if (onTheSignIn) {
       // Two accounts on the shared sign-in in one run: a life that began earlier than the latest
@@ -253,37 +277,41 @@ export class ProviderUsage {
       // not taken. A later one runs on the sign-in the Mac has now: what is held was read on the
       // one before, and goes.
       if (by.lifeSince < heldOn.lifeSince) return
-      if (this.usage.delete(provider)) moved = true
+      if (groups.delete(connectionId)) moved = true
     }
     if (onTheSignIn && by.signIn !== null) {
-      this.usageOrderedBy.set(provider, {
+      ordered.set(connectionId, {
         tag: by.signIn,
         lifeSince:
           orderedBy?.tag === by.signIn ? Math.max(orderedBy.lifeSince, by.lifeSince) : by.lifeSince,
       })
+      this.usageOrderedBy.set(provider, ordered)
     }
     // Only a reading that is taken says which account this computer is on now.
     if (named?.learned !== undefined) this.keepTheAccount(named.learned)
     const tagMoved = (by.signIn ?? undefined) !== heldOn?.tag
-    if (by.signIn === null) this.usageReadOn.delete(provider)
+    if (by.signIn === null) tags.delete(connectionId)
     else {
-      this.usageReadOn.set(provider, {
+      tags.set(connectionId, {
         tag: by.signIn,
         lifeSince:
           heldOn?.tag === by.signIn ? Math.max(heldOn.lifeSince, by.lifeSince) : by.lifeSince,
       })
     }
+    if (tags.size === 0) this.usageReadOn.delete(provider)
+    else this.usageReadOn.set(provider, tags)
     // A reading whose account is not said yet, on the same sign-in as what is held, is that
     // account's; one on a sign-in nobody can name is no account's.
     const sameSignIn = onAnotherSignIn ? undefined : heldAccount
-    const held = this.usage.get(provider) ?? new Map<string, KeptReading>()
+    const held = groups.get(connectionId) ?? new Map<string, KeptReading>()
     for (const reading of event.readings) {
       const found = held.get(reading.window)
       if (found === undefined && held.size >= MAX_USAGE_WINDOWS) continue
       // A figure the provider left out is kept from the reading before only when that one was read
       // on the same account, or on one nobody named.
       const before =
-        found?.account === undefined || by.account === null || found.account === by.account
+        found?.connectionId === session.connection?.id &&
+        (found?.account === undefined || by.account === null || found.account === by.account)
           ? found
           : undefined
       const usedPercent = reading.usedPercent ?? before?.usedPercent ?? null
@@ -300,7 +328,8 @@ export class ProviderUsage {
       if (
         found?.usedPercent !== usedPercent ||
         found.resetsAt !== resetsAt ||
-        found.account !== account
+        found.account !== account ||
+        found.connectionId !== session.connection?.id
       ) {
         moved = true
       }
@@ -310,9 +339,11 @@ export class ProviderUsage {
         resetsAt,
         at,
         ...(account === undefined ? {} : { account }),
+        ...(session.connection?.id === undefined ? {} : { connectionId: session.connection.id }),
       })
     }
-    this.usage.set(provider, held)
+    groups.set(connectionId, held)
+    this.usage.set(provider, groups)
     // A reading that changes the account in use changes what is shown, though no number moved.
     if (accountInUse(provider, [...held.values()]) !== inUseBefore) moved = true
     // ⚑ **F096 — kept when a number or the account in use moved**: a frame that says the same again
@@ -386,9 +417,11 @@ export class ProviderUsage {
     return { id: learned.id, learned }
   }
 
-  /** The one account every reading a provider holds was read on, or `undefined`: none, or several. */
-  private oneAccountHeld(provider: Provider): string | undefined {
-    const accounts = new Set([...(this.usage.get(provider)?.values() ?? [])].map((r) => r.account))
+  /** The one account a connection's readings share, or `undefined`: none, or several. */
+  private oneAccountHeld(provider: Provider, connectionId: string | null): string | undefined {
+    const accounts = new Set(
+      [...(this.usage.get(provider)?.get(connectionId)?.values() ?? [])].map((r) => r.account),
+    )
     const [only] = accounts
     return accounts.size === 1 ? only : undefined
   }
@@ -452,18 +485,27 @@ export class ProviderUsage {
       return
     }
     for (const provider of SUPPORTED_PROVIDERS) {
-      const held = new Map<string, KeptReading>()
+      const groups = new Map<string | null, Map<string, KeptReading>>()
       for (const reading of read.readings[provider] ?? []) {
-        if (held.size >= MAX_USAGE_WINDOWS) break
+        const connectionId = reading.connectionId ?? null
+        const held = groups.get(connectionId) ?? new Map<string, KeptReading>()
+        if (held.size >= MAX_USAGE_WINDOWS) continue
         held.set(reading.window, reading)
+        groups.set(connectionId, held)
       }
-      if (held.size > 0) this.usage.set(provider, held)
-      // Read on a sign-in this run has not seen yet: it may have changed since.
-      if (held.size > 0) this.usageUnconfirmed.add(provider)
-      const readOn = read.readOn?.[provider]
-      if (held.size > 0 && readOn !== undefined) {
-        this.usageReadOn.set(provider, { tag: readOn, lifeSince: 0 })
+      if (groups.size > 0) {
+        this.usage.set(provider, groups)
+        // Read on a sign-in this run has not seen yet: it may have changed since.
+        this.usageUnconfirmed.set(provider, new Set(groups.keys()))
       }
+      const tags = new Map<string | null, { readonly tag: string; readonly lifeSince: number }>()
+      const legacy = read.readOn?.[provider]
+      if (groups.has(null) && legacy !== undefined) tags.set(null, { tag: legacy, lifeSince: 0 })
+      for (const on of read.readOnConnections ?? []) {
+        if (on.provider === provider && groups.has(on.connectionId))
+          tags.set(on.connectionId, { tag: on.tag, lifeSince: 0 })
+      }
+      if (tags.size > 0) this.usageReadOn.set(provider, tags)
       const seen = new Map<string, UsageWindowSeen>()
       for (const window of read.seen[provider] ?? []) {
         if (seen.size >= MAX_USAGE_WINDOWS) break
@@ -482,13 +524,20 @@ export class ProviderUsage {
     this.aWindowFirstSeenUnkept = false
     const kept = this.deps.usageKept
     if (kept === undefined) return
+    const legacy: Partial<Record<Provider, string>> = {}
+    const scoped: { provider: Provider; connectionId: string; tag: string }[] = []
+    for (const [provider, tags] of this.usageReadOn) {
+      for (const [connectionId, on] of tags) {
+        if (connectionId === null) legacy[provider] = on.tag
+        else scoped.push({ provider, connectionId, tag: on.tag })
+      }
+    }
     try {
       kept.write({
         readings: this.usageAsHeld(),
         seen: this.usageWindowsSeen(),
-        ...(this.usageReadOn.size === 0
-          ? {}
-          : { readOn: Object.fromEntries([...this.usageReadOn].map(([p, on]) => [p, on.tag])) }),
+        ...(Object.keys(legacy).length === 0 ? {} : { readOn: legacy }),
+        ...(scoped.length === 0 ? {} : { readOnConnections: scoped }),
       })
     } catch (error) {
       console.warn(`runtime host could not keep the usage readings: ${errorMessage(error)}`)
@@ -502,29 +551,81 @@ export class ProviderUsage {
    * ({@link takeTheUsage}). Otherwise they are forgotten ({@link forgetTheUsage}).
    */
   doubtTheUsage(provider: Provider): void {
-    const held = this.oneAccountHeld(provider)
-    if (held === undefined || held !== this.knownAccount?.id) {
-      this.forgetTheUsage(provider)
-      return
+    const metadata = this.deps.listConnections?.() ?? []
+    const forgotten = new Set<string | null>()
+    const unconfirmed = this.usageUnconfirmed.get(provider) ?? new Set<string | null>()
+    let moved = false
+    for (const connectionId of this.usage.get(provider)?.keys() ?? []) {
+      if (this.usageAuthMethod(provider, connectionId, metadata) === 'api-key') continue
+      const held = this.oneAccountHeld(provider, connectionId)
+      if (held === undefined || held !== this.knownAccount?.id) forgotten.add(connectionId)
+      else if (!unconfirmed.has(connectionId)) {
+        unconfirmed.add(connectionId)
+        moved = true
+      }
     }
-    if (this.usageUnconfirmed.has(provider)) return
-    this.usageUnconfirmed.add(provider)
-    this.host.providersMoved({ what: 'usage', provider })
+    if (unconfirmed.size > 0) this.usageUnconfirmed.set(provider, unconfirmed)
+    if (forgotten.size > 0) this.forgetTheUsage(provider, forgotten)
+    else if (moved) this.host.providersMoved({ what: 'usage', provider })
   }
 
   /**
    * ⚑ **A provider's readings were measured against a login it no longer runs on**, so they are
    * forgotten — in this run and in what is kept — until the next one arrives, and every window is
    * told. ⚑ For a login this app changed ({@link providerLoginChanged}) and for one the Mac moved
-   * under it (F096, {@link aSignInChanged}).
+   * under it (F096, {@link aSignInChanged}). Only the named connections' readings go when some are
+   * named.
    */
-  forgetTheUsage(provider: Provider): void {
-    this.usageUnconfirmed.delete(provider)
-    this.usageReadOn.delete(provider)
-    this.usageOrderedBy.delete(provider)
-    if (!this.usage.delete(provider)) return
+  forgetTheUsage(provider: Provider, connections?: ReadonlySet<string | null>): void {
+    let moved = false
+    if (connections === undefined) {
+      this.usageUnconfirmed.delete(provider)
+      this.usageReadOn.delete(provider)
+      this.usageOrderedBy.delete(provider)
+      moved = this.usage.delete(provider)
+    } else {
+      for (const connectionId of connections) {
+        this.usageUnconfirmed.get(provider)?.delete(connectionId)
+        this.usageReadOn.get(provider)?.delete(connectionId)
+        this.usageOrderedBy.get(provider)?.delete(connectionId)
+        if (this.usage.get(provider)?.delete(connectionId)) moved = true
+      }
+    }
+    if (!moved) return
     this.keepTheUsage()
     this.host.providersMoved({ what: 'usage', provider })
+  }
+
+  /**
+   * Forget the readings of the connections in `inScope` that ran on a login of `method`: a login
+   * this app changed reaches only the connections that use it.
+   */
+  forgetTheUsageOfALogin(
+    provider: Provider,
+    method: ProviderConnection['authMethod'],
+    inScope: (connectionId: string | null) => boolean,
+  ): void {
+    const metadata = this.deps.listConnections?.() ?? []
+    const changed = new Set(
+      [...(this.usage.get(provider)?.keys() ?? [])].filter((id) => {
+        const known = this.usageAuthMethod(provider, id, metadata)
+        return inScope(id) && (known === null || known === method)
+      }),
+    )
+    this.forgetTheUsage(provider, changed)
+  }
+
+  private usageAuthMethod(
+    provider: Provider,
+    connectionId: string | null,
+    metadata: readonly ProviderConnection[],
+  ): ProviderConnection['authMethod'] | null {
+    if (connectionId === null) return null
+    const row = metadata.find((row) => row.provider === provider && row.id === connectionId)
+    if (row) return row.authMethod
+    for (const method of ['sign-in', 'api-key'] as const)
+      if (connectionId === compatibilityConnectionId(provider, method)) return method
+    return null
   }
 
   /** An exact recorded account, absent, or ambiguous; never infer it from the latest launch. */

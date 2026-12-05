@@ -241,16 +241,16 @@ details[data-cy='provider-version-others'] > summary {
 
 .usage-windows {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: 1fr;
   gap: var(--space-5);
+  border: var(--border-width) solid var(--accent-border-weak);
+  border-radius: var(--radius-sm);
+  background: var(--accent-fill-weak);
 }
 .usage-window {
   position: relative;
   min-width: 0;
   padding: var(--space-5) var(--space-6) var(--space-5) var(--space-20);
-  border: var(--border-width) solid var(--accent-border-weak);
-  border-radius: var(--radius-sm);
-  background: var(--accent-fill-weak);
 }
 .usage-window > .icon {
   position: absolute;

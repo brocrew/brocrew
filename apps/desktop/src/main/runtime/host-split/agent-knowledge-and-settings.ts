@@ -8,6 +8,8 @@ import {
   type AgentIdentity,
   agentName,
   type AgentProviderSet,
+  type ApiKeyStatus,
+  PROVIDER_NAME,
   type RuntimeChangeMessage,
 } from '../../../shared/runtime-ipc'
 import { rowsUnreadOnce } from '../../../shared/rows-unread'
@@ -16,8 +18,14 @@ import {
   providerCatalogue as registeredProviderCatalogue,
   providerDefinitions,
 } from '../../providers/index'
-import type { ProviderConnection, Provider } from '@brobot2/shared'
-import { providerConnections } from '../../connections/runtime'
+import {
+  compatibilityConnectionId,
+  SUPPORTED_PROVIDERS,
+  type ProviderConnection,
+  type Provider,
+} from '@brobot2/shared'
+import { freshConnectionId, providerConnections } from '../../connections/runtime'
+import { ProviderConnectionUnavailable } from '../../connections/records'
 import { DEFAULT_PROFILE_ID } from '../../connections/homes'
 import { theProviderForAnAgentStart } from '../../../shared/agent-roster'
 import { CHECKING_A_FOLDER } from './unclaimed-sessions'
@@ -50,6 +58,7 @@ import type {
   AgentRulesReceipt,
 } from '../../../shared/agent-rules'
 import type {
+  OfferedConnection,
   ProviderLaunchChoices,
   ResolveProviderLaunchInput,
   ResolvedProviderLaunch,
@@ -60,6 +69,7 @@ import {
 } from '../../connections/launch'
 import type { ModelRefusal, ListsAsLastRead } from '../../connections/model-rails'
 import type { HostedSession } from './hosted-session'
+import type { SessionSlot } from './session-slot'
 import type { AgentCreation } from '../agent-creation'
 import type { ConversationInspection } from './conversation-inspection'
 import type { InstructionDecisions } from './instruction-decisions'
@@ -73,13 +83,21 @@ import type { SessionStore } from '../../db/session-store'
 interface AgentKnowledgeAndSettingsHost {
   agentCreation(): AgentCreation
   agentKnowledgeOperations(): Set<Promise<unknown>>
-  checkProviderAuth(provider: Provider, profileId: string, probe?: boolean): Promise<AuthState>
+  apiKeyStatus(provider: Provider): Promise<ApiKeyStatus>
+  checkProviderAuth(
+    provider: Provider,
+    profileId: string,
+    probe?: boolean,
+    connectionId?: string,
+  ): Promise<AuthState>
   conversationInspection(): ConversationInspection
   instructionDecisions(): InstructionDecisions
   mcpServerRequests(): McpServerRequests
   modelCatalogues(): ModelCatalogues
-  modelList(provider: Provider, profileId?: string): Promise<ModelList>
+  modelList(provider: Provider, profileId?: string, connectionId?: string): Promise<ModelList>
   record(session: HostedSession, write: () => void, table?: string): void
+  slots(): ReadonlyMap<string, SessionSlot>
+  theProviderOfConversation(conversation: string): Provider | null
   runningAs(sessionId: string): GivingConversation | null
   theWorldMoved(what: RuntimeChangeMessage['what']): void
 }
@@ -88,12 +106,19 @@ type AgentKnowledgeAndSettingsDeps = {
   readonly store: Pick<
     SessionStore,
     | 'agentIdentityNameById'
+    | 'connectionOf'
     | 'identityOf'
+    | 'modelChoiceOf'
     | 'renameAgentDisplayName'
     | 'setReportedModel'
     | 'whatItRunsOn'
   >
-} & Pick<RuntimeHostDeps, 'listConnections' | 'listProfiles' | 'resolveCwd'>
+} & Pick<RuntimeHostDeps, 'connectionFor' | 'listConnections' | 'listProfiles' | 'resolveCwd'>
+
+/** Whether a sign-in check found no sign-in at all, rather than one that is failing. */
+function noSignInHere(auth: AuthState): boolean {
+  return auth.state === 'absent' && (auth.why ?? 'no-login') === 'no-login'
+}
 
 /** Agent creation reads, own notes and rules, history reads and model settings. */
 export class AgentKnowledgeAndSettings {
@@ -330,28 +355,110 @@ export class AgentKnowledgeAndSettings {
     return this.host.modelCatalogues().setAgentProvider(profileSlug, provider)
   }
 
-  setAgentModelAndEffort(
+  async setAgentModelAndEffort(
     profileSlug: string,
     choice: AgentModelChoice | null,
   ): Promise<ModelChoiceSaved> {
-    return this.host.modelCatalogues().setAgentModelAndEffort(profileSlug, choice)
+    if (choice === null || choice.connectionId === undefined)
+      return this.host.modelCatalogues().setAgentModelAndEffort(profileSlug, choice)
+    const connectionId =
+      this.deps.connectionFor?.(choice.provider, choice.connectionId)?.id ?? choice.connectionId
+    return this.host
+      .modelCatalogues()
+      .setAgentModelAndEffort(profileSlug, { ...choice, connectionId })
   }
 
   agentModelAndEffort(profileSlug: string): AgentModelChoice | null {
     return this.host.modelCatalogues().agentModelAndEffort(profileSlug)
   }
 
-  modelList(provider: Provider, profileId: string = DEFAULT_PROFILE_ID): Promise<ModelList> {
-    return this.host.modelCatalogues().modelList(provider, profileId)
+  async modelList(
+    provider: Provider,
+    profileId: string = DEFAULT_PROFILE_ID,
+    connectionId?: string,
+  ): Promise<ModelList> {
+    if (connectionId === undefined)
+      return this.host.modelCatalogues().modelList(provider, profileId)
+    const selected = this.deps.connectionFor?.(provider, connectionId)?.id ?? connectionId
+    return this.host.modelCatalogues().modelList(provider, profileId, selected)
+  }
+
+  freshConnectionId(provider: Provider, profileId: string, requested?: string): string | undefined {
+    return freshConnectionId(this.deps, provider, profileId, requested)
+  }
+
+  private async launchKeyAuth(provider: Provider): Promise<AuthState> {
+    const key = await this.host.apiKeyStatus(provider)
+    if (!key.set) return { state: 'absent', reason: 'Save an API key.' }
+    if (!key.inUse)
+      return { state: 'absent', reason: key.unreadableReason ?? 'Replace the saved API key.' }
+    if (key.rejected === true) return { state: 'stale', reason: 'Key refused.' }
+    if (key.refusedForBilling !== undefined)
+      return { state: 'absent', reason: 'Add credit or replace the API key.' }
+    return { state: 'usable', login: 'api-key', expiresAt: null }
+  }
+
+  /**
+   * The provider's connections that are set up, each with where it stands: a key whenever one is
+   * saved, and a sign-in unless there is none here. A failing one stays offered, since it may only
+   * need a top-up or a new sign-in.
+   */
+  private async setUpConnections(
+    provider: Provider,
+    profileId: string,
+    judged: { readonly connectionId?: string; readonly auth: AuthState },
+  ): Promise<OfferedConnection[]> {
+    const keySaved = (await this.host.apiKeyStatus(provider)).set
+    const rows = this.providerConnections().filter(
+      (row) => row.provider === provider && (keySaved || row.authMethod !== 'api-key'),
+    )
+    // With no connection asked, the answer already judged is the unchosen connection's.
+    const alreadyJudged = judged.connectionId ?? this.deps.connectionFor?.(provider)?.id
+    const standing = (row: ProviderConnection): Promise<AuthState> | AuthState => {
+      if (row.authMethod === 'api-key') return this.launchKeyAuth(provider)
+      if (row.id === alreadyJudged) return judged.auth
+      return this.host.checkProviderAuth(provider, profileId, false, row.id)
+    }
+    const judge = async (row: ProviderConnection) => ({ ...row, auth: await standing(row) })
+    const offered = await Promise.all(rows.map(judge))
+    return offered.filter(({ authMethod, auth }) => authMethod === 'api-key' || !noSignInHere(auth))
   }
 
   async providerLaunchChoices(
     provider: Provider,
     profileId: string = DEFAULT_PROFILE_ID,
+    connectionId?: string,
   ): Promise<ProviderLaunchChoices> {
-    const list = await this.host.modelList(provider, profileId)
-    const auth = await this.host.checkProviderAuth(provider, profileId)
-    return launchChoicesFor(list, auth)
+    const explicit =
+      connectionId === undefined ? undefined : this.deps.connectionFor?.(provider, connectionId)
+    const selected = explicit?.id ?? connectionId
+    const list =
+      selected === undefined
+        ? await this.host.modelList(provider, profileId)
+        : await this.host.modelList(provider, profileId, selected)
+    const auth =
+      explicit?.id === compatibilityConnectionId(provider, 'api-key')
+        ? await this.launchKeyAuth(provider)
+        : selected === undefined
+          ? await this.host.checkProviderAuth(provider, profileId)
+          : await this.host.checkProviderAuth(provider, profileId, false, selected)
+    const choices = launchChoicesFor(list, auth)
+    if (this.deps.listConnections === undefined) return choices
+    const connections = await this.setUpConnections(provider, profileId, {
+      ...(selected === undefined ? {} : { connectionId: selected }),
+      auth,
+    })
+    const preferred = this.freshConnectionId(provider, profileId, selected)
+    const connection =
+      explicit ??
+      (preferred === undefined
+        ? this.deps.connectionFor?.(provider)
+        : this.deps.connectionFor?.(provider, preferred))
+    return {
+      ...choices,
+      connections,
+      ...(connection === undefined ? {} : { defaultConnectionId: connection.id }),
+    }
   }
 
   resolveProviderLaunch(input: ResolveProviderLaunchInput): ResolvedProviderLaunch {
@@ -363,7 +470,17 @@ export class AgentKnowledgeAndSettings {
         catalogues.itsProvider(profileId),
         () => catalogues.agentModelAndEffort(profileId)?.provider ?? null,
       )
-    return resolveLaunch(input, provider)
+    const resolved = resolveLaunch(input, provider)
+    const selected = this.freshConnectionId(resolved.provider, profileId, input.askedConnectionId)
+    if (selected !== undefined) {
+      const connectionId = this.deps.connectionFor?.(resolved.provider, selected)?.id ?? selected
+      return resolveLaunch(
+        { ...input, askedProvider: resolved.provider, askedConnectionId: connectionId },
+        provider,
+      )
+    }
+    const connection = this.deps.connectionFor?.(resolved.provider)
+    return connection === undefined ? resolved : { ...resolved, connectionId: connection.id }
   }
 
   addHandAddedModel(provider: Provider, model: string): Promise<readonly string[]> {
@@ -378,19 +495,56 @@ export class AgentKnowledgeAndSettings {
     return this.host.modelCatalogues().deleteHandAddedModel(provider, model)
   }
 
-  judgeTheDefaultItNames(
+  async judgeTheDefaultItNames(
     me: string,
     named: Provider | null,
-    asked: { readonly model?: string; readonly effort?: string },
+    asked: { readonly model?: string; readonly effort?: string; readonly connectionId?: string },
   ): Promise<
     | { readonly ok: true; readonly chosen: AgentModelChoice }
     | { readonly ok: false; readonly refusal: ModelRefusal }
   > {
-    return this.host.modelCatalogues().judgeTheDefaultItNames(me, named, asked)
+    const requested = asked.connectionId
+    if (requested === undefined)
+      return this.host.modelCatalogues().judgeTheDefaultItNames(me, named, asked)
+    const qualify = this.deps.connectionFor?.bind(this.deps)
+    if (qualify === undefined) throw new ProviderConnectionUnavailable()
+    const declared = this.providerConnections().find((row) => row.id === requested)
+    const providers = declared === undefined ? SUPPORTED_PROVIDERS : [declared.provider]
+    const candidates = providers.flatMap((provider) => {
+      try {
+        return [qualify(provider, requested)]
+      } catch (error) {
+        if (error instanceof ProviderConnectionUnavailable) return []
+        throw error
+      }
+    })
+    const connection = candidates.length === 1 ? candidates[0] : undefined
+    if (connection === undefined) throw new ProviderConnectionUnavailable()
+    if (named !== null && named !== connection.provider)
+      throw new ProviderConnectionUnavailable(
+        `This connection belongs to ${PROVIDER_NAME[connection.provider]}; the request named ${PROVIDER_NAME[named]}.`,
+      )
+    const judged = await this.host
+      .modelCatalogues()
+      .judgeTheDefaultItNames(me, connection.provider, {
+        ...asked,
+        connectionId: connection.id,
+      })
+    return judged.ok
+      ? { ok: true, chosen: { ...judged.chosen, connectionId: connection.id } }
+      : judged
   }
 
-  theListsAsLastRead(): ListsAsLastRead {
-    return this.host.modelCatalogues().theListsAsLastRead()
+  theListsAsLastRead(sessionId: string): ListsAsLastRead {
+    const slot = this.host.slots().get(sessionId)
+    const provider = this.host.theProviderOfConversation(sessionId)
+    const connectionId =
+      slot?.connectionId === undefined && this.deps.connectionFor !== undefined
+        ? this.deps.store.connectionOf(sessionId)
+        : slot?.connectionId
+    return connectionId == null
+      ? this.host.modelCatalogues().theListsAsLastRead()
+      : this.host.modelCatalogues().theListsAsLastRead(provider ?? undefined, connectionId)
   }
 
   theSelectedModel(
@@ -398,8 +552,11 @@ export class AgentKnowledgeAndSettings {
     /** The identity whose default is asked — `null` for a conversation no identity holds. */
     profileSlug: string | null,
     named: { readonly model?: string; readonly effort?: string },
+    connectionId?: string,
   ): Promise<SelectedModel> {
-    return this.host.modelCatalogues().theSelectedModel(provider, profileSlug, named)
+    return connectionId === undefined
+      ? this.host.modelCatalogues().theSelectedModel(provider, profileSlug, named)
+      : this.host.modelCatalogues().theSelectedModel(provider, profileSlug, named, connectionId)
   }
 
   /**

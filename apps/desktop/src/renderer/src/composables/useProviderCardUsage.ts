@@ -1,5 +1,6 @@
 import { computed, type Ref } from 'vue'
-import { currentUsageWarnings } from '../lib/current-usage-warnings'
+import { compatibilityConnectionId, type Provider } from '@brobot2/shared'
+import { connectionUsageWarning, currentUsageWarnings } from '../lib/current-usage-warnings'
 import {
   limitsDisplayLabel,
   limitsDisplayWords,
@@ -19,6 +20,7 @@ import type { ProviderCondition } from '../../../shared/provider-limit'
 import type { ProviderUsageReading } from '../../../shared/runtime-ipc'
 
 interface UsageProps {
+  provider: Provider
   limit: ProviderCondition | null
   limitsRead: boolean | null
   limitsDisplay?: LimitsDisplayState
@@ -90,25 +92,31 @@ export function useProviderCardUsage(props: Readonly<UsageProps>, name: Readonly
       : limitsDisplayWords.condition(words, reading.evaluatedAt)
   })
 
-  /** ⚑ Each window's newest reading, in words — `null` before the read lands. */
-  const readingLines = computed(() =>
-    props.readings === null
-      ? null
-      : props.readings.map((reading) => {
-          const time = timeGone(reading, props.clock)
-          return {
-            key: reading.window,
-            text: readingSays(reading, props.clock),
-            status: readingStatus(reading, props.clock),
-            title: readingTitle(reading, props.clock),
-            time,
-            paceTitle:
-              time === null || reading.usedPercent === null
-                ? ''
-                : `${String(Math.round(reading.usedPercent))}% used; ${String(Math.round(time.fraction * 100))}% of the window’s time gone.`,
-          }
-        }),
+  const signInReadings = computed(() => {
+    const connectionId = compatibilityConnectionId(props.provider, 'sign-in')
+    return props.readings?.filter((reading) => reading.connectionId === connectionId) ?? null
+  })
+  const signInUsage = computed(() => connectionUsageWarning(signInReadings.value, props.clock))
+
+  const readingLines = computed(
+    () =>
+      signInReadings.value?.map((reading) => {
+        const time = timeGone(reading, props.clock)
+        const fullText = readingSays(reading, props.clock)
+        return {
+          key: reading.window,
+          text: readingSays(reading, props.clock, 'compact'),
+          fullText,
+          status: readingStatus(reading, props.clock),
+          title: `${fullText}\n${readingTitle(reading, props.clock)}`,
+          time,
+          paceTitle:
+            time === null || reading.usedPercent === null
+              ? ''
+              : `${String(Math.round(reading.usedPercent))}% used; ${String(Math.round(time.fraction * 100))}% of the window’s time gone.`,
+        }
+      }) ?? null,
   )
 
-  return { usage, atItsLimit, readingLines }
+  return { usage, atItsLimit, signInReadings, signInUsage, readingLines }
 }

@@ -53,6 +53,7 @@ export const conversationCommands = [
   z.object({
     kind: z.literal('createSession'),
     provider: providerSchema,
+    connectionId: z.string().optional(),
     /** Absent/blank means the profile's own home. */
     cwd: z.string().optional(),
     /**
@@ -197,7 +198,11 @@ export const conversationCommands = [
     kind: z.literal('setSessionSetting'),
     sessionId,
     body: z.discriminatedUnion('kind', [
-      z.object({ kind: z.literal('model'), value: z.string().min(1).max(120).optional() }),
+      z.object({
+        kind: z.literal('model'),
+        value: z.string().min(1).max(120).optional(),
+        connectionId: z.string().min(1).optional(),
+      }),
       z.object({ kind: z.literal('reasoningEffort'), value: z.string().min(1).max(60).optional() }),
       // Only `true` is accepted: turning plan mode OFF is the go-ahead and has its own command,
       // which sends a message with it. `z.literal(true)` makes that a REJECTED command at the

@@ -84,7 +84,6 @@ describe('a Codex sign-in Codex refused is said as signed out, never Ready', () 
         completed: Promise.resolve({ success: true, state: ready }),
         cancel: async () => {},
       }),
-      bringTheKeyToItsHomes: async () => null,
       replaceARefusedCopy: async () => 'not-tried',
     }
     let counter = 0

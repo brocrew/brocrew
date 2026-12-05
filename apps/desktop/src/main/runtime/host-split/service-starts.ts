@@ -230,12 +230,14 @@ export class ServiceStarts {
     provider: Provider,
     asked: AgentModelChoice | null = null,
     withStandingRoot = true,
+    connectionId?: string,
   ): string {
     return this.serviceConversations.recordTheServiceConversation(
       profile,
       provider,
       asked,
       withStandingRoot,
+      connectionId,
     )
   }
 

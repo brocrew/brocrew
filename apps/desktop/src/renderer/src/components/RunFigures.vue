@@ -12,10 +12,12 @@ const props = defineProps<{
   memory: Fact<string>
   /** Where the model and effort came from, added to their titles. */
   from?: { readonly model?: string; readonly effort?: string }
-  /** The picker to open, or none where the run cannot be changed here. */
+  /** The picker to open, or none where the run cannot be looked at here. A picker that
+   * cannot change the run (`canChange: false`) only shows the model, and leaves the effort plain. */
   pick?: {
     readonly panelId: string | undefined
     readonly open: boolean
+    readonly canChange?: boolean
     choose(event: MouseEvent, at: 'model' | 'effort'): void
   } | null
   /** The card's words: a missing figure is left out, except a model that can be picked, which
@@ -33,6 +35,7 @@ const FIGURES = [
 
 const figures = computed(() =>
   FIGURES.map(([key, label, icon]) => {
+    const canChange = props.pick?.canChange !== false
     const fact = props[key]
     const from = key === 'memory' ? undefined : props.from?.[key]
     const choose = key === 'model' && fact.value === null && !!props.pick && props.cardWords
@@ -58,8 +61,12 @@ const figures = computed(() =>
       missing: fact.value === null && !choose,
       title,
       named: props.cardWords ? undefined : title,
-      pickable: key !== 'memory' && !!props.pick,
-      ask: choose ? 'Choose a model' : `Change ${key}, now ${shown}`,
+      pickable: key === 'model' ? !!props.pick : key === 'effort' && !!props.pick && canChange,
+      ask: choose
+        ? canChange
+          ? 'Choose a model'
+          : 'View models'
+        : `${canChange ? 'Change' : 'View'} ${key}, now ${shown}`,
     }
   }),
 )

@@ -18,11 +18,10 @@ import type { DeleteOutcome, DeletePart, DeleteVerdict } from '../../../shared/c
 import { PROVIDER_NAME } from '../../../shared/runtime-ipc'
 import type { RuntimeChangeMessage } from '../../../shared/runtime-ipc'
 import { LinkAnswers } from '../link-answers'
-import type { WorkRow } from '../../db/session-store'
+import type { ResumableSession, WorkRow } from '../../db/session-store'
 import { type WhatMadeItFalse } from '../reply-rails'
 import type { PieceAConversationGave } from '../../../shared/task-contracts'
 import { REQUEST_IS_OPEN } from '../../../shared/questions'
-import { DEFAULT_PROFILE_ID } from '../../connections/homes'
 import { type HostedSession } from './hosted-session'
 import { type SetAsideFor } from './reopens'
 import { NEWER_WORDS_AFTER_A_DELETE } from './wakes-and-restarts'
@@ -33,7 +32,7 @@ import { LibraryImport } from './library-import'
 import { type TakeBackReady, type PieceEndings } from './piece-endings'
 import type { ServiceStarts } from './service-starts'
 
-type DeleteAndArchiveDeps = Pick<RuntimeHostDeps, 'providerHomePath' | 'resourcesRoot' | 'store'>
+type DeleteAndArchiveDeps = Pick<RuntimeHostDeps, 'resourcesRoot' | 'store'>
 
 /** What DeleteAndArchive reaches in RuntimeHost, each read only when called. */
 interface DeleteAndArchiveHost {
@@ -45,6 +44,9 @@ interface DeleteAndArchiveHost {
   moveThePersons(): void
   normalPoolsInTree(tree: readonly string[]): readonly { identity: string; giver: string }[]
   pieceNamed(spelled: string): WorkRow | null
+  providerHomeFor(
+    row: Pick<ResumableSession, 'sessionId' | 'adoptedAt' | 'profileId' | 'provider'>,
+  ): string
   settleBeforeUse(owner: string): Promise<void>
   settlePieceBeforeUse(spelled: string): Promise<void>
   settledForAPersonsWrite(conversation: string): Promise<void>
@@ -212,7 +214,7 @@ export class DeleteAndArchive {
         )
         continue
       }
-      const home = this.deps.providerHomePath(row.provider, row.profileId ?? DEFAULT_PROFILE_ID)
+      const home = this.host.providerHomeFor(row)
       const sessions = this.deps.store.providerSessionsOf(conversation)
       const files = providerFilesOf(row.provider, home, sessions)
       if (files.length > 0) {
@@ -450,7 +452,7 @@ export class DeleteAndArchive {
         if (part === undefined || part.kind === 'records') continue
         const row = this.deps.store.recordedOne(part.conversation)
         if (row === null) continue
-        const home = this.deps.providerHomePath(row.provider, row.profileId ?? DEFAULT_PROFILE_ID)
+        const home = this.host.providerHomeFor(row)
         const leftHere = await removeFromHome(home, part.paths)
         left.push(...leftHere)
         if (leftHere.length === 0) removed.push(id)

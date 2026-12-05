@@ -35,7 +35,7 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', outside))
     </button>
     <div v-if="open" class="options-menu" role="menu" :aria-label="`${name} options`">
       <button type="button" role="menuitem" data-cy="provider-set-up" @click="setup">
-        Set up {{ name }}
+        Change sign-in or key
       </button>
     </div>
   </div>

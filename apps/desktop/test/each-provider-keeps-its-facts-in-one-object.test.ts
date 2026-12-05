@@ -32,7 +32,11 @@ const conflictFor = (provider: Provider) =>
   `at a time, because ${provider} sends its browser redirect to one fixed port on this machine. ` +
   'Finish or cancel that one, then try again.'
 
-/** What sign-in and keys were built from before the facts moved into one object, written out. */
+/**
+ * What sign-in and keys were built from before the facts moved into one object, written out. The
+ * auth members are a connection's own: no key is carried to every home, and each says whether a
+ * sign-in is held.
+ */
 const AS_BEFORE = {
   claude: {
     authPolicy: claudeAuthPolicy,
@@ -49,13 +53,13 @@ const AS_BEFORE = {
     ],
     launch: { freshTimeoutMs: 15_000, resumeTimeoutMs: 15_000 },
     auth: [
-      'bringTheKeyToItsHomes',
       'check',
       'credentialHome',
       'probe',
       'replaceARefusedCopy',
       'reprovision',
       'signIn',
+      'signInHeld',
     ],
   },
   codex: {
@@ -69,14 +73,7 @@ const AS_BEFORE = {
       ['the CODEX_HOME this shell redirects to', 'the folder Codex is set to keep its files in'],
     ],
     launch: { freshTimeoutMs: 15_000, resumeTimeoutMs: 60_000 },
-    auth: [
-      'bringTheKeyToItsHomes',
-      'check',
-      'credentialHome',
-      'replaceARefusedCopy',
-      'reprovision',
-      'signIn',
-    ],
+    auth: ['check', 'credentialHome', 'replaceARefusedCopy', 'reprovision', 'signIn', 'signInHeld'],
   },
 } as const
 

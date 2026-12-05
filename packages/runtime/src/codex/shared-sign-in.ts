@@ -1,6 +1,7 @@
 import {
   type FSWatcher,
   mkdirSync,
+  readFileSync,
   readlinkSync,
   realpathSync,
   renameSync,
@@ -48,6 +49,11 @@ function theWorkspaceSignIn(managedRoot: string): string {
   return join(managedRoot, 'codex-sign-ins', 'workspace', AUTH_FILE)
 }
 
+/** The home containing the published sign-in, for a probe that does not join another home. */
+export function codexSignInHome(managedRoot: string): string {
+  return dirname(theWorkspaceSignIn(managedRoot))
+}
+
 /** The file the workspace's sign-in is, behind any link; null while there is none. */
 function theWorkspaceFile(managedRoot: string): string | null {
   try {
@@ -93,6 +99,10 @@ interface ShareOptions {
   readonly ownHome: string
   /** The temporary home where the workspace's browser sign-in succeeded. */
   readonly completedSignInHome?: string
+  /** Whether Settings may publish an existing login without a completed browser sign-in. */
+  readonly settingsMayPublish?: boolean
+  /** An explicitly selected sign-in replaces a legacy on-disk key with the published account. */
+  readonly authMethod?: 'sign-in'
   readonly link?: LinkMaker
   readonly platform?: NodeJS.Platform
 }
@@ -132,18 +142,38 @@ export async function shareCodexSignIn(
   const link = (target: string, path: string): boolean => linked(given, platform, target, path)
   const own = resolve(opts.ownHome)
   const isOwn = resolve(providerHome) === own
+  const settingsMayPublish = opts.settingsMayPublish !== false
   const place = theWorkspaceSignIn(opts.managedRoot)
   // An agent that starts before BroBot's own has: the workspace's sign-in comes from Settings.
-  if (!isOwn && theWorkspaceFile(opts.managedRoot) === null && statOrNull(own)?.isDirectory()) {
+  if (
+    settingsMayPublish &&
+    !isOwn &&
+    theWorkspaceFile(opts.managedRoot) === null &&
+    statOrNull(own)?.isDirectory()
+  ) {
     await withProviderHomeLock(own, () => takeTheSettingsSignIn(own, opts.managedRoot, link))
   }
   return await withProviderHomeLock(providerHome, () => {
-    if (isOwn && takeTheSettingsSignIn(own, opts.managedRoot, link, opts.completedSignInHome))
+    if (
+      isOwn &&
+      (settingsMayPublish || opts.completedSignInHome !== undefined) &&
+      takeTheSettingsSignIn(
+        own,
+        opts.managedRoot,
+        link,
+        opts.completedSignInHome,
+        settingsMayPublish,
+      )
+    )
       return 'joined'
     const dest = join(providerHome, AUTH_FILE)
     const was = lstatOrNull(dest)
     const bytes = was?.isFile() === true && was.size <= AUTH_FILE_MAX ? readOrNull(dest) : null
-    if (codexAccountOf(bytes?.toString('utf8') ?? '') === 'api-key') return 'unchanged'
+    if (
+      opts.authMethod !== 'sign-in' &&
+      codexAccountOf(bytes?.toString('utf8') ?? '') === 'api-key'
+    )
+      return 'unchanged'
     // A link that leads nowhere is no sign-in.
     if (lstatOrNull(dest)?.isSymbolicLink() === true && statOrNull(dest) === null) unlinkSync(dest)
     const held = lstatOrNull(dest)
@@ -163,11 +193,16 @@ export async function shareCodexSignIn(
     // kept in step in this run that Codex renewed is passed on first; any other is replaced.
     if (keptInStep.has(resolve(providerHome))) passOnARenewal(resolve(providerHome))
     const workspace = theWorkspaceFile(opts.managedRoot)
-    const kept = workspace === null ? null : readOrNull(workspace)
+    const kept =
+      opts.authMethod === 'sign-in'
+        ? readFileSync(place)
+        : workspace === null
+          ? null
+          : readOrNull(workspace)
     if (kept !== null && !(readOrNull(dest)?.equals(kept) ?? false)) {
       writeAtomicallySync(dest, kept, { mode: 0o600 })
     }
-    keepInStep(providerHome, opts.managedRoot, isOwn)
+    keepInStep(providerHome, opts.managedRoot, isOwn && settingsMayPublish)
     return 'joined'
   })
 }
@@ -181,6 +216,7 @@ function takeTheSettingsSignIn(
   managedRoot: string,
   link: (target: string, path: string) => boolean,
   completedSignInHome?: string,
+  settingsMayPublish = true,
 ): boolean {
   const dest = join(own, AUTH_FILE)
   const place = theWorkspaceSignIn(managedRoot)
@@ -233,7 +269,7 @@ function takeTheSettingsSignIn(
     } else {
       writeAtomicallySync(into, bytes, { mode: 0o600 })
       if (completedSignInHome !== undefined) writeAtomicallySync(dest, bytes, { mode: 0o600 })
-      keepInStep(own, managedRoot, true)
+      keepInStep(own, managedRoot, settingsMayPublish)
     }
   }
   if (completedSignInHome !== undefined) passOnTheWorkspaceSignIn(own, managedRoot, bytes)

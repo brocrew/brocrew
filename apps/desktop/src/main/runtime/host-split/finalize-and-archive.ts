@@ -1,4 +1,5 @@
 import type { HostedSession } from './hosted-session'
+import { sessionSignInKey } from './sign-ins'
 import { errorMessage } from '@brobot2/runtime/wire-values'
 import { type SessionEnding, terminalFor } from '../session-disclosures'
 import { RecordWriteFailed } from '../record-write'
@@ -52,7 +53,7 @@ interface FinalizeAndArchiveHost {
   armItsWakeUpAtItsStop(session: HostedSession): void
   aServiceMayTakeItsNext(conversation: string): void
   close(sessionId: string, by: Caller): Promise<void>
-  copyHomeWhenIdle(provider: Provider, profileId: string): Promise<void>
+  copyHomeWhenIdle(provider: Provider, key: string): Promise<void>
   ensureRunning(sessionId: string, window: RuntimeEventSink | null): Promise<string>
   forgetItsWakeUp(conversation: string): void
   handOnWhatItHeld(session: HostedSession): void
@@ -210,7 +211,7 @@ export class FinalizeAndArchive {
     // The reservation goes with the session: the id is free again only once nothing is left to own.
     this.host.slots().delete(session.id)
     void Promise.resolve(session.terminated).then(
-      () => this.host.copyHomeWhenIdle(session.provider, session.profileId),
+      () => this.host.copyHomeWhenIdle(session.provider, sessionSignInKey(session)),
       () => undefined,
     )
     // ⚑ **D-019 · stopped: only its ledger speaks for it now**, read afresh when it is next asked.

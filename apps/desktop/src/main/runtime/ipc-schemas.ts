@@ -38,6 +38,15 @@ export const runtimeCommandSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('capabilities') }),
   z.object({ kind: z.literal('providerCatalogue') }),
   z.object({ kind: z.literal('providerConnections') }),
+  z
+    .object({
+      kind: z.literal('updateProviderConnection'),
+      provider: providerSchema,
+      connectionId: z.string().min(1),
+      name: z.string(),
+      description: z.string().nullable(),
+    })
+    .strict(),
   /**
    * Which profiles exist (167). Parameterless for the same reason again, and one more: the renderer
    * has nothing to narrow the answer WITH — it is asking precisely because it does not know what
@@ -56,6 +65,7 @@ export const runtimeCommandSchema = z.discriminatedUnion('kind', [
     kind: z.literal('checkProviderAuth'),
     provider: providerSchema,
     profileId,
+    connectionId: z.string().min(1).optional(),
     probe: z.boolean().optional(),
   }),
   z.object({
@@ -63,8 +73,18 @@ export const runtimeCommandSchema = z.discriminatedUnion('kind', [
     provider: providerSchema,
     statusOnly: z.boolean().optional(),
   }),
-  z.object({ kind: z.literal('reprovisionProviderAuth'), provider: providerSchema, profileId }),
-  z.object({ kind: z.literal('signInProvider'), provider: providerSchema, profileId }),
+  z.object({
+    kind: z.literal('reprovisionProviderAuth'),
+    provider: providerSchema,
+    profileId,
+    connectionId: z.string().min(1).optional(),
+  }),
+  z.object({
+    kind: z.literal('signInProvider'),
+    provider: providerSchema,
+    profileId,
+    connectionId: z.string().min(1).optional(),
+  }),
   z.object({ kind: z.literal('cancelProviderSignIn'), provider: providerSchema, profileId }),
   // ⛔ **508 · the SHARED `sessionId` schema and never a fresh `z.string()`.** `wire-bounds.test.ts`
   // asserts an exact, ordered list of every `z.string()` between the `sessionId` declaration and
@@ -245,6 +265,7 @@ export const runtimeCommandSchema = z.discriminatedUnion('kind', [
       provider: providerSchema.nullable(),
       model: z.string().min(1).max(120).nullable(),
       effort: z.string().min(1).max(60).nullable(),
+      connectionId: z.string().optional(),
     })
     .refine(
       (command) =>
@@ -259,8 +280,18 @@ export const runtimeCommandSchema = z.discriminatedUnion('kind', [
    * 🔴 **D-042 · R3 — the one list a person picks from**: a provider off the closed enum and the
    * `isPathSegment`-checked profile, absent meaning BroBot's own — the credential gestures' shape.
    */
-  z.object({ kind: z.literal('modelList'), provider: providerSchema, profileId }),
-  z.object({ kind: z.literal('providerLaunchChoices'), provider: providerSchema, profileId }),
+  z.object({
+    kind: z.literal('modelList'),
+    provider: providerSchema,
+    profileId,
+    connectionId: z.string().min(1).optional(),
+  }),
+  z.object({
+    kind: z.literal('providerLaunchChoices'),
+    provider: providerSchema,
+    profileId,
+    connectionId: z.string().min(1).optional(),
+  }),
   resolveProviderLaunchSchema(profileId),
   /**
    * ⚑ **D-042 · R3 — a model a person adds to, or takes off, a provider's list** — bounded as

@@ -25,11 +25,11 @@ import {
   judgeAgainstTheList,
   theListsSpelling,
 } from '../../../shared/model-choice'
-import type { Provider } from '@brobot2/shared'
+import { additionalConnectionId, type Provider } from '@brobot2/shared'
 import type { RecordedSession, SessionStore } from '../../db/session-store'
 import { whyNoSettingForItsNextStart } from './reopens'
 import type { HostedSession } from './hosted-session'
-import type { SessionSlot } from './session-slot'
+import { onItsWayOut, type SessionSlot } from './session-slot'
 import type { ModelCatalogues } from '../../connections/catalogues'
 import type { RuntimeHostDeps } from '../host-dependencies'
 import type { SessionSettingRows } from '../../database/session-settings'
@@ -49,16 +49,17 @@ interface SessionSettingsHost {
   settingRows(): SessionSettingRows
   require(sessionId: string, by: Caller): HostedSession
   stateMayHaveMoved(conversation: string): void
+  theOneInItsPlace(sessionId: string): string
   thePairItRunsOn(conversation: string): ModelAndEffort | null
   theWorldMoved(what: RuntimeChangeMessage['what']): void
 }
 
 type SessionSettingsDeps = {
-  readonly store: Pick<SessionStore, 'findLive' | 'recordedOne' | 'whatItRunsOn'>
-} & Pick<RuntimeHostDeps, 'readProviderConfig'>
+  readonly store: Pick<SessionStore, 'connectionOf' | 'findLive' | 'recordedOne' | 'whatItRunsOn'>
+} & Pick<RuntimeHostDeps, 'connectionFor' | 'readProviderConfig'>
 
 type SettingChange =
-  | { kind: 'model'; model: string | undefined }
+  | { kind: 'model'; model: string | undefined; connectionId?: string }
   | { kind: 'reasoningEffort'; effort: string | undefined }
   | { kind: 'planMode'; on: boolean }
 
@@ -66,7 +67,11 @@ type SettingChange =
 interface PendingPick {
   readonly sessionId: string
   /** What they picked; a part only a provider's list could name is left out. */
-  readonly picked: { readonly model?: string; readonly effort?: string }
+  readonly picked: {
+    readonly model?: string
+    readonly effort?: string
+    readonly connectionId?: string
+  }
   /** Set once the quit has saved it: its change then touches nothing more and answers this. */
   keptByTheQuit?: SessionSettingChanged
 }
@@ -183,6 +188,12 @@ export class SessionSettings {
     change: SettingChange,
     by: Caller,
   ): Promise<SessionSettingChanged> {
+    sessionId = this.host.theOneInItsPlace(sessionId)
+    const starting = this.host.slots().get(sessionId)
+    if (starting?.session === null && !onItsWayOut(starting)) {
+      await Promise.allSettled([starting.arrived])
+      sessionId = this.host.theOneInItsPlace(sessionId)
+    }
     // ⛔ **Gated before anything is asked**: a caller this door refuses costs no provider list (a
     // list is a launch, `070`). ⚑ Asked again below, after the naming's await.
     if (change.kind !== 'planMode' && this.aSettingForItsNextStart(sessionId, by) === null) {
@@ -229,8 +240,39 @@ export class SessionSettings {
     const provider =
       this.host.slots().get(sessionId)?.session?.provider ??
       this.deps.store.recordedOne(sessionId)?.provider
-    const model = change.model ?? (provider && theDefaultByName(provider)?.model)
-    return model === undefined ? {} : { model }
+    const connectionId = change.connectionId ?? this.deps.store.connectionOf(sessionId)
+    const model =
+      change.model ??
+      (provider && additionalConnectionId(provider, connectionId) === undefined
+        ? theDefaultByName(provider)?.model
+        : undefined)
+    return model === undefined
+      ? {}
+      : {
+          model,
+          ...(change.connectionId === undefined ? {} : { connectionId: change.connectionId }),
+        }
+  }
+
+  /** What a person's change names, as the row keeps it: the model with its connection, and the effort. */
+  private theChoiceNamed(
+    named:
+      | { kind: 'model'; model: string; effort?: string | null; connectionId?: string }
+      | { kind: 'reasoningEffort'; effort: string | null },
+    requestedConnection: string | undefined,
+  ) {
+    return {
+      ...(named.kind === 'model'
+        ? {
+            model: named.model,
+            ...(requestedConnection === undefined ? {} : { connectionId: requestedConnection }),
+          }
+        : {}),
+      ...(named.kind === 'reasoningEffort' || named.effort !== undefined
+        ? { effort: named.effort ?? null }
+        : {}),
+      at: this.host.now(),
+    }
   }
 
   private async applyTheSetting(
@@ -239,15 +281,23 @@ export class SessionSettings {
     by: Caller,
     press?: { readonly pressed: string; readonly pick: PendingPick },
   ): Promise<SessionSettingChanged> {
-    const { named, list } =
+    const { named, list, provider } =
       change.kind === 'planMode'
-        ? { named: change, list: null }
+        ? { named: change, list: null, provider: undefined }
         : await this.theSettingNamed(sessionId, change)
+    sessionId = this.host.theOneInItsPlace(sessionId)
     if (press?.pick.keptByTheQuit !== undefined) return press.pick.keptByTheQuit
     // A press of the same setting made while this one's list was read is the later one, and stands:
     // this one writes nothing and answers the settings as they are.
     const overtaken =
       press !== undefined && this.newestSettingPress.get(press.pressed) !== press.pick
+    const currentProvider =
+      this.host.slots().get(sessionId)?.session?.provider ??
+      this.deps.store.recordedOne(sessionId)?.provider
+    if (!overtaken && provider !== undefined && currentProvider !== provider) {
+      throw new Error('Provider changed. Pick again.')
+    }
+    const requestedConnection = named.kind === 'model' ? named.connectionId : undefined
     // ⚑ **D-017b · a conversation nothing runs takes the model or the effort on its row**, for its
     // next start — ⛔ never plan mode: a start leaves planning (R99), so a plan asked for now would
     // be taken away by the start that carries it.
@@ -259,18 +309,26 @@ export class SessionSettings {
       // ⚑ A new model's effort, when the one it ran at is not one the model offers. 🔴 **682 ·
       // `R31c` — a PERSON set this conversation's model or effort**, as the live arms do.
       if (!overtaken) {
-        await this.host.settingRows().keepAPersonsChoice(sessionId, {
-          ...(named.kind === 'model' ? { model: named.model } : {}),
-          ...(named.kind === 'reasoningEffort' || named.effort !== undefined
-            ? { effort: named.effort ?? null }
-            : {}),
-          at: this.host.now(),
-        })
+        await this.host
+          .settingRows()
+          .keepAPersonsChoice(sessionId, this.theChoiceNamed(named, requestedConnection))
       }
       const row = this.deps.store.findLive(sessionId)
+      const connectionId = this.deps.store.connectionOf(sessionId)
       const pair = row?.model == null ? null : { model: row.model, effort: row.reasoningEffort }
+      const settings = this.theRowsSettings(sessionId)
       return {
-        settings: this.theRowsSettings(sessionId),
+        settings:
+          connectionId === null
+            ? settings
+            : {
+                ...settings,
+                nextConnection: {
+                  connectionId,
+                  model: row?.model ?? null,
+                  effort: settings.reasoningEffort,
+                },
+              },
         thePick:
           list === null || overtaken
             ? null
@@ -279,6 +337,33 @@ export class SessionSettings {
     }
     const session = this.host.require(sessionId, by)
     if (overtaken) return { settings: settingsDisclosure(session), thePick: null }
+    const nextConnection = requestedConnection ?? this.deps.store.connectionOf(sessionId)
+    if (
+      named.kind !== 'planMode' &&
+      nextConnection != null &&
+      nextConnection !== session.connection?.id
+    ) {
+      await this.host.recordCommand(
+        session,
+        () =>
+          this.host
+            .settingRows()
+            .keepAPersonsChoice(sessionId, this.theChoiceNamed(named, requestedConnection)),
+        'provider_session',
+      )
+      const row = this.deps.store.whatItRunsOn(sessionId)
+      const thePick =
+        list === null
+          ? null
+          : await this.aPersonPickedItFor(
+              session.provider,
+              session.profileId,
+              row?.model == null ? null : { model: row.model, effort: row.reasoningEffort },
+              list,
+            )
+      this.host.publishStateIfChanged(session)
+      return { settings: settingsDisclosure(session), thePick }
+    }
     switch (named.kind) {
       case 'model':
         await session.handle.setModel(named.model)
@@ -294,6 +379,7 @@ export class SessionSettings {
             return this.host.settingRows().keepAPersonsChoice(sessionId, {
               effort: reasoningEffort.requested ?? null,
               model: model.requested ?? null,
+              ...(requestedConnection === undefined ? {} : { connectionId: requestedConnection }),
               at: this.host.now(),
             })
           },
@@ -369,41 +455,56 @@ export class SessionSettings {
   private async theSettingNamed(
     sessionId: string,
     change:
-      | { kind: 'model'; model: string | undefined }
+      | { kind: 'model'; model: string | undefined; connectionId?: string }
       | { kind: 'reasoningEffort'; effort: string | undefined },
   ): Promise<{
     readonly named:
-      | { kind: 'model'; model: string; effort?: string | null }
+      | { kind: 'model'; model: string; effort?: string | null; connectionId?: string }
       | { kind: 'reasoningEffort'; effort: string | null }
     readonly list: TheListAsked
+    readonly provider: Provider
   }> {
     const live = this.host.slots().get(sessionId)?.session ?? null
     const row = live === null ? this.deps.store.recordedOne(sessionId) : null
     const provider = live?.provider ?? row?.provider
     if (provider === undefined) throw new Error('there is no record of this conversation here')
+    const requestedConnection =
+      change.kind === 'model' && change.connectionId !== undefined
+        ? (this.deps.connectionFor?.(provider, change.connectionId)?.id ?? change.connectionId)
+        : undefined
+    const connectionId = requestedConnection ?? this.deps.store.connectionOf(sessionId)
+    const scope: [] | [string] = connectionId == null ? [] : [connectionId]
     const list = await this.host
       .modelCatalogues()
-      .theListFor(provider, live?.profileId ?? row?.profileId ?? DEFAULT_PROFILE_ID)
+      .theListFor(provider, live?.profileId ?? row?.profileId ?? DEFAULT_PROFILE_ID, ...scope)
     if (change.kind === 'reasoningEffort' && change.effort !== undefined) {
-      return { named: { kind: 'reasoningEffort', effort: change.effort }, list }
+      return { named: { kind: 'reasoningEffort', effort: change.effort }, list, provider }
     }
     const said = (effort: string | null | undefined): string | null => {
       if (effort !== undefined) return effort
       throw new Error("Couldn't read the default. Choose an effort by name.")
     }
     const effortOf = (model: string): string | null =>
-      said(this.host.modelCatalogues().theEffortOfAModelNamedAlone(list, provider, model))
-    const runs = this.host.thePairItRunsOn(sessionId)
+      said(this.host.modelCatalogues().theEffortOfAModelNamedAlone(list, provider, model, ...scope))
+    const next = live?.nextConnectionPick()
+    const runs =
+      next === undefined
+        ? this.host.thePairItRunsOn(sessionId)
+        : next.model === null
+          ? null
+          : { model: next.model, effort: next.effort }
     if (change.kind === 'reasoningEffort') {
       return {
         named: { kind: 'reasoningEffort', effort: runs === null ? null : effortOf(runs.model) },
         list,
+        provider,
       }
     }
     const model =
       change.model ??
-      this.host.modelCatalogues().theProvidersDefaultIn(list, provider, runs?.effort ?? undefined)
-        ?.model
+      this.host
+        .modelCatalogues()
+        .theProvidersDefaultIn(list, provider, runs?.effort ?? undefined, ...scope)?.model
     if (model === undefined) {
       throw new Error("Couldn't read the default. Choose a model by name.")
     }
@@ -420,9 +521,14 @@ export class SessionSettings {
           ? effort
           : said(theEffortWhenNoneIsNamed(itsRow, list.rows))
     return {
-      named:
-        follows === effort ? { kind: 'model', model } : { kind: 'model', model, effort: follows },
+      named: {
+        kind: 'model',
+        model,
+        ...(follows === effort ? {} : { effort: follows }),
+        ...(requestedConnection === undefined ? {} : { connectionId: requestedConnection }),
+      },
       list,
+      provider,
     }
   }
 
@@ -506,7 +612,8 @@ export class SessionSettings {
    * stale view says why nothing moved.
    */
   private aSettingForItsNextStart(sessionId: string, by: Caller): RecordedSession | null {
-    if (this.host.slots().has(sessionId)) return null
+    const slot = this.host.slots().get(sessionId)
+    if (slot !== undefined && !onItsWayOut(slot)) return null
     const row = this.deps.store.recordedOne(sessionId)
     if (row === null) throw new Error('there is no record of this conversation here')
     if (!aPersonIsAsking(by)) {

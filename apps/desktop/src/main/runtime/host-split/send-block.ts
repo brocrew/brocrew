@@ -1,4 +1,5 @@
 import type { QueuedMessage } from '../queued-message'
+import { sessionSignInKey } from './sign-ins'
 import type { AskHandoffInput } from '../../../shared/ask-delivery-contracts'
 import type { HostedSession, ProviderHandover } from './hosted-session'
 import type {
@@ -352,7 +353,7 @@ export class SendBlock {
       if (
         how.ifItLosesTheRace === 'hold-it' &&
         (aPersonIsAsking(by) ||
-          this.host.homeCopies.get(session.provider)?.get(session.profileId)?.state ===
+          this.host.homeCopies.get(session.provider)?.get(sessionSignInKey(session))?.state ===
             'pending') &&
         this.host.aReopenCarriesIt(error, by, session)
       ) {

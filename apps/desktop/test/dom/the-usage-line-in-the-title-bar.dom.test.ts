@@ -4,12 +4,23 @@ import { defineComponent, h, nextTick, provide } from 'vue'
 import { PROVIDER_DESCRIPTORS } from '@brobot2/shared'
 import { createDesktopProviderApi } from '../../src/renderer/src/client-provider/desktop'
 import { CLIENT_PROVIDERS } from '../../src/renderer/src/client-provider/injection'
-import { providersBridge } from '../../look/fixtures/providers'
+import { providerConnectionFixtures, providersBridge } from '../../look/fixtures/providers'
 import AppTitleBar from '../../src/renderer/src/components/AppTitleBar.vue'
-import { railFacts, screenFacts } from '../../src/renderer/src/composables/useWhoCalledWhom'
+import {
+  railFacts,
+  screenFacts,
+  useWhoCalledWhom,
+  type RunningConversation,
+} from '../../src/renderer/src/composables/useWhoCalledWhom'
 import type { ProviderUsageReading } from '../../src/shared/runtime-ipc'
 import { conv, forestOf } from './forest-fixture'
 import { mount, unmountAll, type Mounted } from './harness'
+import { drawnReady } from './drawn'
+import {
+  attributedUsageFixtures,
+  provideIdlePlaceNavigator,
+  runningSignInFixtures,
+} from './provider-launch.fixture'
 
 /**
  * The window's usage on one line in its title bar, for every screen: each provider's windows, the
@@ -33,18 +44,33 @@ afterEach(async () => {
 
 type Usage = Record<'claude' | 'codex', ProviderUsageReading[]>
 
-async function bar(usage: Usage): Promise<Mounted> {
+async function settledTitle(): Promise<void> {
+  await drawnReady()
+  await new Promise<void>((done) => requestAnimationFrame(() => done()))
+  await nextTick()
+}
+
+async function bar(
+  usage: Usage,
+  running: readonly RunningConversation[] | null = runningSignInFixtures(),
+): Promise<Mounted> {
+  railFacts().update({ runningConversations: running })
   ;(window as { api?: unknown }).api = {
     runtime: {
       providerCatalogue: async () => PROVIDER_DESCRIPTORS,
-      providerUsage: () => Promise.resolve(usage),
+      providerConnections: async () => providerConnectionFixtures(),
+      providerUsage: () => Promise.resolve(attributedUsageFixtures(usage)),
       onProvidersChanged: () => () => {},
     },
   }
   await page.viewport(1180, 840)
-  const m = mount(AppTitleBar, { info: null, error: null }, { width: 1180, height: 32 })
-  await new Promise((done) => setTimeout(done, 0))
-  await nextTick()
+  const Frame = defineComponent(() => {
+    provideIdlePlaceNavigator()
+    return () => h(AppTitleBar, { info: null, error: null })
+  })
+  const m = mount(Frame, {}, { width: 1180, height: 32 })
+  m.host.style.flexDirection = 'column'
+  await settledTitle()
   return m
 }
 
@@ -80,11 +106,21 @@ const READ: Usage = (() => {
 })()
 
 describe('the usage line', () => {
-  it('🔴 says each window’s use, then the agents and their memory, with the same words as its name', async () => {
+  it('🔴 shows the agents and their memory, and names each window’s use on hover', async () => {
     railFacts().update({
       runningConversations: [
-        { sessionId: 'sess_a', provider: 'claude', state: { is: 'active' } },
-        { sessionId: 'sess_b', provider: 'codex', state: { is: 'idle' } },
+        {
+          sessionId: 'sess_a',
+          provider: 'claude',
+          connectionId: 'claude:sign-in',
+          state: { is: 'active' },
+        },
+        {
+          sessionId: 'sess_b',
+          provider: 'codex',
+          connectionId: 'codex:sign-in',
+          state: { is: 'idle' },
+        },
       ],
     })
     screenFacts().update({
@@ -100,10 +136,10 @@ describe('the usage line', () => {
         ['sess_b', 700 * 1024 * 1024],
       ]),
     })
-    const m = await bar(READ)
+    const m = await bar(READ, useWhoCalledWhom().runningConversations.value)
     const line = m.q('app-usage')
-    const said = (line.textContent ?? '').trim()
-    expect(said).toBe('Claude 5h 28% · week 61% · Codex week 35% · 2 agents · 1 working · 1.3 GB')
+    expect(m.q('app-usage-line').textContent?.trim()).toBe('2 agents · 1 working · 1.3 GB')
+    expect(line.textContent).toContain('Usage')
     // Short cells retain full plain usage sentences for hover and accessibility.
     expect(line.getAttribute('aria-label')).toBe(line.title)
     expect(line.title).toContain('Claude 5-hour usage: 28% used')
@@ -111,9 +147,11 @@ describe('the usage line', () => {
     expect(line.title).toContain('Codex weekly usage: 35% used')
   })
 
-  it('does not name account windows before any are reported', async () => {
-    const m = await bar({ claude: [], codex: [] })
-    expect((m.q('app-usage').textContent ?? '').trim()).toBe('? agents · ?')
+  it('⚑ before the running list is read it says unknown without inventing provider windows', async () => {
+    const m = await bar({ claude: [], codex: [] }, null)
+    expect((m.q('app-usage-line').textContent ?? '').trim()).toBe('? agents · ?')
+    expect(m.all('shelf-usage-claude-5h')).toHaveLength(0)
+    expect(m.all('shelf-usage-codex-week')).toHaveLength(0)
   })
 
   it('⛔ it can be pressed inside the bar the window is moved by', async () => {
@@ -124,7 +162,9 @@ describe('the usage line', () => {
     ).toBe('drag')
     expect(getComputedStyle(line).getPropertyValue('-webkit-app-region').trim()).toBe('no-drag')
     const box = line.getBoundingClientRect()
-    expect(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)).toBe(line)
+    expect(
+      line.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)),
+    ).toBe(true)
   })
 
   it('🔴 a press opens the usage cards under it, and Escape closes them', async () => {
@@ -207,12 +247,13 @@ it('places fictional raw windows by supplied period facts and excludes supplied 
     codex: [],
   })
   const line = mounted.q('app-usage')
-  expect(line.textContent).toContain('week 23%')
-  expect(line.textContent).not.toContain('99%')
+  expect(line.title).toContain('weekly usage: 23% used')
+  expect(line.title).not.toContain('99%')
 })
 
 async function namedTitle(name: string, delayed = false) {
   providersBridge()
+  railFacts().update({ runningConversations: runningSignInFixtures() })
   const raw = vi.spyOn(window.api.runtime, 'providerCatalogue')
   let release!: () => void
   const hold = new Promise<void>((resolve) => {
@@ -220,7 +261,7 @@ async function namedTitle(name: string, delayed = false) {
   })
   const runtime = {
     ...window.api.runtime,
-    providerUsage: vi.fn(async () => READ),
+    providerUsage: vi.fn(async () => attributedUsageFixtures(READ)),
     providerCatalogue: vi.fn(async function (this: object) {
       expect(this).toBe(runtime)
       if (delayed) await hold
@@ -236,25 +277,27 @@ async function namedTitle(name: string, delayed = false) {
   )
   const Root = defineComponent({
     setup() {
+      provideIdlePlaceNavigator()
       provide(CLIENT_PROVIDERS, api)
       return () => h(AppTitleBar, { info: null, error: null })
     },
   })
   const m = mount(Root, {}, { width: 1180, height: 32 })
-  await new Promise((done) => setTimeout(done, 0))
-  await nextTick()
+  m.host.style.flexDirection = 'column'
+  await settledTitle()
   return { m, raw, runtime, release: () => release() }
 }
 
 it('uses selected names in real title usage with the same numbers and popover action', async () => {
   const first = await namedTitle('Fern')
   const line = first.m.q('app-usage')
-  expect(line.textContent).toContain('Fern 5h 28% · week 61% · Birch week 35%')
+  expect(first.m.q('app-usage-line').textContent?.trim()).toBe('2 agents · 0 working · ?')
+  expect(line.title).toContain('Birch weekly usage: 35% used')
   expect(line.getAttribute('aria-label')).toBe(line.title)
   expect(line.title).toContain('Fern 5-hour usage: 28% used')
   const second = await namedTitle('Willow')
-  expect(second.m.q('app-usage').textContent).toContain('Willow 5h 28%')
-  expect(line.textContent).toContain('Fern 5h 28%')
+  expect(second.m.q('app-usage').title).toContain('Willow 5-hour usage: 28% used')
+  expect(line.title).toContain('Fern 5-hour usage: 28% used')
   line.click()
   await nextTick()
   expect(first.m.q('app-usage-cards').matches(':popover-open')).toBe(true)
@@ -269,11 +312,11 @@ it('uses selected names in real title usage with the same numbers and popover ac
 it('retains title usage amounts while names are unread and updates on their selected answer', async () => {
   const out = await namedTitle('Fern', true)
   const line = out.m.q('app-usage')
-  expect(line.textContent).toContain('28%')
-  expect(line.textContent).toMatch(/provider/i)
-  expect(line.textContent).not.toContain('Claude')
+  expect(line.title).toContain('28%')
+  expect(line.title).toMatch(/provider/i)
+  expect(line.title).not.toContain('Claude')
   out.release()
-  await vi.waitFor(() => expect(line.textContent).toContain('Fern 5h 28%'))
+  await vi.waitFor(() => expect(line.title).toContain('Fern 5-hour usage: 28% used'))
   expect(out.runtime.providerCatalogue).toHaveBeenCalledTimes(1)
   expect(out.raw).not.toHaveBeenCalled()
 })

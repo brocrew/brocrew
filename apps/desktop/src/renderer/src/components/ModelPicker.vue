@@ -1,150 +1,84 @@
 <script lang="ts">
-/**
- * ⚑ **How many pickers this page has made** — each one's panel id and anchor name, unique across
- * every app on the page. ⚠️ Not `useId()`: that is unique within ONE app, and two mounts side by side
- * (a test's, or a second app) would point both faces at the first panel.
- */
 let made = 0
 </script>
 
 <script setup lang="ts">
-import type { ModelList, ReportedModel } from '../../../shared/model-choice-contracts'
+import type { ModelList } from '../../../shared/model-choice-contracts'
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
-import type { Provider, ProviderCapabilityMap, ProviderProgram } from '../../../shared/runtime-ipc'
+import type { Provider } from '../../../shared/runtime-ipc'
 import { sameModel, theListedRow } from '../../../shared/model-choice'
-import { modelPickerSection, modelPickerWords } from '../lib/model-picker-section'
+import {
+  modelPickerSection,
+  modelPickerWords,
+  modelPickerDefaults,
+  type ModelPickerProps,
+} from '../lib/model-picker-section'
+import { connectionStatus } from '../lib/connection-status'
 import {
   inTheListsSpelling,
   theDraftEffort,
   theEffortsOffered,
-  type ModelLists,
   type PickedModel,
 } from '../lib/model-lists'
 import { readableError } from '../lib/session-record'
 import { ROLE_PROPERTIES } from '../lib/text-roles'
 import { useClientProviders } from '../client-provider/injection'
 import { useProviderNames } from '../composables/useProviderNames'
+import { useProviderConnections } from '../composables/useProviderConnections'
 import { useModelLists } from '../composables/useModelLists'
 import ErrorDetails from './ErrorDetails.vue'
 
-/**
- * ⚑ **One component, mounted wherever a model is chosen** — the new-conversation form, a
- * conversation's settings and an agent's sheet. A **face** shows the pair; pressing it opens a
- * **panel**: each provider's list (the provider's own rows, then the person's, with *+ Add* and ✕
- * on their own), and the drafted model's own effort levels. ⛔ **Nothing is sent until Take** —
- * arrows move the draft, and the place that mounts this decides what Take does ({@link commit}).
- *
- * ## ⚑ The browser's own popover, as `FacetBar` argues for its `<details>`
- *
- * A native top-layer popover: it escapes every scroll container the three hosts put it in, light
- * dismiss and focus return are the browser's, and it stays a DOM child of the host, so the theme's
- * tokens still reach it. ⚠️ **Escape is handled here and stopped**: the sheet's host closes the whole
- * sheet on a window Escape, and the conversation interrupts a running turn on one.
- *
- * ⚠️ **The panel's contents exist only while it is open**, so a closed picker is its face — and
- * nothing reads a list until a person opens it.
- *
- * ⛔ **No provider is named here**: names come from the selected catalogue, and providers are iterated,
- * never compared to a literal (`provider-neutrality.test.ts`).
- */
-const props = withDefaults(
-  defineProps<{
-    /** Whose models it lists — a conversation's one provider, the sheet's, or both on the form. */
-    providers: readonly Provider[]
-    readiness?: Readonly<Partial<Record<Provider, boolean | null>>> | null
-    programs?: Readonly<Partial<Record<Provider, ProviderProgram>>> | null
-    setUp?: (provider: Provider) => void
-    /** Whose list to read — absent is BroBot's, the door's own default. */
-    profileId?: string
-    /** What the face shows, and what the draft starts on unless {@link drafted} says otherwise. */
-    shown: PickedModel | null
-    /** ⚑ What the draft starts on where it is not the face — a conversation's queued pair. */
-    drafted?: PickedModel | null
-    /** The face's words when nothing is shown. */
-    empty?: string
-    /** ⚑ D-042 · R5 — what the provider reports running; drawn only where it differs. */
-    reported?: ReportedModel | null
-    /** The take button's words — what it does in this place. */
-    takeWords: string
-    /** ⛔ Commits the draft: answers the door's refusal, verbatim, or `null`. */
-    take: (pick: PickedModel) => Promise<string | null>
-    /** What this pick will do here — the sentence above the take button. */
-    reaches?: ((pick: PickedModel, list: ModelList | null) => string | null) | undefined
-    /** One line at the top of the panel. */
-    note?: string | null
-    /** ⚑ D-017b · a statement: the face does not open. */
-    fixed?: boolean
-    /**
-     * No face of its own: the place that mounts it draws its own buttons, each pointing at
-     * {@link panelId} and telling {@link openedFrom} which one was pressed.
-     */
-    faceless?: boolean
-    /** Read only for a refused list's remedy (`model-field.ts`). */
-    capabilities?: ProviderCapabilityMap | null
-    /** Injectable for tests; the window's one holder otherwise. */
-    lists?: ModelLists
-  }>(),
-  {
-    profileId: undefined,
-    readiness: null,
-    programs: null,
-    setUp: undefined,
-    empty: 'Nothing chosen',
-    reported: null,
-    drafted: null,
-    reaches: undefined,
-    note: null,
-    fixed: false,
-    faceless: false,
-    capabilities: null,
-    lists: undefined,
-  },
-)
-
+const props = withDefaults(defineProps<ModelPickerProps>(), modelPickerDefaults)
 const providerName = useProviderNames(useClientProviders())
+const connectionMetadata = useProviderConnections()
 const words = modelPickerWords(providerName)
 const store = computed(() => props.lists ?? useModelLists())
-
 made += 1
 const panelId = `model-picker-${made}`
-/** ⚑ The anchor the panel is placed by — one per instance. */
 const anchor = `--${panelId}`
-
 const face = ref<HTMLElement | null>(null)
-/** The button that opened the panel, where it is not the face — focus goes back to it. */
 let opener: HTMLElement | null = null
-/** Which part of the panel a press asked for: its model rows, or the drafted model's efforts. */
 let openAt: 'model' | 'effort' = 'model'
 const panel = ref<HTMLElement | null>(null)
 const isOpen = ref(false)
 const busy = ref(false)
-/** The take's refusal, verbatim. */
 const refusal = ref<string | null>(null)
-/** ⚑ The draft: a model picked in the panel — nothing is sent until Take. */
 const draft = ref<{ provider: Provider; model: string } | null>(null)
-/** The effort a person last named in this panel (or the shown one) — the host's rule keeps it. */
 const chosenEffort = ref<string | null>(null)
-/** The provider whose add field is open. */
 const selectedProvider = ref<Provider | null>(null)
+const selectedConnectionId = ref<string | undefined>()
 const adding = ref<Provider | null>(null)
 const addName = ref('')
-/** What a provider's list door last said — a refusal, or an id already listed. */
 const listSaid = ref<Partial<Record<Provider, string>>>({})
-
-/** The pair the draft starts on, and the one a deleted draft falls back to. */
 const startsOn = computed(() => props.drafted ?? props.shown)
-
-function listOf(provider: Provider): ModelList | null {
-  const held = store.value.held(provider, props.profileId)
+const shownProvider = computed(
+  () => props.connectionProvider ?? props.shown?.provider ?? props.providers[0],
+)
+function shownConnection(provider: Provider): string | undefined {
+  return provider === shownProvider.value
+    ? (props.connectionId ?? props.shown?.connectionId)
+    : undefined
+}
+function readConnection(provider: Provider): string | undefined {
+  return isOpen.value && selectedProvider.value === provider
+    ? selectedConnectionId.value
+    : shownConnection(provider)
+}
+function listOf(provider: Provider, forFace = false): ModelList | null {
+  const connectionId = forFace ? shownConnection(provider) : readConnection(provider)
+  const held = store.value.held(provider, props.profileId, connectionId)
   return held?.state === 'answered' ? held.list : null
 }
-
-/* ------------------------------------------------------------------ the face */
-
 const reportedSays = computed(() => words.reported(props.reported, props.shown, props.providers))
-const faceWords = computed(() => words.face(props, listOf))
-
-/* ------------------------------------------------------------------ the panel */
+const faceWords = computed(() =>
+  words.face(
+    props,
+    (provider) => listOf(provider, true),
+    store.value,
+    props.profileId,
+    connectionMetadata.value,
+  ),
+)
 
 let selectionRead = 0
 let selectionPublished = 0
@@ -153,56 +87,110 @@ let opening = 0
 let focusWhileWaiting: Element | null | undefined
 const resolvedReadiness = ref<Readonly<Partial<Record<Provider, boolean | null>>> | null>(null)
 function suppliedReady(provider: Provider): boolean | null {
+  const connectionId = readConnection(provider)
+  if (connectionId !== undefined)
+    return store.value.choices(provider, props.profileId, connectionId)?.ready ?? null
   return props.readiness !== null && provider in props.readiness
     ? (props.readiness[provider] ?? null)
     : (store.value.choices(provider, props.profileId)?.ready ?? null)
 }
-
 const sections = computed(() =>
   props.providers.map((provider) =>
     modelPickerSection(
       store.value,
       provider,
       props.profileId,
-      resolvedReadiness.value !== null && provider in resolvedReadiness.value
+      readConnection(provider) === undefined &&
+        resolvedReadiness.value !== null &&
+        provider in resolvedReadiness.value
         ? (resolvedReadiness.value[provider] ?? null)
         : suppliedReady(provider),
-      startsOn.value,
+      (!props.chooseConnection && startsOn.value?.connectionId === undefined) ||
+        startsOn.value?.connectionId === readConnection(provider)
+        ? startsOn.value
+        : null,
       props.capabilities,
       providerName(provider),
+      props.chooseConnection && selectedProvider.value === provider
+        ? selectedConnectionId.value
+        : undefined,
+      readConnection(provider),
     ),
   ),
 )
-
+const showsConnections = computed(
+  () => props.chooseConnection && sections.value.some((section) => section.connections.length > 0),
+)
 const visibleSections = computed(() =>
   props.providers.length > 1
     ? sections.value.filter((section) => section.provider === selectedProvider.value)
     : sections.value,
 )
 
-function selectProvider(provider: Provider, edited = true): void {
-  if (sections.value.find((section) => section.provider === provider)?.ready !== true) return
-  if (edited) draftEdit++
-  selectedProvider.value = provider
-  adding.value = null
-  const starts =
-    startsOn.value?.provider === provider
-      ? startsOn.value
-      : (store.value.choices(provider, props.profileId)?.defaultModel ?? null)
-  draft.value = starts == null ? null : { provider, model: starts.model }
-  chosenEffort.value = starts?.effort ?? null
-  refusal.value = null
-}
+const unlistedConnection = computed(() =>
+  words.unlistedConnection(props, visibleSections.value, selectedConnectionId.value),
+)
 
+async function selectProvider(
+  provider: Provider,
+  edited = true,
+  connectionId?: string,
+  keepEmpty = false,
+): Promise<void> {
+  if (
+    edited &&
+    !props.chooseConnection &&
+    connectionId === undefined &&
+    suppliedReady(provider) !== true
+  )
+    return
+  if (edited) draftEdit++
+  const edit = draftEdit
+  const read = selectionRead
+  selectedProvider.value = provider
+  selectedConnectionId.value = connectionId
+  adding.value = null
+  draft.value = null
+  chosenEffort.value = null
+  refusal.value = null
+  if (edited && props.chooseConnection && connectionId === undefined) {
+    await store.value.read(provider, props.profileId, { once: true })
+    if (!isOpen.value || read !== selectionRead || edit !== draftEdit) return
+    connectionId = store.value.choices(provider, props.profileId)?.defaultConnectionId
+    selectedConnectionId.value = connectionId
+  }
+  await store.value.read(provider, props.profileId, {
+    once: !edited || suppliedReady(provider) === true,
+    connectionId,
+  })
+  if (
+    !isOpen.value ||
+    read !== selectionRead ||
+    edit !== draftEdit ||
+    selectedProvider.value !== provider ||
+    selectedConnectionId.value !== connectionId
+  )
+    return
+  if (keepEmpty) return
+  const list = listOf(provider)
+  const shown = startsOn.value?.provider === provider ? startsOn.value : null
+  const starts =
+    shown !== null &&
+    ((!props.chooseConnection && shown.connectionId === undefined) ||
+      shown.connectionId === connectionId ||
+      (list !== null && theListedRow(list.models, shown.model) !== undefined))
+      ? shown
+      : (store.value.choices(provider, props.profileId, connectionId)?.defaultModel ?? null)
+  draft.value = starts === null ? null : { provider, model: inTheListsSpelling(list, starts.model) }
+  chosenEffort.value = starts?.effort ?? null
+}
 function requestSetup(provider: Provider): void {
   hide()
   props.setUp?.(provider)
 }
-
 async function retry(provider: Provider): Promise<void> {
-  await store.value.read(provider, props.profileId)
+  await store.value.read(provider, props.profileId, { connectionId: readConnection(provider) })
 }
-
 const draftList = computed(() => (draft.value === null ? null : listOf(draft.value.provider)))
 const offered = computed(() =>
   draft.value === null ? null : theEffortsOffered(draftList.value, draft.value.model),
@@ -212,15 +200,19 @@ const draftEffort = computed(() =>
     ? undefined
     : theDraftEffort(draftList.value, draft.value.model, chosenEffort.value),
 )
-/** ⚑ The pick Take would send — `null` while no model is drafted, or no effort is named. */
 const pick = computed<PickedModel | null>(() =>
   draft.value === null ||
   draftEffort.value === undefined ||
-  sections.value.find((section) => section.provider === draft.value?.provider)?.ready !== true
+  sections.value.find((section) => section.provider === draft.value?.provider)?.selectable !== true
     ? null
-    : { ...draft.value, effort: draftEffort.value },
+    : {
+        ...draft.value,
+        effort: draftEffort.value,
+        ...(!props.chooseConnection || selectedConnectionId.value === undefined
+          ? {}
+          : { connectionId: selectedConnectionId.value }),
+      },
 )
-
 const levels = computed(() => (offered.value?.known === true ? offered.value.levels : []))
 const effortWords = computed(() =>
   words.effort(draft.value, offered.value, draftEffort.value, props.profileId),
@@ -229,20 +221,17 @@ const effortDescription = computed(() => effortWords.value.description)
 const effortSilence = computed(() => effortWords.value.silence)
 const effortWanted = computed(() => effortWords.value.wanted)
 const reachesSays = computed(() =>
-  pick.value === null || props.reaches === undefined
+  props.recordedConnection
     ? null
-    : props.reaches(pick.value, draftList.value),
+    : pick.value === null || props.reaches === undefined
+      ? null
+      : props.reaches(pick.value, draftList.value),
 )
-
 function hide(): void {
   const element = panel.value
   if (element !== null && element.matches(':popover-open')) element.hidePopover()
 }
 
-/**
- * A host's own button was pressed: the panel is placed by it, opens at the part it named, and
- * gives focus back to it. Called from that button's click, before the browser toggles the panel.
- */
 function openedFrom(button: HTMLElement, at: 'model' | 'effort'): void {
   if (opener !== button) opener?.style.removeProperty('anchor-name')
   opener = button
@@ -254,7 +243,6 @@ function giveFocusBack(): void {
   ;(opener ?? face.value)?.focus()
 }
 
-/** The checked effort level, or the first one offered. */
 function anEffort(): HTMLElement | null {
   const efforts = panel.value?.querySelector('[data-cy="model-picker-efforts"]')
   return (
@@ -264,24 +252,15 @@ function anEffort(): HTMLElement | null {
   )
 }
 
-/**
- * ⚑ **The providers it lists moved while it was open** — the sheet's *Runs on*, under an agent with
- * no provider of its own: the draft named the other provider's rows, so it starts again from what
- * the face now shows, and the new list is asked for.
- */
 watch(
   () => props.providers.join('\u0000'),
   () => {
     if (!isOpen.value) return
     void seed()
-    for (const provider of props.providers) void store.value.read(provider, props.profileId)
+    for (const provider of props.providers)
+      void store.value.read(provider, props.profileId, { connectionId: readConnection(provider) })
   },
 )
-
-/**
- * ⚑ **The list arrived after the draft was seeded** (a first open): the draft takes the list's own
- * spelling of the model it names, as a seed with the list already held would have.
- */
 watch(
   () => (draft.value === null ? null : listOf(draft.value.provider)),
   (list) => {
@@ -291,28 +270,17 @@ watch(
     if (spelled !== drafted.model) draft.value = { ...drafted, model: spelled }
   },
 )
-
 watch(
   () => props.providers.map((provider) => `${provider}:${suppliedReady(provider)}`).join(','),
   () => {
-    if (isOpen.value) void seed(true)
-  },
-)
-
-watch(
-  () => (selectedProvider.value === null ? null : listOf(selectedProvider.value)),
-  (list) => {
     if (
-      props.providers.length > 1 &&
       isOpen.value &&
-      draft.value === null &&
-      list !== null &&
-      selectedProvider.value !== null
+      selectedConnectionId.value === undefined &&
+      (!props.chooseConnection || draftEdit === 0)
     )
-      selectProvider(selectedProvider.value, false)
+      void seed(true)
   },
 )
-
 watch(
   () => props.programs,
   () => {
@@ -320,15 +288,31 @@ watch(
   },
 )
 
-/** ⚑ The draft starts on what the face shows. */
 async function seed(keepDraft = false): Promise<void> {
+  if (keepDraft && props.chooseConnection && draftEdit !== 0) return
   const ours = ++selectionRead
   const edit = draftEdit
-  const preferred = (keepDraft ? selectedProvider.value : null) ?? startsOn.value?.provider ?? null
+  const preferred =
+    (keepDraft ? selectedProvider.value : null) ??
+    startsOn.value?.provider ??
+    (props.connectionId === undefined ? null : (shownProvider.value ?? null))
+  const requestedConnection = props.chooseConnection
+    ? ((keepDraft ? selectedConnectionId.value : undefined) ??
+      startsOn.value?.connectionId ??
+      shownConnection(preferred ?? props.providers[0]!))
+    : shownConnection(preferred ?? props.providers[0]!)
+  if (!keepDraft) {
+    resolvedReadiness.value = null
+    draft.value = null
+    chosenEffort.value = null
+    selectedProvider.value = preferred
+    selectedConnectionId.value = requestedConnection
+  }
   try {
     const answer = await store.value.resolve({
       profileId: props.profileId,
       askedProvider: preferred,
+      ...(requestedConnection === undefined ? {} : { askedConnectionId: requestedConnection }),
       providers: props.providers.map((provider) => {
         const program = props.programs?.[provider]
         return {
@@ -343,23 +327,29 @@ async function seed(keepDraft = false): Promise<void> {
     resolvedReadiness.value = Object.fromEntries(
       answer.readiness.map(({ provider, ready }) => [provider, ready]),
     )
+    if (edit !== draftEdit) return
     const provider = answer.pickerProvider
-    if (
-      edit === draftEdit &&
-      !(keepDraft && provider === selectedProvider.value && draft.value !== null)
-    ) {
-      selectedProvider.value = provider
-      const starts =
-        props.providers.length === 1 || provider === preferred
-          ? startsOn.value
-          : provider === null
-            ? null
-            : (store.value.choices(provider, props.profileId)?.defaultModel ?? null)
-      draft.value =
-        starts === null || provider === null
-          ? null
-          : { provider, model: inTheListsSpelling(listOf(provider), starts.model) }
-      chosenEffort.value = starts?.effort ?? null
+    const keepEmpty =
+      startsOn.value === null &&
+      (props.providers.length === 1 || (!keepDraft && provider === preferred))
+    const connectionId =
+      props.recordedConnection && requestedConnection === undefined
+        ? undefined
+        : props.chooseConnection
+          ? (answer.connectionId ?? requestedConnection)
+          : requestedConnection
+    if (!(
+      keepDraft &&
+      provider === selectedProvider.value &&
+      connectionId === selectedConnectionId.value &&
+      draft.value !== null
+    )) {
+      if (provider === null) {
+        selectedProvider.value = null
+        selectedConnectionId.value = undefined
+        draft.value = null
+        chosenEffort.value = null
+      } else await selectProvider(provider, false, connectionId, keepEmpty)
     }
     await focusArrived(ours)
   } catch (error) {
@@ -367,23 +357,41 @@ async function seed(keepDraft = false): Promise<void> {
   }
 }
 
+watch(
+  [
+    shownProvider,
+    () => (shownProvider.value === undefined ? undefined : shownConnection(shownProvider.value)),
+    () => props.profileId,
+    () => props.readOnly,
+  ],
+  (next, before) => {
+    if (next[2] !== before[2]) draftEdit = 0
+    const provider = shownProvider.value
+    if (!props.readOnly && provider !== undefined && shownConnection(provider) !== undefined)
+      void store.value.read(provider, props.profileId, {
+        once: true,
+        connectionId: shownConnection(provider),
+      })
+    if (isOpen.value && (!props.chooseConnection || draftEdit === 0)) void seed()
+  },
+  { immediate: true },
+)
+
 function onBeforeToggle(event: Event): void {
   if ((event as ToggleEvent).newState === 'open') void open()
 }
-
 function onToggle(event: Event): void {
   if ((event as ToggleEvent).newState === 'closed') close()
 }
-
 function rowToFocus(): HTMLElement | null {
   const row =
+    panel.value?.querySelector<HTMLElement>('[data-cy="model-picker-connection"] input:checked') ??
     panel.value?.querySelector<HTMLElement>('[data-cy="model-picker-row"] input:checked') ??
     panel.value?.querySelector<HTMLElement>('[data-cy="model-picker-row"] input') ??
     panel.value?.querySelector<HTMLElement>('[data-cy="model-picker-add-open"]') ??
     null
   return openAt === 'effort' ? (anEffort() ?? row) : row
 }
-
 async function focusArrived(read = selectionRead): Promise<void> {
   await nextTick()
   if (
@@ -404,9 +412,9 @@ async function focusArrived(read = selectionRead): Promise<void> {
   }
 }
 
-/** ⚑ The one moment the picker asks for its lists — a person's press. */
 async function open(): Promise<void> {
   const ours = ++opening
+  draftEdit = 0
   focusWhileWaiting = undefined
   isOpen.value = true
   resolvedReadiness.value = null
@@ -415,7 +423,12 @@ async function open(): Promise<void> {
   adding.value = null
   addName.value = ''
   void seed()
-  const reads = props.providers.map((provider) => store.value.read(provider, props.profileId))
+  const reads = props.providers.map((provider) =>
+    store.value.read(provider, props.profileId, {
+      once: suppliedReady(provider) === true,
+      connectionId: readConnection(provider),
+    }),
+  )
   await nextTick()
   if (!isOpen.value || ours !== opening) return
   const first = rowToFocus()
@@ -426,7 +439,6 @@ async function open(): Promise<void> {
   if (ours === opening) await focusArrived()
 }
 
-/** ⚑ Closed by any means: the draft and a half-typed name go with it. */
 function close(): void {
   selectionRead++
   opening++
@@ -439,12 +451,6 @@ function close(): void {
   refusal.value = null
 }
 
-/**
- * ⛔ **Escape is ours while the panel is open** — the add field first, then the panel — and stopped,
- * so the sheet around it stays open and a running turn is not interrupted. ⚠️ **Caught on the
- * window, before anyone else**, and not on this element: focus is on `<body>` after a press on the
- * panel's plain text, and an Escape from there would pass the picker by. Closed, it is not listened.
- */
 function onEscape(event: KeyboardEvent): void {
   if (event.key !== 'Escape') return
   if (adding.value !== null) {
@@ -471,10 +477,10 @@ onBeforeUnmount(() => {
   opener?.style.removeProperty('anchor-name')
 })
 
-defineExpose({ panelId, isOpen, openedFrom })
+defineExpose({ panelId, isOpen, openedFrom, faceWords, reportedSays })
 
 function draftModel(provider: Provider, model: string): void {
-  if (sections.value.find((section) => section.provider === provider)?.ready !== true) return
+  if (sections.value.find((section) => section.provider === provider)?.selectable !== true) return
   draftEdit++
   draft.value = { provider, model }
   refusal.value = null
@@ -490,8 +496,9 @@ async function commit(): Promise<void> {
   const chosen = pick.value
   if (
     chosen === null ||
+    props.readOnly ||
     busy.value ||
-    sections.value.find((section) => section.provider === chosen.provider)?.ready !== true
+    sections.value.find((section) => section.provider === chosen.provider)?.selectable !== true
   )
     return
   busy.value = true
@@ -509,10 +516,12 @@ async function commit(): Promise<void> {
   }
 }
 
-/* ------------------------------------------------------------------ a person's own models */
-
 async function openAdd(provider: Provider): Promise<void> {
-  if (sections.value.find((section) => section.provider === provider)?.ready !== true) return
+  if (
+    props.readOnly ||
+    sections.value.find((section) => section.provider === provider)?.ready !== true
+  )
+    return
   adding.value = provider
   addName.value = ''
   listSaid.value = { ...listSaid.value, [provider]: undefined }
@@ -520,15 +529,11 @@ async function openAdd(provider: Provider): Promise<void> {
   panel.value?.querySelector<HTMLElement>('[data-cy="model-picker-add-name"]')?.focus()
 }
 
-/**
- * ⚑ **`09` §6 — added, never checked**: no test call, nothing spent. ⚠️ An id the list already
- * holds is not sent — the list would hide it — so its row is drafted and the panel says so. ⚑ A new
- * one is drafted once added: that is why it was added.
- */
 async function add(provider: Provider): Promise<void> {
   const id = addName.value.trim()
   if (
     id === '' ||
+    props.readOnly ||
     busy.value ||
     sections.value.find((section) => section.provider === provider)?.ready !== true
   )
@@ -558,12 +563,8 @@ async function add(provider: Provider): Promise<void> {
   draftModel(provider, id)
 }
 
-/**
- * ⚑ **✕ deletes in one press** — undone by adding it again. ⚠️ A conversation or a default already
- * on it keeps it, and the picker then shows it as no longer listed.
- */
 async function remove(provider: Provider, id: string): Promise<void> {
-  if (busy.value) return
+  if (props.readOnly || busy.value) return
   busy.value = true
   const refused = await store.value.remove(provider, id).finally(() => {
     busy.value = false
@@ -582,7 +583,6 @@ async function remove(provider: Provider, id: string): Promise<void> {
   await focusAddOpen(provider)
 }
 
-/** ⚑ **The add field closes onto its own *+ Add*, never onto `<body>`** — the keyboard stays here. */
 async function closeAdd(provider: Provider): Promise<void> {
   adding.value = null
   await focusAddOpen(provider)
@@ -657,22 +657,13 @@ async function focusAddOpen(provider: Provider): Promise<void> {
                 :value="section.provider"
                 :data-cy="`model-picker-choose-${section.provider}`"
                 :checked="selectedProvider === section.provider"
-                :disabled="section.ready !== true"
+                :disabled="!props.chooseConnection && section.ready !== true"
                 @change="selectProvider(section.provider)"
               />
-              <span
-                >{{ section.name
-                }}{{
-                  section.ready === false
-                    ? ' · Not set up'
-                    : section.ready !== true
-                      ? ' · Checking…'
-                      : ' · Ready'
-                }}</span
-              >
+              <span>{{ section.name }}{{ props.chooseConnection ? '' : section.readyWords }}</span>
             </label>
             <button
-              v-if="section.ready === false && props.setUp"
+              v-if="!props.chooseConnection && section.ready === false && props.setUp"
               type="button"
               class="add-open"
               :data-cy="`model-picker-setup-${section.provider}`"
@@ -681,7 +672,7 @@ async function focusAddOpen(provider: Provider): Promise<void> {
               Set up in Settings
             </button>
             <span
-              v-if="section.ready !== true && section.field.retry"
+              v-if="!props.chooseConnection && section.ready !== true && section.field.retry"
               class="said"
               data-cy="model-picker-said"
               >{{ section.field.message }}</span
@@ -691,7 +682,7 @@ async function focusAddOpen(provider: Provider): Promise<void> {
               :detail="section.field.detail"
             />
             <button
-              v-if="section.ready !== true && section.field.retry"
+              v-if="!props.chooseConnection && section.ready !== true && section.field.retry"
               type="button"
               class="add-open"
               data-cy="model-picker-retry"
@@ -702,6 +693,42 @@ async function focusAddOpen(provider: Provider): Promise<void> {
           </div>
         </fieldset>
 
+        <fieldset
+          v-if="showsConnections || (props.chooseConnection && unlistedConnection)"
+          class="provider-choices connection-choices"
+        >
+          <legend>Connection</legend>
+          <p v-if="unlistedConnection" class="said" data-cy="model-picker-recorded-connection">
+            {{ unlistedConnection }}
+          </p>
+          <template v-for="section in visibleSections" :key="section.provider">
+            <label
+              v-for="connection in section.connections"
+              :key="connection.id"
+              class="pick"
+              data-cy="model-picker-connection"
+              :data-connection="connection.id"
+            >
+              <input
+                type="radio"
+                :name="`${panelId}-connection`"
+                :checked="selectedConnectionId === connection.id"
+                @change="selectProvider(section.provider, true, connection.id)"
+              />
+              <span>{{
+                connectionMetadata.find(
+                  (row) => row.id === connection.id && row.provider === section.provider,
+                )?.name ??
+                (connection.id === props.connectionId ? props.connectionName : undefined) ??
+                connection.name
+              }}</span>
+              <span class="tag" data-cy="model-picker-connection-status">{{
+                connectionStatus(connection.authMethod, connection.auth)
+              }}</span>
+            </label>
+          </template>
+        </fieldset>
+
         <section
           v-for="section in visibleSections"
           :key="section.provider"
@@ -709,7 +736,7 @@ async function focusAddOpen(provider: Provider): Promise<void> {
           data-cy="model-picker-provider"
           :data-provider="section.provider"
         >
-          <h4>{{ section.name }}</h4>
+          <h4>{{ showsConnections || props.recordedConnection ? 'Model' : section.name }}</h4>
           <p
             v-if="section.field.message"
             class="said"
@@ -733,7 +760,7 @@ async function focusAddOpen(provider: Provider): Promise<void> {
           </button>
 
           <div
-            v-for="one in section.ready === true ? section.rows : []"
+            v-for="one in section.selectable ? section.rows : []"
             :key="one.id"
             class="row"
             data-cy="model-picker-row"
@@ -747,6 +774,7 @@ async function focusAddOpen(provider: Provider): Promise<void> {
                 :name="`${panelId}-model`"
                 :value="`${section.provider}:${one.id}`"
                 :checked="draft?.provider === section.provider && sameModel(draft.model, one.id)"
+                :disabled="props.readOnly"
                 @change="draftModel(section.provider, one.id)"
                 @keydown.enter.prevent="commit"
               />
@@ -757,13 +785,19 @@ async function focusAddOpen(provider: Provider): Promise<void> {
                 <span v-if="one.row?.note" class="warn" :title="one.row.note">⚠</span>
                 <span v-if="one.mark" class="tag">{{ one.mark }}</span>
                 <span v-if="one.row?.addedBy === 'a-person'" class="tag">added by you</span>
-                <span v-if="one.row?.description" class="description">{{
-                  one.row.description
-                }}</span>
+                <span
+                  v-if="
+                    one.row?.description &&
+                    draft?.provider === section.provider &&
+                    sameModel(draft.model, one.id)
+                  "
+                  class="description"
+                  >{{ one.row.description }}</span
+                >
               </span>
             </label>
             <button
-              v-if="one.row?.addedBy === 'a-person'"
+              v-if="!props.readOnly && one.row?.addedBy === 'a-person'"
               class="delete"
               type="button"
               data-cy="model-picker-delete"
@@ -775,7 +809,7 @@ async function focusAddOpen(provider: Provider): Promise<void> {
             </button>
           </div>
 
-          <div v-if="adding === section.provider" class="adding">
+          <div v-if="!props.readOnly && adding === section.provider" class="adding">
             <input
               v-model="addName"
               type="text"
@@ -801,7 +835,7 @@ async function focusAddOpen(provider: Provider): Promise<void> {
             </button>
           </div>
           <button
-            v-else-if="section.ready === true"
+            v-else-if="!props.readOnly && section.ready === true"
             class="add-open"
             type="button"
             data-cy="model-picker-add-open"
@@ -838,6 +872,7 @@ async function focusAddOpen(provider: Provider): Promise<void> {
               :name="`${panelId}-effort`"
               :value="level.id"
               :checked="draftEffort === level.id"
+              :disabled="props.readOnly"
               @change="draftAnEffort(level.id)"
               @keydown.enter.prevent="commit"
             />
@@ -870,7 +905,7 @@ async function focusAddOpen(provider: Provider): Promise<void> {
               class="take"
               type="button"
               data-cy="model-picker-take"
-              :disabled="busy || pick === null"
+              :disabled="props.readOnly || busy || pick === null"
               @click="commit"
             >
               {{ props.takeWords }}

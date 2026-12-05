@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AuthState } from '@brobot2/runtime'
 import * as claude from '../src/main/providers/claude'
+import { askedOnceAMoment } from '../src/main/providers/claude/backing-login'
 import { createProviderModules } from '../src/main/providers'
 
 const native = vi.hoisted(() => ({
@@ -206,4 +207,20 @@ describe('Codex presence is read only for a live key check', () => {
     expect(state).not.toHaveProperty('loginBehindTheKey')
     expect(native.read).not.toHaveBeenCalled()
   })
+})
+
+it('asks whether a sign-in is here once for the reads that come together', () => {
+  let at = 1_000
+  const ask = vi.fn(() => true)
+  const held = askedOnceAMoment(ask, () => at)
+
+  expect(held()).toBe(true)
+  at += 1_999
+  expect(held()).toBe(true)
+  expect(ask).toHaveBeenCalledTimes(1)
+
+  ask.mockReturnValue(false)
+  at += 1
+  expect(held()).toBe(false)
+  expect(ask).toHaveBeenCalledTimes(2)
 })

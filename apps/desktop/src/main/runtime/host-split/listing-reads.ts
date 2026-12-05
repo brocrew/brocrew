@@ -147,6 +147,7 @@ export class ListingReads {
       .filter(({ sessionId }) => !this.host.archived().has(sessionId))
     return shown.map((row) => ({
       ...row,
+      connectionId: this.host.deps().store.connectionOf(row.sessionId),
       running: this.runningStateOf(row.sessionId),
       ...this.host.workerFields(row.sessionId),
       state: stateOf(row.sessionId),

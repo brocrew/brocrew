@@ -134,7 +134,11 @@ export class ReopenAndAttach {
     // ⚑ `592` recorded that move deliberately: see `test/session-profile.test.ts`'s *"the path for
     // an omitted profile moved, and only because the SLUG did"*.
     const profileId = row.profileId ?? DEFAULT_PROFILE_ID
-    const connection = connectionForLaunch(this.host.deps, row.provider, sessionId)
+    const connectionId =
+      this.host.deps.connectionFor === undefined
+        ? undefined
+        : this.host.deps.store.connectionOf(sessionId)
+    const connection = connectionForLaunch(this.host.deps, row.provider, undefined, connectionId)
     const {
       home: providerHome,
       loginRenewed,
@@ -164,10 +168,15 @@ export class ReopenAndAttach {
     // The runtime first, as a start makes it: a missing program is refused in its own words, never
     // as a list that names no model.
     const rawRuntime = preparedRuntime ?? this.host.deps.createRuntime(row.provider)
-    const selected = await this.host.theSelectedModel(row.provider, row.profileId, {
-      ...(recordedModel === undefined ? {} : { model: recordedModel }),
-      ...(recordedEffort === undefined ? {} : { effort: recordedEffort }),
-    })
+    const selected = await this.host.theSelectedModel(
+      row.provider,
+      row.profileId,
+      {
+        ...(recordedModel === undefined ? {} : { model: recordedModel }),
+        ...(recordedEffort === undefined ? {} : { effort: recordedEffort }),
+      },
+      connectionId ?? undefined,
+    )
     const model = selected.model
     const reasoningEffort = selected.effort ?? undefined
     // …and whether it was PLANNING (030). Null is a row older than the column, which resumes
@@ -253,53 +262,58 @@ export class ReopenAndAttach {
     if (this.host.whyNotOurs(slot) !== null)
       throw new SessionUnavailable('lost-its-place', `session ${sessionId} lost its place`)
     const handle = await this.host
-      .awaitLaunch(slot, { provider: row.provider, kind: 'resume' }, async (startPhases) => {
-        if (slot.launch.signal.aborted || this.host.whyNotOurs(slot) !== null)
-          throw new SessionUnavailable('lost-its-place', `session ${sessionId} lost its place`)
-        // Only a launch whose adapter composed a lead to put in front has leads to read.
-        if (instructions?.firstTurnLead !== undefined) {
-          leadsRead = this.host
-            .readThreadLeads(
-              sessionId,
-              Number.MAX_SAFE_INTEGER,
-              AbortSignal.any([slot.launch.signal, leadsDone.signal]),
-            )
-            .catch(() => null)
-        }
-        if (builtInSkills && !builtInSkills.isCurrent()) throw new Error(BUILT_IN_SKILLS_FAILURE)
-        const runtime = this.host.runtimeWithPlugins(rawRuntime, row.provider, row.profileId)
-        return runtime.resume(row.ref, {
-          startPhases,
-          startedByAgent: slot.spawnedBy !== null,
-          providerHome,
-          ...builtInSkillOptions(builtInSkills, this.host.deps),
-          approvalMode,
-          signal: slot.launch.signal, // as in `startSession` (070)
-          ...(reasoningEffort ? { reasoningEffort } : {}),
-          model,
-          ...(planMode ? { planMode } : {}),
-          ...(planModeEnded ? { planModeEnded } : {}),
-          ...(instructions?.systemHint ? { systemHint: instructions.systemHint } : {}),
-          // ⛔ **Re-supplied, and for Claude this line is the ONLY way the tools come back** (307,
-          // 347). A Codex home still holds its `[mcp_servers]` stanza across a restart; a Claude query
-          // is new, so a resume that omitted this would produce a child whose tools had silently
-          // vanished — indistinguishable, from any transcript, from a model that chose not to call
-          // them. ⚠️ The field lives on the launch CONTEXT that both paths extend precisely so that
-          // omitting it here is an act rather than an oversight.
-          agentTools,
-          // ⚑ **516 · re-resolved on a reopen, from the ROW's identity and the ROW's provider.** ⛔ Not
-          // remembered from the launch: a grant a person removed while the conversation was closed
-          // must not come back, which is the same direction standing rule 11 points in one column
-          // over. ⚠️ `row.profileId` is nullable — an adopted row carries none — and
-          // `externalMcpContext` answers `{}` for it. ⛔ **524 did not widen that**, and the reason is
-          // in that function: *everyone's* means every identity, and an adopted conversation is
-          // running as nobody.
-          ...externalMcpContext(this.host.deps.store, row.provider, row.profileId),
-          // 🔴 **W4.189 · and the folders its open pieces grant it** — a resume is a new process on
-          // both providers, so one that forgot them would lose every grant.
-          ...workFoldersIn(this.host.theWorkFoldersALaunchCarries(sessionId)),
-        })
-      })
+      .awaitLaunch(
+        slot,
+        { provider: row.provider, kind: 'resume' },
+        async (startPhases) => {
+          if (slot.launch.signal.aborted || this.host.whyNotOurs(slot) !== null)
+            throw new SessionUnavailable('lost-its-place', `session ${sessionId} lost its place`)
+          // Only a launch whose adapter composed a lead to put in front has leads to read.
+          if (instructions?.firstTurnLead !== undefined) {
+            leadsRead = this.host
+              .readThreadLeads(
+                sessionId,
+                Number.MAX_SAFE_INTEGER,
+                AbortSignal.any([slot.launch.signal, leadsDone.signal]),
+              )
+              .catch(() => null)
+          }
+          if (builtInSkills && !builtInSkills.isCurrent()) throw new Error(BUILT_IN_SKILLS_FAILURE)
+          const runtime = this.host.runtimeWithPlugins(rawRuntime, row.provider, row.profileId)
+          return runtime.resume(row.ref, {
+            startPhases,
+            startedByAgent: slot.spawnedBy !== null,
+            providerHome,
+            ...builtInSkillOptions(builtInSkills, this.host.deps),
+            approvalMode,
+            signal: slot.launch.signal, // as in `startSession` (070)
+            ...(reasoningEffort ? { reasoningEffort } : {}),
+            model,
+            ...(planMode ? { planMode } : {}),
+            ...(planModeEnded ? { planModeEnded } : {}),
+            ...(instructions?.systemHint ? { systemHint: instructions.systemHint } : {}),
+            // ⛔ **Re-supplied, and for Claude this line is the ONLY way the tools come back** (307,
+            // 347). A Codex home still holds its `[mcp_servers]` stanza across a restart; a Claude query
+            // is new, so a resume that omitted this would produce a child whose tools had silently
+            // vanished — indistinguishable, from any transcript, from a model that chose not to call
+            // them. ⚠️ The field lives on the launch CONTEXT that both paths extend precisely so that
+            // omitting it here is an act rather than an oversight.
+            agentTools,
+            // ⚑ **516 · re-resolved on a reopen, from the ROW's identity and the ROW's provider.** ⛔ Not
+            // remembered from the launch: a grant a person removed while the conversation was closed
+            // must not come back, which is the same direction standing rule 11 points in one column
+            // over. ⚠️ `row.profileId` is nullable — an adopted row carries none — and
+            // `externalMcpContext` answers `{}` for it. ⛔ **524 did not widen that**, and the reason is
+            // in that function: *everyone's* means every identity, and an adopted conversation is
+            // running as nobody.
+            ...externalMcpContext(this.host.deps.store, row.provider, row.profileId),
+            // 🔴 **W4.189 · and the folders its open pieces grant it** — a resume is a new process on
+            // both providers, so one that forgot them would lose every grant.
+            ...workFoldersIn(this.host.theWorkFoldersALaunchCarries(sessionId)),
+          })
+        },
+        connection,
+      )
       .catch((error: unknown) => {
         leadsDone.abort()
         // 🔴 **724 · `717` F-2 — a folder that went since the row was written** — see
@@ -382,6 +396,7 @@ export class ReopenAndAttach {
       cwd: row.cwd,
       providerHome,
       profileId,
+      ...(connection === undefined ? {} : { connection }),
       launchGave,
       promptStart:
         kept === null ? this.host.keptStart(instructions, model) : { from: kept.ordinal },
@@ -623,9 +638,11 @@ export class ReopenAndAttach {
       mayHandItBack: boolean
     },
   ): ResumedSession {
+    const connectionId = this.host.deps.store.connectionOf(session.id)
     return {
       sessionId: session.id,
       provider: session.provider,
+      ...(connectionId == null ? {} : { connectionId }),
       cwd: session.cwd,
       providerHome: session.providerHome,
       // The RECORDED profile, resolved the same way the resume resolves it — null means a row that

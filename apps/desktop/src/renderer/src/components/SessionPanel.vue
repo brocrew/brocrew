@@ -226,7 +226,6 @@ const modelPick = useConversationModelPick({
   providerName,
   session: () => props.session ?? null,
   pickModel: () => props.fromPane?.pickModel,
-  fixed: () => props.fromPane?.fixed ?? true,
   capabilities: () => props.capabilities ?? null,
 })
 const controls = useConversationControls({

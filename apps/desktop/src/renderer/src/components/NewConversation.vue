@@ -5,16 +5,10 @@ import type { LaunchRefusal } from '../../../shared/runtime-ipc'
 /**
  * 🔴 **725 · `716` F-1 — whether the automatic sign-in check could say anything the refusal did not.**
  *
- * ⚑ **Main's own table, read as it is written** (`LAUNCH_REFUSALS`, `runtime-ipc.ts`): for a
- * `sign-in` refusal the check is *"the remedy — its buttons are how a person fixes it"*; for
- * `program`, `folder`, `machine` and `launch` it *"says nothing the refusal did not"*; a `cancelled`
- * start never reaches here (the store swallows it as a Cancel). ⚠️ **And a refusal with NO word is
- * the case the check exists for** — *"the launcher's check is then the only diagnosis there is"* —
- * so `null` and absent both run it.
- *
- * ⛔ **`710` F-7 is the defect**: after a start the machine ran short for, the launcher drew TWO
- * boxes — the refusal's sentence, and *"Could not check this profile’s sign-in"* with the same
- * shortage as its reason. One fact, said twice.
+ * Sign-in and unclassified refusals need the check; other launch failures already explain them.
+ * A cancelled start is consumed by the store before this component.
+ * A resource-shortage refusal already explains the failed launch; repeating it in a sign-in
+ * check adds a second box without another diagnosis.
  *
  * ⚑ Exported and pure for `shouldRestoreDraft`'s reason (`lib/drafts.ts`): a watcher is not
  * reachable from a node test, and a seventh word added to main's table must be answered here, not
@@ -49,6 +43,7 @@ export function blockingGroupShows(input: {
 
 <script setup lang="ts">
 import type { HandedPath } from '../../../shared/attachment-contracts'
+import { additionalConnectionId } from '@brobot2/shared/provider-connections'
 import { computed, nextTick, onMounted, ref, useId, watch } from 'vue'
 import type {
   CapabilityStatus,
@@ -494,19 +489,71 @@ const modelMatchesProvider = computed(
   () => props.choices.provider === null || props.choices.provider === props.defaultProvider,
 )
 
+const readConnectionId = computed(
+  () =>
+    (modelMatchesProvider.value ? props.choices.connectionId : undefined) ??
+    lists.value.choices(props.defaultProvider, props.team?.profileId)?.defaultConnectionId,
+)
+const launchChoices = computed(() =>
+  lists.value.choices(props.defaultProvider, props.team?.profileId, readConnectionId.value),
+)
+const launchReadiness = computed(() => {
+  if (readConnectionId.value === undefined) return props.providerReadiness
+  const check = lists.value.readiness(
+    props.defaultProvider,
+    props.team?.profileId,
+    readConnectionId.value,
+  )
+  // A team door keeps its existing attempt once the connection has answered, ready or not.
+  if (props.team && check.state === 'settled') return props.providerReadiness
+  return {
+    ...props.providerReadiness,
+    [props.defaultProvider]:
+      props.programs?.[props.defaultProvider]?.standing === 'missing'
+        ? false
+        : check.state === 'settled'
+          ? check.ready
+          : null,
+  }
+})
+const connectionToSend = computed(
+  () =>
+    (modelMatchesProvider.value ? props.choices.connectionId : undefined) ??
+    additionalConnectionId(props.defaultProvider, readConnectionId.value),
+)
+onMounted(() => {
+  watch(
+    [() => props.defaultProvider, () => props.team?.profileId, readConnectionId, lists],
+    () => {
+      if (readConnectionId.value !== undefined)
+        void lists.value.read(props.defaultProvider, props.team?.profileId, {
+          once: true,
+          connectionId: readConnectionId.value,
+        })
+    },
+    { immediate: true },
+  )
+})
+
 const shownPick = computed<PickedModel | null>(() => {
+  if (readConnectionId.value !== undefined && launchChoices.value === null) return null
   const model = props.choices.model.trim()
   if (model !== '' && modelMatchesProvider.value) {
     return {
       provider: props.defaultProvider,
       model,
       effort: props.choices.reasoningEffort === '' ? null : props.choices.reasoningEffort,
+      ...(readConnectionId.value === undefined ? {} : { connectionId: readConnectionId.value }),
     }
   }
-  const starts = props.team
+  const starts = props.team ? null : (launchChoices.value?.defaultModel ?? null)
+  return starts === null
     ? null
-    : (lists.value.choices(props.defaultProvider)?.defaultModel ?? null)
-  return starts === null ? null : { provider: props.defaultProvider, ...starts }
+    : {
+        provider: props.defaultProvider,
+        ...starts,
+        ...(readConnectionId.value === undefined ? {} : { connectionId: readConnectionId.value }),
+      }
 })
 
 /**
@@ -525,7 +572,12 @@ const shownEmpty = computed(() =>
  * now (R-3). ⛔ Nothing is sent: the launch carries it.
  */
 function startOn(pick: PickedModel): Promise<string | null> {
-  choose({ provider: pick.provider, model: pick.model, reasoningEffort: pick.effort ?? '' })
+  choose({
+    provider: pick.provider,
+    model: pick.model,
+    reasoningEffort: pick.effort ?? '',
+    connectionId: pick.connectionId,
+  })
   return Promise.resolve(null)
 }
 
@@ -592,7 +644,7 @@ onMounted(() => {
  * the three fields stand.
  */
 const sends = computed(() => {
-  const supplied = props.team ? null : lists.value.choices(props.defaultProvider)
+  const supplied = props.team ? null : launchChoices.value
   return modelMatchesProvider.value
     ? theFormSends(props.choices, supplied)
     : (supplied?.defaultModelToSend ?? null)
@@ -607,12 +659,20 @@ const launchMode = computed(
   () => firstApproval.value ?? (needsApproval.value ? null : (props.defaultApprovalMode ?? 'ask')),
 )
 const canChooseProvider = computed(
-  () => props.providerReadiness === null || props.providerReadiness[props.defaultProvider] === true,
+  () =>
+    props.choices.connectionId !== undefined ||
+    props.providerReadiness === null ||
+    Object.values(props.providerReadiness).includes(true) ||
+    launchReadiness.value?.[props.defaultProvider] === true,
 )
 const providerChecks = computed(() =>
   providers.value.map((provider) => ({
     provider,
-    check: lists.value.readiness(provider, props.team?.profileId),
+    check: lists.value.readiness(
+      provider,
+      props.team?.profileId,
+      provider === props.defaultProvider ? readConnectionId.value : undefined,
+    ),
   })),
 )
 const providerProblems = computed(() =>
@@ -622,31 +682,35 @@ const providerProblems = computed(() =>
 )
 const checkingProviders = computed(
   () =>
-    props.providerReadiness !== null &&
+    launchReadiness.value !== null &&
     providerChecks.value.some(
       ({ provider, check }) =>
-        props.providerReadiness?.[provider] == null && check.state === 'pending',
+        launchReadiness.value?.[provider] == null && check.state === 'pending',
     ),
 )
 const providerFailure = computed(() => {
-  if (props.providerReadiness === null || props.providerReadiness[props.defaultProvider] === true)
+  if (launchReadiness.value === null || launchReadiness.value[props.defaultProvider] === true)
     return null
-  const check = lists.value.readiness(props.defaultProvider, props.team?.profileId)
+  const check = lists.value.readiness(
+    props.defaultProvider,
+    props.team?.profileId,
+    readConnectionId.value,
+  )
   return check.state === 'settled' ? check.reason : null
 })
 const headerProvider = computed(() =>
-  props.providerReadiness === null
+  launchReadiness.value === null
     ? (providerName(props.defaultProvider) ?? 'this provider')
-    : canChooseProvider.value
+    : launchReadiness.value[props.defaultProvider] === true
       ? `${providerName(props.defaultProvider) ?? 'this provider'} · Ready`
       : undefined,
 )
 const approvalBlocked = computed(
   () =>
     providerFailure.value ??
-    (props.providerReadiness?.[props.defaultProvider] === false
+    (launchReadiness.value?.[props.defaultProvider] === false
       ? `${providerName(props.defaultProvider) ?? 'this provider'} isn't set up. Set it up in Settings → Providers.`
-      : props.providerReadiness !== null && props.providerReadiness[props.defaultProvider] !== true
+      : launchReadiness.value !== null && launchReadiness.value[props.defaultProvider] !== true
         ? `${providerName(props.defaultProvider) ?? 'this provider'} · Checking…`
         : (!props.team && props.defaultApprovalMode === null) || launchMode.value === null
           ? 'Choose Ask or Auto before sending.'
@@ -664,6 +728,7 @@ const settings = computed<CreateSessionInput & { profileId: string }>(() => ({
   approvalMode: launchMode.value ?? 'ask',
   ...(folder.value === null ? {} : { cwd: folder.value }),
   ...(sends.value === null ? {} : { model: sends.value.model }),
+  ...(connectionToSend.value === undefined ? {} : { connectionId: connectionToSend.value }),
   ...(sends.value?.effort == null ? {} : { reasoningEffort: sends.value.effort }),
 }))
 
@@ -886,13 +951,16 @@ watch(
                 <div class="choice">
                   <span class="lbl">model</span>
                   <ModelPicker
+                    choose-connection
                     :providers="providers"
                     :profile-id="props.team?.profileId"
-                    :readiness="props.providerReadiness"
+                    :readiness="launchReadiness"
                     :programs="props.programs"
                     :set-up="(provider) => emit('open-providers', provider)"
                     :shown="shownPick"
                     :fixed="Boolean(props.team && props.busy)"
+                    :connection-id="readConnectionId"
+                    :connection-provider="props.defaultProvider"
                     :empty="shownEmpty"
                     take-words="Start on this"
                     :take="startOn"

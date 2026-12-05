@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url'
 import { afterEach, expect, it } from 'vitest'
 import { openDatabase, type AppDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
+import { usageKeptIn } from '../src/main/provider-usage-file'
 
 const migrations = join(dirname(fileURLToPath(import.meta.url)), '../src/main/db/migrations')
 const journal = JSON.parse(readFileSync(join(migrations, 'meta/_journal.json'), 'utf8')) as {
@@ -37,6 +38,8 @@ function rows(db: AppDatabase, table: string, columns: string[]) {
 }
 
 it.each([
+  { label: 'landed resource-preservation migration', count: 33 },
+  { label: 'landed source-session aliases', count: 34 },
   ...Array.from({ length: 21 }, (_, n) => ({ label: `migration prefix ${n + 1}`, count: n + 1 })),
   ...released.releases.map(({ release, prefix }) => ({
     label: release,
@@ -66,6 +69,11 @@ it.each([
         db.prepare(
           `INSERT INTO provider_api_key (provider,sealed,updated_at) VALUES ('claude','fictional-sealed-reference',1)`,
         ).run()
+      if (count >= 34)
+        db.prepare('UPDATE provider_session SET source_session_ids = ? WHERE id = ?').run(
+          JSON.stringify(['fictional-earlier-native-id']),
+          'fictional-thread',
+        )
       const tables = [
         'agent_identity',
         'provider_session',
@@ -126,3 +134,79 @@ it.each([
     }
   },
 )
+
+for (const provider of ['claude', 'codex'] as const) {
+  it(`${provider}: usage storage upgrade retains legacy figures, tags, seen windows and the description migration`, () => {
+    const folder = mkdtempSync(join(tmpdir(), 'fictional-scoped-usage-upgrade-'))
+    folders.push(folder)
+    const db = openDatabase(join(folder, 'fictional.sqlite'))
+    try {
+      applyMigrations(db, prefix(folder, 37))
+      db.prepare(
+        'INSERT INTO provider_usage_reading (provider,"window",position,used_percent,resets_at,at,account) VALUES (?, ?, 0, 42, 4000, 1000, ?)',
+      ).run(provider, 'seven_day', 'a1'.repeat(16))
+      db.prepare('INSERT INTO provider_usage_read_on (provider,tag) VALUES (?, ?)').run(
+        provider,
+        'b2'.repeat(16),
+      )
+      db.prepare(
+        'INSERT INTO provider_usage_window_seen (provider,"window",position,"first","last") VALUES (?, ?, 0, 500, 1000)',
+      ).run(provider, 'seven_day')
+      db.prepare('UPDATE provider_connection SET name = ?, description = ? WHERE id = ?').run(
+        'Fictional preserved name',
+        'Fictional preserved description',
+        `${provider}:sign-in`,
+      )
+      const connections = db.prepare('SELECT * FROM provider_connection ORDER BY id').all()
+      applyMigrations(db, migrations)
+      expect(db.prepare('SELECT * FROM provider_connection ORDER BY id').all()).toEqual(connections)
+      expect(db.prepare('SELECT connection_id FROM provider_usage_reading').all()).toEqual([
+        { connection_id: null },
+      ])
+      expect(db.prepare('SELECT connection_id FROM provider_usage_read_on').all()).toEqual([
+        { connection_id: null },
+      ])
+      const restored = usageKeptIn(db).read()
+      expect(restored.readings[provider]).toEqual([
+        {
+          window: 'seven_day',
+          usedPercent: 42,
+          resetsAt: 4000,
+          at: 1000,
+          account: 'a1'.repeat(16),
+        },
+      ])
+      expect(restored.readings[provider][0]).not.toHaveProperty('connectionId')
+      expect(restored.readOn).toEqual({ [provider]: 'b2'.repeat(16) })
+      expect(restored).not.toHaveProperty('readOnConnections')
+      expect(restored.seen[provider]).toEqual([{ window: 'seven_day', first: 500, last: 1000 }])
+    } finally {
+      db.close()
+    }
+  })
+}
+
+it('a blank database upgrades once and reopens without replaying migrations', () => {
+  const folder = mkdtempSync(join(tmpdir(), 'fictional-connections-blank-'))
+  folders.push(folder)
+  const path = join(folder, 'fictional.sqlite')
+  const db = openDatabase(path)
+  let applied: unknown[]
+  try {
+    applyMigrations(db, migrations)
+    applied = db.prepare('SELECT * FROM __drizzle_migrations ORDER BY id').all()
+    expect(applied).toHaveLength(39)
+    expect(db.prepare('SELECT COUNT(*) AS n FROM provider_connection').get()).toEqual({ n: 4 })
+  } finally {
+    db.close()
+  }
+  const reopened = openDatabase(path)
+  try {
+    applyMigrations(reopened, migrations)
+    expect(reopened.prepare('SELECT * FROM __drizzle_migrations ORDER BY id').all()).toEqual(
+      applied,
+    )
+  } finally {
+    reopened.close()
+  }
+})

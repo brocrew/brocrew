@@ -1,4 +1,5 @@
 import { reactive } from 'vue'
+import { compatibilityConnectionId } from '@brobot2/shared'
 import type { AuthState, Provider } from '../../../shared/runtime-ipc'
 import type { ClientProviderApi } from '../../../shared/client-provider-api'
 import { checkRanOutOfTime } from './credential-words'
@@ -10,6 +11,7 @@ export type SignInPhase = 'idle' | 'checking' | 'copying' | 'signing-in'
 export interface SignInPair {
   readonly provider: Provider
   readonly profileId: string
+  readonly connectionId?: string
 }
 
 /**
@@ -53,8 +55,11 @@ export type SignInFacts = (pair: SignInPair) => SignInFact
 /** A set of facts of its own: one per pair, made the first time it is asked for. */
 export function ownSignInFacts(): SignInFacts {
   const facts = new Map<string, SignInFact>()
-  return ({ provider, profileId }) => {
-    const key = `${provider}:${profileId}`
+  return ({ provider, profileId, connectionId }) => {
+    const key =
+      connectionId === undefined || connectionId === compatibilityConnectionId(provider, 'sign-in')
+        ? `${provider}:${profileId}`
+        : JSON.stringify([provider, profileId, connectionId])
     let fact = facts.get(key)
     if (fact === undefined)
       facts.set(key, (fact = reactive({ auth: null, issued: 0, observed: 0 })))
@@ -135,6 +140,7 @@ export function createSignInGesture(options: SignInGestureOptions): SignInGestur
   const literal = (pair: SignInPair): SignInPair => ({
     provider: pair.provider,
     profileId: pair.profileId,
+    ...(pair.connectionId === undefined ? {} : { connectionId: pair.connectionId }),
   })
   let running: SignInPair | null = null
   let checkAgain = false

@@ -1,4 +1,5 @@
-import type { Provider } from '@brobot2/shared'
+import { additionalConnectionId, type Provider } from '@brobot2/shared'
+import { ProviderConnectionUnavailable } from '../connections/records'
 import { newWorkId } from '../ids'
 import { aConversationTitle } from '../../shared/conversation-title'
 import type { SessionStore } from '../db/session-store'
@@ -52,6 +53,13 @@ export interface GiveWorkHost {
   readonly resolveConversationAddress: (address: string) => string
   readonly isAConversation: (conversation: string) => boolean
   readonly profileOf: (conversation: string) => string | null
+  readonly connectionIdOf: (provider: Provider, requested: string) => string
+  readonly freshConnectionId: (
+    provider: Provider,
+    profile: string,
+    requested?: string,
+  ) => string | undefined
+  readonly connectionOf: (conversation: string) => string | null
   readonly theProviderOfConversation: (conversation: string) => Provider | null
   readonly thePairItRunsOn: (conversation: string) => ModelAndEffort | null
   readonly switchedFor: (conversation: string, choice: ModelAndEffort) => WhatItRunsOn['how']
@@ -86,6 +94,7 @@ export interface GiveWorkHost {
     profileId: string,
     conversation: string | null,
     provider: Provider | null,
+    connectionId?: string,
   ) => string | Promise<string>
   readonly acceptAtTheService: (
     service: string,
@@ -112,6 +121,7 @@ export interface GiveWorkHost {
     start: AdmittedSpawn,
     startsOn: ModelAndEffort | null,
     giving: Giving,
+    connectionId?: string,
   ) => Promise<CreatedSession>
   readonly firstBriefWasDelivered: (to: string, piece: string) => Promise<boolean>
   readonly cannotRunAfterGive: (
@@ -191,6 +201,12 @@ export class GiveWork {
     const choice = chosen?.chosen ?? null
     const store = h.store()
     const continued = goes.to === 'a-new-conversation' ? null : goes.conversation
+    const connectionNotice = (conversation: string) => {
+      const recorded = h.connectionOf(conversation)
+      return asked.connectionId === undefined || asked.connectionId === recorded
+        ? {}
+        : { connectionNotice: `The conversation keeps ${recorded ?? 'its current connection'}.` }
+    }
     const lastActiveAt =
       continued === null ? null : (store.recordedOne(continued)?.updatedAt ?? null)
     const number = store.numberUnder(under.piece)
@@ -254,7 +270,12 @@ export class GiveWork {
     if (goes.to === 'a-service') {
       let service: string
       try {
-        const selected = h.theServiceConversation(goes.profileId, goes.conversation, goes.provider)
+        const selected = h.theServiceConversation(
+          goes.profileId,
+          goes.conversation,
+          goes.provider,
+          asked.connectionId,
+        )
         service = typeof selected === 'string' ? selected : await selected
         h.acceptAtTheService(service, giving, choice)
       } catch (error) {
@@ -286,6 +307,7 @@ export class GiveWork {
         grantReach: null,
         inputs,
         ...hasOverflow,
+        ...(continued === null ? {} : connectionNotice(service)),
         queuedBehind: behind,
         ...(queueStalledAt === null ? {} : { queueStalledAt }),
       }
@@ -332,6 +354,7 @@ export class GiveWork {
         grantReach: goes.grant === null ? null : h.whatAGrantReaches(owner),
         inputs,
         ...hasOverflow,
+        ...connectionNotice(owner),
         ...(stalled.length === 0 ? {} : { stalled }),
       }
     }
@@ -340,7 +363,11 @@ export class GiveWork {
       asked.provider === undefined &&
       asked.model === undefined &&
       h.itsProvider(asked.profile).provider === start.provider
-    const resolved = h.modelCatalogues().theSelectedPairIfNamed(start.provider, start.profileId)
+    const connectionId = h.freshConnectionId(start.provider, start.profileId, asked.connectionId)
+    const resolved =
+      additionalConnectionId(start.provider, connectionId) === undefined
+        ? h.modelCatalogues().theSelectedPairIfNamed(start.provider, start.profileId)
+        : null
     const startsOn: ModelAndEffort | null = choice ?? (resolved?.effort == null ? null : resolved)
     const from: WhereItCameFrom = named.model
       ? 'named'
@@ -349,7 +376,12 @@ export class GiveWork {
     let startedIn: string | null = null
     let cannotRun: Extract<SendRecipientState, { kind: 'cannot-run' }> | undefined
     try {
-      ;({ sessionId, cwd: startedIn } = await h.startFromAGive(start, startsOn, giving))
+      ;({ sessionId, cwd: startedIn } = await h.startFromAGive(
+        start,
+        startsOn,
+        giving,
+        connectionId,
+      ))
     } catch (error) {
       const recorded = store.workById(giving.piece)
       if (recorded === null) return gaveNothing(error)
@@ -431,12 +463,30 @@ export class GiveWork {
         : addressed !== null
           ? addressed.profileId
           : asked.profile
-    const listFor = (provider: Provider) => h.modelCatalogues().theListFor(provider, home)
+    const existing = service.is === 'service' ? service.conversation : addressed?.conversation
+    const listFor = (provider: Provider) => {
+      let connectionId: string | null | undefined
+      try {
+        connectionId =
+          existing == null
+            ? h.freshConnectionId(provider, home, asked.connectionId)
+            : h.connectionOf(existing)
+        if (connectionId != null && existing == null)
+          connectionId = h.connectionIdOf(provider, connectionId)
+      } catch (error) {
+        if (!(error instanceof ProviderConnectionUnavailable)) throw error
+        return null
+      }
+      return connectionId == null
+        ? h.modelCatalogues().theListFor(provider, home)
+        : h.modelCatalogues().theListFor(provider, home, connectionId)
+    }
     const preferred = startsOn(null)
     return (async () => {
       const first = preferred === null ? null : await listFor(preferred)
       if (
         asked.provider !== undefined ||
+        asked.connectionId !== undefined ||
         asked.model === undefined ||
         (first !== null && theListedRow(first.rows, asked.model) !== undefined)
       ) {
@@ -447,11 +497,8 @@ export class GiveWork {
       const theNamedModels = await h.modelCatalogues().theProviderWhoseListAloneHolds(asked.model)
       const provider = startsOn(theNamedModels) ?? preferred
       if (provider === null) return null
-      return {
-        provider,
-        list: provider === preferred && first !== null ? first : await listFor(provider),
-        theNamedModels,
-      }
+      const list = provider === preferred && first !== null ? first : await listFor(provider)
+      return list === null ? null : { provider, list, theNamedModels }
     })()
   }
 
@@ -484,6 +531,7 @@ export class GiveWork {
       drivenByTheTurn: () => h.theTurnDrives(giving.sessionId),
       agentExists: (profileSlug) => h.store().agentIdentityOf(profileSlug) !== null,
       conversationAt: (address) => this.conversationAt(address),
+      connectionIdOf: h.connectionIdOf,
       recentWith: (profileSlug) => {
         const recent = h
           .store()
@@ -532,13 +580,15 @@ export class GiveWork {
         refusal: refuseModel('the-provider-moved-meanwhile', { door: 'give', provider }),
       }
     }
-    const otherwise =
+    const profile = 'made' in at ? at.made.profile : h.profileOf(at.existing)
+    const connectionId =
       'made' in at
-        ? (catalogues.theSelectedPairIfNamed(provider, at.made.profile) ??
-          catalogues.theProvidersDefaultIn(choosing.list, provider, asked.effort))
-        : (h.thePairItRunsOn(at.existing) ??
-          catalogues.theSelectedPairIfNamed(provider, h.profileOf(at.existing)) ??
-          catalogues.theProvidersDefaultIn(choosing.list, provider, asked.effort))
+        ? h.freshConnectionId(provider, at.made.profile, asked.connectionId)
+        : (h.connectionOf(at.existing) ?? undefined)
+    const otherwise =
+      ('existing' in at ? h.thePairItRunsOn(at.existing) : null) ??
+      catalogues.theSelectedPairIn(choosing.list, provider, profile, connectionId) ??
+      catalogues.theProvidersDefaultIn(choosing.list, provider, asked.effort, connectionId)
     return judgeAnAgentsChoice(
       {
         ...(asked.model === undefined ? {} : { model: asked.model }),

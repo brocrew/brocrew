@@ -22,7 +22,9 @@ export interface WorkspaceReadsHost {
   launches(): Pick<LaunchRegistry, 'closed'>
   slots(): ReadonlyMap<string, SessionSlot>
   settingRows(): SessionSettingRows
-  providerHomeFor(session: Pick<ResumableSession, 'adoptedAt' | 'profileId' | 'provider'>): string
+  providerHomeFor(
+    session: Pick<ResumableSession, 'sessionId' | 'adoptedAt' | 'profileId' | 'provider'>,
+  ): string
   theWorldMoved(what: RuntimeChangeMessage['what']): void
   contextAsLastRead(): Map<
     string,

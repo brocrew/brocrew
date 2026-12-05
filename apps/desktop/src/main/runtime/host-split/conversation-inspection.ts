@@ -95,7 +95,9 @@ type InspectionDeps = Pick<
 > & { store: InspectionStore }
 
 interface InspectionOperations {
-  providerHomeFor(row: Pick<ResumableSession, 'adoptedAt' | 'profileId' | 'provider'>): string
+  providerHomeFor(
+    row: Pick<ResumableSession, 'sessionId' | 'adoptedAt' | 'profileId' | 'provider'>,
+  ): string
   liveSessionForHistory(sessionId: string): LiveHistoryState | null | undefined
   freshWindowQuery<T>(
     query: WindowReadQuery,

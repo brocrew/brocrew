@@ -1,6 +1,12 @@
-import { type Provider, providerDescriptor } from '@brobot2/shared'
+import {
+  compatibilityConnectionId,
+  type Provider,
+  type ProviderConnection,
+  providerDescriptor,
+} from '@brobot2/shared'
+import { ProviderConnectionUnavailable } from '../../connections/records'
 import type { Launch, LaunchRegistry } from '../launch-registry'
-import { profileSignInKey, credentialHomeKey, oauthPortKey } from './sign-ins'
+import { profileSignInKey, sessionSignInKey, credentialHomeKey, oauthPortKey } from './sign-ins'
 import type {
   ProviderHomesReprovision,
   ProviderSignInResult,
@@ -31,7 +37,7 @@ import type { RuntimeHostDeps } from '../host-dependencies'
 interface HomeLaunchesAndSignInsHost {
   slots(): ReadonlyMap<string, SessionSlot>
   launches(): LaunchRegistry
-  homeLaunches(): Map<Launch, { provider: Provider; profileId: string; uncertain?: boolean }>
+  homeLaunches(): Map<Launch, { key: string; uncertain?: boolean }>
   homeCopyWaitingLaunches(): Set<Launch>
   homeCopyBarriers(): Map<string, { ready: Promise<boolean>; release(replaced: boolean): void }>
   homeCopies(): Map<
@@ -39,6 +45,7 @@ interface HomeLaunchesAndSignInsHost {
     Map<
       string,
       ProviderHomesReprovision['profiles'][number] & {
+        connection?: ProviderConnection
         newerOnly?: true
         stillWanted?: () => boolean
       }
@@ -47,7 +54,7 @@ interface HomeLaunchesAndSignInsHost {
   homeCopyRestarts(): Map<string, Promise<void>>
   homeCopyJobs(): Map<string, Promise<void>>
   signInStops(): Set<HostedSession>
-  aKeyIsSaved(provider: Provider): boolean
+  aKeyIsSaved(provider: Provider, connection?: ProviderConnection): boolean
   profiles(provider?: Provider): string[]
   aTurnRunsIn(session: HostedSession): boolean
   whatAReopenWaitsFor(session: HostedSession): WhatAReopenWaitsFor | null
@@ -60,8 +67,13 @@ interface HomeLaunchesAndSignInsHost {
     because: ReopenedEvent['because'],
     page: 'handed-on' | 'not-read',
   ): Promise<ResumedSession>
-  providerLoginChanged(provider: Provider, profileId?: string): void
-  forgetModels(provider: Provider): void
+  providerLoginChanged(
+    provider: Provider,
+    profileId?: string,
+    method?: ProviderConnection['authMethod'],
+    connectionId?: string,
+  ): void
+  forgetModels(provider: Provider, connectionId?: string): void
   runSignIn(
     ops: ProviderAuthOps,
     provider: Provider,
@@ -69,10 +81,14 @@ interface HomeLaunchesAndSignInsHost {
     key: string,
     port: ResourceClaim,
     credential: ResourceClaim,
+    connection?: ProviderConnection,
   ): Promise<ProviderSignInResult>
 }
 
-type HomeLaunchesAndSignInsDeps = Pick<RuntimeHostDeps, 'apiKeys' | 'providerAuth'>
+type HomeLaunchesAndSignInsDeps = Pick<
+  RuntimeHostDeps,
+  'apiKeys' | 'connectionFor' | 'providerAuth'
+>
 
 /** A provider's home copies and sign-in: launches that keep a home owned, re-copying a sign-in into each profile's home, and the sign-in itself. */
 export class HomeLaunchesAndSignIns {
@@ -87,18 +103,23 @@ export class HomeLaunchesAndSignIns {
   }
 
   /** A launch keeps its home owned after its session slot goes, until process teardown settles. */
-  rememberHomeLaunch(provider: Provider, profileId: string, launch: Launch): void {
-    this.host.homeLaunches().set(launch, { provider, profileId })
+  rememberHomeLaunch(
+    provider: Provider,
+    profileId: string,
+    launch: Launch,
+    connectionId?: string | null,
+  ): void {
+    const home = { key: profileSignInKey(provider, profileId, connectionId) }
+    this.host.homeLaunches().set(launch, home)
     void launch.settled.then(() => {
       if (this.host.homeLaunches().get(launch)?.uncertain !== true)
         this.host.homeLaunches().delete(launch)
       this.host.homeCopyWaitingLaunches().delete(launch)
-      void this.copyHomeWhenIdle(provider, profileId)
+      void this.copyHomeWhenIdle(provider, home.key)
     })
   }
 
-  private releaseHomeCopyBarrier(provider: Provider, profileId: string, replaced = false): void {
-    const key = profileSignInKey(provider, profileId)
+  private releaseHomeCopyBarrier(key: string, replaced = false): void {
     this.host.homeCopyBarriers().get(key)?.release(replaced)
     this.host.homeCopyBarriers().delete(key)
   }
@@ -109,33 +130,37 @@ export class HomeLaunchesAndSignIns {
     profileId: string,
     /** A real-401 requester may replace a refused copy once siblings are idle. */
     stillWanted?: () => boolean,
+    connection?: ProviderConnection,
   ): boolean {
-    if (this.host.aKeyIsSaved(provider)) return false
+    if (this.host.aKeyIsSaved(provider, connection)) return false
+    const key = profileSignInKey(provider, profileId, connection?.id)
     const rows = this.host.homeCopies().get(provider)
-    const pending = rows?.get(profileId)
+    const pending = rows?.get(key)
+    const ops = this.deps.providerAuth
+    const hasNewerCopy = () =>
+      connection === undefined
+        ? ops?.hasNewerCopy?.(provider, profileId)
+        : ops?.hasNewerCopy?.(provider, profileId, connection)
     if (pending?.state === 'pending') {
-      if (
-        pending.newerOnly === true &&
-        stillWanted !== undefined &&
-        pending.stillWanted === undefined &&
-        !this.deps.providerAuth?.hasNewerCopy?.(provider, profileId)
-      ) {
-        rows!.set(profileId, { profileId, state: 'skipped', reason: 'unchanged' })
-        this.releaseHomeCopyBarrier(provider, profileId)
+      if (pending.newerOnly !== true) return false
+      if (stillWanted !== undefined && pending.stillWanted === undefined && !hasNewerCopy()) {
+        rows!.set(key, { profileId, state: 'skipped', reason: 'unchanged' })
+        this.releaseHomeCopyBarrier(key)
         return false
       }
       if (stillWanted !== undefined) {
         const previous = pending.stillWanted
         pending.stillWanted = () => previous?.() === true || stillWanted()
       }
-      if (this.host.homeCopyBarriers().has(profileSignInKey(provider, profileId))) return true
+      if (this.host.homeCopyBarriers().has(key)) return true
     }
-    if (!this.deps.providerAuth?.hasNewerCopy?.(provider, profileId)) return false
+    if (!hasNewerCopy()) return false
     const copies = rows ?? new Map()
     this.host.homeCopies().set(provider, copies)
-    copies.set(profileId, {
+    copies.set(key, {
       profileId,
       state: 'pending',
+      ...(connection === undefined ? {} : { connection }),
       newerOnly: true,
       ...(stillWanted === undefined ? {} : { stillWanted }),
     })
@@ -143,7 +168,7 @@ export class HomeLaunchesAndSignIns {
     const ready = new Promise<boolean>((resolve) => {
       release = resolve
     })
-    this.host.homeCopyBarriers().set(profileSignInKey(provider, profileId), { ready, release })
+    this.host.homeCopyBarriers().set(key, { ready, release })
     return true
   }
 
@@ -166,17 +191,20 @@ export class HomeLaunchesAndSignIns {
       rows = new Map(
         this.host
           .profiles(provider)
-          .map((profileId) => [profileId, { profileId, state: 'pending' as const }]),
+          .map((profileId) => [
+            profileSignInKey(provider, profileId),
+            { profileId, state: 'pending' as const },
+          ]),
       )
       this.host.homeCopies().set(provider, rows)
-      for (const profileId of rows.keys()) {
+      for (const key of rows.keys()) {
         let release!: (replaced: boolean) => void
         const ready = new Promise<boolean>((resolve) => {
           release = resolve
         })
-        this.host.homeCopyBarriers().set(profileSignInKey(provider, profileId), { ready, release })
+        this.host.homeCopyBarriers().set(key, { ready, release })
       }
-      for (const profileId of rows.keys()) await this.copyHomeWhenIdle(provider, profileId)
+      for (const key of rows.keys()) await this.copyHomeWhenIdle(provider, key)
     }
     const profiles = [...(rows?.values() ?? [])].map((one) =>
       one.state === 'pending' ? { profileId: one.profileId, state: one.state } : one,
@@ -191,52 +219,58 @@ export class HomeLaunchesAndSignIns {
   }
 
   /** Stop idle app-servers before replacing their copy so a late refresh cannot overwrite it. */
-  copyHomeWhenIdle(provider: Provider, profileId: string): Promise<void> {
+  copyHomeWhenIdle(provider: Provider, key: string): Promise<void> {
     const rows = this.host.homeCopies().get(provider)
-    const key = profileSignInKey(provider, profileId)
     const current = this.host.homeCopyRestarts().get(key)
     if (current) return current
-    if (rows?.get(profileId)?.state !== 'pending') return Promise.resolve()
+    const request = rows?.get(key)
+    if (rows === undefined || request?.state !== 'pending') return Promise.resolve()
+    const { profileId, connection } = request
+    const keySaved = (): boolean =>
+      connection === undefined
+        ? this.deps.apiKeys?.status(provider).set === true
+        : connection.authMethod === 'api-key'
     const copying = this.host.homeCopyJobs().get(key)
     if (copying) return copying
-    const request = rows.get(profileId)
-    if (request?.newerOnly === true && request.stillWanted?.() === false) {
+    if (request.newerOnly === true && request.stillWanted?.() === false) {
       delete request.stillWanted
-      this.releaseHomeCopyBarrier(provider, profileId)
+      this.releaseHomeCopyBarrier(key)
     }
     try {
-      if (this.deps.apiKeys?.status(provider).set === true) {
-        rows.set(profileId, { profileId, state: 'skipped', reason: 'api-key' })
-        this.releaseHomeCopyBarrier(provider, profileId)
+      if (keySaved()) {
+        rows.set(key, { profileId, state: 'skipped', reason: 'api-key' })
+        this.releaseHomeCopyBarrier(key)
         return Promise.resolve()
       }
     } catch {
-      rows.set(profileId, { profileId, state: 'skipped', reason: 'key-status-unavailable' })
-      this.releaseHomeCopyBarrier(provider, profileId)
+      rows.set(key, { profileId, state: 'skipped', reason: 'key-status-unavailable' })
+      this.releaseHomeCopyBarrier(key)
       return Promise.resolve()
     }
     const stopFailed = () =>
       [...this.host.homeLaunches().values()].some(
-        (home) =>
-          home.provider === provider && home.profileId === profileId && home.uncertain === true,
+        (home) => home.key === key && home.uncertain === true,
       )
     if (stopFailed()) {
-      rows.set(profileId, { profileId, state: 'failed', reason: 'stop-failed' })
-      this.releaseHomeCopyBarrier(provider, profileId)
+      rows.set(key, { profileId, state: 'failed', reason: 'stop-failed' })
+      this.releaseHomeCopyBarrier(key)
       return Promise.resolve()
     }
     const slots = [...this.host.slots().values()].filter(
       (slot) =>
         slot.provider === provider &&
         slot.profileId === profileId &&
+        (slot.session === null
+          ? (this.host.homeLaunches().get(slot.launch)?.key ??
+            profileSignInKey(provider, profileId, slot.connectionId))
+          : sessionSignInKey(slot.session)) === key &&
         !this.host.homeCopyWaitingLaunches().has(slot.launch),
     )
     // Former slots can still own a process after a bounded teardown has returned.
     if (
       [...this.host.homeLaunches()].some(
         ([launch, home]) =>
-          home.provider === provider &&
-          home.profileId === profileId &&
+          home.key === key &&
           !this.host.homeCopyWaitingLaunches().has(launch) &&
           !slots.some((slot) => slot.launch === launch),
       )
@@ -255,7 +289,7 @@ export class HomeLaunchesAndSignIns {
     const sessions = slots.flatMap((slot) => (slot.session === null ? [] : [slot.session]))
     // Only refused-copy recovery supplies stillWanted; ordinary freshness leaves usable lives alone.
     if (
-      request?.newerOnly === true &&
+      request.newerOnly === true &&
       request.stillWanted?.() !== true &&
       sessions.some((session) => session.itsSignInMovedOn !== true)
     )
@@ -270,18 +304,17 @@ export class HomeLaunchesAndSignIns {
         await Promise.all(sessions.map((session) => session.terminated))
         if (stopFailed()) throw new Error('Provider cleanup could not be confirmed')
         confirmedStopped = true
-        const keyStatus = (): boolean => this.deps.apiKeys?.status(provider).set === true
         // A key saved while the providers stopped outranks this request too.
-        if (keyStatus()) {
+        if (keySaved()) {
           copied = { profileId, state: 'skipped', reason: 'api-key' }
           return
         }
-        const request = rows.get(profileId)
         const outcome = await this.reprovisionProviderAuth(
           provider,
           profileId,
-          request?.newerOnly,
-          () => !this.host.launches().closed && request?.stillWanted?.() !== false,
+          request.newerOnly,
+          () => !this.host.launches().closed && request.stillWanted?.() !== false,
+          connection?.id,
         )
         copied =
           outcome === 'replaced'
@@ -295,7 +328,7 @@ export class HomeLaunchesAndSignIns {
         }
       } finally {
         this.host.homeCopyJobs().delete(key)
-        this.releaseHomeCopyBarrier(provider, profileId, copied?.state === 'replaced')
+        this.releaseHomeCopyBarrier(key, copied?.state === 'replaced')
       }
     })
     this.host.homeCopyJobs().set(key, job)
@@ -323,8 +356,7 @@ export class HomeLaunchesAndSignIns {
               copied = { profileId, state: 'failed', reason: 'restart-failed' }
           }
         }
-        if (rows.get(profileId)?.state === 'pending' && copied !== undefined)
-          rows.set(profileId, copied)
+        if (rows.get(key)?.state === 'pending' && copied !== undefined) rows.set(key, copied)
       })
       .finally(() => this.host.homeCopyRestarts().delete(key))
     this.host.homeCopyRestarts().set(key, restarting)
@@ -349,9 +381,11 @@ export class HomeLaunchesAndSignIns {
     profileId: string,
     newerOnly?: true,
     stillWanted?: () => boolean,
+    connectionId?: string,
   ): Promise<ReprovisionOutcome> {
+    const connection = this.theConnectionAGestureMeans(provider, connectionId)
     try {
-      return await this.recopy(provider, profileId, newerOnly, stillWanted)
+      return await this.recopy(provider, profileId, newerOnly, stillWanted, connection)
     } catch (error) {
       const shortage = transientSetupFailureOf(error)
       if (shortage === null) throw error
@@ -364,7 +398,7 @@ export class HomeLaunchesAndSignIns {
       )
     } finally {
       // ⚑ The login in this home may have moved, as the copy's own menu drop says ({@link recopy}).
-      this.host.providerLoginChanged(provider, profileId)
+      this.host.providerLoginChanged(provider, profileId, 'sign-in', connection?.id)
     }
   }
 
@@ -382,13 +416,23 @@ export class HomeLaunchesAndSignIns {
     profileId: string | null,
     launch: () => Promise<SessionHandle>,
     stillWanted: () => boolean,
+    connection?: ProviderConnection,
   ): Promise<SessionHandle> {
     try {
       return await launch()
     } catch (refused) {
-      const copy = this.theCopyRefused(provider, refused)
+      const copy = this.theCopyRefused(provider, refused, connection)
       if (profileId === null || copy === null || !stillWanted()) throw refused
-      if (!(await this.replaceARefusedCopy(provider, profileId, 'at a start', copy, stillWanted))) {
+      if (
+        !(await this.replaceARefusedCopy(
+          provider,
+          profileId,
+          'at a start',
+          copy,
+          stillWanted,
+          connection,
+        ))
+      ) {
         throw refused
       }
       if (!stillWanted()) throw refused
@@ -400,9 +444,10 @@ export class HomeLaunchesAndSignIns {
    * A Codex sign-in's refusal, said with what this app does about one: it replaces the refused copy
    * ({@link replaceARefusedCopy}) and reopens the conversation. ⚑ Said as the error is written,
    * before any fresher copy is looked for, so a surface can say what follows either way. Under the
-   * conditions the replacement itself has: on a sign-in, with no API key saved, and the home still
-   * holding the copy this conversation's program was started on, which only a provider that keeps
-   * a copy for each profile has. ⛔ Where the home holds another by now, nothing is replaced from
+   * conditions the replacement itself has: a selected sign-in (omitted legacy selections keep
+   * saved-key precedence), and the home still holding the copy this conversation's program was
+   * started on, which only a provider that keeps a copy for each profile has. ⛔ Where the home
+   * holds another by now, nothing is replaced from
    * inside this conversation, and it is not said.
    */
   sayingARefusedCopyIsReplaced(session: HostedSession, event: RuntimeEvent): RuntimeEvent {
@@ -410,7 +455,7 @@ export class HomeLaunchesAndSignIns {
       event.cause === 'auth' &&
       event.onAKey !== true &&
       this.deps.providerAuth !== undefined &&
-      !this.host.aKeyIsSaved(session.provider) &&
+      !this.host.aKeyIsSaved(session.provider, session.connection) &&
       providerAuthPolicies[session.provider].copy.same(
         session.handle.signInCopyAtLaunch?.(),
         this.theCopyHeldNow(session),
@@ -421,11 +466,18 @@ export class HomeLaunchesAndSignIns {
 
   /**
    * The copy of a Codex sign-in a start was refused for, when Codex itself refused it and this app
-   * replaces such a copy; null for every other failure, and while an API key is saved.
+   * replaces such a copy; null for every other failure, and for an API-key mode (a legacy
+   * selection keeps key precedence).
    */
-  private theCopyRefused(provider: Provider, error: unknown): unknown | null {
+  private theCopyRefused(
+    provider: Provider,
+    error: unknown,
+    connection?: ProviderConnection,
+  ): unknown | null {
     const copy = providerAuthPolicies[provider].copy.refused(error)
-    return copy !== null && this.deps.providerAuth !== undefined && !this.host.aKeyIsSaved(provider)
+    return copy !== null &&
+      this.deps.providerAuth !== undefined &&
+      !this.host.aKeyIsSaved(provider, connection)
       ? copy
       : null
   }
@@ -436,7 +488,11 @@ export class HomeLaunchesAndSignIns {
     const copy = providerAuthPolicies[session.provider].copy
     if (copy.read === undefined || !ops) return null
     try {
-      return copy.read(ops.credentialHome(session.provider, session.profileId))
+      const home =
+        session.connection === undefined
+          ? ops.credentialHome(session.provider, session.profileId)
+          : ops.credentialHome(session.provider, session.profileId, session.connection)
+      return copy.read(home)
     } catch {
       return null
     }
@@ -454,9 +510,10 @@ export class HomeLaunchesAndSignIns {
     refused: 'at a start' | 'in a turn',
     copy: unknown,
     stillWanted: () => boolean,
+    connection?: ProviderConnection,
   ): Promise<boolean> {
     const ops = this.deps.providerAuth
-    if (!ops || this.host.aKeyIsSaved(provider)) return false
+    if (!ops || this.host.aKeyIsSaved(provider, connection)) return false
     let credential: ResourceClaim
     try {
       credential = this.claimCredentialHome(
@@ -464,12 +521,15 @@ export class HomeLaunchesAndSignIns {
         provider,
         profileId,
         'a refused copy’s replacement',
+        connection,
       )
     } catch {
       return false
     }
     try {
-      const from = await ops.replaceARefusedCopy(provider, profileId, copy, stillWanted)
+      const from = await (connection === undefined
+        ? ops.replaceARefusedCopy(provider, profileId, copy, stillWanted)
+        : ops.replaceARefusedCopy(provider, profileId, copy, stillWanted, connection))
       if (from === 'not-tried') return false
       console.warn(
         `runtime host replaced profile ${profileId}'s ${providerDescriptor(provider).displayName} sign-in, which ${providerDescriptor(provider).displayName} refused ${refused}, with ${from === 'the-computers' ? "this computer's" : "BroBot's own"}, refreshed later`,
@@ -482,7 +542,7 @@ export class HomeLaunchesAndSignIns {
       return false
     } finally {
       credential.release()
-      this.host.forgetModels(provider)
+      this.host.forgetModels(provider, connection?.id)
     }
   }
 
@@ -491,12 +551,13 @@ export class HomeLaunchesAndSignIns {
     profileId: string,
     newerOnly?: true,
     stillWanted?: () => boolean,
+    connection?: ProviderConnection,
   ): Promise<ReprovisionOutcome> {
     const ops = this.deps.providerAuth
     if (!ops) throw new Error('this app build cannot re-copy provider sign-ins')
     // 🔴 **The second writer, admitted through the same door as the first since 265 §2.** This method
     // used to delegate immediately, consulting nothing — see {@link claimCredentialHome}.
-    const credential = this.claimCredentialHome(ops, provider, profileId, 'a re-copy')
+    const credential = this.claimCredentialHome(ops, provider, profileId, 'a re-copy', connection)
     // ⛔ **A credential landing in this home is an auth change, so the menu for it is dropped**
     // (257 §2) — the same reason as {@link signInProvider}'s, and this is the other door that moves
     // one. ⚠️ AFTER the copy settles rather than before it: a probe that starts mid-copy would
@@ -509,12 +570,12 @@ export class HomeLaunchesAndSignIns {
     // nothing is left that could still write to this home. A sign-in leaves an app-server behind,
     // which is why that path holds its claim against the teardown instead.
     try {
-      return await (newerOnly === undefined
+      return await (newerOnly === undefined && connection === undefined
         ? ops.reprovision(provider, profileId)
-        : ops.reprovision(provider, profileId, newerOnly, stillWanted))
+        : ops.reprovision(provider, profileId, newerOnly, stillWanted, connection))
     } finally {
       credential.release()
-      this.host.forgetModels(provider)
+      this.host.forgetModels(provider, connection?.id)
     }
   }
 
@@ -555,11 +616,15 @@ export class HomeLaunchesAndSignIns {
     provider: Provider,
     profileId: string,
     gesture: string,
+    connection?: ProviderConnection,
   ): ResourceClaim {
     // ⚠️ **Resolved through the ops seam and not from a copy of the layout here.** The key has to be
     // the same string for both writers, and the only way to guarantee that is for one thing to
     // compute it. Synchronous, so nothing runs between deciding and claiming.
-    const home = ops.credentialHome(provider, profileId)
+    const home =
+      connection === undefined
+        ? ops.credentialHome(provider, profileId)
+        : ops.credentialHome(provider, profileId, connection)
     // 🔴 **Process-wide since 293 §2**, so a second `RuntimeHost` over the same home sees this claim
     // instead of an empty private map of its own. See `held-resources.ts` for the three things the
     // map this replaces could not do.
@@ -574,6 +639,22 @@ export class HomeLaunchesAndSignIns {
       )
     }
     return claimed.claim
+  }
+
+  /** A gesture that names no connection while a key is saved is about the sign-in, never the key. */
+  private theConnectionAGestureMeans(
+    provider: Provider,
+    connectionId: string | undefined,
+  ): ProviderConnection | undefined {
+    const named =
+      connectionId ??
+      (this.deps.connectionFor !== undefined && this.host.aKeyIsSaved(provider)
+        ? compatibilityConnectionId(provider, 'sign-in')
+        : undefined)
+    if (named === undefined) return undefined
+    const connection = this.deps.connectionFor?.(provider, named)
+    if (connection === undefined) throw new ProviderConnectionUnavailable()
+    return connection
   }
 
   /**
@@ -591,7 +672,12 @@ export class HomeLaunchesAndSignIns {
    * unbounded `openExternal`, an unbounded cancel, and a `finally` that could hang after the
    * deadline had already fired. All three are raced now.
    */
-  async signInProvider(provider: Provider, profileId: string): Promise<ProviderSignInResult> {
+  async signInProvider(
+    provider: Provider,
+    profileId: string,
+    connectionId?: string,
+  ): Promise<ProviderSignInResult> {
+    const connection = this.theConnectionAGestureMeans(provider, connectionId)
     const ops = this.deps.providerAuth
     if (!ops) throw new Error('this app build cannot start provider sign-ins')
     const key = providerDefinitions[provider].signInKey(profileId)
@@ -617,13 +703,21 @@ export class HomeLaunchesAndSignIns {
     // only it knows: a non-OAuth writer is in the same home.
     let credential: ResourceClaim
     try {
-      credential = this.claimCredentialHome(ops, provider, profileId, 'a sign-in')
+      credential = this.claimCredentialHome(ops, provider, profileId, 'a sign-in', connection)
     } catch (error) {
       port.claim.release() // nothing was started, so nothing has to be waited for
       throw error
     }
     try {
-      return await this.host.runSignIn(ops, provider, profileId, key, port.claim, credential)
+      return await this.host.runSignIn(
+        ops,
+        provider,
+        profileId,
+        key,
+        port.claim,
+        credential,
+        connection,
+      )
     } finally {
       // ⚠️ **A backstop, and it can only ever fire on a path that started nothing.** `runSignIn`
       // releases both claims itself, against the un-deadlined teardown, and a claim's FIRST release
@@ -633,7 +727,7 @@ export class HomeLaunchesAndSignIns {
       // ⚑ The provider's login may have moved, as the sign-in's own menu drop says
       // ({@link runSignIn}) — told once its app-server is gone, so a window that asks again reads
       // what it left.
-      this.host.providerLoginChanged(provider, profileId)
+      this.host.providerLoginChanged(provider, profileId, 'sign-in', connection?.id)
     }
   }
 }

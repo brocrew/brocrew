@@ -16,6 +16,7 @@ import { basenameOf } from '../lib/paths'
 import { YOLO_MEANS } from '../lib/approval-mode'
 import type { SessionHeaderProps } from '../lib/session-header-props'
 import ConversationTitleEditor from './ConversationTitleEditor.vue'
+import { useProviderConnections } from '../composables/useProviderConnections'
 
 /**
  * What this conversation is, and what it is doing right now.
@@ -139,18 +140,14 @@ watch(
  * running"*. ⚑ A tooltip is not the strip; `EXT-010` §1.1 is about two answers a person meets in
  * one glance.
  */
-const providerChip = computed(() => {
-  // Not started yet: the only thing that can be said is which provider it WOULD start on, and
-  // that name is handed in — naming one here would put provider knowledge in the view (072/076).
-  //
-  // ⚠️ **The `· not started` suffix was dropped in 103, and it is a de-duplication rather than a
-  // loss.** 101 measured the launcher saying "not started" three times — this suffix, the plate's
-  // own aria, and the status pill — and ruled: *"the fix de-dupes the WORD, keeps the plate."* The
-  // plate is the single lifecycle signal, and the page's own "New conversation" heading says the
-  // rest. What is left here is the one fact the plate cannot carry: which provider it would be.
-  if (!props.session) return props.defaultProvider ?? ''
-  return props.session.provider
-})
+const providerChip = computed(() => props.session?.provider ?? props.defaultProvider ?? '')
+const connections = useProviderConnections()
+const connectionName = computed(
+  () =>
+    connections.value.find(
+      (row) => row.provider === props.session?.provider && row.id === props.session?.connectionId,
+    )?.name,
+)
 
 /** No session yet — this bar is titling the launcher rather than a conversation (101 §9). */
 const unstarted = computed(() => props.session === null)
@@ -336,7 +333,7 @@ const panelToggleName = computed(() =>
         ><ProviderLabel v-if="props.session" :provider="props.session.provider" /><template
           v-else
           >{{ providerChip }}</template
-        >
+        ><template v-if="connectionName"> · {{ connectionName }}</template>
       </span>
 
       <!-- Requested, not in effect. Dashed and grey on purpose — see the computed above. -->

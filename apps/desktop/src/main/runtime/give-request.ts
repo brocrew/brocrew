@@ -155,6 +155,7 @@ export const giveRequestSchema = z
     under: z.string().min(1).max(200).optional(),
     /** The provider a new conversation runs on; an existing conversation keeps its own. */
     provider: providerSchema.optional(),
+    connectionId: z.string().min(1).max(200).optional(),
     /**
      * 🔴 **D-016 · files handed over with the work, kept as the piece's inputs** — read from the
      * giver's folder, and kept before anything is written or sent (`RuntimeHost.giveWork`).

@@ -1,5 +1,5 @@
-import { computed, ref, watch } from 'vue'
-import type { Provider } from '../../../shared/runtime-ipc'
+import { computed, ref, watch, type Ref } from 'vue'
+import type { AuthState, Provider } from '../../../shared/runtime-ipc'
 import type { ProviderAccess } from '../lib/provider-access'
 import { keyCantBeRead as theKeyCantBeRead, unreadableKeySays } from '../lib/saved-key'
 import { readableError } from '../lib/session-record'
@@ -8,6 +8,8 @@ import type { useClientProviders } from '../client-provider/injection'
 /** A provider's saved API key on its card: the field, save, remove, check, and what is said of it. */
 export function useProviderKey(
   access: ProviderAccess,
+  /** The sign-in connection's own reading, the sign-in an API-key connection is told apart from. */
+  signInAuth: Readonly<Ref<AuthState | null>>,
   client: ReturnType<typeof useClientProviders>,
   provider: () => Provider,
   name: () => string,
@@ -21,6 +23,8 @@ export function useProviderKey(
   const keyBusy = ref(false)
   const keySaid = ref<{ text: string; summary?: string; tone: 'note' | 'warn' } | null>(null)
   const keyEditing = ref(false)
+  /** Focus is inside the key's controls: a read must not redraw them away. */
+  const keyHasFocus = ref(false)
 
   const couldntRead = (text: string) => ({
     text,
@@ -63,8 +67,8 @@ export function useProviderKey(
       } else {
         keyEditing.value = false
         keySaid.value = {
-          text: changed.notice ?? 'Key saved. New conversations use it.',
-          summary: 'Key saved. New conversations use it.',
+          text: changed.notice ?? 'Key saved for this API-key connection.',
+          summary: 'Key saved for this API-key connection.',
           tone: 'note',
         }
       }
@@ -76,6 +80,7 @@ export function useProviderKey(
       }
     } finally {
       keyBusy.value = false
+      keyHasFocus.value = false
     }
   }
 
@@ -87,8 +92,9 @@ export function useProviderKey(
       const changed = await client.removeApiKey({ provider: provider() })
       keyStatus.value = changed
       keySaid.value = {
-        text: changed.notice ?? 'Key removed.',
-        summary: 'Key removed.',
+        text:
+          changed.notice ?? 'Key removed. This API-key connection needs a key before it can start.',
+        summary: 'Key removed. This API-key connection needs a key before it can start.',
         tone: 'note',
       }
     } catch (error) {
@@ -103,10 +109,10 @@ export function useProviderKey(
   }
 
   /**
-   * Only a confirmed sign-in can be offered as what runs after removing the saved key.
+   * Only a confirmed sign-in is offered as an option for a new conversation.
    */
   const loginBehindTheKey = computed(() => {
-    const state = auth.value
+    const state = signInAuth.value
     return (
       state?.state === 'usable' && (state.login === 'account' || state.loginBehindTheKey === true)
     )
@@ -119,7 +125,7 @@ export function useProviderKey(
     const status = keyStatus.value
     if (status === null) return ''
     if (status.unreadableReason === undefined && status.inUse) {
-      return 'Key saved. New conversations use it.'
+      return 'This API-key connection uses the saved key.'
     }
     return unreadableKeySays(status, name(), loginBehindTheKey.value)
   })
@@ -161,17 +167,21 @@ export function useProviderKey(
 
   /**
    * The saved key's account can't pay, said where the key is, with the ways out: credit,
-   * another key, or the login where removing the key leaves one this provider runs on. `null` while nothing has been refused.
+   * another key, or a sign-in connection for a new conversation. `null` while nothing has been
+   * refused.
    */
   const keyRefusedSays = computed<string | null>(() => {
     const refused = keyStatus.value?.set === true ? keyStatus.value.refusedForBilling : undefined
     if (refused === undefined) return null
     const login =
-      refused.aLoginRunsWithoutIt && loginBehindTheKey.value ? ' Or remove it to use sign-in.' : ''
-    return `This key’s account can’t pay. Add credit or replace the key.${login}`
+      refused.aLoginRunsWithoutIt && loginBehindTheKey.value
+        ? ', or choose a sign-in connection for a new conversation'
+        : ''
+    return `This key's account can't pay. Add credit or replace the key${login}.`
   })
 
   function cancelKeyEdit(): void {
+    keyHasFocus.value = false
     keyDraft.value = ''
     keyEditing.value = false
   }
@@ -186,6 +196,7 @@ export function useProviderKey(
     keyChecking,
     keyDraft,
     keyEditing,
+    keyHasFocus,
     keyInUseSays,
     keyRefusedSays,
     keySaid,

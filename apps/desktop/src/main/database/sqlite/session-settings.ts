@@ -21,11 +21,11 @@ export function asyncSessionSettingRows(
   >,
 ): SessionSettingRows {
   return {
-    async keepAPersonsChoice(sessionId, { model, effort, at }) {
+    async keepAPersonsChoice(sessionId, { model, effort, connectionId, at }) {
       const rows = store()
       rows.atomically(() => {
         if (effort !== undefined) rows.setReasoningEffort(sessionId, effort)
-        if (model !== undefined) rows.setModel(sessionId, model)
+        if (model !== undefined) rows.setModel(sessionId, model, connectionId)
         rows.aPersonSetItsModelOrEffort(sessionId, at)
       })
     },

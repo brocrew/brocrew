@@ -6,12 +6,11 @@ import type { ApiKeyCheck, ApiKeyStatus } from '../../shared/runtime-ipc'
 import type { SealedApiKeys } from '../database/sealed-api-keys'
 import { writeAtomically } from '../recovery/files'
 import { ApiKeyUnreadableError, SAVED_KEY_UNREADABLE } from '../../shared/api-key-error'
+import type { SavedProviderKey } from '../providers/desktop-context'
 export { ApiKeyUnreadableError } from '../../shared/api-key-error'
 
 /** Saved API keys, in the clear, readable by the person's own account only. */
 export const API_KEYS_FILE = 'api-keys.json'
-
-export const API_KEY_MAX_LENGTH = 512
 
 export function whyNotAKey(key: string): string | null {
   if (key.trim() === '') return 'Enter the key, or remove the one that is saved.'
@@ -19,14 +18,13 @@ export function whyNotAKey(key: string): string | null {
     return 'Paste the key without spaces.'
   }
 
-  if (key.trim().length > API_KEY_MAX_LENGTH || !/^[\x21-\x7e]+$/.test(key.trim())) {
+  if (!/^[\x21-\x7e]+$/.test(key.trim())) {
     return 'That does not look like an API key. Paste it exactly as your provider shows it.'
   }
   return null
 }
 
-type Entry = { readonly key: string; readonly setAt: number }
-type Keys = Partial<Record<Provider, Entry>>
+type Keys = Partial<Record<Provider, SavedProviderKey>>
 type KeysFile = {
   keys: Keys
   /** Providers whose key was in a file that couldn't be read, until saved again or removed. */
@@ -114,7 +112,7 @@ export class ApiKeys {
   }
 
   /** Read the current credential without blocking the app's event loop. */
-  async current(provider: Provider): Promise<Entry | null> {
+  async current(provider: Provider): Promise<SavedProviderKey | null> {
     const file = await this.observe()
     const entry = file?.keys[provider]
     if (entry !== undefined) return entry
@@ -152,7 +150,7 @@ export class ApiKeys {
     await this.change((file) => {
       const setAt = file.keys[provider]?.setAt
       if (setAt === undefined && !file.cantRead?.includes(provider)) return false
-      if (setAt !== undefined) this.lastSetAt.set(provider, setAt)
+      if (setAt !== undefined && setAt !== null) this.lastSetAt.set(provider, setAt)
       delete file.keys[provider]
       file.cantRead = file.cantRead?.filter((one) => one !== provider)
       had = true
@@ -239,11 +237,14 @@ function keysFileOf(parsed: unknown): KeysFile {
   if (typeof keys !== 'object' || keys === null) throw new Error('no keys')
   const read: Keys = {}
   for (const provider of SUPPORTED_PROVIDERS) {
-    const entry = (keys as Record<string, unknown>)[provider] as Partial<Entry> | undefined
+    const entry = (keys as Record<string, unknown>)[provider] as
+      Partial<SavedProviderKey> | undefined
     if (entry === undefined) continue
     if (typeof entry.key !== 'string' || entry.key === '') throw new Error('no key')
-    if (typeof entry.setAt !== 'number') throw new Error('bad time')
-    read[provider] = { key: entry.key, setAt: entry.setAt }
+    read[provider] = {
+      key: entry.key,
+      setAt: typeof entry.setAt === 'number' && Number.isFinite(entry.setAt) ? entry.setAt : null,
+    }
   }
   const unread = Array.isArray(cantRead)
     ? SUPPORTED_PROVIDERS.filter((provider) => cantRead.includes(provider))

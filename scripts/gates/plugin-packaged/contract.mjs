@@ -125,7 +125,7 @@ export function projectBuild(config, entry, composition, appData, browser) {
   )
   composition = replace(
     composition,
-    'return providerModules[provider].home.prepare(profileId)',
+    'const home = providerModules[provider].home\n      return connectionId === undefined\n        ? home.prepare(profileId)\n        : home.prepare(profileId, connectionId)',
     `/* ${GATE_BUILD_MARKER} */ return preparePackagedGateHome(${JSON.stringify(path.dirname(appData))}, userData, provider, profileId)`,
   )
   composition = replace(
