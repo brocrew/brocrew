@@ -226,7 +226,7 @@ export class ProviderUsage {
    */
   takeTheUsage(session: HostedSession, event: ProviderUsageEvent): void {
     const { provider } = session
-    const connectionId = session.connection?.id ?? null
+    const connectionId = session.connection.id
     const named = this.accountOf(session)
     const by = {
       signIn: session.handle.signInTag?.() ?? null,
@@ -309,7 +309,7 @@ export class ProviderUsage {
       // A figure the provider left out is kept from the reading before only when that one was read
       // on the same account, or on one nobody named.
       const before =
-        found?.connectionId === session.connection?.id &&
+        found?.connectionId === session.connection.id &&
         (found?.account === undefined || by.account === null || found.account === by.account)
           ? found
           : undefined
@@ -328,7 +328,7 @@ export class ProviderUsage {
         found?.usedPercent !== usedPercent ||
         found.resetsAt !== resetsAt ||
         found.account !== account ||
-        found.connectionId !== session.connection?.id
+        found.connectionId !== session.connection.id
       ) {
         moved = true
       }
@@ -338,7 +338,7 @@ export class ProviderUsage {
         resetsAt,
         at,
         ...(account === undefined ? {} : { account }),
-        ...(session.connection?.id === undefined ? {} : { connectionId: session.connection.id }),
+        connectionId: session.connection.id,
       })
     }
     groups.set(connectionId, held)
@@ -615,7 +615,7 @@ export class ProviderUsage {
   /** Whether a reading's connection takes a key; undefined for none, or one since removed. */
   private readOnAKey(provider: Provider, connectionId: string | null): boolean | undefined {
     const door = this.deps.door
-    if (connectionId === null || door === undefined) return undefined
+    if (connectionId === null) return undefined
     return door.removed(provider, connectionId) ? undefined : door.runsOnAKey(connectionId)
   }
 

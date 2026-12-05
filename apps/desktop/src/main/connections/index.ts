@@ -83,6 +83,8 @@ export {
 } from './codex/by-connection'
 export { codexConnectionInputs, type CodexConnectionDesktopSeams } from './codex/desktop'
 export { keyPolicies, loginReaders } from './kinds'
+export { KeyRefusals } from './key-refusals'
+export { reachedByTheProgramLogin } from './program-login'
 export { codexStartOnTheFolder } from './codex/subscription'
 export { ProviderConnectionUnavailable }
 export { registeredKinds } from './kinds'

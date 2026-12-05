@@ -99,7 +99,7 @@ export class RegistrationAndLedger {
       cwd: string
       providerHome: string
       profileId: string
-      connection?: ProviderConnection
+      connection: ProviderConnection
       createdApprovalMode: 'ask' | 'auto'
       handle: SessionHandle
       sink: RuntimeEventSink
@@ -174,7 +174,7 @@ export class RegistrationAndLedger {
       cwd: options.cwd,
       providerHome: options.providerHome,
       profileId: options.profileId,
-      ...(options.connection === undefined ? {} : { connection: options.connection }),
+      connection: options.connection,
       // ⚠️ **`NO_INSTRUCTIONS`, never a fabricated one.** A host with no reader appended nothing,
       // and the empty value says exactly that — the UI renders nothing at all for it, which is the
       // difference between "we injected nothing" and "we did not say".

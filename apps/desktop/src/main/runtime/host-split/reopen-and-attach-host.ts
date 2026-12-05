@@ -35,12 +35,12 @@ export interface ReopenAndAttachHost {
   prepareAHome(
     provider: Provider,
     profileId: string,
-    sessionId?: string,
-    connection?: ProviderConnection,
+    sessionId: string,
+    connection: ProviderConnection,
   ): Promise<{
     readonly home: string
     readonly loginRenewed: boolean
-    readonly runtime?: AgentRuntime
+    readonly runtime: AgentRuntime
   }>
   now(): number
   sessionLives(): SessionLives

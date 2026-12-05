@@ -1,6 +1,8 @@
 import { join } from 'node:path'
 import type { AgentRuntime } from '@brobot2/runtime'
 import { FakeRuntime } from '@brobot2/runtime/testing'
+import { KeyRefusals } from '../../src/main/connections/key-refusals'
+import { reachedByTheProgramLogin } from '../../src/main/connections/program-login'
 import { compatibilityConnectionId, type Provider, type ProviderConnection } from '@brobot2/shared'
 import {
   preparedOnARenewedLogin,
@@ -65,6 +67,9 @@ export function aDoor(
     removed: () => undefined,
     runsOnAKey: (connectionId) => keyed(records, connectionId),
     recorded: () => records,
+    reachedByTheProgramLogin: (provider) =>
+      reachedByTheProgramLogin(records.filter((one) => one.provider === provider)),
+    keyRefusals: new KeyRefusals(),
     launch: async (connectionId, profileId) => ({
       runtime: new FakeRuntime(saved(connectionId).provider),
       folder: folder(connectionId, profileId),
@@ -135,6 +140,13 @@ export function withADoor(deps: RuntimeHostDeps & DoorPieces): RuntimeHostDeps {
       },
       removed: (provider, id) => removedConnection?.(provider, id),
       recorded: () => listConnections?.() ?? [],
+      reachedByTheProgramLogin: (provider) =>
+        reachedByTheProgramLogin(
+          [aSignInRecord(provider), ...chosen.values(), ...(listConnections?.() ?? [])].filter(
+            (one) => one.provider === provider,
+          ),
+        ),
+      keyRefusals: new KeyRefusals(),
       runsOnAKey: (connectionId) =>
         keyed([...chosen.values(), ...(listConnections?.() ?? [])], connectionId),
       launch: async (connectionId, profileId, owned) => {

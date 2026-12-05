@@ -481,7 +481,7 @@ export class SessionSettings {
     if (provider === undefined) throw new Error('there is no record of this conversation here')
     const requestedConnection =
       change.kind === 'model' && change.connectionId !== undefined
-        ? (this.deps.door?.chosen(provider, change.connectionId)?.id ?? change.connectionId)
+        ? this.deps.door.chosen(provider, change.connectionId).id
         : undefined
     const connectionId = requestedConnection ?? this.deps.store.connectionOf(sessionId)
     const scope: [] | [string] = connectionId == null ? [] : [connectionId]

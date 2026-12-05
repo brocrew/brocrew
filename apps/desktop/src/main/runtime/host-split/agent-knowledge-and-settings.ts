@@ -362,8 +362,7 @@ export class AgentKnowledgeAndSettings {
   ): Promise<ModelChoiceSaved> {
     if (choice === null || choice.connectionId === undefined)
       return this.host.modelCatalogues().setAgentModelAndEffort(profileSlug, choice)
-    const connectionId =
-      this.deps.door?.chosen(choice.provider, choice.connectionId)?.id ?? choice.connectionId
+    const connectionId = this.deps.door.chosen(choice.provider, choice.connectionId).id
     return this.host
       .modelCatalogues()
       .setAgentModelAndEffort(profileSlug, { ...choice, connectionId })
@@ -380,7 +379,7 @@ export class AgentKnowledgeAndSettings {
   ): Promise<ModelList> {
     if (connectionId === undefined)
       return this.host.modelCatalogues().modelList(provider, profileId)
-    const selected = this.deps.door?.chosen(provider, connectionId)?.id ?? connectionId
+    const selected = this.deps.door.chosen(provider, connectionId).id
     return this.host.modelCatalogues().modelList(provider, profileId, selected)
   }
 
@@ -389,7 +388,7 @@ export class AgentKnowledgeAndSettings {
   }
 
   private takesAKey(connectionId: string): boolean {
-    return this.deps.door?.runsOnAKey(connectionId) === true
+    return this.deps.door.runsOnAKey(connectionId) === true
   }
 
   /**
@@ -428,7 +427,7 @@ export class AgentKnowledgeAndSettings {
     const offered = await Promise.all(rows.map(judge))
     // A removed connection is shown to what records it, and offered to nobody else.
     const removed = [...recorded].flatMap((id) => {
-      const gone = id === undefined ? undefined : this.deps.door?.removed(provider, id)
+      const gone = id === undefined ? undefined : this.deps.door.removed(provider, id)
       return gone === undefined ? [] : [{ ...gone, auth: REMOVED }]
     })
     return [
@@ -469,17 +468,17 @@ export class AgentKnowledgeAndSettings {
     connectionId?: string,
   ): Promise<ProviderLaunchChoices> {
     const named = connectionId ?? this.freshConnectionId(provider, profileId)
-    if (named !== undefined && this.deps.door?.removed(provider, named) !== undefined)
+    if (named !== undefined && this.deps.door.removed(provider, named) !== undefined)
       return this.choicesOnARemovedConnection(provider, profileId, named)
     const explicit =
-      connectionId === undefined ? undefined : this.deps.door?.chosen(provider, connectionId)
-    const selected = explicit?.id ?? connectionId
+      connectionId === undefined ? undefined : this.deps.door.chosen(provider, connectionId)
+    const selected = explicit?.id
     const list =
       selected === undefined
         ? await this.host.modelList(provider, profileId)
         : await this.host.modelList(provider, profileId, selected)
     // Settled before the check waits: with no connection asked, it answers for the one chosen now.
-    const answers = selected ?? this.deps.door?.chosen(provider)?.id
+    const answers = selected ?? this.deps.door.chosen(provider).id
     const auth =
       explicit !== undefined && this.takesAKey(explicit.id)
         ? keyConnectionAuth(await this.host.apiKeyStatus(provider, explicit.id))
@@ -487,23 +486,14 @@ export class AgentKnowledgeAndSettings {
           ? await this.host.checkProviderAuth(provider, profileId)
           : await this.host.checkProviderAuth(provider, profileId, false, selected)
     const choices = launchChoicesFor(list, auth)
-    if (this.deps.door === undefined) return choices
     const connections = await this.setUpConnections(provider, profileId, {
       ...(selected === undefined ? {} : { connectionId: selected }),
       ...(answers === undefined ? {} : { answers }),
       auth,
     })
     const preferred = this.freshConnectionId(provider, profileId, selected)
-    const connection =
-      explicit ??
-      (preferred === undefined
-        ? this.deps.door?.chosen(provider)
-        : this.deps.door?.chosen(provider, preferred))
-    return {
-      ...choices,
-      connections,
-      ...(connection === undefined ? {} : { defaultConnectionId: connection.id }),
-    }
+    const connection = explicit ?? this.deps.door.chosen(provider, preferred)
+    return { ...choices, connections, defaultConnectionId: connection.id }
   }
 
   resolveProviderLaunch(input: ResolveProviderLaunchInput): ResolvedProviderLaunch {
@@ -520,16 +510,15 @@ export class AgentKnowledgeAndSettings {
     if (selected !== undefined) {
       // A removed connection is still named, so what asks can show it and offer another.
       const connectionId =
-        this.deps.door?.removed(resolved.provider, selected) === undefined
-          ? (this.deps.door?.chosen(resolved.provider, selected)?.id ?? selected)
+        this.deps.door.removed(resolved.provider, selected) === undefined
+          ? this.deps.door.chosen(resolved.provider, selected).id
           : selected
       return resolveLaunch(
         { ...input, askedProvider: resolved.provider, askedConnectionId: connectionId },
         provider,
       )
     }
-    const connection = this.deps.door?.chosen(resolved.provider)
-    return connection === undefined ? resolved : { ...resolved, connectionId: connection.id }
+    return { ...resolved, connectionId: this.deps.door.chosen(resolved.provider).id }
   }
 
   addHandAddedModel(provider: Provider, model: string): Promise<readonly string[]> {
@@ -555,13 +544,11 @@ export class AgentKnowledgeAndSettings {
     const requested = asked.connectionId
     if (requested === undefined)
       return this.host.modelCatalogues().judgeTheDefaultItNames(me, named, asked)
-    const qualify = this.deps.door?.chosen.bind(this.deps.door)
-    if (qualify === undefined) throw new ProviderConnectionUnavailable()
     const declared = this.providerConnections().find((row) => row.id === requested)
     const providers = declared === undefined ? SUPPORTED_PROVIDERS : [declared.provider]
     const candidates = providers.flatMap((provider) => {
       try {
-        return [qualify(provider, requested)]
+        return [this.deps.door.chosen(provider, requested)]
       } catch (error) {
         if (error instanceof ProviderConnectionUnavailable) return []
         throw error
@@ -587,10 +574,7 @@ export class AgentKnowledgeAndSettings {
   theListsAsLastRead(sessionId: string): ListsAsLastRead {
     const slot = this.host.slots().get(sessionId)
     const provider = this.host.theProviderOfConversation(sessionId)
-    const connectionId =
-      slot?.connectionId === undefined && this.deps.door !== undefined
-        ? this.deps.store.connectionOf(sessionId)
-        : slot?.connectionId
+    const connectionId = slot?.connectionId ?? this.deps.store.connectionOf(sessionId)
     return connectionId == null
       ? this.host.modelCatalogues().theListsAsLastRead()
       : this.host.modelCatalogues().theListsAsLastRead(provider ?? undefined, connectionId)

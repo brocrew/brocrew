@@ -53,7 +53,7 @@ export interface GiveWorkHost {
   readonly resolveConversationAddress: (address: string) => string
   readonly isAConversation: (conversation: string) => boolean
   readonly profileOf: (conversation: string) => string | null
-  readonly connectionIdOf: (provider: Provider, requested: string) => string
+  readonly connectionIdOf: (provider: Provider, requested?: string) => string
   readonly freshConnectionId: (
     provider: Provider,
     profile: string,
@@ -465,20 +465,18 @@ export class GiveWork {
           : asked.profile
     const existing = service.is === 'service' ? service.conversation : addressed?.conversation
     const listFor = (provider: Provider) => {
-      let connectionId: string | null | undefined
+      let connectionId: string | null
       try {
         connectionId =
           existing == null
-            ? h.freshConnectionId(provider, home, asked.connectionId)
+            ? h.connectionIdOf(provider, h.freshConnectionId(provider, home, asked.connectionId))
             : h.connectionOf(existing)
-        if (connectionId != null && existing == null)
-          connectionId = h.connectionIdOf(provider, connectionId)
       } catch (error) {
         if (!(error instanceof ProviderConnectionUnavailable)) throw error
         return null
       }
-      return connectionId == null
-        ? h.modelCatalogues().theListFor(provider, home)
+      return connectionId === null
+        ? null
         : h.modelCatalogues().theListFor(provider, home, connectionId)
     }
     const preferred = startsOn(null)

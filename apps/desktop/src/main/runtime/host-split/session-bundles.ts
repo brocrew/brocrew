@@ -317,7 +317,7 @@ export class SessionBundles {
           session: {
             id: this.deps.newSessionId(),
             provider: bundle.meta.provider,
-            connectionId: this.deps.door?.chosen(bundle.meta.provider).id,
+            connectionId: this.deps.door.chosen(bundle.meta.provider).id,
             sessionId: bundle.meta.ref.sessionId,
             cwd: bundle.meta.cwd,
             // ⛔ **An explicit `null` in the bundle SURVIVES; only a missing field defaults** (188 §1,

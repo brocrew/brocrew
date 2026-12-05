@@ -91,7 +91,7 @@ export interface LiveHistoryState {
 }
 
 interface HostedSession extends LiveHistoryState {
-  readonly connection?: ProviderConnection
+  readonly connection: ProviderConnection
   readonly nextConnectionPick: () => SessionSettingsDisclosure['nextConnection']
   readonly currentProviderLimits: () => ProviderLimitDisclosure
   readonly id: string

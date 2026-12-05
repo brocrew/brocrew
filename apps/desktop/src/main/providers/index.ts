@@ -31,8 +31,10 @@ import {
   claudeHomeStrategy,
   claudeStartAtEachLaunch,
   keyPolicies,
+  KeyRefusals,
   loginReaders,
   prepareClaudeLaunch,
+  reachedByTheProgramLogin,
   type ClaudeAuthSeams,
   type ClaudeConnectionDesktopSeams,
   type ClaudeConnectionSeams,
@@ -80,7 +82,10 @@ export type { ProviderModules } from './module'
  * sign-ins changed; and the metadata update.
  */
 export type HostDoor = ReturnType<typeof createProviderDoor> & {
-  /** The connection a launch runs on: the recorded one, or what an unrecorded one is given. */
+  /**
+   * The connection a launch runs on: the recorded one, or what a new conversation with none picked
+   * is given. A conversation recorded with none (`null`) is refused as unavailable.
+   */
   chosen(provider: Provider, recorded?: string | null): ProviderConnection
   /** A removed connection something still records. */
   removed(provider: Provider, connectionId: string): ProviderConnection | undefined
@@ -91,10 +96,20 @@ export type HostDoor = ReturnType<typeof createProviderDoor> & {
    * nothing where the id is unknown.
    */
   runsOnAKey(connectionId: string): boolean | undefined
+  /**
+   * The provider's connections that a change to the program's own login reaches: a login moved,
+   * refused or working. It says nothing about the ones left out.
+   */
+  reachedByTheProgramLogin(provider: Provider): ReadonlySet<string>
+  /** What turns and checks have said against saved keys. */
+  readonly keyRefusals: KeyRefusals
 }
 
 /** The part of the door the host takes today. */
-export type DoorOfTheHost = Pick<HostDoor, 'chosen' | 'removed' | 'recorded' | 'runsOnAKey'> & {
+export type DoorOfTheHost = Pick<
+  HostDoor,
+  'chosen' | 'removed' | 'recorded' | 'runsOnAKey' | 'reachedByTheProgramLogin' | 'keyRefusals'
+> & {
   readonly connections: Pick<HostDoor['connections'], 'list' | 'kinds'>
   /**
    * A start on one connection. With `owned`, a login that needs renewing is renewed first, inside a
@@ -161,12 +176,27 @@ export function doorOverModules(
           return method === 'api-key'
     return undefined
   }
+  // The program's login is built in, so no connection added or removed changes what it reaches.
+  const reached = new Map<Provider, ReadonlySet<string>>()
   return {
     connections: { list, kinds },
-    chosen: (provider, connectionId) => bound(provider).resolve(connectionId),
+    reachedByTheProgramLogin: (provider) => {
+      let ids = reached.get(provider)
+      if (!ids) {
+        ids = reachedByTheProgramLogin(bound(provider).list())
+        reached.set(provider, ids)
+      }
+      return ids
+    },
+    chosen: (provider, connectionId) => {
+      // A conversation recorded with no connection names none to run on.
+      if (connectionId === null) throw new ProviderConnectionUnavailable()
+      return bound(provider).resolve(connectionId)
+    },
     removed,
     recorded,
     runsOnAKey,
+    keyRefusals: new KeyRefusals(),
     async launch(connectionId, profileId, owned) {
       const record = recorded().find((one) => one.id === connectionId)
       if (!record) throw new ProviderConnectionUnavailable()

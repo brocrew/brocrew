@@ -14,7 +14,6 @@ import {
   type LiveSessionRow,
 } from '../../db/session-store'
 import { DEFAULT_PROFILE_ID } from '../../profiles'
-import { connectionForLaunch, runtimeOfLaunch } from '../../connections/runtime'
 import { resolveReasoningEffort } from '@brobot2/runtime'
 import { promptStartFor } from '../kept-prompt-start'
 import { BUILT_IN_SKILLS_FAILURE } from '../../../shared/built-in-skills'
@@ -134,13 +133,14 @@ export class ReopenAndAttach {
     // ⚑ `592` recorded that move deliberately: see `test/session-profile.test.ts`'s *"the path for
     // an omitted profile moved, and only because the SLUG did"*.
     const profileId = row.profileId ?? DEFAULT_PROFILE_ID
-    const connectionId =
-      this.host.deps.door === undefined ? undefined : this.host.deps.store.connectionOf(sessionId)
-    const connection = connectionForLaunch(this.host.deps, row.provider, undefined, connectionId)
+    const connection = this.host.deps.door.chosen(
+      row.provider,
+      this.host.deps.store.connectionOf(sessionId),
+    )
     const {
       home: providerHome,
       loginRenewed,
-      runtime: preparedRuntime,
+      runtime: rawRuntime,
     } = await this.host.prepareAHome(row.provider, profileId, sessionId, connection)
     // Null only for rows written before the mode was recorded, and for adopted ones we never
     // ran; those resume PROMPTING, which is the safe direction — never the other way round.
@@ -163,9 +163,6 @@ export class ReopenAndAttach {
     // back to the CLI's default.
     const recordedEffort = resolveReasoningEffort(row)
     const recordedModel = row.model ?? undefined
-    // The runtime first, as a start makes it: a missing program is refused in its own words, never
-    // as a list that names no model.
-    const rawRuntime = runtimeOfLaunch(this.host.deps, row.provider, preparedRuntime)
     const selected = await this.host.theSelectedModel(
       row.provider,
       row.profileId,
@@ -173,7 +170,7 @@ export class ReopenAndAttach {
         ...(recordedModel === undefined ? {} : { model: recordedModel }),
         ...(recordedEffort === undefined ? {} : { effort: recordedEffort }),
       },
-      connectionId ?? undefined,
+      connection.id,
     )
     const model = selected.model
     const reasoningEffort = selected.effort ?? undefined
@@ -394,7 +391,7 @@ export class ReopenAndAttach {
       cwd: row.cwd,
       providerHome,
       profileId,
-      ...(connection === undefined ? {} : { connection }),
+      connection,
       launchGave,
       promptStart:
         kept === null ? this.host.keptStart(instructions, model) : { from: kept.ordinal },

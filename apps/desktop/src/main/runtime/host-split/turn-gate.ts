@@ -306,7 +306,7 @@ export class TurnGate {
     const keyChanged =
       this.host.itsConnectionTakesAKey(session) &&
       this.host.keyChangedSince(
-        session.connection!.id,
+        session.connection.id,
         this.host.slots().get(session.id)?.keyChange ?? 0,
       )
     if (!keyChanged && (await session.handle.checkSignIn?.()) !== true) {
@@ -347,9 +347,9 @@ export class TurnGate {
         // change of sign-in, and no reopen by this app again.
         reopened.didNotHelp = true
       } else if (this.host.itsConnectionTakesAKey(session)) {
-        const connectionId = session.connection!.id
+        const connectionId = session.connection.id
         for (const { session: peer } of this.host.slots().values()) {
-          if (peer?.provider === provider && peer.connection?.id === connectionId)
+          if (peer?.provider === provider && peer.connection.id === connectionId)
             peer.runsOnAnOlderLogin = true
         }
         this.host.forgetTheUsage(provider, new Set<string | null>([connectionId]))

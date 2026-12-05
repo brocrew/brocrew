@@ -12,7 +12,7 @@ import type { PreparedBuiltInSkills } from '../skills/prepare-built-in-skills'
 import type { SavedMethodsReading } from '../saved-methods'
 import type { TextPackUse } from '../../shared/text-pack'
 import type { TextPackRead } from '../skills/text-pack'
-import type { AgentRuntime, SessionRef } from '@brobot2/runtime'
+import type { SessionRef } from '@brobot2/runtime'
 import type { Provider, ProviderConnection } from '@brobot2/shared'
 import type { UpdateProviderConnectionInput } from '../../shared/provider-connection-edit'
 import type { ArchivedConversations } from '../archived-file'
@@ -73,38 +73,9 @@ export interface RuntimeHostDeps {
   readonly themes?: Pick<ThemeStore, 'refresh' | 'snapshot' | 'raw' | 'save' | 'set'>
   /** Records synchronous work without timing provider waits. */
   mainThreadWork?: Pick<MainThreadWork, 'start' | 'timed'>
-  /**
-   * A runtime on no connection. Only host tests supply it; the product starts every program through
-   * {@link RuntimeHostDeps.door}.
-   */
-  createRuntime?(provider: Provider): AgentRuntime
-  /**
-   * The door to connections: which one a conversation is on, and a launch on it. The product always
-   * supplies it; absence preserves legacy host-test wiring.
-   */
-  door?: DoorOfTheHost
+  /** The door to connections: which one a conversation is on, and a launch on it. */
+  door: DoorOfTheHost
   updateConnectionMetadata?(input: UpdateProviderConnectionInput): ProviderConnection
-  /**
-   * Provision the app-owned home for a provider IN A GIVEN PROFILE and return its path.
-   * The profile is passed rather than pinned because it decides what the provider remembers:
-   * two sessions in one profile share a home, two in different profiles share nothing.
-   *
-   * ⛔ **The profile is the caller's own exact spelling, verbatim** — a launch's, or the one a
-   * resumed conversation recorded — for `schema.ts`'s stated reason: a locator that could override
-   * it is 149's failure shape. ⚑ Every home lives under the one folder `provider-homes.ts` names
-   * (`HOME_FOLDER`, D-016), so the profile and the provider are the whole address.
-   *
-   * ⚠️ **A UNION since 243, and widened rather than narrowed on purpose.** The real implementation
-   * became promise-returning when the provisioning lock's wait stopped blocking the thread. Every
-   * caller here `await`s, which is correct for both arms — and a double that hands back a path
-   * outright is still telling the truth about where the home is, so declaring `Promise<string>`
-   * would have turned dozens of honest stubs into compile errors for nothing.
-   */
-  prepareProviderHome?(
-    provider: Provider,
-    profileId: string,
-    connectionId?: string,
-  ): string | Promise<string>
   prepareBuiltInSkills?: (input: {
     provider: Provider
     providerHome: string
@@ -132,7 +103,7 @@ export interface RuntimeHostDeps {
   /**
    * Where a profile's provider home WOULD be — the path, and nothing else (112, review HIGH).
    *
-   * ⛔ **{@link prepareProviderHome} is the LAUNCH call and must not be used to answer a question.**
+   * ⛔ **{@link DoorOfTheHost.launch} is the LAUNCH call and must not be used to answer a question.**
    * It provisions the directory, it copies Codex's credential, and for Claude it probes the machine
    * Keychain and **throws `AuthUnavailableError` when the login is unhealthy**. Reading a finished
    * sub-agent's transcript through it therefore wrote to disk on every open, and on a machine whose
@@ -144,7 +115,7 @@ export interface RuntimeHostDeps {
   /**
    * **Which profiles exist** (167) — the ids, {@link DEFAULT_PROFILE_ID} first.
    *
-   * A seam for the same reason {@link prepareProviderHome} is one: the layout under `userData` is
+   * A seam for the same reason {@link RuntimeHostDeps.door} is one: the layout under `userData` is
    * the app layer's business, not the host's, and this host must not learn to spell
    * `provider-homes/default/<profile>/<provider>` in order to answer a question about it. `provider-homes.ts`
    * owns the rule (`listProfileIds`) and this is where its answer crosses.

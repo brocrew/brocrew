@@ -41,6 +41,7 @@ import type { SessionSlot } from './session-slot'
 import type { ModelCatalogues } from '../../models/catalogues'
 import type { CurrentProviderLimitFacts } from '../current-provider-limit-facts'
 import type { RuntimeHostDeps } from '../host-dependencies'
+import type { KeyAnswer } from '../../connections/key-refusals'
 
 /** What ProviderCredentials reaches in RuntimeHost, each read only when called. */
 interface ProviderCredentialsHost {
@@ -60,7 +61,7 @@ interface ProviderCredentialsHost {
   publishProviderLimitFactsSoon(): void
   letTheWakeUpsWaitingForItsKeyGo(connectionId: string): void
   aKeyIsSaved(provider: Provider, connection?: ProviderConnection): boolean
-  connectionFor(provider: Provider, connectionId: string): ProviderConnection | undefined
+  connectionFor(provider: Provider, connectionId: string): ProviderConnection
   logAuthDiagnostic(verb: string, provider: Provider, error: unknown): Record<never, never>
   rememberHomeLaunch(provider: Provider, profileId: string, launch: Launch): void
   readsAnOlderLogin(session: HostedSession): boolean
@@ -95,17 +96,6 @@ export class ProviderCredentials {
 
   // --- the credential a profile runs on (098) ---
 
-  /**
-   * When each connection's key was last refused because its account can't pay, and which key that
-   * was (its `setAt`), so a key saved since is never the one refused. Kept only while the app runs:
-   * after a restart the card shows the key as ready until a turn or a check refuses it again.
-   */
-  private readonly keyRefusedForBilling = new Map<
-    string,
-    { readonly setAt: number; readonly at: number }
-  >()
-  /** Which saved key (its `setAt`) each connection last rejected on a turn. */
-  private readonly rejectedKeys = new Map<string, number>()
   /** The count of key changes in this run at each connection's latest one. */
   private readonly keyChanges = new Map<string, number>()
   private keyChangeCount = 0
@@ -123,7 +113,7 @@ export class ProviderCredentials {
   private keyConnection(provider: Provider, connectionId?: string): string {
     if (connectionId === undefined) return compatibilityConnectionId(provider, 'api-key')
     const connection = this.host.connectionFor(provider, connectionId)
-    if (connection === undefined || !this.host.aKeyIsSaved(provider, connection))
+    if (!this.host.aKeyIsSaved(provider, connection))
       throw new Error('This connection takes no key.')
     return connection.id
   }
@@ -170,13 +160,15 @@ export class ProviderCredentials {
         inUse: false,
       })
     if (!status.set) return status
-    const rejected = this.rejectedKeys.get(id) === status.setAt
-    const said = rejected ? { ...status, rejected: true as const } : status
-    const refused = this.keyRefusedForBilling.get(id)
-    if (refused === undefined || status.setAt !== refused.setAt) return said
+    const held = this.deps.door.keyRefusals.against(id, status.setAt)
+    const said = held.rejected ? { ...status, rejected: true as const } : status
+    if (held.unpaidAt === undefined) return said
     return {
       ...said,
-      refusedForBilling: { at: refused.at, aLoginRunsWithoutIt: aLoginRunsWithoutAKey(provider) },
+      refusedForBilling: {
+        at: held.unpaidAt,
+        aLoginRunsWithoutIt: aLoginRunsWithoutAKey(provider),
+      },
     }
   }
 
@@ -192,41 +184,27 @@ export class ProviderCredentials {
     event: Extract<RuntimeEvent, { type: 'turn' }>,
   ): void {
     const provider = session.provider
-    // A turn speaks for its own connection's key, never another's; a sign-in's for none.
-    const own = session.connection
-    if (own !== undefined && !this.host.aKeyIsSaved(provider, own)) return
-    const id = own?.id ?? compatibilityConnectionId(provider, 'api-key')
+    // A turn speaks for its own connection's key, never another's; one with no saved key for none.
+    const id = session.connection.id
     const onAKey = event.state === 'failed' && event.onAKey === true
     const unpaid = onAKey && event.billingRefused === true
     const rejected = onAKey && event.loginRefused === true
-    const worked =
-      event.state === 'completed' &&
-      (this.keyRefusedForBilling.has(id) || this.rejectedKeys.has(id))
+    const worked = event.state === 'completed' && this.deps.door.keyRefusals.holds(id)
     if (!unpaid && !rejected && !worked) return
     const status = this.deps.apiKeys?.status(provider, id)
     if (status === undefined || !status.set || status.setAt === null) return
     if (session.lifeSince < status.setAt || this.host.readsAnOlderLogin(session)) return
-    if (unpaid) this.noteTheKeyRefusedForBilling(provider, id, status.setAt)
-    else if (rejected) this.noteTheKeyRejected(provider, id, status.setAt)
-    else this.letGoOfTheKeysRefusal(provider, id)
+    this.noteTheKeyAnswer(
+      provider,
+      id,
+      status.setAt,
+      unpaid ? 'unpaid' : rejected ? 'rejected' : 'worked',
+    )
   }
 
-  private noteTheKeyRejected(provider: Provider, id: string, setAt: number): void {
-    if (this.rejectedKeys.get(id) === setAt) return
-    this.rejectedKeys.set(id, setAt)
-    this.host.providersMoved({ what: 'key', provider })
-  }
-
-  private noteTheKeyRefusedForBilling(provider: Provider, id: string, setAt: number): void {
-    const held = this.keyRefusedForBilling.get(id)
-    this.keyRefusedForBilling.set(id, { setAt, at: this.host.now() })
-    if (held?.setAt !== setAt) this.host.providersMoved({ what: 'key', provider })
-  }
-
-  private letGoOfTheKeysRefusal(provider: Provider, id: string): void {
-    const unpaid = this.keyRefusedForBilling.delete(id)
-    const rejected = this.rejectedKeys.delete(id)
-    if (unpaid || rejected) this.host.providersMoved({ what: 'key', provider })
+  private noteTheKeyAnswer(provider: Provider, id: string, setAt: number, answer: KeyAnswer): void {
+    if (this.deps.door.keyRefusals.note(id, setAt, answer, this.host.now()))
+      this.host.providersMoved({ what: 'key', provider })
   }
 
   /**
@@ -310,7 +288,6 @@ export class ProviderCredentials {
    * a run started since the key was saved.
    */
   linkOlderConversations(): void {
-    if (this.deps.door === undefined) return
     for (const provider of SUPPORTED_PROVIDERS) {
       // An older conversation never ran on an added connection, so it is not linked to one.
       const asked = this.deps.door.chosen(provider)
@@ -337,8 +314,7 @@ export class ProviderCredentials {
     keys: NonNullable<ProviderCredentialsDeps['apiKeys']>,
   ): Promise<ApiKeyChanged> {
     this.keyChanges.set(id, ++this.keyChangeCount)
-    this.keyRefusedForBilling.delete(id)
-    this.rejectedKeys.delete(id)
+    this.deps.door.keyRefusals.forget(id)
     this.providerLoginChanged(provider, undefined, 'api-key', id)
     this.host.letTheWakeUpsWaitingForItsKeyGo(id)
     return keys.status(provider, id)
@@ -389,16 +365,15 @@ export class ProviderCredentials {
     )
       return said
     if (!said.ok && said.cannotPay === true && setAt !== null) {
-      this.noteTheKeyRefusedForBilling(provider, id, setAt)
+      this.noteTheKeyAnswer(provider, id, setAt, 'unpaid')
     }
-    if (!said.ok && said.rejected === true && setAt !== null) {
-      this.noteTheKeyRejected(provider, id, setAt)
-    }
-    if (said.ok && said.answeredARequest === true) this.letGoOfTheKeysRefusal(provider, id)
+    if (!said.ok && said.rejected === true && setAt !== null)
+      this.noteTheKeyAnswer(provider, id, setAt, 'rejected')
+    if (said.ok && said.answeredARequest === true && setAt !== null)
+      this.noteTheKeyAnswer(provider, id, setAt, 'worked')
     // A check that only listed the models still shows the provider takes the key.
-    else if (said.ok && this.rejectedKeys.delete(id)) {
+    else if (said.ok && this.deps.door.keyRefusals.accepted(id))
       this.host.providersMoved({ what: 'key', provider })
-    }
     return said
   }
 
@@ -501,10 +476,9 @@ export class ProviderCredentials {
         session !== null &&
         session !== undefined &&
         session.provider === provider &&
-        inScope(session.connection?.id) &&
+        inScope(session.connection.id) &&
         (profileId === undefined || session.profileId === profileId) &&
-        (session.connection === undefined ||
-          this.host.aKeyIsSaved(provider, session.connection) === (method === 'api-key'))
+        this.host.aKeyIsSaved(provider, session.connection) === (method === 'api-key')
       ) {
         session.runsOnAnOlderLogin = true
       }
@@ -550,11 +524,6 @@ export class ProviderCredentials {
     probe = false,
     connectionId?: string,
   ): Promise<AuthState> {
-    if (connectionId !== undefined && this.deps.door === undefined)
-      return Promise.resolve({
-        state: 'unknown',
-        reason: 'This app build cannot check a named connection.',
-      })
     const named = connectionId ?? this.theUnnamedBesideAKey(provider)
     const connection = named === undefined ? undefined : this.host.connectionFor(provider, named)
     // A key is not asked about by a sign-in check: where it stands is what is saved of it.
@@ -576,10 +545,10 @@ export class ProviderCredentials {
 
   /** With a key in play, an unnamed check is of what a new conversation runs on: key or sign-in. */
   private theUnnamedBesideAKey(provider: Provider): string | undefined {
-    const unasked = this.deps.door?.chosen(provider)
+    const unasked = this.deps.door.chosen(provider)
     // Only an added key may be saved, which the built-in key's own status does not show.
-    const keyed = unasked !== undefined && this.host.aKeyIsSaved(provider, unasked)
-    return keyed || this.host.aKeyIsSaved(provider) ? unasked?.id : undefined
+    const keyed = this.host.aKeyIsSaved(provider, unasked)
+    return keyed || this.host.aKeyIsSaved(provider) ? unasked.id : undefined
   }
 
   private async runProviderAuthCheck(

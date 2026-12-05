@@ -206,10 +206,7 @@ export class ServiceConversations {
       (this.host.modelCatalogues().keepsToItsOwnList(provider, selected)
         ? null
         : this.host.modelCatalogues().theSelectedPairIfNamed(provider, itsName))
-    const connection =
-      selected === undefined
-        ? this.host.deps().door?.chosen(provider)
-        : this.host.deps().door?.chosen(provider, selected)
+    const connection = this.host.deps().door.chosen(provider, selected)
     this.host.keepTheProfileEntry(agent.identity, { ...entry, reserved: id }, true)
     try {
       this.host.deps().store.create({
@@ -222,7 +219,7 @@ export class ServiceConversations {
         ...(pair?.effort == null ? {} : { reasoningEffort: pair.effort }),
         service: true,
         ...(title === undefined ? {} : { serviceStandingTitle: title }),
-        ...(connection === undefined ? {} : { connectionId: connection.id }),
+        connectionId: connection.id,
       })
     } catch (error) {
       this.host.keepTheProfileEntry(agent.identity, entry, false)
