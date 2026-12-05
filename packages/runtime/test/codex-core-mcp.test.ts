@@ -1,15 +1,17 @@
 import * as coreDeadline from '../src/codex/core-tool-deadline'
+import { request as httpRequest, type ServerResponse } from 'node:http'
 import { MessageActCalls } from '../src/message-act'
 import { requestKey } from '../src/wire-values'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
+import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
 import { CodexRuntime } from '../src/codex'
 import type { AgentToolDefinition, AgentToolset } from '../src/agent-tools'
 import type { RuntimeEvent } from '../src'
 import type { SessionRef } from '../src/session-ref'
-import { readinessHomes, Wire } from './fixtures/plugin-readiness'
+import { deferred, readinessHomes, Wire } from './fixtures/plugin-readiness'
 import { CORE_APPROVAL_TIMEOUT, CORE_TOOL_WAIT_SECONDS } from '../src/codex/core-tool-deadline'
 
 const clients: Client[] = []
@@ -71,14 +73,125 @@ async function opened(
   const endpoint = launch.config.mcp_servers.brobot!
   const client = new Client({ name: 'fictional-native-mcp', version: '1' })
   clients.push(client)
-  await client.connect(new StreamableHTTPClientTransport(new URL(endpoint.url)))
-  return { location, wire, handle, events, launch, endpoint, client }
+  const mcp = new StreamableHTTPClientTransport(new URL(endpoint.url))
+  await client.connect(mcp)
+  return { location, wire, handle, events, launch, endpoint, client, mcp }
 }
 
 const metadata = (callId: string, turn = 'fictional-turn-1', thread = 'fictional-thread') => ({
   callId,
   'x-codex-turn-metadata': { thread_id: thread, turn_id: turn },
 })
+
+function observePostResponse(observe: (response: ServerResponse) => void): void {
+  const prototype = StreamableHTTPServerTransport.prototype
+  const { handleRequest } = prototype
+  vi.spyOn(prototype, 'handleRequest').mockImplementation(function (
+    this: StreamableHTTPServerTransport,
+    request,
+    response,
+    body,
+  ) {
+    if (request.method === 'POST') observe(response)
+    return handleRequest.call(this, request, response, body)
+  })
+}
+
+it.each(['unseen', 'abandoned', 'closed', 'finished'])(
+  'logs a core tools/list timeout with HTTP outcome %s',
+  async (outcome) => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const disconnected = deferred<void>()
+    let disconnect: (() => void) | undefined
+    if (outcome === 'closed') {
+      const prototype = StreamableHTTPServerTransport.prototype
+      const { send } = prototype
+      vi.spyOn(prototype, 'send').mockImplementation(function (
+        this: StreamableHTTPServerTransport,
+        message,
+        options,
+      ) {
+        if ('result' in message && 'tools' in message.result) disconnect?.()
+        return send.call(this, message, options)
+      })
+    }
+    const { client, mcp, wire, endpoint } = await opened(offered(async () => ({ text: 'unused' })))
+    if (outcome === 'abandoned') {
+      const arrived = deferred<void>()
+      const closed = deferred<void>()
+      observePostResponse((response) => {
+        response.once('close', () => closed.resolve())
+        arrived.resolve()
+      })
+      const post = httpRequest(endpoint.url, {
+        method: 'POST',
+        headers: {
+          accept: 'application/json, text/event-stream',
+          'content-type': 'application/json',
+          'mcp-session-id': mcp.sessionId!,
+        },
+      })
+      post.on('error', () => {})
+      try {
+        post.write('{"jsonrpc":"2.0",')
+        await arrived.promise
+      } finally {
+        post.destroy()
+      }
+      await closed.promise
+    }
+    if (outcome === 'finished') await client.listTools()
+    if (outcome === 'closed') {
+      observePostResponse((response) => {
+        disconnect = () => {
+          response.once('close', () => disconnected.resolve())
+          response.destroy()
+        }
+      })
+      await expect(client.listTools()).rejects.toThrow()
+      await disconnected.promise
+    }
+    await mcp.terminateSession()
+    const startup = (params: Record<string, unknown>) => {
+      wire.queue.push({
+        kind: 'notification',
+        method: 'mcpServer/startupStatus/updated',
+        params: {
+          threadId: 'fictional-thread',
+          name: 'brobot',
+          status: 'failed',
+          error:
+            'MCP client for `brobot` failed to start: MCP startup failed: timed out awaiting tools/list after 30s',
+          ...params,
+        },
+      })
+    }
+    startup({ status: 'ready', error: null })
+    startup({ name: 'fictional-peer' })
+    startup({ threadId: 'fictional-other-thread' })
+    startup({ error: 'MCP startup failed: timed out awaiting initialize after 30s' })
+    startup({})
+    const expected =
+      outcome === 'unseen'
+        ? { outcome }
+        : outcome === 'abandoned'
+          ? { outcome: 'undecoded', pending: 0, closedPosts: 1 }
+          : {
+              outcome,
+              arrivedMs: expect.any(Number),
+              decodedMs: expect.any(Number),
+              replyMs: expect.any(Number),
+              ...(outcome === 'finished'
+                ? { finishedMs: expect.any(Number), status: 200 }
+                : { closedMs: expect.any(Number) }),
+            }
+    await vi.waitFor(() =>
+      expect(warn.mock.calls.filter(([line]) => String(line).startsWith('[codex-mcp]'))).toEqual([
+        ['[codex-mcp] core tools/list timeout', { ...expected, reportedMs: expect.any(Number) }],
+      ]),
+    )
+  },
+)
 
 it('fresh and resumed threads discover the current core catalogue, without fresh dynamic tools', async () => {
   const freshCalls: Record<string, unknown>[] = []

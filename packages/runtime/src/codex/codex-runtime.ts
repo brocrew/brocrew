@@ -724,9 +724,8 @@ export class CodexSessionHandle implements SessionHandle {
       for (const event of reports) this.emit(event)
       return
     }
-    if (method === 'skills/changed') {
-      this.readCommandList(method)
-    }
+    if (method === 'mcpServer/startupStatus/updated') this.coreMcp?.noteStartup(params)
+    if (method === 'skills/changed') this.readCommandList(method)
     if (method === 'thread/settings/updated') {
       this.checkSettingsProfile(params)
       const settings = isRecord(params) ? params['threadSettings'] : undefined
