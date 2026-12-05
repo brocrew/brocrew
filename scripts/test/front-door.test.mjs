@@ -240,13 +240,14 @@ describe('427 · the REAL placed door, and what it still cannot carry', () => {
    * so a field joining or leaving the door is a red somebody acknowledges in a diff. The count
    * `ui-live-smoke.mjs` prints about its interim door is computed from this list.
    */
-  it('⛔ the door’s payload is read out of the component and is exactly six fields', () => {
+  it('⛔ the door’s payload is read out of the component and is exactly seven fields', () => {
     expect(SENDS).toEqual([
       'provider',
       'profileId',
       'approvalMode',
       'cwd',
       'model',
+      'connectionId',
       'reasoningEffort',
     ])
   })

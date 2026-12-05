@@ -50,7 +50,9 @@ interface WindowLooksAndClaimsHost {
   settleTeardown(sessionId: string, untilGone?: boolean): Promise<void>
   attachHeldSession: ReopenAndAttach['attachHeldSession']
   refusalTranslated(error: unknown, refused?: string): unknown
-  providerHomeFor(session: Pick<ResumableSession, 'adoptedAt' | 'profileId' | 'provider'>): string
+  providerHomeFor(
+    session: Pick<ResumableSession, 'sessionId' | 'adoptedAt' | 'profileId' | 'provider'>,
+  ): string
   composesInItsOwnHome(providerHome: string): boolean
   instructionContext: LaunchInstructionFacts['instructionContext']
   canFirstStartAsANormalConversation(row: RecordedSession): boolean
@@ -69,7 +71,7 @@ interface WindowLooksAndClaimsHost {
 type WindowLooksAndClaimsDeps = {
   readonly store: Pick<
     SessionStore,
-    'checkCommitted' | 'recordedOne' | 'findLive' | 'parentOf' | 'nextOrdinal'
+    'checkCommitted' | 'connectionOf' | 'recordedOne' | 'findLive' | 'parentOf' | 'nextOrdinal'
   >
 } & Pick<RuntimeHostDeps, 'readInstructions' | 'readProviderConfig'>
 
@@ -258,6 +260,7 @@ export class WindowLooksAndClaims {
     const running = slot !== undefined && slot.session !== null && !onItsWayOut(slot)
     const heldElsewhere = running && slot.ownerId !== null && !mayControl(slot, sink)
     const parent = this.deps.store.parentOf(sessionId)
+    const connectionId = this.deps.store.connectionOf(sessionId)
     const providerHome = this.host.providerHomeFor(row)
     const recordedMode = launch?.approvalMode ?? null
     const approvalMode = recordedMode ?? 'ask'
@@ -281,6 +284,7 @@ export class WindowLooksAndClaims {
     return {
       sessionId,
       provider: row.provider,
+      ...(connectionId == null ? {} : { connectionId }),
       ...this.host.providerBlockDisclosure(sessionId, row.provider),
       cwd: row.cwd,
       providerHome,

@@ -13,7 +13,11 @@ export function createProviderAccess(
   provider: () => Provider,
   changed: () => void,
   bridge: () => Pick<ClientProviderApi, 'checkProviderAuth' | 'apiKeyStatus'>,
+<<<<<<< 22b090dd187313cabf0af2ca11f90b2d15a3ca12
   signInOf: SignInFacts,
+=======
+  connectionId?: () => string,
+>>>>>>> 05db785730d7440443a8fa75df7fe8aca15feff8
 ) {
   /** The window's one answer about this sign-in, which the title bar reads too. */
   const auth = computed<AuthState | null>({
@@ -31,7 +35,11 @@ export function createProviderAccess(
   let checkAgain = false
   let probeAgain = false
 
-  const asked = () => ({ provider: provider(), profileId: DEFAULT_PROFILE_ID })
+  const asked = () => ({
+    provider: provider(),
+    profileId: DEFAULT_PROFILE_ID,
+    ...(connectionId === undefined ? {} : { connectionId: connectionId() }),
+  })
 
   async function withGesture(
     phase: Exclude<AuthPhase, 'idle'>,

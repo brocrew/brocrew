@@ -1,10 +1,10 @@
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { CodexKeyOutcome } from '@brobot2/runtime/codex'
-import { bringTheCodexKeyTo, codexAuth } from '../src/main/providers/codex'
+import { bringTheCodexKeyTo } from '../src/main/providers/codex'
 import type { CodexKeySeam } from '../src/main/providers/codex/types'
 
 vi.mock('node:fs', async (original) => {
@@ -21,10 +21,6 @@ vi.mock('node:fs/promises', async (original) => {
   const fs = await original<typeof import('node:fs/promises')>()
   return { ...fs, readFile: vi.fn(fs.readFile), stat: vi.fn(fs.stat) }
 })
-vi.mock('@brobot2/runtime/codex', async (original) => ({
-  ...(await original<typeof import('@brobot2/runtime/codex')>()),
-  provisionCodexAuth: vi.fn(),
-}))
 
 let root: string
 beforeEach(async () => {
@@ -68,33 +64,6 @@ it('a delayed stamp read yields the loop and does no synchronous filesystem work
   expect(existsSync).not.toHaveBeenCalled()
   expect(writeFileSync).not.toHaveBeenCalled()
   expect(rmSync).not.toHaveBeenCalled()
-})
-
-it('existing profile homes are visited in order without synchronous presence or stamp reads', async () => {
-  for (const profile of ['fern', 'maple']) {
-    const home = join(root, profile)
-    await mkdir(home)
-    await writeFile(join(home, stampName), '{"setAt":17}')
-    await writeFile(join(home, 'auth.json'), '{}')
-  }
-  const auth = codexAuth(
-    {
-      managedRoot: root,
-      defaultProfile: 'fern',
-      profiles: () => ['fern', 'missing', 'maple'],
-      homeOf: (profile) => join(root, profile),
-      assertMayOpen: () => {},
-    },
-    { command: () => 'not-started', key },
-  )
-  expect(await auth.bringTheKeyToItsHomes?.()).toBeNull()
-  expect(vi.mocked(readFile).mock.calls.map(([path]) => path)).toEqual([
-    join(root, 'fern', stampName),
-    join(root, 'maple', stampName),
-  ])
-  expect(key.change).not.toHaveBeenCalled()
-  expect(existsSync).not.toHaveBeenCalled()
-  expect(readFileSync).not.toHaveBeenCalled()
 })
 
 it('an auth entry whose target cannot be resolved reapplies the key despite a retained stamp', async () => {

@@ -5,8 +5,17 @@ import {
   type ProfileExecutionRead,
 } from '../../profile-execution-file'
 import type { ServiceAtAGive, WhatItRunsOn } from '../spawn-rails'
+<<<<<<< 22b090dd187313cabf0af2ca11f90b2d15a3ca12
 import type { Provider } from '@brobot2/shared'
 import type { AgentModelChoice, ModelAndEffort } from '../../../shared/model-choice-contracts'
+=======
+import { additionalConnectionId, type Provider } from '@brobot2/shared'
+import type {
+  AgentModelChoice,
+  ModelAndEffort,
+  SelectedModel,
+} from '../../../shared/model-choice-contracts'
+>>>>>>> 05db785730d7440443a8fa75df7fe8aca15feff8
 import { agentName, type RuntimeChangeMessage } from '../../../shared/runtime-ipc'
 import type { ThePieceWrittenDown } from '../message-records'
 import { onItsWayOut, type SessionSlot } from './session-slot'
@@ -37,7 +46,15 @@ import type { AgentKnowledgeAndSettings } from './agent-knowledge-and-settings'
 interface ServiceConversationsHost {
   appendIntoItsLedger(sessionId: string, row: IntoItsLedger): boolean
   arrivals(): Map<string, Promise<void>>
-  deps(): Pick<RuntimeHostDeps, 'newSessionId' | 'profileExecution' | 'resolveCwd' | 'store'>
+  deps(): Pick<
+    RuntimeHostDeps,
+    'connectionFor' | 'newSessionId' | 'profileExecution' | 'resolveCwd' | 'store'
+  >
+  freshConnectionId(
+    provider: Provider,
+    profile: string,
+    requested: string | undefined,
+  ): string | undefined
   flushQueued(session: HostedSession): void
   freeForItsNextPiece(session: HostedSession): boolean
   heldAtAStop(): Map<string, QueuedMessage[]>
@@ -85,7 +102,16 @@ interface ServiceConversationsHost {
   theIdsItStandsFor(sessionId: string): readonly string[]
   thePairSetOn(conversation: string, pair: ModelAndEffort | null): void
   theProviderOfConversation(conversation: string): Provider | null
+<<<<<<< 22b090dd187313cabf0af2ca11f90b2d15a3ca12
   theSelectedModel: AgentKnowledgeAndSettings['theSelectedModel']
+=======
+  theSelectedModel(
+    provider: Provider,
+    profileSlug: string | null,
+    named: { readonly model?: string; readonly effort?: string },
+    connectionId?: string,
+  ): Promise<SelectedModel>
+>>>>>>> 05db785730d7440443a8fa75df7fe8aca15feff8
   theServiceOf(
     conversation: string,
     rootlessReading?: () => boolean | undefined,
@@ -172,6 +198,7 @@ export class ServiceConversations {
     provider: Provider,
     asked: AgentModelChoice | null = null,
     withStandingRoot = true,
+    connectionId?: string,
   ): string {
     const agent = this.theServiceAgent(profile)
     if (agent.is !== 'service' || agent.conversation !== null) {
@@ -183,11 +210,24 @@ export class ServiceConversations {
     const id = this.host.deps().newSessionId()
     const itsName = foldProfileName(profile)
     // Read before the reservation, so nothing between it and the row can leave it standing.
-    const pair = asked ?? this.host.modelCatalogues().theSelectedPairIfNamed(provider, itsName)
     const cwd = this.host.deps().resolveCwd(itsName, undefined)
     const title = withStandingRoot
       ? `${agentName(itsName, this.host.deps().store.agentIdentities())} (standing)`
       : undefined
+    const selected = this.host.freshConnectionId(
+      provider,
+      itsName,
+      connectionId ?? asked?.connectionId,
+    )
+    const pair =
+      asked ??
+      (additionalConnectionId(provider, selected) === undefined
+        ? this.host.modelCatalogues().theSelectedPairIfNamed(provider, itsName)
+        : null)
+    const connection =
+      selected === undefined
+        ? this.host.deps().connectionFor?.(provider)
+        : this.host.deps().connectionFor?.(provider, selected)
     this.host.keepTheProfileEntry(agent.identity, { ...entry, reserved: id }, true)
     try {
       this.host.deps().store.create({
@@ -200,6 +240,7 @@ export class ServiceConversations {
         ...(pair?.effort == null ? {} : { reasoningEffort: pair.effort }),
         service: true,
         ...(title === undefined ? {} : { serviceStandingTitle: title }),
+        ...(connection === undefined ? {} : { connectionId: connection.id }),
       })
     } catch (error) {
       this.host.keepTheProfileEntry(agent.identity, entry, false)
@@ -362,17 +403,16 @@ export class ServiceConversations {
     this.host.theWorldMoved('work')
   }
 
-  /**
-   * Read the pair a running service's agent starts on, for `piece`, its next one. ⛔ Nothing is placed
-   * meanwhile, and once it is read the dispatcher looks again with every check made anew: a close, a
-   * reopen or a take-back in between leaves that read unused.
-   */
+  /** Read scoped defaults before placement; dispatch rechecks the life and piece after the read. */
   private readTheHeadsPair(life: HostedSession, piece: string): void {
     const conversation = life.id
     const agent = this.host.deps().store.identityOf(conversation)?.profileSlug ?? null
+    const connectionId = this.host.deps().connectionFor
+      ? this.host.deps().store.connectionOf(conversation)
+      : null
     this.host.servicesReadingAPair().add(conversation)
     void this.host
-      .theSelectedModel(life.provider, agent, {})
+      .theSelectedModel(life.provider, agent, {}, connectionId ?? undefined)
       .then(
         (own) => {
           this.host.pairsReadForTheHead().set(conversation, { piece, life, pair: own })
@@ -443,6 +483,12 @@ export class ServiceConversations {
     const agent = this.host.deps().store.identityOf(conversation)
     const provider = this.host.theProviderOfConversation(conversation)
     if (agent === null || provider === null) return null
+    if (
+      this.host.deps().connectionFor &&
+      additionalConnectionId(provider, this.host.deps().store.connectionOf(conversation)) !==
+        undefined
+    )
+      return null
     return this.host.modelCatalogues().theSelectedPairIfNamed(provider, agent.profileSlug)
   }
 

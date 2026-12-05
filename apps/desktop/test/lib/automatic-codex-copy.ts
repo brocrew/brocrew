@@ -1,5 +1,7 @@
+import type { ProviderConnection } from '@brobot2/shared'
 import type { FakeRuntime } from '@brobot2/runtime/testing'
 import { expect, it, vi } from 'vitest'
+import type { AppDatabase } from '../../src/main/db/connection'
 import type { ProviderAuthOps } from '../../src/main/providers/auth-operations'
 import type { RuntimeHost, RuntimeEventSink } from '../../src/main/runtime/runtime-host'
 import type { RuntimeEventMessage } from '../../src/shared/runtime-ipc'
@@ -37,7 +39,13 @@ async function copiesBeforeEveryTurn(fixture: AutomaticCopyFixture): Promise<voi
   await host.send(current.sessionId, 'use the newer fictional sign-in', sink)
 
   await vi.waitFor(() =>
-    expect(copy).toHaveBeenCalledWith('codex', 'alpha', true, expect.any(Function)),
+    expect(copy).toHaveBeenCalledWith(
+      'codex',
+      'alpha',
+      true,
+      expect.any(Function),
+      expect.objectContaining({ id: 'codex:sign-in' }),
+    ),
   )
   await vi.waitFor(() => expect(fixture.launches).toBe(2))
   await vi.waitFor(() =>
@@ -71,7 +79,7 @@ async function keepsTheKeySession(fixture: AutomaticCopyFixture): Promise<void> 
   const newer = vi.fn(() => true)
   Object.assign(ops, { hasNewerCopy: newer })
   const current = await host.createSession(
-    { provider: 'codex', profileId: 'alpha', cwd: root },
+    { provider: 'codex', profileId: 'alpha', cwd: root, connectionId: 'codex:api-key' },
     sink,
   )
 
@@ -107,6 +115,8 @@ async function copiesBeforeApprovingAPlan(fixture: AutomaticCopyFixture): Promis
 }
 
 interface CurrentCopyFixture extends AutomaticCopyFixture {
+  db: AppDatabase
+  selectConnection(row: ProviderConnection): unknown
   currentSignIn: ReturnType<typeof vi.fn<() => Promise<boolean>>>
   activeHandle: Awaited<ReturnType<FakeRuntime['start']>>
   setKeySaved(): void
@@ -244,7 +254,7 @@ export function currentSignInAdmission(getFixture: () => CurrentCopyFixture): vo
       Object.assign(ops, { hasNewerCopy: () => true })
       const automatic = host as unknown as {
         queueANewerHomeCopy(provider: 'codex', profileId: string, wanted?: () => boolean): boolean
-        copyHomeWhenIdle(provider: 'codex', profileId: string): Promise<void>
+        copyHomeWhenIdle(provider: 'codex', key: string): Promise<void>
       }
       let firstWanted = true
       let secondWanted = true
@@ -254,7 +264,7 @@ export function currentSignInAdmission(getFixture: () => CurrentCopyFixture): vo
       if (requesters === 1) firstWanted = false
       else secondWanted = false
 
-      await automatic.copyHomeWhenIdle('codex', 'alpha')
+      await automatic.copyHomeWhenIdle('codex', 'codex:alpha')
 
       expect(fixture.stopped).toBe(requesters === 1 ? 0 : 1)
       expect(copy).toHaveBeenCalledTimes(requesters === 1 ? 0 : 1)
@@ -313,5 +323,50 @@ export function currentSignInAdmission(getFixture: () => CurrentCopyFixture): vo
     const { ops, currentSignIn } = fixture
     currentSignIn.mockImplementation(async () => ops.hasNewerCopy?.('codex', 'alpha') === true)
     return copiesBeforeApprovingAPlan(getFixture())
+  })
+
+  it('admits a new start and delivery on a named connection while its copy waits', async () => {
+    const fixture = getFixture()
+    const { host, root, sink, ops, copy, messages, db } = fixture
+    const connectionId = 'fictional-sign-in'
+    fixture.selectConnection({
+      id: connectionId,
+      provider: 'codex',
+      name: 'Fictional account',
+      authMethod: 'sign-in',
+      credentialSource: 'provider-sign-in',
+      baseUrl: null,
+      enabled: true,
+      contractVersion: 1,
+    })
+    db.prepare(
+      'INSERT INTO provider_connection(id, provider, name, auth_method, credential_source) VALUES(?,?,?,?,?)',
+    ).run(connectionId, 'codex', 'Fictional account', 'sign-in', 'provider-sign-in')
+    const asked = { provider: 'codex', profileId: 'alpha', cwd: root, connectionId } as const
+    const sibling = await host.createSession(asked, sink)
+    const siblingHandle = fixture.activeHandle
+    const hasNewerCopy = vi.fn(() => true)
+    ops.hasNewerCopy = hasNewerCopy
+
+    await host.send(sibling.sessionId, 'keep this sibling working', sink)
+    await vi.waitFor(() => expect(siblingHandle.status()).toBe('waiting_permission'))
+    expect(hasNewerCopy).toHaveBeenCalledWith(
+      'codex',
+      'alpha',
+      expect.objectContaining({ id: connectionId }),
+    )
+    expect(await host.reprovisionProviderHomes('codex', true)).toMatchObject({ pending: 1 })
+
+    const next = await host.createSession(asked, sink)
+    const queued = 'delivery on the working named connection'
+    await host.queueMessage(next.sessionId, queued, sink)
+    await vi.waitFor(() =>
+      expect(
+        messages.some((one) => one.event.type === 'user_turn' && one.event.text.includes(queued)),
+      ).toBe(true),
+    )
+    expect(siblingHandle.status()).toBe('waiting_permission')
+    expect(fixture.stopped).toBe(0)
+    expect(copy).not.toHaveBeenCalled()
   })
 }

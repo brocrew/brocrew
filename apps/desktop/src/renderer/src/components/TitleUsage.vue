@@ -1,25 +1,18 @@
 <script setup lang="ts">
 import { useId } from 'vue'
-import type { Provider } from '../../../shared/runtime-ipc'
 import { useUsageCells } from '../composables/useUsageCells'
 import { useClientProviders } from '../client-provider/injection'
+import { useProviderConnections } from '../composables/useProviderConnections'
 import { useProviderNames } from '../composables/useProviderNames'
 import { providerNamesIn } from '../lib/front-door-words'
 import UsageCards from './UsageCards.vue'
 
-/**
- * The window's usage on one line in the title bar — each provider's windows, the agents running and
- * their memory — for every screen at once. A press opens the usage cards under it; Escape or a
- * press outside closes them. The line opts out of the title bar's drag region, so it can be pressed.
- */
-const props = withDefaults(
-  defineProps<{ readiness?: Readonly<Partial<Record<Provider, boolean | null>>> | null }>(),
-  { readiness: null },
-)
-const nameOfProvider = useProviderNames(useClientProviders())
+const client = useClientProviders()
+const nameOfProvider = useProviderNames(client)
+const connections = useProviderConnections()
 const { cells, line, description } = useUsageCells(
-  () => props.readiness,
   () => providerNamesIn(nameOfProvider),
+  () => connections.value,
 )
 const cardsId = `title-usage-${useId()}`
 </script>
@@ -35,7 +28,11 @@ const cardsId = `title-usage-${useId()}`
     :title="description"
     :style="{ anchorName: `--${cardsId}` }"
   >
-    {{ line }}
+    <span class="title-usage-key">
+      Usage
+      <svg class="icon" aria-hidden="true"><use href="#i-chevron" /></svg>
+    </span>
+    <span class="title-usage-words" data-cy="app-usage-line">{{ line }}</span>
   </button>
   <div
     :id="cardsId"
@@ -53,10 +50,13 @@ const cardsId = `title-usage-${useId()}`
 
 <style scoped>
 .title-usage {
+  display: flex;
   overflow: hidden;
   min-width: 0;
   max-width: 100%;
   height: 22px;
+  align-items: center;
+  gap: var(--space-4);
   padding: 0 var(--space-1);
   border: var(--border-width) solid transparent;
   border-radius: var(--radius-sm);
@@ -64,9 +64,29 @@ const cardsId = `title-usage-${useId()}`
   color: var(--titlebar-ink, var(--chrome-text));
   font: var(--fw-medium) var(--type-caption) / 1 var(--font-sans);
   font-variant-numeric: tabular-nums;
-  text-overflow: ellipsis;
   white-space: nowrap;
   -webkit-app-region: no-drag;
+}
+
+.title-usage-key {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-3);
+  border: var(--border-width) solid var(--line-strong);
+  border-radius: var(--radius-sm);
+}
+
+.title-usage-key .icon {
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+  transform: rotate(90deg);
+}
+
+.title-usage-words {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .title-usage:hover {

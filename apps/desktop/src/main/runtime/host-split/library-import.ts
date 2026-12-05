@@ -59,7 +59,9 @@ interface LibraryImportHost {
   howAFailureReads(error: unknown, readsTranscripts: boolean): string
   settleBeforeUse(owner: string): Promise<void>
   status(sessionId: string): LedgerStatus
-  providerHomeFor(session: Pick<ResumableSession, 'adoptedAt' | 'profileId' | 'provider'>): string
+  providerHomeFor(
+    session: Pick<ResumableSession, 'adoptedAt' | 'profileId' | 'provider' | 'sessionId'>,
+  ): string
   now(): number
 }
 
@@ -308,10 +310,7 @@ export class LibraryImport {
     // ⛔ **The PATH, never the launch call** ({@link RuntimeHostDeps.providerHomePath}). Reading a
     // transcript file this app already holds needs no credential: `prepareProviderHome` probes
     // Claude's login or key and throws without one. A home that was never made holds no transcript.
-    const providerHome = this.deps.providerHomePath(
-      session.provider,
-      session.profileId ?? DEFAULT_PROFILE_ID,
-    )
+    const providerHome = this.host.providerHomeFor(session)
     const path = this.deps.nativeTranscriptPath(session.provider, providerHome, session.ref)
     if (path === null) return 'skipped'
     return await this.importTranscript(session.sessionId, session.provider, path, cancelled)
@@ -447,7 +446,11 @@ export class LibraryImport {
   ): Promise<DeriveOutcome> {
     const row = this.deps.store.find(sessionId)
     const resolveImage =
-      row === null ? undefined : this.imageResolver(provider, row.ref.sessionId, homeProfileOf(row))
+      row === null
+        ? undefined
+        : this.imageResolver(provider, row.ref.sessionId, homeProfileOf(row), () =>
+            this.host.providerHomeFor(row),
+          )
     return this.host.whileBuilding(sessionId, () =>
       deriveLedger(
         this.generations,
@@ -689,7 +692,9 @@ export class LibraryImport {
     const resolveImage =
       row.providerSessionId === null
         ? undefined
-        : this.imageResolver(row.provider, row.providerSessionId, homeProfileOf(row))
+        : this.imageResolver(row.provider, row.providerSessionId, homeProfileOf(row), () =>
+            this.host.providerHomeFor(row),
+          )
     // ⛔ **Counted as in flight from before the queue, not from when the lane picks it up** (198).
     // The background lane queues behind any pass already running, so a rebuild can sit here for
     // minutes with a `building` marker about to be written — and a host constructed in that window
@@ -796,10 +801,16 @@ export class LibraryImport {
     provider: Provider,
     threadId: string,
     profileId: string | null,
+    recordedHome?: () => string,
   ): ResolveImagePath | undefined {
     return providerDefinitions[provider].transcripts.imageResolver?.(
       threadId,
-      () => (profileId === null ? null : this.deps.providerHomePath(provider, profileId)),
+      () =>
+        profileId === null
+          ? null
+          : recordedHome === undefined
+            ? this.deps.providerHomePath(provider, profileId)
+            : recordedHome(),
       (candidate) => {
         const asset = resolveAssetRequest(assetUrl(candidate))
         return asset?.path ?? null

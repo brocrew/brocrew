@@ -51,6 +51,7 @@ describe('copying this install’s provider sign-ins', () => {
   let closingHost: Promise<void> | undefined
   let activeHandle: Awaited<ReturnType<FakeRuntime['start']>>
   let ops: ProviderAuthOps
+  let selectedConnection: ReturnType<typeof resolveProviderConnection> | undefined
   const copy = vi.fn()
   const currentSignIn = vi.fn(async () => false)
   const keyRead = vi.fn()
@@ -80,6 +81,7 @@ describe('copying this install’s provider sign-ins', () => {
     messages.length = 0
     keySaved = false
     keyStatusFails = false
+    selectedConnection = undefined
     copy.mockReset()
     keyRead.mockReset()
     currentSignIn.mockReset().mockResolvedValue(false)
@@ -102,7 +104,6 @@ describe('copying this install’s provider sign-ins', () => {
       signIn: async () => {
         throw new Error('not used')
       },
-      bringTheKeyToItsHomes: async () => null,
       replaceARefusedCopy: async () => 'not-tried',
     }
     let counter = 0
@@ -111,7 +112,9 @@ describe('copying this install’s provider sign-ins', () => {
       store: createSessionStore(db),
       ...neutralHostDeps(() => root),
       connectionFor: (provider, connectionId) =>
-        resolveProviderConnection(db, { provider, connectionId, keySaved: false }),
+        selectedConnection?.provider === provider && selectedConnection.id === connectionId
+          ? selectedConnection
+          : resolveProviderConnection(db, { provider, connectionId, keySaved }),
       pluginAttachments: {
         agent: () => {
           if (!pluginEnabled) throw new Error('fictional plugins disabled')
@@ -216,6 +219,8 @@ describe('copying this install’s provider sign-ins', () => {
 
   const automaticFixture = () => ({
     host,
+    db,
+    selectConnection: (row: typeof selectedConnection) => (selectedConnection = row),
     root,
     sink,
     ops,

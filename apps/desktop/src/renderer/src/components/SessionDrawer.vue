@@ -50,6 +50,15 @@ const props = defineProps<{
 
   sessionRef: SessionRef | null
   status: SessionStatus | null
+<<<<<<< 22b090dd187313cabf0af2ca11f90b2d15a3ca12
+=======
+  /** Host-supplied inspection mode for approval and planning controls. */
+  fixed: boolean
+  /** Drawn from its ledger: its next start takes the model and effort, and never planning. */
+  recorded: boolean
+  /** A person's model pick, carried out by the screen; absent, the model is a statement. */
+  pickModel?: ((pick: PickedModel) => Promise<WhatAPickBecame | null | undefined>) | undefined
+>>>>>>> 05db785730d7440443a8fa75df7fe8aca15feff8
   /** Every provider's declaration (039). Null while the read has not arrived, or if it failed. */
   capabilities: ProviderCapabilityMap | null
   /** How many things are blocked on the user — the same count the toggle's badge carries. */

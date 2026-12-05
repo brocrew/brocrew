@@ -363,6 +363,14 @@ it('uses CLI-owned browser sign-in and automatically retries a warming model cat
   expect(m.q('provider-models-said').textContent).not.toContain('Try again')
   await vi.waitFor(() => expect(m.all('provider-model-row')).toHaveLength(1))
   expect(modelList).toHaveBeenCalledTimes(3)
+  await vi.waitFor(() =>
+    expect(
+      m
+        .q('native-sign-in-again')
+        .closest('[data-cy=provider-connection]')
+        ?.querySelector('[data-cy=connection-status]')?.textContent,
+    ).toBe('Ready'),
+  )
   await vi.waitFor(() => expect(m.q('provider-auth-notice').textContent).toBe('Signed in.'))
 })
 

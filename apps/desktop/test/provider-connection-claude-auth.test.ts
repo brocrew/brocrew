@@ -112,6 +112,7 @@ for (const operation of ['start', 'resume', 'models'] as const) {
       if (method === 'api-key') await keys.set('claude', 'fictional-fern-key')
       const connection = resolveProviderConnection(db, {
         provider: 'claude',
+        connectionId: `claude:${method}`,
         keySaved: keys.status('claude').set,
       })
       const home = join(dir, 'claude')
@@ -158,6 +159,7 @@ for (const operation of ['start', 'resume', 'models'] as const) {
     await keys.set('claude', 'fictional-fern-key')
     const connection = resolveProviderConnection(db, {
       provider: 'claude',
+      connectionId: 'claude:api-key',
       keySaved: keys.status('claude').set,
     })
     await keys.remove('claude')

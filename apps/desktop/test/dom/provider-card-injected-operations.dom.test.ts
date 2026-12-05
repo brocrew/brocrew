@@ -1,3 +1,4 @@
+import { providerConnectionFixtures } from '../../look/fixtures/providers'
 import { afterEach, expect, it, vi } from 'vitest'
 import { settleTicks } from '../helpers/test-timing'
 import { defineComponent, h, nextTick, provide, reactive } from 'vue'
@@ -38,7 +39,10 @@ function card(models: ModelList['models'] = []) {
     providerCatalogue: async () => [descriptor],
     providerSetup: async () => ({ claude: null, codex: null }),
     providerUsage: async () => ({ claude: [], codex: [] }),
-    providerConnections: async () => [],
+    providerConnections: async () => providerConnectionFixtures(),
+    updateProviderConnection: async () => {
+      throw new Error('No metadata edit expected by this card test')
+    },
     providerVersions: async () => {
       throw new Error('No version read expected by this card')
     },
@@ -207,7 +211,7 @@ it('keeps the supplied login and individual check without offering or sampling a
   const { m, api, forbidden } = card()
   const check = vi.spyOn(api, 'checkProviderAuth')
   await settle()
-  expect(m.q('provider-account').textContent).toContain('Runs on your Fern login')
+  expect(m.q('provider-status').textContent).toContain('Check again')
   expect(m.all('copy-all-sign-ins')).toHaveLength(0)
   expect(api.reprovisionProviderHomes).not.toHaveBeenCalled()
   const before = check.mock.calls.length
@@ -216,7 +220,7 @@ it('keeps the supplied login and individual check without offering or sampling a
   )!
   button.click()
   await settle()
-  expect(check).toHaveBeenCalledTimes(before + 1)
+  expect(check).toHaveBeenCalledTimes(before + 2)
   expect(check).toHaveBeenLastCalledWith(
     expect.objectContaining({ provider: 'claude', profileId: DEFAULT_PROFILE_ID }),
   )

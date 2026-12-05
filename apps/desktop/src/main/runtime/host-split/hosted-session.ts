@@ -10,8 +10,11 @@ import {
 import { type RuntimeEventSink, type Caller } from '../conversation-caller'
 import type { PreparedBuiltInSkills } from '../../skills/prepare-built-in-skills'
 import type { ContextReading, ProviderCommandAnswer, SessionHandle } from '@brobot2/runtime'
-import { type Provider, type SessionStatus } from '@brobot2/shared'
-import type { ReportedModel } from '../../../shared/model-choice-contracts'
+import { type Provider, type ProviderConnection, type SessionStatus } from '@brobot2/shared'
+import type {
+  ReportedModel,
+  SessionSettingsDisclosure,
+} from '../../../shared/model-choice-contracts'
 import { type Launch } from '../launch-registry'
 import { type SessionLiveness } from '../../../shared/runtime-ipc'
 import type { LeadInFront, PromptUpdateBaseline } from '../../../shared/human-answer-contracts'
@@ -88,6 +91,8 @@ export interface LiveHistoryState {
 }
 
 interface HostedSession extends LiveHistoryState {
+  readonly connection?: ProviderConnection
+  readonly nextConnectionPick: () => SessionSettingsDisclosure['nextConnection']
   readonly currentProviderLimits: () => ProviderLimitDisclosure
   readonly id: string
   readonly provider: Provider

@@ -1,9 +1,19 @@
+<<<<<<< 22b090dd187313cabf0af2ca11f90b2d15a3ca12
 import {
   launchStanding,
   type ProviderLaunchChoices,
   type ProviderReadiness,
   type ResolveProviderLaunchInput,
   type ResolvedProviderLaunch,
+=======
+import { additionalConnectionId } from '@brobot2/shared/provider-connections'
+import type {
+  ProviderLaunchChoices,
+  ProviderModelReadInput,
+  ProviderReadiness,
+  ResolveProviderLaunchInput,
+  ResolvedProviderLaunch,
+>>>>>>> 05db785730d7440443a8fa75df7fe8aca15feff8
 } from '../../../shared/provider-launch'
 import type {
   ListedModel,
@@ -31,8 +41,8 @@ import type { SessionStore } from './session-store'
  *
  * Use one popover picker wherever a model is chosen: launch form, conversation settings and agent sheet. `modelList` supplies the provider's models followed by models the person added.
  *
- * Every screen uses the answer held for its provider and profile. Hand-added models are shared
- * by the provider's profiles and a model edit refreshes their held lists.
+ * Every screen uses the answer held for its provider, profile and connection. Hand-added models
+ * are shared by the provider's profiles and a model edit refreshes their held lists.
  *
  * ## ⚠️ A list read is a probe, and a probe is a LAUNCH
  *
@@ -51,6 +61,7 @@ import type { SessionStore } from './session-store'
 /** ⚑ **What a person picks** — a provider's model and the effort it runs at (`null`: none to name). */
 export interface PickedModel {
   readonly provider: Provider
+  readonly connectionId?: string
   readonly model: string
   readonly effort: string | null
 }
@@ -61,22 +72,36 @@ export interface PickedModel {
  * are missing (`ModelList.notAsked`): that is the host's fact, and this is the window's.
  */
 type HeldList =
-  | { readonly state: 'asking' }
-  | { readonly state: 'answered'; readonly list: ModelList; readonly refreshing?: boolean }
+  | { readonly state: 'asking'; readonly refreshing?: true }
+  | {
+      readonly state: 'answered'
+      readonly list: ModelList
+      readonly connections?: ProviderLaunchChoices['connections']
+      readonly refreshing?: boolean
+      readonly why?: string
+    }
   | { readonly state: 'unread'; readonly why: string }
 
 export interface ModelLists {
-  /** What is held for one provider's list in one profile — `null`: nobody asked yet. */
-  held(provider: Provider, profileId?: string): HeldList | null
-  choices(provider: Provider, profileId?: string): ProviderLaunchChoices | null
-  readiness(provider: Provider, profileId?: string): ProviderReadiness
+  /** What is held for one connection's list in one profile — `null`: nobody asked yet. */
+  held(provider: Provider, profileId?: string, connectionId?: string): HeldList | null
+  choices(
+    provider: Provider,
+    profileId?: string,
+    connectionId?: string,
+  ): ProviderLaunchChoices | null
+  readiness(provider: Provider, profileId?: string, connectionId?: string): ProviderReadiness
   resolve(input: ResolveProviderLaunchInput): Promise<ResolvedProviderLaunch>
   /**
    * Read one list. ⚑ Joins a read already out, and never re-asks a list the provider answered.
    * `once` (a screen warming up) re-asks nothing already held; without it (a person opening the
    * picker) a failed list is asked again.
    */
-  read(provider: Provider, profileId?: string, options?: { readonly once?: boolean }): Promise<void>
+  read(
+    provider: Provider,
+    profileId?: string,
+    options?: { readonly once?: boolean; readonly connectionId?: string },
+  ): Promise<void>
   /**
    * ⚑ **The agents subject moved** — a last pick, a default or a hand-added model: every list the
    * provider ANSWERED is read again (the host's memo answers it with no child). ⛔ A failing one is
@@ -113,61 +138,128 @@ export function createModelLists(
   signInOf: SignInFacts = ownSignInFacts(),
 ): ModelLists {
   const lists = shallowRef<Readonly<Record<string, HeldList>>>({})
+<<<<<<< 22b090dd187313cabf0af2ca11f90b2d15a3ca12
   /** What each read supplied, and the sign-in ticket it was asked under. */
   const choices = new Map<
     string,
     { readonly supplied: Omit<ProviderLaunchChoices, 'list'>; readonly ticket: number }
   >()
   const asked = new Map<string, { readonly provider: Provider; readonly profileId?: string }>()
+=======
+  const choices = new Map<string, Omit<ProviderLaunchChoices, 'list'>>()
+  const asked = new Map<string, ProviderModelReadInput>()
+>>>>>>> 05db785730d7440443a8fa75df7fe8aca15feff8
   const inFlight = new Map<string, Promise<void>>()
-  // A sign-in change invalidates outstanding reads for the affected provider.
-  const tickets = new Map<Provider, number>()
+  // A sign-in change invalidates outstanding reads for the affected connection.
+  const tickets = new Map<string, number>()
 
   const profileOf = (profileId: string | undefined): string => profileId ?? DEFAULT_PROFILE_ID
-  const keyOf = (provider: Provider, profileId: string | undefined): string =>
-    `${provider}:${profileOf(profileId)}`
+  const keyOf = (
+    provider: Provider,
+    profileId: string | undefined,
+    connectionId?: string,
+  ): string =>
+    connectionId === undefined
+      ? `${provider}:${profileOf(profileId)}`
+      : JSON.stringify([provider, profileOf(profileId), connectionId])
+  /**
+   * The model rows a provider's two built-in connections share, in one profile: one provider
+   * answers both with the same models, so the newest answer of either is the rows of both. ⛔ Only
+   * the rows are shared. What was asked, what is refreshing, what failed and what is ready stay
+   * with the connection asked, so a read on one never changes what the other settled on.
+   */
+  const builtInRows = shallowRef<Readonly<Record<string, ModelList['models']>>>({})
+  const sharesRows = (provider: Provider, connectionId?: string): boolean =>
+    connectionId !== undefined && additionalConnectionId(provider, connectionId) === undefined
+  const rowsKey = (provider: Provider, profileId: string | undefined): string =>
+    keyOf(provider, profileId, 'built-in')
+  const catalogueKey = (provider: Provider, connectionId?: string): string => {
+    const own = additionalConnectionId(provider, connectionId)
+    return own === undefined ? provider : JSON.stringify([provider, own])
+  }
 
   function put(key: string, next: HeldList): void {
     lists.value = { ...lists.value, [key]: next }
   }
 
-  function heldFor(provider: Provider, profileId?: string): HeldList | null {
-    return lists.value[keyOf(provider, profileId)] ?? null
+  function heldFor(provider: Provider, profileId?: string, connectionId?: string): HeldList | null {
+    const held = lists.value[keyOf(provider, profileId, connectionId)] ?? null
+    const shared = sharesRows(provider, connectionId)
+      ? builtInRows.value[rowsKey(provider, profileId)]
+      : undefined
+    return held?.state === 'answered' && shared !== undefined
+      ? { ...held, list: { ...held.list, models: shared } }
+      : held
   }
 
-  function ask(provider: Provider, profileId: string | undefined): Promise<void> {
-    const key = keyOf(provider, profileId)
+  function ask(
+    provider: Provider,
+    profileId: string | undefined,
+    connectionId?: string,
+  ): Promise<void> {
+    const key = keyOf(provider, profileId, connectionId)
+    const slot = key
     const running = inFlight.get(key)
     if (running !== undefined) return running
+<<<<<<< 22b090dd187313cabf0af2ca11f90b2d15a3ca12
     const ticket = tickets.get(provider) ?? 0
     const ours = (): boolean => (tickets.get(provider) ?? 0) === ticket
     const signIn = signInOf({ provider, profileId: profileOf(profileId) })
     const signInTicket = ticketFor(signIn)
     asked.set(key, profileId === undefined ? { provider } : { provider, profileId })
+=======
+    const scope = catalogueKey(provider, connectionId)
+    const ticket = tickets.get(scope) ?? 0
+    const ours = (): boolean => (tickets.get(scope) ?? 0) === ticket
+    asked.set(key, {
+      provider,
+      ...(profileId === undefined ? {} : { profileId }),
+      ...(connectionId === undefined ? {} : { connectionId }),
+    })
+>>>>>>> 05db785730d7440443a8fa75df7fe8aca15feff8
     // Keep the last answer visible while its replacement is pending.
-    const previous = lists.value[key]
-    if (previous?.state !== 'answered') put(key, { state: 'asking' })
-    else lists.value = { ...lists.value, [key]: { ...previous, refreshing: true } }
+    const previous = lists.value[slot]
+    if (previous?.state !== 'answered') put(slot, { state: 'asking' })
+    else lists.value = { ...lists.value, [slot]: { ...previous, refreshing: true } }
     const read = async (): Promise<void> => {
       try {
         const resolved = await bridge().providerLaunchChoices({
           provider,
           ...(profileId === undefined ? {} : { profileId }),
+          ...(connectionId === undefined ? {} : { connectionId }),
         })
         if (ours()) {
+<<<<<<< 22b090dd187313cabf0af2ca11f90b2d15a3ca12
           const { list, ...facts } = resolved
           observe(signIn, signInTicket, resolved.auth)
           choices.set(key, { supplied: facts, ticket: signInTicket })
           put(key, { state: 'answered', list })
+=======
+          const { list, connections, ...facts } = resolved
+          choices.set(key, facts)
+          put(slot, {
+            state: 'answered',
+            list,
+            ...(connections === undefined ? {} : { connections }),
+          })
+          if (sharesRows(provider, connectionId) && list.notAsked === null)
+            builtInRows.value = {
+              ...builtInRows.value,
+              [rowsKey(provider, profileId)]: list.models,
+            }
+>>>>>>> 05db785730d7440443a8fa75df7fe8aca15feff8
         }
       } catch (error) {
         // A failed refresh retains rows without retaining launch readiness.
         if (ours()) {
-          const held = lists.value[key]
+          const held = lists.value[slot]
           if (held?.state === 'answered') {
             choices.delete(key)
-            lists.value = { ...lists.value, [key]: { state: 'answered', list: held.list } }
-          } else put(key, { state: 'unread', why: readableError(error) })
+            lists.value = {
+              ...lists.value,
+              [slot]: { ...held, refreshing: false, why: readableError(error) },
+            }
+          } else put(slot, { state: 'unread', why: readableError(error) })
         }
       }
     }
@@ -196,9 +288,14 @@ export function createModelLists(
   }
 
   /** ⚑ Asked again AFTER a read already out, so an answer from before a write is not the last word. */
-  async function askAfresh(provider: Provider, profileId: string | undefined): Promise<void> {
-    await inFlight.get(keyOf(provider, profileId))
-    await ask(provider, profileId)
+  async function askAfresh(
+    provider: Provider,
+    profileId: string | undefined,
+    connectionId?: string,
+  ): Promise<void> {
+    const key = keyOf(provider, profileId, connectionId)
+    await inFlight.get(key)
+    if (asked.has(key)) await ask(provider, profileId, connectionId)
   }
 
   /** ⚑ Every held list of one provider, read again — hand-added models are per provider. */
@@ -206,16 +303,16 @@ export function createModelLists(
     await Promise.all(
       [...asked.values()]
         .filter((parts) => parts.provider === provider)
-        .map((parts) => askAfresh(parts.provider, parts.profileId)),
+        .map((parts) => askAfresh(parts.provider, parts.profileId, parts.connectionId)),
     )
   }
 
   return {
-    held(provider, profileId) {
-      return heldFor(provider, profileId)
+    held(provider, profileId, connectionId) {
+      return heldFor(provider, profileId, connectionId)
     },
-    readiness(provider, profileId) {
-      const key = keyOf(provider, profileId)
+    readiness(provider, profileId, connectionId) {
+      const key = keyOf(provider, profileId, connectionId)
       const held = lists.value[key]
       if (
         held === undefined ||
@@ -223,44 +320,79 @@ export function createModelLists(
         (held.state === 'answered' && held.refreshing)
       )
         return { state: 'pending' }
+<<<<<<< 22b090dd187313cabf0af2ca11f90b2d15a3ca12
       if (held.state === 'unread') return { state: 'settled', ready: null, reason: held.why }
       const now = standingNow(provider, profileId, held.list)
       if (now === null) return { state: 'settled', ready: null, reason: null }
       return { state: 'settled', ready: now.ready, reason: now.reason ?? null }
+=======
+      if (held.why !== undefined) return { state: 'settled', ready: null, reason: held.why }
+      const supplied = choices.get(key)
+      if (supplied === undefined) return { state: 'settled', ready: null, reason: null }
+      return { state: 'settled', ready: supplied.ready, reason: supplied.reason ?? null }
+>>>>>>> 05db785730d7440443a8fa75df7fe8aca15feff8
     },
     resolve(input) {
       return bridge().resolveProviderLaunch(input)
     },
+<<<<<<< 22b090dd187313cabf0af2ca11f90b2d15a3ca12
     choices(provider, profileId) {
       const held = heldFor(provider, profileId)
       return held?.state === 'answered' && !held.refreshing
         ? standingNow(provider, profileId, held.list)
+=======
+    choices(provider, profileId, connectionId) {
+      const key = keyOf(provider, profileId, connectionId)
+      const held = heldFor(provider, profileId, connectionId)
+      const facts = choices.get(key)
+      return held?.state === 'answered' && !held.refreshing && facts !== undefined
+        ? {
+            ...facts,
+            list: held.list,
+            ...(held.connections === undefined ? {} : { connections: held.connections }),
+          }
+>>>>>>> 05db785730d7440443a8fa75df7fe8aca15feff8
         : null
     },
     read(provider, profileId, options) {
-      const key = keyOf(provider, profileId)
+      const connectionId = options?.connectionId
+      const key = keyOf(provider, profileId, connectionId)
       const running = inFlight.get(key)
       if (running !== undefined) return running
-      const now = heldFor(provider, profileId)
-      if (now?.state === 'answered' && now.list.notAsked === null) return Promise.resolve()
+      const now = heldFor(provider, profileId, connectionId)
+      if (
+        now?.state === 'answered' &&
+        now.why === undefined &&
+        now.list.notAsked === null &&
+        choices.has(key)
+      )
+        return Promise.resolve()
       if (options?.once === true && now !== null) return Promise.resolve()
-      return ask(provider, profileId)
+      return ask(provider, profileId, connectionId)
     },
     async reread(provider) {
       await Promise.all(
         [...asked.values()]
           .filter((parts) => {
             if (provider !== undefined && parts.provider !== provider) return false
-            const held = heldFor(parts.provider, parts.profileId)
-            return held?.state === 'answered' && (held.refreshing || held.list.notAsked === null)
+            const held = heldFor(parts.provider, parts.profileId, parts.connectionId)
+            return held?.state === 'asking'
+              ? held.refreshing === true
+              : held?.state === 'answered' &&
+                  (held.refreshing || (held.why === undefined && held.list.notAsked === null))
           })
-          .map(({ provider, profileId }) => askAfresh(provider, profileId)),
+          .map(({ provider, profileId, connectionId }) =>
+            askAfresh(provider, profileId, connectionId),
+          ),
       )
     },
     forget(profileId, options) {
-      for (const provider of new Set([...asked.values()].map((parts) => parts.provider))) {
-        if (options?.provider === undefined || options.provider === provider)
-          tickets.set(provider, (tickets.get(provider) ?? 0) + 1)
+      for (const scope of new Set(
+        [...asked.values()]
+          .filter((parts) => options?.provider === undefined || options.provider === parts.provider)
+          .map((parts) => catalogueKey(parts.provider, parts.connectionId)),
+      )) {
+        tickets.set(scope, (tickets.get(scope) ?? 0) + 1)
       }
       for (const [key, parts] of asked)
         if (options?.provider === undefined || options.provider === parts.provider)
@@ -268,17 +400,28 @@ export function createModelLists(
       const next = { ...lists.value }
       for (const [key, parts] of asked) {
         if (options?.provider !== undefined && options.provider !== parts.provider) continue
-        const held = next[key]
+        const slot = key
+        const held = next[slot]
         if (profileOf(parts.profileId) !== profileId && held?.state !== 'asking') {
           if (held?.state === 'answered' && held.refreshing)
-            next[key] = { state: 'answered', list: held.list }
+            next[slot] = { ...held, refreshing: false }
           continue
         }
-        if (options?.retainAnswered && held?.state === 'answered' && held.list.notAsked === null) {
-          next[key] = { ...held, refreshing: true }
+        if (options?.retainAnswered) {
+          if (held?.state === 'answered' && held.list.notAsked === null) {
+            next[slot] = { ...held, refreshing: true }
+          } else {
+            choices.delete(key)
+            next[slot] = { state: 'asking', refreshing: true }
+          }
           continue
         }
-        delete next[key]
+        delete next[slot]
+        if (sharesRows(parts.provider, parts.connectionId)) {
+          const rest = { ...builtInRows.value }
+          delete rest[rowsKey(parts.provider, parts.profileId)]
+          builtInRows.value = rest
+        }
         choices.delete(key)
         inFlight.delete(key)
         asked.delete(key)
@@ -438,19 +581,30 @@ export async function pickInAConversation(
     refusals === 'throw'
       ? store.setSessionSetting(sessionId, body, 'throw')
       : store.setSessionSetting(sessionId, body)
-  const became = await send({ kind: 'model', value: pick.model })
+  const became = await send({
+    kind: 'model',
+    value: pick.model,
+    ...(pick.connectionId === undefined ? {} : { connectionId: pick.connectionId }),
+  })
   const record = store.get(sessionId)
   // A record's refusal stops the sequence; with 'throw' a refusal has already been thrown.
   if (refusals === 'record' && (record === null || record.error !== null)) return became
   if (pick.effort === null) return became
   const settings = record?.meta?.settings
   // A later pick made while this one waited holds the model now; its effort is that pick's to set.
-  const runs = settings?.pendingModel != null ? settings.pendingModel.value : settings?.model
+  const runs =
+    settings?.nextConnection !== undefined
+      ? settings.nextConnection.model
+      : settings?.pendingModel != null
+        ? settings.pendingModel.value
+        : settings?.model
   if (runs != null && !sameModel(runs, pick.model)) return became
   const holds =
-    settings?.pendingReasoningEffort != null
-      ? (settings.pendingReasoningEffort.value ?? null)
-      : (settings?.reasoningEffort ?? null)
+    settings?.nextConnection !== undefined
+      ? settings.nextConnection.effort
+      : settings?.pendingReasoningEffort != null
+        ? (settings.pendingReasoningEffort.value ?? null)
+        : (settings?.reasoningEffort ?? null)
   if (holds === pick.effort) return became
   const effort = { kind: 'reasoningEffort', value: pick.effort } as const
   const then = await send(effort)

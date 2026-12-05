@@ -1,3 +1,6 @@
+.provider-choices.connection-choices {
+  display: grid;
+}
 .provider-choices {
   border: 0;
   border-bottom: var(--border-width) solid var(--line);
@@ -72,7 +75,7 @@
 .panel {
   position: fixed;
   width: min(24rem, calc(100vw - 2rem));
-  max-height: min(70vh, 32rem);
+  max-height: calc(100dvh - 2rem);
   padding: 0;
   border: var(--border-width) solid var(--line-strong);
   border-radius: var(--radius-sm);
@@ -82,22 +85,35 @@
   color: var(--text-soft);
   font-size: var(--type-caption);
   inset: auto;
-  overflow-y: auto;
-  position-area: block-end span-inline-end;
-  position-try-fallbacks: flip-block, flip-inline;
+  overflow: hidden;
+  position-area: span-all span-inline-end;
+  position-try-fallbacks: flip-inline;
+}
+
+.panel:popover-open {
+  display: flex;
 }
 
 .inside {
   display: flex;
+  min-height: 0;
+  max-height: inherit;
+  box-sizing: border-box;
   flex-direction: column;
-  padding: var(--space-4) var(--space-4) 0;
+  padding: var(--space-2) var(--space-4) 0;
   gap: var(--space-4);
+}
+
+.inside > :not(.provider) {
+  flex-shrink: 0;
 }
 
 .provider {
   display: flex;
+  min-height: 4rem;
   flex-direction: column;
   gap: var(--space-2);
+  overflow-y: auto;
 }
 
 h4 {
@@ -224,11 +240,8 @@ legend {
   color: var(--danger);
 }
 
-/* ⚑ **The take row stays at the panel's foot**, so a long list scrolls inside the panel and never
-   takes the button off the window. */
+/* Only the model section scrolls; effort and the buttons remain in view. */
 .foot {
-  position: sticky;
-  bottom: 0;
   display: flex;
   flex-direction: column;
   padding: var(--space-3) 0 var(--space-4);

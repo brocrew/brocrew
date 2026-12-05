@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, h, nextTick, ref, type Component } from 'vue'
+import { compatibilityConnectionId } from '@brobot2/shared'
 import { allProviderCapabilities } from '../../../../packages/runtime/src/capabilities'
 import NewConversation from '../../src/renderer/src/components/NewConversation.vue'
 import ProvidersScreen from '../../src/renderer/src/components/ProvidersScreen.vue'
@@ -214,7 +215,15 @@ describe('a provider’s usage, held once for the window', () => {
     providersBridge()
     const runtime = window.api.runtime as unknown as Record<string, unknown>
     const reading = (usedPercent: number) => ({
-      claude: [{ window: 'seven_day', usedPercent, resetsAt: Date.now() + 86_400_000, at: 1 }],
+      claude: [
+        {
+          window: 'seven_day',
+          connectionId: compatibilityConnectionId('claude', 'sign-in'),
+          usedPercent,
+          resetsAt: Date.now() + 86_400_000,
+          at: 1,
+        },
+      ],
       codex: [],
     })
     const first = aGate<ReturnType<typeof reading>>()

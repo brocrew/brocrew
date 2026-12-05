@@ -17,7 +17,7 @@ import {
   type McpServerRequestWaiting,
 } from '../../../shared/mcp-server-requests'
 import { sameModel } from '../../../shared/model-choice'
-import type { ModelAndEffort } from '../../../shared/model-choice-contracts'
+import type { AgentModelChoice, ModelAndEffort } from '../../../shared/model-choice-contracts'
 import {
   type InstructionAskWaiting,
   type InstructionEnding,
@@ -85,6 +85,7 @@ type AgentIdentitiesMethods = Pick<
   | 'canReadFreshSnapshot'
   | 'create'
   | 'connectionOf'
+  | 'linkUnrecordedConversations'
   | 'firstLaunchOf'
   | 'aLaunchWentUnnamed'
   | 'forgetALaunchThatWroteNothing'
@@ -315,11 +316,26 @@ export function createAgentIdentitiesPart(deps: AgentIdentitiesPartDeps) {
         { model_choice: string | null } | undefined
       const choice = held === undefined ? null : parseModelChoice(held.model_choice)
       if (choice !== null && choice.provider !== provider) {
-        spawnSql().writeModelChoice.run(null, rowId)
+        spawnSql().writeModelChoice.run(null, null, rowId)
       }
       return true
     },
   )
+
+  const setModelChoiceTx = db.transaction((slug: string, choice: AgentModelChoice | null) => {
+    const sql = spawnSql()
+    const rowId = agentIdentityRowId(slug)
+    const held = sql.readModelChoice.get(foldProfileName(slug)) as
+      { model_choice: string | null; connection_id: string | null } | undefined
+    if (held === undefined) return false
+    const before = parseModelChoice(held.model_choice)
+    const connectionId =
+      choice?.connectionId ??
+      (choice !== null && before?.provider === choice.provider ? held.connection_id : null)
+    if (choice !== null && connectionId !== null)
+      assertConnectionProvider(choice.provider, connectionId)
+    return sql.writeModelChoice.run(modelChoiceWritten(choice), connectionId, rowId).changes > 0
+  })
 
   const saveProviderIfNoneIsSavedTx = db.transaction(
     (profileSlug: string, provider: Provider): boolean => {
@@ -479,6 +495,20 @@ export function createAgentIdentitiesPart(deps: AgentIdentitiesPartDeps) {
       requestId,
     )
 
+  const writeWhereNoConnection = db.prepare(
+    'UPDATE provider_session SET connection_id = ? WHERE provider = ? AND connection_id IS NULL',
+  )
+  const writeWhereARunCompletedSince = db.prepare(
+    `UPDATE provider_session SET connection_id = ?
+      WHERE provider = ? AND connection_id IS NULL AND EXISTS (
+        SELECT 1 FROM events AS run
+          JOIN events AS ending
+            ON ending.type = 'turn' AND ending.session_id = run.session_id
+           AND ending.generation = run.generation AND ending.ordinal > run.ordinal
+         WHERE run.type = 'launched' AND run.session_id = provider_session.id
+           AND run.created_at >= ? AND json_valid(ending.payload)
+           AND json_extract(ending.payload, '$.state') = 'completed')`,
+  )
   const writeAFirstLaunch = db.prepare(
     `UPDATE provider_session SET reasoning_effort = ?, model = ?, plan_mode = ?, connection_id = COALESCE(connection_id, ?), updated_at = ?
       WHERE id = ? AND external_ref IS NULL`,
@@ -625,6 +655,14 @@ export function createAgentIdentitiesPart(deps: AgentIdentitiesPartDeps) {
       const row = readConnection.get(sessionId) as { connection_id: string | null } | undefined
       return row?.connection_id ?? null
     },
+    linkUnrecordedConversations(provider, connectionId, onTheKey) {
+      assertConnectionProvider(provider, connectionId)
+      if (onTheKey !== undefined) {
+        assertConnectionProvider(provider, onTheKey.connectionId)
+        writeWhereARunCompletedSince.run(onTheKey.connectionId, provider, onTheKey.since)
+      }
+      writeWhereNoConnection.run(connectionId, provider)
+    },
     firstLaunchOf(record) {
       return firstLaunchTx(record, now())
     },
@@ -767,15 +805,16 @@ export function createAgentIdentitiesPart(deps: AgentIdentitiesPartDeps) {
 
     modelChoiceOf(profileSlug) {
       const row = spawnSql().readModelChoice.get(foldProfileName(profileSlug)) as
-        { model_choice: string | null } | undefined
-      return row === undefined ? null : parseModelChoice(row.model_choice)
+        { model_choice: string | null; connection_id: string | null } | undefined
+      if (row === undefined) return null
+      const choice = parseModelChoice(row.model_choice)
+      return choice === null || row.connection_id === null
+        ? choice
+        : { ...choice, connectionId: row.connection_id }
     },
 
     setModelChoice(profileSlug, choice) {
-      return (
-        spawnSql().writeModelChoice.run(modelChoiceWritten(choice), agentIdentityRowId(profileSlug))
-          .changes > 0
-      )
+      return setModelChoiceTx(profileSlug, choice)
     },
 
     handAddedModels(provider) {

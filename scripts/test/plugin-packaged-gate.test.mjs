@@ -86,6 +86,8 @@ describe.skipIf(process.platform === 'win32')('the packaged Chrome gate', () => 
     const config = read('apps/desktop/src/main/plugins/catalogue/build-config.ts')
     const entry = read('apps/desktop/src/main/index.ts')
     const composition = read('apps/desktop/src/main/runtime-host-composition.ts')
+    const homePreparation =
+      'const home = providerModules[provider].home\n      return connectionId === undefined\n        ? home.prepare(profileId)\n        : home.prepare(profileId, connectionId)'
     const projected = projectBuild(
       config,
       entry,
@@ -97,7 +99,13 @@ describe.skipIf(process.platform === 'win32')('the packaged Chrome gate', () => 
     expect(projected.composition).toContain(
       "import { RuntimeHost, type RuntimeHostDeps } from './runtime/runtime-host'",
     )
-    const homeDerivation = 'deriveProviderHome(userData, { profileId, provider })'
+    const homeDerivation = [
+      'deriveProviderHome(userData, {',
+      '        profileId,',
+      '        provider,',
+      '        ...(connectionId === undefined ? {} : { connectionId }),',
+      '      })',
+    ].join('\n')
     expect(composition.split(homeDerivation)).toHaveLength(2)
     expect(projected.composition.split(homeDerivation)).toHaveLength(2)
     expect(projected.composition).toContain(
@@ -111,7 +119,7 @@ describe.skipIf(process.platform === 'win32')('the packaged Chrome gate', () => 
     expect(projected.composition).not.toContain('providerModules[provider].createRuntime(')
     expect(projected.composition).not.toContain('providerModules[provider].prepareLaunch(')
     expect(projected.composition.match(/new PackagedGateRuntime\(/g)).toHaveLength(2)
-    expect(projected.composition).not.toContain('providerModules[provider].home.prepare(profileId)')
+    expect(projected.composition).not.toContain('home.prepare(profileId')
     expect(projected.entry).toContain('fixtureSource: "/private/tmp/fictional/a/repo-fixture"')
     expect(projected.entry).toContain(
       'process.env.BROCREW_CHROME_EXECUTABLE = "/private/tmp/fictional/browser"',
@@ -163,7 +171,7 @@ describe.skipIf(process.platform === 'win32')('the packaged Chrome gate', () => 
       [false, '    loginRenewal: providerAuth.loginRenewal,\n'],
       [false, 'providerModules[provider].createRuntime()'],
       [false, 'return providerModules[provider].prepareLaunch(profileId, connection)'],
-      [false, 'return providerModules[provider].home.prepare(profileId)'],
+      [false, homePreparation],
     ]) {
       const holder = inEntry ? entry : composition
       expect(holder.split(anchor)).toHaveLength(2)

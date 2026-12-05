@@ -12,16 +12,35 @@ import {
   mightBeAPersonsCommand,
   aPersonsCommand,
 } from '../a-command-goes-as-typed'
-import { PROVIDER_COMMAND_PREFIX, type ProviderCommandAnswer, withDeadline } from '@brobot2/runtime'
+import {
+  PROVIDER_COMMAND_PREFIX,
+  type ProviderCommandAnswer,
+  TurnInProgress,
+  withDeadline,
+} from '@brobot2/runtime'
 import { ItsSignInMovedOn } from './sign-ins'
 import { REOPEN_LOOP_GUARD_MS } from './reopens'
-import { providerDescriptor, type Provider } from '@brobot2/shared'
+import {
+  compatibilityConnectionId,
+  providerDescriptor,
+  type Provider,
+  type ProviderConnection,
+} from '@brobot2/shared'
+import type { SessionSlot } from './session-slot'
 
 /** What TurnGate reaches in RuntimeHost, each read only when called. */
 interface TurnGateHost {
   commandListWaitMs(): number
   now(): number
-  queueANewerHomeCopy(provider: Provider, profileId: string, stillWanted?: () => boolean): boolean
+  slots(): ReadonlyMap<string, SessionSlot>
+  keyChange(provider: Provider): number
+  forgetTheUsage(provider: Provider, connections?: ReadonlySet<string | null>): void
+  queueANewerHomeCopy(
+    provider: Provider,
+    profileId: string,
+    stillWanted?: () => boolean,
+    connection?: ProviderConnection,
+  ): boolean
   providersMoved(message: ProvidersChangedMessage): void
   noteASignInChange(
     provider: Provider,
@@ -121,7 +140,8 @@ export class TurnGate {
   ): Promise<WhatTheGateDecided> {
     if (!hasSomethingToSend(content.text, content.attached)) throw new Error(NOTHING_TO_SEND)
     this.assertAcceptsMessages(session, verb)
-    await this.assertSignInCurrent(session, verb)
+    if (session.nextConnectionPick() === undefined) await this.assertSignInCurrent(session, verb)
+    if (session.nextConnectionPick() !== undefined) throw new TurnInProgress()
     return this.whatTheseWordsAre(session, content)
   }
 
@@ -287,12 +307,27 @@ export class TurnGate {
    * know: nothing was sent. The composer puts the words back (`019`), so that is true.
    */
   async assertSignInCurrent(session: HostedSession, verb: 'send' | 'queue'): Promise<void> {
-    if ((await session.handle.checkSignIn?.()) !== true) {
-      this.host.queueANewerHomeCopy(session.provider, session.profileId)
+    const keyChanged =
+      session.connection?.id === compatibilityConnectionId(session.provider, 'api-key') &&
+      this.host.slots().get(session.id)?.keyChange !== this.host.keyChange(session.provider)
+    if (!keyChanged && (await session.handle.checkSignIn?.()) !== true) {
+      this.host.queueANewerHomeCopy(
+        session.provider,
+        session.profileId,
+        undefined,
+        session.connection,
+      )
       delete session.reopenedForWhatWaited
       return
     }
-    if (this.host.queueANewerHomeCopy(session.provider, session.profileId)) {
+    if (
+      this.host.queueANewerHomeCopy(
+        session.provider,
+        session.profileId,
+        undefined,
+        session.connection,
+      )
+    ) {
       session.itsSignInMovedOn = true
       throw new ItsSignInMovedOn(
         'A newer sign-in is being copied before this turn. Nothing has been sent.',
@@ -304,10 +339,21 @@ export class TurnGate {
       this.host.providersMoved({ what: 'login', provider: session.provider })
       const { provider } = session
       const reopened = session.reopenedForWhatWaited
-      if (reopened !== undefined && this.host.now() - reopened.at < REOPEN_LOOP_GUARD_MS) {
+      if (
+        !keyChanged &&
+        reopened !== undefined &&
+        this.host.now() - reopened.at < REOPEN_LOOP_GUARD_MS
+      ) {
         // ⛔ **The loop guard, decided now** ({@link HostedSession.reopenedForWhatWaited}): no
         // change of sign-in, and no reopen by this app again.
         reopened.didNotHelp = true
+      } else if (session.connection?.authMethod === 'api-key') {
+        const connectionId = session.connection.id
+        for (const { session: peer } of this.host.slots().values()) {
+          if (peer?.provider === provider && peer.connection?.id === connectionId)
+            peer.runsOnAnOlderLogin = true
+        }
+        this.host.forgetTheUsage(provider, new Set<string | null>([connectionId]))
       } else if (
         this.host.noteASignInChange(
           provider,

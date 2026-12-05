@@ -48,7 +48,9 @@ interface AgentInputReadsHost {
   theLeadsItsThreadHolds: TurnHandover['theLeadsItsThreadHolds']
   theBuildRunning(): TheBuildRunning | null
   providerVersions(): Promise<Readonly<Record<Provider, ProviderVersion>>>
-  providerHomeFor(session: Pick<ResumableSession, 'adoptedAt' | 'profileId' | 'provider'>): string
+  providerHomeFor(
+    session: Pick<ResumableSession, 'sessionId' | 'adoptedAt' | 'profileId' | 'provider'>,
+  ): string
   memoryInputs(profileId: string): AgentMemoryInputs
   instructionContext: LaunchInstructionFacts['instructionContext']
   contextOfConversation(sessionId: string, live?: HostedSession | null): ContextReading | null

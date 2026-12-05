@@ -257,8 +257,20 @@
     {
       "idx": 36,
       "version": "6",
+<<<<<<< 22b090dd187313cabf0af2ca11f90b2d15a3ca12
       "when": 1795860000000,
       "tag": "0036_drop_question_copies",
+=======
+      "when": 1795770688886,
+      "tag": "0036_smooth_triton",
+      "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "6",
+      "when": 1795770688887,
+      "tag": "0037_pretty_queen_noir",
+>>>>>>> 05db785730d7440443a8fa75df7fe8aca15feff8
       "breakpoints": true
     }
   ]

@@ -84,7 +84,7 @@ for (const noLinks of [true, false]) {
     expect((await started.completed).success).toBe(true)
     await f.module.home.prepare('fern')
     // Its own stamped key login is logged out natively, then it reads the workspace's B.
-    expect(f.change).toHaveBeenCalledExactlyOnceWith(f.home, { to: 'no-key' })
+    expect(f.change).toHaveBeenCalledExactlyOnceWith(f.home)
     expect(existsSync(join(f.home, stamp))).toBe(false)
     expect(lstatSync(join(f.home, 'auth.json')).isSymbolicLink()).toBe(!noLinks)
     expect(readFileSync(join(f.home, 'auth.json'), 'utf8')).toBe(f.b)
@@ -115,7 +115,7 @@ it('legacy no-key cleanup preserves a confirmed account instead of logging it ou
 it('an actual stamped key still uses native logout before joining the default sign-in', async () => {
   const f = fixture()
   await f.module.home.prepare('fern')
-  expect(f.change).toHaveBeenCalledExactlyOnceWith(f.home, { to: 'no-key' })
+  expect(f.change).toHaveBeenCalledExactlyOnceWith(f.home)
   expect(existsSync(join(f.home, stamp))).toBe(false)
   expect(readFileSync(join(f.home, 'auth.json'), 'utf8')).toBe(account('acct-fictional-a'))
   f.unchangedSiblings()
@@ -149,7 +149,7 @@ it('a sign-in from an agent still reaches it when its old stamp is held open', a
   await f.module.home.prepare('fern')
   expect(existsSync(join(f.home, stamp))).toBe(true)
   expect(readFileSync(join(f.home, 'auth.json'), 'utf8')).toBe(f.b)
-  expect(f.change).toHaveBeenCalledExactlyOnceWith(f.home, { to: 'no-key' })
+  expect(f.change).toHaveBeenCalledExactlyOnceWith(f.home)
 })
 
 it('a confirmed account can start while its obsolete stamp is held open', async () => {

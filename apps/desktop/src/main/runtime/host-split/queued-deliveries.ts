@@ -1,4 +1,5 @@
 import type { RuntimeEventSink, Caller } from '../conversation-caller'
+import { sessionSignInKey } from './sign-ins'
 import {
   aRowADeliveryCanStart,
   type NewSessionRecord,
@@ -92,7 +93,7 @@ interface QueuedDeliveriesHost {
   closeMoveOffersForReply(session: HostedSession, by: Caller): void
   publishOurs(session: HostedSession, event: QueuedMessageEvent): void
   publishStateIfChanged(session: HostedSession): void
-  copyHomeWhenIdle(provider: Provider, profileId: string): Promise<void>
+  copyHomeWhenIdle(provider: Provider, key: string): Promise<void>
   reopenForWhatWaits(session: HostedSession): void
   flushQueued(session: HostedSession): void
   takeLedgerOrdinal(session: HostedSession): number
@@ -498,13 +499,13 @@ export class QueuedDeliveries {
     // after that event has already passed — the winning turn ended during the wait — so nothing
     // would ever send it. ⚑ A no-op whenever the conversation is busy or a flush is running.
     // ⚑ **Held for a sign-in that moved on, it goes at the reopen** — now, if nothing is in its way.
+    const copy = this.homeCopies.get(session.provider)?.get(sessionSignInKey(session))
     if (
       itsSignInMovedOn &&
-      this.homeCopies.get(session.provider)?.get(session.profileId)?.state === 'pending' &&
-      (this.homeCopies.get(session.provider)?.get(session.profileId)?.newerOnly !== true ||
-        this.homeCopies.get(session.provider)?.get(session.profileId)?.stillWanted !== undefined)
+      copy?.state === 'pending' &&
+      (copy.newerOnly !== true || copy.stillWanted !== undefined)
     )
-      void this.host.copyHomeWhenIdle(session.provider, session.profileId)
+      void this.host.copyHomeWhenIdle(session.provider, sessionSignInKey(session))
     else if (itsSignInMovedOn) this.host.reopenForWhatWaits(session)
     else this.host.flushQueued(session)
     return { outcome: 'queued', messageId: id }

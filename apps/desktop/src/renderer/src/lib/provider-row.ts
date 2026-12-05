@@ -1,6 +1,8 @@
+import { compatibilityConnectionId } from '@brobot2/shared'
 import type {
   ApiKeyStatus,
   AuthState,
+  Provider,
   ProviderUsageReading,
   ProviderVersion,
 } from '../../../shared/runtime-ipc'
@@ -40,11 +42,15 @@ export function providerStanding(facts: ProviderRowFacts): ProviderStanding | nu
     : { words: 'At its limit', tone: 'at-limit' }
 }
 
-/** Preserve dated/unconfirmed evidence in the provider's existing usage words. */
+/**
+ * The row's one line. Its usage is of the connection its standing was read on, and only of a window
+ * that has not reset; an unconfirmed one is still dated.
+ */
 export function providerRowDetail(
   facts: ProviderRowFacts,
   readings: readonly ProviderUsageReading[] | null,
   now: number,
+  provider: Provider,
 ): string {
   const standing = providerStanding(facts)
   if (standing === null) return 'Checking…'
@@ -59,9 +65,13 @@ export function providerRowDetail(
       ? signInProblem(facts.auth)
       : "Couldn't check this provider."
   if (facts.atItsLimit !== null) return facts.atItsLimit
+  const onAKey = facts.auth?.state === 'usable' && facts.auth.login === 'api-key'
+  const connectionId = compatibilityConnectionId(provider, onAKey ? 'api-key' : 'sign-in')
   const tightest =
     readings?.reduce<ProviderUsageReading | null>(
       (held, reading) =>
+        reading.connectionId === connectionId &&
+        (reading.resetsAt === null || reading.resetsAt > now) &&
         reading.usedPercent !== null &&
         (held === null || reading.usedPercent > (held.usedPercent ?? -1))
           ? reading
@@ -72,7 +82,5 @@ export function providerRowDetail(
     const status = readingStatus(tightest, now)
     return `${readingSays(tightest, now)}${status ? ` ${status}` : ''}`
   }
-  return facts.auth?.state === 'usable' && facts.auth.login === 'api-key'
-    ? 'Runs on the saved API key.'
-    : 'No usage reading yet.'
+  return onAKey ? 'Runs on the saved API key.' : 'No usage reading yet.'
 }

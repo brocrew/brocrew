@@ -88,7 +88,7 @@ describe('one status vocabulary and one tightest limit line', () => {
   })
   it('keeps a pending check distinct from a failed check', () => {
     expect(providerStanding({ ...facts, auth: null })).toBeNull()
-    expect(providerRowDetail({ ...facts, auth: null }, null, NOW)).toBe('Checking…')
+    expect(providerRowDetail({ ...facts, auth: null }, null, NOW, 'claude')).toBe('Checking…')
     expect(
       providerStanding({ ...facts, auth: { state: 'unknown', reason: 'No answer.' } }),
     ).toEqual({ words: "Couldn't check", tone: 'unknown' })
@@ -108,6 +108,7 @@ describe('one status vocabulary and one tightest limit line', () => {
         { ...facts, auth: { state: 'unknown', reason: 'Fictional bridge did not answer.' } },
         [],
         NOW,
+        'claude',
       ),
     ).toBe("Couldn't check the sign-in.")
   })
@@ -117,8 +118,31 @@ describe('one status vocabulary and one tightest limit line', () => {
         { ...facts, auth: { state: 'unknown', reason: 'Fictional wait.', timedOut: true } },
         [],
         NOW,
+        'claude',
       ),
     ).toBe('The check timed out.')
+  })
+  it('reads the windows of the connection the row stands for, never one kept with none', () => {
+    const window = (usedPercent: number, connectionId?: string) => ({
+      window: 'seven_day',
+      period: usagePeriod('claude', 'seven_day'),
+      usedPercent,
+      resetsAt: NOW + 86400000,
+      at: NOW,
+      ...(connectionId === undefined ? { unconfirmed: true as const } : { connectionId }),
+    })
+    const older = window(57)
+    expect(providerRowDetail(facts, [older], NOW, 'claude')).toBe('No usage reading yet.')
+    const readings = [older, window(4, 'claude:sign-in'), window(88, 'claude:api-key')]
+    expect(providerRowDetail(facts, readings, NOW, 'claude')).toContain('Weekly limit: 4% used')
+    expect(
+      providerRowDetail(
+        { ...facts, auth: { state: 'usable', login: 'api-key', expiresAt: null } },
+        readings,
+        NOW,
+        'claude',
+      ),
+    ).toContain('Weekly limit: 88% used')
   })
   it('uses the highest percentage without mutating the windows', () => {
     const readings = [
@@ -128,6 +152,7 @@ describe('one status vocabulary and one tightest limit line', () => {
         usedPercent: 42,
         resetsAt: NOW + 3600000,
         at: NOW,
+        connectionId: 'claude:sign-in',
       },
       {
         window: 'seven_day',
@@ -135,12 +160,13 @@ describe('one status vocabulary and one tightest limit line', () => {
         usedPercent: 67,
         resetsAt: NOW + 86400000,
         at: NOW,
+        connectionId: 'claude:sign-in',
       },
     ]
-    expect(providerRowDetail(facts, readings, NOW)).toContain('Weekly limit: 67% used')
+    expect(providerRowDetail(facts, readings, NOW, 'claude')).toContain('Weekly limit: 67% used')
     expect(readings.map((reading) => reading.usedPercent)).toEqual([42, 67])
   })
-  it('does not present a historical or unconfirmed window as current', () => {
+  it('shows nothing of a window that has already reset', () => {
     expect(
       providerRowDetail(
         facts,
@@ -152,11 +178,13 @@ describe('one status vocabulary and one tightest limit line', () => {
             resetsAt: NOW - 3600000,
             at: NOW - 86400000,
             unconfirmed: true,
+            connectionId: 'claude:sign-in',
           },
         ],
         NOW,
+        'claude',
       ),
-    ).toContain('was 95% used')
+    ).toBe('No usage reading yet.')
   })
   it('distinguishes a saved key without usage windows from no usage reading', () => {
     expect(
@@ -164,8 +192,9 @@ describe('one status vocabulary and one tightest limit line', () => {
         { ...facts, auth: { state: 'usable', login: 'api-key', expiresAt: null } },
         [],
         NOW,
+        'claude',
       ),
     ).toBe('Runs on the saved API key.')
-    expect(providerRowDetail(facts, [], NOW)).toBe('No usage reading yet.')
+    expect(providerRowDetail(facts, [], NOW, 'claude')).toBe('No usage reading yet.')
   })
 })

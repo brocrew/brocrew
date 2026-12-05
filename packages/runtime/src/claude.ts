@@ -50,6 +50,7 @@ export {
   type ClaudeAuthTokenProvider,
   whyNoClaudeLogin,
   claudeCredentialsFileReader,
+  claudeCredentialsFilePath,
   claudeSetup,
   claudeCommandIn,
   claudeLoginNotRenewed,

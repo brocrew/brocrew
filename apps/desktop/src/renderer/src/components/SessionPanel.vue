@@ -138,6 +138,13 @@ const props = defineProps<{
   session?: CreatedSession | null
   /** What each provider can do, for the picker's remedy on a refused list. */
   capabilities?: ProviderCapabilityMap | null
+<<<<<<< 22b090dd187313cabf0af2ca11f90b2d15a3ca12
+=======
+  /** Whether this host offers approval and planning changes. */
+  fixed?: boolean
+  /** Drawn from its ledger: its next start leaves planning, so plan first is not offered. */
+  recorded?: boolean
+>>>>>>> 05db785730d7440443a8fa75df7fe8aca15feff8
   /** ⚑ Show one of this session's paths in Finder — the card's Open folder. */
   onRevealPath?: (target: SessionPathTarget) => Promise<RevealResult>
   /** ⚑ `false` where no caller can act on a press, so the band draws none (`118`). */
@@ -225,8 +232,12 @@ const providerName = useProviderNames(useClientProviders())
 const modelPick = useConversationModelPick({
   providerName,
   session: () => props.session ?? null,
+<<<<<<< 22b090dd187313cabf0af2ca11f90b2d15a3ca12
   pickModel: () => props.fromPane?.pickModel,
   fixed: () => props.fromPane?.fixed ?? true,
+=======
+  pickModel: () => props.pickModel,
+>>>>>>> 05db785730d7440443a8fa75df7fe8aca15feff8
   capabilities: () => props.capabilities ?? null,
 })
 const controls = useConversationControls({

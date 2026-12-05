@@ -19,8 +19,12 @@ export {
   providerRecord,
 } from './providers'
 export type { ProviderDescriptor } from './providers'
+<<<<<<< 22b090dd187313cabf0af2ca11f90b2d15a3ca12
 export { limitWindowFromNotice, usedFigureFromNotice } from './provider-limit-window'
 export { compatibilityConnectionId } from './provider-connections'
+=======
+export { compatibilityConnectionId, additionalConnectionId } from './provider-connections'
+>>>>>>> 05db785730d7440443a8fa75df7fe8aca15feff8
 export type {
   ConnectionAuthMethod,
   ConnectionCredentialSource,

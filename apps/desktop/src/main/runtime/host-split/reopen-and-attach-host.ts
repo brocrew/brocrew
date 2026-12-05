@@ -44,7 +44,16 @@ export interface ReopenAndAttachHost {
   }>
   now(): number
   sessionLives(): SessionLives
+<<<<<<< 22b090dd187313cabf0af2ca11f90b2d15a3ca12
   theSelectedModel: AgentKnowledgeAndSettings['theSelectedModel']
+=======
+  theSelectedModel(
+    provider: Provider,
+    profileSlug: string | null,
+    named: { readonly model?: string; readonly effort?: string },
+    connectionId?: string,
+  ): Promise<SelectedModel>
+>>>>>>> 05db785730d7440443a8fa75df7fe8aca15feff8
   theSkillsForALaunch(
     slot: SessionSlot,
     provider: Provider,
@@ -66,8 +75,22 @@ export interface ReopenAndAttachHost {
     | undefined
   agentToolsForSession(sessionId: string): AgentToolset
   whyNotOurs(slot: SessionSlot): string | null
+<<<<<<< 22b090dd187313cabf0af2ca11f90b2d15a3ca12
   awaitLaunch: Launching['awaitLaunch']
   readThreadLeads: ConversationInspection['readThreadLeads']
+=======
+  awaitLaunch(
+    slot: SessionSlot,
+    opening: { readonly provider: Provider; readonly kind: 'fresh' | 'resume' },
+    launch: (startPhases: StartPhaseSink) => Promise<SessionHandle>,
+    connection?: ProviderConnection,
+  ): Promise<SessionHandle>
+  readThreadLeads(
+    sessionId: string,
+    before: number,
+    signal?: AbortSignal,
+  ): Promise<readonly ThreadLeadRow[] | null>
+>>>>>>> 05db785730d7440443a8fa75df7fe8aca15feff8
   runtimeWithPlugins(
     runtime: AgentRuntime,
     provider: Provider,

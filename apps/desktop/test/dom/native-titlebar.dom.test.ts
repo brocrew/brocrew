@@ -6,12 +6,16 @@ import IconSprite from '../../src/renderer/src/components/IconSprite.vue'
 import AppTitleBar from '../../src/renderer/src/components/AppTitleBar.vue'
 import { providePlaceNavigator } from '../../src/renderer/src/composables/usePlaceNavigator'
 import { mount, unmountAll } from './harness'
+import { railFacts } from '../../src/renderer/src/composables/useWhoCalledWhom'
+import { providerConnectionFixtures } from '../../look/fixtures/providers'
+import { attributedUsageFixtures, runningSignInFixtures } from './provider-launch.fixture'
 
 const ORIGINAL = { width: window.innerWidth, height: window.innerHeight }
 
 afterEach(async () => {
   unmountAll()
   vi.restoreAllMocks()
+  railFacts().update({ runningConversations: null })
   delete (window as { api?: unknown }).api
   await page.viewport(ORIGINAL.width, ORIGINAL.height)
 })
@@ -107,36 +111,39 @@ it('keeps long title and diagnostics inside the window grid', async () => {
   await page.viewport(1180, 840)
   const now = Date.now()
   const hour = 3_600_000
+  railFacts().update({ runningConversations: runningSignInFixtures() })
   window.api = {
     runtime: {
       providerCatalogue: async () => PROVIDER_DESCRIPTORS,
-      providerUsage: async () => ({
-        claude: [
-          {
-            window: 'five_hour',
-            usedPercent: 28,
-            resetsAt: now + 3 * hour,
-            at: now,
-            period: { word: '5-hour', durationMs: 5 * hour, bucket: false, bucketName: null },
-          },
-          {
-            window: 'seven_day',
-            usedPercent: 61,
-            resetsAt: now + 48 * hour,
-            at: now,
-            period: { word: 'weekly', durationMs: 168 * hour, bucket: false, bucketName: null },
-          },
-        ],
-        codex: [
-          {
-            window: 'a 7-day window',
-            usedPercent: 35,
-            resetsAt: now + 96 * hour,
-            at: now,
-            period: { word: 'weekly', durationMs: 168 * hour, bucket: false, bucketName: null },
-          },
-        ],
-      }),
+      providerConnections: async () => providerConnectionFixtures(),
+      providerUsage: async () =>
+        attributedUsageFixtures({
+          claude: [
+            {
+              window: 'five_hour',
+              usedPercent: 28,
+              resetsAt: now + 3 * hour,
+              at: now,
+              period: { word: '5-hour', durationMs: 5 * hour, bucket: false, bucketName: null },
+            },
+            {
+              window: 'seven_day',
+              usedPercent: 61,
+              resetsAt: now + 48 * hour,
+              at: now,
+              period: { word: 'weekly', durationMs: 168 * hour, bucket: false, bucketName: null },
+            },
+          ],
+          codex: [
+            {
+              window: 'a 7-day window',
+              usedPercent: 35,
+              resetsAt: now + 96 * hour,
+              at: now,
+              period: { word: 'weekly', durationMs: 168 * hour, bucket: false, bucketName: null },
+            },
+          ],
+        }),
       onProvidersChanged: () => () => {},
     },
   } as never
@@ -164,7 +171,7 @@ it('keeps long title and diagnostics inside the window grid', async () => {
   await nextTick()
   await new Promise((done) => setTimeout(done, 0))
   await nextTick()
-  expect(m.q('app-usage').textContent).toContain('28%')
+  expect(m.q('app-usage').title).toContain('28% used')
   const bar = m.q('app-titlebar').getBoundingClientRect()
   expect(bar.width).toBe(1180)
   expect(m.q('startup-error').getBoundingClientRect().right).toBeLessThanOrEqual(bar.right)

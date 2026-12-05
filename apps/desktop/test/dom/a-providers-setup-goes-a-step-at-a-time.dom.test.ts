@@ -1,5 +1,6 @@
+import { providerConnectionFixtures } from '../../look/fixtures/providers'
 import { createModelLists } from '../lib/provider-launch-fixture'
-import { providerDescriptor } from '@brobot2/shared'
+import { compatibilityConnectionId, providerDescriptor } from '@brobot2/shared'
 import { memoryStorage } from './memory-storage'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { page } from 'vitest/browser'
@@ -11,6 +12,7 @@ import { forgetProfileSignIns } from '../../src/renderer/src/composables/useProf
 
 import { usePersonsQueue } from '../../src/renderer/src/lib/persons-queue'
 import type { ProviderSetupSays } from '../../src/renderer/src/lib/provider-setup'
+import { DEFAULT_PROFILE_ID } from '../../src/shared/runtime-ipc'
 import type {
   ApiKeyStatus,
   RuntimeBridge,
@@ -132,6 +134,8 @@ function theBridge(over: {
   codexKey?: Partial<ApiKeyStatus>
 }) {
   const runtime = {
+    providerConnections: async () => providerConnectionFixtures(),
+    onProvidersChanged: () => () => {},
     providerVersions: vi.fn(async () => ({
       claude: over.claude,
       codex: version('tested', 'carried'),
@@ -192,6 +196,8 @@ describe('§8 · the Providers card’s Set up opens it', () => {
     options: { savedKey?: boolean; capabilities?: ProviderCapabilityMap | null } = {},
   ) {
     const runtime = {
+      providerConnections: async () => providerConnectionFixtures(),
+      onProvidersChanged: () => () => {},
       checkProviderAuth: vi.fn(async () => auth),
       apiKeyStatus: vi.fn(async () => ({
         provider: 'claude',
@@ -287,10 +293,14 @@ describe('§8 · the Providers card’s Set up opens it', () => {
     m.q('setup-check').click()
     await settled()
     expect(readVersions).toHaveBeenCalledTimes(1)
-    expect(runtime.checkProviderAuth).toHaveBeenCalledTimes(2)
+    expect(runtime.checkProviderAuth).toHaveBeenCalledWith({
+      provider: 'claude',
+      profileId: DEFAULT_PROFILE_ID,
+      connectionId: compatibilityConnectionId('claude', 'sign-in'),
+      probe: true,
+    })
     expect(m.all('provider-set-up')).toHaveLength(0)
     expect(m.all('provider-status')).toHaveLength(1)
-    expect(m.q('provider-account').textContent).toContain('Runs on your')
     expect(m.all('provider-inline-setup')).toHaveLength(0)
     expect(m.all('setup-other')).toHaveLength(0)
   })
@@ -328,17 +338,17 @@ describe('§8 · the Providers card’s Set up opens it', () => {
     expect(m.q('provider-inline-setup').textContent).toContain('Storage unavailable.')
   })
   it.each([{ savedKey: true }, { capabilities: null }])(
-    'does not offer sign-in with a saved key or unread capabilities: %j',
+    'sign-in setup follows capability availability independently of a saved key: %j',
     async (options) => {
       const { m, runtime } = theCard(SIGNED_OUT, version('tested'), options)
       await settled()
       openSetup(m)
       await settled()
       const signIn = m.q('setup-sign-in') as HTMLButtonElement
-      expect(signIn.disabled).toBe(true)
+      expect(signIn.disabled).toBe(options.capabilities === null)
       signIn.click()
       await settled()
-      expect(m.all('setup-command')).toHaveLength(0)
+      expect(m.all('setup-command')).toHaveLength(options.capabilities === null ? 0 : 1)
       expect(runtime.signInProvider).not.toHaveBeenCalled()
     },
   )
@@ -355,13 +365,13 @@ describe('§8 · the Providers card’s Set up opens it', () => {
     await settled()
     expect(copied).toEqual([SETUP.signInCommand])
     expect((m.q('setup-check') as HTMLButtonElement).disabled).toBe(false)
-    runtime.checkProviderAuth.mockResolvedValueOnce(SIGNED_IN)
+    runtime.checkProviderAuth.mockResolvedValue(SIGNED_IN)
     m.q('setup-check').click()
     await settled()
     expect(m.all('provider-inline-setup')).toHaveLength(0)
     expect(m.all('provider-set-up')).toHaveLength(0)
     expect(m.all('provider-status')).toHaveLength(1)
-    expect(m.q('provider-account').textContent).toContain('Runs on your')
+    expect(m.q('provider-status').textContent).toContain('Check again')
   })
 })
 
@@ -380,6 +390,12 @@ it.each([true, false, undefined])(
       .map(([facts]) => facts.keyUnreadable)
       .find((line) => /saved key/i.test(line ?? ''))
     expect(said).toBeDefined()
+<<<<<<< 22b090dd187313cabf0af2ca11f90b2d15a3ca12
     expect(said?.includes('remove it to use sign-in')).toBe(behind === true)
+=======
+    expect(said?.includes('choose a sign-in connection for a new conversation')).toBe(
+      behind === true,
+    )
+>>>>>>> 05db785730d7440443a8fa75df7fe8aca15feff8
   },
 )
