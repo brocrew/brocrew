@@ -7,7 +7,7 @@ import type { RuntimeHostDeps } from '../src/main/runtime/runtime-host'
 import { connectionStatus } from '../src/renderer/src/lib/connection-status'
 import { providerStanding } from '../src/renderer/src/lib/provider-row'
 import { aServiceWorld, type AServiceWorld } from './helpers/a-service-world'
-import { withADoor, type DoorPieces } from './helpers/a-door'
+import { withADoor, type DoorPieces, type TestKeys } from './helpers/a-door'
 
 let world: AServiceWorld
 beforeEach(() => {
@@ -37,11 +37,14 @@ function fixture(provider: Provider, saved: boolean) {
       signInHeld: () => false,
     })
   const key = { provider, set: saved, inUse: saved, setAt: saved ? 1 : null }
-  const apiKeys = { status: () => key }
+  // The saved keys and the provider's key check, which a case may change after the door is built.
+  const apiKeys: TestKeys = { status: () => key, refreshStatus: async () => key }
+  const asked = { check: undefined as DoorPieces['askTheProvider'] }
   deps.door = withADoor({
     ...deps,
     door: undefined,
     apiKeys,
+    askTheProvider: (name, secret) => asked.check!(name, secret),
     listConnections,
     connectionFor,
   }).door
@@ -55,37 +58,7 @@ function fixture(provider: Provider, saved: boolean) {
     check: (_provider, profileId, signal, connection) => check(profileId, signal, connection),
   } as RuntimeHostDeps['providerAuth']
   const checkKey = vi.spyOn(host, 'checkApiKey')
-  return { host, key, check, checkKey }
-}
-
-function listNoModels(f: ReturnType<typeof fixture>, provider: Provider) {
-  vi.spyOn(f.host, 'modelList').mockResolvedValue({
-    provider,
-    models: [],
-    lastPicked: null,
-    startsOn: null,
-    standIn: null,
-    notAsked: null,
-  })
-}
-
-/** A door whose unchosen connection follows what a case says is held at that moment. */
-function aDoorThatMoves(
-  deps: RuntimeHostDeps,
-  provider: Provider,
-  held: () => { keySaved: boolean; signInHeld: boolean },
-) {
-  const connectionFor: DoorPieces['connectionFor'] = (name, connectionId) => {
-    const now = held()
-    return resolveProviderConnection(world.db, {
-      provider: name,
-      connectionId,
-      keySaved: now.keySaved,
-      signInHeld: () => now.signInHeld,
-    })
-  }
-  const listConnections = () => listProviderConnections(world.db, provider)
-  deps.door = withADoor({ ...deps, listConnections, connectionFor }).door
+  return { host, key, apiKeys, asked, check, checkKey }
 }
 
 for (const provider of ['claude', 'codex'] as const) {
@@ -123,6 +96,7 @@ for (const provider of ['claude', 'codex'] as const) {
       deps.door = withADoor({
         ...deps,
         door: undefined,
+        apiKeys: f.apiKeys,
         listConnections: () => listProviderConnections(world.db, provider),
         connectionFor: (name, connectionId) =>
           resolveProviderConnection(world.db, {
@@ -152,14 +126,10 @@ for (const provider of ['claude', 'codex'] as const) {
     `${provider}: after a key check that works, nothing says the check failed (refused for billing first: %s)`,
     async (refusedFirst) => {
       const f = fixture(provider, true)
-      const deps = Reflect.get(f.host, 'deps') as RuntimeHostDeps
-      deps.apiKeys = {
-        ...deps.apiKeys,
-        current: async () => ({ key: 'made-up-key', setAt: 1 }),
-      } as RuntimeHostDeps['apiKeys']
+      f.apiKeys.current = async () => ({ key: 'made-up-key', setAt: 1 })
       let paying = !refusedFirst
       // A stand-in for the provider: nothing leaves this process.
-      deps.askTheProvider = async () =>
+      f.asked.check = async () =>
         paying
           ? { ok: true, answeredARequest: true }
           : { ok: false, reason: 'Fictional account cannot pay.', cannotPay: true }
@@ -186,10 +156,16 @@ for (const provider of ['claude', 'codex'] as const) {
     `${provider}: one launch-choices reply judges the key once and reads its status twice (asked: %s)`,
     async (asked) => {
       const f = fixture(provider, true)
-      const deps = Reflect.get(f.host, 'deps') as RuntimeHostDeps
       const refreshStatus = vi.fn(async () => f.key)
-      deps.apiKeys = { ...deps.apiKeys, refreshStatus } as RuntimeHostDeps['apiKeys']
-      listNoModels(f, provider)
+      f.apiKeys.refreshStatus = refreshStatus
+      vi.spyOn(f.host, 'modelList').mockResolvedValue({
+        provider,
+        models: [],
+        lastPicked: null,
+        startsOn: null,
+        standIn: null,
+        notAsked: null,
+      })
       const choices = await f.host.providerLaunchChoices(provider, 'fern', asked)
       expect(choices).toMatchObject({ ready: true, defaultConnectionId: `${provider}:api-key` })
       expect(choices.connections?.find((row) => row.id === `${provider}:api-key`)?.auth).toEqual({
@@ -208,12 +184,27 @@ for (const provider of ['claude', 'codex'] as const) {
     const f = fixture(provider, true)
     const deps = Reflect.get(f.host, 'deps') as RuntimeHostDeps
     let signedIn = true
-    aDoorThatMoves(deps, provider, () => ({ keySaved: true, signInHeld: signedIn }))
+    const connectionFor: DoorPieces['connectionFor'] = (name, connectionId) =>
+      resolveProviderConnection(world.db, {
+        provider: name,
+        connectionId,
+        keySaved: true,
+        signInHeld: () => signedIn,
+      })
+    const listConnections = () => listProviderConnections(world.db, provider)
+    deps.door = withADoor({ ...deps, apiKeys: f.apiKeys, listConnections, connectionFor }).door
     f.check.mockImplementation(async () => {
       signedIn = false
       return { state: 'absent', reason: 'Fictional sign-in ended.' }
     })
-    listNoModels(f, provider)
+    vi.spyOn(f.host, 'modelList').mockResolvedValue({
+      provider,
+      models: [],
+      lastPicked: null,
+      startsOn: null,
+      standIn: null,
+      notAsked: null,
+    })
     const choices = await f.host.providerLaunchChoices(provider, 'fern')
     expect(choices).toMatchObject({ ready: false, reason: 'Fictional sign-in ended.' })
     expect(choices.connections?.find((row) => row.id === `${provider}:api-key`)?.auth).toEqual({
@@ -229,16 +220,31 @@ for (const provider of ['claude', 'codex'] as const) {
     const f = fixture(provider, true)
     const deps = Reflect.get(f.host, 'deps') as RuntimeHostDeps
     let onTheKey = true
-    aDoorThatMoves(deps, provider, () => ({ keySaved: onTheKey, signInHeld: !onTheKey }))
+    const connectionFor: DoorPieces['connectionFor'] = (name, connectionId) =>
+      resolveProviderConnection(world.db, {
+        provider: name,
+        connectionId,
+        keySaved: onTheKey,
+        signInHeld: () => !onTheKey,
+      })
+    const listConnections = () => listProviderConnections(world.db, provider)
+    deps.door = withADoor({ ...deps, apiKeys: f.apiKeys, listConnections, connectionFor }).door
     // The key is removed while the check waits for its saved status.
     const refreshStatus = vi.fn(async () => {
       onTheKey = false
       return f.key
     })
-    deps.apiKeys = { ...deps.apiKeys, refreshStatus } as RuntimeHostDeps['apiKeys']
+    f.apiKeys.refreshStatus = refreshStatus
     const account = { state: 'usable', login: 'account', expiresAt: null } as const
     f.check.mockImplementation(async () => account)
-    listNoModels(f, provider)
+    vi.spyOn(f.host, 'modelList').mockResolvedValue({
+      provider,
+      models: [],
+      lastPicked: null,
+      startsOn: null,
+      standIn: null,
+      notAsked: null,
+    })
     const choices = await f.host.providerLaunchChoices(provider, 'fern')
     expect(choices.connections?.find((row) => row.id === `${provider}:sign-in`)?.auth).toEqual(
       account,
@@ -251,17 +257,32 @@ for (const provider of ['claude', 'codex'] as const) {
     const f = fixture(provider, true)
     const deps = Reflect.get(f.host, 'deps') as RuntimeHostDeps
     let signedIn = false
-    aDoorThatMoves(deps, provider, () => ({ keySaved: true, signInHeld: signedIn }))
+    const connectionFor: DoorPieces['connectionFor'] = (name, connectionId) =>
+      resolveProviderConnection(world.db, {
+        provider: name,
+        connectionId,
+        keySaved: true,
+        signInHeld: () => signedIn,
+      })
+    const listConnections = () => listProviderConnections(world.db, provider)
+    deps.door = withADoor({ ...deps, apiKeys: f.apiKeys, listConnections, connectionFor }).door
     const refreshStatus = vi.fn(async () => {
       signedIn = true
       return f.key
     })
-    deps.apiKeys = { ...deps.apiKeys, refreshStatus } as RuntimeHostDeps['apiKeys']
+    f.apiKeys.refreshStatus = refreshStatus
     f.check.mockImplementation(async () => ({
       state: 'absent',
       reason: 'Fictional sign-in answer.',
     }))
-    listNoModels(f, provider)
+    vi.spyOn(f.host, 'modelList').mockResolvedValue({
+      provider,
+      models: [],
+      lastPicked: null,
+      startsOn: null,
+      standIn: null,
+      notAsked: null,
+    })
     const choices = await f.host.providerLaunchChoices(provider, 'fern')
     const row = choices.connections?.find((one) => one.id === `${provider}:sign-in`)
     expect(row?.auth).not.toMatchObject({ login: 'api-key' })

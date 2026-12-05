@@ -3,7 +3,7 @@ import type { Provider } from '@brobot2/shared'
 import type { AppDatabase } from '../../src/main/db/connection'
 import type { SessionStore } from '../../src/main/db/session-store'
 import { pollUntil } from '../helpers/test-timing'
-import { RuntimeHost, type RuntimeHostDeps } from '../../src/main/runtime/runtime-host'
+import { RuntimeHost, type TestHostDeps } from '../helpers/test-host'
 import { signInChangesIn } from '../../src/main/sign-in-changes'
 import { fixtureHostPaths, fixtureProviderConfig, type RecordingSink } from './host-fixture'
 import { ProviderDouble, anOpenGate } from './provider-double'
@@ -20,7 +20,7 @@ export function usageLimitHost(
     handles: FakeSessionHandle[]
     issued: FakeProviderSessions
   },
-  more: Partial<RuntimeHostDeps> & Pick<RuntimeHostDeps, 'newSessionId'>,
+  more: Partial<TestHostDeps> & Pick<TestHostDeps, 'newSessionId'>,
 ): RuntimeHost {
   const { userData, db, store, handles, issued } = world
   return new RuntimeHost({
