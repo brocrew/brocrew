@@ -171,3 +171,37 @@ for (const provider of ['claude', 'codex'] as const) {
     },
   )
 }
+
+for (const provider of ['claude', 'codex'] as const) {
+  it(`${provider}: a sign-in that ends while it is being checked does not give its answer to the key`, async () => {
+    const f = fixture(provider, true)
+    const deps = Reflect.get(f.host, 'deps') as RuntimeHostDeps
+    let signedIn = true
+    deps.connectionFor = (name, connectionId) =>
+      resolveProviderConnection(world.db, {
+        provider: name,
+        connectionId,
+        keySaved: true,
+        signInHeld: () => signedIn,
+      })
+    f.check.mockImplementation(async () => {
+      signedIn = false
+      return { state: 'absent', reason: 'Fictional sign-in ended.' }
+    })
+    vi.spyOn(f.host, 'modelList').mockResolvedValue({
+      provider,
+      models: [],
+      lastPicked: null,
+      startsOn: null,
+      standIn: null,
+      notAsked: null,
+    })
+    const choices = await f.host.providerLaunchChoices(provider, 'fern')
+    expect(choices).toMatchObject({ ready: false, reason: 'Fictional sign-in ended.' })
+    expect(choices.connections?.find((row) => row.id === `${provider}:api-key`)?.auth).toEqual({
+      state: 'usable',
+      login: 'api-key',
+      expiresAt: null,
+    })
+  })
+}
