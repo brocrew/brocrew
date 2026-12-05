@@ -399,7 +399,6 @@ export async function composeRuntimeHost(
     listProfiles: (provider) => listProfileIds(userData, provider),
     providerAuth,
     apiKeys,
-    loginRenewal: providerAuth.loginRenewal,
     programFound: providerProgramPathsFromModules(providerModules),
     askTheProvider: (provider, key) => askTheProvider(provider, key),
     providerVersions: providerVersionsFromModules(providerModules),

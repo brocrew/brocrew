@@ -19,7 +19,6 @@ import type { MailboxKind, ReopenedEvent } from '../../../shared/conversation-ev
 import type { ResumedSession } from '../../../shared/runtime-ipc'
 import type { QueuedMessage } from '../queued-message'
 import type { LaunchRegistry } from '../launch-registry'
-import type { RuntimeHostDeps } from '../host-dependencies'
 import type { SessionStore } from '../../db/session-store'
 
 /** What SignInReopens reaches in RuntimeHost, each read only when called. */
@@ -104,7 +103,7 @@ interface SignInReopensHost {
 
 type SignInReopensDeps = {
   readonly store: Pick<SessionStore, 'findLive' | 'reconciliationDrivenByTurn' | 'theNewestTurn'>
-} & Pick<RuntimeHostDeps, 'loginRenewal'>
+}
 
 /** Reopening a conversation on a renewed sign-in: the reopen itself, the words it carries, and what it waits for. */
 export class SignInReopens {
@@ -217,7 +216,7 @@ export class SignInReopens {
         )
           return
         // A rejection can precede local expiry; an already replaced token needs no helper run.
-        const renewal = this.deps.loginRenewal?.(session.provider)
+        const { renewal } = session
         const rejected = session.renewItsRejectedLogin === true
         const movedBeforeRenewal = rejected && (await session.handle.checkSignIn?.()) === true
         const renew = rejected ? renewal?.renewRejected : renewal?.renew
@@ -225,13 +224,11 @@ export class SignInReopens {
           !movedBeforeRenewal &&
           renewal !== undefined &&
           renew !== undefined &&
-          !this.host.aKeyIsSaved(session.provider, session.connection) &&
           (await this.host.withProviderLaunch(renewal.launchLabel, renew)) === 'renewed'
         if (
           this.host.launches().closed ||
           this.host.keptStopped(session.id) ||
-          !this.host.aReopenIsBeingDecidedFor().has(session.id) ||
-          (rejected && this.host.aKeyIsSaved(session.provider, session.connection))
+          !this.host.aReopenIsBeingDecidedFor().has(session.id)
         )
           return
         // ⚑ A copy replaced by a fresh one of the same account: the account's limits still apply.

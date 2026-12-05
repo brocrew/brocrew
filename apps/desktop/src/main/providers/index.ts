@@ -6,7 +6,6 @@ import { CODEX_LAUNCH_SETTING_KEYS } from '@brobot2/runtime/codex'
 
 import {
   providerRecord,
-  providerValue,
   PROVIDER_DESCRIPTORS,
   type Provider,
   type ProviderConnection,
@@ -14,22 +13,19 @@ import {
   SUPPORTED_PROVIDERS,
   compatibilityConnectionId,
 } from '@brobot2/shared'
-import { claudeRuntime, createClaudeModule, type ClaudeProgramSeams } from './claude'
+import { createClaudeModule, type ClaudeProgramSeams } from './claude'
 import {
   claudeAuth,
   claudeConnectionInputs,
   codexAuth,
   codexConnectionInputs,
   codexHomeStrategy,
-  codexStartOnTheFolder,
   prepareCodexLaunch,
   type CodexAuthSeams,
   type CodexConnectionDesktopSeams,
   type CodexConnectionSeams,
   type CodexHomeSeams,
-  type CodexKeySeam,
   claudeHomeStrategy,
-  claudeStartAtEachLaunch,
   keyPolicies,
   KeyRefusals,
   loginReaders,
@@ -47,21 +43,16 @@ import {
   ProviderConnectionUnavailable,
 } from '../connections'
 import { prepareStateHome } from './home'
-import {
-  codexRuntime,
-  createCodexModule,
-  writeCodexSettings,
-  type CodexRuntimeSeams,
-} from './codex'
+import { createCodexModule, writeCodexSettings, type CodexRuntimeSeams } from './codex'
 import { claudeDesktopInputs, type ClaudeProgramDesktopSeams } from './claude/desktop'
 import { codexDesktopInputs, type CodexDesktopSeams } from './codex/desktop'
 import type { DesktopProviderContext } from './desktop-context'
 import type { ApiKeyCheck } from '../../shared/runtime-ipc'
 import { orderedProgramVersions } from './program-policy'
 import type { ProviderAuthOps } from './auth-operations'
+import { unrecordedRanOn, type Unrecorded } from '../connections/unrecorded'
 import type {
   HomeAuthOperations,
-  ProviderHomeStrategy,
   ProviderHomePaths,
   ProviderModule,
   ProviderModules,
@@ -112,6 +103,8 @@ export type HostDoor = ReturnType<typeof createProviderDoor> & {
   ownStanding(connectionId: string): Promise<OwnStanding | null>
   /** What turns and checks have said against saved keys. */
   readonly keyRefusals: KeyRefusals
+  /** What a conversation from before connections were recorded ran on. */
+  unrecorded(provider: Provider): Unrecorded
 }
 
 /** The part of the door the host takes today. */
@@ -124,6 +117,7 @@ export type DoorOfTheHost = Pick<
   | 'reachedByTheProgramLogin'
   | 'ownStanding'
   | 'keyRefusals'
+  | 'unrecorded'
 > & {
   readonly connections: Pick<HostDoor['connections'], 'list' | 'kinds'>
   /**
@@ -139,6 +133,8 @@ export type DoorOfTheHost = Pick<
     readonly folder: string
     readonly revision: number
     readonly loginRenewed?: boolean
+    /** How this connection's login is renewed, for a rejected turn and its reopen; a key has none. */
+    readonly renewal?: HomeAuthOperations['renewal']
   }>
 }
 
@@ -221,6 +217,12 @@ export function doorOverModules(
     recorded,
     runsOnAKey,
     keyRefusals,
+    unrecorded: (provider) =>
+      unrecordedRanOn(
+        provider,
+        (id) => bound(provider).resolve(id),
+        keys.status(provider, compatibilityConnectionId(provider, 'api-key')).setAt,
+      ),
     async launch(connectionId, profileId, owned) {
       const record = recorded().find((one) => one.id === connectionId)
       if (!record) throw new ProviderConnectionUnavailable()
@@ -228,8 +230,9 @@ export function doorOverModules(
       const at = revision(record.provider, connectionId)
       const module = modules[record.provider]
       let runtime: AgentRuntime | undefined
+      const renewal = runsOnAKey(connectionId) ? undefined : module.auth.renewal
       const { home, loginRenewed } = await preparedOnARenewedLogin(
-        runsOnAKey(connectionId) ? undefined : module.auth.renewal,
+        renewal,
         async () => {
           const prepared = await module.prepareLaunch(profileId, connection)
           runtime = prepared.runtime
@@ -237,7 +240,7 @@ export function doorOverModules(
         },
         owned,
       )
-      return { runtime: runtime!, folder: home, revision: at, loginRenewed }
+      return { runtime: runtime!, folder: home, revision: at, loginRenewed, renewal }
     },
   }
 }
@@ -318,10 +321,6 @@ const claudeFolder =
   (paths: ProviderHomePaths, provision: ProvisionHome | undefined) => (profileId: string) =>
     prepareStateHome(paths, profileId, provision)
 
-const claudeRuntimeAtEachLaunch = (
-  seams: ClaudeProgramSeams & ClaudeRuntimeConnectionSeams,
-): AgentRuntime => claudeRuntime(seams, claudeStartAtEachLaunch(seams))
-
 /** The Claude provider module, with the operations its connections still answer for it. */
 export function bindClaudeModule(paths: ProviderHomePaths, seams: ClaudeModuleSeams) {
   const provider = createClaudeModule(seams)
@@ -392,7 +391,6 @@ export function createProviderModules(
 
 function forwardAuth(auth: Readonly<Record<Provider, HomeAuthOperations>>): ProviderAuthOps {
   return {
-    loginRenewal: (provider) => auth[provider].renewal,
     credentialHome: (provider, profileId) => auth[provider].credentialHome(profileId),
     check: (provider, profileId, signal, connection) =>
       connection === undefined
@@ -424,12 +422,6 @@ function forwardAuth(auth: Readonly<Record<Provider, HomeAuthOperations>>): Prov
   }
 }
 
-/** Adapt already bound operations to the host's existing provider-keyed API. */
-export function providerAuthFromHomes(
-  auth: Readonly<Record<Provider, HomeAuthOperations>>,
-): ProviderAuthOps {
-  return forwardAuth(auth)
-}
 export function providerAuthFromModules(modules: ProviderModules): ProviderAuthOps {
   return forwardAuth(providerRecord((provider) => modules[provider].auth))
 }
@@ -526,115 +518,6 @@ export async function startSettingsLocator() {
   return withWorkerMemory('settings-locator', () => start({}))
 }
 
-import type { AgentRuntime, AuthHealth } from '@brobot2/runtime'
-
-/**
- * The credential seams, defaulted to the real ones. They are injectable so tests —
- * and `pnpm run ci` — never read the machine Keychain.
- */
-export interface ProviderHomeSeams {
-  provisionHome?: (managedRoot: string, providerHome: string) => void | Promise<void>
-  provisionCodexAuth?: (providerHome: string) => void | Promise<void>
-  claudeAuthHealth?: () => AuthHealth | Promise<AuthHealth>
-  /** The API key a person entered for a provider, or null — see `api-keys.ts`. */
-  apiKey?: (provider: Provider) => string | null | Promise<string | null>
-  /** 🔒 The person's Codex key, and Codex's own login with it — see {@link CodexKeySeam}. */
-  codexKey?: CodexKeySeam
-  /** {@link ProviderRuntimeSeams.claudeProgramFound}. */
-  claudeProgramFound?: () => string | null
-}
-
-export interface ProviderRuntimeSeams {
-  managedProviderHomesRoot?: string
-  codexCommand: () => string
-
-  claudeProgram: () => string
-  /**
-   * The API key a person entered for a provider, or null — see `api-keys.ts`. Read on every launch;
-   * absent in tests and for a library caller, which then run on the machine login.
-   */
-  apiKey?: (provider: Provider) => string | null | Promise<string | null>
-  /** 🔒 The person's Codex key, and Codex's own login with it — see {@link CodexKeySeam}. */
-  codexKey?: CodexKeySeam
-  keyStatus?: (provider: Provider) => { set: boolean; unreadableReason?: string }
-  /**
-   * The person's own Claude Code by its full path, or `null` when none is installed: what a sentence
-   * tells them to run to sign in. Never a copy this app's own checkout carries. Absent: `null`.
-   */
-  claudeProgramFound?: () => string | null
-}
+import type { AgentRuntime } from '@brobot2/runtime'
 
 export type { ProviderAuthOps } from './auth-operations'
-
-type AuthInputs = Omit<ProviderRuntimeSeams, 'claudeProgram'>
-
-// Compatibility inputs stay at this boundary; implementations receive only their own services.
-const runtimeForClaude = (
-  seams: ProviderRuntimeSeams,
-): ClaudeProgramSeams & ClaudeRuntimeConnectionSeams => ({
-  program: seams.claudeProgram,
-  programFound: seams.claudeProgramFound,
-  managedRoot: seams.managedProviderHomesRoot,
-  key: seams.apiKey === undefined ? undefined : () => seams.apiKey?.('claude') ?? null,
-})
-const homeForClaude = (seams: ProviderHomeSeams): ClaudeModuleSeams['home'] => ({
-  provisionHome: seams.provisionHome,
-  health: seams.claudeAuthHealth,
-  key: seams.apiKey === undefined ? undefined : () => seams.apiKey?.('claude') ?? null,
-  programFound: seams.claudeProgramFound,
-})
-const authForClaude = (seams: AuthInputs): ClaudeAuthSeams => ({
-  key: seams.apiKey === undefined ? undefined : () => seams.apiKey?.('claude') ?? null,
-  keyStatus: seams.keyStatus === undefined ? undefined : () => seams.keyStatus!('claude'),
-  programFound: seams.claudeProgramFound,
-})
-const runtimeForCodex = (seams: ProviderRuntimeSeams): CodexRuntimeSeams => ({
-  command: seams.codexCommand,
-})
-const homeForCodex = (seams: ProviderHomeSeams): CodexModuleSeams['home'] => ({
-  provisionHome: seams.provisionHome,
-  provisionCodexAuth: seams.provisionCodexAuth,
-  key: seams.codexKey,
-})
-const authForCodex = (seams: AuthInputs): CodexAuthSeams => ({
-  command: seams.codexCommand,
-  key: seams.codexKey,
-})
-
-/** Legacy facade adapters use the same factories as the bound production modules. */
-export function runtimeFactoryFor(
-  provider: Provider,
-  seams: ProviderRuntimeSeams,
-): () => AgentRuntime {
-  return providerValue(provider, {
-    claude: () => () => claudeRuntimeAtEachLaunch(runtimeForClaude(seams)),
-    codex: () => () => codexRuntime(runtimeForCodex(seams), codexStartOnTheFolder),
-  })()
-}
-export function homeStrategyFor(
-  provider: Provider,
-  paths: ProviderHomePaths,
-  seams: ProviderHomeSeams,
-): ProviderHomeStrategy {
-  return providerValue(provider, {
-    claude: () => {
-      const claude = homeForClaude(seams)
-      return claudeHomeStrategy(claudeFolder(paths, claude.provisionHome), claude)
-    },
-    codex: () => {
-      const codex = homeForCodex(seams)
-      return codexHomeStrategy(paths, codexFolder(paths, codex.provisionHome), codex)
-    },
-  })()
-}
-export function legacyAuthOperations(
-  pathsFor: (provider: Provider) => ProviderHomePaths,
-  seams: AuthInputs,
-): Readonly<Record<Provider, HomeAuthOperations>> {
-  return providerRecord((provider) =>
-    providerValue(provider, {
-      claude: () => claudeAuth(pathsFor(provider), authForClaude(seams)),
-      codex: () => codexAuth(pathsFor(provider), authForCodex(seams)),
-    })(),
-  )
-}

@@ -149,22 +149,42 @@ for (const provider of ['claude', 'codex'] as const) {
     })
   }
 
-  it(`${provider}: a sign-in gesture with a key saved and no sign-in acts on the sign-in`, async () => {
-    const keys = await ApiKeys.open(dir)
-    await keys.set(provider, 'fictional-first-key')
-    saved.add(provider)
-    signedOut.add(provider)
-    const signIn = vi.fn<ProviderAuthOps['signIn']>(async () => {
-      throw new Error('Fictional sign-in stops here')
+  it.each([true, false])(
+    `${provider}: an unnamed sign-in gesture acts on the sign-in, key saved: %s`,
+    async (keySaved) => {
+      const keys = await ApiKeys.open(dir)
+      if (keySaved) {
+        await keys.set(provider, 'fictional-first-key')
+        saved.add(provider)
+      }
+      signedOut.add(provider)
+      const signIn = vi.fn<ProviderAuthOps['signIn']>(async () => {
+        throw new Error('Fictional sign-in stops here')
+      })
+      const reprovision = vi.fn<ProviderAuthOps['reprovision']>(() => 'unchanged')
+      fixture(keys, { providerAuth: { ...authOperations(vi.fn()), signIn, reprovision } })
+
+      await host.signInProvider(provider, 'fern').catch(() => undefined)
+      await host.reprovisionProviderAuth(provider, 'fern')
+
+      expect(signIn.mock.lastCall?.[3]).toMatchObject({ id: `${provider}:sign-in` })
+      expect(reprovision.mock.lastCall?.[4]).toMatchObject({ id: `${provider}:sign-in` })
+    },
+  )
+
+  it(`${provider}: an older conversation is linked to what the door says it ran on`, async () => {
+    fixture()
+    const older = await unrecorded()
+    await host.closeAll()
+    const f = fixture()
+    const said = addProviderConnection(db, { provider, name: 'Fictional said' }).id
+    f.door.unrecorded = (asked) => ({
+      connectionId: asked === provider ? said : `${asked}:sign-in`,
     })
-    const reprovision = vi.fn<ProviderAuthOps['reprovision']>(() => 'unchanged')
-    fixture(keys, { providerAuth: { ...authOperations(vi.fn()), signIn, reprovision } })
 
-    await host.signInProvider(provider, 'fern').catch(() => undefined)
-    await host.reprovisionProviderAuth(provider, 'fern')
+    host.linkOlderConversations()
 
-    expect(signIn.mock.lastCall?.[3]).toMatchObject({ id: `${provider}:sign-in` })
-    expect(reprovision.mock.lastCall?.[4]).toMatchObject({ id: `${provider}:sign-in` })
+    expect(f.store.connectionOf(older)).toBe(said)
   })
 
   it(`${provider}: an existing agent's new work stays on the sign-in after a first key`, async () => {

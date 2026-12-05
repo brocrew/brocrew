@@ -1,10 +1,4 @@
-import {
-  compatibilityConnectionId,
-  type Provider,
-  type ProviderConnection,
-  providerDescriptor,
-} from '@brobot2/shared'
-import { ProviderConnectionUnavailable } from '../../connections/records'
+import { type Provider, type ProviderConnection, providerDescriptor } from '@brobot2/shared'
 import type { Launch, LaunchRegistry } from '../launch-registry'
 import { profileSignInKey, sessionSignInKey, credentialHomeKey, oauthPortKey } from './sign-ins'
 import type {
@@ -620,20 +614,16 @@ export class HomeLaunchesAndSignIns {
     return claimed.claim
   }
 
-  /** A gesture that names no connection while a key is saved is about the sign-in, never the key. */
+  /** A gesture that names no connection is about the provider's sign-in, never a key. */
   private theConnectionAGestureMeans(
     provider: Provider,
     connectionId: string | undefined,
-  ): ProviderConnection | undefined {
+  ): ProviderConnection {
+    const { door } = this.deps
     const named =
       connectionId ??
-      (this.deps.door !== undefined && this.host.aKeyIsSaved(provider)
-        ? compatibilityConnectionId(provider, 'sign-in')
-        : undefined)
-    if (named === undefined) return undefined
-    const connection = this.deps.door?.chosen(provider, named)
-    if (connection === undefined) throw new ProviderConnectionUnavailable()
-    return connection
+      door.connections.kinds(provider).find((kind) => kind.connectionId !== undefined)?.connectionId
+    return door.chosen(provider, named)
   }
 
   /**

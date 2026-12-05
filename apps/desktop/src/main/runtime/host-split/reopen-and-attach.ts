@@ -140,6 +140,7 @@ export class ReopenAndAttach {
     const {
       home: providerHome,
       loginRenewed,
+      renewal,
       runtime: rawRuntime,
     } = await this.host.prepareAHome(row.provider, profileId, sessionId, connection)
     // Null only for rows written before the mode was recorded, and for adopted ones we never
@@ -392,6 +393,7 @@ export class ReopenAndAttach {
       providerHome,
       profileId,
       connection,
+      renewal,
       launchGave,
       promptStart:
         kept === null ? this.host.keptStart(instructions, model) : { from: kept.ordinal },

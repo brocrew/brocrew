@@ -1,21 +1,16 @@
-import type { AgentRuntime } from '@brobot2/runtime'
 import type { Provider } from '@brobot2/shared'
-import { providerAuthFromHomes } from '../providers'
-import { homeStrategyFor, legacyAuthOperations, runtimeFactoryFor } from '../providers'
-import type { ProviderAuthOps, ProviderHomeSeams, ProviderRuntimeSeams } from '../providers'
 import type { ProviderHomePaths } from '@brobot2/runtime/provider-module'
 import {
   DEFAULT_PROFILE_ID,
   assertProfileMayBeOpened,
   listProfileIds,
   providerHomesRoot,
-  type ProviderHomeIdentity,
 } from '../profiles'
 import { deriveProviderHome } from './folders'
 
 export { deriveProviderHome }
 
-export type { ProviderAuthOps, ProviderHomeSeams, ProviderRuntimeSeams } from '../providers'
+export type { ProviderAuthOps } from '../providers'
 
 /**
  * The app-layer half of provider-home isolation: the runtime owns the *mechanism*
@@ -33,33 +28,4 @@ export function homePathsForProvider(userData: string, provider: Provider): Prov
     profiles: () => listProfileIds(userData),
     assertMayOpen: (profileId) => assertProfileMayBeOpened(profileId, listProfileIds(userData)),
   }
-}
-
-export async function prepareProviderHome(
-  userData: string,
-  identity: ProviderHomeIdentity,
-  seams: ProviderHomeSeams = {},
-): Promise<string> {
-  const strategy = homeStrategyFor(
-    identity.provider,
-    homePathsForProvider(userData, identity.provider),
-    seams,
-  )
-  return await strategy.prepare(identity.profileId)
-}
-
-export function createProviderRuntime(
-  provider: Provider,
-  seams: ProviderRuntimeSeams,
-): AgentRuntime {
-  return runtimeFactoryFor(provider, seams)()
-}
-
-export function createProviderAuthOps(
-  userData: string,
-  seams: Omit<ProviderRuntimeSeams, 'claudeProgram'>,
-): ProviderAuthOps {
-  return providerAuthFromHomes(
-    legacyAuthOperations((provider) => homePathsForProvider(userData, provider), seams),
-  )
 }

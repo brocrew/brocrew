@@ -40,6 +40,7 @@ export interface ReopenAndAttachHost {
   ): Promise<{
     readonly home: string
     readonly loginRenewed: boolean
+    readonly renewal: HostedSession['renewal']
     readonly runtime: AgentRuntime
   }>
   now(): number

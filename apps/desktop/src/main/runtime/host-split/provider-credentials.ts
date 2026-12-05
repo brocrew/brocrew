@@ -283,21 +283,8 @@ export class ProviderCredentials {
    */
   linkOlderConversations(): void {
     for (const provider of SUPPORTED_PROVIDERS) {
-      // An older conversation never ran on an added connection, so it is not linked to one.
-      const asked = this.deps.door.chosen(provider)
-      const unchosen =
-        additionalConnectionId(provider, asked.id) === undefined
-          ? asked
-          : this.deps.door.chosen(provider, compatibilityConnectionId(provider, 'sign-in'))
-      const savedAt = this.deps.apiKeys?.status(provider).setAt ?? null
-      const since = this.host.aKeyIsSaved(provider, unchosen) ? null : savedAt
-      this.deps.store.linkUnrecordedConversations(
-        provider,
-        unchosen.id,
-        since === null
-          ? undefined
-          : { connectionId: compatibilityConnectionId(provider, 'api-key'), since },
-      )
+      const { connectionId, keySince } = this.deps.door.unrecorded(provider)
+      this.deps.store.linkUnrecordedConversations(provider, connectionId, keySince)
     }
   }
 

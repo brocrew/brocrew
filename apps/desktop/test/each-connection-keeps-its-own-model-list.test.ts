@@ -40,7 +40,11 @@ function rig(
     () => {},
     String,
     undefined,
-    { of, revision: (...asked) => revisions.get(asked[1] ?? '') ?? 0 },
+    {
+      of,
+      builtIns: () => [signIn, key],
+      revision: (...asked) => revisions.get(asked[1] ?? '') ?? 0,
+    },
   )
   const ids = async (connectionId?: string): Promise<string[]> =>
     (await holder.modelList('codex', DEFAULT_PROFILE_ID, connectionId)).models.map((one) => one.id)

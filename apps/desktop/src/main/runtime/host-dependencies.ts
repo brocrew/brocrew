@@ -18,7 +18,6 @@ import type { UpdateProviderConnectionInput } from '../../shared/provider-connec
 import type { ArchivedConversations } from '../archived-file'
 import type { InstructionContext, TheBuildRunning } from './factory-text'
 import type { MessagePathPlace } from '../message-paths'
-import type { LoginRenewalOperations } from '@brobot2/runtime/provider-module'
 import type { DoorOfTheHost, ProviderAuthOps } from '../providers'
 import type { ApiKeys } from '../connections/secrets'
 import type { SignInChanges } from '../sign-in-changes'
@@ -90,11 +89,6 @@ export interface RuntimeHostDeps {
    * skills of one reading and the core of another. Absent: no pack.
    */
   readTextPack?: () => TextPackRead
-  /**
-   * Has the person's own Claude Code renew their login when it needs renewing, so a conversation that
-   * stopped on an expired login can reopen on the renewed one. Absent: nothing is renewed here.
-   */
-  loginRenewal?: (provider: Provider) => LoginRenewalOperations | undefined
   /**
    * The person's own Claude Code by its full path, or `null` when none is installed: what the setup
    * steps and a refused start tell them to run. Asked when it is said. Absent: `null`.

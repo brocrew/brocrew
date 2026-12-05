@@ -136,8 +136,20 @@ export function fixture(
     },
   )
   Reflect.set(deps, 'prepareProviderLaunch', prepared)
-  host = new RuntimeHost(withADoor(deps))
-  return { store, prepare, create, connectionFor, revision, state, deps, rawRuntimes, prepared }
+  const built = withADoor(deps)
+  host = new RuntimeHost(built)
+  return {
+    door: built.door!,
+    store,
+    prepare,
+    create,
+    connectionFor,
+    revision,
+    state,
+    deps,
+    rawRuntimes,
+    prepared,
+  }
 }
 
 export function authOperations(

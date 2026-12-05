@@ -7227,6 +7227,7 @@ export class RuntimeHost implements LiveHost {
   ): Promise<{
     readonly home: string
     readonly loginRenewed: boolean
+    readonly renewal: HostedSession['renewal']
     readonly runtime: AgentRuntime
   }> {
     const key = profileSignInKey(provider, profileId)
@@ -7253,6 +7254,7 @@ export class RuntimeHost implements LiveHost {
     return {
       home: launched.folder,
       loginRenewed: renewedForIt || launched.loginRenewed === true,
+      renewal: launched.renewal,
       runtime: launched.runtime,
     }
   }
@@ -7342,6 +7344,7 @@ export class RuntimeHost implements LiveHost {
     const {
       home: providerHome,
       loginRenewed,
+      renewal,
       runtime: rawRuntime,
     } = await this.prepareAHome(input.provider, profileId, id, connection)
     // ⛔ **Asked again now the home exists, because the first answer was about a different disk**
@@ -7497,6 +7500,7 @@ export class RuntimeHost implements LiveHost {
       providerHome,
       profileId,
       connection,
+      renewal,
       launchGave,
       promptStart: this.keptStart(instructions, model),
       createdApprovalMode: approvalMode,

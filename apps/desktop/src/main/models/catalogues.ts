@@ -2,7 +2,7 @@ import {
   // ⚑ **D-042 · R1 — a provider's own default, by name**, where no list need be read to know it.
   theDefaultByName,
 } from '@brobot2/runtime'
-import { additionalConnectionId, compatibilityConnectionId, type Provider } from '@brobot2/shared'
+import { additionalConnectionId, type Provider } from '@brobot2/shared'
 import {
   agentName,
   DEFAULT_PROFILE_ID,
@@ -58,6 +58,11 @@ interface CatalogueVersion {
 /** Which connection an unnamed ask is on, and a number that moves when a connection changes. */
 export interface CatalogueConnections {
   of(provider: Provider): string | undefined
+  /**
+   * The built-in connections, whose changes also move the list read with none resolved; the first
+   * is the one whose list stands in before any such read.
+   */
+  builtIns(provider: Provider): readonly string[]
   /** With no connection resolved, that of the route a launch takes. */
   revision(provider: Provider, connectionId: string | undefined): number
 }
@@ -506,13 +511,13 @@ export class ModelCatalogues {
     const lists: ListsAsLastRead = {}
     for (const provider of Object.keys(PROVIDER_NAME) as Provider[]) {
       // Nothing is resolved here: an unnamed list is the one the default was last read on, and
-      // before any unnamed read, the one a window read on the sign-in.
+      // before any unnamed read, the one Connections says stands in.
       const asked =
         (provider === selectedProvider ? connectionId : undefined) ?? this.lastDefault.get(provider)
       const read =
         answered(this.probeAt(provider, asked)) ??
         (asked === undefined
-          ? answered(this.probeAt(provider, compatibilityConnectionId(provider, 'sign-in')))
+          ? answered(this.probeAt(provider, this.connections?.builtIns(provider)[0]))
           : undefined)
       if (read !== undefined) lists[provider] = this.theListOf(provider, read).rows
     }
@@ -794,10 +799,8 @@ export class ModelCatalogues {
       const own = this.catalogueKey(provider, connectionId)
       return additionalConnectionId(provider, connectionId) === undefined ? [provider, own] : [own]
     }
-    const builtIn = (['sign-in', 'api-key'] as const).map((method) =>
-      this.catalogueKey(provider, compatibilityConnectionId(provider, method)),
-    )
-    return [provider, ...builtIn]
+    const builtIns = this.connections?.builtIns(provider) ?? []
+    return [provider, ...builtIns.map((id) => this.catalogueKey(provider, id))]
   }
 
   private connectionAsked(provider: Provider, connectionId?: string): string | undefined {

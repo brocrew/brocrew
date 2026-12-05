@@ -122,7 +122,7 @@ interface EventDeliveryHost {
   whatItsTurnWasFor(session: HostedSession): WhatAFailedTurnWasFor
 }
 
-type EventDeliveryDeps = Pick<RuntimeHostDeps, 'store' | 'loginRenewal'>
+type EventDeliveryDeps = Pick<RuntimeHostDeps, 'store'>
 
 /** Delivery of one provider event to its session: the ledger, the sinks and what the event sets off. */
 export class EventDelivery {
@@ -277,7 +277,7 @@ export class EventDelivery {
         !this.host.aKeyIsSaved(session.provider, session.connection) &&
         session.itRetriedRejectedLogin !== true &&
         session.diedOnAStaleSignIn !== true &&
-        this.deps.loginRenewal?.(session.provider)?.renewRejected !== undefined
+        session.renewal?.renewRejected !== undefined
       if (
         (event.cause === 'auth_stale' && session.itRetriedRejectedLogin !== true) ||
         canRenewRejected

@@ -10,6 +10,7 @@ import {
 import { type RuntimeEventSink, type Caller } from '../conversation-caller'
 import type { PreparedBuiltInSkills } from '../../skills/prepare-built-in-skills'
 import type { ContextReading, ProviderCommandAnswer, SessionHandle } from '@brobot2/runtime'
+import type { LoginRenewalOperations } from '@brobot2/runtime/provider-module'
 import { type Provider, type ProviderConnection, type SessionStatus } from '@brobot2/shared'
 import type {
   ReportedModel,
@@ -92,6 +93,8 @@ export interface LiveHistoryState {
 
 interface HostedSession extends LiveHistoryState {
   readonly connection: ProviderConnection
+  /** How the login this life started on is renewed; absent where it runs on a key or none renews. */
+  readonly renewal?: LoginRenewalOperations
   readonly nextConnectionPick: () => SessionSettingsDisclosure['nextConnection']
   readonly currentProviderLimits: () => ProviderLimitDisclosure
   readonly id: string

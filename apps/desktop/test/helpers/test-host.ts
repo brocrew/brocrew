@@ -1,4 +1,5 @@
 import type { AgentRuntime } from '@brobot2/runtime'
+import type { LoginRenewalOperations } from '@brobot2/runtime/provider-module'
 import { compatibilityConnectionId, type Provider, type ProviderConnection } from '@brobot2/shared'
 import {
   preparedOnARenewedLogin,
@@ -25,6 +26,7 @@ export type TestHostDeps = Omit<
     profileId: string,
     connectionId?: string,
   ): string | Promise<string>
+  loginRenewal?(provider: Provider): LoginRenewalOperations | undefined
   /** The saved connections of the door made here; each provider's sign-in when left out. */
   records?: readonly ProviderConnection[]
   /** Whether a conversation with nothing picked runs on the provider's built-in key. */
@@ -76,12 +78,14 @@ export function doorOver(deps: TestHostDeps): HostDoor & DoorOfTheHost {
     ) => {
       const record = recordOf(connectionId)
       const { provider } = record
+      const renewal = record.authMethod === 'api-key' ? undefined : deps.loginRenewal?.(provider)
       const { home, loginRenewed } = await preparedOnARenewedLogin(
-        record.authMethod === 'api-key' ? undefined : deps.loginRenewal?.(provider),
+        renewal,
         async () => deps.prepareProviderHome!(provider, profileId),
         owned,
       )
-      return { folder: home, runtime: deps.createRuntime!(provider), revision: 0, loginRenewed }
+      const runtime = deps.createRuntime!(provider)
+      return { folder: home, runtime, revision: 0, loginRenewed, renewal }
     },
   }
 }

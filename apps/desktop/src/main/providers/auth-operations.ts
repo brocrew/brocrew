@@ -1,10 +1,6 @@
 import type { AuthState, ReprovisionOutcome } from '@brobot2/runtime'
 import type { Provider, ProviderConnection } from '@brobot2/shared'
-import type {
-  LoginRenewalOperations,
-  ProviderSignIn,
-  SignInCopySource,
-} from '@brobot2/runtime/provider-module'
+import type { ProviderSignIn, SignInCopySource } from '@brobot2/runtime/provider-module'
 
 /**
  * The three credential gestures a person can make about a profile home (098), composed here for the
@@ -16,7 +12,6 @@ import type {
  * `codex-login.ts` for the measurement of why re-copying breaks again.
  */
 export interface ProviderAuthOps {
-  loginRenewal?(provider: Provider): LoginRenewalOperations | undefined
   /** An explicit user gesture may make a bounded model call; ordinary checks do not. */
   probe?(
     provider: Provider,

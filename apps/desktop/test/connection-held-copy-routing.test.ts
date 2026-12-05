@@ -9,7 +9,7 @@ import {
   codexSignInTagIn,
 } from '@brobot2/runtime/codex'
 import { codexAuth } from '../src/main/connections/codex/by-connection'
-import { providerAuthFromHomes } from '../src/main/providers'
+import { providerAuthFromModules } from '../src/main/providers'
 import type { Provider, ProviderConnection } from '@brobot2/shared'
 import type { ProviderAuthOps } from '../src/main/providers/auth-operations'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
@@ -299,7 +299,10 @@ for (const method of ['sign-in', 'api-key'] as const) {
       },
       { command: noHome },
     )
-    const bound = providerAuthFromHomes({ claude: native, codex: native })
+    const bound = providerAuthFromModules({
+      claude: { auth: native },
+      codex: { auth: native },
+    } as never)
     const selected: ProviderConnection = {
       ...f.a,
       authMethod: method,

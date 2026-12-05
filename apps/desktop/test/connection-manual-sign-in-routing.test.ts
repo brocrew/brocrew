@@ -8,7 +8,7 @@ import type { ProviderSignIn } from '@brobot2/runtime/provider-module'
 import type { ProviderAuthOps } from '../src/main/providers/auth-operations'
 import type { ProviderHomePaths } from '../src/main/providers/module'
 import { codexAuth } from '../src/main/connections/codex/by-connection'
-import { providerAuthFromHomes } from '../src/main/providers'
+import { providerAuthFromModules } from '../src/main/providers'
 import {
   listProviderConnections,
   ProviderConnectionUnavailable,
@@ -78,7 +78,7 @@ function fixture(held = false) {
     })
   choose(b.id)
   const selected = vi.fn((provider: Provider, id?: string | null) => {
-    const row = [a, b, api].find(
+    const row = [a, b, api, subscription!].find(
       (one) => one.provider === provider && (one.id === id || one.name === id),
     )
     if (!row) throw new ProviderConnectionUnavailable()
@@ -138,6 +138,7 @@ function fixture(held = false) {
       ...(id === undefined ? {} : { connectionId: id }),
     })
   return {
+    subscription,
     a,
     b,
     api,
@@ -175,15 +176,20 @@ for (const alias of [false, true]) {
   })
 }
 
-it('omitted manual sign-in retains old claim/start arities and signal position', async () => {
+it('an omitted manual sign-in means the provider’s sign-in', async () => {
   const f = fixture()
   expect(await f.run()).toMatchObject({ success: true })
-  expect(f.selected).not.toHaveBeenCalled()
+  expect(f.selected).toHaveBeenCalledExactlyOnceWith('codex', 'codex:sign-in')
   expect(f.credentialHome.mock.calls).toEqual([
     ['codex', 'fern'],
     ['codex', 'fern'],
   ])
-  expect(f.start).toHaveBeenCalledExactlyOnceWith('codex', 'fern', expect.any(AbortSignal))
+  expect(f.start).toHaveBeenCalledExactlyOnceWith(
+    'codex',
+    'fern',
+    expect.any(AbortSignal),
+    f.subscription,
+  )
 })
 for (const invalid of ['unknown', 'provider'] as const) {
   it(`${invalid} sign-in selection fails before port/home claims, browser or invalidation`, async () => {
@@ -316,7 +322,10 @@ function nativeFixture(status: 'saved' | 'throws' | 'unset') {
     command,
     key: { isSaved: keyPresence, current: f.unexpected, change: async () => f.unexpected() },
   })
-  const bound = providerAuthFromHomes({ claude: native, codex: native })
+  const bound = providerAuthFromModules({
+    claude: { auth: native },
+    codex: { auth: native },
+  } as never)
   const direct: HomeStart = native.signIn.bind(native)
   const forwarded: Start = bound.signIn.bind(bound)
   return { ...f, keyPresence, homeOf, command, transport, login, direct, forwarded }

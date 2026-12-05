@@ -10,7 +10,7 @@ import { ProviderConnectionUnavailable } from '../src/main/connections/records'
 import type { ProviderAuthOps } from '../src/main/providers/auth-operations'
 import type { ProviderHomePaths } from '../src/main/providers/module'
 import { codexAuth } from '../src/main/connections/codex/by-connection'
-import { providerAuthFromHomes } from '../src/main/providers'
+import { providerAuthFromModules } from '../src/main/providers'
 import { deriveProviderHome } from '../src/main/connections/homes'
 import { claimResource } from '../src/main/runtime/held-resources'
 import { aServiceWorld, type AServiceWorld } from './helpers/a-service-world'
@@ -86,10 +86,13 @@ function fixture() {
     },
   )
   const resolve = vi.fn((provider: Provider, id?: string | null) => {
-    const row = rows.find((one) => one.provider === provider && (one.id === id || one.name === id))
+    const row = [...rows, signIn].find(
+      (one) => one.provider === provider && (one.id === id || one.name === id),
+    )
     if (!row) throw new ProviderConnectionUnavailable()
     return row
   })
+  const signIn = { ...a, id: 'codex:sign-in', name: 'subscription' }
   const invalidates = vi.fn()
   host = new RuntimeHost(
     withADoor({
@@ -121,6 +124,7 @@ function fixture() {
       ...(id === undefined ? {} : { connectionId: id }),
     })
   return {
+    signIn,
     a,
     b,
     home,
@@ -150,12 +154,12 @@ for (const alias of [false, true]) {
   })
 }
 
-it('an omitted re-copy selection retains old claim and writer arities without resolving a default', async () => {
+it('an omitted re-copy means the provider’s sign-in', async () => {
   const f = fixture()
   expect(await f.run()).toBe('replaced')
-  expect(f.resolve).not.toHaveBeenCalled()
+  expect(f.resolve).toHaveBeenCalledExactlyOnceWith('codex', 'codex:sign-in')
   expect(f.credentialHome).toHaveBeenCalledExactlyOnceWith('codex', 'fern')
-  expect(f.recopy).toHaveBeenCalledExactlyOnceWith('codex', 'fern')
+  expect(f.recopy).toHaveBeenCalledExactlyOnceWith('codex', 'fern', undefined, undefined, f.signIn)
   expect(readFileSync(f.file(), 'utf8')).toBe(f.fresh)
 })
 
@@ -214,7 +218,10 @@ async function nativeFixture(status: 'saved' | 'throws' | 'unset') {
   expect((await (await native.signIn('fern', undefined, f.a)).completed).success).toBe(true)
   homeOf.mockClear()
   keyPresence.mockClear()
-  const bound = providerAuthFromHomes({ claude: native, codex: native })
+  const bound = providerAuthFromModules({
+    claude: { auth: native },
+    codex: { auth: native },
+  } as never)
   const direct: HomeAuthOperations['reprovision'] = native.reprovision.bind(native)
   const forwarded: ProviderAuthOps['reprovision'] = bound.reprovision.bind(bound)
   return { ...f, keyPresence, homeOf, machineAuthPath, direct, forwarded }

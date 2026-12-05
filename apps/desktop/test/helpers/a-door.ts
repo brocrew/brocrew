@@ -1,9 +1,11 @@
 import { join } from 'node:path'
 import type { AgentRuntime } from '@brobot2/runtime'
+import type { LoginRenewalOperations } from '@brobot2/runtime/provider-module'
 import { FakeRuntime } from '@brobot2/runtime/testing'
 import { KeyRefusals } from '../../src/main/connections/key-refusals'
 import { reachedByTheProgramLogin } from '../../src/main/connections/program-login'
 import { ownStandingOf, type SavedKeys } from '../../src/main/connections/saved-key-standing'
+import { unrecordedRanOn } from '../../src/main/connections/unrecorded'
 import { compatibilityConnectionId, type Provider, type ProviderConnection } from '@brobot2/shared'
 import {
   preparedOnARenewedLogin,
@@ -35,6 +37,17 @@ function keyed(records: readonly ProviderConnection[], connectionId: string): bo
       if (connectionId === compatibilityConnectionId(provider, method)) return method === 'api-key'
   return undefined
 }
+
+/** The provider's one kind that signs in, as the real face lists it. */
+const aSignInKind: DoorOfTheHost['connections']['kinds'] = (provider) => [
+  {
+    id: `${provider}-subscription`,
+    label: 'Subscription',
+    fields: [],
+    signIn: true,
+    connectionId: compatibilityConnectionId(provider, 'sign-in'),
+  },
+]
 
 const notInThisTest = (what: string) => (): never => {
   throw new Error(`This test's door has no ${what}`)
@@ -90,6 +103,7 @@ export function aDoor(
       reachedByTheProgramLogin(records.filter((one) => one.provider === provider)),
     keyRefusals: new KeyRefusals(),
     ownStanding: (connectionId) => ownStandingOver(door, undefined)(connectionId),
+    unrecorded: (provider) => ({ connectionId: compatibilityConnectionId(provider, 'sign-in') }),
     launch: async (connectionId, profileId) => ({
       runtime: new FakeRuntime(saved(connectionId).provider),
       folder: folder(connectionId, profileId),
@@ -98,7 +112,7 @@ export function aDoor(
     folder,
     connections: {
       list: notInThisTest('connection list'),
-      kinds: notInThisTest('connection kinds'),
+      kinds: aSignInKind,
       add: notInThisTest('add'),
       update: notInThisTest('update'),
       remove: notInThisTest('remove'),
@@ -112,6 +126,7 @@ export function aDoor(
 
 /** The separate pieces an older host test gives in place of a door. */
 export interface DoorPieces {
+  loginRenewal?: (provider: Provider) => LoginRenewalOperations | undefined
   createRuntime?(provider: Provider): AgentRuntime
   prepareProviderHome?(
     provider: Provider,
@@ -141,6 +156,7 @@ export function withADoor(
     listConnections,
     prepareProviderLaunch,
     door: given,
+    loginRenewal,
     ...host
   } = deps
   if (asked === undefined && given !== undefined) return { ...host, door: given }
@@ -158,7 +174,13 @@ export function withADoor(
         { recorded: () => listConnections?.() ?? [], runsOnAKey, keyRefusals },
         host.apiKeys,
       ),
-      connections: { list: () => [], kinds: () => [] },
+      connections: { list: () => [], kinds: aSignInKind },
+      unrecorded: (provider) =>
+        unrecordedRanOn(
+          provider,
+          (id) => (id === undefined ? connectionFor(provider) : connectionFor(provider, id)),
+          host.apiKeys?.status(provider).setAt ?? null,
+        ),
       chosen: (provider, recorded) => {
         // An omitted choice stays omitted: a test asserts how it was asked.
         const record =
@@ -179,7 +201,7 @@ export function withADoor(
       launch: async (connectionId, profileId, owned) => {
         const record = chosen.get(connectionId)!
         const renewal =
-          record.authMethod === 'api-key' ? undefined : host.loginRenewal?.(record.provider)
+          record.authMethod === 'api-key' ? undefined : loginRenewal?.(record.provider)
         let runtime: AgentRuntime | undefined
         const { home, loginRenewed } = await preparedOnARenewedLogin(
           renewal,
@@ -195,7 +217,7 @@ export function withADoor(
           },
           owned,
         )
-        return { runtime: runtime!, folder: home, revision: 0, loginRenewed }
+        return { runtime: runtime!, folder: home, revision: 0, loginRenewed, renewal }
       },
     },
   }
