@@ -14,7 +14,8 @@ import {
   type UsageProviderNames,
 } from '../lib/usage-limit'
 import { useMinuteClock } from './useMinuteClock'
-import { takesAKey, useConnectionKinds } from './useConnectionKinds'
+import { takesAKey } from '../lib/connection-kinds'
+import { useConnectionKinds } from './useConnectionKinds'
 import { useClientProviders } from '../client-provider/injection'
 import type { ConnectionView } from '../../../shared/connection-views'
 import { useProviderUsage } from './useProviderUsage'

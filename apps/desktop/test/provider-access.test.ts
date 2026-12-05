@@ -65,11 +65,8 @@ describe('the list and provider controls share one serialized login reading', ()
       profileId: DEFAULT_PROFILE_ID,
       connectionId: 'claude:sign-in',
     })
-    expect(runtime.apiKeyStatus).toHaveBeenCalledTimes(2)
-    expect(runtime.apiKeyStatus.mock.calls).toEqual([
-      [{ provider: 'claude' }],
-      [{ provider: 'claude' }],
-    ])
+    // A check no longer reads the key to choose a connection.
+    expect(runtime.apiKeyStatus).toHaveBeenCalledExactlyOnceWith({ provider: 'claude' })
     expect(access.auth.value).toMatchObject({ state: 'usable', login: 'account' })
     expect(access.keyStatus.value).toMatchObject({ set: false })
     expect(changed).not.toHaveBeenCalled()

@@ -1,5 +1,5 @@
 import { computed, ref, shallowRef } from 'vue'
-import { useConnectionKinds } from '../composables/useConnectionKinds'
+import { connectionKindsOf } from './connection-kinds'
 import type { ApiKeyStatus, AuthState, Provider } from '../../../shared/runtime-ipc'
 import type { ClientProviderApi } from '../../../shared/client-provider-api'
 import { DEFAULT_PROFILE_ID } from '../../../shared/runtime-ipc'
@@ -43,7 +43,7 @@ export function createProviderAccess(
     return id === undefined ? {} : { connectionId: id }
   }
 
-  const kinds = () => useConnectionKinds(bridge())
+  const kinds = () => connectionKindsOf(bridge())
   const marked = shallowRef<{ provider: Provider; id: string | undefined } | null>(null)
   /** The host marks no connection while none is set up: the sign-in is then the one to ask about. */
   function defaultId(): string | undefined {
