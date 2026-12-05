@@ -44,6 +44,25 @@ const paths = (root: string, installId = id) => {
   return { directory, intents: join(directory, 'intents') }
 }
 
+/** The history the previous ledger left after `last` revisions, written straight to disk. */
+async function legacyHistory(root: string, installId: string, last: number) {
+  const { intents } = paths(root, installId)
+  await new PreviousLedger(root).reserve(installId, 0, proposal)
+  let previous = digest(await readFile(join(intents, '00000001.json')))
+  for (let revision = 2; revision <= last; revision++) {
+    const bytes = Buffer.from(
+      JSON.stringify({ format: 1, installId, revision, previous, proposal }),
+    )
+    await writeFile(join(intents, String(revision).padStart(8, '0') + '.json'), bytes, {
+      mode: 0o400,
+    })
+    previous = digest(bytes)
+  }
+  const floor = join(root, 'profile-apply', installId + '.floor')
+  await unlink(floor)
+  await writeFile(floor, String(last), { mode: 0o400 })
+}
+
 async function upgradedFixture(root: string, installId = id) {
   const ledger = new PluginProfileLedger(root)
   await new PreviousLedger(root).reserve(installId, 0, proposal)
@@ -91,22 +110,8 @@ describe.skipIf(process.platform === 'win32')('bounded durable configuration led
   it('consumes a checkpoint after a full legacy history without resetting revision', async () => {
     const f = await fixture()
     const ledger = new PluginProfileLedger(f.root)
-    await new PreviousLedger(f.root).reserve(id, 0, proposal)
-    let previous = digest(await readFile(join(paths(f.root).intents, '00000001.json')))
-    for (let revision = 2; revision <= 4096; revision++) {
-      const bytes = Buffer.from(
-        JSON.stringify({ format: 1, installId: id, revision, previous, proposal }),
-      )
-      await writeFile(
-        join(paths(f.root).intents, String(revision).padStart(8, '0') + '.json'),
-        bytes,
-        { mode: 0o400 },
-      )
-      previous = digest(bytes)
-    }
+    await legacyHistory(f.root, id, 4096)
     const floor = join(f.root, 'profile-apply', id + '.floor')
-    await unlink(floor)
-    await writeFile(floor, '4096', { mode: 0o400 })
     expect(await ledger.revision(id)).toBe(4096)
     await expect(new PreviousLedger(f.root).reserve(id, 4096, proposal, 1)).rejects.toThrow()
     await ledger.reserve(id, 4096)
@@ -127,7 +132,10 @@ describe.skipIf(process.platform === 'win32')('bounded durable configuration led
         tabs: [],
       }))
       const screen = await client.screen(plugin)
-      await upgradedFixture(f.root, active.installId)
+      // Apply for real only across the ceiling; the revisions before it are only history.
+      const history = 4000
+      await legacyHistory(f.root, active.installId, history)
+      const applies = 4100 - history + 1
       const fetch = vi.fn(async () => Response.json({ applied: true }))
       vi.stubGlobal('fetch', fetch)
       const change =
@@ -135,14 +143,14 @@ describe.skipIf(process.platform === 'win32')('bounded durable configuration led
           ? { action: 'set-enabled', profile: 'fern', enabled: true }
           : { action: 'set-prefix', enabled: false }
       const signal = new AbortController().signal
-      for (let revision = 1; revision <= 4100; revision++) {
+      for (let revision = history; revision <= 4100; revision++) {
         await screen.peer.proposeConfig(change, revision, screen.binding, signal)
-        if (revision === 64 || revision % 64 === 0)
+        if (revision % 64 === 0)
           expect(
             (await readdir(paths(f.root, active.installId).intents)).length,
           ).toBeLessThanOrEqual(64)
       }
-      expect(fetch).toHaveBeenCalledTimes(4100)
+      expect(fetch).toHaveBeenCalledTimes(applies)
       expect(await screen.peer.read({}, 0, screen.binding, signal)).toMatchObject({
         configRevision: 4101,
       })
@@ -160,11 +168,11 @@ describe.skipIf(process.platform === 'win32')('bounded durable configuration led
         expect(await screen.peer.read({}, 0, screen.binding, signal)).toMatchObject({
           configRevision: 4102,
         })
-      expect(fetch).toHaveBeenCalledTimes(4101)
+      expect(fetch).toHaveBeenCalledTimes(applies + 1)
       await expect(
         screen.peer.proposeConfig(change, 4101, screen.binding, signal),
       ).rejects.toThrow()
-      expect(fetch).toHaveBeenCalledTimes(4101)
+      expect(fetch).toHaveBeenCalledTimes(applies + 1)
     },
     360_000,
   )
