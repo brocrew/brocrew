@@ -94,6 +94,7 @@ interface AgentKnowledgeAndSettingsHost {
   record(session: HostedSession, write: () => void, table?: string): void
   slots(): ReadonlyMap<string, SessionSlot>
   theProviderOfConversation(conversation: string): Provider | null
+  theUnnamedBesideAKey(provider: Provider): string | undefined
   runningAs(sessionId: string): GivingConversation | null
   theWorldMoved(what: RuntimeChangeMessage['what']): void
 }
@@ -392,7 +393,7 @@ export class AgentKnowledgeAndSettings {
   private async setUpConnections(
     provider: Provider,
     profileId: string,
-    judged: { readonly connectionId?: string; readonly auth: AuthState },
+    judged: { readonly connectionId?: string; readonly answers?: string; readonly auth: AuthState },
   ): Promise<OfferedConnection[]> {
     const key = await this.host.apiKeyStatus(provider)
     const agents = this.deps.store.modelChoiceOf(profileId)
@@ -405,15 +406,9 @@ export class AgentKnowledgeAndSettings {
         row.provider === provider &&
         (key.set || row.authMethod !== 'api-key' || recorded.has(row.id)),
     )
-    // With no connection asked, the answer already judged is the unchosen connection's.
-    const alreadyJudged = judged.connectionId ?? this.deps.connectionFor?.(provider)?.id
     const standing = async (row: ProviderConnection): Promise<AuthState> => {
-      const isKey = row.authMethod === 'api-key'
-      // With no key saved, an unnamed check asked a sign-in, so its answer is not the key's.
-      const judgedIt =
-        row.id === alreadyJudged && (!isKey || key.set || judged.connectionId !== undefined)
-      if (judgedIt) return judged.auth
-      if (isKey) return keyConnectionAuth(key)
+      if (row.id === judged.answers) return judged.auth
+      if (row.authMethod === 'api-key') return keyConnectionAuth(key)
       return this.host.checkProviderAuth(provider, profileId, false, row.id)
     }
     const judge = async (row: ProviderConnection) => ({ ...row, auth: await standing(row) })
@@ -436,14 +431,19 @@ export class AgentKnowledgeAndSettings {
       selected === undefined
         ? await this.host.modelList(provider, profileId)
         : await this.host.modelList(provider, profileId, selected)
+    const named = selected ?? this.host.theUnnamedBesideAKey(provider)
+    const unnamed = named === undefined ? this.deps.connectionFor?.(provider) : undefined
+    // Settled before the check waits. An unnamed check asks a sign-in, so it never answers a key.
+    const answers = named ?? (unnamed?.authMethod === 'api-key' ? undefined : unnamed?.id)
     const auth =
-      selected === undefined
+      named === undefined
         ? await this.host.checkProviderAuth(provider, profileId)
-        : await this.host.checkProviderAuth(provider, profileId, false, selected)
+        : await this.host.checkProviderAuth(provider, profileId, false, named)
     const choices = launchChoicesFor(list, auth)
     if (this.deps.listConnections === undefined) return choices
     const connections = await this.setUpConnections(provider, profileId, {
       ...(selected === undefined ? {} : { connectionId: selected }),
+      ...(answers === undefined ? {} : { answers }),
       auth,
     })
     const preferred = this.freshConnectionId(provider, profileId, selected)

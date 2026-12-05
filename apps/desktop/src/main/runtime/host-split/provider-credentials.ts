@@ -503,7 +503,7 @@ export class ProviderCredentials {
   }
 
   /** With a key saved, an unnamed check is of what a new conversation runs on: key or sign-in. */
-  private theUnnamedBesideAKey(provider: Provider): string | undefined {
+  theUnnamedBesideAKey(provider: Provider): string | undefined {
     if (!this.host.aKeyIsSaved(provider)) return undefined
     return this.deps.connectionFor?.(provider)?.id
   }

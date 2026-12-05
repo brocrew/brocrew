@@ -11902,6 +11902,7 @@ export class RuntimeHost implements LiveHost {
     modelList: (...args) => this.modelList(...args),
     slots: () => this.slots,
     theProviderOfConversation: (conversation) => this.theProviderOfConversation(conversation),
+    theUnnamedBesideAKey: (name) => this.providerCredentials.theUnnamedBesideAKey(name),
     record: (...args) => this.record(...args),
     runningAs: (sessionId) => this.runningAs(sessionId),
     theWorldMoved: (what) => this.theWorldMoved(what),
