@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { resolveProviderConnection } from '../src/main/connections/records'
 import type { AppDatabase } from '../src/main/db/connection'
-import type { RuntimeHost, RuntimeHostDeps } from '../src/main/runtime/runtime-host'
+import type { RuntimeHost } from '../src/main/runtime/runtime-host'
+import type { DoorPieces } from './helpers/a-door'
 import { acceptedGive, aServiceWorld, callAs, type AServiceWorld } from './helpers/a-service-world'
 
 /**
@@ -23,7 +24,7 @@ afterEach(async () => {
   vi.restoreAllMocks()
 })
 
-function asTheAppResolves(db: () => AppDatabase): NonNullable<RuntimeHostDeps['connectionFor']> {
+function asTheAppResolves(db: () => AppDatabase): NonNullable<DoorPieces['connectionFor']> {
   return (provider, connectionId) =>
     resolveProviderConnection(db(), {
       provider,

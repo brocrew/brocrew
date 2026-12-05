@@ -1,6 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import { resolveProviderConnection } from '../src/main/connections/records'
 import type { RuntimeHost, RuntimeHostDeps } from '../src/main/runtime/runtime-host'
+import { withADoor, type DoorPieces } from './helpers/a-door'
 import { local } from './lib/scheduled-wall-time'
 import { aWakeUpWorld } from './lib/wake-up-world'
 import { ONE_SHOT_A } from './scheduled-jobs-clock-fixture'
@@ -9,7 +10,7 @@ import { waitFor } from './scheduled-jobs-provider-fixture'
 const world = aWakeUpWorld()
 
 it('a start made for a scheduled job makes no conversation and runs on the one recorded', async () => {
-  const connectionFor = vi.fn<NonNullable<RuntimeHostDeps['connectionFor']>>(
+  const connectionFor = vi.fn<NonNullable<DoorPieces['connectionFor']>>(
     (provider, connectionId) =>
       resolveProviderConnection(world.db, {
         provider,
@@ -19,7 +20,8 @@ it('a start made for a scheduled job makes no conversation and runs on the one r
       }),
   )
   const linked = (host: RuntimeHost): void => {
-    ;(Reflect.get(host, 'deps') as RuntimeHostDeps).connectionFor = connectionFor
+    const deps = Reflect.get(host, 'deps') as RuntimeHostDeps
+    deps.door = withADoor({ ...deps, connectionFor }).door
   }
   const rows = (): unknown[] =>
     world.db.prepare('SELECT id, connection_id FROM provider_session').all()
