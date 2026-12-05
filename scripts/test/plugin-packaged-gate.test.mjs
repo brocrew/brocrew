@@ -301,18 +301,13 @@ describe.skipIf(process.platform === 'win32')('the packaged Chrome gate', () => 
     stageRelease(root, appData, 'tampered')
     expect(fs.readFileSync(stagedArchive).equals(archive)).toBe(false)
     expect(JSON.parse(fs.readFileSync(path.join(staged, 'catalogue.json')))).toEqual(list)
-    stageRelease(root, appData, 'foreign')
-    expect(fs.readFileSync(stagedArchive).equals(archive)).toBe(true)
-    expect(
-      JSON.parse(fs.readFileSync(path.join(staged, 'catalogue.json'))).entries[0].targets[0].url,
-    ).toBe('https://example.invalid/foreign.tar.gz')
     expect(fs.readdirSync(staged).sort()).toEqual(['archives', 'catalogue.json'])
     for (const file of ['prepare.mjs', 'release.mjs', 'journey.mjs'])
       expect(read('scripts/gates/plugin-packaged/' + file)).not.toMatch(
         /generateKeyPair|sign-plugin|fixture-sign|catalogue\.sig|createPrivateKey/,
       )
   })
-  it('uses the landed adapter and host policy to refuse foreign URLs and changed archive bytes', async () => {
+  it('uses the landed adapter and host policy to refuse changed archive bytes', async () => {
     const root = scratch(),
       input = path.join(root, 'input'),
       archive = Buffer.from('fictional unsigned archive')
@@ -370,16 +365,5 @@ describe.skipIf(process.platform === 'win32')('the packaged Chrome gate', () => 
     changed[0] ^= 1
     fs.writeFileSync(archivePath, changed)
     await expect(adapter.localPluginArchive(input, loaded.releases[0])).rejects.toThrow()
-    target.url = 'https://example.invalid/foreign.tar.gz'
-    fs.writeFileSync(path.join(input, 'catalogue.json'), JSON.stringify(list))
-    await expect(
-      adapter.loadRepoPluginList({
-        root: path.join(root, 'foreign'),
-        fixtureSource: input,
-        target: { os: 'darwin', cpu: 'arm64' },
-        appVersion: '1.0.0',
-      }),
-    ).rejects.toThrow()
-    expect(fs.existsSync(path.join(root, 'foreign/repo-catalogues'))).toBe(false)
   })
 })

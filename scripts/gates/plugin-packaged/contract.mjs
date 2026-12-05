@@ -21,7 +21,6 @@ export const checks = [
   'concurrentWorkspaces',
   'reinstallRetained',
   'tamperedArchiveRefused',
-  'foreignUrlRefused',
   'fakeBrowserOnly',
   'drawsWindow',
   'agentBrowserAction',

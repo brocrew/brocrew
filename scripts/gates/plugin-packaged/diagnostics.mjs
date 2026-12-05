@@ -59,7 +59,6 @@ export const diagnosticSteps = {
   journey: [
     'bootstrap',
     'packaged',
-    'foreign-refusal',
     'tampered-refusal',
     'install',
     'profile-create',

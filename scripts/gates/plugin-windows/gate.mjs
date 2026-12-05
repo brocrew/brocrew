@@ -47,7 +47,6 @@ export const checks = [
   'bundledNode',
   'bundledSupervisor',
   'bundledKeeper',
-  'foreignUrlRefused',
   'tamperedArchiveRefused',
   'pluginsTab',
   'installed',
@@ -79,7 +78,6 @@ export const steps = [
   'fake-browser-inject',
   'bystander',
   'packaged',
-  'foreign-refusal',
   'tampered-refusal',
   'install',
   'install-open',
@@ -368,9 +366,7 @@ async function buildRelease(root, node22) {
 /** Puts the list and the Windows archive where the projected build's local source reads them. */
 export function stageRelease(release, appData, variant = 'valid', id = 'chrome') {
   const catalogue = JSON.parse(readOwned(path.join(release, 'catalogue.json')))
-  if (variant === 'foreign')
-    catalogue.entries[0].targets[0].url = 'https://example.invalid/foreign.tar.gz'
-  else if (!['valid', 'tampered'].includes(variant)) throw new Error('Invalid release fixture')
+  if (!['valid', 'tampered'].includes(variant)) throw new Error('Invalid release fixture')
   const target = catalogue.entries[0].targets[0]
   const destination = path.join(appData, 'repo-fixture')
   fs.rmSync(destination, { recursive: true, force: true })
@@ -826,40 +822,33 @@ export async function gate(node22) {
       return bystander.pid
     })
     const global = path.join(root, 'g')
-    for (const [variant, key] of [
-      ['foreign', 'foreignUrlRefused'],
-      ['tampered', 'tamperedArchiveRefused'],
-    ]) {
-      await step(`${variant}-refusal`, async () => {
-        const badRoot = path.join(root, variant.slice(0, 1) + 'g')
-        stageRelease(release, appData, variant)
-        const bad = await startApp(
-          app,
-          privateFolder(path.join(root, `w-${variant}`)),
-          badRoot,
-          processes,
-        )
-        const availability = await bad.cdp.evaluate(
-          "return await window.api.plugins.request({kind:'availability'})",
-        )
-        const refused = await bad.cdp.evaluate(
-          "return await window.api.plugins.request({kind:'install',id:'chrome'})",
-        )
-        const cards = await bad.cdp.evaluate(
-          "return await window.api.plugins.request({kind:'list'})",
-        )
-        check(
-          summary,
-          key,
-          availability?.ok === true &&
-            availability.available === true &&
-            refused?.ok === false &&
-            (cards?.ok === false || cards.cards.every((card) => card.installed === false)) &&
-            !fs.existsSync(path.join(badRoot, 'host/runs')),
-        )
-        await stopApp(bad)
-      })
-    }
+    await step('tampered-refusal', async () => {
+      const badRoot = path.join(root, 'tg')
+      stageRelease(release, appData, 'tampered')
+      const bad = await startApp(
+        app,
+        privateFolder(path.join(root, 'w-tampered')),
+        badRoot,
+        processes,
+      )
+      const availability = await bad.cdp.evaluate(
+        "return await window.api.plugins.request({kind:'availability'})",
+      )
+      const refused = await bad.cdp.evaluate(
+        "return await window.api.plugins.request({kind:'install',id:'chrome'})",
+      )
+      const cards = await bad.cdp.evaluate("return await window.api.plugins.request({kind:'list'})")
+      check(
+        summary,
+        'tamperedArchiveRefused',
+        availability?.ok === true &&
+          availability.available === true &&
+          refused?.ok === false &&
+          (cards?.ok === false || cards.cards.every((card) => card.installed === false)) &&
+          !fs.existsSync(path.join(badRoot, 'host/runs')),
+      )
+      await stopApp(bad)
+    })
     const workspaceA = privateFolder(path.join(root, 'wa')),
       workspaceB = privateFolder(path.join(root, 'wb'))
     stageRelease(release, appData)

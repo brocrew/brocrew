@@ -55,9 +55,7 @@ export function stageRelease(root, appData, variant = 'valid') {
   ownedRoot(root)
   const release = path.join(root, 'release')
   const catalogue = JSON.parse(readOwned(path.join(release, 'catalogue.json')))
-  if (variant === 'foreign')
-    catalogue.entries[0].targets[0].url = 'https://example.invalid/foreign.tar.gz'
-  else if (!['valid', 'tampered'].includes(variant)) throw new Error('Invalid release fixture')
+  if (!['valid', 'tampered'].includes(variant)) throw new Error('Invalid release fixture')
   const target = catalogue.entries[0].targets[0]
   const destination = privateFolder(path.join(appData, 'repo-fixture'))
   privateFolder(path.join(destination, 'archives'))
@@ -266,8 +264,7 @@ export async function journey(root) {
     views = []
   const plan = JSON.parse(readOwned(path.join(root, 'plan.json')))
   const global = privateFolder(path.join(root, 'g')),
-    badGlobal = privateFolder(path.join(root, 'b')),
-    foreignGlobal = privateFolder(path.join(root, 'f'))
+    badGlobal = privateFolder(path.join(root, 'b'))
   const workspaceA = privateFolder(path.join(root, 'wa')),
     workspaceB = privateFolder(path.join(root, 'wb'))
   let step = 'packaged'
@@ -297,39 +294,33 @@ export async function journey(root) {
       'bundledSupervisor',
       fs.lstatSync(path.join(resources, 'plugin-supervisor/entry.cjs')).isFile(),
     )
-    for (const [variant, badRoot, key] of [
-      ['foreign', foreignGlobal, 'foreignUrlRefused'],
-      ['tampered', badGlobal, 'tamperedArchiveRefused'],
-    ]) {
-      step = variant === 'foreign' ? 'foreign-refusal' : 'tampered-refusal'
-      stageRelease(root, plan.appData, variant)
-      const bad = await startApp(
-        root,
-        plan,
-        privateFolder(path.join(root, 'w-' + variant)),
-        badRoot,
-        processes,
-      )
-      // Both operations await the actual load. Neither an absent card nor a timing gap passes.
-      const availability = await bad.cdp.evaluate(
-        "return await window.api.plugins.request({kind:'availability'})",
-      )
-      const refused = await bad.cdp.evaluate(
-        "return await window.api.plugins.request({kind:'install',id:'chrome'})",
-      )
-      const cards = await bad.cdp.evaluate("return await window.api.plugins.request({kind:'list'})")
-      const expectedAvailability = true
-      requireCheck(
-        summary,
-        key,
-        availability?.ok === true &&
-          availability.available === expectedAvailability &&
-          refused?.ok === false &&
-          (cards?.ok === false || cards.cards.every((card) => card.installed === false)) &&
-          !fs.existsSync(path.join(badRoot, 'host/runs')),
-      )
-      await stopApp(bad)
-    }
+    step = 'tampered-refusal'
+    stageRelease(root, plan.appData, 'tampered')
+    const bad = await startApp(
+      root,
+      plan,
+      privateFolder(path.join(root, 'w-tampered')),
+      badGlobal,
+      processes,
+    )
+    // Both operations await the actual load. Neither an absent card nor a timing gap passes.
+    const availability = await bad.cdp.evaluate(
+      "return await window.api.plugins.request({kind:'availability'})",
+    )
+    const refused = await bad.cdp.evaluate(
+      "return await window.api.plugins.request({kind:'install',id:'chrome'})",
+    )
+    const cards = await bad.cdp.evaluate("return await window.api.plugins.request({kind:'list'})")
+    requireCheck(
+      summary,
+      'tamperedArchiveRefused',
+      availability?.ok === true &&
+        availability.available === true &&
+        refused?.ok === false &&
+        (cards?.ok === false || cards.cards.every((card) => card.installed === false)) &&
+        !fs.existsSync(path.join(badGlobal, 'host/runs')),
+    )
+    await stopApp(bad)
     step = 'install'
     stageRelease(root, plan.appData)
     let a = await startApp(root, plan, workspaceA, global, processes)

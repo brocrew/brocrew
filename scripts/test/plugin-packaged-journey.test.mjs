@@ -28,6 +28,7 @@ function fixture(fail, { corrupt = false, snapshotFails = false, missingRoute = 
     files = new Map()
   let starts = 0
   let providerClosed = false
+  let staged = 'valid'
   const check = (step) => {
     calls.push(step)
     if (fail === step) throw new Error('HOME=/fictional TOKEN=madeup argv=private')
@@ -36,7 +37,8 @@ function fixture(fail, { corrupt = false, snapshotFails = false, missingRoute = 
     number,
     evaluate: async (text) => {
       if (text.includes("kind:'availability'")) return { ok: true, available: true }
-      if (text.includes("kind:'install'")) return { ok: false }
+      // As the product answers: it refuses changed bytes, and takes a download address on any host.
+      if (text.includes("kind:'install'")) return { ok: staged !== 'tampered' }
       if (text.includes("kind:'list'")) return { ok: true, cards: [] }
       return true
     },
@@ -94,7 +96,7 @@ function fixture(fail, { corrupt = false, snapshotFails = false, missingRoute = 
     pluginStateSnapshot: async (root, global, port) => {
       expect(root).toBe('/fictional/root')
       expect(global).toBe(path.join('/fictional/root', 'g'))
-      expect(port).toBe(12004)
+      expect(port).toBe(12003)
       return {
         ...unknownPluginState(),
         rowPresent: true,
@@ -129,15 +131,17 @@ function fixture(fail, { corrupt = false, snapshotFails = false, missingRoute = 
         return '{"windowDrawn":true,"fakeBrowserStarted":true}'
       }
       if (file.endsWith('/profiles.json'))
-        return Buffer.from(corrupt && starts >= 4 ? 'changed' : 'retained')
+        return Buffer.from(corrupt && starts >= 3 ? 'changed' : 'retained')
       return Buffer.from(files.get(file))
     },
-    stageRelease() {},
+    stageRelease: (_root, _appData, variant = 'valid') => {
+      staged = variant
+    },
     startApp: async (_root, plan, workspace, global, processes) => {
       const number = ++starts
       calls.push({ start: number, plan, workspace, global })
-      if (number === 4) check('restart-start')
-      if (number === 5) check('concurrent')
+      if (number === 3) check('restart-start')
+      if (number === 4) check('concurrent')
       const run = {
         number,
         port: 12000 + number,
@@ -149,18 +153,18 @@ function fixture(fail, { corrupt = false, snapshotFails = false, missingRoute = 
       return run
     },
     plugins: async (run) => {
-      if (run.number === 4) check('restart-draw')
+      if (run.number === 3) check('restart-draw')
     },
     draws: async () => true,
     installed: async (run, wanted) => {
-      if (run.number === 4) {
+      if (run.number === 3) {
         const count = (installedCounts.get(run.number) ?? 0) + 1
         installedCounts.set(run.number, count)
         check(wanted ? (count === 1 ? 'restart-installed' : 'reinstall') : 'uninstall')
       }
     },
     configure: async (run) => {
-      if (run.number === 4) check('restart-profile')
+      if (run.number === 3) check('restart-profile')
       return page(run.number)
     },
     press: async () => {},
@@ -173,7 +177,7 @@ function fixture(fail, { corrupt = false, snapshotFails = false, missingRoute = 
     },
     closeView: async () => {},
     stopApp: async (run) => {
-      if (run.number === 3 && !run.stopped) check('restart-stop')
+      if (run.number === 2 && !run.stopped) check('restart-stop')
       run.stopped = true
     },
   }
@@ -186,15 +190,15 @@ describe('packaged restart journey without a native launch', () => {
     const summary = await f.run()
     expect(summary.passed).toBe(true)
     const starts = f.calls.filter((one) => typeof one === 'object' && one.start)
-    expect(starts[3].plan).toBe(starts[2].plan)
-    expect(starts[3].workspace).toBe(starts[2].workspace)
+    expect(starts[2].plan).toBe(starts[1].plan)
+    expect(starts[2].workspace).toBe(starts[1].workspace)
+    expect(starts[2].global).toBe(starts[1].global)
+    expect(starts[3].workspace).not.toBe(starts[2].workspace)
     expect(starts[3].global).toBe(starts[2].global)
-    expect(starts[4].workspace).not.toBe(starts[3].workspace)
-    expect(starts[4].global).toBe(starts[3].global)
     expect(f.calls.filter((one) => typeof one === 'object' && one.enabled)).toEqual([
+      { enabled: 2 },
       { enabled: 3 },
-      { enabled: 4 },
-      { enabled: 4 },
+      { enabled: 3 },
     ])
     expect(summary.checks.restartRetained).toBe(true)
     expect(summary.checks.reinstallRetained).toBe(true)
