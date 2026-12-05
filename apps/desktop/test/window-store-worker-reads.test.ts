@@ -397,7 +397,8 @@ describe('canonical window worker folds and independent live-store reads', () =>
 
   it('the actual question IPC composes the same answer without either writer fold', async () => {
     const directHost = hostWith().host
-    const { host, writer } = hostWith(readerWith(async (query) => engine.read(query)), true)
+    const reader = readerWith(async (query) => engine.read(query))
+    const { host, writer } = hostWith(reader, true)
     anotherQuestion()
     const direct = directHost.questionsForAPerson()
     expect(direct.rows).toHaveLength(1)
