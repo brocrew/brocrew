@@ -85,6 +85,61 @@ it.each(['claude', 'codex'] as const)(
   },
 )
 
+/** A record holds its name before it is set up, so the list on screen does not show it. */
+it.each(['claude', 'codex'] as const)(
+  '%s: a key named after a subscription that is not set up is refused and nothing is saved',
+  async (provider: Provider) => {
+    providersBridge()
+    const subscription = providerConnectionFixtures().find(
+      (row) => row.id === `${provider}:sign-in`,
+    )!
+    const addConnection = vi.fn()
+    const saveKey = vi.fn()
+    Object.assign(window.api.runtime, {
+      apiKeyStatus: async () => ({ provider, set: false, setAt: null, inUse: false }),
+      checkProviderAuth: async () => ({ state: 'absent', why: 'no-login' }),
+      addProviderConnection: addConnection,
+      onProvidersChanged: () => () => {},
+    })
+    const component: Component = ProviderConnections
+    const m = mount(
+      defineComponent(
+        () => () =>
+          h(component, {
+            provider,
+            name: 'Fern',
+            keyAuth: null,
+            apiKey: { checkSpends: ref(undefined), keySaid: ref(null), saveAndCheck: saveKey },
+            signInAuth: { state: 'absent', why: 'no-login' },
+            keyStatus: { provider, set: false, setAt: null, inUse: false },
+            loginMoved: 0,
+            modelsKnown: false,
+          }),
+      ),
+      {},
+    )
+    await settle()
+    expect(
+      m.all('provider-connection').map((one) => one.getAttribute('data-connection')),
+      'the subscription is not set up',
+    ).not.toContain(subscription.id)
+
+    // With nothing set up the kinds are offered as tiles, with no add menu to open first.
+    m.q('connection-add-api-key').click()
+    await settle()
+    type(document.querySelector('[data-cy=connection-new-name]')!, subscription.name.toUpperCase())
+    type(document.querySelector('[data-cy=provider-key-input]')!, 'fictional-key-not-real')
+    await settle()
+    document.querySelector<HTMLButtonElement>('[data-cy=connection-key-save]')!.click()
+    await settle()
+    expect(document.querySelector('[data-cy=connection-key-said]')?.textContent).toContain(
+      'A connection with this name already exists.',
+    )
+    expect(saveKey).not.toHaveBeenCalled()
+    expect(addConnection).not.toHaveBeenCalled()
+  },
+)
+
 it('a rename to a taken name says only that the name is taken', async () => {
   providersBridge()
   Object.assign(window.api.runtime, {
