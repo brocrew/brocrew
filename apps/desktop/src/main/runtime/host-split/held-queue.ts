@@ -422,6 +422,7 @@ export class HeldQueue {
     onlyAPersons = false,
   ): readonly QueuedMessage[] {
     const taking: QueuedMessage[] = []
+    session.passedOverAPress = false
     for (const queued of session.mailbox) {
       if (queued.retryAfterUsageRefusal !== undefined || (onlyAPersons && !aPersonsOwn(queued)))
         continue
@@ -429,8 +430,10 @@ export class HeldQueue {
       if (
         queued.pressed !== undefined &&
         this.host.anEarlierPressIsUnsettled(session.id, queued.pressed)
-      )
+      ) {
+        session.passedOverAPress = true
         continue
+      }
       if (
         this.goesAlone(session, queued.text, queued.origin ?? null) ||
         this.host.aServiceBrief(session, queued) ||

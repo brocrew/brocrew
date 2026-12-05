@@ -539,6 +539,25 @@ describe.each(['claude', 'codex'] as const)(
         )
       })
 
+      it('either of two quick Queue presses can be cancelled: nothing is being sent', async () => {
+        const { id, handle } = await opened({ approvalMode: 'auto' })
+        handle.simulateBackgroundWork()
+        await quiet(50)
+        watch.moved = true
+
+        const [first, second] = await Promise.all([
+          host.queueMessage(id, 'the first', person),
+          host.queueMessage(id, 'the second', person),
+        ])
+
+        if (first.outcome !== 'queued' || second.outcome !== 'queued') {
+          throw new Error('they were not held')
+        }
+        await host.cancelQueuedMessage(id, second.messageId, person)
+        await host.cancelQueuedMessage(id, first.messageId, person)
+        expect(turnsOf(id)).toEqual([])
+      })
+
       it('⛔ a reopened life that holds a moved sign-in too is not reopened again, and the message is kept', async () => {
         const { id } = await opened({ approvalMode: 'auto' })
         watch.moved = true

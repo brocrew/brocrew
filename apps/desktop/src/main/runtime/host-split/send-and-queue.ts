@@ -344,14 +344,10 @@ export class SendAndQueue {
       const left = (this.unsettledPresses.get(sessionId) ?? []).filter((one) => one !== pressed)
       if (left.length === 0) this.unsettledPresses.delete(sessionId)
       else this.unsettledPresses.set(sessionId, left)
-      // Only a later press held behind this one needs the flush; anything else goes as it would.
+      // Card 743 · only a flush that passed over a later press needs another; after any other, a
+      // flush here could only be refused again, and a Cancel would be answered "too late".
       const session = this.host.slots().get(this.host.theOneInItsPlace(sessionId))?.session
-      const waitedBehindIt = session?.mailbox.some(
-        (one) =>
-          one.pressed !== undefined &&
-          heldOrder({ pressed, since: pressed.at }, { pressed: one.pressed, since: one.since }) < 0,
-      )
-      if (session != null && waitedBehindIt === true) this.host.flushQueued(session)
+      if (session?.passedOverAPress === true) this.host.flushQueued(session)
     }
     void outcome.then(settle, settle)
     return outcome

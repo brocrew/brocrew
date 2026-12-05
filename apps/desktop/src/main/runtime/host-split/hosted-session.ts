@@ -573,6 +573,8 @@ interface HostedSession extends LiveHistoryState {
    * replacement's handover is held behind the replacement instead of taking the turn from it.
    */
   holdingQueue: number
+  /** Whether the last flush passed over a person's press, behind one still in its checks. */
+  passedOverAPress?: boolean
   /**
    * 🔴 **723 · R81 — the permission cards whose Cancel asks no turn to stop**, by request id: those
    * raised with `cancelStopsNothing` (since `736`, R97, every Codex elicitation card, and Claude's
