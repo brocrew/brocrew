@@ -43,7 +43,6 @@ export function blockingGroupShows(input: {
 
 <script setup lang="ts">
 import type { HandedPath } from '../../../shared/attachment-contracts'
-import { additionalConnectionId } from '@brobot2/shared/provider-connections'
 import { computed, nextTick, onMounted, ref, useId, watch } from 'vue'
 import type {
   CapabilityStatus,
@@ -57,7 +56,7 @@ import type { ConversationRowView } from '../lib/conversation-row'
 import type { LaunchChoices } from '../lib/launch-choices'
 // 🔴 **UI-012 · the one model picker, and the lists it reads** — see `lib/model-lists.ts`.
 import { theFormSends, type PickedModel } from '../lib/model-lists'
-import { useModelLists } from '../composables/useModelLists'
+import { useLaunchConnection } from '../composables/useLaunchConnection'
 import { CHANGEABLE_LIVE_IN, launchFailureWords } from '../lib/front-door-words'
 import { joiningTheBox, shouldRestoreDraft } from '../lib/drafts'
 import type { SendBlock } from '../lib/composer-notice'
@@ -477,63 +476,14 @@ function choose(patch: Partial<LaunchChoices>): void {
   emit('update:choices', { ...props.choices, ...patch })
 }
 
-/** ⚑ **The window's model lists** — see {@link props.lists}. */
-const lists = computed(() => props.lists ?? useModelLists())
-
-/**
- * 🔴 **UI-012 · R-1 — what the picker's face shows: the person's pick, else the last pick** (`09`
- * §8: *"last one picked"*), else what the host would start BroBot on — shown by name, like any
- * choice. ⚑ `null` while nothing names one; the face then says why in {@link shownEmpty}.
- */
-const modelMatchesProvider = computed(
-  () => props.choices.provider === null || props.choices.provider === props.defaultProvider,
-)
-
-const readConnectionId = computed(
-  () =>
-    (modelMatchesProvider.value ? props.choices.connectionId : undefined) ??
-    lists.value.choices(props.defaultProvider, props.team?.profileId)?.defaultConnectionId,
-)
-const launchChoices = computed(() =>
-  lists.value.choices(props.defaultProvider, props.team?.profileId, readConnectionId.value),
-)
-const launchReadiness = computed(() => {
-  if (readConnectionId.value === undefined) return props.providerReadiness
-  const check = lists.value.readiness(
-    props.defaultProvider,
-    props.team?.profileId,
-    readConnectionId.value,
-  )
-  // A team door keeps its existing attempt once the connection has answered, ready or not.
-  if (props.team && check.state === 'settled') return props.providerReadiness
-  return {
-    ...props.providerReadiness,
-    [props.defaultProvider]:
-      props.programs?.[props.defaultProvider]?.standing === 'missing'
-        ? false
-        : check.state === 'settled'
-          ? check.ready
-          : null,
-  }
-})
-const connectionToSend = computed(
-  () =>
-    (modelMatchesProvider.value ? props.choices.connectionId : undefined) ??
-    additionalConnectionId(props.defaultProvider, readConnectionId.value),
-)
-onMounted(() => {
-  watch(
-    [() => props.defaultProvider, () => props.team?.profileId, readConnectionId, lists],
-    () => {
-      if (readConnectionId.value !== undefined)
-        void lists.value.read(props.defaultProvider, props.team?.profileId, {
-          once: true,
-          connectionId: readConnectionId.value,
-        })
-    },
-    { immediate: true },
-  )
-})
+const {
+  lists,
+  modelMatchesProvider,
+  readConnectionId,
+  launchChoices,
+  launchReadiness,
+  connectionToSend,
+} = useLaunchConnection(props)
 
 const shownPick = computed<PickedModel | null>(() => {
   if (readConnectionId.value !== undefined && launchChoices.value === null) return null

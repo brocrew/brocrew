@@ -1,0 +1,77 @@
+import { computed, onMounted, watch } from 'vue'
+import { additionalConnectionId } from '@brobot2/shared/provider-connections'
+import type { NewConversationProps } from '../lib/new-conversation-props'
+import { useModelLists } from './useModelLists'
+
+/** The connection the front door reads for its provider, where it stands, and the one it sends. */
+export function useLaunchConnection(
+  props: Readonly<NewConversationProps> & {
+    readonly providerReadiness: NonNullable<NewConversationProps['providerReadiness']> | null
+  },
+) {
+  /** ⚑ **The window's model lists** — see {@link props.lists}. */
+  const lists = computed(() => props.lists ?? useModelLists())
+
+  /**
+   * 🔴 **UI-012 · R-1 — what the picker's face shows: the person's pick, else the last pick** (`09`
+   * §8: *"last one picked"*), else what the host would start BroBot on — shown by name, like any
+   * choice. ⚑ `null` while nothing names one; the face then says why in {@link shownEmpty}.
+   */
+  const modelMatchesProvider = computed(
+    () => props.choices.provider === null || props.choices.provider === props.defaultProvider,
+  )
+
+  const readConnectionId = computed(
+    () =>
+      (modelMatchesProvider.value ? props.choices.connectionId : undefined) ??
+      lists.value.choices(props.defaultProvider, props.team?.profileId)?.defaultConnectionId,
+  )
+  const launchChoices = computed(() =>
+    lists.value.choices(props.defaultProvider, props.team?.profileId, readConnectionId.value),
+  )
+  const launchReadiness = computed(() => {
+    if (readConnectionId.value === undefined) return props.providerReadiness
+    const check = lists.value.readiness(
+      props.defaultProvider,
+      props.team?.profileId,
+      readConnectionId.value,
+    )
+    // A team door keeps its existing attempt once the connection has answered, ready or not.
+    if (props.team && check.state === 'settled') return props.providerReadiness
+    return {
+      ...props.providerReadiness,
+      [props.defaultProvider]:
+        props.programs?.[props.defaultProvider]?.standing === 'missing'
+          ? false
+          : check.state === 'settled'
+            ? check.ready
+            : null,
+    }
+  })
+  const connectionToSend = computed(
+    () =>
+      (modelMatchesProvider.value ? props.choices.connectionId : undefined) ??
+      additionalConnectionId(props.defaultProvider, readConnectionId.value),
+  )
+  onMounted(() => {
+    watch(
+      [() => props.defaultProvider, () => props.team?.profileId, readConnectionId, lists],
+      () => {
+        if (readConnectionId.value !== undefined)
+          void lists.value.read(props.defaultProvider, props.team?.profileId, {
+            once: true,
+            connectionId: readConnectionId.value,
+          })
+      },
+      { immediate: true },
+    )
+  })
+  return {
+    lists,
+    modelMatchesProvider,
+    readConnectionId,
+    launchChoices,
+    launchReadiness,
+    connectionToSend,
+  }
+}
