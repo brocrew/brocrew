@@ -44,9 +44,14 @@ function claimFolder(
 }
 
 export function claimedProgramLogin(ops: ProviderAuthOps, ports: SignInPorts): ProgramLogin {
-  const { signIn: _, ...rest } = ops
   return {
-    ...rest,
+    // Member by member: what is given may be an object whose methods are on its prototype.
+    credentialHome: (...ask) => ops.credentialHome(...ask),
+    check: (...ask) => ops.check(...ask),
+    ...(ops.probe === undefined ? {} : { probe: (...ask) => ops.probe!(...ask) }),
+    ...(ops.hasNewerCopy === undefined
+      ? {}
+      : { hasNewerCopy: (...ask) => ops.hasNewerCopy!(...ask) }),
     claimSignIn(provider, profileId) {
       // The port first (257 §1): its refusal names the profile holding the browser flow.
       const port = claimResource(`oauth:${ports.key(provider, profileId)}`, profileId)

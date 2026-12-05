@@ -1,6 +1,5 @@
 import { A_CHECK_NOT_ANSWERED_SAYS, signInNotCheckedInTime } from '@brobot2/runtime'
 import type { Provider } from '@brobot2/shared'
-import { providerDefinitions } from '../../providers'
 import type { HostedSession } from './hosted-session'
 import type { ProviderSignIn } from '@brobot2/runtime/provider-module'
 

@@ -21,7 +21,6 @@ import {
   providerAuthPolicies,
   providerDefinitions,
   type AdmittedSignIn,
-  type ProgramLogin,
 } from '../../providers/index'
 import type { ReopenedEvent } from '../../../shared/conversation-events'
 import type { WhatAReopenWaitsFor } from './reopens'
@@ -471,7 +470,7 @@ export class HomeLaunchesAndSignIns {
   }
 
   /**
-   * {@link ProgramLogin.replaceARefusedCopy}, under the admission a person's sign-in or re-copy
+   * The program login's `replaceARefusedCopy`, under the admission a person's sign-in or re-copy
    * takes: a gesture already changing that home leaves it alone. `copy` is the one Codex refused;
    * a home that holds another by now is left alone. `stillWanted` is asked again by the writer once
    * it holds the home's lock, which it may have waited for. Says whether a fresh copy is in place. The record names the profile and where the copy came from, and nothing of a sign-in.
