@@ -52,9 +52,7 @@ describe('a Claude sign-in check whose Keychain read fails', () => {
       const warned = vi.spyOn(console, 'warn').mockImplementation(() => {})
       keychainEnds({ killed: false, code, stderr: 'Fictional Keychain output.' })
       expect(await check()).toEqual({ state: 'unknown', reason: "Couldn't check the sign-in." })
-      expect(warned.mock.calls).toEqual([
-        [`The macOS Keychain could not be read (exit ${code}).`],
-      ])
+      expect(warned.mock.calls).toEqual([[`The macOS Keychain could not be read (exit ${code}).`]])
       warned.mockRestore()
     },
   )

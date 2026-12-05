@@ -139,7 +139,7 @@ for (const provider of ['claude', 'codex'] as const) {
       setAt: 1,
       rejected: true,
     })
-    const choices = await host.providerLaunchChoices(provider, 'fern', `${provider}:api-key`)
+    const choices = await host.providerLaunchChoices(provider, 'moss', `${provider}:api-key`)
     expect(choices.connections?.map((row) => [row.id, row.auth])).toEqual([
       [`${provider}:api-key`, { state: 'stale', reason: 'Key refused.' }],
     ])
