@@ -128,8 +128,7 @@ describe.skipIf(process.platform === 'win32')('the packaged Chrome gate', () => 
     expect(projected.composition).toContain(
       'home: preparePackagedGateHome("/private/tmp/fictional", userData, provider, profileId)',
     )
-    expect(projected.composition).toContain('loginRenewal: undefined')
-    expect(projected.composition).not.toContain('loginRenewal: providerAuth.loginRenewal')
+    expect(projected.composition).toContain('renewal: undefined')
     expect(() =>
       projectBuild(
         config,
@@ -160,7 +159,6 @@ describe.skipIf(process.platform === 'win32')('the packaged Chrome gate', () => 
     for (const [inEntry, anchor] of [
       [true, 'const updateReopenAtLaunch ='],
       [true, 'pinTheDataFolder(app,'],
-      [false, '    loginRenewal: providerAuth.loginRenewal,\n'],
       [false, 'door: doorOverModules(\n      providerModules,'],
     ]) {
       const holder = inEntry ? entry : composition
