@@ -201,6 +201,8 @@ class WindowReadCache {
     // Set when an attempt's reused folds were overtaken by a rewrite; Work and Files then read cold.
     let rewriteSeen = false
     for (let attempt = 0; attempt < 2; attempt++) {
+      const first = this.theFirstFoldsBeingRead(query.kind)
+      if (first !== undefined) await this.waitForWindowRead(first, signal).catch(() => {})
       if (this.host.closed()) throw new WindowReadUnavailable()
       if (signal?.aborted === true) throw new WindowReadUnavailable()
       const before = this.sample(query)
@@ -401,6 +403,24 @@ class WindowReadCache {
       }
     }
     throw new WindowReadMissed('writer-moved')
+  }
+
+  /**
+   * A read posted with no fold token drops every fold the worker holds. While another kind is still
+   * reading the first folds, a read that would drop them waits for it and reuses them.
+   */
+  private theFirstFoldsBeingRead(kind: WindowReadQuery['kind']) {
+    if (this.windowFoldKept !== undefined) return undefined
+    const pending = {
+      routes: this.windowRoutesPending,
+      listing: this.windowListingPending,
+      incidents: this.windowIncidentsPending,
+    }
+    if (kind !== 'publication' && kind !== 'routes' && kind !== 'listing' && kind !== 'incidents')
+      return undefined
+    // A read of its own kind is already out: it is shared, below.
+    if (kind !== 'publication' && pending[kind] !== undefined) return undefined
+    return (pending.listing ?? pending.routes ?? pending.incidents)?.read
   }
 
   /**

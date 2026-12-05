@@ -354,3 +354,48 @@ it('passes the fold token of a read a writer overtook on to the next read', asyn
     await world.cleanUp()
   }
 })
+
+it.each([false, true])(
+  'posts the reads asked during the first listing after it, reusing its folds (it fails: %s)',
+  async (fails) => {
+    const world = aServiceWorld()
+    const engine = new WindowReadEngine(join(world.folder, 'brobot2.sqlite'))
+    let release!: () => void
+    const held = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const read = vi.fn(async (query: WindowReadQuery) => {
+      if (query.kind === 'listing') {
+        await held
+        if (fails) throw new WindowReadUnavailable('failed', undefined, 'Fictional failure')
+      }
+      return engine.read(query)
+    })
+    const host = aWorkerHost(world, engine, read)
+    const asked = () =>
+      read.mock.calls.map(([query]) => [query.kind, 'reuse' in query && query.reuse !== undefined])
+    const answered = Promise.allSettled([
+      host.readForWindow(() => 'listing', 'listing'),
+      host.workIncidentsForWindow(),
+      host.readForWindow(() => 'routes'),
+    ])
+    try {
+      await new Promise<void>((resolve) => setImmediate(resolve))
+      expect(asked()).toEqual([['listing', false]])
+      release()
+      const [listing, incidents, routes] = await answered
+      expect(listing.status).toBe(fails ? 'rejected' : 'fulfilled')
+      expect([incidents.status, routes.status]).toEqual(['fulfilled', 'fulfilled'])
+      expect(asked()).toEqual([
+        ['listing', false],
+        ['incidents', !fails],
+        ['routes', !fails],
+      ])
+    } finally {
+      release()
+      await answered
+      await host.closeAll()
+      await world.cleanUp()
+    }
+  },
+)
