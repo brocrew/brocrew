@@ -41,8 +41,10 @@ export function useLaunchConnection(
       props.team?.profileId,
       readConnectionId.value,
     )
-    // A team door keeps its existing attempt once the connection has answered, ready or not.
-    if (props.team && check.state === 'settled') return props.providerReadiness
+    // A team door keeps its existing attempt once the connection has answered, ready or not; a
+    // ready one speaks for itself, whatever the agent's default does.
+    if (props.team && check.state === 'settled' && check.ready !== true)
+      return props.providerReadiness
     return {
       ...props.providerReadiness,
       [props.defaultProvider]:
