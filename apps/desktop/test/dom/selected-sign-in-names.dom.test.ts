@@ -198,7 +198,6 @@ it.each(['card', 'launcher', 'pane'] as const)(
               : {}),
         },
       ],
-      ...(kind === 'card' ? [[{ provider: 'claude', profileId: DEFAULT_PROFILE_ID }]] : []),
     ])
     expect(out.raw).not.toHaveBeenCalled()
     expect(out.rawAuth).not.toHaveBeenCalled()
