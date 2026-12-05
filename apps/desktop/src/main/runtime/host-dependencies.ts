@@ -17,7 +17,7 @@ import type { Provider, ProviderConnection } from '@brobot2/shared'
 import type { ArchivedConversations } from '../archived-file'
 import type { InstructionContext, TheBuildRunning } from './factory-text'
 import type { MessagePathPlace } from '../message-paths'
-import type { DoorOfTheHost, ProviderAuthOps } from '../providers'
+import type { DoorOfTheHost } from '../providers'
 import type { SignInChanges } from '../sign-in-changes'
 import type { ListedProcess } from './process-listing'
 import type {

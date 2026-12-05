@@ -96,7 +96,8 @@ for (const provider of ['claude', 'codex'] as const) {
     async (signedIn) => {
       const f = fixture(provider, true)
       const deps = Reflect.get(f.host, 'deps') as RuntimeHostDeps
-      deps.door = withADoor({
+      const { programLogin } = deps.door
+      const chosen = withADoor({
         ...deps,
         door: undefined,
         apiKeys: f.apiKeys,
@@ -109,6 +110,7 @@ for (const provider of ['claude', 'codex'] as const) {
             signInHeld: () => signedIn,
           }),
       }).door
+      deps.door = { ...chosen, ...(programLogin === undefined ? {} : { programLogin }) }
       // What a provider answers from a home with no login in it, as a key-only person's is.
       f.check.mockResolvedValue({ state: 'absent', reason: 'No fictional login.' })
       const auth = await f.host.checkProviderAuth(provider, 'fern')
@@ -197,7 +199,9 @@ function aPickerThatMoves(
       signInHeld: chooses.signInHeld,
     })
   const listConnections = () => listProviderConnections(world.db, provider)
-  deps.door = withADoor({ ...deps, apiKeys: f.apiKeys, listConnections, connectionFor }).door
+  const { programLogin } = deps.door
+  const moving = withADoor({ ...deps, apiKeys: f.apiKeys, listConnections, connectionFor }).door
+  deps.door = { ...moving, ...(programLogin === undefined ? {} : { programLogin }) }
   vi.spyOn(f.host, 'modelList').mockResolvedValue({
     provider,
     models: [],
