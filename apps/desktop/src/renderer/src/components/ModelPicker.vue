@@ -424,12 +424,22 @@ async function open(): Promise<void> {
   adding.value = null
   addName.value = ''
   void seed()
-  const reads = props.providers.map((provider) =>
-    store.value.read(provider, props.profileId, {
-      once: suppliedReady(provider) === true,
-      connectionId: readConnection(provider),
-    }),
-  )
+  const reads = props.providers.map((provider) => {
+    const connectionId = readConnection(provider)
+    const held = store.value.held(provider, props.profileId, connectionId)
+    // A sign-in that was not usable when last read is asked about again.
+    const again =
+      held?.state === 'answered' &&
+      held.connections?.some(
+        (row) => row.authMethod === 'sign-in' && row.auth && row.auth.state !== 'usable',
+      )
+    return again
+      ? store.value.reread(provider)
+      : store.value.read(provider, props.profileId, {
+          once: suppliedReady(provider) === true,
+          connectionId,
+        })
+  })
   await nextTick()
   if (!isOpen.value || ours !== opening) return
   const first = rowToFocus()
