@@ -16,16 +16,12 @@ export interface PublicationEpoch {
 export type Population =
   'listing' | 'states' | 'waits' | 'forest' | 'persons' | 'roster' | 'files' | 'cast'
 
-export type Coverage =
-  | { readonly population: Population; readonly scope?: string; readonly complete: true }
-  | {
-      readonly population: Population
-      readonly scope?: string
-      readonly complete: false
-      readonly ids: readonly string[]
-      /** Every row was read, and a newer write landed meanwhile: the next look reads it. */
-      readonly behind?: true
-    }
+export type Coverage = {
+  readonly population: Population
+  readonly scope?: string
+  /** Every row was read, and a newer write landed meanwhile: the next look reads it. */
+  readonly behind?: true
+} & ({ readonly complete: true } | { readonly complete: false; readonly ids: readonly string[] })
 
 export interface Published {
   readonly epoch: PublicationEpoch

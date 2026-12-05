@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
- * Grey cards in the shape of the cards a list is about to show, while its first read is on its
- * way. No words on screen: a person sees that something is coming, and a screen reader hears
+ * Grey cards in the shape of the cards a list is about to show, while the read that will say what
+ * it holds is on its way. No words on screen: a person sees that something is coming, and a screen reader hears
  * "Loading". An empty list and a list that could not be read are drawn by their page, never this.
  */
 withDefaults(defineProps<{ count?: number }>(), { count: 2 })

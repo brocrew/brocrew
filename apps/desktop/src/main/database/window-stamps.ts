@@ -20,6 +20,18 @@ export function sameWindowWriter(
   )
 }
 
+/** Whether nothing the person's queue reads was written between two samples taken in order. */
+export function sameForTheQueue(
+  before: WindowWriterStamp,
+  after: WindowWriterStamp | null,
+): boolean {
+  return (
+    before.queueRevision !== undefined &&
+    after?.queueRevision === before.queueRevision &&
+    sameWindowWriter({ ...before, revision: after.revision }, after)
+  )
+}
+
 /** The routing writer and the content writer sampled together. */
 export type WindowContentStamp = { window: WindowWriterStamp; content: LimitsWriterStamp }
 

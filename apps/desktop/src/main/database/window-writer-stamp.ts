@@ -17,6 +17,8 @@ export interface WindowWriterStamp {
   readonly foldReset?: bigint
   readonly touchedRevision?: bigint
   readonly untracked?: bigint
+  /** Moves with every write `revision` counts for a whole reading, but for rows the queue skips. */
+  readonly queueRevision?: bigint
 }
 
 export type WindowWriterSampler = ((query: WindowReadQuery) => WindowWriterStamp | null) & {
@@ -35,6 +37,9 @@ const generationTriggers = operations.map((operation) => `window_read_generation
 const foldTriggers = operations.map((operation) => `window_read_fold_${operation}`)
 const quote = (name: string) => '"' + name.replaceAll('"', '""') + '"'
 const transcriptOnlyTypes = ['assistant_delta', 'thinking', 'text', 'tool_call', 'tool_result']
+// No reading of the person's queue selects these: what an agent is doing now, its context size, and
+// rows this build does not know. A running agent writes them all the time.
+const queueSkippedTypes = ['activity', 'context_reading', 'unknown']
 // History trimming deletes only rows no window reading reads; a deleted fold row still counts.
 const deletedUnread = [
   ...new Set([
@@ -175,7 +180,8 @@ export function windowWriterSampler(
     db.exec(`CREATE TEMP TABLE IF NOT EXISTS window_read_touched (
       session TEXT PRIMARY KEY, revision INTEGER NOT NULL);
       CREATE INDEX IF NOT EXISTS temp.window_read_touched_revision ON window_read_touched(revision);
-      INSERT OR IGNORE INTO window_read_revision (id, kind) VALUES (-4, 'touched'), (-5, 'untracked');`)
+      INSERT OR IGNORE INTO window_read_revision (id, kind)
+        VALUES (-4, 'touched'), (-5, 'untracked'), (-6, 'queue');`)
     for (const operation of operations) {
       const rows =
         operation === 'UPDATE' ? ['OLD', 'NEW'] : [operation === 'INSERT' ? 'NEW' : 'OLD']
@@ -195,13 +201,17 @@ export function windowWriterSampler(
         'id',
       ])
       const unread = operation === 'DELETE' ? deletedUnread : transcriptOnlyTypes
-      const snapshotChanged = `(${routesChanged} AND (${rows.map((row) => `${row}.type NOT IN (${terms(unread)})`).join(' OR ')}))`
+      const changedOutside = (types: readonly string[]) =>
+        `(${routesChanged} AND (${rows.map((row) => `${row}.type NOT IN (${terms(types)})`).join(' OR ')}))`
+      const snapshotChanged = changedOutside(unread)
+      const queueChanged = changedOutside([...unread, ...queueSkippedTypes])
       db.exec(`CREATE TEMP TRIGGER IF NOT EXISTS window_read_event_${operation}
         AFTER ${operation} ON main.events
         WHEN ${snapshotChanged} OR (${routesChanged} AND (${rows.map(relevant).join(' OR ')}))
           OR (${leadsChanged} AND (${rows.map((row) => selects(row, THREAD_LEAD_EVENT_TYPES)).join(' OR ')}))
         BEGIN
           UPDATE window_read_revision SET revision = revision + 1 WHERE id = -3 AND ${snapshotChanged};
+          UPDATE window_read_revision SET revision = revision + 1 WHERE id = -6 AND ${queueChanged};
           ${touch(
             rows.map((row) => `${row}.session_id`),
             snapshotChanged,
@@ -220,7 +230,7 @@ export function windowWriterSampler(
       db.exec(`CREATE TEMP TRIGGER IF NOT EXISTS window_read_generation_${operation}
         AFTER ${operation} ON main.derived_generation ${changed}
         BEGIN
-          UPDATE window_read_revision SET revision = revision + 1 WHERE id IN (-1, -3);
+          UPDATE window_read_revision SET revision = revision + 1 WHERE id IN (-1, -3, -6);
           ${touch(rows.map((row) => `${row}.session_id`))}
           ${rows
             .map(
@@ -299,7 +309,7 @@ export function windowWriterSampler(
             .join('\n')}`
         db.exec(`CREATE TEMP TRIGGER IF NOT EXISTS ${quote(trigger)} AFTER ${operation} ON main.${quote(name)} ${changed}
           BEGIN
-            UPDATE window_read_revision SET revision = revision + 1 WHERE id = -3;
+            UPDATE window_read_revision SET revision = revision + 1 WHERE id IN (-3, -6);
             ${owners}
             ${touchedBy(name, rows)}
           END;`)
@@ -337,6 +347,7 @@ export function windowWriterSampler(
       (SELECT revision FROM window_read_revision WHERE id = -3) AS complete,
       (SELECT revision FROM window_read_revision WHERE id = -4) AS touched,
       (SELECT revision FROM window_read_revision WHERE id = -5) AS untracked,
+      (SELECT revision FROM window_read_revision WHERE id = -6) AS queue,
       recursive_triggers AS recursive,
       (SELECT count(*) FROM sqlite_temp_master WHERE type = 'trigger' AND name IN (${terms(allTriggers())})) AS triggers
     FROM temp.window_read_revision, pragma_data_version, pragma_recursive_triggers
@@ -427,6 +438,7 @@ export function windowWriterSampler(
             complete?: unknown
             touched?: unknown
             untracked?: unknown
+            queue?: unknown
           }
         | undefined
       // Recreated counters and triggers cannot validate a sample from before the schema change.
@@ -473,6 +485,7 @@ export function windowWriterSampler(
         ...(integer(row.touched) && integer(row.untracked)
           ? { touchedRevision: row.touched, untracked: row.untracked }
           : {}),
+        ...(integer(row.queue) ? { queueRevision: row.queue } : {}),
       }
     } catch {
       return null

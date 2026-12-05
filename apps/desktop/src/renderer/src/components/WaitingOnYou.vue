@@ -360,10 +360,27 @@ function clearAnswered(): void {
   for (const card of answered.value) persons.dismissTodo(card.row)
 }
 
-/** "Nothing here" is said only over a list read whole with nothing in it, held or drawn. */
-const drawsNothing = computed(
-  () => aged.value[shown.value].length === 0 && !loading.value && !short.value[shown.value],
-)
+/** A list read behind a newer write can't say whether that write added to it. */
+const behind = (pill: Pill): boolean => persons.listsBehind.value.includes(pill)
+
+/**
+ * The lists known to hold nothing, held or drawn: found empty by a read that could be sure, and by
+ * every read since. A read behind a newer write only keeps what was known.
+ */
+const knownEmpty = computed<Readonly<Record<Pill, boolean>>>((before) => {
+  const found = {} as Record<Pill, boolean>
+  for (const { id } of PILLS)
+    found[id] =
+      !loading.value &&
+      !short.value[id] &&
+      aged.value[id].length === 0 &&
+      (!behind(id) || before?.[id] === true)
+  return found
+})
+
+/** Whether what a list holds is still to be read: before the first read, or never known empty. */
+const stillReading = (pill: Pill): boolean =>
+  loading.value || (behind(pill) && !knownEmpty.value[pill])
 </script>
 
 <template>
@@ -450,7 +467,7 @@ const drawsNothing = computed(
           @click="pick(pill.id)"
         >
           <span class="count" :data-cy="`waiting-pill-count-${pill.id}`">{{
-            (loading || short[pill.id]) && owed[pill.id] === 0 ? '' : owed[pill.id]
+            (short[pill.id] || stillReading(pill.id)) && owed[pill.id] === 0 ? '' : owed[pill.id]
           }}</span>
           {{ pill.label }}
         </button>
@@ -493,8 +510,8 @@ const drawsNothing = computed(
       </div>
 
       <div class="list-body">
-        <LoadingCards v-if="loading && aged[shown].length === 0" />
-        <p v-else-if="drawsNothing" class="none" data-cy="waiting-list-none">
+        <LoadingCards v-if="stillReading(shown) && aged[shown].length === 0" />
+        <p v-else-if="knownEmpty[shown]" class="none" data-cy="waiting-list-none">
           {{ PILLS.find((pill) => pill.id === shown)?.none }}
         </p>
 

@@ -20,7 +20,7 @@ import {
   type WindowReadResult,
   type WindowStoreReader,
 } from './window-read-protocol'
-import { sameWindowWriter } from './window-stamps'
+import { sameForTheQueue, sameWindowWriter } from './window-stamps'
 import type { WindowWriterStamp } from './window-writer-stamp'
 
 /** The listing a read was asked at: the publication's epoch and sequence, and which read it is. */
@@ -377,7 +377,12 @@ class WindowReadCache {
       // so the next read asks again; a refused publication would ask again at once. Leads alone
       // stay refused: a thread reopened from them must not miss a row, and reopens without them.
       if (rewritten) rewriteSeen = true
-      if (current || (query.kind !== 'leads' && oneWriter && !rewritten && attempt === 1)) {
+      // Only rows the queue never reads landed meanwhile: an incidents reading answers as current,
+      // and is kept under its origin, since other readings of the same snapshot do read them.
+      const answers =
+        current ||
+        (query.kind === 'incidents' && oneWriter && !rewritten && sameForTheQueue(origin, after))
+      if (answers || (query.kind !== 'leads' && oneWriter && !rewritten && attempt === 1)) {
         const stamp = current ? after! : origin
         if (query.kind === 'routes') this.windowRoutesKept = { stamp, result }
         if (query.kind === 'incidents') {
@@ -386,7 +391,7 @@ class WindowReadCache {
         }
         if (result.kind === 'publication' && result.states !== null)
           this.windowRoutesKept = { stamp, result: result.states }
-        if (current) return compose(result)
+        if (answers) return compose(result)
         this.overtakenFrom = origin
         try {
           return compose(result)

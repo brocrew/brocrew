@@ -12,8 +12,9 @@ import { everyRowWasRead } from './host-split/workspace-answers'
  * Questions and decisions are read from the worker's snapshot and filtered only by what is
  * archived, so a later write that overtook the snapshot leaves them complete while the archive
  * filter still matches the snapshot: the next look reads the write. The other parts mix that
- * snapshot with live state, so an overtaken snapshot leaves them partial. A partial part whose
- * every row was read is behind: nothing failed to be read, a newer write only landed meanwhile.
+ * snapshot with live state, so an overtaken snapshot leaves them partial. Under such a write a
+ * part whose every row was read is behind: nothing failed to be read, and what the write added
+ * is not in it yet.
  */
 export function personsCoverage(
   parts: Omit<PersonsQueue, 'published'>,
@@ -29,15 +30,16 @@ export function personsCoverage(
       continue
     }
     const whole = everyRowWasRead(value)
+    const behind = whole && overtaken ? { behind: true as const } : {}
     covers[part] =
       whole && (!overtaken || (archiveMatches && (part === 'questions' || part === 'decisions')))
-        ? { population: 'persons', scope: part, complete: true }
+        ? { population: 'persons', scope: part, complete: true, ...behind }
         : {
             population: 'persons',
             scope: part,
             complete: false,
             ids: (value.rows as readonly unknown[]).map(key),
-            ...(whole && overtaken ? { behind: true as const } : {}),
+            ...behind,
           }
   }
   return covers

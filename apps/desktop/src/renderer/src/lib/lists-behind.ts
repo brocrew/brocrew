@@ -16,15 +16,16 @@ const READS: Readonly<Record<WaitingList, readonly PersonsPart[]>> = {
 }
 
 /**
- * The lists an answer leaves partial only because a newer write landed while it was read: nothing
- * in them failed to be read, and the next look is already owed.
+ * The lists read while a newer write landed, with nothing in them that failed to be read: they may
+ * not hold what the write added, and the next look is already owed.
  */
 export function listsOnlyBehind(covers: PersonsCovers | undefined): WaitingList[] {
   if (covers === undefined) return []
   return (Object.keys(READS) as WaitingList[]).filter((list) => {
     const read = READS[list].flatMap((part) => covers[part] ?? [])
     return (
-      read.some((one) => !one.complete) && read.every((one) => one.complete || one.behind === true)
+      read.some((one) => one.behind === true) &&
+      read.every((one) => one.complete || one.behind === true)
     )
   })
 }
