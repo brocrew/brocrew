@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
-import { compatibilityConnectionId, type ProviderDescriptor } from '@brobot2/shared'
+import type { ProviderDescriptor } from '@brobot2/shared'
 import { useClientProviders } from '../client-provider/injection'
 import { providerCatalogue } from '../client-provider/catalogue'
 import { PROVIDER_PARTS, type ProviderPart } from '../lib/provider-parts'
@@ -30,6 +30,7 @@ import { useKeyAsked } from '../composables/useKeyAsked'
 import { useProviderKey } from '../composables/useProviderKey'
 import SignInPanel from './SignInPanel.vue'
 import { createProviderAccess, type ProviderAccess } from '../lib/provider-access'
+import { useConnectionKinds } from '../composables/useConnectionKinds'
 import { signInFact } from '../composables/useProfileSignIn'
 import { providerStanding } from '../lib/provider-row'
 import { modelsAfterConnection } from '../lib/models-after-connection'
@@ -171,12 +172,14 @@ const access =
     (pair) => signInFact(pair, client),
   )
 const auth = access.auth
+const connectionKinds = useConnectionKinds(client)
+const subscription = (): string | undefined => connectionKinds.builtIn(props.provider, 'sign-in')
 const signInAccess = createProviderAccess(
   () => props.provider,
   () => emit('authChanged', DEFAULT_PROFILE_ID),
   () => client,
   (pair) => signInFact(pair, client),
-  () => compatibilityConnectionId(props.provider, 'sign-in'),
+  subscription,
 )
 const { auth: signInAuth, authBusy, asked, withGesture, check } = signInAccess
 const authNotice = ref<string | null>(null)
@@ -202,6 +205,7 @@ async function aPersonChecksAgain(publishChange = true): Promise<void> {
     await Promise.all([props.readVersions(), target.check(probe)])
   }
   const late = target.unanswered.value
+  await access.readDefault()
   if (target.asked().connectionId !== access.asked().connectionId) await access.check()
   if (late !== null) noticeSays(late, true, 'The check timed out. Check again.')
   // The last notice stays while a new check runs, so what is under it holds its place.
@@ -281,6 +285,7 @@ async function signInHere(): Promise<boolean> {
     }
   })
   if (connected) {
+    await access.readDefault()
     if (signInAccess.asked().connectionId !== access.asked().connectionId) await access.check()
     await refreshConnectedModels()
   }
@@ -349,7 +354,7 @@ async function refreshConnectedModels(): Promise<void> {
   try {
     // The provider's default list, and the subscription's own, which its pane shows.
     await Promise.all(
-      [undefined, compatibilityConnectionId(props.provider, 'sign-in')].map((connectionId) =>
+      [...new Set([undefined, subscription()])].map((connectionId) =>
         modelsAfterConnection(lists.value, props.provider, refresh.signal, undefined, connectionId),
       ),
     )
@@ -465,6 +470,7 @@ watch(
 
 async function readOwnAccess(): Promise<void> {
   await readKey()
+  await access.readDefault()
   if (signInAccess.asked().connectionId !== access.asked().connectionId) await access.check()
 }
 
@@ -588,7 +594,6 @@ defineExpose({ beginSetup })
         :name="name"
         :missing="programMissing"
         :install-name="props.setup?.tool ?? name"
-        :key-auth="auth"
         :sign-in-auth="signInAuth"
         :key-status="keyStatus"
         :api-key="apiKey"
@@ -726,10 +731,7 @@ defineExpose({ beginSetup })
             :lists="lists"
             :sign-in="signIn"
             :reprovision="reprovision"
-            :models-refreshing="
-              modelsRefreshing &&
-              connectionId === compatibilityConnectionId(props.provider, 'sign-in')
-            "
+            :models-refreshing="modelsRefreshing && connectionId === subscription()"
           />
         </template>
         <template #unlisted>

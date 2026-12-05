@@ -1,5 +1,4 @@
 import { reactive } from 'vue'
-import { compatibilityConnectionId } from '@brobot2/shared'
 import type { AuthState, Provider } from '../../../shared/runtime-ipc'
 import type { ClientProviderApi } from '../../../shared/client-provider-api'
 import { checkRanOutOfTime } from './credential-words'
@@ -52,12 +51,17 @@ export function observe(fact: SignInFact, ticket: number, said: AuthState | null
 /** Where the window keeps each pair's {@link SignInFact}. */
 export type SignInFacts = (pair: SignInPair) => SignInFact
 
-/** A set of facts of its own: one per pair, made the first time it is asked for. */
-export function ownSignInFacts(): SignInFacts {
+/**
+ * A set of facts of its own: one per pair, made the first time it is asked for. A pair naming the
+ * provider's `subscription` connection is the same fact as one naming none.
+ */
+export function ownSignInFacts(
+  subscription: (provider: Provider) => string | undefined = () => undefined,
+): SignInFacts {
   const facts = new Map<string, SignInFact>()
   return ({ provider, profileId, connectionId }) => {
     const key =
-      connectionId === undefined || connectionId === compatibilityConnectionId(provider, 'sign-in')
+      connectionId === undefined || connectionId === subscription(provider)
         ? `${provider}:${profileId}`
         : JSON.stringify([provider, profileId, connectionId])
     let fact = facts.get(key)

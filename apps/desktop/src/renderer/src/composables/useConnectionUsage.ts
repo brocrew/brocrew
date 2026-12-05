@@ -1,6 +1,6 @@
 import { computed, type ComputedRef, shallowRef, watch } from 'vue'
 import { SUPPORTED_PROVIDERS } from '@brobot2/shared/providers'
-import { compatibilityConnectionId, type ProviderConnection } from '@brobot2/shared'
+import type { ProviderConnection } from '@brobot2/shared'
 import type { Provider, ProviderUsageReading } from '../../../shared/runtime-ipc'
 import { drawnInTheTitleBar, TITLE_BAR_WINDOWS } from '../../../shared/usage-window'
 import { NOT_MEASURED } from '../lib/agent-panel'
@@ -112,7 +112,8 @@ export function useConnectionUsage(
   const usage = useProviderUsage()
   const cast = useWhoCalledWhom()
   const kinds = useConnectionKinds()
-  // The set-up list names each connection's kind; one it leaves out is judged by the built-in id.
+  // The set-up list names each connection's kind; one it leaves out is judged by the built-in
+  // connection its provider's kinds name.
   const client = useClientProviders()
   const listed = shallowRef<readonly ConnectionView[]>([])
   watch(
@@ -192,7 +193,7 @@ export function useConnectionUsage(
                   )
           return {
             key:
-              connectionId === compatibilityConnectionId(provider, 'sign-in')
+              connectionId !== null && connectionId === kinds.builtIn(provider, 'sign-in')
                 ? provider
                 : JSON.stringify([provider, connectionId]),
             provider,

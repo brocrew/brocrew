@@ -14,7 +14,7 @@ import {
 } from 'vue'
 import SheetShell from './SheetShell.vue'
 import OverlayHost from './OverlayHost.vue'
-import { compatibilityConnectionId, type Provider } from '@brobot2/shared'
+import type { Provider } from '@brobot2/shared'
 import type { ConnectionKindView, ConnectionView } from '../../../shared/connection-views'
 import { takesAKey, useConnectionKinds } from '../composables/useConnectionKinds'
 import { localFormat } from '../../../shared/local-time'
@@ -30,7 +30,6 @@ import { connectionStatus } from '../lib/connection-status'
 const props = defineProps<{
   provider: Provider
   name: string
-  keyAuth: AuthState | null
   signInAuth: AuthState | null
   keyStatus: ApiKeyStatus | null
   /** The built-in key's state and actions, which the card's setup reads too. */
@@ -174,12 +173,12 @@ onBeforeUnmount(() => {
   stopListening?.()
 })
 
-const builtInKey = computed(() => compatibilityConnectionId(props.provider, 'api-key'))
+const builtInKey = computed(() => connectionKinds.builtIn(props.provider, 'api-key'))
 const keys = useKeyConnections(client, {
   provider: () => props.provider,
   name: () => props.name,
   signInAuth: toRef(props, 'signInAuth'),
-  builtIn: () => ({ auth: () => props.keyAuth, apiKey: props.apiKey }),
+  builtInKey: () => props.apiKey,
   loginMoved: () => props.loginMoved,
 })
 const kinds = computed(() => connectionKinds.of(props.provider) ?? [])

@@ -1,5 +1,5 @@
 import { shallowRef } from 'vue'
-import type { Provider } from '@brobot2/shared'
+import type { Provider, ProviderConnection } from '@brobot2/shared'
 import type { ClientProviderApi } from '../../../shared/client-provider-api'
 import type { ConnectionKindView } from '../../../shared/connection-views'
 import { useClientProviders } from '../client-provider/injection'
@@ -16,6 +16,8 @@ export interface ConnectionKinds {
   of(provider: Provider): readonly ConnectionKindView[] | null
   /** Reads them unless they are held; a read that failed is asked again. */
   read(provider: Provider): Promise<void>
+  /** The built-in connection of the kind set up that way; `undefined` until known. */
+  builtIn(provider: Provider, method: ProviderConnection['authMethod']): string | undefined
   /** Whether this connection is set up by the program's sign-in; `undefined` until known. */
   signsIn(provider: Provider, connectionId: string): boolean | undefined
 }
@@ -44,6 +46,8 @@ function kindsFor(client: ClientProviderApi): ConnectionKinds {
   return {
     of,
     read: ask,
+    builtIn: (provider, method) =>
+      of(provider)?.find((kind) => takesAKey(kind) === (method === 'api-key'))?.connectionId,
     signsIn: (provider, connectionId) =>
       of(provider)?.some((kind) => !takesAKey(kind) && kind.connectionId === connectionId),
   }

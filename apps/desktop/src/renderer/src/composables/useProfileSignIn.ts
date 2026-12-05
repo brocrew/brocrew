@@ -1,5 +1,4 @@
 import { reactive } from 'vue'
-import { compatibilityConnectionId } from '@brobot2/shared'
 import type { AuthState, Provider } from '../../../shared/runtime-ipc'
 import type { ClientProviderApi } from '../../../shared/client-provider-api'
 import { useClientProviders } from '../client-provider/injection'
@@ -13,6 +12,7 @@ import {
   type SignInPair,
   type SignInPhase,
 } from '../lib/sign-in-gesture'
+import { useConnectionKinds } from './useConnectionKinds'
 
 /**
  * One profile's sign-in for one provider, and the gestures that renew it: check, sign in inside the
@@ -42,7 +42,9 @@ let clients = new WeakMap<ClientProviderApi, ProfileSignIns>()
 function signInsFor(api: ClientProviderApi): ProfileSignIns {
   let shared = clients.get(api)
   if (shared === undefined) {
-    shared = { facts: ownSignInFacts(), held: new Map() }
+    const kinds = useConnectionKinds(api)
+    const facts = ownSignInFacts((provider) => kinds.builtIn(provider, 'sign-in'))
+    shared = { facts, held: new Map() }
     clients.set(api, shared)
   }
   return shared
@@ -124,8 +126,7 @@ export function useSignInOfConversation(
   api: ClientProviderApi,
 ): ProfileSignIn | null {
   const { provider, connectionId } = conversation
-  return connectionId === undefined ||
-    connectionId === compatibilityConnectionId(provider, 'sign-in')
+  return connectionId === undefined || useConnectionKinds(api).signsIn(provider, connectionId)
     ? useProfileSignIn(provider, profileId, api)
     : null
 }

@@ -1,8 +1,9 @@
 import { effectScope, onBeforeUnmount, watch, type Ref } from 'vue'
-import { compatibilityConnectionId, type Provider } from '@brobot2/shared'
+import type { Provider } from '@brobot2/shared'
 import type { useClientProviders } from '../client-provider/injection'
 import type { AuthState } from '../../../shared/runtime-ipc'
 import { createProviderAccess } from '../lib/provider-access'
+import { useConnectionKinds } from './useConnectionKinds'
 import { signInFact } from './useProfileSignIn'
 import { useProviderKey } from './useProviderKey'
 
@@ -12,8 +13,8 @@ export interface KeyConnection {
 }
 
 /**
- * Each key connection's own readings and key actions. The provider's built-in one is the card's,
- * which its setup reads too; an added one gets its own, read when first listed.
+ * Each key connection's own readings and key actions, read when first listed. The key actions of
+ * the provider's built-in one are the card's, which its setup uses too.
  */
 export function useKeyConnections(
   client: ReturnType<typeof useClientProviders>,
@@ -21,16 +22,16 @@ export function useKeyConnections(
     readonly provider: () => Provider
     readonly name: () => string
     readonly signInAuth: Readonly<Ref<AuthState | null>>
-    readonly builtIn: () => KeyConnection
+    readonly builtInKey: () => KeyConnection['apiKey']
     readonly loginMoved: () => number
   },
 ) {
   const added = new Map<string, KeyConnection & { readonly read: () => Promise<void> }>()
   const scope = effectScope()
 
+  const kinds = useConnectionKinds(client)
+
   function of(connectionId: string): KeyConnection {
-    if (connectionId === compatibilityConnectionId(facts.provider(), 'api-key'))
-      return facts.builtIn()
     let held = added.get(connectionId)
     if (!held) {
       held = scope.run(() => {
@@ -41,16 +42,20 @@ export function useKeyConnections(
           (pair) => signInFact(pair, client),
           () => connectionId,
         )
-        const apiKey = useProviderKey(
-          access,
-          facts.signInAuth,
-          client,
-          facts.provider,
-          facts.name,
-          () => connectionId,
-        )
+        const builtIn = connectionId === kinds.builtIn(facts.provider(), 'api-key')
+        const apiKey = builtIn
+          ? facts.builtInKey()
+          : useProviderKey(
+              access,
+              facts.signInAuth,
+              client,
+              facts.provider,
+              facts.name,
+              () => connectionId,
+            )
         const read = async (): Promise<void> => {
-          await apiKey.readKey()
+          // The card reads its own key.
+          if (!builtIn) await apiKey.readKey()
           await access.check()
         }
         void read()

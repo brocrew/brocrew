@@ -1,5 +1,5 @@
 import { computed, ref, shallowRef } from 'vue'
-import { compatibilityConnectionId } from '@brobot2/shared'
+import { useConnectionKinds } from '../composables/useConnectionKinds'
 import type { ApiKeyStatus, AuthState, Provider } from '../../../shared/runtime-ipc'
 import type { ClientProviderApi } from '../../../shared/client-provider-api'
 import { DEFAULT_PROFILE_ID } from '../../../shared/runtime-ipc'
@@ -13,9 +13,10 @@ export type AuthPhase = 'idle' | 'checking' | 'copying' | 'signing-in'
 export function createProviderAccess(
   provider: () => Provider,
   changed: () => void,
-  bridge: () => Pick<ClientProviderApi, 'checkProviderAuth' | 'apiKeyStatus'>,
+  bridge: () => ClientProviderApi,
   signInOf: SignInFacts,
-  connectionId?: () => string,
+  /** Names the one connection; without it these are of the one a start with nothing picked uses. */
+  connectionId?: () => string | undefined,
 ) {
   /** The window's one answer about this sign-in, which the title bar reads too. */
   const auth = computed<AuthState | null>({
@@ -34,15 +35,38 @@ export function createProviderAccess(
   let probeAgain = false
 
   /** The one connection these readings are of, when they are of one. */
-  const own = () => (connectionId === undefined ? {} : { connectionId: connectionId() })
+  const own = () => {
+    const id = connectionId?.()
+    return id === undefined ? {} : { connectionId: id }
+  }
 
-  const asked = () => ({
-    provider: provider(),
-    profileId: DEFAULT_PROFILE_ID,
-    connectionId:
-      connectionId?.() ??
-      compatibilityConnectionId(provider(), keyStatus.value?.set ? 'api-key' : 'sign-in'),
-  })
+  const kinds = () => useConnectionKinds(bridge())
+  const marked = shallowRef<{ provider: Provider; id: string | undefined } | null>(null)
+  /** The host marks no connection while none is set up: the sign-in is then the one to ask about. */
+  function defaultId(): string | undefined {
+    const mark = marked.value?.provider === provider() ? marked.value.id : undefined
+    return mark ?? kinds().builtIn(provider(), 'sign-in')
+  }
+  /** Which connection a start with nothing picked uses now; a failed read keeps what was read. */
+  async function readDefault(): Promise<void> {
+    const of = provider()
+    try {
+      await kinds().read(of)
+      const rows = await bridge().connectionViews(of)
+      marked.value = { provider: of, id: rows.find((row) => row.isDefault)?.id }
+    } catch {
+      // The check then names what is held, and the host judges it.
+    }
+  }
+
+  const asked = () => {
+    const id = connectionId === undefined ? defaultId() : connectionId()
+    return {
+      provider: provider(),
+      profileId: DEFAULT_PROFILE_ID,
+      ...(id === undefined ? {} : { connectionId: id }),
+    }
+  }
 
   async function withGesture(
     phase: Exclude<AuthPhase, 'idle'>,
@@ -71,12 +95,20 @@ export function createProviderAccess(
       return
     }
     await withGesture('checking', async () => {
-      if (connectionId === undefined && keyStatus.value === null) await readKey()
+      let unread: unknown
+      try {
+        await kinds().read(provider())
+      } catch (error) {
+        unread = error
+      }
+      if (connectionId === undefined) await readDefault()
       const pair = asked()
       const fact = signInOf(pair)
       const ticket = ticketFor(fact)
       let said: AuthState
       try {
+        // A named reading that can't say which connection it is would answer for another.
+        if (connectionId !== undefined && pair.connectionId === undefined) throw unread
         said = await bridge().checkProviderAuth(probe ? { ...pair, probe: true as const } : pair)
       } catch (error) {
         said = { state: 'unknown', reason: readableError(error) }
@@ -99,7 +131,18 @@ export function createProviderAccess(
     }
   }
 
-  return { auth, authBusy, keyStatus, keyError, unanswered, asked, withGesture, check, readKey }
+  return {
+    auth,
+    authBusy,
+    keyStatus,
+    keyError,
+    unanswered,
+    asked,
+    withGesture,
+    check,
+    readKey,
+    readDefault,
+  }
 }
 
 export type ProviderAccess = ReturnType<typeof createProviderAccess>

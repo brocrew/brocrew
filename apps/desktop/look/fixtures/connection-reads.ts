@@ -18,6 +18,7 @@ export function connectionKindFixtures(provider: Provider): ConnectionKindView[]
       label: 'API key',
       fields: [{ name: 'key', label: 'API key', secret: true }],
       signIn: false,
+      connectionId: compatibilityConnectionId(provider, 'api-key'),
     },
   ]
 }
@@ -50,7 +51,8 @@ function quietly<T>(ask: T): T {
 
 /**
  * The host's set-up list over a made-up bridge's own records: a subscription unless it was never
- * signed in, the built-in key once one is saved, and every added key.
+ * signed in, the built-in key once one is saved, and every added key. A start with nothing picked
+ * is marked as the host marks it: the subscription, else the built-in key.
  */
 export async function connectionViewFixtures(
   runtime: Records,
@@ -77,16 +79,20 @@ export async function connectionViewFixtures(
       return (await quietly(runtime.apiKeyStatus)({ provider: row.provider })).set
     }),
   )
-  return records
-    .filter((_, index) => listed[index])
-    .map((row) => ({
-      id: row.id,
-      provider: row.provider,
-      kind: `${row.provider}-${row.authMethod === 'api-key' ? 'api-key' : 'subscription'}`,
-      name: row.name,
-      description: row.description ?? null,
-      status: { state: 'unknown', reason: 'Not asked.' },
-    }))
+  const held = records.filter((_, index) => listed[index])
+  const unpicked = (of: Provider): string | undefined =>
+    (['sign-in', 'api-key'] as const)
+      .map((method) => compatibilityConnectionId(of, method))
+      .find((id) => held.some((row) => row.id === id))
+  return held.map((row) => ({
+    id: row.id,
+    provider: row.provider,
+    kind: `${row.provider}-${row.authMethod === 'api-key' ? 'api-key' : 'subscription'}`,
+    name: row.name,
+    description: row.description ?? null,
+    status: { state: 'unknown', reason: 'Not asked.' },
+    ...(row.id === unpicked(row.provider) ? { isDefault: true as const } : {}),
+  }))
 }
 
 /** The reads this file made, so a bridge copied from another is given its own. */

@@ -1,5 +1,5 @@
 import { computed, type Ref } from 'vue'
-import { compatibilityConnectionId, type Provider } from '@brobot2/shared'
+import type { Provider } from '@brobot2/shared'
 import { connectionUsageWarning, currentUsageWarnings } from '../lib/current-usage-warnings'
 import {
   limitsDisplayLabel,
@@ -7,6 +7,7 @@ import {
   type LimitsDisplayState,
 } from '../lib/limits-display'
 import { fullTime } from '../lib/clock'
+import { useConnectionKinds } from './useConnectionKinds'
 import { atItsLimitSays, usageSays, usageTitle } from '../lib/usage-limit'
 import type { ProviderCondition } from '../../../shared/provider-limit'
 import type { ProviderUsageReading } from '../../../shared/runtime-ipc'
@@ -84,8 +85,10 @@ export function useProviderCardUsage(props: Readonly<UsageProps>, name: Readonly
       : limitsDisplayWords.condition(words, reading.evaluatedAt)
   })
 
+  const kinds = useConnectionKinds()
   const signInReadings = computed(() => {
-    const connectionId = compatibilityConnectionId(props.provider, 'sign-in')
+    const connectionId = kinds.builtIn(props.provider, 'sign-in')
+    if (connectionId === undefined) return null
     return props.readings?.filter((reading) => reading.connectionId === connectionId) ?? null
   })
   const signInUsage = computed(() => connectionUsageWarning(signInReadings.value, props.clock))

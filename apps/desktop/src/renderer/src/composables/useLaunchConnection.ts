@@ -1,10 +1,8 @@
 import { computed, onMounted, watch } from 'vue'
-import {
-  additionalConnectionId,
-  compatibilityConnectionId,
-} from '@brobot2/shared/provider-connections'
+import { additionalConnectionId } from '@brobot2/shared/provider-connections'
 import type { NewConversationProps } from '../lib/new-conversation-props'
 import { useModelLists } from './useModelLists'
+import { useConnectionKinds } from './useConnectionKinds'
 
 /** The connection the front door reads for its provider, where it stands, and the one it sends. */
 export function useLaunchConnection(
@@ -16,6 +14,7 @@ export function useLaunchConnection(
 ) {
   /** ⚑ **The window's model lists** — see {@link props.lists}. */
   const lists = computed(() => props.lists ?? useModelLists())
+  const kinds = useConnectionKinds()
 
   /**
    * 🔴 **UI-012 · R-1 — what the picker's face shows: the person's pick, else the last pick** (`09`
@@ -64,7 +63,8 @@ export function useLaunchConnection(
   const heldPickIsGone = computed(() => {
     const held = modelMatchesProvider.value ? props.choices.connectionId : undefined
     if (held === undefined || props.team) return false
-    if (held === compatibilityConnectionId(props.defaultProvider, 'sign-in')) return false
+    // Only one known not to be the subscription, which is never dropped here.
+    if (kinds.signsIn(props.defaultProvider, held) !== false) return false
     const offered = lists.value.choices(props.defaultProvider)?.connections
     return offered !== undefined && !offered.some(({ id }) => id === held)
   })
