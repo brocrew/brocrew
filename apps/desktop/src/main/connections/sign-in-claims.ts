@@ -49,9 +49,7 @@ export function claimedProgramLogin(ops: ProviderAuthOps, ports: SignInPorts): P
     credentialHome: (...ask) => ops.credentialHome(...ask),
     check: (...ask) => ops.check(...ask),
     ...(ops.probe === undefined ? {} : { probe: (...ask) => ops.probe!(...ask) }),
-    ...(ops.hasNewerCopy === undefined
-      ? {}
-      : { hasNewerCopy: (...ask) => ops.hasNewerCopy!(...ask) }),
+    hasNewerCopy: (...ask) => ops.hasNewerCopy?.(...ask) ?? false,
     claimSignIn(provider, profileId) {
       // The port first (257 §1): its refusal names the profile holding the browser flow.
       const port = claimResource(`oauth:${ports.key(provider, profileId)}`, profileId)
