@@ -296,7 +296,11 @@ for (const provider of ['claude', 'codex'] as const) {
         ...deps.door.connections,
         kinds: () => [kind('api-key', true), kind('sign-in', false)],
       },
-      programLogin: { ...deps.door.programLogin!, reprovision },
+      programLogin: {
+        ...deps.door.programLogin!,
+        credentialHome: () => paths.homeOf('fern'),
+        reprovision,
+      },
     }
 
     await f.host.reprovisionProviderAuth(provider, 'fern')
