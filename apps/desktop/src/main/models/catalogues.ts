@@ -63,6 +63,8 @@ export interface CatalogueConnections {
    * is the one whose list stands in before any such read.
    */
   builtIns(provider: Provider): readonly string[]
+  /** Whether a connection judges a pick against its own list, as one on a saved key does. */
+  keepsToItsOwnList(provider: Provider, connectionId: string | undefined): boolean
   /** With no connection resolved, that of the route a launch takes. */
   revision(provider: Provider, connectionId: string | undefined): number
 }
@@ -582,10 +584,7 @@ export class ModelCatalogues {
    */
   keepsToItsOwnList(provider: Provider, connectionId: string | undefined): boolean {
     const asked = this.connectionAsked(provider, connectionId)
-    return (
-      additionalConnectionId(provider, asked) !== undefined ||
-      asked === compatibilityConnectionId(provider, 'api-key')
-    )
+    return this.connections?.keepsToItsOwnList(provider, asked) === true
   }
 
   /**

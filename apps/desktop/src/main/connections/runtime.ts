@@ -1,4 +1,4 @@
-import { compatibilityConnectionId } from '@brobot2/shared'
+import { additionalConnectionId, compatibilityConnectionId } from '@brobot2/shared'
 import type { Provider, ProviderConnection } from '@brobot2/shared'
 import type { SessionSettingsDisclosure } from '../../shared/model-choice-contracts'
 import type { CatalogueConnections } from '../models/catalogues'
@@ -86,6 +86,9 @@ export function catalogueConnections(
       (['sign-in', 'api-key'] as const).map((method) =>
         compatibilityConnectionId(provider, method),
       ),
+    keepsToItsOwnList: (provider, connectionId) =>
+      additionalConnectionId(provider, connectionId) !== undefined ||
+      connectionId === compatibilityConnectionId(provider, 'api-key'),
     // With no connection named, the store answers for the built-in key, whose route an unresolved
     // list takes.
     revision: (provider, connectionId) => deps().apiKeys?.revision?.(provider, connectionId) ?? 0,
