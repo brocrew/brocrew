@@ -1,0 +1,78 @@
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import type { Provider } from '@brobot2/shared'
+import { listProviderConnections, resolveProviderConnection } from '../src/main/connections/records'
+import { claudeAuth } from '../src/main/providers/claude'
+import { codexAuth } from '../src/main/providers/codex'
+import type { RuntimeHostDeps } from '../src/main/runtime/runtime-host'
+import { connectionStatus } from '../src/renderer/src/lib/connection-status'
+import { providerRowDetail, providerStanding } from '../src/renderer/src/lib/provider-row'
+import { aServiceWorld, type AServiceWorld } from './helpers/a-service-world'
+
+let world: AServiceWorld
+beforeEach(() => {
+  world = aServiceWorld()
+})
+afterEach(async () => world.cleanUp())
+
+const paths = {
+  managedRoot: '/fictional/homes',
+  defaultProfile: 'fern',
+  homeOf: (profile: string) => `/fictional/homes/${profile}`,
+  profiles: () => ['fern'],
+  assertMayOpen: () => {},
+}
+
+/** The host over the providers' own checks, with a made-up key saved or not. */
+function fixture(provider: Provider, saved: boolean) {
+  world.anAgent('fern', 'normal', provider)
+  const host = world.aHost()
+  const deps = Reflect.get(host, 'deps') as RuntimeHostDeps
+  deps.listConnections = () => listProviderConnections(world.db, provider)
+  deps.connectionFor = (name, connectionId) =>
+    resolveProviderConnection(world.db, {
+      provider: name,
+      connectionId,
+      keySaved: true,
+      signInHeld: () => false,
+    })
+  const ops =
+    provider === 'claude'
+      ? claudeAuth(paths, { keyStatus: () => ({ set: saved }), platform: 'linux' })
+      : codexAuth(paths, { command: () => '/fictional/codex' })
+  const check = vi.fn(ops.check)
+  deps.providerAuth = {
+    ...deps.providerAuth,
+    check: (_provider, profileId, signal, connection) => check(profileId, signal, connection),
+  } as RuntimeHostDeps['providerAuth']
+  const key = { provider, set: saved, inUse: saved, setAt: saved ? 1 : null }
+  deps.apiKeys = { ...deps.apiKeys, status: () => key } as RuntimeHostDeps['apiKeys']
+  const checkKey = vi.spyOn(host, 'checkApiKey')
+  return { host, key, check, checkKey }
+}
+
+for (const provider of ['claude', 'codex'] as const) {
+  it.each([false, true])(
+    `${provider}: a saved key reads on the Providers page as running on it (a person's check: %s)`,
+    async (probe) => {
+      const f = fixture(provider, true)
+      const auth = await f.host.checkProviderAuth(provider, 'fern', probe, `${provider}:api-key`)
+      expect(auth).toEqual({ state: 'usable', login: 'api-key', expiresAt: null })
+      const facts = { auth, key: f.key, version: null, atItsLimit: null }
+      expect(providerStanding(facts)?.words).toBe('Ready')
+      expect(providerRowDetail(facts, null, 0, provider)).toBe('Runs on the saved API key.')
+      expect(connectionStatus('api-key', auth)).toBe('Ready')
+      expect(f.check).not.toHaveBeenCalled()
+      expect(f.checkKey).not.toHaveBeenCalled()
+    },
+  )
+
+  it(`${provider}: an API-key connection with no key says one is needed`, async () => {
+    const f = fixture(provider, false)
+    const auth = await f.host.checkProviderAuth(provider, 'fern', false, `${provider}:api-key`)
+    expect(auth).toEqual({ state: 'absent', reason: 'Save an API key.' })
+    expect(providerStanding({ auth, key: f.key, version: null, atItsLimit: null })?.words).toBe(
+      'Needs setup',
+    )
+    expect(f.checkKey).not.toHaveBeenCalled()
+  })
+}
