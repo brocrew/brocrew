@@ -50,6 +50,16 @@ const KEYCHAIN_ARGS = ['find-generic-password', '-s', CLAUDE_KEYCHAIN_SERVICE, '
  */
 export const KEYCHAIN_READ_TIMEOUT_MS = 2_000
 
+/** What `security` exits with when the item is not there. */
+const NO_SUCH_KEYCHAIN_ITEM = 44
+
+/** A Keychain read that failed without saying whether a login is there. Names its exit alone. */
+export class KeychainNotRead extends Error {
+  constructor(exit: number | string | null) {
+    super(`The macOS Keychain could not be read (exit ${exit ?? 'none'}).`)
+  }
+}
+
 /**
  * Read the macOS Keychain credential blob for the Claude login (`security find-generic-password -w`).
  * Returns the raw secret string, or null when not on macOS, the item is absent, or access is denied.
@@ -119,19 +129,22 @@ export async function defaultKeychainReaderAsync(): Promise<string | null> {
 /**
  * The read a launch makes without blocking the thread: the login, or `null` when there is none. As in
  * {@link defaultKeychainReader}, a machine shortage throws. Off the Mac the login is a file, or none.
- * A read killed at its bound is `null` too, unless `tooSlow` is `'rejects'`: then it rejects with
- * {@link DidNotAnswerInTime}, for a sign-in check, which learned nothing about the login.
+ * Any other failed read is `null` too, unless `unread` is `'rejects'`, for a sign-in check: then only
+ * a missing item is `null`, a read killed at its bound rejects with {@link DidNotAnswerInTime}, and
+ * any other failure with {@link KeychainNotRead}.
  */
 export async function defaultKeychainReaderForALaunch(
-  tooSlow: 'is-null' | 'rejects' = 'is-null',
+  unread: 'is-null' | 'rejects' = 'is-null',
 ): Promise<string | null> {
   if (process.platform !== 'darwin') return defaultKeychainReader()
   return new Promise((resolve, reject) => {
     const settle = (error: unknown): void => {
+      const { killed, code } = error as { killed?: boolean; code?: number | string | null }
       if (transientSetupFailureOf(error) !== null) reject(error)
-      else if (tooSlow === 'rejects' && (error as { killed?: boolean }).killed === true)
+      else if (unread === 'is-null' || code === NO_SUCH_KEYCHAIN_ITEM) resolve(null)
+      else if (killed === true)
         reject(new DidNotAnswerInTime('the macOS Keychain did not answer in time'))
-      else resolve(null)
+      else reject(new KeychainNotRead(code ?? null))
     }
     try {
       execFile(

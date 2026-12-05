@@ -18,6 +18,7 @@ import {
   claudeLoginNeedsRenewal,
   claudeCommandIn,
   defaultKeychainReaderForALaunch,
+  KeychainNotRead,
   claudeKeychainTokenProviderAsync,
   claudeLoginState,
   claudeLoginStateWithAKey,
@@ -229,6 +230,10 @@ export function claudeAuth(paths: ProviderHomePaths, seams: ClaudeAuthSeams): Ho
         if (didNotAnswerInTime(error)) {
           const reason = signInNotCheckedInTime('The macOS Keychain')
           return { state: 'unknown', reason, timedOut: true }
+        }
+        if (error instanceof KeychainNotRead) {
+          console.warn(error.message)
+          return { state: 'unknown', reason: "Couldn't check the sign-in." }
         }
         throw error
       }

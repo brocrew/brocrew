@@ -46,6 +46,7 @@ export {
   defaultKeychainReader,
   defaultKeychainReaderAsync,
   defaultKeychainReaderForALaunch,
+  KeychainNotRead,
   parseClaudeOAuthToken,
   type ClaudeAuthTokenProvider,
   whyNoClaudeLogin,

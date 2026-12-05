@@ -401,7 +401,8 @@ export class AgentKnowledgeAndSettings {
   /**
    * The provider's connections that are set up, each with where it stands: a key whenever one is
    * saved, and a sign-in unless there is none here. A failing one stays offered, since it may only
-   * need a top-up or a new sign-in.
+   * need a top-up or a new sign-in. The connection asked about and the agent's own are always
+   * offered.
    */
   private async setUpConnections(
     provider: Provider,
@@ -409,8 +410,15 @@ export class AgentKnowledgeAndSettings {
     judged: { readonly connectionId?: string; readonly auth: AuthState },
   ): Promise<OfferedConnection[]> {
     const keySaved = (await this.host.apiKeyStatus(provider)).set
+    const agents = this.deps.store.modelChoiceOf(profileId)
+    const recorded = new Set([
+      judged.connectionId,
+      agents?.provider === provider ? agents.connectionId : undefined,
+    ])
     const rows = this.providerConnections().filter(
-      (row) => row.provider === provider && (keySaved || row.authMethod !== 'api-key'),
+      (row) =>
+        row.provider === provider &&
+        (keySaved || row.authMethod !== 'api-key' || recorded.has(row.id)),
     )
     // With no connection asked, the answer already judged is the unchosen connection's.
     const alreadyJudged = judged.connectionId ?? this.deps.connectionFor?.(provider)?.id
@@ -421,7 +429,10 @@ export class AgentKnowledgeAndSettings {
     }
     const judge = async (row: ProviderConnection) => ({ ...row, auth: await standing(row) })
     const offered = await Promise.all(rows.map(judge))
-    return offered.filter(({ authMethod, auth }) => authMethod === 'api-key' || !noSignInHere(auth))
+    return offered.filter(
+      ({ id, authMethod, auth }) =>
+        recorded.has(id) || authMethod === 'api-key' || !noSignInHere(auth),
+    )
   }
 
   async providerLaunchChoices(
