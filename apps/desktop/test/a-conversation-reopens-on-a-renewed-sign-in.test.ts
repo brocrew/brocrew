@@ -237,8 +237,10 @@ describe('D-004 · R101 — a login renewed elsewhere reopens the conversation i
     const cwd = join(dir, 'cwd')
     await host.send(sessionId, 'first', window.sink)
     announced.add('provider-A')
-    launches[0]?.fq.emit(frame({ type: 'system', subtype: 'init', session_id: 'provider-A', cwd }))
-    launches[0]?.fq.emit(frame({ type: 'result', subtype: 'success', is_error: false }))
+    // The conversation's own launch is the last: on a key, its model list was read by one before.
+    const its = launches.at(-1)
+    its?.fq.emit(frame({ type: 'system', subtype: 'init', session_id: 'provider-A', cwd }))
+    its?.fq.emit(frame({ type: 'result', subtype: 'success', is_error: false }))
     await waitFor(
       () => eventsOf(sessionId).some((event) => event.type === 'turn'),
       'the first turn to end',
@@ -248,9 +250,9 @@ describe('D-004 · R101 — a login renewed elsewhere reopens the conversation i
     // ⚑ **Mid-turn**, as measured: a renewal before the send is the turn gate's refusal instead
     // (`assertSignInCurrent`, the sign-in bar) — a different path, and not this card's.
     renew()
-    if (how === 'the-stream-ended') launches[0]?.fq.end()
+    if (how === 'the-stream-ended') its?.fq.end()
     else
-      launches[0]?.fq.emit(
+      its?.fq.emit(
         frame({
           type: 'assistant',
           message: {
@@ -1207,13 +1209,14 @@ describe('D-004 · R101 — a login renewed elsewhere reopens the conversation i
     const { record } = await killedMidTurn(() => {
       machineLogin = null
     })
+    const launched = launches.length
     await waitFor(
       () => record().phase === 'recorded' && holdsTheRecordedHandover(record()),
       'the window’s record to end, drawn from the ledger',
     )
     await new Promise((resolve) => setTimeout(resolve, 100))
     expect(renewals).toBe(0)
-    expect(launches).toHaveLength(1)
+    expect(launches).toHaveLength(launched)
   })
 
   it('an expired login Claude Code could not renew: today’s stop, and no reopen', async () => {

@@ -36,7 +36,9 @@ function fixture(provider: Provider, saved: boolean) {
       keySaved: true,
       signInHeld: () => false,
     })
-  deps.door = withADoor({ ...deps, listConnections, connectionFor }).door
+  const key = { provider, set: saved, inUse: saved, setAt: saved ? 1 : null }
+  deps.apiKeys = { ...deps.apiKeys, status: () => key } as RuntimeHostDeps['apiKeys']
+  deps.door = withADoor({ ...deps, door: undefined, listConnections, connectionFor }).door
   const ops =
     provider === 'claude'
       ? claudeAuth(paths, { keyStatus: () => ({ set: saved }), platform: 'linux' })
@@ -46,8 +48,6 @@ function fixture(provider: Provider, saved: boolean) {
     ...deps.providerAuth,
     check: (_provider, profileId, signal, connection) => check(profileId, signal, connection),
   } as RuntimeHostDeps['providerAuth']
-  const key = { provider, set: saved, inUse: saved, setAt: saved ? 1 : null }
-  deps.apiKeys = { ...deps.apiKeys, status: () => key } as RuntimeHostDeps['apiKeys']
   const checkKey = vi.spyOn(host, 'checkApiKey')
   return { host, key, check, checkKey }
 }
@@ -116,6 +116,7 @@ for (const provider of ['claude', 'codex'] as const) {
       const deps = Reflect.get(f.host, 'deps') as RuntimeHostDeps
       deps.door = withADoor({
         ...deps,
+        door: undefined,
         listConnections: () => listProviderConnections(world.db, provider),
         connectionFor: (name, connectionId) =>
           resolveProviderConnection(world.db, {

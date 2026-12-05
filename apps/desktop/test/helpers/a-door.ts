@@ -58,7 +58,7 @@ export function ownStandingOver(
   door: Pick<HostDoor, 'recorded' | 'runsOnAKey' | 'keyRefusals'>,
   keys: SavedKeys | undefined,
 ): HostDoor['ownStanding'] {
-  return async (connectionId) => {
+  return (connectionId) => {
     if (!door.runsOnAKey(connectionId)) return null
     const provider =
       door.recorded().find((one) => one.id === connectionId)?.provider ??

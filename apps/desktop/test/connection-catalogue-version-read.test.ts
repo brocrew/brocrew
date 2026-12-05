@@ -7,6 +7,7 @@ import { NULL_SESSION_STORE } from './lib/null-session-store'
 import { DEFAULT_PROFILE_ID } from '../src/shared/runtime-ipc'
 import type { ListsAsLastRead } from '../src/main/models/model-rails'
 import type { ModelList, SelectedModel } from '../src/shared/model-choice-contracts'
+import { noCatalogueConnection } from './lib/no-catalogue-connection'
 
 const firstId = 'fictional-server-a'
 const otherId = 'fictional-server-b'
@@ -44,6 +45,7 @@ function fixture(
     () => {},
     String,
     readVersion,
+    noCatalogueConnection,
   ])
   expect(holder).toBeInstanceOf(ModelCatalogues)
   return { holder, probe, names }

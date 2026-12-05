@@ -19,13 +19,21 @@ export interface SavedKeys {
  * What Connections itself knows of where a connection stands: for one that takes a key, from what is
  * saved and what was refused; `null` for any other, which the program's check answers.
  */
-export async function ownStandingOf(
+export function ownStandingOf(
   connection: Pick<ProviderConnection, 'id' | 'provider' | 'authMethod'> | undefined,
   keys: SavedKeys | undefined,
   refusals: KeyRefusals,
-): Promise<OwnStanding | null> {
+): Promise<OwnStanding> | null {
   if (connection?.authMethod !== 'api-key') return null
-  const { provider, id: connectionId } = connection
+  return standingOfItsKey(connection.provider, connection.id, keys, refusals)
+}
+
+async function standingOfItsKey(
+  provider: Provider,
+  connectionId: string,
+  keys: SavedKeys | undefined,
+  refusals: KeyRefusals,
+): Promise<OwnStanding> {
   const key = await (keys?.refreshStatus?.(provider, connectionId) ??
     keys?.status(provider, connectionId))
   if (!key?.set) return { offered: false, auth: { state: 'absent', reason: 'Save an API key.' } }

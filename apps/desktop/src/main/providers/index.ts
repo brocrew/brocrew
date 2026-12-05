@@ -102,7 +102,7 @@ export type HostDoor = ReturnType<typeof createProviderDoor> & {
    * own to say and the program's check answers. A caller shows the answer and reads nothing else
    * from there being one. It goes when the connection list's own status carries this.
    */
-  ownStanding(connectionId: string): Promise<OwnStanding | null>
+  ownStanding(connectionId: string): Promise<OwnStanding> | null
   /** What turns and checks have said against saved keys. */
   readonly keyRefusals: KeyRefusals
   /** What a conversation from before connections were recorded ran on. */

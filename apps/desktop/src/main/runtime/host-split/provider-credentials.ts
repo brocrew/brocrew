@@ -496,7 +496,7 @@ export class ProviderCredentials {
    * 5/5 trials, surviving the app's own quit. The controller below is what the deadline hands the
    * child to.
    */
-  async checkProviderAuth(
+  checkProviderAuth(
     provider: Provider,
     profileId: string,
     probe = false,
@@ -505,8 +505,8 @@ export class ProviderCredentials {
     // Unnamed, it is of what a new conversation runs on.
     const connection = this.deps.door.chosen(provider, connectionId)
     // Where Connections itself knows how it stands, as for a saved key, the program is not asked.
-    const own = await this.deps.door.ownStanding(connection.id)
-    if (own) return own.auth
+    const own = this.deps.door.ownStanding(connection.id)
+    if (own) return own.then((standing) => standing.auth)
     if (!probe) return this.runProviderAuthCheck(provider, profileId, false, connection)
     const key = JSON.stringify([provider, profileId, connection.id])
     const held = this.manualAuthChecks.get(key)

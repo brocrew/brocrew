@@ -18,6 +18,7 @@ import type { ModelCatalogue } from '../src/shared/model-choice-contracts'
 import { DEFAULT_PROFILE_ID } from '../src/shared/runtime-ipc'
 import { builtInConnection } from './lib/built-in-connections'
 import { neutralHostDeps, syntheticProviderHome, fixtureLaunches } from './lib/host-fixture'
+import { noCatalogueConnection } from './lib/no-catalogue-connection'
 import { NULL_SESSION_STORE } from './lib/null-session-store'
 import { withADoor, type DoorPieces } from './helpers/a-door'
 
@@ -193,6 +194,8 @@ describe('one rule for what a key connection inherits', () => {
       () => 100,
       () => {},
       String,
+      undefined,
+      noCatalogueConnection,
     )
     return { holder, written }
   }
@@ -263,6 +266,8 @@ describe('one rule for what a key connection inherits', () => {
       () => 100,
       () => {},
       String,
+      undefined,
+      noCatalogueConnection,
     )
     expect(await holder.theSelectedModel('claude', null, {}, added)).toMatchObject({
       model: 'on-the-key',
