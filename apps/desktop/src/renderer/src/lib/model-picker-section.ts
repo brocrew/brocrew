@@ -131,7 +131,6 @@ export function modelPickerSection(
   })
   const current = startsOn?.provider === provider ? startsOn.model : null
   const chosen = connections.find((row) => row.id === selectedConnectionId)
-  const auth = chosen?.auth ?? lists.choices(provider, profileId, readConnectionId)?.auth
   return {
     provider,
     ready,
@@ -142,16 +141,15 @@ export function modelPickerSection(
       (readConnectionId === undefined || held?.state === 'answered') &&
       (ready === true || chosen !== undefined),
     name,
+    // A chosen connection says where it stands; without one, the provider's readiness is said.
     readyWords:
       chosen !== undefined
         ? ` · ${connectionStatus(chosen.authMethod, chosen.auth)}`
-        : auth?.state === 'unknown'
-          ? " · Couldn't check"
-          : ready === false
-            ? ' · Not set up'
-            : ready !== true
-              ? ' · Checking…'
-              : ' · Ready',
+        : ready === false
+          ? ' · Not set up'
+          : ready !== true
+            ? ' · Checking…'
+            : ' · Ready',
     list,
     // A set-up connection that is failing says where it stands, never that nothing is set up.
     field:
