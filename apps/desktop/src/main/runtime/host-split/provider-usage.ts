@@ -82,6 +82,8 @@ export class ProviderUsage {
   private readonly windowsSeen = new Map<Provider, Map<string, UsageWindowSeen>>()
   /** ⚑ F096 — a window was seen for the first time since the readings were last kept. */
   private aWindowFirstSeenUnkept = false
+  /** ⚑ The last write of the readings failed, so what is kept is behind what is held ({@link keepTheUsage}). */
+  private usageNotKept = false
   /** ⚑ The last measurement of the agents' processes, and when it settled ({@link providerResources}). */
   private resourcesMeasured: {
     readonly settledAt: number
@@ -349,7 +351,8 @@ export class ProviderUsage {
     // on the same account in use writes nothing, so the file is written as often as those change,
     // not as often as the provider speaks.
     // The sign-in moving is kept too, so the file never names an older one.
-    if (moved || tagMoved) this.keepTheUsage()
+    // ⚑ And kept again when the last write failed, whatever this reading says: what is kept decides.
+    if (moved || tagMoved || this.usageNotKept) this.keepTheUsage()
     if (moved) this.host.providersMoved({ what: 'usage', provider })
   }
 
@@ -517,7 +520,7 @@ export class ProviderUsage {
   /**
    * ⚑ **F096 — keep every provider's readings as they stand now** ({@link RuntimeHostDeps.usageKept}).
    * ⛔ A write that fails is said in the log and changes nothing in this run: the readings are still
-   * held, and the next move writes them again.
+   * held, and the next reading writes them again, moved or not.
    */
   keepTheUsage(): void {
     this.aWindowFirstSeenUnkept = false
@@ -538,7 +541,9 @@ export class ProviderUsage {
         ...(Object.keys(legacy).length === 0 ? {} : { readOn: legacy }),
         ...(scoped.length === 0 ? {} : { readOnConnections: scoped }),
       })
+      this.usageNotKept = false
     } catch (error) {
+      this.usageNotKept = true
       console.warn(`runtime host could not keep the usage readings: ${errorMessage(error)}`)
     }
   }

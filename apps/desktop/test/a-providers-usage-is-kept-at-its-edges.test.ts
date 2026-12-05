@@ -161,6 +161,26 @@ describe('F096 · a provider’s usage, kept at its edges', () => {
       expect(held).toEqual(Array.from({ length: MAX_USAGE_WINDOWS }, (_, i) => `w${String(i)}`))
     })
 
+    it('retries a failed save when the next observation repeats the same usage', async () => {
+      const handle = await open()
+      const sample = [{ window: 'seven_day', usedPercent: 61, resetsAt: clock + WEEK }]
+      const reject = db.transaction(() => {
+        db.exec(`CREATE TRIGGER fail_usage_write BEFORE INSERT ON provider_usage_reading
+          BEGIN SELECT RAISE(ABORT, 'fictional usage write failure'); END`)
+      })
+      reject()
+      await reading(handle, sample)
+      expect(writes).toBe(1)
+      expect(kept().claude).toEqual([])
+      expect(host.providerUsage().claude[0]?.usedPercent).toBe(61)
+      db.exec('DROP TRIGGER fail_usage_write')
+
+      clock += 1_000
+      await reading(handle, sample)
+      expect(kept().claude).toEqual([{ ...sample[0], at: clock, connectionId: 'claude:sign-in' }])
+      expect(writes).toBe(2)
+    })
+
     it('🔴 §2 · a frame whose only change is the reset is written, and the file says the new reset', async () => {
       const handle = await open()
       await reading(handle, [{ window: 'seven_day', usedPercent: 11, resetsAt: clock + WEEK }])
