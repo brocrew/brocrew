@@ -409,21 +409,20 @@ export class AgentKnowledgeAndSettings {
       agents?.provider === provider ? agents.connectionId : undefined,
     ])
     const declared = this.providerConnections().filter((row) => row.provider === provider)
-    const withoutKey = new Set(
+    // Each key is read once: whether it is offered and where it stands are the same answer.
+    const keys = new Map(
       await Promise.all(
         declared
           .filter((row) => this.takesAKey(row.id))
-          .map(async (row) =>
-            (await this.host.apiKeyStatus(provider, row.id)).set ? undefined : row.id,
-          ),
+          .map(async (row) => [row.id, await this.host.apiKeyStatus(provider, row.id)] as const),
       ),
     )
-    const rows = declared.filter((row) => !withoutKey.has(row.id) || recorded.has(row.id))
+    const rows = declared.filter((row) => keys.get(row.id)?.set !== false || recorded.has(row.id))
     // With no connection asked, the answer already judged is the unchosen connection's.
     const alreadyJudged = judged.connectionId ?? this.deps.door?.chosen(provider)?.id
     const standing = async (row: ProviderConnection): Promise<AuthState> => {
-      if (this.takesAKey(row.id))
-        return keyConnectionAuth(await this.host.apiKeyStatus(provider, row.id))
+      const key = keys.get(row.id)
+      if (key !== undefined) return keyConnectionAuth(key)
       if (row.id === alreadyJudged) return judged.auth
       return this.host.checkProviderAuth(provider, profileId, false, row.id)
     }

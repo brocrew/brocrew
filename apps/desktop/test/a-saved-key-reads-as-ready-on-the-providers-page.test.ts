@@ -146,7 +146,7 @@ for (const provider of ['claude', 'codex'] as const) {
 
 for (const provider of ['claude', 'codex'] as const) {
   it.each([undefined, `${provider}:api-key`])(
-    `${provider}: one launch-choices reply judges the key as ready from its saved status (asked: %s)`,
+    `${provider}: one launch-choices reply judges the key once and reads its status twice (asked: %s)`,
     async (asked) => {
       const f = fixture(provider, true)
       const deps = Reflect.get(f.host, 'deps') as RuntimeHostDeps
@@ -167,8 +167,8 @@ for (const provider of ['claude', 'codex'] as const) {
         login: 'api-key',
         expiresAt: null,
       })
-      // Reads to judge the answer, to decide which rows are offered, and to judge the row.
-      expect(refreshStatus).toHaveBeenCalledTimes(3)
+      // One read to judge the connection and one to decide which rows are offered.
+      expect(refreshStatus).toHaveBeenCalledTimes(2)
     },
   )
 }
