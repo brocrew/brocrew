@@ -3,7 +3,7 @@ import {
   type AdmissionObserver,
   type AdmissionFailure,
 } from '../route-admission-trace'
-import { PluginStateError } from '../state/format'
+import { PluginStateError, type Consent } from '../state/format'
 import { pendingOn } from '../state/store'
 import {
   pluginStartupDiagnostic,
@@ -57,6 +57,42 @@ export type { PreparedPluginMutation } from './types'
 
 const idSchema = z.string().regex(/^[a-z][a-z0-9-]{0,63}$/)
 type WorkspaceAdmission = ReturnType<LifecycleOptions['state']['readWorkspaceAdmission']>
+/** The record of an operation's files, written before the operation touches anything else. */
+function preparedEffect(
+  operationId: string,
+  { pluginId, installId }: Pick<Installation, 'pluginId' | 'installId'>,
+  action: Effect['action'],
+  offlineCleanup: boolean,
+  compensates: string | null = null,
+): Effect {
+  return {
+    format: 1,
+    operationId,
+    pluginId,
+    installId,
+    action,
+    phase: 'prepared',
+    offlineCleanup,
+    compensates,
+  }
+}
+function consented(release: Readonly<PluginRelease>, checked: VerifiedPluginPackage) {
+  return {
+    version: release.version,
+    archiveSha256: release.archive.sha256,
+    manifestSha256: release.manifestSha256,
+    dataSchema: checked.manifest.dataSchema,
+  }
+}
+/** A mutation says why only when the policy or the catalogue source refused it. */
+function refuseMutation(error: unknown): never {
+  if (
+    error instanceof PluginSupervisorError &&
+    ['policy-refused', 'source-mismatch'].includes(error.code)
+  )
+    throw error
+  return refuse()
+}
 /** One instance per exclusively owned supervisor. Settings/person authority is never an agent API. */
 export class PluginLifecycleController {
   private readonly workspaces = new Map<LifecycleWorkspace, Workspace>()
@@ -359,6 +395,34 @@ export class PluginLifecycleController {
       sequence,
       catalogueRevision,
       installId,
+    })
+  }
+  private runsHere(release: Readonly<PluginRelease>): boolean {
+    const { os, cpu } = this.options.target
+    return release.platforms.some((one) => one.os === os && one.cpu === cpu)
+  }
+  /** The preflight's package, or else the release downloaded and verified now. */
+  private async packageFor(
+    catalogue: ReturnType<PluginLifecycleController['catalogue']>,
+    release: Readonly<PluginRelease>,
+    preflight: Awaited<ReturnType<PluginLifecycleController['mutationPackage']>> | undefined,
+  ) {
+    const bytes = preflight
+      ? preflight.bytes
+      : await (this.options.download ?? downloadPluginArchive)(
+          release,
+          new AbortController().signal,
+        )
+    const checked =
+      preflight?.checked ?? catalogue.verifyPackage(release.id, release.version, bytes!)
+    return { bytes, checked }
+  }
+  private prepareOperation(operationId: string, consent: Omit<Consent, 'at'>) {
+    const at = (this.options.now ?? Date.now)()
+    return this.options.state.prepare({
+      operationId,
+      snapshot: null,
+      consent: { ...consent, at },
     })
   }
   private descriptor(install: Installation) {
@@ -749,26 +813,14 @@ export class PluginLifecycleController {
         }
         const catalogue = this.catalogue(),
           release = catalogue.entries.find((one) => one.id === id)
-        if (
-          !release ||
-          !release.platforms.some(
-            (one) => one.os === this.options.target.os && one.cpu === this.options.target.cpu,
-          )
-        )
-          return refuse()
+        if (!release || !this.runsHere(release)) return refuse()
         if (
           this.requiresPreparedMutations() &&
           expectedReleaseDigest !== undefined &&
           release.archive.sha256 !== expectedReleaseDigest
         )
           return refuse()
-        const bytes = preflight
-          ? preflight.bytes
-          : await (this.options.download ?? downloadPluginArchive)(
-              release,
-              new AbortController().signal,
-            )
-        const checked = preflight?.checked ?? catalogue.verifyPackage(id, release.version, bytes!)
+        const { bytes, checked } = await this.packageFor(catalogue, release, preflight)
         const state = this.options.state.inspect(),
           before = state.guards.find((one) => one.pluginId === id)
         if (
@@ -778,35 +830,16 @@ export class PluginLifecycleController {
         )
           return refuse()
         if (!workspace.live) return refuse()
-        const operation = this.options.state.prepare({
-          operationId,
-          snapshot: null,
-          consent: {
-            action: 'install',
-            pluginId: id,
-            at: (this.options.now ?? Date.now)(),
-            expectedSequence: state.sequence,
-            expectedInstallId: before?.installId ?? null,
-            release: {
-              version: release.version,
-              archiveSha256: release.archive.sha256,
-              manifestSha256: release.manifestSha256,
-              dataSchema: checked.manifest.dataSchema,
-            },
-          },
+        const operation = this.prepareOperation(operationId, {
+          action: 'install',
+          pluginId: id,
+          expectedSequence: state.sequence,
+          expectedInstallId: before?.installId ?? null,
+          release: consented(release, checked),
         })
         const install = operation.next!
         this.localOperations.add(operationId)
-        const effect: Effect = {
-          format: 1,
-          operationId,
-          pluginId: id,
-          installId: install.installId,
-          action: 'install',
-          phase: 'prepared',
-          offlineCleanup: false,
-          compensates: null,
-        }
+        const effect = preparedEffect(operationId, install, 'install', false)
         try {
           await this.effects.write(effect)
           this.options.fault?.('prepared')
@@ -840,12 +873,7 @@ export class PluginLifecycleController {
         if (this.blocks.get(id) === token) this.blocks.delete(id)
         this.agentScopeChanged()
       }
-      if (
-        error instanceof PluginSupervisorError &&
-        ['policy-refused', 'source-mismatch'].includes(error.code)
-      )
-        throw error
-      return refuse()
+      return refuseMutation(error)
     }
   }
   async update(
@@ -889,9 +917,7 @@ export class PluginLifecycleController {
       release.legacy ||
       this.reviewNeeded.has(release.archive.sha256) ||
       !newerPluginVersion(release.version, before.release.version) ||
-      !release.platforms.some(
-        (one) => one.os === this.options.target.os && one.cpu === this.options.target.cpu,
-      )
+      !this.runsHere(release)
     )
       return
     const inVault = await this.vault.load(release, catalogue).catch(() => null)
@@ -979,18 +1005,10 @@ export class PluginLifecycleController {
           !before ||
           !release ||
           !newerPluginVersion(release.version, before.release.version) ||
-          !release.platforms.some(
-            (one) => one.os === this.options.target.os && one.cpu === this.options.target.cpu,
-          )
+          !this.runsHere(release)
         )
           return refuse()
-        const bytes = preflight
-          ? preflight.bytes
-          : await (this.options.download ?? downloadPluginArchive)(
-              release,
-              new AbortController().signal,
-            )
-        const checked = preflight?.checked ?? catalogue.verifyPackage(id, release.version, bytes!)
+        const { bytes, checked } = await this.packageFor(catalogue, release, preflight)
         if (
           checked.manifest.dataSchema !== before.release.dataSchema ||
           before.release.dataSchema < checked.manifest.dataCompatibility.minSchema ||
@@ -1001,34 +1019,14 @@ export class PluginLifecycleController {
         if (bytes) await this.vault.stage(release, bytes, this.options.catalogue)
         this.options.fault?.('staged')
         if (workspace && !workspace.live) return refuse()
-        const updateState = this.options.state.inspect()
-        const operation = this.options.state.prepare({
-          operationId,
-          snapshot: null,
-          consent: {
-            action: 'update',
-            pluginId: id,
-            at: (this.options.now ?? Date.now)(),
-            expectedSequence: updateState.sequence,
-            expectedInstallId: before.installId,
-            release: {
-              version: release.version,
-              archiveSha256: release.archive.sha256,
-              manifestSha256: release.manifestSha256,
-              dataSchema: checked.manifest.dataSchema,
-            },
-          },
-        })
-        const effect: Effect = {
-          format: 1,
-          operationId,
-          pluginId: id,
-          installId: before.installId,
+        const operation = this.prepareOperation(operationId, {
           action: 'update',
-          phase: 'prepared',
-          offlineCleanup: false,
-          compensates: null,
-        }
+          pluginId: id,
+          expectedSequence: this.options.state.inspect().sequence,
+          expectedInstallId: before.installId,
+          release: consented(release, checked),
+        })
+        const effect = preparedEffect(operationId, before, 'update', false)
         this.localOperations.add(operationId)
         await this.effects.write(effect)
         this.options.fault?.('prepared')
@@ -1040,12 +1038,7 @@ export class PluginLifecycleController {
       if (!pendingOn(this.options.state, id) && this.blocks.get(id) === token)
         this.blocks.delete(id)
       this.agentScopeChanged()
-      if (
-        error instanceof PluginSupervisorError &&
-        ['policy-refused', 'source-mismatch'].includes(error.code)
-      )
-        throw error
-      return refuse()
+      return refuseMutation(error)
     }
   }
   private async finishUpdate(effect: Effect, install: Installation): Promise<void> {
@@ -1067,11 +1060,7 @@ export class PluginLifecycleController {
     if (effect.phase === 'aborted') return goBack(new PluginSupervisorError('unavailable'))
     const checked = await this.vault.load(this.descriptor(install))
     // Revoke consumers and prove the old run stopped before starting the replacement. No logout or data removal.
-    const stopped = await Promise.allSettled([
-      this.stop(install.pluginId, effect.operationId),
-      this.revoke(install),
-    ])
-    if (stopped.some((one) => one.status !== 'fulfilled')) return pending()
+    if (!(await this.stopAndRevoke(install, effect.operationId))) return pending()
     await this.ensureRunning(install, checked).catch(goBack)
     this.options.fault?.('ready')
     await this.effects.write({ ...effect, phase: 'committed' })
@@ -1192,6 +1181,14 @@ export class PluginLifecycleController {
         }),
     )
   }
+  /** Both are tried whatever the other does; true only when both finished. */
+  private async stopAndRevoke(install: Installation, operationId: string): Promise<boolean> {
+    const results = await Promise.allSettled([
+      this.stop(install.pluginId, operationId),
+      this.revoke(install),
+    ])
+    return results.every((one) => one.status === 'fulfilled')
+  }
   private async removeFiles(install: Installation, operationId: string): Promise<void> {
     await this.options.runtime.removeCode(install.pluginId, install.release.archiveSha256)
     await this.vault.remove(this.descriptor(install), {
@@ -1238,11 +1235,7 @@ export class PluginLifecycleController {
       await this.effects.write(effect)
     }
     const notice = await this.beforeRemoval(install.pluginId, effect.removal)
-    const results = await Promise.allSettled([
-      this.stop(install.pluginId, effect.operationId),
-      this.revoke(install),
-    ])
-    if (results.some((one) => one.status !== 'fulfilled')) {
+    if (!(await this.stopAndRevoke(install, effect.operationId))) {
       this.cleanup.add(install.pluginId)
       return pending()
     }
@@ -1281,28 +1274,14 @@ export class PluginLifecycleController {
     const state = this.options.state.inspect(),
       before = this.current(id)
     if (!before) return refuse()
-    const operation = this.options.state.prepare({
-      operationId,
-      snapshot: null,
-      consent: {
-        action: 'uninstall',
-        pluginId: id,
-        at: (this.options.now ?? Date.now)(),
-        expectedSequence: state.sequence,
-        expectedInstallId: before.installId,
-        release: null,
-      },
-    })
-    const effect: Effect = {
-      format: 1,
-      operationId,
-      pluginId: id,
-      installId: before.installId,
+    const operation = this.prepareOperation(operationId, {
       action: 'uninstall',
-      phase: 'prepared',
-      offlineCleanup: true,
-      compensates,
-    }
+      pluginId: id,
+      expectedSequence: state.sequence,
+      expectedInstallId: before.installId,
+      release: null,
+    })
+    const effect = preparedEffect(operationId, before, 'uninstall', true, compensates)
     await this.effects.write(effect)
     return this.finishRemoval(effect, operation.next!)
   }
@@ -1370,11 +1349,7 @@ export class PluginLifecycleController {
       entry = state.guards.find((one) => one.pluginId === effect.pluginId)
     if (!entry || entry.installId !== effect.installId) return pending()
     if (state.pending?.request.operationId === effect.operationId) {
-      const results = await Promise.allSettled([
-        this.stop(entry.pluginId, effect.operationId),
-        this.revoke(entry),
-      ])
-      if (results.some((one) => one.status !== 'fulfilled')) {
+      if (!(await this.stopAndRevoke(entry, effect.operationId))) {
         this.cleanup.add(entry.pluginId)
         return pending()
       }
@@ -1407,16 +1382,9 @@ export class PluginLifecycleController {
         this.cleanup.add(next.pluginId)
         continue
       }
-      const pendingEffect: Effect = effect ?? {
-        format: 1,
-        operationId: operation.request.operationId,
-        pluginId: next.pluginId,
-        installId: next.installId,
-        action: operation.request.consent.action,
-        phase: 'prepared',
-        offlineCleanup: true,
-        compensates: null,
-      }
+      const pendingEffect =
+        effect ??
+        preparedEffect(operation.request.operationId, next, operation.request.consent.action, true)
       if ((await this.options.runtime.previousOwnerClean()) !== true) {
         this.cleanup.add(next.pluginId)
         continue
