@@ -10,14 +10,13 @@ import { waitFor } from './scheduled-jobs-provider-fixture'
 const world = aWakeUpWorld()
 
 it('a start made for a scheduled job makes no conversation and runs on the one recorded', async () => {
-  const connectionFor = vi.fn<NonNullable<DoorPieces['connectionFor']>>(
-    (provider, connectionId) =>
-      resolveProviderConnection(world.db, {
-        provider,
-        connectionId,
-        keySaved: true,
-        signInHeld: () => false,
-      }),
+  const connectionFor = vi.fn<NonNullable<DoorPieces['connectionFor']>>((provider, connectionId) =>
+    resolveProviderConnection(world.db, {
+      provider,
+      connectionId,
+      keySaved: true,
+      signInHeld: () => false,
+    }),
   )
   const linked = (host: RuntimeHost): void => {
     const deps = Reflect.get(host, 'deps') as RuntimeHostDeps
