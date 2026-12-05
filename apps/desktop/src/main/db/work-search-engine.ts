@@ -525,8 +525,10 @@ export class WorkSearchEngine {
               cap: WORK_SEARCH_BOUNDS.candidates + 1,
             }) as Candidate[])
     const scanMs = groups === null ? WORK_SEARCH_BOUNDS.pageMs : workerScanMs
-    const groupedMeasure = groups === null ? null : workSearchMaterialization(pageBudget)
-    let groupedRead: { db: Database.Database; store: SessionStore } | undefined
+    // One store for the page, since building one costs tens of milliseconds. Its read limits are
+    // reset for each conversation.
+    const measure = workSearchMaterialization(pageBudget)
+    let read: { db: Database.Database; store: SessionStore } | undefined
     const scans: { candidate: Candidate; titleIndex?: number }[] = [
       ...toEnrich,
       ...candidates.slice(0, WORK_SEARCH_BOUNDS.candidates).map((candidate) => ({ candidate })),
@@ -546,17 +548,18 @@ export class WorkSearchEngine {
         through = { at: candidate.at, id: candidate.id }
         continue
       }
-      const measure = groupedMeasure ?? workSearchMaterialization(pageBudget)
-      groupedMeasure?.resetLedger()
+      measure.resetLedger()
       const localUnread = workSearchUnread(unread)
       let match: ConversationMatch | null
       const offset = within?.id === candidate.id && within.at === candidate.at ? within.offset : 0
       const taskLimit =
         groups !== null ? 0 : query.scope === undefined ? 50 : query.limit - matchedTasks
       try {
-        const db = groupedRead?.db ?? measure.database(this.db)
-        const store = groupedRead?.store ?? createSessionStore(db, this.now)
-        if (groupedMeasure !== null && groupedRead === undefined) groupedRead = { db, store }
+        if (read === undefined) {
+          const db = measure.database(this.db)
+          read = { db, store: createSessionStore(db, this.now) }
+        }
+        const { db, store } = read
         match = this.conversationHit(
           candidate,
           caller,
