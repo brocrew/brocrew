@@ -48,6 +48,8 @@ async function fixture(
             ? 'b'
             : 'legacy'
       const model = modelOf(provider, endpoint)
+      // Each reply is its own copy, as one that crossed the wire is.
+      const said = recordedAuth && { ...recordedAuth }
       return {
         list: {
           provider,
@@ -71,9 +73,7 @@ async function fixture(
           ),
         },
         auth:
-          endpoint === 'a' && recordedAuth
-            ? recordedAuth
-            : { state: 'usable', login: 'account', expiresAt: null },
+          endpoint === 'a' && said ? said : { state: 'usable', login: 'account', expiresAt: null },
         ready:
           endpoint !== 'a' || recordedAuth === undefined || recordedAuth.state === 'usable'
             ? true
@@ -99,9 +99,7 @@ async function fixture(
             (row) =>
               recordedAuth === undefined || row.id !== idOf(provider, 'a') || endpoint === 'a',
           )
-          .map((row) =>
-            row.id === idOf(provider, 'a') && recordedAuth ? { ...row, auth: recordedAuth } : row,
-          ),
+          .map((row) => (row.id === idOf(provider, 'a') && said ? { ...row, auth: said } : row)),
       }
     },
   )
@@ -318,4 +316,18 @@ for (const provider of ['claude', 'codex'] as const) {
       })
     })
   }
+}
+
+for (const provider of ['claude', 'codex'] as const) {
+  it(`${provider}: opening the picker again asks again about a sign-in that was not usable`, async () => {
+    const auth: AuthState = { state: 'unknown', reason: "Couldn't check the sign-in." }
+    const f = await fixture(provider, idOf(provider, 'a'), false, undefined, undefined, auth)
+    expect(f.m.q('model-picker-connection-status').textContent).toBe("Couldn't check")
+    f.m.q('model-picker-face').click()
+    await settle()
+    Object.assign(auth, { state: 'usable', login: 'account', expiresAt: null, reason: undefined })
+    f.m.q('model-picker-face').click()
+    await settle()
+    expect(f.m.q('model-picker-connection-status').textContent).toBe('Ready')
+  })
 }
