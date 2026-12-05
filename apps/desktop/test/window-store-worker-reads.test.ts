@@ -582,6 +582,16 @@ describe('canonical window worker folds and independent live-store reads', () =>
     expect(read).toHaveBeenCalledOnce()
   })
 
+  it('keeps a complete queue when only rows the queue never reads arrive during the read', async () => {
+    const { queue, read } = await queueWithWritesAfterSnapshot(() => {
+      row('beta', 'activity', { type: 'activity', phase: 'waiting' })
+      row('beta', 'context_reading', { type: 'context_reading', source: 'message_start' })
+      row('beta', 'unknown', { type: 'unknown', provider: 'codex', label: 'fictional' })
+    })
+    for (const covers of Object.values(queue.published.covers)) expect(covers.complete).toBe(true)
+    expect(read).toHaveBeenCalledOnce()
+  })
+
   it('questions read from an overtaken snapshot are complete, and the next look reads the write', async () => {
     const { queue, read, look } = await queueWithWritesAfterSnapshot((reads) => {
       row('beta', 'status', { type: 'status', state: 'working' })
@@ -592,6 +602,10 @@ describe('canonical window worker folds and independent live-store reads', () =>
     const { questions, decisions, ...mixed } = queue.published.covers
     expect([questions.complete, decisions.complete, !queue.incidents]).toEqual([true, true, false])
     for (const covers of Object.values(mixed)) expect(covers).toHaveProperty('behind', true)
+    expect([questions, decisions]).toEqual([
+      expect.objectContaining({ behind: true }),
+      expect.objectContaining({ behind: true }),
+    ])
     const next = await look()
     expect(next.questions?.rows.map((one) => one.request.requestId)).toEqual(['second', 'third'])
   })

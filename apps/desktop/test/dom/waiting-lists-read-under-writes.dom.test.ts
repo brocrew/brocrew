@@ -3,6 +3,7 @@ import RuntimeScreen from '../../src/renderer/src/components/RuntimeScreen.vue'
 import { combinedPersonsQueue } from '../helpers/combined-persons-queue'
 import { mount } from './harness'
 import {
+  changed,
   disposeRuntimeScreenFixture,
   installRuntimeScreenFixture,
   runtime,
@@ -30,18 +31,53 @@ const partial = (behind: boolean) => async () => {
   return { ...queue, published: { ...queue.published, covers } }
 }
 
-it.each([
-  { name: 'read whole while a write landed', behind: true, notes: 0 },
-  { name: 'not read in full', behind: false, notes: 1 },
-])('says a list could not be read only when it was $name', async ({ behind, notes }) => {
-  runtime.personsQueue.mockImplementation(partial(behind))
+const whole = () => combinedPersonsQueue(runtime)
+
+async function openWaitingOnYou(queue: typeof whole) {
+  runtime.personsQueue.mockImplementation(queue)
   standInForMainsCount(1)
   const view = mount(RuntimeScreen, {})
   await expect.poll(() => view.all('waiting-badge').length).toBe(1)
   view.q('rail-waiting').click()
-  for (const list of ['work', 'approvals']) {
-    await expect.poll(() => view.all(`waiting-pill-${list}`).length).toBe(1)
-    view.q(`waiting-pill-${list}`).click()
-    await expect.poll(() => view.all('waiting-list-short').length).toBe(notes)
-  }
+  await expect.poll(() => view.all('waiting-pill-work').length).toBe(1)
+  return view
+}
+
+type Shown = { notes: number; empty: number; reading: number; count: string }
+
+async function shows(view: ReturnType<typeof mount>, list: string, shown: Shown) {
+  view.q(`waiting-pill-${list}`).click()
+  await expect.poll(() => view.all('waiting-list-short').length).toBe(shown.notes)
+  await expect.poll(() => view.all('waiting-list-none').length).toBe(shown.empty)
+  expect(view.all('loading-cards')).toHaveLength(shown.reading)
+  expect(view.q(`waiting-pill-count-${list}`).textContent?.trim()).toBe(shown.count)
+}
+
+const NOTHING = { notes: 0, empty: 1, reading: 0, count: '0' }
+
+it.each([
+  {
+    name: 'only ever read behind a write',
+    queue: partial(true),
+    shown: { notes: 0, empty: 0, reading: 1, count: '' },
+  },
+  {
+    name: 'not read in full',
+    queue: partial(false),
+    shown: { notes: 1, empty: 0, reading: 0, count: '' },
+  },
+  { name: 'read whole', queue: whole, shown: NOTHING },
+])('an empty list says only what is known when it was $name', async ({ queue, shown }) => {
+  const view = await openWaitingOnYou(queue)
+  for (const list of ['work', 'approvals']) await shows(view, list, shown)
+})
+
+it('keeps saying a list is empty while later reads of it are only behind a write', async () => {
+  const view = await openWaitingOnYou(whole)
+  await shows(view, 'work', NOTHING)
+  runtime.personsQueue.mockImplementation(partial(true))
+  changed({ what: 'persons' })
+  // The badge's mark says the newer answer has landed.
+  await expect.poll(() => view.q('waiting-badge').textContent, { timeout: 10_000 }).toContain('*')
+  for (const list of ['work', 'approvals']) await shows(view, list, NOTHING)
 })
