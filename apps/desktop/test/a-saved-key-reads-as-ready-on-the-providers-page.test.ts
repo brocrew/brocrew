@@ -133,8 +133,7 @@ for (const provider of ['claude', 'codex'] as const) {
         const facts = { auth, key, version: null, atItsLimit: null }
         return [
           providerStanding(facts)?.words,
-          providerRowDetail(facts, null, 0, provider),
-          connectionStatus('api-key', auth),
+          connectionStatus(false, auth),
         ]
       }
       if (refusedFirst) {
@@ -143,14 +142,14 @@ for (const provider of ['claude', 'codex'] as const) {
         paying = true
       }
       expect(await f.host.checkApiKey(provider)).toMatchObject({ ok: true })
-      expect(await page()).toEqual(['Ready', 'Runs on the saved API key.', 'Ready'])
+      expect(await page()).toEqual(['Ready', 'Ready'])
     },
   )
 }
 
 for (const provider of ['claude', 'codex'] as const) {
   it.each([undefined, `${provider}:api-key`])(
-    `${provider}: one launch-choices reply judges the key once and reads its status twice (asked: %s)`,
+    `${provider}: one launch-choices reply judges the key as ready from its saved status (asked: %s)`,
     async (asked) => {
       const f = fixture(provider, true)
       const deps = Reflect.get(f.host, 'deps') as RuntimeHostDeps
@@ -171,8 +170,8 @@ for (const provider of ['claude', 'codex'] as const) {
         login: 'api-key',
         expiresAt: null,
       })
-      // One read to judge the connection and one to decide which rows are offered.
-      expect(refreshStatus).toHaveBeenCalledTimes(2)
+      // Reads to judge the answer, to decide which rows are offered, and to judge the row.
+      expect(refreshStatus).toHaveBeenCalledTimes(3)
     },
   )
 }
@@ -182,13 +181,15 @@ for (const provider of ['claude', 'codex'] as const) {
     const f = fixture(provider, true)
     const deps = Reflect.get(f.host, 'deps') as RuntimeHostDeps
     let signedIn = true
-    deps.connectionFor = (name, connectionId) =>
+    const connectionFor: DoorPieces['connectionFor'] = (name, connectionId) =>
       resolveProviderConnection(world.db, {
         provider: name,
         connectionId,
         keySaved: true,
         signInHeld: () => signedIn,
       })
+    const listConnections = () => listProviderConnections(world.db, provider)
+    deps.door = withADoor({ ...deps, listConnections, connectionFor }).door
     f.check.mockImplementation(async () => {
       signedIn = false
       return { state: 'absent', reason: 'Fictional sign-in ended.' }
