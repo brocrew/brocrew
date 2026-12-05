@@ -150,7 +150,7 @@ export class ProviderCredentials {
     const onAKey = event.state === 'failed' && event.onAKey === true
     const unpaid = onAKey && event.billingRefused === true
     const rejected = onAKey && event.loginRefused === true
-    const worked = event.state === 'completed' && this.deps.door.keyRefusals.holds(id)
+    const worked = event.state === 'completed' && this.deps.door.keys.refusals.holds(id)
     if (!unpaid && !rejected && !worked) return
     const status = this.deps.door.keys.saved(provider, id)
     if (!status.set || status.setAt === null) return
@@ -164,7 +164,7 @@ export class ProviderCredentials {
   }
 
   private noteTheKeyAnswer(provider: Provider, id: string, setAt: number, answer: KeyAnswer): void {
-    if (this.deps.door.keyRefusals.note(id, setAt, answer, this.host.now()))
+    if (this.deps.door.keys.refusals.note(id, setAt, answer, this.host.now()))
       this.host.providersMoved({ what: 'key', provider })
   }
 
@@ -189,6 +189,7 @@ export class ProviderCredentials {
   async removeApiKey(provider: Provider, connectionId?: string): Promise<ApiKeyChanged> {
     const removed = await this.deps.door.keys.forget(provider, connectionId)
     this.theKeyChanged(provider, removed.connectionId)
+    if (removed.movedItsRecords) this.host.providersMoved({ what: 'connections', provider })
     return removed.status
   }
 

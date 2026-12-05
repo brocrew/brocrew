@@ -27,7 +27,6 @@ import {
   type CodexConnectionSeams,
   type CodexHomeSeams,
   claudeHomeStrategy,
-  KeyRefusals,
   loginReaders,
   prepareClaudeLaunch,
   reachedByTheProgramLogin,
@@ -102,8 +101,6 @@ export type HostDoor = ReturnType<typeof createProviderDoor> & {
    * from there being one. It goes when the connection list's own status carries this.
    */
   ownStanding(connectionId: string): Promise<OwnStanding> | null
-  /** What turns and checks have said against saved keys. */
-  readonly keyRefusals: KeyRefusals
   /** What a conversation from before connections were recorded ran on. */
   unrecorded(provider: Provider): Unrecorded
   /** The key commands. */
@@ -119,7 +116,6 @@ export type DoorOfTheHost = Pick<
   | 'runsOnAKey'
   | 'reachedByTheProgramLogin'
   | 'ownStanding'
-  | 'keyRefusals'
   | 'unrecorded'
   | 'keys'
 > & {
@@ -198,7 +194,6 @@ export function doorOverModules(
           return method === 'api-key'
     return undefined
   }
-  const keyRefusals = keyCommands.refusals
   return {
     connections: { list, kinds, update, remove },
     keys: keyCommands,
@@ -207,7 +202,7 @@ export function doorOverModules(
         recorded().find((one) => one.id === connectionId) ??
           SUPPORTED_PROVIDERS.map((provider) => removed(provider, connectionId)).find(Boolean),
         keys,
-        keyRefusals,
+        keyCommands.refusals,
       ),
     reachedByTheProgramLogin: (provider) => reachedByTheProgramLogin(bound(provider).list()),
     chosen: (provider, connectionId) => {
@@ -218,7 +213,6 @@ export function doorOverModules(
     removed,
     recorded,
     runsOnAKey,
-    keyRefusals,
     unrecorded: (provider) =>
       unrecordedRanOn(
         provider,

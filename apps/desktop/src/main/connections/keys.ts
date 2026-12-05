@@ -16,6 +16,8 @@ interface KeyChanged {
   readonly status: ApiKeyStatus
   /** Words to act on, when the key was not kept. */
   readonly refused?: string
+  /** What ran on it moved to another row, so the saved connections changed. */
+  readonly movedItsRecords?: true
 }
 
 /**
@@ -32,7 +34,10 @@ export interface ConnectionKeys {
   /** Where the saved key stands, with what was refused of it. */
   status(provider: Provider, connectionId?: string): Promise<ApiKeyStatus>
   set(provider: Provider, key: string, connectionId?: string): Promise<KeyChanged>
-  /** Removes the key and keeps the connection. */
+  /**
+   * Removes the key and keeps the connection. The first key's row is for the next key, so what ran
+   * on it moves off it.
+   */
   forget(provider: Provider, connectionId?: string): Promise<KeyChanged>
   /** A new key connection with its key; a key that is not kept leaves no connection behind. */
   add(input: {
@@ -156,10 +161,13 @@ export function connectionKeys(inputs: ConnectionKeysInputs): ConnectionKeys & {
     },
     async forget(provider, connectionId) {
       const record = keyed(provider, connectionId)
-      await apiKeys.remove(provider, record.id)
+      const first = record.id === compatibilityConnectionId(provider, 'api-key')
+      if (first) await inputs.remove(provider, record.id)
+      else await apiKeys.remove(provider, record.id)
       inputs.keyMoved?.(record.id)
       refusals.forget(record.id)
-      return changed(record)
+      const left = await changed(record)
+      return first ? { ...left, movedItsRecords: true } : left
     },
     async add({ provider, name, key }) {
       const why = whyNotAKey(key)

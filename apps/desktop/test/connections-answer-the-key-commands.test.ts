@@ -47,7 +47,7 @@ async function aFace() {
     defaultProfile: 'brobot',
     now: () => 7,
   })
-  return { face, keys: face.keys, apiKeys, asked, provider }
+  return { world, face, keys: face.keys, apiKeys, asked, provider }
 }
 
 describe('a key command names a connection, the built-in key one when it names none', () => {
@@ -58,6 +58,30 @@ describe('a key command names a connection, the built-in key one when it names n
     expect(await f.keys.status('claude')).toMatchObject({ set: true })
     const forgotten = await f.keys.forget('claude')
     expect(forgotten).toMatchObject({ connectionId: BUILT_IN, status: { set: false } })
+  })
+
+  it('moves what ran on the first key off its row, so the next key never reaches it', async () => {
+    const f = await aFace()
+    await f.keys.set('claude', KEY)
+    f.world.store.create({
+      id: 'fictional-on-the-first-key',
+      provider: 'claude',
+      cwd: f.world.folder,
+      approvalMode: 'ask',
+      profileId: 'fern',
+      connectionId: BUILT_IN,
+    })
+    expect(await f.keys.forget('claude')).toMatchObject({ movedItsRecords: true })
+    await f.keys.set('claude', 'sk-fictional-willow')
+    expect(f.world.store.connectionOf('fictional-on-the-first-key')).not.toBe(BUILT_IN)
+  })
+
+  it('keeps an added connection’s records when only its key goes', async () => {
+    const f = await aFace()
+    const added = await f.keys.add({ provider: 'claude', name: 'Work', key: KEY })
+    const { id } = (added as { connection: { id: string } }).connection
+    expect(await f.keys.forget('claude', id)).not.toHaveProperty('movedItsRecords')
+    expect(f.face.list('claude').map((one) => one.id)).toContain(id)
   })
 
   it('says why a key was not kept', async () => {

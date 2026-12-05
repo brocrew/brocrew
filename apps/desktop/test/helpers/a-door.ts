@@ -119,8 +119,11 @@ export function keysOver(
         : [...saved, { ...aSignInRecord(provider), id, authMethod: 'api-key' }]
     },
     add: (input) => (pieces.addConnection ?? notInThisTest('add'))(input),
-    remove: (provider, connectionId) =>
-      (pieces.removeConnection ?? notInThisTest('remove'))({ provider, connectionId }),
+    // A test with no records to move only drops the key.
+    remove: async (provider, connectionId) => {
+      if (pieces.removeConnection) await pieces.removeConnection({ provider, connectionId })
+      else await keys()?.remove?.(provider, connectionId)
+    },
     checkKey: (record) =>
       pieces.askTheProvider && ((key) => pieces.askTheProvider!(record.provider, key)),
     revision: (provider, id) => keys()?.revision?.(provider, id) ?? 0,
@@ -130,7 +133,7 @@ export function keysOver(
 
 /** A door's own standing over the keys a test gives, as the real door answers. */
 export function ownStandingOver(
-  door: Pick<HostDoor, 'recorded' | 'runsOnAKey' | 'keyRefusals'>,
+  door: Pick<HostDoor, 'recorded' | 'runsOnAKey' | 'keys'>,
   keys: SavedKeys | undefined,
 ): HostDoor['ownStanding'] {
   return (connectionId) => {
@@ -141,7 +144,7 @@ export function ownStandingOver(
     return ownStandingOf(
       { id: connectionId, provider, authMethod: 'api-key' },
       keys,
-      door.keyRefusals,
+      door.keys.refusals,
     )
   }
 }
@@ -177,7 +180,6 @@ export function aDoor(
     recorded: () => records,
     reachedByTheProgramLogin: (provider) =>
       reachedByTheProgramLogin(records.filter((one) => one.provider === provider)),
-    keyRefusals: commands.refusals,
     keys: commands,
     ownStanding: (connectionId) => ownStandingOver(door, undefined)(connectionId),
     unrecorded: (provider) => ({ connectionId: compatibilityConnectionId(provider, 'sign-in') }),
@@ -258,14 +260,13 @@ export function withADoor(
     },
     host.now,
   )
-  const keyRefusals = commands.refusals
   const runsOnAKey = (connectionId: string): boolean | undefined =>
     keyed([...chosen.values(), ...(listConnections?.() ?? [])], connectionId)
   return {
     ...host,
     door: {
       ownStanding: ownStandingOver(
-        { recorded: () => listConnections?.() ?? [], runsOnAKey, keyRefusals },
+        { recorded: () => listConnections?.() ?? [], runsOnAKey, keys: commands },
         apiKeys,
       ),
       keys: commands,
@@ -312,7 +313,6 @@ export function withADoor(
             (one) => one.provider === provider,
           ),
         ),
-      keyRefusals,
       runsOnAKey,
       launch: async (connectionId, profileId, owned) => {
         const record = chosen.get(connectionId)!

@@ -63,7 +63,6 @@ export function doorOver(deps: TestHostDeps): HostDoor & DoorOfTheHost {
   return {
     ...door,
     keys,
-    keyRefusals: keys.refusals,
     chosen: (provider, recorded) =>
       door.chosen(
         provider,
@@ -71,7 +70,7 @@ export function doorOver(deps: TestHostDeps): HostDoor & DoorOfTheHost {
           ? compatibilityConnectionId(provider, 'api-key')
           : recorded,
       ),
-    ownStanding: ownStandingOver({ ...door, keyRefusals: keys.refusals }, deps.apiKeys),
+    ownStanding: ownStandingOver({ ...door, keys }, deps.apiKeys),
     launch: async (
       connectionId: string,
       profileId: string,

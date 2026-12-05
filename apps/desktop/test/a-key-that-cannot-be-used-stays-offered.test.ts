@@ -60,7 +60,7 @@ afterEach(async () => {
 
 async function offered(refuse?: boolean) {
   const door = doorOver(deps)
-  if (refuse) door.keyRefusals.note(KEY, 1, 'unpaid', 2)
+  if (refuse) door.keys.refusals.note(KEY, 1, 'unpaid', 2)
   host = new RuntimeHost({ ...deps, door })
   vi.spyOn(host, 'modelList').mockResolvedValue({
     provider: 'claude',

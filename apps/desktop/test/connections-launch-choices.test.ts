@@ -53,7 +53,7 @@ function fixture(provider: Provider) {
     saved = { provider, set: true, inUse: true, setAt: 1, ...status }
   }
   const refused = (answer: 'unpaid' | 'rejected') =>
-    deps.door.keyRefusals.note(`${provider}:api-key`, 1, answer, 2)
+    deps.door.keys.refusals.note(`${provider}:api-key`, 1, answer, 2)
   const models = vi.spyOn(host, 'modelList').mockResolvedValue({
     provider,
     models: [],
