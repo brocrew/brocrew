@@ -32,8 +32,13 @@ function fixture(provider: Provider) {
       provider: name,
       connectionId,
       keySaved: true,
-      signInHeld: () => true,
+      signInHeld: () => signedIn,
     })
+  // Whether a sign-in is here, so what a new conversation runs on beside a saved key.
+  let signedIn = true
+  const signInIs = (here: boolean) => {
+    signedIn = here
+  }
   // What is saved for this provider's key, as a case sets it.
   let saved: ApiKeyStatus = { provider, set: false, inUse: false, setAt: null }
   const apiKeys = {
@@ -61,7 +66,7 @@ function fixture(provider: Provider) {
     state: 'absent',
     reason: 'Fictional account not ready',
   })
-  return { host, models, auth, key, refused }
+  return { host, models, auth, key, refused, signInIs }
 }
 
 for (const provider of ['claude', 'codex'] as const) {
@@ -128,6 +133,27 @@ for (const provider of ['claude', 'codex'] as const) {
         [`${provider}:sign-in`, signIn],
         [`${provider}:api-key`, { state: 'absent', reason: 'Add credit or replace the API key.' }],
       ])
+    },
+  )
+
+  it.each([true, false])(
+    `${provider}: an unnamed check answers only for what was the default when asked (a sign-in then: %s)`,
+    async (signedInWhenAsked) => {
+      const { host, auth, key, signInIs } = fixture(provider)
+      key({})
+      signInIs(signedInWhenAsked)
+      const first = { state: 'unknown', reason: 'Fictional answer while asked.' } as const
+      const later = { state: 'unknown', reason: 'Fictional answer for the sign-in.' } as const
+      auth.mockResolvedValue(later)
+      // The default moves while the unnamed check is awaited.
+      auth.mockImplementationOnce(async () => {
+        signInIs(!signedInWhenAsked)
+        return first
+      })
+      const choices = await host.providerLaunchChoices(provider, 'moss')
+      expect(choices.connections?.find((row) => row.id === `${provider}:sign-in`)?.auth).toEqual(
+        signedInWhenAsked ? first : later,
+      )
     },
   )
 
