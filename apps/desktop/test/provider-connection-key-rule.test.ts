@@ -125,7 +125,12 @@ for (const provider of ['claude', 'codex'] as const) {
     await host.checkProviderAuth(provider, 'fern')
     expect(check.mock.lastCall?.[3]).toMatchObject({ id: `${provider}:sign-in` })
     signedOut.add(provider)
-    await host.checkProviderAuth(provider, 'fern')
-    expect(check.mock.lastCall?.[3]).toBeUndefined()
+    const asked = check.mock.calls.length
+    // With the key what runs, its saved status answers and the provider is not asked.
+    expect(await host.checkProviderAuth(provider, 'fern')).toMatchObject({
+      state: 'usable',
+      login: 'api-key',
+    })
+    expect(check).toHaveBeenCalledTimes(asked)
   })
 }
