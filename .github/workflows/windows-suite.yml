@@ -1,7 +1,8 @@
-# The whole test suite on Windows: every project but `dom` in the four shards ci.yml runs on
-# Linux, and the DOM project in its sixteen groups, each group in a browser of its own, on
-# windows-2022. Shard 4 runs its files one at a time, in three parallel parts that together run
-# exactly the files `--shard=4/4` chooses; each part checks it ran exactly its own list.
+# The whole test suite on Windows: every project but `dom` in four Vitest shards, and the
+# DOM project in its sixteen groups, each group in a browser of its own, on
+# windows-2022. Shards 3 and 4 run in parallel parts that together run exactly the files Vitest
+# puts in each shard. Each part checks it ran exactly its own list. Only shard 4 runs one file
+# at a time.
 #
 # Only on a pushed `gate/windows-suite-*` branch, or by hand, and only in the BroCrew repository.
 # It references no secret and signs in to nothing. Every test process runs in the fictional home
@@ -29,7 +30,7 @@ concurrency:
 
 jobs:
   test:
-    name: test ${{ matrix.shard }}/4${{ matrix.part && format(' part {0}/3', matrix.part) || '' }} (Windows)
+    name: test ${{ matrix.shard }}/4${{ matrix.part && format(' part {0}/{1}', matrix.part, matrix.parts) || '' }} (Windows)
     if: github.repository == 'brocrew/brocrew'
     # `windows-2022`, as windows.yml explains: installing needs a Visual Studio node-gyp knows.
     runs-on: windows-2022
@@ -43,10 +44,11 @@ jobs:
         include:
           - shard: 1
           - shard: 2
-          - shard: 3
-          - { shard: 4, part: 1 }
-          - { shard: 4, part: 2 }
-          - { shard: 4, part: 3 }
+          - { shard: 3, part: 1, parts: 2 }
+          - { shard: 3, part: 2, parts: 2 }
+          - { shard: 4, part: 1, parts: 3 }
+          - { shard: 4, part: 2, parts: 3 }
+          - { shard: 4, part: 3, parts: 3 }
     defaults:
       run:
         shell: bash
@@ -96,32 +98,35 @@ jobs:
             --reporter=default --reporter=json \
             --outputFile.json=windows-suite/test-${{ matrix.shard }}.json
 
-      # Shard 4's files, as Vitest's own sequencer chooses them for `--shard=4/4`, and every third of
-      # them in sorted order run here one file at a time; the part's list is kept with the reports.
-      - name: vitest, every project but dom (shard 4 of 4, part ${{ matrix.part }} of 3, one file at a time)
+      # The part's list comes from Vitest's own shard selection and is kept with the reports.
+      - name: vitest, every project but dom (shard ${{ matrix.shard }} of 4, part ${{ matrix.part }} of ${{ matrix.parts }})
         if: ${{ matrix.part }}
         run: |
           mkdir -p windows-suite
-          node .github/windows-suite-part.mjs '!dom' 4/4 ${{ matrix.part }}/3 \
+          node .github/windows-suite-part.mjs '!dom' ${{ matrix.shard }}/4 ${{ matrix.part }}/${{ matrix.parts }} \
             windows-suite/part-${{ matrix.part }}-files.txt
           mapfile -t files < windows-suite/part-${{ matrix.part }}-files.txt
           echo "${#files[@]} files"
           # With no file named, Vitest would run every project: an empty part stops here.
-          [ "${#files[@]}" -gt 0 ] || { echo 'shard 4 part ${{ matrix.part }} lists no files'; exit 1; }
+          [ "${#files[@]}" -gt 0 ] || { echo 'shard ${{ matrix.shard }} part ${{ matrix.part }} lists no files'; exit 1; }
+          vitest_options=()
+          if [ "${{ matrix.shard }}" = 4 ]; then
+            vitest_options+=(--no-file-parallelism)
+          fi
           # Twenty-five files a run, in order: a Windows command line holds about 8,000 characters.
           failed=0
           for ((at = 0; at < ${#files[@]}; at += 25)); do
-            pnpm exec vitest run --project '!dom' --no-file-parallelism "${files[@]:at:25}" \
+            pnpm exec vitest run --project '!dom' "${vitest_options[@]}" "${files[@]:at:25}" \
               --reporter=default --reporter=json \
-              --outputFile.json="windows-suite/test-4-part-${{ matrix.part }}-from-$at.json" || failed=1
+              --outputFile.json="windows-suite/test-${{ matrix.shard }}-part-${{ matrix.part }}-from-$at.json" || failed=1
           done
           exit "$failed"
 
-      - name: Shard 4 part ${{ matrix.part }} ran exactly its list
+      - name: Shard ${{ matrix.shard }} part ${{ matrix.part }} ran exactly its list
         if: ${{ always() && matrix.part }}
         run: |
           node .github/windows-suite-part.mjs --ran windows-suite/part-${{ matrix.part }}-files.txt \
-            windows-suite/test-4-part-${{ matrix.part }}-from-*.json
+            windows-suite/test-${{ matrix.shard }}-part-${{ matrix.part }}-from-*.json
 
       - name: The failing tests
         if: always()
@@ -146,7 +151,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Four jobs of four groups each: the sixteen groups ci.yml runs in one job.
+        # Four jobs of four groups each, matching ci.yml.
         part: [1, 2, 3, 4]
     defaults:
       run:
