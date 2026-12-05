@@ -428,17 +428,16 @@ async function open(): Promise<void> {
     const connectionId = readConnection(provider)
     const held = store.value.held(provider, props.profileId, connectionId)
     // A sign-in that was not usable when last read is asked about again.
-    const again =
+    const afresh =
       held?.state === 'answered' &&
       held.connections?.some(
         (row) => row.authMethod === 'sign-in' && row.auth && row.auth.state !== 'usable',
       )
-    return again
-      ? store.value.reread(provider)
-      : store.value.read(provider, props.profileId, {
-          once: suppliedReady(provider) === true,
-          connectionId,
-        })
+    return store.value.read(provider, props.profileId, {
+      once: suppliedReady(provider) === true,
+      afresh,
+      connectionId,
+    })
   })
   await nextTick()
   if (!isOpen.value || ours !== opening) return

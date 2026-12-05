@@ -87,12 +87,16 @@ export interface ModelLists {
   /**
    * Read one list. ⚑ Joins a read already out, and never re-asks a list the provider answered.
    * `once` (a screen warming up) re-asks nothing already held; without it (a person opening the
-   * picker) a failed list is asked again.
+   * picker) a failed list is asked again. `afresh` asks this one again whatever is held.
    */
   read(
     provider: Provider,
     profileId?: string,
-    options?: { readonly once?: boolean; readonly connectionId?: string },
+    options?: {
+      readonly once?: boolean
+      readonly afresh?: boolean
+      readonly connectionId?: string
+    },
   ): Promise<void>
   /**
    * ⚑ **The agents subject moved** — a last pick, a default or a hand-added model: every list the
@@ -359,6 +363,7 @@ export function createModelLists(
       const key = keyOf(provider, profileId, connectionId)
       const running = inFlight.get(key)
       if (running !== undefined) return running
+      if (options?.afresh === true) return ask(provider, profileId, connectionId)
       const now = heldFor(provider, profileId, connectionId)
       if (
         now?.state === 'answered' &&
