@@ -1,8 +1,8 @@
 import {
   type Provider,
-  type ProviderConnection,
   providerRecord,
   providerDescriptor,
+  additionalConnectionId,
 } from '@brobot2/shared'
 import type {
   ProviderUsageReading,
@@ -554,7 +554,7 @@ export class ProviderUsage {
     const unconfirmed = this.usageUnconfirmed.get(provider) ?? new Set<string | null>()
     let moved = false
     for (const connectionId of this.usage.get(provider)?.keys() ?? []) {
-      if (this.readOnAKey(provider, connectionId) === true) continue
+      if (!this.theProgramLoginReaches(provider, connectionId)) continue
       const held = this.oneAccountHeld(provider, connectionId)
       if (held === undefined || held !== this.knownAccount?.id) forgotten.add(connectionId)
       else if (!unconfirmed.has(connectionId)) {
@@ -595,28 +595,29 @@ export class ProviderUsage {
   }
 
   /**
-   * Forget the readings of the connections in `inScope` that ran on a login of `method`: a login
-   * this app changed reaches only the connections that use it.
+   * Forget the readings a login this app changed reaches: those of the connection whose saved key
+   * changed, or those on the program's own login. A reading that names no connection goes too,
+   * unless the key is an added connection's.
    */
-  forgetTheUsageOfALogin(
-    provider: Provider,
-    method: ProviderConnection['authMethod'],
-    inScope: (connectionId: string | null) => boolean,
-  ): void {
-    const changed = new Set(
-      [...(this.usage.get(provider)?.keys() ?? [])].filter((id) => {
-        const onAKey = this.readOnAKey(provider, id)
-        return inScope(id) && (onAKey === undefined || onAKey === (method === 'api-key'))
-      }),
+  forgetTheUsageOfALogin(provider: Provider, changedKey?: string): void {
+    const reaches = (id: string | null): boolean => {
+      if (changedKey === undefined) return this.theProgramLoginReaches(provider, id)
+      if (id === null) return additionalConnectionId(provider, changedKey) === undefined
+      return id === changedKey
+    }
+    this.forgetTheUsage(
+      provider,
+      new Set([...(this.usage.get(provider)?.keys() ?? [])].filter(reaches)),
     )
-    this.forgetTheUsage(provider, changed)
   }
 
-  /** Whether a reading's connection takes a key; undefined for none, or one since removed. */
-  private readOnAKey(provider: Provider, connectionId: string | null): boolean | undefined {
-    const door = this.deps.door
-    if (connectionId === null) return undefined
-    return door.removed(provider, connectionId) ? undefined : door.runsOnAKey(connectionId)
+  /** A reading that names no connection, or one no longer saved, is taken to be reached too. */
+  private theProgramLoginReaches(provider: Provider, connectionId: string | null): boolean {
+    return (
+      connectionId === null ||
+      this.deps.door.reachedByTheProgramLogin(provider).has(connectionId) ||
+      !this.deps.door.recorded().some((one) => one.id === connectionId)
+    )
   }
 
   /** An exact recorded account, absent, or ambiguous; never infer it from the latest launch. */

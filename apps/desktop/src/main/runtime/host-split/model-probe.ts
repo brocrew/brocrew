@@ -1,4 +1,4 @@
-import type { Provider, ProviderConnection } from '@brobot2/shared'
+import type { Provider } from '@brobot2/shared'
 import type { ModelCatalogue } from '../../../shared/model-choice-contracts'
 import { type AgentRuntime, didNotAnswerInTime } from '@brobot2/runtime'
 import { errorMessage } from '@brobot2/runtime/wire-values'

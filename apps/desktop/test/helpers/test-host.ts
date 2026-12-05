@@ -9,12 +9,16 @@ import {
   RuntimeHost as ProductRuntimeHost,
   type RuntimeHostDeps,
 } from '../../src/main/runtime/runtime-host'
-import { aDoor } from './a-door'
+import { aDoor, ownStandingOver } from './a-door'
 
 export * from '../../src/main/runtime/runtime-host'
 
 /** The host's dependencies as a test writes them: a door, or the two pieces one is made from. */
-export type TestHostDeps = Omit<RuntimeHostDeps, 'createRuntime' | 'prepareProviderHome'> & {
+export type TestHostDeps = Omit<
+  RuntimeHostDeps,
+  'door' | 'createRuntime' | 'prepareProviderHome'
+> & {
+  door?: RuntimeHostDeps['door']
   createRuntime?(provider: Provider): AgentRuntime
   prepareProviderHome?(
     provider: Provider,
@@ -38,6 +42,7 @@ export function doorOver(deps: TestHostDeps): HostDoor & DoorOfTheHost {
   }
   return {
     ...door,
+    ownStanding: ownStandingOver(door, deps.apiKeys),
     launch: async (
       connectionId: string,
       profileId: string,

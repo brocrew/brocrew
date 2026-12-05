@@ -25,7 +25,7 @@ import type { SessionSlot } from './session-slot'
 
 /** What TurnGate reaches in RuntimeHost, each read only when called. */
 interface TurnGateHost {
-  itsConnectionTakesAKey(session: HostedSession): boolean
+  theProgramLoginReaches(session: HostedSession): boolean
   commandListWaitMs(): number
   now(): number
   slots(): ReadonlyMap<string, SessionSlot>
@@ -303,12 +303,10 @@ export class TurnGate {
    * know: nothing was sent. The composer puts the words back (`019`), so that is true.
    */
   async assertSignInCurrent(session: HostedSession, verb: 'send' | 'queue'): Promise<void> {
-    const keyChanged =
-      this.host.itsConnectionTakesAKey(session) &&
-      this.host.keyChangedSince(
-        session.connection.id,
-        this.host.slots().get(session.id)?.keyChange ?? 0,
-      )
+    const keyChanged = this.host.keyChangedSince(
+      session.connection.id,
+      this.host.slots().get(session.id)?.keyChange ?? 0,
+    )
     if (!keyChanged && (await session.handle.checkSignIn?.()) !== true) {
       this.host.queueANewerHomeCopy(
         session.provider,
@@ -346,7 +344,9 @@ export class TurnGate {
         // ⛔ **The loop guard, decided now** ({@link HostedSession.reopenedForWhatWaited}): no
         // change of sign-in, and no reopen by this app again.
         reopened.didNotHelp = true
-      } else if (this.host.itsConnectionTakesAKey(session)) {
+      } else if (!this.host.theProgramLoginReaches(session)) {
+        // Not the program's login that moved, then, but this connection's own: only what is on the
+        // same connection id is affected.
         const connectionId = session.connection.id
         for (const { session: peer } of this.host.slots().values()) {
           if (peer?.provider === provider && peer.connection.id === connectionId)

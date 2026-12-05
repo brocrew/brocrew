@@ -53,6 +53,7 @@ interface EventDeliveryHost {
   setDeliveryFailures(value: { session: HostedSession; errors: RecordWriteFailed[] } | null): void
   setWallsForTheHold(value: null): void
   aKeyIsSaved(provider: Provider, connection?: ProviderConnection): boolean
+  theProgramLoginReaches(session: HostedSession): boolean
   aScheduleRowWasKept: WakeUpArming['aScheduleRowWasKept']
   aWindowSeesIt(session: HostedSession): boolean
   compactBeforeTheNextInput(session: HostedSession): void
@@ -182,7 +183,7 @@ export class EventDelivery {
       event.state === 'completed' &&
       event.onAKey !== true &&
       !this.host.readsAnOlderLogin(session) &&
-      !this.host.aKeyIsSaved(session.provider, session.connection)
+      this.host.theProgramLoginReaches(session)
     ) {
       this.host.forgetARefusedLogin(this.host.refusedLoginOfSession(session), session.provider)
     }
@@ -260,7 +261,7 @@ export class EventDelivery {
       event.onAKey !== true &&
       providerAuthPolicies[session.provider].remembersRejectedMachineLogin &&
       !this.host.readsAnOlderLogin(session) &&
-      !this.host.aKeyIsSaved(session.provider, session.connection)
+      this.host.theProgramLoginReaches(session)
     ) {
       const refusedLogin = this.host.refusedLoginOfSession(session)
       if (refusedLogin !== null) {

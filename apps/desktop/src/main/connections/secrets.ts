@@ -197,6 +197,8 @@ export class ApiKeys {
 
   /** Saved, but sealed by an earlier version or in a file that couldn't be read. */
   private cantBeUsed(provider: Provider, connectionId: string, file: KeysFile | null): boolean {
+    // The program's own sign-in takes no key, so no key of its can be unreadable.
+    if (connectionId === compatibilityConnectionId(provider, 'sign-in')) return false
     return (
       file === null ||
       file.cantRead?.includes(recordName(connectionId)) === true ||

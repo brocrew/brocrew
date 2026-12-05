@@ -67,12 +67,7 @@ interface HomeLaunchesAndSignInsHost {
     because: ReopenedEvent['because'],
     page: 'handed-on' | 'not-read',
   ): Promise<ResumedSession>
-  providerLoginChanged(
-    provider: Provider,
-    profileId?: string,
-    method?: ProviderConnection['authMethod'],
-    connectionId?: string,
-  ): void
+  providerLoginChanged(provider: Provider, profileId?: string): void
   forgetModels(provider: Provider, connectionId?: string): void
   runSignIn(
     ops: ProviderAuthOps,
@@ -390,7 +385,7 @@ export class HomeLaunchesAndSignIns {
       )
     } finally {
       // ⚑ The login in this home may have moved, as the copy's own menu drop says ({@link recopy}).
-      this.host.providerLoginChanged(provider, profileId, 'sign-in', connection?.id)
+      this.host.providerLoginChanged(provider, profileId)
     }
   }
 
@@ -711,7 +706,7 @@ export class HomeLaunchesAndSignIns {
       // ⚑ The provider's login may have moved, as the sign-in's own menu drop says
       // ({@link runSignIn}) — told once its app-server is gone, so a window that asks again reads
       // what it left.
-      this.host.providerLoginChanged(provider, profileId, 'sign-in', connection?.id)
+      this.host.providerLoginChanged(provider, profileId)
     }
   }
 }

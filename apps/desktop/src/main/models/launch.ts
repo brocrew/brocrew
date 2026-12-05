@@ -10,17 +10,6 @@ import {
   type ResolvedProviderLaunch,
 } from '../../shared/provider-launch'
 
-/** Where an API-key connection stands, read from its saved key alone: nothing is sent. */
-export function keyConnectionAuth(key: ApiKeyStatus): AuthState {
-  if (!key.set) return { state: 'absent', reason: 'Save an API key.' }
-  if (!key.inUse)
-    return { state: 'absent', reason: key.unreadableReason ?? 'Replace the saved API key.' }
-  if (key.rejected === true) return { state: 'stale', reason: 'Key refused.' }
-  if (key.refusedForBilling !== undefined)
-    return { state: 'absent', reason: 'Add credit or replace the API key.' }
-  return { state: 'usable', login: 'api-key', expiresAt: null }
-}
-
 /** Resolve existing launch choices without treating a refused catalogue as an empty answer. */
 export function providerLaunchChoices(
   list: ModelList,

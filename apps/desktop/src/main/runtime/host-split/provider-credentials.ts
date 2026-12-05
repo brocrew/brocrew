@@ -1,5 +1,4 @@
 import {
-  additionalConnectionId,
   compatibilityConnectionId,
   type Provider,
   type ProviderConnection,
@@ -11,7 +10,6 @@ import { whyNotAKey } from '../../connections/secrets'
 import type { AddedProviderConnection } from '../../../shared/provider-connection-edit'
 import type { HostedSession } from './hosted-session'
 import { aLoginRunsWithoutAKey, loginReaders, providerAuthPolicies } from '../../providers/index'
-import { keyConnectionAuth } from '../../models/launch'
 import {
   refusedLoginKey,
   profileSignInKey,
@@ -53,11 +51,7 @@ interface ProviderCredentialsHost {
   rejectedMachineLogins(): Map<string, object>
   now(): number
   providersMoved(message: ProvidersChangedMessage): void
-  forgetTheUsageOfALogin(
-    provider: Provider,
-    method: ProviderConnection['authMethod'],
-    inScope: (connectionId: string | null) => boolean,
-  ): void
+  forgetTheUsageOfALogin(provider: Provider, changedKey?: string): void
   publishProviderLimitFactsSoon(): void
   letTheWakeUpsWaitingForItsKeyGo(connectionId: string): void
   aKeyIsSaved(provider: Provider, connection?: ProviderConnection): boolean
@@ -315,7 +309,7 @@ export class ProviderCredentials {
   ): Promise<ApiKeyChanged> {
     this.keyChanges.set(id, ++this.keyChangeCount)
     this.deps.door.keyRefusals.forget(id)
-    this.providerLoginChanged(provider, undefined, 'api-key', id)
+    this.providerLoginChanged(provider, undefined, id)
     this.host.letTheWakeUpsWaitingForItsKeyGo(id)
     return keys.status(provider, id)
   }
@@ -458,44 +452,41 @@ export class ProviderCredentials {
    * before, so they are forgotten until the next one arrives, and every window is told both.
    * ⚑ A conversation already running keeps what it started with, so what it reads from now on is
    * an older login's and is not kept ({@link HostedSession.runsOnAnOlderLogin}).
+   *
+   * `changedKey` names the connection whose saved key changed; without it the program's own login
+   * did.
    */
-  providerLoginChanged(
-    provider: Provider,
-    profileId?: string,
-    method: ProviderConnection['authMethod'] = 'sign-in',
-    connectionId?: string,
-  ): void {
+  providerLoginChanged(provider: Provider, profileId?: string, changedKey?: string): void {
     this.deps.limitsReader?.signInChanged()
     this.host.providerLimitFacts().retireHistory()
     this.host.publishProviderLimitFactsSoon()
-    const inScope = (id?: string | null): boolean =>
-      connectionId === undefined ||
-      additionalConnectionId(provider, id) === additionalConnectionId(provider, connectionId)
+    const reached =
+      changedKey === undefined
+        ? this.deps.door.reachedByTheProgramLogin(provider)
+        : new Set([changedKey])
     for (const { session } of this.host.slots().values()) {
       if (
         session !== null &&
         session !== undefined &&
         session.provider === provider &&
-        inScope(session.connection.id) &&
-        (profileId === undefined || session.profileId === profileId) &&
-        this.host.aKeyIsSaved(provider, session.connection) === (method === 'api-key')
+        reached.has(session.connection.id) &&
+        (profileId === undefined || session.profileId === profileId)
       ) {
         session.runsOnAnOlderLogin = true
       }
     }
-    this.host.forgetTheUsageOfALogin(provider, method, inScope)
+    this.host.forgetTheUsageOfALogin(provider, changedKey)
     this.host.providersMoved({ what: 'login', provider })
   }
 
   /** A successful native setup changes what future launches can use; windows must ask again. */
   providerSetupCompleted(provider: Provider, kind: 'install' | 'signIn' = 'signIn'): void {
     if (kind === 'signIn') this.host.rejectedMachineLogins().delete(refusedLoginKey(provider, ''))
-    this.host
-      .modelCatalogues()
-      .forgetProviderModels(
-        provider,
-        kind === 'signIn' ? compatibilityConnectionId(provider, 'sign-in') : undefined,
-      )
+    const catalogues = this.host.modelCatalogues()
+    if (kind === 'signIn') {
+      for (const id of this.deps.door.reachedByTheProgramLogin(provider))
+        catalogues.forgetProviderModels(provider, id)
+    } else catalogues.forgetProviderModels(provider)
     this.providerLoginChanged(provider)
   }
 
@@ -518,22 +509,19 @@ export class ProviderCredentials {
    * 5/5 trials, surviving the app's own quit. The controller below is what the deadline hands the
    * child to.
    */
-  checkProviderAuth(
+  async checkProviderAuth(
     provider: Provider,
     profileId: string,
     probe = false,
     connectionId?: string,
   ): Promise<AuthState> {
-    const named = connectionId ?? this.theUnnamedBesideAKey(provider)
-    const connection = named === undefined ? undefined : this.host.connectionFor(provider, named)
-    // A key is not asked about by a sign-in check: where it stands is what is saved of it.
-    if (connection !== undefined && this.host.aKeyIsSaved(provider, connection))
-      return this.apiKeyStatus(provider, connection.id).then(keyConnectionAuth)
+    // Unnamed, it is of what a new conversation runs on.
+    const connection = this.deps.door.chosen(provider, connectionId)
+    // Where Connections itself knows how it stands, as for a saved key, the program is not asked.
+    const own = await this.deps.door.ownStanding(connection.id)
+    if (own) return own.auth
     if (!probe) return this.runProviderAuthCheck(provider, profileId, false, connection)
-    const key =
-      connection === undefined
-        ? `${provider}:${profileId}`
-        : JSON.stringify([provider, profileId, connection.id])
+    const key = JSON.stringify([provider, profileId, connection.id])
     const held = this.manualAuthChecks.get(key)
     if (held !== undefined) return held
     const work = this.runProviderAuthCheck(provider, profileId, true, connection).finally(() => {
@@ -543,19 +531,11 @@ export class ProviderCredentials {
     return work
   }
 
-  /** With a key in play, an unnamed check is of what a new conversation runs on: key or sign-in. */
-  private theUnnamedBesideAKey(provider: Provider): string | undefined {
-    const unasked = this.deps.door.chosen(provider)
-    // Only an added key may be saved, which the built-in key's own status does not show.
-    const keyed = this.host.aKeyIsSaved(provider, unasked)
-    return keyed || this.host.aKeyIsSaved(provider) ? unasked.id : undefined
-  }
-
   private async runProviderAuthCheck(
     provider: Provider,
     profileId: string,
     probe: boolean,
-    connection?: ProviderConnection,
+    connection: ProviderConnection,
   ): Promise<AuthState> {
     const ops = this.deps.providerAuth
     if (!ops) return { state: 'unknown', reason: 'this app build cannot check provider sign-ins' }
@@ -595,10 +575,7 @@ export class ProviderCredentials {
       if (launch.signal.aborted)
         return { state: 'unknown' as const, reason: 'The sign-in check was cancelled.' }
       if (probe) {
-        const reading =
-          connection === undefined
-            ? ops.probe?.(provider, profileId, launch.signal)
-            : ops.probe?.(provider, profileId, launch.signal, connection)
+        const reading = ops.probe?.(provider, profileId, launch.signal, connection)
         return (
           reading ?? {
             state: 'unknown' as const,
@@ -606,9 +583,7 @@ export class ProviderCredentials {
           }
         )
       }
-      return connection === undefined
-        ? ops.check(provider, profileId, launch.signal)
-        : ops.check(provider, profileId, launch.signal, connection)
+      return ops.check(provider, profileId, launch.signal, connection)
     })
     this.host.launches().finish(launch, work)
     try {
@@ -617,8 +592,9 @@ export class ProviderCredentials {
         return { state: 'unknown', reason: 'The sign-in check was cancelled.' }
       if (
         result.state !== 'usable' ||
+        // A key login found where a sign-in was asked says nothing of a refused sign-in.
         result.login === 'api-key' ||
-        (connection === undefined && this.host.aKeyIsSaved(provider))
+        !this.deps.door.reachedByTheProgramLogin(provider).has(connection.id)
       )
         return result
       const remembered = providerAuthPolicies[provider].remembersRejectedMachineLogin

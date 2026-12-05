@@ -35,6 +35,9 @@ import {
   loginReaders,
   prepareClaudeLaunch,
   reachedByTheProgramLogin,
+  ownStandingOf,
+  type SavedKeys,
+  type OwnStanding,
   type ClaudeAuthSeams,
   type ClaudeConnectionDesktopSeams,
   type ClaudeConnectionSeams,
@@ -101,6 +104,12 @@ export type HostDoor = ReturnType<typeof createProviderDoor> & {
    * refused or working. It says nothing about the ones left out.
    */
   reachedByTheProgramLogin(provider: Provider): ReadonlySet<string>
+  /**
+   * Where a connection stands by what Connections itself knows; `null` where it has nothing of its
+   * own to say and the program's check answers. A caller shows the answer and reads nothing else
+   * from there being one. It goes when the connection list's own status carries this.
+   */
+  ownStanding(connectionId: string): Promise<OwnStanding | null>
   /** What turns and checks have said against saved keys. */
   readonly keyRefusals: KeyRefusals
 }
@@ -108,7 +117,13 @@ export type HostDoor = ReturnType<typeof createProviderDoor> & {
 /** The part of the door the host takes today. */
 export type DoorOfTheHost = Pick<
   HostDoor,
-  'chosen' | 'removed' | 'recorded' | 'runsOnAKey' | 'reachedByTheProgramLogin' | 'keyRefusals'
+  | 'chosen'
+  | 'removed'
+  | 'recorded'
+  | 'runsOnAKey'
+  | 'reachedByTheProgramLogin'
+  | 'ownStanding'
+  | 'keyRefusals'
 > & {
   readonly connections: Pick<HostDoor['connections'], 'list' | 'kinds'>
   /**
@@ -149,6 +164,7 @@ export function doorOverModules(
   { list, kinds }: DoorOfTheHost['connections'],
   removed: (provider: Provider, connectionId: string) => ProviderConnection | undefined,
   revision: (provider: Provider, connectionId: string) => number,
+  keys: SavedKeys,
 ): DoorOfTheHost {
   const bound = (provider: Provider) => {
     const connections = modules[provider].connections
@@ -178,8 +194,16 @@ export function doorOverModules(
   }
   // The program's login is built in, so no connection added or removed changes what it reaches.
   const reached = new Map<Provider, ReadonlySet<string>>()
+  const keyRefusals = new KeyRefusals()
   return {
     connections: { list, kinds },
+    ownStanding: (connectionId) =>
+      ownStandingOf(
+        recorded().find((one) => one.id === connectionId) ??
+          SUPPORTED_PROVIDERS.map((provider) => removed(provider, connectionId)).find(Boolean),
+        keys,
+        keyRefusals,
+      ),
     reachedByTheProgramLogin: (provider) => {
       let ids = reached.get(provider)
       if (!ids) {
@@ -196,7 +220,7 @@ export function doorOverModules(
     removed,
     recorded,
     runsOnAKey,
-    keyRefusals: new KeyRefusals(),
+    keyRefusals,
     async launch(connectionId, profileId, owned) {
       const record = recorded().find((one) => one.id === connectionId)
       if (!record) throw new ProviderConnectionUnavailable()

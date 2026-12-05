@@ -3,6 +3,7 @@ import type { AgentRuntime } from '@brobot2/runtime'
 import { FakeRuntime } from '@brobot2/runtime/testing'
 import { KeyRefusals } from '../../src/main/connections/key-refusals'
 import { reachedByTheProgramLogin } from '../../src/main/connections/program-login'
+import { ownStandingOf, type SavedKeys } from '../../src/main/connections/saved-key-standing'
 import { compatibilityConnectionId, type Provider, type ProviderConnection } from '@brobot2/shared'
 import {
   preparedOnARenewedLogin,
@@ -39,6 +40,24 @@ const notInThisTest = (what: string) => (): never => {
   throw new Error(`This test's door has no ${what}`)
 }
 
+/** A door's own standing over the keys a test gives, as the real door answers. */
+export function ownStandingOver(
+  door: Pick<HostDoor, 'recorded' | 'runsOnAKey' | 'keyRefusals'>,
+  keys: SavedKeys | undefined,
+): HostDoor['ownStanding'] {
+  return async (connectionId) => {
+    if (!door.runsOnAKey(connectionId)) return null
+    const provider =
+      door.recorded().find((one) => one.id === connectionId)?.provider ??
+      (connectionId.startsWith('codex') ? 'codex' : 'claude')
+    return ownStandingOf(
+      { id: connectionId, provider, authMethod: 'api-key' },
+      keys,
+      door.keyRefusals,
+    )
+  }
+}
+
 /**
  * Build every test door with this and its overrides, never a HostDoor literal, so a member added to
  * the door breaks no test.
@@ -58,7 +77,7 @@ export function aDoor(
   }
   const folder = (connectionId: string, profileId: string) =>
     join(root(), 'provider-homes', profileId, saved(connectionId).provider)
-  return {
+  const door: HostDoor = {
     chosen: (provider, recorded) => {
       const record = saved(recorded ?? compatibilityConnectionId(provider, 'sign-in'))
       if (record.provider !== provider) throw new Error('The selected connection is unavailable')
@@ -70,6 +89,7 @@ export function aDoor(
     reachedByTheProgramLogin: (provider) =>
       reachedByTheProgramLogin(records.filter((one) => one.provider === provider)),
     keyRefusals: new KeyRefusals(),
+    ownStanding: (connectionId) => ownStandingOver(door, undefined)(connectionId),
     launch: async (connectionId, profileId) => ({
       runtime: new FakeRuntime(saved(connectionId).provider),
       folder: folder(connectionId, profileId),
@@ -87,6 +107,7 @@ export function aDoor(
     },
     ...overrides,
   }
+  return door
 }
 
 /** The separate pieces an older host test gives in place of a door. */
@@ -127,9 +148,16 @@ export function withADoor(deps: RuntimeHostDeps & DoorPieces): RuntimeHostDeps {
     }
   }
   const chosen = new Map<string, ProviderConnection>()
+  const keyRefusals = new KeyRefusals()
+  const runsOnAKey = (connectionId: string): boolean | undefined =>
+    keyed([...chosen.values(), ...(listConnections?.() ?? [])], connectionId)
   return {
     ...host,
     door: {
+      ownStanding: ownStandingOver(
+        { recorded: () => listConnections?.() ?? [], runsOnAKey, keyRefusals },
+        host.apiKeys,
+      ),
       connections: { list: () => [], kinds: () => [] },
       chosen: (provider, recorded) => {
         // An omitted choice stays omitted: a test asserts how it was asked.
@@ -146,9 +174,8 @@ export function withADoor(deps: RuntimeHostDeps & DoorPieces): RuntimeHostDeps {
             (one) => one.provider === provider,
           ),
         ),
-      keyRefusals: new KeyRefusals(),
-      runsOnAKey: (connectionId) =>
-        keyed([...chosen.values(), ...(listConnections?.() ?? [])], connectionId),
+      keyRefusals,
+      runsOnAKey,
       launch: async (connectionId, profileId, owned) => {
         const record = chosen.get(connectionId)!
         const renewal =

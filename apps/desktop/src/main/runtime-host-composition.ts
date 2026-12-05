@@ -381,6 +381,7 @@ export async function composeRuntimeHost(
       connections,
       (provider, connectionId) => removedProviderConnection(database, provider, connectionId),
       (provider, connectionId) => apiKeys.revision(provider, connectionId),
+      apiKeys,
     ),
     updateConnectionMetadata: (input) => updateProviderConnection(database, input),
     addConnection: (input) => addProviderConnection(database, input),

@@ -89,7 +89,7 @@ export type { RuntimeHostDeps } from './host-dependencies'
 import { ConversationIdle } from './conversation-idle'
 import { ModelCatalogues } from '../models/catalogues'
 import { ModelProbe } from './host-split/model-probe'
-import { aKeyIsSaved, catalogueConnections, itsConnectionTakesAKey } from '../connections/runtime'
+import { aKeyIsSaved, catalogueConnections } from '../connections/runtime'
 import type { UpdateProviderConnectionInput } from '../../shared/provider-connection-edit'
 import { AgentKnowledge } from './host-split/agent-knowledge'
 import { AgentInputReads } from './host-split/agent-input-reads'
@@ -334,7 +334,6 @@ import {
   type LaunchSetting,
 } from '@brobot2/runtime'
 import {
-  compatibilityConnectionId,
   providerDescriptor,
   providerRecord,
   type Provider,
@@ -3804,11 +3803,11 @@ export class RuntimeHost implements LiveHost {
 
   /**
    * Whether the newest read of the saved key a conversation runs on, in this process, could not
-   * read it ({@link ApiKeys.status}, which opens no key). A sign-in's conversation reads none.
+   * read it ({@link ApiKeys.status}, which opens no key). A connection with no key answers no.
    */
   private itsSavedKeyCannotBeRead(conversation: string, provider: Provider): boolean {
-    const id = this.deps.store.connectionOf(conversation) ?? undefined
-    if (id === compatibilityConnectionId(provider, 'sign-in')) return false
+    const id = this.deps.store.connectionOf(conversation)
+    if (id === null) return false
     try {
       return this.deps.apiKeys?.status(provider, id).readState === 'unreadable'
     } catch {
@@ -9458,7 +9457,7 @@ export class RuntimeHost implements LiveHost {
     commandListWaitMs: () => this.commandListWaitMs,
     now: () => this.now(),
     slots: () => this.slots,
-    itsConnectionTakesAKey: (session) => itsConnectionTakesAKey(this.deps, session),
+    theProgramLoginReaches: (session) => this.theProgramLoginReaches(session),
     keyChangedSince: (connectionId, mark) =>
       this.providerCredentials.keyChangedSince(connectionId, mark),
     forgetTheUsage: (provider, connections) => this.forgetTheUsage(provider, connections),
@@ -9909,7 +9908,7 @@ export class RuntimeHost implements LiveHost {
         if (
           oldTag !== null &&
           session?.provider === provider &&
-          !itsConnectionTakesAKey(this.deps, session) &&
+          this.theProgramLoginReaches(session) &&
           session.handle.signInTag?.() === oldTag &&
           (session.id === reporter || session.lifeSince < lifeSince)
         ) {
@@ -9924,7 +9923,7 @@ export class RuntimeHost implements LiveHost {
       for (const { session } of this.slots.values()) {
         if (
           session?.provider === provider &&
-          !itsConnectionTakesAKey(this.deps, session) &&
+          this.theProgramLoginReaches(session) &&
           session.lifeSince <= lifeSince
         ) {
           session.runsOnAnOlderLogin = true
@@ -9935,7 +9934,7 @@ export class RuntimeHost implements LiveHost {
       for (const { session } of this.slots.values()) {
         if (
           session?.provider === provider &&
-          !itsConnectionTakesAKey(this.deps, session) &&
+          this.theProgramLoginReaches(session) &&
           olderLogins.has(session.handle.signInTag?.() ?? '')
         ) {
           session.runsOnAnOlderLogin = true
@@ -9944,7 +9943,7 @@ export class RuntimeHost implements LiveHost {
     }
     const changed = [...this.slots.values()].flatMap(({ session }) =>
       session?.provider === provider &&
-      !itsConnectionTakesAKey(this.deps, session) &&
+      this.theProgramLoginReaches(session) &&
       session.runsOnAnOlderLogin === true
         ? [session.id]
         : [],
@@ -10007,7 +10006,7 @@ export class RuntimeHost implements LiveHost {
     for (const slot of this.slots.values()) {
       const session = slot.session
       if (session === null || session.provider !== provider) continue
-      if (itsConnectionTakesAKey(this.deps, session)) continue
+      if (!this.theProgramLoginReaches(session)) continue
       if (session.itsSignInMovedOn === true || session.handle.checkSignIn === undefined) continue
       if (noted !== undefined && session.lifeSince < noted) continue
       if (oldest === null || session.lifeSince < oldest.lifeSince) oldest = session
@@ -10916,8 +10915,8 @@ export class RuntimeHost implements LiveHost {
     rejectedMachineLogins: () => this.rejectedMachineLogins,
     now: () => this.now(),
     providersMoved: (message) => this.providersMoved(message),
-    forgetTheUsageOfALogin: (provider, method, inScope) =>
-      this.usageReadings.forgetTheUsageOfALogin(provider, method, inScope),
+    forgetTheUsageOfALogin: (provider, changedKey) =>
+      this.usageReadings.forgetTheUsageOfALogin(provider, changedKey),
     publishProviderLimitFactsSoon: () => this.publishProviderLimitFactsSoon(),
     letTheWakeUpsWaitingForItsKeyGo: (id) => this.letTheWakeUpsWaitingForItsKeyGo(id),
     aKeyIsSaved: (provider, connection) => this.aKeyIsSaved(provider, connection),
@@ -11054,13 +11053,13 @@ export class RuntimeHost implements LiveHost {
     return this.usageReadings.keepTheUsage()
   }
 
-  private providerLoginChanged(
-    provider: Provider,
-    profileId?: string,
-    method: ProviderConnection['authMethod'] = 'sign-in',
-    connectionId?: string,
-  ): void {
-    return this.providerCredentials.providerLoginChanged(provider, profileId, method, connectionId)
+  private providerLoginChanged(provider: Provider, profileId?: string, changedKey?: string): void {
+    return this.providerCredentials.providerLoginChanged(provider, profileId, changedKey)
+  }
+
+  /** Whether a change of the program's own login reaches what this life runs on. */
+  private theProgramLoginReaches(session: HostedSession): boolean {
+    return this.deps.door.reachedByTheProgramLogin(session.provider).has(session.connection.id)
   }
 
   providerSetupCompleted(provider: Provider, kind: 'install' | 'signIn' = 'signIn'): void {
@@ -11155,8 +11154,7 @@ export class RuntimeHost implements LiveHost {
     keptStopped: (sessionId) => this.keptStopped(sessionId),
     resumeSession: (sessionId, sink, launchKey, because, page) =>
       this.resumeSession(sessionId, sink, launchKey, because, page),
-    providerLoginChanged: (provider, profileId, method, connectionId) =>
-      this.providerLoginChanged(provider, profileId, method, connectionId),
+    providerLoginChanged: (provider, profileId) => this.providerLoginChanged(provider, profileId),
     forgetModels: (provider, connectionId) => this.forgetModels(provider, connectionId),
     runSignIn: (ops, provider, profileId, key, port, credential, connection) =>
       this.runSignIn(ops, provider, profileId, key, port, credential, connection),
@@ -11888,7 +11886,6 @@ export class RuntimeHost implements LiveHost {
     instructionDecisions: () => this.instructionDecisions,
     mcpServerRequests: () => this.mcpServerRequests,
     modelCatalogues: () => this.modelCatalogues,
-    apiKeyStatus: (provider, connectionId) => this.apiKeyStatus(provider, connectionId),
     checkProviderAuth: (...args) => this.checkProviderAuth(...args),
     modelList: (...args) => this.modelList(...args),
     slots: () => this.slots,
@@ -14138,6 +14135,7 @@ export class RuntimeHost implements LiveHost {
     recordMemoryNotes: (session) => this.recordMemoryNotes(session),
     recordPlanPhase: (session) => this.recordPlanPhase(session),
     recordWhatItReportsRunning: (session) => this.recordWhatItReportsRunning(session),
+    theProgramLoginReaches: (session) => this.theProgramLoginReaches(session),
     refusedLoginOfSession: (session) => this.refusedLoginOfSession(session),
     rememberLedgerOrdinal: (session, ordinal) => this.rememberLedgerOrdinal(session, ordinal),
     reopenForWhatWaits: (session) => this.reopenForWhatWaits(session),

@@ -8,7 +8,6 @@ import {
   type AgentIdentity,
   agentName,
   type AgentProviderSet,
-  type ApiKeyStatus,
   PROVIDER_NAME,
   type RuntimeChangeMessage,
 } from '../../../shared/runtime-ipc'
@@ -59,7 +58,6 @@ import type {
   ResolvedProviderLaunch,
 } from '../../../shared/provider-launch'
 import {
-  keyConnectionAuth,
   providerLaunchChoices as launchChoicesFor,
   resolveProviderLaunch as resolveLaunch,
 } from '../../models/launch'
@@ -79,7 +77,6 @@ import type { SessionStore } from '../../db/session-store'
 interface AgentKnowledgeAndSettingsHost {
   agentCreation(): AgentCreation
   agentKnowledgeOperations(): Set<Promise<unknown>>
-  apiKeyStatus(provider: Provider, connectionId?: string): Promise<ApiKeyStatus>
   checkProviderAuth(
     provider: Provider,
     profileId: string,
@@ -387,10 +384,6 @@ export class AgentKnowledgeAndSettings {
     return freshConnectionId(this.deps, provider, profileId, requested)
   }
 
-  private takesAKey(connectionId: string): boolean {
-    return this.deps.door.runsOnAKey(connectionId) === true
-  }
-
   /**
    * The provider's connections that are set up, each with where it stands: a key whenever one is
    * saved, and a sign-in unless there is none here. A failing one stays offered, since it may only
@@ -400,7 +393,13 @@ export class AgentKnowledgeAndSettings {
   private async setUpConnections(
     provider: Provider,
     profileId: string,
-    judged: { readonly connectionId?: string; readonly answers?: string; readonly auth: AuthState },
+    judged: {
+      /** The connection asked about, when one was. */
+      readonly connectionId?: string
+      /** The connection `auth` answers for, settled before it was asked. */
+      readonly answers: string
+      readonly auth: AuthState
+    },
   ): Promise<OfferedConnection[]> {
     const agents = this.deps.store.modelChoiceOf(profileId)
     const recorded = new Set([
@@ -408,18 +407,18 @@ export class AgentKnowledgeAndSettings {
       agents?.provider === provider ? agents.connectionId : undefined,
     ])
     const declared = this.providerConnections().filter((row) => row.provider === provider)
-    // Each key is read once: whether it is offered and where it stands are the same answer.
-    const keys = new Map(
+    // What Connections says of each by itself; the program's check answers for the rest.
+    const ownOf = new Map(
       await Promise.all(
-        declared
-          .filter((row) => this.takesAKey(row.id))
-          .map(async (row) => [row.id, await this.host.apiKeyStatus(provider, row.id)] as const),
+        declared.map(async (row) => [row.id, await this.deps.door.ownStanding(row.id)] as const),
       ),
     )
-    const rows = declared.filter((row) => keys.get(row.id)?.set !== false || recorded.has(row.id))
-    const standing = async (row: ProviderConnection): Promise<AuthState> => {
-      const key = keys.get(row.id)
-      if (key !== undefined) return keyConnectionAuth(key)
+    const rows = declared.filter(
+      (row) => ownOf.get(row.id)?.offered !== false || recorded.has(row.id),
+    )
+    const standing = (row: ProviderConnection): Promise<AuthState> | AuthState => {
+      const own = ownOf.get(row.id)
+      if (own) return own.auth
       if (row.id === judged.answers) return judged.auth
       return this.host.checkProviderAuth(provider, profileId, false, row.id)
     }
@@ -432,7 +431,7 @@ export class AgentKnowledgeAndSettings {
     })
     return [
       ...offered.filter(
-        ({ id, auth }) => recorded.has(id) || this.takesAKey(id) || !noSignInHere(auth),
+        ({ id, auth }) => recorded.has(id) || Boolean(ownOf.get(id)) || !noSignInHere(auth),
       ),
       ...removed,
     ]
@@ -456,6 +455,7 @@ export class AgentKnowledgeAndSettings {
       ...launchChoicesFor(list, REMOVED),
       connections: await this.setUpConnections(provider, profileId, {
         connectionId,
+        answers: connectionId,
         auth: REMOVED,
       }),
       defaultConnectionId: connectionId,
@@ -477,18 +477,19 @@ export class AgentKnowledgeAndSettings {
       selected === undefined
         ? await this.host.modelList(provider, profileId)
         : await this.host.modelList(provider, profileId, selected)
-    // Settled before the check waits: with no connection asked, it answers for the one chosen now.
+    // Which connection an unnamed check answers for, as it is when asked: the default can move
+    // while the answer is awaited.
     const answers = selected ?? this.deps.door.chosen(provider).id
+    const own = explicit === undefined ? null : await this.deps.door.ownStanding(explicit.id)
     const auth =
-      explicit !== undefined && this.takesAKey(explicit.id)
-        ? keyConnectionAuth(await this.host.apiKeyStatus(provider, explicit.id))
-        : selected === undefined
-          ? await this.host.checkProviderAuth(provider, profileId)
-          : await this.host.checkProviderAuth(provider, profileId, false, selected)
+      own?.auth ??
+      (selected === undefined
+        ? await this.host.checkProviderAuth(provider, profileId)
+        : await this.host.checkProviderAuth(provider, profileId, false, selected))
     const choices = launchChoicesFor(list, auth)
     const connections = await this.setUpConnections(provider, profileId, {
       ...(selected === undefined ? {} : { connectionId: selected }),
-      ...(answers === undefined ? {} : { answers }),
+      answers,
       auth,
     })
     const preferred = this.freshConnectionId(provider, profileId, selected)
