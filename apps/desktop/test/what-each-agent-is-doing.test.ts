@@ -1,5 +1,11 @@
-import { RecordingSink, neutralHostDeps, fixtureProviderConfig, pushable } from './lib/host-fixture'
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import {
+  RecordingSink,
+  neutralHostDeps,
+  pushable,
+  CapturingRuntime,
+  capturingLaunches,
+} from './lib/host-fixture'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -10,7 +16,6 @@ import {
   type SessionHandle,
   type StartOptions,
 } from '@brobot2/runtime'
-import { FakeRuntime } from '@brobot2/runtime/testing'
 import type { Provider } from '@brobot2/shared'
 import { type AppDatabase, openDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
@@ -38,20 +43,6 @@ const here = dirname(fileURLToPath(import.meta.url))
 const migrationsFolder = join(here, '../src/main/db/migrations')
 
 const NOBODY_IS_WATCHING = null
-
-class CapturingRuntime extends FakeRuntime {
-  readonly issued: Awaited<ReturnType<FakeRuntime['start']>>[] = []
-  override async start(opts: StartOptions) {
-    const handle = await super.start(opts)
-    this.issued.push(handle)
-    return handle
-  }
-  latest() {
-    const handle = this.issued.at(-1)
-    if (handle === undefined) throw new Error('no session has been started on this runtime')
-    return handle
-  }
-}
 
 /** Holds a slot in `closing` until the gate opens. */
 function holdingItsClose(handle: SessionHandle, gate: Promise<void>): SessionHandle {
@@ -104,21 +95,9 @@ describe('what each agent is doing', () => {
     host = new RuntimeHost({
       store,
       ...neutralHostDeps(() => userData),
-      createRuntime: (provider: Provider) => {
-        const held = runtimes.get(provider) ?? new CapturingRuntime(provider)
-        runtimes.set(provider, held)
-        return held
-      },
-      prepareProviderHome: (provider: Provider) => {
-        const home = join(userData, 'provider-homes', provider)
-        mkdirSync(home, { recursive: true })
-        return home
-      },
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => requested ?? join(userData, 'scratch', sessionId),
+      ...capturingLaunches(userData, runtimes),
       newSessionId: () => `sess_${++counter}`,
       closeDrainTimeoutMs: 40,
-      readProviderConfig: fixtureProviderConfig,
     })
   })
 

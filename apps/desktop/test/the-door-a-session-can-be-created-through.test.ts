@@ -1,11 +1,10 @@
 import type { TranscriptEvent } from '../src/shared/conversation-events'
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { type StartOptions } from '@brobot2/runtime'
-import { FakeLaunchGate, FakeRuntime, type FakeSessionHandle } from '@brobot2/runtime/testing'
+import { FakeLaunchGate, type FakeSessionHandle } from '@brobot2/runtime/testing'
 import type { Provider } from '@brobot2/shared'
 import { type AppDatabase, openDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
@@ -13,7 +12,12 @@ import { createSessionStore, type SessionStore } from '../src/main/db/session-st
 import { RuntimeHost, THE_APP_ITSELF } from '../src/main/runtime/runtime-host'
 import { describeUnavailable } from '../src/main/runtime/session-unavailable'
 import type { ResumedSession } from '../src/shared/runtime-ipc'
-import { neutralHostDeps, RecordingSink as WindowSink } from './lib/host-fixture'
+import {
+  neutralHostDeps,
+  RecordingSink as WindowSink,
+  CapturingRuntime,
+  capturingLaunches,
+} from './lib/host-fixture'
 
 const migrationsFolder = join(dirname(fileURLToPath(import.meta.url)), '../src/main/db/migrations')
 
@@ -39,22 +43,6 @@ const migrationsFolder = join(dirname(fileURLToPath(import.meta.url)), '../src/m
  * does nothing until somebody claims it, and the one place below that needs a running turn gets one
  * the only way the product can: it is claimed, driven, and then released when the window goes away.
  */
-
-/** A `FakeRuntime` that keeps the handles it issues, so a test can push events with no caller. */
-class CapturingRuntime extends FakeRuntime {
-  readonly issued: FakeSessionHandle[] = []
-  override async start(opts: StartOptions): Promise<FakeSessionHandle> {
-    const handle = await super.start(opts)
-    this.issued.push(handle)
-    return handle
-  }
-  /** The provider end of the session started most recently. */
-  latest(): FakeSessionHandle {
-    const handle = this.issued.at(-1)
-    if (handle === undefined) throw new Error('no session has been started on this runtime')
-    return handle
-  }
-}
 
 class RecordingSink extends WindowSink {
   /** Every marker this window was told, so one can be looked for by its words. */
@@ -113,26 +101,8 @@ describe('336 · a session created through a door no renderer opened', () => {
       ...neutralHostDeps(() => userData),
       // ⚠️ **One runtime per provider, HELD**, so a test can reach the provider end of a session it
       // started — the only way to make an unclaimed session produce events, since no caller can.
-      createRuntime: (provider: Provider) => {
-        const held = runtimes.get(provider) ?? new CapturingRuntime(provider)
-        runtimes.set(provider, held)
-        return held
-      },
-      prepareProviderHome: (provider) => {
-        const home = join(userData, 'provider-homes', provider)
-        mkdirSync(home, { recursive: true })
-        return home
-      },
-      providerHomePath: (provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => requested ?? join(userData, 'scratch', sessionId),
+      ...capturingLaunches(userData, runtimes),
       newSessionId: () => `sess_${++counter}`,
-      readProviderConfig: (provider, home) => ({
-        home,
-        homeEnv: 'CLAUDE_CONFIG_DIR',
-        model: 'm',
-        authNote: null,
-        files: [],
-      }),
     })
     one = new RecordingSink('webContents:1')
     two = new RecordingSink('webContents:2')

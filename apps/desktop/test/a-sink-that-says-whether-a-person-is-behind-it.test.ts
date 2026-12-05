@@ -1,10 +1,7 @@
 import { waitFor } from './lib/f093-host'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
-import { mkdirSync } from 'node:fs'
-import { join } from 'node:path'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { type StartOptions } from '@brobot2/runtime'
-import { FakeLaunchGate, FakeRuntime, type FakeSessionHandle } from '@brobot2/runtime/testing'
+import { FakeLaunchGate } from '@brobot2/runtime/testing'
 import type { Provider } from '@brobot2/shared'
 import type { SessionStore } from '../src/main/db/session-store'
 import {
@@ -14,7 +11,7 @@ import {
   type CallerIdentity,
 } from '../src/main/runtime/runtime-host'
 import { describeUnavailable } from '../src/main/runtime/session-unavailable'
-import { RecordingSink } from './lib/host-fixture'
+import { RecordingSink, CapturingRuntime, capturingLaunches } from './lib/host-fixture'
 import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
 
 /**
@@ -52,21 +49,6 @@ import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
  * the shape this whole rail exists to refuse. The compiler and the suite enumerated the roster;
  * nothing here was decided by reading a fixture's name.
  */
-
-/** A `FakeRuntime` that keeps the handles it issues, so a test can be the provider. */
-class CapturingRuntime extends FakeRuntime {
-  readonly issued: FakeSessionHandle[] = []
-  override async start(opts: StartOptions): Promise<FakeSessionHandle> {
-    const handle = await super.start(opts)
-    this.issued.push(handle)
-    return handle
-  }
-  latest(): FakeSessionHandle {
-    const handle = this.issued.at(-1)
-    if (handle === undefined) throw new Error('no session has been started on this runtime')
-    return handle
-  }
-}
 
 /**
  * ⛔ **One double, and the declaration is a constructor argument with no default.** The whole
@@ -108,26 +90,8 @@ describe('349 · a sink that says whether a person is behind it', () => {
 
   const buildHost = (): RuntimeHost =>
     scratch.host({
-      createRuntime: (provider: Provider) => {
-        const held = runtimes.get(provider) ?? new CapturingRuntime(provider)
-        runtimes.set(provider, held)
-        return held
-      },
-      prepareProviderHome: (provider) => {
-        const home = join(userData, 'provider-homes', provider)
-        mkdirSync(home, { recursive: true })
-        return home
-      },
-      providerHomePath: (provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => requested ?? join(userData, 'scratch', sessionId),
+      ...capturingLaunches(userData, runtimes),
       newSessionId: () => `sess_${++counter}`,
-      readProviderConfig: (provider, home) => ({
-        home,
-        homeEnv: 'CLAUDE_CONFIG_DIR',
-        model: 'm',
-        authNote: null,
-        files: [],
-      }),
     })
 
   beforeEach(() => {

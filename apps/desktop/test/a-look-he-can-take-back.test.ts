@@ -1,11 +1,10 @@
 import type { TranscriptEvent } from '../src/shared/conversation-events'
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { type StartOptions } from '@brobot2/runtime'
-import { FakeRuntime, type FakeSessionHandle } from '@brobot2/runtime/testing'
+import { type FakeSessionHandle } from '@brobot2/runtime/testing'
 import type { Provider } from '@brobot2/shared'
 import { type AppDatabase, openDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
@@ -20,7 +19,12 @@ import {
 import { type UnclaimedSession } from '../src/main/runtime/host-split/unclaimed-sessions'
 import { describeUnavailable } from '../src/main/runtime/session-unavailable'
 import { agentStateWords } from '../src/shared/agent-state'
-import { neutralHostDeps, RecordingSink } from './lib/host-fixture'
+import {
+  neutralHostDeps,
+  RecordingSink,
+  CapturingRuntime,
+  capturingLaunches,
+} from './lib/host-fixture'
 
 const migrationsFolder = join(dirname(fileURLToPath(import.meta.url)), '../src/main/db/migrations')
 
@@ -66,21 +70,6 @@ const migrationsFolder = join(dirname(fileURLToPath(import.meta.url)), '../src/m
  * ⛔ **No renderer, no component and no copy.** The words are `handing-it-back.ts`'s and they are
  * asserted in `a-look-he-can-take-back.render.test.ts`; this file is about the door.
  */
-
-/** A `FakeRuntime` that keeps the handles it issues, so a test can reach the provider end. */
-class CapturingRuntime extends FakeRuntime {
-  readonly issued: FakeSessionHandle[] = []
-  override async start(opts: StartOptions): Promise<FakeSessionHandle> {
-    const handle = await super.start(opts)
-    this.issued.push(handle)
-    return handle
-  }
-  latest(): FakeSessionHandle {
-    const handle = this.issued.at(-1)
-    if (handle === undefined) throw new Error('no session has been started on this runtime')
-    return handle
-  }
-}
 
 async function waitFor(predicate: () => boolean, what: string): Promise<void> {
   for (let attempt = 0; attempt < 300; attempt++) {
@@ -132,26 +121,8 @@ describe('523 · a look he can take back', () => {
     host = new RuntimeHost({
       store,
       ...neutralHostDeps(() => userData),
-      createRuntime: (provider: Provider) => {
-        const held = runtimes.get(provider) ?? new CapturingRuntime(provider)
-        runtimes.set(provider, held)
-        return held
-      },
-      prepareProviderHome: (provider) => {
-        const home = join(userData, 'provider-homes', provider)
-        mkdirSync(home, { recursive: true })
-        return home
-      },
-      providerHomePath: (provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => requested ?? join(userData, 'scratch', sessionId),
+      ...capturingLaunches(userData, runtimes),
       newSessionId: () => `sess_${++counter}`,
-      readProviderConfig: (provider, home) => ({
-        home,
-        homeEnv: 'CLAUDE_CONFIG_DIR',
-        model: 'm',
-        authNote: null,
-        files: [],
-      }),
     })
     one = new RecordingSink('webContents:1')
     two = new RecordingSink('webContents:2')

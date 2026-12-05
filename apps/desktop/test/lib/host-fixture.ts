@@ -288,6 +288,46 @@ export class ObservedProviderLaunches extends FakeRuntime {
   }
 }
 
+/** A `FakeRuntime` that keeps the handles it issues, so a test can reach the provider end. */
+export class CapturingRuntime extends FakeRuntime {
+  readonly issued: FakeSessionHandle[] = []
+  override async start(opts: StartOptions): Promise<FakeSessionHandle> {
+    const handle = await super.start(opts)
+    this.issued.push(handle)
+    return handle
+  }
+  /** The provider end of the session started most recently. */
+  latest(): FakeSessionHandle {
+    const handle = this.issued.at(-1)
+    if (handle === undefined) throw new Error('no session has been started on this runtime')
+    return handle
+  }
+}
+
+/**
+ * What a host over capturing runtimes needs to launch: one runtime per provider, held in `runtimes`,
+ * provider homes under the root, a requested folder or a scratch one, and the fixture configuration.
+ */
+export function capturingLaunches(root: string, runtimes: Map<Provider, CapturingRuntime>) {
+  const providerHomePath = (provider: Provider): string => join(root, 'provider-homes', provider)
+  return {
+    createRuntime: (provider: Provider): CapturingRuntime => {
+      const held = runtimes.get(provider) ?? new CapturingRuntime(provider)
+      runtimes.set(provider, held)
+      return held
+    },
+    prepareProviderHome: (provider: Provider): string => {
+      const home = providerHomePath(provider)
+      mkdirSync(home, { recursive: true })
+      return home
+    },
+    providerHomePath,
+    resolveCwd: (sessionId: string, requested?: string | null): string =>
+      requested ?? join(root, 'scratch', sessionId),
+    readProviderConfig: fixtureProviderConfig,
+  }
+}
+
 export function fixtureFolder(prefix: string): string {
   return mkdtempSync(join(tmpdir(), prefix))
 }

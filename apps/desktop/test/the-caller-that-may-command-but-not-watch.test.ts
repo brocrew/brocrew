@@ -1,16 +1,16 @@
 import {
-  fixtureProviderConfig,
   neutralHostDeps,
   RecordingSink as WindowSink,
+  CapturingRuntime,
+  capturingLaunches,
 } from './lib/host-fixture'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { type StartOptions } from '@brobot2/runtime'
-import { FakeRuntime, type FakeSessionHandle } from '@brobot2/runtime/testing'
+import { type FakeSessionHandle } from '@brobot2/runtime/testing'
 import type { Provider } from '@brobot2/shared'
 import { type AppDatabase, openDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
@@ -54,21 +54,6 @@ const migrationsFolder = join(here, '../src/main/db/migrations')
  * performed, each against the same call one identity over, and the paired positive is always in the
  * same test.
  */
-
-/** A `FakeRuntime` that keeps the handles it issues, so a test can be the provider. */
-class CapturingRuntime extends FakeRuntime {
-  readonly issued: FakeSessionHandle[] = []
-  override async start(opts: StartOptions): Promise<FakeSessionHandle> {
-    const handle = await super.start(opts)
-    this.issued.push(handle)
-    return handle
-  }
-  latest(): FakeSessionHandle {
-    const handle = this.issued.at(-1)
-    if (handle === undefined) throw new Error('no session has been started on this runtime')
-    return handle
-  }
-}
 
 class RecordingSink extends WindowSink {
   /**
@@ -123,20 +108,8 @@ describe('340 · a session an agent may drive and may not decide for', () => {
     new RuntimeHost({
       store,
       ...neutralHostDeps(() => userData),
-      createRuntime: (provider: Provider) => {
-        const held = runtimes.get(provider) ?? new CapturingRuntime(provider)
-        runtimes.set(provider, held)
-        return held
-      },
-      prepareProviderHome: (provider) => {
-        const home = join(userData, 'provider-homes', provider)
-        mkdirSync(home, { recursive: true })
-        return home
-      },
-      providerHomePath: (provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => requested ?? join(userData, 'scratch', sessionId),
+      ...capturingLaunches(userData, runtimes),
       newSessionId: () => `sess_${++counter}`,
-      readProviderConfig: fixtureProviderConfig,
     })
 
   beforeEach(() => {
