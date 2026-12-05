@@ -15,12 +15,12 @@ const tick = async (): Promise<void> => {
 
 it('keeps the empty card and history door visible', () => {
   const m = mount(RunningNowCard, { state: createTranscript() }, { width: 380 })
-  expect(m.q('running-now-title').textContent).toBe('Running now')
+  expect(m.q('running-now-title').textContent).toBe('Jobs')
   expect(m.q('panel-agents').textContent).toContain('Nothing running.')
   expect(m.q('past-runs-open').textContent).toContain('(0)')
 })
 
-it('deduplicates a native child and background identity and excludes wake-ups from the live count', async () => {
+it('deduplicates a native child and background identity and counts a wake-up with what is running', async () => {
   const state = reactive(createTranscript())
   startMapReader(state)
   state.background.running = [
@@ -32,7 +32,7 @@ it('deduplicates a native child and background identity and excludes wake-ups fr
   ]
   const m = mount(RunningNowCard, { state }, { width: 380 })
   expect(m.q('running-now-rows').querySelectorAll('[data-cy="panel-row"]')).toHaveLength(2)
-  expect(m.q('panel-agents').querySelector('.count')?.textContent).toContain('2')
+  expect(m.q('panel-agents').querySelector('.count')?.textContent).toBe('(3)')
   expect(m.q('schedule-open-wake').textContent).toContain('Check the map')
   for (const event of mapWorkflowEvents()) applyEvent(state, event)
   state.workflows['map-review']!.description = 'A short detail'

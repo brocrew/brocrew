@@ -27,6 +27,13 @@ const props = withDefaults(
 const emit = defineEmits<{ navigate: [itemId: string] }>()
 const runs = computed(() => panelRuns(props.state))
 const recent = computed(() => runs.value.past.find((row) => row.failed))
+/** Everything the folded heading stands for: what runs now and what is coming up. */
+const held = computed(
+  () =>
+    runs.value.active.length +
+    (props.checklist ? 1 : 0) +
+    (props.showSchedule ? runs.value.coming.length + props.state.schedule.dropped : 0),
+)
 const historyOpen = ref(false)
 const unavailable = ref(false)
 const asked = ref(new Set<string>())
@@ -68,11 +75,12 @@ async function open(run: Pick<PanelRun, 'target' | 'itemId'>): Promise<void> {
   <CardSection
     class="running-now"
     icon="#i-bot"
-    :count="runs.active.length + (checklist ? 1 : 0)"
+    :count="held"
     fold="brobot2.cardRunningNowFolded"
     data-cy="panel-agents"
   >
-    <template #title><span data-cy="running-now-title">Running now</span></template>
+    <template #title><span data-cy="running-now-title">Jobs</span></template>
+    <p class="subheading first">Running now</p>
     <CardSection
       v-if="checklist"
       class="checklist"
@@ -168,6 +176,11 @@ async function open(run: Pick<PanelRun, 'target' | 'itemId'>): Promise<void> {
   margin: var(--space-4) 0 0;
   color: var(--muted);
   font-size: var(--type-caption);
+}
+.subheading.first {
+  padding-top: 0;
+  border-top: 0;
+  margin-top: 0;
 }
 .note {
   color: var(--muted);
