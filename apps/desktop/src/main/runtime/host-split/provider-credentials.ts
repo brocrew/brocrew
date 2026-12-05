@@ -9,6 +9,7 @@ import {
 } from '@brobot2/shared'
 import type { HostedSession } from './hosted-session'
 import { providerAuthPolicies } from '../../providers/index'
+import { keyConnectionAuth } from '../../connections/launch'
 import {
   refusedLoginKey,
   profileSignInKey,
@@ -484,6 +485,9 @@ export class ProviderCredentials {
       })
     const named = connectionId ?? this.theSignInBesideAKey(provider)
     const connection = named === undefined ? undefined : this.host.connectionFor(provider, named)
+    // A key is not asked about by a sign-in check: where it stands is what is saved of it.
+    if (connection?.authMethod === 'api-key')
+      return this.apiKeyStatus(provider).then(keyConnectionAuth)
     if (!probe) return this.runProviderAuthCheck(provider, profileId, false, connection)
     const key =
       connection === undefined

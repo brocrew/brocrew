@@ -1,7 +1,7 @@
 import { DEFAULT_CONVERSATION_PROVIDER, type Provider } from '@brobot2/shared'
 import type { AuthState } from '@brobot2/runtime'
 import type { ModelAndEffort, ModelList } from '../../shared/model-choice-contracts'
-import type { ProviderProgram } from '../../shared/runtime-ipc'
+import type { ApiKeyStatus, ProviderProgram } from '../../shared/runtime-ipc'
 import { sameModel } from '../../shared/model-choice'
 import {
   launchStanding,
@@ -9,6 +9,17 @@ import {
   type ResolveProviderLaunchInput,
   type ResolvedProviderLaunch,
 } from '../../shared/provider-launch'
+
+/** Where an API-key connection stands, read from its saved key alone: nothing is sent. */
+export function keyConnectionAuth(key: ApiKeyStatus): AuthState {
+  if (!key.set) return { state: 'absent', reason: 'Save an API key.' }
+  if (!key.inUse)
+    return { state: 'absent', reason: key.unreadableReason ?? 'Replace the saved API key.' }
+  if (key.rejected === true) return { state: 'stale', reason: 'Key refused.' }
+  if (key.refusedForBilling !== undefined)
+    return { state: 'absent', reason: 'Add credit or replace the API key.' }
+  return { state: 'usable', login: 'api-key', expiresAt: null }
+}
 
 /** Resolve existing launch choices without treating a refused catalogue as an empty answer. */
 export function providerLaunchChoices(

@@ -64,6 +64,7 @@ import type {
   ResolvedProviderLaunch,
 } from '../../../shared/provider-launch'
 import {
+  keyConnectionAuth,
   providerLaunchChoices as launchChoicesFor,
   resolveProviderLaunch as resolveLaunch,
 } from '../../connections/launch'
@@ -387,17 +388,6 @@ export class AgentKnowledgeAndSettings {
     return freshConnectionId(this.deps, provider, profileId, requested)
   }
 
-  private async launchKeyAuth(provider: Provider): Promise<AuthState> {
-    const key = await this.host.apiKeyStatus(provider)
-    if (!key.set) return { state: 'absent', reason: 'Save an API key.' }
-    if (!key.inUse)
-      return { state: 'absent', reason: key.unreadableReason ?? 'Replace the saved API key.' }
-    if (key.rejected === true) return { state: 'stale', reason: 'Key refused.' }
-    if (key.refusedForBilling !== undefined)
-      return { state: 'absent', reason: 'Add credit or replace the API key.' }
-    return { state: 'usable', login: 'api-key', expiresAt: null }
-  }
-
   /**
    * The provider's connections that are set up, each with where it stands: a key whenever one is
    * saved, and a sign-in unless there is none here. A failing one stays offered, since it may only
@@ -422,8 +412,9 @@ export class AgentKnowledgeAndSettings {
     )
     // With no connection asked, the answer already judged is the unchosen connection's.
     const alreadyJudged = judged.connectionId ?? this.deps.connectionFor?.(provider)?.id
-    const standing = (row: ProviderConnection): Promise<AuthState> | AuthState => {
-      if (row.authMethod === 'api-key') return this.launchKeyAuth(provider)
+    const standing = async (row: ProviderConnection): Promise<AuthState> => {
+      if (row.authMethod === 'api-key')
+        return keyConnectionAuth(await this.host.apiKeyStatus(provider))
       if (row.id === alreadyJudged) return judged.auth
       return this.host.checkProviderAuth(provider, profileId, false, row.id)
     }
@@ -449,7 +440,7 @@ export class AgentKnowledgeAndSettings {
         : await this.host.modelList(provider, profileId, selected)
     const auth =
       explicit?.id === compatibilityConnectionId(provider, 'api-key')
-        ? await this.launchKeyAuth(provider)
+        ? keyConnectionAuth(await this.host.apiKeyStatus(provider))
         : selected === undefined
           ? await this.host.checkProviderAuth(provider, profileId)
           : await this.host.checkProviderAuth(provider, profileId, false, selected)
