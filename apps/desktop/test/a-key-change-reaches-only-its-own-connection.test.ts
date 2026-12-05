@@ -294,6 +294,8 @@ it('with only an added key, a check that names no connection answers for that ke
     })
   deps.door = withADoor({
     ...deps,
+    door: undefined,
+    apiKeys: f.keys,
     listConnections: () => listProviderConnections(world.db, 'codex'),
     connectionFor,
   }).door

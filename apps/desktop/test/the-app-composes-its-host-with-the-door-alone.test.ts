@@ -57,12 +57,20 @@ async function composedApp() {
   return { host, deps, door: deps.door as NonNullable<RuntimeHostDeps['door']> }
 }
 
+/** A new key connection of the app's own, with a made-up key. */
+async function addedKey(door: NonNullable<RuntimeHostDeps['door']>, provider: 'claude' | 'codex') {
+  const key = 'sk-fictional-added-key-0000' // gitleaks:allow — a made-up key
+  const added = await door.keys.add({ provider, name: 'Fern work key', key })
+  if ('refused' in added) throw new Error(added.refused)
+  return added.connection
+}
+
 it('the app hands its host a door over its own connections, and no launch on no connection', async () => {
   const { host, deps, door } = await composedApp()
   expect(door.chosen('claude').id).toBe('claude:sign-in')
   expect(door.chosen('codex').id).toBe('codex:sign-in')
   // A connection the app records is one the door knows: it reads the app's own database.
-  const added = deps.addConnection!({ provider: 'codex', name: 'Fern work key' })
+  const added = await addedKey(door, 'codex')
   expect(door.recorded().map((one) => one.id)).toContain(added.id)
 
   for (const fallback of [
@@ -80,14 +88,15 @@ it('the app hands its host a door over its own connections, and no launch on no 
 
 for (const provider of ['claude', 'codex'] as const) {
   it(`${provider}: with a saved key and no sign-in, the app's door picks the key connection`, async () => {
-    const { host, deps, door } = await composedApp()
+    const { host, door } = await composedApp()
     expect(door.chosen(provider).id).toBe(`${provider}:sign-in`)
 
-    const added = deps.addConnection!({ provider, name: 'Fern work key' })
-    expect(await deps.apiKeys!.set(provider, 'sk-fictional-added-key-0000', added.id)).toBeNull()
+    const added = await addedKey(door, provider)
     expect(door.chosen(provider).id, 'an added connection with its own key').toBe(added.id)
 
-    expect(await deps.apiKeys!.set(provider, 'sk-fictional-built-in-key-0000')).toBeNull()
+    expect(await door.keys.set(provider, 'sk-fictional-built-in-key-0000')).not.toHaveProperty(
+      'refused',
+    )
     expect(door.chosen(provider).id, 'the built-in key').toBe(`${provider}:api-key`)
     await host.closeAll()
   })
@@ -99,9 +108,11 @@ for (const provider of ['claude', 'codex'] as const) {
     }[provider]
     mkdirSync(dirname(signIn), { recursive: true })
     writeFileSync(signIn, '{}')
-    const { host, deps, door } = await composedApp()
+    const { host, door } = await composedApp()
 
-    expect(await deps.apiKeys!.set(provider, 'sk-fictional-built-in-key-0000')).toBeNull()
+    expect(await door.keys.set(provider, 'sk-fictional-built-in-key-0000')).not.toHaveProperty(
+      'refused',
+    )
     expect(door.chosen(provider).id).toBe(`${provider}:sign-in`)
     await host.closeAll()
   })

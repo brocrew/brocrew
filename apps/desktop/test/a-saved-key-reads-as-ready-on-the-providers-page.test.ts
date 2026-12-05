@@ -37,8 +37,14 @@ function fixture(provider: Provider, saved: boolean) {
       signInHeld: () => false,
     })
   const key = { provider, set: saved, inUse: saved, setAt: saved ? 1 : null }
-  deps.apiKeys = { ...deps.apiKeys, status: () => key } as RuntimeHostDeps['apiKeys']
-  deps.door = withADoor({ ...deps, door: undefined, listConnections, connectionFor }).door
+  const apiKeys = { status: () => key }
+  deps.door = withADoor({
+    ...deps,
+    door: undefined,
+    apiKeys,
+    listConnections,
+    connectionFor,
+  }).door
   const ops =
     provider === 'claude'
       ? claudeAuth(paths, { keyStatus: () => ({ set: saved }), platform: 'linux' })
