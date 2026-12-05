@@ -220,7 +220,7 @@ it('keeps the supplied login and individual check without offering or sampling a
   )!
   button.click()
   await settle()
-  expect(check).toHaveBeenCalledTimes(before + 2)
+  expect(check).toHaveBeenCalledTimes(before + 1)
   expect(check).toHaveBeenLastCalledWith(
     expect.objectContaining({ provider: 'claude', profileId: DEFAULT_PROFILE_ID }),
   )

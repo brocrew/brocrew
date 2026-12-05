@@ -266,7 +266,7 @@ describe('setup feedback follows the latest facts', () => {
     )!
     check.click()
     await settled()
-    expect(out.runtime.checkProviderAuth).toHaveBeenCalledTimes(checks + 2)
+    expect(out.runtime.checkProviderAuth).toHaveBeenCalledTimes(checks + 1)
     expect(words(out.m.q('provider-auth-notice'))).toBe('Signed in.')
     expect(out.m.q('provider-auth-notice').nextElementSibling?.textContent).toContain(
       'Signed in to Codex.',

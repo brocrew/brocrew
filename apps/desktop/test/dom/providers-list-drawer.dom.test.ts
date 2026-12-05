@@ -415,12 +415,11 @@ describe('the Providers list opens the existing controls in one drawer', () => {
     for (const listener of listeners) listener({ what: 'login', provider: 'claude' })
     await settle()
     expect(row(m, 'claude').textContent).toContain('Needs setup')
-    expect(check.mock.calls.filter(([input]) => input.connectionId === undefined)).toEqual([
-      [{ provider: 'claude', profileId: DEFAULT_PROFILE_ID }],
-      [{ provider: 'codex', profileId: DEFAULT_PROFILE_ID }],
-      [{ provider: 'claude', profileId: DEFAULT_PROFILE_ID }],
-    ])
-    expect(check.mock.calls.filter(([input]) => input.connectionId !== undefined)).toEqual([
+    // Each check names the sign-in connection the saved-key metadata resolves it to.
+    expect(check.mock.calls).toEqual([
+      [CLAUDE_SIGN_IN],
+      [expect.objectContaining({ provider: 'codex', connectionId: 'codex:sign-in' })],
+      [CLAUDE_SIGN_IN],
       [CLAUDE_SIGN_IN],
       [CLAUDE_SIGN_IN],
     ])
