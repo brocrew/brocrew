@@ -18,13 +18,16 @@ import { isAPageReport, type PageReceipt } from './page-performance'
 import { describeIssues } from './ipc-input'
 import { runtimeCommandSchema } from './ipc-schemas'
 import { libraryQueryFromCommand } from './ipc-conversation-commands'
+import { executeConnectionCommand } from './ipc-connection-commands'
 import { DURING_A_QUIT, refusedDuringAQuit, requireAPerson } from './ipc-doors'
 
 export { runtimeCommandSchema } from './ipc-schemas'
 export { noPersonBehindIt, refusedDuringAQuit } from './ipc-doors'
 
 /**
- * Renderer invokes use runtime schemas; page reports use page-performance.ts. Electron imports stay type-only.
+ * One renderer→main `invoke` channel validates the command union with the runtime's own schemas.
+ * Page freeze reports use `page-performance.ts` instead and never reach the host.
+ * Electron imports stay type-only so plain Node tests can load this module.
  */
 
 /**
@@ -652,44 +655,17 @@ export async function executeRuntimeCommand(
       // Synchronous host-side — it is a `readdir` under `userData` — and returned without an
       // `await` for the same reason `attachOpen` is: there is nothing asynchronous to wait for.
       return host.profiles() satisfies Answer<'profiles'>
-    // 098. The profile defaults HERE rather than in the host, so that every credential path resolves
-    // "which profile" in one place — the same rule `createSession` follows.
     case 'checkProviderAuth':
-      return (await (command.connectionId === undefined
-        ? host.checkProviderAuth(
-            command.provider,
-            command.profileId ?? DEFAULT_PROFILE_ID,
-            command.probe,
-          )
-        : host.checkProviderAuth(
-            command.provider,
-            command.profileId ?? DEFAULT_PROFILE_ID,
-            command.probe,
-            command.connectionId,
-          ))) satisfies Answer<'checkProviderAuth'>
+    case 'reprovisionProviderAuth':
+    case 'signInProvider':
+    case 'providerLaunchChoices':
+    case 'modelList':
+      return executeConnectionCommand(host, sink, command)
     case 'reprovisionProviderHomes':
       return (await host.reprovisionProviderHomes(
         command.provider,
         command.statusOnly,
       )) satisfies Answer<'reprovisionProviderHomes'>
-    case 'reprovisionProviderAuth':
-      return (await (command.connectionId === undefined
-        ? host.reprovisionProviderAuth(command.provider, command.profileId ?? DEFAULT_PROFILE_ID)
-        : host.reprovisionProviderAuth(
-            command.provider,
-            command.profileId ?? DEFAULT_PROFILE_ID,
-            undefined,
-            undefined,
-            command.connectionId,
-          ))) satisfies Answer<'reprovisionProviderAuth'>
-    case 'signInProvider':
-      return (await (command.connectionId === undefined
-        ? host.signInProvider(command.provider, command.profileId ?? DEFAULT_PROFILE_ID)
-        : host.signInProvider(
-            command.provider,
-            command.profileId ?? DEFAULT_PROFILE_ID,
-            command.connectionId,
-          ))) satisfies Answer<'signInProvider'>
     case 'cancelProviderSignIn':
       return (await host.cancelProviderSignIn(
         command.provider,
@@ -765,34 +741,9 @@ export async function executeRuntimeCommand(
       // ⚑ **Gated like `agentIdentities`, the roster it sits beside** (677): the sheet is a person's.
       requireAPerson(sink, command.kind)
       return host.agentModelAndEffort(command.profileId) satisfies Answer<'agentModelAndEffort'>
-    case 'providerLaunchChoices':
-      requireAPerson(sink, command.kind)
-      return (
-        command.connectionId === undefined
-          ? host.providerLaunchChoices(command.provider, command.profileId ?? DEFAULT_PROFILE_ID)
-          : host.providerLaunchChoices(
-              command.provider,
-              command.profileId ?? DEFAULT_PROFILE_ID,
-              command.connectionId,
-            )
-      ) satisfies Answer<'providerLaunchChoices'>
     case 'resolveProviderLaunch':
       requireAPerson(sink, command.kind)
       return host.resolveProviderLaunch(command) satisfies Answer<'resolveProviderLaunch'>
-    case 'modelList':
-      // ⚑ **D-042 · gated like `agentModelAndEffort`**: the list carries a person's own models and
-      // last pick. ⚑ The profile defaults HERE, the credential gestures' rule: every path that
-      // resolves "which profile" does it in one place (257 §2).
-      requireAPerson(sink, command.kind)
-      return (
-        command.connectionId === undefined
-          ? host.modelList(command.provider, command.profileId ?? DEFAULT_PROFILE_ID)
-          : host.modelList(
-              command.provider,
-              command.profileId ?? DEFAULT_PROFILE_ID,
-              command.connectionId,
-            )
-      ) satisfies Answer<'modelList'>
     case 'addHandAddedModel':
       return (await host.addHandAddedModel(
         command.provider,
