@@ -70,14 +70,23 @@ export function useLaunchConnection(
    * Whether there is a connection to show a picker for: one the person chose, the one read when it
    * can run, or another of its provider's while it cannot.
    */
-  const connectionPickable = computed(
-    () =>
+  const connectionPickable = computed(() => {
+    // The rows held, which stay while they are read again: opening the picker reads them, and a
+    // door that forgot them for that moment took the picker away.
+    const held = lists.value.held(
+      props.defaultProvider,
+      props.team?.profileId,
+      readConnectionId.value,
+    )
+    const rows = held?.state === 'answered' ? (held.connections ?? []) : []
+    return (
       props.choices.connectionId !== undefined ||
       launchReadiness.value?.[props.defaultProvider] === true ||
-      (launchChoices.value?.connections ?? []).some(
+      rows.some(
         (row) => row.id !== readConnectionId.value && (row.auth?.state ?? 'absent') !== 'absent',
-      ),
-  )
+      )
+    )
+  })
   onMounted(() => {
     watch(heldPickIsGone, (gone) => gone && forgetThePick(), { immediate: true })
     watch(
