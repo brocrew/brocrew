@@ -54,8 +54,12 @@ const stamp = 'brobot-api-key-login.json'
 function fixture(noLinks = false) {
   const root = mkdtempSync(join(tmpdir(), 'brocrew-selected-sign-in-'))
   roots.push(root)
-  const homeOf = (profile: string, connectionId?: string) =>
-    join(root, profile, additionalConnectionId('codex', connectionId) ?? 'builtin', 'codex')
+  // Hex, as the app names the folder: Windows takes no ':' in a name.
+  const homeOf = (profile: string, connectionId?: string) => {
+    const own = additionalConnectionId('codex', connectionId)
+    const folder = own === undefined ? 'builtin' : Buffer.from(own).toString('hex')
+    return join(root, profile, folder, 'codex')
+  }
   const a = account('fictional-account-a')
   const b = account('fictional-account-b')
   const c = account('fictional-account-c')
