@@ -2,7 +2,7 @@ import type { ProviderConnection } from '@brobot2/shared'
 import type { FakeRuntime } from '@brobot2/runtime/testing'
 import { expect, it, vi } from 'vitest'
 import type { AppDatabase } from '../../src/main/db/connection'
-import type { ProviderAuthOps } from '../../src/main/providers/auth-operations'
+import type { ProviderAuthOps } from '../../src/main/connections/homes'
 import type { RuntimeHost, RuntimeEventSink } from '../helpers/test-host'
 import type { RuntimeEventMessage } from '../../src/shared/runtime-ipc'
 

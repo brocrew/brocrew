@@ -10,7 +10,7 @@ import { deriveProviderHome } from './folders'
 
 export { deriveProviderHome }
 
-export type { ProviderAuthOps } from '../providers'
+export type { ProviderAuthOps } from './auth-operations'
 
 /**
  * The app-layer half of provider-home isolation: the runtime owns the *mechanism*

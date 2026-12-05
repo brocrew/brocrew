@@ -8,7 +8,7 @@ import { FakeRuntime, type FakeSessionHandle } from '@brobot2/runtime/testing'
 import { openDatabase, type AppDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore } from '../src/main/db/session-store'
-import type { ProviderAuthOps } from '../src/main/providers/auth-operations'
+import type { ProviderAuthOps } from '../src/main/connections/homes'
 import { RuntimeHost } from './helpers/test-host'
 import { RecordingSink, fixtureHostPaths, fixtureProviderConfig } from './lib/host-fixture'
 

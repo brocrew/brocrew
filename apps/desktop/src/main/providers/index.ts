@@ -48,6 +48,7 @@ import {
   weighedSignInCheck,
   type AdmittedSignIn,
   type ProgramLogin,
+  type ProviderAuthOps,
 } from '../connections'
 import { prepareStateHome } from './home'
 import { createCodexModule, writeCodexSettings, type CodexRuntimeSeams } from './codex'
@@ -55,7 +56,6 @@ import { claudeDesktopInputs, type ClaudeProgramDesktopSeams } from './claude/de
 import { codexDesktopInputs, type CodexDesktopSeams } from './codex/desktop'
 import type { DesktopProviderContext } from './desktop-context'
 import { orderedProgramVersions } from './program-policy'
-import type { ProviderAuthOps } from './auth-operations'
 import type {
   HomeAuthOperations,
   ProviderHomePaths,
@@ -541,6 +541,6 @@ export async function startSettingsLocator() {
   return withWorkerMemory('settings-locator', () => start({}))
 }
 
-export type { ProviderAuthOps } from './auth-operations'
+export type { ProviderAuthOps }
 export type { AdmittedSignIn, ProgramLogin }
 export { weighedSignInCheck }

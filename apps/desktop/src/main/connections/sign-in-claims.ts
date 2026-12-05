@@ -1,10 +1,10 @@
 import type { Provider, ProviderConnection } from '@brobot2/shared'
 import type { ProviderSignIn } from '@brobot2/runtime/provider-module'
-import type { ProviderAuthOps } from '../providers/auth-operations'
+import type { ProviderAuthOps } from './auth-operations'
 import { claimResource, type ResourceClaim } from './held-resources'
 
 /** What a provider says of its sign-in port: which sign-ins share it, and the refusal. */
-export interface SignInPorts {
+interface SignInPorts {
   key(provider: Provider, profileId: string): string
   conflict(provider: Provider, holder: string, profileId: string): Error
 }

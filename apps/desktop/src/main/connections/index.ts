@@ -90,12 +90,8 @@ export type { ConnectionKeys } from './keys'
 export type { KeyAnswer } from './key-refusals'
 export { reachedByTheProgramLogin } from './program-login'
 export { weighedSignInCheck } from './sign-in-check'
-export {
-  claimedProgramLogin,
-  type AdmittedSignIn,
-  type ProgramLogin,
-  type SignInPorts,
-} from './sign-in-claims'
+export type { ProviderAuthOps } from './auth-operations'
+export { claimedProgramLogin, type AdmittedSignIn, type ProgramLogin } from './sign-in-claims'
 export { ownStandingOf, type SavedKeys, type OwnStanding } from './saved-key-standing'
 export { codexStartOnTheFolder } from './codex/subscription'
 export { ProviderConnectionUnavailable }

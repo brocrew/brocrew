@@ -15,7 +15,7 @@ import {
   writeProfileExecution,
   type KeptProfileExecution,
 } from '../../src/main/profile-execution-file'
-import type { ProviderAuthOps } from '../../src/main/providers/auth-operations'
+import type { ProviderAuthOps } from '../../src/main/connections/homes'
 import type { ApiKeys } from '../../src/main/connections/secrets'
 import {
   RuntimeHost,
