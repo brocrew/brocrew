@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { Provider } from '@brobot2/shared'
+import type { AuthState } from '@brobot2/runtime'
 import { listProviderConnections, resolveProviderConnection } from '../src/main/connections/records'
 import { runtimeCommandSchema, executeRuntimeCommand } from '../src/main/runtime/ipc'
 import type { RuntimeHostDeps } from '../src/main/runtime/runtime-host'
+import type { ApiKeyStatus } from '../src/shared/runtime-ipc'
 import { RecordingSink } from './lib/host-fixture'
 import { aServiceWorld, type AServiceWorld } from './helpers/a-service-world'
 
@@ -40,11 +42,28 @@ function fixture(provider: Provider) {
     standIn: null,
     notAsked: { ok: false, reason: 'no-profile' },
   })
-  const auth = vi.spyOn(host, 'checkProviderAuth').mockResolvedValue({
+  // The host's own check runs; only the provider's sign-in answer is made up.
+  const auth = vi.fn(async (): Promise<AuthState> => ({
     state: 'absent',
     reason: 'Fictional account not ready',
-  })
+  }))
+  deps.providerAuth = {
+    ...deps.providerAuth,
+    check: () => auth(),
+  } as RuntimeHostDeps['providerAuth']
   return { host, models, auth }
+}
+
+/** What is saved of the key, as every read of it in the host sees it. */
+function savedKey(host: object, key: ApiKeyStatus) {
+  const deps = Reflect.get(host, 'deps') as RuntimeHostDeps
+  const read = vi.fn(async () => key)
+  deps.apiKeys = {
+    ...deps.apiKeys,
+    status: () => key,
+    refreshStatus: read,
+  } as RuntimeHostDeps['apiKeys']
+  return read
 }
 
 for (const provider of ['claude', 'codex'] as const) {
@@ -66,12 +85,7 @@ for (const provider of ['claude', 'codex'] as const) {
 
   it(`${provider}: a conversation's recorded connection stays offered whatever is missing`, async () => {
     const { host } = fixture(provider)
-    vi.spyOn(host, 'apiKeyStatus').mockResolvedValue({
-      provider,
-      set: false,
-      inUse: false,
-      setAt: null,
-    })
+    savedKey(host, { provider, set: false, inUse: false, setAt: null })
     for (const method of ['sign-in', 'api-key']) {
       const choices = await host.providerLaunchChoices(provider, 'moss', `${provider}:${method}`)
       expect(choices.connections?.map((row) => row.id)).toEqual([`${provider}:${method}`])
@@ -91,12 +105,7 @@ for (const provider of ['claude', 'codex'] as const) {
           ? { state: 'usable', login: 'account', expiresAt: null }
           : { state: 'absent', reason: 'Fictional account not ready' },
       )
-      vi.spyOn(host, 'apiKeyStatus').mockResolvedValue({
-        provider,
-        set: key,
-        inUse: key,
-        setAt: key ? 1 : null,
-      })
+      savedKey(host, { provider, set: key, inUse: key, setAt: key ? 1 : null })
       for (const asked of [undefined, ...offered.map((method) => `${provider}:${method}`)]) {
         const choices = await host.providerLaunchChoices(provider, 'moss', asked)
         expect(choices.connections?.map((row) => row.id)).toEqual(
@@ -115,7 +124,7 @@ for (const provider of ['claude', 'codex'] as const) {
     async ({ signIn }) => {
       const { host, auth } = fixture(provider)
       auth.mockResolvedValue(signIn)
-      vi.spyOn(host, 'apiKeyStatus').mockResolvedValue({
+      savedKey(host, {
         provider,
         set: true,
         inUse: true,
@@ -132,13 +141,7 @@ for (const provider of ['claude', 'codex'] as const) {
 
   it(`${provider}: a key the provider rejected stays offered as refused`, async () => {
     const { host } = fixture(provider)
-    vi.spyOn(host, 'apiKeyStatus').mockResolvedValue({
-      provider,
-      set: true,
-      inUse: true,
-      setAt: 1,
-      rejected: true,
-    })
+    savedKey(host, { provider, set: true, inUse: true, setAt: 1, rejected: true })
     const choices = await host.providerLaunchChoices(provider, 'moss', `${provider}:api-key`)
     expect(choices.connections?.map((row) => [row.id, row.auth])).toEqual([
       [`${provider}:api-key`, { state: 'stale', reason: 'Key refused.' }],
@@ -165,7 +168,7 @@ for (const provider of ['claude', 'codex'] as const) {
       { list, ready: false, defaultConnectionId: `${provider}:api-key` },
     )
 
-    const status = vi.spyOn(host, 'apiKeyStatus')
+    const status = savedKey(host, { provider, set: true, inUse: true, setAt: 1 })
     status.mockResolvedValueOnce({
       provider,
       set: true,
@@ -178,7 +181,6 @@ for (const provider of ['claude', 'codex'] as const) {
       { list, ready: false, reason: 'Fictional sealed key needs replacing.' },
     )
 
-    status.mockResolvedValue({ provider, set: true, inUse: true, setAt: 1 })
     expect(await host.providerLaunchChoices(provider, 'fern', `${provider}:api-key`)).toMatchObject(
       { list, ready: true },
     )

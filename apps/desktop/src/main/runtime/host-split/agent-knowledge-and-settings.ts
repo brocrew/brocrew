@@ -18,12 +18,7 @@ import {
   providerCatalogue as registeredProviderCatalogue,
   providerDefinitions,
 } from '../../providers/index'
-import {
-  compatibilityConnectionId,
-  SUPPORTED_PROVIDERS,
-  type ProviderConnection,
-  type Provider,
-} from '@brobot2/shared'
+import { SUPPORTED_PROVIDERS, type ProviderConnection, type Provider } from '@brobot2/shared'
 import { freshConnectionId, providerConnections } from '../../connections/runtime'
 import { ProviderConnectionUnavailable } from '../../connections/records'
 import { DEFAULT_PROFILE_ID } from '../../connections/homes'
@@ -399,7 +394,7 @@ export class AgentKnowledgeAndSettings {
     profileId: string,
     judged: { readonly connectionId?: string; readonly auth: AuthState },
   ): Promise<OfferedConnection[]> {
-    const keySaved = (await this.host.apiKeyStatus(provider)).set
+    const key = await this.host.apiKeyStatus(provider)
     const agents = this.deps.store.modelChoiceOf(profileId)
     const recorded = new Set([
       judged.connectionId,
@@ -408,14 +403,17 @@ export class AgentKnowledgeAndSettings {
     const rows = this.providerConnections().filter(
       (row) =>
         row.provider === provider &&
-        (keySaved || row.authMethod !== 'api-key' || recorded.has(row.id)),
+        (key.set || row.authMethod !== 'api-key' || recorded.has(row.id)),
     )
     // With no connection asked, the answer already judged is the unchosen connection's.
     const alreadyJudged = judged.connectionId ?? this.deps.connectionFor?.(provider)?.id
     const standing = async (row: ProviderConnection): Promise<AuthState> => {
-      if (row.authMethod === 'api-key')
-        return keyConnectionAuth(await this.host.apiKeyStatus(provider))
-      if (row.id === alreadyJudged) return judged.auth
+      const isKey = row.authMethod === 'api-key'
+      // With no key saved, an unnamed check asked a sign-in, so its answer is not the key's.
+      const judgedIt =
+        row.id === alreadyJudged && (!isKey || key.set || judged.connectionId !== undefined)
+      if (judgedIt) return judged.auth
+      if (isKey) return keyConnectionAuth(key)
       return this.host.checkProviderAuth(provider, profileId, false, row.id)
     }
     const judge = async (row: ProviderConnection) => ({ ...row, auth: await standing(row) })
@@ -439,11 +437,9 @@ export class AgentKnowledgeAndSettings {
         ? await this.host.modelList(provider, profileId)
         : await this.host.modelList(provider, profileId, selected)
     const auth =
-      explicit?.id === compatibilityConnectionId(provider, 'api-key')
-        ? keyConnectionAuth(await this.host.apiKeyStatus(provider))
-        : selected === undefined
-          ? await this.host.checkProviderAuth(provider, profileId)
-          : await this.host.checkProviderAuth(provider, profileId, false, selected)
+      selected === undefined
+        ? await this.host.checkProviderAuth(provider, profileId)
+        : await this.host.checkProviderAuth(provider, profileId, false, selected)
     const choices = launchChoicesFor(list, auth)
     if (this.deps.listConnections === undefined) return choices
     const connections = await this.setUpConnections(provider, profileId, {

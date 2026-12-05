@@ -142,3 +142,32 @@ for (const provider of ['claude', 'codex'] as const) {
     },
   )
 }
+
+for (const provider of ['claude', 'codex'] as const) {
+  it.each([undefined, `${provider}:api-key`])(
+    `${provider}: one launch-choices reply judges the key once and reads its status twice (asked: %s)`,
+    async (asked) => {
+      const f = fixture(provider, true)
+      const deps = Reflect.get(f.host, 'deps') as RuntimeHostDeps
+      const refreshStatus = vi.fn(async () => f.key)
+      deps.apiKeys = { ...deps.apiKeys, refreshStatus } as RuntimeHostDeps['apiKeys']
+      vi.spyOn(f.host, 'modelList').mockResolvedValue({
+        provider,
+        models: [],
+        lastPicked: null,
+        startsOn: null,
+        standIn: null,
+        notAsked: null,
+      })
+      const choices = await f.host.providerLaunchChoices(provider, 'fern', asked)
+      expect(choices).toMatchObject({ ready: true, defaultConnectionId: `${provider}:api-key` })
+      expect(choices.connections?.find((row) => row.id === `${provider}:api-key`)?.auth).toEqual({
+        state: 'usable',
+        login: 'api-key',
+        expiresAt: null,
+      })
+      // One read to judge the connection and one to decide which rows are offered.
+      expect(refreshStatus).toHaveBeenCalledTimes(2)
+    },
+  )
+}
