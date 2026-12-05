@@ -72,9 +72,16 @@ function answer(provider: Provider, connectionId?: string): ProviderLaunchChoice
   }
 }
 
-it.each(['claude', 'codex'] as const)(
-  '%s: with the agent’s default removed, the picker opens, stays open and takes the spare key',
-  async (provider) => {
+it.each([
+  ['claude', 'New conversation'],
+  ['codex', 'New conversation'],
+  ['claude', 'the Team popup'],
+  ['codex', 'the Team popup'],
+] as const)(
+  '%s, %s: with the default removed, the picker opens, takes the spare key and starts',
+  async (provider, door) => {
+    const team =
+      door === 'the Team popup' ? { profileId: 'fictional-fern', name: 'Fern' } : undefined
     const runtime = window.api.runtime
     const api: ClientProviderApi = {
       ...createDesktopProviderApi(
@@ -88,7 +95,7 @@ it.each(['claude', 'codex'] as const)(
       },
     }
     const lists = createModelLists(() => api)
-    void lists.read(provider)
+    void lists.read(provider, team?.profileId)
     await settle()
     const choices = ref<LaunchChoices>({ ...NO_LAUNCH_CHOICES, provider })
     const started = vi.fn()
@@ -111,6 +118,7 @@ it.each(['claude', 'codex'] as const)(
               capabilities: null,
               lists,
               onStart: started,
+              ...(team === undefined ? {} : { team }),
             })
         },
       }),
