@@ -1,7 +1,7 @@
 import { DEFAULT_CONVERSATION_PROVIDER, type Provider } from '@brobot2/shared'
 import type { AuthState } from '@brobot2/runtime'
 import type { ModelAndEffort, ModelList } from '../../shared/model-choice-contracts'
-import type { ApiKeyStatus, ProviderProgram } from '../../shared/runtime-ipc'
+import type { ProviderProgram } from '../../shared/runtime-ipc'
 import { sameModel } from '../../shared/model-choice'
 import {
   launchStanding,
