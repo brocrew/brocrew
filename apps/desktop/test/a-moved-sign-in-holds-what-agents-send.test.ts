@@ -11,7 +11,7 @@ import { FakeProviderSessions, FakeRuntime, type FakeSessionHandle } from '@brob
 import { openDatabase, type AppDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore } from '../src/main/db/session-store'
-import { RuntimeHost } from '../src/main/runtime/runtime-host'
+import { RuntimeHost } from './helpers/test-host'
 import { agentToolsFor } from '../src/main/runtime/agent-tools'
 import { ACommandTakesNoAttachments } from '../src/main/runtime/a-command-goes-as-typed'
 import { PROVIDER_NAME } from '../src/shared/runtime-ipc'

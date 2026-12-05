@@ -10,7 +10,7 @@ import type { Provider } from '@brobot2/shared'
 import { type AppDatabase, openDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
-import { RuntimeHost } from '../src/main/runtime/runtime-host'
+import { RuntimeHost } from './helpers/test-host'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { sinkOwnerId } from '../src/main/runtime/window-caller'
 import { usageKeptIn, type KeptUsage } from '../src/main/provider-usage-file'
@@ -170,7 +170,13 @@ describe('F096 · a provider’s usage, kept at its edges', () => {
       await reading(handle, [{ window: 'seven_day', usedPercent: 11, resetsAt: clock + 2 * WEEK }])
       expect(writes).toBe(2)
       expect(kept().claude).toEqual([
-        { window: 'seven_day', usedPercent: 11, resetsAt: clock + 2 * WEEK, at: clock },
+        {
+          window: 'seven_day',
+          connectionId: 'claude:sign-in',
+          usedPercent: 11,
+          resetsAt: clock + 2 * WEEK,
+          at: clock,
+        },
       ])
 
       // ⚑ The control: the same frame again moves nothing, and writes nothing.

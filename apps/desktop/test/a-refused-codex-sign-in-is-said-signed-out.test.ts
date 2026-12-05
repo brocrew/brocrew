@@ -9,7 +9,7 @@ import { openDatabase, type AppDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore } from '../src/main/db/session-store'
 import type { ProviderAuthOps } from '../src/main/providers/auth-operations'
-import { RuntimeHost } from '../src/main/runtime/runtime-host'
+import { RuntimeHost } from './helpers/test-host'
 import { RecordingSink, fixtureHostPaths, fixtureProviderConfig } from './lib/host-fixture'
 
 const migrations = join(dirname(fileURLToPath(import.meta.url)), '../src/main/db/migrations')

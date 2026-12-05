@@ -1,6 +1,6 @@
 import type { SessionStore } from '../../src/main/db/session-store'
 import type { ToolName } from '../../src/main/runtime/agent-tools'
-import type { RuntimeHost, RuntimeEventSink } from '../../src/main/runtime/runtime-host'
+import type { RuntimeHost, RuntimeEventSink } from './test-host'
 import { callAs } from './call-tool'
 import { personOpener } from './person-opens-session'
 

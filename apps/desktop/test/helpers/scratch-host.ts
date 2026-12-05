@@ -4,7 +4,7 @@ import { FakeProviderSessions } from '@brobot2/runtime/testing'
 import type { Provider } from '@brobot2/shared'
 import type { AppDatabase } from '../../src/main/db/connection'
 import { createSessionStore, type SessionStore } from '../../src/main/db/session-store'
-import type { RuntimeHost, RuntimeHostDeps } from '../../src/main/runtime/runtime-host'
+import type { RuntimeHost, TestHostDeps as RuntimeHostDeps } from './test-host'
 import { resolveSessionCwd } from '../../src/main/runtime/scratch-cwd'
 import {
   fixtureDatabase,

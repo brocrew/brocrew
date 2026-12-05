@@ -1,4 +1,4 @@
-import type { RuntimeHost } from '../../src/main/runtime/runtime-host'
+import type { RuntimeHost } from './test-host'
 
 /**
  * What the work check read of a piece's recovery that only has to wait: the app knows it, and a

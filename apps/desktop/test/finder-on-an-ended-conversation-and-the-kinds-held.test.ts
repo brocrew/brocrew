@@ -10,7 +10,7 @@ import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore } from '../src/main/db/session-store'
 import { readProviderConfig } from '../src/main/runtime/provider-config'
 import { replyUnkeptFileReason } from '../src/main/runtime/reply-rails'
-import { RuntimeHost } from '../src/main/runtime/runtime-host'
+import { RuntimeHost } from './helpers/test-host'
 import {
   DOCUMENT_FORMS,
   FORM_OF_EXTENSION,

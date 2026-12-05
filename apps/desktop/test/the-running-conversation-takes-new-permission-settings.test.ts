@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { FakeRuntime } from '@brobot2/runtime/testing'
 import type { Provider } from '@brobot2/shared'
 import { NULL_SESSION_STORE } from './lib/null-session-store'
-import { RuntimeHost } from '../src/main/runtime/runtime-host'
+import { RuntimeHost } from './helpers/test-host'
 import { waitFor } from './lib/runtime-host-sink-fixture'
 
 describe('RuntimeHost — a wholesale grant is disclosed the moment it is made (058)', () => {

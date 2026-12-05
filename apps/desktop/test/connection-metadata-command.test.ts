@@ -11,7 +11,7 @@ import { applyMigrations } from '../src/main/db/migrate'
 import { listProviderConnections, updateProviderConnection } from '../src/main/connections/records'
 import { createSessionStore } from '../src/main/db/session-store'
 import { executeRuntimeCommand } from '../src/main/runtime/ipc'
-import { RuntimeHost } from '../src/main/runtime/runtime-host'
+import { RuntimeHost } from './helpers/test-host'
 import { fixtureProviderConfig, neutralHostDeps, RecordingSink } from './lib/host-fixture'
 import { withADoor } from './helpers/a-door'
 

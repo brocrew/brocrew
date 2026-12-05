@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import type { SessionStore } from '../../src/main/db/session-store'
-import type { RuntimeHost } from '../../src/main/runtime/runtime-host'
+import type { RuntimeHost } from './test-host'
 import type { WindowStoreReader } from '../../src/main/database/window-read-protocol'
 import type { WindowReadEngine } from '../../src/main/db/window-read-engine'
 import type { TranscriptEvent } from '../../src/shared/conversation-events'

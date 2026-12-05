@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { FakeRuntime } from '@brobot2/runtime/testing'
 import type { Provider } from '@brobot2/shared'
-import { RuntimeHost } from '../src/main/runtime/runtime-host'
+import { RuntimeHost } from './helpers/test-host'
 import { executeRuntimeCommand } from '../src/main/runtime/ipc'
 import { resolveProviderConnection } from '../src/main/connections/records'
 import { aServiceWorld, type AServiceWorld } from './helpers/a-service-world'

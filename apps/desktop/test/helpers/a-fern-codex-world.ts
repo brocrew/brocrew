@@ -6,7 +6,7 @@ import {
   removedProviderConnection,
   resolveProviderConnection,
 } from '../../src/main/connections/records'
-import type { RuntimeHost } from '../../src/main/runtime/runtime-host'
+import type { RuntimeHost } from './test-host'
 import { fixtureProviderConfig, neutralHostDeps, syntheticProviderHome } from '../lib/host-fixture'
 import { aServiceWorld, type AServiceWorld } from './a-service-world'
 

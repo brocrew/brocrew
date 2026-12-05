@@ -14,7 +14,7 @@ import { openDatabase } from '../../src/main/db/connection'
 import { applyMigrations } from '../../src/main/db/migrate'
 import { createSessionStore } from '../../src/main/db/session-store'
 import { archivedConversationsIn } from '../../src/main/archived-file'
-import { RuntimeHost } from '../../src/main/runtime/runtime-host'
+import { RuntimeHost } from './test-host'
 import { resolveSessionCwd } from '../../src/main/runtime/scratch-cwd'
 
 export class McpRequestSink extends RecordingSink {

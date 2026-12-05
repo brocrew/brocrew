@@ -16,7 +16,7 @@ import {
   parseModelChoice,
   type SessionStore,
 } from '../src/main/db/session-store'
-import { RuntimeHost, type CallerIdentity } from '../src/main/runtime/runtime-host'
+import { RuntimeHost, type CallerIdentity } from './helpers/test-host'
 import { executeRuntimeCommand, noPersonBehindIt } from '../src/main/runtime/ipc'
 import {
   admitGive,

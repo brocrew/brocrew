@@ -16,7 +16,7 @@ import {
 } from '../src/main/runtime/ipc'
 import { sinkOwnerId } from '../src/main/runtime/window-caller'
 import { NULL_SESSION_STORE } from './lib/null-session-store'
-import { RuntimeHost } from '../src/main/runtime/runtime-host'
+import { RuntimeHost } from './helpers/test-host'
 import {
   DEFAULT_PROFILE_ID,
   RUNTIME_COMMAND_CHANNEL,

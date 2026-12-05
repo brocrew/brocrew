@@ -17,7 +17,7 @@ import type { Provider } from '@brobot2/shared'
 import { type AppDatabase, openDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
-import { RuntimeHost } from '../src/main/runtime/runtime-host'
+import { RuntimeHost } from './helpers/test-host'
 import { agentToolsFor } from '../src/main/runtime/agent-tools'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { sinkOwnerId } from '../src/main/runtime/window-caller'
@@ -65,6 +65,8 @@ holdTheCatalogue()
 const migrationsFolder = join(dirname(fileURLToPath(import.meta.url)), '../src/main/db/migrations')
 
 const WEEK = 7 * 24 * 60 * 60 * 1000
+/** The saved sign-in tag of Claude's own sign-in connection. */
+const onTheSignIn = (tag: string) => [{ provider: 'claude', connectionId: 'claude:sign-in', tag }]
 
 // ─────────────────────────────────────────────────────────────────────────────────────────────
 // §1 · the file
@@ -221,7 +223,13 @@ describe('§2–§4 · on a host', () => {
       const handle = await open()
       await reading(handle, [{ window: 'seven_day', usedPercent: 11, resetsAt: clock + WEEK }])
       expect(kept().claude).toEqual([
-        { window: 'seven_day', usedPercent: 11, resetsAt: clock + WEEK, at: clock },
+        {
+          window: 'seven_day',
+          connectionId: 'claude:sign-in',
+          usedPercent: 11,
+          resetsAt: clock + WEEK,
+          at: clock,
+        },
       ])
       await host.closeAll()
 
@@ -233,6 +241,7 @@ describe('§2–§4 · on a host', () => {
           claude: [
             {
               window: 'seven_day',
+              connectionId: 'claude:sign-in',
               period: { word: 'weekly', durationMs: WEEK, bucket: false, bucketName: null },
               usedPercent: 11,
               resetsAt: clock + WEEK,
@@ -264,9 +273,27 @@ describe('§2–§4 · on a host', () => {
         stored.codex.map((one, i) => ({ ...one, period: periods[i], warning: null })),
       )
       expect(stored.codex).toEqual([
-        { window: 'a 7-day window', usedPercent: 23, resetsAt: clock + WEEK, at: clock },
-        { window: 'a 5-hour window (Fern)', usedPercent: 41, resetsAt: null, at: clock },
-        { window: 'future opaque period', usedPercent: null, resetsAt: null, at: clock },
+        {
+          window: 'a 7-day window',
+          connectionId: 'codex:sign-in',
+          usedPercent: 23,
+          resetsAt: clock + WEEK,
+          at: clock,
+        },
+        {
+          window: 'a 5-hour window (Fern)',
+          connectionId: 'codex:sign-in',
+          usedPercent: 41,
+          resetsAt: null,
+          at: clock,
+        },
+        {
+          window: 'future opaque period',
+          connectionId: 'codex:sign-in',
+          usedPercent: null,
+          resetsAt: null,
+          at: clock,
+        },
       ])
       expect(kept()).toEqual(stored)
       await host.closeAll()
@@ -343,7 +370,13 @@ describe('§2–§4 · on a host', () => {
       // ⚑ A life that began on the new sign-in — before this app noticed — is the account now.
       await reading(newer, [{ window: 'seven_day', usedPercent: 3, resetsAt: clock + WEEK }])
       expect(kept().claude).toEqual([
-        { window: 'seven_day', usedPercent: 3, resetsAt: clock + WEEK, at: clock },
+        {
+          window: 'seven_day',
+          connectionId: 'claude:sign-in',
+          usedPercent: 3,
+          resetsAt: clock + WEEK,
+          at: clock,
+        },
       ])
     })
   })
@@ -696,6 +729,7 @@ describe('§2–§4 · on a host', () => {
       expect(host.providerUsage().claude).toEqual([
         {
           window: 'seven_day',
+          connectionId: 'claude:sign-in',
           period: { word: 'weekly', durationMs: WEEK, bucket: false, bucketName: null },
           usedPercent: 82,
           resetsAt: read + WEEK,
@@ -720,6 +754,7 @@ describe('§2–§4 · on a host', () => {
       expect(host.providerUsage().claude).toEqual([
         {
           window: 'seven_day',
+          connectionId: 'claude:sign-in',
           period: { word: 'weekly', durationMs: WEEK, bucket: false, bucketName: null },
           warning: null,
           usedPercent: 3,
@@ -729,7 +764,7 @@ describe('§2–§4 · on a host', () => {
       ])
       expect(limits()).toEqual([])
       // …and it is that sign-in the file names from now on.
-      expect(usageKeptIn(db).read().readOn).toEqual({ claude: OTHER })
+      expect(usageKeptIn(db).read().readOnConnections).toEqual(onTheSignIn(OTHER))
       // Its own numbers warn as any reading does.
       await reading(handles.at(-1)!, weekly(84))
       expect(limits()).toMatchObject([{ provider: 'claude', window: 'seven_day' }])
@@ -747,6 +782,7 @@ describe('§2–§4 · on a host', () => {
       expect(host.providerUsage().claude).toEqual([
         {
           window: 'seven_day',
+          connectionId: 'claude:sign-in',
           period: { word: 'weekly', durationMs: WEEK, bucket: false, bucketName: null },
           warning: expect.objectContaining({
             provider: 'claude',
@@ -760,6 +796,7 @@ describe('§2–§4 · on a host', () => {
         },
         {
           window: 'five_hour',
+          connectionId: 'claude:sign-in',
           period: { word: '5-hour', durationMs: 5 * 3_600_000, bucket: false, bucketName: null },
           warning: null,
           usedPercent: 10,
@@ -786,7 +823,7 @@ describe('§2–§4 · on a host', () => {
       await reading(await open('codex'), [
         { window: 'a 7-day window', usedPercent: 90, resetsAt: clock + WEEK },
       ])
-      expect(usageKeptIn(db).read().readOn).toBeUndefined()
+      expect(usageKeptIn(db).read().readOnConnections).toBeUndefined()
       await restart()
       expect(limits()).toEqual([])
       await reading(await openOn(ONE), [
@@ -804,7 +841,7 @@ describe('§2–§4 · on a host', () => {
       await restart()
       expect(usageKeptIn(db).read()).toMatchObject({
         readings: { claude: [{ window: 'seven_day', usedPercent: 82 }] },
-        readOn: { claude: ONE },
+        readOnConnections: onTheSignIn(ONE),
       })
       expect(host.providerUsage().claude).toMatchObject([{ unconfirmed: true }])
     })
@@ -822,6 +859,7 @@ describe('§2–§4 · on a host', () => {
       expect(host.providerUsage().claude).toEqual([
         {
           window: 'five_hour',
+          connectionId: 'claude:sign-in',
           period: { word: '5-hour', durationMs: 5 * 3_600_000, bucket: false, bucketName: null },
           warning: null,
           usedPercent: 3,
@@ -830,12 +868,12 @@ describe('§2–§4 · on a host', () => {
         },
       ])
       expect(limits()).toEqual([])
-      expect(usageKeptIn(db).read().readOn).toEqual({ claude: OTHER })
+      expect(usageKeptIn(db).read().readOnConnections).toEqual(onTheSignIn(OTHER))
 
       // ⛔ The conversation still on the sign-in before says that one's week again: not taken.
       await reading(older, weekly(83))
       expect(windows()).toEqual(['five_hour'])
-      expect(usageKeptIn(db).read().readOn).toEqual({ claude: OTHER })
+      expect(usageKeptIn(db).read().readOnConnections).toEqual(onTheSignIn(OTHER))
 
       // …so a restart on the new sign-in confirms that sign-in's readings and no other's.
       await restart()
@@ -885,9 +923,9 @@ describe('§2–§4 · on a host', () => {
     it('⚑ the sign-in a reading was read on is kept when it alone moved', async () => {
       const same = weekly(82)
       await reading(await open(), same)
-      expect(usageKeptIn(db).read().readOn).toBeUndefined()
+      expect(usageKeptIn(db).read().readOnConnections).toBeUndefined()
       await reading(await openOn(ONE), same)
-      expect(usageKeptIn(db).read().readOn).toEqual({ claude: ONE })
+      expect(usageKeptIn(db).read().readOnConnections).toEqual(onTheSignIn(ONE))
     })
 
     it('🔴 forgotten after a restart, before any conversation reports: the readings and their sign-in leave the file', async () => {
@@ -899,7 +937,7 @@ describe('§2–§4 · on a host', () => {
       expect(host.providerUsage().claude).toEqual([])
       const file = usageKeptIn(db).read()
       expect(file.readings.claude).toEqual([])
-      expect(file.readOn).toBeUndefined()
+      expect(file.readOnConnections).toBeUndefined()
       // What arrives next is this run's own, and warns on its own numbers.
       await reading(await openOn(OTHER), weekly(84))
       expect(host.providerUsage().claude).toMatchObject([{ usedPercent: 84 }])

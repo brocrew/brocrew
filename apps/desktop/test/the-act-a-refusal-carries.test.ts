@@ -10,7 +10,7 @@ import { normalizeNotification } from '../../../packages/runtime/src/codex/norma
 import { type AppDatabase, openDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
-import { RuntimeHost, type RuntimeEventSink } from '../src/main/runtime/runtime-host'
+import { RuntimeHost, type RuntimeEventSink } from './helpers/test-host'
 import { agentToolsFor, type ToolName } from '../src/main/runtime/agent-tools'
 import {
   applyEvent,

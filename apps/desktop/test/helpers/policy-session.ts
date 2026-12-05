@@ -4,7 +4,7 @@ import { type AgentToolset, type ResumeOptions, type StartOptions } from '@brobo
 import { FakeProviderSessions } from '@brobot2/runtime/testing'
 import type { Provider } from '@brobot2/shared'
 import { resolveSessionCwd } from '../../src/main/runtime/scratch-cwd'
-import { RuntimeHost, type RuntimeEventSink } from '../../src/main/runtime/runtime-host'
+import { RuntimeHost, type RuntimeEventSink } from './test-host'
 import { createSessionStore } from '../../src/main/db/session-store'
 import {
   fixtureDatabase,

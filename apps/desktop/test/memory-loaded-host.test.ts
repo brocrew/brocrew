@@ -10,7 +10,7 @@ import type { Provider } from '@brobot2/shared'
 import { type AppDatabase, openDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore } from '../src/main/db/session-store'
-import { RuntimeHost } from '../src/main/runtime/runtime-host'
+import { RuntimeHost } from './helpers/test-host'
 import type { RuntimeEventMessage } from '../src/shared/runtime-ipc'
 import { neutralHostDeps, RecordingSink as WindowSink } from './lib/host-fixture'
 

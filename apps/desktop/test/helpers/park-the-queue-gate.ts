@@ -1,4 +1,4 @@
-import type { RuntimeHost } from '../../src/main/runtime/runtime-host'
+import type { RuntimeHost } from './test-host'
 
 /**
  * Holds the queue's turn gate for one message's words, so a test can act while those words are

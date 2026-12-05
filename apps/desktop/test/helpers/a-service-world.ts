@@ -28,7 +28,7 @@ import {
   type ProfileExecution,
 } from '../../src/main/profile-execution-file'
 import { agentCallerId, agentToolsFor, type ToolName } from '../../src/main/runtime/agent-tools'
-import { RuntimeHost, type GiveOutcome } from '../../src/main/runtime/runtime-host'
+import { RuntimeHost, type GiveOutcome } from './test-host'
 import { resourcesRoot } from '../../src/main/resources/resources'
 import { resolveSessionCwd } from '../../src/main/runtime/scratch-cwd'
 import { withADoor, type DoorPieces } from './a-door'

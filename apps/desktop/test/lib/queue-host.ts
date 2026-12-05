@@ -2,7 +2,7 @@ import { join } from 'node:path'
 import { type AgentRuntime } from '@brobot2/runtime'
 import { FakeProviderSessions, FakeRuntime } from '@brobot2/runtime/testing'
 import type { Provider } from '@brobot2/shared'
-import { RuntimeHost } from '../../src/main/runtime/runtime-host'
+import { RuntimeHost } from '../helpers/test-host'
 import { neutralHostDeps } from './host-fixture'
 import { NULL_SESSION_STORE } from './null-session-store'
 

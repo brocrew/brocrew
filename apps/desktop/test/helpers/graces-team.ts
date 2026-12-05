@@ -1,5 +1,5 @@
 import { expect } from 'vitest'
-import type { RuntimeHost } from '../../src/main/runtime/runtime-host'
+import type { RuntimeHost } from './test-host'
 
 export async function nameGracesTeam(
   host: Pick<RuntimeHost, 'setAgentDisplayName'>,

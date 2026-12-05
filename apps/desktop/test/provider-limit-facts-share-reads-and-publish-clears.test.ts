@@ -19,7 +19,11 @@ import type { KeptAccounts } from '../src/main/providers/claude/account-record'
 import { NO_CUTS_KEPT } from '../src/main/turns-the-app-cut-file'
 import { CurrentProviderLimitFacts } from '../src/main/runtime/current-provider-limit-facts'
 import { resourcesRoot } from '../src/main/resources/resources'
-import { RuntimeHost, THE_APP_ITSELF, type RuntimeHostDeps } from '../src/main/runtime/runtime-host'
+import {
+  RuntimeHost,
+  THE_APP_ITSELF,
+  type TestHostDeps as RuntimeHostDeps,
+} from './helpers/test-host'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { sinkOwnerId } from '../src/main/runtime/window-caller'
 import type { RuntimeStatesMessage, SessionLivenessMessage } from '../src/shared/runtime-ipc'

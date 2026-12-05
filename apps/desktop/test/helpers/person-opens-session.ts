@@ -1,5 +1,5 @@
 import type { Provider } from '@brobot2/shared'
-import type { RuntimeHost, RuntimeEventSink } from '../../src/main/runtime/runtime-host'
+import type { RuntimeHost, RuntimeEventSink } from './test-host'
 import { executeRuntimeCommand } from '../../src/main/runtime/ipc'
 
 export function personOpener(

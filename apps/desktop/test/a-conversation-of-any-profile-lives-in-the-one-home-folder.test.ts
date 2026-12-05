@@ -15,7 +15,7 @@ import {
   deriveProviderHome,
   prepareProviderHome,
 } from '../src/main/connections/homes'
-import { RuntimeHost, type RuntimeEventSink } from '../src/main/runtime/runtime-host'
+import { RuntimeHost, type RuntimeEventSink } from './helpers/test-host'
 import { oneRuntimePerProvider } from './lib/hosts-over-a-scratch-database'
 
 /**

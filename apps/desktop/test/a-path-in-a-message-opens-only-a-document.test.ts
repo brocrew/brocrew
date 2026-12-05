@@ -26,7 +26,7 @@ import {
   type MessagePathPlace,
 } from '../src/main/message-paths'
 import { readProviderConfig } from '../src/main/runtime/provider-config'
-import { RuntimeHost } from '../src/main/runtime/runtime-host'
+import { RuntimeHost } from './helpers/test-host'
 import type { ClosableHistoryReader } from '../src/main/recovery/history-reader'
 import { createRecoveryCalls } from '../src/main/recovery/window-calls'
 import {

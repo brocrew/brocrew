@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import { agentToolsFor } from '../../src/main/runtime/agent-tools'
-import type { RuntimeHost } from '../../src/main/runtime/runtime-host'
+import type { RuntimeHost } from './test-host'
 import { settle } from './persisted-wait-revision-cases'
 
 interface TimedWaitDeadlineContext {

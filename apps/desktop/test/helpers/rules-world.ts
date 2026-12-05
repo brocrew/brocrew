@@ -5,7 +5,7 @@ import type { Provider } from '@brobot2/shared'
 import { agentCallerId } from '../../src/main/runtime/agent-tools'
 import type { AppDatabase } from '../../src/main/db/connection'
 import { createSessionStore } from '../../src/main/db/session-store'
-import { RuntimeHost } from '../../src/main/runtime/runtime-host'
+import { RuntimeHost } from './test-host'
 import {
   RecordingSink,
   fixtureDatabase,

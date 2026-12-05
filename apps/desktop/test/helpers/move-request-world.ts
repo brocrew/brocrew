@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect } from 'vitest'
 import { agentCallerId } from '../../src/main/runtime/agent-tools'
 import { archivedConversationsIn } from '../../src/main/archived-file'
-import type { RuntimeHost } from '../../src/main/runtime/runtime-host'
+import type { RuntimeHost } from './test-host'
 import { aServiceWorld, type AServiceWorld } from './a-service-world'
 
 export const ORIGINAL = 'Please check the fictional release notes.'

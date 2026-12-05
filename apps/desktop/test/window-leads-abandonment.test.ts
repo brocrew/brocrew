@@ -14,7 +14,7 @@ import { type WindowReadResult } from '../src/main/database/window-read-protocol
 import { WindowReadUnavailable, WINDOW_READ_BOUNDS } from '../src/main/database/window-reads'
 import { WindowWorkerReader, WindowReaderLifetime } from '../src/main/db/window-worker-reader'
 import { windowWriterSampler } from '../src/main/database/window-writer-stamp'
-import { RuntimeHost } from '../src/main/runtime/runtime-host'
+import { RuntimeHost } from './helpers/test-host'
 import { bundleAWorker } from './helpers/bundle-a-worker'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')

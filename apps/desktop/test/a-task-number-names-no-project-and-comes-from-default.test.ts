@@ -4,7 +4,7 @@ import { FakeProviderSessions, FakeRuntime } from '@brobot2/runtime/testing'
 import type { Provider } from '@brobot2/shared'
 import { type AppDatabase } from '../src/main/db/connection'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
-import { RuntimeHost } from '../src/main/runtime/runtime-host'
+import { RuntimeHost } from './helpers/test-host'
 import { agentToolsFor, type ToolName } from '../src/main/runtime/agent-tools'
 import { pieceLine } from '../src/shared/piece-called'
 import {

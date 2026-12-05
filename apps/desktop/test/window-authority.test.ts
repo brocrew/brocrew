@@ -9,7 +9,7 @@ import { executeRuntimeCommand } from '../src/main/runtime/ipc'
 import { openDatabase, type AppDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
-import { RuntimeHost } from '../src/main/runtime/runtime-host'
+import { RuntimeHost } from './helpers/test-host'
 import { describeUnavailable } from '../src/main/runtime/session-unavailable'
 import type { RuntimeCommand } from '../src/shared/runtime-ipc'
 

@@ -6,7 +6,7 @@ import type { FakeSessionHandle } from '@brobot2/runtime/testing'
 import type { Provider } from '@brobot2/shared'
 import { type AppDatabase } from '../src/main/db/connection'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
-import { RuntimeHost, THE_APP_ITSELF } from '../src/main/runtime/runtime-host'
+import { RuntimeHost, THE_APP_ITSELF } from './helpers/test-host'
 import { type ToolName } from '../src/main/runtime/agent-tools'
 import { ProviderDouble, anOpenGate, type ResumeGate } from './lib/provider-double'
 import {

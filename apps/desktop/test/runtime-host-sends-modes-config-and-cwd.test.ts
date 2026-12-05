@@ -9,7 +9,7 @@ import type { SessionRef } from '@brobot2/runtime'
 import type { Provider } from '@brobot2/shared'
 import { type ResumableSession, type SessionStore } from '../src/main/db/session-store'
 import { NULL_SESSION_STORE } from './lib/null-session-store'
-import { RuntimeHost } from '../src/main/runtime/runtime-host'
+import { RuntimeHost } from './helpers/test-host'
 import type { CreateSessionInput } from '../src/shared/runtime-ipc'
 import { waitFor } from './lib/runtime-host-sink-fixture'
 

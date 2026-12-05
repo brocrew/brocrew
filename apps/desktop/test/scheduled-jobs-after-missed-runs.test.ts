@@ -1,7 +1,7 @@
 import { FakeProviderSessions, type FakeSessionHandle } from '@brobot2/runtime/testing'
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
 import { createSessionStore } from '../src/main/db/session-store'
-import { RuntimeHost, THE_APP_ITSELF } from '../src/main/runtime/runtime-host'
+import { RuntimeHost, THE_APP_ITSELF } from './helpers/test-host'
 import { scheduleAttemptsIn } from '../src/main/schedule-attempts-file'
 import {
   closeHostFixture,

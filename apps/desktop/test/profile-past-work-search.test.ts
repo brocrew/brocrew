@@ -17,7 +17,7 @@ import { PastWorkSearchReader } from '../src/main/database/past-work-search-read
 import { bundleAWorker } from './helpers/bundle-a-worker'
 
 import { agentToolsFor } from '../src/main/runtime/agent-tools'
-import { RuntimeHost } from '../src/main/runtime/runtime-host'
+import { RuntimeHost } from './helpers/test-host'
 import { WorkSearch } from '../src/main/runtime/work-search'
 import type { WorkSearchPage } from '../src/shared/work-search'
 import { FakeRuntime } from '@brobot2/runtime/testing'

@@ -15,7 +15,7 @@ import { ClaudeRuntime } from '@brobot2/runtime/claude'
 import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk'
 import type { AppDatabase } from '../src/main/db/connection'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
-import { RuntimeHost, type RuntimeEventSink } from '../src/main/runtime/runtime-host'
+import { RuntimeHost, type RuntimeEventSink } from './helpers/test-host'
 import { claudeAuth } from '../src/main/connections/claude/by-connection'
 import { claudeLoginRenewer } from '../../../packages/runtime/src/claude/login-renewal'
 

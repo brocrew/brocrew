@@ -20,8 +20,8 @@ import type { ApiKeys } from '../../src/main/connections/secrets'
 import {
   RuntimeHost,
   type RuntimeEventSink,
-  type RuntimeHostDeps,
-} from '../../src/main/runtime/runtime-host'
+  type TestHostDeps as RuntimeHostDeps,
+} from './test-host'
 import { neutralHostDeps } from '../lib/host-fixture'
 import { withADoor } from './a-door'
 import type { DoorPieces } from './a-door'

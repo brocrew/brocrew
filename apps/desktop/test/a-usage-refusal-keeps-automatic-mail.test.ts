@@ -3,7 +3,7 @@ import { FakeProviderSessions, type FakeSessionHandle } from '@brobot2/runtime/t
 import { expect, it } from 'vitest'
 import { createSessionStore } from '../src/main/db/session-store'
 import { agentToolsFor } from '../src/main/runtime/agent-tools'
-import { RuntimeHost, THE_APP_ITSELF } from '../src/main/runtime/runtime-host'
+import { RuntimeHost, THE_APP_ITSELF } from './helpers/test-host'
 import { sinkOwnerId } from '../src/main/runtime/window-caller'
 import {
   closeHostFixture,

@@ -7,7 +7,7 @@ import {
   type LimitsReader,
 } from '../src/main/database/limits-reader-lifetime'
 import type { LimitsReadInput, LimitsReadResult } from '../src/main/database/limits-read-protocol'
-import { RuntimeHost } from '../src/main/runtime/runtime-host'
+import { RuntimeHost } from './helpers/test-host'
 import { executeRuntimeCommand } from '../src/main/runtime/ipc'
 import { providerConditions } from '../src/shared/provider-limit'
 import { usageSays } from '../src/renderer/src/lib/usage-limit'

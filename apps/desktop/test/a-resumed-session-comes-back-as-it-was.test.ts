@@ -7,7 +7,7 @@ import { type AgentRuntime } from '@brobot2/runtime'
 import { FakeRuntime } from '@brobot2/runtime/testing'
 import { type AppDatabase } from '../src/main/db/connection'
 import { type SessionStore } from '../src/main/db/session-store'
-import type { RuntimeHostDeps } from '../src/main/runtime/runtime-host'
+import type { TestHostDeps as RuntimeHostDeps } from './helpers/test-host'
 import { RecordingSink, typedTurn, waitFor } from './helpers/session-persistence-fixture'
 
 /**

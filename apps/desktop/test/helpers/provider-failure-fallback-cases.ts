@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import type { TranscriptEvent } from '../../src/shared/conversation-events'
 import type { SessionStore } from '../../src/main/db/session-store'
-import type { RuntimeHost } from '../../src/main/runtime/runtime-host'
+import type { RuntimeHost } from './test-host'
 import { waitFor } from '../lib/f093-host'
 import { settle } from './persisted-wait-revision-cases'
 

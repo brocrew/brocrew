@@ -12,7 +12,7 @@ import type { CatalogueWrites } from '../src/main/database/catalogue-writes'
 import { type AppDatabase, openDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
-import { RuntimeHost, type RuntimeEventSink } from '../src/main/runtime/runtime-host'
+import { RuntimeHost, type RuntimeEventSink } from './helpers/test-host'
 import { executeRuntimeCommand } from '../src/main/runtime/ipc'
 import { fixtureProviderConfig, neutralHostDeps } from './lib/host-fixture'
 

@@ -16,7 +16,7 @@ import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore } from '../src/main/db/session-store'
 import { limitsWriterSampler } from '../src/main/db/fresh-limits-snapshot'
 import type { WindowReadResult } from '../src/main/database/window-read-protocol'
-import { RuntimeHost, type RuntimeEventSink } from '../src/main/runtime/runtime-host'
+import { RuntimeHost, type RuntimeEventSink } from './helpers/test-host'
 import type { StartAttemptLine } from '../src/main/start-attempt-line'
 
 /**

@@ -12,8 +12,8 @@ import { createSessionStore, type SessionStore } from '../src/main/db/session-st
 import {
   RuntimeHost,
   type RuntimeEventSink,
-  type RuntimeHostDeps,
-} from '../src/main/runtime/runtime-host'
+  type TestHostDeps as RuntimeHostDeps,
+} from './helpers/test-host'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { executeRuntimeCommand, noPersonBehindIt } from '../src/main/runtime/ipc'
 import type { AgentIdentities } from '../src/shared/runtime-ipc'

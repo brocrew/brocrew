@@ -18,7 +18,7 @@ import {
   undrivenWorkText,
   theLimitItStoppedOn,
 } from '../src/main/runtime/reply-rails'
-import { RuntimeHost, THE_APP_ITSELF } from '../src/main/runtime/runtime-host'
+import { RuntimeHost, THE_APP_ITSELF } from './helpers/test-host'
 import { signInChangesIn } from '../src/main/sign-in-changes'
 import { sinkOwnerId } from '../src/main/runtime/window-caller'
 import { clockTime } from '../src/shared/clock'

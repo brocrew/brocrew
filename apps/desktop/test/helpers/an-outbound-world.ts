@@ -1,4 +1,4 @@
-import type { RuntimeHost } from '../../src/main/runtime/runtime-host'
+import type { RuntimeHost } from './test-host'
 import type { AServiceWorld } from './a-service-world'
 
 /** A giver's recorded worker as the sender, and a person-opened conversation as the target. */

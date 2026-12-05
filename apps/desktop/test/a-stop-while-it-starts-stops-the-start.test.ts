@@ -11,7 +11,7 @@ import { FakeProviderSessions, FakeRuntime } from '@brobot2/runtime/testing'
 import type { Provider } from '@brobot2/shared'
 import { type AppDatabase } from '../src/main/db/connection'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
-import { RuntimeHost, THE_APP_ITSELF } from '../src/main/runtime/runtime-host'
+import { RuntimeHost, THE_APP_ITSELF } from './helpers/test-host'
 
 /**
  * Card 556 · a person's Stop while a conversation starts stops the start.

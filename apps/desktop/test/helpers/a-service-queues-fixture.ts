@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, vi } from 'vitest'
-import { type GiveOutcome, type RuntimeHost } from '../../src/main/runtime/runtime-host'
+import { type GiveOutcome, type RuntimeHost } from './test-host'
 import {
   aServiceWorld,
   acceptedGive as accepted,

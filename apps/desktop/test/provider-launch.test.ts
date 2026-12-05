@@ -5,7 +5,7 @@ import { DEFAULT_CONVERSATION_PROVIDER } from '@brobot2/shared'
 import { modelSetupRequired } from '../src/main/runtime/launch-refusal'
 import type { ModelList } from '../src/shared/model-choice-contracts'
 import { providerLaunchChoices, resolveProviderLaunch } from '../src/main/models/launch'
-import { RuntimeHost, type RuntimeHostDeps } from '../src/main/runtime/runtime-host'
+import { RuntimeHost, type TestHostDeps as RuntimeHostDeps } from './helpers/test-host'
 import { executeRuntimeCommand, runtimeCommandSchema } from '../src/main/runtime/ipc'
 import { NULL_SESSION_STORE } from './lib/null-session-store'
 import { neutralHostDeps, RecordingSink } from './lib/host-fixture'
@@ -248,7 +248,23 @@ describe('the existing runtime transport supplies launch decisions', () => {
       profileId: 'fern',
     })
     const answer = await executeRuntimeCommand(host, new RecordingSink('fern'), command)
-    expect(answer).toEqual(providerLaunchChoices(held, unknown))
+    expect(answer).toEqual({
+      ...providerLaunchChoices(held, unknown),
+      connections: [
+        {
+          id: 'codex:sign-in',
+          provider: 'codex',
+          name: 'subscription',
+          authMethod: 'sign-in',
+          credentialSource: 'provider-sign-in',
+          baseUrl: null,
+          enabled: true,
+          contractVersion: 1,
+          auth: unknown,
+        },
+      ],
+      defaultConnectionId: 'codex:sign-in',
+    })
     expect(modelRead).toHaveBeenCalledExactlyOnceWith('codex', 'fern')
     expect(authRead).toHaveBeenCalledExactlyOnceWith('codex', 'fern')
     expect(host.sessionIds).toEqual([])
@@ -329,6 +345,7 @@ describe('the existing runtime transport supplies launch decisions', () => {
     expect(await executeRuntimeCommand(host, new RecordingSink('fern'), command)).toEqual({
       provider: 'claude',
       pickerProvider: 'claude',
+      connectionId: 'claude:sign-in',
       readiness: [
         { provider: 'codex', ready: false },
         { provider: 'claude', ready: true },
@@ -351,6 +368,7 @@ describe('the existing runtime transport supplies launch decisions', () => {
     expect(await executeRuntimeCommand(host, new RecordingSink('fern'), command)).toEqual({
       provider: 'claude',
       pickerProvider: 'claude',
+      connectionId: 'claude:sign-in',
       readiness: [{ provider: 'claude', ready: true }],
     })
     expect(host.sessionIds).toEqual([])

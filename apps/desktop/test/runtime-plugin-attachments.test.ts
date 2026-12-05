@@ -11,7 +11,7 @@ import { createSessionStore } from '../src/main/db/session-store'
 import { NULL_SESSION_STORE } from './lib/null-session-store'
 import { openDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
-import { RuntimeHost, type RuntimeEventSink } from '../src/main/runtime/runtime-host'
+import { RuntimeHost, type RuntimeEventSink } from './helpers/test-host'
 
 const cleanups: (() => Promise<void>)[] = []
 afterEach(async () => {

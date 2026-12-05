@@ -20,7 +20,7 @@ import {
   refusedDuringAQuit,
   runtimeCommandSchema,
 } from '../src/main/runtime/ipc'
-import { RuntimeHost } from '../src/main/runtime/runtime-host'
+import { RuntimeHost } from './helpers/test-host'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { resourcesRoot } from '../src/main/resources/resources'
 import type { ResourceDrawing, ResourceReveal } from '../src/shared/runtime-ipc'

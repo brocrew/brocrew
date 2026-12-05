@@ -1,6 +1,6 @@
 import { FakeSessionHandle } from '@brobot2/runtime/testing'
 import { executeRuntimeCommand } from '../../src/main/runtime/ipc'
-import type { RuntimeHost } from '../../src/main/runtime/runtime-host'
+import type { RuntimeHost } from './test-host'
 import type { RuntimeBridge } from '../../src/shared/runtime-ipc'
 import { RecordingSink, waitFor } from '../lib/host-fixture'
 import type { AServiceWorld } from './a-service-world'

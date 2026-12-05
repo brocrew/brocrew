@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest'
 import { Worker } from 'node:worker_threads'
-import { RuntimeHost } from '../src/main/runtime/runtime-host'
+import { RuntimeHost } from './helpers/test-host'
 import { executeRuntimeCommand, registerRuntimeIpc } from '../src/main/runtime/ipc'
 import type { IpcMainInvokeEvent } from 'electron'
 import {

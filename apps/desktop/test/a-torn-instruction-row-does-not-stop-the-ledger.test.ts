@@ -8,7 +8,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import type { Provider } from '@brobot2/shared'
 import type { AppDatabase } from '../src/main/db/connection'
 import type { SessionStore } from '../src/main/db/session-store'
-import type { RuntimeHost, RuntimeHostDeps } from '../src/main/runtime/runtime-host'
+import type { RuntimeHost, TestHostDeps as RuntimeHostDeps } from './helpers/test-host'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 
 /**

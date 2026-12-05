@@ -7,7 +7,7 @@ import {
   FakeProcessExit,
 } from '@brobot2/runtime/testing'
 import type { Provider, ProviderConnection } from '@brobot2/shared'
-import { RuntimeHost } from '../src/main/runtime/runtime-host'
+import { RuntimeHost } from './helpers/test-host'
 import { executeRuntimeCommand, runtimeCommandSchema } from '../src/main/runtime/ipc'
 import { listProviderConnections, resolveProviderConnection } from '../src/main/connections/records'
 import { aServiceWorld, type AServiceWorld } from './helpers/a-service-world'

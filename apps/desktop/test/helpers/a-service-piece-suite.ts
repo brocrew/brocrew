@@ -4,7 +4,7 @@ import { theMessagesOf } from '../../src/shared/runtime-ipc'
 import type { PieceRow } from '../../src/shared/task-contracts'
 import { afterEach, beforeEach, expect, vi } from 'vitest'
 import { agentCallerId } from '../../src/main/runtime/agent-tools'
-import { type GiveOutcome, type RuntimeHost } from '../../src/main/runtime/runtime-host'
+import { type GiveOutcome, type RuntimeHost } from './test-host'
 import { aServiceWorld, acceptedGive, callAs, type AServiceWorld } from './a-service-world'
 
 type Given = Extract<GiveOutcome, { ok: true }>

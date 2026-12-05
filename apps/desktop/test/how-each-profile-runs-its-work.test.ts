@@ -21,7 +21,7 @@ import {
   type ServiceBorn,
   type WhatTheDatabaseHolds,
 } from '../src/main/profile-execution-file'
-import { RuntimeHost } from '../src/main/runtime/runtime-host'
+import { RuntimeHost } from './helpers/test-host'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 
 /**

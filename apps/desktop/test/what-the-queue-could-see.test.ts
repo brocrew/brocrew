@@ -15,7 +15,7 @@ import { homeAttention } from '../src/renderer/src/lib/home-attention'
 import type { AttentionRequest } from '../src/renderer/src/lib/attention'
 import { FakeRuntime } from '@brobot2/runtime/testing'
 import type { Provider } from '@brobot2/shared'
-import { RuntimeHost } from '../src/main/runtime/runtime-host'
+import { RuntimeHost } from './helpers/test-host'
 import { syntheticProviderHome, neutralHostDeps, fixtureLaunches } from './lib/host-fixture'
 
 const here = dirname(fileURLToPath(import.meta.url))

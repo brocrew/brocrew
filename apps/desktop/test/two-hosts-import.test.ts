@@ -9,7 +9,7 @@ import { nativeTranscriptPath } from '../src/main/archive/native-file'
 import { deriveLedger } from '../src/main/archive/derive-ledger'
 import { asyncLedgerGenerations } from '../src/main/database/sqlite/ledger/generations'
 import { linesOf } from './helpers/provider-lines'
-import type { RuntimeHost, RuntimeHostDeps } from '../src/main/runtime/runtime-host'
+import type { RuntimeHost, TestHostDeps as RuntimeHostDeps } from './helpers/test-host'
 import type { ImportedRecording } from '../src/shared/runtime-ipc'
 import { hostsOverAScratchDatabase, providerConfigOf } from './lib/hosts-over-a-scratch-database'
 

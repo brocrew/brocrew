@@ -18,7 +18,7 @@ import {
   type SessionStore,
 } from '../src/main/db/session-store'
 import type { createScheduleAttemptsOwner } from '../src/main/runtime/schedule-attempts-owner'
-import { RuntimeHost, THE_APP_ITSELF } from '../src/main/runtime/runtime-host'
+import { RuntimeHost, THE_APP_ITSELF } from './helpers/test-host'
 import { resourcesRoot } from '../src/main/resources/resources'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { scheduleAttemptsIn, type KeptAttempts } from '../src/main/schedule-attempts-file'

@@ -6,7 +6,7 @@ import type { Provider } from '@brobot2/shared'
 import { NO_DISCOVERY } from '../src/main/adopt/discover-sessions'
 import { type ResumableSession } from '../src/main/db/session-store'
 import { NULL_SESSION_STORE } from './lib/null-session-store'
-import { RuntimeHost } from '../src/main/runtime/runtime-host'
+import { RuntimeHost } from './helpers/test-host'
 import type { SessionStore } from '../src/main/db/session-store'
 import { RecordingSink } from './lib/host-fixture'
 

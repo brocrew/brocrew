@@ -7,7 +7,7 @@ import { nativeTranscriptPath } from '../../src/main/archive/native-file'
 import { openDatabase } from '../../src/main/db/connection'
 import { applyMigrations } from '../../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../../src/main/db/session-store'
-import type { RuntimeHost } from '../../src/main/runtime/runtime-host'
+import type { RuntimeHost } from '../helpers/test-host'
 import { discoverEveryHomeIn } from '../helpers/discover-every-home'
 import {
   homesPerProfileUnder,

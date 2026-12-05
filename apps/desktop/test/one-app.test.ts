@@ -13,7 +13,7 @@ import type {
   SessionRef,
 } from '@brobot2/runtime'
 import type { SessionStore } from '../src/main/db/session-store'
-import type { RuntimeHost, RuntimeHostDeps } from '../src/main/runtime/runtime-host'
+import type { RuntimeHost, TestHostDeps as RuntimeHostDeps } from './helpers/test-host'
 import { joinLiveHosts, workRunningElsewhere } from '../src/main/runtime/live-hosts'
 import { describeUnavailable } from '../src/main/runtime/session-unavailable'
 import { STOOD_DOWN_NOTICE, runAsSoleInstance } from '../src/main/single-instance'

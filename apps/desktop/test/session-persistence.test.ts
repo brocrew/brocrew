@@ -9,8 +9,8 @@ import { NULL_SESSION_STORE } from './lib/null-session-store'
 import type {
   RuntimeEventSink,
   RuntimeHost,
-  RuntimeHostDeps,
-} from '../src/main/runtime/runtime-host'
+  TestHostDeps as RuntimeHostDeps,
+} from './helpers/test-host'
 import { sinkOwnerId } from '../src/main/runtime/window-caller'
 import { RecordingSink, typedTurn, waitFor } from './helpers/session-persistence-fixture'
 

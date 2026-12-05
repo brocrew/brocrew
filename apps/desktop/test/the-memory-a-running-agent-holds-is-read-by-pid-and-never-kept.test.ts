@@ -14,11 +14,7 @@ import { createSessionStore, type SessionStore } from '../src/main/db/session-st
 import { PS_ARGS, parseProcessTable, psArgsFor, residentSizesIn } from '../src/main/process-tree'
 import { executeRuntimeCommand } from '../src/main/runtime/ipc'
 import { NOT_LISTED_JUST_NOW } from '../src/main/runtime/process-listing'
-import {
-  RuntimeHost,
-  THE_APP_ITSELF,
-  type RuntimeEventSink,
-} from '../src/main/runtime/runtime-host'
+import { RuntimeHost, THE_APP_ITSELF, type RuntimeEventSink } from './helpers/test-host'
 import { processMemoryWords } from '../src/renderer/src/lib/process-memory'
 import { createSessionStore as createRendererStore } from '../src/renderer/src/lib/session-store'
 import type { ProcessMemory, RuntimeBridge } from '../src/shared/runtime-ipc'

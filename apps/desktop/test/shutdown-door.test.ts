@@ -12,7 +12,7 @@ import {
   runtimeCommandSchema,
 } from '../src/main/runtime/ipc'
 import { NULL_SESSION_STORE } from './lib/null-session-store'
-import { RuntimeHost, type RuntimeEventSink } from '../src/main/runtime/runtime-host'
+import { RuntimeHost, type RuntimeEventSink } from './helpers/test-host'
 import type { RuntimeCommand, RuntimeCommandKind } from '../src/shared/runtime-ipc'
 
 /**

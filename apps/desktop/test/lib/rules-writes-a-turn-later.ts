@@ -1,5 +1,5 @@
 import type { AgentRulesBook } from '../../src/main/database/agents'
-import type { RuntimeHost } from '../../src/main/runtime/runtime-host'
+import type { RuntimeHost } from '../helpers/test-host'
 
 const later = () => new Promise<void>((resolve) => setImmediate(resolve))
 

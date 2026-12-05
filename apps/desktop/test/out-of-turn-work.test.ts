@@ -10,7 +10,7 @@ import { FakeRuntime } from '@brobot2/runtime/testing'
 import type { Options, SDKMessage } from '@anthropic-ai/claude-agent-sdk'
 import { type SessionStore } from '../src/main/db/session-store'
 import { NULL_SESSION_STORE } from './lib/null-session-store'
-import { RuntimeHost } from '../src/main/runtime/runtime-host'
+import { RuntimeHost } from './helpers/test-host'
 import {
   NEEDING_TOKEN,
   STANDING_TONE,

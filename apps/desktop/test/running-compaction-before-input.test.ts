@@ -9,7 +9,7 @@ import { deferred } from '../../../packages/runtime/test/fixtures/plugin-readine
 import { openDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore } from '../src/main/db/session-store'
-import { RuntimeHost } from '../src/main/runtime/runtime-host'
+import { RuntimeHost } from './helpers/test-host'
 import { neutralHostDeps, RecordingSink, syntheticProviderHome } from './lib/host-fixture'
 import { ScriptedCodex, Wire } from './lib/scripted-codex-compaction'
 

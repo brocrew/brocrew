@@ -21,7 +21,7 @@ import {
   ancestryResetsInPageSql,
 } from '../src/main/database/sqlite/ledger/ancestry-read'
 import { ANCESTRY_ACCESS } from '../src/main/db/work-ancestry-index'
-import { RuntimeHost, type RuntimeEventSink } from '../src/main/runtime/runtime-host'
+import { RuntimeHost, type RuntimeEventSink } from './helpers/test-host'
 import {
   ancestryBranch,
   ancestryHostDeps,

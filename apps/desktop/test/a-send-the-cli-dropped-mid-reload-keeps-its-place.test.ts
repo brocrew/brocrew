@@ -15,7 +15,7 @@ import {
 } from './lib/host-fixture'
 import type { AppDatabase } from '../src/main/db/connection'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
-import { RuntimeHost, THE_APP_ITSELF } from '../src/main/runtime/runtime-host'
+import { RuntimeHost, THE_APP_ITSELF } from './helpers/test-host'
 import { DEFAULT_PROFILE_ID } from '../src/shared/runtime-ipc'
 
 /**

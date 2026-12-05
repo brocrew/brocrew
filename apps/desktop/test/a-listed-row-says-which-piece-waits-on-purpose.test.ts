@@ -9,7 +9,7 @@ import type { Provider } from '@brobot2/shared'
 import { type AppDatabase } from '../src/main/db/connection'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { rowsUnreadOnce } from '../src/shared/rows-unread'
-import { RuntimeHost } from '../src/main/runtime/runtime-host'
+import { RuntimeHost } from './helpers/test-host'
 import { agentToolsFor, type ToolName } from '../src/main/runtime/agent-tools'
 import { type ResumableSessionInfo, type UnresumableSessionInfo } from '../src/shared/runtime-ipc'
 import {

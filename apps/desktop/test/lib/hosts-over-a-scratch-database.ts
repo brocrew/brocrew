@@ -7,7 +7,7 @@ import { FakeRuntime } from '@brobot2/runtime/testing'
 import { openDatabase, type AppDatabase } from '../../src/main/db/connection'
 import { applyMigrations } from '../../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../../src/main/db/session-store'
-import { RuntimeHost, type RuntimeHostDeps } from '../../src/main/runtime/runtime-host'
+import { RuntimeHost, type TestHostDeps as RuntimeHostDeps } from '../helpers/test-host'
 import { homesUnder } from '../helpers/scratch-host'
 import { closeHostFixture, fixtureProviderConfig, neutralHostDeps } from './host-fixture'
 

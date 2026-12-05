@@ -23,7 +23,7 @@ import { stopFailedStart } from './helpers/stop-failed-start'
 import { createMethodChangeStore } from '../src/main/database/sqlite/agents/method-changes'
 import { createSavedMethodService } from '../src/main/saved-method-service'
 import { stageKnowledgeFile, sweepKnowledgeStages } from '../src/main/runtime/agent-memory'
-import { RuntimeHost, type RuntimeEventSink } from '../src/main/runtime/runtime-host'
+import { RuntimeHost, type RuntimeEventSink } from './helpers/test-host'
 import { executeRuntimeCommand, runtimeCommandSchema } from '../src/main/runtime/ipc'
 import type {
   MethodLibrary,

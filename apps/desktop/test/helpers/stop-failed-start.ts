@@ -5,7 +5,7 @@ import { inspect } from 'node:util'
 import { runInNewContext } from 'node:vm'
 import ts from 'typescript'
 import { expect, vi } from 'vitest'
-import type { RuntimeHost } from '../../src/main/runtime/runtime-host'
+import type { RuntimeHost } from './test-host'
 
 function rootFunction(file: string, name: string): string {
   const source = readFileSync(new URL('../../src/main/' + file, import.meta.url), 'utf8')

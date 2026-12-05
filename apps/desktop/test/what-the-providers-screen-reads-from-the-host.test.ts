@@ -10,7 +10,7 @@ import type { Provider } from '@brobot2/shared'
 import { type AppDatabase, openDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore } from '../src/main/db/session-store'
-import { RuntimeHost } from '../src/main/runtime/runtime-host'
+import { RuntimeHost } from './helpers/test-host'
 import { listProcesses, type ListedProcess } from '../src/main/runtime/process-listing'
 import { sinkOwnerId } from '../src/main/runtime/window-caller'
 import type { ProvidersChangedMessage } from '../src/shared/runtime-ipc'
@@ -94,6 +94,7 @@ describe('what the Providers screen reads from the host', () => {
       expect(host.providerUsage().claude).toEqual([
         {
           window: 'five_hour',
+          connectionId: 'claude:sign-in',
           period: { word: '5-hour', durationMs: 5 * 3_600_000, bucket: false, bucketName: null },
           warning: null,
           usedPercent: 40,

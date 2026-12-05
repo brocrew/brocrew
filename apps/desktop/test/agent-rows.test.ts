@@ -8,7 +8,7 @@ import { FakeRuntime } from '@brobot2/runtime/testing'
 import { openDatabase, type AppDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore } from '../src/main/db/session-store'
-import { RuntimeHost } from '../src/main/runtime/runtime-host'
+import { RuntimeHost } from './helpers/test-host'
 import type { CreateSessionInput, ResumedSession, SessionLiveness } from '../src/shared/runtime-ipc'
 import { RecordingSink, neutralHostDeps } from './lib/host-fixture'
 

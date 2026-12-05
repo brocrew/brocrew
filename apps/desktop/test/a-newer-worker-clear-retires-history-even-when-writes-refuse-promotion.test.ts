@@ -16,7 +16,7 @@ import {
 import type { LimitsReadInput, LimitsReadResult } from '../src/main/database/limits-read-protocol'
 import { limitsWriterSampler } from '../src/main/db/fresh-limits-snapshot'
 import { CurrentProviderLimitFacts } from '../src/main/runtime/current-provider-limit-facts'
-import { RuntimeHost, type RuntimeEventSink } from '../src/main/runtime/runtime-host'
+import { RuntimeHost, type RuntimeEventSink } from './helpers/test-host'
 import { sinkOwnerId } from '../src/main/runtime/window-caller'
 import { NO_DISCOVERY } from '../src/main/adopt/discover-sessions'
 import type {

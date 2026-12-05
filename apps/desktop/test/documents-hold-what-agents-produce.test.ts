@@ -24,7 +24,7 @@ import type { Provider } from '@brobot2/shared'
 import type { AppDatabase } from '../src/main/db/connection'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { agentCallerId, agentToolsFor } from '../src/main/runtime/agent-tools'
-import { RuntimeHost } from '../src/main/runtime/runtime-host'
+import { RuntimeHost } from './helpers/test-host'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { MOST_BYTES_OF_FORM, resourcesRoot } from '../src/main/resources/resources'
 import {

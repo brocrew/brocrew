@@ -6,7 +6,7 @@ import type { CatalogueWrites } from '../src/main/database/catalogue-writes'
 import type { AppDatabase } from '../src/main/db/connection'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { executeRuntimeCommand } from '../src/main/runtime/ipc'
-import { RuntimeHost } from '../src/main/runtime/runtime-host'
+import { RuntimeHost } from './helpers/test-host'
 import { DEFAULT_PROFILE_ID } from '../src/shared/runtime-ipc'
 import {
   fixtureDatabase,

@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import type { AppDatabase } from '../../src/main/db/connection'
 import type { SessionStore } from '../../src/main/db/session-store'
-import type { RuntimeHost } from '../../src/main/runtime/runtime-host'
+import type { RuntimeHost } from './test-host'
 
 interface ToDoRouteContext {
   db(): AppDatabase

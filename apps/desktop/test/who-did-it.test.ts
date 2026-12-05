@@ -11,7 +11,7 @@ import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { agentToolsFor } from '../src/main/runtime/agent-tools'
 import { distil } from '../src/main/runtime/digest'
-import { RuntimeHost, THE_APP_ITSELF, whoDidIt } from '../src/main/runtime/runtime-host'
+import { RuntimeHost, THE_APP_ITSELF, whoDidIt } from './helpers/test-host'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { WHO_STOPPED_IT } from '../src/shared/how-work-stopped'
 import {

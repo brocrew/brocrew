@@ -9,7 +9,7 @@ import { type AppDatabase, openDatabase } from '../../src/main/db/connection'
 import { applyMigrations } from '../../src/main/db/migrate'
 import { resourcesRoot } from '../../src/main/resources/resources'
 import { createSessionStore, type SessionStore } from '../../src/main/db/session-store'
-import { RuntimeHost, type RuntimeHostDeps } from '../../src/main/runtime/runtime-host'
+import { RuntimeHost, type TestHostDeps as RuntimeHostDeps } from '../helpers/test-host'
 import { agentToolsFor, type ToolName } from '../../src/main/runtime/agent-tools'
 import { resolveSessionCwd } from '../../src/main/runtime/scratch-cwd'
 import {

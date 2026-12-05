@@ -6,7 +6,7 @@ import type { FakeSessionHandle } from '@brobot2/runtime/testing'
 import type { Provider } from '@brobot2/shared'
 import type { AppDatabase } from '../src/main/db/connection'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
-import { RuntimeHost } from '../src/main/runtime/runtime-host'
+import { RuntimeHost } from './helpers/test-host'
 import { HandleKeepingRuntime } from './helpers/handle-keeping-runtime'
 import { parkTheQueueGateFor } from './helpers/park-the-queue-gate'
 import {

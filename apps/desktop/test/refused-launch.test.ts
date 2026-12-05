@@ -11,7 +11,7 @@ import { executeRuntimeCommand } from '../src/main/runtime/ipc'
 import { HOME_FOLDER, listProfileIds } from '../src/main/profiles'
 import { deriveProviderHome, prepareProviderHome } from '../src/main/connections/homes'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
-import { RuntimeHost } from '../src/main/runtime/runtime-host'
+import { RuntimeHost } from './helpers/test-host'
 import { DEFAULT_PROFILE_ID, type CwdVerdict } from '../src/shared/runtime-ipc'
 
 /**

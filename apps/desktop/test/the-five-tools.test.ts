@@ -17,7 +17,7 @@ import { FakeLaunchGate, FakeProviderSessions, FakeRuntime } from '@brobot2/runt
 import { type AppDatabase, openDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
-import { RuntimeHost, THE_APP_ITSELF } from '../src/main/runtime/runtime-host'
+import { RuntimeHost, THE_APP_ITSELF } from './helpers/test-host'
 import { SPAWN_RAILS, describeRail, permanenceOf } from '../src/main/runtime/spawn-rails'
 import { sinkOwnerId } from '../src/main/runtime/window-caller'
 import {

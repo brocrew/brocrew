@@ -7,7 +7,7 @@ import type { DiscoveredSession, Discovery } from '../src/main/adopt/discovery-t
 import { nativeTranscriptPath } from '../src/main/archive/native-file'
 import type { AppDatabase } from '../src/main/db/connection'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
-import { RuntimeHost, type RuntimeEventSink } from '../src/main/runtime/runtime-host'
+import { RuntimeHost, type RuntimeEventSink } from './helpers/test-host'
 import type { RuntimeChangeMessage } from '../src/shared/runtime-ipc'
 import { discoverEveryHomeIn } from './helpers/discover-every-home'
 import { fixtureDatabase, fixtureFolder } from './lib/host-fixture'

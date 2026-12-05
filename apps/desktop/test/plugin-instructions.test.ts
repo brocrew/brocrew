@@ -18,7 +18,7 @@ import {
   type InstructionContext,
 } from '../src/main/runtime/factory-text'
 import { readSessionInstructions } from '../src/main/runtime/instructions'
-import { RuntimeHost, type RuntimeEventSink } from '../src/main/runtime/runtime-host'
+import { RuntimeHost, type RuntimeEventSink } from './helpers/test-host'
 import { openDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore } from '../src/main/db/session-store'

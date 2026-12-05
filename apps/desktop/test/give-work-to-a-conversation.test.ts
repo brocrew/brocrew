@@ -20,7 +20,7 @@ import type { Provider } from '@brobot2/shared'
 import { type AppDatabase, openDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
-import { RuntimeHost, type CallerIdentity } from '../src/main/runtime/runtime-host'
+import { RuntimeHost, type CallerIdentity } from './helpers/test-host'
 import { agentCallerId, agentToolsFor } from '../src/main/runtime/agent-tools'
 import { resourcesRoot } from '../src/main/resources/resources'
 

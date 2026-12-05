@@ -13,11 +13,7 @@ import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { createMemoryService, type MemoryWriteSeams } from '../src/main/runtime/agent-memory'
 import { readSessionInstructions } from '../src/main/runtime/instructions'
-import {
-  RuntimeHost,
-  THE_APP_ITSELF,
-  type RuntimeEventSink,
-} from '../src/main/runtime/runtime-host'
+import { RuntimeHost, THE_APP_ITSELF, type RuntimeEventSink } from './helpers/test-host'
 import { executeRuntimeCommand } from '../src/main/runtime/ipc'
 import { WINDOW_CALLER_PREFIX } from '../src/main/runtime/window-caller'
 import { REFUSAL_MEANS } from '../src/shared/agent-memory'

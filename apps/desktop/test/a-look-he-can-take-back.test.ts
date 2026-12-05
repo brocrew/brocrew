@@ -10,12 +10,7 @@ import { type AppDatabase, openDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { executeRuntimeCommand } from '../src/main/runtime/ipc'
-import {
-  type AgentCard,
-  mayHandBack,
-  RuntimeHost,
-  THE_APP_ITSELF,
-} from '../src/main/runtime/runtime-host'
+import { type AgentCard, mayHandBack, RuntimeHost, THE_APP_ITSELF } from './helpers/test-host'
 import { type UnclaimedSession } from '../src/main/runtime/host-split/unclaimed-sessions'
 import { describeUnavailable } from '../src/main/runtime/session-unavailable'
 import { agentStateWords } from '../src/shared/agent-state'

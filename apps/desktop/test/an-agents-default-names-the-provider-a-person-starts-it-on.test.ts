@@ -6,7 +6,7 @@ import { type ModelChoice, type ProviderRuntimeContext } from '@brobot2/runtime'
 import { FakeRuntime } from '@brobot2/runtime/testing'
 import type { AppDatabase } from '../src/main/db/connection'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
-import { RuntimeHost } from '../src/main/runtime/runtime-host'
+import { RuntimeHost } from './helpers/test-host'
 import { theProviderAStartRunsOn } from '../src/main/runtime/spawn-rails'
 import { theProviderOfAnAgent } from '../src/shared/agent-roster'
 import {

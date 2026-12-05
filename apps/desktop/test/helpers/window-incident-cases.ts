@@ -7,7 +7,7 @@ import { WindowRoutingReads } from '../../src/main/db/window-routing-reads'
 import { windowReadResult } from '../../src/main/database/window-read-protocol'
 import { WindowReadUnavailable } from '../../src/main/database/window-reads'
 import { rowsUnreadOnce } from '../../src/shared/rows-unread'
-import { RuntimeHost } from '../../src/main/runtime/runtime-host'
+import { RuntimeHost } from './test-host'
 import { aLibraryHost } from './files-library-fixture'
 
 export function withoutBrief<T extends { brief: unknown }>({ brief: _brief, ...row }: T) {

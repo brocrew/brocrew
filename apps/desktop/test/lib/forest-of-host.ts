@@ -1,6 +1,6 @@
 import { readForestPages, type ForestSnapshot } from '../../src/renderer/src/lib/forest-reading'
 import type { ForestScope, TheWholeForest } from '../../src/shared/the-whole-forest'
-import type { RuntimeHost } from '../../src/main/runtime/runtime-host'
+import type { RuntimeHost } from '../helpers/test-host'
 import type { ForestedNode, SessionStore } from '../../src/main/db/session-store'
 import { listedInOrder } from '../../src/main/database/forest-first-read'
 import type { LedgerWalk } from '../../src/shared/question-contracts'

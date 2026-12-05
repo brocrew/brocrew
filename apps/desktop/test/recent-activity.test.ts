@@ -15,7 +15,7 @@ import {
   type WindowStoreReader,
 } from '../src/main/database/window-read-protocol'
 import { WindowReadUnavailable } from '../src/main/database/window-reads'
-import { RuntimeHost } from '../src/main/runtime/runtime-host'
+import { RuntimeHost } from './helpers/test-host'
 import { executeRuntimeCommand, runtimeCommandSchema } from '../src/main/runtime/ipc'
 import { recentActivity } from '../src/main/db/recent-activity'
 import { NO_DISCOVERY } from '../src/main/adopt/discover-sessions'

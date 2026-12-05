@@ -9,7 +9,7 @@ import { FakeProcessExit, FakeRuntime } from '@brobot2/runtime/testing'
 import { NULL_SESSION_STORE } from './lib/null-session-store'
 import { executeRuntimeCommand } from '../src/main/runtime/ipc'
 import { gateClose, stillWaiting } from './helpers/provider-close-waits'
-import { RuntimeHost } from '../src/main/runtime/runtime-host'
+import { RuntimeHost } from './helpers/test-host'
 
 /**
  * **A launch that ends, and a launch you can end** (102).

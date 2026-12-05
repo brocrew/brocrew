@@ -17,7 +17,7 @@ import {
   homesPerProfileUnder,
   hostsOverAScratchDatabase,
 } from './lib/hosts-over-a-scratch-database'
-import { RuntimeHost, type RuntimeEventSink } from '../src/main/runtime/runtime-host'
+import { RuntimeHost, type RuntimeEventSink } from './helpers/test-host'
 
 /**
  * Adopting a conversation that already exists in a provider home (087).

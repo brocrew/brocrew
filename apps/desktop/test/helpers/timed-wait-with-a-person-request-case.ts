@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import type { SessionStore } from '../../src/main/db/session-store'
-import type { RuntimeHost } from '../../src/main/runtime/runtime-host'
+import type { RuntimeHost } from './test-host'
 import type { TranscriptEvent } from '../../src/shared/conversation-events'
 import { agentToolsFor } from '../../src/main/runtime/agent-tools'
 import { settle } from './persisted-wait-revision-cases'

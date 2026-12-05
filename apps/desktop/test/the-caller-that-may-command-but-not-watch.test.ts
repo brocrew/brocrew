@@ -23,7 +23,7 @@ import {
   mayCommand,
   mayControl,
   type CallerIdentity,
-} from '../src/main/runtime/runtime-host'
+} from './helpers/test-host'
 import { describeUnavailable } from '../src/main/runtime/session-unavailable'
 import { waitFor } from './helpers/test-timing'
 

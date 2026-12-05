@@ -3,7 +3,7 @@ import type { WindowStoreReader } from '../../src/main/database/window-read-prot
 import type { AppDatabase } from '../../src/main/db/connection'
 import type { SessionStore } from '../../src/main/db/session-store'
 import type { WindowReadEngine } from '../../src/main/db/window-read-engine'
-import type { RuntimeHost } from '../../src/main/runtime/runtime-host'
+import type { RuntimeHost } from './test-host'
 import type {
   ReconciliationPiece,
   WorkReconciler,

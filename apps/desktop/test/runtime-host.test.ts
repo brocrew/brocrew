@@ -12,7 +12,7 @@ import {
 import { FakeRuntime } from '@brobot2/runtime/testing'
 import type { Provider, SessionStatus } from '@brobot2/shared'
 import { NULL_SESSION_STORE } from './lib/null-session-store'
-import { RuntimeHost } from '../src/main/runtime/runtime-host'
+import { RuntimeHost } from './helpers/test-host'
 import { NOTHING_TO_SEND } from '../src/shared/runtime-ipc'
 import { waitFor } from './lib/runtime-host-sink-fixture'
 

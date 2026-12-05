@@ -1,6 +1,6 @@
 import type { SessionStore } from '../../src/main/db/session-store'
 import type { PieceRow } from '../../src/shared/task-contracts'
-import type { RuntimeHost, RuntimeEventSink } from '../../src/main/runtime/runtime-host'
+import type { RuntimeHost, RuntimeEventSink } from './test-host'
 import type { TranscriptEvent } from '../../src/shared/conversation-events'
 import { waitFor } from '../lib/host-fixture'
 

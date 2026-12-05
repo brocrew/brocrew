@@ -6,7 +6,7 @@ import { FakeRuntime } from '@brobot2/runtime/testing'
 import { openDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore } from '../src/main/db/session-store'
-import { RuntimeHost } from '../src/main/runtime/runtime-host'
+import { RuntimeHost } from './helpers/test-host'
 import { NO_DISCOVERY } from '../src/main/adopt/discover-sessions'
 import {
   createSessionRecord,

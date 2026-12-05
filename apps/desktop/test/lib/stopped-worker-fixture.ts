@@ -1,6 +1,6 @@
 import { expect } from 'vitest'
 import type { SessionStore } from '../../src/main/db/session-store'
-import { THE_APP_ITSELF, type RuntimeHost } from '../../src/main/runtime/runtime-host'
+import { THE_APP_ITSELF, type RuntimeHost } from '../helpers/test-host'
 import { waitFor } from './f093-host'
 import { newConversationGive } from './give-fixture'
 

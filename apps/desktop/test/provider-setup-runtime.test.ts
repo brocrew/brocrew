@@ -11,7 +11,7 @@ import { type ProviderRuntimeContext, type ModelChoice, type AuthState } from '@
 import { FakeRuntime } from '@brobot2/runtime/testing'
 import type { Provider } from '@brobot2/shared'
 import { NULL_SESSION_STORE } from './lib/null-session-store'
-import { RuntimeHost } from '../src/main/runtime/runtime-host'
+import { RuntimeHost } from './helpers/test-host'
 import { CLAUDE_SETUP_BOUNDS, ClaudeSetupService } from '../src/main/providers/claude/setup-service'
 import type { KeptUsage } from '../src/main/provider-usage-file'
 
@@ -214,9 +214,7 @@ describe('native setup completion reaches existing runtime readiness notificatio
       releaseHeld = resolve
     })
     const before = host.providerModels('cedar', 'claude')
-    await Promise.resolve()
-    await Promise.resolve()
-    expect(listed).toHaveLength(1)
+    await vi.waitFor(() => expect(listed).toHaveLength(1))
     service.signIn()
     revision = 1
     child.emit('close', 0)

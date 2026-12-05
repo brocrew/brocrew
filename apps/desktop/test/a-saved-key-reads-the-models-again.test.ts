@@ -10,8 +10,8 @@ import { type AppDatabase, openDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { ApiKeys } from '../src/main/connections/secrets'
-import { RuntimeHost } from '../src/main/runtime/runtime-host'
-import type { RuntimeHostDeps } from '../src/main/runtime/host-dependencies'
+import { RuntimeHost } from './helpers/test-host'
+import type { TestHostDeps as RuntimeHostDeps } from './helpers/test-host'
 import { DEFAULT_PROFILE_ID } from '../src/shared/runtime-ipc'
 import { builtInConnection } from './lib/built-in-connections'
 import { neutralHostDeps, syntheticProviderHome, fixtureLaunches } from './lib/host-fixture'
@@ -62,6 +62,18 @@ describe('a saved or removed API key and the model list', () => {
     host = hostWith({})
   })
 
+  const connectionOn = (provider: Provider, method: 'sign-in' | 'api-key', id?: string | null) => ({
+    id: id ?? `${provider}:${method}`,
+    provider,
+    name: method,
+    authMethod: method,
+    credentialSource:
+      method === 'api-key' ? ('provider-api-key' as const) : ('provider-sign-in' as const),
+    baseUrl: null,
+    enabled: true,
+    contractVersion: 1 as const,
+  })
+
   function hostWith(extra: Partial<RuntimeHostDeps> & DoorPieces): RuntimeHost {
     return new RuntimeHost(
       withADoor({
@@ -94,12 +106,19 @@ describe('a saved or removed API key and the model list', () => {
   it.each(['claude', 'codex'] as const)(
     'lists %s’s models on the key after a key is saved, and on the sign-in after it is removed',
     async (provider) => {
+      // The door answers the key's connection while a key is saved, else the sign-in.
+      await host.closeAll()
+      host = hostWith({
+        connectionFor: (which) =>
+          connectionOn(which, keys.status(which).set ? 'api-key' : 'sign-in'),
+      })
       expect(await ids(provider)).toEqual(['fern-plan'])
       expect(await host.setApiKey(provider, 'fictional-key-not-real')).not.toHaveProperty('refused')
       expect(await ids(provider)).toEqual(['fern-metered'])
       await host.removeApiKey(provider)
       expect(await ids(provider)).toEqual(['fern-plan'])
-      expect(reads).toBe(3)
+      // One read on each connection: a key change leaves the sign-in's list as it was read.
+      expect(reads).toBe(2)
     },
   )
 
@@ -131,19 +150,8 @@ describe('a saved or removed API key and the model list', () => {
     async (provider) => {
       await host.closeAll()
       host = hostWith({
-        connectionFor: (which, id) => {
-          const method = id === `${which}:sign-in` ? 'sign-in' : 'api-key'
-          return {
-            id: id ?? `${which}:${method}`,
-            provider: which,
-            name: method,
-            authMethod: method,
-            credentialSource: method === 'api-key' ? 'provider-api-key' : 'provider-sign-in',
-            baseUrl: null,
-            enabled: true,
-            contractVersion: 1,
-          }
-        },
+        connectionFor: (which, id) =>
+          connectionOn(which, id === `${which}:sign-in` ? 'sign-in' : 'api-key', id),
         providerAuth: {
           credentialHome: (which: Provider) => join(userData, 'provider-homes', which),
           check: async () => ({ state: 'usable' as const }),

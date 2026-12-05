@@ -19,8 +19,8 @@ import {
   RuntimeHost,
   THE_APP_ITSELF,
   type RuntimeEventSink,
-  type RuntimeHostDeps,
-} from '../src/main/runtime/runtime-host'
+  type TestHostDeps as RuntimeHostDeps,
+} from './helpers/test-host'
 import { createLaunchRegistry } from '../src/main/runtime/launch-registry'
 import { gateClose, stillWaiting } from './helpers/provider-close-waits'
 import { deriveLedger } from '../src/main/archive/derive-ledger'

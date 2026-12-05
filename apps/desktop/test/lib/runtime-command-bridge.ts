@@ -1,5 +1,5 @@
 import { executeRuntimeCommand } from '../../src/main/runtime/ipc'
-import type { RuntimeEventSink, RuntimeHost } from '../../src/main/runtime/runtime-host'
+import type { RuntimeEventSink, RuntimeHost } from '../helpers/test-host'
 import type {
   RuntimeBridge,
   RuntimeChangeMessage,

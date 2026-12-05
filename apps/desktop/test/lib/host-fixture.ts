@@ -28,8 +28,8 @@ import { NO_DISCOVERY } from '../../src/main/adopt/discover-sessions'
 import type {
   RuntimeEventSink,
   RuntimeHost,
-  RuntimeHostDeps,
-} from '../../src/main/runtime/runtime-host'
+  TestHostDeps as RuntimeHostDeps,
+} from '../helpers/test-host'
 import type {
   ProviderConfigInfo,
   RuntimeEventMessage,

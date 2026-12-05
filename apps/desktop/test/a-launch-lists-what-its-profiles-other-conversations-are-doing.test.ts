@@ -30,7 +30,7 @@ import {
   readSessionInstructions,
 } from '../src/main/runtime/instructions'
 import { BUNDLE_LEAF, publishProfileBundle } from '../src/main/runtime/profile-bundle'
-import { RuntimeHost, type RuntimeEventSink } from '../src/main/runtime/runtime-host'
+import { RuntimeHost, type RuntimeEventSink } from './helpers/test-host'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { A_PERSON_SENT_IT } from '../src/main/runtime/turn-origin'
 import { GO_AHEAD_MESSAGE } from '../src/renderer/src/lib/plan-mode'

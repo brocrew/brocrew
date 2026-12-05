@@ -8,7 +8,7 @@ import { createSessionStore } from '../../src/main/db/session-store'
 import { FilesLibraryEngine } from '../../src/main/db/files-library-engine'
 import { FakeRuntime } from '@brobot2/runtime/testing'
 import { NO_DISCOVERY } from '../../src/main/adopt/discover-sessions'
-import { RuntimeHost } from '../../src/main/runtime/runtime-host'
+import { RuntimeHost } from './test-host'
 import { filesExample } from '../fixtures/files-library-example'
 import type { FilesLibraryQuery, LibraryReadContext } from '../../src/shared/files-library'
 

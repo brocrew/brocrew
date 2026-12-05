@@ -12,7 +12,7 @@ import type { AgentRuntime, SessionHandle } from '@brobot2/runtime'
 import type { Provider } from '@brobot2/shared'
 import type { AppDatabase } from '../src/main/db/connection'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
-import { RuntimeHost } from '../src/main/runtime/runtime-host'
+import { RuntimeHost } from './helpers/test-host'
 import { SessionUnavailable } from '../src/main/runtime/session-unavailable'
 import { DEFAULT_PROFILE_ID } from '../src/shared/runtime-ipc'
 
