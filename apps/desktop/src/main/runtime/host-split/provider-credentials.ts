@@ -9,7 +9,7 @@ import type {
   UpdateProviderConnectionInput,
 } from '../../../shared/provider-connection-edit'
 import type { HostedSession } from './hosted-session'
-import { loginReaders, providerAuthPolicies } from '../../providers/index'
+import { loginReaders, providerAuthPolicies, type KeyAnswer } from '../../providers/index'
 import {
   refusedLoginKey,
   profileSignInKey,
@@ -39,7 +39,6 @@ import type { SessionSlot } from './session-slot'
 import type { ModelCatalogues } from '../../models/catalogues'
 import type { CurrentProviderLimitFacts } from '../current-provider-limit-facts'
 import type { RuntimeHostDeps } from '../host-dependencies'
-import type { KeyAnswer } from '../../connections'
 
 /** What ProviderCredentials reaches in RuntimeHost, each read only when called. */
 interface ProviderCredentialsHost {

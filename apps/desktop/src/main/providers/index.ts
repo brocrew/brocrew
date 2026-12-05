@@ -40,6 +40,7 @@ import {
   type ClaudeRuntimeConnectionSeams,
   type ComposedConnections,
   type ConnectionKeys,
+  type KeyAnswer,
   ProviderConnectionUnavailable,
   unrecordedRanOn,
   type Unrecorded,
@@ -61,6 +62,7 @@ import type {
 } from './module'
 
 export type { ProviderModules } from './module'
+export type { KeyAnswer }
 
 /**
  * The door as the host takes it: {@link createProviderDoor}'s operations and what the host asks of
