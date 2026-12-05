@@ -33,6 +33,7 @@ async function fixture(
   nextConnection?: SessionSettingsDisclosure['nextConnection'],
   currentPendingEffort?: string,
   recordedAuth?: AuthState,
+  noListWhileUnusable = false,
 ) {
   const local = createDesktopProviderApi(
     () => window.api.runtime,
@@ -53,7 +54,10 @@ async function fixture(
       return {
         list: {
           provider,
-          notAsked: null,
+          notAsked:
+            noListWhileUnusable && said && said.state !== 'usable'
+              ? { ok: false, reason: 'refused', detail: 'Fictional models were not read.' }
+              : null,
           standIn: null,
           lastPicked: null,
           startsOn: { model, effort: 'low', from: 'the-providers-default' },
@@ -319,15 +323,23 @@ for (const provider of ['claude', 'codex'] as const) {
 }
 
 for (const provider of ['claude', 'codex'] as const) {
-  it(`${provider}: opening the picker again asks again about a sign-in that was not usable`, async () => {
-    const auth: AuthState = { state: 'unknown', reason: "Couldn't check the sign-in." }
-    const f = await fixture(provider, idOf(provider, 'a'), false, undefined, undefined, auth)
-    expect(f.m.q('model-picker-connection-status').textContent).toBe("Couldn't check")
-    f.m.q('model-picker-face').click()
-    await settle()
-    Object.assign(auth, { state: 'usable', login: 'account', expiresAt: null, reason: undefined })
-    f.m.q('model-picker-face').click()
-    await settle()
-    expect(f.m.q('model-picker-connection-status').textContent).toBe('Ready')
-  })
+  it.each([false, true])(
+    `${provider}: opening the picker again reads that connection alone (no list: %s)`,
+    async (noList) => {
+      const auth: AuthState = { state: 'unknown', reason: "Couldn't check the sign-in." }
+      const a = idOf(provider, 'a')
+      const f = await fixture(provider, a, false, undefined, undefined, auth, noList)
+      expect(f.m.q('model-picker-connection-status').textContent).toBe("Couldn't check")
+      f.m.q('model-picker-face').click()
+      await settle()
+      Object.assign(auth, { state: 'usable', login: 'account', expiresAt: null, reason: undefined })
+      const before = f.read.mock.calls.length
+      f.m.q('model-picker-face').click()
+      await settle()
+      expect(f.m.q('model-picker-connection-status').textContent).toBe('Ready')
+      const again = f.read.mock.calls.slice(before)
+      expect(again.length).toBeGreaterThan(0)
+      expect(again.every(([input]) => input.connectionId === a)).toBe(true)
+    },
+  )
 }
