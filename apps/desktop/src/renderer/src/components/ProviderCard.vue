@@ -274,7 +274,7 @@ async function signInHere(): Promise<boolean> {
     }
   })
   if (connected) {
-    await access.check()
+    if (signInAccess.asked().connectionId !== access.asked().connectionId) await access.check()
     await refreshConnectedModels()
   }
   return connected
