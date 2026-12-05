@@ -89,6 +89,7 @@ export { keyPolicies, loginReaders } from './kinds'
 export type { ConnectionKeys } from './keys'
 export type { KeyAnswer } from './key-refusals'
 export { reachedByTheProgramLogin } from './program-login'
+export { weighedSignInCheck } from './sign-in-check'
 export {
   claimedProgramLogin,
   type AdmittedSignIn,

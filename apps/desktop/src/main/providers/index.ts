@@ -45,6 +45,7 @@ import {
   unrecordedRanOn,
   type Unrecorded,
   claimedProgramLogin,
+  weighedSignInCheck,
   type AdmittedSignIn,
   type ProgramLogin,
 } from '../connections'
@@ -542,3 +543,4 @@ export async function startSettingsLocator() {
 
 export type { ProviderAuthOps } from './auth-operations'
 export type { AdmittedSignIn, ProgramLogin }
+export { weighedSignInCheck }

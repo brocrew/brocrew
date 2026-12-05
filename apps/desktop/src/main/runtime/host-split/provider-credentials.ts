@@ -9,7 +9,12 @@ import type {
   UpdateProviderConnectionInput,
 } from '../../../shared/provider-connection-edit'
 import type { HostedSession } from './hosted-session'
-import { loginReaders, providerAuthPolicies, type KeyAnswer } from '../../providers/index'
+import {
+  loginReaders,
+  providerAuthPolicies,
+  weighedSignInCheck,
+  type KeyAnswer,
+} from '../../providers/index'
 import {
   refusedLoginKey,
   profileSignInKey,
@@ -467,27 +472,16 @@ export class ProviderCredentials {
       const result = await withDeadline(work, AUTH_CHECK_TIMEOUT_MS, 'provider sign-in check')
       if (launch.signal.aborted || this.host.launches().closed)
         return { state: 'unknown', reason: 'The sign-in check was cancelled.' }
-      if (
-        result.state !== 'usable' ||
-        // An answer about some other login says nothing of a refused sign-in.
-        result.notTheProgramLogin === true ||
-        !this.deps.door.reachedByTheProgramLogin(provider).has(connection.id)
-      )
-        return result
-      const remembered = providerAuthPolicies[provider].remembersRejectedMachineLogin
-      if (
-        probe &&
-        remembered?.aCheckEndsIt !== false &&
-        rejected !== undefined &&
-        this.host.rejectedMachineLogins().get(refusedLogin!) === rejected
-      ) {
-        this.forgetARefusedLogin(refusedLogin, provider)
-      }
-      return refusedLogin !== null &&
-        this.host.rejectedMachineLogins().has(refusedLogin) &&
-        remembered !== undefined
-        ? { state: 'stale', reason: remembered.says }
-        : result
+      const weighed = weighedSignInCheck(result, {
+        reached: this.deps.door.reachedByTheProgramLogin(provider).has(connection.id),
+        probe,
+        remembers: providerAuthPolicies[provider].remembersRejectedMachineLogin,
+        before: rejected,
+        now:
+          refusedLogin === null ? undefined : this.host.rejectedMachineLogins().get(refusedLogin),
+      })
+      if (weighed.endsTheRefusal) this.forgetARefusedLogin(refusedLogin, provider)
+      return weighed.auth
     } catch (error) {
       // ⛔ Aborted before the sentence is written, so "we could not ask" and "nothing of ours is
       // still running" become true in the same breath rather than a whole limit apart.
