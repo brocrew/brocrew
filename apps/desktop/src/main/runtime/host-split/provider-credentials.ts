@@ -483,7 +483,7 @@ export class ProviderCredentials {
         state: 'unknown',
         reason: 'This app build cannot check a named connection.',
       })
-    const named = connectionId ?? this.theSignInBesideAKey(provider)
+    const named = connectionId ?? this.theUnnamedBesideAKey(provider)
     const connection = named === undefined ? undefined : this.host.connectionFor(provider, named)
     // A key is not asked about by a sign-in check: where it stands is what is saved of it.
     if (connection?.authMethod === 'api-key')
@@ -502,11 +502,10 @@ export class ProviderCredentials {
     return work
   }
 
-  /** With a key saved beside a sign-in, an unnamed check is of what a new conversation runs on. */
-  private theSignInBesideAKey(provider: Provider): string | undefined {
+  /** With a key saved, an unnamed check is of what a new conversation runs on: key or sign-in. */
+  private theUnnamedBesideAKey(provider: Provider): string | undefined {
     if (!this.host.aKeyIsSaved(provider)) return undefined
-    const unasked = this.deps.connectionFor?.(provider)
-    return unasked?.authMethod === 'sign-in' ? unasked.id : undefined
+    return this.deps.connectionFor?.(provider)?.id
   }
 
   private async runProviderAuthCheck(
