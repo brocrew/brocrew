@@ -115,9 +115,10 @@ describe('the login behind a saved key', () => {
       // A key-written profile is no sign-in unless the workspace keeps one behind it.
       expect(state).toMatchObject(
         present
-          ? { state: 'usable', login: 'api-key', loginBehindTheKey: true }
+          ? { state: 'usable', login: 'api-key', loginBehindTheKey: true, notTheProgramLogin: true }
           : { state: 'absent' },
       )
+      if (!present) expect(state).not.toHaveProperty('notTheProgramLogin')
       expect(native.read).not.toHaveBeenCalled()
     },
   )
@@ -188,6 +189,28 @@ describe('metadata-only Mac lookup', () => {
         throw new Error('fictional synchronous failure')
       }),
     ).toBeUndefined()
+  })
+})
+
+describe('which answers are about the program’s own login', () => {
+  it('a Claude sign-in check answers for that login even with a key saved', async () => {
+    const login = { claudeAiOauth: { accessToken: 'fictional', expiresAt: Date.now() + 3_600_000 } }
+    vi.mocked(native.read).mockImplementationOnce(
+      () => Promise.resolve(JSON.stringify(login)) as never,
+    )
+    const bound = modules(async () => true)
+    const state = await bound.claude.auth.check('fern', undefined, {
+      id: 'claude:sign-in',
+      provider: 'claude',
+      name: 'subscription',
+      authMethod: 'sign-in',
+      credentialSource: 'provider-sign-in',
+      baseUrl: null,
+      enabled: true,
+      contractVersion: 1,
+    })
+    expect(state).toMatchObject({ state: 'usable', login: 'account' })
+    expect(state).not.toHaveProperty('notTheProgramLogin')
   })
 })
 

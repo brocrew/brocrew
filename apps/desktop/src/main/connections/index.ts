@@ -112,13 +112,16 @@ function statusOf(state: AuthState): ConnectionStatus {
   const {
     login: _login,
     loginBehindTheKey: _behind,
+    notTheProgramLogin: _other,
     ...status
   } = state as AuthState & {
     login?: unknown
     loginBehindTheKey?: unknown
+    notTheProgramLogin?: unknown
   }
   void _login
   void _behind
+  void _other
   return status as ConnectionStatus
 }
 

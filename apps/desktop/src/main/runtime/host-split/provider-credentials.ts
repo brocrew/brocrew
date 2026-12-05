@@ -579,8 +579,8 @@ export class ProviderCredentials {
         return { state: 'unknown', reason: 'The sign-in check was cancelled.' }
       if (
         result.state !== 'usable' ||
-        // A key login found where a sign-in was asked says nothing of a refused sign-in.
-        result.login === 'api-key' ||
+        // An answer about some other login says nothing of a refused sign-in.
+        result.notTheProgramLogin === true ||
         !this.deps.door.reachedByTheProgramLogin(provider).has(connection.id)
       )
         return result

@@ -85,6 +85,11 @@ export type AuthState =
        * `false` means no eligible backing login was found. Absent when unknown or running on a login.
        */
       readonly loginBehindTheKey?: boolean
+      /**
+       * A sign-in check found something other than the program's own login answering, so it says
+       * nothing of that login: a sign-in refused earlier stays refused. Absent: it is about it.
+       */
+      readonly notTheProgramLogin?: true
       /** One short line the provider adds about this sign-in, shown under its standing. */
       readonly hint?: string
     }

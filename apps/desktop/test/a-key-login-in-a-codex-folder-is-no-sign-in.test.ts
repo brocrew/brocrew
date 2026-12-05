@@ -55,6 +55,7 @@ describe('a Codex folder that holds a key login', () => {
     expect(await checkCodexSignIn(seams(), folder())).toEqual({
       ...ON_A_KEY,
       loginBehindTheKey: true,
+      notTheProgramLogin: true,
     })
   })
 })

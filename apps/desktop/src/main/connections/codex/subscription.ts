@@ -95,14 +95,17 @@ export async function checkCodexSignIn(
 ): Promise<AuthState> {
   const { managedRoot } = seams.paths
   const state = await probeCodexAuthInHome(transportsFor(seams), providerHome, providerHome, signal)
-  if (state.state !== 'usable' || signal?.aborted) return state
+  if (state.state !== 'usable') return state
   if (state.login === 'api-key') {
+    const answered = { ...state, notTheProgramLogin: true as const }
+    if (signal?.aborted) return answered
     // A key login in the folder, which an older build wrote there, is no sign-in unless the
     // workspace keeps one behind it.
     return aCodexSignInIsKept(managedRoot)
-      ? { ...state, loginBehindTheKey: true }
+      ? { ...answered, loginBehindTheKey: true }
       : { state: 'absent', reason: 'This profile has no Codex sign-in yet.' }
   }
+  if (signal?.aborted) return state
   // Without links, agents' copies are kept in step; Developer Mode gives them one file.
   return codexSignInIsKeptAsAFile(providerHome, managedRoot)
     ? { ...state, hint: TURN_ON_DEVELOPER_MODE }
