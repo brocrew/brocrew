@@ -1,4 +1,4 @@
-import { giveToALaunchedWorker } from './lib/give-fixture'
+import { pmAndItsWorkerOn } from './lib/give-fixture'
 import { RecordingSink } from './lib/host-fixture'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { FakeLaunchGate, FakeRuntime } from '@brobot2/runtime/testing'
@@ -215,44 +215,13 @@ describe('659 · the question every teardown asks', () => {
   const turnsIn = (sessionId: string): number =>
     store.events(sessionId).filter((entry) => entry.event.type === 'turn').length
 
-  /**
-   * ⛔ A PM a person opened, and the `worker` it gave a piece to.
-   *
-   * ⚑ **D-016 · the give starts the worker, and its brief is the worker's first turn** — run in the
-   * giver's mode, since a give takes none (it was `spawn_agent`'s `approval_mode`). So the mode is
-   * the PM's: in `auto` the brief's turn ends at once and the worker is idle, in `ask` it parks on
-   * the Fake's card.
-   */
-  const aPmAndItsWorker = async (
-    approvalMode: 'auto' | 'ask' = 'auto',
-  ): Promise<{ pm: string; pmLaunch: Launch; worker: string; workerLaunch: Launch }> => {
-    return giveToALaunchedWorker(
-      () => aPmWithAGrant(approvalMode),
-      () => launches.at(-1)!,
-      approvalMode,
-      turnsIn,
-      waitFor,
-    )
-  }
-
-  /**
-   * ⛔ **A PM with no child yet** — so §3's give starts one. ⚑ D-016: a second give to `worker`
-   * would reach the conversation the first one started, which is a different act entirely.
-   */
-  const aPmWithAGrant = async (
-    approvalMode: 'auto' | 'ask' = 'auto',
-  ): Promise<{ pm: string; pmLaunch: Launch }> => {
-    const first = await host.createSession(
-      { provider: 'claude', profileId: 'worker', approvalMode: 'auto', cwd: root },
-      window,
-    )
-    await host.close(first.sessionId, window)
-    const { sessionId: pm } = await host.createSession(
-      { provider: 'claude', profileId: 'pm', approvalMode, cwd: root },
-      window,
-    )
-    return { pm, pmLaunch: launches.at(-1)! }
-  }
+  const { aPmAndItsWorker, aPmWithAGrant } = pmAndItsWorkerOn(() => ({
+    host,
+    window,
+    root,
+    lastLaunch: () => launches.at(-1)!,
+    turnsIn,
+  }))
 
   // ─────────────────────────────────────────────────────────────────────────────────────────────
   describe('§1 · interrupt_agent', () => {

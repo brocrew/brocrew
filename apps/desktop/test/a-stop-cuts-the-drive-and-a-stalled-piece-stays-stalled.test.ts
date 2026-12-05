@@ -1,4 +1,4 @@
-import { giveToALaunchedWorker, newConversationGive } from './lib/give-fixture'
+import { newConversationGive, pmAndItsWorkerOn } from './lib/give-fixture'
 import { expectRecordedCannotRun, expectTaskKept } from './lib/recorded-send'
 import type { PersistedEventInfo, TranscriptEvent } from '../src/shared/conversation-events'
 import type { PieceRow } from '../src/shared/task-contracts'
@@ -670,35 +670,13 @@ describe('§3 · the host — a stop changes nothing about a piece or about the 
   const stalledOf = (sessionId: string): { label: string; because: string | null }[] =>
     store.openPiecesOf(sessionId).map((one) => ({ label: one.label, because: one.stalledBecause }))
 
-  /**
-   * ⛔ A PM a person opened, and the `worker` it gave a piece to. ⚑ D-016 · the give starts the
-   * worker, and its brief is the worker's first turn, in the giver's mode: in `auto` it ends at
-   * once and the piece stalls `turn_ended`; in `ask` it parks on the Fake's card.
-   */
-  const aPmAndItsWorker = async (
-    approvalMode: 'auto' | 'ask' = 'auto',
-  ): Promise<{ pm: string; pmLaunch: Launch; worker: string; workerLaunch: Launch }> => {
-    return giveToALaunchedWorker(
-      () => aPmWithAGrant(approvalMode),
-      () => launches.at(-1)!,
-      approvalMode,
-      turnsIn,
-      waitFor,
-    )
-  }
-
-  /** ⛔ A PM with no child yet, and the identity `worker` in being — so a give starts one. */
-  const aPmWithAGrant = async (
-    approvalMode: 'auto' | 'ask' = 'auto',
-  ): Promise<{ pm: string; pmLaunch: Launch }> => {
-    const first = await host.createSession(
-      { provider: 'claude', profileId: 'worker', approvalMode: 'auto', cwd: root },
-      window,
-    )
-    launches.at(-1)!.letCloseFinish()
-    await host.close(first.sessionId, window)
-    return anotherPm(approvalMode)
-  }
+  const { aPmAndItsWorker, aPmWithAGrant, anotherPm } = pmAndItsWorkerOn(() => ({
+    host,
+    window,
+    root,
+    lastLaunch: () => launches.at(-1)!,
+    turnsIn,
+  }))
 
   it('the identity seed closes and drains while only the subject worker stays held', async () => {
     const warnings = vi.spyOn(console, 'warn')
@@ -849,16 +827,6 @@ describe('§3 · the host — a stop changes nothing about a piece or about the 
       }
     },
   )
-
-  const anotherPm = async (
-    approvalMode: 'auto' | 'ask' = 'auto',
-  ): Promise<{ pm: string; pmLaunch: Launch }> => {
-    const { sessionId: pm } = await host.createSession(
-      { provider: 'claude', profileId: 'pm', approvalMode, cwd: root },
-      window,
-    )
-    return { pm, pmLaunch: launches.at(-1)! }
-  }
 
   /** ⚑ The give goes through, and its answer names the stalled pieces. */
   const namesTheStalledPiece = (answer: Record<string, unknown>, labels: string[]): void => {

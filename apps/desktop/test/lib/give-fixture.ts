@@ -119,22 +119,59 @@ export async function openFrontEndChain<FirstHandle, FinalHandle>({
   }
 }
 
-export async function giveToALaunchedWorker<Launch extends { toolset: AgentToolset | undefined }>(
-  openPm: () => Promise<{ pm: string; pmLaunch: Launch }>,
-  lastLaunch: () => Launch,
-  approvalMode: 'auto' | 'ask',
-  turnsIn: (conversation: string) => number,
-  waitForTurn: typeof waitFor,
+/**
+ * A PM a person opened, and the `worker` it gave a piece to: the brief is the worker's first turn,
+ * in the PM's approval mode, so in `auto` it ends at once and in `ask` it parks on a card.
+ * `current` is read at each call.
+ */
+export function pmAndItsWorkerOn<
+  Launch extends { toolset: AgentToolset | undefined; letCloseFinish: () => void },
+>(
+  current: () => {
+    host: RuntimeHost
+    window: RuntimeEventSink
+    root: string
+    lastLaunch: () => Launch
+    turnsIn: (conversation: string) => number
+  },
 ) {
-  const { pm, pmLaunch } = await openPm()
-  const given = await callNewConversationGive(pmLaunch.toolset, 'worker', 'The work', 'the work')
-  expect(given.outcome, JSON.stringify(given)).toBe('ok')
-  const worker = given.agent as string
-  const workerLaunch = lastLaunch()
-  if (approvalMode === 'auto') {
-    await waitForTurn(() => turnsIn(worker) > 0, 'the brief’s turn to end')
+  const anotherPm = async (
+    approvalMode: 'auto' | 'ask' = 'auto',
+  ): Promise<{ pm: string; pmLaunch: Launch }> => {
+    const { host, window, root, lastLaunch } = current()
+    const { sessionId: pm } = await host.createSession(
+      { provider: 'claude', profileId: 'pm', approvalMode, cwd: root },
+      window,
+    )
+    return { pm, pmLaunch: lastLaunch() }
   }
-  return { pm, pmLaunch, worker, workerLaunch }
+  /** A PM with no child yet, and the identity `worker` in being, so a give starts one. */
+  const aPmWithAGrant = async (
+    approvalMode: 'auto' | 'ask' = 'auto',
+  ): Promise<{ pm: string; pmLaunch: Launch }> => {
+    const { host, window, root, lastLaunch } = current()
+    const first = await host.createSession(
+      { provider: 'claude', profileId: 'worker', approvalMode: 'auto', cwd: root },
+      window,
+    )
+    // This one only sets the profile up: let its close finish, or `close` sits out two timeouts.
+    lastLaunch().letCloseFinish()
+    await host.close(first.sessionId, window)
+    return anotherPm(approvalMode)
+  }
+  const aPmAndItsWorker = async (approvalMode: 'auto' | 'ask' = 'auto') => {
+    const { lastLaunch, turnsIn } = current()
+    const { pm, pmLaunch } = await aPmWithAGrant(approvalMode)
+    const given = await callNewConversationGive(pmLaunch.toolset, 'worker', 'The work', 'the work')
+    expect(given.outcome, JSON.stringify(given)).toBe('ok')
+    const worker = given.agent as string
+    const workerLaunch = lastLaunch()
+    if (approvalMode === 'auto') {
+      await waitFor(() => turnsIn(worker) > 0, 'the brief’s turn to end')
+    }
+    return { pm, pmLaunch, worker, workerLaunch }
+  }
+  return { anotherPm, aPmWithAGrant, aPmAndItsWorker }
 }
 
 export function addressedGive<To, Profile>(to: To, profile: Profile, title: string, brief: string) {
