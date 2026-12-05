@@ -1,6 +1,6 @@
 import { lstat, mkdir, readdir, readFile, rename, utimes, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { THEME_READ_FILES, type ThemeReadFiles } from '../../src/main/themes/files'
 import { ACTIVE_THEME_FILE, writeActiveTheme } from '../../src/main/themes/state'
 import { themeProblem } from '../../src/main/themes/words'
@@ -18,6 +18,12 @@ import {
   anOriginal,
   noLeftovers,
 } from './a-theme-held-for-a-moment.fixture'
+
+// The themes' own retries skip their pauses here (an atomic write still waits);
+// `recovery/files.test.ts` proves the schedule.
+vi.mock('@brobot2/runtime/atomic-write', async (original) =>
+  (await import('./without-pauses')).withoutPauses(await original()),
+)
 
 beforeEach(setUp)
 afterEach(cleanUp)

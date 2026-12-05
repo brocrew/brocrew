@@ -1,6 +1,6 @@
 import { lstat, mkdir, readdir, readFile, rename, utimes, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { THEME_READ_FILES, type ThemeReadFiles } from '../../src/main/themes/files'
 import { ACTIVE_THEME_FILE, writeActiveTheme } from '../../src/main/themes/state'
 import { themeProblem } from '../../src/main/themes/words'
@@ -13,6 +13,12 @@ import { setUp, cleanUp, fixture, held, anOriginal } from './a-theme-held-for-a-
  * built on a built-in the app cannot read right now is said so, and a low-contrast saved theme read
  * while the system refuses it. The shared fixture is `a-theme-held-for-a-moment.fixture.ts`.
  */
+
+// The themes' own retries skip their pauses here (an atomic write still waits);
+// `recovery/files.test.ts` proves the schedule.
+vi.mock('@brobot2/runtime/atomic-write', async (original) =>
+  (await import('./without-pauses')).withoutPauses(await original()),
+)
 
 beforeEach(setUp)
 afterEach(cleanUp)
