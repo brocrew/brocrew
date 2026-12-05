@@ -39,7 +39,7 @@ import type { SessionSlot } from './session-slot'
 import type { ModelCatalogues } from '../../models/catalogues'
 import type { CurrentProviderLimitFacts } from '../current-provider-limit-facts'
 import type { RuntimeHostDeps } from '../host-dependencies'
-import type { KeyAnswer } from '../../connections/key-refusals'
+import type { KeyAnswer } from '../../connections'
 
 /** What ProviderCredentials reaches in RuntimeHost, each read only when called. */
 interface ProviderCredentialsHost {

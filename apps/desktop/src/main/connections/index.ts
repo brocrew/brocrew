@@ -87,6 +87,7 @@ export {
 export { codexConnectionInputs, type CodexConnectionDesktopSeams } from './codex/desktop'
 export { keyPolicies, loginReaders } from './kinds'
 export type { ConnectionKeys } from './keys'
+export type { KeyAnswer } from './key-refusals'
 export { reachedByTheProgramLogin } from './program-login'
 export { ownStandingOf, type SavedKeys, type OwnStanding } from './saved-key-standing'
 export { codexStartOnTheFolder } from './codex/subscription'
