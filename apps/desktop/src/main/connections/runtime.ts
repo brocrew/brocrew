@@ -35,14 +35,6 @@ export function aKeyIsSaved(
   }
 }
 
-/** Whether the connection a running session captured takes a key. */
-export function itsConnectionTakesAKey(
-  deps: Pick<RuntimeHostDeps, 'apiKeys' | 'door'>,
-  session: { readonly provider: Provider; readonly connection: ProviderConnection },
-): boolean {
-  return aKeyIsSaved(deps, session.provider, session.connection)
-}
-
 export function freshConnectionId(
   deps: { readonly store: Pick<RuntimeHostDeps['store'], 'modelChoiceOf'> },
   provider: Provider,

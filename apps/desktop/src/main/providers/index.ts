@@ -190,8 +190,6 @@ export function doorOverModules(
           return method === 'api-key'
     return undefined
   }
-  // The program's login is built in, so no connection added or removed changes what it reaches.
-  const reached = new Map<Provider, ReadonlySet<string>>()
   const keyRefusals = new KeyRefusals()
   return {
     connections: { list, kinds },
@@ -202,14 +200,7 @@ export function doorOverModules(
         keys,
         keyRefusals,
       ),
-    reachedByTheProgramLogin: (provider) => {
-      let ids = reached.get(provider)
-      if (!ids) {
-        ids = reachedByTheProgramLogin(bound(provider).list())
-        reached.set(provider, ids)
-      }
-      return ids
-    },
+    reachedByTheProgramLogin: (provider) => reachedByTheProgramLogin(bound(provider).list()),
     chosen: (provider, connectionId) => {
       // A conversation recorded with no connection names none to run on.
       if (connectionId === null) throw new ProviderConnectionUnavailable()
