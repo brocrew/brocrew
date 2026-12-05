@@ -3,12 +3,7 @@ import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import {
-  applyEvent,
-  createTranscript,
-  type ToolItem,
-  type TranscriptState,
-} from '../src/renderer/src/lib/transcript'
+import { applyEvent, type TranscriptState } from '../src/renderer/src/lib/transcript'
 import { joinsARun } from '../src/renderer/src/lib/tool-runs'
 import {
   A_PERSON_ADDRESSED,
@@ -21,6 +16,7 @@ import {
 } from '../src/renderer/src/lib/outgoing-card'
 import { tookOnForPerson } from '../src/main/runtime/agent-tool-answer-words'
 import { pieceLine } from '../src/shared/piece-called'
+import { CLAUDE, CODEX, inventoryOf, result, foldingWith, tool } from './lib/give-card-fixture'
 
 /**
  * # 🔴 UI-003 · a request its conversation took on for the person, drawn as a card
@@ -46,29 +42,11 @@ import { pieceLine } from '../src/shared/piece-called'
 
 const here = dirname(fileURLToPath(import.meta.url))
 
-const CLAUDE = { prefix: 'mcp__', separator: '__' }
-const CODEX = { prefix: '', separator: '__' }
-
-const inventory = (naming = CLAUDE): TranscriptEvent =>
-  ({
-    type: 'tool_inventory',
-    naming,
-    declared: {
-      server: 'brobot',
-      tools: [
-        { name: 'take_on_work', description: '', parameters: [] },
-        { name: 'give_work', description: '', parameters: [] },
-        { name: 'reply_to_parent', description: '', parameters: [] },
-      ],
-    },
-    published: null,
-  }) as unknown as TranscriptEvent
+const inventory = (naming = CLAUDE) =>
+  inventoryOf(['take_on_work', 'give_work', 'reply_to_parent'], naming)
 
 const call = (id: string, args: Record<string, unknown>, name = 'mcp__brobot__take_on_work') =>
   ({ type: 'tool_call', id, name, summary: JSON.stringify(args).slice(0, 200) }) as TranscriptEvent
-
-const result = (id: string, summary: string, ok = true): TranscriptEvent =>
-  ({ type: 'tool_result', id, summary, ok }) as TranscriptEvent
 
 const TITLE = 'Test shared memory'
 /** ⚑ A brief well past the 200 the arguments are cut at. */
@@ -99,20 +77,7 @@ const TOOK = (label = 'W1.7', title = TITLE) =>
     200,
   )
 
-const fold = (events: readonly TranscriptEvent[]): TranscriptState => {
-  const state = createTranscript()
-  for (const event of events) applyEvent(state, event)
-  return state
-}
-
-const tool = (state: TranscriptState, callId: string): ToolItem => {
-  const found = state.items.find(
-    (item): item is ToolItem & (typeof state.items)[number] =>
-      item.kind === 'tool' && item.callId === callId,
-  )
-  expect(found, `no tool row for ${callId}`).toBeDefined()
-  return found as ToolItem
-}
+const fold = foldingWith(applyEvent)
 
 const cardOf = (events: readonly TranscriptEvent[], callId = 'c1'): OutgoingCardReading => {
   const item = tool(fold(events), callId)

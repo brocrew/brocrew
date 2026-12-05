@@ -14,18 +14,22 @@ import {
 import type { AgentIdentity } from '../../src/shared/runtime-ipc'
 import type { WorkEdge } from '../../src/shared/who-called-whom'
 
-/** What the tests of the give and new-brief cards share: the cast, the rows and the reading. */
+/** What the transcript tests of the outgoing cards share: the cast, the rows and the reading. */
 
 export const CLAUDE = { prefix: 'mcp__', separator: '__' }
 export const CODEX = { prefix: '', separator: '__' }
 
 /** The inventory a session is told, naming the tools it was handed. */
-export const inventoryOf = (tools: readonly string[], naming = CLAUDE): TranscriptEvent =>
+export const inventoryOf = (
+  tools: readonly string[],
+  naming = CLAUDE,
+  server = 'brobot',
+): TranscriptEvent =>
   ({
     type: 'tool_inventory',
     naming,
     declared: {
-      server: 'brobot',
+      server,
       tools: tools.map((name) => ({ name, description: '', parameters: [] })),
     },
     published: null,
@@ -38,6 +42,44 @@ export const TITLE = 'Make the rail say what the card says'
 
 export const result = (id: string, summary: string, ok = true): TranscriptEvent =>
   ({ type: 'tool_result', id, summary, ok }) as TranscriptEvent
+
+/** A tool row that carries its arguments whole. */
+export const wholeCall = (
+  id: string,
+  name: string,
+  args: Record<string, unknown> = {},
+): TranscriptEvent =>
+  ({ type: 'tool_call', id, name, summary: JSON.stringify(args) }) as TranscriptEvent
+
+/**
+ * ⚑ **D-016 · a piece given to this conversation, as its own ledger holds it** — the brief, a turn
+ * relayed from the giver (whose identity it names), then the owner's `work_given` row (whose
+ * conversation it names): the idle branch's order.
+ */
+export const givenRows = (
+  piece: string,
+  label: string,
+  givenBy: string,
+  givenByProfile: string | null,
+): TranscriptEvent[] => [
+  {
+    type: 'user_turn',
+    text: 'the brief',
+    relayedFrom: givenBy,
+    relayedFromProfile: givenByProfile,
+    piece,
+    label,
+  } as TranscriptEvent,
+  {
+    type: 'work_given',
+    piece,
+    label,
+    parent: 'work_root',
+    givenBy,
+    title: 'the work',
+    brief: 'the brief',
+  } as TranscriptEvent,
+]
 
 /** The provider's tool row: the arguments as JSON, cut at 200 as both adapters cut them. */
 export const cutCall = (id: string, args: Record<string, unknown>, name: string) => {
@@ -64,10 +106,10 @@ export const edge = (label: string, piece: string, to = OWNER): WorkEdge => ({
   endedAt: null,
 })
 
-export const IDS = [
-  { id: 'aid:brobot', slug: 'brobot', displayName: 'BroBot' },
-  { id: 'aid:dev', slug: 'dev', displayName: 'Ayo' },
-] as unknown as AgentIdentity[]
+export const ident = (slug: string, displayName: string | null): AgentIdentity =>
+  ({ id: `aid:${slug}`, slug, displayName }) as unknown as AgentIdentity
+
+export const IDS = [ident('brobot', 'BroBot'), ident('dev', 'Ayo')]
 
 /** Folds events through the given transcript door, which differs between the tests. */
 export const foldingWith =
