@@ -20,6 +20,7 @@ function fixture(provider: Provider) {
     effort: 'medium',
     connectionId: `${provider}:sign-in`,
   })
+  world.anAgent('moss', 'normal', provider)
   const host = world.aHost()
   const deps = Reflect.get(host, 'deps') as RuntimeHostDeps
   deps.listConnections = () =>
@@ -47,15 +48,34 @@ function fixture(provider: Provider) {
 }
 
 for (const provider of ['claude', 'codex'] as const) {
-  it(`${provider}: launch choices keep the agent connection but offer nothing that is not set up`, async () => {
-    const { host } = fixture(provider)
+  it(`${provider}: an agent's own connection stays offered when its check finds no sign-in`, async () => {
+    const { host, auth } = fixture(provider)
     const choices = await host.providerLaunchChoices(provider, 'fern')
-    expect(choices).toMatchObject({
-      ready: false,
-      defaultConnectionId: `${provider}:sign-in`,
-      connections: [],
-    })
+    expect(choices).toMatchObject({ ready: false, defaultConnectionId: `${provider}:sign-in` })
+    expect(choices.connections?.map((row) => [row.id, row.auth])).toEqual([
+      [`${provider}:sign-in`, await auth.mock.results[0]?.value],
+    ])
     expect(host.sessionIds).toEqual([])
+  })
+
+  it(`${provider}: an unrecorded sign-in with no login is not offered`, async () => {
+    const { host } = fixture(provider)
+    const choices = await host.providerLaunchChoices(provider, 'moss')
+    expect(choices).toMatchObject({ ready: false, connections: [] })
+  })
+
+  it(`${provider}: a conversation's recorded connection stays offered whatever is missing`, async () => {
+    const { host } = fixture(provider)
+    vi.spyOn(host, 'apiKeyStatus').mockResolvedValue({
+      provider,
+      set: false,
+      inUse: false,
+      setAt: null,
+    })
+    for (const method of ['sign-in', 'api-key']) {
+      const choices = await host.providerLaunchChoices(provider, 'moss', `${provider}:${method}`)
+      expect(choices.connections?.map((row) => row.id)).toEqual([`${provider}:${method}`])
+    }
   })
 
   it.each([
@@ -77,8 +97,8 @@ for (const provider of ['claude', 'codex'] as const) {
         inUse: key,
         setAt: key ? 1 : null,
       })
-      for (const asked of [undefined, `${provider}:sign-in`, `${provider}:api-key`]) {
-        const choices = await host.providerLaunchChoices(provider, 'fern', asked)
+      for (const asked of [undefined, ...offered.map((method) => `${provider}:${method}`)]) {
+        const choices = await host.providerLaunchChoices(provider, 'moss', asked)
         expect(choices.connections?.map((row) => row.id)).toEqual(
           offered.map((method) => `${provider}:${method}`),
         )

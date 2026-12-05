@@ -181,6 +181,20 @@ describe('the launch’s Keychain read does not block, and a shortage still thro
     await expect(defaultKeychainReaderForALaunch()).resolves.toBeNull()
   })
 
+  it('a check’s read rejects with the exit alone for any failure but a missing item', async () => {
+    answerWith(Object.assign(new Error('Command failed: security'), { code: 44 }))
+    await expect(defaultKeychainReaderForALaunch('rejects')).resolves.toBeNull()
+    answerWith(Object.assign(new Error('Fictional Keychain output.'), { code: 128 }))
+    await expect(defaultKeychainReaderForALaunch('rejects')).rejects.toMatchObject({
+      message: 'The macOS Keychain could not be read (exit 128).',
+    })
+  })
+
+  it('a launch’s read still takes any failed read as no login', async () => {
+    answerWith(Object.assign(new Error('Command failed: security'), { code: 128 }))
+    await expect(defaultKeychainReaderForALaunch()).resolves.toBeNull()
+  })
+
   it('🔴 a machine that ran short rejects with it, whether Node says so later or at once', async () => {
     const later = Object.assign(new Error('spawn security EAGAIN'), { code: 'EAGAIN' })
     answerWith(later)

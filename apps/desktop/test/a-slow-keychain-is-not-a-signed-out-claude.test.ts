@@ -44,3 +44,18 @@ describe('a Claude sign-in check whose Keychain read does not answer in time', (
     expect(await check()).toMatchObject({ state: 'absent', why: 'no-login' })
   })
 })
+
+describe('a Claude sign-in check whose Keychain read fails', () => {
+  it.each([{ code: 128 }, { code: 36 }, { code: 'ENOENT' }])(
+    'says it could not check and warns with the exit alone ($code)',
+    async ({ code }) => {
+      const warned = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      keychainEnds({ killed: false, code, stderr: 'Fictional Keychain output.' })
+      expect(await check()).toEqual({ state: 'unknown', reason: "Couldn't check the sign-in." })
+      expect(warned.mock.calls).toEqual([
+        [`The macOS Keychain could not be read (exit ${code}).`],
+      ])
+      warned.mockRestore()
+    },
+  )
+})
