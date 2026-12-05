@@ -88,6 +88,7 @@ export { reachedByTheProgramLogin } from './program-login'
 export { ownStandingOf, type SavedKeys, type OwnStanding } from './saved-key-standing'
 export { codexStartOnTheFolder } from './codex/subscription'
 export { ProviderConnectionUnavailable }
+export { unrecordedRanOn, type Unrecorded } from './unrecorded'
 export { registeredKinds } from './kinds'
 export type { CodexKeySeam } from './codex/key-login'
 

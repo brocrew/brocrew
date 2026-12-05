@@ -760,7 +760,7 @@ export class ModelCatalogues {
     // into it. So without this line, merely rendering a launcher for a name somebody was still
     // typing would bring a profile into existence and provision a credential for it: exactly the
     // *"asking a question wrote a credential to disk"* defect `098`'s review found on the auth path,
-    // reintroduced through the menu. `createProviderAuthOps` puts the same rule on its own door.
+    // reintroduced through the menu. The sign-in check keeps the same rule on its own door.
     //
     // Return `no-profile` explicitly while keeping the launcher's free-text field. A profile created by launch cannot yet supply a catalogue; that differs from a provider refusing to list models.
     if (!this.profiles().includes(askIn)) {

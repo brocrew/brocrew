@@ -36,7 +36,7 @@ const sink: RuntimeEventSink = {
 }
 
 /** With `keys`, this computer holds no sign-in, and an unasked choice reads them for a saved one. */
-function fixture(keys?: ApiKeys) {
+function fixture(keys?: ApiKeys, signInHeld = false) {
   world = aServiceWorld()
   const native = new FakeProviderSessions()
   const homeOf = syntheticProviderHome(() => world.folder)
@@ -65,7 +65,7 @@ function fixture(keys?: ApiKeys) {
           provider,
           connectionId,
           keySaved: keys?.status(provider).set === true,
-          ...(keys ? { signInHeld: () => false } : {}),
+          ...(keys ? { signInHeld: () => signInHeld } : {}),
         }),
     },
     prepareLaunch: async (profileId: string, connection: ProviderConnection) => {
@@ -78,23 +78,24 @@ function fixture(keys?: ApiKeys) {
   })
   const modules = { claude: bound('claude'), codex: bound('codex') } as unknown as ProviderModules
   let serial = 0
+  const door = doorOverModules(
+    modules,
+    { list: () => [], kinds: () => [] },
+    (provider, connectionId) => removedProviderConnection(world.db, provider, connectionId),
+    () => 0,
+    { status: (provider, connectionId) => keys!.status(provider, connectionId) },
+  )
   host = new RuntimeHost({
     ...neutralHostDeps(() => world.folder),
     store: world.store,
-    door: doorOverModules(
-      modules,
-      { list: () => [], kinds: () => [] },
-      (provider, connectionId) => removedProviderConnection(world.db, provider, connectionId),
-      () => 0,
-      { status: (provider, connectionId) => keys!.status(provider, connectionId) },
-    ),
+    door,
     providerHomePath: homeOf,
     listProfiles: () => ['brobot', 'fern'],
     resolveCwd: () => world.folder,
     readProviderConfig: fixtureProviderConfig,
     newSessionId: () => `fictional-through-the-door-${++serial}`,
   })
-  return { launched, renewed }
+  return { launched, renewed, door, modules }
 }
 
 for (const provider of ['claude', 'codex'] as const) {
@@ -142,6 +143,32 @@ for (const provider of ['claude', 'codex'] as const) {
       await host.createSession({ provider, profileId: 'fern' }, sink)
       expect(f.launched.at(-1)).toBe(`${provider}:sign-in`)
       expect(world.store.connectionOf(sessionId)).toBe(`${provider}:api-key`)
+    } finally {
+      rmSync(folder, { recursive: true, force: true })
+    }
+  })
+
+  it(`${provider}: a launch says how its connection’s login renews, and a key has none`, async () => {
+    const f = fixture()
+    const added = addProviderConnection(world.db, { provider, name: 'Fictional harbour' })
+
+    const onSignIn = await f.door.launch(`${provider}:sign-in`, 'fern')
+    const onKey = await f.door.launch(added.id, 'fern')
+
+    expect(onSignIn.renewal).toBe(f.modules[provider].auth.renewal)
+    expect(onKey.renewal).toBeUndefined()
+  })
+
+  it(`${provider}: an older conversation’s answer carries when the key beside the sign-in was saved`, async () => {
+    const folder = mkdtempSync(join(tmpdir(), 'fictional-door-keys-'))
+    try {
+      const keys = await ApiKeys.open(folder)
+      expect(await keys.set(provider, 'sk-fictional-door-key-0000000000')).toBeNull()
+
+      expect(fixture(keys, true).door.unrecorded(provider)).toEqual({
+        connectionId: `${provider}:sign-in`,
+        keySince: { connectionId: `${provider}:api-key`, since: keys.status(provider).setAt },
+      })
     } finally {
       rmSync(folder, { recursive: true, force: true })
     }

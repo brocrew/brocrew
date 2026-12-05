@@ -1,5 +1,6 @@
 /// <reference types="electron-vite/node" />
 
+import type { AgentRuntime } from '@brobot2/runtime'
 import { withWorkerMemory } from '../worker-memory'
 import { CLAUDE_LAUNCH_SETTING_KEYS } from '@brobot2/runtime/claude'
 import { CODEX_LAUNCH_SETTING_KEYS } from '@brobot2/runtime/codex'
@@ -41,6 +42,8 @@ import {
   type ClaudeRuntimeConnectionSeams,
   type ComposedConnections,
   ProviderConnectionUnavailable,
+  unrecordedRanOn,
+  type Unrecorded,
 } from '../connections'
 import { prepareStateHome } from './home'
 import { createCodexModule, writeCodexSettings, type CodexRuntimeSeams } from './codex'
@@ -50,7 +53,6 @@ import type { DesktopProviderContext } from './desktop-context'
 import type { ApiKeyCheck } from '../../shared/runtime-ipc'
 import { orderedProgramVersions } from './program-policy'
 import type { ProviderAuthOps } from './auth-operations'
-import { unrecordedRanOn, type Unrecorded } from '../connections/unrecorded'
 import type {
   HomeAuthOperations,
   ProviderHomePaths,
@@ -517,7 +519,5 @@ export async function startSettingsLocator() {
   const { default: start } = await import('./claude/local-settings-locator.worker?nodeWorker')
   return withWorkerMemory('settings-locator', () => start({}))
 }
-
-import type { AgentRuntime } from '@brobot2/runtime'
 
 export type { ProviderAuthOps } from './auth-operations'

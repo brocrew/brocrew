@@ -483,8 +483,8 @@ export class ProviderCredentials {
    * ⚠️ **The home is resolved by the ops, not by `prepareProviderHome`** (review findings 4/17/19).
    * That function is the SESSION-launch path and copies a credential as a side effect, so asking a
    * question used to write one — and on a machine with no `~/.codex/auth.json` it threw instead of
-   * answering `absent`, which is the one state this exists to distinguish. See
-   * `createProviderAuthOps` for the directory-only provisioning that replaced it.
+   * answering `absent`, which is the one state this exists to distinguish. A check now makes
+   * the folder only.
    *
    * Bounded, like every other provider round trip in this file: for Codex the check spawns a real
    * app-server, and a spawn that hangs must become "could not ask" rather than a promise the

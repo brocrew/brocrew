@@ -39,7 +39,7 @@ import { findClaudeProgramHere } from '../src/main/providers/claude/program'
  *    keeps it from this computer's own sign-in. It checks the probe and BroBot's reading of the
  *    answer, and says what a sign-in nobody can name answers.
  *  - `BROBOT_ACCOUNT_PROBE=login pnpm run probe:account-info` — ⚠️ **on this computer's Claude Code
- *    sign-in**, handed over as BroBot hands it (`provider-homes.ts`' `createProviderRuntime`), to the
+ *    sign-in**, handed over as BroBot hands it, to the
  *    Claude Code BroBot would run, in a scratch folder under `/tmp` that it deletes after. Only the
  *    person whose sign-in it is runs this one.
  */
@@ -113,7 +113,7 @@ interface Launch {
   readonly providerHome: string
 }
 
-/** On this computer's sign-in, in `root`: the same readers and program as `createProviderRuntime`. */
+/** On this computer's sign-in, in `root`: the same readers and program as the app's launch. */
 async function onTheLogin(root: string, noted: Noted): Promise<Launch> {
   const managed = join(root, 'provider-homes')
   const providerHome = join(managed, 'claude')
