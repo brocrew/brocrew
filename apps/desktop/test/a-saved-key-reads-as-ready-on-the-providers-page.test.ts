@@ -277,3 +277,30 @@ for (const provider of ['claude', 'codex'] as const) {
     expect(row?.auth).not.toMatchObject({ login: 'api-key' })
   })
 }
+
+for (const provider of ['claude', 'codex'] as const) {
+  it(`${provider}: a gesture that names no connection means the sign-in, whichever kind is listed first`, async () => {
+    const f = fixture(provider, true)
+    const deps = Reflect.get(f.host, 'deps') as RuntimeHostDeps
+    const reprovision = vi.fn(() => 'replaced' as const)
+    const kind = (name: string, secret: boolean) => ({
+      id: `${provider}-${name}`,
+      label: name,
+      fields: secret ? [{ name: 'key', label: 'API key', secret: true }] : [],
+      signIn: !secret,
+      connectionId: `${provider}:${name}`,
+    })
+    deps.door = {
+      ...deps.door,
+      connections: {
+        ...deps.door.connections,
+        kinds: () => [kind('api-key', true), kind('sign-in', false)],
+      },
+      programLogin: { ...deps.door.programLogin!, reprovision },
+    }
+
+    await f.host.reprovisionProviderAuth(provider, 'fern')
+
+    expect(reprovision.mock.calls[0]?.at(-1)).toMatchObject({ id: `${provider}:sign-in` })
+  })
+}

@@ -618,7 +618,8 @@ export class HomeLaunchesAndSignIns {
     const { door } = this.deps
     const named =
       connectionId ??
-      door.connections.kinds(provider).find((kind) => kind.connectionId !== undefined)?.connectionId
+      door.connections.kinds(provider).find((kind) => !kind.fields.some((one) => one.secret))
+        ?.connectionId
     return door.chosen(provider, named)
   }
 
