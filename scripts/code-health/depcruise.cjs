@@ -133,6 +133,32 @@ module.exports = {
         ...kind,
       },
     })),
+    // Connections owns each connection's key, sign-in and folder. It is reached through one entry,
+    // `connections/index.ts`, and only by the door and composition: every other import of its files
+    // from outside is in the baseline, and the count can only go down. The rules stop imports only:
+    // a provider that handles a key or sign-in by itself is not seen here.
+    {
+      name: 'connections-internals-not-imported',
+      severity: 'error',
+      from: { path: '^apps/desktop/src/', pathNot: '^apps/desktop/src/main/connections/' },
+      to: {
+        path: '^apps/desktop/src/main/connections/',
+        pathNot: '^apps/desktop/src/main/connections/index\\.ts$',
+      },
+    },
+    {
+      name: 'connections-entry-only-for-the-door-and-composition',
+      severity: 'error',
+      from: {
+        path: '^apps/desktop/src/',
+        pathNot: [
+          '^apps/desktop/src/main/connections/',
+          '^apps/desktop/src/main/providers/index\\.ts$',
+          '^apps/desktop/src/main/runtime-host-composition\\.ts$',
+        ],
+      },
+      to: { path: '^apps/desktop/src/main/connections/index\\.ts$' },
+    },
     layer('main-not-to-renderer-or-preload', 'main', 'renderer|preload'),
     layer('preload-not-to-main-or-renderer', 'preload', 'main|renderer'),
     layer('renderer-not-to-main-or-preload', 'renderer', 'main|preload'),

@@ -140,6 +140,54 @@ for (const [name, importer, target, rule] of [
     'apps/desktop/src/main/runtime/reply-rails.ts',
     'storage-not-to-engine',
   ],
+  [
+    'the door imports the Connections entry',
+    'apps/desktop/src/main/providers/index.ts',
+    'apps/desktop/src/main/connections/index.ts',
+    null,
+  ],
+  [
+    'composition imports the Connections entry',
+    'apps/desktop/src/main/runtime-host-composition.ts',
+    'apps/desktop/src/main/connections/index.ts',
+    null,
+  ],
+  [
+    'app core imports the Connections entry',
+    'apps/desktop/src/main/runtime/host.ts',
+    'apps/desktop/src/main/connections/index.ts',
+    'connections-entry-only-for-the-door-and-composition',
+  ],
+  [
+    'the door imports a private Connections file',
+    'apps/desktop/src/main/providers/index.ts',
+    'apps/desktop/src/main/connections/secrets.ts',
+    'connections-internals-not-imported',
+  ],
+  [
+    'a provider reaches into Connections',
+    'apps/desktop/src/main/providers/codex/native.ts',
+    'apps/desktop/src/main/connections/secrets.ts',
+    'connections-internals-not-imported',
+  ],
+  [
+    'Connections imports its own files',
+    'apps/desktop/src/main/connections/index.ts',
+    'apps/desktop/src/main/connections/secrets.ts',
+    null,
+  ],
+  [
+    'a kind of connection runs its own runtime',
+    'apps/desktop/src/main/connections/claude/subscription.ts',
+    'packages/runtime/src/claude.ts',
+    null,
+  ],
+  [
+    'a Claude kind runs the Codex runtime',
+    'apps/desktop/src/main/connections/claude/subscription.ts',
+    'packages/runtime/src/codex.ts',
+    'claude-not-to-other-provider',
+  ],
 ]) {
   test(`provider import policy: ${name}`, () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'provider-boundary-'))
