@@ -21,9 +21,9 @@ import {
 } from '../src/main/connections/secrets'
 import { theCheapestModel } from '../src/main/connections/claude/api-key'
 import { askTheProvider } from '../src/main/providers/index'
-import { prepareProviderHome } from '../src/main/connections/homes'
 import { prepareCodexHome } from '../src/main/connections/codex/by-connection'
 import type { CodexKeySeam } from '../src/main/connections/codex/key-login'
+import { providerModulesIn } from './helpers/provider-modules-in'
 
 /**
  * API keys: the keys file, the provider check, and the Codex home's stamp. No test here holds a
@@ -351,12 +351,17 @@ describe('prepareProviderHome with a key', () => {
     rmSync(userData, { recursive: true, force: true })
   })
 
-  const seams = (extra: object = {}) => ({
-    provisionHome: (_root: string, home: string): void => {
-      mkdirSync(home, { recursive: true })
-    },
-    ...extra,
-  })
+  const provisionHome = (_root: string, home: string): void => {
+    mkdirSync(home, { recursive: true })
+  }
+  const codexHome = (codex: { key: CodexKeySeam; provisionCodexAuth: (home: string) => void }) =>
+    providerModulesIn(userData, { codex: { provisionHome, ...codex } }).codex.home.prepare(
+      'default',
+    )
+  const claudeHome = async (key: () => string | null) =>
+    await providerModulesIn(userData, { claude: { provisionHome, key } }).claude.home.prepare(
+      'default',
+    )
 
   it('Codex home preparation copies its sign-in without reading or applying the saved key', async () => {
     const original = JSON.stringify({ auth_mode: 'chatgpt' })
@@ -367,11 +372,7 @@ describe('prepareProviderHome with a key', () => {
       return { ok: true, authMethod: 'apikey' }
     })
     const seam: CodexKeySeam = { current, change: changes }
-    const home = await prepareProviderHome(
-      userData,
-      { profileId: 'default', provider: 'codex' },
-      seams({ codexKey: seam, provisionCodexAuth: copied }),
-    )
+    const home = await codexHome({ key: seam, provisionCodexAuth: copied })
     expect(current).not.toHaveBeenCalled()
     expect(changes).not.toHaveBeenCalled()
     expect(copied).toHaveBeenCalledExactlyOnceWith(home)
@@ -382,11 +383,7 @@ describe('prepareProviderHome with a key', () => {
   it('…and with no key, the copied login is laid down as before', async () => {
     const copied = vi.fn()
     const seam: CodexKeySeam = { current: () => null, change: vi.fn() }
-    await prepareProviderHome(
-      userData,
-      { profileId: 'default', provider: 'codex' },
-      seams({ codexKey: seam, provisionCodexAuth: copied }),
-    )
+    await codexHome({ key: seam, provisionCodexAuth: copied })
     expect(copied).toHaveBeenCalledTimes(1)
     expect(seam.change).not.toHaveBeenCalled()
   })
@@ -414,23 +411,11 @@ describe('prepareProviderHome with a key', () => {
   })
 
   it('a Claude launch with a key set needs no login; one whose key can’t be used refuses, never falling back', async () => {
-    await expect(
-      prepareProviderHome(
-        userData,
-        { profileId: 'default', provider: 'claude' },
-        seams({ apiKey: () => KEY }),
-      ),
-    ).resolves.toEqual(expect.any(String))
+    await expect(claudeHome(() => KEY)).resolves.toEqual(expect.any(String))
 
-    const error = await prepareProviderHome(
-      userData,
-      { profileId: 'default', provider: 'claude' },
-      seams({
-        apiKey: () => {
-          throw new ApiKeyUnreadableError('claude')
-        },
-      }),
-    ).catch((e: unknown) => e)
+    const error = await claudeHome(() => {
+      throw new ApiKeyUnreadableError('claude')
+    }).catch((e: unknown) => e)
     expect(error).toBeInstanceOf(AuthUnavailableError)
     expect((error as Error).message).toContain('Saved key can’t be read')
   })

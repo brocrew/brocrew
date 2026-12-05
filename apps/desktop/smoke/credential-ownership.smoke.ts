@@ -12,8 +12,9 @@ import {
 } from '../../../scripts/lib/personal-home-guard.mjs'
 import { NO_DISCOVERY } from '../src/main/adopt/discover-sessions'
 import { NULL_SESSION_STORE } from '../test/lib/null-session-store'
-import { createProviderAuthOps } from '../src/main/connections/homes'
-import { RuntimeHost } from '../src/main/runtime/runtime-host'
+import { providerAuthFromModules } from '../src/main/providers'
+import { RuntimeHost } from '../test/helpers/test-host'
+import { providerModulesIn } from '../test/helpers/provider-modules-in'
 
 /**
  * ⛔ **A `codex app-server` that outlives the gesture that spawned it** (185, from 182 H2).
@@ -157,7 +158,9 @@ function hostWith(userData: string, codex: string): RuntimeHost {
       authNote: null,
       files: [],
     }),
-    providerAuth: createProviderAuthOps(userData, { codexCommand: () => codex }),
+    providerAuth: providerAuthFromModules(
+      providerModulesIn(userData, { codexCommand: () => codex }),
+    ),
     // Prevent browser side effects: `signInProvider` calls `openExternal` without awaiting
     // it. Although this probe stops at `initialize`, a real `shell.openExternal` would still
     // open a browser.

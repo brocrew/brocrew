@@ -118,7 +118,7 @@ describe('SignInPanel — the two ways out, and the difference between them (098
 
   it('⚠️ never offers a remedy the host would refuse — the copy button is its own capability', async () => {
     // A review finding: the copy button used to render unconditionally, so a Claude user with an
-    // expired machine login was shown "Copy my machine sign-in" — a gesture `createProviderAuthOps`
+    // expired machine login was shown "Copy my machine sign-in" — a gesture `providerAuthFromModules`
     // throws on outright, because Claude keeps no credential in the profile home to copy into.
     const claude = await render({
       ...base,

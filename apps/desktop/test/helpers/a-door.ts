@@ -86,6 +86,12 @@ export function aDoor(
 
 /** The separate pieces an older host test gives in place of a door. */
 export interface DoorPieces {
+  createRuntime?(provider: Provider): AgentRuntime
+  prepareProviderHome?(
+    provider: Provider,
+    profileId: string,
+    connectionId?: string,
+  ): string | Promise<string>
   connectionFor?: DoorOfTheHost['chosen']
   removedConnection?: DoorOfTheHost['removed']
   listConnections?: DoorOfTheHost['recorded']

@@ -21,8 +21,9 @@ import {
   type BundledCodex,
 } from '../src/main/providers/codex/program'
 import { providerVersionsReader } from './helpers/provider-versions-reader'
-import { createProviderRuntime } from '../src/main/connections/homes'
 import { readableError } from '../src/renderer/src/lib/session-record'
+import { codexStartOnTheFolder } from '../src/main/connections/codex/subscription'
+import { providerModulesIn } from './helpers/provider-modules-in'
 
 const here = dirname(fileURLToPath(import.meta.url))
 
@@ -379,7 +380,7 @@ describe('bundled codex binary', () => {
   })
 
   describe('the resolved command reaches the actual spawn', () => {
-    it('createProviderRuntime threads codexCommand into the process that starts', async () => {
+    it('the Codex module threads codexCommand into the process that starts', async () => {
       // The thunk-count test proves codexCommand is CALLED; this proves the value is what SPAWNS.
       // Without it, a codex branch that called the thunk and discarded the result — falling back
       // to the default bare-`codex` transport — would pass every unit test in the repo. The
@@ -387,11 +388,16 @@ describe('bundled codex binary', () => {
       // resolver → seams → runtime → transport → spawn path without a POSIX shell witness.
       const recorder = process.execPath
 
-      const runtime = createProviderRuntime('codex', {
+      const runtime = providerModulesIn(scratch, {
         codexCommand: () => recorder,
         claudeProgram: () => {
           throw new Error('a Codex launch never asks for Claude Code')
         },
+      }).codex.runtimeFor({
+        connectionId: '',
+        revision: 0,
+        folder: scratch,
+        start: codexStartOnTheFolder,
       })
       // The factory is the runtime's spawn seam — private to TS, but invoking it IS the spawn,
       // and reaching it here beats driving a full handshake against a fake app-server.

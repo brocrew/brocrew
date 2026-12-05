@@ -4,10 +4,11 @@ import { expect, it } from 'vitest'
 import { NO_DISCOVERY } from '../src/main/adopt/discover-sessions'
 import { NULL_SESSION_STORE } from '../test/lib/null-session-store'
 import { findClaudeProgramHere } from '../src/main/providers/claude/program'
-import { createProviderRuntime } from '../src/main/connections/homes'
-import { RuntimeHost } from '../src/main/runtime/runtime-host'
+import { claudeStartAtEachLaunch } from '../src/main/connections/claude/by-connection'
+import { RuntimeHost } from '../test/helpers/test-host'
 import { RecordingSink as WindowSink } from '../test/lib/host-fixture'
 import { runEvidence, runScratch } from '../../../packages/runtime/smoke/run-paths'
+import { providerModulesIn } from '../test/helpers/provider-modules-in'
 
 /**
  * 257 §3 · ⛔ **Two conversations at once, on two profiles, delivered to two surfaces.**
@@ -117,16 +118,20 @@ it(
       discoverSessions: NO_DISCOVERY,
       nativeTranscriptPath: () => null,
       exportDirectory: () => join(userData, 'exports'),
-      createRuntime: (provider) =>
-        createProviderRuntime(provider, {
-          codexCommand: () => {
-            throw new Error('this probe runs Claude only')
-          },
+      createRuntime: (provider) => {
+        if (provider !== 'claude') throw new Error('this probe runs Claude only')
+        return providerModulesIn(userData, {
           // The Claude Code a development checkout runs, found by the app's own lookup.
           claudeProgram: () => findClaudeProgramHere({ isPackaged: false, given: undefined }).path,
-        }),
+        }).claude.runtimeFor({
+          connectionId: '',
+          revision: 0,
+          folder: userData,
+          start: claudeStartAtEachLaunch({}),
+        })
+      },
       // ⛔ Two real, separate per-profile homes — the isolation the concurrency claim is about. They
-      // are created here rather than by `prepareProviderHome`'s production path so that nothing this
+      // are created here rather than by the production home preparation so that nothing this
       // probe does can reach the managed root under the real `userData`.
       prepareProviderHome: (provider, profileId) => {
         const home = join(userData, 'provider-homes', profileId, provider)

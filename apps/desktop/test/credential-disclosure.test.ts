@@ -15,7 +15,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { capabilitiesFor, SUPPORTED_PROVIDERS } from '@brobot2/runtime'
 import { shareCodexSignIn } from '@brobot2/runtime/codex'
 import type { Provider } from '@brobot2/shared'
-import { prepareProviderHome } from '../src/main/connections/homes'
+import { providerModulesIn } from './helpers/provider-modules-in'
 
 /**
  * 329 · **The credential disclosure answers to the code that does the copying.**
@@ -31,7 +31,7 @@ import { prepareProviderHome } from '../src/main/connections/homes'
  *
  * `ProviderCapabilities.homeCredential` is a claim about behaviour: *"agents on one account share
  * one sign-in"* on one provider, *"nothing of yours is written into it"* on the other. ⚑ **So the
- * gate runs the behaviour** — the real `prepareProviderHome` and the real `shareCodexSignIn`,
+ * gate runs the behaviour** — the real home preparation and the real `shareCodexSignIn`,
  * against temp directories — and asserts the declaration matches
  * what happened. A declaration that drifted from the code goes red here rather than on a screen.
  *
@@ -75,15 +75,11 @@ async function providersThatProvisionACredential(): Promise<Provider[]> {
   const reached: Provider[] = []
   for (const provider of SUPPORTED_PROVIDERS) {
     const userData = temp('userdata')
-    await prepareProviderHome(
-      userData,
-      { profileId: 'default', provider },
-      {
-        provisionCodexAuth: () => void reached.push(provider),
-        // Nothing here may read the machine Keychain; the branch under test is the one that asks.
-        claudeAuthHealth: () => ({ ok: true }),
-      },
-    )
+    await providerModulesIn(userData, {
+      codex: { provisionCodexAuth: () => void reached.push(provider) },
+      // Nothing here may read the machine Keychain; the branch under test is the one that asks.
+      claude: { health: () => ({ ok: true }) },
+    })[provider].home.prepare('default')
   }
   return reached
 }
@@ -117,11 +113,9 @@ describe('🔴 the declaration answers to the code (329)', () => {
       // ⚑ The REAL function, no credential seam — its Claude branch writes nothing and this is the
       // assertion that says so. `claudeAuthHealth` is stubbed because the alternative is reading the
       // machine Keychain, which is the one thing a test may not do.
-      const home = await prepareProviderHome(
-        userData,
-        { profileId: 'default', provider },
-        {
-          claudeAuthHealth: () => ({ ok: true }),
+      const home = await providerModulesIn(userData, {
+        claude: { health: () => ({ ok: true }) },
+        codex: {
           // ⛔ **A REFUSING seam, not an absent one** (found reviewing 329's own diff). This loop is
           // only for providers that provision nothing; without this, a provider that started
           // reaching the credential writer would fall through to the real `provisionCodexAuth` and
@@ -134,7 +128,7 @@ describe('🔴 the declaration answers to the code (329)', () => {
             )
           },
         },
-      )
+      })[provider].home.prepare('default')
       // Positive first: the folder really was created, so the emptiness below is about a place that
       // exists rather than about a path nothing ever made.
       expect(statSync(home).isDirectory(), `${provider} home`).toBe(true)

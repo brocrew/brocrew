@@ -101,7 +101,6 @@ import { createSessionStore, type SessionStore } from '../src/main/db/session-st
 import { RuntimeHost } from './helpers/test-host'
 import { type ToolName } from '../src/main/runtime/agent-tools'
 import { executeRuntimeCommand, withoutItsClassName } from '../src/main/runtime/ipc'
-import { prepareProviderHome } from '../src/main/connections/homes'
 import { describeUnavailable } from '../src/main/runtime/session-unavailable'
 import { readableError } from '../src/renderer/src/lib/session-record'
 import { ProviderDouble, anOpenGate, type ResumeGate } from './lib/provider-double'
@@ -110,6 +109,7 @@ import {
   aSpawnThatRanOutOf,
 } from '../../../packages/runtime/test/fixtures/a-spawn-that-failed'
 import { callAs } from './helpers/call-tool'
+import { providerModulesIn } from './helpers/provider-modules-in'
 
 /**
  * # 🔴 710 · R52 — a shortage at a person's own New Conversation is a person's sentence
@@ -230,15 +230,13 @@ describe('710 · R52 — a person whose machine ran short', () => {
       prepareProviderHome: async (provider: Provider, profileId?: string) => {
         if (homeFails !== undefined) throw homeFails()
         if (theRealHome) {
-          return await prepareProviderHome(
-            userData,
-            { profileId: profileId ?? 'default', provider },
-            // ⛔ the one seam that keeps a credential out: the copy reads a TEMP file
-            {
+          // ⛔ the one seam that keeps a credential out: the copy reads a TEMP file
+          return await providerModulesIn(userData, {
+            codex: {
               provisionCodexAuth: (home) =>
                 provisionCodexAuth(home, { sourceAuthPath: codexSource }),
             },
-          )
+          })[provider].home.prepare(profileId ?? 'default')
         }
         const home = join(userData, 'provider-homes', profileId ?? 'default', provider)
         mkdirSync(home, { recursive: true })

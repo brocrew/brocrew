@@ -10,13 +10,11 @@ import { openDatabase, type AppDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { DEFAULT_PROFILE_ID } from '../src/main/profiles'
-import {
-  createProviderAuthOps,
-  deriveProviderHome,
-  prepareProviderHome,
-} from '../src/main/connections/homes'
+import { deriveProviderHome } from '../src/main/connections/homes'
 import { RuntimeHost, type RuntimeEventSink } from './helpers/test-host'
 import { oneRuntimePerProvider } from './lib/hosts-over-a-scratch-database'
+import { providerAuthFromModules } from '../src/main/providers'
+import { providerModulesIn } from './helpers/provider-modules-in'
 
 /**
  * # ⛔ A conversation of ANY profile lives in the one home folder (D-016a, commit 2)
@@ -66,8 +64,10 @@ describe('a credential gesture is keyed by the home it writes (D-016a)', () => {
   })
 
   /** The real ops over a deliberately absent codex binary, so nothing is ever launched. */
-  const ops = (): ReturnType<typeof createProviderAuthOps> =>
-    createProviderAuthOps(userData, { codexCommand: () => join(userData, 'no-such-codex') })
+  const ops = (): ReturnType<typeof providerAuthFromModules> =>
+    providerAuthFromModules(
+      providerModulesIn(userData, { codexCommand: () => join(userData, 'no-such-codex') }),
+    )
 
   it('the credential key of a gesture is the home under the one folder, for either provider and for the default profile too', async () => {
     // Every Codex agent's sign-in is the workspace's one, in BroBot's own home.
@@ -112,17 +112,13 @@ describe('an ended conversation is read from its own profile’s home (D-016a)',
   let asked: string[]
 
   async function realHome(provider: Provider, profileId: string): Promise<string> {
-    return await prepareProviderHome(
-      dir,
-      { profileId, provider },
-      // No credential is read and no directory is made here (the test lays its own files down):
-      // the path is what is under test.
-      {
-        provisionHome: () => {},
-        provisionCodexAuth: () => {},
-        claudeAuthHealth: () => ({ ok: true }),
-      },
-    )
+    // No credential is read and no directory is made here (the test lays its own files down):
+    // the path is what is under test.
+    const provisionHome = (): void => {}
+    return await providerModulesIn(dir, {
+      claude: { provisionHome, health: () => ({ ok: true }) },
+      codex: { provisionHome, provisionCodexAuth: () => {} },
+    })[provider].home.prepare(profileId)
   }
 
   /**

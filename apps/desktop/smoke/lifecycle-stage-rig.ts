@@ -16,7 +16,7 @@ import {
   type SessionStore,
 } from '../src/main/db/session-store'
 import { NO_DISCOVERY } from '../src/main/adopt/discover-sessions'
-import { RuntimeHost } from '../src/main/runtime/runtime-host'
+import { RuntimeHost } from '../test/helpers/test-host'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { resourcesRoot } from '../src/main/resources/resources'
 import { composeProfileBundle, thisConversationSpans } from '../src/main/runtime/factory-text'

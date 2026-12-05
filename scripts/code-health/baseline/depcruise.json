@@ -125,7 +125,7 @@
   "not-to-unresolvable|scripts/gates/plugin-v2/reload-source/fixture.mjs|../../../apps/desktop/src/main/db/connection.ts",
   "not-to-unresolvable|scripts/gates/plugin-v2/reload-source/fixture.mjs|../../../apps/desktop/src/main/db/migrate.ts",
   "not-to-unresolvable|scripts/gates/plugin-v2/reload-source/fixture.mjs|../../../apps/desktop/src/main/db/session-store.ts",
-  "not-to-unresolvable|scripts/gates/plugin-v2/reload-source/fixture.mjs|../../../apps/desktop/src/main/runtime/runtime-host.ts",
+  "not-to-unresolvable|scripts/gates/plugin-v2/reload-source/fixture.mjs|../../../apps/desktop/test/helpers/test-host.ts",
   "not-to-unresolvable|scripts/gates/plugin-v2/reload-source/fixture.mjs|../../../packages/runtime/src/claude/claude-runtime.ts",
   "not-to-unresolvable|scripts/gates/plugin-v2/reload-source/fixture.mjs|../../../packages/runtime/src/internal/async-queue.ts",
   "not-to-unresolvable|scripts/gates/plugin-v2/reload-source/main-app-controller.mjs|../../../apps/desktop/src/main/runtime/runtime-host.ts",

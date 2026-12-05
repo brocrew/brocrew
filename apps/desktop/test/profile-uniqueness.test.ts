@@ -16,14 +16,12 @@ import {
   listProfileIds,
   listProviderHomes,
 } from '../src/main/profiles'
-import {
-  createProviderAuthOps,
-  deriveProviderHome,
-  prepareProviderHome,
-} from '../src/main/connections/homes'
+import { deriveProviderHome } from '../src/main/connections/homes'
 import { RuntimeHost } from './helpers/test-host'
 import { NULL_SESSION_STORE } from './lib/null-session-store'
 import { DEFAULT_PROFILE_ID, profileAlreadyNamed } from '../src/shared/runtime-ipc'
+import { providerAuthFromModules } from '../src/main/providers'
+import { providerModulesIn } from './helpers/provider-modules-in'
 
 /**
  * ⛔ **Profile uniqueness, enforced where the caller will not be a person** (187 §1, from 168 M5).
@@ -80,13 +78,12 @@ describe('a profile name is unique at the boundary — since 417, the only place
 
   /** The real provisioning: a launch is what CREATES a profile, so the directory has to land. */
   async function realHome(provider: Provider, profileId: string): Promise<string> {
-    return await prepareProviderHome(
-      userData,
-      { profileId, provider },
-      // Only the CREDENTIAL seams are stubbed. `provisionHome` is the real one: the whole subject
-      // here is what is on disk afterwards.
-      { provisionCodexAuth: () => {}, claudeAuthHealth: () => ({ ok: true }) },
-    )
+    // Only the CREDENTIAL seams are stubbed. `provisionHome` is the real one: the whole subject
+    // here is what is on disk afterwards.
+    return await providerModulesIn(userData, {
+      claude: { health: () => ({ ok: true }) },
+      codex: { provisionCodexAuth: () => {} },
+    })[provider].home.prepare(profileId)
   }
 
   function buildHost(
@@ -368,8 +365,10 @@ describe('a profile name is unique at the boundary — since 417, the only place
      * ⛔ **A read-looking question created identity**, and a gesture that then FAILED left the
      * directory behind: `homeFor` provisions before the transport is built, and nothing rolls back.
      */
-    const ops = (): ReturnType<typeof createProviderAuthOps> =>
-      createProviderAuthOps(userData, { codexCommand: () => join(userData, 'no-such-codex') })
+    const ops = (): ReturnType<typeof providerAuthFromModules> =>
+      providerAuthFromModules(
+        providerModulesIn(userData, { codexCommand: () => join(userData, 'no-such-codex') }),
+      )
 
     /** The profile directories really on disk, by their real dirent spelling, once each. */
     const spellings = (): string[] => [

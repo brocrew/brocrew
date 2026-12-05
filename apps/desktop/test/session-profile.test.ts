@@ -13,8 +13,9 @@ import type { AppDatabase } from '../src/main/db/connection'
 import type { SessionStore } from '../src/main/db/session-store'
 import { runtimeCommandSchema } from '../src/main/runtime/ipc'
 import { DEFAULT_PROFILE_ID, HOME_FOLDER } from '../src/main/profiles'
-import { deriveProviderHome, prepareProviderHome } from '../src/main/connections/homes'
+import { deriveProviderHome } from '../src/main/connections/homes'
 import type { RuntimeEventSink, RuntimeHostDeps } from '../src/main/runtime/runtime-host'
+import { providerModulesIn } from './helpers/provider-modules-in'
 
 /**
  * A profile is the shared-vs-isolated memory boundary: it picks the provider home, and the home
@@ -47,16 +48,12 @@ describe('session profile', () => {
   const scratch = hostsOverAScratchDatabase('brobot2-profile-')
 
   async function realHome(provider: Provider, profileId: string): Promise<string> {
-    const home = await prepareProviderHome(
-      dir,
-      { profileId, provider },
-      // Nothing is written and no credential is read: the path is what is under test.
-      {
-        provisionHome: () => {},
-        provisionCodexAuth: () => {},
-        claudeAuthHealth: () => ({ ok: true }),
-      },
-    )
+    // Nothing is written and no credential is read: the path is what is under test.
+    const provisionHome = (): void => {}
+    const home = await providerModulesIn(dir, {
+      claude: { provisionHome, health: () => ({ ok: true }) },
+      codex: { provisionHome, provisionCodexAuth: () => {} },
+    })[provider].home.prepare(profileId)
     homes.push(home)
     return home
   }

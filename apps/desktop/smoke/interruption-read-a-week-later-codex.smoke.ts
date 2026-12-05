@@ -15,21 +15,22 @@ import { openDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore } from '../src/main/db/session-store'
 import { NO_DISCOVERY } from '../src/main/adopt/discover-sessions'
-import { RuntimeHost } from '../src/main/runtime/runtime-host'
+import { RuntimeHost } from '../test/helpers/test-host'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { agentToolsFor } from '../src/main/runtime/agent-tools'
 import { providerHomesRoot } from '../src/main/profiles'
-import { deriveProviderHome, prepareProviderHome } from '../src/main/connections/homes'
+import { deriveProviderHome } from '../src/main/connections/homes'
 import { bundledCodexTransportFactory } from '../../../packages/runtime/smoke/bundled-codex'
 import { runEvidence, runScratch } from '../../../packages/runtime/smoke/run-paths'
 import { RecordingSink as Recorder } from '../test/lib/host-fixture'
 import { codexOnItsSignIn } from './codex-on-its-sign-in'
+import { providerModulesIn } from '../test/helpers/provider-modules-in'
 
 /**
  * 443 relay 1: the same criterion-8 observation through the product's live Codex path.
  *
  * The app-owned copy-once credential provisioning is deliberately named: this probe calls the
- * same app-layer `prepareProviderHome` function as main and the lifecycle runner, into this
+ * same app-layer home preparation as main and the lifecycle runner, into this
  * invocation's isolated home. That function owns the ancestry-checked copy-once
  * `provisionCodexAuth` call. The probe never reads or copies a credential itself and removes that
  * home after joining its own provider processes.
@@ -186,7 +187,7 @@ it(
       exportDirectory: () => join(userData, 'exports'),
       createRuntime: (): AgentRuntime => codexOnItsSignIn(observedTransport(taps), codexAuthHealth),
       prepareProviderHome: (provider, profileId) =>
-        prepareProviderHome(userData, { profileId, provider }),
+        providerModulesIn(userData)[provider].home.prepare(profileId),
       providerHomePath: (provider, profileId) =>
         deriveProviderHome(userData, { profileId, provider }),
       providerHomesRoot: () => providerHomesRoot(userData),

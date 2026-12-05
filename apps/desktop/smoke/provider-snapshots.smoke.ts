@@ -38,7 +38,7 @@ import { readSessionInstructions } from '../src/main/runtime/instructions'
 import { toolsToldInTextFor } from '../src/main/runtime/agent-tools'
 import { profileBundleSpans, thisConversationSpans } from '../src/main/runtime/factory-text'
 import { publishProfileBundle } from '../src/main/runtime/profile-bundle'
-import { RuntimeHost } from '../src/main/runtime/runtime-host'
+import { RuntimeHost } from '../test/helpers/test-host'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { brobotWorkspace, workspaceOwnFilesIn } from '../src/main/runtime/workspace'
 import {

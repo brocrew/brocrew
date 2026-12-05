@@ -16,11 +16,7 @@ import { applyMigrations } from '../src/main/db/migrate'
 import { eventTrimWriter, trimOldEvents } from '../src/main/db/event-retention'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { DEFAULT_PROFILE_ID } from '../src/main/profiles'
-import {
-  createProviderAuthOps,
-  deriveProviderHome,
-  prepareProviderHome,
-} from '../src/main/connections/homes'
+import { deriveProviderHome } from '../src/main/connections/homes'
 import { RuntimeHost } from './helpers/giver-notice-host'
 import type { CodexSignIn } from '../src/main/providers/codex/types'
 import {
@@ -31,6 +27,8 @@ import {
 import type { RuntimeEventMessage } from '../src/shared/runtime-ipc'
 import { agentCallerId } from '../src/main/runtime/agent-tools'
 import { neutralHostDeps, RecordingSink } from './lib/host-fixture'
+import { providerAuthFromModules } from '../src/main/providers'
+import { providerModulesIn } from './helpers/provider-modules-in'
 
 // Fictional sign-ins are compared by digest so failures never print their contents.
 
@@ -101,13 +99,10 @@ describe('a Codex give refused after its profile changed account carries on once
     mkdirSync(ownHome(), { recursive: true, mode: 0o700 })
     writeFileSync(join(ownHome(), 'auth.json'), BROBOTS_OWN_BEFORE, { mode: 0o600 })
     let counter = 0
-    const seams = {
-      claudeAuthHealth: async () => ({ ok: true }),
-    }
-    const ops = createProviderAuthOps(userData, {
-      codexCommand: () => join(userData, 'no-codex-is-run'),
-      ...seams,
-    })
+    const claude = { health: async () => ({ ok: true }) }
+    const ops = providerAuthFromModules(
+      providerModulesIn(userData, { codexCommand: () => join(userData, 'no-codex-is-run') }),
+    )
     aSignIn = () => Promise.reject(new Error('no sign-in is staged'))
     host = new RuntimeHost({
       store: (store = createSessionStore(db)),
@@ -120,10 +115,8 @@ describe('a Codex give refused after its profile changed account carries on once
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => (provider === 'codex' ? codex : new AClaude(claudes)),
       prepareProviderHome: (provider, profileId) =>
-        prepareProviderHome(
-          userData,
-          { profileId: profileId ?? DEFAULT_PROFILE_ID, provider },
-          seams,
+        providerModulesIn(userData, { claude })[provider].home.prepare(
+          profileId ?? DEFAULT_PROFILE_ID,
         ),
       providerHomePath: (provider, profileId) =>
         deriveProviderHome(userData, { profileId, provider }),

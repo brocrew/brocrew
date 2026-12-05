@@ -18,8 +18,8 @@
     },
     {
       "path": "fixture.mjs",
-      "bytes": 23893,
-      "sha256": "18ee8f5f3d9a3679f058f64a9a7910c13df65c679889a0085b653faeb145de8f",
+      "bytes": 23886,
+      "sha256": "6878a6fd5158a7ecd13575203bb9949af780d86f0739169a4e4c2b372e7d5ccb",
       "name": "fixture.mjs"
     },
     {
@@ -30,5 +30,5 @@
     }
   ],
   "actualSDK": null,
-  "modulePinsSha256": "80cf25cd2052fd0f333e39b13e333e1dff590708054a1dac7e9ac9c17b012558"
+  "modulePinsSha256": "2619e2f4a7e4f24f1353150a15aeb199b6775c17daa07cc21a0e351a3ad6e2c6"
 }

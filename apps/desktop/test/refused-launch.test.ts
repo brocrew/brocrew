@@ -9,10 +9,11 @@ import type { Provider } from '@brobot2/shared'
 import { NULL_SESSION_STORE } from './lib/null-session-store'
 import { executeRuntimeCommand } from '../src/main/runtime/ipc'
 import { HOME_FOLDER, listProfileIds } from '../src/main/profiles'
-import { deriveProviderHome, prepareProviderHome } from '../src/main/connections/homes'
+import { deriveProviderHome } from '../src/main/connections/homes'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { RuntimeHost } from './helpers/test-host'
 import { DEFAULT_PROFILE_ID, type CwdVerdict } from '../src/shared/runtime-ipc'
+import { providerModulesIn } from './helpers/provider-modules-in'
 
 /**
  * ⛔ **A launch that is refused must leave nothing behind** (203, from 195 H4).
@@ -45,14 +46,12 @@ describe('203 · a refused launch provisions nothing (195 H4)', () => {
 
   /** The real provisioning, with only the credential SOURCE swapped for a fixture. */
   async function realHome(provider: Provider, profileId: string): Promise<string> {
-    return await prepareProviderHome(
-      userData,
-      { profileId, provider },
-      {
+    return await providerModulesIn(userData, {
+      claude: { health: () => ({ ok: true }) },
+      codex: {
         provisionCodexAuth: (home) => provisionCodexAuth(home, { sourceAuthPath: personalAuth }),
-        claudeAuthHealth: () => ({ ok: true }),
       },
-    )
+    })[provider].home.prepare(profileId)
   }
 
   function buildHost(): RuntimeHost {

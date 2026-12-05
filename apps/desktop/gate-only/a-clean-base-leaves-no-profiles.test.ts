@@ -19,12 +19,12 @@ import {
   listProfileIds,
   providerHomesRoot,
 } from '../src/main/profiles'
-import { prepareProviderHome } from '../src/main/connections/homes'
 import {
   fixture,
   mustNameScratch,
   removeFixtures,
 } from '../../../scripts/test/fixtures/a-planted-user-data.mjs'
+import { providerModulesIn } from '../test/helpers/provider-modules-in'
 
 /**
  * 🔴 **What `pnpm clean-base` does to the launcher's profile menu — asked of the product** (352).
@@ -268,7 +268,7 @@ describe('a clean base that leaves no profiles standing (352)', () => {
 
   /**
    * ⚑ **`352` §2.2 asks for the re-provision to be asserted, not assumed** — and this is the
-   * session-launch path itself: `prepareProviderHome` is what every Codex conversation goes through,
+   * session-launch path itself: home preparation is what every Codex conversation goes through,
    * and its credential seam is pointed at a synthetic file so nothing here reads `~/.codex`.
    */
   it('⚑ the first Codex conversation after a clean base copies the machine credential back', async () => {
@@ -278,11 +278,9 @@ describe('a clean base that leaves no profiles standing (352)', () => {
 
     const source = join(dirname(userData), 'machine-codex-auth.json')
     writeFileSync(source, MACHINE_CREDENTIAL)
-    const home = await prepareProviderHome(
-      userData,
-      { profileId: DEFAULT_PROFILE_ID, provider: 'codex' },
-      { provisionCodexAuth: (at) => provisionCodexAuth(at, { sourceAuthPath: source }) },
-    )
+    const home = await providerModulesIn(userData, {
+      codex: { provisionCodexAuth: (at) => provisionCodexAuth(at, { sourceAuthPath: source }) },
+    }).codex.home.prepare(DEFAULT_PROFILE_ID)
 
     expect(readFileSync(join(home, 'auth.json'), 'utf8')).toBe(MACHINE_CREDENTIAL)
     expect(statSync(join(home, 'auth.json')).mode & 0o777, 'pinned 0600 regardless of umask').toBe(
@@ -316,11 +314,9 @@ describe('a clean base that leaves no profiles standing (352)', () => {
     // measured the COPY path, which is the opposite of this test's subject. ⚑ Read off
     // {@link HIS_PROFILES}, the one list that decides what the flag had to keep.
     const kept = HIS_PROFILES[0]
-    const home = await prepareProviderHome(
-      userData,
-      { profileId: kept, provider: 'codex' },
-      { provisionCodexAuth: (at) => provisionCodexAuth(at, { sourceAuthPath: source }) },
-    )
+    const home = await providerModulesIn(userData, {
+      codex: { provisionCodexAuth: (at) => provisionCodexAuth(at, { sourceAuthPath: source }) },
+    }).codex.home.prepare(kept)
 
     expect(
       readFileSync(join(home, 'auth.json'), 'utf8'),

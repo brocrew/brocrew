@@ -14,13 +14,11 @@ import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { codexCopyIdentityIn } from '@brobot2/runtime/codex'
 import { DEFAULT_PROFILE_ID } from '../src/main/profiles'
-import {
-  createProviderAuthOps,
-  deriveProviderHome,
-  prepareProviderHome,
-} from '../src/main/connections/homes'
+import { deriveProviderHome } from '../src/main/connections/homes'
 import { aFictionalHome } from './lib/a-fictional-home'
 import { stopKeepingCodexSignInsInStep } from '../../../packages/runtime/src/codex/shared-sign-in'
+import { providerAuthFromModules } from '../src/main/providers'
+import { providerModulesIn } from './helpers/provider-modules-in'
 
 interface FictionalSignIn {
   readonly auth_mode: 'chatgpt'
@@ -140,8 +138,7 @@ describe('Codex agents in a workspace share its one sign-in', () => {
   const homeOf = (profileId: string) =>
     deriveProviderHome(userData, { profileId, provider: 'codex' })
   const thisComputersOwn = () => join(fictional.home(), '.codex', 'auth.json')
-  const prepare = (profileId: string) =>
-    prepareProviderHome(userData, { profileId, provider: 'codex' })
+  const prepare = (profileId: string) => providerModulesIn(userData).codex.home.prepare(profileId)
   const holding = (profileId: string, one: FictionalSignIn) => {
     mkdirSync(homeOf(profileId), { recursive: true, mode: 0o700 })
     writeFileSync(join(homeOf(profileId), 'auth.json'), JSON.stringify(one), { mode: 0o600 })
@@ -192,7 +189,9 @@ describe('Codex agents in a workspace share its one sign-in', () => {
     holding(DEFAULT_PROFILE_ID, signIn('acct-fictional-one', 'key-own', '2026-11-22T09:00:00Z'))
     holding('farah', signIn('acct-fictional-one', 'key-farah', '2026-11-21T09:00:00Z'))
     holding('kofi', signIn('acct-fictional-two', 'key-kofi', '2026-11-20T09:00:00Z'))
-    const ops = createProviderAuthOps(userData, { codexCommand: () => join(userData, 'no-codex') })
+    const ops = providerAuthFromModules(
+      providerModulesIn(userData, { codexCommand: () => join(userData, 'no-codex') }),
+    )
 
     // Every way BroCrew has had of putting a sign-in in a home: a start, the check before each
     // turn, a person's re-copy, and the replacement after a refusal.
@@ -248,7 +247,9 @@ describe('Codex agents in a workspace share its one sign-in', () => {
     const fresh = signIn('acct-fictional-one', 'key-fresh', '2026-11-24T01:00:00Z')
 
     // A sign-in that could not start leaves the agent on the workspace's sign-in.
-    const ops = createProviderAuthOps(userData, { codexCommand: () => join(userData, 'no-codex') })
+    const ops = providerAuthFromModules(
+      providerModulesIn(userData, { codexCommand: () => join(userData, 'no-codex') }),
+    )
     await expect(ops.signIn('codex', 'farah')).rejects.toThrow()
     expect(keyIn('farah')).toBe(keyIn(DEFAULT_PROFILE_ID))
     // What Codex's own sign-in leaves in BroBot's own home, where every sign-in runs.
@@ -269,7 +270,9 @@ describe('Codex agents in a workspace share its one sign-in', () => {
     holding(DEFAULT_PROFILE_ID, signIn('acct-fictional-one', 'key-own', '2026-11-20T08:00:00Z'))
     holding('kofi', signIn('acct-fictional-two', 'key-kofi', '2026-11-21T08:00:00Z'))
     await prepare('kofi')
-    const ops = createProviderAuthOps(userData, { codexCommand: () => join(userData, 'no-codex') })
+    const ops = providerAuthFromModules(
+      providerModulesIn(userData, { codexCommand: () => join(userData, 'no-codex') }),
+    )
     await expect(ops.signIn('codex', 'kofi')).rejects.toThrow()
     await prepare('kofi')
     const held = JSON.parse(
