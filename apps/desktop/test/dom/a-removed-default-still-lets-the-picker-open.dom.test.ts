@@ -140,9 +140,7 @@ it.each(['claude', 'codex'] as const)(
 
     m.q('send-prompt').click()
     await settle()
-    expect(started).toHaveBeenCalledWith(
-      expect.objectContaining({ connectionId: spareOf(provider) }),
-    )
+    expect(started.mock.calls[0]?.[0]).toMatchObject({ connectionId: spareOf(provider) })
   },
 )
 
