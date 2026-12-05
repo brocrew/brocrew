@@ -75,21 +75,6 @@ function pendingSignIn(withdraw: () => void): ProviderSignIn {
   }
 }
 
-/**
- * The two keys the process-wide registry knows, spelled in one place (293 §2).
- *
- * ⚠️ **Namespaced, because one flat map now holds both** — a credential home is an absolute path and
- * a sign-in key is `codex` or `claude:<profile>`, so a collision needs a profile called after a
- * directory. Prefixing costs nothing and removes the argument.
- */
-function oauthPortKey(provider: Provider, profileId: string): string {
-  return `oauth:${providerDefinitions[provider].signInKey(profileId)}`
-}
-
-function credentialHomeKey(home: string): string {
-  return `credential:${home}`
-}
-
 /** A switch belongs to one home even when OAuth ports are shared. */
 function profileSignInKey(provider: Provider, profileId: string): string {
   return `${provider}:${profileId}`
@@ -113,9 +98,7 @@ function refusedLoginKey(provider: Provider, login: string): string {
 
 export {
   AUTH_CHECK_TIMEOUT_MS,
-  credentialHomeKey,
   ItsSignInMovedOn,
-  oauthPortKey,
   pendingSignIn,
   profileSignInKey,
   sessionSignInKey,

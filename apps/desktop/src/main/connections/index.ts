@@ -89,6 +89,12 @@ export { keyPolicies, loginReaders } from './kinds'
 export type { ConnectionKeys } from './keys'
 export type { KeyAnswer } from './key-refusals'
 export { reachedByTheProgramLogin } from './program-login'
+export {
+  claimedProgramLogin,
+  type AdmittedSignIn,
+  type ProgramLogin,
+  type SignInPorts,
+} from './sign-in-claims'
 export { ownStandingOf, type SavedKeys, type OwnStanding } from './saved-key-standing'
 export { codexStartOnTheFolder } from './codex/subscription'
 export { ProviderConnectionUnavailable }

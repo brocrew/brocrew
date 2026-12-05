@@ -12,7 +12,9 @@ import { compatibilityConnectionId, type Provider, type ProviderConnection } fro
 import type { UpdateProviderConnectionInput } from '../../src/shared/provider-connection-edit'
 import {
   preparedOnARenewedLogin,
+  programLoginOver,
   type DoorOfTheHost,
+  type ProviderAuthOps,
   type HostDoor,
 } from '../../src/main/providers/index'
 import type { RuntimeHostDeps } from '../../src/main/runtime/runtime-host'
@@ -208,7 +210,7 @@ export function aDoor(
 
 /** The separate pieces an older host test gives in place of a door. */
 export interface DoorPieces extends KeyPieces {
-  providerAuth?: HostDoor['programLogin']
+  providerAuth?: ProviderAuthOps
   loginRenewal?: (provider: Provider) => LoginRenewalOperations | undefined
   updateConnectionMetadata?(input: UpdateProviderConnectionInput): ProviderConnection
   createRuntime?(provider: Provider): AgentRuntime
@@ -249,7 +251,8 @@ export function withADoor(
     providerAuth,
     ...host
   } = deps
-  const programLogin = providerAuth === undefined ? {} : { programLogin: providerAuth }
+  const programLogin =
+    providerAuth === undefined ? {} : { programLogin: programLoginOver(providerAuth) }
   if (asked === undefined && given !== undefined)
     return { ...host, door: { ...given, ...programLogin } }
   const connectionFor: DoorOfTheHost['chosen'] =

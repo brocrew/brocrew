@@ -15,7 +15,7 @@ import {
 } from '../src/main/connections/records'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { executeRuntimeCommand } from '../src/main/runtime/ipc'
-import { claimResource } from '../src/main/runtime/held-resources'
+import { claimResource } from '../src/main/connections/held-resources'
 import { aServiceWorld, type AServiceWorld } from './helpers/a-service-world'
 import { neutralHostDeps, fixtureProviderConfig } from './lib/host-fixture'
 import { withADoor } from './helpers/a-door'

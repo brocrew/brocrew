@@ -44,6 +44,9 @@ import {
   ProviderConnectionUnavailable,
   unrecordedRanOn,
   type Unrecorded,
+  claimedProgramLogin,
+  type AdmittedSignIn,
+  type ProgramLogin,
 } from '../connections'
 import { prepareStateHome } from './home'
 import { createCodexModule, writeCodexSettings, type CodexRuntimeSeams } from './codex'
@@ -93,7 +96,7 @@ export type HostDoor = ReturnType<typeof createProviderDoor> & {
    */
   runsOnTheProgramLogin(provider: Provider, connectionId?: string): boolean
   /** The gestures on the program's own login; absent where the build has none. */
-  readonly programLogin?: ProviderAuthOps
+  readonly programLogin?: ProgramLogin
   /**
    * The provider's connections that a change to the program's own login reaches: a login moved,
    * refused or working. It says nothing about the ones left out.
@@ -243,7 +246,7 @@ export function doorOverModules(
       connectionId === undefined
         ? !keyCommands.saved(provider).set
         : runsOnAKey(connectionId) !== true,
-    programLogin: providerAuthFromModules(modules),
+    programLogin: programLoginOver(providerAuthFromModules(modules)),
     unrecorded: (provider) =>
       unrecordedRanOn(
         provider,
@@ -453,6 +456,15 @@ export function providerAuthFromModules(modules: ProviderModules): ProviderAuthO
   return forwardAuth(providerRecord((provider) => modules[provider].auth))
 }
 
+/** The program's logins behind their claims, with each provider's own port and refusal. */
+export function programLoginOver(ops: ProviderAuthOps): ProgramLogin {
+  return claimedProgramLogin(ops, {
+    key: (provider, profileId) => providerDefinitions[provider].signInKey(profileId),
+    conflict: (provider, holder, profileId) =>
+      providerDefinitions[provider].signInConflict(holder, profileId),
+  })
+}
+
 /** Keep optional program lookups bound without reading them during desktop composition. */
 export function providerProgramPathsFromModules(
   modules: ProviderModules,
@@ -529,3 +541,4 @@ export async function startSettingsLocator() {
 }
 
 export type { ProviderAuthOps } from './auth-operations'
+export type { AdmittedSignIn, ProgramLogin }

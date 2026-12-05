@@ -3,8 +3,10 @@ import type { LoginRenewalOperations } from '@brobot2/runtime/provider-module'
 import { compatibilityConnectionId, type Provider, type ProviderConnection } from '@brobot2/shared'
 import {
   preparedOnARenewedLogin,
+  programLoginOver,
   type DoorOfTheHost,
   type HostDoor,
+  type ProviderAuthOps,
 } from '../../src/main/providers/index'
 import {
   RuntimeHost as ProductRuntimeHost,
@@ -18,7 +20,7 @@ export * from '../../src/main/runtime/runtime-host'
 export type TestHostDeps = Omit<RuntimeHostDeps, 'door' | 'createRuntime' | 'prepareProviderHome'> &
   KeyPieces & {
     door?: RuntimeHostDeps['door']
-    providerAuth?: HostDoor['programLogin']
+    providerAuth?: ProviderAuthOps
     createRuntime?(provider: Provider): AgentRuntime
     prepareProviderHome?(
       provider: Provider,
@@ -68,7 +70,9 @@ export function doorOver(deps: TestHostDeps): HostDoor & DoorOfTheHost {
       connectionId === undefined
         ? !keys.saved(provider).set
         : recordOf(connectionId).authMethod !== 'api-key',
-    ...(deps.providerAuth === undefined ? {} : { programLogin: deps.providerAuth }),
+    ...(deps.providerAuth === undefined
+      ? {}
+      : { programLogin: programLoginOver(deps.providerAuth) }),
     chosen: (provider, recorded) =>
       door.chosen(
         provider,

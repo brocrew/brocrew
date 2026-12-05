@@ -1,9 +1,8 @@
 import { type Provider, type ProviderConnection, providerDescriptor } from '@brobot2/shared'
-import type { ResourceClaim } from '../held-resources'
 import type { ProviderSignInResult, RuntimeChangeMessage } from '../../../shared/runtime-ipc'
 import { pendingSignIn, SIGN_IN_TIMEOUT_MS, SIGN_IN_CANCEL_TIMEOUT_MS } from './sign-ins'
 import type { ProviderSignIn } from '@brobot2/runtime/provider-module'
-import { providerDefinitions, type ProviderAuthOps } from '../../providers'
+import { providerDefinitions, type AdmittedSignIn } from '../../providers'
 import type { Launch, LaunchRegistry } from '../launch-registry'
 import { withDeadline, type SessionHandle, RejectedSessionLaunch } from '@brobot2/runtime'
 import { type Caller, THE_APP_ITSELF, aPersonIsAsking } from '../conversation-caller'
@@ -48,17 +47,14 @@ export class Teardown {
   }
 
   /**
-   * The sign-in itself, once both reservations are held — split out so {@link signInProvider} can
-   * release the credential home on every path this method can leave by, including the timeout and
-   * the throw.
+   * The sign-in itself, once admitted. Every started flow is cancelled here, whatever way this
+   * method is left; that cancel is what lets its claims go.
    */
   async runSignIn(
-    ops: ProviderAuthOps,
+    admitted: AdmittedSignIn,
     provider: Provider,
     profileId: string,
     key: string,
-    port: ResourceClaim,
-    credential: ResourceClaim,
     connection?: ProviderConnection,
   ): Promise<ProviderSignInResult> {
     // ⛔ **The same door as a session start, and a quit closes it** (202, from 191 H1) — see
@@ -73,9 +69,7 @@ export class Teardown {
 
     let signIn: ProviderSignIn
     try {
-      signIn = await (connection === undefined
-        ? ops.signIn(provider, profileId, launch.signal)
-        : ops.signIn(provider, profileId, launch.signal, connection))
+      signIn = await admitted.start(launch.signal, connection)
     } catch (error) {
       this.host.signIns().delete(key) // the reservation must not outlive a start that never happened
       // Nothing survived the start, so there is nothing for ownership to wait on — `finish` with no
@@ -91,10 +85,7 @@ export class Teardown {
     if (launch.signal.aborted) {
       this.host.signIns().delete(key)
       this.host.forgetModels(provider, connection?.id)
-      // ⛔ **Both claims outlive this method** (293 §2). There is an app-server here and it is being
-      // torn down; the port is not free and the home may still receive an `auth.json` until that
-      // teardown really settles.
-      await this.cancelAndRelease(signIn, launch, port, credential)
+      await this.boundedCancel(signIn, launch)
       return { success: false, detail: 'canceled', state: { state: 'unknown', reason: 'canceled' } }
     }
     this.host.signIns().set(key, { profileId, signIn })
@@ -139,31 +130,8 @@ export class Teardown {
       this.host.forgetModels(provider, connection?.id)
       // Idempotent, reached on the timeout and throw paths too — and itself bounded, because the
       // thing being cancelled is exactly the app-server that may have stopped answering.
-      // 🔴 **THIS is 289 rank 4's first interleaving** (293 §2). Both claims used to be dropped
-      // here — the port immediately above this line, the credential home in the caller's `finally`
-      // three lines later — and both of those are BEFORE the app-server has gone. The arithmetic is
-      // `boundedCancel`'s own: the cancel may spend two seconds on the provider's ack and `close()`
-      // is 2 s + 2 s + 2 s after that, so the child is not due to be dead until about t+8 s while
-      // the caller stops waiting at t+3 s. Between those two moments a second sign-in could take
-      // port 1455 and a re-copy could write the same `auth.json` the dying flow is about to.
-      // ⚑ **The un-deadlined promise, deliberately** — the one `LaunchRegistry.finish` already
-      // holds, for the same reason it holds it: *"a bounded caller may stop waiting while ownership
-      // does not"*.
-      await this.cancelAndRelease(signIn, launch, port, credential)
+      await this.boundedCancel(signIn, launch)
     }
-  }
-
-  /** Cancel a sign-in's app-server and let both claims go only once that child is really gone. */
-  private async cancelAndRelease(
-    signIn: ProviderSignIn,
-    launch: Launch,
-    port: ResourceClaim,
-    credential: ResourceClaim,
-  ): Promise<void> {
-    const { teardown, bounded } = this.startCancel(signIn, launch)
-    port.release(teardown)
-    credential.release(teardown)
-    await bounded
   }
 
   /**

@@ -350,7 +350,7 @@ import { ReopenQueue } from './reopen-queue'
 import { type InstructionContext, type TheBuildRunning } from './factory-text'
 import { notesThatAppeared } from './memory-notes'
 import type { ProviderSignIn } from '@brobot2/runtime/provider-module'
-import type { ProviderAuthOps } from '../providers'
+import type { AdmittedSignIn } from '../providers'
 import type { GivenFolder } from '../../shared/work-folders'
 import { PROVIDER_NAME } from '../../shared/runtime-ipc'
 import type {
@@ -418,7 +418,6 @@ import {
 import type { SessionBundle } from '../archive/export-session'
 import type { TurnAsSent } from '../../shared/turn-as-sent'
 import { createLaunchRegistry, type Launch } from './launch-registry'
-import { type ResourceClaim } from './held-resources'
 import { joinLiveHosts, workRunningElsewhere, type LiveHost } from './live-hosts'
 import {
   type AdoptionReport,
@@ -904,7 +903,7 @@ export class RuntimeHost implements LiveHost {
    * than about the thing being contended.
    *
    * 🔴 **It is no longer the ADMISSION** (293 §2, from 289 rank 4). Admission is
-   * {@link claimResource} in `held-resources.ts`, which is process-wide and outlives a bounded
+   * Connections' process-wide claim (`door.programLogin.claimSignIn`), which outlives a bounded
    * cancel; this map is what a Cancel button in THIS host's windows reaches, which is correctly
    * host-local — a window belongs to one host. ⛔ **Two structures with one lifetime is drift, so
    * the rule is written down rather than assumed: the claim's span is a SUPERSET of this entry's,
@@ -11153,8 +11152,8 @@ export class RuntimeHost implements LiveHost {
       this.resumeSession(sessionId, sink, launchKey, because, page),
     providerLoginChanged: (provider, profileId) => this.providerLoginChanged(provider, profileId),
     forgetModels: (provider, connectionId) => this.forgetModels(provider, connectionId),
-    runSignIn: (ops, provider, profileId, key, port, credential, connection) =>
-      this.runSignIn(ops, provider, profileId, key, port, credential, connection),
+    runSignIn: (admitted, provider, profileId, key, connection) =>
+      this.runSignIn(admitted, provider, profileId, key, connection),
   })
 
   private rememberHomeLaunch(provider: Provider, profileId: string, launch: Launch): void {
@@ -11272,15 +11271,13 @@ export class RuntimeHost implements LiveHost {
   })
 
   private runSignIn(
-    ops: ProviderAuthOps,
+    admitted: AdmittedSignIn,
     provider: Provider,
     profileId: string,
     key: string,
-    port: ResourceClaim,
-    credential: ResourceClaim,
     connection?: ProviderConnection,
   ): Promise<ProviderSignInResult> {
-    return this.teardown.runSignIn(ops, provider, profileId, key, port, credential, connection)
+    return this.teardown.runSignIn(admitted, provider, profileId, key, connection)
   }
 
   cancelProviderSignIn(provider: Provider, profileId: string): Promise<void> {

@@ -1,6 +1,6 @@
 import { type Provider, type ProviderConnection, providerDescriptor } from '@brobot2/shared'
 import type { Launch, LaunchRegistry } from '../launch-registry'
-import { profileSignInKey, sessionSignInKey, credentialHomeKey, oauthPortKey } from './sign-ins'
+import { profileSignInKey, sessionSignInKey } from './sign-ins'
 import type {
   ProviderHomesReprovision,
   ProviderSignInResult,
@@ -20,9 +20,9 @@ import type { HostedSession } from './hosted-session'
 import {
   providerAuthPolicies,
   providerDefinitions,
-  type ProviderAuthOps,
+  type AdmittedSignIn,
+  type ProgramLogin,
 } from '../../providers/index'
-import { type ResourceClaim, claimResource } from '../held-resources'
 import type { ReopenedEvent } from '../../../shared/conversation-events'
 import type { WhatAReopenWaitsFor } from './reopens'
 import type { RuntimeHostDeps } from '../host-dependencies'
@@ -63,12 +63,10 @@ interface HomeLaunchesAndSignInsHost {
   providerLoginChanged(provider: Provider, profileId?: string): void
   forgetModels(provider: Provider, connectionId?: string): void
   runSignIn(
-    ops: ProviderAuthOps,
+    admitted: AdmittedSignIn,
     provider: Provider,
     profileId: string,
     key: string,
-    port: ResourceClaim,
-    credential: ResourceClaim,
     connection?: ProviderConnection,
   ): Promise<ProviderSignInResult>
 }
@@ -473,7 +471,7 @@ export class HomeLaunchesAndSignIns {
   }
 
   /**
-   * {@link ProviderAuthOps.replaceARefusedCopy}, under the admission a person's sign-in or re-copy
+   * {@link ProgramLogin.replaceARefusedCopy}, under the admission a person's sign-in or re-copy
    * takes: a gesture already changing that home leaves it alone. `copy` is the one Codex refused;
    * a home that holds another by now is left alone. `stillWanted` is asked again by the writer once
    * it holds the home's lock, which it may have waited for. Says whether a fresh copy is in place. The record names the profile and where the copy came from, and nothing of a sign-in.
@@ -488,17 +486,6 @@ export class HomeLaunchesAndSignIns {
   ): Promise<boolean> {
     const ops = this.deps.door.programLogin
     if (!ops || !this.deps.door.runsOnTheProgramLogin(provider, connection?.id)) return false
-    let credential: ResourceClaim
-    try {
-      credential = this.claimCredentialHome(
-        ops,
-        provider,
-        profileId,
-        'a refused copy’s replacement',
-      )
-    } catch {
-      return false
-    }
     try {
       const from = await (connection === undefined
         ? ops.replaceARefusedCopy(provider, profileId, copy, stillWanted)
@@ -514,7 +501,6 @@ export class HomeLaunchesAndSignIns {
       )
       return false
     } finally {
-      credential.release()
       this.host.forgetModels(provider, connection?.id)
     }
   }
@@ -528,86 +514,19 @@ export class HomeLaunchesAndSignIns {
   ): Promise<ReprovisionOutcome> {
     const ops = this.deps.door.programLogin
     if (!ops) throw new Error('this app build cannot re-copy provider sign-ins')
-    // 🔴 **The second writer, admitted through the same door as the first since 265 §2.** This method
-    // used to delegate immediately, consulting nothing — see {@link claimCredentialHome}.
-    const credential = this.claimCredentialHome(ops, provider, profileId, 'a re-copy')
     // ⛔ **A credential landing in this home is an auth change, so the menu for it is dropped**
     // (257 §2) — the same reason as {@link signInProvider}'s, and this is the other door that moves
     // one. ⚠️ AFTER the copy settles rather than before it: a probe that starts mid-copy would
     // otherwise memoize the old account's answer behind the new credential, and dropping the entry
     // last catches that one too. A refusal drops it as well, which costs one re-probe on the next
     // ask and is the cheaper direction to be wrong in.
-    //
-    // ⚠️ **The release below takes no `after`, and the asymmetry with the sign-in is the point**
-    // (293 §2). A re-copy owns no process: when `ops.reprovision` resolves the bytes are on disk and
-    // nothing is left that could still write to this home. A sign-in leaves an app-server behind,
-    // which is why that path holds its claim against the teardown instead.
     try {
       return await (newerOnly === undefined && connection === undefined
         ? ops.reprovision(provider, profileId)
         : ops.reprovision(provider, profileId, newerOnly, stillWanted, connection))
     } finally {
-      credential.release()
       this.host.forgetModels(provider, connection?.id)
     }
-  }
-
-  /**
-   * 🔴 **One admission for every gesture that can change what is signed in to a home** (265 §2, from
-   * 259 lens B finding 2).
-   *
-   * ## ⛔ What was unguarded
-   *
-   * {@link signIns} guarded `signInProvider` and nothing else, and
-   * {@link reprovisionProviderAuth} delegated straight through. Both resolve the same profile home:
-   * a re-copy takes the provider-home lock and atomically replaces `auth.json`, while the Codex
-   * app-server finishing an OAuth flow writes that same file and holds no filesystem lock at all. So
-   * both could be in flight at once and **either one's success result can be false** — a re-copy that
-   * reports `replaced` and is overwritten by the OAuth that lands after it, or a sign-in that probes
-   * account A as usable while a late re-copy leaves account B's machine credential on disk.
-   *
-   * ## ⚠️ Two wrong fixes the reviewer named, and why this is neither
-   *
-   * ⛔ **Not the component's `busy` flag.** That prevents two clicks in one living component; it is
-   * not a host invariant, and 191's window-lifetime gap hands a replacement renderer fresh local
-   * `idle` state while the old flow is still host-owned.
-   *
-   * ⛔ **Not 257's OAuth-port reservation.** That is provider-wide because the redirect port is, and
-   * a provider-wide OAuth reservation still does not serialize a writer that runs no OAuth. The key
-   * here is the CREDENTIAL HOME, which is the thing both writers actually write.
-   *
-   * ## ⚑ Refused rather than queued, in both directions
-   *
-   * 257's rule for the sign-in half is *"refused, never queued"* — a queued OAuth holds a browser tab
-   * open against a listener somebody else owns — and the re-copy half inherits it rather than
-   * carrying a second policy. A re-copy is short, so the sentence a person reads is one they can act
-   * on immediately; a sign-in is long, and the alternative to refusing it is a credential write
-   * landing behind their back. The message names the gesture that holds the home, never the path.
-   */
-  private claimCredentialHome(
-    ops: ProviderAuthOps,
-    provider: Provider,
-    profileId: string,
-    gesture: string,
-  ): ResourceClaim {
-    // ⚠️ **Resolved through the ops seam and not from a copy of the layout here.** The key has to be
-    // the same string for both writers, and the only way to guarantee that is for one thing to
-    // compute it. Synchronous, so nothing runs between deciding and claiming.
-    const home = ops.credentialHome(provider, profileId)
-    // 🔴 **Process-wide since 293 §2**, so a second `RuntimeHost` over the same home sees this claim
-    // instead of an empty private map of its own. See `held-resources.ts` for the three things the
-    // map this replaces could not do.
-    const claimed = claimResource(credentialHomeKey(home), gesture)
-    if (!claimed.ok) {
-      // ⚠️ **Both gestures are named and the HOME is not.** Which one is holding it decides what a
-      // person does next, and the path is an internal fact — 085's rule, which this refusal is as
-      // subject to as the session ones.
-      throw new Error(
-        `this profile's ${provider} sign-in is already being changed — ${claimed.holder} is in ` +
-          `progress — so ${gesture} was not started. Wait for that to finish and try again.`,
-      )
-    }
-    return claimed.claim
   }
 
   /** A gesture that names no connection is about the provider's sign-in, never a key. */
@@ -647,49 +566,13 @@ export class HomeLaunchesAndSignIns {
     const ops = this.deps.door.programLogin
     if (!ops) throw new Error('this app build cannot start provider sign-ins')
     const key = providerDefinitions[provider].signInKey(profileId)
-    // ⚠️ **Reserved BEFORE the await, not after** (review finding 5). `has()` → `await` → `set()` is
-    // a check-then-act: two clicks in the same tick both passed the check, both spawned an
-    // app-server, and the second overwrote the first in the map — leaking a process that held the
-    // redirect port. The placeholder claims the key synchronously, so the second call loses.
-    //
-    // ⛔ **And it refuses HERE, which is before anything opens a browser** (257 §1). Everything the
-    // losing call would have done — the home, the app-server, `openExternal` — is below this line, so
-    // a refused attempt costs a sentence rather than a browser tab pointed at a redirect that has
-    // already moved on. ⚠️ **Refused, never queued**: a queued OAuth flow holds a tab open against a
-    // listener somebody else owns, which is the worst of both.
-    // 🔴 **Process-wide since 293 §2.** The private map this replaces could not see a second
-    // `RuntimeHost`, and — worse — it was deleted before the app-server holding the port had gone.
-    // See `held-resources.ts`.
-    const port = claimResource(oauthPortKey(provider, profileId), profileId)
-    if (!port.ok) throw providerDefinitions[provider].signInConflict(port.holder, profileId)
-    // ⛔ **The second reservation, and the ORDER of the two is deliberate** (265 §2). Above is 257's
-    // provider-wide OAuth-port claim, whose refusal names the profile holding the browser flow;
-    // below is the per-home credential claim, which is what a re-copy also takes. Sign-in versus
-    // sign-in therefore keeps the sentence 257 wrote for it, and this one is left to say the thing
-    // only it knows: a non-OAuth writer is in the same home.
-    let credential: ResourceClaim
+    // ⛔ Claimed before the first await and before anything opens a browser (257 §1, 265 §2).
+    const admitted = ops.claimSignIn(provider, profileId)
     try {
-      credential = this.claimCredentialHome(ops, provider, profileId, 'a sign-in')
-    } catch (error) {
-      port.claim.release() // nothing was started, so nothing has to be waited for
-      throw error
-    }
-    try {
-      return await this.host.runSignIn(
-        ops,
-        provider,
-        profileId,
-        key,
-        port.claim,
-        credential,
-        connection,
-      )
+      return await this.host.runSignIn(admitted, provider, profileId, key, connection)
     } finally {
-      // ⚠️ **A backstop, and it can only ever fire on a path that started nothing.** `runSignIn`
-      // releases both claims itself, against the un-deadlined teardown, and a claim's FIRST release
-      // is the one that decides — so this cannot shorten the hold that matters.
-      port.claim.release()
-      credential.release()
+      // Only a path that started nothing still holds the claims here.
+      admitted.release()
       // ⚑ The provider's login may have moved, as the sign-in's own menu drop says
       // ({@link runSignIn}) — told once its app-server is gone, so a window that asks again reads
       // what it left.
