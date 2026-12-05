@@ -11,6 +11,7 @@ import { nextTick } from 'vue'
 import { newAgentDraftSlot } from '../../src/shared/saved-drafts'
 import { useOverlays } from '../../src/renderer/src/lib/overlay-store'
 import { mount, META } from './harness'
+import { createModelLists } from '../../src/renderer/src/lib/model-lists'
 import NewConversation from '../../src/renderer/src/components/NewConversation.vue'
 import ConversationRow from '../../src/renderer/src/components/ConversationRow.vue'
 import SignInPanel from '../../src/renderer/src/components/SignInPanel.vue'
@@ -20,9 +21,20 @@ import {
   type RuntimeBridge,
 } from '../../src/shared/runtime-ipc'
 
+// The launcher's model lists keep sign-in facts of their own, one holder per case: with the
+// window's shared facts a signed-out answer also moves the door off the provider being signed
+// into, and what one case learned would carry into the next.
+const lists = vi.hoisted(() => ({ held: null as unknown }))
+vi.mock('../../src/renderer/src/composables/useModelLists', () => ({
+  useModelLists: () => lists.held,
+}))
+
 const { default: RuntimeScreen } =
   await import('../../src/renderer/src/components/RuntimeScreen.vue')
-beforeEach(installRuntimeScreenFixture)
+beforeEach(() => {
+  installRuntimeScreenFixture()
+  lists.held = createModelLists(() => window.api.runtime)
+})
 afterEach(disposeRuntimeScreenFixture)
 
 async function open() {
