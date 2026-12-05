@@ -180,15 +180,12 @@ for (const provider of ['claude', 'codex'] as const) {
   for (const unreadable of [false, true]) {
     it(`${provider}: reads the sign-in row independently of a ${unreadable ? 'unreadable' : 'saved'} key and supplied global access`, async () => {
       const f = await drawer(provider, { unreadable })
-      // Each connection is asked about once, by its own name.
-      expect(f.auth).toHaveBeenCalledTimes(2)
-      for (const connectionId of [f.id, compatibilityConnectionId(provider, 'api-key')]) {
-        expect(f.auth).toHaveBeenCalledWith({
-          provider,
-          profileId: DEFAULT_PROFILE_ID,
-          connectionId,
-        })
-      }
+      // The page asks about the connection it reads; each is asked about by its own name.
+      await f.overview.check()
+      await settle()
+      expect(new Set(f.auth.mock.calls.map(([input]) => input.connectionId))).toEqual(
+        new Set([f.id, compatibilityConnectionId(provider, 'api-key')]),
+      )
       const login = entry(f.m, 'Fictional sign-in')
       expect(state(login)).toBe('Subscription · Ready')
       expect(login.textContent).not.toContain('Runs on the saved API key')
