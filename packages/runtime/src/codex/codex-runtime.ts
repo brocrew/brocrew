@@ -1855,11 +1855,7 @@ export class CodexRuntime implements AgentRuntime {
       phase,
     )
     phase('boot-gate-passed')
-    const { launchAccount, launchCopy } = signInAtLaunch(
-      this.signIn,
-      this.apiKey,
-      opts.providerHome,
-    )
+    const launch = signInAtLaunch(this.signIn, this.apiKey, opts.providerHome)
     let transport: CodexTransport
     try {
       transport = this.transportFactory({
@@ -1874,7 +1870,7 @@ export class CodexRuntime implements AgentRuntime {
     phase('spawned')
     const cancel = cancelWith(opts.signal, () => transport.close())
     const handle = this.createHandle(transport, opts, memoryConfig, opts.cwd, 0)
-    handle.noteLaunchAccount(launchAccount, launchCopy)
+    handle.noteLaunchAccount(launch.launchAccount, launch.launchCopy)
     handle.noteStartPhases(phase)
     try {
       opts.onSessionCreated?.(handle)
