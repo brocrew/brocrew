@@ -4,7 +4,7 @@ import path from 'node:path'
 import { createRequire } from 'node:module'
 import { command, repository, privateFolder } from './fixture-command.mjs'
 import { digest } from './contract.mjs'
-import { phaseStep } from './diagnostics.mjs'
+import { phaseStep, printTestOutput } from './diagnostics.mjs'
 export function listFor(entry) {
   return { format: entry.authors === undefined ? 1 : 2, entries: [entry] }
 }
@@ -91,6 +91,8 @@ export async function buildFixtureRelease(root, node22, go) {
         root,
         { ...env, BROCREW_CHROME_TEST_ARTIFACT: artifact, BROCREW_PLUGIN_SOURCE_COMMIT: commit },
         exported,
+        'prepare',
+        printTestOutput,
       ),
     )
     const entry = JSON.parse(fs.readFileSync(path.join(artifact, 'plugin-list-entry.json')))

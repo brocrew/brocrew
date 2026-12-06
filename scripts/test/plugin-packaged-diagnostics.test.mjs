@@ -591,3 +591,45 @@ describe.skipIf(process.platform === 'win32')('safe packaged gate failure diagno
     }
   })
 })
+
+describe('a fixture test that fails names itself', () => {
+  const output = [
+    ' ✓ release-test/a.test.ts (3 tests)',
+    ' FAIL  release-test/release.test.ts > the archive > keeps its pins',
+    'AssertionError: expected 1 to be 2',
+    ...Array.from({ length: 40 }, (_, index) => `later line ${index}`),
+  ].join('\n')
+  it('prints the failing test, then the last 30 lines, one closed frame each', () => {
+    const printed = []
+    diagnostics.printTestOutput(output, (line) => printed.push(line))
+    expect(printed).toHaveLength(31)
+    expect(printed[0]).toBe(
+      'gate-test-output ' +
+        JSON.stringify(' FAIL  release-test/release.test.ts > the archive > keeps its pins'),
+    )
+    expect(printed.at(-1)).toBe('gate-test-output "later line 39"')
+  })
+  it('hands the owner only those lines', () => {
+    const received = []
+    const frames = diagnostics.testOutputFrames((line) => received.push(line))
+    frames(Buffer.from('npm warn something\ngate-test-output "FAIL a > b"\n'))
+    frames(Buffer.from('gate-test-output ' + JSON.stringify('x'.repeat(300)) + '\n'))
+    expect(received).toEqual(['FAIL a > b'])
+  })
+  it('lets a command show its own failed output to the caller that asked', async () => {
+    const root = scratch()
+    let seen = ''
+    await expect(
+      command(
+        process.execPath,
+        ['-e', 'console.log("FAIL one > two");process.exit(1)'],
+        root,
+        {},
+        root,
+        'prepare',
+        (text) => (seen = text),
+      ),
+    ).rejects.toThrow('Private gate step failed')
+    expect(seen).toContain('FAIL one > two')
+  })
+})

@@ -1,5 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
+import { stripVTControlCharacters } from 'node:util'
 
 export const phases = [
   'owner',
@@ -318,4 +319,21 @@ export function appStderrClassifier() {
       return { category }
     },
   }
+}
+
+// A fictional-fixture test's own failure lines, one closed frame each: the tests that failed, then
+// the last lines of output. The child's other output is never forwarded.
+export function testOutputLines(text) {
+  const lines = stripVTControlCharacters(String(text))
+    .split('\n')
+    .map((line) => line.trimEnd().slice(0, 220))
+    .filter((line) => line !== '')
+  const failed = [...new Set(lines.filter((line) => /\bFAIL\b/.test(line)))].slice(0, 10)
+  return [...failed, ...lines.slice(-30)]
+}
+export const safeTestLine = (value) => typeof value === 'string' && value.length <= 220
+export const testOutputFrames = (receive) =>
+  closedFrames('gate-test-output ', safeTestLine, receive)
+export function printTestOutput(text, write = (line) => console.log(line)) {
+  for (const line of testOutputLines(text)) write('gate-test-output ' + JSON.stringify(line))
 }

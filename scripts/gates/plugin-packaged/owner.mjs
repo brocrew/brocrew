@@ -22,7 +22,7 @@ import {
 } from './diagnostics.mjs'
 import { readOwned } from './journey.mjs'
 import { safeVariant, safeSelection, safeMatrixReceipt, requireSelection } from './matrix.mjs'
-import { closedFrames } from './diagnostics.mjs'
+import { closedFrames, testOutputFrames } from './diagnostics.mjs'
 import { pageStateFrames, printPageState } from './page-state.mjs'
 import { providerStateFrames, printProviderState } from './provider-state.mjs'
 import { pluginStateFrames, printPluginState } from './plugin-state.mjs'
@@ -195,8 +195,14 @@ function childRun(program, args, env, cwd, abort, maximum, phase) {
   child.stdout.on('data', classify)
   child.stderr.on('data', classify)
   // The fixture tests use only fictional fixtures, so their own output goes to the job log and a
-  // red there says why. It never enters the summary.
-  if (phase === 'cdp-fixture-tests') {
+  // red there says why. It never enters the summary. The release tests run inside preparation, so
+  // only their failing lines cross, as closed frames.
+  if (phase === 'prepare')
+    child.stdout.on(
+      'data',
+      testOutputFrames((line) => console.log('gate-test-output ' + JSON.stringify(line))),
+    )
+  if (['dry-tests', 'cdp-fixture-tests'].includes(phase)) {
     const echo = (bytes) => process.stdout.write(bytes)
     child.stdout.on('data', echo)
     child.stderr.on('data', echo)

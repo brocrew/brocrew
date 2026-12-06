@@ -55,6 +55,7 @@ export async function command(
   extra = {},
   cwd = repository,
   phase = 'prepare',
+  seen = undefined,
 ) {
   // Diagnostics can include provider input: callers only receive a fixed error, never stdout/stderr.
   try {
@@ -68,6 +69,8 @@ export async function command(
     ).stdout
   } catch (error) {
     const text = String(error.stdout ?? '') + String(error.stderr ?? '')
+    // Only a step that runs fictional fixtures asks to see its own output.
+    seen?.(text)
     const packaging = phase === 'app-package' ? builderOutputClass(text) : 'unknown'
     throw failureError(phase, error, packaging === 'unknown' ? outputClass(text) : packaging)
   }
