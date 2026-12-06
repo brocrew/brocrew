@@ -23,6 +23,7 @@ import type { CreatedSession } from '../../src/shared/runtime-ipc'
 import type { WhoCalledWhom } from '../../src/shared/who-called-whom'
 import { CAPABILITY_FIXTURE } from '../provider-capability-fixture'
 import { META, drawerProps, mount, unmountAll } from './harness'
+import { keepAGrant } from './a-kept-grant.fixture'
 import { throughTheClient } from './through-the-client'
 
 /**
@@ -184,42 +185,7 @@ function keptHere(): TranscriptState {
     { type: 'assistant_message', text: 'Fictional latest words.' },
     1_700_000_000_000,
   )
-  const rule = { kind: 'tool' as const, tool: 'Bash', content: 'make build *' }
-  applyEvent(state, {
-    type: 'permission_request',
-    id: 'req_kept',
-    kind: 'command',
-    action: 'Bash',
-    detail: 'make build',
-    scope: {
-      cwd: '/work/checkout',
-      paths: [],
-      networkHosts: [],
-      persistence: 'always',
-      grants: {
-        allow_for_session: [rule],
-        allow_all_for_session: [{ kind: 'tool', tool: 'Bash' }],
-        allow_always: [rule],
-        alwaysFile: '/work/checkout/.claude/settings.local.json',
-      },
-      amendments: [],
-      availableDecisions: [
-        'allow',
-        'allow_for_session',
-        'allow_all_for_session',
-        'allow_always',
-        'deny',
-        'cancel',
-      ],
-      underDisclosed: true,
-    },
-  })
-  applyEvent(state, {
-    type: 'user_decision',
-    requestId: 'req_kept',
-    outcome: 'allow_always',
-    by: { who: 'a-person' },
-  })
+  keepAGrant(state)
   return state
 }
 

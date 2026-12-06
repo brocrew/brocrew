@@ -11,12 +11,9 @@ import {
   type Subject,
   type FactEntry,
 } from '../../src/renderer/src/lib/what-survives-the-conversation'
-import {
-  applyEvent,
-  createTranscript,
-  type TranscriptState,
-} from '../../src/renderer/src/lib/transcript'
+import { createTranscript, type TranscriptState } from '../../src/renderer/src/lib/transcript'
 import type { CreatedSession } from '../../src/shared/runtime-ipc'
+import { keepAGrant } from './a-kept-grant.fixture'
 import { givenAnswer } from './what-this-agent-was-given.fixture'
 import {
   META,
@@ -161,42 +158,7 @@ const INFO: CreatedSession = {
  */
 function keptHere(): TranscriptState {
   const state = createTranscript()
-  const rule = { kind: 'tool' as const, tool: 'Bash', content: 'make build *' }
-  applyEvent(state, {
-    type: 'permission_request',
-    id: 'req_kept',
-    kind: 'command',
-    action: 'Bash',
-    detail: 'make build',
-    scope: {
-      cwd: '/work/checkout',
-      paths: [],
-      networkHosts: [],
-      persistence: 'always',
-      grants: {
-        allow_for_session: [rule],
-        allow_all_for_session: [{ kind: 'tool', tool: 'Bash' }],
-        allow_always: [rule],
-        alwaysFile: '/work/checkout/.claude/settings.local.json',
-      },
-      amendments: [],
-      availableDecisions: [
-        'allow',
-        'allow_for_session',
-        'allow_all_for_session',
-        'allow_always',
-        'deny',
-        'cancel',
-      ],
-      underDisclosed: true,
-    },
-  } as TranscriptEvent)
-  applyEvent(state, {
-    type: 'user_decision',
-    requestId: 'req_kept',
-    outcome: 'allow_always',
-    by: { who: 'a-person' },
-  } as TranscriptEvent)
+  keepAGrant(state)
   return state
 }
 
