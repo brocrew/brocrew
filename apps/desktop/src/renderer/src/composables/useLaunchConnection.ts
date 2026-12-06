@@ -87,9 +87,7 @@ export function useLaunchConnection(
             props.providerReadiness?.[provider] === null &&
             lists.value.readiness(provider, props.team?.profileId).state === 'pending') ||
           launchReadiness.value?.[provider] === true ||
-          rows.some(
-            (row) => row.id !== connectionId && (row.auth?.state ?? 'absent') !== 'absent',
-          )
+          rows.some((row) => row.id !== connectionId && (row.auth?.state ?? 'absent') !== 'absent')
         )
       }),
   )
