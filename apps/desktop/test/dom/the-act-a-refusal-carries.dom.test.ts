@@ -56,6 +56,42 @@ const EVENTS: TranscriptEvent[] = [
   ev({ type: 'tool_result', id: 'toolu_685', ok: true, summary: RECEIPT }),
 ]
 
+/** A refused `give_work`, as the card draws it: the call, its refusal (and what the host kept) and the receipt. */
+const refusedGive = (
+  summary: string,
+  told?: { text: string; dropped: number },
+): TranscriptEvent[] => [
+  ev({
+    type: 'tool_inventory',
+    naming: { prefix: 'mcp__', separator: '__' },
+    declared: {
+      server: 'brobot',
+      tools: [{ name: 'give_work', description: '', parameters: [] }],
+    },
+    published: null,
+  }),
+  ev({
+    type: 'tool_call',
+    id: 'toolu_give',
+    name: 'mcp__brobot__give_work',
+    summary: JSON.stringify({
+      definition_of_done: 'The requested result and its checks are recorded.',
+      profile: 'farah',
+      title: 'Read the listings',
+      brief: 'Read them.',
+    }),
+  }),
+  ev({
+    type: 'tool_refused',
+    tool: 'give_work',
+    rail: 'agent-did-not-start',
+    permanence: 'until-a-person-changes-it',
+    retryable: false,
+    ...(told === undefined ? {} : { told }),
+  }),
+  ev({ type: 'tool_result', id: 'toolu_give', ok: true, summary }),
+]
+
 const words = (el: Element | null): string => (el?.textContent ?? '').replace(/\s+/g, ' ').trim()
 
 async function aLivePane(read: () => Promise<ToolAnswer | null>): Promise<Mounted> {
@@ -166,41 +202,6 @@ describe('a refused give’s card offers the whole reason when its receipt was c
   const CUT = `${WHOLE.slice(0, 199)}…`
   const REMEDY = 'A person can sign that agent’s profile in to Codex again on its card in Providers'
 
-  const refusedGive = (
-    summary: string,
-    told?: { text: string; dropped: number },
-  ): TranscriptEvent[] => [
-    ev({
-      type: 'tool_inventory',
-      naming: { prefix: 'mcp__', separator: '__' },
-      declared: {
-        server: 'brobot',
-        tools: [{ name: 'give_work', description: '', parameters: [] }],
-      },
-      published: null,
-    }),
-    ev({
-      type: 'tool_call',
-      id: 'toolu_give',
-      name: 'mcp__brobot__give_work',
-      summary: JSON.stringify({
-        definition_of_done: 'The requested result and its checks are recorded.',
-        profile: 'farah',
-        title: 'Read the listings',
-        brief: 'Read them.',
-      }),
-    }),
-    ev({
-      type: 'tool_refused',
-      tool: 'give_work',
-      rail: 'agent-did-not-start',
-      permanence: 'until-a-person-changes-it',
-      retryable: false,
-      ...(told === undefined ? {} : { told }),
-    }),
-    ev({ type: 'tool_result', id: 'toolu_give', ok: true, summary }),
-  ]
-
   async function theCard(
     summary: string,
     holdsAnswers: boolean,
@@ -273,37 +274,7 @@ describe('a refusal whose whole sentence the host kept is read whole on the card
     holds = true,
   ): Promise<Mounted> => {
     await page.viewport(REAL.width, REAL.height)
-    const r = record([
-      ev({
-        type: 'tool_inventory',
-        naming: { prefix: 'mcp__', separator: '__' },
-        declared: {
-          server: 'brobot',
-          tools: [{ name: 'give_work', description: '', parameters: [] }],
-        },
-        published: null,
-      }),
-      ev({
-        type: 'tool_call',
-        id: 'toolu_give',
-        name: 'mcp__brobot__give_work',
-        summary: JSON.stringify({
-          definition_of_done: 'The requested result and its checks are recorded.',
-          profile: 'farah',
-          title: 'Read the listings',
-          brief: 'Read them.',
-        }),
-      }),
-      ev({
-        type: 'tool_refused',
-        tool: 'give_work',
-        rail: 'agent-did-not-start',
-        permanence: 'until-a-person-changes-it',
-        retryable: false,
-        told,
-      }),
-      ev({ type: 'tool_result', id: 'toolu_give', ok: true, summary: CUT }),
-    ])
+    const r = record(refusedGive(CUT, told))
     return openedOn(r, holds)
   }
 
@@ -334,36 +305,7 @@ describe('a refusal whose whole sentence the host kept is read whole on the card
   /** The older card, through the previous describe's own fixture. */
   async function theCardOf(summary: string): Promise<Mounted> {
     await page.viewport(REAL.width, REAL.height)
-    const r = record([
-      ev({
-        type: 'tool_inventory',
-        naming: { prefix: 'mcp__', separator: '__' },
-        declared: {
-          server: 'brobot',
-          tools: [{ name: 'give_work', description: '', parameters: [] }],
-        },
-        published: null,
-      }),
-      ev({
-        type: 'tool_call',
-        id: 'toolu_give',
-        name: 'mcp__brobot__give_work',
-        summary: JSON.stringify({
-          definition_of_done: 'The requested result and its checks are recorded.',
-          profile: 'farah',
-          title: 'Read the listings',
-          brief: 'Read them.',
-        }),
-      }),
-      ev({
-        type: 'tool_refused',
-        tool: 'give_work',
-        rail: 'agent-did-not-start',
-        permanence: 'until-a-person-changes-it',
-        retryable: false,
-      }),
-      ev({ type: 'tool_result', id: 'toolu_give', ok: true, summary }),
-    ])
+    const r = record(refusedGive(summary))
     return openedOn(r, true)
   }
 
