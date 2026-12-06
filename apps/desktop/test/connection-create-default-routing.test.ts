@@ -391,5 +391,14 @@ it('the tools list the set-up connections an agent can name, with no models and 
   expect(giveWork).toContain(`${f.a.name} (${f.a.id}), ${PROVIDER_NAME['codex']}`)
   expect(giveWork).toContain('codex endpoint api-key (codex:api-key), Codex, needs attention')
   expect(giveWork).not.toMatch(/ready|model/i)
+  // create_agent names none itself, and points to give_work's list.
   expect(described('create_agent')).toContain('give_work')
+  expect(described('create_agent')).not.toContain(f.a.name)
+})
+
+it('with no connection set up, the tools add nothing', async () => {
+  await fixture('codex')
+  const deps = Reflect.get(host, 'deps') as RuntimeHostDeps
+  deps.door = { ...deps.door, connections: { ...deps.door.connections, list: () => [] } }
+  expect(host.theConnectionsAgentsCanUse()).toBe('')
 })
