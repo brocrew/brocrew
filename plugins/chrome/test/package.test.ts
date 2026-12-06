@@ -54,15 +54,23 @@ describe('private Chrome package', () => {
     const metadata = JSON.parse(fs.readFileSync('plugins/chrome/manifest-template.json', 'utf8'))
     expect(VERSION).toBe(metadata.version)
   })
-  it('the built archive reports exactly its manifest version in authenticated health and MCP initialization', async () => {
-    const artifact = process.env.BROCREW_CHROME_TEST_ARTIFACT
-    expect(artifact, 'Build a fresh artifact and set BROCREW_CHROME_TEST_ARTIFACT').toBeTruthy()
-    // One build writes its package at the artifact's root; the release writes one per target.
-    const builds = ['.', 'chrome-darwin-arm64', 'chrome-win32-x64']
-      .map((name) => path.join(artifact!, name, 'package'))
-      .filter((folder) => fs.existsSync(path.join(folder, 'plugin.json')))
-    expect(builds.length).toBeGreaterThan(0)
-    for (const folder of builds) {
+  // One build writes its package at the artifact's root; the release writes one per target. Each
+  // target is its own test, so each has its own time and a failure names the target.
+  const TARGETS = ['.', 'chrome-darwin-arm64', 'chrome-win32-x64']
+  const packageOf = (name: string) =>
+    path.join(process.env.BROCREW_CHROME_TEST_ARTIFACT ?? '', name, 'package')
+  const hasBuild = (name: string) => fs.existsSync(path.join(packageOf(name), 'plugin.json'))
+  it('the artifact holds at least one build', () => {
+    expect(
+      process.env.BROCREW_CHROME_TEST_ARTIFACT,
+      'Build a fresh artifact and set BROCREW_CHROME_TEST_ARTIFACT',
+    ).toBeTruthy()
+    expect(TARGETS.some(hasBuild)).toBe(true)
+  })
+  it.each(TARGETS.filter(hasBuild))(
+    'the built archive (%s) reports exactly its manifest version in authenticated health and MCP initialization',
+    async (name) => {
+      const folder = packageOf(name)
       const manifest = JSON.parse(fs.readFileSync(path.join(folder, 'plugin.json'), 'utf8'))
       // Every target ships exactly the helper files the server checks before loading them.
       expect(
@@ -93,8 +101,8 @@ describe('private Chrome package', () => {
         }),
       )
       expect(client.getServerVersion()?.version).toBe(manifest.version)
-    }
-  })
+    },
+  )
   it('reports the real startup cause when the packaged server cannot bind its port', async () => {
     const artifact = process.env.BROCREW_CHROME_TEST_ARTIFACT
     expect(artifact, 'Build a fresh artifact and set BROCREW_CHROME_TEST_ARTIFACT').toBeTruthy()
