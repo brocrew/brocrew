@@ -562,10 +562,12 @@ export class AgentKnowledgeAndSettings {
       }
     })
     const connection = candidates.length === 1 ? candidates[0] : undefined
-    if (connection === undefined)
+    if (connection === undefined) {
+      const choices = this.theConnectionsAgentsCanUse()
       throw new ProviderConnectionUnavailable(
-        `The selected connection is unavailable.${this.theConnectionsAgentsCanUse()}`,
+        `The selected connection is unavailable${choices === '' ? '' : `.${choices}`}`,
       )
+    }
     if (named !== null && named !== connection.provider)
       throw new ProviderConnectionUnavailable(
         `This connection belongs to ${PROVIDER_NAME[connection.provider]}; the request named ${PROVIDER_NAME[named]}.${this.theConnectionsAgentsCanUse()}`,
