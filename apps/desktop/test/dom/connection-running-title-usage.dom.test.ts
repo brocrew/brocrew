@@ -256,6 +256,11 @@ it('keeps two running connections of one provider separate and counts each agent
   expect(connectionCards(m).filter((card) => !words(card).includes('None working'))).toHaveLength(2)
   expect(cardText(m, 'subscription')).toContain('2 working')
   expect(cardText(m, 'work account')).toContain('1 working')
+  // Each card holds its own connection's reading and no other's.
+  expect(cardText(m, 'work account')).toContain('12%')
+  expect(cardText(m, 'work account')).not.toContain('42%')
+  expect(cardText(m, 'subscription')).toContain('42%')
+  expect(cardText(m, 'subscription')).not.toContain('12%')
   expect(words(m.q('usage-working'))).toBe('3 working')
   expect(words(m.q('usage-totals'))).toContain('of 3 agents open')
   expect(line.getAttribute('aria-label')).toBe(line.title)
@@ -294,11 +299,13 @@ function expectNothingLentToTheUnknownBinding(m: Awaited<ReturnType<typeof bar>>
   expect(words(usagePills(m)[0]!)).toContain('?')
   expect(words(usagePills(m)[0]!)).not.toMatch(/91%|88%/)
   expect(cardText(m, 'unknown connection')).not.toMatch(/91%|88%/)
+  // Nor to the other connection running beside it.
+  expect(cardText(m, 'work account')).not.toMatch(/91%|88%/)
   expect(m.q('app-usage-cards').textContent).not.toContain('88%')
 }
 
 it('does not lend attributed or unattributed usage to a legacy unknown binding', async () => {
-  const m = await bar([running('claude', null)], {
+  const m = await bar([running('claude', null), running('claude', work.id)], {
     claude: [reading('claude:sign-in', 91), reading(undefined, 88)],
     codex: [],
   })
@@ -389,7 +396,10 @@ it.each([760, 1180])(
 
 it('keeps an omitted binding unknown without borrowing an attributed provider default', async () => {
   const m = await bar(
-    [{ sessionId: 'fictional-omitted', provider: 'claude', state: { is: 'active' } }],
+    [
+      { sessionId: 'fictional-omitted', provider: 'claude', state: { is: 'active' } },
+      running('claude', work.id),
+    ],
     {
       claude: [reading('claude:sign-in', 91), reading(undefined, 88)],
       codex: [],

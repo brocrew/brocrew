@@ -451,6 +451,8 @@ describe('a connection at its limit', () => {
     const m = await limitedAs(limited())
     expect(factOf(cardNamed(m, 'subscription'))).toMatch(/^At its limit until /)
     expect(factOf(cardNamed(m, 'work'))).toBe('No limit to show')
+    // Its own reading is on its own card.
+    expect(cardNamed(m, 'work').textContent).toContain('30%')
     for (const card of connectionCards(m).filter((one) => one !== cardNamed(m, 'subscription')))
       expect(card.textContent).not.toContain('At its limit')
     const card = await openCard(
