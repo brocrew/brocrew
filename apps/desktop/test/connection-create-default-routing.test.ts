@@ -2,10 +2,14 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { mkdirSync } from 'node:fs'
 import { type ModelChoice } from '@brobot2/runtime'
 import { FakeRuntime } from '@brobot2/runtime/testing'
-import { providerRecord, type Provider, type ProviderConnection } from '@brobot2/shared'
+import {
+  ProviderConnectionUnavailable,
+  providerRecord,
+  type Provider,
+  type ProviderConnection,
+} from '@brobot2/shared'
 import { RuntimeHost, type RuntimeHostDeps } from '../src/main/runtime/runtime-host'
 import { ModelCatalogues } from '../src/main/models/catalogues'
-import { ProviderConnectionUnavailable } from '../src/main/connections/records'
 import { deriveProviderHome } from '../src/main/connections/homes'
 import { agentToolsFor } from '../src/main/runtime/agent-tools'
 import { PROVIDER_NAME } from '../src/shared/runtime-ipc'

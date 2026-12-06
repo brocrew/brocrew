@@ -17,10 +17,14 @@ import {
   providerCatalogue as registeredProviderCatalogue,
   providerDefinitions,
 } from '../../providers/index'
-import { SUPPORTED_PROVIDERS, type ProviderConnection, type Provider } from '@brobot2/shared'
+import {
+  ProviderConnectionUnavailable,
+  SUPPORTED_PROVIDERS,
+  type ProviderConnection,
+  type Provider,
+} from '@brobot2/shared'
 import { freshConnectionId, providerConnections } from '../../connections/runtime'
 import { theConnectionsSaid } from '../connections-said'
-import { ProviderConnectionUnavailable } from '../../connections/records'
 import { DEFAULT_PROFILE_ID } from '../../profiles'
 import { theProviderForAnAgentStart } from '../../../shared/agent-roster'
 import { CHECKING_A_FOLDER } from './unclaimed-sessions'

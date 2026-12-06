@@ -1,5 +1,6 @@
 import {
   compatibilityConnectionId,
+  ProviderConnectionUnavailable,
   providerDescriptor,
   type Provider,
   type ProviderConnection,
@@ -7,7 +8,6 @@ import {
 import type { ApiKeyCheck, ApiKeyStatus } from '../../shared/runtime-ipc'
 import { KeyRefusals } from './key-refusals'
 import { keyPolicies, type RegisteredKind } from './kinds'
-import { ProviderConnectionUnavailable } from './records'
 import { ApiKeyUnreadableError, whyNotAKey, type ApiKeys } from './secrets'
 
 /** Where a key command left the connection it meant. */

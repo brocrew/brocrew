@@ -2,7 +2,7 @@ import { readFileSync, readdirSync } from 'node:fs'
 import { dirname, join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { ProviderConnectionUnavailable } from '../src/main/connections/records'
+import { ProviderConnectionUnavailable } from '@brobot2/shared'
 import { TOOL_SUMMARY_MAX } from '../../../packages/runtime/src/claude/normalize'
 import {
   A_FOLDER_COULD_NOT_BE_MADE,

@@ -3,10 +3,13 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { FakeRuntime } from '@brobot2/runtime/testing'
 import type { HomeAuthOperations } from '@brobot2/runtime/provider-module'
-import type { Provider, ProviderConnection } from '@brobot2/shared'
+import {
+  ProviderConnectionUnavailable,
+  type Provider,
+  type ProviderConnection,
+} from '@brobot2/shared'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { executeRuntimeCommand } from '../src/main/runtime/ipc'
-import { ProviderConnectionUnavailable } from '../src/main/connections/records'
 import type { ProviderAuthOps } from '../src/main/connections/homes'
 import type { ProviderHomePaths } from '../src/main/providers/module'
 import { codexAuth } from '../src/main/connections/codex/by-connection'

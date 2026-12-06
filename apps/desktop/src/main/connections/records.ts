@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import {
   additionalConnectionId,
   compatibilityConnectionId,
+  ProviderConnectionUnavailable,
   SUPPORTED_PROVIDERS,
   type ConnectionAuthMethod,
   type Provider,
@@ -22,12 +23,6 @@ import {
 } from '../database/sqlite/workspace/provider-connection-rows'
 import type { UpdateProviderConnectionInput } from '../../shared/provider-connection-edit'
 import type { ApiKeys } from './secrets'
-
-export class ProviderConnectionUnavailable extends Error {
-  constructor(message = 'The selected connection is unavailable') {
-    super(message)
-  }
-}
 
 /** The row as a connection of this provider, enabled or not; `null` when it is none. */
 function connectionOf(

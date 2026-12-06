@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, expect, it } from 'vitest'
+import { ProviderConnectionUnavailable } from '@brobot2/shared'
 import {
   addProviderConnection,
   keyConnectionIds,
@@ -11,7 +12,6 @@ import {
   removedProviderConnection,
   resolveProviderConnection,
   updateProviderConnection,
-  ProviderConnectionUnavailable,
 } from '../src/main/connections/records'
 import { ApiKeys } from '../src/main/connections/secrets'
 import { openDatabase, type AppDatabase } from '../src/main/db/connection'

@@ -19,6 +19,13 @@ export interface ProviderConnection {
   readonly contractVersion: 1
 }
 
+/** A connection that is not there to be used: none recorded under that id, or one of another provider. */
+export class ProviderConnectionUnavailable extends Error {
+  constructor(message = 'The selected connection is unavailable') {
+    super(message)
+  }
+}
+
 /** Stable identifiers have no dependency on this computer's paths or login identity. */
 export function compatibilityConnectionId(
   provider: Provider,

@@ -3,16 +3,17 @@ import { join } from 'node:path'
 import { writeFileSync } from 'node:fs'
 import { FakeRuntime } from '@brobot2/runtime/testing'
 import * as codex from '@brobot2/runtime/codex'
-import type { Provider, ProviderConnection } from '@brobot2/shared'
+import {
+  ProviderConnectionUnavailable,
+  type Provider,
+  type ProviderConnection,
+} from '@brobot2/shared'
 import type { ProviderSignIn } from '@brobot2/runtime/provider-module'
 import type { ProviderAuthOps } from '../src/main/connections/homes'
 import type { ProviderHomePaths } from '../src/main/providers/module'
 import { codexAuth } from '../src/main/connections/codex/by-connection'
 import { providerAuthFromModules } from '../src/main/providers'
-import {
-  listProviderConnections,
-  ProviderConnectionUnavailable,
-} from '../src/main/connections/records'
+import { listProviderConnections } from '../src/main/connections/records'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { executeRuntimeCommand } from '../src/main/runtime/ipc'
 import { claimResource } from '../src/main/connections/held-resources'

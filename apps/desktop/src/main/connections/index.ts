@@ -2,6 +2,7 @@ import type { AuthState } from '@brobot2/runtime'
 import type { PreparedConnection, ProviderSignIn } from '@brobot2/runtime/provider-module'
 import {
   compatibilityConnectionId,
+  ProviderConnectionUnavailable,
   providerSchema,
   type Provider,
   type ProviderConnection,
@@ -17,7 +18,6 @@ import { isSetUp, kindIdOf, kindViews, secretField, type RegisteredKind } from '
 import {
   addProviderConnection,
   listProviderConnections,
-  ProviderConnectionUnavailable,
   removeProviderConnection,
   updateProviderConnection,
 } from './records'

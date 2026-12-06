@@ -1,10 +1,14 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { FakeRuntime } from '@brobot2/runtime/testing'
 import type { ProviderVersion } from '@brobot2/runtime/provider-module'
-import { providerRecord, type Provider, type ProviderConnection } from '@brobot2/shared'
+import {
+  ProviderConnectionUnavailable,
+  providerRecord,
+  type Provider,
+  type ProviderConnection,
+} from '@brobot2/shared'
 import { RuntimeHost } from './helpers/test-host'
 import { NULL_SESSION_STORE } from './lib/null-session-store'
-import { ProviderConnectionUnavailable } from '../src/main/connections/records'
 import { DEFAULT_PROFILE_ID } from '../src/shared/runtime-ipc'
 import type { ModelList, ModelCatalogue } from '../src/shared/model-choice-contracts'
 import { fixtureProviderConfig, neutralHostDeps, RecordingSink } from './lib/host-fixture'

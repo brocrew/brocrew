@@ -1,5 +1,4 @@
-import type { Provider } from '@brobot2/shared'
-import { ProviderConnectionUnavailable } from '../connections/records'
+import { ProviderConnectionUnavailable, type Provider } from '@brobot2/shared'
 import { newWorkId } from '../ids'
 import { aConversationTitle } from '../../shared/conversation-title'
 import type { SessionStore } from '../db/session-store'
