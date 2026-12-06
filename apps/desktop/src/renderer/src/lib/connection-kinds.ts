@@ -1,4 +1,5 @@
 import { shallowRef } from 'vue'
+import { SUPPORTED_PROVIDERS } from '@brobot2/shared/providers'
 import type { Provider, ProviderConnection } from '@brobot2/shared'
 import type { ClientProviderApi } from '../../../shared/client-provider-api'
 import type { ConnectionKindView } from '../../../shared/connection-views'
@@ -66,6 +67,8 @@ export function connectionKindsOf(client: KindsBridge): ConnectionKinds {
   if (!kinds) {
     kinds = kindsFor(client)
     byClient.set(client, kinds)
+    // Read now: which connection is built in is asked as soon as any screen asks about one.
+    for (const provider of SUPPORTED_PROVIDERS) kinds.of(provider)
   }
   return kinds
 }

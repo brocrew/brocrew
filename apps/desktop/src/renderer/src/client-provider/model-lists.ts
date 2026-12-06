@@ -1,4 +1,3 @@
-import { SUPPORTED_PROVIDERS } from '@brobot2/shared/providers'
 import { createModelLists, type ModelLists } from '../lib/model-lists'
 import { connectionKindsOf } from '../lib/connection-kinds'
 import type { SignInFacts } from '../lib/sign-in-gesture'
@@ -10,8 +9,6 @@ export function modelListsForClient(api: ClientProviderApi, signInOf: SignInFact
   let lists = shared.get(api)
   if (!lists) {
     const kinds = connectionKindsOf(api)
-    // Read now: which connections are built in is asked as soon as a list is.
-    for (const provider of SUPPORTED_PROVIDERS) kinds.of(provider)
     lists = createModelLists(() => api, kinds.isBuiltIn, signInOf)
     shared.set(api, lists)
   }

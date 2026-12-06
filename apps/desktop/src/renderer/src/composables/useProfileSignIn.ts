@@ -1,5 +1,4 @@
 import { reactive } from 'vue'
-import { SUPPORTED_PROVIDERS } from '@brobot2/shared'
 import type { AuthState, Provider } from '../../../shared/runtime-ipc'
 import type { ClientProviderApi } from '../../../shared/client-provider-api'
 import { useClientProviders } from '../client-provider/injection'
@@ -44,8 +43,6 @@ function signInsFor(api: ClientProviderApi): ProfileSignIns {
   let shared = clients.get(api)
   if (shared === undefined) {
     const kinds = useConnectionKinds(api)
-    // Read now: which pair is the subscription's is asked as soon as a sign-in is.
-    for (const provider of SUPPORTED_PROVIDERS) kinds.of(provider)
     const facts = ownSignInFacts((provider) => kinds.builtIn(provider, 'sign-in'))
     shared = { facts, held: new Map() }
     clients.set(api, shared)

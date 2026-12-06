@@ -448,6 +448,23 @@ for (const provider of ['claude', 'codex'] as const) {
     release()
   })
 
+  it(`${provider}: a start sent before the kinds arrive keeps an added default connection`, async () => {
+    window.api.runtime.connectionKinds = () => new Promise(() => {})
+    const out = await fixture(provider)
+    const started = vi.fn()
+    const m = asAgent(out, provider, started)
+    typeFirstMessage(m)
+    await settle()
+    m.q('send-prompt').click()
+    await settle()
+    // An added connection is never taken for a built-in one, whatever has been read.
+    expect(started).toHaveBeenCalledExactlyOnceWith(
+      { provider, profileId: 'fern', approvalMode: 'ask', connectionId: idOf(provider, 'a') },
+      'Keep these fictional words.',
+      [],
+    )
+  })
+
   it(`${provider}: the agent default editor names the stand-in from its held connection's list`, async () => {
     const out = await fixture(provider)
     window.api.runtime.agentModelAndEffort = vi.fn(async () => ({
