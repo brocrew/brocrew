@@ -583,7 +583,9 @@ export class CodexSessionHandle implements SessionHandle {
     if (this.launchAccount === undefined)
       this.noteLaunchAccount((await this.signIn?.account(this.providerHome)) ?? null)
     const state = await probeCodexAuth(this.transport)
-    this.launchedOnAKey = this.signIn?.answersOnAKey?.(state) === true
+    // A start with no selected key runs on the folder's sign-in: a leftover key login is none.
+    if (this.signIn?.answersOnAKey?.(state) === true)
+      throw new AuthUnavailableError('codex', 'This profile has no Codex sign-in yet.')
     if (!blocksLaunch(state)) return
     if (state.state === 'stale') {
       const now = this.signIn?.copyIdentity(this.providerHome) ?? null
