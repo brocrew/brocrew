@@ -315,7 +315,7 @@ it('a key notice, whose read then fails, leaves the composer where it is', async
   expect(f.m.q('model-picker-face')).toBe(f.face)
 })
 
-it.each(['pending', 'settled'] as const)(
+it.each(['pending', 'settled', 'no spare', 'ready'] as const)(
   'the Team picker can start on a spare when Codex is %s',
   async (timing) => {
   const runtime = window.api.runtime
@@ -329,6 +329,11 @@ it.each(['pending', 'settled'] as const)(
       }
       const answer = defaultGone(input.provider, input.connectionId)
       if (input.provider === 'claude') return { ...answer, connections: [] }
+      if (timing === 'no spare') return { ...answer, connections: [] }
+      if (timing === 'ready') {
+        const ready = defaultGone('codex', spareOf('codex'))
+        return { ...ready, connections: offered([saved('codex', spareOf('codex'), 'api-key')]) }
+      }
       return answer
     },
   }
@@ -337,7 +342,7 @@ it.each(['pending', 'settled'] as const)(
     const check = lists.readiness('codex', 'fictional-fern')
     return { claude: false, codex: check.state === 'pending' ? null : check.ready }
   })
-  if (timing === 'settled') {
+  if (timing === 'settled' || timing === 'ready') {
     finishCodex()
     await lists.read('codex', 'fictional-fern')
   }
@@ -371,8 +376,13 @@ it.each(['pending', 'settled'] as const)(
   m.q('model-picker-face').click()
   await nextTick()
   m.q('model-picker-choose-codex').click()
-  if (timing === 'pending') finishCodex()
+  if (timing === 'pending' || timing === 'no spare') finishCodex()
   await settle()
+  if (timing === 'no spare') {
+    expect(m.all('model-picker-face')).toHaveLength(0)
+    expect(m.all('new-provider-setup')).toHaveLength(1)
+    return
+  }
   expect(m.q('model-picker-face').getAttribute('aria-expanded')).toBe('true')
   m.all('model-picker-connection')
     .find((row) => row.dataset.connection === spareOf('codex'))!
