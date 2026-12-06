@@ -1,5 +1,4 @@
 import {
-  compatibilityConnectionId,
   type Provider,
   type ProviderConnection,
   providerRecord,
@@ -214,7 +213,7 @@ export class ProviderCredentials {
    * its records; the first key's row is for the next key, so what ran on it moves off it.
    */
   async removeApiKey(provider: Provider, connectionId?: string): Promise<ApiKeyChanged> {
-    this.aRemovalBegins(connectionId ?? compatibilityConnectionId(provider, 'api-key'))
+    this.aRemovalBegins(this.deps.door.keys.connectionFor(provider, connectionId))
     const removed = await this.deps.door.keys.forget(provider, connectionId)
     this.theKeyChanged(provider, removed.connectionId)
     if (removed.movedItsRecords) {

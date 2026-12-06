@@ -203,7 +203,8 @@ export class HomeLaunchesAndSignIns {
     const request = rows?.get(key)
     if (rows === undefined || request?.state !== 'pending') return Promise.resolve()
     const { profileId, connection } = request
-    const keySaved = (): boolean => !this.deps.door.runsOnTheProgramLogin(provider, connection?.id)
+    const notTheProgramLogin = (): boolean =>
+      !this.deps.door.runsOnTheProgramLogin(provider, connection?.id)
     const copying = this.host.homeCopyJobs().get(key)
     if (copying) return copying
     if (request.newerOnly === true && request.stillWanted?.() === false) {
@@ -211,7 +212,7 @@ export class HomeLaunchesAndSignIns {
       this.releaseHomeCopyBarrier(key)
     }
     try {
-      if (keySaved()) {
+      if (notTheProgramLogin()) {
         rows.set(key, { profileId, state: 'skipped', reason: 'not-the-program-login' })
         this.releaseHomeCopyBarrier(key)
         return Promise.resolve()
@@ -279,7 +280,7 @@ export class HomeLaunchesAndSignIns {
         if (stopFailed()) throw new Error('Provider cleanup could not be confirmed')
         confirmedStopped = true
         // A key saved while the providers stopped outranks this request too.
-        if (keySaved()) {
+        if (notTheProgramLogin()) {
           copied = { profileId, state: 'skipped', reason: 'not-the-program-login' }
           return
         }

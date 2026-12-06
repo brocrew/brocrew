@@ -27,6 +27,8 @@ interface KeyChanged {
 export interface ConnectionKeys {
   /** The saved key as last read, opening nothing; none named is the built-in key. */
   saved(provider: Provider, connectionId?: string): ApiKeyStatus
+  /** The connection a key command that names none is about. */
+  connectionFor(provider: Provider, connectionId?: string): string
   /** Rises when that saved key changes in this run. */
   revision(provider: Provider, connectionId?: string): number
   /** What turns and checks have said against saved keys. */
@@ -156,6 +158,8 @@ export function connectionKeys(inputs: ConnectionKeysInputs): ConnectionKeys & {
 
   return {
     keep: keepKey,
+    connectionFor: (provider, connectionId) =>
+      connectionId ?? compatibilityConnectionId(provider, 'api-key'),
     saved: (provider, connectionId) => apiKeys.status(provider, connectionId),
     revision: (provider, connectionId) => apiKeys.revision(provider, connectionId),
     refusals,
