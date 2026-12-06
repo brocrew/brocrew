@@ -82,6 +82,8 @@ export function agentToolsFor(
   sessionId: string,
   /** Each provider's list as the app last read it, named in give_work's and create_agent's fields. */
   lists: ListsAsLastRead = {},
+  /** The set-up connections an agent can name, said for the connection fields ({@link theConnectionsSaid}). */
+  connections = '',
 ): AgentToolset {
   const by: Caller = { ownerId: agentCallerId(sessionId) }
   const me = sessionId
@@ -132,7 +134,7 @@ export function agentToolsFor(
   const tools: (AgentToolDefinition & { readonly name: ToolName })[] = [
     createListAgentsTool(host, by, me, readerInputs, readerFieldRefusal),
     createGetAgentStatusTool(host, by, me, readerInputs, readerFieldRefusal),
-    createGiveWorkTool(host, by, theModels, theEfforts, launchedOrSaid),
+    createGiveWorkTool(host, by, theModels, theEfforts, connections, launchedOrSaid),
     createMessageAgentTool(host, by, me),
     createReadDocumentTool(host, readerInputs, readerFieldRefusal),
     createReplyToParentTool(host, by, me, replyInput),

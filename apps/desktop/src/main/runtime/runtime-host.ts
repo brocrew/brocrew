@@ -11983,7 +11983,16 @@ export class RuntimeHost implements LiveHost {
   })
 
   private agentToolsForSession(sessionId: string): AgentToolset {
-    return agentToolsFor(this, sessionId, this.theListsAsLastRead(sessionId))
+    return agentToolsFor(
+      this,
+      sessionId,
+      this.theListsAsLastRead(sessionId),
+      this.theConnectionsAgentsCanUse(),
+    )
+  }
+
+  theConnectionsAgentsCanUse(): string {
+    return this.agentBookAndModels.theConnectionsAgentsCanUse()
   }
 
   runAgentKnowledgeTool(run: () => Promise<AgentToolAnswer>): Promise<AgentToolAnswer> {

@@ -19,6 +19,7 @@ import {
 } from '../../providers/index'
 import { SUPPORTED_PROVIDERS, type ProviderConnection, type Provider } from '@brobot2/shared'
 import { freshConnectionId, providerConnections } from '../../connections/runtime'
+import { theConnectionsSaid } from '../connections-said'
 import { ProviderConnectionUnavailable } from '../../connections/records'
 import { DEFAULT_PROFILE_ID } from '../../profiles'
 import { theProviderForAnAgentStart } from '../../../shared/agent-roster'
@@ -534,6 +535,11 @@ export class AgentKnowledgeAndSettings {
     return this.host.modelCatalogues().deleteHandAddedModel(provider, model)
   }
 
+  /** The set-up connections an agent can name, said once for a refusal and the tools' fields. */
+  theConnectionsAgentsCanUse(): string {
+    return theConnectionsSaid(this.deps.door.connections.list())
+  }
+
   async judgeTheDefaultItNames(
     me: string,
     named: Provider | null,
@@ -556,10 +562,13 @@ export class AgentKnowledgeAndSettings {
       }
     })
     const connection = candidates.length === 1 ? candidates[0] : undefined
-    if (connection === undefined) throw new ProviderConnectionUnavailable()
+    if (connection === undefined)
+      throw new ProviderConnectionUnavailable(
+        `The selected connection is unavailable.${this.theConnectionsAgentsCanUse()}`,
+      )
     if (named !== null && named !== connection.provider)
       throw new ProviderConnectionUnavailable(
-        `This connection belongs to ${PROVIDER_NAME[connection.provider]}; the request named ${PROVIDER_NAME[named]}.`,
+        `This connection belongs to ${PROVIDER_NAME[connection.provider]}; the request named ${PROVIDER_NAME[named]}.${this.theConnectionsAgentsCanUse()}`,
       )
     const judged = await this.host
       .modelCatalogues()

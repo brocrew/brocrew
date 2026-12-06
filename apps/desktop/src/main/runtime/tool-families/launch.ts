@@ -126,6 +126,7 @@ export function createGiveWorkTool(
   by: Caller,
   theModels: string,
   theEfforts: string,
+  theConnections: string,
   launchedOrSaid: (
     args: Record<string, unknown>,
     run: () => Promise<AgentToolAnswer>,
@@ -191,7 +192,8 @@ export function createGiveWorkTool(
           .string()
           .optional()
           .describe(
-            'Connection name or ID for a new conversation. An existing conversation keeps its connection.',
+            'Connection name or ID for a new conversation. An existing conversation keeps its connection.' +
+              theConnections,
           ),
         resources: z
           .array(z.string())
@@ -353,7 +355,9 @@ export function createCreateAgentTool(
       connectionId: z
         .string()
         .optional()
-        .describe('The default connection name or ID for this provider.'),
+        .describe(
+          'The default connection name or ID for this provider. give_work\u2019s connectionId lists the connections you can name.',
+        ),
       rules: z
         .string()
         .describe(
