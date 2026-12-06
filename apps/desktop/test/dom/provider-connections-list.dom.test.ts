@@ -325,6 +325,36 @@ it('keeps model chips visible and names the pending refresh until its new answer
   expect(m.q('provider-models').querySelector('[data-cy="loading-cards"]')).toBeNull()
 })
 
+it('offers Try again for a failed model list, and not while that list is being read again', async () => {
+  const pending = held<ModelList>()
+  const failed: ModelList = {
+    provider: 'claude',
+    notAsked: { ok: false, reason: 'refused', detail: 'Fictional refusal' },
+    standIn: null,
+    lastPicked: null,
+    startsOn: null,
+    models: [],
+  }
+  let again = false
+  window.api.runtime.modelList = () => (again ? pending.promise : Promise.resolve(failed))
+  const { m } = card(async () => rows('claude'))
+  await settle()
+  const tryAgain = () =>
+    [...m.q('provider-models').querySelectorAll('button')].filter(
+      (button) => button.textContent?.trim() === 'Try again',
+    )
+  expect(tryAgain()).toHaveLength(1)
+  again = true
+  tryAgain()[0]!.click()
+  await settle()
+  expect(m.q('provider-models-said').textContent).toContain('Updating models…')
+  expect(tryAgain()).toHaveLength(0)
+  pending.answer(failed)
+  await settle()
+  expect(m.q('provider-models-said').textContent).not.toContain('Updating models…')
+  expect(tryAgain()).toHaveLength(1)
+})
+
 for (const state of ['absent', 'unknown'] as const) {
   it(`does not label an ${state} sign-in route as In use`, async () => {
     window.api.runtime.checkProviderAuth = async () => ({ state, reason: 'Fictional status' })

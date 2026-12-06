@@ -34,6 +34,10 @@ onMounted(() => {
     })
 })
 const list = computed(() => (held.value?.state === 'answered' ? held.value.list : null))
+/** Whether the list is being read again: the words say so, and no Try again is offered then. */
+const updating = computed(
+  () => held.value?.state === 'answered' && (props.modelsRefreshing || !!held.value.refreshing),
+)
 /** What this connection's own list says over its rows. */
 const listSays = computed(() =>
   modelListSays({
@@ -106,7 +110,7 @@ function readModelsAgain(): void {
       {{ listSays.message }}
       <strong v-if="listSays.remedy">{{ listSays.remedy }}</strong>
       <button
-        v-if="!modelsRefreshing && (held?.state === 'unread' || list?.notAsked)"
+        v-if="!updating && (held?.state === 'unread' || list?.notAsked)"
         type="button"
         class="link"
         @click="readModelsAgain"
