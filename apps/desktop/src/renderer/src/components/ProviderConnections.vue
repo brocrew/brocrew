@@ -414,6 +414,8 @@ function status(row: ConnectionView): string {
   const connection = keys.of(row.id)
   const key = connection.apiKey.keyStatus.value
   if (key === null) return 'Not checked'
+  // A key just added is still being asked of its provider, so nothing is known of it yet.
+  if (connection.apiKey.keyChecking.value) return 'Checking…'
   // An added connection can be left without its key; Replace key and Remove are there for it.
   if (!key.set) return 'API key needs attention'
   if (key.rejected) return 'Key refused'
