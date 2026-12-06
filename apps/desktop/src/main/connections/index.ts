@@ -95,6 +95,14 @@ export { claimedProgramLogin, type AdmittedSignIn, type ProgramLogin } from './s
 export { ownStandingOf, type SavedKeys, type OwnStanding } from './saved-key-standing'
 export { codexStartOnTheFolder } from './codex/subscription'
 export { ProviderConnectionUnavailable }
+export {
+  keyConnectionIds,
+  listProviderConnections,
+  removedProviderConnection,
+  resolveProviderConnection,
+} from './records'
+export { ApiKeys } from './secrets'
+export { deriveProviderHome, homePathsForProvider } from './homes'
 export { unrecordedRanOn, type Unrecorded } from './unrecorded'
 export { registeredKinds } from './kinds'
 

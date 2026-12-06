@@ -41,12 +41,6 @@ import { startPastWorkSearch } from './db/start-past-work-search'
 import { MainThreadWork, timedMethods } from './stall-watch'
 import { PS_READ_DEADLINE_MS, PS_TIMEOUT_MS, psArgsFor, residentSizesIn } from './process-tree'
 import type { AppDatabase } from './db/connection'
-import {
-  keyConnectionIds,
-  listProviderConnections,
-  removedProviderConnection,
-  resolveProviderConnection,
-} from './connections/records'
 import { newProviderSessionId } from './ids'
 import { discoverSessionsIn } from './adopt/discover-sessions'
 import {
@@ -67,7 +61,6 @@ import {
   savedMethodsFolder,
   DEFAULT_PROFILE_ID,
 } from './profiles'
-import { deriveProviderHome, homePathsForProvider } from './connections/homes'
 import {
   createProviderModules,
   doorOverModules,
@@ -85,8 +78,17 @@ import {
   stageKnowledgeFile,
   sweepKnowledgeStages,
 } from './runtime/agent-memory'
-import { createConnections, registeredKinds } from './connections'
-import { ApiKeys } from './connections/secrets'
+import {
+  ApiKeys,
+  createConnections,
+  deriveProviderHome,
+  homePathsForProvider,
+  keyConnectionIds,
+  listProviderConnections,
+  registeredKinds,
+  removedProviderConnection,
+  resolveProviderConnection,
+} from './connections'
 import { asyncSealedApiKeys } from './database/sqlite/sealed-api-keys'
 import { listProcesses, memoryOf } from './runtime/process-listing'
 import { usageKeptIn } from './provider-usage-file'
