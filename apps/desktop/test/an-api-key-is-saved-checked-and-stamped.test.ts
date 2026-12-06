@@ -21,6 +21,7 @@ import {
 } from '../src/main/connections/secrets'
 import { theCheapestModel } from '../src/main/connections/claude/api-key'
 import { keyPolicies } from '../src/main/connections/index'
+import { LISTING_CANNOT_TELL_CREDIT } from '../src/main/connections/codex/api-key'
 import { prepareCodexHome } from '../src/main/connections/codex/by-connection'
 import type { CodexKeySeam } from '../src/main/connections/codex/key-login'
 import { providerModulesIn } from './helpers/provider-modules-in'
@@ -222,7 +223,10 @@ describe('the provider’s key check', () => {
     expect(claudeInit.signal).toBeInstanceOf(AbortSignal)
 
     const codex = answering(204)
-    expect(await keyPolicies.codex.check(KEY, codex)).toEqual({ ok: true })
+    expect(await keyPolicies.codex.check(KEY, codex)).toEqual({
+      ok: true,
+      note: LISTING_CANNOT_TELL_CREDIT,
+    })
     const [codexUrl, codexInit] = (codex as unknown as ReturnType<typeof vi.fn>).mock.calls[0]!
     expect(codexUrl).toBe('https://api.openai.com/v1/models')
     expect(codexInit.headers).toEqual({ authorization: `Bearer ${KEY}` })
@@ -326,7 +330,10 @@ describe('the provider’s key check', () => {
 
     it('Codex is asked for its list only', async () => {
       const fetched = listThenAnswer(200)
-      expect(await keyPolicies.codex.check(KEY, fetched)).toEqual({ ok: true })
+      expect(await keyPolicies.codex.check(KEY, fetched)).toEqual({
+        ok: true,
+        note: LISTING_CANNOT_TELL_CREDIT,
+      })
       expect(fetched).toHaveBeenCalledTimes(1)
     })
 

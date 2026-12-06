@@ -4,7 +4,7 @@ import type { SessionHandle } from './runtime'
 
 /** The provider's answer to an explicit API-key check. */
 export type ApiKeyCheck =
-  | { readonly ok: true; readonly answeredARequest?: true }
+  | { readonly ok: true; readonly answeredARequest?: true; readonly note?: string }
   | {
       readonly ok: false
       readonly reason: string

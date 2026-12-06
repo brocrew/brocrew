@@ -168,7 +168,7 @@ export function useProviderKey(
       const said = await client.checkApiKey({ provider: provider(), ...own() })
       keySaid.value = said.ok
         ? {
-            text: 'Key works.',
+            text: said.note ?? 'Key works.',
             tone: 'note',
           }
         : { text: said.reason, summary: 'Key check failed. Try again.', tone: 'warn' }

@@ -14,10 +14,13 @@ import { codexAuthHealth, codexFolderSignIn, type CodexStart } from '@brobot2/ru
 import { ApiKeyUnreadableError } from '../../../shared/api-key-error'
 import type { ConnectionKind } from '../kind'
 
+/** What a good listing of the models leaves open, said beside its yes. */
+export const LISTING_CANNOT_TELL_CREDIT = 'Key accepted. Credit isn’t checked.'
+
 /** Codex's model list checks its key without spending a token. */
 async function checkCodexKey(key: string, fetchFor: typeof fetch = fetch): Promise<ApiKeyCheck> {
   const checked = await checkKeyModelList(KEY_CHECK, key, fetchFor)
-  return 'answer' in checked ? checked.answer : { ok: true }
+  return 'answer' in checked ? checked.answer : { ok: true, note: LISTING_CANNOT_TELL_CREDIT }
 }
 
 export const keyPolicy = {
