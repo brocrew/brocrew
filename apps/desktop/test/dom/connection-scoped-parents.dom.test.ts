@@ -14,6 +14,7 @@ import { NO_LAUNCH_CHOICES } from '../../src/renderer/src/lib/launch-choices'
 import NewConversation from '../../src/renderer/src/components/NewConversation.vue'
 import { TeamLauncherFixture } from './team-launcher.fixture'
 import AgentModelChoice from '../../src/renderer/src/components/AgentModelChoice.vue'
+import { connectionKindFixtures } from '../../look/fixtures/connection-reads'
 import { mount, type Mounted } from './harness'
 import {
   providerLaunchFixture,
@@ -418,6 +419,28 @@ for (const provider of ['claude', 'codex'] as const) {
       'Keep these fictional words.',
       [],
     )
+  })
+
+  it(`${provider}: a start sent before the kinds arrive names the connection the form shows`, async () => {
+    let release = () => {}
+    window.api.runtime.connectionKinds = (kindsOf) =>
+      new Promise((resolve) => {
+        release = () => resolve(connectionKindFixtures(kindsOf))
+      })
+    const out = await fixture(provider, { builtin: true })
+    const started = vi.fn()
+    const m = asAgent(out, provider, started)
+    typeFirstMessage(m)
+    await settle()
+    m.q('send-prompt').click()
+    await settle()
+    // Not knowing which connections are built in, it sends the one it shows, never another.
+    expect(started).toHaveBeenCalledExactlyOnceWith(
+      { provider, profileId: 'fern', approvalMode: 'ask', connectionId: `${provider}:sign-in` },
+      'Keep these fictional words.',
+      [],
+    )
+    release()
   })
 
   it(`${provider}: the agent default editor names the stand-in from its held connection's list`, async () => {
