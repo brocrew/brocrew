@@ -4,6 +4,7 @@ import { nextTick } from 'vue'
 import { afterEach, describe, expect, it } from 'vitest'
 import ConversationPane from '../../src/renderer/src/components/ConversationPane.vue'
 import type { AgentIdentity } from '../../src/shared/runtime-ipc'
+import { NOTE, PAYLOAD, PROSE, arrived, sent } from './a-message-between-agents.fixture'
 import { mount, paneProps, record, unmountAll, visible, type Mounted } from './harness'
 
 /**
@@ -19,54 +20,6 @@ import { mount, paneProps, record, unmountAll, visible, type Mounted } from './h
  */
 
 afterEach(() => unmountAll())
-
-const PAYLOAD = {
-  outcome: 'ok',
-  agent: { name: 'BroBot', state: 'idle', pieces: [{ label: 'W1', title: 'Test it' }] },
-}
-const PROSE = 'BroBot (brobot) · idle · holds W1 · Test it'
-const NOTE = `${PROSE}${JSON.stringify(PAYLOAD)}`
-
-const inventory: TranscriptEvent = {
-  type: 'tool_inventory',
-  naming: { prefix: 'mcp__', separator: '__' },
-  declared: {
-    server: 'brobot',
-    tools: [{ name: 'message_agent', description: '', parameters: [] }],
-  },
-  published: null,
-} as unknown as TranscriptEvent
-
-/** ⚑ Ada's own page: the call, the host's row carrying the words, and its receipt. */
-const sent = (text: string): TranscriptEvent[] => [
-  inventory,
-  {
-    type: 'tool_call',
-    id: 'c1',
-    name: 'mcp__brobot__message_agent',
-    summary: JSON.stringify({ agent: 'sess_brobot', kind: 'note' }),
-  } as TranscriptEvent,
-  {
-    type: 'message_sent',
-    to: 'sess_brobot',
-    toProfile: 'brobot',
-    kind: 'note',
-    delivery: 'sent',
-    onBehalfOfAPerson: false,
-    text,
-  } as TranscriptEvent,
-  { type: 'tool_result', id: 'c1', summary: 'sent', ok: true } as TranscriptEvent,
-]
-
-/** ⚑ BroBot's page: the same words, arrived as a turn relayed from Ada. */
-const arrived = (text: string): TranscriptEvent[] => [
-  {
-    type: 'user_turn',
-    text,
-    relayedFrom: 'sess_ada',
-    relayedFromProfile: 'ada',
-  } as TranscriptEvent,
-]
 
 const IDS = [
   { id: 'aid:ada', slug: 'ada', displayName: 'Ada' },
