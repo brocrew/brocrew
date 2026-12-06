@@ -620,8 +620,7 @@ const canChooseProvider = computed(
   () =>
     signInUp.value ||
     connectionPickable.value ||
-    props.providerReadiness === null ||
-    Object.values(props.providerReadiness).includes(true),
+    props.providerReadiness === null,
 )
 const providerChecks = computed(() =>
   providers.value.map((provider) => ({

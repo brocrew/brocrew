@@ -1,4 +1,5 @@
 import { computed, onMounted, watch } from 'vue'
+import { SUPPORTED_PROVIDERS } from '@brobot2/shared/providers'
 import type { NewConversationProps } from '../lib/new-conversation-props'
 import { useModelLists } from './useModelLists'
 import { useConnectionKinds } from './useConnectionKinds'
@@ -74,23 +75,21 @@ export function useLaunchConnection(
    * Whether there is a connection to show a picker for: one the person chose, the one read when it
    * can run, or another of its provider's while it cannot.
    */
-  const connectionPickable = computed(() => {
-    // The rows held, which stay while they are read again: opening the picker reads them, and a
-    // door that forgot them for that moment took the picker away.
-    const held = lists.value.held(
-      props.defaultProvider,
-      props.team?.profileId,
-      readConnectionId.value,
-    )
-    const rows = held?.state === 'answered' ? (held.connections ?? []) : []
-    return (
+  const connectionPickable = computed(
+    () =>
       props.choices.connectionId !== undefined ||
-      launchReadiness.value?.[props.defaultProvider] === true ||
-      rows.some(
-        (row) => row.id !== readConnectionId.value && (row.auth?.state ?? 'absent') !== 'absent',
-      )
-    )
-  })
+      SUPPORTED_PROVIDERS.some((provider) => {
+        const connectionId = provider === props.defaultProvider ? readConnectionId.value : undefined
+        const held = lists.value.held(provider, props.team?.profileId, connectionId)
+        const rows = held?.state === 'answered' ? (held.connections ?? []) : []
+        return (
+          launchReadiness.value?.[provider] === true ||
+          rows.some(
+            (row) => row.id !== connectionId && (row.auth?.state ?? 'absent') !== 'absent',
+          )
+        )
+      }),
+  )
   onMounted(() => {
     watch(heldPickIsGone, (gone) => gone && forgetThePick(), { immediate: true })
     watch(
