@@ -315,7 +315,9 @@ it('a key notice, whose read then fails, leaves the composer where it is', async
   expect(f.m.q('model-picker-face')).toBe(f.face)
 })
 
-it('the Team picker stays open when the other provider has a removed default and a spare', async () => {
+it.each(['pending', 'settled'] as const)(
+  'the Team picker can start on a spare when Codex is %s',
+  async (timing) => {
   const runtime = window.api.runtime
   let finishCodex!: () => void
   const codexRead = new Promise<void>((resolve) => (finishCodex = resolve))
@@ -327,20 +329,18 @@ it('the Team picker stays open when the other provider has a removed default and
       }
       const answer = defaultGone(input.provider, input.connectionId)
       if (input.provider === 'claude') return { ...answer, connections: [] }
-      const signIn = saved('codex', 'codex:sign-in', 'sign-in')
-      const chosen = input.connectionId === signIn.id
-      const usable = defaultGone('codex', chosen ? spareOf('codex') : input.connectionId)
-      return {
-        ...usable,
-        connections: [usable.connections![0]!, ...offered([signIn])],
-      }
+      return answer
     },
   }
   const lists = createModelLists(() => api)
   const readiness = computed(() => {
     const check = lists.readiness('codex', 'fictional-fern')
-    return { claude: false, codex: check.state === 'pending' ? true : check.ready }
+    return { claude: false, codex: check.state === 'pending' ? null : check.ready }
   })
+  if (timing === 'settled') {
+    finishCodex()
+    await lists.read('codex', 'fictional-fern')
+  }
   const choices = ref<LaunchChoices>({ ...NO_LAUNCH_CHOICES })
   const started = vi.fn()
   const m = mount(
@@ -371,11 +371,11 @@ it('the Team picker stays open when the other provider has a removed default and
   m.q('model-picker-face').click()
   await nextTick()
   m.q('model-picker-choose-codex').click()
-  finishCodex()
+  if (timing === 'pending') finishCodex()
   await settle()
   expect(m.q('model-picker-face').getAttribute('aria-expanded')).toBe('true')
   m.all('model-picker-connection')
-    .find((row) => row.dataset.connection === 'codex:sign-in')!
+    .find((row) => row.dataset.connection === spareOf('codex'))!
     .querySelector<HTMLInputElement>('input')!.click()
   await settle()
   m.all('model-picker-row')[0]!.querySelector<HTMLInputElement>('input')!.click()
@@ -386,6 +386,7 @@ it('the Team picker stays open when the other provider has a removed default and
   await settle()
   expect(started.mock.calls[0]?.[0]).toMatchObject({
     provider: 'codex',
-    connectionId: 'codex:sign-in',
+    connectionId: spareOf('codex'),
   })
-})
+  },
+)
