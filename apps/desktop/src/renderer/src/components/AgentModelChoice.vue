@@ -190,9 +190,20 @@ const otherProvider = computed(() =>
 const notInForce = computed(
   () => held.value !== null && !aChoiceIsInForce(held.value, props.itsProvider),
 )
+/**
+ * Why nothing can start on the held default's connection, in the words the Team popup draws for it
+ * (the same readiness), or `null` when something can.
+ */
+const cannotStart = computed(() => {
+  if (held.value === null) return null
+  const now = modelLists.value.readiness(menusFor.value, props.profileSlug, readConnectionId.value)
+  return now.state === 'settled' && now.ready === false ? now.reason : null
+})
 /** ⛔ **`691` · only for a choice IN FORCE** — see `heldReachesSays` for why. */
 const heldReaches = computed(() =>
-  held.value === null ? null : heldReachesSays(held.value, props.itsProvider, names.value),
+  held.value === null || cannotStart.value !== null
+    ? null
+    : heldReachesSays(held.value, props.itsProvider, names.value),
 )
 
 /** 🔴 **What a Save would reach, rendered from the pick** (standing rule 8.2). */
@@ -278,6 +289,9 @@ async function clear(): Promise<void> {
            one, IN FORCE only (`691`); the picker says it of a pick before its Save. -->
       <p v-if="heldReaches" class="agent-model-note" data-cy="agent-model-reaches">
         {{ heldReaches }}
+      </p>
+      <p v-if="cannotStart" class="agent-model-note" data-cy="agent-model-cannot-start">
+        {{ cannotStart }}
       </p>
       <p v-if="otherProvider" class="agent-model-note" data-cy="agent-model-other-provider">
         {{ otherProvider }}
