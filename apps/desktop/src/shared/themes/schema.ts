@@ -451,7 +451,6 @@ export const overridableIn = (zone: 'frame' | 'content'): readonly string[] =>
 export const HELD_TOKENS: readonly string[] = [
   'bg',
   'app-bg',
-  'raised',
   'accent-pill-bg',
   'paper-code-bg',
   'drawer-solid',

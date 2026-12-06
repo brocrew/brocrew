@@ -10,7 +10,6 @@
   --panel: #202344;
   --panel-2: #272a4a;
   --panel-3: #2e3150;
-  --raised: #303352;
   --line: rgba(233, 234, 255, 0.1);
   --line-strong: rgba(233, 234, 255, 0.2);
   --control-border: #7f879c;
@@ -30,13 +29,6 @@
   --success-bg: rgba(101, 214, 158, 0.1);
   --danger-bg: rgba(255, 127, 141, 0.1);
   --ready-bg: rgba(255, 255, 255, 0.026);
-  --state-ready: var(--ready);
-  --state-inflight: var(--accent);
-  --state-waiting: var(--waiting);
-  --state-queued: var(--accent-2);
-  --state-landed: var(--success);
-  --state-failed: var(--danger);
-  --state-auto: var(--auto);
   --accent-fill: rgba(255, 107, 53, 0.14);
   --accent-fill-weak: rgba(255, 107, 53, 0.1);
   --accent-fill-strong: rgba(255, 107, 53, 0.26);
@@ -137,9 +129,7 @@
   /* Legacy type names: aliases of the type scale, still read by the role maps in lib/ and by
      tests; stylesheets read --type-* directly. Removed once nothing reads them. */
   --text-2xl: var(--type-title);
-  --text-xl: var(--type-heading);
   --text-lg: var(--type-reading);
-  --text-ml: var(--type-body);
   --text-base: var(--type-body);
   --text-reading: var(--type-reading);
   --text-md: var(--type-small);
@@ -163,7 +153,6 @@
   --leading-relaxed: 1.55;
   --leading-reading: 1.6;
   --tracking-tight: -0.018em;
-  --tracking-hero: -0.03em;
   --tracking-normal: 0;
   --tracking-label: 0.045em;
   --tracking-wider: 0.06em;
@@ -207,7 +196,6 @@
   --drawer-w-max: 560px;
   --drawer-min: var(--drawer-w-min);
   --drawer-max: var(--drawer-w-max);
-  --drawer-preferred: 532px;
   --border-width: 1px;
   --border-accent-width: 2px;
   --border-edge-width: 3px;
@@ -218,46 +206,21 @@
   --icon: 18px;
   --icon-lg: 22px;
   --icon-display: 28px;
-  --status-dot: 6px;
   --avatar-main: 76px;
   --avatar-compact: 62px;
-  --avatar-card: 46px;
   --avatar-small: 36px;
   --card-padding: var(--space-8);
-  --section-gap: var(--space-6);
   --control-gap: var(--space-3);
   --dialog-w: 960px;
   --dialog-max-h: 880px;
   --dialog-gutter: 24px;
   --dialog-padding: 24px;
   --menu-min-w: 220px;
-  --reader-nav-w: 232px;
-  --reader-measure: 68ch;
-  --z-menu: 20;
-  --z-rail: 30;
-  --z-panel: 40;
-  --z-dialog: 50;
-  --z-toast: 60;
-  --motion-none: 0s;
-  --file-image-bg: #e0f7ef;
-  --file-image-ink: #0f8a6a;
-  --file-pdf-bg: #ffe8ec;
-  --file-pdf-ink: #c62844;
-  --file-svg-bg: #eef0ff;
-  --file-svg-ink: #3f45c8;
-  --reader-min-h: 360px;
   --row-icon: 36px;
   --metric-min: 128px;
-  --tile-min: 100px;
-  --grid-card-min: 188px;
   --rail-menu-w: 260px;
-  --reading-inset: 18px;
   --max-code-h: 400px;
-  --section-marker: 24px;
   --meter-h: 8px;
-  --bar-height: 6px;
-  --thin-rule: 1px;
-  --bubble-tip: 10px;
   --shadow-card: 0 1px 3px rgba(0, 0, 0, 0.18), 0 9px 32px rgba(0, 0, 0, 0.22);
   --shadow-menu: 0 16px 40px -8px rgba(23, 26, 58, 0.25);
   --shadow-dialog: 0 28px 70px -14px rgba(23, 26, 58, 0.35);
@@ -429,7 +392,6 @@
   --accent-mix-4: color-mix(in srgb, var(--accent) 4%, var(--panel));
   --accent-mix-5: color-mix(in srgb, var(--accent) 5%, var(--panel));
   --accent-mix-8: color-mix(in srgb, var(--accent) 8%, var(--panel));
-  --accent-mix-9: color-mix(in srgb, var(--accent) 9%, var(--panel));
   --accent-mix-10: color-mix(in srgb, var(--accent) 10%, var(--panel));
   --accent-mix-12: color-mix(in srgb, var(--accent) 12%, var(--panel));
   --accent-2-mix-7: color-mix(in oklab, var(--accent-2) 7%, var(--panel));
@@ -437,13 +399,6 @@
   --accent-2-text: var(--accent-2);
   /* The fill behind words in --accent-ink: segmented tabs, send buttons, a running chip. */
   --accent-solid-bg: var(--accent);
-  --state-ready: var(--ready);
-  --state-inflight: var(--accent);
-  --state-waiting: var(--waiting);
-  --state-queued: var(--accent-2);
-  --state-landed: var(--success);
-  --state-failed: var(--danger);
-  --state-auto: var(--auto);
 }
 
 /* Existing wide-window rail geometry; responsive work is deferred. */
@@ -646,12 +601,6 @@
     var(--content-accent) calc(var(--tint-strength) * 0.7),
     var(--content-paper)
   );
-  --file-image-ink: var(--kind-1);
-  --file-image-bg: color-mix(in oklab, var(--kind-1) 10%, var(--content-paper));
-  --file-pdf-ink: var(--kind-2);
-  --file-pdf-bg: color-mix(in oklab, var(--kind-2) 10%, var(--content-paper));
-  --file-svg-ink: var(--kind-3);
-  --file-svg-bg: color-mix(in oklab, var(--kind-3) 10%, var(--content-paper));
 
   /* Shape and type. At radius 12px and type 14px × 1.26 these are classic's exact values. No text
      size goes below the 12px floor, whatever a theme's size and ratio. */
