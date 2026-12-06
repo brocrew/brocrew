@@ -1751,7 +1751,7 @@ export class RuntimeHost implements LiveHost {
         this.slots.has(conversation) || this.deps.store.recordedOne(conversation) !== null,
       profileOf: (conversation) =>
         this.profileOf(conversation) ?? this.slots.get(conversation)?.profileId ?? null,
-      connectionIdOf: (provider, requested) => this.deps.door.chosen(provider, requested).id,
+      connectionIdOf: (...asked) => this.agentBookAndModels.theConnectionIdNamed(...asked),
       freshConnectionId: (provider, profile, requested) =>
         this.freshConnectionId(provider, profile, requested),
       connectionOf: (conversation) =>

@@ -530,6 +530,7 @@ export class GiveWork {
       agentExists: (profileSlug) => h.store().agentIdentityOf(profileSlug) !== null,
       conversationAt: (address) => this.conversationAt(address),
       connectionIdOf: h.connectionIdOf,
+      freshConnectionId: h.freshConnectionId,
       recentWith: (profileSlug) => {
         const recent = h
           .store()

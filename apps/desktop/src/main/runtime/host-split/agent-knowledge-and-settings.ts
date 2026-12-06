@@ -540,6 +540,52 @@ export class AgentKnowledgeAndSettings {
     return theConnectionsSaid(this.deps.door.connections.list())
   }
 
+  /**
+   * The connection a name or an id means, else the refusal both tools give: the choices, and which
+   * provider a connection of another one belongs to. A give's provider is `settled`, so a name is
+   * read among that provider's connections first. A default a request names is checked against
+   * every provider's: create_agent refuses a name two providers share even when it names a provider,
+   * as `connection-create-default-routing.test.ts` pins.
+   */
+  theConnectionNamed(
+    requested: string,
+    named: Provider | null,
+    settled: boolean,
+  ): ProviderConnection {
+    const resolved = (provider: Provider): ProviderConnection[] => {
+      try {
+        return [this.deps.door.chosen(provider, requested)]
+      } catch (error) {
+        if (error instanceof ProviderConnectionUnavailable) return []
+        throw error
+      }
+    }
+    const own = settled && named !== null ? resolved(named) : []
+    if (own[0] !== undefined) return own[0]
+    const declared = this.providerConnections().find((row) => row.id === requested)
+    const candidates = (declared === undefined ? SUPPORTED_PROVIDERS : [declared.provider])
+      .filter((provider) => !settled || provider !== named)
+      .flatMap(resolved)
+    const choices = this.theConnectionsAgentsCanUse()
+    const connection = candidates.length === 1 ? candidates[0] : undefined
+    if (connection === undefined)
+      throw new ProviderConnectionUnavailable(
+        `The selected connection is unavailable${choices === '' ? '' : `.${choices}`}`,
+      )
+    if (named !== null && named !== connection.provider)
+      throw new ProviderConnectionUnavailable(
+        `This connection belongs to ${PROVIDER_NAME[connection.provider]}; the request named ${PROVIDER_NAME[named]}.${choices}`,
+      )
+    return connection
+  }
+
+  /** {@link theConnectionNamed}'s id for a give; none named, the one a start takes unasked. */
+  theConnectionIdNamed(named: Provider, requested?: string): string {
+    return requested === undefined
+      ? this.deps.door.chosen(named).id
+      : this.theConnectionNamed(requested, named, true).id
+  }
+
   async judgeTheDefaultItNames(
     me: string,
     named: Provider | null,
@@ -551,27 +597,7 @@ export class AgentKnowledgeAndSettings {
     const requested = asked.connectionId
     if (requested === undefined)
       return this.host.modelCatalogues().judgeTheDefaultItNames(me, named, asked)
-    const declared = this.providerConnections().find((row) => row.id === requested)
-    const providers = declared === undefined ? SUPPORTED_PROVIDERS : [declared.provider]
-    const candidates = providers.flatMap((provider) => {
-      try {
-        return [this.deps.door.chosen(provider, requested)]
-      } catch (error) {
-        if (error instanceof ProviderConnectionUnavailable) return []
-        throw error
-      }
-    })
-    const connection = candidates.length === 1 ? candidates[0] : undefined
-    if (connection === undefined) {
-      const choices = this.theConnectionsAgentsCanUse()
-      throw new ProviderConnectionUnavailable(
-        `The selected connection is unavailable${choices === '' ? '' : `.${choices}`}`,
-      )
-    }
-    if (named !== null && named !== connection.provider)
-      throw new ProviderConnectionUnavailable(
-        `This connection belongs to ${PROVIDER_NAME[connection.provider]}; the request named ${PROVIDER_NAME[named]}.${this.theConnectionsAgentsCanUse()}`,
-      )
+    const connection = this.theConnectionNamed(requested, named, false)
     const judged = await this.host
       .modelCatalogues()
       .judgeTheDefaultItNames(me, connection.provider, {

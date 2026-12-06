@@ -199,6 +199,12 @@ export interface GiveFacts {
     readonly more: boolean
   }
   readonly connectionIdOf?: (provider: Provider, requested: string) => string
+  /** The connection a start takes: the one asked, else the agent's saved one for this provider. */
+  readonly freshConnectionId?: (
+    provider: Provider,
+    profileSlug: string,
+    requested?: string,
+  ) => string | undefined
   /** Whether a give to `profileSlug` reaches a service, and how ({@link ServiceAtAGive}). */
   readonly serviceAt: (profileSlug: string) => ServiceAtAGive
   /** The provider the TARGET agent runs on, and what says so (`theProviderOfAnAgent`). */
@@ -448,11 +454,17 @@ export function admitGive(
     under = inferred
   }
 
-  const resolveConnection = (provider: Provider): SpawnRefusal | null => {
-    if (asked.connectionId === undefined) return null
+  /**
+   * The connection a give names or, for a start naming none, its agent's saved one, judged by the
+   * judge create_agent uses.
+   */
+  const resolveConnection = (provider: Provider, starting = false): SpawnRefusal | null => {
+    const fresh = starting ? facts.freshConnectionId : undefined
+    const requested = fresh?.(provider, asked.profile, asked.connectionId) ?? asked.connectionId
+    if (requested === undefined) return null
     try {
-      asked.connectionId =
-        facts.connectionIdOf?.(provider, asked.connectionId) ?? asked.connectionId
+      const id = facts.connectionIdOf?.(provider, requested) ?? requested
+      if (asked.connectionId !== undefined) asked.connectionId = id
       return null
     } catch (error) {
       if (!(error instanceof ProviderConnectionUnavailable)) throw error
@@ -499,7 +511,10 @@ export function admitGive(
         ...(its.from === 'its-conversations-differ' ? { startedOn: its.startedOn } : {}),
       })
     }
-    const badConnection = resolveConnection(service.provider ?? giving.provider)
+    const badConnection = resolveConnection(
+      service.provider ?? giving.provider,
+      service.conversation === null,
+    )
     if (badConnection !== null) return { ok: false, refusal: badConnection }
     // The folder a give names is the piece's to work in, granted when it is used.
     const named = asked.folder?.trim() ?? ''
@@ -579,7 +594,7 @@ export function admitGive(
   )
 
   if (provider !== null) {
-    const badConnection = resolveConnection(provider)
+    const badConnection = resolveConnection(provider, true)
     if (badConnection !== null) return { ok: false, refusal: badConnection }
   }
 
