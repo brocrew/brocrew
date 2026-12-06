@@ -8,6 +8,8 @@ import { ownSignInFacts } from '../src/renderer/src/lib/sign-in-gesture'
 
 const firstId = 'fictional-endpoint-a'
 const otherId = 'fictional-endpoint-b'
+/** The built-in connections, spelled as the host says them, not as `provider:method`. */
+const builtInIds = ['fictional-subscription-home', 'fictional-own-key']
 
 function row(id: string): ListedModel {
   return { id, label: id, addedBy: 'the-provider' }
@@ -50,7 +52,7 @@ function fixture(
   const read = vi.fn(receive)
   const add = vi.fn(async (): Promise<readonly string[]> => [])
   const remove = vi.fn(async (): Promise<readonly string[]> => [])
-  const signInOf = ownSignInFacts((one) => `${one}:sign-in`)
+  const signInOf = ownSignInFacts(() => builtInIds[0])
   const lists = createModelLists(
     () => ({
       providerLaunchChoices: read,
@@ -61,6 +63,7 @@ function fixture(
       deleteHandAddedModel: remove,
     }),
     signInOf,
+    (_provider, connectionId) => builtInIds.includes(connectionId),
   )
   const held: (p: Provider, profile?: string, id?: string) => ReturnType<ModelLists['held']> =
     lists.held.bind(lists)
@@ -159,7 +162,7 @@ for (const provider of ['claude', 'codex'] as const) {
       const answer = facts(provider, input.connectionId)
       const model = `own-${++revision}`
       const auth =
-        input.connectionId === `${provider}:api-key`
+        input.connectionId === builtInIds[1]
           ? { state: 'absent' as const, reason: 'Fictional key refused.' }
           : { state: 'usable' as const, login: 'account' as const, expiresAt: null }
       return {
@@ -169,8 +172,8 @@ for (const provider of ['claude', 'codex'] as const) {
         list: { ...answer.list, models: [row(model)] },
       }
     })
-    const signin = `${provider}:sign-in`
-    const key = `${provider}:api-key`
+    const signin = builtInIds[0]!
+    const key = builtInIds[1]!
     await f.ask(signin)
     await f.ask(key)
     expect(f.choices(signin)?.ready).toBe(true)

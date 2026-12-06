@@ -1,5 +1,4 @@
 import { computed, onMounted, watch } from 'vue'
-import { additionalConnectionId } from '@brobot2/shared/provider-connections'
 import type { NewConversationProps } from '../lib/new-conversation-props'
 import { useModelLists } from './useModelLists'
 import { useConnectionKinds } from './useConnectionKinds'
@@ -15,6 +14,12 @@ export function useLaunchConnection(
   /** ⚑ **The window's model lists** — see {@link props.lists}. */
   const lists = computed(() => props.lists ?? useModelLists())
   const kinds = useConnectionKinds()
+  // Which connections are built in is known before a start is sent.
+  watch(
+    () => props.defaultProvider,
+    (provider) => void kinds.read(provider).catch(() => {}),
+    { immediate: true },
+  )
 
   /**
    * 🔴 **UI-012 · R-1 — what the picker's face shows: the person's pick, else the last pick** (`09`
@@ -54,11 +59,14 @@ export function useLaunchConnection(
             : null,
     }
   })
-  const connectionToSend = computed(
-    () =>
+  /** Nothing is sent for a built-in connection: a start with nothing picked runs on it already. */
+  const connectionToSend = computed(() => {
+    const read = readConnectionId.value
+    return (
       (modelMatchesProvider.value ? props.choices.connectionId : undefined) ??
-      additionalConnectionId(props.defaultProvider, readConnectionId.value),
-  )
+      (read === undefined || kinds.isBuiltIn(props.defaultProvider, read) ? undefined : read)
+    )
+  })
   /** A held key pick the saved connections no longer offer: its key or the connection is gone. */
   const heldPickIsGone = computed(() => {
     const held = modelMatchesProvider.value ? props.choices.connectionId : undefined

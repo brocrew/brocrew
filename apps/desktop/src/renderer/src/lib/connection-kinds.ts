@@ -17,6 +17,8 @@ export interface ConnectionKinds {
   read(provider: Provider): Promise<void>
   /** The built-in connection of the kind set up that way; `undefined` until known. */
   builtIn(provider: Provider, method: ProviderConnection['authMethod']): string | undefined
+  /** Whether this is a built-in connection of the provider, whichever kind; `false` until known. */
+  isBuiltIn(provider: Provider, connectionId: string): boolean
   /** Whether this connection is set up by the program's sign-in; `undefined` until known. */
   signsIn(provider: Provider, connectionId: string): boolean | undefined
 }
@@ -49,6 +51,8 @@ function kindsFor(client: KindsBridge): ConnectionKinds {
     read: ask,
     builtIn: (provider, method) =>
       of(provider)?.find((kind) => takesAKey(kind) === (method === 'api-key'))?.connectionId,
+    isBuiltIn: (provider, connectionId) =>
+      of(provider)?.some((kind) => kind.connectionId === connectionId) === true,
     signsIn: (provider, connectionId) =>
       of(provider)?.some((kind) => !takesAKey(kind) && kind.connectionId === connectionId),
   }
