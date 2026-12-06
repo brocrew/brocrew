@@ -131,6 +131,25 @@ async function fixture(
       newSessionId: () => `fictional-creator-${++number}`,
     }),
   )
+  // What the door lists as set up: the key one has no key, so it needs attention.
+  const deps = Reflect.get(host, 'deps') as RuntimeHostDeps
+  deps.door = {
+    ...deps.door,
+    connections: {
+      ...deps.door.connections,
+      list: () =>
+        rows.map((row) => ({
+          id: row.id,
+          provider: row.provider,
+          name: row.name,
+          kind: 'fictional',
+          status:
+            row.authMethod === 'api-key'
+              ? { state: 'absent' as const, reason: 'No key is saved.' }
+              : { state: 'usable' as const, login: 'account' as const, expiresAt: null },
+        })),
+    },
+  }
   const created = await host.createSession(
     { provider: caller, profileId: 'caller', connectionId: `${caller}:sign-in`, cwd: world.folder },
     world.window,
@@ -248,17 +267,25 @@ for (const owner of ['claude', 'codex'] as const) {
       model: 'shared-model',
     })
     expect(answer['outcome']).toBe('refused')
-    expect(answer['reason']).toBe(
+    expect(String(answer['reason'])).toContain(
       `Not sent: This connection belongs to ${PROVIDER_NAME[owner]}; the request named ${PROVIDER_NAME[f.caller]}.`,
     )
+    expect(String(answer['reason'])).toContain(`Connections you can use: `)
     f.noWork()
   })
 
   it(`${owner}: unknown connection is rejected before models or mint`, async () => {
     const f = await fixture(owner)
-    expect(
-      (await f.create({ provider: owner, connectionId: 'fictional-missing' }))['outcome'],
-    ).toBe('refused')
+    const answer = await f.create({ provider: owner, connectionId: 'fictional-missing' })
+    expect(answer['outcome']).toBe('refused')
+    // The refusal repeats the choices: name (id), provider; status only where it needs attention.
+    const said = String(answer['reason'])
+    expect(said).toContain('Connections you can use:')
+    expect(said).toContain(`${f.a.name} (${f.a.id}), ${PROVIDER_NAME[owner]}`)
+    expect(said).toContain(
+      `${owner} endpoint api-key (${owner}:api-key), ${PROVIDER_NAME[owner]}, needs attention`,
+    )
+    expect(said).not.toMatch(/ready/i)
     f.noWork()
   })
 
