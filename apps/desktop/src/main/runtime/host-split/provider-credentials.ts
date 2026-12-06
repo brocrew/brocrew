@@ -107,9 +107,14 @@ export class ProviderCredentials {
     return this.removals.get(connectionId) ?? 0
   }
 
+  /** Counted before the removal's awaits, so a start checking meanwhile already sees it. */
+  private aRemovalBegins(connectionId: string): void {
+    this.removals.set(connectionId, this.removalsOf(connectionId) + 1)
+  }
+
   /** The first key's removal moves what ran on it, so each open conversation is told where it went. */
   private theConnectionWasRemoved(connectionId: string): void {
-    this.removals.set(connectionId, this.removalsOf(connectionId) + 1)
+    this.aRemovalBegins(connectionId)
     for (const { session } of this.host.slots().values()) {
       if (session?.connection.id !== connectionId) continue
       const now = this.deps.store.connectionOf(session.id)
@@ -208,6 +213,7 @@ export class ProviderCredentials {
    * its records; the first key's row is for the next key, so what ran on it moves off it.
    */
   async removeApiKey(provider: Provider, connectionId?: string): Promise<ApiKeyChanged> {
+    this.aRemovalBegins(connectionId ?? compatibilityConnectionId(provider, 'api-key'))
     const removed = await this.deps.door.keys.forget(provider, connectionId)
     this.theKeyChanged(provider, removed.connectionId)
     if (removed.movedItsRecords) {
@@ -234,6 +240,7 @@ export class ProviderCredentials {
     readonly provider: Provider
     readonly connectionId: string
   }): Promise<void> {
+    this.aRemovalBegins(input.connectionId)
     await this.deps.door.connections.remove(input.connectionId, input.provider)
     this.theKeyChanged(input.provider, input.connectionId)
     this.theConnectionWasRemoved(input.connectionId)
