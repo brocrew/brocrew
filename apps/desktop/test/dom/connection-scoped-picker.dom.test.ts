@@ -5,7 +5,8 @@ import type {
   ProviderLaunchChoices,
   ProviderModelReadInput,
 } from '../../src/shared/provider-launch'
-import { createModelLists, type PickedModel } from '../../src/renderer/src/lib/model-lists'
+import { createModelLists } from '../lib/model-lists-fixture'
+import { type PickedModel } from '../../src/renderer/src/lib/model-lists'
 import ModelPicker from '../../src/renderer/src/components/ModelPicker.vue'
 import { mount, type Mounted } from './harness'
 import {

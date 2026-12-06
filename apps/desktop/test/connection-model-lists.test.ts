@@ -62,8 +62,8 @@ function fixture(
       addHandAddedModel: add,
       deleteHandAddedModel: remove,
     }),
-    signInOf,
     (_provider, connectionId) => builtInIds.includes(connectionId),
+    signInOf,
   )
   const held: (p: Provider, profile?: string, id?: string) => ReturnType<ModelLists['held']> =
     lists.held.bind(lists)

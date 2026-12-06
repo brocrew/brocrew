@@ -1,3 +1,5 @@
+import { SUPPORTED_PROVIDERS } from '@brobot2/shared/providers'
+import { connectionKindsOf } from '../../src/renderer/src/lib/connection-kinds'
 import { expect, it, vi } from 'vitest'
 import { defineComponent, h, provide, ref } from 'vue'
 import type { Provider } from '@brobot2/shared'
@@ -7,7 +9,7 @@ import { DEFAULT_PROFILE_ID } from '../../src/shared/runtime-ipc'
 import { theList } from '../../src/shared/model-choice'
 import { CLIENT_PROVIDERS } from '../../src/renderer/src/client-provider/injection'
 import { createDesktopProviderApi } from '../../src/renderer/src/client-provider/desktop'
-import { createModelLists } from '../../src/renderer/src/lib/model-lists'
+import { createModelLists } from '../lib/model-lists-fixture'
 import { createAgentStore } from '../../src/renderer/src/lib/agent-store'
 import { NO_LAUNCH_CHOICES, type LaunchChoices } from '../../src/renderer/src/lib/launch-choices'
 import { createAttachmentBook, draftKey } from '../../src/renderer/src/lib/drafts'
@@ -72,6 +74,11 @@ async function fixture(provider: Provider) {
   const write = vi.fn<RuntimeBridge['setAgentModelAndEffort']>()
   runtime.setAgentModelAndEffort = write
   const store = createAgentStore(runtime)
+  // The title bar has read the kinds by the time a person starts anything.
+  for (const one of SUPPORTED_PROVIDERS)
+    void connectionKindsOf(api)
+      .read(one)
+      .catch(() => {})
   const lists = createModelLists(() => api)
   return { api, store, lists, write }
 }

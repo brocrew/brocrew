@@ -4,7 +4,7 @@ import { defineComponent, h } from 'vue'
 import type { Provider } from '@brobot2/shared'
 import { providerConnectionFixtures } from '../../look/fixtures/providers'
 import ModelPicker from '../../src/renderer/src/components/ModelPicker.vue'
-import { createModelLists } from '../../src/renderer/src/lib/model-lists'
+import { createModelLists } from '../lib/model-lists-fixture'
 import { mount, unmountAll } from './harness'
 import {
   providerLaunchFixture,

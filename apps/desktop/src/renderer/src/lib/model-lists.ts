@@ -130,9 +130,9 @@ type ListDoors = Pick<
  */
 export function createModelLists(
   bridge: () => ListDoors,
-  signInOf: SignInFacts = ownSignInFacts(),
   /** Whether a connection is one of its provider's built-in ones, which share one catalogue. */
-  isBuiltIn: (provider: Provider, connectionId: string) => boolean = () => false,
+  isBuiltIn: (provider: Provider, connectionId: string) => boolean,
+  signInOf: SignInFacts = ownSignInFacts(),
 ): ModelLists {
   const lists = shallowRef<Readonly<Record<string, HeldList>>>({})
   /** What each read supplied, and the sign-in ticket it was asked under. */

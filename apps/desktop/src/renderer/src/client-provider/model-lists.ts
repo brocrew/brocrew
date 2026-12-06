@@ -12,7 +12,7 @@ export function modelListsForClient(api: ClientProviderApi, signInOf: SignInFact
     const kinds = connectionKindsOf(api)
     // Read now: which connections are built in is asked as soon as a list is.
     for (const provider of SUPPORTED_PROVIDERS) kinds.of(provider)
-    lists = createModelLists(() => api, signInOf, kinds.isBuiltIn)
+    lists = createModelLists(() => api, kinds.isBuiltIn, signInOf)
     shared.set(api, lists)
   }
   return lists

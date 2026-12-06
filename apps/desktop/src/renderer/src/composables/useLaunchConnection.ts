@@ -14,12 +14,6 @@ export function useLaunchConnection(
   /** ⚑ **The window's model lists** — see {@link props.lists}. */
   const lists = computed(() => props.lists ?? useModelLists())
   const kinds = useConnectionKinds()
-  // Which connections are built in is known before a start is sent.
-  watch(
-    () => props.defaultProvider,
-    (provider) => void kinds.read(provider).catch(() => {}),
-    { immediate: true },
-  )
 
   /**
    * 🔴 **UI-012 · R-1 — what the picker's face shows: the person's pick, else the last pick** (`09`

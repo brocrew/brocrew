@@ -5,7 +5,7 @@ import type {
   ResolvedProviderLaunch,
 } from '../../src/shared/provider-launch'
 import ModelPicker from '../../src/renderer/src/components/ModelPicker.vue'
-import { createModelLists } from '../../src/renderer/src/lib/model-lists'
+import { createModelLists } from '../lib/model-lists-fixture'
 import { mount } from './harness'
 import {
   providerLaunchFixture,

@@ -7,7 +7,8 @@ import { DEFAULT_PROFILE_ID } from '../../src/shared/runtime-ipc'
 import { theList } from '../../src/shared/model-choice'
 import { CLIENT_PROVIDERS } from '../../src/renderer/src/client-provider/injection'
 import { createDesktopProviderApi } from '../../src/renderer/src/client-provider/desktop'
-import { createModelLists } from '../../src/renderer/src/lib/model-lists'
+import { createModelLists } from '../lib/model-lists-fixture'
+import { connectionKindsOf } from '../../src/renderer/src/lib/connection-kinds'
 import { createAgentStore } from '../../src/renderer/src/lib/agent-store'
 import { createAttachmentBook, draftKey } from '../../src/renderer/src/lib/drafts'
 import { NO_LAUNCH_CHOICES } from '../../src/renderer/src/lib/launch-choices'
@@ -126,6 +127,10 @@ async function fixture(
       readiness: [{ provider, ready: true }],
     }),
   }
+  // The title bar has read the kinds by the time a person starts anything.
+  void connectionKindsOf(api)
+    .read(provider)
+    .catch(() => {})
   const lists = createModelLists(() => api)
   await lists.read(provider)
   await lists.read(provider, 'fern')
