@@ -29,6 +29,8 @@ export function createProviderAccess(
       observe(fact, ticketFor(fact), next)
     },
   })
+  /** The last working read of this sign-in, which stays while a later check could not be had. */
+  const lastUsable = computed(() => signInOf(asked()).lastUsable ?? null)
   const authBusy = ref<AuthPhase>('idle')
   const keyStatus = shallowRef<ApiKeyStatus | null>(null)
   const keyError = ref<string | null>(null)
@@ -136,6 +138,7 @@ export function createProviderAccess(
 
   return {
     auth,
+    lastUsable,
     authBusy,
     keyStatus,
     keyError,

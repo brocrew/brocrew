@@ -32,6 +32,8 @@ const props = defineProps<{
   provider: Provider
   name: string
   signInAuth: AuthState | null
+  /** The last working read, drawn for the facts while the newest check could not be had. */
+  signInLastUsable?: AuthState | null
   keyStatus: ApiKeyStatus | null
   /** The built-in key's state and actions, which the card's setup reads too. */
   apiKey: ReturnType<typeof useProviderKey>
@@ -391,11 +393,12 @@ function title(row: { readonly name: string }): string {
 /** What is known about a connection; a line the app doesn't report is left out. */
 function facts(row: ConnectionView): [string, string][] {
   const said: [string, string][] = [['Kind', kindName(row)]]
+  const read = props.signInAuth?.state === 'unknown' ? props.signInLastUsable : props.signInAuth
   if (!signsIn(row)) {
     const at = keys.of(row.id).apiKey.keyStatus.value?.setAt
     if (at != null) said.push(['Saved', savedOn(at)])
-  } else if (props.signInAuth?.state === 'usable') {
-    const { plan, account, expiresAt } = props.signInAuth
+  } else if (read?.state === 'usable') {
+    const { plan, account, expiresAt } = read
     if (plan) said.push(['Plan', plan.charAt(0).toUpperCase() + plan.slice(1)])
     if (account) said.push(['Account', account])
     if (expiresAt !== null) said.push(['Until', signInExpiryDay(expiresAt)])

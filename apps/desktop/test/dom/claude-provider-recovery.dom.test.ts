@@ -162,6 +162,26 @@ describe('a sign-in check that runs out of time', () => {
     ).toBe('Sign-in check timed out. Check again.')
   })
 
+  it('says the check failed and keeps the plan and end date the last good read gave', async () => {
+    const api = fixture({ ...READY, account: 'ann@example.test' })
+    const m = await screen()
+    const row = () => m.q('provider-status').closest('[data-cy="provider-connection"]')!
+    expect(row().textContent).toContain('Plan')
+    api.check.mockImplementationOnce(async () => ({
+      state: 'unknown',
+      reason: 'Fictional program could not be asked.',
+    }))
+    const check = [...m.q('native-sign-in-again').parentElement!.querySelectorAll('button')].find(
+      (button) => button.textContent?.trim() === 'Check again',
+    )!
+    check.click()
+    await settle()
+    expect(m.q('connection-status').innerText).toBe("Couldn't check")
+    expect(row().textContent).toContain('Max')
+    expect(row().textContent).toContain('ann@example.test')
+    expect(row().textContent).toContain('November 28, 2026')
+  })
+
   it('with no sign-in known to work, offers only to ask again', async () => {
     fixture(TIMED_OUT)
     const m = await screen()

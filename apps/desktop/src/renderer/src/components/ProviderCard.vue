@@ -595,6 +595,7 @@ defineExpose({ beginSetup })
         :missing="programMissing"
         :install-name="props.setup?.tool ?? name"
         :sign-in-auth="signInAuth"
+        :sign-in-last-usable="signInAccess.lastUsable.value"
         :key-status="keyStatus"
         :api-key="apiKey"
         :login-moved="props.loginMoved"

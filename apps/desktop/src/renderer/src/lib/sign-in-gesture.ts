@@ -24,6 +24,8 @@ export interface SignInPair {
  */
 export interface SignInFact {
   auth: AuthState | null
+  /** The last working sign-in read, kept while later checks could not be had. */
+  lastUsable?: AuthState | null
   /** The last ticket handed out for this pair. */
   issued: number
   /** The ticket of the observation `auth` holds. */
@@ -45,6 +47,8 @@ export function observe(fact: SignInFact, ticket: number, said: AuthState | null
   if (checkRanOutOfTime(said) && fact.auth?.state === 'usable') return false
   fact.observed = ticket
   fact.auth = said
+  if (said?.state === 'usable') fact.lastUsable = said
+  else if (said?.state !== 'unknown') fact.lastUsable = null
   return true
 }
 
@@ -66,7 +70,7 @@ export function ownSignInFacts(
         : JSON.stringify([provider, profileId, connectionId])
     let fact = facts.get(key)
     if (fact === undefined)
-      facts.set(key, (fact = reactive({ auth: null, issued: 0, observed: 0 })))
+      facts.set(key, (fact = reactive({ auth: null, lastUsable: null, issued: 0, observed: 0 })))
     return fact
   }
 }

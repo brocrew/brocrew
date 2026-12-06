@@ -165,6 +165,36 @@ describe('a check that ran out of time', () => {
   })
 })
 
+describe('a check that could not be had for another reason', () => {
+  const working = {
+    state: 'usable',
+    login: 'account',
+    plan: 'max',
+    account: 'ann@example.test',
+    expiresAt: 1,
+  } as const
+  const unread = { state: 'unknown', reason: 'Fictional program did not run.' } as const
+
+  it('is the reading, and keeps what the last working sign-in said beside it', async () => {
+    const { runtime, access } = fixture()
+    runtime.checkProviderAuth.mockResolvedValueOnce(working)
+    await access.check()
+    runtime.checkProviderAuth.mockResolvedValueOnce(unread)
+    await access.check(true)
+    expect(access.auth.value).toEqual(unread)
+    expect(access.lastUsable.value).toEqual(working)
+  })
+
+  it('forgets what the last working sign-in said once the sign-in is found gone', async () => {
+    const { runtime, access } = fixture()
+    runtime.checkProviderAuth.mockResolvedValueOnce(working)
+    await access.check()
+    runtime.checkProviderAuth.mockResolvedValueOnce({ state: 'stale', reason: 'Fictional.' })
+    await access.check(true)
+    expect(access.lastUsable.value).toBeNull()
+  })
+})
+
 it('settles a rejected auth read and its queued notice burst without leaving Checking', async () => {
   const { runtime, access } = fixture()
   let fail!: (error: Error) => void
