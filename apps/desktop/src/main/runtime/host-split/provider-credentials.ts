@@ -1,4 +1,5 @@
 import {
+  compatibilityConnectionId,
   type Provider,
   type ProviderConnection,
   providerRecord,
