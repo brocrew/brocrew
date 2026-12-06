@@ -617,7 +617,11 @@ const signInUp = computed(
 )
 defineExpose({ signInUp })
 const canChooseProvider = computed(
-  () => signInUp.value || connectionPickable.value || props.providerReadiness === null,
+  () =>
+    signInUp.value ||
+    connectionPickable.value ||
+    props.providerReadiness === null ||
+    Object.values(props.providerReadiness).includes(true),
 )
 const providerChecks = computed(() =>
   providers.value.map((provider) => ({
