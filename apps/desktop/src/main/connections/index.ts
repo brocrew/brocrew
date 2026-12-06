@@ -88,7 +88,7 @@ export { codexConnectionInputs, type CodexConnectionDesktopSeams } from './codex
 export { keyPolicies, loginReaders } from './kinds'
 export type { ConnectionKeys } from './keys'
 export type { KeyAnswer } from './key-refusals'
-export { reachedByTheProgramLogin } from './program-login'
+export { reachedByTheProgramLogin, runsOnAKeyOver } from './program-login'
 export { weighedSignInCheck } from './sign-in-check'
 export type { ProviderAuthOps } from './auth-operations'
 export { claimedProgramLogin, type AdmittedSignIn, type ProgramLogin } from './sign-in-claims'
