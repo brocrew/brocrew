@@ -253,7 +253,9 @@ export function sessionDisclosures(session: {
   reportedBefore?: ReportedModel | null
   nextConnectionPick?: () => SessionSettingsDisclosure['nextConnection']
   grants?: readonly HeldGrant[]
+  recordedOn?: string
 }): {
+  connectionId?: string
   agent: { label: string; value: string }[]
   approval: ApprovalModeDisclosure
   plan: PlanGoAheadDisclosure
@@ -272,6 +274,7 @@ export function sessionDisclosures(session: {
   // is how a header could come to name a model the disclosure beside it says is not running (179).
   const settings = settingsDisclosure(session)
   return {
+    ...(session.recordedOn === undefined ? {} : { connectionId: session.recordedOn }),
     agent: describeAgent(session.handle.agentInfo, settings),
     approval: approvalDisclosure(session),
     plan: { planNeedsGoAhead: session.handle.planNeedsGoAhead },

@@ -89,6 +89,8 @@ export interface SessionLiveness {
   since: number
   /** One line of why, when there is something worth saying. */
   detail?: string
+  /** Where the conversation is recorded now, sent once that moved while it was open. */
+  connectionId?: string
   /**
    * Beside `silent` only: the silence followed the model's reasoning, so a surface says how long it
    * has been thinking, counted from {@link since}.

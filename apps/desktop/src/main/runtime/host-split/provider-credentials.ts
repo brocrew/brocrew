@@ -62,12 +62,15 @@ interface ProviderCredentialsHost {
   logAuthDiagnostic(verb: string, provider: Provider, error: unknown): Record<never, never>
   rememberHomeLaunch(provider: Provider, profileId: string, launch: Launch): void
   readsAnOlderLogin(session: HostedSession): boolean
+  publishStateIfChanged(session: HostedSession): void
 }
 
 type ProviderCredentialsDeps = Pick<
   RuntimeHostDeps,
   'door' | 'keptRules' | 'limitsReader' | 'programFound' | 'providerVersions' | 'removeKeptRule'
-> & { readonly store: Pick<RuntimeHostDeps['store'], 'linkUnrecordedConversations'> }
+> & {
+  readonly store: Pick<RuntimeHostDeps['store'], 'connectionOf' | 'linkUnrecordedConversations'>
+}
 
 /** The credential a profile runs on: the saved API key, refused sign-ins, the Providers screen's reads, and the sign-in check. */
 export class ProviderCredentials {
@@ -94,6 +97,26 @@ export class ProviderCredentials {
 
   keyChangedSince(connectionId: string, mark: number): boolean {
     return (this.keyChanges.get(connectionId) ?? 0) > mark
+  }
+
+  /** How many times each connection was removed in this run. */
+  private readonly removals = new Map<string, number>()
+
+  /** A start takes this, to ask before it records whether its connection was removed since. */
+  removalsOf(connectionId: string): number {
+    return this.removals.get(connectionId) ?? 0
+  }
+
+  /** The first key's removal moves what ran on it, so each open conversation is told where it went. */
+  private theConnectionWasRemoved(connectionId: string): void {
+    this.removals.set(connectionId, this.removalsOf(connectionId) + 1)
+    for (const { session } of this.host.slots().values()) {
+      if (session?.connection.id !== connectionId) continue
+      const now = this.deps.store.connectionOf(session.id)
+      if (!now || now === connectionId) continue
+      session.recordedOn = now
+      this.host.publishStateIfChanged(session)
+    }
   }
 
   /** The login a conversation's refusal is remembered under, or null where it cannot be told. */
@@ -187,7 +210,10 @@ export class ProviderCredentials {
   async removeApiKey(provider: Provider, connectionId?: string): Promise<ApiKeyChanged> {
     const removed = await this.deps.door.keys.forget(provider, connectionId)
     this.theKeyChanged(provider, removed.connectionId)
-    if (removed.movedItsRecords) this.host.providersMoved({ what: 'connections', provider })
+    if (removed.movedItsRecords) {
+      this.theConnectionWasRemoved(removed.connectionId)
+      this.host.providersMoved({ what: 'connections', provider })
+    }
     return removed.status
   }
 
@@ -210,6 +236,7 @@ export class ProviderCredentials {
   }): Promise<void> {
     await this.deps.door.connections.remove(input.connectionId, input.provider)
     this.theKeyChanged(input.provider, input.connectionId)
+    this.theConnectionWasRemoved(input.connectionId)
     this.host.providersMoved({ what: 'connections', provider: input.provider })
   }
 

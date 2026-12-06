@@ -93,6 +93,8 @@ export interface LiveHistoryState {
 
 interface HostedSession extends LiveHistoryState {
   readonly connection: ProviderConnection
+  /** Where the conversation is recorded now, once that moved from {@link connection} while open. */
+  recordedOn?: string
   /** How the login this life started on is renewed; absent where it runs on a key or none renews. */
   readonly renewal?: LoginRenewalOperations
   readonly nextConnectionPick: () => SessionSettingsDisclosure['nextConnection']

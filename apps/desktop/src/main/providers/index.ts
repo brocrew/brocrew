@@ -511,7 +511,7 @@ export const providerAuthPolicies: Readonly<Record<Provider, ProviderAuthPolicy>
   codex: codexFacts.authPolicy,
 }
 
-export { loginReaders }
+export { loginReaders, ProviderConnectionUnavailable }
 
 import { claudeSetupService, type ClaudeSetupDependencies } from './claude/setup-service'
 import type { SetupServices } from '../provider-setup/service'

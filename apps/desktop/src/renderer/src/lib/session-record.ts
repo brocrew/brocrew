@@ -585,6 +585,7 @@ export function acceptLiveness(record: SessionRecord, liveness: SessionLiveness)
   record.meta = {
     ...record.meta,
     ...mergeProviderBlock(record.meta, liveness),
+    ...(liveness.connectionId === undefined ? {} : { connectionId: liveness.connectionId }),
     ...(liveness.approval ?? {}),
     // Folded the same way and for the same reason (060): the pane reads `meta`, so a second place
     // to look for "is this plan waiting on me" would be a second answer.

@@ -262,7 +262,7 @@ export {
 } from './conversation-caller'
 export type { RuntimeEventSink, CallerIdentity, Caller } from './conversation-caller'
 import type { ProviderHomesReprovision } from '../../shared/runtime-ipc'
-import { providerAuthPolicies } from '../providers/index'
+import { providerAuthPolicies, ProviderConnectionUnavailable } from '../providers/index'
 import type { IdentityFact } from '@brobot2/runtime/provider-module'
 import {
   providerDefinitions,
@@ -7335,6 +7335,7 @@ export class RuntimeHost implements LiveHost {
       recorded ? this.deps.store.connectionOf(id) : connectionId,
     )
     slot.connectionId = connection.id
+    const removals = this.providerCredentials.removalsOf(connection.id)
     const {
       home: providerHome,
       loginRenewed,
@@ -7462,6 +7463,11 @@ export class RuntimeHost implements LiveHost {
       },
       connection,
     )
+    // Removed while this started: recorded now, it would run on the next key saved there.
+    if (this.providerCredentials.removalsOf(connection.id) !== removals) {
+      await this.handBack(slot, handle)
+      throw new ProviderConnectionUnavailable()
+    }
     // ⚠️ **Nothing may await between here and `register`.** See {@link SessionSlot}: a close that
     // lands in that gap would mark the slot and then wait for a start that had already registered.
     const refused = this.whyNotOurs(slot)
@@ -10922,6 +10928,7 @@ export class RuntimeHost implements LiveHost {
     rememberHomeLaunch: (provider, profileId, launch) =>
       this.rememberHomeLaunch(provider, profileId, launch),
     readsAnOlderLogin: (session) => this.readsAnOlderLogin(session),
+    publishStateIfChanged: (session) => this.publishStateIfChanged(session),
   })
   /**
    * Sign-ins a provider refused, by provider and the login refused: one per provider where its
