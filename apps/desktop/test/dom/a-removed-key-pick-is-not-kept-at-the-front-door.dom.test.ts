@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import { defineComponent, h, nextTick, provide, ref } from 'vue'
+import { computed, defineComponent, h, nextTick, provide, ref } from 'vue'
 import type { Provider, ProviderConnection } from '@brobot2/shared'
 import type { ClientProviderApi } from '../../src/shared/client-provider-api'
 import type { ProviderLaunchChoices } from '../../src/shared/provider-launch'
@@ -317,7 +317,6 @@ it('a key notice, whose read then fails, leaves the composer where it is', async
 
 it('the Team picker stays open when the other provider has a removed default and a spare', async () => {
   const runtime = window.api.runtime
-  const readiness = ref({ claude: false, codex: true })
   let finishCodex!: () => void
   const codexRead = new Promise<void>((resolve) => (finishCodex = resolve))
   const api: ClientProviderApi = {
@@ -325,7 +324,6 @@ it('the Team picker stays open when the other provider has a removed default and
     providerLaunchChoices: async (input) => {
       if (input.provider === 'codex') {
         await codexRead
-        readiness.value = { claude: false, codex: false }
       }
       const answer = defaultGone(input.provider, input.connectionId)
       if (input.provider === 'claude') return { ...answer, connections: [] }
@@ -339,6 +337,10 @@ it('the Team picker stays open when the other provider has a removed default and
     },
   }
   const lists = createModelLists(() => api)
+  const readiness = computed(() => {
+    const check = lists.readiness('codex', 'fictional-fern')
+    return { claude: false, codex: check.state === 'pending' ? true : check.ready }
+  })
   const choices = ref<LaunchChoices>({ ...NO_LAUNCH_CHOICES })
   const started = vi.fn()
   const m = mount(
