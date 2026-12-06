@@ -318,10 +318,15 @@ it('a key notice, whose read then fails, leaves the composer where it is', async
 it('the Team picker stays open when the other provider has a removed default and a spare', async () => {
   const runtime = window.api.runtime
   const readiness = ref({ claude: false, codex: true })
+  let finishCodex!: () => void
+  const codexRead = new Promise<void>((resolve) => (finishCodex = resolve))
   const api: ClientProviderApi = {
     ...createDesktopProviderApi(() => runtime, () => undefined),
     providerLaunchChoices: async (input) => {
-      if (input.provider === 'codex') readiness.value = { claude: false, codex: false }
+      if (input.provider === 'codex') {
+        await codexRead
+        readiness.value = { claude: false, codex: false }
+      }
       return defaultGone(input.provider, input.connectionId)
     },
   }
@@ -354,8 +359,9 @@ it('the Team picker stays open when the other provider has a removed default and
   )
   await settle()
   m.q('model-picker-face').click()
-  await settle()
+  await nextTick()
   m.q('model-picker-choose-codex').click()
+  finishCodex()
   await settle()
   expect(m.q('model-picker-face').getAttribute('aria-expanded')).toBe('true')
   m.all('model-picker-connection')
