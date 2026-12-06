@@ -1,3 +1,4 @@
+import type { Provider } from '@brobot2/shared'
 import { legacySharedSkillProvider } from '../providers/index'
 import { assertSkillPathsAreReal } from './skill-paths'
 import { flushSkillTree } from './flush-skill-tree'
@@ -6,7 +7,6 @@ import { basename, join, resolve } from 'node:path'
 import { errorCode, nodeFs, syncFolder, writeAtomically, type RecoveryFs } from '../recovery/files'
 import { ordinarySkillTree } from './ordinary-tree'
 import { HOME_FOLDER, providerHomesRoot } from '../profiles'
-import { deriveProviderHome } from '../connections/homes'
 import { OFF_SKILLS_DIRNAME, SHARED_SKILLS_DIRNAME, SKILLS_CONVERSION_FILE } from './shared-paths'
 import { RECENT_ACTIVITY_LINES, type SkillImportNotice } from '../../shared/recent-activity'
 
@@ -67,6 +67,9 @@ async function exists(path: string, fs: RecoveryFs): Promise<boolean> {
   }
 }
 
+/** Where a profile's folder for one provider is. */
+export type ProviderHomePath = (provider: Provider, profileId: string) => string
+
 /** Plain writable folders; receipts record imports and interrupted personal publications. */
 export class SharedSkillLibrary {
   readonly active: string
@@ -75,6 +78,7 @@ export class SharedSkillLibrary {
   private activityCache?: { stamp: string; lines: readonly SkillImportNotice[] }
   constructor(
     readonly userData: string,
+    private readonly providerHomePath: ProviderHomePath,
     private readonly fs: RecoveryFs = nodeFs,
     private readonly now = Date.now,
     private readonly platform: NodeJS.Platform = process.platform,
@@ -143,10 +147,7 @@ export class SharedSkillLibrary {
       )
         throw failure(this.marker)
       // Derive the home from a managed profile id, never from a receipt-supplied path.
-      const home = deriveProviderHome(this.userData, {
-        profileId: parts[1]!,
-        provider: legacySharedSkillProvider,
-      })
+      const home = this.providerHomePath(legacySharedSkillProvider, parts[1]!)
       const original = join(home, 'skills', parts[2]!)
       if (!receipt.quarantine && !(await exists(join(this.off, receipt.target!), this.fs))) continue
       const parent = join(home, 'skills-retained')

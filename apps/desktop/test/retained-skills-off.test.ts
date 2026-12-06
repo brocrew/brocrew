@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { homesIn } from './lib/skill-library-homes'
 import { lstat, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, sep } from 'node:path'
@@ -37,7 +38,7 @@ afterEach(async () => {
 })
 
 it('keeps the original after failed quarantine renames and retries without refusing the offer', async () => {
-  const library = new SharedSkillLibrary(root, fs, Date.now, 'win32')
+  const library = new SharedSkillLibrary(root, homesIn(root), fs, Date.now, 'win32')
   await library.convert(nothing)
   // A historical completed import left its native source behind on an older Windows build.
   await mkdir(join(original, 'assets'), { recursive: true })

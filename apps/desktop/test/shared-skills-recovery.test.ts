@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { homesIn } from './lib/skill-library-homes'
 import {
   chmod,
   cp,
@@ -110,22 +111,25 @@ describe('shared skills follow checkpoint, restore, return and upgrade', () => {
   it('exports saved personal skills once without exporting built-ins or changing their sources', async () => {
     const { db, source, builtin } = await initialize()
     const before = db.prepare('SELECT * FROM skill_version ORDER BY id').all()
-    await expect(convertSharedSkills(root, db)).resolves.toBeUndefined()
+    await expect(convertSharedSkills(root, db, homesIn(root))).resolves.toBeUndefined()
     expect(await readdir(join(root, 'skills'))).toEqual(['recipe-check'])
     expect(await readFile(join(root, 'skills/recipe-check/SKILL.md'), 'utf8')).toBe(body)
     expect(legacySkillBody(db, builtin.id)).toBe(builtin.body)
     expect(db.prepare('SELECT * FROM skill_version ORDER BY id').all()).toEqual(before)
     expect(await shipped()).toEqual(source)
-    await new SharedSkillLibrary(root).save('recipe-check/SKILL.md', 'Edited shared bytes.')
-    await convertSharedSkills(root, db)
+    await new SharedSkillLibrary(root, homesIn(root)).save(
+      'recipe-check/SKILL.md',
+      'Edited shared bytes.',
+    )
+    await convertSharedSkills(root, db, homesIn(root))
     expect(await readFile(join(root, 'skills/recipe-check/SKILL.md'), 'utf8')).toBe(
       'Edited shared bytes.',
     )
   })
   it('recovers active/off folders, binary assets, executable scripts and import receipts, then returns to newer bytes', async () => {
     const { db } = await initialize()
-    await convertSharedSkills(root, db)
-    const library = new SharedSkillLibrary(root)
+    await convertSharedSkills(root, db, homesIn(root))
+    const library = new SharedSkillLibrary(root, homesIn(root))
     await library.save('recipe-check/assets/picture.bin', new Uint8Array([0, 255, 9]))
     await library.save('recipe-check/check.sh', '#!/bin/sh\nexit 0\n')
     await chmod(join(library.active, 'recipe-check/check.sh'), 0o700)
@@ -160,7 +164,7 @@ describe('shared skills follow checkpoint, restore, return and upgrade', () => {
     expect((await ordinarySkillTree(library.active)).sha256).toBe(newer.sha256)
     expect((await ordinarySkillTree(library.off)).sha256).toBe(newerOff.sha256)
     expect(await readFile(join(root, 'skills-conversion.json'), 'utf8')).toBe(newerMarker)
-    await convertSharedSkills(root, database())
+    await convertSharedSkills(root, database(), homesIn(root))
     expect((await ordinarySkillTree(library.active)).sha256).toBe(newer.sha256)
   })
   it('can restore an older checkpoint with no skill directories and return without losing them', async () => {
@@ -168,7 +172,7 @@ describe('shared skills follow checkpoint, restore, return and upgrade', () => {
     applyMigrations(db, migrations)
     db.close()
     const old = await checkpoint()
-    const library = new SharedSkillLibrary(root)
+    const library = new SharedSkillLibrary(root, homesIn(root))
     await library.convert(async () => [{ id: 'person/recipe-check', name: 'recipe-check', body }])
     const before = await ordinarySkillTree(library.active)
     await restore({ userData: root, checkpointId: old.manifest.id, canOpen: () => true })
@@ -186,10 +190,10 @@ describe('shared skills follow checkpoint, restore, return and upgrade', () => {
   })
   it('settles an interruption after a skill directory rename with all tree bytes intact', async () => {
     const { db } = await initialize()
-    await convertSharedSkills(root, db)
+    await convertSharedSkills(root, db, homesIn(root))
     db.close()
     const saved = await checkpoint()
-    const library = new SharedSkillLibrary(root)
+    const library = new SharedSkillLibrary(root, homesIn(root))
     await library.save('recipe-check/SKILL.md', 'Newer bytes.')
     const newer = await ordinarySkillTree(library.active)
     await expect(
@@ -209,7 +213,7 @@ describe('shared skills follow checkpoint, restore, return and upgrade', () => {
   })
   it('retries a changing tree before publishing a checked recovery copy', async () => {
     const { db } = await initialize()
-    await convertSharedSkills(root, db)
+    await convertSharedSkills(root, db, homesIn(root))
     db.close()
     let changed = false
     const fs: RecoveryFs = {
@@ -276,7 +280,7 @@ describe('shared skills follow checkpoint, restore, return and upgrade', () => {
   })
   it('retries the tree and receipt together if a writer changes a tree after its copy', async () => {
     const { db } = await initialize()
-    await convertSharedSkills(root, db)
+    await convertSharedSkills(root, db, homesIn(root))
     db.close()
     let changed = false
     const fs: RecoveryFs = {
@@ -300,9 +304,9 @@ describe('shared skills follow checkpoint, restore, return and upgrade', () => {
   })
   it('detects altered supporting files and refuses to restore a damaged tree', async () => {
     const { db } = await initialize()
-    await convertSharedSkills(root, db)
+    await convertSharedSkills(root, db, homesIn(root))
     db.close()
-    await new SharedSkillLibrary(root).save(
+    await new SharedSkillLibrary(root, homesIn(root)).save(
       'recipe-check/assets/map.bin',
       new Uint8Array([1, 2, 3]),
     )
@@ -321,7 +325,7 @@ describe('shared skills follow checkpoint, restore, return and upgrade', () => {
   })
   it('backs up and restores a skill that is a link to a folder elsewhere', async () => {
     const { db } = await initialize()
-    await convertSharedSkills(root, db)
+    await convertSharedSkills(root, db, homesIn(root))
     db.close()
     const elsewhere = join(root, 'elsewhere/linked-skill')
     await mkdir(elsewhere, { recursive: true })
@@ -340,7 +344,7 @@ describe('shared skills follow checkpoint, restore, return and upgrade', () => {
   })
   it('includes trees in the upgrade snapshot and checkpoint assertion', async () => {
     const { db } = await initialize()
-    await convertSharedSkills(root, db)
+    await convertSharedSkills(root, db, homesIn(root))
     db.close()
     const saved = await checkpoint()
     const registry = await readFile(join(here, '../src/main/recovery/state-files.ts'), 'utf8')
@@ -398,7 +402,7 @@ describe('shared skills follow checkpoint, restore, return and upgrade', () => {
     applyMigrations(db, prior)
     applyMigrations(db, migrations)
     saveRecipe(db)
-    await convertSharedSkills(root, db)
+    await convertSharedSkills(root, db, homesIn(root))
     expect(await readFile(join(root, 'skills/recipe-check/SKILL.md'), 'utf8')).toBe(body)
     const current = await buildLineage(migrations)
     db.prepare('INSERT INTO __drizzle_migrations (hash, created_at) VALUES (?, ?)').run(

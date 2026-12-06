@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { homesIn } from './lib/skill-library-homes'
 import {
   chmod,
   lstat,
@@ -45,7 +46,7 @@ const marker = () => readFile(join(root, 'skills-conversion.json'), 'utf8')
 
 describe('one writable shared skills tree', () => {
   it('saves through a temporary file and rename, leaving the previous bytes on a failed save', async () => {
-    const library = new SharedSkillLibrary(root)
+    const library = new SharedSkillLibrary(root, homesIn(root))
     await library.save('recipe-check/SKILL.md', body())
     const renameFile = nodeFs.rename
     const broken: RecoveryFs = {
@@ -56,7 +57,10 @@ describe('one writable shared skills tree', () => {
       },
     }
     await expect(
-      new SharedSkillLibrary(root, broken).save('recipe-check/SKILL.md', body('Changed.')),
+      new SharedSkillLibrary(root, homesIn(root), broken).save(
+        'recipe-check/SKILL.md',
+        body('Changed.'),
+      ),
     ).rejects.toThrow('fictional interrupted save')
     expect(await readFile(join(library.active, 'recipe-check/SKILL.md'), 'utf8')).toBe(body())
     expect(await readdir(join(library.active, 'recipe-check'))).toEqual(['SKILL.md'])
@@ -72,10 +76,12 @@ describe('one writable shared skills tree', () => {
     const different = await source('elin', body('A different recipe.'))
     const original = await ordinarySkillTree(a)
     const changed = await ordinarySkillTree(different)
-    const library = new SharedSkillLibrary(root)
+    const library = new SharedSkillLibrary(root, homesIn(root))
     await expect(library.convert(async () => [])).resolves.toBeUndefined()
     if (process.platform === 'win32')
-      await new SharedSkillLibrary(root, nodeFs, Date.now, 'win32').convert(async () => [])
+      await new SharedSkillLibrary(root, homesIn(root), nodeFs, Date.now, 'win32').convert(
+        async () => [],
+      )
     const names = await folders(library.active)
     expect(names).toHaveLength(2)
     expect(names[0]).toBe('recipe-check')
@@ -90,7 +96,7 @@ describe('one writable shared skills tree', () => {
       expect((await lstat(join(library.active, names[0]!, 'check.sh'))).mode & 0o100).toBe(0o100)
     await expect(lstat(a)).rejects.toMatchObject({ code: 'ENOENT' })
     await expect(lstat(different)).rejects.toMatchObject({ code: 'ENOENT' })
-    await new SharedSkillLibrary(root).convert(async () => [])
+    await new SharedSkillLibrary(root, homesIn(root)).convert(async () => [])
     expect(await folders(library.active)).toEqual(names)
   })
   it('uses readable numbered collision names and records each completed difference once across restarts', async () => {
@@ -98,7 +104,7 @@ describe('one writable shared skills tree', () => {
     await source('davi')
     await source('elin', body('Different recipe.'))
     await source('fara', body('Third recipe.'))
-    const library = new SharedSkillLibrary(root, nodeFs, () => 500)
+    const library = new SharedSkillLibrary(root, homesIn(root), nodeFs, () => 500)
     expect(await library.recentImports(0, 1000)).toEqual([])
     await expect(library.convert(async () => [])).resolves.toBeUndefined()
     expect(await folders(library.active)).toEqual([
@@ -111,7 +117,7 @@ describe('one writable shared skills tree', () => {
     expect(notices.every((one) => one.existing === 'recipe-check' && one.at === 500)).toBe(true)
     expect(await library.recentImports(0, 500)).toEqual([])
     expect(await library.recentImports(500, 501)).toEqual(notices)
-    const restarted = new SharedSkillLibrary(root, nodeFs, () => 800)
+    const restarted = new SharedSkillLibrary(root, homesIn(root), nodeFs, () => 800)
     await restarted.convert(async () => [])
     expect(await restarted.recentImports(0, 1000)).toEqual(notices)
     await source('gita', body('Fourth recipe.'))
@@ -124,7 +130,7 @@ describe('one writable shared skills tree', () => {
   })
   it('does not announce a collision until publication completes, and refuses an unreadable notice history', async () => {
     await source('cora')
-    const library = new SharedSkillLibrary(root, nodeFs, () => 500)
+    const library = new SharedSkillLibrary(root, homesIn(root), nodeFs, () => 500)
     await library.convert(async () => [])
     await source('davi', body('A different recipe.'))
     const broken: RecoveryFs = {
@@ -135,7 +141,7 @@ describe('one writable shared skills tree', () => {
       },
     }
     await expect(
-      new SharedSkillLibrary(root, broken, () => 600).convert(async () => []),
+      new SharedSkillLibrary(root, homesIn(root), broken, () => 600).convert(async () => []),
     ).rejects.toThrow('fictional publication stop')
     expect(await library.recentImports(0, 1000)).toEqual([])
     await library.convert(async () => [])
@@ -145,15 +151,15 @@ describe('one writable shared skills tree', () => {
   })
   it('exports personal sources once, does not overwrite later edits or resurrect deleted imports, and finds new source folders', async () => {
     await source('cora')
-    const library = new SharedSkillLibrary(root)
+    const library = new SharedSkillLibrary(root, homesIn(root))
     await library.convert(personal)
     if (process.platform === 'win32')
-      await new SharedSkillLibrary(root, nodeFs, Date.now, 'win32').convert(personal)
+      await new SharedSkillLibrary(root, homesIn(root), nodeFs, Date.now, 'win32').convert(personal)
     const names = await folders(library.active)
     expect(names).toHaveLength(2)
     await library.save('recipe-check/SKILL.md', body('Edited in the shared folder.'))
     await rm(join(library.active, names[1]!), { recursive: true })
-    await new SharedSkillLibrary(root).convert(async () => {
+    await new SharedSkillLibrary(root, homesIn(root)).convert(async () => {
       throw new Error('must not export again')
     })
     expect(await folders(library.active)).toEqual(['recipe-check'])
@@ -167,7 +173,7 @@ describe('one writable shared skills tree', () => {
   it('deduplicates against an off skill without turning it on', async () => {
     const home = await source('cora')
     const original = await ordinarySkillTree(home)
-    const library = new SharedSkillLibrary(root)
+    const library = new SharedSkillLibrary(root, homesIn(root))
     await library.convert(async () => [])
     await rename(join(library.active, 'recipe-check'), join(library.off, 'recipe-check'))
     await source('davi')
@@ -185,11 +191,14 @@ describe('one writable shared skills tree', () => {
         await nodeFs.rename(from, to)
       },
     }
-    await expect(new SharedSkillLibrary(root, broken).convert(personal)).rejects.toThrow(
-      'fictional publication stop',
+    await expect(
+      new SharedSkillLibrary(root, homesIn(root), broken).convert(personal),
+    ).rejects.toThrow('fictional publication stop')
+    await new SharedSkillLibrary(root, homesIn(root)).save(
+      'recipe-check/SKILL.md',
+      body('Written meanwhile.'),
     )
-    await new SharedSkillLibrary(root).save('recipe-check/SKILL.md', body('Written meanwhile.'))
-    await new SharedSkillLibrary(root).convert(personal)
+    await new SharedSkillLibrary(root, homesIn(root)).convert(personal)
     expect(await folders(join(root, 'skills'))).toHaveLength(2)
     expect(await readFile(join(root, 'skills/recipe-check/SKILL.md'), 'utf8')).toBe(
       body('Written meanwhile.'),
@@ -208,12 +217,12 @@ describe('one writable shared skills tree', () => {
         if (dirname(to) === join(root, 'skills')) published = true
       },
     }
-    await expect(new SharedSkillLibrary(root, broken).convert(personal)).rejects.toThrow(
-      'fictional receipt stop',
-    )
+    await expect(
+      new SharedSkillLibrary(root, homesIn(root), broken).convert(personal),
+    ).rejects.toThrow('fictional receipt stop')
     expect(await folders(join(root, 'skills'))).toEqual(['recipe-check'])
     await rm(join(root, 'skills/recipe-check'), { recursive: true })
-    await new SharedSkillLibrary(root).convert(personal)
+    await new SharedSkillLibrary(root, homesIn(root)).convert(personal)
     expect(await folders(join(root, 'skills'))).toEqual([])
   })
   it('deduplicates an identical folder created while a recorded import was waiting to publish', async () => {
@@ -224,11 +233,13 @@ describe('one writable shared skills tree', () => {
         await nodeFs.rename(from, to)
       },
     }
-    await expect(new SharedSkillLibrary(root, broken).convert(personal)).rejects.toThrow(
-      'fictional publication stop',
-    )
-    await new SharedSkillLibrary(root).save('recipe-check/SKILL.md', body())
-    await expect(new SharedSkillLibrary(root).convert(personal)).resolves.toBeUndefined()
+    await expect(
+      new SharedSkillLibrary(root, homesIn(root), broken).convert(personal),
+    ).rejects.toThrow('fictional publication stop')
+    await new SharedSkillLibrary(root, homesIn(root)).save('recipe-check/SKILL.md', body())
+    await expect(
+      new SharedSkillLibrary(root, homesIn(root)).convert(personal),
+    ).resolves.toBeUndefined()
     expect(await folders(join(root, 'skills'))).toEqual(['recipe-check'])
     expect(await readdir(join(root, 'skills-off/.imports'))).toEqual([])
   })
@@ -247,7 +258,7 @@ describe('one writable shared skills tree', () => {
         join(profile, linked === 'codex' ? 'codex' : 'codex/skills'),
         process.platform === 'win32' ? 'junction' : 'dir',
       )
-      const library = new SharedSkillLibrary(root)
+      const library = new SharedSkillLibrary(root, homesIn(root))
       await library.convert(async () => [])
       expect(await readFile(join(library.active, 'recipe-check/SKILL.md'), 'utf8')).toBe(
         body('Linked source.'),
@@ -260,7 +271,7 @@ describe('one writable shared skills tree', () => {
     const outside = join(root, 'fictional-outside.txt')
     await writeFile(outside, 'fictional linked bytes')
     await symlink(outside, join(home, 'linked.txt'))
-    const library = new SharedSkillLibrary(root)
+    const library = new SharedSkillLibrary(root, homesIn(root))
     await library.convert(async () => [])
     expect(await readFile(join(library.active, 'recipe-check/linked.txt'), 'utf8')).toBe(
       'fictional linked bytes',
@@ -275,8 +286,12 @@ describe('one writable shared skills tree', () => {
         return nodeFs.open(...args)
       },
     }
-    await expect(new SharedSkillLibrary(root, fs).convert(async () => [])).rejects.toThrow(failed)
-    await expect(new SharedSkillLibrary(root, fs).convert(async () => [])).rejects.toThrow('EACCES')
+    await expect(
+      new SharedSkillLibrary(root, homesIn(root), fs).convert(async () => []),
+    ).rejects.toThrow(failed)
+    await expect(
+      new SharedSkillLibrary(root, homesIn(root), fs).convert(async () => []),
+    ).rejects.toThrow('EACCES')
   })
   it('flushes a prepared personal import directory before recording the pending publication', async () => {
     const imports = join(root, 'skills-off/.imports')
@@ -304,7 +319,9 @@ describe('one writable shared skills tree', () => {
         await nodeFs.rename(from, to)
       },
     }
-    await expect(new SharedSkillLibrary(root, fs).convert(personal)).resolves.toBeUndefined()
+    await expect(
+      new SharedSkillLibrary(root, homesIn(root), fs).convert(personal),
+    ).resolves.toBeUndefined()
     if (process.platform !== 'win32') expect(publications).toEqual([true])
   })
   it.each(
@@ -325,10 +342,12 @@ describe('one writable shared skills tree', () => {
               },
             }
           : nodeFs
-      const library = new SharedSkillLibrary(root, fs, Date.now, platform)
+      const library = new SharedSkillLibrary(root, homesIn(root), fs, Date.now, platform)
       const moved = async (path: string) => {
         if (platform === 'win32')
-          await new SharedSkillLibrary(root, fs, Date.now, platform).convert(async () => [])
+          await new SharedSkillLibrary(root, homesIn(root), fs, Date.now, platform).convert(
+            async () => [],
+          )
         await expect(lstat(path)).rejects.toMatchObject({ code: 'ENOENT' })
       }
       const original = await source('cora')
@@ -360,7 +379,7 @@ describe('one writable shared skills tree', () => {
     const path = join(root, 'provider-homes/default/cora/codex/skills/.system/recipe-check')
     await mkdir(path, { recursive: true })
     await writeFile(join(path, 'SKILL.md'), body('Owned by Codex.'))
-    const library = new SharedSkillLibrary(root)
+    const library = new SharedSkillLibrary(root, homesIn(root))
     await library.convert(async () => [])
     expect(await folders(library.active)).toEqual([])
     expect(await readFile(join(path, 'SKILL.md'), 'utf8')).toBe(body('Owned by Codex.'))
@@ -386,10 +405,12 @@ describe('one writable shared skills tree', () => {
       }
       return nodeFs.rm(path, options)
     }
-    const library = new SharedSkillLibrary(root, cross)
+    const library = new SharedSkillLibrary(root, homesIn(root), cross)
     await library.convert(async () => [])
     if (process.platform === 'win32')
-      await new SharedSkillLibrary(root, cross, Date.now, 'win32').convert(async () => [])
+      await new SharedSkillLibrary(root, homesIn(root), cross, Date.now, 'win32').convert(
+        async () => [],
+      )
     await expect(lstat(home)).rejects.toMatchObject({ code: 'ENOENT' })
     expect(verifiedBeforeRemoval).toBe(true)
     expect((await ordinarySkillTree(join(library.active, 'recipe-check'))).sha256).toBe(
@@ -404,9 +425,9 @@ describe('one writable shared skills tree', () => {
         return nodeFs.open(...args)
       },
     }
-    await expect(new SharedSkillLibrary(root, failCopy).convert(async () => [])).rejects.toThrow(
-      'fictional copy stop',
-    )
+    await expect(
+      new SharedSkillLibrary(root, homesIn(root), failCopy).convert(async () => []),
+    ).rejects.toThrow('fictional copy stop')
     expect(await readFile(join(home, 'SKILL.md'), 'utf8')).toBe(body('A later source.'))
     expect(await folders(library.active)).toEqual(['recipe-check'])
   })
@@ -455,7 +476,9 @@ describe('one writable shared skills tree', () => {
           await nodeFs.rm(path, options)
         },
       }
-      await new SharedSkillLibrary(root, fs, Date.now, 'darwin').convert(async () => [])
+      await new SharedSkillLibrary(root, homesIn(root), fs, Date.now, 'darwin').convert(
+        async () => [],
+      )
       expect(required(target).every((path) => flushed.has(path))).toBe(true)
       expect(flushed.has(dirname(target))).toBe(true)
       expect(mode === 'rename' ? renamed : removed).toBe(true)
@@ -495,7 +518,7 @@ describe('one writable shared skills tree', () => {
           await nodeFs.rm(path, options)
         },
       }
-      const library = new SharedSkillLibrary(root, fs, Date.now, 'darwin')
+      const library = new SharedSkillLibrary(root, homesIn(root), fs, Date.now, 'darwin')
       await expect(library.convert(async () => [])).rejects.toThrow(
         'fictional destination flush stop',
       )
@@ -535,13 +558,13 @@ describe('one writable shared skills tree', () => {
         await nodeFs.rm(path, options)
       },
     }
-    await new SharedSkillLibrary(root, fs, Date.now, 'win32').convert(async () => [])
+    await new SharedSkillLibrary(root, homesIn(root), fs, Date.now, 'win32').convert(async () => [])
     expect(fileFlushed).toBe(true)
     await expect(lstat(home)).rejects.toMatchObject({ code: 'ENOENT' })
     expect(await readFile(join(target, 'SKILL.md'), 'utf8')).toBe(body())
-    await new SharedSkillLibrary(root, fs, Date.now, 'win32').convert(async () => [])
+    await new SharedSkillLibrary(root, homesIn(root), fs, Date.now, 'win32').convert(async () => [])
     await source('cora', body('A later source.'))
-    await new SharedSkillLibrary(root, fs, Date.now, 'win32').convert(async () => [])
+    await new SharedSkillLibrary(root, homesIn(root), fs, Date.now, 'win32').convert(async () => [])
     expect(await readFile(join(root, 'skills/recipe-check-2/SKILL.md'), 'utf8')).toBe(
       body('A later source.'),
     )
@@ -565,13 +588,13 @@ describe('one writable shared skills tree', () => {
       },
     }
     await expect(
-      new SharedSkillLibrary(root, fs, Date.now, 'win32').convert(async () => []),
+      new SharedSkillLibrary(root, homesIn(root), fs, Date.now, 'win32').convert(async () => []),
     ).rejects.toThrow('fictional file flush stop')
     expect(await readFile(join(home, 'SKILL.md'), 'utf8')).toBe(body())
     expect(await readFile(join(target, 'SKILL.md'), 'utf8')).toBe(body())
   })
   it('refuses an unreadable conversion record and leaves the existing tree intact', async () => {
-    const library = new SharedSkillLibrary(root)
+    const library = new SharedSkillLibrary(root, homesIn(root))
     await library.save('recipe-check/SKILL.md', body())
     await writeFile(join(root, 'skills-conversion.json'), '{broken')
     await expect(library.convert(personal)).rejects.toThrow()

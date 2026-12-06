@@ -7,7 +7,7 @@ import { productionPluginController } from './plugins/production'
 import { PluginSupervisorAttachment } from './plugins/supervisor/client'
 import { profileSkillAccess, SharedSkillDiscovery } from './skills/shared-discovery'
 import { convertSharedSkills } from './skills/shared-conversion'
-import { SharedSkillLibrary } from './skills/shared-library'
+import { SharedSkillLibrary, type ProviderHomePath } from './skills/shared-library'
 import { keepTranscriptsForever } from './transcript-retention'
 import { stopWorkerCommands } from './command-cleanup'
 import { keptShippedSkills, prepareBuiltInSkills } from './skills/prepare-built-in-skills'
@@ -167,8 +167,13 @@ export async function composeRuntimeHost(
     }
   }
   const userData = app.getPath('userData')
-  const sharedSkills = new SharedSkillLibrary(userData)
-  const skillsReady = firstWindowLoad.then(() => convertSharedSkills(userData, database))
+  const providerHomePaths: Pick<RuntimeHostDeps, 'providerHomePath'> = {
+    providerHomePath: (provider, profileId) =>
+      deriveProviderHome(userData, { profileId, provider }),
+  }
+  const skillHome: ProviderHomePath = providerHomePaths.providerHomePath
+  const sharedSkills = new SharedSkillLibrary(userData, skillHome)
+  const skillsReady = firstWindowLoad.then(() => convertSharedSkills(userData, database, skillHome))
   void skillsReady.catch(() => console.warn('Skills could not be read.'))
   keepDraftedPastes(drafts, userData, Date.now())
   void sweepPastedImages(pastedImagesRoot(userData), Date.now()).catch(() => 0)
@@ -190,7 +195,7 @@ export async function composeRuntimeHost(
     userData,
     skillsReady,
     shippedSkills,
-    undefined,
+    new SharedSkillLibrary(userData, skillHome),
     (profileId) => profileSkillAccess(store, profileId),
   )
   let wallsAheadFailed = false
@@ -256,10 +261,6 @@ export async function composeRuntimeHost(
     changed: (slug) => knowledgeChanged(slug),
   })
   wiring.assertStarting?.(database)
-  const providerHomePaths: Pick<RuntimeHostDeps, 'providerHomePath'> = {
-    providerHomePath: (provider, profileId) =>
-      deriveProviderHome(userData, { profileId, provider }),
-  }
   const memoryKnowledge = await createMemoryService({
     store,
     journal: createSqliteMemoryAmendmentJournal(store, database, Date.now),

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { homesIn, libraryIn } from './lib/skill-library-homes'
 import { mkdtemp, readFile, rm, symlink, mkdir, writeFile } from 'node:fs/promises'
 import * as fsPromises from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -46,7 +47,7 @@ const body = (name = 'recipe-check', description = 'Check a fictional recipe.') 
 
 beforeEach(async () => {
   root = await mkdtemp(join(tmpdir(), 'fictional-profile-skills-'))
-  await new SharedSkillLibrary(root).convert(async () => [])
+  await new SharedSkillLibrary(root, homesIn(root)).convert(async () => [])
   known = new Map([
     ['quill', { profileId: 'quill' }],
     ['wren', { profileId: 'wren' }],
@@ -57,7 +58,7 @@ beforeEach(async () => {
     root,
     Promise.resolve(),
     shipped,
-    undefined,
+    libraryIn(root),
     (profile: string) => known.get(profile) ?? null,
   ]) as SharedSkillDiscovery
 })

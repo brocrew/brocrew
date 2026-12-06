@@ -49,10 +49,10 @@ export class SharedSkillDiscovery {
     readonly userData: string,
     private readonly ready: Promise<void>,
     private readonly shipped: () => VerifiedBuiltInSkills,
-    library?: SharedSkillLibrary,
+    library: SharedSkillLibrary,
     private readonly access?: (profileId: string) => ProfileSkillAccess | null,
   ) {
-    this.library = library ?? new SharedSkillLibrary(userData)
+    this.library = library
   }
   private invalidate = () => {
     this.generation++

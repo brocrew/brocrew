@@ -1,4 +1,5 @@
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { homesIn, libraryIn } from './lib/skill-library-homes'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -55,10 +56,10 @@ describe('a watched folder is looked at, never held by the operating system', ()
   })
 
   it('the shared skills folders open no file-event watcher either', async () => {
-    await new SharedSkillLibrary(root).convert(async () => [])
+    await new SharedSkillLibrary(root, homesIn(root)).convert(async () => [])
     const shipped = () =>
       readBuiltInSkills(join(import.meta.dirname, '../resources/built-in-skills'))
-    const service = new SharedSkillDiscovery(root, Promise.resolve(), shipped)
+    const service = new SharedSkillDiscovery(root, Promise.resolve(), shipped, libraryIn(root))
     try {
       await service.root()
       await writeFile(join(root, 'skills', 'note.txt'), 'x')

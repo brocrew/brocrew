@@ -1,4 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
+import { homesIn } from './lib/skill-library-homes'
 import { lstat, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, sep } from 'node:path'
@@ -105,7 +106,7 @@ it.each(['start', 'resume'] as const)(
         await nodeFs.rename(from, to)
       },
     }
-    const library = new SharedSkillLibrary(data, fs, Date.now, 'win32')
+    const library = new SharedSkillLibrary(data, homesIn(data), fs, Date.now, 'win32')
     await library.convert(async () => [])
     // Recover an older build's completed import with a native source still awaiting retirement.
     await mkdir(original, { recursive: true })

@@ -7,6 +7,7 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs'
+import { libraryIn } from './lib/skill-library-homes'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -68,9 +69,14 @@ it('writes the shared metadata supplied by a bound skill policy without native p
     expect(this).toBe(policy)
     return supplied
   })
-  discovery = new SharedSkillDiscovery(root, Promise.resolve(), () => {
-    throw new Error('No shipped catalogue read while preparing metadata')
-  })
+  discovery = new SharedSkillDiscovery(
+    root,
+    Promise.resolve(),
+    () => {
+      throw new Error('No shipped catalogue read while preparing metadata')
+    },
+    libraryIn(root),
+  )
   const first = await discovery.root()
   expect(readFileSync(join(first, 'fern-format/metadata.txt'), 'utf8')).toBe(
     supplied.get('fern-format/metadata.txt'),

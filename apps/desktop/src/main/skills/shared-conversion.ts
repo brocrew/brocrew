@@ -1,11 +1,19 @@
 import { setImmediate } from 'node:timers/promises'
 import type { AppDatabase } from '../db/connection'
 import { personalSkillRowsPage } from '../database/sqlite/workspace/personal-skill-rows'
-import { SharedSkillLibrary, type SavedPersonalSkill } from './shared-library'
+import {
+  SharedSkillLibrary,
+  type ProviderHomePath,
+  type SavedPersonalSkill,
+} from './shared-library'
 
 /** Runs after window load; each legacy catalogue page is bounded and yields before the next. */
-export async function convertSharedSkills(userData: string, db: AppDatabase): Promise<void> {
-  const library = new SharedSkillLibrary(userData)
+export async function convertSharedSkills(
+  userData: string,
+  db: AppDatabase,
+  providerHomePath: ProviderHomePath,
+): Promise<void> {
+  const library = new SharedSkillLibrary(userData, providerHomePath)
   await library.convert(async () => {
     const skills: SavedPersonalSkill[] = []
     for (let offset = 0; ; offset += 16) {

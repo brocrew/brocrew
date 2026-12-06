@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { homesIn, libraryIn } from './lib/skill-library-homes'
 import { lstat, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { tmpdir } from 'node:os'
@@ -16,8 +17,8 @@ const text = (name: string, body = 'Check the fictional recipe.') =>
   `---\nname: ${name}\ndescription: A fictional recipe.\n---\n\n${body}\n`
 beforeEach(async () => {
   root = await mkdtemp(join(tmpdir(), 'fictional-shared-discovery-'))
-  await new SharedSkillLibrary(root).convert(async () => [])
-  service = new SharedSkillDiscovery(root, Promise.resolve(), shipped)
+  await new SharedSkillLibrary(root, homesIn(root)).convert(async () => [])
+  service = new SharedSkillDiscovery(root, Promise.resolve(), shipped, libraryIn(root))
 })
 afterEach(async () => {
   service.close()
@@ -32,6 +33,7 @@ it('waits for conversion before exposing one real plugin root, without copying b
       ready = done
     }),
     shipped,
+    libraryIn(root),
   )
   let finished = false
   const pending = service.root().then((path) => {
@@ -130,7 +132,9 @@ it('moves new native folders before discovery on every start or resume, for all 
   await writeFile(join(original, 'SKILL.md'), text('recipe-check'))
   await service.prepareLaunch()
   if (process.platform === 'win32')
-    await new SharedSkillLibrary(root, undefined, Date.now, 'win32').convert(async () => [])
+    await new SharedSkillLibrary(root, homesIn(root), undefined, Date.now, 'win32').convert(
+      async () => [],
+    )
   await expect(lstat(original)).rejects.toMatchObject({ code: 'ENOENT' })
   expect((await service.list()).find((one) => one.folder === 'recipe-check')?.body).toBe(
     text('recipe-check'),
@@ -142,7 +146,9 @@ it('moves new native folders before discovery on every start or resume, for all 
   await writeFile(join(original, 'SKILL.md'), text('recipe-check', 'A replacement recipe.'))
   await service.prepareLaunch()
   if (process.platform === 'win32')
-    await new SharedSkillLibrary(root, undefined, Date.now, 'win32').convert(async () => [])
+    await new SharedSkillLibrary(root, homesIn(root), undefined, Date.now, 'win32').convert(
+      async () => [],
+    )
   await expect(lstat(original)).rejects.toMatchObject({ code: 'ENOENT' })
   expect((await service.list()).find((one) => one.folder === 'recipe-check')?.enabled).toBe(false)
   expect((await service.list()).find((one) => one.folder === 'recipe-check-2')?.body).toContain(
@@ -152,9 +158,15 @@ it('moves new native folders before discovery on every start or resume, for all 
 
 it('lists good neighbors and names a broken linked folder in both shared and profile reads', async () => {
   service.close()
-  service = new SharedSkillDiscovery(root, Promise.resolve(), shipped, undefined, (profileId) => ({
-    profileId,
-  }))
+  service = new SharedSkillDiscovery(
+    root,
+    Promise.resolve(),
+    shipped,
+    libraryIn(root),
+    (profileId) => ({
+      profileId,
+    }),
+  )
   const good = join(root, 'skills', 'good')
   await mkdir(good, { recursive: true })
   await writeFile(join(good, 'SKILL.md'), text('good'))
