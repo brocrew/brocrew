@@ -195,7 +195,7 @@ export function aDoor(
     }),
     folder,
     connections: {
-      list: notInThisTest('connection list'),
+      list: () => [],
       kinds: aSignInKind,
       add: notInThisTest('add'),
       update: notInThisTest('update'),
