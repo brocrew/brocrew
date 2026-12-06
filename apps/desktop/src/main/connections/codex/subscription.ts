@@ -97,7 +97,11 @@ export async function checkCodexSignIn(
   const state = await probeCodexAuthInHome(transportsFor(seams), providerHome, providerHome, signal)
   if (state.state !== 'usable' || signal?.aborted) return state
   if (state.login === 'api-key') {
-    return { ...state, loginBehindTheKey: aCodexSignInIsKept(managedRoot) }
+    // A key login in the folder, which an older build wrote there, is no sign-in unless the
+    // workspace keeps one behind it.
+    return aCodexSignInIsKept(managedRoot)
+      ? { ...state, loginBehindTheKey: true }
+      : { state: 'absent', reason: 'This profile has no Codex sign-in yet.' }
   }
   // Without links, agents' copies are kept in step; Developer Mode gives them one file.
   return codexSignInIsKeptAsAFile(providerHome, managedRoot)
