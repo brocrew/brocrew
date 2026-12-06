@@ -1,4 +1,4 @@
-import { computed, type ComputedRef, shallowRef, watch } from 'vue'
+import { computed, type ComputedRef } from 'vue'
 import { SUPPORTED_PROVIDERS } from '@brobot2/shared/providers'
 import type { ProviderConnection } from '@brobot2/shared'
 import type { Provider, ProviderUsageReading } from '../../../shared/runtime-ipc'
@@ -14,10 +14,7 @@ import {
   type UsageProviderNames,
 } from '../lib/usage-limit'
 import { useMinuteClock } from './useMinuteClock'
-import { takesAKey } from '../lib/connection-kinds'
 import { useConnectionKinds } from './useConnectionKinds'
-import { useClientProviders } from '../client-provider/injection'
-import type { ConnectionView } from '../../../shared/connection-views'
 import { useProviderUsage } from './useProviderUsage'
 import { useWhoCalledWhom, type RunningConversation } from './useWhoCalledWhom'
 
@@ -113,24 +110,8 @@ export function useConnectionUsage(
   const usage = useProviderUsage()
   const cast = useWhoCalledWhom()
   const kinds = useConnectionKinds()
-  // The set-up list names each connection's kind; one it leaves out is judged by the built-in
-  // connection its provider's kinds name.
-  const client = useClientProviders()
-  const listed = shallowRef<readonly ConnectionView[]>([])
-  watch(
-    connections,
-    () => {
-      void (async () => {
-        listed.value = await client.connectionViews()
-      })().catch(() => {})
-    },
-    { immediate: true },
-  )
-  function signsIn(provider: Provider, connectionId: string): boolean | undefined {
-    const view = listed.value.find((row) => row.id === connectionId && row.provider === provider)
-    const kind = view && kinds.of(provider)?.find((one) => one.id === view.kind)
-    return kind ? !takesAKey(kind) : kinds.signsIn(provider, connectionId)
-  }
+  /** A connection is a subscription when it is its provider's built-in one; any other takes a key. */
+  const signsIn = kinds.signsIn
   const minute = useMinuteClock()
   const clock = computed(() => Math.max(minute.value, Date.now()))
 
