@@ -112,7 +112,12 @@ describe('the login behind a saved key', () => {
       writeFileSync(join(profile, 'auth.json'), 'fictional key-written profile')
       const bound = modules(async () => undefined)
       const state = await bound.codex.auth.check('fern')
-      expect(state).toMatchObject({ state: 'usable', login: 'api-key', loginBehindTheKey: present })
+      // A key-written profile is no sign-in unless the workspace keeps one behind it.
+      expect(state).toMatchObject(
+        present
+          ? { state: 'usable', login: 'api-key', loginBehindTheKey: true }
+          : { state: 'absent' },
+      )
       expect(native.read).not.toHaveBeenCalled()
     },
   )
