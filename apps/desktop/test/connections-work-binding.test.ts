@@ -7,6 +7,7 @@ import type { RuntimeHostDeps } from '../src/main/runtime/runtime-host'
 import { aServiceWorld, type AServiceWorld } from './helpers/a-service-world'
 import { join } from 'node:path'
 import { withADoor } from './helpers/a-door'
+import { dispatchState } from './helpers/dispatch-state'
 
 let world: AServiceWorld
 let keySaved: boolean
@@ -28,14 +29,9 @@ function connectedHost() {
   return host
 }
 
-function dispatchState() {
+function boundState() {
   return {
-    identities: world.store.agentIdentities().length,
-    conversations: world.conversationsRecorded(),
-    pieces: world.db.prepare('SELECT 1 FROM work').all().length,
-    queuedOrGiven: world.db
-      .prepare("SELECT 1 FROM events WHERE type IN ('message_queued', 'work_given')")
-      .all().length,
+    ...dispatchState(world),
     profiles: world.db.prepare('SELECT * FROM profile_execution').all(),
   }
 }
@@ -280,7 +276,7 @@ for (const provider of ['claude', 'codex'] as const satisfies readonly Provider[
           world.db
             .prepare('UPDATE provider_connection SET enabled=0 WHERE id=?')
             .run(`${provider}:sign-in`)
-        const before = dispatchState()
+        const before = boundState()
         const tool = agentToolsFor(host, caller).tools.find((entry) => entry.name === 'give_work')!
         const result = await tool.call({
           profile: 'fern',
@@ -297,7 +293,7 @@ for (const provider of ['claude', 'codex'] as const satisfies readonly Provider[
           detail: { problems: ['The selected connection is unavailable'] },
         })
         expect(result.text).toContain('The selected connection is unavailable')
-        expect(dispatchState()).toEqual(before)
+        expect(boundState()).toEqual(before)
         expect(world.startedAs.filter((profile) => profile === 'fern')).toEqual([])
         expect(world.sent.filter((turn) => turn.as === 'fern')).toEqual([])
       })
@@ -317,7 +313,7 @@ for (const provider of ['claude', 'codex'] as const satisfies readonly Provider[
           return resolveProviderConnection(world.db, { provider: name, keySaved })
         },
       }).door
-      const before = dispatchState()
+      const before = boundState()
       const tool = agentToolsFor(host, caller).tools.find((entry) => entry.name === 'give_work')!
       await expect(
         tool.call({
@@ -330,7 +326,7 @@ for (const provider of ['claude', 'codex'] as const satisfies readonly Provider[
           connectionId: `${provider}:sign-in`,
         }),
       ).rejects.toBe(error)
-      expect(dispatchState()).toEqual(before)
+      expect(boundState()).toEqual(before)
       expect(world.sent.filter((turn) => turn.as === 'fern')).toEqual([])
     })
   }
