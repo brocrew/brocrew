@@ -83,6 +83,7 @@ export function useLaunchConnection(
         const held = lists.value.held(provider, props.team?.profileId, connectionId)
         const rows = held?.state === 'answered' ? (held.connections ?? []) : []
         return (
+          props.providerReadiness?.[provider] === null ||
           launchReadiness.value?.[provider] === true ||
           rows.some(
             (row) => row.id !== connectionId && (row.auth?.state ?? 'absent') !== 'absent',
