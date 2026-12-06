@@ -289,12 +289,21 @@ for (const owner of ['claude', 'codex'] as const) {
     f.noWork()
   })
 
-  it(`${owner}: ambiguous alias is refused across providers even when a provider is named`, async () => {
+  it(`${owner}: a named provider settles a name two providers share`, async () => {
+    const f = await fixture(owner, { ambiguous: true })
+    const answer = await f.create({
+      provider: owner,
+      connectionId: 'Shared endpoint',
+      model: 'shared-model',
+    })
+    expect(answer['outcome']).toBe('ok')
+    expect(f.choice()).toMatchObject({ provider: owner, connectionId: f.a.id })
+  })
+
+  it(`${owner}: a name two providers share is refused when no provider is named`, async () => {
     const f = await fixture(owner, { ambiguous: true })
     expect(
-      (await f.create({ provider: owner, connectionId: 'Shared endpoint', model: 'shared-model' }))[
-        'outcome'
-      ],
+      (await f.create({ connectionId: 'Shared endpoint', model: 'shared-model' }))['outcome'],
     ).toBe('refused')
     f.noWork()
   })
