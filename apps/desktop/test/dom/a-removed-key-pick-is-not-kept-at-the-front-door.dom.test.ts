@@ -327,7 +327,15 @@ it('the Team picker stays open when the other provider has a removed default and
         await codexRead
         readiness.value = { claude: false, codex: false }
       }
-      return defaultGone(input.provider, input.connectionId)
+      const answer = defaultGone(input.provider, input.connectionId)
+      if (input.provider === 'claude') return { ...answer, connections: [] }
+      const signIn = saved('codex', 'codex:sign-in', 'sign-in')
+      const chosen = input.connectionId === signIn.id
+      const usable = defaultGone('codex', chosen ? spareOf('codex') : input.connectionId)
+      return {
+        ...usable,
+        connections: [usable.connections![0]!, ...offered([signIn])],
+      }
     },
   }
   const lists = createModelLists(() => api)
@@ -365,7 +373,7 @@ it('the Team picker stays open when the other provider has a removed default and
   await settle()
   expect(m.q('model-picker-face').getAttribute('aria-expanded')).toBe('true')
   m.all('model-picker-connection')
-    .find((row) => row.dataset.connection === spareOf('codex'))!
+    .find((row) => row.dataset.connection === 'codex:sign-in')!
     .querySelector<HTMLInputElement>('input')!.click()
   await settle()
   m.all('model-picker-row')[0]!.querySelector<HTMLInputElement>('input')!.click()
@@ -376,6 +384,6 @@ it('the Team picker stays open when the other provider has a removed default and
   await settle()
   expect(started.mock.calls[0]?.[0]).toMatchObject({
     provider: 'codex',
-    connectionId: spareOf('codex'),
+    connectionId: 'codex:sign-in',
   })
 })
