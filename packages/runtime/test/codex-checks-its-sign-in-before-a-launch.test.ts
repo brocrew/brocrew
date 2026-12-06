@@ -50,6 +50,10 @@ const onItsSignIn = (
 ): CodexRuntime =>
   new CodexRuntime(factory, authHealth, undefined, { ...codexFolderSignIn, answersOnAKey })
 
+/** A start on a selected key, as a key connection starts: the key is held in memory (not read from the folder). */
+const onASelectedKey = (factory: ConstructorParameters<typeof CodexRuntime>[0]): CodexRuntime =>
+  new CodexRuntime(factory, undefined, 'fictional-key', { ...codexFolderSignIn, answersOnAKey })
+
 describe('CodexRuntime — the credential pre-flight (098)', () => {
   /** `getAuthStatus`/`account/read` as the app-server really answers them, per state. */
   const STATUS = (method: string | null) => ({
@@ -66,8 +70,15 @@ describe('CodexRuntime — the credential pre-flight (098)', () => {
     transport.onRequest('thread/resume', () => okThread('th_1'))
     transport.onRequest('getAuthStatus', () => status)
     transport.onRequest('account/read', () => account)
+    transport.onRequest('account/login/start', () => ({ type: 'apiKey' }))
     return transport
   }
+
+  /** A key's answer is a start on a selected key; any other answer is a start on the folder's sign-in. */
+  const startedOn = (status: unknown, transport: FakeTransport): CodexRuntime =>
+    (status as { authMethod?: string }).authMethod === 'apikey'
+      ? onASelectedKey(adopt(transport))
+      : onItsSignIn(adopt(transport))
 
   /**
    * 🔴 **A sign-in that moves to another account in this profile** — by account, never by token.
@@ -222,6 +233,31 @@ describe('CodexRuntime — the credential pre-flight (098)', () => {
     expect(transport.requests.map((r) => r.method)).not.toContain('thread/start')
   })
 
+  it('asks for a sign-in when the folder holds only a key login, and starts nothing on the key', async () => {
+    // A key login an older build left in the folder is no sign-in: a start on the subscription must
+    // not quietly run on it.
+    const transport = transportAnswering(STATUS('apikey'), ACCOUNT({ type: 'apiKey' }))
+    const runtime = onItsSignIn(adopt(transport))
+
+    await expect(runtime.start({ cwd: '/tmp/x', providerHome: '/tmp/x/home' })).rejects.toThrow(
+      /no Codex sign-in yet/i,
+    )
+    expect(transport.requests.map((r) => r.method)).not.toContain('thread/start')
+  })
+
+  it('still starts on a selected key, which is held in memory and is not the folder’s login', async () => {
+    const transport = transportAnswering(STATUS('apikey'), ACCOUNT({ type: 'apiKey' }))
+    transport.onRequest('account/login/start', () => ({ type: 'apiKey' }))
+    const runtime = new CodexRuntime(adopt(transport), undefined, 'fictional-key', {
+      ...codexFolderSignIn,
+      answersOnAKey,
+    })
+    const handle = await runtime.start({ cwd: '/tmp/x', providerHome: '/tmp/x/home' })
+
+    expect(transport.requests.map((r) => r.method)).toContain('thread/start')
+    await handle.close()
+  })
+
   /**
    * 🔴 **A refused credential says which one it was** — a home logged in with the person's OpenAI key
    * answers the launch's probe as an `apiKey` account, so a later `unauthorized` is the KEY refused
@@ -233,7 +269,7 @@ describe('CodexRuntime — the credential pre-flight (098)', () => {
       account: unknown,
     ): Promise<RuntimeEvent[]> => {
       const transport = transportAnswering(status, account)
-      const handle = await onItsSignIn(adopt(transport)).start({
+      const handle = await startedOn(status, transport).start({
         cwd: '/tmp/x',
         providerHome: '/tmp/x/home',
       })
@@ -276,7 +312,7 @@ describe('CodexRuntime — the credential pre-flight (098)', () => {
       message = 'refused',
     ): Promise<RuntimeEvent[]> => {
       const transport = transportAnswering(status, account)
-      const handle = await onItsSignIn(adopt(transport)).start({
+      const handle = await startedOn(status, transport).start({
         cwd: '/tmp/x',
         providerHome: '/tmp/x/home',
       })
@@ -360,7 +396,7 @@ describe('CodexRuntime — the credential pre-flight (098)', () => {
     it('🔴 …and its `error` notification says the same, on a key only', async () => {
       const quotaOn = async (status: unknown, account: unknown): Promise<RuntimeEvent[]> => {
         const transport = transportAnswering(status, account)
-        const handle = await onItsSignIn(adopt(transport)).start({
+        const handle = await startedOn(status, transport).start({
           cwd: '/tmp/x',
           providerHome: '/tmp/x/home',
         })
