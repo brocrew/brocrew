@@ -1,5 +1,6 @@
 import type { AuthState } from '../auth-state'
 import type { CodexTransport } from './codex-transport'
+import type { PlanType } from './protocol/PlanType'
 import { isRecord, readField, readString } from '../wire-values'
 
 /**
@@ -88,7 +89,7 @@ export function codexAuthStateFrom(status: unknown, account: unknown): AuthState
   }
   // The identity is the email; a login category such as `apiKey` is never shown as an account.
   const email = readString(accountValue, 'email')
-  const plan = readString(accountValue, 'planType')
+  const plan = planName(readString(accountValue, 'planType'))
   return {
     state: 'usable',
     ...(email ? { account: email } : {}),
@@ -99,6 +100,27 @@ export function codexAuthStateFrom(status: unknown, account: unknown): AuthState
     // Codex renews its own token and reports no expiry.
     expiresAt: null,
   }
+}
+
+/**
+ * How Codex's plan codes read to a person, using only the plan names OpenAI publishes (Free, Go,
+ * Plus, Pro, Business, Enterprise, Edu). A variant code shows its plan's plain name. A code that
+ * already reads well, one OpenAI's pages do not match, and one this app has not heard of, is shown
+ * as the provider said it.
+ */
+const PLAN_NAMES: Readonly<Partial<Record<PlanType, string>>> = {
+  prolite: 'Pro',
+  promax: 'Pro',
+  self_serve_business_prolite: 'Business',
+  self_serve_business_usage_based: 'Business',
+  enterprise_cbp_automation: 'Enterprise',
+  enterprise_cbp_usage_based: 'Enterprise',
+  edu_plus: 'Edu',
+  edu_pro: 'Edu',
+}
+
+function planName(code: string | undefined): string | undefined {
+  return code !== undefined && Object.hasOwn(PLAN_NAMES, code) ? PLAN_NAMES[code as PlanType] : code
 }
 
 /** Whether the provider answered this field at all; `null` is an answer, absence is not. */

@@ -68,9 +68,10 @@ export type AuthState =
        */
       readonly login: 'account' | 'api-key'
       /**
-       * The provider's own word for the account's plan, when it is readable on this Mac without
-       * asking the network — Claude's `subscriptionType` (`max`), Codex's `planType` (`plus`).
-       * Absent otherwise, and for a key.
+       * The account's plan as it reads to a person, when it is readable on this Mac without asking
+       * the network — Claude's `subscriptionType` (`max`), Codex's `planType` (`plus`). The adapter
+       * names a code that does not read well (Codex's `promax` is "Pro"); a code it does not
+       * know is passed through as the provider said it. Absent otherwise, and for a key.
        */
       readonly plan?: string
       /**

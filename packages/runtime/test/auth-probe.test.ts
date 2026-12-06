@@ -73,6 +73,32 @@ describe('codexAuthStateFrom — the four states, each proved in both directions
     })
   })
 
+  it.each([
+    ['prolite', 'Pro'],
+    ['promax', 'Pro'],
+    ['self_serve_business_prolite', 'Business'],
+    ['self_serve_business_usage_based', 'Business'],
+    ['enterprise_cbp_automation', 'Enterprise'],
+    ['enterprise_cbp_usage_based', 'Enterprise'],
+    ['edu_plus', 'Edu'],
+    ['edu_pro', 'Edu'],
+    // Codes that already read well, codes OpenAI's pages do not match, and one this app has never
+    // heard of, stay as the provider said them.
+    ['plus', 'plus'],
+    ['business', 'business'],
+    ['ent26', 'ent26'],
+    ['sci_plus', 'sci_plus'],
+    ['a_fictional_plan', 'a_fictional_plan'],
+    ['constructor', 'constructor'],
+  ])('names the plan code %s as %s', (code, shown) => {
+    const account = { type: 'chatgpt', email: 'probe@example.invalid', planType: code }
+    expect(codexAuthStateFrom(STATUS_CHATGPT, { account, requiresOpenaiAuth: true })).toMatchObject(
+      {
+        plan: shown,
+      },
+    )
+  })
+
   it('🔒 never surfaces a token, even when the provider hands one back', () => {
     // `includeToken` is always false so this should not arrive — but if a future build volunteers it,
     // the classifier must not carry it out. The assertion is on the WHOLE serialised state.
