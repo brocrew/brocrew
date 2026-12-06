@@ -3,6 +3,7 @@ import {
   aQuestionInWords,
   askedOfAPerson,
   changed,
+  changedAfterTheReadSpacing,
   disposeRuntimeScreenFixture,
   installRuntimeScreenFixture,
   mount,
@@ -52,7 +53,7 @@ async function waitingOn(row: ReturnType<typeof question>) {
       rows: [],
       ended: [{ requestId: row.request.requestId, ending }],
     })
-    changed({ what: 'persons' })
+    return changedAfterTheReadSpacing(() => changed({ what: 'persons' }))
   }
   const savedSlots = () => {
     saved.lastSave()
@@ -78,7 +79,7 @@ it.each([
     const box = () => view.all('question-box')[0] as HTMLTextAreaElement | undefined
     await expect.poll(() => box()?.value).toBe('')
     write(box()!, TYPED)
-    end(ending)
+    await end(ending)
 
     await expect.poll(() => view.all('question-close').length, { timeout: 20_000 }).toBe(1)
     expect(box()!.value).toBe(TYPED)
@@ -156,7 +157,7 @@ it.each([
   async (ending, words) => {
     const page = await aToDo()
     await page.type()
-    page.end(ending)
+    await page.end(ending)
     await staysUntilClosed(page, words)
   },
 )
@@ -175,7 +176,7 @@ async function endedWhileDoneIsOnItsWay() {
   await page.type()
   page.view.q('waiting-todo-done-req_todo').click()
   await expect.poll(() => answer.mock.calls.length).toBe(1)
-  page.end('work-closed')
+  await page.end('work-closed')
   return { page, reply: () => reply() }
 }
 
@@ -199,6 +200,6 @@ it('…and one closed before that Done is answered stays closed', async () => {
 
 it('a to-do with no note typed leaves the list when it ends', async () => {
   const { view, end } = await aToDo()
-  end('withdrawn')
+  await end('withdrawn')
   await expect.poll(() => view.all('waiting-todo-req_todo').length, { timeout: 20_000 }).toBe(0)
 })

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import {
   aQuestionInWords,
   changed,
+  changedAfterTheReadSpacing,
   disposeRuntimeScreenFixture,
   installRuntimeScreenFixture,
   mount,
@@ -46,7 +47,7 @@ async function waitingOnYou() {
       rows: [],
       ended: [{ requestId: 'req_fictional', ending: 'withdrawn' }],
     })
-    changed({ what: 'persons' })
+    return changedAfterTheReadSpacing(() => changed({ what: 'persons' }))
   }
   const savedSlots = () => {
     saved.lastSave()
@@ -98,7 +99,7 @@ async function staysWithTheWordsUntilClosed({
 it('a question withdrawn while the person types stays, marked, with their words, until Close', async () => {
   const page = await waitingOnYou()
   page.type()
-  page.withdraw()
+  await page.withdraw()
   await staysWithTheWordsUntilClosed(page)
 })
 
@@ -118,7 +119,7 @@ it('…and so does one withdrawn just as the person presses Send', async () => {
   await expect.poll(() => send.disabled).toBe(false)
   send.click()
   await expect.poll(() => sent.mock.calls.length).toBe(1)
-  page.withdraw()
+  await page.withdraw()
   refuse()
   await staysWithTheWordsUntilClosed(page)
   expect(sent.mock.calls.length).toBe(1)
@@ -129,15 +130,15 @@ it('…and so does one an incomplete read left out before saying it was withdraw
   page.type()
   // One conversation could not be read, so this look lists nothing and says so.
   runtime.questionsForAPerson.mockResolvedValue({ ...walk(), rows: [], rowsUnread: 1 })
-  changed({ what: 'persons' })
+  await changedAfterTheReadSpacing(() => changed({ what: 'persons' }))
   await expect.poll(() => page.view.all('question-card').length, { timeout: 20_000 }).toBe(0)
-  page.withdraw()
+  await page.withdraw()
   await staysWithTheWordsUntilClosed(page)
 })
 
 it('a question nobody had touched leaves the list when it is withdrawn', async () => {
   const { view, withdraw } = await waitingOnYou()
-  withdraw()
+  await withdraw()
   await expect.poll(() => view.all('question-card').length, { timeout: 20_000 }).toBe(0)
   expect(view.all('waiting-list-none')).toHaveLength(1)
 })
