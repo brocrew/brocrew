@@ -129,6 +129,16 @@ describe('the go-ahead bar (060)', () => {
   })
 })
 
+describe('a conversation whose connection moved', () => {
+  it('takes the new id from the liveness channel, and keeps it when a message says nothing', () => {
+    const record = createSessionRecord('sess_1')
+    record.meta = meta({ connectionId: 'claude:api-key' })
+    acceptLiveness(record, { ...liveness, connectionId: 'fictional-moved' })
+    acceptLiveness(record, liveness)
+    expect(record.meta.connectionId).toBe('fictional-moved')
+  })
+})
+
 describe('the copy never says plan mode was stopping the agent (acceptance 6)', () => {
   /**
    * ⚠️ The claim being guarded against is the SDK's own — `permissionMode: 'plan'` is documented as

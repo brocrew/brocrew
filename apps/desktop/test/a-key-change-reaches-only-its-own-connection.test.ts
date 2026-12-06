@@ -42,6 +42,8 @@ async function fixture() {
   const keys = await ApiKeys.open(world.folder, () => 0)
   const launches: { connection: ProviderConnection | undefined; runtime: FakeRuntime }[] = []
   const asked = vi.fn(async () => ({ ok: true as const }))
+  /** A launch waits on this, which a case may hold back. */
+  const gate = { wait: Promise.resolve() }
   /** The account behind each model read, in order. */
   const reads: string[] = []
   let serial = 0
@@ -66,6 +68,7 @@ async function fixture() {
         vi.spyOn(runtime, 'start')
         vi.spyOn(runtime, 'resume')
         launches.push({ connection, runtime })
+        await gate.wait
         return { home: homeOf(p, profile), runtime }
       },
       newSessionId: () => `fictional-own-key-${++serial}`,
@@ -110,7 +113,7 @@ async function fixture() {
       ...(connectionId === undefined ? {} : { connectionId }),
     })
   const list = (connectionId: string) => host.modelList('codex', 'fern', connectionId)
-  return { keys, run, add, startOn, status, launches, asked, reads, setKey, list }
+  return { keys, run, add, startOn, status, launches, asked, reads, setKey, list, gate }
 }
 
 it('adds a connection with its key, and a refused key adds nothing', async () => {
@@ -266,6 +269,38 @@ it.each(['removeApiKey', 'removeProviderConnection'])(
     expect(world.store.modelChoiceOf('fern')?.connectionId).toBe(left)
     const choices = await host.providerLaunchChoices('codex', 'fern', left)
     expect(choices.ready).toBe(false)
+    // The open conversation is told where it went, so its header stops naming the first key.
+    const told = world.window.livenessMessages.filter((one) => one.sessionId === running.sessionId)
+    expect(told.at(-1)?.liveness.connectionId).toBe(left)
+  },
+)
+
+it.each(['removeApiKey', 'removeProviderConnection'])(
+  'a conversation still starting at %s of the first key is not recorded on it',
+  async (kind) => {
+    const f = await fixture()
+    await f.setKey('fictional-first-key')
+    let release!: () => void
+    f.gate.wait = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const starting = host.createSession(
+      { provider: 'codex', profileId: 'fern', connectionId: 'codex:api-key' },
+      world.window,
+    )
+    const refused = expect(starting).rejects.toThrow('unavailable')
+    await vi.waitFor(() => expect(f.launches).toHaveLength(1))
+
+    await f.run({ kind, provider: 'codex', connectionId: 'codex:api-key' })
+    await f.setKey('fictional-second-key')
+    release()
+
+    await refused
+    expect(
+      world.db
+        .prepare("SELECT count(*) AS n FROM session WHERE connection_id = 'codex:api-key'")
+        .get(),
+    ).toEqual({ n: 0 })
   },
 )
 
