@@ -542,16 +542,11 @@ export class AgentKnowledgeAndSettings {
 
   /**
    * The connection a name or an id means, else the refusal both tools give: the choices, and which
-   * provider a connection of another one belongs to. A give's provider is `settled`, so a name is
-   * read among that provider's connections first. A default a request names is checked against
-   * every provider's: create_agent refuses a name two providers share even when it names a provider,
-   * as `connection-create-default-routing.test.ts` pins.
+   * provider a connection of another one belongs to. A provider the request names, or the give is
+   * already on, settles a name two providers share: it is read among that provider's connections
+   * first. With none named, a name two providers share is refused.
    */
-  theConnectionNamed(
-    requested: string,
-    named: Provider | null,
-    settled: boolean,
-  ): ProviderConnection {
+  theConnectionNamed(requested: string, named: Provider | null): ProviderConnection {
     const resolved = (provider: Provider): ProviderConnection[] => {
       try {
         return [this.deps.door.chosen(provider, requested)]
@@ -560,11 +555,11 @@ export class AgentKnowledgeAndSettings {
         throw error
       }
     }
-    const own = settled && named !== null ? resolved(named) : []
+    const own = named === null ? [] : resolved(named)
     if (own[0] !== undefined) return own[0]
     const declared = this.providerConnections().find((row) => row.id === requested)
     const candidates = (declared === undefined ? SUPPORTED_PROVIDERS : [declared.provider])
-      .filter((provider) => !settled || provider !== named)
+      .filter((provider) => provider !== named)
       .flatMap(resolved)
     const choices = this.theConnectionsAgentsCanUse()
     const connection = candidates.length === 1 ? candidates[0] : undefined
@@ -572,7 +567,7 @@ export class AgentKnowledgeAndSettings {
       throw new ProviderConnectionUnavailable(
         `The selected connection is unavailable${choices === '' ? '' : `.${choices}`}`,
       )
-    if (named !== null && named !== connection.provider)
+    if (named !== null)
       throw new ProviderConnectionUnavailable(
         `This connection belongs to ${PROVIDER_NAME[connection.provider]}; the request named ${PROVIDER_NAME[named]}.${choices}`,
       )
@@ -583,7 +578,7 @@ export class AgentKnowledgeAndSettings {
   theConnectionIdNamed(named: Provider, requested?: string): string {
     return requested === undefined
       ? this.deps.door.chosen(named).id
-      : this.theConnectionNamed(requested, named, true).id
+      : this.theConnectionNamed(requested, named).id
   }
 
   async judgeTheDefaultItNames(
@@ -597,7 +592,7 @@ export class AgentKnowledgeAndSettings {
     const requested = asked.connectionId
     if (requested === undefined)
       return this.host.modelCatalogues().judgeTheDefaultItNames(me, named, asked)
-    const connection = this.theConnectionNamed(requested, named, false)
+    const connection = this.theConnectionNamed(requested, named)
     const judged = await this.host
       .modelCatalogues()
       .judgeTheDefaultItNames(me, connection.provider, {
