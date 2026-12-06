@@ -298,7 +298,7 @@ it.each(['removeApiKey', 'removeProviderConnection'])(
     await refused
     expect(
       world.db
-        .prepare("SELECT count(*) AS n FROM session WHERE connection_id = 'codex:api-key'")
+        .prepare("SELECT count(*) AS n FROM provider_session WHERE connection_id = 'codex:api-key'")
         .get(),
     ).toEqual({ n: 0 })
   },
