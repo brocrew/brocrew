@@ -373,3 +373,23 @@ for (const owner of ['claude', 'codex'] as const) {
     expect(f.starts).not.toHaveBeenCalled()
   })
 }
+
+it('the tools list the set-up connections an agent can name, with no models and never "ready"', async () => {
+  const f = await fixture('codex')
+  const described = (tool: string): string => {
+    const input = agentToolsFor(
+      host,
+      'fictional-caller',
+      {},
+      host.theConnectionsAgentsCanUse(),
+    ).tools.find((one) => one.name === tool)?.input as
+      Record<string, { readonly description?: string }> | undefined
+    return input?.['connectionId']?.description ?? ''
+  }
+  const giveWork = described('give_work')
+  expect(giveWork).toContain(' Connections you can use: ')
+  expect(giveWork).toContain(`${f.a.name} (${f.a.id}), ${PROVIDER_NAME['codex']}`)
+  expect(giveWork).toContain('codex endpoint api-key (codex:api-key), Codex, needs attention')
+  expect(giveWork).not.toMatch(/ready|model/i)
+  expect(described('create_agent')).toContain('give_work')
+})
