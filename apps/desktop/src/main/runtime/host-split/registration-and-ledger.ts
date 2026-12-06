@@ -27,7 +27,7 @@ import type { SessionSlot } from './session-slot'
 import type { WakeUp } from './wakes-and-restarts'
 import type { SessionHandle } from '@brobot2/runtime'
 import type { Provider, ProviderConnection } from '@brobot2/shared'
-import { nextConnectionPick } from '../../connections/runtime'
+import { nextConnectionPick } from '../host-connections'
 
 /** What RegistrationAndLedger reaches in RuntimeHost, each read only when called. */
 interface RegistrationHost {

@@ -23,7 +23,7 @@ import {
   type ProviderConnection,
   type Provider,
 } from '@brobot2/shared'
-import { freshConnectionId, providerConnections } from '../../connections/runtime'
+import { freshConnectionId, providerConnections } from '../host-connections'
 import { theConnectionsSaid } from '../connections-said'
 import { DEFAULT_PROFILE_ID } from '../../profiles'
 import { theProviderForAnAgentStart } from '../../../shared/agent-roster'

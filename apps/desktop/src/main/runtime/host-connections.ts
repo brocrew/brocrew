@@ -2,7 +2,7 @@ import { additionalConnectionId, compatibilityConnectionId } from '@brobot2/shar
 import type { Provider, ProviderConnection } from '@brobot2/shared'
 import type { SessionSettingsDisclosure } from '../../shared/model-choice-contracts'
 import type { CatalogueConnections } from '../models/catalogues'
-import type { RuntimeHostDeps } from '../runtime/host-dependencies'
+import type { RuntimeHostDeps } from './host-dependencies'
 
 /** Return declared metadata only, without invoking a provider or credential operation. */
 export function providerConnections(
