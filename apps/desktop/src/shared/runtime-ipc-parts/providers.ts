@@ -190,7 +190,7 @@ export interface ProviderHomesReprovision {
     | {
         readonly profileId: string
         readonly state: 'skipped'
-        readonly reason: 'api-key' | 'key-status-unavailable' | 'unchanged'
+        readonly reason: 'not-the-program-login' | 'key-status-unavailable' | 'unchanged'
       }
     | {
         readonly profileId: string

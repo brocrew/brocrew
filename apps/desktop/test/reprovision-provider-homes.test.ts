@@ -490,7 +490,7 @@ describe('copying this install’s provider sign-ins', () => {
       skipped: 3,
       failed: 0,
       profiles: expect.arrayContaining([
-        { profileId: 'alpha', state: 'skipped', reason: 'api-key' },
+        { profileId: 'alpha', state: 'skipped', reason: 'not-the-program-login' },
       ]),
     })
     expect(copy).not.toHaveBeenCalled()

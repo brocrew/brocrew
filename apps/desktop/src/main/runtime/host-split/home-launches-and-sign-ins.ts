@@ -212,7 +212,7 @@ export class HomeLaunchesAndSignIns {
     }
     try {
       if (keySaved()) {
-        rows.set(key, { profileId, state: 'skipped', reason: 'api-key' })
+        rows.set(key, { profileId, state: 'skipped', reason: 'not-the-program-login' })
         this.releaseHomeCopyBarrier(key)
         return Promise.resolve()
       }
@@ -280,7 +280,7 @@ export class HomeLaunchesAndSignIns {
         confirmedStopped = true
         // A key saved while the providers stopped outranks this request too.
         if (keySaved()) {
-          copied = { profileId, state: 'skipped', reason: 'api-key' }
+          copied = { profileId, state: 'skipped', reason: 'not-the-program-login' }
           return
         }
         const outcome = await this.reprovisionProviderAuth(
