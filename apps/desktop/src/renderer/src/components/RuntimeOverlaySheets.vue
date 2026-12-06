@@ -90,10 +90,13 @@ const placementReadiness = computed(() => {
   )
 })
 
+// Every provider, not only the one placed on: the popup reports each as unknown until it is read,
+// and "Checking providers…" waits on every unknown one.
 function readPlacementReadiness(): void {
   const profile = placement.value
-  const provider = placementProvider.value
-  if (profile && provider) void modelLists.read(provider, profile.profileId)
+  if (profile && placementProvider.value)
+    for (const provider of Object.keys(PROVIDER_NAME) as Provider[])
+      void modelLists.read(provider, profile.profileId)
 }
 
 function placementAuthChanged(profileId: string): void {

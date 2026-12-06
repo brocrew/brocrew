@@ -238,6 +238,27 @@ export function registerRootProviderCases(RuntimeScreen: Component) {
     expect(runtime.send).not.toHaveBeenCalled()
   })
 
+  it("reads every provider's launch readiness for the profile, so the Team popup never waits on one nobody asked", async () => {
+    const resolve = vi.fn<ClientProviderApi['resolveProviderLaunch']>(async () =>
+      suppliedPlacedProvider('claude'),
+    )
+    const screen = await placedProviderScreen(resolve)
+    const read = vi.spyOn(window.api.runtime, 'providerLaunchChoices')
+    useOverlays().open({ kind: 'startAsAgent', profileSlug: 'editor' })
+    await expect.poll(() => screen.all('start-as-agent').length).toBe(1)
+    await expect
+      .poll(() =>
+        [
+          ...new Set(
+            read.mock.calls
+              .filter(([input]) => input.profileId === 'editor')
+              .map(([i]) => i.provider),
+          ),
+        ].sort(),
+      )
+      .toEqual(['claude', 'codex'])
+  })
+
   it('uses the same supplied provider for capability disclosure and its placed-conversation door', async () => {
     const resolve = vi.fn<ClientProviderApi['resolveProviderLaunch']>(async () =>
       suppliedPlacedProvider('claude'),
