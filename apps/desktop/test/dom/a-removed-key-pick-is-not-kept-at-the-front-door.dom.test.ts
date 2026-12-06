@@ -314,3 +314,62 @@ it('a key notice, whose read then fails, leaves the composer where it is', async
 
   expect(f.m.q('model-picker-face')).toBe(f.face)
 })
+
+it('the Team picker stays open when the other provider has a removed default and a spare', async () => {
+  const runtime = window.api.runtime
+  const readiness = ref({ claude: false, codex: true })
+  const api: ClientProviderApi = {
+    ...createDesktopProviderApi(() => runtime, () => undefined),
+    providerLaunchChoices: async (input) => {
+      if (input.provider === 'codex') readiness.value = { claude: false, codex: false }
+      return defaultGone(input.provider, input.connectionId)
+    },
+  }
+  const lists = createModelLists(() => api)
+  const choices = ref<LaunchChoices>({ ...NO_LAUNCH_CHOICES })
+  const started = vi.fn()
+  const m = mount(
+    defineComponent({
+      setup() {
+        provide(CLIENT_PROVIDERS, api)
+        return () => h(NewConversation, {
+          team: { profileId: 'fictional-fern', name: 'Fern' },
+          choices: choices.value,
+          'onUpdate:choices': (next: LaunchChoices) => (choices.value = next),
+          defaultProvider: choices.value.provider ?? 'claude',
+          providerReadiness: readiness.value,
+          defaultApprovalMode: 'ask',
+          draft: 'Keep these fictional words.',
+          busy: false,
+          error: null,
+          handing: createAttachmentBook().handing(draftKey('fictional-team-spare')),
+          capabilities: null,
+          lists,
+          onStart: started,
+        })
+      },
+    }),
+    {},
+    { width: 1000, height: 900 },
+  )
+  await settle()
+  m.q('model-picker-face').click()
+  await settle()
+  m.q('model-picker-choose-codex').click()
+  await settle()
+  expect(m.q('model-picker-face').getAttribute('aria-expanded')).toBe('true')
+  m.all('model-picker-connection')
+    .find((row) => row.dataset.connection === spareOf('codex'))!
+    .querySelector<HTMLInputElement>('input')!.click()
+  await settle()
+  m.all('model-picker-row')[0]!.querySelector<HTMLInputElement>('input')!.click()
+  await settle()
+  m.q('model-picker-take').click()
+  await settle()
+  m.q('send-prompt').click()
+  await settle()
+  expect(started.mock.calls[0]?.[0]).toMatchObject({
+    provider: 'codex',
+    connectionId: spareOf('codex'),
+  })
+})
