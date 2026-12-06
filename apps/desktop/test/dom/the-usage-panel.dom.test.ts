@@ -309,7 +309,12 @@ describe('an open card’s working conversations', () => {
 })
 
 const SUBSCRIPTION = providerConnectionFixtures()[0]!
-const OTHER: ProviderConnection = { ...SUBSCRIPTION, id: 'fictional-claude-work', name: 'work' }
+/** A second connection of a provider is a key: the subscription is the provider's built-in one. */
+const OTHER: ProviderConnection = {
+  ...providerConnectionFixtures()[1]!,
+  id: 'fictional-claude-work',
+  name: 'work',
+}
 /** The card of the connection with this name, among Claude's. */
 const cardNamed = (m: Mounted, name: string) =>
   connectionCards(m).find((card) => words(card.querySelector('.connection strong')!) === name)!
@@ -352,13 +357,12 @@ describe('every set-up connection', () => {
 
   const keys = (row: ProviderConnection) => row.authMethod === 'api-key'
   const ids = (m: Mounted) => connectionCards(m).map((card) => card.dataset['cy'])
-  const OTHER_ID = `usage-card-${JSON.stringify(['claude', OTHER.id])}`
   const KEY_ID = `usage-card-${JSON.stringify(['claude', 'claude:api-key'])}`
 
   it('is the only idle kind with a card: an unused key slot has none', async () => {
     const setUp = declared().filter((row) => row.enabled && !keys(row))
     const m = await bar([], [], declared(), [], setUp)
-    expect(ids(m)).toEqual(['usage-card-claude', OTHER_ID, 'usage-card-codex'])
+    expect(ids(m)).toEqual(['usage-card-claude', 'usage-card-codex'])
     expect(m.q('app-usage').title).not.toContain('API key')
     // Opening the panel reads nothing more to find them.
     const read = launchReads.mock.calls.length
@@ -371,7 +375,7 @@ describe('every set-up connection', () => {
     const setUp = declared().filter((row) => row.enabled && !keys(row))
     const running = [run('first', 'claude', { connectionId: 'claude:api-key' })]
     const m = await bar(running, [], declared(), [], setUp)
-    expect(ids(m)).toEqual([KEY_ID, 'usage-card-claude', OTHER_ID, 'usage-card-codex'])
+    expect(ids(m)).toEqual([KEY_ID, 'usage-card-claude', 'usage-card-codex'])
     expect(words(m.q('usage-card-claude').querySelector('.count')!)).toBe('None working')
     expect(words(connectionCards(m)[0]!.querySelector('.count')!)).toBe('1 working')
   })
@@ -381,7 +385,7 @@ describe('every set-up connection', () => {
     const removed: ProviderConnection = { ...OTHER, id: 'claude:removed', name: 'old key' }
     // The read keeps naming it; the app's connections no longer list it.
     const m = await bar([], [], declared(), [], [...setUp, removed])
-    expect(ids(m)).toEqual(['usage-card-claude', OTHER_ID, 'usage-card-codex'])
+    expect(ids(m)).toEqual(['usage-card-claude', 'usage-card-codex'])
     expect(m.q('app-usage-cards').textContent).not.toContain('unnamed connection')
   })
 
@@ -393,13 +397,13 @@ describe('every set-up connection', () => {
     )
     await readSetUpConnections()
     await settle()
-    expect(ids(m)).toEqual(['usage-card-claude', OTHER_ID, 'usage-card-codex'])
+    expect(ids(m)).toEqual(['usage-card-claude', 'usage-card-codex'])
   })
 
   it('shows only its own usage, none lent between connections', async () => {
     const m = await bar([], [weekly(82)], declared())
     expect(factOf(cardNamed(m, 'subscription'))).toContain('82%')
-    expect(factOf(cardNamed(m, 'work'))).toBe('Usage not read yet')
+    expect(factOf(cardNamed(m, 'work'))).toBe('No limit to show')
     expect(cardNamed(m, 'work').textContent).not.toContain('82%')
     for (const card of connectionCards(m).filter((one) => words(one).includes('API key')))
       expect(factOf(card)).toBe('No limit to show')
@@ -446,7 +450,7 @@ describe('a connection at its limit', () => {
   it('says until when on its closed card, and on no other connection’s', async () => {
     const m = await limitedAs(limited())
     expect(factOf(cardNamed(m, 'subscription'))).toMatch(/^At its limit until /)
-    expect(factOf(cardNamed(m, 'work'))).toContain('30%')
+    expect(factOf(cardNamed(m, 'work'))).toBe('No limit to show')
     for (const card of connectionCards(m).filter((one) => one !== cardNamed(m, 'subscription')))
       expect(card.textContent).not.toContain('At its limit')
     const card = await openCard(

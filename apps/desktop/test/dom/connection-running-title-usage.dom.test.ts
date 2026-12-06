@@ -72,8 +72,9 @@ function reading(
     ...more,
   }
 }
+// A second connection of a provider is a key: the subscription is the provider's built-in one.
 const work: ProviderConnection = {
-  ...providerConnectionFixtures()[0]!,
+  ...providerConnectionFixtures()[1]!,
   id: 'fictional-claude-work',
   name: 'work account',
 }
@@ -239,14 +240,15 @@ it('keeps two running connections of one provider separate and counts each agent
   expect(line.title).toContain('Claude · subscription')
   expect(line.title).toContain('Claude · work account')
   expect(line.title).toContain('42%')
-  expect(line.title).toContain('12%')
+  expect(line.title).toContain('Claude · work account: no limit to show')
+  expect(line.title).not.toContain('12%')
   const pills = usagePills(m)
   expect(pills.map((pill) => words(pill.querySelector('.pill-count')!)).sort()).toEqual(['1', '2'])
   const own = pills.find((pill) => words(pill).includes('subscription'))!
   const other = pills.find((pill) => words(pill).includes('work account'))!
   expect(words(own)).toContain('42%')
   expect(words(own)).not.toContain('12%')
-  expect(words(other)).toContain('12%')
+  expect(words(other)).not.toContain('12%')
   expect(words(other)).not.toContain('42%')
   line.click()
   await nextTick()
@@ -264,7 +266,7 @@ it('removes a stopped connection without losing the remaining provider', async (
     claude: [reading(work.id, 87)],
     codex: [reading('codex:sign-in', 23)],
   })
-  expect(m.q('app-usage').title).toContain('87%')
+  expect(m.q('app-usage').title).toContain('Claude · work account: no limit to show')
   expect(usagePills(m)).toHaveLength(2)
   railFacts().update({ runningConversations: [running('codex', 'codex:sign-in')] })
   await settle()
@@ -272,10 +274,11 @@ it('removes a stopped connection without losing the remaining provider', async (
   expect(words(usagePills(m)[0]!)).not.toMatch(/Claude|87%/)
   // The stopped connection stays declared: its card, with its own usage and nobody working.
   expect(cardText(m, 'work account')).toContain('None working')
+  expect(cardText(m, 'work account')).toContain('No limit to show')
   expect(cardText(m, 'work account')).toContain('87%')
   expect(cardText(m, 'ChatGPT')).not.toContain('87%')
   expect(m.q('app-usage').title).toContain('Claude · work account: 0 working')
-  expect(times(m.q('app-usage').title, '87%')).toBe(1)
+  expect(times(m.q('app-usage').title, '87%')).toBe(0)
   expect(m.q('app-usage').title).toContain('Codex')
   expect(m.q('app-usage').title).toContain('23%')
 })
