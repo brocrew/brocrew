@@ -1,4 +1,4 @@
-import { effectScope, onBeforeUnmount, watch, type Ref } from 'vue'
+import { type Ref, computed, effectScope, onBeforeUnmount, shallowReactive, watch } from 'vue'
 import type { Provider } from '@brobot2/shared'
 import type { useClientProviders } from '../client-provider/injection'
 import type { AuthState } from '../../../shared/runtime-ipc'
@@ -26,7 +26,9 @@ export function useKeyConnections(
     readonly loginMoved: () => number
   },
 ) {
-  const added = new Map<string, KeyConnection & { readonly read: () => Promise<void> }>()
+  const added = shallowReactive(
+    new Map<string, KeyConnection & { readonly read: () => Promise<void> }>(),
+  )
   const scope = effectScope()
 
   const kinds = useConnectionKinds(client)
@@ -73,5 +75,8 @@ export function useKeyConnections(
   })
   onBeforeUnmount(() => scope.stop())
 
-  return { of }
+  /** Whether a key is being typed on one of these connections. */
+  const typing = computed(() => [...added.values()].some((held) => held.apiKey.keyEditing.value))
+
+  return { of, typing }
 }

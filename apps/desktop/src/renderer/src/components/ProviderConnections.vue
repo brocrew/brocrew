@@ -115,7 +115,7 @@ async function readOnce(): Promise<void> {
     ])
     if (open && mine === ticket) {
       reading.value =
-        props.keepControls && reading.value !== null
+        keeping.value && reading.value !== null
           ? reading.value.map((row) => ours.find(({ id }) => id === row.id) ?? row)
           : ours
     }
@@ -139,7 +139,7 @@ watch(
       reading.value = null
       editing.value = null
       saving.value = false
-    } else if (!props.keepControls) {
+    } else if (!keeping.value) {
       reading.value = null
     }
     ticket++
@@ -155,12 +155,6 @@ watch(
   () => props.loginMoved,
   () => {
     void read()
-  },
-)
-watch(
-  () => props.keepControls,
-  (active, before) => {
-    if (before && !active) void read()
   },
 )
 onMounted(() => {
@@ -181,6 +175,11 @@ const keys = useKeyConnections(client, {
   signInAuth: toRef(props, 'signInAuth'),
   builtInKey: () => props.apiKey,
   loginMoved: () => props.loginMoved,
+})
+/** Whether the list stays as it is: the card asks, or a key is being typed on one of its rows. */
+const keeping = computed(() => props.keepControls || keys.typing.value)
+watch(keeping, (active, before) => {
+  if (before && !active) void read()
 })
 const kinds = computed(() => connectionKinds.of(props.provider) ?? [])
 const kindOf = (row: ConnectionView): ConnectionKindView | undefined =>

@@ -135,7 +135,7 @@ async function card(width = 1100, subscription = true, listed = true) {
     holdAuth = new Promise<void>((resolve) => (answer = resolve))
     return answer
   }
-  return { m, pane, open, inPane, holdCheck, release: () => held?.() }
+  return { m, access, pane, open, inPane, holdCheck, release: () => held?.() }
 }
 
 const press = async (keys: string) => {
@@ -285,3 +285,53 @@ it('a model name keeps its words whole in a narrow pane', async () => {
   const em = parseFloat(getComputedStyle(names[0]!).fontSize)
   expect(names[0]!.getBoundingClientRect().width).toBeGreaterThanOrEqual(8 * em - 1)
 })
+
+const keyField = () =>
+  document.querySelector<HTMLInputElement>(
+    '[data-cy="connection-key-sheet"] input[type="password"]',
+  )
+const typeAKey = async () => {
+  await settle()
+  keyField()!.focus()
+  await press('fictional-key')
+}
+const LATER = [
+  {
+    what: 'the sign-in answers that it no longer works',
+    happens: (f: Awaited<ReturnType<typeof card>>) => {
+      f.access.auth.value = { state: 'absent', reason: 'Fictional signed out.' }
+    },
+  },
+  {
+    what: "the first key's status moves",
+    happens: (f: Awaited<ReturnType<typeof card>>) => {
+      f.access.keyStatus.value = { provider: 'claude', set: true, setAt: 2, inUse: true }
+    },
+  },
+]
+
+for (const { what, happens } of LATER) {
+  it.each([
+    ['API key', 'claude:api-key'],
+    ['Fictional bakery', 'claude:fictional-added'],
+  ])(`Replace key on %s keeps what is typed when ${what}`, async (name, id) => {
+    const f = await card()
+    await f.open(name)
+    f.inPane(id, 'provider-key-replace').click()
+    await typeAKey()
+    happens(f)
+    await settle()
+    expect(keyField()?.value).toBe('fictional-key')
+  })
+
+  it(`Add connection keeps what is typed when ${what}`, async () => {
+    const f = await card()
+    f.m.q('connection-add').click()
+    await settle()
+    f.m.q('connection-add-api-key').click()
+    await typeAKey()
+    happens(f)
+    await settle()
+    expect(keyField()?.value).toBe('fictional-key')
+  })
+}
