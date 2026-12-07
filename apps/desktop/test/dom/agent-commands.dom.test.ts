@@ -9,6 +9,7 @@ import type {
 } from '../../src/renderer/src/lib/command-palette'
 import { useOverlays } from '../../src/renderer/src/lib/overlay-store'
 import { mount, unmountAll } from './harness'
+import { key, cmdK, find, need, rowIds, currentRow, type } from './drive-the-palette'
 
 /**
  * # 279 · the agent's own commands, in an engine that can actually be pressed
@@ -83,34 +84,6 @@ function palette(agent: PaletteAgent | null, over: Record<string, unknown> = {})
     { width: 1200 },
   )
   return { navigations }
-}
-
-/** As `command-palette.dom.test.ts`: dispatched at the FOCUSED element, which is the app's own path. */
-const key = (init: KeyboardEventInit): void => {
-  const target = (document.activeElement as HTMLElement | null) ?? document.body
-  target.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, ...init }))
-}
-
-const cmdK = (): void => key({ key: 'k', metaKey: true })
-const find = (cy: string): HTMLElement | null =>
-  document.body.querySelector<HTMLElement>(`[data-cy="${cy}"]`)
-const need = (cy: string): HTMLElement => {
-  const el = find(cy)
-  expect(el, `nothing with data-cy="${cy}" is in the document`).not.toBeNull()
-  return el!
-}
-const rowIds = (): string[] =>
-  [...document.body.querySelectorAll('[data-cy^="palette-row-"]')].map(
-    (el) => el.getAttribute('data-cy') ?? '',
-  )
-const currentRow = (): string =>
-  document.body.querySelector('[data-current="true"]')?.getAttribute('data-cy') ?? ''
-
-async function type(text: string): Promise<void> {
-  const box = need('palette-search') as HTMLInputElement
-  box.value = text
-  box.dispatchEvent(new Event('input', { bubbles: true }))
-  await nextTick()
 }
 
 async function open(
