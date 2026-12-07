@@ -194,8 +194,6 @@
   --space-32: 64px;
   --drawer-w-min: 360px;
   --drawer-w-max: 560px;
-  --drawer-min: var(--drawer-w-min);
-  --drawer-max: var(--drawer-w-max);
   --border-width: 1px;
   --border-accent-width: 2px;
   --border-edge-width: 3px;
@@ -206,8 +204,6 @@
   --icon: 18px;
   --icon-lg: 22px;
   --icon-display: 28px;
-  --avatar-main: 76px;
-  --avatar-compact: 62px;
   --avatar-small: 36px;
   --card-padding: var(--space-8);
   --control-gap: var(--space-3);
@@ -225,7 +221,6 @@
   --shadow-menu: 0 16px 40px -8px rgba(23, 26, 58, 0.25);
   --shadow-dialog: 0 28px 70px -14px rgba(23, 26, 58, 0.35);
   --shadow-float: 0 2px 10px rgb(0 0 0 / 25%);
-  --backdrop-blur: 4px;
   /* Legacy colours: hand-picked variants kept for an identical look; the theme settings
      replace them with values derived from the core colours above, and remove them. */
   --chrome-text: #e9eaff;
