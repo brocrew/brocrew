@@ -7,7 +7,15 @@ import type {
   StorageLocation,
   StoragePartId,
 } from '../../../shared/storage'
-import { storageParts, storageError, storageSize } from '../lib/storage-words'
+import {
+  storageParts,
+  storageError,
+  storageSize,
+  storageFigure,
+  storageEntrySize,
+  storageMeasured,
+  saidWithTheTime,
+} from '../lib/storage-words'
 import { platformHere } from '../lib/this-computer'
 import { readableError } from '../lib/session-record'
 import { useClientApi } from '../client-provider/injection'
@@ -58,6 +66,7 @@ const parts = computed(() =>
   [...(overview.value?.parts ?? [])].sort((a, b) => (b.bytes ?? -1) - (a.bytes ?? -1)),
 )
 const barTotal = computed(() => parts.value.reduce((sum, part) => sum + (part.bytes ?? 0), 0))
+const hasMeasurement = computed(() => parts.value.some((part) => part.bytes !== null))
 const freeSpaceText = computed(() => {
   const bytes = overview.value ? overview.value.freeBytes : earlyFreeBytes.value
   if (bytes === undefined) return
@@ -91,10 +100,11 @@ async function measure() {
     const result = await storage.measure()
     if (!live || mine !== request) return
     overview.value = result
-    if (result.partial || result.error)
+    if ((result.partial || result.error) && !saidWithTheTime(result)) {
       message.value = result.error
         ? storageError(result.error)
         : 'Some sizes could not be measured.'
+    }
     return { request: mine, complete: !result.partial && !result.error }
   } catch (error) {
     if (live && mine === request) message.value = readableError(error)
@@ -261,6 +271,13 @@ onMounted(() => {
       <h2>Storage</h2>
       <p>What BroCrew keeps on this computer.</p>
     </header>
+    <p
+      v-if="overview && hasMeasurement && !location"
+      class="storage-foot"
+      data-cy="storage-measured"
+    >
+      {{ storageMeasured(overview, Date.now()) }}
+    </p>
     <p v-if="loading" class="storage-loading" role="status" data-cy="storage-loading">
       <span class="bb-spinner" aria-hidden="true"></span>Measuring storage…
     </p>
@@ -269,12 +286,9 @@ onMounted(() => {
     </p>
     <section v-if="overview || freeSpaceText" class="storage-overview">
       <p class="storage-total">
-        <template v-if="overview">
-          BroCrew uses
-          <strong
-            >{{ storageSize(overview.totalBytes)
-            }}{{ overview.partial ? ' measured.' : '.' }}</strong
-          >
+        <template v-if="overview && hasMeasurement">
+          {{ overview.partial ? 'BroCrew uses at least' : 'BroCrew uses' }}
+          <strong>{{ storageSize(overview.totalBytes, overview.partial) }}.</strong>
         </template>
         <span v-if="freeSpaceText">{{ freeSpaceText }}</span
         ><a
@@ -286,7 +300,7 @@ onMounted(() => {
         >
       </p>
       <div
-        v-if="overview"
+        v-if="overview && hasMeasurement"
         class="storage-bar"
         role="img"
         aria-label="Disk use by part, largest first"
@@ -298,7 +312,7 @@ onMounted(() => {
             flexGrow: (part.bytes ?? 0) / (barTotal || 1),
             background: STORAGE_PARTS[part.id].colour,
           }"
-          :title="`${STORAGE_PARTS[part.id].name}: ${storageSize(part.bytes)}`"
+          :title="`${STORAGE_PARTS[part.id].name}: ${storageFigure(part.bytes, part.partial)}`"
         ></span>
       </div>
     </section>
@@ -327,9 +341,7 @@ onMounted(() => {
             <h3>{{ STORAGE_PARTS[part.id].name }}</h3>
             <p>{{ STORAGE_PARTS[part.id].meaning }}</p>
           </div>
-          <strong class="storage-size"
-            >{{ storageSize(part.bytes)
-            }}{{ part.partial && part.bytes !== null ? '+' : '' }}</strong
+          <strong class="storage-size">{{ storageFigure(part.bytes, part.partial) }}</strong
           ><a class="storage-open" href="#" @click.prevent="reveal(root(part.id))">{{
             revealWord
           }}</a
@@ -371,12 +383,10 @@ onMounted(() => {
             <div v-for="entry in workspaceFolders.entries" :key="entry.name" class="folder-row">
               <svg class="icon" aria-hidden="true"><use href="#i-folder" /></svg
               ><span>{{ entry.name }}</span
-              ><span class="folder-size">{{
-                entry.isLink ? 'Link' : `${storageSize(entry.bytes)}${entry.partial ? '+' : ''}`
-              }}</span
+              ><span class="folder-size">{{ storageEntrySize(entry) }}</span
               ><a
                 href="#"
-                v-if="!entry.isLink"
+                v-if="!entry.isLink && entry.revealable !== false"
                 class="storage-open"
                 @click.prevent="reveal(child(workspaceFolders.location, entry.name))"
                 >{{ revealWord }}</a
@@ -392,7 +402,7 @@ onMounted(() => {
             </div>
             <p v-if="workspaceFolders.smallerCount" class="smaller-items">
               and {{ workspaceFolders.smallerCount }} smaller items,
-              {{ storageSize(workspaceFolders.smallerBytes) }}
+              {{ storageFigure(workspaceFolders.smallerBytes, workspaceFolders.partial) }}
             </p>
           </div>
         </details>
@@ -405,7 +415,7 @@ onMounted(() => {
     >
       <header class="drill-head">
         <h3>{{ trail.at(-1) }}</h3>
-        <span>{{ storageSize(directory.totalBytes) }}{{ directory.partial ? '+' : '' }}</span>
+        <span>{{ storageFigure(directory.totalBytes, directory.partial) }}</span>
       </header>
       <div v-for="entry in directory.entries" :key="entry.name" class="drilled-row">
         <svg class="icon" aria-hidden="true">
@@ -418,11 +428,9 @@ onMounted(() => {
         >
           {{ entry.name }}</button
         ><span v-else>{{ entry.name }}</span
-        ><strong>{{
-          entry.isLink ? 'Link' : `${storageSize(entry.bytes)}${entry.partial ? '+' : ''}`
-        }}</strong
+        ><strong>{{ storageEntrySize(entry) }}</strong
         ><a
-          v-if="!entry.isLink"
+          v-if="!entry.isLink && entry.revealable !== false"
           href="#"
           class="storage-open"
           @click.prevent="reveal(child(location, entry.name))"
@@ -438,7 +446,8 @@ onMounted(() => {
         </button>
       </div>
       <p v-if="directory.smallerCount" class="smaller-items" data-cy="storage-smaller">
-        and {{ directory.smallerCount }} smaller items, {{ storageSize(directory.smallerBytes) }}
+        and {{ directory.smallerCount }} smaller items,
+        {{ storageFigure(directory.smallerBytes, directory.partial) }}
       </p>
       <p v-else-if="directory.entries.length === 0 && !directory.error" class="smaller-items">
         This folder is empty.
@@ -447,7 +456,9 @@ onMounted(() => {
     <button v-if="!loading && !overview" type="button" class="bb-btn" @click="measure">
       Try again
     </button>
-    <p class="storage-foot">Sizes are measured when you open this page.</p>
+    <p class="storage-foot">
+      File sizes. Excludes links, installs, update downloads and workspaces in other folders.
+    </p>
   </div>
 </template>
 <style scoped>
@@ -540,7 +551,8 @@ onMounted(() => {
 .storage-size {
   font-size: var(--type-body);
   font-weight: var(--fw-semibold);
-  width: 65px;
+  min-width: 65px;
+  flex: none;
   text-align: right;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;

@@ -1,14 +1,10 @@
+import type { StorageRequest } from '../storage/service'
 import '../worker-memory'
 import { parentPort, workerData } from 'node:worker_threads'
 import { trimOldEvents, type EventTrimWrite } from './event-retention'
 import { describeOpenFailure, openWorkspaceDatabase } from './open-workspace-database'
 import { inspectCompaction, writeCompactedWorkspace } from './workspace-compaction'
-import {
-  StorageEngine,
-  storageReason,
-  type StorageRequest,
-  type StorageRoots,
-} from '../storage/engine'
+import { StorageEngine, storageReason, type StorageRoots } from '../storage/engine'
 
 const port = parentPort
 if (port) {

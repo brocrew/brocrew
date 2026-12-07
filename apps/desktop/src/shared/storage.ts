@@ -7,6 +7,8 @@ export const STORAGE_PART_IDS = [
   'plugins',
   'cache',
   'app-resources',
+  'other-app-data',
+  'other-workspaces',
 ] as const
 
 export type StoragePartId = (typeof STORAGE_PART_IDS)[number]
@@ -41,7 +43,7 @@ export interface StorageOverview {
   readonly partial: boolean
   readonly error?: StorageError
 }
-export type StorageEntry = { readonly name: string } & (
+export type StorageEntry = { readonly name: string; readonly revealable?: false } & (
   | {
       readonly bytes: number
       readonly isDirectory: boolean

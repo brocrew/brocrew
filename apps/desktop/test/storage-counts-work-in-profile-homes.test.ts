@@ -60,8 +60,8 @@ it('counts work made in a profile home once, apart from provider history, with n
   const part = (id: string) => reading.parts.find((one) => one.id === id)
   expect(part('workspace')).toMatchObject({ bytes: 37, partial: false })
   expect(part('provider-conversations')).toMatchObject({ bytes: 70, partial: false })
-  // A provider home's own settings are neither work nor history, as before.
-  expect(reading.totalBytes).toBe(107)
+  expect(part('other-app-data')).toMatchObject({ bytes: 5, partial: false })
+  expect(reading.totalBytes).toBe(112)
 
   const engine = new StorageEngine(roots)
   const top = await engine.children({ part: 'workspace', segments: [] })
@@ -119,4 +119,16 @@ it('keeps the physical depth allowance for a grouped root: 64 real levels still 
     partial: true,
     error: 'limit',
   })
+})
+
+it('leaves every later part its figure when the earlier ones are far past their bound', async () => {
+  const { roots, put } = await aCleanDataRoot()
+  for (let n = 0; n < 60; n++) {
+    await put(1, 'brobot-workspace', `big-${n}`)
+    await put(1, 'worker-output', `big-${n}`)
+    await put(1, ...home('a', 'claude', 'projects', `big-${n}`))
+  }
+  await put(5, 'resources', 'kept')
+  const reading = await new StorageEngine(roots, { entries: 100, total: 300, depth: 64 }).measure()
+  expect(reading.parts.find((part) => part.id === 'app-resources')?.bytes).toBe(5)
 })

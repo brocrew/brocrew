@@ -1,29 +1,19 @@
-import {
-  lstat,
-  mkdir,
-  mkdtemp,
-  readFile,
-  readdir,
-  realpath,
-  rm,
-  symlink,
-  writeFile,
-} from 'node:fs/promises'
-import { createHash } from 'node:crypto'
+import { storageIpcHarness as harness } from './helpers/storage-ipc-harness'
+import { storageManifest } from './helpers/storage-manifest'
+import { lstat, mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { basename, dirname, join, relative, sep } from 'node:path'
+import { basename, dirname, join, sep } from 'node:path'
 import { EventEmitter } from 'node:events'
 import { Worker } from 'node:worker_threads'
-import type { IpcMain, IpcMainInvokeEvent, IpcRenderer, WebContents } from 'electron'
+import type { IpcRenderer } from 'electron'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import {
   StorageEngine,
   insideData,
   storageReason,
   type StorageRoots,
-  type StorageRequest,
 } from '../src/main/storage/engine'
-import { StorageService } from '../src/main/storage/service'
+import { StorageService, type StorageRequest } from '../src/main/storage/service'
 import { clearHttpCache, httpCacheFolder } from '../src/main/storage/cache'
 import { registerStorageIpc } from '../src/main/storage/ipc'
 import { STORAGE_CHANNELS, isStorageLocation, type CacheClearState } from '../src/shared/storage'
@@ -104,7 +94,7 @@ it('accounts for shared plugin data as a separate trusted plugin root and keeps 
   ).toBe('linked-path')
 })
 
-it('measures logical bytes from the host roots, including database sidecars and recovery, without counting unrelated files', async () => {
+it('measures logical bytes from the host roots, including sidecars, residual files and other workspaces exactly once', async () => {
   await file(join(roots.workspace, 'nested', 'file'), 13)
   await file(roots.database[0]!, 21)
   await file(roots.database[1]!, 7)
@@ -112,13 +102,47 @@ it('measures logical bytes from the host roots, including database sidecars and 
   await file(join(roots.backups[1]!, 'preserved', 'copy'), 11)
   await file(join(roots.resources, 'asset'), 8)
   await file(join(roots.data, 'unrelated'), 999)
+  roots = {
+    ...roots,
+    roaming: folder,
+    pluginLayout: {
+      marker: 'plugin-root.json',
+      defaultRoot: roots.plugins!,
+      selections: [
+        { workspace: join(folder, 'another-workspace'), root: join(folder, 'plugins-other') },
+      ],
+    },
+  }
+  await file(join(folder, 'another-workspace', 'brobot2.sqlite'), 23)
+  await file(join(folder, 'plugins-other', 'catalogue'), 9)
+  await file(join(folder, 'settings'), 5)
+  await file(
+    join(
+      roots.providers,
+      'default',
+      'agent',
+      'codex',
+      'cache',
+      'remote_plugin_catalog',
+      'catalogue',
+    ),
+    17,
+  )
   const reading = await new StorageEngine(roots).measure()
-  expect(reading.totalBytes).toBe(91)
+  expect(reading.totalBytes).toBe(1144)
+  expect(reading.totalBytes).toBe(
+    (await storageManifest(folder)).reduce((sum, [, bytes]) => sum + bytes, 0),
+  )
+  expect(reading.parts.find((part) => part.id === 'other-workspaces')?.bytes).toBe(32)
+  expect(
+    (await new StorageEngine(roots).children({ part: 'other-app-data', segments: [] })).totalBytes,
+  ).toBe(1004)
+  expect(reading.parts.find((part) => part.id === 'other-app-data')?.bytes).toBe(1004)
   expect(reading.parts.find((part) => part.id === 'database')?.bytes).toBe(28)
   expect(reading.parts.find((part) => part.id === 'backups')?.bytes).toBe(42)
   expect(reading.freeBytes).toBeGreaterThan(0)
   expect(reading.measuredAt).toBeGreaterThan(0)
-  expect(reading.partial).toBe(false)
+  expect(reading.partial).toBe(true)
 })
 
 it(`keeps native ${process.platform} task-output union and a read-only manifest`, async () => {
@@ -128,22 +152,7 @@ it(`keeps native ${process.platform} task-output union and a read-only manifest`
   await file(join(output, 'build'), 23)
   await file(roots.database[0]!, 29)
   await file(join(roots.data, 'unrelated'), 999)
-  async function manifest(path: string): Promise<[string, number, string, number][]> {
-    const rows: [string, number, string, number][] = []
-    for (const entry of await readdir(path, { withFileTypes: true })) {
-      const child = join(path, entry.name)
-      if (entry.isDirectory()) rows.push(...(await manifest(child)))
-      else {
-        const stat = await lstat(child)
-        const hash = createHash('sha256')
-          .update(await readFile(child))
-          .digest('hex')
-        rows.push([relative(roots.data, child), stat.size, hash, stat.mtimeMs])
-      }
-    }
-    return rows.sort(([a], [b]) => a.localeCompare(b))
-  }
-  const before = await manifest(roots.data)
+  const before = await storageManifest(roots.data)
   expect(before).toHaveLength(4)
   expect(before.reduce((sum, [, bytes]) => sum + bytes, 0)).toBe(1064)
   for (const nested of [false, true]) {
@@ -158,14 +167,14 @@ it(`keeps native ${process.platform} task-output union and a read-only manifest`
       expect((await lstat(mapped.database[1]!)).isFile()).toBe(true)
     }
     const reading = await new StorageEngine(mapped).measure()
-    expect(reading).toMatchObject({ totalBytes: 65, partial: false })
-    expect(reading.parts.reduce((sum, part) => sum + (part.bytes ?? 0), 0)).toBe(65)
+    expect(reading).toMatchObject({ totalBytes: 1064, partial: false })
+    expect(reading.parts.reduce((sum, part) => sum + (part.bytes ?? 0), 0)).toBe(1064)
     expect(reading.parts.find((part) => part.id === 'workspace')?.bytes).toBe(nested ? 36 : 13)
     expect(reading.parts.find((part) => part.id === 'agent-output')?.bytes).toBe(nested ? 0 : 23)
     const at = { part: 'workspace' as const, segments: [basename(mapped.workspace)] }
     const listing = await new StorageEngine(mapped).children(at)
     expect(listing).toMatchObject({ totalBytes: nested ? 36 : 13, partial: false })
-    expect(await manifest(roots.data)).toEqual(before)
+    expect(await storageManifest(roots.data)).toEqual(before)
   }
 })
 
@@ -326,9 +335,9 @@ it('includes the resolved external plugin root but never discovers or admits sib
   expect(reading.partial).toBe(false)
   expect(
     (await new StorageEngine(mapped).children({ part: 'plugins', segments: [] })).entries,
-  ).toEqual([{ name: 'installed', bytes: 17, isDirectory: true }])
+  ).toEqual([{ name: 'plugins', bytes: 17, isDirectory: true }])
   await expect(
-    new StorageEngine(mapped).reveal({ part: 'plugins', segments: ['installed'] }),
+    new StorageEngine(mapped).reveal({ part: 'plugins', segments: ['plugins', 'installed'] }),
   ).resolves.toEqual({ path: await realpath(join(plugins, 'installed')) })
   expect(
     (await new StorageEngine(mapped).children({ part: 'backups', segments: [] })).entries.map(
@@ -384,7 +393,10 @@ it('shows links under an external root without following them, including links b
     process.platform === 'win32' ? 'junction' : 'dir',
   )
   const mapped = { ...roots, plugins }
-  const listing = await new StorageEngine(mapped).children({ part: 'plugins', segments: [] })
+  const listing = await new StorageEngine(mapped).children({
+    part: 'plugins',
+    segments: ['plugins'],
+  })
   expect(listing.entries).toEqual([
     { name: 'safe', bytes: 5, isDirectory: false },
     { name: 'linked-workspace', bytes: null, isDirectory: false, isLink: true },
@@ -396,7 +408,7 @@ it('shows links under an external root without following them, including links b
   await expect(
     new StorageEngine(mapped).reveal({
       part: 'plugins',
-      segments: ['linked-workspace', 'workspace-file'],
+      segments: ['plugins', 'linked-workspace', 'workspace-file'],
     }),
   ).rejects.toMatchObject({ reason: 'linked-path' })
 })
@@ -616,33 +628,6 @@ it('runs the actual production filesystem worker while its caller remains schedu
   }
 })
 
-function harness() {
-  const handlers = new Map<string, (event: IpcMainInvokeEvent, ...args: unknown[]) => unknown>()
-  const ipc = {
-    handle: (
-      channel: string,
-      handler: (event: IpcMainInvokeEvent, ...args: unknown[]) => unknown,
-    ) => {
-      handlers.set(channel, handler)
-    },
-    removeHandler: (channel: string) => {
-      handlers.delete(channel)
-    },
-  } as Pick<IpcMain, 'handle' | 'removeHandler'>
-  const sender = Object.assign(new EventEmitter(), {
-    isDestroyed: () => false,
-    send: vi.fn(),
-  }) as unknown as WebContents
-  const event = { sender } as IpcMainInvokeEvent
-  return {
-    ipc,
-    sender,
-    event,
-    invoke: (channel: string, ...args: unknown[]) =>
-      Promise.resolve(handlers.get(channel)!(event, ...args)),
-  }
-}
-
 it('prunes backups only for app windows, serializes repeat clicks, and reports failures', async () => {
   const h = harness()
   let permitted = false
@@ -730,7 +715,7 @@ it('derives cache from actual session storage and supports contained browse and 
   })
 })
 
-it('refuses native cache clear when its mapped root is linked or outside the data folder', async () => {
+it('admits the configured external cache and refuses native clear through a linked root', async () => {
   const outside = join(folder, 'outside-session')
   await file(join(outside, 'Cache', 'entry'), 10)
   await symlink(
@@ -738,10 +723,21 @@ it('refuses native cache clear when its mapped root is linked or outside the dat
     join(roots.data, 'linked-session'),
     process.platform === 'win32' ? 'junction' : 'dir',
   )
+  await expect(
+    new StorageEngine({ ...roots, cache: httpCacheFolder(outside) }).reveal({
+      part: 'cache',
+      segments: [],
+    }),
+  ).resolves.toEqual({ path: await realpath(join(outside, 'Cache')) })
+  await symlink(
+    outside,
+    join(folder, 'external-linked-session'),
+    process.platform === 'win32' ? 'junction' : 'dir',
+  )
   const h = harness()
   for (const [session, reason] of [
-    [outside, 'outside-data'],
     [join(roots.data, 'linked-session'), 'linked-path'],
+    [join(folder, 'external-linked-session'), 'linked-path'],
   ] as const) {
     const mapped = { ...roots, cache: httpCacheFolder(session) }
     const service = {

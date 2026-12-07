@@ -10,8 +10,9 @@ import {
   type StorageLocation,
   type StorageOverview,
 } from '../../shared/storage'
-import { failedOverview, storageReason, type StorageRequest } from './engine'
-import type { StorageService } from './service'
+import { failedOverview } from './overview'
+import { storageReason } from './failure'
+import type { StorageService, StorageRequest } from './service'
 import { installSessionRelease } from '../window-navigation'
 
 export interface StorageActions {

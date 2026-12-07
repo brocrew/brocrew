@@ -1,3 +1,4 @@
+import { BROBOT_FOLDER_SIGNS } from './workspace-signs'
 import { writeAtomicallySync } from '@brobot2/runtime/atomic-write'
 import { isInside } from '@brobot2/shared/paths'
 import { PACKAGED_WORKSPACE_LIST } from './workspace-routing'
@@ -20,7 +21,6 @@ import {
   WORKSPACE_FILE,
   WORKSPACE_NAME_MAX,
 } from './data-folder'
-import { PROVIDER_HOMES_DIRNAME } from './profiles'
 import { insideBySpelling, samePath } from './same-folder'
 import { withWorkspaceListWrite } from './workspace-routing-store'
 
@@ -183,16 +183,7 @@ export function forgetWorkspace(file: string, path: string, now: number): void {
  * or its gate — the signs `scripts/lib/clean-base.mjs` reads a nested data folder by
  * (`NESTED_USERDATA_SIGNS`), and a test holds the two lists in step.
  */
-export const BROBOT_FOLDER_SIGNS = Object.freeze([
-  'skills-conversion.json',
-  'brobot2.sqlite',
-  'brobot2.sqlite-wal',
-  'brobot2.sqlite-shm',
-  'brobot2.sqlite-journal',
-  'brobot-workspace',
-  PROVIDER_HOMES_DIRNAME,
-  'one-host.sock',
-])
+export { BROBOT_FOLDER_SIGNS } from './workspace-signs'
 
 /** Whether `folder` is a BroBot workspace. */
 export function isBroBotsFolder(folder: string): boolean {

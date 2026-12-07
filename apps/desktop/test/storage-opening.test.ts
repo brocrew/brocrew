@@ -118,10 +118,10 @@ it('measures the same fictional roots with worker and opening timings', async ()
       `Storage ${process.platform}, 515 files, 33 subdirectories: free space ${free.time.toFixed(1)} ms, complete ${time.toFixed(1)} ms`,
     )
     expect(free.value).toBeGreaterThan(0)
-    expect(value).toMatchObject({ totalBytes: 564, partial: false })
+    expect(value).toMatchObject({ totalBytes: 1563, partial: false })
     expect(value.parts.find((part) => part.id === 'workspace')?.bytes).toBe(535)
     expect(value.parts.find((part) => part.id === 'agent-output')?.bytes).toBe(0)
-    expect(value.parts.reduce((sum, part) => sum + (part.bytes ?? 0), 0)).toBe(564)
+    expect(value.parts.reduce((sum, part) => sum + (part.bytes ?? 0), 0)).toBe(1563)
   } finally {
     stop()
     await Promise.all(workers.map((worker) => worker.terminate()))

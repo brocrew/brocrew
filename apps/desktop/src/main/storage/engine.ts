@@ -1,12 +1,12 @@
+import { failedOverview, storageFreeBytes, StorageRootCoverage } from './overview'
 import { isInside as insideData } from '@brobot2/shared/paths'
-import { lstat, opendir, realpath, statfs } from 'node:fs/promises'
-import { basename, join, relative, resolve, sep } from 'node:path'
-import {
-  isAProfilesWork,
-  isProviderHistory,
-  mayHoldAProfilesWork,
-  mayHoldProviderHistory,
-} from '../providers/workspace-layout.mjs'
+import { lstat, opendir, realpath } from 'node:fs/promises'
+import { dirname, join, resolve } from 'node:path'
+import { checkedStoragePath } from './checked-path'
+import { StorageFailure, storageReason, isMissingStoragePath as missing } from './failure'
+export { StorageFailure, storageReason } from './failure'
+import { canonicalStorageRoots } from './root-plan'
+import { StorageAccounting, otherStorageRoots, type StorageRoots } from './accounting'
 import {
   STORAGE_PART_IDS,
   isStorageLocation,
@@ -19,58 +19,26 @@ import {
   type StoragePartId,
 } from '../../shared/storage'
 
-export interface StorageRoots {
-  readonly data: string
-  readonly workspace: string
-  readonly providers: string
-  readonly output: string
-  readonly database: readonly string[]
-  readonly backups: readonly string[]
-  readonly recovery?: string
-  readonly plugins: string | null
-  readonly sharedPlugins?: string | null
-  readonly cache: string | null
-  readonly resources: string
-}
-export type StorageRequest =
-  | { readonly kind: 'measure' }
-  | { readonly kind: 'children'; readonly location: StorageLocation }
-  | { readonly kind: 'reveal'; readonly location?: StorageLocation }
-export type StorageReply = StorageOverview | StorageDirectory | { readonly path: string }
-type StorageRoot = { path: string; part: StoragePartId; segments: readonly string[] }
+export type { StorageRoots } from './accounting'
 /**
  * A size is never worth walking a whole tree: every entry visited is file-system work, and an
  * on-access scanner repeats it. Each part, or each row of an opened folder, takes at most
  * `entries` steps (about two for each file or folder it visits), and one request at most `total`.
- * A size cut short is reported as partial.
+ * A measure also holds back a tenth of `entries` for each root still to come, so a part listed
+ * late is not left without a figure by the ones before it. A size cut short is reported as partial.
  */
 const STORAGE_BOUNDS = { entries: 10_000, total: 50_000, depth: 64 } as const
-/** A worker that reports no progress for this long is judged stalled; a slow walk that keeps reporting is not. */
-export const STORAGE_STALL_TIMEOUT = 15_000
-
-export class StorageFailure extends Error {
-  constructor(readonly reason: StorageError) {
-    super(reason)
-  }
-}
-export const storageReason = (error: unknown): StorageError =>
-  error instanceof StorageFailure ? error.reason : 'unavailable'
-const missing = (error: unknown): boolean => (error as NodeJS.ErrnoException).code === 'ENOENT'
-
-export async function storageFreeBytes(path: string): Promise<number | null> {
-  try {
-    const fs = await statfs(path)
-    return fs.bavail * fs.bsize
-  } catch {
-    return null
-  }
-}
-
 /** This engine runs in a disposable worker. It never reads file contents or follows links. */
 export class StorageEngine {
   private visited = 0
+  /** The steps the root, or the row, being walked may take. */
+  private allowance: number
   private spent = 0
   private canonicalData = ''
+  private plan: StorageAccounting
+  private scopeError?: StorageError
+  private readonly observedRoots = new Set<string>()
+  private readonly rootErrors = new Map<StoragePartId, StorageError>()
   constructor(
     private readonly roots: StorageRoots,
     private readonly bounds: {
@@ -80,7 +48,10 @@ export class StorageEngine {
     } = STORAGE_BOUNDS,
     private readonly cancelled: () => boolean = () => false,
     private readonly progressed: () => void = () => {},
-  ) {}
+  ) {
+    this.plan = new StorageAccounting(roots)
+    this.allowance = bounds.entries
+  }
 
   private checkpoint(): void {
     if (this.cancelled()) throw new StorageFailure('cancelled')
@@ -91,20 +62,88 @@ export class StorageEngine {
   }
 
   private exhausted(): boolean {
-    return this.visited > this.bounds.entries || this.spent > this.bounds.total
+    return this.visited > this.allowance || this.spent > this.bounds.total
   }
 
-  private async initialise(): Promise<void> {
+  private share(rootsLeft: number): number {
+    const left = this.bounds.total - this.spent
+    const held = Math.ceil(this.bounds.entries / 10) * (rootsLeft - 1)
+    return Math.min(this.bounds.entries, Math.max(Math.floor(left / rootsLeft), left - held))
+  }
+
+  private async initialise(discover = true): Promise<void> {
     const stat = await lstat(this.roots.data)
     if (stat.isSymbolicLink()) throw new StorageFailure('linked-path')
     if (!stat.isDirectory()) throw new StorageFailure('not-directory')
     this.canonicalData = await realpath(this.roots.data)
+    this.observedRoots.add(this.canonicalData)
+    if (!discover) return
+    const inspect = async (path: string, part: StoragePartId): Promise<string> => {
+      const safe = await this.checked(path, part)
+      this.observedRoots.add(safe)
+      return safe
+    }
+    const planned = await canonicalStorageRoots(
+      this.roots,
+      this.canonicalData,
+      inspect,
+      (part, error) => {
+        if (storageReason(error) === 'cancelled') throw error
+        if (!missing(error)) this.rootErrors.set(part, storageReason(error))
+      },
+    )
+    this.plan = new StorageAccounting(planned)
+    const others: string[] = []
+    try {
+      if (this.rootErrors.has('other-app-data'))
+        this.scopeError = this.rootErrors.get('other-app-data')
+      else
+        await otherStorageRoots(
+          planned,
+          () => this.checkpoint(),
+          others,
+          (path) => inspect(path, 'other-workspaces'),
+        )
+    } catch (error) {
+      if (storageReason(error) === 'cancelled') throw error
+      this.scopeError = storageReason(error)
+    }
+    if (this.roots.scopeIncomplete || (this.roots.roaming && this.roots.plugins === undefined))
+      this.scopeError ??= 'unavailable'
+    this.plan = new StorageAccounting(
+      {
+        ...planned,
+        scopeIncomplete: this.scopeError || planned.scopeIncomplete ? true : undefined,
+      },
+      others,
+    )
   }
 
   private boundary(path: string, part?: StoragePartId): string {
     if (insideData(this.roots.data, path)) return this.roots.data
     if (insideData(this.canonicalData, path)) return this.canonicalData
-    const trusted = part === 'plugins' ? [this.roots.plugins, this.roots.sharedPlugins] : []
+    if (part === 'cache' || part === 'plugins') {
+      const umbrella = [this.roots.roaming, this.plan.roots.roaming].find(
+        (candidate) => candidate != null && insideData(candidate, path),
+      )
+      if (umbrella) return umbrella
+    }
+    const trusted =
+      part === 'plugins'
+        ? [
+            this.roots.plugins,
+            this.roots.sharedPlugins,
+            this.plan.roots.plugins,
+            this.plan.roots.sharedPlugins,
+          ]
+        : part === 'cache'
+          ? [
+              this.roots.cache ? dirname(this.roots.cache) : null,
+              this.plan.roots.cache ? dirname(this.plan.roots.cache) : null,
+            ]
+          : part === 'other-app-data' || part === 'other-workspaces'
+            ? [this.roots.roaming, this.plan.roots.roaming]
+            : []
     const root = trusted.find((candidate) => candidate != null && insideData(candidate, path))
     if (!root) throw new StorageFailure('outside-data')
     return root
@@ -114,69 +153,23 @@ export class StorageEngine {
   private async checked(path: string, part?: StoragePartId): Promise<string> {
     this.checkpoint()
     const root = this.boundary(path, part)
-    const rel = relative(resolve(root), resolve(path))
-    let at = root === this.roots.data ? this.canonicalData : resolve(root)
-    const rootStat = await lstat(at)
-    if (rootStat.isSymbolicLink()) throw new StorageFailure('linked-path')
-    const canonicalRoot = await realpath(at)
-    at = canonicalRoot
-    for (const segment of rel ? rel.split(sep) : []) {
-      at = join(at, segment)
-      const stat = await lstat(at)
-      if (stat.isSymbolicLink()) throw new StorageFailure('linked-path')
-    }
-    const actual = await realpath(at)
-    if (!insideData(canonicalRoot, actual)) throw new StorageFailure('outside-data')
-    return actual
+    return checkedStoragePath(path, root, root === this.roots.data ? this.canonicalData : root)
   }
 
-  private paths(part: StoragePartId): readonly string[] {
-    switch (part) {
-      // The old shared workspace where it still exists, and each profile's own home.
-      case 'workspace':
-        return [this.roots.workspace, this.roots.providers]
-      case 'provider-conversations':
-        return [this.roots.providers]
-      case 'agent-output':
-        return [this.roots.output]
-      case 'database':
-        return this.roots.database
-      case 'backups':
-        return this.roots.backups
-      case 'plugins':
-        if (this.roots.plugins === null) throw new StorageFailure('unavailable')
-        return [this.roots.plugins, ...(this.roots.sharedPlugins ? [this.roots.sharedPlugins] : [])]
-      case 'cache':
-        if (this.roots.cache === null) throw new StorageFailure('unavailable')
-        return [this.roots.cache]
-      case 'app-resources':
-        return [this.roots.resources]
-    }
+  private coverage(part: StoragePartId, whole = true): { error?: StorageError } {
+    let error = this.rootErrors.get(part)
+    if (
+      (whole && part === 'plugins' && this.roots.plugins === undefined) ||
+      (part === 'cache' && this.roots.cache === null) ||
+      (whole && part === 'other-workspaces' && this.plan.partialOtherWorkspaces)
+    )
+      error ??= 'unavailable'
+    if (part === 'other-app-data' || part === 'other-workspaces') error ??= this.scopeError
+    return error === undefined ? {} : { error }
   }
 
-  /** Whether a folder is walked into, or a file counted (`asAFile`), for a part. */
-  private allowed(part: StoragePartId, segments: readonly string[], asAFile = false): boolean {
-    if (part === 'workspace') {
-      // Below the provider homes, only a profile's own work: its provider homes are counted elsewhere.
-      const homes = this.groupedPaths('workspace')[1]!.name
-      if (segments[0] !== homes) return true
-      return (asAFile ? isAProfilesWork : mayHoldAProfilesWork)(segments.slice(1))
-    }
-    if (part !== 'provider-conversations') return true
-    return (asAFile ? isProviderHistory : mayHoldProviderHistory)(segments)
-  }
-
-  /** A part of several roots names each by its group, which is not a level of the folders walked. */
   private depthOf(part: StoragePartId, segments: readonly string[]): number {
-    return this.virtual(part) ? Math.max(0, segments.length - 1) : segments.length
-  }
-
-  private countedByEarlierRoot(path: string, roots: readonly StorageRoot[]): boolean {
-    return roots.some((root) => {
-      if (!insideData(root.path, path)) return false
-      const rel = relative(root.path, path)
-      return this.allowed(root.part, [...root.segments, ...(rel ? rel.split(sep) : [])], true)
-    })
+    return this.plan.virtual(part) ? Math.max(0, segments.length - 1) : segments.length
   }
 
   private async size(
@@ -184,8 +177,6 @@ export class StorageEngine {
     part: StoragePartId,
     segments: readonly string[],
     state: { error?: StorageError },
-    checkedParent = false,
-    earlierRoots: readonly StorageRoot[] = [],
     rootState?: { started: boolean },
   ): Promise<number> {
     let bytes = 0
@@ -196,18 +187,21 @@ export class StorageEngine {
     }
     try {
       this.checkpoint()
-      const safe = checkedParent ? path : await this.checked(path, part)
-      const stat = await lstat(safe)
+      const stat = await lstat(path)
       if (stat.isSymbolicLink()) throw new StorageFailure('linked-path')
-      const actual = await realpath(safe)
-      if (!insideData(safe, actual)) throw new StorageFailure('outside-data')
+      const actual = await realpath(path)
+      if (!insideData(path, actual)) throw new StorageFailure('outside-data')
       if (stat.isFile()) {
         if (rootState) rootState.started = true
-        if (!this.allowed(part, segments, true)) return 0
-        return this.countedByEarlierRoot(actual, earlierRoots) ? 0 : stat.size
+        if (!this.plan.allowed(part, segments, true)) return 0
+        return this.plan.counts(part, actual, segments) ? stat.size : 0
       }
       if (!stat.isDirectory()) {
         state.error ??= 'unavailable'
+        return 0
+      }
+      if (!this.plan.mayContain(part, actual, segments)) {
+        if (rootState) rootState.started = true
         return 0
       }
       const directory = await opendir(actual)
@@ -216,13 +210,16 @@ export class StorageEngine {
       for await (const entry of directory) {
         this.checkpoint()
         const child = [...segments, entry.name]
-        if (!this.allowed(part, child)) continue
-        bytes += await this.size(join(actual, entry.name), part, child, state, true, earlierRoots)
+        if (!this.plan.allowed(part, child)) continue
+        bytes += await this.size(join(actual, entry.name), part, child, state)
         if (this.exhausted()) break
       }
       return bytes
     } catch (error) {
-      if (missing(error) && !enumerating) return 0
+      if (missing(error) && !enumerating) {
+        if (!rootState) state.error ??= 'unavailable'
+        return 0
+      }
       if (storageReason(error) === 'cancelled') throw error
       if (storageReason(error) === 'limit') {
         state.error = 'limit'
@@ -233,29 +230,11 @@ export class StorageEngine {
     }
   }
 
-  private virtual(part: StoragePartId): boolean {
-    return (
-      part === 'workspace' ||
-      part === 'database' ||
-      part === 'backups' ||
-      (part === 'plugins' && !!this.roots.sharedPlugins)
-    )
-  }
-
-  private groupedPaths(part: StoragePartId): { name: string; path: string }[] {
-    const names = new Set<string>()
-    return this.paths(part).map((path) => {
-      const base = basename(path)
-      let name = base
-      let ordinal = 1
-      while (names.has(name)) name = `${base} (${++ordinal})`
-      names.add(name)
-      return { name, path }
-    })
-  }
-
   private async emptyRecovery(path: string, safe: string): Promise<boolean> {
-    if (this.roots.recovery === undefined || resolve(path) !== resolve(this.roots.recovery))
+    if (
+      this.plan.roots.recovery === undefined ||
+      resolve(path) !== resolve(this.plan.roots.recovery)
+    )
       return false
     this.checkpoint()
     const directory = await opendir(safe)
@@ -267,12 +246,12 @@ export class StorageEngine {
   }
 
   private locationPath(location: StorageLocation): string {
-    if (!isStorageLocation(location) || !this.allowed(location.part, location.segments))
+    if (!isStorageLocation(location) || !this.plan.allowed(location.part, location.segments))
       throw new StorageFailure('invalid-location')
-    const paths = this.paths(location.part)
-    if (this.virtual(location.part)) {
+    const paths = this.plan.paths(location.part)
+    if (this.plan.virtual(location.part)) {
       const [first, ...rest] = location.segments
-      const base = this.groupedPaths(location.part).find((entry) => entry.name === first)?.path
+      const base = this.plan.groupedPaths(location.part).find((entry) => entry.name === first)?.path
       if (!base || (location.part === 'database' && rest.length))
         throw new StorageFailure('invalid-location')
       return join(base, ...rest)
@@ -282,29 +261,47 @@ export class StorageEngine {
 
   async measure(): Promise<StorageOverview> {
     const parts: StoragePart[] = []
-    const earlierRoots: StorageRoot[] = []
+    const attempts = new StorageRootCoverage(parts)
     let freeBytes: number | null = null
     try {
       await this.initialise()
       freeBytes = await storageFreeBytes(this.canonicalData)
-      for (const id of STORAGE_PART_IDS) {
+      const measured = STORAGE_PART_IDS.filter(
+        (id) => id !== 'other-workspaces' || this.plan.others.length > 0,
+      )
+      let rootsLeft = measured.reduce((n, id) => n + this.plan.paths(id).length, 0)
+      for (const id of measured) {
         let bytes = 0
-        const state: { error?: StorageError } = {}
+        const state = this.coverage(id)
         try {
           // A part of several roots names each by its group, as its disclosure does.
-          const roots = this.virtual(id)
-            ? this.groupedPaths(id).map(({ name, path }) => ({ path, segments: [name] }))
-            : this.paths(id).map((path) => ({ path, segments: [] }))
+          const roots = this.plan.virtual(id)
+            ? this.plan.groupedPaths(id).map(({ name, path }) => ({ path, segments: [name] }))
+            : this.plan.paths(id).map((path) => ({ path, segments: [] }))
           for (const { path, segments } of roots) {
             // A large or slow root must not spend the budget of every later one.
             this.visited = 0
+            this.allowance = this.share(rootsLeft--)
             try {
               const safe = await this.checked(path, id)
+              bytes += await attempts.recover(path, id, state, async (root, coverage, started) =>
+                this.size(
+                  await this.checked(root.path, root.part),
+                  root.part,
+                  root.segments,
+                  coverage,
+                  started,
+                ),
+              )
               const rootState = { started: false }
-              bytes += await this.size(safe, id, segments, state, true, earlierRoots, rootState)
-              if (rootState.started) earlierRoots.push({ path: safe, part: id, segments })
+              bytes += await this.size(safe, id, segments, state, rootState)
+              if (!rootState.started && !state.error)
+                attempts.absent({ path, part: id, segments }, true)
             } catch (error) {
-              if (missing(error)) continue
+              if (missing(error)) {
+                attempts.absent({ path, part: id, segments }, this.observedRoots.has(path))
+                continue
+              }
               if (storageReason(error) === 'cancelled') throw error
               state.error ??= storageReason(error)
             }
@@ -319,6 +316,7 @@ export class StorageEngine {
           parts.push({ id, bytes: bytes || null, partial: true, error: storageReason(error) })
         }
       }
+      attempts.finish()
       return {
         totalBytes: parts.reduce((n, part) => n + (part.bytes ?? 0), 0),
         freeBytes,
@@ -346,7 +344,7 @@ export class StorageEngine {
       const entries: StorageEntry[] = []
       let smallerCount = 0
       let smallerBytes = 0
-      const state: { error?: StorageError } = {}
+      const state = this.coverage(location.part, location.segments.length === 0)
       const keep = (entry: StorageEntry): void => {
         entries.push(entry)
         entries.sort((a, b) => (b.bytes ?? -1) - (a.bytes ?? -1) || a.name.localeCompare(b.name))
@@ -356,19 +354,25 @@ export class StorageEngine {
           smallerBytes += smaller.bytes ?? 0
         }
       }
-      const include = async (entry: {
-        name: string
-        path: string
-        segments: readonly string[]
-      }): Promise<boolean> => {
+      const include = async (
+        entry: {
+          name: string
+          path: string
+          segments: readonly string[]
+        },
+        observed = false,
+      ): Promise<boolean> => {
         try {
           const safe = await this.checked(entry.path, location.part)
+          observed = true
           const stat = await lstat(safe)
+          if (stat.isDirectory() && !this.plan.mayContain(location.part, safe, entry.segments))
+            return true
           if (!stat.isFile() && !stat.isDirectory()) {
             state.error ??= 'unavailable'
             return true
           }
-          if (stat.isFile() && !this.allowed(location.part, entry.segments, true)) return true
+          if (stat.isFile() && !this.plan.counts(location.part, safe, entry.segments)) return true
           if (
             location.part === 'backups' &&
             location.segments.length === 0 &&
@@ -377,12 +381,15 @@ export class StorageEngine {
           )
             return true
           const row: { error?: StorageError } = {}
-          const bytes = await this.size(entry.path, location.part, entry.segments, row)
+          const bytes = await this.size(safe, location.part, entry.segments, row)
           if (row.error) state.error ??= row.error
           keep({
             name: entry.name,
             bytes,
             isDirectory: stat.isDirectory(),
+            ...(location.part === 'plugins' && entry.path === this.plan.roots.providers
+              ? { revealable: false as const }
+              : {}),
             ...(row.error ? { partial: true as const } : {}),
           })
         } catch (error) {
@@ -391,14 +398,15 @@ export class StorageEngine {
           if (reason === 'linked-path') {
             keep({ name: entry.name, bytes: null, isDirectory: false, isLink: true })
           }
-          if (!missing(error)) state.error ??= reason
+          if (observed || this.observedRoots.has(entry.path) || !missing(error))
+            state.error ??= reason
           if (reason === 'limit') return false
         }
         return true
       }
       // Each row gets the same budget, as each root of a part does in a measure.
-      if (this.virtual(location.part) && location.segments.length === 0) {
-        for (const entry of this.groupedPaths(location.part)) {
+      if (this.plan.virtual(location.part) && location.segments.length === 0) {
+        for (const entry of this.plan.groupedPaths(location.part)) {
           this.visited = 0
           if (!(await include({ ...entry, segments: [entry.name] }))) break
         }
@@ -413,8 +421,8 @@ export class StorageEngine {
             this.checkpoint()
             const segments = [...location.segments, entry.name]
             if (
-              this.allowed(location.part, segments) &&
-              !(await include({ name: entry.name, path: join(path, entry.name), segments }))
+              this.plan.allowed(location.part, segments) &&
+              !(await include({ name: entry.name, path: join(path, entry.name), segments }, true))
             )
               break
           }
@@ -439,9 +447,10 @@ export class StorageEngine {
 
   async reveal(location?: StorageLocation): Promise<{ path: string }> {
     if (location && !isStorageLocation(location)) throw new StorageFailure('invalid-location')
-    await this.initialise()
-    if (location && this.virtual(location.part) && location.segments.length === 0) {
-      for (const path of this.paths(location.part)) {
+    await this.initialise(location?.part === 'other-workspaces')
+    if (location && this.plan.virtual(location.part) && location.segments.length === 0) {
+      for (const path of this.plan.paths(location.part)) {
+        if (location.part === 'plugins' && path === this.plan.roots.providers) continue
         try {
           const safe = await this.checked(path, location.part)
           const stat = await lstat(safe)
@@ -465,17 +474,6 @@ export class StorageEngine {
         location?.part,
       ),
     }
-  }
-}
-
-export function failedOverview(error: StorageError): StorageOverview {
-  return {
-    totalBytes: 0,
-    freeBytes: null,
-    measuredAt: Date.now(),
-    parts: STORAGE_PART_IDS.map((id) => ({ id, bytes: null, partial: true, error })),
-    partial: true,
-    error,
   }
 }
 

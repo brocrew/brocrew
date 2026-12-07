@@ -20,7 +20,11 @@ const overview: StorageOverview = {
   freeBytes: 16 * 1024 ** 3,
   measuredAt: 1,
   partial: false,
-  parts: STORAGE_PART_IDS.map((id) => ({ id, bytes: 1024 ** 3, partial: false })),
+  parts: STORAGE_PART_IDS.filter((id) => id !== 'other-workspaces').map((id) => ({
+    id,
+    bytes: id === 'other-app-data' ? 0 : 1024 ** 3,
+    partial: false,
+  })),
 }
 const directory: StorageDirectory = {
   location: { part: 'workspace', segments: [] },
@@ -131,7 +135,7 @@ it('shows available space while measuring and replaces it with the completed rea
   const mounted = performance.now() - start
   await settle()
   expect(m.all('storage-loading')).toHaveLength(1)
-  expect(m.host.textContent).toContain('12.0 GB free on this disk.')
+  expect(m.host.textContent).toContain('12.0 GiB free on this disk.')
   expect(m.host.textContent).not.toContain('BroCrew uses')
   expect(m.host.querySelectorAll('[data-part]')).toHaveLength(0)
   const useful = performance.now() - start
@@ -142,9 +146,11 @@ it('shows available space while measuring and replaces it with the completed rea
   expect(bridge.measure).toHaveBeenCalledTimes(1)
   expect(vi.mocked(bridge.measure).mock.contexts[0]).toBe(bridge)
   expect(m.all('storage-loading')).toHaveLength(0)
-  expect(m.host.textContent).toContain('8.0 GB')
-  expect(m.host.textContent).toContain('16.0 GB free on this disk.')
-  expect(m.host.querySelectorAll('[data-part]')).toHaveLength(8)
+  expect(m.host.textContent).toContain('8.0 GiB')
+  expect(m.host.textContent).toContain('16.0 GiB free on this disk.')
+  expect(m.host.querySelectorAll('[data-part]')).toHaveLength(9)
+  expect(m.host.querySelector('[data-part="other-workspaces"]')).toBeNull()
+  expect(m.host.querySelector('[data-part="other-app-data"]')).not.toBeNull()
   const complete = performance.now() - start
   console.info(
     `Storage deferred DOM: mount ${mounted.toFixed(1)} ms, useful ${useful.toFixed(1)} ms, complete ${complete.toFixed(1)} ms`,
@@ -180,13 +186,13 @@ it('uses the default desktop storage capability when there is no ancestor client
   expect(bridge.freeSpace).toHaveBeenCalledTimes(1)
   expect(bridge.measure).toHaveBeenCalledTimes(1)
   expect(bridge.watchCacheClear).toHaveBeenCalledTimes(1)
-  expect(m.host.textContent).toContain('8.0 GB measured.')
+  expect(m.host.textContent).toMatch(/BroCrew uses at least\s*8\.0 GiB\./)
   expect(m.host.textContent).toContain('Free space unavailable.')
   free.resolve(12 * 1024 ** 3)
   await settle()
-  expect(m.host.textContent).toContain('8.0 GB measured.')
+  expect(m.host.textContent).toMatch(/BroCrew uses at least\s*8\.0 GiB\./)
   expect(m.host.textContent).toContain('Free space unavailable.')
-  expect(m.host.textContent).not.toContain('12.0 GB free on this disk.')
+  expect(m.host.textContent).not.toContain('12.0 GiB free on this disk.')
 })
 
 it('Keep the last 2 waits for pruning, refuses repeat clicks, and refreshes only on success', async () => {
@@ -232,7 +238,7 @@ it('Keep the last 2 says what it freed, and says so when it removed nothing', as
   m.q('storage-prune-backups').click()
   await settle()
   expect(bridge.pruneBackups).toHaveBeenCalledTimes(1)
-  expect(m.q('storage-message').textContent).toContain('2.0 GB freed.')
+  expect(m.q('storage-message').textContent).toContain('2.0 GiB freed.')
   vi.mocked(bridge.pruneBackups).mockResolvedValueOnce({ ok: true, removed: 0 })
   m.q('storage-prune-backups').click()
   await settle()
@@ -275,8 +281,8 @@ it('Keep the last 2 keeps a partial reading in view instead of claiming what it 
   await settle()
   m.q('storage-prune-backups').click()
   await settle()
-  expect(m.q('storage-message').textContent).toContain('Some sizes could not be measured.')
-  expect(m.q('storage-message').textContent).not.toContain('No backups were removed.')
+  expect(m.q('storage-measured').textContent).toContain('some sizes missing')
+  expect(m.all('storage-message')).toHaveLength(0)
 })
 it('drills through typed locations, shows the smaller-item summary, and returns through the breadcrumb', async () => {
   const { m, bridge } = setup()
@@ -293,7 +299,9 @@ it('drills through typed locations, shows the smaller-item summary, and returns 
   })
   m.host.querySelector<HTMLButtonElement>('.storage-crumbs button')!.click()
   await settle()
-  expect(m.host.querySelectorAll('[data-part]')).toHaveLength(8)
+  expect(m.host.querySelectorAll('[data-part]')).toHaveLength(9)
+  expect(m.host.querySelector('[data-part="other-workspaces"]')).toBeNull()
+  expect(m.host.querySelector('[data-part="other-app-data"]')).not.toBeNull()
 })
 it('marks a folder and its rows measured only in part', async () => {
   const { m } = setup({
@@ -314,9 +322,9 @@ it('marks a folder and its rows measured only in part', async () => {
   m.host.querySelector<HTMLButtonElement>('button[aria-label="Open Workspace"]')!.click()
   await settle()
   const rows = [...m.host.querySelectorAll('.drilled-row strong')].map((row) => row.textContent)
-  expect(rows).toEqual(['2.0 KB+', '1.0 KB'])
-  expect(m.host.querySelector('.drill-head span')!.textContent).toBe('3.0 KB+')
-  expect(m.q('storage-message').textContent).toBe('Some sizes could not be measured.')
+  expect(rows).toEqual(['At least 2.0 KiB', '1.0 KiB'])
+  expect(m.host.querySelector('.drill-head span')!.textContent).toBe('At least 3.0 KiB')
+  expect(m.q('storage-message').textContent).toBe('Measurement reached its limit.')
 })
 it('uses the OS reveal bridge and remeasures only after a successful cache clear', async () => {
   vi.spyOn(navigator, 'platform', 'get').mockReturnValue('Win32')
@@ -359,11 +367,11 @@ it('keeps an unavailable or partial measurement honest and reports cache refusal
   })
   await settle()
   expect(m.all('storage-loading')).toHaveLength(0)
-  expect(m.host.textContent).toContain('7.0 GB measured.')
-  expect(m.host.textContent).toContain('16.0 GB free on this disk.')
+  expect(m.host.textContent).toMatch(/BroCrew uses at least\s*7\.0 GiB\./)
+  expect(m.host.textContent).toContain('16.0 GiB free on this disk.')
   expect(m.host.textContent).not.toContain('Free space unavailable.')
   expect(m.host.textContent).toContain('Unavailable')
-  expect(m.q('storage-message').textContent).toContain('could not be measured')
+  expect(m.q('storage-measured').textContent).toMatch(/Measured .+ · some sizes missing/)
   m.q('storage-clear-cache').click()
   await settle()
   expect(bridge.measure).toHaveBeenCalledTimes(1)
@@ -381,7 +389,9 @@ it('discards a stale child reply after returning to the overview', async () => {
   finish(directory)
   await settle()
   expect(m.all('storage-directory')).toHaveLength(0)
-  expect(m.host.querySelectorAll('[data-part]')).toHaveLength(8)
+  expect(m.host.querySelectorAll('[data-part]')).toHaveLength(9)
+  expect(m.host.querySelector('[data-part="other-workspaces"]')).toBeNull()
+  expect(m.host.querySelector('[data-part="other-app-data"]')).not.toBeNull()
 })
 
 it('names attachments honestly and shows links without a size or follow action', async () => {
@@ -471,13 +481,13 @@ it('shows retained pending and late failure on reopening without applying events
     measure: vi.fn(async () => ({ ...overview, freeBytes: 24 * 1024 ** 3, partial: true })),
   })
   await settle()
-  expect(reopened.m.host.textContent).toContain('24.0 GB free on this disk.')
+  expect(reopened.m.host.textContent).toContain('24.0 GiB free on this disk.')
   oldFree.resolve(12 * 1024 ** 3)
   oldOverview.resolve(overview)
   await settle()
   expect(first.m.host.textContent).toBe('')
-  expect(reopened.m.host.textContent).toContain('24.0 GB free on this disk.')
-  expect(reopened.m.host.textContent).toContain('8.0 GB measured.')
+  expect(reopened.m.host.textContent).toContain('24.0 GiB free on this disk.')
+  expect(reopened.m.host.textContent).toMatch(/BroCrew uses at least\s*8\.0 GiB\./)
   expect(reopened.m.q('storage-message').textContent).toContain('Storage could not be read.')
   expect((reopened.m.q('storage-clear-cache') as HTMLButtonElement).disabled).toBe(false)
   expect(reopened.bridge.clearCache).not.toHaveBeenCalled()

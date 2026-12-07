@@ -1,7 +1,20 @@
 import type { Worker } from 'node:worker_threads'
-import type { StorageError } from '../../shared/storage'
-import type { StorageReply, StorageRequest, StorageRoots } from './engine'
-import { STORAGE_STALL_TIMEOUT, storageFreeBytes } from './engine'
+import type {
+  StorageError,
+  StorageLocation,
+  StorageOverview,
+  StorageDirectory,
+} from '../../shared/storage'
+import type { StorageRoots } from './accounting'
+import { storageFreeBytes } from './overview'
+
+export type StorageRequest =
+  | { readonly kind: 'measure' }
+  | { readonly kind: 'children'; readonly location: StorageLocation }
+  | { readonly kind: 'reveal'; readonly location?: StorageLocation }
+type StorageReply = StorageOverview | StorageDirectory | { readonly path: string }
+/** A worker that reports no progress for this long is judged stalled; a slow walk that keeps reporting is not. */
+const STORAGE_STALL_TIMEOUT = 15_000
 
 interface StorageWorker {
   once(...args: Parameters<Worker['once']>): void

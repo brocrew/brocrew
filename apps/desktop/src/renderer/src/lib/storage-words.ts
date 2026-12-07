@@ -1,5 +1,12 @@
 import { allProviderNames, type ProviderNameLookup } from './provider-name-list'
-import type { StorageError, StoragePartId } from '../../../shared/storage'
+import type {
+  StorageEntry,
+  StorageError,
+  StorageOverview,
+  StoragePartId,
+} from '../../../shared/storage'
+import { clockTime, clockTimeFrom } from '../../../shared/clock'
+import { sameLocalDay } from '../../../shared/local-time'
 export function storageParts(
   nameOf: ProviderNameLookup,
 ): Readonly<Record<StoragePartId, { name: string; meaning: string; colour: string }>> {
@@ -23,8 +30,22 @@ export function storageParts(
     },
     database: { name: 'Database', meaning: 'Conversations, work and memory', colour: '#b08142' },
     backups: { name: 'Backups', meaning: 'Copies made before updates', colour: '#a65f72' },
-    plugins: { name: 'Plugins', meaning: 'Installed plugins and their data', colour: '#6d858f' },
+    plugins: {
+      name: 'Plugins',
+      meaning: 'Installed plugins, catalogues and their data',
+      colour: '#6d858f',
+    },
     cache: { name: 'Cache', meaning: 'Temporary files BroCrew can rebuild', colour: '#8b9460' },
+    'other-app-data': {
+      name: 'Other app data',
+      meaning: 'Settings and remaining app files',
+      colour: '#8d7889',
+    },
+    'other-workspaces': {
+      name: 'Other workspaces',
+      meaning: 'Other workspaces and their plugins',
+      colour: '#7b8b72',
+    },
     'app-resources': {
       name: 'Attachments',
       meaning: 'Files kept from your conversations',
@@ -32,12 +53,36 @@ export function storageParts(
     },
   }
 }
-export function storageSize(bytes: number | null): string {
+export function storageSize(bytes: number | null, partial = false): string {
   if (bytes === null) return 'Unavailable'
-  if (bytes < 1024) return `${Math.max(0, Math.round(bytes))} B`
-  if (bytes < 1024 ** 2) return `${(bytes / 1024).toFixed(1)} KB`
-  if (bytes < 1024 ** 3) return `${(bytes / 1024 ** 2).toFixed(1)} MB`
-  return `${(bytes / 1024 ** 3).toFixed(1)} GB`
+  if (bytes < 1024) return `${Math.max(0, partial ? Math.floor(bytes) : Math.round(bytes))} B`
+  const divisor = bytes < 1024 ** 2 ? 1024 : bytes < 1024 ** 3 ? 1024 ** 2 : 1024 ** 3
+  const unit = divisor === 1024 ? 'KiB' : divisor === 1024 ** 2 ? 'MiB' : 'GiB'
+  const amount = bytes / divisor
+  return `${(partial ? Math.floor(amount * 10) / 10 : amount).toFixed(1)} ${unit}`
+}
+export function storageFigure(bytes: number | null, partial = false): string {
+  return `${partial && bytes !== null ? 'At least ' : ''}${storageSize(bytes, partial)}`
+}
+export function storageEntrySize(entry: StorageEntry): string {
+  return entry.isLink ? 'Link' : storageFigure(entry.bytes, entry.partial)
+}
+/** When the page was measured, and in the same line why a figure is only a lower bound. */
+export function storageMeasured(overview: StorageOverview, now: number): string {
+  const at = overview.measuredAt
+  const when = sameLocalDay(at, now) ? `today, ${clockTime(at)}` : clockTimeFrom(at, now)
+  if ((!overview.partial && !overview.error) || !saidWithTheTime(overview)) {
+    return `Measured ${when}`
+  }
+  const limit = overview.error === 'limit' || overview.parts.some((part) => part.error === 'limit')
+  return `Measured ${when} · ${limit ? 'reached its limit' : 'some sizes missing'}`
+}
+/** A limit or a missing size belongs on the time's line; any other failure keeps its own words. */
+export function saidWithTheTime(overview: StorageOverview): boolean {
+  return (
+    overview.parts.some((part) => part.bytes !== null) &&
+    (overview.error === undefined || overview.error === 'limit')
+  )
 }
 export function storageError(error: StorageError): string {
   switch (error) {
@@ -45,7 +90,7 @@ export function storageError(error: StorageError): string {
     case 'linked-path':
       return 'This folder cannot be opened safely from BroCrew’s storage folders.'
     case 'limit':
-      return 'Some sizes could not be measured.'
+      return 'Measurement reached its limit.'
     case 'busy':
       return 'Storage is busy. Try again in a moment.'
     case 'cancelled':

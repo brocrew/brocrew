@@ -19,17 +19,18 @@ import startStorageWorker from './db/storage.worker?nodeWorker'
 import startRecoveryVerifier from './recovery-verify.worker?nodeWorker'
 import { verifyInAWorker } from './recovery/copy-check'
 import { StorageService } from './storage/service'
+import { storageRoots, storageScope } from './storage/host-roots'
 import { startEventRetention } from './storage/event-retention'
 import { closeWorkspaceDatabaseAtQuit } from './db/start-checkpoint'
 import { workspaceCompaction } from './storage/workspace-compaction'
 import { workspaceOpening } from './storage/workspace-opening'
-import { clearHttpCache, httpCacheFolder } from './storage/cache'
+import { clearHttpCache } from './storage/cache'
 import { registerStorageIpc } from './storage/ipc'
 import { StorageFailure } from './storage/engine'
 import { registerVoiceIpc } from './voice/ipc'
 import { VoiceService } from './voice/service'
 import { runVoiceHelper } from './voice/engine'
-import { backupsDir, databaseFile, recoveryDir, SIDECARS } from './recovery/layout'
+import { databaseFile } from './recovery/layout'
 import { RECOVERY_RETENTION_CHANNELS } from '../shared/recovery-retention'
 import type { ListingAnswer } from '../shared/listing-published'
 import {
@@ -39,7 +40,6 @@ import {
   deleteRetainedCopy,
 } from './recovery/checkpoint'
 import { installAppNavigation } from './app-navigation'
-import { WORKER_OUTPUT_DIRNAME } from '../shared/storage'
 import { processesBelowThisApp, stopOrphanedCommands } from './command-cleanup'
 import {
   appLogFile,
@@ -149,7 +149,6 @@ import { createRecoveryCalls, type RecoveryCalls } from './recovery/window-calls
 import { openRecoveryWindow, registerRecoveryIpc, tellTheWindow } from './recovery-window'
 import { aCommandsKind, registerRuntimeIpc, webContentsSink } from './runtime/ipc'
 import { sinkOwnerId } from './runtime/window-caller'
-import { providerHomesRoot } from './profiles'
 import { ASSET_SCHEME_PRIVILEGES, installAssetProtocol } from './asset-protocol'
 import { THEME_SCHEME_PRIVILEGES, installThemeProtocol } from './themes/asset-protocol'
 import {
@@ -176,8 +175,6 @@ import { restoreSavedDrafts, type RestoreSavedDraftsDeps } from './saved-drafts'
 import { LAST_DRAFT_SAVE_CHANNEL } from '../shared/saved-drafts'
 import { keepTheSystemZone, readTheSystemZoneNow } from './system-zone'
 import { LOCAL_ZONE_MOVED_CHANNEL, readLocalTimeFrom, type LocalZone } from '../shared/local-time'
-import { resourcesRoot } from './resources/resources'
-import { brobotWorkspace } from './runtime/workspace'
 import {
   installNavigationGuard,
   installSessionRelease,
@@ -570,7 +567,7 @@ function registerIpc(
     (provider, kind) => runtimeHost.providerSetupCompleted(provider, kind),
   )
   const storageData = app.getPath('userData')
-  let storagePlugins: string | null = null
+  let storagePlugins: string | null | undefined
   try {
     storagePlugins = pluginSupervisorRoot({
       appData: app.getPath('appData'),
@@ -597,29 +594,22 @@ function registerIpc(
     return loggingState()
   })
   const storage = new StorageService(
-    {
-      data: storageData,
-      workspace: brobotWorkspace(storageData),
-      providers: providerHomesRoot(storageData),
-      output: join(storageData, WORKER_OUTPUT_DIRNAME),
-      database: [
-        databaseFile(storageData),
-        ...SIDECARS.map((suffix) => databaseFile(storageData) + suffix),
-      ],
-      backups: [backupsDir(storageData), recoveryDir(storageData)],
-      recovery: recoveryDir(storageData),
-      plugins: storagePlugins,
-      sharedPlugins:
-        !presentation.hidden && storagePlugins
-          ? join(app.getPath('appData'), '@brobot2', 'shared')
-          : null,
-      cache: httpCacheFolder(session.defaultSession.storagePath),
-      resources: resourcesRoot(storageData),
-    },
+    storageRoots(
+      storageData,
+      storagePlugins,
+      presentation.hidden ? null : app.getPath('appData'),
+      session.defaultSession.storagePath,
+    ),
     (roots, request) =>
       withWorkerMemory('storage', () =>
         startStorageWorker({
-          workerData: { roots, request },
+          workerData: {
+            roots:
+              request.kind === 'reveal' && request.location?.part !== 'other-workspaces'
+                ? roots
+                : storageScope(roots, presentation.hidden ? null : app.getPath('appData')),
+            request,
+          },
           resourceLimits: { maxOldGenerationSizeMb: 64, maxYoungGenerationSizeMb: 8 },
         }),
       ),

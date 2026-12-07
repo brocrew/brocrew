@@ -402,7 +402,7 @@ it('lets a later broader root count files excluded by an earlier category filter
   expect(reading.parts.find((part) => part.id === 'agent-output')?.bytes).toBe(24)
   expect(
     (await new StorageEngine(roots).children({ part: 'agent-output', segments: [] })).totalBytes,
-  ).toBe(31)
+  ).toBe(24)
 })
 
 it('keeps overlap totals partial when an earlier eligible root cannot finish', async () => {
@@ -424,7 +424,7 @@ it('keeps overlap totals partial when an earlier eligible root cannot finish', a
 })
 
 it.each(['stat', 'realpath', 'open'])(
-  'does not claim a root that disappears during startup %s',
+  'recovers a root that disappears during startup %s under its fixed owner',
   async (phase) => {
     const base = storageRoots()
     const roots = { ...base, output: base.workspace.toUpperCase() + win32.sep }
@@ -438,8 +438,8 @@ it.each(['stat', 'realpath', 'open'])(
     disk.entries.set(win32.join(roots.workspace, 'build').toLowerCase(), { bytes: 23 })
     const reading = await new StorageEngine(roots).measure()
     expect(reading).toMatchObject({ totalBytes: 23, partial: false })
-    expect(reading.parts.find((part) => part.id === 'workspace')?.bytes).toBe(0)
-    expect(reading.parts.find((part) => part.id === 'agent-output')?.bytes).toBe(23)
+    expect(reading.parts.find((part) => part.id === 'workspace')?.bytes).toBe(23)
+    expect(reading.parts.find((part) => part.id === 'agent-output')?.bytes).toBe(0)
   },
 )
 

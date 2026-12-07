@@ -1,4 +1,10 @@
 import {
+  PLUGIN_ROOT_MARKER,
+  pluginSlotRoot,
+  selectsDefaultPlugins,
+  type PluginStorageLayout,
+} from './root-layout'
+import {
   closeSync,
   constants,
   fstatSync,
@@ -97,11 +103,12 @@ export function workspacePluginRoot(options: {
     const workspace = realpathSync.native(options.workspaceRoot)
     if (!lstatSync(workspace).isDirectory()) refuse()
     const parent = join(realPath(options.appData), '@brobot2')
-    const markerValue = record(join(workspace, 'plugin-root.json'), 1024)
+    const markerValue = record(join(workspace, PLUGIN_ROOT_MARKER), 1024)
     const pinValue = record(join(parent, 'plugin-root-pins.json'), 64 * 1024)
     const pins = validatedRootPins(pinValue)
     const pin = pins.selections.find((entry) => identity(entry.workspace) === identity(workspace))
-    if (markerValue === undefined && !pin) return options.defaultRoot
+    if (selectsDefaultPlugins(markerValue !== undefined, pin !== undefined))
+      return options.defaultRoot
     const marker = Marker.parse(markerValue)
     if (!pin || pin.slot !== marker.slot) refuse()
     return plannedPluginRoot(parent, workspace, pins.selections, marker.slot)
@@ -118,7 +125,7 @@ function plannedPluginRoot(
   slot: string,
 ): string {
   if (identity(realPath(parent)) !== identity(parent)) refuse()
-  const root = join(parent, `plugins-${slot}`)
+  const root = pluginSlotRoot(parent, slot)
   if (
     isWithinOrSame(workspace, root) ||
     selections.some((entry) => isWithinOrSame(entry.workspace, root))
@@ -151,4 +158,22 @@ function validatedRootPins(value: unknown) {
     slots.add(entry.slot)
   }
   return pins
+}
+
+/** A bounded configuration snapshot; inactive trees are inspected only by the budgeted worker. */
+export function pluginStorageLayout(
+  appData: string,
+  workspaceRoot: string,
+  defaultRoot: string,
+): PluginStorageLayout {
+  const parent = join(realPath(appData), '@brobot2')
+  const workspace = realPath(workspaceRoot)
+  const pins = validatedRootPins(record(join(parent, 'plugin-root-pins.json'), 64 * 1024))
+  return {
+    marker: PLUGIN_ROOT_MARKER,
+    defaultRoot,
+    selections: pins.selections
+      .filter((entry) => identity(entry.workspace) !== identity(workspace))
+      .map((entry) => ({ workspace: entry.workspace, root: pluginSlotRoot(parent, entry.slot) })),
+  }
 }
