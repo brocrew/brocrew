@@ -14,6 +14,7 @@ import type { ProviderHomePaths } from '../src/main/providers/module'
 import { codexAuth } from '../src/main/connections/codex/by-connection'
 import { providerAuthFromModules } from '../src/main/providers'
 import { listProviderConnections } from '../src/main/connections/records'
+import { reachedByTheProgramLogin } from '../src/main/connections/program-login'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { executeRuntimeCommand } from '../src/main/runtime/ipc'
 import { claimResource } from '../src/main/connections/held-resources'
@@ -114,23 +115,22 @@ function fixture(held = false) {
     replaceARefusedCopy: unexpected,
     check: unexpected,
   }
-  host = new RuntimeHost(
-    withADoor({
-      ...neutralHostDeps(() => world.folder),
-      store: world.store,
-      newSessionId: () => 'fictional-oauth-session',
-      createRuntime: () => new FakeRuntime('codex'),
-      prepareProviderHome: unexpected,
-      providerHomePath: (_p, profile) => home(profile),
-      providerAuth: ops,
-      connectionFor: selected,
-      openExternal: browser,
-      providersMoved: changed,
-      listProfiles: () => ['brobot', 'fern', 'pine'],
-      resolveCwd: () => world.folder,
-      readProviderConfig: fixtureProviderConfig,
-    }),
-  )
+  const deps = withADoor({
+    ...neutralHostDeps(() => world.folder),
+    store: world.store,
+    newSessionId: () => 'fictional-oauth-session',
+    createRuntime: () => new FakeRuntime('codex'),
+    prepareProviderHome: unexpected,
+    providerHomePath: (_p, profile) => home(profile),
+    providerAuth: ops,
+    connectionFor: selected,
+    openExternal: browser,
+    providersMoved: changed,
+    listProfiles: () => ['brobot', 'fern', 'pine'],
+    resolveCwd: () => world.folder,
+    readProviderConfig: fixtureProviderConfig,
+  })
+  host = new RuntimeHost(deps)
   const run = (id?: string, provider: Provider = 'codex') =>
     executeRuntimeCommand(host, world.window, {
       kind: 'signInProvider',
@@ -139,6 +139,7 @@ function fixture(held = false) {
       ...(id === undefined ? {} : { connectionId: id }),
     })
   return {
+    door: deps.door,
     subscription,
     a,
     b,
@@ -191,6 +192,20 @@ it('an omitted manual sign-in means the provider’s sign-in', async () => {
     expect.any(AbortSignal),
     f.subscription,
   )
+})
+it('an omitted sign-in is the one the program’s login reaches, whatever the kinds declare', async () => {
+  const f = fixture()
+  vi.spyOn(f.door.connections, 'kinds').mockReturnValue([])
+  expect(await f.run()).toMatchObject({ success: true })
+  expect(f.selected).toHaveBeenCalledExactlyOnceWith('codex', 'codex:sign-in')
+})
+it('lists the built-in sign-in first among the connections the program’s login reaches', () => {
+  const f = fixture()
+  expect([...reachedByTheProgramLogin(listProviderConnections(world.db, 'codex'))]).toEqual([
+    'codex:sign-in',
+    f.a.id,
+    f.b.id,
+  ])
 })
 for (const invalid of ['unknown', 'provider'] as const) {
   it(`${invalid} sign-in selection fails before port/home claims, browser or invalidation`, async () => {

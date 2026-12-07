@@ -535,10 +535,7 @@ export class HomeLaunchesAndSignIns {
     connectionId: string | undefined,
   ): ProviderConnection {
     const { door } = this.deps
-    const named =
-      connectionId ??
-      door.connections.kinds(provider).find((kind) => !kind.fields.some((one) => one.secret))
-        ?.connectionId
+    const named = connectionId ?? [...door.reachedByTheProgramLogin(provider)][0]
     return door.chosen(provider, named)
   }
 

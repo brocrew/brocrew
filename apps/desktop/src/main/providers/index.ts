@@ -101,7 +101,7 @@ export type HostDoor = ReturnType<typeof createProviderDoor> & {
   readonly programLogin?: ProgramLogin
   /**
    * The provider's connections that a change to the program's own login reaches: a login moved,
-   * refused or working. It says nothing about the ones left out.
+   * refused or working. It says nothing about the ones left out. The built-in sign-in comes first.
    */
   reachedByTheProgramLogin(provider: Provider): ReadonlySet<string>
   /**
