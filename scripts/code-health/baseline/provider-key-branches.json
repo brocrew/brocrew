@@ -1,4 +1,1 @@
-[
-  "apps/desktop/src/main/providers/index.ts|record.authMethod === 'api-key'",
-  "apps/desktop/src/main/providers/index.ts|record.authMethod === 'api-key'|2"
-]
+[]
