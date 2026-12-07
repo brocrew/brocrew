@@ -341,18 +341,6 @@ onMounted(() => {
             <h3>{{ STORAGE_PARTS[part.id].name }}</h3>
             <p>{{ STORAGE_PARTS[part.id].meaning }}</p>
           </div>
-          <strong class="storage-size">{{ storageFigure(part.bytes, part.partial) }}</strong
-          ><a class="storage-open" href="#" @click.prevent="reveal(root(part.id))">{{
-            revealWord
-          }}</a
-          ><button
-            class="drill-arrow"
-            type="button"
-            :aria-label="`Open ${STORAGE_PARTS[part.id].name}`"
-            @click="open(root(part.id))"
-          >
-            ›
-          </button>
           <div class="storage-action">
             <template v-if="part.id === 'backups'"
               ><button
@@ -375,6 +363,18 @@ onMounted(() => {
               Clear
             </button>
           </div>
+          <strong class="storage-size">{{ storageFigure(part.bytes, part.partial) }}</strong
+          ><a class="storage-open" href="#" @click.prevent="reveal(root(part.id))">{{
+            revealWord
+          }}</a
+          ><button
+            class="drill-arrow"
+            type="button"
+            :aria-label="`Open ${STORAGE_PARTS[part.id].name}`"
+            @click="open(root(part.id))"
+          >
+            ›
+          </button>
         </div>
         <details v-if="part.id === 'workspace'" class="largest-folders" @toggle="showFolders">
           <summary>Largest folders</summary>
@@ -512,6 +512,7 @@ onMounted(() => {
   min-width: 3px;
 }
 .storage-parts {
+  container-type: inline-size;
   border: var(--border-width) solid var(--line);
   border-radius: var(--radius-card);
   background: var(--panel);
@@ -565,7 +566,6 @@ onMounted(() => {
   text-decoration: underline;
 }
 .storage-action {
-  width: 135px;
   display: flex;
   flex-direction: column;
   align-items: flex-end;
@@ -699,18 +699,20 @@ onMounted(() => {
 .storage-head h2 {
   font-size: var(--type-title, var(--type-body));
 }
-@media (max-width: 1200px) {
-  .storage-action {
-    width: auto;
-  }
+/* Too narrow for one line: the button goes under the name, so the other columns stay put. */
+@container (max-width: 560px) {
   .storage-row {
     flex-wrap: wrap;
+    column-gap: var(--space-6);
   }
-  .storage-copy {
-    flex-basis: 50%;
+  .storage-action {
+    order: 1;
+    flex-basis: 100%;
+    align-items: flex-start;
+    padding-left: 22px;
   }
-  .storage-size {
-    margin-left: auto;
+  .storage-action:empty {
+    display: none;
   }
 }
 </style>

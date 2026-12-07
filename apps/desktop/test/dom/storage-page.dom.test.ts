@@ -1,4 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
+import { page } from 'vitest/browser'
 import { defineComponent, h, nextTick, provide } from 'vue'
 import StorageSection from '../../src/renderer/src/components/StorageSection.vue'
 import { CLIENT_PROVIDERS } from '../../src/renderer/src/client-provider/injection'
@@ -124,6 +125,24 @@ afterEach(() => {
   rawCall.mockClear()
   vi.restoreAllMocks()
   Reflect.deleteProperty(window, 'api')
+})
+it('keeps every size in one column, beside the rows that have a button', async () => {
+  for (const width of [400, 900, 1400]) {
+    await page.viewport(width, 800)
+    const { m } = setup()
+    await settle()
+    const rights = (selector: string) =>
+      [...m.host.querySelectorAll(selector)].map((el) =>
+        Math.round(el.getBoundingClientRect().right),
+      )
+    const sizes = rights('.storage-size')
+    const arrows = rights('.storage-row .drill-arrow')
+    expect(sizes.length).toBeGreaterThan(2)
+    expect(new Set(sizes).size).toBe(1)
+    expect(new Set(arrows).size).toBe(1)
+    expect(arrows[0]).toBeLessThanOrEqual(rights('.storage-parts')[0]!)
+    unmountAll()
+  }
 })
 it('shows available space while measuring and replaces it with the completed reading', async () => {
   const read = deferred<StorageOverview>()
