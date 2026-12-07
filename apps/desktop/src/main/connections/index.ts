@@ -1,5 +1,5 @@
 import type { AuthState } from '@brobot2/runtime'
-import type { PreparedConnection, ProviderSignIn } from '@brobot2/runtime/provider-module'
+import type { ProviderSignIn } from '@brobot2/runtime/provider-module'
 import {
   compatibilityConnectionId,
   ProviderConnectionUnavailable,
@@ -59,10 +59,6 @@ interface Connections {
   /** The program's own sign-in, for a kind that has one. */
   signIn(id: string, signal?: AbortSignal): Promise<SignInFlow>
   check(id: string, signal?: AbortSignal): Promise<ConnectionStatus>
-  /** The only thing a provider is given. Reads this connection's current key or sign-in, never another's. */
-  prepare(id: string, profileId: string): Promise<PreparedConnection>
-  /** A path to hand on (transcripts, delete, archive). Callers carry it; they never read credentials in it. */
-  folder(id: string, profileId: string): string
 }
 
 export {
@@ -120,8 +116,6 @@ export interface ConnectionsInputs {
   readonly db: Parameters<typeof listProviderConnections>[0]
   /** Each connection's own key. */
   readonly apiKeys: ApiKeys
-  /** Where a profile's program folder is; makes nothing. */
-  readonly folderOf: (provider: Provider, profileId: string) => string
   /** That folder, made and holding the provider's own settings. */
   readonly makeFolder: (provider: Provider, profileId: string) => Promise<string>
   /** Where a sign-in and its check run: the workspace's own settings folder. */
@@ -153,8 +147,6 @@ const NO_KEY: ConnectionStatus = { state: 'absent', reason: 'No key is saved.' }
 
 /** The face, and what the door and composition ask of it beside the public members. */
 export type ComposedConnections = Connections & {
-  /** Whose program a connection starts. */
-  providerOf(id: string): Provider
   /** Rises when the connection's key changes or its sign-in finishes; none named is the built-in key. */
   revision(provider: Provider, connectionId?: string): number
   readonly keys: ConnectionKeys
@@ -248,7 +240,6 @@ export function createConnections(inputs: ConnectionsInputs): ComposedConnection
   return {
     revision,
     keys,
-    providerOf: (id) => found(id).provider,
     list(provider) {
       return (provider === undefined ? providerSchema.options : [provider])
         .flatMap(listed)
@@ -320,20 +311,5 @@ export function createConnections(inputs: ConnectionsInputs): ComposedConnection
       if (revision(record.provider, id) === asked) statuses.set(id, status)
       return status
     },
-    async prepare(id, profileId): Promise<PreparedConnection> {
-      const record = found(id)
-      const { kind } = kindOf(record)
-      // Read the revision first: a key changed while preparing is seen as changed afterwards.
-      const at = revision(record.provider, id)
-      // A key is read before any folder is made, so a refused launch makes nothing.
-      const keyed = secretField(kind) !== undefined
-      const early = keyed
-        ? await kind.prepare(owned(record, inputs.folderOf(record.provider, profileId)))
-        : undefined
-      const folder = await inputs.makeFolder(record.provider, profileId)
-      const start = keyed ? early : await kind.prepare(owned(record, folder))
-      return { connectionId: id, revision: at, folder, start }
-    },
-    folder: (id, profileId) => inputs.folderOf(found(id).provider, profileId),
   }
 }

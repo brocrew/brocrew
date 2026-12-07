@@ -28,7 +28,6 @@ async function fixture() {
       claude: { platform: 'linux' },
       codex: { paths: homePathsForProvider(world.folder, 'codex') },
     }),
-    folderOf: (provider) => world.folder + provider,
     makeFolder: async (provider) => world.folder + provider,
     defaultProfile: 'brobot',
   })

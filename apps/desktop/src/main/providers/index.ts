@@ -67,8 +67,8 @@ export type { ProviderModules } from './module'
 export type { KeyAnswer }
 
 /**
- * The door as the host takes it: {@link createProviderDoor}'s operations and what the host asks of
- * recorded connections.
+ * The door as the host takes it: the connection operations, a launch on one connection, and what
+ * the host asks of recorded connections.
  *
  * Records are still whole: app core branches on how a connection signs in, and the screens' list
  * reads it. They narrow when those branches go.
@@ -79,7 +79,20 @@ export type { KeyAnswer }
  * saved when, still the same key); sign-in copy, probe and whether one is held; the times
  * sign-ins changed; and the metadata update.
  */
-export type HostDoor = ReturnType<typeof createProviderDoor> & {
+export type HostDoor = {
+  readonly connections: Pick<
+    ComposedConnections,
+    'list' | 'kinds' | 'add' | 'update' | 'remove' | 'signIn' | 'check'
+  >
+  launch(
+    connectionId: string,
+    profileId: string,
+  ): Promise<{
+    readonly runtime: AgentRuntime
+    readonly folder: string
+    readonly revision: number
+  }>
+  folder(connectionId: string, profileId: string): string
   /**
    * The connection a launch runs on: the recorded one, or what a new conversation with none picked
    * is given. A conversation recorded with none (`null`) is refused as unavailable.
@@ -252,28 +265,6 @@ export function doorOverModules(
       )
       return { runtime: runtime!, folder: home, revision: at, loginRenewed, renewal }
     },
-  }
-}
-
-/**
- * The door to connections for the screens and app core: the connection operations, and a launch on
- * one connection. Preparing a connection stays behind it.
- */
-export function createProviderDoor(
-  modules: Readonly<Record<Provider, Pick<ProviderModule, 'runtimeFor'>>>,
-  connections: ComposedConnections,
-) {
-  const { list, kinds, add, update, remove, signIn, check } = connections
-  return {
-    connections: { list, kinds, add, update, remove, signIn, check },
-    async launch(connectionId: string, profileId: string) {
-      const provider = connections.providerOf(connectionId)
-      const prepared = await connections.prepare(connectionId, profileId)
-      const runtime = modules[provider].runtimeFor(prepared)
-      return { runtime, folder: prepared.folder, revision: prepared.revision }
-    },
-    folder: (connectionId: string, profileId: string) =>
-      connections.folder(connectionId, profileId),
   }
 }
 

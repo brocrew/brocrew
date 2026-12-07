@@ -311,7 +311,6 @@ export async function composeRuntimeHost(
       claude: providerInputs.claude.auth,
       codex: { ...providerInputs.codex.auth, paths: homePathsForProvider(userData, 'codex') },
     }),
-    folderOf: (provider, profileId) => providerHomePaths.providerHomePath(provider, profileId),
     makeFolder: (provider, profileId) => folders[provider](profileId),
     defaultProfile: DEFAULT_PROFILE_ID,
   })

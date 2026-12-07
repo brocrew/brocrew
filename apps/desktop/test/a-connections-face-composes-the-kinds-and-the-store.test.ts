@@ -58,7 +58,6 @@ async function aFace(options: { held?: boolean; refusal?: string } = {}) {
     db: world.db,
     apiKeys,
     kinds,
-    folderOf: (provider, profile) => `/path/${profile}/${provider}`,
     makeFolder,
     defaultProfile: 'brobot',
   })
@@ -130,19 +129,12 @@ describe('the Connections face', () => {
     expect(f.face.kinds('codex')).toEqual([])
   })
 
-  it('saves an added key without asking the provider, prepares on it, and removes it', async () => {
+  it('saves an added key without asking the provider, and removes it', async () => {
     const f = await opened({ refusal: 'Key refused.' })
     const added = await f.face.add({ ...add, fields: { key: 'sk-fictional-second' } })
     expect(f.face.list('claude').map((one) => one.id)).toContain(added.id)
-    expect(await f.face.prepare(added.id, 'fern')).toEqual({
-      connectionId: added.id,
-      revision: 1,
-      folder: '/made/fern/claude',
-      start: { key: 'sk-fictional-second' },
-    })
     await f.face.remove(added.id)
     expect(f.face.list('claude').map((one) => one.id)).not.toContain(added.id)
-    await expect(f.face.prepare(added.id, 'fern')).rejects.toThrow('unavailable')
   })
 
   it('keeps nothing of an added connection whose key is not saved, and adds keys only', async () => {
@@ -173,7 +165,7 @@ describe('the Connections face', () => {
     })
   })
 
-  it('says an unreadable key file on key connections only, and makes no folder for them', async () => {
+  it('says an unreadable key file on key connections only', async () => {
     const f = await opened()
     await f.apiKeys.set('claude', 'sk-fictional')
     writeFileSync(join(f.folder, API_KEYS_FILE), 'not json')
@@ -185,8 +177,6 @@ describe('the Connections face', () => {
     const [subscription, key] = f.face.list('claude')
     expect(subscription!.status).toEqual({ state: 'unknown', reason: 'Not checked yet.' })
     expect(key!.status).not.toEqual(subscription!.status)
-    await expect(f.face.prepare(KEY, 'fern')).rejects.toThrow()
-    expect(f.makeFolder).not.toHaveBeenCalled()
   })
 
   it('writes neither name nor key when the typed key is not one', async () => {
@@ -202,7 +192,6 @@ describe('the Connections face', () => {
       'Work',
       'sk-next',
     ])
-    expect(f.face.folder(KEY, 'fern')).toBe('/path/fern/claude')
   })
 
   it('raises only its connection’s revision when a sign-in finishes', async () => {
@@ -210,7 +199,6 @@ describe('the Connections face', () => {
     await (
       await f.face.signIn('claude:sign-in')
     ).completed
-    expect((await f.face.prepare('claude:sign-in', 'fern')).revision).toBe(1)
     await expect(f.face.signIn(KEY)).rejects.toThrow('unavailable')
     expect(f.face.revision('claude', 'claude:sign-in')).toBe(1)
     // No connection named means the built-in key connection.

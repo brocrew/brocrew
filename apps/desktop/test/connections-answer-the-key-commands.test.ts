@@ -42,7 +42,6 @@ async function aFace() {
     db: world.db,
     apiKeys,
     kinds,
-    folderOf: (name, profile) => `/path/${profile}/${name}`,
     makeFolder: async (name, profile) => `/made/${profile}/${name}`,
     defaultProfile: 'brobot',
     now: () => 7,
