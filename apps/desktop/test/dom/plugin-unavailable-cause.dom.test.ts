@@ -3,7 +3,15 @@ import { mount, unmountAll } from './harness'
 import { settingsWindow } from '../../look/fixtures/settings-window'
 import { fictionalPlugins } from '../../look/fixtures/plugins'
 
-afterEach(() => unmountAll())
+afterEach(() => {
+  unmountAll()
+  vi.useRealTimers()
+})
+
+// An open Plugins page reads health again 5 s after its last read. A case that needs that read
+// fakes the timeout from before the mount and moves it on at once.
+const fakeTheHealthTimer = () => void vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+const toTheNextHealthRead = async () => void (await vi.advanceTimersByTimeAsync(5_000))
 
 it('shows the reported stage and cause on an unavailable card without an unavailable reason', async () => {
   const f = fictionalPlugins()
@@ -42,6 +50,7 @@ it('shows the reported stage and cause when a running plugin has unavailable too
 })
 
 it('updates the restart banner when a later health read reports the cause', async () => {
+  fakeTheHealthTimer()
   const f = fictionalPlugins()
   const degraded = {
     id: 'chrome',
@@ -68,16 +77,18 @@ it('updates the restart banner when a later health read reports the cause', asyn
     expect(m.q('plugins-error').textContent).toContain('after the restart request'),
   )
   f.set([{ ...degraded, toolsCause: 'binding-inventory: timeout' }])
-  await vi.waitFor(
-    () => expect(m.q('plugins-error').textContent).toContain('binding-inventory: timeout'),
-    { timeout: 7000 },
+  await toTheNextHealthRead()
+  await vi.waitFor(() =>
+    expect(m.q('plugins-error').textContent).toContain('binding-inventory: timeout'),
   )
   expect(m.q('plugins-error').textContent).not.toContain('did not report why')
   f.set([{ id: 'chrome', name: 'Chrome', installed: true, state: 'Running' }])
-  await vi.waitFor(() => expect(m.all('plugins-error')).toHaveLength(0), { timeout: 7000 })
+  await toTheNextHealthRead()
+  await vi.waitFor(() => expect(m.all('plugins-error')).toHaveLength(0))
 })
 
 it('an open Plugins page recovers by itself after its first list failed', async () => {
+  fakeTheHealthTimer()
   const f = fictionalPlugins()
   const original = f.client.request
   let lists = 0
@@ -90,6 +101,7 @@ it('an open Plugins page recovers by itself after its first list failed', async 
     expect(m.q('plugins-list-status').textContent).toContain("Couldn't load the plugin catalogue"),
   )
   // The service answers again; the page says "Try again" but offers no way to do it.
-  await vi.waitFor(() => expect(m.all('plugin-card')).toHaveLength(2), { timeout: 7000 })
+  await toTheNextHealthRead()
+  await vi.waitFor(() => expect(m.all('plugin-card')).toHaveLength(2))
   expect(m.all('plugins-list-status')).toHaveLength(0)
 })

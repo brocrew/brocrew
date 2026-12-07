@@ -1,4 +1,4 @@
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, expect, it, vi, onTestFinished } from 'vitest'
 import type { PluginSettingsReply, PluginSettingsRequest } from '../../src/shared/plugin-settings'
 import { nextTick } from 'vue'
 import { visibleProviderDescriptors } from '@brobot2/shared'
@@ -828,16 +828,18 @@ it('refreshes tool health on an already open card without another catalogue fetc
       }
     return original(input)
   }
+  // The page reads health 5 s after its last read; that timeout is moved on rather than waited out.
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  onTestFinished(() => void vi.useRealTimers())
   const m = mount(settingsWindow('plugins', 'classic', f.client), {}, { width: 1180, height: 900 })
   await vi.waitFor(() => expect(m.all('plugin-card')).toHaveLength(1))
   expect(m.all('plugin-tools-unavailable')).toHaveLength(0)
   unavailable = true
-  await vi.waitFor(
-    () =>
-      expect(m.q('plugin-tools-unavailable').textContent?.trim()).toBe(
-        "Agents can't use Chrome right now.",
-      ),
-    { timeout: 7000 },
+  await vi.advanceTimersByTimeAsync(5_000)
+  await vi.waitFor(() =>
+    expect(m.q('plugin-tools-unavailable').textContent?.trim()).toBe(
+      "Agents can't use Chrome right now.",
+    ),
   )
   expect(m.q('plugin-state').textContent).toBe('Running')
   expect(kinds.filter((kind) => kind === 'list')).toHaveLength(1)
