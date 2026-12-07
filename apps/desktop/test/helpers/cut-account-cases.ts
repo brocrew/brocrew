@@ -32,8 +32,6 @@ export interface Stops {
   tag?: string
   /** Its provider names the account only this long after the life starts, ms; at once if unset. */
   accountAfterMs?: number
-  /** How long the host waits for an account before it gives up, where a test needs longer. */
-  accountWaitMs?: number
   /** Its turns stay running: nothing ends them but a stop, a close or a crash. */
   turnsStayOpen?: boolean
   /** The provider never comes up. */

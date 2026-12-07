@@ -255,7 +255,7 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
 
     it('⛔ a service’s continuation whose piece is taken back while its account is asked is dropped, and never attached to the next', async () => {
       const { lead, service, one } = await aServicesPieceIsCut()
-      starts(SOON, { services: true, accountAfterMs: 400, accountWaitMs: 300 })
+      starts(SOON, { services: true, accountAfterMs: 400 })
       await waitFor(() => running(now, service), 'the service to start for its cut')
       const taken = await callOn(lead, 'withdraw_task', { piece: one })
       expect(taken['outcome'], JSON.stringify(taken)).toBe('ok')
@@ -268,7 +268,7 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
 
     it('⛔ a service’s continuation whose piece is answered while its account is asked is dropped', async () => {
       const { other, service, one, two } = await aServicesPieceIsCut()
-      starts(SOON, { services: true, accountAfterMs: 400, accountWaitMs: 300 })
+      starts(SOON, { services: true, accountAfterMs: 400 })
       await waitFor(() => running(now, service), 'the service to start for its cut')
       // Nothing waits behind it, so no next brief can overtake the continuation first.
       expect((await callOn(other, 'withdraw_task', { piece: two }))['outcome']).toBe('ok')
@@ -411,7 +411,7 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
 
     it('⛔ a service a person stops while its cut’s account is asked goes nowhere, at this launch or the next', async () => {
       const cut = await aServicesPieceIsCut()
-      starts(SOON, { services: true, accountAfterMs: 400, accountWaitMs: 300 })
+      starts(SOON, { services: true, accountAfterMs: 400 })
       await waitFor(() => running(now, cut.service), 'the service to start for its cut')
       now.host.claimSession(cut.service, window)
       await now.host.close(cut.service, window)
@@ -420,7 +420,7 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
 
     it('⛔ a service whose provider runs a turn of its own while its cut’s account is asked goes nowhere', async () => {
       const cut = await aServicesPieceIsCut()
-      starts(SOON, { services: true, accountAfterMs: 400, accountWaitMs: 300 })
+      starts(SOON, { services: true, accountAfterMs: 400 })
       await waitFor(() => running(now, cut.service), 'the service to start for its cut')
       const machine = itsMachine()
       machine.noteProviderWork()

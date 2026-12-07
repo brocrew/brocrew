@@ -304,13 +304,13 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
     })
 
     it('an account its provider names only after the life’s launch row is kept for that life, and a crash is continued on it', async () => {
-      const a = await aTurnRunsIn({ accountAfterMs: 60 })
+      const a = await aTurnRunsIn({ accountAfterMs: 120 })
       await waitFor(
         () => turnsTheAppCutIn(now.db).read().lives[a] !== undefined,
         'the account to be kept',
       )
       expect(turnsTheAppCutIn(now.db).read().lives[a]?.launched).toBe(itsNewestLaunch(a))
-      starts(SOON, { accountAfterMs: 60 })
+      starts(SOON, { accountAfterMs: 120 })
       await waitFor(() => continuations(a).length === 1, 'the continuation')
       await settle()
       expect(stateOf(a)).toBe('sent')
@@ -318,14 +318,14 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
 
     it('…and so in a reopened life', async () => {
       const a = await aFirstLifeOnAda()
-      starts(CUT - 60_000, { turnsStayOpen: true, accountAfterMs: 60 })
+      starts(CUT - 60_000, { turnsStayOpen: true, accountAfterMs: 120 })
       const sent = await now.host.startAndSend(a, 'build the thing', window)
       expect('notSent' in sent, JSON.stringify(sent)).toBe(false)
       await waitFor(
         () => turnsTheAppCutIn(now.db).read().lives[a]?.launched === itsNewestLaunch(a),
         'the reopened life’s account to be kept',
       )
-      starts(SOON, { accountAfterMs: 60 })
+      starts(SOON, { accountAfterMs: 120 })
       await waitFor(() => continuations(a).length === 1, 'the continuation')
       await settle()
       expect(stateOf(a)).toBe('sent')

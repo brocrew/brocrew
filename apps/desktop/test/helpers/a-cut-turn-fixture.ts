@@ -43,17 +43,17 @@ export const CUT = local(2, 53)
 export const SOON = CUT + 5 * 60_000
 export const TOO_LATE = CUT + 61 * 60_000
 
-export const GAP = 30
-export const ACCOUNT_WAIT = 150
-export const PROGRAM_WAIT = 450
-export const LIMIT_GAP = 350
-export const LIMIT_LOOK = 25
+export const GAP = 60
+export const ACCOUNT_WAIT = 300
+export const PROGRAM_WAIT = 900
+export const LIMIT_GAP = 700
+export const LIMIT_LOOK = 50
 const NOTICE = 'a-turn-the-app-cut'
 
 export const waitFor = (predicate: () => boolean, what: string) =>
   pollUntil(predicate, what, { attempts: 1000, intervalMs: 10 })
 
-export const settle = (): Promise<void> => settleFixtureTurns(4, GAP + 15)
+export const settle = (): Promise<void> => settleFixtureTurns(4, GAP + 30)
 
 export function held(why: string): Held {
   let end = (): void => {}
@@ -243,7 +243,7 @@ export const starts = (
           writeKeptAccounts(providerAccountsFile(folder), kept)
         },
       },
-      accountWaitMs: stops.accountWaitMs ?? ACCOUNT_WAIT,
+      accountWaitMs: ACCOUNT_WAIT,
       startGapMs: GAP,
       aProgramStartsAgainAfterMs: stops.programWaitMs ?? PROGRAM_WAIT,
       limitWakesApartMs: LIMIT_GAP,
