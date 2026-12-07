@@ -410,15 +410,17 @@ jobs:
               originalRun: run.id, originalArtifacts: kept.map((one) => one.id).join(','),
             }))
 
-  recover:
-    name: Draft and publish the release with its original signed files
+  recover-draft:
+    name: Draft the release with its original signed files
     needs: verify-recovery
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    environment: release
     permissions:
       contents: write
       actions: read
+    outputs:
+      id: ${{ steps.draft.outputs.id }}
+      assets: ${{ steps.draft.outputs.assets }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -443,12 +445,28 @@ jobs:
           RECOVERY_PREDECESSOR: ${{ fromJSON(needs.verify-recovery.outputs.verified).predecessor }}
           BROCREW_WINDOWS_SIGNED: 'true'
         run: *draft-release
+
+  recover-publish:
+    name: Publish the recovered draft once the release is approved
+    needs: [verify-recovery, recover-draft]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-desktop
+        with:
+          install: 'false'
       - env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           TAG: ${{ fromJSON(needs.verify-recovery.outputs.verified).tag }}
           RECOVERY_PREDECESSOR: ${{ fromJSON(needs.verify-recovery.outputs.verified).predecessor }}
           RELEASE_SOURCE: ${{ fromJSON(needs.verify-recovery.outputs.verified).source }}
-          DRAFT_ID: ${{ steps.draft.outputs.id }}
-          DRAFT_ASSETS: ${{ steps.draft.outputs.assets }}
+          DRAFT_ID: ${{ needs.recover-draft.outputs.id }}
+          DRAFT_ASSETS: ${{ needs.recover-draft.outputs.assets }}
         run: *publish-release
