@@ -215,6 +215,8 @@ describe('the Connections face', () => {
     expect(f.face.revision('claude', 'claude:sign-in')).toBe(1)
     // No connection named means the built-in key connection.
     expect(f.face.revision('claude')).toBe(0)
+    await f.apiKeys.set('codex', 'sk-fictional-other')
+    expect(f.face.revision('claude')).toBe(0)
     await f.apiKeys.set('claude', 'sk-fictional')
     expect(f.face.revision('claude')).toBe(1)
   })

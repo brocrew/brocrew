@@ -141,6 +141,8 @@ describe('a launch takes only its own connection’s key', () => {
       const launch = await bound(keys)[provider].prepareLaunch('fern', added(provider))
 
       expect(launch.home).toBe(folder)
+      expect(launch.runtime.provider).toBe(provider)
+      expect(existsSync(join(folder, 'auth.json'))).toBe(false)
       expect(existsSync(join(userData, 'provider-homes', 'default', 'fern', 'connections'))).toBe(
         false,
       )
@@ -154,6 +156,8 @@ describe('a launch takes only its own connection’s key', () => {
       await expect(module.prepareLaunch('fern', added(provider))).rejects.toThrow(
         'The selected API key is unavailable',
       )
+      // A refused key makes no folder.
+      expect(existsSync(deriveProviderHome(userData, { profileId: 'fern', provider }))).toBe(false)
       await keys.set(provider, 'fictional-fourth-key', FOUR)
       await keys.remove(provider)
       await expect(module.prepareLaunch('fern', added(provider))).resolves.toBeDefined()

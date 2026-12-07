@@ -102,7 +102,7 @@ function fixture(keys?: ApiKeys, signInHeld = false) {
       ),
     },
     (provider, connectionId) => removedProviderConnection(world.db, provider, connectionId),
-    () => 0,
+    (_provider, connectionId) => connectionId.length,
     { status: (provider, connectionId) => keys!.status(provider, connectionId) },
   )
   host = new RuntimeHost({
@@ -166,6 +166,15 @@ for (const provider of ['claude', 'codex'] as const) {
     } finally {
       rmSync(folder, { recursive: true, force: true })
     }
+  })
+
+  it(`${provider}: a launch carries its connection’s revision, and an unsaved one starts nothing`, async () => {
+    const f = fixture()
+    const added = addProviderConnection(world.db, { provider, name: 'Fictional harbour' })
+
+    expect(await f.door.launch(added.id, 'fern')).toMatchObject({ revision: added.id.length })
+    await expect(f.door.launch(`${provider}:not-saved`, 'fern')).rejects.toThrow()
+    expect(f.launched).toEqual([added.id])
   })
 
   it(`${provider}: a launch says how its connection’s login renews, and a key has none`, async () => {
