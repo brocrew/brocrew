@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import RuntimeScreen from '../../src/renderer/src/components/RuntimeScreen.vue'
 import { combinedPersonsQueue } from '../helpers/combined-persons-queue'
+import { changedAfterTheReadSpacing } from './a-card-on-the-screen.fixture'
 import { mount } from './harness'
 import {
   changed,
@@ -76,8 +77,8 @@ it('keeps saying a list is empty while later reads of it are only behind a write
   const view = await openWaitingOnYou(whole)
   await shows(view, 'work', NOTHING)
   runtime.personsQueue.mockImplementation(partial(true))
-  changed({ what: 'persons' })
+  await changedAfterTheReadSpacing(() => changed({ what: 'persons' }))
   // The badge's mark says the newer answer has landed.
-  await expect.poll(() => view.q('waiting-badge').textContent, { timeout: 10_000 }).toContain('*')
+  await expect.poll(() => view.q('waiting-badge').textContent).toContain('*')
   for (const list of ['work', 'approvals']) await shows(view, list, NOTHING)
 })

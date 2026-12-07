@@ -440,10 +440,13 @@ it('keeps the installed version when an older status reply arrives after an upda
   const f = actionFailures()
   const finishes: ((reply: PluginSettingsReply) => void)[] = []
   f.faults.set('status', () => new Promise((resolve) => finishes.push(resolve)))
+  // The page reads status 5 s after its last read; that timeout is moved on rather than waited out.
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
   const m = mount(PluginsSection, { client: f.client })
   try {
     await vi.waitFor(() => expect(m.all('plugin-update')).toHaveLength(1))
-    await vi.waitFor(() => expect(finishes).toHaveLength(1), { timeout: 7000 })
+    await vi.advanceTimersByTimeAsync(5_000)
+    await vi.waitFor(() => expect(finishes).toHaveLength(1))
     f.faults.set('update', () => ({
       ok: true,
       cards: [{ ...f.cards[0]!, installedVersion: '1.0.2', updateVersion: undefined }],
@@ -458,6 +461,7 @@ it('keeps the installed version when an older status reply arrives after an upda
   } finally {
     for (const finish of finishes) finish({ ok: true, cards: f.cards })
     m.unmount()
+    vi.useRealTimers()
   }
 })
 

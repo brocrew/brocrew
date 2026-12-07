@@ -4,6 +4,7 @@ import { SAVED_DRAFTS } from '../../src/renderer/src/lib/kept-drafts'
 import type { SavedDraft, SavedDrafts } from '../../src/shared/saved-drafts'
 import type { PersonsQuestion } from '../../src/shared/question-contracts'
 import { askedOfAPerson, routedProviderQuestion } from '../helpers/queue-fixtures'
+import { changedAfterTheReadSpacing } from './a-card-on-the-screen.fixture'
 import { mount } from './harness'
 import {
   changed,
@@ -113,11 +114,9 @@ it('keeps the words of a request a read leaves out, for when it is listed again'
   const again = await launch(onDisk, [todo])
   await again.showTodos()
   runtime.questionsForAPerson.mockResolvedValue({ ...walk(), rows: [question(), todo] })
-  changed({ what: 'persons' })
+  await changedAfterTheReadSpacing(() => changed({ what: 'persons' }))
   again.view.q('waiting-pill-questions').click()
-  await expect
-    .poll(() => again.box('question-box')?.value, { timeout: 20_000 })
-    .toBe('Half of a long answer')
+  await expect.poll(() => again.box('question-box')?.value).toBe('Half of a long answer')
   expect(cards(await again.quit())).toEqual(BOTH)
 })
 
