@@ -149,8 +149,8 @@ describe('the title bar’s usage', () => {
     expect(line.title).toContain('Claude · subscription 5-hour usage: 28% used')
     expect(line.title).toContain('Claude · subscription weekly usage: 61% used')
     expect(line.title).toContain('Codex · ChatGPT weekly usage: 35% used')
-    // Only the connection with an agent working has a pill, with its count and highest amount.
-    expect(usagePills(m)).toHaveLength(1)
+    // Each connection with an agent running has a pill, with its working count and highest amount.
+    expect(usagePills(m).map((one) => words(one.querySelector('.pill-count')!))).toEqual(['1', '0'])
     const pill = usagePills(m)[0]!
     expect(pill.dataset['cy']).toBe('usage-pill-claude')
     expect(words(pill.querySelector('.pill-name')!)).toBe('Claude subscription')

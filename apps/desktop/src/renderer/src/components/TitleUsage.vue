@@ -72,7 +72,7 @@ function leave(go: () => void): void {
   <div class="title-usage">
     <div class="pills">
       <button
-        v-for="group in groups.filter((one) => one.working.length > 0)"
+        v-for="group in groups.filter((one) => one.agents.length > 0)"
         :key="group.key"
         type="button"
         class="pill"

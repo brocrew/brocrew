@@ -154,9 +154,11 @@ describe('a pill’s figure', () => {
 })
 
 describe('a pill', () => {
-  it('is drawn only while its connection has an agent working', async () => {
+  it('is drawn while its connection has an agent running, with how many are working', async () => {
+    const counts = (m: Parameters<typeof usagePills>[0]) =>
+      usagePills(m).map((pill) => words(pill.querySelector('.pill-count')!))
     const m = await bar([run('first', 'claude', { state: { is: 'idle' } })])
-    expect(usagePills(m)).toHaveLength(0)
+    expect(counts(m)).toEqual(['0'])
     railFacts().update({ runningConversations: [run('first')] })
     await settle()
     expect(usagePills(m).map((pill) => pill.dataset['cy'])).toEqual(['usage-pill-claude'])
@@ -164,9 +166,12 @@ describe('a pill', () => {
       runningConversations: [run('first', 'claude', { state: { is: 'needs-you' } })],
     })
     await settle()
-    expect(usagePills(m)).toHaveLength(0)
+    expect(counts(m)).toEqual(['0'])
     // The connection keeps its card, which says none of its agents is working.
     expect(words(m.q('usage-card-claude').querySelector('.count')!)).toBe('None working')
+    railFacts().update({ runningConversations: [] })
+    await settle()
+    expect(usagePills(m)).toHaveLength(0)
   })
 
   it('opens the panel at its own card, and the arrow opens it with every card closed', async () => {

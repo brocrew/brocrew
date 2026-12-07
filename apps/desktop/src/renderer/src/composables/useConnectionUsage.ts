@@ -20,7 +20,7 @@ import { useWhoCalledWhom, type RunningConversation } from './useWhoCalledWhom'
 
 /**
  * Each connection that is set up or has agents running now: its windows, its agents and which of
- * them are working. The title bar draws a pill for each one working, and its panel a card for each. Providers are
+ * them are working. The title bar draws a pill for each one with an agent running, and its panel a card for each. Providers are
  * iterated and never named (`provider-neutrality.test.ts`).
  *
  * The readings are the window's own (`useProviderUsage`), read on a notice and never polled; the

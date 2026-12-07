@@ -28,7 +28,7 @@ export function connectionCards(m: Mounted): HTMLDetailsElement[] {
   return [...m.host.querySelectorAll<HTMLDetailsElement>('details[data-cy^="usage-card-"]')]
 }
 
-/** Every pill in the title bar: one per connection with an agent working. */
+/** Every pill in the title bar: one per connection with an agent running. */
 export function usagePills(m: Mounted): HTMLButtonElement[] {
   return [...m.host.querySelectorAll<HTMLButtonElement>('button[data-cy^="usage-pill-"]')]
 }

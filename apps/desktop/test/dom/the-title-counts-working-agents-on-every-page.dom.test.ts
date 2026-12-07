@@ -228,7 +228,10 @@ describe('working counts in the title bar', () => {
     ]
     const { m } = await windowWith(rows)
     expect(fullText(m)).toContain('0 working of 6 agents open')
-    expect(usagePills(m)).toHaveLength(0)
+    expect(usagePills(m).map((pill) => words(pill.querySelector('.pill-count')!))).toEqual([
+      '0',
+      '0',
+    ])
     expect(cardCounts(m)).toEqual([
       'Claude subscription: None working',
       'Codex ChatGPT · subscription: None working',
@@ -515,12 +518,8 @@ describe('working counts in the title bar', () => {
       expect(arrow.getAttribute('aria-label')).toBe(description)
       await drawnReady()
       const pills = usagePills(m)
-      expect(pills).toHaveLength(working ? 2 : 0)
-      if (working)
-        expect(pills.map((pill) => words(pill.querySelector('.pill-usage')!))).toEqual([
-          '61%',
-          '35%',
-        ])
+      expect(pills).toHaveLength(2)
+      expect(pills.map((pill) => words(pill.querySelector('.pill-usage')!))).toEqual(['61%', '35%'])
       const memory = m.q('app-usage-memory')
       expect(words(memory)).toBe('800 MB')
       const title = m.q('window-title').getBoundingClientRect()
