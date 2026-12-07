@@ -234,6 +234,42 @@ describe('standing-rule history gains an unknown author during an upgrade', () =
   })
 })
 
+describe('a connection gains an empty description during an upgrade', () => {
+  const legacy = {
+    id: 'claude:sign-in',
+    provider: 'claude',
+    name: 'subscription',
+    auth_method: 'sign-in',
+    enabled: 1,
+  }
+  const compare = (before, after) =>
+    rowsPreserved({ provider_connection: before }, { provider_connection: after }, undefined, {
+      provider_connection: ['id'],
+    })
+
+  it('accepts only the null description added to old rows, and still reports any other change', () => {
+    expect(compare([legacy], [{ ...legacy, description: null }])).toEqual({ lost: [], added: {} })
+    expect(compare([legacy], [{ ...legacy, description: null, name: 'Changed' }]).lost).toEqual([
+      { table: 'provider_connection', row: '["claude:sign-in"]', changed: ['name'] },
+    ])
+    expect(compare([legacy], [{ ...legacy, description: 'A made-up note' }]).lost).toEqual([
+      { table: 'provider_connection', row: '["claude:sign-in"]', changed: ['description'] },
+    ])
+  })
+
+  it('continues to compare a recorded description and a missing description column exactly', () => {
+    const recorded = { ...legacy, description: 'A made-up note' }
+    expect(compare([recorded], [{ ...recorded }]).lost).toEqual([])
+    expect(compare([recorded], [{ ...recorded, description: null }]).lost).toEqual([
+      { table: 'provider_connection', row: '["claude:sign-in"]', changed: ['description'] },
+    ])
+    expect(compare([{ ...legacy, description: null }], [legacy]).lost).toEqual([
+      { table: 'provider_connection', row: '["claude:sign-in"]', changed: ['description'] },
+    ])
+    expect(compare([legacy], [{ ...legacy }]).lost).toEqual([])
+  })
+})
+
 describe('memory history gains an unknown restoration source during an upgrade', () => {
   const legacy = {
     id: 'memory-lark-1',
