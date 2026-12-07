@@ -1,6 +1,6 @@
 import type { TranscriptEvent } from '../../src/shared/conversation-events'
 import { nextTick } from 'vue'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import ChildWorkViewer from '../../src/renderer/src/components/ChildWorkViewer.vue'
 import ConversationPane from '../../src/renderer/src/components/ConversationPane.vue'
 import type {
@@ -19,13 +19,15 @@ import { mount, paneProps, record, unmountAll } from './harness'
  * composer is drawn and what it says; only a real browser can press its button, type into it, or let
  * two seconds pass. `169`'s rule is what makes that split matter: a control that LOOKS disabled and
  * acts anyway is the exact defect, and a string assertion cannot tell the two apart.
- *
- * ⚠️ **The timers are real.** These tests wait on the component's own 2 s interval rather than
- * mocking it, because what is being asserted is that the interval exists, fires, and STOPS — and a
- * fake clock would prove the first two about a component that never scheduled anything.
  */
 
-afterEach(unmountAll)
+// The viewer's follow interval is faked from before the mount, and a case moves it on at once. A
+// viewer that never schedules it, or never clears it, still goes red.
+beforeEach(() => void vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] }))
+afterEach(() => {
+  unmountAll()
+  vi.useRealTimers()
+})
 
 const CHILD = '01a05f65-acd4-7973-a576-10bf559433b9'
 
@@ -96,6 +98,12 @@ const settle = async (ms = 0): Promise<void> => {
   await nextTick()
   await Promise.resolve()
   await nextTick()
+}
+
+/** `ms` of the follow's interval, at once. */
+const followFor = async (ms: number): Promise<void> => {
+  await vi.advanceTimersByTimeAsync(ms)
+  await settle()
 }
 
 const box = (view: ReturnType<typeof mount>): HTMLTextAreaElement =>
@@ -203,7 +211,7 @@ describe('296 · the follow', () => {
     const first = talk.counts()
     expect(first.refreshes, 'the viewer read once on mount').toBeGreaterThanOrEqual(1)
     // Just past two ticks of the component's own interval.
-    await settle(4_500)
+    await followFor(4_500)
     const later = talk.counts()
     expect(later.refreshes, 'the record was not re-read').toBeGreaterThan(first.refreshes)
     expect(later.reads, 'the child was not asked about again').toBeGreaterThan(first.reads)
@@ -212,11 +220,11 @@ describe('296 · the follow', () => {
   it('⛔ and STOPS when the viewer closes — a timer nobody clears is a leak', async () => {
     const talk = viewer({})
     await settle(50)
-    await settle(2_500)
+    await followFor(2_500)
     const atClose = talk.counts()
     expect(atClose.refreshes).toBeGreaterThan(1)
     talk.view.unmount()
-    await settle(4_500)
+    await followFor(4_500)
     expect(talk.counts().refreshes, 'the interval kept firing after the component was gone').toBe(
       atClose.refreshes,
     )
@@ -229,7 +237,7 @@ describe('296 · the follow', () => {
     // or not anything can be said to it — which is 296's own correction to its brief.
     const talk = viewer({ state: () => ({ ok: false, reason: 'unsupported' }) })
     await settle(50)
-    await settle(4_500)
+    await followFor(4_500)
     const counts = talk.counts()
     expect(counts.reads, 'the unanswerable question was asked more than once').toBe(1)
     expect(counts.refreshes, 'the follow stopped along with the asking').toBeGreaterThan(1)
@@ -246,7 +254,7 @@ describe('296 · the follow', () => {
     })
     await settle(50)
     expect(note(talk.view)).toContain('No reply. Message delivery unconfirmed.')
-    await settle(6_500)
+    await followFor(6_500)
     // It recovered on its own, which is the whole reason this one is not latched.
     expect(note(talk.view)).toContain('idle')
     expect(talk.counts().reads).toBeGreaterThan(2)
@@ -344,7 +352,7 @@ describe('296 · a refresh that lands late must not overwrite a different child'
 
     // Let the follow start an A refresh, then hold it open and open B on top.
     releaseA = () => {}
-    await settle(2_300)
+    await followFor(2_300)
     opens[1]!.dispatchEvent(new MouseEvent('click', { bubbles: true }))
     await settle(50)
     const showingB = view.host.querySelector('[data-cy=child-work-viewer]')?.textContent ?? ''
@@ -381,7 +389,7 @@ describe('296 · a record with no channel is the pre-296 viewer, exactly', () =>
     expect(view.host.querySelectorAll('textarea').length).toBe(0)
     // ⚠️ `onRefresh` alone still follows — that is the Claude case, and it is deliberate: the record
     // grows for both providers, and only the direction BACK is asymmetric.
-    await settle(2_500)
+    await followFor(2_500)
     expect(refreshes).toBeGreaterThan(1)
   })
 })
