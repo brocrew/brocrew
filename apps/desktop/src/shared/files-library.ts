@@ -204,7 +204,7 @@ export function libraryMatches(fields: readonly string[], tokens: readonly strin
   return tokens.every((token) => text.includes(token))
 }
 const collator = new Intl.Collator('en', { usage: 'sort', sensitivity: 'variant', numeric: false })
-export function scalarCompare(left: string, right: string): number {
+function scalarCompare(left: string, right: string): number {
   const a = [...left],
     b = [...right]
   for (let i = 0; i < Math.min(a.length, b.length); i++) {

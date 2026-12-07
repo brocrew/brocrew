@@ -372,7 +372,7 @@ export type InstructionEnding = (typeof INSTRUCTION_ENDINGS)[number]
  * ⛔ **What each ending MEANS, rendered from the word** (standing rule 8) — and every sentence is
  * about what happened to the PROPOSAL rather than about what the rules now say.
  */
-export const ENDING_MEANS: Readonly<Record<InstructionEnding, string>> = {
+const ENDING_MEANS: Readonly<Record<InstructionEnding, string>> = {
   approved: 'you approved it, and it is now a version',
   refused: 'you refused it, and nothing was written',
   superseded: 'you saved your own version while this was waiting, so it was taken down',

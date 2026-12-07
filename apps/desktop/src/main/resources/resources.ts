@@ -29,7 +29,7 @@ import { prepareResourceClone } from './resource-clone'
 /** Input and result files are atomically kept at `resources/<sha256>/<name>`. */
 
 /** The directory under Electron's `userData` that holds every resource. */
-export const RESOURCES_DIRNAME = 'resources'
+const RESOURCES_DIRNAME = 'resources'
 
 /**
  * ⚑ **The resources tree, inside `userData`** — the one place this app writes a resource, and the

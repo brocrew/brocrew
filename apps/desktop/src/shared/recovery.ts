@@ -83,7 +83,7 @@ export type InstalledFile =
   | { readonly live: string; readonly present: false }
 
 /** A live file as a restore set it aside: there with these bytes, or not there. */
-export type PreservedFile = InstalledFile
+type PreservedFile = InstalledFile
 
 /** One conversation in the restored copy. */
 export interface HistoryConversation {

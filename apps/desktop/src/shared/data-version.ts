@@ -13,7 +13,7 @@ export interface PublicationEpoch {
   readonly reason?: 'resync'
 }
 
-export type Population =
+type Population =
   'listing' | 'states' | 'waits' | 'forest' | 'persons' | 'roster' | 'files' | 'cast'
 
 export type Coverage = {

@@ -54,7 +54,7 @@ import {
   type WhatTheReadIsHanded,
 } from './given-input-details'
 
-export { readNow, toolsetFingerprint, type WhatTheReadIsHanded } from './given-input-details'
+export { toolsetFingerprint, type WhatTheReadIsHanded } from './given-input-details'
 export { aLaunchRecordIn } from './given-launch-record'
 
 /**

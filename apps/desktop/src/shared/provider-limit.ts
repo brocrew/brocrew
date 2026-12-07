@@ -313,14 +313,8 @@ export interface ProviderTakingWork {
  * to work. ⚑ **Since `HO-080` §2 the band draws ONE row per PROVIDER**, so
  * `ProviderCondition.key` is the provider's own name and this is no longer what a `v-for`
  * reconciles by.
- *
- * ⚠️ **So nothing outside this module spells it today, and that is stated rather than dressed up.**
- * ⛔ It stays exported for two reasons that are not *a caller needs it*: it is the module's answer
- * to *what is ONE wall*, which is the subject `HO-080` §1.2 rules on — *a wall must name what it
- * blocks precisely enough that a success can disprove it* — and un-exporting it would be a second
- * change riding on a behaviour change, which `533 M4` anchors on besides.
  */
-export const providerLimitKey = (seen: ProviderLimitSeen): string =>
+const providerLimitKey = (seen: ProviderLimitSeen): string =>
   `${seen.provider} ${seen.window}${seen.account === undefined ? '' : ` ${seen.account}`}`
 
 /**

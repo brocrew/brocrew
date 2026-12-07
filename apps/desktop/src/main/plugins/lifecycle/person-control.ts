@@ -77,7 +77,7 @@ const Request = z.discriminatedUnion('kind', [
   }),
   z.strictObject({ kind: z.literal('detach') }),
 ])
-export const ProjectionChange = z.strictObject({
+const ProjectionChange = z.strictObject({
   pluginId: id,
   before: ProjectionReceipt.nullable(),
   receipt: ProjectionReceipt.nullable(),

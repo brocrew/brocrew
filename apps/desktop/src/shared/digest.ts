@@ -437,7 +437,7 @@ export type DigestRead = Omit<LedgerWalk<never>, 'rows'>
  * 🔴 **The digest for one window, over every conversation one of this app's agents holds** (438; one
  * list since D-016). ⛔ A pure function of the rows and the window.
  */
-export interface WindowDigest {
+interface WindowDigest {
   /**
    * How many conversations the read covered.
    *

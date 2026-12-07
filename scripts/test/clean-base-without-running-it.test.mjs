@@ -140,7 +140,7 @@ describe('the source census — a new durable write under userData must not slip
     expect(sharedSkills).toContain("export const OFF_SKILLS_DIRNAME = 'skills-off'")
     expect(sharedSkills).toContain("export const SKILLS_CONVERSION_FILE = 'skills-conversion.json'")
     expect(code('apps/desktop/src/main/resources/resources.ts')).toContain(
-      "export const RESOURCES_DIRNAME = 'resources'",
+      "const RESOURCES_DIRNAME = 'resources'",
     )
     const before0218 = code('apps/desktop/src/main/database/sqlite/workspace/side-file-import.ts')
     for (const name of [
@@ -288,7 +288,7 @@ describe('the manifest agrees with the product it is a manifest of', () => {
 
   it('the path-segment rule is the one the app validates ids with', () => {
     const profile = code('apps/desktop/src/shared/profile-name.ts')
-    expect(profile).toContain('export const PATH_SEGMENT_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]*$/')
+    expect(profile).toContain('const PATH_SEGMENT_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]*$/')
     expect(profile).toContain('export const PATH_SEGMENT_MAX_LENGTH = 64')
     expect(PATH_SEGMENT.source).toBe('^[A-Za-z0-9][A-Za-z0-9._-]*$')
     expect(PATH_SEGMENT_MAX).toBe(64)

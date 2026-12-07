@@ -20,9 +20,9 @@ export interface PluginInstructionSource {
   instructionCatalogue(): readonly PluginInstructionEntry[] | null
 }
 export const PLUGINS_HEADING = 'Plugins'
-export const PLUGIN_SUGGESTION =
+const PLUGIN_SUGGESTION =
   'When an available plugin would help, suggest it; the person installs it in Settings → Plugins.'
-export const PLUGIN_TRUST = 'Plugins run with your computer user’s rights; they are not sandboxed.'
+const PLUGIN_TRUST = 'Plugins run with your computer user’s rights; they are not sandboxed.'
 
 const line = (value: unknown, maximum: number): value is string =>
   typeof value === 'string' &&

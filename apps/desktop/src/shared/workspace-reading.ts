@@ -206,7 +206,7 @@ interface CountTaken {
  * asterisk: *at most this many were not read*. ⛔ A surface may say the count is short; it may not
  * say how many things are missing.
  */
-export interface CountShort {
+interface CountShort {
   readonly counted: 'short'
   readonly count: number
   readonly unread: number

@@ -66,7 +66,7 @@ export function externalMcpServerRowId(name: string): string {
  * ⚑ **A compatibility policy and not a claim about the alphabet.** {@link isPathSegment} admits
  * `_`, and one underscore is fine; the measured incompatibility is exactly two of them adjacent.
  */
-export const EXTERNAL_MCP_FORBIDDEN_IN_A_NAME = '__'
+const EXTERNAL_MCP_FORBIDDEN_IN_A_NAME = '__'
 
 /** How to say the name rule, once, wherever a bad one has to be explained. */
 export const EXTERNAL_MCP_NAME_RULE = `${PATH_SEGMENT_SHAPE_RULE}, and never two underscores together`

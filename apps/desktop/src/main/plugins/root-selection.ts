@@ -15,7 +15,7 @@ import { pluginSocketsPlaceable } from './socket-path'
 import { refuse } from './supervisor/protocol'
 
 const Slot = z.string().regex(/^[a-z][a-z0-9]{0,5}$/)
-export const Marker = z.strictObject({ format: z.literal(1), slot: Slot })
+const Marker = z.strictObject({ format: z.literal(1), slot: Slot })
 const Pins = z.strictObject({
   format: z.literal(1),
   selections: z

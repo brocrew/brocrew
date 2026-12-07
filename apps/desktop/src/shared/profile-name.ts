@@ -8,7 +8,7 @@
  * tell you the value is wrong BEFORE sending it and the boundary can reject it with the exact
  * same rule. Two copies of this would drift, and the drift would be silent.
  */
-export const PATH_SEGMENT_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
+const PATH_SEGMENT_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
 export const PATH_SEGMENT_MAX_LENGTH = 64
 
 /**

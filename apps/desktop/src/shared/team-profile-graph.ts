@@ -108,7 +108,7 @@ const configured = z
           ? c.provider !== null && c.model !== null && c.model.trim().length > 0
           : true,
   )
-export const graphNode = z
+const graphNode = z
   .strictObject({
     id,
     createdAt: graphEpoch,
