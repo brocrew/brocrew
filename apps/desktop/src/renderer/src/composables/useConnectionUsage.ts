@@ -68,7 +68,7 @@ export interface UsageTotals {
   readonly unmeasured: string | null
 }
 
-const isWorking = (row: RunningConversation): boolean =>
+export const isWorking = (row: RunningConversation): boolean =>
   row.state.is === 'active' || row.state.is === 'in-the-background'
 
 /** The provider's reading for a window; one the provider named a bucket for is not the window. */

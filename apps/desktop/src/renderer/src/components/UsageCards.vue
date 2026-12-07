@@ -1,13 +1,12 @@
 <script setup lang="ts">
 import { computed, useId } from 'vue'
 import type { ConnectionUsage, UsageTotals } from '../composables/useConnectionUsage'
-import { useWhoCalledWhom, type RunningConversation } from '../composables/useWhoCalledWhom'
-import { byConversation } from '../../../shared/what-is-being-done'
-import { formatTokens } from '../lib/context-meter'
+import { useWhoCalledWhom } from '../composables/useWhoCalledWhom'
 import { agoWords } from '../lib/clock'
 import { isNotCurrent, usageWindowLine } from '../lib/usage-limit'
 import ProviderLabel from './ProviderLabel.vue'
 import UsageWindows from './UsageWindows.vue'
+import AgentRows from './AgentRows.vue'
 
 /**
  * The usage panel: how many agents work, then one card per connection with agents open. A closed
@@ -30,32 +29,6 @@ const emit = defineEmits<{
 const cast = useWhoCalledWhom()
 /** One name for the cards' disclosures, so opening one closes another. */
 const disclosures = `usage-card-${useId()}`
-
-const listed = computed(
-  () => new Map((cast.listedConversations.value ?? []).map((row) => [row.sessionId, row])),
-)
-const atWork = computed(() =>
-  cast.atWork.value === null ? null : byConversation(cast.atWork.value),
-)
-
-/** The tokens a conversation holds, or null where none has been reported. */
-function contextOf(conversation: string): number | null {
-  const reading = atWork.value?.get(conversation)?.context
-  return reading === null || reading === undefined || reading.kind === 'unknown'
-    ? null
-    : reading.used
-}
-
-function rowsOf(working: readonly RunningConversation[]) {
-  return working
-    .map((row) => ({
-      ...row,
-      who: listed.value.get(row.sessionId)?.label ?? 'Conversation',
-      label: listed.value.get(row.sessionId)?.named?.label ?? null,
-      context: contextOf(row.sessionId),
-    }))
-    .sort((a, b) => (b.context ?? -1) - (a.context ?? -1))
-}
 
 const readAt = computed(() => {
   const times = props.groups.flatMap((group) => group.windows.map((window) => window.reading.at))
@@ -176,29 +149,12 @@ function toggled(key: string, event: Event): void {
         focusable
       />
 
-      <p v-if="group.working.length === 0" class="quiet">No conversations working</p>
-      <div v-else class="working">
-        <div class="row labels" aria-hidden="true">
-          <span>Working now</span><span>Model</span><span>Effort</span><span>Context</span>
-        </div>
-        <button
-          v-for="row in rowsOf(group.working)"
-          :key="row.sessionId"
-          type="button"
-          class="row"
-          title="Open the conversation"
-          :disabled="cast.goTo.value === null"
-          :data-cy="`usage-row-${row.sessionId}`"
-          @click="emit('open', row.sessionId)"
-        >
-          <span class="who">
-            <strong>{{ row.who }}</strong> <code v-if="row.label">{{ row.label }}</code>
-          </span>
-          <code>{{ row.model ?? '—' }}</code>
-          <span>{{ row.reasoningEffort ?? '—' }}</span>
-          <span>{{ row.context === null ? '—' : formatTokens(row.context) }}</span>
-        </button>
-      </div>
+      <AgentRows
+        :agents="group.working"
+        heading="Working now"
+        none="No conversations working"
+        @open="(id) => emit('open', id)"
+      />
     </details>
   </div>
 
@@ -306,35 +262,8 @@ summary {
   margin-left: auto;
 }
 
-.fact,
-.working {
+.fact {
   font-size: var(--type-caption);
-}
-
-.working {
-  display: grid;
-  margin-top: var(--space-5);
-}
-
-.row {
-  display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr);
-  gap: var(--space-4);
-  padding: var(--space-2) var(--space-3);
-  border: 0;
-  border-radius: var(--radius-xs);
-  background: transparent;
-  color: var(--text);
-  font: inherit;
-  text-align: left;
-}
-
-button.row:hover:enabled {
-  background: var(--wash-4);
-}
-
-.labels {
-  color: var(--muted);
 }
 
 .connections {
