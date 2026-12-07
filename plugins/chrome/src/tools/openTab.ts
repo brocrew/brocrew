@@ -20,7 +20,11 @@ export const openTab: ToolDef = {
   spec: {
     name: 'open_tab',
     description:
-      'Open a background tab at a URL or absolute local path. Returns tabId, windowId and the requested URL once placed. The initial title is empty while the page loads. Use wait_for for the URL or content you need. windowOf selects an existing tab’s window and fails clearly if the helper cannot place it there; it never opens elsewhere as a fallback. Otherwise use Chrome’s most recently active available window. Chrome is never brought forward. newWindow:true opens a separate window.',
+      'Open a background tab at a URL or absolute local path. Returns tabId, windowId and the requested URL once placed. The initial title is empty while the page loads. Use wait_for for the URL or content you need. windowOf selects an existing tab’s window and fails clearly if the helper cannot place it there; it never opens elsewhere as a fallback. Otherwise use Chrome’s most recently active available window. ' +
+      (process.platform === 'darwin'
+        ? 'Starting a profile may bring Chrome forward.'
+        : 'Chrome is never brought forward.') +
+      ' newWindow:true opens a separate window.',
     props: {
       profile: profileName,
       url,

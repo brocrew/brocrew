@@ -11,7 +11,7 @@ import {
 } from '../browser/processes.js'
 
 export type ChromeState = 'ended' | 'live' | 'unknown'
-const PROCESS_LIST_TIMEOUT_MS = 10000
+export const PROCESS_LIST_TIMEOUT_MS = 10000
 const listingCommand = (win: boolean): [string, string[]] =>
   win
     ? ['powershell', ['-NoProfile', '-NonInteractive', '-Command', WINDOWS_LIST_SCRIPT]]

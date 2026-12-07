@@ -480,6 +480,7 @@ function draw(snapshot) {
     heading.append(name, ...key, state, actions)
     const summary = [
       ...(profile.shared ? [`On in ${(profile.onIn ?? []).join(', ') || 'no workspaces'}`] : []),
+      ...(profile.reservedIn ? [`Reserved in ${profile.reservedIn}`] : []),
       ...(tabCount ? [tabCount === 1 ? '1 open tab' : `${tabCount} open tabs`] : []),
     ]
     if (summary.length) {

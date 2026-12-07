@@ -1,9 +1,58 @@
-import { inspectChrome, readChromeProcessList, type ChromeState } from './chromeLiveness.js'
+import { setTimeout as delay } from 'node:timers/promises'
+import {
+  inspectChrome,
+  PROCESS_LIST_TIMEOUT_MS,
+  readChromeProcessList,
+  type ChromeState,
+} from './chromeLiveness.js'
 import type { Liveness, ProcessIdentity } from './sharedLock.js'
+import { SharedRegistryBusyError } from './sharedLock.js'
+import type { SharedLeaseHandle } from './sharedTypes.js'
 
 interface Reservation {
   name: string
   lease: ProcessIdentity & { token: string }
+}
+
+export function sharedLeaseHandle(
+  dir: () => string,
+  publish: (timeout?: number) => void,
+  chromeState?: (dir: string) => ChromeState,
+): SharedLeaseHandle {
+  const mac = process.platform === 'darwin'
+  let released = false
+  const finish = (timeout?: number) => {
+    if (!released) publish(timeout)
+    released = mac
+    return true
+  }
+  const release = () => released || ((chromeState ?? inspectChrome)(dir()) === 'ended' && finish())
+  if (!mac) return { release }
+  return {
+    release,
+    async releaseAfterExit(signal) {
+      let ended = false
+      while (!released && !signal.aborted) {
+        if (!ended) {
+          const folder = dir()
+          const budget = AbortSignal.any([signal, AbortSignal.timeout(PROCESS_LIST_TIMEOUT_MS)])
+          const listing = chromeState ? null : await readChromeProcessList(budget)
+          const state = chromeState?.(folder) ?? inspectChrome(folder, { list: () => listing })
+          ended = state === 'ended'
+        }
+        if (ended && !signal.aborted) {
+          try {
+            return finish(0)
+          } catch (error) {
+            if (!(error instanceof SharedRegistryBusyError)) throw error
+          }
+        }
+        if (!released && !signal.aborted)
+          await delay(250, undefined, { signal, ref: false }).catch(() => undefined)
+      }
+      return released
+    },
+  }
 }
 
 export async function endedProfileLeases(

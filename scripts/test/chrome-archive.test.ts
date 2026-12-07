@@ -246,9 +246,10 @@ describe('Chrome release fixture', () => {
         expect(await liveGroupMembers(ready.serverPid)).toContain(ids!.child)
         expect(await child.stop()).toEqual({ exited: true })
         expect(await child.exited).toEqual({ exited: true })
-        expect(await liveGroupMembers(ready.serverPid)).toEqual([])
+        // The host can remove a proven run while the process listing is in flight.
         const receipt = JSON.parse(fs.readFileSync(child.receiptPath, 'utf8'))
         expect(receipt).toMatchObject({ runId: child.runId, exited: true })
+        expect(await liveGroupMembers(ready.serverPid)).toEqual([])
         await opening
       } finally {
         if (host) expect(await host.stop()).toEqual({ exited: true })

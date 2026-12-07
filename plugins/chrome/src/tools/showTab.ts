@@ -4,6 +4,7 @@ import type { ToolDef, ToolDeps } from './common.js'
 const WATCH_MS = 6 * 60 * 60 * 1000
 const watched = new WeakMap<object, Set<string>>()
 export function watchWindow(deps: Pick<ToolDeps, 'browser' | 'logger'>, profile: string): void {
+  if (process.platform === 'darwin') return
   const state = deps.browser.state(profile)
   if (!state) return
   const key = `${profile}:${state.generation}`
