@@ -151,7 +151,7 @@ export async function stateOnTheKey(seams: ClaudeKeySeams, signal?: AbortSignal)
 }
 
 /** A saved key that cannot be opened is said as the launch's missing sign-in. */
-export async function readClaudeKey(
+async function readClaudeKey(
   read: (() => string | null | Promise<string | null>) | undefined,
 ): Promise<string | null> {
   try {

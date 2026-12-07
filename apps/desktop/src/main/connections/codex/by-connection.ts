@@ -142,19 +142,16 @@ export async function prepareCodexLaunch(
   seams: CodexConnectionSeams,
   runtimeFor: (prepared: PreparedConnection<CodexStart>) => AgentRuntime,
   profileId: string,
-  connection?: ProviderConnection,
+  connection: ProviderConnection,
 ): Promise<{ readonly home: string; readonly runtime: AgentRuntime }> {
   const on = (folder: string, start: CodexStart) => ({
     home: folder,
-    runtime: runtimeFor({ connectionId: connection?.id ?? '', revision: 0, folder, start }),
+    runtime: runtimeFor({ connectionId: connection.id, revision: 0, folder, start }),
   })
-  const reader = seams.home.key
   // The saved key is read before any folder is made, and a refused one creates nothing.
-  const found =
-    connection?.authMethod === 'sign-in'
-      ? null
-      : await readCodexKey(async () => (await reader?.current(connection?.id)) ?? null)
-  if (connection?.authMethod === 'api-key' || found !== null) {
+  if (connection.authMethod === 'api-key') {
+    const reader = seams.home.key
+    const found = await readCodexKey(async () => (await reader?.current(connection.id)) ?? null)
     const start = await codexApiKey().prepare({
       record: connection,
       folder: '',

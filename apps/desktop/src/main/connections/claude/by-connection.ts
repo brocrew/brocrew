@@ -13,7 +13,7 @@ import {
 import type { PreparedConnection, ProviderHomePaths } from '@brobot2/runtime/provider-module'
 import type { ProviderConnection } from '@brobot2/shared'
 import { ApiKeyUnreadableError } from '../../../shared/api-key-error'
-import { claudeApiKey, NOT_A_SIGN_IN, readClaudeKey, stateOnTheKey } from './api-key'
+import { claudeApiKey, NOT_A_SIGN_IN, stateOnTheKey } from './api-key'
 import {
   askedOnceAMoment,
   checkClaudeLogin,
@@ -170,20 +170,16 @@ export async function prepareClaudeLaunch(
   seams: ClaudeConnectionSeams,
   runtimeFor: (prepared: PreparedConnection<ClaudeStart>) => AgentRuntime,
   profileId: string,
-  connection?: ProviderConnection,
+  connection: ProviderConnection,
 ): Promise<{ readonly home: string; readonly runtime: AgentRuntime }> {
   const readKey = seams.runtime.key ?? seams.home.key
-  const signIn = connection?.authMethod === 'sign-in'
-  const selectedByConnection = connection?.authMethod === 'api-key'
-  // With no recorded connection the saved key is read once here, and decides the kind.
-  const found = signIn || selectedByConnection ? null : await readClaudeKey(readKey)
-  const itsKey = (): string | null | Promise<string | null> => readKey?.(connection?.id) ?? null
+  const keyed = connection.authMethod === 'api-key'
+  const itsKey = (): string | null | Promise<string | null> => readKey?.(connection.id) ?? null
   const kindSeams = {
     programFound: seams.home.programFound,
     login: seams.home.login,
     renewLogin: seams.auth.renewLogin,
   }
-  const keyed = selectedByConnection || Boolean(found)
   const kind = keyed ? claudeApiKey(kindSeams) : claudeSubscription(kindSeams)
   const start = await kind.prepare({
     record: connection,
@@ -191,7 +187,7 @@ export async function prepareClaudeLaunch(
     get folder() {
       return paths.homeOf(profileId)
     },
-    secret: selectedByConnection ? itsKey : () => found,
+    secret: keyed ? itsKey : () => null,
   })
   const folder = await prepareClaudeHome(prepareFolder, profileId, {
     ...seams.home,
@@ -206,7 +202,7 @@ export async function prepareClaudeLaunch(
         )),
   })
   const runtime = runtimeFor({
-    connectionId: connection?.id ?? '',
+    connectionId: connection.id,
     revision: 0,
     folder,
     start: { ...start, whyNoLogin: whyNoLoginFor(seams.runtime) },

@@ -66,7 +66,7 @@ it('Codex home preparation uses the once-selected method instead of a newly save
         auth: { command: () => '/fictional/codex' },
       },
     ).access
-    const prepared = await module.prepareLaunch(profile, connection)
+    const prepared = await module.prepareLaunch(profile, connection!)
     return { home: prepared.home, runtime: f.create(provider) }
   })
   const created = await host.createSession(
@@ -583,7 +583,7 @@ for (const gesture of ['save', 'check', 'sibling launch', 'earlier sibling launc
       },
     )
     f.prepared.mockImplementation(async (_provider, profile, connection) => {
-      const launch = await modules.codex.prepareLaunch(profile, connection)
+      const launch = await modules.codex.prepareLaunch(profile, connection!)
       expect(launch.runtime).toBeInstanceOf(CodexRuntime)
       if (profile === 'fern' && connection?.authMethod === 'sign-in') {
         expect(modeIn(launch.home)).toBe('chatgpt')

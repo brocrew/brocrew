@@ -85,7 +85,17 @@ function modelListLaunch(run: Run, key: string | null = null) {
       login: async () => parseClaudeOAuthToken(store.login, Date.now())?.accessToken ?? null,
     },
   }).access
-  return claude.prepareLaunch('fern')
+  const authMethod = key === null ? 'sign-in' : 'api-key'
+  return claude.prepareLaunch('fern', {
+    id: `claude:${authMethod}`,
+    provider: 'claude',
+    name: authMethod,
+    authMethod,
+    credentialSource: key === null ? 'provider-sign-in' : 'provider-api-key',
+    baseUrl: null,
+    enabled: true,
+    contractVersion: 1,
+  })
 }
 
 beforeEach(() => {

@@ -84,20 +84,20 @@ const signInFile = () => readFileSync(join(home, 'auth.json'), 'utf8')
 
 it('a launch on a saved key, and one after the key is removed, leave the sign-in file as it was', async () => {
   const f = workspace()
-  await f.module.prepareLaunch('willow')
+  await f.module.prepareLaunch('willow', connection('api-key'))
   expect(signInFile()).toBe(SUBSCRIPTION)
   f.removeTheKey()
-  await f.module.prepareLaunch('willow')
+  await f.module.prepareLaunch('willow', connection('sign-in'))
   expect(signInFile()).toBe(SUBSCRIPTION)
   expect(f.change).not.toHaveBeenCalled()
   expect(startedOn).toEqual([KEY, undefined])
 })
 
-it('a launch with no recorded connection starts on the key as it is at that launch', async () => {
+it('a launch on the key connection starts on the key as it is at that launch', async () => {
   const f = workspace()
-  await f.module.prepareLaunch('willow')
+  await f.module.prepareLaunch('willow', connection('api-key'))
   f.replaceTheKey('fictional-moss-key')
-  await f.module.prepareLaunch('willow')
+  await f.module.prepareLaunch('willow', connection('api-key'))
   expect(startedOn).toEqual([KEY, 'fictional-moss-key'])
 })
 

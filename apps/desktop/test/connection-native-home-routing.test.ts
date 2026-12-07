@@ -112,7 +112,8 @@ for (const provider of ['claude', 'codex'] as const) {
     )
     expect(provision).not.toHaveBeenCalled()
     home.mockClear()
-    expect((await modules[provider].prepareLaunch('fern')).home).toBe(legacy)
+    const signIn = connection(provider, `${provider}:sign-in`, 'sign-in')
+    expect((await modules[provider].prepareLaunch('fern', signIn)).home).toBe(legacy)
     expect(home).toHaveBeenCalledExactlyOnceWith('fern')
   })
 }

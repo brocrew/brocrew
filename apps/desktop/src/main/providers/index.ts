@@ -330,7 +330,7 @@ export function bindClaudeModule(paths: ProviderHomePaths, seams: ClaudeModuleSe
   return {
     module: { ...provider, authPolicy: providerAuthPolicies.claude } satisfies ProviderModule,
     access: {
-      prepareLaunch: (profileId, connection?) =>
+      prepareLaunch: (profileId, connection) =>
         prepareClaudeLaunch(paths, folder, connections, provider.runtimeFor, profileId, connection),
       home: claudeHomeStrategy(folder, seams.home),
       auth: claudeAuth(paths, seams.auth),
@@ -353,7 +353,7 @@ export function bindCodexModule(paths: ProviderHomePaths, seams: CodexModuleSeam
   return {
     module: { ...provider, authPolicy: providerAuthPolicies.codex } satisfies ProviderModule,
     access: {
-      prepareLaunch: (profileId, connection?) =>
+      prepareLaunch: (profileId, connection) =>
         prepareCodexLaunch(paths, folder, connections, provider.runtimeFor, profileId, connection),
       home: codexHomeStrategy(paths, folder, seams.home),
       auth: codexAuth(paths, seams.auth),
