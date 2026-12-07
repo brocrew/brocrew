@@ -1,3 +1,4 @@
+import { storageReason } from './failure'
 import { isInside } from '@brobot2/shared/paths'
 import { join, relative } from 'node:path'
 import type { StoragePartId } from '../../shared/storage'
@@ -9,16 +10,22 @@ export async function canonicalStorageRoots(
   data: string,
   checked: (path: string, part: StoragePartId) => Promise<string>,
   failed: (part: StoragePartId, error: unknown) => void,
+  externalWorkspaces = false,
 ): Promise<StorageRoots> {
   const canonical = async (path: string, part: StoragePartId): Promise<string> => {
     try {
       return await checked(path, part)
     } catch (error) {
       failed(part, error)
+      if (storageReason(error) === 'limit') throw error
       return path
     }
   }
-  const roaming = roots.roaming ? await canonical(roots.roaming, 'other-app-data') : undefined
+  const roaming = externalWorkspaces
+    ? roots.roaming
+    : roots.roaming
+      ? await canonical(roots.roaming, 'other-app-data')
+      : undefined
   const mapped = (path: string): string => {
     if (isInside(roots.data, path)) return join(data, relative(roots.data, path))
     if (roots.roaming && roaming && isInside(roots.roaming, path))
@@ -31,6 +38,21 @@ export async function canonicalStorageRoots(
       : isInside(roots.data, path) || (roots.roaming && isInside(roots.roaming, path))
         ? mapped(path)
         : canonical(path, part)
+  const canonicalList = async (paths: readonly string[]): Promise<string[]> => {
+    const resolved: string[] = []
+    for (const path of new Set(paths)) resolved.push((await external(path, 'other-workspaces'))!)
+    return resolved
+  }
+  const selections = []
+  for (const entry of roots.pluginLayout?.selections ?? [])
+    selections.push({
+      workspace: externalWorkspaces
+        ? (await external(entry.workspace, 'other-workspaces'))!
+        : mapped(entry.workspace),
+      root: externalWorkspaces
+        ? (await external(entry.root, 'other-workspaces'))!
+        : mapped(entry.root),
+    })
   return {
     ...roots,
     data,
@@ -42,18 +64,26 @@ export async function canonicalStorageRoots(
     backups: roots.backups.map(mapped),
     recovery: roots.recovery ? mapped(roots.recovery) : undefined,
     resources: mapped(roots.resources),
-    plugins: await external(roots.plugins, 'plugins'),
-    sharedPlugins: await external(roots.sharedPlugins, 'plugins'),
-    cache: (await external(roots.cache, 'cache')) ?? null,
-    workspaceRoots: roots.workspaceRoots?.map(mapped),
+    plugins: externalWorkspaces ? roots.plugins : await external(roots.plugins, 'plugins'),
+    sharedPlugins: externalWorkspaces
+      ? roots.sharedPlugins
+      : await external(roots.sharedPlugins, 'plugins'),
+    cache: externalWorkspaces ? roots.cache : ((await external(roots.cache, 'cache')) ?? null),
+    workspaceRoots: roots.workspaceRoots
+      ? externalWorkspaces
+        ? await canonicalList(roots.workspaceRoots)
+        : [...new Set(roots.workspaceRoots)].map(mapped)
+      : undefined,
+    workspaceHome: roots.workspaceHome
+      ? externalWorkspaces
+        ? ((await external(roots.workspaceHome, 'other-workspaces')) ?? undefined)
+        : mapped(roots.workspaceHome)
+      : undefined,
     pluginLayout: roots.pluginLayout
       ? {
           ...roots.pluginLayout,
           defaultRoot: mapped(roots.pluginLayout.defaultRoot),
-          selections: roots.pluginLayout.selections.map((entry) => ({
-            workspace: mapped(entry.workspace),
-            root: mapped(entry.root),
-          })),
+          selections,
         }
       : undefined,
   }

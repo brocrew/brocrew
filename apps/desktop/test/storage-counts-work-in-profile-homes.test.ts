@@ -1,4 +1,5 @@
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { storageManifest } from './helpers/storage-manifest'
+import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
@@ -47,8 +48,21 @@ const home = (profile: string, ...rest: string[]): string[] => [
   ...rest,
 ]
 
-it('counts work made in a profile home once, apart from provider history, with no old workspace', async () => {
-  const { roots, put } = await aCleanDataRoot()
+it('counts profile work and known external workspaces once, apart from provider history', async () => {
+  const { roots: active, put } = await aCleanDataRoot()
+  const external = join(scratch, 'external')
+  const alias = join(scratch, 'linked-workspace')
+  const roots = {
+    ...active,
+    workspaceRoots: [external, external, alias],
+    workspaceHome: join(scratch, 'BroBot workspaces'),
+  }
+  await put(11, '..', 'external', 'brobot2.sqlite')
+  await put(23, '..', 'external', 'kept')
+  await put(13, '..', 'BroBot workspaces', 'Named', 'workspace.json')
+  await put(17, '..', 'BroBot workspaces', 'Named', 'kept')
+  await put(19, '..', 'BroBot workspaces', 'Unrelated', 'personal')
+  await symlink(active.data, alias, process.platform === 'win32' ? 'junction' : 'dir')
   await put(10, ...home('brobot', 'plan.txt'))
   await put(20, ...home('brobot', 'projects', 'site', 'index.html'))
   await put(7, ...home('reviewer', 'notes.md'))
@@ -61,7 +75,20 @@ it('counts work made in a profile home once, apart from provider history, with n
   expect(part('workspace')).toMatchObject({ bytes: 37, partial: false })
   expect(part('provider-conversations')).toMatchObject({ bytes: 70, partial: false })
   expect(part('other-app-data')).toMatchObject({ bytes: 5, partial: false })
-  expect(reading.totalBytes).toBe(112)
+  expect(part('other-workspaces')).toMatchObject({ bytes: 64, partial: true })
+  expect(reading.totalBytes).toBe(176)
+  expect(reading.totalBytes - (part('other-workspaces')?.bytes ?? 0)).toBe(112)
+  expect(reading.totalBytes).toBe(
+    [
+      ...(await storageManifest(active.data)),
+      ...(await storageManifest(external)),
+      ...(await storageManifest(join(roots.workspaceHome, 'Named'))),
+    ].reduce((sum, [, bytes]) => sum + bytes, 0),
+  )
+  expect(
+    (await new StorageEngine(roots).children({ part: 'other-workspaces', segments: [] }))
+      .totalBytes,
+  ).toBe(64)
 
   const engine = new StorageEngine(roots)
   const top = await engine.children({ part: 'workspace', segments: [] })
@@ -122,13 +149,37 @@ it('keeps the physical depth allowance for a grouped root: 64 real levels still 
 })
 
 it('leaves every later part its figure when the earlier ones are far past their bound', async () => {
-  const { roots, put } = await aCleanDataRoot()
+  const { roots: active, put } = await aCleanDataRoot()
+  const roots = {
+    ...active,
+    roaming: join(scratch, 'roaming'),
+    workspaceHome: join(scratch, 'BroBot workspaces'),
+  }
+  await put(7, '..', 'roaming', 'settings', 'kept')
+  for (let n = 0; n < 20; n++) await put(1, '..', 'BroBot workspaces', `unrelated-${n}`, 'personal')
   for (let n = 0; n < 60; n++) {
     await put(1, 'brobot-workspace', `big-${n}`)
     await put(1, 'worker-output', `big-${n}`)
     await put(1, ...home('a', 'claude', 'projects', `big-${n}`))
   }
   await put(5, 'resources', 'kept')
-  const reading = await new StorageEngine(roots, { entries: 100, total: 300, depth: 64 }).measure()
-  expect(reading.parts.find((part) => part.id === 'app-resources')?.bytes).toBe(5)
+  const chooser = Array.from({ length: 160 }, (_, index) => join(scratch, `missing-${index}`))
+  for (const expansion of [
+    { workspaceHome: roots.workspaceHome },
+    { workspaceHome: undefined, workspaceRoots: chooser },
+  ]) {
+    const reading = await new StorageEngine(
+      { ...roots, ...expansion },
+      { entries: 100, total: 300, depth: 64 },
+    ).measure()
+    expect(reading.parts.find((part) => part.id === 'app-resources')?.bytes).toBe(5)
+    expect(reading.parts.find((part) => part.id === 'other-app-data')).toMatchObject({
+      bytes: 7,
+      partial: false,
+    })
+    expect(reading.parts.find((part) => part.id === 'other-workspaces')).toMatchObject({
+      partial: true,
+      error: 'limit',
+    })
+  }
 })

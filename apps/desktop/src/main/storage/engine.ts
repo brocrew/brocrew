@@ -37,6 +37,7 @@ export class StorageEngine {
   private canonicalData = ''
   private plan: StorageAccounting
   private scopeError?: StorageError
+  private externalError?: StorageError
   private readonly observedRoots = new Set<string>()
   private readonly rootErrors = new Map<StoragePartId, StorageError>()
   constructor(
@@ -56,8 +57,8 @@ export class StorageEngine {
   private checkpoint(): void {
     if (this.cancelled()) throw new StorageFailure('cancelled')
     this.visited++
+    if (this.exhausted() || this.spent >= this.bounds.total) throw new StorageFailure('limit')
     this.spent++
-    if (this.exhausted()) throw new StorageFailure('limit')
     this.progressed()
   }
 
@@ -83,7 +84,7 @@ export class StorageEngine {
       this.observedRoots.add(safe)
       return safe
     }
-    const planned = await canonicalStorageRoots(
+    let planned = await canonicalStorageRoots(
       this.roots,
       this.canonicalData,
       inspect,
@@ -94,19 +95,51 @@ export class StorageEngine {
     )
     this.plan = new StorageAccounting(planned)
     const others: string[] = []
+    const discoverPhase = (phase: 'roaming' | 'external') =>
+      otherStorageRoots(
+        planned,
+        () => this.checkpoint(),
+        others,
+        (path) => inspect(path, 'other-workspaces'),
+        (error) => {
+          if (storageReason(error) === 'cancelled') throw error
+          this.externalError ??= storageReason(error)
+        },
+        phase,
+      )
     try {
       if (this.rootErrors.has('other-app-data'))
         this.scopeError = this.rootErrors.get('other-app-data')
-      else
-        await otherStorageRoots(
-          planned,
-          () => this.checkpoint(),
-          others,
-          (path) => inspect(path, 'other-workspaces'),
-        )
+      else await discoverPhase('roaming')
     } catch (error) {
       if (storageReason(error) === 'cancelled') throw error
       this.scopeError = storageReason(error)
+    }
+    if (
+      planned.workspaceHome ||
+      planned.workspaceRoots?.length ||
+      planned.pluginLayout?.selections.length
+    ) {
+      // Establish roaming coverage first; external expansion shares the request total.
+      this.visited = 0
+      this.allowance = this.bounds.entries
+      try {
+        planned = await canonicalStorageRoots(
+          planned,
+          this.canonicalData,
+          inspect,
+          (part, error) => {
+            if (storageReason(error) === 'cancelled') throw error
+            if (!missing(error)) this.rootErrors.set(part, storageReason(error))
+          },
+          true,
+        )
+        this.plan = new StorageAccounting(planned, others)
+        await discoverPhase('external')
+      } catch (error) {
+        if (storageReason(error) === 'cancelled') throw error
+        this.externalError ??= storageReason(error)
+      }
     }
     if (this.roots.scopeIncomplete || (this.roots.roaming && this.roots.plugins === undefined))
       this.scopeError ??= 'unavailable'
@@ -141,9 +174,27 @@ export class StorageEngine {
               this.roots.cache ? dirname(this.roots.cache) : null,
               this.plan.roots.cache ? dirname(this.plan.roots.cache) : null,
             ]
-          : part === 'other-app-data' || part === 'other-workspaces'
-            ? [this.roots.roaming, this.plan.roots.roaming]
-            : []
+          : part === 'other-workspaces'
+            ? [
+                this.roots.roaming,
+                this.plan.roots.roaming,
+                this.roots.workspaceHome,
+                this.plan.roots.workspaceHome,
+                ...(this.roots.workspaceRoots ?? []),
+                ...(this.plan.roots.workspaceRoots ?? []),
+                ...(this.roots.pluginLayout?.selections.flatMap((entry) => [
+                  entry.workspace,
+                  entry.root,
+                ]) ?? []),
+                ...(this.plan.roots.pluginLayout?.selections.flatMap((entry) => [
+                  entry.workspace,
+                  entry.root,
+                ]) ?? []),
+                ...this.plan.others,
+              ]
+            : part === 'other-app-data'
+              ? [this.roots.roaming, this.plan.roots.roaming]
+              : []
     const root = trusted.find((candidate) => candidate != null && insideData(candidate, path))
     if (!root) throw new StorageFailure('outside-data')
     return root
@@ -158,6 +209,7 @@ export class StorageEngine {
 
   private coverage(part: StoragePartId, whole = true): { error?: StorageError } {
     let error = this.rootErrors.get(part)
+    if (part === 'other-workspaces') error ??= this.externalError
     if (
       (whole && part === 'plugins' && this.roots.plugins === undefined) ||
       (part === 'cache' && this.roots.cache === null) ||
@@ -267,7 +319,11 @@ export class StorageEngine {
       await this.initialise()
       freeBytes = await storageFreeBytes(this.canonicalData)
       const measured = STORAGE_PART_IDS.filter(
-        (id) => id !== 'other-workspaces' || this.plan.others.length > 0,
+        (id) =>
+          id !== 'other-workspaces' ||
+          this.plan.others.length > 0 ||
+          this.externalError !== undefined ||
+          this.rootErrors.has(id),
       )
       let rootsLeft = measured.reduce((n, id) => n + this.plan.paths(id).length, 0)
       for (const id of measured) {

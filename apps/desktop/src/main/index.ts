@@ -607,7 +607,11 @@ function registerIpc(
             roots:
               request.kind === 'reveal' && request.location?.part !== 'other-workspaces'
                 ? roots
-                : storageScope(roots, presentation.hidden ? null : app.getPath('appData')),
+                : storageScope(
+                    roots,
+                    presentation.hidden ? null : app.getPath('appData'),
+                    app.getPath('home'),
+                  ),
             request,
           },
           resourceLimits: { maxOldGenerationSizeMb: 64, maxYoungGenerationSizeMb: 8 },

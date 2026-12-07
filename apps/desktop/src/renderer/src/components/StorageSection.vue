@@ -456,9 +456,7 @@ onMounted(() => {
     <button v-if="!loading && !overview" type="button" class="bb-btn" @click="measure">
       Try again
     </button>
-    <p class="storage-foot">
-      File sizes. Excludes links, installs, update downloads and workspaces in other folders.
-    </p>
+    <p class="storage-foot">File sizes. Excludes links, installs and update downloads.</p>
   </div>
 </template>
 <style scoped>

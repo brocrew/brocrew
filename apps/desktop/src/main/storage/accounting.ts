@@ -1,8 +1,10 @@
+import { storageReason } from './failure'
 import { isInside } from '@brobot2/shared/paths'
 import { lstat, opendir } from 'node:fs/promises'
 import { BROBOT_FOLDER_SIGNS } from '../workspace-signs'
 import { selectsDefaultPlugins, type PluginStorageLayout } from '../plugins/root-layout'
 import { samePath } from '../same-folder'
+import { WORKSPACE_FILE } from '../data-folder'
 import { basename, join, relative, sep } from 'node:path'
 import { STORAGE_PART_IDS, type StoragePartId } from '../../shared/storage'
 import {
@@ -16,6 +18,7 @@ import {
 export interface StorageRoots {
   readonly roaming?: string
   readonly workspaceRoots?: readonly string[]
+  readonly workspaceHome?: string
   readonly scopeIncomplete?: true
   readonly pluginLayout?: PluginStorageLayout
   readonly data: string
@@ -46,7 +49,7 @@ export class StorageAccounting {
   ) {
     this.partialOtherWorkspaces =
       roots.pluginLayout?.selections.some((selected) =>
-        others.some((path) => samePath(path, selected.root)),
+        others.some((path) => isInside(path, selected.root)),
       ) ?? false
     for (const part of STORAGE_PART_IDS) this.groups.set(part, this.makeGroups(part))
   }
@@ -146,11 +149,18 @@ export class StorageAccounting {
     )
   }
 
+  private activeSharedData(path: string): boolean {
+    return [this.roots.plugins, this.roots.sharedPlugins, this.roots.cache].some(
+      (root) => root != null && isInside(root, path),
+    )
+  }
+
   owner(path: string): StoragePartId | undefined {
     // Other workspaces take priority over broad active or residual roots. Specific active
     // categories retain their existing precedence, including an output folder inside Workspace.
     for (const part of this.precedence) {
       if (part === 'other-app-data' && this.uncertainResidual(path)) continue
+      if (part === 'other-workspaces' && this.activeSharedData(path)) continue
       for (const root of this.groupedPaths(part)) {
         if (isInside(root.path, path) && this.allowed(part, this.segments(part, root, path), true))
           return part
@@ -171,6 +181,7 @@ export class StorageAccounting {
   }
 
   mayContain(part: StoragePartId, path: string, segments: readonly string[] = []): boolean {
+    if (part === 'other-workspaces' && this.activeSharedData(path)) return false
     if (this.virtual(part) && segments.length === 1) {
       const earlier = this.groupedPaths(part).find(
         (root) =>
@@ -210,11 +221,27 @@ export async function otherStorageRoots(
   step: () => void,
   others: string[],
   checked: (path: string) => Promise<string>,
+  externalFailed: (error: unknown) => void,
+  phase: 'roaming' | 'external',
 ): Promise<void> {
-  if (!roots.roaming) return
+  const roaming = (path: string): boolean => !!roots.roaming && isInside(roots.roaming, path)
   const eligible = (path: string): boolean =>
-    isInside(roots.roaming!, path) && !isInside(roots.data, path) && !isInside(path, roots.data)
-  const keep = async (path: string): Promise<boolean> => {
+    !isInside(roots.data, path) && !isInside(path, roots.data)
+  const recognized = async (path: string, named: boolean): Promise<boolean> => {
+    for (const sign of named ? [...BROBOT_FOLDER_SIGNS, WORKSPACE_FILE] : BROBOT_FOLDER_SIGNS) {
+      step()
+      try {
+        await lstat(join(path, sign))
+        return true
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+      }
+    }
+    step()
+    await lstat(path)
+    return false
+  }
+  const keep = async (path: string, verify = false): Promise<boolean> => {
     if (!eligible(path)) return false
     step()
     let safe: string
@@ -224,55 +251,90 @@ export async function otherStorageRoots(
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false
       throw error
     }
+    if (!eligible(safe)) return false
     const stat = await lstat(safe)
-    const directory = stat.isDirectory() && !stat.isSymbolicLink()
-    if (directory && !others.some((one) => samePath(one, safe))) others.push(safe)
-    return directory
+    if (!stat.isDirectory() || stat.isSymbolicLink()) return false
+    if (verify && !(await recognized(safe, true))) return false
+    if (!others.some((one) => isInside(one, safe))) {
+      for (let index = others.length - 1; index >= 0; index--)
+        if (isInside(safe, others[index]!)) others.splice(index, 1)
+      others.push(safe)
+    }
+    return true
   }
-  for (const path of roots.workspaceRoots ?? []) await keep(path)
-  step()
-  const directory = await opendir(roots.roaming)
-  for await (const entry of directory) {
-    step()
-    if (!entry.isDirectory() || entry.isSymbolicLink()) continue
-    const path = join(roots.roaming, entry.name)
-    if (!eligible(path) || (roots.sharedPlugins && samePath(path, roots.sharedPlugins))) continue
-    const safe = await checked(path)
-    for (const sign of BROBOT_FOLDER_SIGNS) {
-      step()
-      try {
-        await lstat(join(safe, sign))
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code === 'ENOENT') continue
-        throw error
-      }
-      if (!(await keep(safe))) throw new Error('Workspace disappeared')
-      break
+  const attempt = async (run: () => Promise<void>): Promise<void> => {
+    try {
+      await run()
+    } catch (error) {
+      if (phase === 'roaming' || storageReason(error) === 'limit') throw error
+      externalFailed(error)
     }
   }
-  const workspaces = [...others]
+  const scan = async (parent: string, named: boolean): Promise<void> => {
+    let safe: string
+    try {
+      safe = await checked(parent)
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return
+      throw error
+    }
+    step()
+    const directory = await opendir(safe)
+    for await (const entry of directory) {
+      step()
+      if (!entry.isDirectory() || entry.isSymbolicLink()) continue
+      const path = join(parent, entry.name)
+      if (!eligible(path) || (roots.sharedPlugins && samePath(path, roots.sharedPlugins))) continue
+      await attempt(async () => {
+        const candidate = await checked(path)
+        if (!(await recognized(candidate, named))) return
+        if (!(await keep(candidate))) throw new Error('Workspace disappeared')
+      })
+    }
+  }
+  const candidates = new Set([
+    ...(roots.workspaceRoots ?? []),
+    ...(roots.pluginLayout?.selections.map((entry) => entry.workspace) ?? []),
+  ])
+  for (const path of candidates)
+    if (roaming(path) === (phase === 'roaming'))
+      await attempt(async () => {
+        await keep(path, !roaming(path))
+      })
+  if (phase === 'external' && roots.workspaceHome)
+    await attempt(() => scan(roots.workspaceHome!, true))
+  if (phase === 'roaming' && roots.roaming) await scan(roots.roaming, false)
+  const workspaces = others.filter((path) => roaming(path) === (phase === 'roaming'))
   for (const selected of roots.pluginLayout?.selections ?? [])
-    if (!roots.plugins || !samePath(roots.plugins, selected.root)) await keep(selected.root)
+    if (
+      roaming(selected.root) === (phase === 'roaming') &&
+      (!roots.plugins || !samePath(roots.plugins, selected.root))
+    )
+      await attempt(async () => {
+        await keep(selected.root)
+      })
   if (roots.pluginLayout) {
     for (const workspace of workspaces) {
-      const selected = roots.pluginLayout.selections.some((entry) =>
-        samePath(entry.workspace, workspace),
-      )
-      if (selected) continue
-      step()
-      let markerPresent = true
-      try {
-        await lstat(join(workspace, roots.pluginLayout.marker))
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
-        markerPresent = false
-      }
-      if (!markerPresent && !(await keep(workspace))) throw new Error('Workspace disappeared')
-      if (!selectsDefaultPlugins(markerPresent, selected))
-        throw new Error('Unresolved plugin selection')
-      if (roots.plugins === undefined) throw new Error('Unresolved active plugin selection')
-      if (!roots.plugins || !samePath(roots.plugins, roots.pluginLayout.defaultRoot))
-        await keep(roots.pluginLayout.defaultRoot)
+      await attempt(async () => {
+        const selected = roots.pluginLayout!.selections.some((entry) =>
+          samePath(entry.workspace, workspace),
+        )
+        if (selected) return
+        step()
+        let markerPresent = true
+        try {
+          await lstat(join(workspace, roots.pluginLayout!.marker))
+        } catch (error) {
+          if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+          markerPresent = false
+        }
+        if (!markerPresent && !(await keep(workspace))) throw new Error('Workspace disappeared')
+        if (!selectsDefaultPlugins(markerPresent, selected))
+          throw new Error('Unresolved plugin selection')
+        if (roots.plugins === undefined) throw new Error('Unresolved active plugin selection')
+        if (!roots.plugins || !samePath(roots.plugins, roots.pluginLayout!.defaultRoot))
+          await keep(roots.pluginLayout!.defaultRoot)
+      })
     }
   }
 }

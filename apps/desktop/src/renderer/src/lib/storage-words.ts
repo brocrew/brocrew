@@ -43,7 +43,7 @@ export function storageParts(
     },
     'other-workspaces': {
       name: 'Other workspaces',
-      meaning: 'Other workspaces and their plugins',
+      meaning: 'Other known workspaces and their plugins',
       colour: '#7b8b72',
     },
     'app-resources': {

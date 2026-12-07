@@ -5,7 +5,7 @@ import { providerHomesRoot } from '../profiles'
 import { resourcesRoot } from '../resources/resources'
 import { brobotWorkspace } from '../runtime/workspace'
 import { defaultDataFolder } from '../data-folder'
-import { workspacesIn, workspaceListFile } from '../workspaces'
+import { workspacesIn, workspaceListFile, NEW_WORKSPACES_FOLDER } from '../workspaces'
 import { readRoutingFile } from '../workspace-routing-store'
 import { pluginStorageLayout } from '../plugins/root-selection'
 import { defaultPluginRoot } from '../plugins/supervisor/client'
@@ -35,7 +35,11 @@ export function storageRoots(
 }
 
 /** Refresh the existing chooser lists for each request; never inspect a workspace's contents here. */
-export function storageScope(roots: StorageRoots, appData: string | null): StorageRoots {
+export function storageScope(
+  roots: StorageRoots,
+  appData: string | null,
+  home?: string,
+): StorageRoots {
   if (!appData) return roots
   const workspaceRoots = [defaultDataFolder(appData)]
   let scopeIncomplete: true | undefined
@@ -53,5 +57,11 @@ export function storageScope(roots: StorageRoots, appData: string | null): Stora
   } catch {
     scopeIncomplete = true
   }
-  return { ...roots, workspaceRoots, pluginLayout, scopeIncomplete }
+  return {
+    ...roots,
+    workspaceRoots,
+    workspaceHome: home ? join(home, NEW_WORKSPACES_FOLDER) : undefined,
+    pluginLayout,
+    scopeIncomplete,
+  }
 }
