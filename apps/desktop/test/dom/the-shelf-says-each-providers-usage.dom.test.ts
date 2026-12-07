@@ -240,7 +240,8 @@ describe('the shelf says each provider’s usage', () => {
     expect(text(codex.querySelector('.connection')!)).toBe('Codex ChatGPT · subscription')
     expect(text(codex)).toContain('Usage not read yet')
     expect(windowsIn(codex)).toHaveLength(0)
-    expect(codex.querySelector('meter, [title]')).toBeNull()
+    // An agent's row says what pressing it does; nothing else of the card has a title.
+    expect(codex.querySelector('meter, [title]:not([data-cy^="usage-row-"])')).toBeNull()
     expect(codex.textContent).not.toMatch(/ago|%/)
     expect(m.q('app-usage').title).toContain('Codex · ChatGPT usage: unknown')
     // ⚑ The control, in the same mount: Claude's windows are read.

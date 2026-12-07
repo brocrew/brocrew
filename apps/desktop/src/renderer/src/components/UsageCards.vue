@@ -10,7 +10,7 @@ import AgentRows from './AgentRows.vue'
 
 /**
  * The usage panel: how many agents work, then one card per connection with agents open. A closed
- * card says its one fact; an open one shows both windows and the conversations working on it.
+ * card says its one fact; an open one shows both windows and the conversations running on it.
  */
 const props = defineProps<{
   groups: readonly ConnectionUsage[]
@@ -150,9 +150,9 @@ function toggled(key: string, event: Event): void {
       />
 
       <AgentRows
-        :agents="group.working"
-        heading="Working now"
-        none="No conversations working"
+        :agents="group.agents"
+        heading="Agent"
+        none="No conversations running"
         @open="(id) => emit('open', id)"
       />
     </details>

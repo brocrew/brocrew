@@ -281,7 +281,7 @@ describe('an open card’s working conversations', () => {
     return { m, card: m.q('usage-card-claude') }
   }
 
-  it('lists only those working, fullest first, with model, effort and context', async () => {
+  it('lists those working, fullest first, then those idle, with model, effort and context', async () => {
     const { card } = await rows()
     const said = [...card.querySelectorAll('button[data-cy^="usage-row-"]')].map((row) =>
       [...row.children].map(words),
@@ -291,11 +291,30 @@ describe('an open card’s working conversations', () => {
       ['Baker', 'fern-small', 'low', '900'],
       // What was not reported is a dash, never a zero or a borrowed value.
       ['Conversation', '—', '—', '—'],
+      // One running without working comes last and says so.
+      ['Conversation idle', '—', '—', '—'],
     ])
-    expect(card.querySelector('[data-cy="usage-row-resting"]')).toBeNull()
     await drawnReady()
     for (const row of card.querySelectorAll<HTMLElement>('button[data-cy^="usage-row-"]'))
-      assertDrawn(row, 'a working conversation', card)
+      assertDrawn(row, 'a running conversation', card)
+  })
+
+  it('keeps an agent that goes idle in the list, and drops one that is stopped', async () => {
+    const m = await bar([run('first'), run('second')])
+    m.q('usage-pill-claude').click()
+    await settle()
+    const listed = () =>
+      [...m.q('usage-card-claude').querySelectorAll<HTMLElement>('[data-cy^="usage-row-"]')].map(
+        (row) => `${row.dataset['cy']}${words(row).includes('idle') ? ' idle' : ''}`,
+      )
+    railFacts().update({
+      runningConversations: [run('first', 'claude', { state: { is: 'idle' } }), run('second')],
+    })
+    await settle()
+    expect(listed()).toEqual(['usage-row-second', 'usage-row-first idle'])
+    railFacts().update({ runningConversations: [run('second')] })
+    await settle()
+    expect(listed()).toEqual(['usage-row-second'])
   })
 
   it('opens the pressed conversation and closes the panel', async () => {
@@ -347,7 +366,7 @@ describe('every set-up connection', () => {
     for (const card of connectionCards(m))
       expect(words(card.querySelector('.count')!)).toBe('None working')
     const card = await opened(m, cardNamed(m, 'work'))
-    expect(saidIn(card, 'No conversations working')).toBe(1)
+    expect(saidIn(card, 'No conversations running')).toBe(1)
     expect(card.textContent).not.toContain('None working')
   })
 
