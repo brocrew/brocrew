@@ -71,6 +71,17 @@ export function secretField(kind: ConnectionKind<unknown>): string | undefined {
   return kind.fields.find((field) => field.secret)?.name
 }
 
+type Offers = Pick<ConnectionKindView, 'actions' | 'attention'>
+const WITH_A_KEY: Offers = {
+  actions: ['check', 'replace-key', 'rename', 'remove'],
+  attention: { absent: 'API key needs attention', stale: 'Key refused' },
+}
+// The subscription is built in, so there is no removing it.
+const WITH_A_SIGN_IN: Offers = {
+  actions: ['check', 'sign-in', 'rename'],
+  attention: { absent: 'Needs sign-in', stale: 'Needs sign-in' },
+}
+
 /** A provider's kinds as data a screen draws. */
 export function kindViews(
   kinds: readonly RegisteredKind[],
@@ -87,6 +98,7 @@ export function kindViews(
         provider,
         secretField(kind) === undefined ? 'sign-in' : 'api-key',
       ),
+      ...(secretField(kind) === undefined ? WITH_A_SIGN_IN : WITH_A_KEY),
     }))
 }
 

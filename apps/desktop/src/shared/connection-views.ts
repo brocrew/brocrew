@@ -27,6 +27,18 @@ export interface ConnectionView {
   readonly isDefault?: true
 }
 
+/**
+ * What a screen offers on a connection. `sign-in` is the program's sign-in controls: they say what
+ * this app can start there, and draw that connection's `check` themselves.
+ */
+type ConnectionAction = 'check' | 'sign-in' | 'replace-key' | 'rename' | 'remove'
+
+/** The words for a connection that can't run: nothing usable there, or what is there was refused. */
+interface AttentionWords {
+  readonly absent: string
+  readonly stale: string
+}
+
 /** One field a kind asks for when a connection is added or changed. */
 export interface KindField {
   readonly name: string
@@ -47,4 +59,8 @@ export interface ConnectionKindView {
    * first key fills.
    */
   readonly connectionId?: string
+  /** What its connections offer, in the order a screen draws them. */
+  readonly actions: readonly ConnectionAction[]
+  /** Its own status words. "Ready", "Couldn't check" and "Not checked" are every kind's. */
+  readonly attention: AttentionWords
 }

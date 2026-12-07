@@ -4,6 +4,7 @@ import type { LoginRenewalOperations } from '@brobot2/runtime/provider-module'
 import { FakeRuntime } from '@brobot2/runtime/testing'
 import { connectionKeys, type ConnectionKeys } from '../../src/main/connections/keys'
 import type { ApiKeys } from '../../src/main/connections/secrets'
+import { offersFixture } from '../../look/fixtures/connection-reads'
 import type { ApiKeyCheck, ApiKeyStatus } from '../../src/shared/runtime-ipc'
 import { reachedByTheProgramLogin } from '../../src/main/connections/program-login'
 import { ownStandingOf, type SavedKeys } from '../../src/main/connections/saved-key-standing'
@@ -51,6 +52,7 @@ const aSignInKind: DoorOfTheHost['connections']['kinds'] = (provider) => [
     fields: [],
     signIn: true,
     connectionId: compatibilityConnectionId(provider, 'sign-in'),
+    ...offersFixture(false),
   },
 ]
 

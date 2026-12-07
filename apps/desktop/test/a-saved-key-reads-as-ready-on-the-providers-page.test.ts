@@ -4,6 +4,7 @@ import { listProviderConnections, resolveProviderConnection } from '../src/main/
 import { claudeAuth } from '../src/main/connections/claude/by-connection'
 import { codexAuth } from '../src/main/connections/codex/by-connection'
 import type { RuntimeHostDeps } from '../src/main/runtime/runtime-host'
+import { offersFixture } from '../look/fixtures/connection-reads'
 import { connectionStatus } from '../src/renderer/src/lib/connection-status'
 import { providerStanding } from '../src/renderer/src/lib/provider-row'
 import { aServiceWorld, type AServiceWorld } from './helpers/a-service-world'
@@ -289,6 +290,7 @@ for (const provider of ['claude', 'codex'] as const) {
       fields: secret ? [{ name: 'key', label: 'API key', secret: true }] : [],
       signIn: !secret,
       connectionId: `${provider}:${name}`,
+      ...offersFixture(secret),
     })
     deps.door = {
       ...deps.door,

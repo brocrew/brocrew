@@ -2,6 +2,19 @@ import { compatibilityConnectionId, type Provider, type ProviderConnection } fro
 import type { ConnectionKindView, ConnectionView } from '../../src/shared/connection-views'
 import type { ApiKeyStatus, AuthState } from '../../src/shared/runtime-ipc'
 
+/** What a kind's connections offer and say, as the host supplies it. */
+export function offersFixture(keyed: boolean): Pick<ConnectionKindView, 'actions' | 'attention'> {
+  return keyed
+    ? {
+        actions: ['check', 'replace-key', 'rename', 'remove'],
+        attention: { absent: 'API key needs attention', stale: 'Key refused' },
+      }
+    : {
+        actions: ['check', 'sign-in', 'rename'],
+        attention: { absent: 'Needs sign-in', stale: 'Needs sign-in' },
+      }
+}
+
 /** The two kinds each provider offers, as the host supplies them. */
 export function connectionKindFixtures(provider: Provider): ConnectionKindView[] {
   return [
@@ -12,6 +25,7 @@ export function connectionKindFixtures(provider: Provider): ConnectionKindView[]
       // As the host says it: Claude Code is signed in outside this app.
       signIn: provider !== 'claude',
       connectionId: compatibilityConnectionId(provider, 'sign-in'),
+      ...offersFixture(false),
     },
     {
       id: `${provider}-api-key`,
@@ -19,6 +33,7 @@ export function connectionKindFixtures(provider: Provider): ConnectionKindView[]
       fields: [{ name: 'key', label: 'API key', secret: true }],
       signIn: false,
       connectionId: compatibilityConnectionId(provider, 'api-key'),
+      ...offersFixture(true),
     },
   ]
 }

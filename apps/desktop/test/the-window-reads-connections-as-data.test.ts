@@ -1,8 +1,12 @@
 import { afterEach, expect, it } from 'vitest'
 import { createConnections, registeredKinds } from '../src/main/connections'
 import { homePathsForProvider } from '../src/main/connections/homes'
+import { KeyRefusals, type KeyAnswer } from '../src/main/connections/key-refusals'
 import { addProviderConnection } from '../src/main/connections/records'
+import { ownStandingOf } from '../src/main/connections/saved-key-standing'
 import { ApiKeys } from '../src/main/connections/secrets'
+import type { ConnectionKindView, ConnectionView } from '../src/shared/connection-views'
+import type { ApiKeyStatus } from '../src/shared/runtime-ipc'
 import { executeRuntimeCommand, runtimeCommandSchema } from '../src/main/runtime/ipc'
 import { RuntimeHost } from './helpers/test-host'
 import { aServiceWorld, type AServiceWorld } from './helpers/a-service-world'
@@ -54,6 +58,8 @@ it('answers a provider’s kinds with their fields and sign-in', async () => {
       fields: [],
       signIn: true,
       connectionId: 'codex:sign-in',
+      actions: ['check', 'sign-in', 'rename'],
+      attention: { absent: 'Needs sign-in', stale: 'Needs sign-in' },
     },
     {
       id: 'codex-api-key',
@@ -61,6 +67,8 @@ it('answers a provider’s kinds with their fields and sign-in', async () => {
       fields: [{ name: 'key', label: 'API key', secret: true }],
       signIn: false,
       connectionId: 'codex:api-key',
+      actions: ['check', 'replace-key', 'rename', 'remove'],
+      attention: { absent: 'API key needs attention', stale: 'Key refused' },
     },
   ])
 })
@@ -84,4 +92,51 @@ it('still lists an added connection that has lost its key, so it can be re-keyed
   expect(await f.run({ kind: 'connectionViews', provider: 'codex' })).toMatchObject([
     { id: added.id, status: { state: 'absent', reason: 'No key is saved.' } },
   ])
+})
+
+it('says of each listed connection what it offers, through its kind', async () => {
+  const f = await fixture()
+  await f.apiKeys.set('codex', 'sk-test-harbour') // gitleaks:allow — a made-up key
+  const added = addProviderConnection(world.db, { provider: 'codex', name: 'Fictional harbour' })
+  const kinds = (await f.run({
+    kind: 'connectionKinds',
+    provider: 'codex',
+  })) as readonly ConnectionKindView[]
+  const rows = (await f.run({
+    kind: 'connectionViews',
+    provider: 'codex',
+  })) as readonly ConnectionView[]
+
+  expect(rows.map((row) => [row.id, kinds.find((kind) => kind.id === row.kind)?.actions])).toEqual([
+    ['codex:api-key', ['check', 'replace-key', 'rename', 'remove']],
+    [added.id, ['check', 'replace-key', 'rename', 'remove']],
+  ])
+})
+
+// The words the Providers page shows today for a saved key: the host's own reading of it, said in
+// its kind's words, gives each of them.
+it.each<[string, Partial<ApiKeyStatus>, KeyAnswer | null, string]>([
+  ['no key', { set: false, inUse: false, setAt: null }, null, 'API key needs attention'],
+  ['a key the provider refused', {}, 'rejected', 'Key refused'],
+  ['a key whose account cannot pay', {}, 'unpaid', 'API key needs attention'],
+  ['a key that cannot be read', { inUse: false }, null, 'API key needs attention'],
+])('says %s in the words the page shows', async (_what, saved, answer, words) => {
+  const f = await fixture()
+  const kinds = (await f.run({
+    kind: 'connectionKinds',
+    provider: 'codex',
+  })) as readonly ConnectionKindView[]
+  const refusals = new KeyRefusals()
+  if (answer !== null) refusals.note('codex:api-key', 1, answer, 2)
+  const standing = await ownStandingOf(
+    { id: 'codex:api-key', provider: 'codex', authMethod: 'api-key' },
+    { status: () => ({ provider: 'codex', set: true, inUse: true, setAt: 1, ...saved }) },
+    refusals,
+  )
+
+  const state = standing!.auth.state
+  expect(state === 'absent' || state === 'stale').toBe(true)
+  expect(
+    kinds.find((kind) => kind.id === 'codex-api-key')?.attention[state as 'absent' | 'stale'],
+  ).toBe(words)
 })
