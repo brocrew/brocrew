@@ -178,7 +178,6 @@ function open(row: Parameters<typeof queue.openWork>[0]): void {
   color: var(--muted);
 }
 
-.wait-text,
 .wait-what,
 .wait-says,
 .wait-said {

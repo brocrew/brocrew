@@ -870,7 +870,6 @@ const stillReading = (pill: Pill): boolean =>
 .attention-list :deep(.wait-what),
 .attention-list :deep(.wait-says),
 .attention-list :deep(.reply-what),
-.attention-list :deep(.request-asked),
 .attention-list :deep(.request-line),
 .attention-list :deep(.ask-why) {
   color: var(--text);
@@ -892,8 +891,7 @@ const stillReading = (pill: Pill): boolean =>
 .attention-list :deep(.wait-controls),
 .attention-list :deep(.request-controls),
 .attention-list :deep(.ask-controls),
-.attention-list :deep(.pq-actions),
-.attention-list :deep(.request-actions) {
+.attention-list :deep(.pq-actions) {
   display: flex;
   flex-wrap: wrap;
   align-self: stretch;
@@ -915,7 +913,6 @@ const stillReading = (pill: Pill): boolean =>
   margin-left: auto;
 }
 
-.attention-list :deep(.pq-answer),
 .attention-list :deep(.pq-take-over),
 .attention-list :deep(.request-decide),
 .attention-list :deep(.ask-controls > button:not(.pq-go)),
@@ -954,7 +951,6 @@ const stillReading = (pill: Pill): boolean =>
   gap: var(--control-gap);
 }
 
-.attention-list :deep(.pq-answer:hover),
 .attention-list :deep(.request-decide:hover:not(:disabled)),
 .attention-list :deep(.ask-controls > button:not(.pq-go):hover),
 .attention-list :deep(.wait-controls > button:hover:not(:disabled)),
