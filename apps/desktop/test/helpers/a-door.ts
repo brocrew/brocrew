@@ -193,15 +193,11 @@ export function aDoor(
       folder: folder(connectionId, profileId),
       revision: 0,
     }),
-    folder,
     connections: {
       list: () => [],
       kinds: aSignInKind,
-      add: notInThisTest('add'),
       update: notInThisTest('update'),
       remove: notInThisTest('remove'),
-      signIn: notInThisTest('sign-in'),
-      check: notInThisTest('check'),
     },
     ...overrides,
   }

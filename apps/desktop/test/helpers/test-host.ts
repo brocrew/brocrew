@@ -53,10 +53,7 @@ function builtInRecords(methods: readonly ('sign-in' | 'api-key')[]): ProviderCo
 export function doorOver(deps: TestHostDeps): HostDoor & DoorOfTheHost {
   const records =
     deps.records ?? (deps.keyWhenUnasked ? builtInRecords(['sign-in', 'api-key']) : undefined)
-  const door: HostDoor = aDoor(() => '', records, {
-    folder: (connectionId, profileId) =>
-      deps.providerHomePath(recordOf(connectionId).provider, profileId),
-  })
+  const door: HostDoor = aDoor(() => '', records)
   function recordOf(connectionId: string): ProviderConnection {
     const record = door.recorded().find((one) => one.id === connectionId)
     if (!record) throw new Error('The selected connection is unavailable')

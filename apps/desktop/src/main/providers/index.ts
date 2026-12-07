@@ -80,10 +80,7 @@ export type { KeyAnswer }
  * sign-ins changed; and the metadata update.
  */
 export type HostDoor = {
-  readonly connections: Pick<
-    ComposedConnections,
-    'list' | 'kinds' | 'add' | 'update' | 'remove' | 'signIn' | 'check'
-  >
+  readonly connections: Pick<ComposedConnections, 'list' | 'kinds' | 'update' | 'remove'>
   launch(
     connectionId: string,
     profileId: string,
@@ -92,7 +89,6 @@ export type HostDoor = {
     readonly folder: string
     readonly revision: number
   }>
-  folder(connectionId: string, profileId: string): string
   /**
    * The connection a launch runs on: the recorded one, or what a new conversation with none picked
    * is given. A conversation recorded with none (`null`) is refused as unavailable.
