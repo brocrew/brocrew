@@ -159,7 +159,7 @@ function hostWith(userData: string, codex: string): RuntimeHost {
       files: [],
     }),
     providerAuth: providerAuthFromModules(
-      providerModulesIn(userData, { codexCommand: () => codex }),
+      providerModulesIn(userData, { codexCommand: () => codex }).access,
     ),
     // Prevent browser side effects: `signInProvider` calls `openExternal` without awaiting
     // it. Although this probe stops at `initialize`, a real `shell.openExternal` would still

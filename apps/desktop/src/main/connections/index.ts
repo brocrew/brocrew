@@ -101,6 +101,13 @@ export {
   removedProviderConnection,
   resolveProviderConnection,
 } from './records'
+
+export type {
+  HomeAuthOperations,
+  ProviderAccess,
+  ProviderAccesses,
+  ProviderConnectionOperations,
+} from './access'
 export { ApiKeys } from './secrets'
 export { deriveProviderHome, homePathsForProvider } from './homes'
 export { unrecordedRanOn, type Unrecorded } from './unrecorded'

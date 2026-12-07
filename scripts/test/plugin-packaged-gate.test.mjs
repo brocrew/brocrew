@@ -104,12 +104,14 @@ describe.skipIf(process.platform === 'win32')('the packaged Chrome gate', () => 
       'homeOf: (provider) => providerHomePaths.providerHomePath(provider, slug)',
     )
     expect(projected.composition).toContain('...providerHomePaths,')
-    expect(projected.composition).toContain('const providerModules = createProviderModules(')
+    expect(projected.composition).toContain(
+      'const { modules: providerModules, access: providerAccess } = createProviderModules(',
+    )
     expect(projected.composition).toContain(
       'new PackagedGateRuntime(provider, "/private/tmp/fictional")',
     )
     expect(projected.composition).not.toContain('providerModules[provider].createRuntime(')
-    expect(projected.composition).not.toContain('providerModules[provider].prepareLaunch(')
+    expect(projected.composition).not.toContain('providerAccess[provider].prepareLaunch(')
     expect(projected.composition.match(/new PackagedGateRuntime\(/g)).toHaveLength(1)
     expect(projected.composition).not.toContain('home.prepare(profileId')
     expect(projected.entry).toContain('fixtureSource: "/private/tmp/fictional/a/repo-fixture"')
@@ -159,7 +161,7 @@ describe.skipIf(process.platform === 'win32')('the packaged Chrome gate', () => 
     for (const [inEntry, anchor] of [
       [true, 'const updateReopenAtLaunch ='],
       [true, 'pinTheDataFolder(app,'],
-      [false, 'door: doorOverModules(\n      providerModules,'],
+      [false, 'door: doorOverModules(\n      providerAccess,'],
     ]) {
       const holder = inEntry ? entry : composition
       expect(holder.split(anchor)).toHaveLength(2)

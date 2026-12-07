@@ -393,7 +393,7 @@ describe('bundled codex binary', () => {
         claudeProgram: () => {
           throw new Error('a Codex launch never asks for Claude Code')
         },
-      }).codex.runtimeFor({
+      }).modules.codex.runtimeFor({
         connectionId: '',
         revision: 0,
         folder: scratch,

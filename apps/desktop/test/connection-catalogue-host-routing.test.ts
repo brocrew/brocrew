@@ -357,7 +357,7 @@ for (const provider of ['claude', 'codex'] as const) {
     const unread = vi.fn((): never => {
       throw new Error('No native lookup')
     })
-    const modules = unstartedProviderModules(unread, '/fictional')
+    const modules = unstartedProviderModules(unread, '/fictional').modules
     const row = connection(provider, 'fictional-endpoint-a')
     const services = providerRecord((p) => ({
       ownProvider: p,

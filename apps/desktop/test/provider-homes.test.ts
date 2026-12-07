@@ -48,7 +48,8 @@ describe('provider homes', () => {
   const prepare = async (
     { provider, profileId }: { provider: Provider; profileId: string },
     seams: Parameters<typeof providerModulesIn>[1],
-  ): Promise<string> => await providerModulesIn(userData, seams)[provider].home.prepare(profileId)
+  ): Promise<string> =>
+    await providerModulesIn(userData, seams).access[provider].home.prepare(profileId)
   const prepared = <Start>(start: Start) => ({
     connectionId: '',
     revision: 0,
@@ -207,7 +208,7 @@ describe('provider homes', () => {
         return '/bundled/bin/codex'
       },
       claudeProgram: () => '/installed/bin/claude',
-    })
+    }).modules
     expect(modules.claude.runtimeFor(prepared(claudeStartAtEachLaunch({}))).provider).toBe('claude')
     expect(asked).toBe(0)
     expect(modules.codex.runtimeFor(prepared(codexStartOnTheFolder)).provider).toBe('codex')
@@ -221,7 +222,7 @@ describe('provider homes', () => {
           throw new Error("Codex isn't available — test")
         },
         claudeProgram: () => '/installed/bin/claude',
-      }).codex.runtimeFor(prepared(codexStartOnTheFolder)),
+      }).modules.codex.runtimeFor(prepared(codexStartOnTheFolder)),
     ).toThrow(/Codex isn't available/)
   })
 

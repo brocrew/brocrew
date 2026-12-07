@@ -195,9 +195,9 @@ function fixture(provider: Provider) {
     },
     () => ({ list: () => [current], resolve }),
   )
-  const selected = modules[provider].connections!.resolve()
+  const selected = modules.access[provider].connections!.resolve()
   return {
-    runtime: modules[provider].runtimeFor({
+    runtime: modules.modules[provider].runtimeFor({
       connectionId: selected.id,
       revision: 0,
       folder: '/fictional/state',

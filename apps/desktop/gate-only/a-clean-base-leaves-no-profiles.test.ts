@@ -280,7 +280,7 @@ describe('a clean base that leaves no profiles standing (352)', () => {
     writeFileSync(source, MACHINE_CREDENTIAL)
     const home = await providerModulesIn(userData, {
       codex: { provisionCodexAuth: (at) => provisionCodexAuth(at, { sourceAuthPath: source }) },
-    }).codex.home.prepare(DEFAULT_PROFILE_ID)
+    }).access.codex.home.prepare(DEFAULT_PROFILE_ID)
 
     expect(readFileSync(join(home, 'auth.json'), 'utf8')).toBe(MACHINE_CREDENTIAL)
     expect(statSync(join(home, 'auth.json')).mode & 0o777, 'pinned 0600 regardless of umask').toBe(
@@ -316,7 +316,7 @@ describe('a clean base that leaves no profiles standing (352)', () => {
     const kept = HIS_PROFILES[0]
     const home = await providerModulesIn(userData, {
       codex: { provisionCodexAuth: (at) => provisionCodexAuth(at, { sourceAuthPath: source }) },
-    }).codex.home.prepare(kept)
+    }).access.codex.home.prepare(kept)
 
     expect(
       readFileSync(join(home, 'auth.json'), 'utf8'),

@@ -51,7 +51,7 @@ describe('203 · a refused launch provisions nothing (195 H4)', () => {
       codex: {
         provisionCodexAuth: (home) => provisionCodexAuth(home, { sourceAuthPath: personalAuth }),
       },
-    })[provider].home.prepare(profileId)
+    }).access[provider].home.prepare(profileId)
   }
 
   function buildHost(): RuntimeHost {

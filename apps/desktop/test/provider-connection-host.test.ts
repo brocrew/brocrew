@@ -65,7 +65,7 @@ it('Codex home preparation uses the once-selected method instead of a newly save
         },
         auth: { command: () => '/fictional/codex' },
       },
-    )
+    ).access
     const prepared = await module.prepareLaunch(profile, connection)
     return { home: prepared.home, runtime: f.create(provider) }
   })
@@ -538,7 +538,7 @@ for (const gesture of ['save', 'check', 'sibling launch', 'earlier sibling launc
           auth: { command: () => '/fictional/codex', key },
         },
       },
-    )
+    ).access
     const f = fixture(keys, {
       providerAuth: providerAuthFromModules(modules),
       askTheProvider: async () => ({ ok: true, answeredARequest: true }),

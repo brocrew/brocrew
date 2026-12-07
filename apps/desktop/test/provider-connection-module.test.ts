@@ -47,7 +47,7 @@ it('registers connection operations inside modules without probing a program, lo
       (provider: keyof typeof sources) => sources[provider],
     ]) as ReturnType<typeof createProviderModules>
     for (const provider of ['claude', 'codex'] as const) {
-      const operations = Reflect.get(modules[provider], 'connections') as
+      const operations = Reflect.get(modules.access[provider], 'connections') as
         typeof sources.claude | undefined
       expect(operations).toBeDefined()
       expect(operations).toBe(sources[provider])

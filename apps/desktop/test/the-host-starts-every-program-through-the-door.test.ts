@@ -11,7 +11,8 @@ import {
   resolveProviderConnection,
 } from '../src/main/connections/records'
 import { ApiKeys } from '../src/main/connections/secrets'
-import { doorOverModules, type ProviderModules } from '../src/main/providers/index'
+import type { ProviderAccesses } from '../src/main/connections'
+import { doorOverModules } from '../src/main/providers/index'
 import { RuntimeHost, type RuntimeEventSink } from '../src/main/runtime/runtime-host'
 import { aServiceWorld, type AServiceWorld } from './helpers/a-service-world'
 import { fixtureProviderConfig, neutralHostDeps, syntheticProviderHome } from './lib/host-fixture'
@@ -77,7 +78,7 @@ function fixture(keys?: ApiKeys, signInHeld = false) {
       }
     },
   })
-  const modules = { claude: bound('claude'), codex: bound('codex') } as unknown as ProviderModules
+  const modules = { claude: bound('claude'), codex: bound('codex') } as unknown as ProviderAccesses
   let serial = 0
   const door = doorOverModules(
     modules,

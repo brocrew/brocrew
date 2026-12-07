@@ -5,7 +5,7 @@ const noProgram = (): never => {
   throw new Error('This test starts no program')
 }
 
-/** The product's provider modules over a scratch data folder, with the stand-ins a test names. */
+/** The product's providers over a scratch data folder, with the stand-ins a test names. */
 export function providerModulesIn(
   userData: string,
   seams: {

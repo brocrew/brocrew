@@ -73,7 +73,7 @@ it('overlapping legacy cleanups converge to OAuth without reading the global key
       provisionCodexAuth: () => writeFileSync(join(home, 'auth.json'), '{"auth_mode":"chatgpt"}'),
     },
     auth: { command: () => '/fictional/codex' },
-  })
+  }).access
   try {
     const first = module.home.prepare('fern')
     await firstEntered
@@ -121,7 +121,7 @@ it('a refused legacy cleanup retains its stamp for retry and leaves another home
     runtime: { command: () => '/fictional/codex' },
     home: { provisionHome: () => {}, key: { current, change }, provisionCodexAuth: copy },
     auth: { command: () => '/fictional/codex' },
-  })
+  }).access
   try {
     await expect(module.home.prepare('fern')).rejects.toThrow(
       'Fictional logout refusal. Try again in a moment.',
@@ -163,7 +163,7 @@ for (const error of [
         },
       },
       auth: { command: () => '/fictional/codex' },
-    })
+    }).access
     try {
       const pending = module.prepareLaunch('fern', {
         id: 'codex:api-key',
@@ -217,7 +217,7 @@ for (const oldApiCopy of [false, true]) {
           : {}),
       },
       auth: { command: () => '/fictional/codex' },
-    })
+    }).access
     try {
       if (oldApiCopy) {
         await module.prepareLaunch('fern', {
@@ -263,7 +263,7 @@ function fixture(renewLogin?: () => Promise<'renewed'>) {
   const pathsFor = vi.fn((provider: keyof typeof paths): ProviderHomePaths => paths[provider])
   const authInputs = { key, keyStatus: status }
   if (renewLogin !== undefined) Reflect.set(authInputs, 'renewLogin', renewLogin)
-  const modules = createProviderModules(pathsFor, {
+  const { modules: providers, access: modules } = createProviderModules(pathsFor, {
     claude: {
       runtime: { program, key },
       home: { provisionHome: provision, key },
@@ -277,6 +277,7 @@ function fixture(renewLogin?: () => Promise<'renewed'>) {
   })
   return {
     modules,
+    providers,
     pathsFor,
     command,
     program,
@@ -381,13 +382,13 @@ describe('bound provider home modules', () => {
   it('constructs a fresh runtime per launch and asks only its own program', () => {
     const state = fixture()
     const prepared = { connectionId: 'fictional', revision: 0, folder: '/fictional', start: {} }
-    const first = state.modules.claude.runtimeFor(prepared)
-    const second = state.modules.claude.runtimeFor(prepared)
+    const first = state.providers.claude.runtimeFor(prepared)
+    const second = state.providers.claude.runtimeFor(prepared)
     expect(first).not.toBe(second)
     expect(first.provider).toBe('claude')
     expect(state.program).toHaveBeenCalledTimes(2)
     expect(state.command).not.toHaveBeenCalled()
-    const other = state.modules.codex.runtimeFor(prepared)
+    const other = state.providers.codex.runtimeFor(prepared)
     expect(other.provider).toBe('codex')
     expect(state.command).toHaveBeenCalledTimes(1)
     expect(state.key).not.toHaveBeenCalled()
@@ -448,7 +449,7 @@ for (const available of [true, false]) {
           key: { current, change },
         },
         auth: { command: () => '/fictional/codex' },
-      })
+      }).access
       const pending = module.prepareLaunch('fern', {
         id: 'codex:api-key',
         provider: 'codex',

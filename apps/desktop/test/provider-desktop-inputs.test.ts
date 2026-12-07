@@ -136,7 +136,7 @@ describe('provider-owned desktop inputs', () => {
     }))
     const modules = registry.createProviderModules((provider) => paths[provider], f.inputs)
     for (const provider of ['claude', 'codex'] as const)
-      expect(Reflect.get(modules[provider], 'program')).toBe(
+      expect(Reflect.get(modules.modules[provider], 'program')).toBe(
         Reflect.get(f.inputs[provider], 'program'),
       )
     expect(f.inputs.claude.auth.platform).toBe(f.env.platform)
@@ -147,7 +147,7 @@ describe('provider-owned desktop inputs', () => {
       signal: f.env.signal,
       findProgram: f.inputs.claude.runtime.programFound,
     })
-    expect(modules.claude.auth.renewal?.renew).toBe(f.renew)
+    expect(modules.access.claude.auth.renewal?.renew).toBe(f.renew)
     for (const fn of [
       f.findProgram,
       f.resolveProgram,
@@ -254,7 +254,7 @@ it('reads the bound version services without constructing a second cache', async
       assertMayOpen: unread,
     }),
     f.inputs,
-  )
+  ).modules
   const factory = Reflect.get(registry, 'providerVersionsFromModules') as
     ((bound: typeof modules) => () => Promise<unknown>) | undefined
   expect(factory).toBeTypeOf('function')

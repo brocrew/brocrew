@@ -32,14 +32,11 @@ function fixture(program?: ProviderProgramOperations) {
   const unread = vi.fn((): never => {
     throw new Error('No executable or credential lookup')
   })
-  const modules = unstartedProviderModules(unread, '/fictional')
+  const modules = unstartedProviderModules(unread, '/fictional').modules
   const module: ProviderModule = {
     ...modules.claude,
     ...(program === undefined ? {} : { program }),
     runtimeFor: () => new FakeRuntime(harnessProvider),
-    async prepareLaunch(profileId) {
-      return { home: `/fictional/${profileId}`, runtime: new FakeRuntime(harnessProvider) }
-    },
   }
   const bound: ProviderModules = { ...modules, [harnessProvider]: module }
   return { bound, module, unread }
@@ -56,7 +53,9 @@ describe('a provider with its own harness', () => {
         reason: 'This provider does not publish a program version.',
       })
       expect(versions[harnessProvider]).not.toHaveProperty('program')
-      const launch = await f.module.prepareLaunch('willow')
+      const home = '/fictional/willow'
+      const prepared = { connectionId: '', revision: 0, folder: home, start: {} }
+      const launch = { home, runtime: f.module.runtimeFor(prepared) }
       const session = await launch.runtime.start({
         providerHome: launch.home,
         cwd: '/fictional/work',

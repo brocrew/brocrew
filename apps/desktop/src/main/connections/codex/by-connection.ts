@@ -5,12 +5,7 @@
  */
 import { provisionProviderHome, type AgentRuntime } from '@brobot2/runtime'
 import { aCodexSignInIsKept, type CodexStart } from '@brobot2/runtime/codex'
-import type {
-  HomeAuthOperations,
-  PreparedConnection,
-  ProviderHomePaths,
-  ProviderHomeStrategy,
-} from '@brobot2/runtime/provider-module'
+import type { PreparedConnection, ProviderHomePaths } from '@brobot2/runtime/provider-module'
 import type { ProviderConnection } from '@brobot2/shared'
 import { codexApiKey, NOT_A_CODEX_SIGN_IN, readCodexKey } from './api-key'
 import type { CodexKeySeam } from './key-login'
@@ -21,6 +16,7 @@ import {
   share,
   signInScope,
 } from './subscription'
+import type { HomeAuthOperations, ProviderHomeStrategy } from '../access'
 
 /** The folder a connection runs in, made ready with the program's own settings. */
 type PrepareFolder = (profileId: string) => Promise<string>

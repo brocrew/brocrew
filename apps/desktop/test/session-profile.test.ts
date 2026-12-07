@@ -53,7 +53,7 @@ describe('session profile', () => {
     const home = await providerModulesIn(dir, {
       claude: { provisionHome, health: () => ({ ok: true }) },
       codex: { provisionHome, provisionCodexAuth: () => {} },
-    })[provider].home.prepare(profileId)
+    }).access[provider].home.prepare(profileId)
     homes.push(home)
     return home
   }

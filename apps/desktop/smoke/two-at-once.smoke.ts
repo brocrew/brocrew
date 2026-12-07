@@ -123,7 +123,7 @@ it(
         return providerModulesIn(userData, {
           // The Claude Code a development checkout runs, found by the app's own lookup.
           claudeProgram: () => findClaudeProgramHere({ isPackaged: false, given: undefined }).path,
-        }).claude.runtimeFor({
+        }).modules.claude.runtimeFor({
           connectionId: '',
           revision: 0,
           folder: userData,

@@ -2,7 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { FakeRuntime } from '@brobot2/runtime/testing'
-import type { HomeAuthOperations } from '@brobot2/runtime/provider-module'
+import type { HomeAuthOperations } from '../src/main/connections'
 import {
   ProviderConnectionUnavailable,
   type Provider,

@@ -56,7 +56,7 @@ function workspace() {
       home: { key, provisionHome: () => {}, provisionCodexAuth: () => {} },
       auth: { command: () => '/fictional/codex', key },
     },
-  )
+  ).access
   return {
     module,
     change,

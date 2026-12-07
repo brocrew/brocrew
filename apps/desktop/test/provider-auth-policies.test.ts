@@ -66,7 +66,7 @@ describe('provider authentication policy facts', () => {
         claude: { runtime: { program: unread }, home: {}, auth: { key: unread } },
         codex: { runtime: { command: unread }, home: {}, auth: { command: unread } },
       },
-    )
+    ).modules
     const definitions = policies()
     for (const provider of SUPPORTED_PROVIDERS)
       expect(Reflect.get(modules[provider], 'authPolicy')).toBe(definitions[provider])

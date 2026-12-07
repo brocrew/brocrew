@@ -50,6 +50,10 @@ import {
   type AdmittedSignIn,
   type ProgramLogin,
   type ProviderAuthOps,
+  type HomeAuthOperations,
+  type ProviderAccess,
+  type ProviderAccesses,
+  type ProviderConnectionOperations,
 } from '../connections'
 import { prepareStateHome } from './home'
 import { createCodexModule, writeCodexSettings, type CodexRuntimeSeams } from './codex'
@@ -57,14 +61,7 @@ import { claudeDesktopInputs, type ClaudeProgramDesktopSeams } from './claude/de
 import { codexDesktopInputs, type CodexDesktopSeams } from './codex/desktop'
 import type { DesktopProviderContext } from './desktop-context'
 import { orderedProgramVersions } from './program-policy'
-import type {
-  HomeAuthOperations,
-  ProviderHomePaths,
-  ProviderModule,
-  ProviderModules,
-  ProviderConnectionOperations,
-  ProvisionHome,
-} from './module'
+import type { ProviderHomePaths, ProviderModule, ProviderModules, ProvisionHome } from './module'
 
 export type { ProviderModules } from './module'
 export type { KeyAnswer }
@@ -166,7 +163,7 @@ export async function preparedOnARenewedLogin(
  * That part over the bound modules: a launch runs the module's own preparation for the connection.
  */
 export function doorOverModules(
-  modules: ProviderModules,
+  access: ProviderAccesses,
   {
     list,
     kinds,
@@ -179,12 +176,11 @@ export function doorOverModules(
   keys: SavedKeys,
 ): DoorOfTheHost {
   const bound = (provider: Provider) => {
-    const connections = modules[provider].connections
+    const connections = access[provider].connections
     if (!connections) throw new Error('Provider connection services were not bound')
     return connections
   }
-  const recorded = () =>
-    Object.values(modules).flatMap((module) => module.connections?.list() ?? [])
+  const recorded = () => Object.values(access).flatMap((one) => one.connections?.list() ?? [])
   const runsOnAKey = runsOnAKeyOver(recorded, removed)
   const unaskedId = (provider: Provider): string | undefined => {
     try {
@@ -230,7 +226,7 @@ export function doorOverModules(
       connectionId === undefined
         ? !keyCommands.saved(provider).set
         : runsOnAKey(connectionId) !== true,
-    programLogin: programLoginOver(providerAuthFromModules(modules)),
+    programLogin: programLoginOver(providerAuthFromModules(access)),
     unrecorded: (provider) =>
       unrecordedRanOn(
         provider,
@@ -242,13 +238,13 @@ export function doorOverModules(
       if (!record) throw new ProviderConnectionUnavailable()
       const connection = bound(record.provider).resolve(connectionId)
       const at = revision(record.provider, connectionId)
-      const module = modules[record.provider]
+      const one = access[record.provider]
       let runtime: AgentRuntime | undefined
-      const renewal = runsOnAKey(connectionId) ? undefined : module.auth.renewal
+      const renewal = runsOnAKey(connectionId) ? undefined : one.auth.renewal
       const { home, loginRenewed } = await preparedOnARenewedLogin(
         renewal,
         async () => {
-          const prepared = await module.prepareLaunch(profileId, connection)
+          const prepared = await one.prepareLaunch(profileId, connection)
           runtime = prepared.runtime
           return prepared.home
         },
@@ -335,19 +331,20 @@ const claudeFolder =
   (paths: ProviderHomePaths, provision: ProvisionHome | undefined) => (profileId: string) =>
     prepareStateHome(paths, profileId, provision)
 
-/** The Claude provider module, with the operations its connections still answer for it. */
+/** The Claude provider module, and beside it what its connections answer for it. */
 export function bindClaudeModule(paths: ProviderHomePaths, seams: ClaudeModuleSeams) {
   const provider = createClaudeModule(seams)
   const folder = claudeFolder(paths, seams.home.provisionHome)
   const connections: ClaudeConnectionSeams = seams
   return {
-    ...provider,
-    authPolicy: providerAuthPolicies.claude,
-    prepareLaunch: (profileId, connection?) =>
-      prepareClaudeLaunch(paths, folder, connections, provider.runtimeFor, profileId, connection),
-    home: claudeHomeStrategy(folder, seams.home),
-    auth: claudeAuth(paths, seams.auth),
-  } satisfies ProviderModule
+    module: { ...provider, authPolicy: providerAuthPolicies.claude } satisfies ProviderModule,
+    access: {
+      prepareLaunch: (profileId, connection?) =>
+        prepareClaudeLaunch(paths, folder, connections, provider.runtimeFor, profileId, connection),
+      home: claudeHomeStrategy(folder, seams.home),
+      auth: claudeAuth(paths, seams.auth),
+    } satisfies ProviderAccess,
+  }
 }
 
 const codexFolder =
@@ -357,19 +354,20 @@ const codexFolder =
     return folder
   }
 
-/** The Codex provider module, with the operations its connections still answer for it. */
+/** The Codex provider module, and beside it what its connections answer for it. */
 export function bindCodexModule(paths: ProviderHomePaths, seams: CodexModuleSeams) {
   const provider = createCodexModule(seams)
   const folder = codexFolder(paths, seams.home.provisionHome)
   const connections: CodexConnectionSeams = seams
   return {
-    ...provider,
-    authPolicy: providerAuthPolicies.codex,
-    prepareLaunch: (profileId, connection?) =>
-      prepareCodexLaunch(paths, folder, connections, provider.runtimeFor, profileId, connection),
-    home: codexHomeStrategy(paths, folder, seams.home),
-    auth: codexAuth(paths, seams.auth),
-  } satisfies ProviderModule
+    module: { ...provider, authPolicy: providerAuthPolicies.codex } satisfies ProviderModule,
+    access: {
+      prepareLaunch: (profileId, connection?) =>
+        prepareCodexLaunch(paths, folder, connections, provider.runtimeFor, profileId, connection),
+      home: codexHomeStrategy(paths, folder, seams.home),
+      auth: codexAuth(paths, seams.auth),
+    } satisfies ProviderAccess,
+  }
 }
 
 /**
@@ -391,16 +389,19 @@ export function createProviderModules(
   pathsFor: (provider: Provider) => ProviderHomePaths,
   seams: ProviderModuleInputs,
   connectionsFor?: (provider: Provider) => ProviderConnectionOperations,
-): ProviderModules {
-  const modules: ProviderModules = {
-    claude: bindClaudeModule(pathsFor('claude'), seams.claude),
-    codex: bindCodexModule(pathsFor('codex'), seams.codex),
+): { readonly modules: ProviderModules; readonly access: ProviderAccesses } {
+  const claude = bindClaudeModule(pathsFor('claude'), seams.claude)
+  const codex = bindCodexModule(pathsFor('codex'), seams.codex)
+  const modules: ProviderModules = { claude: claude.module, codex: codex.module }
+  const access: ProviderAccesses = { claude: claude.access, codex: codex.access }
+  if (!connectionsFor) return { modules, access }
+  return {
+    modules,
+    access: providerRecord((provider) => ({
+      ...access[provider],
+      connections: connectionsFor(provider),
+    })),
   }
-  if (!connectionsFor) return modules
-  return providerRecord((provider) => ({
-    ...modules[provider],
-    connections: connectionsFor(provider),
-  }))
 }
 
 function forwardAuth(auth: Readonly<Record<Provider, HomeAuthOperations>>): ProviderAuthOps {
@@ -436,8 +437,8 @@ function forwardAuth(auth: Readonly<Record<Provider, HomeAuthOperations>>): Prov
   }
 }
 
-export function providerAuthFromModules(modules: ProviderModules): ProviderAuthOps {
-  return forwardAuth(providerRecord((provider) => modules[provider].auth))
+export function providerAuthFromModules(access: ProviderAccesses): ProviderAuthOps {
+  return forwardAuth(providerRecord((provider) => access[provider].auth))
 }
 
 /** The program's logins behind their claims, with each provider's own port and refusal. */

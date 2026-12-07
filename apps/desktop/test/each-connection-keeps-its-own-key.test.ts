@@ -130,7 +130,7 @@ describe('a launch takes only its own connection’s key', () => {
         },
         codex: { resolveProgram: () => ({ path: '/fictional/codex' }) as never },
       }),
-    )
+    ).access
 
   for (const provider of ['claude', 'codex'] as const) {
     it(`${provider}: an added connection runs in the agent’s one folder, as the built-in two do`, async () => {

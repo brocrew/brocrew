@@ -187,7 +187,7 @@ it(
       exportDirectory: () => join(userData, 'exports'),
       createRuntime: (): AgentRuntime => codexOnItsSignIn(observedTransport(taps), codexAuthHealth),
       prepareProviderHome: (provider, profileId) =>
-        providerModulesIn(userData)[provider].home.prepare(profileId),
+        providerModulesIn(userData).access[provider].home.prepare(profileId),
       providerHomePath: (provider, profileId) =>
         deriveProviderHome(userData, { profileId, provider }),
       providerHomesRoot: () => providerHomesRoot(userData),

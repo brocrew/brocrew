@@ -113,7 +113,7 @@ describe('the setup steps name the Claude Code BroBot found', () => {
         claude: { runtime: { program: unread }, home: {}, auth: {}, program },
         codex: { runtime: { command: unread }, home: {}, auth: { command: unread } },
       },
-    )
+    ).modules
     return { paths: providerProgramPathsFromModules(modules), unread }
   }
 

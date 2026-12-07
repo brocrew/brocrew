@@ -236,7 +236,7 @@ describe('710 · R52 — a person whose machine ran short', () => {
               provisionCodexAuth: (home) =>
                 provisionCodexAuth(home, { sourceAuthPath: codexSource }),
             },
-          })[provider].home.prepare(profileId ?? 'default')
+          }).access[provider].home.prepare(profileId ?? 'default')
         }
         const home = join(userData, 'provider-homes', profileId ?? 'default', provider)
         mkdirSync(home, { recursive: true })

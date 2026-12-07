@@ -285,7 +285,7 @@ export async function composeRuntimeHost(
     commandLine: app.commandLine,
     keys: apiKeys,
   })
-  const providerModules = createProviderModules(
+  const { modules: providerModules, access: providerAccess } = createProviderModules(
     (provider) => homePathsForProvider(userData, provider),
     providerInputs,
     (provider) => ({
@@ -296,7 +296,7 @@ export async function composeRuntimeHost(
           connectionId,
           keySaved: apiKeys.status(provider).set,
           addedKeySaved: (id) => apiKeys.status(provider, id).set,
-          signInHeld: () => providerModules[provider].auth.signInHeld(),
+          signInHeld: () => providerAccess[provider].auth.signInHeld(),
         }),
     }),
   )
@@ -374,7 +374,7 @@ export async function composeRuntimeHost(
     signInChanges: signInChangesIn(database),
     archived: archivedConversationsIn(database),
     door: doorOverModules(
-      providerModules,
+      providerAccess,
       connections,
       (provider, connectionId) => removedProviderConnection(database, provider, connectionId),
       (provider, connectionId) => apiKeys.revision(provider, connectionId),

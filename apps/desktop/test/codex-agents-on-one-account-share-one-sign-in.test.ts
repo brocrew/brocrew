@@ -138,7 +138,8 @@ describe('Codex agents in a workspace share its one sign-in', () => {
   const homeOf = (profileId: string) =>
     deriveProviderHome(userData, { profileId, provider: 'codex' })
   const thisComputersOwn = () => join(fictional.home(), '.codex', 'auth.json')
-  const prepare = (profileId: string) => providerModulesIn(userData).codex.home.prepare(profileId)
+  const prepare = (profileId: string) =>
+    providerModulesIn(userData).access.codex.home.prepare(profileId)
   const holding = (profileId: string, one: FictionalSignIn) => {
     mkdirSync(homeOf(profileId), { recursive: true, mode: 0o700 })
     writeFileSync(join(homeOf(profileId), 'auth.json'), JSON.stringify(one), { mode: 0o600 })
@@ -190,7 +191,7 @@ describe('Codex agents in a workspace share its one sign-in', () => {
     holding('farah', signIn('acct-fictional-one', 'key-farah', '2026-11-21T09:00:00Z'))
     holding('kofi', signIn('acct-fictional-two', 'key-kofi', '2026-11-20T09:00:00Z'))
     const ops = providerAuthFromModules(
-      providerModulesIn(userData, { codexCommand: () => join(userData, 'no-codex') }),
+      providerModulesIn(userData, { codexCommand: () => join(userData, 'no-codex') }).access,
     )
 
     // Every way BroCrew has had of putting a sign-in in a home: a start, the check before each
@@ -248,7 +249,7 @@ describe('Codex agents in a workspace share its one sign-in', () => {
 
     // A sign-in that could not start leaves the agent on the workspace's sign-in.
     const ops = providerAuthFromModules(
-      providerModulesIn(userData, { codexCommand: () => join(userData, 'no-codex') }),
+      providerModulesIn(userData, { codexCommand: () => join(userData, 'no-codex') }).access,
     )
     await expect(ops.signIn('codex', 'farah')).rejects.toThrow()
     expect(keyIn('farah')).toBe(keyIn(DEFAULT_PROFILE_ID))
@@ -271,7 +272,7 @@ describe('Codex agents in a workspace share its one sign-in', () => {
     holding('kofi', signIn('acct-fictional-two', 'key-kofi', '2026-11-21T08:00:00Z'))
     await prepare('kofi')
     const ops = providerAuthFromModules(
-      providerModulesIn(userData, { codexCommand: () => join(userData, 'no-codex') }),
+      providerModulesIn(userData, { codexCommand: () => join(userData, 'no-codex') }).access,
     )
     await expect(ops.signIn('codex', 'kofi')).rejects.toThrow()
     await prepare('kofi')

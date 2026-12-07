@@ -80,7 +80,7 @@ function modules(presence: () => Promise<boolean | undefined>) {
         },
       },
     },
-  )
+  ).access
 }
 
 describe('the login behind a saved key', () => {

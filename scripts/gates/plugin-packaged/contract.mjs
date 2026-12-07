@@ -125,8 +125,8 @@ export function projectBuild(config, entry, composition, appData, browser) {
   )
   composition = replace(
     composition,
-    'door: doorOverModules(\n      providerModules,',
-    `/* ${GATE_BUILD_MARKER} */ door: doorOverModules(\n      Object.fromEntries(Object.entries(providerModules).map(([provider, module]) => [provider, { ...module, auth: { ...module.auth, renewal: undefined }, prepareLaunch: (profileId) => Promise.resolve({ home: preparePackagedGateHome(${JSON.stringify(path.dirname(appData))}, userData, provider, profileId), runtime: new PackagedGateRuntime(provider, ${JSON.stringify(path.dirname(appData))}) }) }])),`,
+    'door: doorOverModules(\n      providerAccess,',
+    `/* ${GATE_BUILD_MARKER} */ door: doorOverModules(\n      Object.fromEntries(Object.entries(providerAccess).map(([provider, one]) => [provider, { ...one, auth: { ...one.auth, renewal: undefined }, prepareLaunch: (profileId) => Promise.resolve({ home: preparePackagedGateHome(${JSON.stringify(path.dirname(appData))}, userData, provider, profileId), runtime: new PackagedGateRuntime(provider, ${JSON.stringify(path.dirname(appData))}) }) }])),`,
   )
   if (together) [entry, composition] = [composition, null]
   entry = replace(

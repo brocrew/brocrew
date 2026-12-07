@@ -11,7 +11,7 @@ export function aCodexWorkspace(
   homeOf: (profile: string) => string,
   profiles: readonly string[],
   key: CodexKeySeam,
-): ReturnType<typeof bindCodexModule> {
+): ReturnType<typeof bindCodexModule>['access'] {
   return bindCodexModule(
     {
       managedRoot: root,
@@ -30,7 +30,7 @@ export function aCodexWorkspace(
       },
       auth: { command: () => 'fictional-not-started', key },
     },
-  )
+  ).access
 }
 
 /**

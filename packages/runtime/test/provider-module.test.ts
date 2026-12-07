@@ -2,7 +2,6 @@ import { describe, expect, expectTypeOf, it } from 'vitest'
 import { FakeRuntime } from './fake-runtime'
 import type {
   ProviderModule,
-  ProviderConnectionOperations,
   ProviderHostValues,
   ProviderDisplayEvent,
   ListedSkills,
@@ -36,25 +35,6 @@ interface FernValues extends ProviderHostValues {
 function fernModule(): ProviderModule<FernValues> {
   return {
     runtimeFor: () => new FakeRuntime('claude'),
-    async prepareLaunch(profileId) {
-      return { home: `/fictional/${profileId}`, runtime: new FakeRuntime('claude') }
-    },
-    home: { prepare: async (profile) => `/fictional/${profile}` },
-    auth: {
-      signInHeld: () => true,
-      credentialHome: (profile) => `/fictional/${profile}`,
-      check: async () => ({ state: 'usable', login: 'account', expiresAt: null }),
-      reprovision: () => 'unchanged',
-      signIn: async () => ({
-        authUrl: '',
-        completed: Promise.resolve({
-          success: true,
-          state: { state: 'usable', login: 'account', expiresAt: null },
-        }),
-        cancel: async () => {},
-      }),
-      replaceARefusedCopy: async () => 'not-tried',
-    },
     authPolicy: {
       launchRefusal: () => null,
       refusalWords: { 'sign-in': null, settings: null, 'no-sign-in-to-copy': null },
@@ -157,71 +137,29 @@ describe('the portable module consumer', () => {
     expect(policy.toolWasSent('fern: grow 🪴', ['fern: grow 🪴'])).toBe(false)
   })
 
-  it('binds connection operations with an external handle without interpreting its native protocol', async () => {
+  it('hands its program service the provider’s own connection handle', async () => {
     interface FernConnection {
       readonly id: string
       readonly workspace: string
     }
-    const first: FernConnection = { id: 'fern-grove', workspace: '/fictional/grove' }
-    const second: FernConnection = { id: 'fern-meadow', workspace: '/fictional/meadow' }
-    const rows = [second, first] as const
-    const unavailable = new Error('Fictional connection is unavailable')
-    const calls: unknown[] = []
-    const connections: ProviderConnectionOperations<FernConnection> & {
-      readonly rows: typeof rows
-    } = {
-      rows,
-      list() {
-        calls.push('list')
-        return this.rows
-      },
-      resolve(id) {
-        calls.push(id)
-        const selected = id == null ? this.rows[0] : this.rows.find((row) => row.id === id)
-        if (selected === undefined) throw unavailable
-        return selected
-      },
-    }
+    const meadow: FernConnection = { id: 'fern-meadow', workspace: '/fictional/meadow' }
     const module: ProviderModule<FernValues, FernConnection> = {
       ...fernModule(),
-      connections,
       program: {
         async version(connection) {
-          calls.push(['version', connection])
           return { version: null, reason: connection?.workspace ?? 'Fictional default program' }
         },
       },
-      async prepareLaunch(profile, connection) {
-        calls.push(['prepare', profile, connection])
-        return {
-          home: connection?.workspace ?? '/fictional/default',
-          runtime: new FakeRuntime('claude'),
-        }
-      },
     }
-    expect(calls).toEqual([])
-    expect(module.connections).toBe(connections)
-    expect(module.connections?.list()).toBe(rows)
-    expect(module.connections?.resolve()).toBe(second)
-    expect(module.connections?.resolve(null)).toBe(second)
-    expect(module.connections?.resolve(first.id)).toBe(first)
-    expect(() => module.connections?.resolve('missing')).toThrow(unavailable)
-    expect(calls).toEqual(['list', undefined, null, first.id, 'missing'])
-    const launch = await module.prepareLaunch('willow', first)
-    expect(launch.home).toBe(first.workspace)
-    expect(calls.at(-1)).toEqual(['prepare', 'willow', first])
-    expectTypeOf(module.prepareLaunch).parameter(1).toEqualTypeOf<FernConnection | undefined>()
-    await expect(module.program?.version?.(second)).resolves.toEqual({
+    await expect(module.program?.version?.(meadow)).resolves.toEqual({
       version: null,
-      reason: second.workspace,
+      reason: meadow.workspace,
     })
-    expect(calls.at(-1)).toEqual(['version', second])
   })
 
   it('implements real operations with its own host protocol and no program service', async () => {
     const module = fernModule()
     expect(module.program).toBeUndefined()
-    expect(module.connections).toBeUndefined()
     expect(module.instructions.read({ cwd: '/fictional/work' })).toEqual({
       text: '/fictional/work',
     })
@@ -243,9 +181,10 @@ describe('the portable module consumer', () => {
     expect(module.transcripts.parse(['Fern record'], 12).entries).toEqual([
       { at: 12, event: { type: 'fern-note', text: 'Fern record' } },
     ])
-    const launch = await module.prepareLaunch('willow')
-    const session = await launch.runtime.start({
-      providerHome: launch.home,
+    const folder = '/fictional/willow'
+    const runtime = module.runtimeFor({ connectionId: '', revision: 0, folder, start: {} })
+    const session = await runtime.start({
+      providerHome: folder,
       cwd: '/fictional/work',
     })
     try {

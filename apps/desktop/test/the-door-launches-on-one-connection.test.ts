@@ -137,7 +137,7 @@ describe('the provider door', () => {
         claude: { findProgram: () => ({ path: '/fictional/claude' }) as never },
         codex: { resolveProgram: () => ({ path: '/fictional/codex' }) as never },
       }),
-    )
+    ).modules
     const connections = createConnections({
       db: world.db,
       apiKeys,

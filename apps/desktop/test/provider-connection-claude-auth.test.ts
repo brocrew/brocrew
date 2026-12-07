@@ -101,7 +101,7 @@ function moduleOn(key: () => string | null | Promise<string | null>) {
       },
       auth: {},
     },
-  )
+  ).access
 }
 
 for (const operation of ['start', 'resume', 'models'] as const) {
@@ -205,7 +205,7 @@ for (const method of ['sign-in', 'api-key'] as const) {
         },
         auth: {},
       },
-    )
+    ).access
     const prepared = await module.prepareLaunch('fictional-profile', connection)
     native.queryFactory.mockReturnValue(new Query())
     expect(await prepared.runtime.listModels({ providerHome: prepared.home })).toEqual([])

@@ -66,7 +66,7 @@ describe('a credential gesture is keyed by the home it writes (D-016a)', () => {
   /** The real ops over a deliberately absent codex binary, so nothing is ever launched. */
   const ops = (): ReturnType<typeof providerAuthFromModules> =>
     providerAuthFromModules(
-      providerModulesIn(userData, { codexCommand: () => join(userData, 'no-such-codex') }),
+      providerModulesIn(userData, { codexCommand: () => join(userData, 'no-such-codex') }).access,
     )
 
   it('the credential key of a gesture is the home under the one folder, for either provider and for the default profile too', async () => {
@@ -118,7 +118,7 @@ describe('an ended conversation is read from its own profile’s home (D-016a)',
     return await providerModulesIn(dir, {
       claude: { provisionHome, health: () => ({ ok: true }) },
       codex: { provisionHome, provisionCodexAuth: () => {} },
-    })[provider].home.prepare(profileId)
+    }).access[provider].home.prepare(profileId)
   }
 
   /**

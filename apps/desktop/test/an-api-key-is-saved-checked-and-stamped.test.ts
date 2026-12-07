@@ -355,13 +355,13 @@ describe('prepareProviderHome with a key', () => {
     mkdirSync(home, { recursive: true })
   }
   const codexHome = (codex: { key: CodexKeySeam; provisionCodexAuth: (home: string) => void }) =>
-    providerModulesIn(userData, { codex: { provisionHome, ...codex } }).codex.home.prepare(
+    providerModulesIn(userData, { codex: { provisionHome, ...codex } }).access.codex.home.prepare(
       'default',
     )
   const claudeHome = async (key: () => string | null) =>
-    await providerModulesIn(userData, { claude: { provisionHome, key } }).claude.home.prepare(
-      'default',
-    )
+    await providerModulesIn(userData, {
+      claude: { provisionHome, key },
+    }).access.claude.home.prepare('default')
 
   it('Codex home preparation copies its sign-in without reading or applying the saved key', async () => {
     const original = JSON.stringify({ auth_mode: 'chatgpt' })

@@ -45,7 +45,7 @@ function nativeHomes(useCopyPrimitive = false) {
       },
       auth: { command: () => '/fictional/codex' },
     },
-  })
+  }).access
   return { root, modules, provision, copied, paths }
 }
 

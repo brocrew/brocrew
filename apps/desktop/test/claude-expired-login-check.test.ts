@@ -84,7 +84,7 @@ function modelListLaunch(run: Run, key: string | null = null) {
       provisionHome: async () => {},
       login: async () => parseClaudeOAuthToken(store.login, Date.now())?.accessToken ?? null,
     },
-  })
+  }).access
   return claude.prepareLaunch('fern')
 }
 

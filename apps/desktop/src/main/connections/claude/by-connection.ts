@@ -10,12 +10,7 @@ import {
   claudeKeychainTokenProviderForALaunch,
   type ClaudeStart,
 } from '@brobot2/runtime/claude'
-import type {
-  HomeAuthOperations,
-  PreparedConnection,
-  ProviderHomePaths,
-  ProviderHomeStrategy,
-} from '@brobot2/runtime/provider-module'
+import type { PreparedConnection, ProviderHomePaths } from '@brobot2/runtime/provider-module'
 import type { ProviderConnection } from '@brobot2/shared'
 import { ApiKeyUnreadableError } from '../../../shared/api-key-error'
 import { claudeApiKey, NOT_A_SIGN_IN, readClaudeKey, stateOnTheKey } from './api-key'
@@ -31,6 +26,7 @@ import {
   whyNoLoginFor,
   type ClaudeSignInSeams,
 } from './subscription'
+import type { HomeAuthOperations, ProviderHomeStrategy } from '../access'
 
 type KeyReader = (connectionId?: string) => string | null | Promise<string | null>
 type PrepareFolder = (profileId: string) => Promise<string>

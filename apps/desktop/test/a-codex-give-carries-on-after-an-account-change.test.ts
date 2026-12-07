@@ -101,7 +101,7 @@ describe('a Codex give refused after its profile changed account carries on once
     let counter = 0
     const claude = { health: async () => ({ ok: true }) }
     const ops = providerAuthFromModules(
-      providerModulesIn(userData, { codexCommand: () => join(userData, 'no-codex-is-run') }),
+      providerModulesIn(userData, { codexCommand: () => join(userData, 'no-codex-is-run') }).access,
     )
     aSignIn = () => Promise.reject(new Error('no sign-in is staged'))
     host = new RuntimeHost({
@@ -115,7 +115,7 @@ describe('a Codex give refused after its profile changed account carries on once
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => (provider === 'codex' ? codex : new AClaude(claudes)),
       prepareProviderHome: (provider, profileId) =>
-        providerModulesIn(userData, { claude })[provider].home.prepare(
+        providerModulesIn(userData, { claude }).access[provider].home.prepare(
           profileId ?? DEFAULT_PROFILE_ID,
         ),
       providerHomePath: (provider, profileId) =>

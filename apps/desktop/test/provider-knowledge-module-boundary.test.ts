@@ -8,7 +8,7 @@ describe('stateless provider policies have one owner', () => {
     const unread = vi.fn((): never => {
       throw new Error('No launch work during binding')
     })
-    const modules = unstartedProviderModules(unread, '/fictional/homes')
+    const modules = unstartedProviderModules(unread, '/fictional/homes').modules
     const knowledge = Reflect.get(registry, 'providerKnowledge') as
       Record<Provider, object> | undefined
     const definitions = Reflect.get(registry, 'providerDefinitions') as

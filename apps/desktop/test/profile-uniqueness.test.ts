@@ -83,7 +83,7 @@ describe('a profile name is unique at the boundary — since 417, the only place
     return await providerModulesIn(userData, {
       claude: { health: () => ({ ok: true }) },
       codex: { provisionCodexAuth: () => {} },
-    })[provider].home.prepare(profileId)
+    }).access[provider].home.prepare(profileId)
   }
 
   function buildHost(
@@ -367,7 +367,7 @@ describe('a profile name is unique at the boundary — since 417, the only place
      */
     const ops = (): ReturnType<typeof providerAuthFromModules> =>
       providerAuthFromModules(
-        providerModulesIn(userData, { codexCommand: () => join(userData, 'no-such-codex') }),
+        providerModulesIn(userData, { codexCommand: () => join(userData, 'no-such-codex') }).access,
       )
 
     /** The profile directories really on disk, by their real dirent spelling, once each. */

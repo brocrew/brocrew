@@ -79,7 +79,7 @@ async function providersThatProvisionACredential(): Promise<Provider[]> {
       codex: { provisionCodexAuth: () => void reached.push(provider) },
       // Nothing here may read the machine Keychain; the branch under test is the one that asks.
       claude: { health: () => ({ ok: true }) },
-    })[provider].home.prepare('default')
+    }).access[provider].home.prepare('default')
   }
   return reached
 }
@@ -128,7 +128,7 @@ describe('🔴 the declaration answers to the code (329)', () => {
             )
           },
         },
-      })[provider].home.prepare('default')
+      }).access[provider].home.prepare('default')
       // Positive first: the folder really was created, so the emptiness below is about a place that
       // exists rather than about a path nothing ever made.
       expect(statSync(home).isDirectory(), `${provider} home`).toBe(true)

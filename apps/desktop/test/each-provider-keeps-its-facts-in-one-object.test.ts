@@ -81,7 +81,7 @@ function bound() {
   const unread = vi.fn((): never => {
     throw new Error('No launch work during binding')
   })
-  return { unread, modules: unstartedProviderModules(unread, '/fictional/homes') }
+  return { unread, ...unstartedProviderModules(unread, '/fictional/homes') }
 }
 
 describe('each provider keeps its facts in one object', () => {
@@ -108,14 +108,13 @@ describe('what sign-in and keys are built from is as it was', () => {
     '%s: the bound module and the sign-in facts are unchanged',
     (provider) => {
       const was = AS_BEFORE[provider]
-      const { modules, unread } = bound()
+      const { modules, access, unread } = bound()
       const module = modules[provider]
 
-      expect(Object.keys(module).sort()).toEqual(
-        [...MODULE_FACTS, 'auth', 'home', 'prepareLaunch', 'runtimeFor'].sort(),
-      )
-      expect(Object.keys(module.auth).sort()).toEqual(was.auth)
-      expect(Object.keys(module.home)).toEqual(['prepare'])
+      expect(Object.keys(module).sort()).toEqual([...MODULE_FACTS, 'runtimeFor'].sort())
+      expect(Object.keys(access[provider]).sort()).toEqual(['auth', 'home', 'prepareLaunch'])
+      expect(Object.keys(access[provider].auth).sort()).toEqual(was.auth)
+      expect(Object.keys(access[provider].home)).toEqual(['prepare'])
       expect(module.authPolicy).toBe(registry.providerAuthPolicies[provider])
       expect(module.authPolicy).toBe(was.authPolicy)
 
@@ -158,7 +157,7 @@ describe('what sign-in and keys are built from is as it was', () => {
             auth: { command: unread },
           },
         },
-      )
+      ).access
       expect(claudeKey).not.toHaveBeenCalled()
       expect(codexKey).not.toHaveBeenCalled()
 
