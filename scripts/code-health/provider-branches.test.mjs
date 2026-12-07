@@ -25,6 +25,8 @@ const adapters = (names) => {
 // Branches on how a connection signs in, as `file|expression`. The list may only shrink.
 const keyBaseline = 'scripts/code-health/baseline/provider-key-branches.json'
 const keyNames = /^(?:authMethod|login)$/
+// A call may also name whose method it answers with, as `usageAuthMethod()` does.
+const keyCalls = /^(?:authMethod|login)$|AuthMethod$/
 // The one model-name suffix that was branched on outside its provider (S17).
 const suffix = '[1m]'
 const code = /\.(?:[cm]?[jt]s|[jt]sx|vue|sql)$/
@@ -164,6 +166,12 @@ function scriptFindings(file, text, names, lineOffset = 0, keys = false) {
   }
   const signIn = (node) => {
     node = unwrap(node)
+    if (ts.isAwaitExpression(node)) node = unwrap(node.expression)
+    if (ts.isCallExpression(node)) {
+      const callee = unwrap(node.expression)
+      const name = ts.isPropertyAccessExpression(callee) ? callee.name : callee
+      return ts.isIdentifier(name) && keyCalls.test(name.text)
+    }
     return ts.isPropertyAccessExpression(node) && keyNames.test(node.name.text)
   }
   const value = (node) => ts.isStringLiteralLike(unwrap(node))
@@ -358,6 +366,10 @@ test('hidden forms are branches too, and look-alikes are not', () => {
     "'account' !== auth?.login",
     "switch (state.login) { case 'api-key': break }",
     "['api-key'].includes(connection.authMethod)",
+    "usageAuthMethod() === 'api-key'",
+    "switch (host.usageAuthMethod(id)) { case 'api-key': break }",
+    "['api-key'].includes(row.authMethod?.())",
+    "(await auth.login()) === 'account'",
   ])
     assert.equal(found(form, true).length, 1, form)
   for (const form of [
@@ -365,6 +377,8 @@ test('hidden forms are branches too, and look-alikes are not', () => {
     "authMethod === 'api-key'",
     'row.authMethod !== selected',
     'state.login === null',
+    "readClaudeLogin() === 'account'",
+    'usageAuthMethod() === selected',
     "p === 'codex'",
   ])
     assert.deepEqual(found(form, true), [], form)
