@@ -558,6 +558,24 @@ async function settle() {
   await Promise.resolve()
 }
 
+it('shows a closed window and its workspace reservation together', async () => {
+  const view = screen()
+  view.reply({
+    configRevision: 2,
+    profiles: [
+      { name: 'fern', enabled: true, shared: true, open: false, reservedIn: 'Alpha' },
+      { name: 'willow', enabled: true, shared: true, open: false, inUseIn: 'Beta' },
+    ],
+    tabs: [],
+  })
+  await settle()
+  const [fern, willow] = view.nodes.get('#profiles')!.children as unknown as Drawn[]
+  expect(words(fern)).toContain('Closed')
+  expect(words(fern).join(' ')).toContain('Reserved in Alpha')
+  expect(words(willow)).toContain('In use in Beta')
+  view.events.get('pagehide')!({})
+})
+
 it('keeps the plain sharing warning on a folded card and never shows a migration code', async () => {
   const view = screen()
   view.reply({

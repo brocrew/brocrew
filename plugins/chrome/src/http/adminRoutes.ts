@@ -101,11 +101,14 @@ export function registerAdminRoutes(app: Express, deps: AdminDeps): void {
     const rec = store.get(name)
     if (!rec) return undefined
     const s = browser.state(name)
+    const windowless = s?.windowOpen === false
+    const shared = sharedView?.(name)
     return {
       ...rec,
-      ...sharedView?.(name),
+      ...shared,
       ...(rec.deleting ? { status: 'deleting' } : {}),
-      open: s !== null,
+      ...(windowless && shared?.inUseIn ? { inUseIn: undefined, reservedIn: shared.inUseIn } : {}),
+      open: s !== null && !windowless,
       helperOff: rec.helper === 'off',
     }
   }

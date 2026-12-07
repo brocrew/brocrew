@@ -29,6 +29,7 @@ const homes: string[] = []
 afterEach(() => {
   vi.restoreAllMocks()
   vi.useRealTimers()
+  vi.unstubAllGlobals()
   for (const home of homes.splice(0)) fs.rmSync(home, { recursive: true, force: true })
 })
 function home() {
@@ -693,8 +694,31 @@ it('drops stale passive events while still draining close observers', () => {
   expect(reused).toHaveBeenCalledOnce()
 })
 
+it('releases the macOS reservation when Chrome exits after disconnecting', async () => {
+  const release = vi.fn(() => true)
+  const exited = deferred<boolean>()
+  const releaseAfterExit = vi.fn(() => exited.promise)
+  const f = browserFixture({ acquireLease: () => ({ release, releaseAfterExit }) })
+  vi.stubGlobal('process', Object.create(process, { platform: { value: 'darwin' } }))
+  try {
+    await f.browser.ensure('fern')
+    f.context.emit('close')
+    expect(f.browser.state('fern')).toBeNull()
+    expect(release).not.toHaveBeenCalled()
+    expect(releaseAfterExit).toHaveBeenCalledOnce()
+    exited.resolve(true)
+    await exited.promise
+    expect(f.launch).toHaveBeenCalledOnce()
+  } finally {
+    await f.browser.closeAll()
+  }
+  expect(release).not.toHaveBeenCalled()
+})
+
 it('keeps one window watcher when separate authorized tool calls use the same browser', async () => {
   const f = toolFixture()
+  if (process.platform === 'darwin')
+    vi.stubGlobal('process', Object.create(process, { platform: { value: 'linux' } }))
   const pages = deferred<'pages-closed' | 'timeout'>()
   const wait = vi.fn(() => pages.promise)
   const close = vi.fn(async () => {})

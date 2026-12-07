@@ -24,7 +24,7 @@ import type {
 } from './sharedTypes.js'
 import { readVolumeIdentity } from './volumeIdentity.js'
 import { inspectChrome, type ChromeState } from './chromeLiveness.js'
-import { endedProfileLeases } from './profileUsage.js'
+import { endedProfileLeases, sharedLeaseHandle } from './profileUsage.js'
 import { untilAbort } from '../browser/waitForBrowser.js'
 import { blocking } from '../blockingStep.js'
 import { directoryStat, readJson, same, type FileIdentity } from './fileIdentity.js'
@@ -189,19 +189,19 @@ export function createSharedProfileStore(
     r.revision++
     durableJson(file, r)
   }
-  const transaction = <T>(fn: (r: Registry) => T): T =>
-    blocking('shared-registry', () =>
-      withSharedLock(o.shared, owner, () => {
-        const r = read()
-        if (r.format !== 1)
-          throw new ProfileStoreError('Shared Chrome format requires a newer plugin.')
-        if (r.revision >= Number.MAX_SAFE_INTEGER)
-          throw new ProfileStoreError('Shared Chrome revision limit reached.')
-        const result = fn(r)
-        write(r)
-        return result
-      }),
-    )
+  const transaction = <T>(fn: (r: Registry) => T, timeout?: number): T => {
+    const update = () => {
+      const r = read()
+      if (r.format !== 1)
+        throw new ProfileStoreError('Shared Chrome format requires a newer plugin.')
+      if (r.revision >= Number.MAX_SAFE_INTEGER)
+        throw new ProfileStoreError('Shared Chrome revision limit reached.')
+      const result = fn(r)
+      write(r)
+      return result
+    }
+    return blocking('shared-registry', () => withSharedLock(o.shared, owner, update, timeout))
+  }
   const raw = (r: Registry, name: string): SharedRecord => {
     const p = r.profiles.find((p) => p.name === name)
     if (!p) throw new ProfileStoreError(`profile "${name}" does not exist`)
@@ -410,16 +410,12 @@ export function createSharedProfileStore(
           throw new ProfileInUseElsewhereError(p.lease.label, name, p.lease.pid)
         p.lease = lease
       })
-      return {
-        release() {
-          if (chrome(sharedDir(name)) !== 'ended') return false
-          transaction((r) => {
-            const p = r.profiles.find((p) => p.name === name)
-            if (p?.lease?.token === lease.token && p.lease.runId === runId) delete p.lease
-          })
-          return true
-        },
-      }
+      const dropLease = (timeout?: number) =>
+        transaction((r) => {
+          const p = r.profiles.find((p) => p.name === name)
+          if (p?.lease?.token === lease.token && p.lease.runId === runId) delete p.lease
+        }, timeout)
+      return sharedLeaseHandle(() => sharedDir(name), dropLease, o.chromeState)
     },
     withDiskAccess(name, write, work) {
       const lp = localRecord(name)

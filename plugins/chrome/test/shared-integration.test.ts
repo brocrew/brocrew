@@ -7,6 +7,8 @@ import { sharedProfilesRelease, sharedProfilesReleased } from '../src/sharedProf
 import { createConfiguredProfileStore } from '../src/index.js'
 import { createSharedProfileStore } from '../src/profiles/sharedStore.js'
 import * as chromeLiveness from '../src/profiles/chromeLiveness.js'
+import * as profileUsage from '../src/profiles/profileUsage.js'
+import * as sharedLock from '../src/profiles/sharedLock.js'
 import { startAgentChrome } from '../src/app.js'
 import { silentLogger } from '../src/logger.js'
 import { FakeBrowser } from './fakes.js'
@@ -86,6 +88,109 @@ async function serve(f: ReturnType<typeof fixture>) {
   const port = (server.httpServer.address() as { port: number }).port
   return `http://127.0.0.1:${port}/v1`
 }
+it('shows a windowless local browser as closed while preserving its shared reservation', async () => {
+  const f = fixture()
+  f.store.create('fern', 'panel')
+  const reservation = f.store.shared!.acquire('fern')
+  clean.push(() => reservation.release())
+  const url = await serve(f)
+  const read = async () => {
+    const response = await fetch(url + '/configuration', {
+      headers: { authorization: 'Bearer ' + 'a'.repeat(64) },
+    })
+    return (await response.json()).profiles.find(
+      (profile: { name: string }) => profile.name === 'fern',
+    )
+  }
+  const open = { generation: 1, windowOpen: true }
+  const state = vi.spyOn(f.browser, 'state').mockReturnValue(open)
+  expect(await read()).toMatchObject({ open: true, inUseIn: 'Alpha' })
+  const windowless = { generation: 1, windowOpen: false }
+  state.mockReturnValue(windowless)
+  const closed = await read()
+  expect(closed).toMatchObject({
+    open: false,
+    reservedIn: 'Alpha',
+    appliesAtNextLaunch: true,
+  })
+  expect(closed).not.toHaveProperty('inUseIn')
+  state.mockReturnValue(null)
+  expect(await read()).toMatchObject({ open: false, inUseIn: 'Alpha' })
+})
+it('waits asynchronously for a macOS reservation to end, even after a slow process listing', async () => {
+  const f = fixture()
+  // Only lease selection and interpretation of the supplied process list need to see macOS.
+  // The registry, process identity and durable writes still use the real host.
+  const onMac = <T>(run: () => T): T => {
+    vi.stubGlobal('process', Object.create(process, { platform: { value: 'darwin' } }))
+    try {
+      return run()
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  }
+  const leaseHandle = profileUsage.sharedLeaseHandle
+  vi.spyOn(profileUsage, 'sharedLeaseHandle').mockImplementationOnce((...args) =>
+    onMac(() => leaseHandle(...args)),
+  )
+  const inspectChrome = chromeLiveness.inspectChrome
+  const inspect = vi.spyOn(chromeLiveness, 'inspectChrome')
+  inspect.mockImplementation((dir, inspection) =>
+    inspection?.list ? onMac(() => inspectChrome(dir, inspection)) : inspectChrome(dir, inspection),
+  )
+  const store = createSharedProfileStore({
+    home: f.home,
+    shared: f.shared,
+    workspaceId: f.env.BROCREW_PLUGIN_OWNER_ID,
+    workspaceLabel: 'Alpha',
+  })
+  store.create('fern', 'panel')
+  const reservation = store.shared.acquire('fern')
+  const stop = new AbortController()
+  clean.push(() => stop.abort())
+  const dir = store.dirOf('fern')
+  const listing = vi.spyOn(chromeLiveness, 'readChromeProcessList')
+  const { pid, birth } = sharedLock.identity()
+  const contender = path.join(
+    f.shared,
+    'registry.lock',
+    `${pid}.${Buffer.from(birth).toString('base64url')}.00000000-0000-0000-0000-000000000001`,
+  )
+  fs.mkdirSync(contender)
+  fs.writeFileSync(path.join(contender, 'ticket'), '1')
+  const acquireLock = sharedLock.withSharedLock
+  const lock = vi.spyOn(sharedLock, 'withSharedLock').mockImplementationOnce((root, owner, fn) => {
+    // Let the test settle on revisions whose lease publication has no lock wait bound.
+    return acquireLock(root, owner, fn, 0)
+  })
+  let settleListing!: (snapshot: string) => void
+  const slowListing = new Promise<string>((resolve) => {
+    settleListing = resolve
+  })
+  listing.mockReturnValueOnce(slowListing).mockResolvedValue(' 123 /sbin/launchd\n')
+  const time = vi.spyOn(Date, 'now')
+  const released = reservation.releaseAfterExit?.(stop.signal).catch((error: unknown) => error)
+  expect(listing).toHaveBeenCalledOnce()
+  expect(store.shared.view('fern').inUseIn).toBe('Alpha')
+  time.mockReturnValue(Date.now() + 11_000)
+  settleListing(
+    ` 123 /Applications/Google Chrome.app/Contents/MacOS/Google Chrome --user-data-dir=${dir}\n`,
+  )
+  await vi.waitFor(() => expect(lock).toHaveBeenCalledOnce())
+  expect(store.shared.view('fern').inUseIn).toBe('Alpha')
+  fs.unlinkSync(path.join(contender, 'ticket'))
+  fs.rmdirSync(contender)
+  expect(await released).toBe(true)
+  expect(lock.mock.calls.map((call) => call[3])).toEqual([0, 0])
+  expect(listing).toHaveBeenCalledTimes(2)
+  expect(store.shared.view('fern').inUseIn).toBeUndefined()
+  const successor = store.shared.acquire('fern')
+  expect(reservation.release()).toBe(true)
+  expect(store.shared.view('fern').inUseIn).toBe('Alpha')
+  // The successor never starts Chrome. Its cleanup needs no native process listing.
+  inspect.mockReturnValueOnce('ended')
+  successor.release()
+})
 it('returns the reserved-name refusal from shared profile creation', async () => {
   const f = fixture()
   const url = await serve(f)

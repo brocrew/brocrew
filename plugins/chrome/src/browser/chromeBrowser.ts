@@ -1,13 +1,10 @@
 import { ChromiumWindows } from '../shared/browser/chromiumWindows.js'
 import { BrocrewHelper, offInLastSession } from './brocrewHelper.js'
-import type { HelperSwitch } from '../profiles/sharedTypes.js'
-import type { HelperState } from './brocrewHelper.js'
+import type { HelperSwitch, SharedLeaseHandle } from '../profiles/sharedTypes.js'
 import { privateFolder } from '../privatePaths.js'
 import { assertOwnProfileDir } from '../shared/browser/launchGuard.js'
 import fs from 'node:fs'
-import { open as openFile, readlink } from 'node:fs/promises'
 import path from 'node:path'
-import { setTimeout as delay } from 'node:timers/promises'
 import type { BrowserContext, CDPSession, Page, Download } from 'playwright-core'
 import { launchPersistentChromium } from '../shared/browser/browser-launch.js'
 import type { ChromiumLaunchOptions } from '../shared/browser/browser-launch.js'
@@ -30,8 +27,9 @@ import {
   unwrapBrowserHandle,
 } from './profileBrowser.js'
 import type { ProfileBrowser } from './profileBrowser.js'
-import { commandOfPid, endBrowsersOf, lockfileBusy } from './processes.js'
-import type { EndDeps, Platform } from './processes.js'
+import { endBrowsersOf } from './processes.js'
+import type { EndDeps } from './processes.js'
+import { lockHeldByLiveChrome, waitForProfileUnlock } from './chromeLock.js'
 import { untilAbort } from './waitForBrowser.js'
 // A native lock can belong to another Chrome whose exit we do not control. Allow a brief
 // handoff before reporting it busy. The managed close of our own context is awaited separately.
@@ -43,7 +41,7 @@ export const WAIT_POLL_MS = 1500
 export interface ChromeBrowserOptions {
   dirOf: (profile: string) => string
   /** Synchronous admission; release must retain its token while Chrome termination is uncertain. */
-  acquireLease?: (profile: string) => { release(): boolean | void }
+  acquireLease?: (profile: string) => SharedLeaseHandle
   /** A fresh stable profile target identity; replacement invalidates old work. */
   authorization?: (profile: string) => string
   helperDir?: (profile: string) => string
@@ -98,7 +96,7 @@ interface Entry {
   pageListeners: Set<(page: Page) => void>
   closedListeners: Set<(generation: number) => void>
   endedHooks: Array<() => void>
-  lease: { release(): boolean | void } | null
+  lease: SharedLeaseHandle | null
   authorization: string | undefined
   agentCalls: number
   downloads: {
@@ -123,33 +121,6 @@ function frameIdsOf(tree: FrameTree, into = new Set<string>()): Set<string> {
   for (const child of tree.childFrames ?? []) frameIdsOf(child, into)
   return into
 }
-export async function lockHeldByLiveChrome(
-  dir: string,
-  deps: {
-    platform?: Platform
-    readLink?: (p: string) => Promise<string>
-    commandOf?: (pid: number) => Promise<string | null>
-    signal?: AbortSignal
-    openLockfile?: (file: string) => Promise<{
-      close(): Promise<void>
-    }>
-  } = {},
-): Promise<boolean> {
-  if ((deps.platform ?? process.platform) === 'win32')
-    return lockfileBusy(path.join(dir, 'lockfile'), deps.openLockfile ?? ((p) => openFile(p, 'r+')))
-  const readLink = deps.readLink ?? ((p: string) => readlink(p))
-  const commandOf = deps.commandOf ?? ((pid) => commandOfPid(pid, undefined, deps.signal))
-  let target: string
-  try {
-    target = await readLink(path.join(dir, 'SingletonLock'))
-  } catch {
-    return false
-  }
-  const pid = Number(/-(\d+)$/.exec(target)?.[1])
-  if (!Number.isInteger(pid) || pid <= 0) return false
-  const command = await commandOf(pid)
-  return command !== null && /chrom|msedge|microsoft[- ]edge/i.test(command)
-}
 async function killChromeOf(
   dir: string,
   graceMs = KILL_GRACE_MS,
@@ -172,7 +143,7 @@ export class ChromeBrowser implements ProfileBrowser {
   private readonly pollMs: number
   private readonly killChrome: NonNullable<ChromeBrowserOptions['killChrome']>
   private generations = 0
-  private shuttingDown = false
+  private readonly shutdown = new AbortController()
   private readonly choice: BrowserChoice
   constructor(private readonly opts: ChromeBrowserOptions) {
     this.logger = opts.logger ?? silentLogger
@@ -232,15 +203,13 @@ export class ChromeBrowser implements ProfileBrowser {
   dir(profile: string): string {
     return this.opts.dirOf(profile)
   }
-  state(profile: string): {
-    generation: number
-    helper?: HelperState
-  } | null {
+  state(profile: string): ReturnType<ProfileBrowser['state']> {
     const e = this.entries.get(profile)
     if (!e?.ctx) return null
     return {
       generation: e.generation,
       ...(e.helper ? { helper: e.helper.state } : {}),
+      ...(process.platform === 'darwin' ? { windowOpen: e.ctx.pages().length > 0 } : {}),
     }
   }
   async ensure(
@@ -249,14 +218,14 @@ export class ChromeBrowser implements ProfileBrowser {
   ): Promise<{
     generation: number
   }> {
-    if (this.shuttingDown) throw new Error('the server is shutting down')
+    if (this.shutdown.signal.aborted) throw new Error('the server is shutting down')
     if (this.opts.profileExists?.(profile) === false) throw new Error('profile does not exist')
     if (this.entries.get(profile)?.removing) throw new ProfileInUseError()
     const authorization = this.opts.authorization?.(profile)
     const check = () => {
       signal?.throwIfAborted()
       if (this.opts.profileExists?.(profile) === false) throw new Error('profile does not exist')
-      if (this.shuttingDown || this.opts.authorization?.(profile) !== authorization)
+      if (this.shutdown.signal.aborted || this.opts.authorization?.(profile) !== authorization)
         throw new Error('profile authorization changed')
     }
     const dir = this.dir(profile)
@@ -281,7 +250,7 @@ export class ChromeBrowser implements ProfileBrowser {
       const lease = this.opts.acquireLease?.(profile) ?? null
       e.lease = lease
       try {
-        await this.waitForLock(dir, signal)
+        await waitForProfileUnlock(() => this.lockHeld(dir, signal), this.lockWaitMs, signal)
         check()
         const generation = await this.launch(e, dir, extensions, sync, authorization, check, signal)
         check()
@@ -292,14 +261,6 @@ export class ChromeBrowser implements ProfileBrowser {
         throw error
       }
     })
-  }
-  private async waitForLock(dir: string, signal?: AbortSignal): Promise<void> {
-    const deadline = Date.now() + this.lockWaitMs
-    while (await this.lockHeld(dir, signal)) {
-      signal?.throwIfAborted()
-      if (Date.now() >= deadline) throw new ProfileInUseError()
-      await delay(100, undefined, { signal })
-    }
   }
   private async launch(
     e: Entry,
@@ -330,6 +291,7 @@ export class ChromeBrowser implements ProfileBrowser {
       offInLastSession(dir)
     )
       this.opts.rememberHelper?.(e.name, 'off')
+    const background = process.platform !== 'darwin'
     const base: ChromiumLaunchOptions = {
       profileDir: dir,
       ...launchTarget(found ? { ...this.choice, executablePath: found } : this.choice),
@@ -339,12 +301,16 @@ export class ChromeBrowser implements ProfileBrowser {
       args: launchArgs({
         profileDir: dir,
         channel: this.choice.channel,
-        background: true,
+        background,
         sync,
         extensions,
         noSandbox: this.opts.noSandbox === true,
         noTestType: this.opts.noTestType === true,
-        ...(this.opts.extraArgs ? { extraArgs: this.opts.extraArgs } : {}),
+        extraArgs: [
+          // A windowless Mac browser still needs its loaded profile for agent calls.
+          ...(!background ? ['--disable-features=DestroyProfileOnBrowserClose'] : []),
+          ...(this.opts.extraArgs ?? []),
+        ],
       }),
       ...OWN_SIGNALS,
       viewport: null,
@@ -408,7 +374,7 @@ export class ChromeBrowser implements ProfileBrowser {
             ...(this.opts.helperDir ? { helperDir: this.opts.helperDir(e.name) } : {}),
             allowed: () =>
               e.ctx === ctx &&
-              !this.shuttingDown &&
+              !this.shutdown.signal.aborted &&
               this.authorized(e) &&
               this.opts.extensionsFor?.(e.name) === true,
             profileName: () => this.opts.nameOf?.(e.name),
@@ -469,7 +435,16 @@ export class ChromeBrowser implements ProfileBrowser {
   }
   private ended(e: Entry, ctx: BrowserContext, generation: number): void {
     if (e.ctx !== ctx) return
-    this.releaseLease(e)
+    const lease = e.lease
+    if (lease?.releaseAfterExit && !e.closing && !this.shutdown.signal.aborted) {
+      // The DevTools pipe can disconnect before Chrome exits and frees the profile.
+      void lease
+        .releaseAfterExit(this.shutdown.signal)
+        .then((released) => {
+          if (released && e.lease === lease) e.lease = null
+        })
+        .catch(() => this.logger.warn('browser lease could not be released after disconnect'))
+    } else this.releaseLease(e)
     this.logger.info('browser ended', { generation })
     if (e.downloads) {
       const kept = e.downloads.router.sweep()
@@ -858,7 +833,7 @@ export class ChromeBrowser implements ProfileBrowser {
     })
   }
   async closeAll(): Promise<void> {
-    this.shuttingDown = true
+    this.shutdown.abort()
     await Promise.all(
       [...this.entries.values()].map((e) => this.closeNow(e).catch(() => undefined)),
     )

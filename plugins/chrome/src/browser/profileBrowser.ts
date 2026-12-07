@@ -26,6 +26,8 @@ export interface ProfileBrowser {
     generation: number
     /** The BroCrew helper in this browser; absent when this browser has none. */
     helper?: HelperState
+    /** Window state on macOS, where Chrome can stay running after the last window closes. */
+    windowOpen?: boolean
   } | null
   newPage(
     profile: string,

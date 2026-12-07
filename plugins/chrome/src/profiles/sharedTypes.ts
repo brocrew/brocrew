@@ -29,6 +29,7 @@ export interface SharedProfileAdmission {
 }
 export interface SharedLeaseHandle {
   release(): boolean | void
+  releaseAfterExit?(signal: AbortSignal): Promise<boolean>
 }
 export interface SharedProfileAccess {
   /** One synchronous registry read; the volume is observed once per device for the plugin's run. */
