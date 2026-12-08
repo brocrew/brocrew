@@ -1,26 +1,8 @@
-import {
-  giveToConversation,
-  readGivenTask,
-  giveWorkerAndClaimItsBrief,
-  ownedFixturePiece,
-} from './lib/give-fixture'
 import { waitFor } from './lib/f093-host'
-import type { TranscriptEvent } from '../src/shared/conversation-events'
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { FakeProviderSessions } from '@brobot2/runtime/testing'
+import { describe, expect, it } from 'vitest'
 import type { FakeSessionHandle } from '@brobot2/runtime/testing'
-import type { Provider } from '@brobot2/shared'
-import { type AppDatabase, openDatabase } from '../src/main/db/connection'
-import { applyMigrations } from '../src/main/db/migrate'
-import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
+import { type SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost } from './helpers/giver-notice-host'
-import { agentToolsFor, type ToolName } from '../src/main/runtime/agent-tools'
-import { resourcesRoot } from '../src/main/resources/resources'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import {
   applyEvent,
   createTranscript,
@@ -28,15 +10,8 @@ import {
   type TranscriptState,
 } from '../src/renderer/src/lib/transcript'
 import { theMessagesOf } from '../src/shared/runtime-ipc'
-import { ProviderDouble, anOpenGate, type ResumeGate } from './lib/provider-double'
-import {
-  fixtureProviderConfig,
-  RecordingSink,
-  syntheticProviderHome,
-  neutralHostDeps,
-} from './lib/host-fixture'
-import { peopleOpener } from './helpers/person-opens-session'
-import { closeAndRemove } from './helpers/scratch-host'
+import { RecordingSink } from './lib/host-fixture'
+import { useGiverRig } from './lib/giver-owner-fixture'
 
 /**
  * # D-022 · a giver's correction reaches the owner, and the verbs say what really happened
@@ -62,8 +37,6 @@ import { closeAndRemove } from './helpers/scratch-host'
  * ⚑ A negative is paired with a positive from the same reader, and a presence is asserted before an
  * order or a text.
  */
-const here = dirname(fileURLToPath(import.meta.url))
-const migrationsFolder = join(here, '../src/main/db/migrations')
 
 /** ⛔ None of these is a substring of another, or of a sentence the app frames them in. */
 const FIRST_BRIEF = 'read the first table'
@@ -82,148 +55,35 @@ const A_NEW_BRIEF_TURN = 'sends you the new brief of'
 type Refused = { outcome: string; rail: string; detail?: { held?: string[] } }
 
 describe('D-022 · a giver’s correction reaches the owner, and the verbs say what happened', () => {
-  let userData: string
-  let root: string
-  let db: AppDatabase
   let store: SessionStore
   let host: RuntimeHost
   let handles: FakeSessionHandle[]
-  let issued: FakeProviderSessions
-  let counter: number
-  let clock: number
   let window: RecordingSink
-  let gate: ResumeGate
-  const tick = (): number => clock++
-
-  beforeEach(() => {
-    userData = mkdtempSync(join(tmpdir(), 'brobot2-d022-'))
-    root = mkdtempSync(join(tmpdir(), 'brobot2-d022-root-'))
-    db = openDatabase(join(userData, 'brobot2.sqlite'))
-    applyMigrations(db, migrationsFolder)
-    clock = 9_220_000
-    store = createSessionStore(db, tick)
-    counter = 0
-    handles = []
-    issued = new FakeProviderSessions()
-    gate = anOpenGate()
-    window = new RecordingSink('webContents:1')
-    host = new RuntimeHost({
-      store,
-      ...neutralHostDeps(() => userData),
-      createRuntime: (provider: Provider) => new ProviderDouble(provider, handles, issued, gate),
-      prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
-      resourcesRoot: () => resourcesRoot(userData),
-      newSessionId: () => `sess_${++counter}`,
-      now: tick,
-      readProviderConfig: fixtureProviderConfig,
-    })
-  })
-
-  afterEach(async () => {
-    await closeAndRemove([host], db, userData, root)
-  })
+  const {
+    events,
+    letItSettle,
+    bringIdentityIntoBeing,
+    callFull,
+    callOn,
+    cardsOn,
+    isIdle,
+    letTheTurnEnd,
+    saidToProvider,
+    read,
+    rowsOf,
+    pieceOf,
+    aGive,
+    aPmAndItsWorker,
+    anIdleWorker,
+    wrote,
+  } = useGiverRig(
+    { prefix: 'brobot2-d022-', startsAt: 9_220_000, firstBrief: FIRST_BRIEF },
+    (rig) => ({ store, host, handles, window } = rig),
+  )
 
   // ───────────────────────────────────────────────────────────────────────────────────────────
   // The rig
   // ───────────────────────────────────────────────────────────────────────────────────────────
-
-  const events = (sessionId: string): TranscriptEvent[] =>
-    store.events(sessionId).map((entry) => entry.event)
-
-  /** A real macrotask pause, so a negative is measured after whatever was queued has run. */
-  const letItSettle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 50))
-
-  /** An identity a give can name: opened by a person, then closed. */
-  const { personOpens, bringIdentityIntoBeing } = peopleOpener(() => ({ host, root, window }))
-
-  const callFull = async (
-    caller: string,
-    name: ToolName,
-    args: Record<string, unknown> = {},
-  ): Promise<{ structured: Record<string, unknown>; text: string }> => {
-    const tool = agentToolsFor(host, caller).tools.find((one) => one.name === name)
-    if (tool === undefined) throw new Error(`no such tool: ${name}`)
-    const result = await tool.call(args)
-    return { structured: result.structured as Record<string, unknown>, text: result.text }
-  }
-
-  const callOn = async (
-    caller: string,
-    name: ToolName,
-    args: Record<string, unknown> = {},
-  ): Promise<Record<string, unknown>> => (await callFull(caller, name, args)).structured
-
-  const cardsOn = (id: string): number =>
-    events(id).filter((event) => event.type === 'permission_request').length
-
-  const isIdle = (id: string): boolean => {
-    const last = events(id)
-      .filter((event) => event.type === 'status')
-      .at(-1) as { state?: string } | undefined
-    return last?.state === 'idle'
-  }
-
-  /** The person answers the last card of a parked turn, and the turn ends. */
-  const letTheTurnEnd = async (id: string): Promise<void> => {
-    const card = events(id)
-      .filter((event) => event.type === 'permission_request')
-      .at(-1) as { id: string } | undefined
-    if (card === undefined) throw new Error(`${id} is not parked`)
-    await host.respondPermission(id, card.id, { outcome: 'allow' }, window)
-    await letItSettle()
-  }
-
-  /** What the PROVIDER was handed: the Fake echoes each send as an assistant message. */
-  const saidToProvider = (id: string): string[] =>
-    events(id)
-      .filter((event) => event.type === 'assistant_message')
-      .map((event) => (event as { text: string }).text)
-      .filter((text) => text.startsWith('echo: '))
-      .map((text) => text.slice('echo: '.length))
-
-  /**
-   * What a conversation READ: every message it was handed, oldest first. ⚑ **D-027 · read per
-   * message** ({@link theMessagesOf}): a turn that delivered several carries each as a part, and its
-   * own `text` is their words joined — so a turn read whole would find neither piece nor label.
-   */
-  const read = (id: string): { text: string; piece?: string; label?: string }[] =>
-    events(id).flatMap((event) =>
-      event.type === 'user_turn'
-        ? theMessagesOf(event).map((one) => ({
-            text: one.text,
-            ...(one.piece === undefined ? {} : { piece: one.piece }),
-            ...(one.label === undefined ? {} : { label: one.label }),
-          }))
-        : [],
-    )
-
-  const rowsOf = <T extends TranscriptEvent['type']>(
-    id: string,
-    type: T,
-  ): Extract<TranscriptEvent, { type: T }>[] =>
-    events(id).filter(
-      (event): event is Extract<TranscriptEvent, { type: T }> => event.type === type,
-    )
-
-  const pieceOf = (owner: string, piece: string) => ownedFixturePiece(store, owner, piece)
-
-  /** A give, answered `ok`. */
-  const aGive = (giver: string, profile: string, title: string, brief: string, to: string) =>
-    readGivenTask(() => callOn(giver, 'give_work', giveToConversation(to, profile, title, brief)))
-
-  /** A PM a person opened and a worker parked on the card its first brief raised. */
-  const aPmAndItsWorker = (suffix = '', title = 'the first piece') =>
-    giveWorkerAndClaimItsBrief({ host, store, window, personOpens }, suffix, title, FIRST_BRIEF)
-
-  /** The same, with the worker's first turn let end: it holds the piece and is idle. */
-  const anIdleWorker = async (suffix = '') => {
-    const made = await aPmAndItsWorker(suffix)
-    await letTheTurnEnd(made.worker)
-    await waitFor(() => isIdle(made.worker), 'the worker to go idle')
-    return made
-  }
 
   /** The same, then busy on a turn of its own that asks nobody anything. */
   const aBusyWorker = async (suffix = '') => {
@@ -248,13 +108,6 @@ describe('D-022 · a giver’s correction reaches the owner, and the verbs say w
     const message = rowsOf(made.worker, 'message_queued').find((one) => one.piece === second.piece)
     if (message?.messageId === undefined) throw new Error('the second give was not held')
     return { ...made, second, giveMessageId: message.messageId }
-  }
-
-  const wrote = (name: string, content: Buffer | string): string => {
-    const path = join(root, name)
-    mkdirSync(dirname(path), { recursive: true })
-    writeFileSync(path, content)
-    return path
   }
 
   const refusedWith = (answer: Record<string, unknown>, rail: string): Refused => {
