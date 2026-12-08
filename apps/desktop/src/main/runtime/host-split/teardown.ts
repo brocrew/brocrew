@@ -34,6 +34,13 @@ interface TeardownHost {
 
 type TeardownDeps = Pick<RuntimeHostDeps, 'openExternal'>
 
+/** The answer to a sign-in the person cancelled, before or after its program started. */
+const canceledSignIn = (): ProviderSignInResult => ({
+  success: false,
+  detail: 'canceled',
+  state: { state: 'unknown', reason: 'canceled' },
+})
+
 /** A conversation's end: a sign-in run and its cancel, the close, the provider stopped and awaited, and the single-flight finalizer's entry. */
 export class Teardown {
   constructor(
@@ -75,6 +82,7 @@ export class Teardown {
       // Nothing survived the start, so there is nothing for ownership to wait on — `finish` with no
       // termination is the registry's spelling of "this launch produced no process".
       this.host.launches().finish(launch)
+      if (launch.signal.aborted) return canceledSignIn()
       throw error
     }
     // ⚠️ **The one window `cancelWith` cannot cover, closed here.** `CodexLogin.start` releases its
@@ -86,7 +94,7 @@ export class Teardown {
       this.host.signIns().delete(key)
       this.host.forgetModels(provider, connection.id)
       await this.boundedCancel(signIn, launch)
-      return { success: false, detail: 'canceled', state: { state: 'unknown', reason: 'canceled' } }
+      return canceledSignIn()
     }
     this.host.signIns().set(key, { profileId, signIn })
     try {

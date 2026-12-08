@@ -244,7 +244,7 @@ it('an owning profile cancels active A after selecting B; another profile cannot
   expect(f.cancel).toHaveBeenCalled()
 })
 
-it('cancellation during a pending selected sign-in start reaches its original signal', async () => {
+it('cancellation during a pending selected sign-in start answers canceled', async () => {
   const f = fixture(true)
   f.start.mockImplementation(
     async (_p, _profile, signal) =>
@@ -255,12 +255,17 @@ it('cancellation during a pending selected sign-in start reaches its original si
       }),
   )
   const running = f.run(f.a.id)
-  const rejected = expect(running).rejects.toThrow('Fictional pending login canceled')
   await vi.waitFor(() => expect(f.start).toHaveBeenCalledOnce())
   await host.cancelProviderSignIn('codex', 'fern')
-  await rejected
+  expect(await running).toMatchObject({ success: false, detail: 'canceled' })
   expect(f.start.mock.calls[0]?.[2]?.aborted).toBe(true)
   expect(f.browser).not.toHaveBeenCalled()
+})
+
+it('a selected sign-in start that fails by itself still rejects', async () => {
+  const f = fixture(true)
+  f.start.mockRejectedValue(new Error('Fictional login could not start'))
+  await expect(f.run(f.a.id)).rejects.toThrow('Fictional login could not start')
 })
 
 it('selected home and provider port stay held until the sign-in teardown actually settles', async () => {

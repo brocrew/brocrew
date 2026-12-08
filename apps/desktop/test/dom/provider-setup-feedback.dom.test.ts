@@ -228,6 +228,25 @@ describe('setup feedback follows the latest facts', () => {
     expect(failed.m.q('provider-inline-setup').textContent).not.toContain('Do not show success')
   })
 
+  it('shows no failure after a sign-in the person cancelled', async () => {
+    const out = card('codex')
+    out.runtime.signInProvider.mockResolvedValueOnce({
+      success: false,
+      detail: 'canceled',
+      state: { state: 'unknown', reason: 'canceled' },
+    })
+    await settled()
+    await begin(out.m)
+    out.m.q('setup-sign-in').click()
+    await settled()
+
+    const setup = out.m.q('provider-inline-setup')
+    expect(words(setup)).not.toContain("Couldn't")
+    expect(words(setup)).not.toContain('canceled')
+    expect(words(setup)).not.toContain('Finish signing in')
+    expect((out.m.q('setup-sign-in') as HTMLButtonElement).disabled).toBe(false)
+  })
+
   it.each([ABSENT, UNKNOWN, EXPIRED])(
     'drops an obsolete $state check failure from Done and the normal Login section',
     async (failed) => {

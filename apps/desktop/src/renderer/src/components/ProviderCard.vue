@@ -22,6 +22,7 @@ import {
 import { resourcesSays } from '../lib/provider-card-says'
 import type { ModelLists } from '../lib/model-lists'
 import { readableError } from '../lib/session-record'
+import { wasCancelled } from '../lib/sign-in-gesture'
 import { checkRanOutOfTime, COPY_MACHINE_SIGN_IN, signInProblem } from '../lib/credential-words'
 import { usageTitle } from '../lib/usage-limit'
 import { useModelLists } from '../composables/useModelLists'
@@ -271,6 +272,7 @@ async function signInHere(): Promise<boolean> {
     )
     try {
       const result = await client.signInProvider(asked())
+      if (wasCancelled(result)) return noticeSays(null, false)
       if (result.success || signInAuth.value?.state !== 'usable') signInAuth.value = result.state
       connected = result.success && signInAuth.value?.state === 'usable'
       noticeSays(

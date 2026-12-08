@@ -109,3 +109,35 @@ describe('the shared sign-in keeps the newest observation', () => {
     expect(fact.auth).toEqual(USABLE)
   })
 })
+
+describe('a sign-in the person cancelled', () => {
+  it('says nothing, and leaves the shared sign-in as it was', async () => {
+    const { fact, checks, signIns, profile } = twoSurfaces()
+    checks.push(Promise.resolve(ABSENT))
+    await profile.check()
+    signIns.push(
+      Promise.resolve({
+        success: false,
+        detail: 'canceled',
+        state: { state: 'unknown', reason: 'canceled' },
+      }),
+    )
+    await profile.signIn()
+
+    expect(profile.notice).toBeNull()
+    expect(profile.noticeSummary).toBeNull()
+    expect(profile.auth).toEqual(ABSENT)
+    expect(fact.auth).toEqual(ABSENT)
+  })
+
+  it('a sign-in that failed by itself still says so', async () => {
+    const { signIns, profile } = twoSurfaces()
+    signIns.push(
+      Promise.resolve({ success: false, detail: 'No fictional browser.', state: ABSENT }),
+    )
+    await profile.signIn()
+
+    expect(profile.noticeSummary).toBe("Couldn't sign in. Try again.")
+    expect(profile.notice).toBe('No fictional browser.')
+  })
+})

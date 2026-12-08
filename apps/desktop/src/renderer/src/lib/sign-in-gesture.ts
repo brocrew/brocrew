@@ -1,5 +1,5 @@
 import { reactive } from 'vue'
-import type { AuthState, Provider } from '../../../shared/runtime-ipc'
+import type { AuthState, Provider, ProviderSignInResult } from '../../../shared/runtime-ipc'
 import type { ClientProviderApi } from '../../../shared/client-provider-api'
 import { checkRanOutOfTime } from './credential-words'
 import { readableError } from './session-record'
@@ -74,6 +74,10 @@ export function ownSignInFacts(
     return fact
   }
 }
+
+/** The host's answer to a sign-in the person cancelled: nothing failed and nothing was learned. */
+export const wasCancelled = (result: ProviderSignInResult): boolean =>
+  !result.success && result.detail === 'canceled'
 
 /** The sentences a surface says for its own gestures. */
 interface SignInWords {
@@ -223,6 +227,13 @@ export function createSignInGesture(options: SignInGestureOptions): SignInGestur
         gesture.noticeSummary = 'Finish signing in in your browser.'
         try {
           const result = await options.bridge().signInProvider(literal(asked))
+          if (wasCancelled(result)) {
+            if (current(asked)) {
+              gesture.notice = null
+              gesture.noticeSummary = null
+            }
+            return
+          }
           learned(asked, ticketFor(options.fact(asked)), result.state, result.state, true)
           if (current(asked)) {
             gesture.notice = result.success
