@@ -53,7 +53,7 @@ try {
     while (!fs.existsSync(`${barrier}.release`)) pause()
     lease.release()
   } else if (command === 'delete') {
-    store.shared.remove('fern', store.shared.confirmation('fern'))
+    await store.shared.remove('fern', store.shared.confirmation('fern'))
     process.stdout.write('deleted\n')
   } else if (command === 'migrate') {
     // Start migration simultaneously, after both process owners are alive.

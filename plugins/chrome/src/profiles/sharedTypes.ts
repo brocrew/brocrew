@@ -52,6 +52,6 @@ export interface SharedProfileAccess {
   view(name: string): Record<string, unknown>
   observeViews(signal?: AbortSignal): Promise<SharedProfileAccess['view']>
   confirmation(name: string): string
-  remove(name: string, confirmation: string): void
+  remove(name: string, confirmation: string): Promise<void>
   restoreName(name: string): string
 }

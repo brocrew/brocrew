@@ -101,7 +101,7 @@ it('leases refuse the same and other workspaces; release compares tokens', () =>
 })
 it.each(['acquire', 'disk', 'delete'] as const)(
   'names the recorded profile and host PID on a refused %s without changing its lease',
-  (operation) => {
+  async (operation) => {
     const f = fixture()
     const a = f.open('alpha', {
       workspaceLabel: 'the default workspaces',
@@ -118,7 +118,7 @@ it.each(['acquire', 'disk', 'delete'] as const)(
       if (operation === 'disk') return b.shared.withDiskAccess('fern', false, () => undefined)
       return b.shared.remove('fern', b.shared.confirmation('fern'))
     }
-    expect(run).toThrow(
+    await expect(async () => run()).rejects.toThrow(
       /Chrome profile "fern" is in use in the default workspaces.*Recorded plugin host PID: 314159/,
     )
     expect(fs.readFileSync(file, 'utf8')).toBe(before)
@@ -132,17 +132,17 @@ it('unknown Chrome state preserves a lease on release', () => {
   lease.release()
   expect(() => f.open('other').shared.acquire('fern')).toThrow()
 })
-it('delete confirmation binds identity, revision and on-in list and refuses any lease', () => {
+it('delete confirmation binds identity, revision and on-in list and refuses any lease', async () => {
   const f = fixture()
   const a = f.open()
   a.create('fern', 'panel')
   const old = a.shared.confirmation('fern')
   f.open('beta').setFlags('fern', { enabled: true })
-  expect(() => a.shared.remove('fern', old)).toThrow(/changed/)
+  await expect(a.shared.remove('fern', old)).rejects.toThrow(/changed/)
   const held = a.shared.acquire('fern')
-  expect(() => a.shared.remove('fern', a.shared.confirmation('fern'))).toThrow(/use/)
+  await expect(a.shared.remove('fern', a.shared.confirmation('fern'))).rejects.toThrow(/use/)
   held.release()
-  a.shared.remove('fern', a.shared.confirmation('fern'))
+  await a.shared.remove('fern', a.shared.confirmation('fern'))
   expect(a.get('fern')).toBeUndefined()
 })
 it('real migration defaults to HOLD', () => {
@@ -198,7 +198,7 @@ it('slow live launches are never stolen by age, and uncertain owner or live orph
     .shared.acquire('fern')
   successor.release()
 })
-it('disk deletion failure remains visible and reserved, and a fresh confirmation can retry', () => {
+it('disk deletion failure remains visible and reserved, and a fresh confirmation can retry', async () => {
   const f = fixture()
   const a = f.open()
   a.create('fern', 'panel')
@@ -209,13 +209,48 @@ it('disk deletion failure remains visible and reserved, and a fresh confirmation
     if (p === dir) throw new Error('disk fault')
     return real(p, opts)
   })
-  expect(() => a.shared.remove('fern', a.shared.confirmation('fern'))).toThrow('disk fault')
+  await expect(a.shared.remove('fern', a.shared.confirmation('fern'))).rejects.toThrow('disk fault')
   expect(a.shared.view('fern')).toMatchObject({ status: 'deleting' })
   expect(() => a.create('fern', 'panel')).toThrow()
   expect(() => a.shared.acquire('fern')).toThrow()
   spy.mockRestore()
-  a.shared.remove('fern', a.shared.confirmation('fern'))
+  await a.shared.remove('fern', a.shared.confirmation('fern'))
   expect(a.get('fern')).toBeUndefined()
+})
+it('a briefly held shared profile folder is removed on the same delete', async () => {
+  const f = fixture()
+  const a = f.open()
+  a.create('fern', 'panel')
+  const dir = a.dirOf('fern')
+  const real = fs.rmSync
+  let held = true
+  vi.spyOn(fs, 'rmSync').mockImplementation((p, opts) => {
+    if (p === dir && held) {
+      held = false
+      throw Object.assign(new Error('fictional busy file'), { code: 'EBUSY' })
+    }
+    return real(p, opts)
+  })
+  await a.shared.remove('fern', a.shared.confirmation('fern'))
+  expect(fs.existsSync(dir)).toBe(false)
+  expect(a.get('fern')).toBeUndefined()
+})
+it('a shared folder held longer than the retries stays reserved, as a failed delete does', async () => {
+  const f = fixture()
+  const a = f.open()
+  a.create('fern', 'panel')
+  const dir = a.dirOf('fern')
+  const real = fs.rmSync
+  vi.spyOn(fs, 'rmSync').mockImplementation((p, opts) => {
+    if (p === dir) throw Object.assign(new Error('fictional busy file'), { code: 'EBUSY' })
+    return real(p, opts)
+  })
+  await expect(a.shared.remove('fern', a.shared.confirmation('fern'))).rejects.toThrow(
+    'fictional busy file',
+  )
+  expect(a.shared.view('fern')).toMatchObject({ status: 'deleting' })
+  expect(fs.existsSync(dir)).toBe(true)
+  expect(() => a.create('fern', 'panel')).toThrow()
 })
 it('missing or replaced shared directories never recreate an empty profile with the old identity', () => {
   const f = fixture()
@@ -353,7 +388,7 @@ it('disk writes require confirmed Chrome end and failed writes release only thei
   ).toThrow('disk fault')
   f.open('beta').shared.acquire('fern').release()
 })
-it('deletion resumes an owned tombstone after removal completed but final metadata write failed', () => {
+it('deletion resumes an owned tombstone after removal completed but final metadata write failed', async () => {
   const f = fixture()
   const a = f.open()
   a.create('fern', 'panel')
@@ -364,14 +399,16 @@ it('deletion resumes an owned tombstone after removal completed but final metada
       throw new Error('final write fault')
     return rename(source, destination)
   })
-  expect(() => a.shared.remove('fern', a.shared.confirmation('fern'))).toThrow('final write fault')
+  await expect(a.shared.remove('fern', a.shared.confirmation('fern'))).rejects.toThrow(
+    'final write fault',
+  )
   expect(fs.existsSync(path.join(f.shared, 'profiles', 'fern'))).toBe(false)
   expect(a.shared.view('fern')).toMatchObject({ status: 'deleting' })
   spy.mockRestore()
-  a.shared.remove('fern', a.shared.confirmation('fern'))
+  await a.shared.remove('fern', a.shared.confirmation('fern'))
   expect(a.get('fern')).toBeUndefined()
 })
-it('deletion recovery never removes a replacement directory', () => {
+it('deletion recovery never removes a replacement directory', async () => {
   const f = fixture()
   const a = f.open()
   a.create('fern', 'panel')
@@ -381,12 +418,12 @@ it('deletion recovery never removes a replacement directory', () => {
     if (target === dir) throw new Error('stop before removal')
     return rm(target, options)
   })
-  expect(() => a.shared.remove('fern', a.shared.confirmation('fern'))).toThrow()
+  await expect(a.shared.remove('fern', a.shared.confirmation('fern'))).rejects.toThrow()
   spy.mockRestore()
   fs.renameSync(dir, path.join(f.root, 'original'))
   fs.mkdirSync(dir)
   fs.writeFileSync(path.join(dir, 'replacement'), 'keep')
-  expect(() => a.shared.remove('fern', a.shared.confirmation('fern'))).toThrow(/identity/)
+  await expect(a.shared.remove('fern', a.shared.confirmation('fern'))).rejects.toThrow(/identity/)
   expect(fs.readFileSync(path.join(dir, 'replacement'), 'utf8')).toBe('keep')
 })
 

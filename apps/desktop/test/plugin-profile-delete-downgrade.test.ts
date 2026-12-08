@@ -96,11 +96,17 @@ it.each(['success', 'lost-reply', 'partial-removal'] as const)(
     profiles.setFlags('fern', { enabled: true })
     const removedDirectory = profiles.dirOf('fern')
     const partial = outcome === 'partial-removal'
-    if (partial)
-      vi.spyOn(fs, 'rmSync').mockImplementationOnce(() => {
-        fs.unlinkSync(join(removedDirectory, 'Cookies'))
+    let held: { mockRestore(): void } | undefined
+    if (partial) {
+      const remove = fs.rmSync
+      // Held for longer than the first delete waits, so that removal stops part way.
+      held = vi.spyOn(fs, 'rmSync').mockImplementation((path, options) => {
+        if (path !== removedDirectory) return remove(path, options)
+        if (existsSync(join(removedDirectory, 'Cookies')))
+          fs.unlinkSync(join(removedDirectory, 'Cookies'))
         throw Object.assign(new Error('fictional busy file'), { code: 'EBUSY' })
       })
+    }
     writeFileSync(join(removedDirectory, 'Cookies'), 'fictional sign-in data')
     writeFileSync(join(removedDirectory, 'Login Data'), 'fictional remaining data')
     const browser = new FakeBrowser(profiles.dirOf)
@@ -173,6 +179,8 @@ it.each(['success', 'lost-reply', 'partial-removal'] as const)(
     const result = f.controller.applyProfile(f.handle, request)
     if (outcome !== 'success') await expect(result).rejects.toThrow()
     else await result
+    // The hold ends once that delete has given up; a later one finds the folder free.
+    held?.mockRestore()
     if (partial) {
       expect(profiles.get('fern')?.enabled).toBe(false)
       expect(existsSync(join(removedDirectory, 'Login Data'))).toBe(true)

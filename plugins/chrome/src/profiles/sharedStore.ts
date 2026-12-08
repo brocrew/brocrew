@@ -23,6 +23,7 @@ import type {
   SharedProfileAdmission,
 } from './sharedTypes.js'
 import { readVolumeIdentity } from './volumeIdentity.js'
+import { retryAsync } from '../../../shared/atomic-file.js'
 import { inspectChrome, type ChromeState } from './chromeLiveness.js'
 import { endedProfileLeases, sharedLeaseHandle } from './profileUsage.js'
 import { foreignCloseTarget } from './foreignClose.js'
@@ -499,7 +500,7 @@ export function createSharedProfileStore(
       const r = read()
       return confirmation(r, raw(r, name))
     },
-    remove(name, expected) {
+    async remove(name, expected) {
       const dir = sharedDir(name)
       if (chrome(dir) !== 'ended')
         throw new ProfileStoreError('Profile is in use or its Chrome state cannot be confirmed.')
@@ -531,7 +532,7 @@ export function createSharedProfileStore(
       if (diskIdentity ? !same(diskIdentity, raw(read(), name).directory) : !resuming)
         throw new ProfileStoreError('Profile folder identity changed.')
       // Long removal is outside the mutex. A failure leaves a visible, reserved tombstone.
-      fs.rmSync(dir, { recursive: true, force: true })
+      await retryAsync(() => fs.rmSync(dir, { recursive: true, force: true }))
       transaction((r) => {
         const p = raw(r, name)
         if (p.state !== 'deleting' || p.deleteOwner?.token !== deletion.token)
@@ -691,14 +692,11 @@ export function createSharedProfileStore(
     },
     remove(name) {
       const lp = localRecord(name)
-      if (lp) {
-        transaction((r) => {
-          localAvailable(lp, r)
-          local.remove(lp.name)
-        })
-        return
-      }
-      throw new ProfileStoreError('A fresh global deletion confirmation is required.')
+      if (!lp) throw new ProfileStoreError('A fresh global deletion confirmation is required.')
+      transaction((r) => {
+        localAvailable(lp, r)
+        local.remove(lp.name)
+      })
     },
   }
   if (o.migrationApproved && read().format === 1) migrate()

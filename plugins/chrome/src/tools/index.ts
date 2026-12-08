@@ -58,6 +58,7 @@ export {
   describeError,
   jsonValue,
 } from './common.js'
+import { retryAsync } from '../../../shared/atomic-file.js'
 export type { ToolDeps, ToolOutput } from './common.js'
 export function buildToolDefs(): ToolDef[] {
   return fenceToolDefs([
@@ -204,7 +205,7 @@ export function buildToolDefs(): ToolDef[] {
         await deps.browser.exclusive(name, async () => {
           await deps.browser.close(name, deps.signal)
           deps.signal?.throwIfAborted()
-          deps.store.remove(name)
+          await retryAsync(() => deps.store.remove(name))
         })
         return { json: { deleted: name } }
       },

@@ -952,7 +952,11 @@ export class ChromeBrowser implements ProfileBrowser {
     return this.serializer.runExclusive(profile, fn)
   }
   /** A person may remove closed data only while no browser work can acquire it. */
-  removeWhenIdle(profile: string, remove: () => void, signal?: AbortSignal): Promise<void> {
+  removeWhenIdle(
+    profile: string,
+    remove: () => void | Promise<void>,
+    signal?: AbortSignal,
+  ): Promise<void> {
     return this.exclusive(profile, async () => {
       const e = this.entry(profile)
       const busy = () =>
@@ -968,7 +972,7 @@ export class ChromeBrowser implements ProfileBrowser {
         if (await this.lockHeld(this.dir(profile), signal)) throw new ProfileInUseError()
         signal?.throwIfAborted()
         if (busy()) throw new ProfileInUseError()
-        remove()
+        await remove()
       } finally {
         e.removing = false
       }

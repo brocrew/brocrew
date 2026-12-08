@@ -41,6 +41,7 @@ import { recordDrainTrace } from './supervisor/drain-trace'
 import { supportsCallReceipts } from './receipt-slots'
 import { removeProvenRuns } from './supervisor/recovery-proof'
 import { writeReceipt } from '../../../resources/plugin-host/receipts.mjs'
+import { retrying } from '../recovery/files'
 
 export interface PluginNodeStart {
   package: VerifiedPluginPackage
@@ -700,7 +701,7 @@ export function createPluginNodeHost(options: {
     async removeData(id: string): Promise<void> {
       if (starts.has(id) || !/^[a-z][a-z0-9-]{0,63}$/.test(id)) throw new PluginHostError('cleanup')
       const root = await privateRoot(options.root)
-      await rm(join(root, 'data', id), { recursive: true, force: true })
+      await retrying(() => rm(join(root, 'data', id), { recursive: true, force: true }))
     },
     start(spec: PluginNodeStart): Promise<PluginNodeProcess> {
       const id = spec.package.manifest.id

@@ -25,6 +25,7 @@ import { createCallJournal } from './callJournal.js'
 import type { CallJournal } from './callJournal.js'
 import { privateFolder } from './privatePaths.js'
 import { CallReceipts } from '../../shared/call-receipts.js'
+import { retryAsync } from '../../shared/atomic-file.js'
 import releaseMetadata from '../manifest-template.json' with { type: 'json' }
 export const VERSION = releaseMetadata.version
 const ALLOWED_HOSTS = ['localhost', '127.0.0.1', '[::1]']
@@ -67,7 +68,7 @@ export async function startAgentChrome(
     await deps.browser
       .exclusive(p.name, async () => {
         await deps.browser.close(p.name).catch(() => undefined)
-        store.remove(p.name)
+        await retryAsync(() => store.remove(p.name))
       })
       .catch(() => logger.warn('temporary profile could not be removed at start'))
     logger.info('admin action', {

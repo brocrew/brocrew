@@ -23,7 +23,11 @@ export interface ProfileBrowser {
   close(profile: string, signal?: AbortSignal): Promise<void>
   requestClose(profile: string, signal: AbortSignal): Promise<void>
   closeStatus?(profile: string, sharedInUse?: boolean): 'closing' | 'unconfirmed' | undefined
-  removeWhenIdle(profile: string, remove: () => void, signal?: AbortSignal): Promise<void>
+  removeWhenIdle(
+    profile: string,
+    remove: () => void | Promise<void>,
+    signal?: AbortSignal,
+  ): Promise<void>
   state(profile: string): {
     generation: number
     /** The BroCrew helper in this browser; absent when this browser has none. */

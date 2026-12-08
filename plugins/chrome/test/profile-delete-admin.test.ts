@@ -64,8 +64,11 @@ it('a partial removal leaves the same profile disabled and reserved until a succ
   const f = await boot()
   f.store.setFlags('fern', { enabled: true })
   fs.writeFileSync(join(f.directory, 'Login Data'), 'fictional sign-in')
-  const remove = vi.spyOn(fs, 'rmSync').mockImplementationOnce(() => {
-    fs.unlinkSync(join(f.directory, 'Cookies'))
+  const real = fs.rmSync
+  // Held for longer than the delete waits, so the removal stops part way.
+  const remove = vi.spyOn(fs, 'rmSync').mockImplementation((path, options) => {
+    if (path !== f.directory) return real(path, options)
+    if (fs.existsSync(join(f.directory, 'Cookies'))) fs.unlinkSync(join(f.directory, 'Cookies'))
     throw Object.assign(new Error('fictional busy file'), { code: 'EBUSY' })
   })
   expect((await f.remove()).status).toBe(409)

@@ -17,6 +17,7 @@ import type { WindowTasks } from '../windows.js'
 import { bareUrl } from '../tabs.js'
 import type { TabRegistry } from '../tabs.js'
 import type { ProfileOpener } from '../openWindow.js'
+import { retryAsync } from '../../../shared/atomic-file.js'
 export interface AdminDeps {
   store: ProfileStore
   browser: ProfileBrowser
@@ -332,14 +333,14 @@ export function registerAdminRoutes(app: Express, deps: AdminDeps): void {
       try {
         await browser.removeWhenIdle(
           name,
-          () => {
+          async () => {
             if (store.shared?.view(name).shared === true) {
               if (typeof body.deleteConfirmation !== 'string')
                 throw new ProfileStoreError('Review the global deletion warning first.')
-              store.shared.remove(name, body.deleteConfirmation)
+              await store.shared.remove(name, body.deleteConfirmation)
             } else {
               store.setFlags(name, { enabled: false })
-              store.remove(name)
+              await retryAsync(() => store.remove(name))
             }
           },
           signal,
