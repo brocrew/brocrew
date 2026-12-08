@@ -17,7 +17,7 @@ import OverlayHost from './OverlayHost.vue'
 import type { Provider } from '@brobot2/shared'
 import type { ConnectionKindView, ConnectionView } from '../../../shared/connection-views'
 import { useConnectionKinds } from '../composables/useConnectionKinds'
-import { takesAKey } from '../lib/connection-kinds'
+import { statusSaid, takesAKey } from '../lib/connection-kinds'
 import { localFormat } from '../../../shared/local-time'
 import type { ApiKeyStatus, AuthState } from '../../../shared/runtime-ipc'
 import LoadingCards from './LoadingCards.vue'
@@ -26,7 +26,6 @@ import ProviderKeySheet from './ProviderKeySheet.vue'
 import { useKeyConnections } from '../composables/useKeyConnections'
 import type { useProviderKey } from '../composables/useProviderKey'
 import { readableError } from '../lib/session-record'
-import { connectionStatus } from '../lib/connection-status'
 
 const props = defineProps<{
   provider: Provider
@@ -412,18 +411,19 @@ function summary(row: ConnectionView): string {
   return `${kindName(row)} · ${label === 'Plan' ? `${value} plan` : `${label.toLowerCase()} ${value}`}`
 }
 function status(row: ConnectionView): string {
-  if (signsIn(row)) return connectionStatus(true, props.signInAuth)
+  const attention = kindOf(row)?.attention
+  if (signsIn(row)) return statusSaid(attention, props.signInAuth)
   const connection = keys.of(row.id)
   const key = connection.apiKey.keyStatus.value
   if (key === null) return 'Not checked'
   // A key just added is still being asked of its provider, so nothing is known of it yet.
   if (connection.apiKey.keyChecking.value) return 'Checking…'
+  const needs = (state: 'absent' | 'stale') => attention?.[state] ?? 'Not checked'
   // An added connection can be left without its key; Replace key and Remove are there for it.
-  if (!key.set) return 'API key needs attention'
-  if (key.rejected) return 'Key refused'
-  if (key.readState === 'unreadable' || key.refusedForBilling !== undefined)
-    return 'API key needs attention'
-  return connectionStatus(false, connection.auth())
+  if (!key.set) return needs('absent')
+  if (key.rejected) return needs('stale')
+  if (key.readState === 'unreadable' || key.refusedForBilling !== undefined) return needs('absent')
+  return statusSaid(attention, connection.auth())
 }
 </script>
 

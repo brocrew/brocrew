@@ -36,6 +36,8 @@ async function fixture(
   currentPendingEffort?: string,
   recordedAuth?: AuthState,
   noListWhileUnusable = false,
+  /** Whether endpoint A takes a key, rather than signing in. */
+  keyed = false,
 ) {
   const local = createDesktopProviderApi(
     () => window.api.runtime,
@@ -94,8 +96,8 @@ async function fixture(
             provider,
             id: idOf(provider, endpoint),
             name: `Fictional endpoint ${endpoint}`,
-            authMethod: 'sign-in',
-            credentialSource: 'provider-sign-in',
+            authMethod: keyed && endpoint === 'a' ? 'api-key' : 'sign-in',
+            credentialSource: keyed && endpoint === 'a' ? 'provider-api-key' : 'provider-sign-in',
             baseUrl: null,
             enabled: true,
             contractVersion: 1,
@@ -103,7 +105,10 @@ async function fixture(
         )
           .filter(
             (row) =>
-              recordedAuth === undefined || row.id !== idOf(provider, 'a') || endpoint === 'a',
+              recordedAuth === undefined ||
+              keyed ||
+              row.id !== idOf(provider, 'a') ||
+              endpoint === 'a',
           )
           .map((row) => (row.id === idOf(provider, 'a') && said ? { ...row, auth: said } : row)),
       }
@@ -114,7 +119,9 @@ async function fixture(
     // A signed-out connection reads by its kind: endpoint A is the one that signs in.
     connectionKinds: async () =>
       connectionKindFixtures(provider).map((kind) =>
-        kind.fields.length === 0 ? { ...kind, connectionId: idOf(provider, 'a') } : kind,
+        kind.fields.length === 0
+          ? { ...kind, connectionId: idOf(provider, keyed ? 'b' : 'a') }
+          : kind,
       ),
     providerLaunchChoices: read,
     resolveProviderLaunch: async (input: Parameters<typeof local.resolveProviderLaunch>[0]) => ({
@@ -349,4 +356,46 @@ for (const provider of ['claude', 'codex'] as const) {
       expect(again.every(([input]) => input.connectionId === a)).toBe(true)
     },
   )
+}
+
+// A refused key causes no read: the read checks every connection of the provider, so it would reach
+// the others, whether the picker is on the ready sign-in beside the key or on the key itself.
+for (const provider of ['claude', 'codex'] as const) {
+  it.each(['b', 'a'] as const)(
+    `${provider}: opening again asks nothing for a refused key (picker on %s)`,
+    async (on) => {
+      const auth: AuthState = { state: 'stale', reason: 'Key refused.' }
+      const f = await fixture(
+        provider,
+        idOf(provider, on),
+        false,
+        undefined,
+        undefined,
+        auth,
+        false,
+        true,
+      )
+      f.m.q('model-picker-face').click()
+      await settle()
+      const before = f.read.mock.calls.length
+      f.m.q('model-picker-face').click()
+      await settle()
+      expect(f.read.mock.calls.length - before).toBe(0)
+    },
+  )
+}
+
+// The picker stays open with the sign-in still unusable: what its one read brings back starts no
+// other.
+for (const provider of ['claude', 'codex'] as const) {
+  it(`${provider}: one opening asks about an unusable sign-in once`, async () => {
+    const auth: AuthState = { state: 'absent', reason: 'Fictional sign-in could not be renewed.' }
+    const f = await fixture(provider, idOf(provider, 'a'), false, undefined, undefined, auth)
+    f.m.q('model-picker-face').click()
+    await settle()
+    const before = f.read.mock.calls.length
+    f.m.q('model-picker-face').click()
+    for (let turns = 0; turns < 10; turns++) await settle()
+    expect(f.read.mock.calls.length - before).toBe(1)
+  })
 }

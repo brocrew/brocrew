@@ -260,6 +260,7 @@ describe('the existing runtime transport supplies launch decisions', () => {
           baseUrl: null,
           enabled: true,
           contractVersion: 1,
+          kind: 'codex-subscription',
           auth: unknown,
         },
       ],

@@ -34,7 +34,7 @@ export interface ConnectionView {
 type ConnectionAction = 'check' | 'sign-in' | 'replace-key' | 'rename' | 'remove'
 
 /** The words for a connection that can't run: nothing usable there, or what is there was refused. */
-interface AttentionWords {
+export interface AttentionWords {
   readonly absent: string
   readonly stale: string
 }

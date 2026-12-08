@@ -15,6 +15,10 @@ export function offersFixture(keyed: boolean): Pick<ConnectionKindView, 'actions
       }
 }
 
+/** The kind a recorded connection is of, as the host says it. */
+export const kindFixtureOf = (row: Pick<ProviderConnection, 'provider' | 'authMethod'>): string =>
+  `${row.provider}-${row.authMethod === 'api-key' ? 'api-key' : 'subscription'}`
+
 /** The two kinds each provider offers, as the host supplies them. */
 export function connectionKindFixtures(provider: Provider): ConnectionKindView[] {
   return [

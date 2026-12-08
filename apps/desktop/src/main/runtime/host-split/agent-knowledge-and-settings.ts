@@ -427,12 +427,18 @@ export class AgentKnowledgeAndSettings {
       if (row.id === judged.answers) return judged.auth
       return this.host.checkProviderAuth(provider, profileId, false, row.id)
     }
-    const judge = async (row: ProviderConnection) => ({ ...row, auth: await standing(row) })
+    const judge = async (row: ProviderConnection) => ({
+      ...row,
+      kind: this.deps.door.kindOf(row),
+      auth: await standing(row),
+    })
     const offered = await Promise.all(rows.map(judge))
     // A removed connection is shown to what records it, and offered to nobody else.
     const removed = [...recorded].flatMap((id) => {
       const gone = id === undefined ? undefined : this.deps.door.removed(provider, id)
-      return gone === undefined ? [] : [{ ...gone, auth: REMOVED }]
+      return gone === undefined
+        ? []
+        : [{ ...gone, kind: this.deps.door.kindOf(gone), auth: REMOVED }]
     })
     return [
       ...offered.filter(

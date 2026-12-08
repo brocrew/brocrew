@@ -16,6 +16,7 @@ import {
 } from '@brobot2/shared'
 import { createClaudeModule, type ClaudeProgramSeams } from './claude'
 import {
+  kindIdOf,
   claudeAuth,
   claudeConnectionInputs,
   codexAuth,
@@ -98,6 +99,8 @@ export type HostDoor = {
   removed(provider: Provider, connectionId: string): ProviderConnection | undefined
   /** Every saved connection. */
   recorded(): readonly ProviderConnection[]
+  /** The kind a connection is of, as the kinds a screen reads name it. */
+  kindOf(connection: ProviderConnection): string
   /**
    * Whether what is done about the program's own login, its copy in an agent's folder above all,
    * applies to this connection.
@@ -128,6 +131,7 @@ export type DoorOfTheHost = Pick<
   | 'chosen'
   | 'removed'
   | 'recorded'
+  | 'kindOf'
   | 'runsOnTheProgramLogin'
   | 'programLogin'
   | 'reachedByTheProgramLogin'
@@ -231,6 +235,7 @@ export function doorOverModules(
     },
     removed,
     recorded,
+    kindOf: kindIdOf,
     runsOnTheProgramLogin: (_provider, connectionId) => runsOnAKey(connectionId) !== true,
     programLogin: programLoginOver(providerAuthFromModules(access)),
     unrecorded: (provider) =>

@@ -240,6 +240,7 @@ for (const provider of ['claude', 'codex'] as const) {
                 baseUrl: null,
                 enabled: true,
                 contractVersion: 1,
+                kind: `${provider}-subscription`,
                 auth: { state: 'usable', login: 'account', expiresAt: null },
               },
             ],

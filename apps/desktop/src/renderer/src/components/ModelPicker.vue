@@ -13,7 +13,7 @@ import {
   modelPickerDefaults,
   type ModelPickerProps,
 } from '../lib/model-picker-section'
-import { connectionStatus } from '../lib/connection-status'
+import { statusSaid } from '../lib/connection-kinds'
 import {
   inTheListsSpelling,
   theDraftEffort,
@@ -129,7 +129,7 @@ const sections = computed(() =>
         : undefined,
       readConnection(provider),
       props.recordedConnection ? shownConnection(provider) : undefined,
-      (connectionId) => kinds.signsIn(provider, connectionId),
+      (connection) => statusSaid(kinds.attention(provider, connection.kind), connection.auth),
     ),
   ),
 )
@@ -441,11 +441,18 @@ async function open(): Promise<void> {
   const reads = props.providers.map((provider) => {
     const connectionId = readConnection(provider)
     const held = store.value.held(provider, props.profileId, connectionId)
-    // A sign-in that was not usable when last read is asked about again.
+    // A sign-in that was not usable when last read is asked about again. A key is not: the read
+    // checks every connection of the provider, and can renew another's sign-in.
     const afresh =
       held?.state === 'answered' &&
       held.connections?.some(
-        (row) => kinds.signsIn(provider, row.id) && row.auth && row.auth.state !== 'usable',
+        (row) =>
+          row.auth !== undefined &&
+          row.auth.state !== 'usable' &&
+          kinds
+            .of(provider)
+            ?.find((kind) => kind.id === row.kind)
+            ?.actions.includes('sign-in'),
       )
     return store.value.read(provider, props.profileId, {
       once: suppliedReady(provider) === true,
@@ -747,7 +754,7 @@ async function focusAddOpen(provider: Provider): Promise<void> {
                 connection.name
               }}</span>
               <span class="tag" data-cy="model-picker-connection-status">{{
-                connectionStatus(kinds.signsIn(section.provider, connection.id), connection.auth)
+                statusSaid(kinds.attention(section.provider, connection.kind), connection.auth)
               }}</span>
             </label>
           </template>

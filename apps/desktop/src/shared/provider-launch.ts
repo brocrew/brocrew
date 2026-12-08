@@ -10,8 +10,11 @@ export interface ProviderModelReadInput {
   readonly connectionId?: string
 }
 
-/** A connection that is set up. The host says where it stands now. */
-export type OfferedConnection = ProviderConnection & { readonly auth?: AuthState }
+/** A connection that is set up. The host says which kind it is of and where it stands now. */
+export type OfferedConnection = ProviderConnection & {
+  readonly kind: string
+  readonly auth?: AuthState
+}
 
 export interface ProviderLaunchChoices {
   readonly list: ModelList

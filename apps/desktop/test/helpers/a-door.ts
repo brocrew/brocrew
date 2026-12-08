@@ -4,6 +4,7 @@ import type { LoginRenewalOperations } from '@brobot2/runtime/provider-module'
 import { FakeRuntime } from '@brobot2/runtime/testing'
 import { connectionKeys, type ConnectionKeys } from '../../src/main/connections/keys'
 import type { ApiKeys } from '../../src/main/connections/secrets'
+import { kindIdOf } from '../../src/main/connections/kinds'
 import { offersFixture } from '../../look/fixtures/connection-reads'
 import type { ApiKeyCheck, ApiKeyStatus } from '../../src/shared/runtime-ipc'
 import { reachedByTheProgramLogin } from '../../src/main/connections/program-login'
@@ -185,6 +186,7 @@ export function aDoor(
         ? !commands.saved(provider).set
         : keyed(records, connectionId) !== true,
     recorded: () => records,
+    kindOf: kindIdOf,
     reachedByTheProgramLogin: (provider) =>
       reachedByTheProgramLogin(records.filter((one) => one.provider === provider)),
     keys: commands,
@@ -315,6 +317,7 @@ export function withADoor(
       },
       removed: (provider, id) => removedConnection?.(provider, id),
       recorded: () => listConnections?.() ?? [],
+      kindOf: kindIdOf,
       reachedByTheProgramLogin: (provider) =>
         reachedByTheProgramLogin(
           [aSignInRecord(provider), ...chosen.values(), ...(listConnections?.() ?? [])].filter(

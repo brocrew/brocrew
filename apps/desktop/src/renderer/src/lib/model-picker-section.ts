@@ -6,8 +6,9 @@ import type {
   ProviderProgram,
 } from '../../../shared/runtime-ipc'
 import type { ModelList, ReportedModel } from '../../../shared/model-choice-contracts'
+import type { OfferedConnection } from '../../../shared/provider-launch'
 import { MODEL_CHOICE_SAID, sameModel, theListedRow } from '../../../shared/model-choice'
-import { connectionStatus } from './connection-status'
+import { statusSaid } from './connection-kinds'
 import { modelField } from './model-field'
 import {
   inTheListsSpelling,
@@ -88,8 +89,8 @@ export function modelPickerSection(
   selectedConnectionId?: string,
   readConnectionId?: string,
   recordedConnectionId?: string,
-  /** Whether a connection is set up by sign-in, by its kind. */
-  signsIn: (connectionId: string) => boolean | undefined = () => undefined,
+  /** Where a connection stands, in its kind's words. */
+  said: (connection: OfferedConnection) => string = (row) => statusSaid(undefined, row.auth),
 ) {
   const held = lists.held(provider, profileId, readConnectionId)
   const list = held?.state === 'answered' ? held.list : null
@@ -146,7 +147,7 @@ export function modelPickerSection(
     // A chosen connection says where it stands; without one, the provider's readiness is said.
     readyWords:
       chosen !== undefined
-        ? ` · ${connectionStatus(signsIn(chosen.id), chosen.auth)}`
+        ? ` · ${said(chosen)}`
         : ready === false
           ? ' · Not set up'
           : ready !== true
@@ -158,7 +159,7 @@ export function modelPickerSection(
       field.notSetUp === true && chosen !== undefined
         ? {
             ...field,
-            message: `${connectionStatus(signsIn(chosen.id), chosen.auth)}. Check it in Settings → Providers.`,
+            message: `${said(chosen)}. Check it in Settings → Providers.`,
             retry: true,
           }
         : field,

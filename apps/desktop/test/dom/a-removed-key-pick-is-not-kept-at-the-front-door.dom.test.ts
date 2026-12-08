@@ -56,6 +56,7 @@ function answer(provider: Provider, connectionId?: string): ProviderLaunchChoice
         ? [
             {
               ...saved(provider, first, 'api-key'),
+              kind: `${provider}-api-key`,
               auth: { state: 'absent' as const, reason: 'x' },
             },
           ]
@@ -187,6 +188,7 @@ function defaultGone(provider: Provider, connectionId?: string): ProviderLaunchC
     connections: [
       {
         ...saved(provider, first(provider), 'api-key'),
+        kind: `${provider}-api-key`,
         auth: { state: 'absent' as const, reason: 'Removed.' },
       },
       ...offered([saved(provider, spareOf(provider), 'api-key')]),

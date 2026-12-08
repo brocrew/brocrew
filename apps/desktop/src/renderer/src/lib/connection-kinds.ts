@@ -2,7 +2,8 @@ import { shallowRef } from 'vue'
 import { SUPPORTED_PROVIDERS } from '@brobot2/shared/providers'
 import type { Provider, ProviderConnection } from '@brobot2/shared'
 import type { ClientProviderApi } from '../../../shared/client-provider-api'
-import type { ConnectionKindView } from '../../../shared/connection-views'
+import type { AttentionWords, ConnectionKindView } from '../../../shared/connection-views'
+import type { AuthState } from '../../../shared/runtime-ipc'
 
 /**
  * Whether a kind is set up by a key a person types; the others run on the program's own sign-in,
@@ -11,7 +12,21 @@ import type { ConnectionKindView } from '../../../shared/connection-views'
 export const takesAKey = (kind: ConnectionKindView): boolean =>
   kind.fields.some((field) => field.secret)
 
+/** Where a connection stands, in the words its Providers row and every picker show. */
+export function statusSaid(
+  /** Its kind's own words; `undefined` until the kinds are read. */
+  attention: AttentionWords | undefined,
+  auth: AuthState | null | undefined,
+): string {
+  if (auth?.state === 'usable') return 'Ready'
+  if (auth?.state === 'unknown') return "Couldn't check"
+  if (auth?.state !== 'absent' && auth?.state !== 'stale') return 'Not checked'
+  return attention?.[auth.state] ?? 'Not checked'
+}
+
 export interface ConnectionKinds {
+  /** A kind's own status words; `undefined` until known. */
+  attention(provider: Provider, kind: string): AttentionWords | undefined
   /** A provider's kinds of connection, `null` until they are read. */
   of(provider: Provider): readonly ConnectionKindView[] | null
   /** Reads them unless they are held; a read that failed is asked again. */
@@ -50,6 +65,7 @@ function kindsFor(client: KindsBridge): ConnectionKinds {
   return {
     of,
     read: ask,
+    attention: (provider, id) => of(provider)?.find((kind) => kind.id === id)?.attention,
     builtIn: (provider, method) =>
       of(provider)?.find((kind) => takesAKey(kind) === (method === 'api-key'))?.connectionId,
     isBuiltIn: (provider, connectionId) =>

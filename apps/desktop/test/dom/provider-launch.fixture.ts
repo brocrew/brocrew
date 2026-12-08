@@ -1,6 +1,7 @@
 import { afterEach, beforeEach } from 'vitest'
 import type { ProviderConnection } from '@brobot2/shared'
 import type { OfferedConnection } from '../../src/shared/provider-launch'
+import { kindFixtureOf } from '../../look/fixtures/connection-reads'
 import { computed, nextTick } from 'vue'
 import { compatibilityConnectionId, providerRecord, type Provider } from '@brobot2/shared'
 import type { RunningConversation } from '../../src/renderer/src/composables/useWhoCalledWhom'
@@ -17,6 +18,7 @@ import { providePlaceNavigator } from '../../src/renderer/src/composables/usePla
 export function offered(rows: readonly ProviderConnection[]): OfferedConnection[] {
   return rows.map((row) => ({
     ...row,
+    kind: kindFixtureOf(row),
     auth: {
       state: 'usable',
       login: row.authMethod === 'api-key' ? 'api-key' : 'account',

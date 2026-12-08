@@ -81,7 +81,7 @@ export {
   type CodexHomeSeams,
 } from './codex/by-connection'
 export { codexConnectionInputs, type CodexConnectionDesktopSeams } from './codex/desktop'
-export { keyPolicies, loginReaders } from './kinds'
+export { keyPolicies, kindIdOf, loginReaders } from './kinds'
 export type { ConnectionKeys } from './keys'
 export type { KeyAnswer } from './key-refusals'
 export { reachedByTheProgramLogin, runsOnAKeyOver } from './program-login'

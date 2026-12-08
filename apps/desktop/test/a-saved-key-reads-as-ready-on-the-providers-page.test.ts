@@ -5,7 +5,7 @@ import { claudeAuth } from '../src/main/connections/claude/by-connection'
 import { codexAuth } from '../src/main/connections/codex/by-connection'
 import type { RuntimeHostDeps } from '../src/main/runtime/runtime-host'
 import { offersFixture } from '../look/fixtures/connection-reads'
-import { connectionStatus } from '../src/renderer/src/lib/connection-status'
+import { statusSaid } from '../src/renderer/src/lib/connection-kinds'
 import { providerStanding } from '../src/renderer/src/lib/provider-row'
 import { aServiceWorld, type AServiceWorld } from './helpers/a-service-world'
 import { withADoor, type DoorPieces, type TestKeys } from './helpers/a-door'
@@ -74,7 +74,7 @@ for (const provider of ['claude', 'codex'] as const) {
       expect(auth).toEqual({ state: 'usable', login: 'api-key', expiresAt: null })
       const facts = { auth, key: f.key, version: null, atItsLimit: null }
       expect(providerStanding(facts)?.words).toBe('Ready')
-      expect(connectionStatus(false, auth)).toBe('Ready')
+      expect(statusSaid(offersFixture(true).attention, auth)).toBe('Ready')
       expect(f.check).not.toHaveBeenCalled()
       expect(f.checkKey).not.toHaveBeenCalled()
     },
@@ -144,7 +144,7 @@ for (const provider of ['claude', 'codex'] as const) {
         const auth = await f.host.checkProviderAuth(provider, 'fern', false, `${provider}:api-key`)
         const key = await f.host.apiKeyStatus(provider)
         const facts = { auth, key, version: null, atItsLimit: null }
-        return [providerStanding(facts)?.words, connectionStatus(false, auth)]
+        return [providerStanding(facts)?.words, statusSaid(offersFixture(true).attention, auth)]
       }
       if (refusedFirst) {
         await f.host.checkApiKey(provider)
