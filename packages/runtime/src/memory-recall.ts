@@ -6,7 +6,7 @@ import { clip } from './wire-values'
  * Read memory recall from `agentMessage.memoryCitation`, not a nonexistent memory-tool item. The field identifies the cited file, line range and usage note.
  *
  * ⚑ **What this module is: the neutral shape and the one bounding rule.** Reading the provider's
- * wire field is `codex/normalize.ts`'s job, exactly as `readCodexSkill` sits there and
+ * wire field is `codex/normalize.ts`'s job, exactly as `readCodexSkill` sits with the Codex parts and
  * `boundCommands` sits in `provider-commands.ts` — a vocabulary this side, a dialect that side.
  *
  * ## ⛔ Three things a row built from this must never do

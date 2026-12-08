@@ -60,7 +60,6 @@
   "packages/runtime/src/claude/claude-session-handle.ts": 1839,
   "packages/runtime/src/claude/normalize.ts": 1187,
   "packages/runtime/src/codex/codex-runtime.ts": 1992,
-  "packages/runtime/src/codex/normalize.ts": 1429,
   "packages/runtime/test/claude-normalize.test.ts": 2058,
   "packages/runtime/test/claude-runtime.test.ts": 1143,
   "packages/runtime/test/codex-runtime.test.ts": 1888,
