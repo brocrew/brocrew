@@ -1,3 +1,5 @@
+import type { ProcessIdentity } from './sharedLock.js'
+
 export type CreatedBy = 'agent' | 'panel'
 export interface ProfileRecord {
   /** Local capability-mode epoch; persisted with flags so failed registry writes cannot admit ABA. */
@@ -28,13 +30,21 @@ export interface SharedProfileAdmission {
   authorization: string
 }
 export interface SharedLeaseHandle {
-  release(): boolean | void
-  releaseAfterExit?(signal: AbortSignal): Promise<boolean>
+  /** Pass confirmed only after fresh native proof for this browser's profile. */
+  release(exit?: 'confirmed'): boolean | void
+  releaseAfterExit?(signal: AbortSignal, exit?: 'confirmed'): Promise<boolean>
+}
+export interface SharedCloseTarget {
+  dir: string
+  owner: ProcessIdentity
+  current(): boolean
+  release(signal: AbortSignal): Promise<boolean>
 }
 export interface SharedProfileAccess {
   /** One synchronous registry read; the volume is observed once per device for the plugin's run. */
   admission(name: string): SharedProfileAdmission
   acquire(name: string): SharedLeaseHandle
+  foreignCloseTarget(name: string): SharedCloseTarget | undefined
   /** The callback is synchronous; the reservation covers its entire filesystem operation. */
   withDiskAccess<T>(name: string, write: boolean, work: () => T): T
   identity(name: string): string

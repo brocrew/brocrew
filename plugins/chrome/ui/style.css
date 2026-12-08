@@ -253,16 +253,13 @@ article {
   flex-wrap: wrap;
   gap: 4px 10px;
 }
-.profile-toggle,
-.profile-name {
+.profile-toggle {
   display: inline-flex;
   align-items: center;
   gap: 8px;
   font-size: 16px;
   font-weight: 700;
   overflow-wrap: anywhere;
-}
-.profile-toggle {
   min-height: 30px;
   margin-left: -6px;
   padding: 2px 8px 2px 6px;
@@ -285,8 +282,7 @@ article {
   transform: rotate(45deg);
   margin-bottom: 4px;
 }
-article[data-off='true'] .profile-toggle,
-article[data-off='true'] .profile-name {
+article[data-off='true'] .profile-toggle {
   color: var(--muted);
 }
 .profile-actions {
@@ -303,8 +299,9 @@ article[data-off='true'] .profile-name {
   color: var(--muted);
   font-size: 13px;
 }
-.profile-heading:has(.profile-name) .profile-summary {
-  padding-left: 0;
+.profile-close-hint {
+  color: var(--muted);
+  font-size: 13px;
 }
 .profile-key {
   color: var(--muted);
@@ -363,6 +360,9 @@ article[data-off='true'] .profile-name {
   margin-top: 14px;
   padding-top: 14px;
   border-top: 1px solid var(--line);
+}
+.profile-details[hidden] {
+  display: none;
 }
 .profile-details p {
   margin: 0;

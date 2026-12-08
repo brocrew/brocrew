@@ -1,6 +1,6 @@
 import { ChromiumWindows } from '../shared/browser/chromiumWindows.js'
 import { BrocrewHelper, offInLastSession } from './brocrewHelper.js'
-import type { HelperSwitch, SharedLeaseHandle } from '../profiles/sharedTypes.js'
+import type { HelperSwitch, SharedCloseTarget, SharedLeaseHandle } from '../profiles/sharedTypes.js'
 import { privateFolder } from '../privatePaths.js'
 import { assertOwnProfileDir } from '../shared/browser/launchGuard.js'
 import fs from 'node:fs'
@@ -8,7 +8,11 @@ import path from 'node:path'
 import type { BrowserContext, CDPSession, Page, Download } from 'playwright-core'
 import { launchPersistentChromium } from '../shared/browser/browser-launch.js'
 import type { ChromiumLaunchOptions } from '../shared/browser/browser-launch.js'
-import { createKeyedSerializer, createTransitionBarrier } from '../shared/browser/browser-lease.js'
+import {
+  createKeyedSerializer,
+  createTransitionBarrier,
+  OperationBlockedError,
+} from '../shared/browser/browser-lease.js'
 import type { KeyedSerializer, TransitionBarrier } from '../shared/browser/browser-lease.js'
 import { OWN_SIGNALS, browserChoice, launchTarget } from '../shared/browser/launchConfig.js'
 import type { BrowserChoice } from '../shared/browser/launchConfig.js'
@@ -28,8 +32,15 @@ import {
 } from './profileBrowser.js'
 import type { ProfileBrowser } from './profileBrowser.js'
 import { endBrowsersOf } from './processes.js'
-import type { EndDeps } from './processes.js'
 import { lockHeldByLiveChrome, waitForProfileUnlock } from './chromeLock.js'
+import {
+  beginForeignChromeClose,
+  closeChromiumGracefully,
+  settleManagedChromeClose,
+  startChromeClose,
+} from './chromeClose.js'
+import type { ClosingBrowser } from './chromeClose.js'
+import type { requestMacProfileQuit } from './macProfileQuit.js'
 import { untilAbort } from './waitForBrowser.js'
 // A native lock can belong to another Chrome whose exit we do not control. Allow a brief
 // handoff before reporting it busy. The managed close of our own context is awaited separately.
@@ -42,6 +53,8 @@ export interface ChromeBrowserOptions {
   dirOf: (profile: string) => string
   /** Synchronous admission; release must retain its token while Chrome termination is uncertain. */
   acquireLease?: (profile: string) => SharedLeaseHandle
+  foreignCloseTarget?: (profile: string) => SharedCloseTarget | undefined
+  requestForeignQuit?: typeof requestMacProfileQuit
   /** A fresh stable profile target identity; replacement invalidates old work. */
   authorization?: (profile: string) => string
   helperDir?: (profile: string) => string
@@ -70,18 +83,13 @@ export interface ChromeBrowserOptions {
   killChrome?: (dir: string, signal?: AbortSignal) => Promise<void>
   pollMs?: number
 }
-interface ClosingBrowser {
-  ctx: BrowserContext
-  generation: number
-  closed: Promise<boolean>
-  exited: AbortSignal
-  sweep?: Promise<boolean>
-}
 interface Entry {
   name: string
   barrier: TransitionBarrier
   ctx: BrowserContext | null
   closing?: ClosingBrowser
+  closeQueued?: boolean
+  foreignCloseFailed?: boolean
   extensions: boolean
   sync: boolean
   generation: number
@@ -121,13 +129,6 @@ function frameIdsOf(tree: FrameTree, into = new Set<string>()): Set<string> {
   for (const child of tree.childFrames ?? []) frameIdsOf(child, into)
   return into
 }
-async function killChromeOf(
-  dir: string,
-  graceMs = KILL_GRACE_MS,
-  deps: EndDeps = {},
-): Promise<void> {
-  return endBrowsersOf(dir, graceMs, deps)
-}
 function isBlank(page: Page): boolean {
   return !page.isClosed() && page.url() === 'about:blank'
 }
@@ -155,7 +156,7 @@ export class ChromeBrowser implements ProfileBrowser {
     this.exitGraceMs = opts.exitGraceMs ?? EXIT_GRACE_MS
     this.pollMs = opts.pollMs ?? WAIT_POLL_MS
     this.killChrome =
-      opts.killChrome ?? ((dir, signal) => killChromeOf(dir, KILL_GRACE_MS, { signal }))
+      opts.killChrome ?? ((dir, signal) => endBrowsersOf(dir, KILL_GRACE_MS, { signal }))
   }
   private entry(profile: string): Entry {
     let e = this.entries.get(profile)
@@ -425,18 +426,18 @@ export class ChromeBrowser implements ProfileBrowser {
       return false
     }
   }
-  private releaseLease(e: Entry, lease = e.lease): void {
+  private releaseLease(e: Entry, lease = e.lease, exit?: 'confirmed'): void {
     if (e.closing || !lease || e.lease !== lease) return
     try {
-      if (lease.release() !== false) e.lease = null
+      if (lease.release(exit) !== false) e.lease = null
     } catch {
       this.logger.warn('browser lease retained: Chrome end is uncertain')
     }
   }
-  private ended(e: Entry, ctx: BrowserContext, generation: number): void {
+  private ended(e: Entry, ctx: BrowserContext, generation: number, exit?: 'confirmed'): void {
     if (e.ctx !== ctx) return
     const lease = e.lease
-    if (lease?.releaseAfterExit && !e.closing && !this.shutdown.signal.aborted) {
+    if (!exit && lease?.releaseAfterExit && !e.closing && !this.shutdown.signal.aborted) {
       // The DevTools pipe can disconnect before Chrome exits and frees the profile.
       void lease
         .releaseAfterExit(this.shutdown.signal)
@@ -444,7 +445,7 @@ export class ChromeBrowser implements ProfileBrowser {
           if (released && e.lease === lease) e.lease = null
         })
         .catch(() => this.logger.warn('browser lease could not be released after disconnect'))
-    } else this.releaseLease(e)
+    } else this.releaseLease(e, lease, exit)
     this.logger.info('browser ended', { generation })
     if (e.downloads) {
       const kept = e.downloads.router.sweep()
@@ -726,100 +727,56 @@ export class ChromeBrowser implements ProfileBrowser {
   private finishClose(e: Entry, closing: ClosingBrowser): void {
     if (e.closing !== closing) return
     e.closing = undefined
-    if (e.ctx === closing.ctx) this.ended(e, closing.ctx, closing.generation)
-    else this.releaseLease(e)
+    const exit = closing.graceful ? 'confirmed' : undefined
+    if (closing.ctx && e.ctx === closing.ctx) this.ended(e, closing.ctx, closing.generation, exit)
+    else this.releaseLease(e, e.lease, exit)
+    if (closing.graceful && e.lease) {
+      closing.failed = true
+      e.closing = closing
+    }
+  }
+  private beginClose(e: Entry, ctx: BrowserContext | null, graceful: boolean): ClosingBrowser {
+    if (!e.closing || (graceful && e.closing.graceful && e.closing.failed)) {
+      const request = graceful
+        ? () => closeChromiumGracefully(ctx?.browser() ?? null, this.dir(e.name), this.closeMs)
+        : undefined
+      e.closing = startChromeClose(ctx, e.generation, request, (closing) =>
+        this.finishClose(e, closing),
+      )
+    }
+    return e.closing
   }
   private async closeNow(
     e: Entry,
     signal?: AbortSignal,
     ctx = e.closing?.ctx ?? e.ctx,
   ): Promise<void> {
-    if (!ctx) {
+    if (!ctx && !e.closing) {
       this.releaseLease(e)
       return
     }
-    if (!e.closing) {
-      const exit = new AbortController()
-      const closing: ClosingBrowser = {
-        ctx,
-        generation: e.generation,
-        exited: exit.signal,
-        closed: Promise.resolve()
-          .then(() => ctx.close())
-          .then(
-            async () => {
-              exit.abort()
-              await closing.sweep
-              this.finishClose(e, closing)
-              return true
-            },
-            () => false,
-          ),
-      }
-      e.closing = closing
-    }
-    const closing = e.closing
-    const { generation } = closing
+    const closing = this.beginClose(e, ctx, false)
     const closed = settledWithin(closing.closed, this.closeMs).then(async (finished) => ({
       ok: finished && (await closing.closed),
     }))
-    let graceTimer: ReturnType<typeof setTimeout> | undefined
-    let startGrace!: () => void
-    const lingering = new Promise<{
-      ok: false
-      lingered: true
-    }>((resolve) => {
-      startGrace = () => {
-        graceTimer = setTimeout(() => resolve({ ok: false, lingered: true }), this.exitGraceMs)
-        graceTimer.unref?.()
-      }
-    })
-    if (e.ctx === ctx) e.endedHooks.push(startGrace)
-    else startGrace()
-    let first: Awaited<typeof closed> | Awaited<typeof lingering>
-    try {
-      const waiting = Promise.race([closed, lingering])
-      first = await (signal ? untilAbort(waiting, signal) : waiting)
-    } finally {
-      if (graceTimer) clearTimeout(graceTimer)
-      const index = e.endedHooks.indexOf(startGrace)
-      if (index >= 0) e.endedHooks.splice(index, 1)
+    if (closing.graceful) {
+      const result = await (signal ? untilAbort(closed, signal) : closed)
+      if (result.ok) return
+      throw new Error('Chrome hasn’t closed. Try again.')
     }
-    if (!first.ok && e.closing === closing) {
-      this.logger.warn(
-        'lingered' in first
-          ? 'Chrome disconnected but did not exit, ending the process'
-          : 'browser close timed out, ending the Chrome process',
-        {
-          generation,
-          ...('lingered' in first ? { graceMs: this.exitGraceMs } : { closeMs: this.closeMs }),
-        },
-      )
-      // One sweep owns this generation. A later caller can resume an aborted sweep
-      // only after the earlier listing has settled.
-      while (e.closing === closing && !closing.exited.aborted) {
-        signal?.throwIfAborted()
-        const stopping = signal ? AbortSignal.any([signal, closing.exited]) : closing.exited
-        closing.sweep ??= this.killChrome(this.dir(e.name), stopping).then(
-          () => true,
-          () => {
-            if (stopping.aborted) {
-              if (closing.exited.aborted) return true
-              closing.sweep = undefined
-              return false
-            }
-            this.logger.warn('ending the Chrome process failed', { generation })
-            return true
-          },
-        )
-        const ended = await (signal ? untilAbort(closing.sweep, signal) : closing.sweep)
-        if (ended) break
-      }
-    }
-    const sweep = closing.sweep
-    if (sweep) await (signal ? untilAbort(sweep, signal) : sweep)
-    // An abandoned caller must not write or delete. A later close can finish the same teardown.
-    signal?.throwIfAborted()
+    await settleManagedChromeClose(
+      e,
+      ctx,
+      closing,
+      closed,
+      {
+        closeMs: this.closeMs,
+        exitGraceMs: this.exitGraceMs,
+        logger: this.logger,
+        killChrome: (stopping) => this.killChrome(this.dir(e.name), stopping),
+      },
+      signal,
+    )
     this.finishClose(e, closing)
   }
   async close(profile: string, signal?: AbortSignal): Promise<void> {
@@ -831,6 +788,55 @@ export class ChromeBrowser implements ProfileBrowser {
       if (e.ctx || e.closing) await e.barrier.transition(() => this.closeNow(e, signal))
       else this.releaseLease(e)
     })
+  }
+  async requestClose(profile: string, signal: AbortSignal): Promise<void> {
+    signal.throwIfAborted()
+    const existing = this.entries.get(profile)
+    if (existing?.closeQueued) return
+    if (existing?.closing?.foreign && !existing.closing.failed) return
+    const browserWork =
+      existing &&
+      (existing.ctx ||
+        (existing.closing && !existing.closing.foreign) ||
+        existing.lease ||
+        existing.lifePending)
+    const quit = this.opts.requestForeignQuit
+    const target = quit ? this.opts.foreignCloseTarget?.(profile) : undefined
+    if (!browserWork && !target && !this.serializer.hasPending(profile)) return
+    const e = existing ?? this.entry(profile)
+    if (e.closing && !e.closing.graceful) throw new Error('Chrome is already closing.')
+    e.foreignCloseFailed = false
+    e.closeQueued = true
+    void this.exclusive(profile, () =>
+      this.lifecycle(e, () =>
+        e.barrier.transition(async () => {
+          if (target && quit) {
+            if (target.current())
+              beginForeignChromeClose(e, target, quit, this.shutdown.signal, this.closeMs, (done) =>
+                this.finishClose(e, done),
+              )
+            else e.foreignCloseFailed = true
+            return
+          }
+          const ctx = e.closing?.ctx ?? e.ctx
+          if (ctx || (e.closing && !e.closing.foreign) || e.lease) this.beginClose(e, ctx, true)
+        }),
+      ),
+    )
+      .finally(() => {
+        e.closeQueued = false
+      })
+      .catch(() => this.logger.warn('could not start graceful Chrome close'))
+  }
+  closeStatus(profile: string, sharedInUse = false): 'closing' | 'unconfirmed' | undefined {
+    const e = this.entries.get(profile)
+    if (e?.closeQueued) return 'closing'
+    const closing = e?.closing
+    if (closing?.graceful) return closing.failed ? 'unconfirmed' : 'closing'
+    if (e?.foreignCloseFailed) {
+      if (e.ctx || e.lease || sharedInUse) return 'unconfirmed'
+      e.foreignCloseFailed = false
+    }
   }
   async closeAll(): Promise<void> {
     this.shutdown.abort()
@@ -971,6 +977,7 @@ export class ChromeBrowser implements ProfileBrowser {
   operate<T>(profile: string, fn: () => Promise<T>): Promise<T> {
     const e = this.entry(profile)
     if (e.removing) return Promise.reject(new ProfileInUseError())
+    if (e.closeQueued || e.closing?.graceful) return Promise.reject(new OperationBlockedError())
     const ctx = e.ctx
     const check = () => {
       if (this.opts.profileExists?.(profile) === false) throw new Error('profile does not exist')

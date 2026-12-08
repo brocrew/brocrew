@@ -317,6 +317,10 @@ export class FakeBrowser implements ProfileBrowser {
     this.pages.delete(profile)
     for (const cb of this.closedListeners.get(profile) ?? []) cb(cur.generation)
   }
+  requestClose(profile: string, signal: AbortSignal): Promise<void> {
+    signal.throwIfAborted()
+    return this.close(profile)
+  }
   captures: string[] = []
   async deletePrivateDownload(profile: string, download: Download): Promise<void> {
     void profile
@@ -443,6 +447,7 @@ export class FakeBrowser implements ProfileBrowser {
 }
 export const simpleSerializer: KeyedSerializer = {
   activeKeys: () => 0,
+  hasPending: () => false,
   runExclusive: (_key, fn) => fn(),
 }
 export interface Harness {

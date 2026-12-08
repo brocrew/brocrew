@@ -57,7 +57,7 @@ function text(tag, value) {
   node.textContent = value
   return node
 }
-async function propose(payload, attempt) {
+async function propose(payload, attempt, failure = UNAVAILABLE) {
   clearOpenFeedback()
   if (!attempt) clearCreateAttempt()
   try {
@@ -68,7 +68,7 @@ async function propose(payload, attempt) {
     }
     await refresh()
   } catch (error) {
-    if (!attempt) return say(UNAVAILABLE, 'warn')
+    if (!attempt) return say(failure, 'warn')
     if (createAttempt !== attempt || createName.value !== attempt.name) return
     const message = error instanceof Error ? error.message : ''
     attempt.message = CREATE_REFUSALS.has(message)
@@ -221,7 +221,7 @@ function focusKey(node, key) {
   node.dataset.focus = key
   return node
 }
-function action(label, payload) {
+function action(label, payload, failure) {
   const pending = payload.action === 'open-window' && opening?.profile === payload.profile
   const button = focusKey(
     text('button', pending ? 'Opening…' : label),
@@ -230,7 +230,7 @@ function action(label, payload) {
   if (payload.action === 'open-window') button.disabled = opening !== null
   button.addEventListener('click', () => {
     if (payload.action === 'open-window') void openWindow(payload.profile)
-    else void propose(payload)
+    else void propose(payload, undefined, failure)
   })
   return button
 }
@@ -285,6 +285,8 @@ function checkbox(label, checked, key, onChange) {
   return control
 }
 function stateTone(profile) {
+  if (profile.closeStatus === 'unconfirmed') return 'warn'
+  if (profile.closeStatus === 'closing') return 'live'
   if (profile.status === 'deleting' || profile.status === 'moving') return 'warn'
   return profile.inUseIn || profile.open ? 'live' : 'idle'
 }
@@ -424,38 +426,35 @@ function draw(snapshot) {
     if (tabCount) details.append(text('h2', 'Open tabs'), tabs)
     const heading = document.createElement('header')
     heading.className = 'profile-heading'
-    // A card with nothing to fold shows its name; any other card folds on its name.
-    let name
     const label = shownName(profile)
-    if (details.childElementCount) {
-      const open = expanded.has(profile.name)
-      name = focusKey(text('button', label), `toggle:${profile.name}`)
-      name.className = 'profile-toggle'
-      name.ariaExpanded = String(open)
-      name.addEventListener('click', () => {
-        if (expanded.has(profile.name)) expanded.delete(profile.name)
-        else expanded.add(profile.name)
-        redraw()
-      })
-      details.hidden = !open
-    } else {
-      name = text('strong', label)
-      name.className = 'profile-name'
-    }
+    const open = expanded.has(profile.name)
+    const name = focusKey(text('button', label), `toggle:${profile.name}`)
+    name.className = 'profile-toggle'
+    name.ariaExpanded = String(open)
+    name.addEventListener('click', () => {
+      if (expanded.has(profile.name)) expanded.delete(profile.name)
+      else expanded.add(profile.name)
+      redraw()
+    })
+    details.hidden = !open
     // Agents still use the original name, so it stays readable beside a new one.
     const key = label === profile.name ? [] : [text('span', profile.name)]
     for (const k of key) k.className = 'profile-key'
     const state = text(
       'span',
-      profile.inUseIn
-        ? `In use in ${profile.inUseIn}`
-        : profile.status === 'deleting'
-          ? 'Deletion incomplete; name reserved'
-          : profile.status === 'moving'
-            ? 'Migration pending'
-            : profile.open
-              ? 'Open'
-              : 'Closed',
+      profile.closeStatus === 'closing'
+        ? 'Closing…'
+        : profile.closeStatus === 'unconfirmed'
+          ? "Didn't close."
+          : profile.inUseIn
+            ? `In use in ${profile.inUseIn}`
+            : profile.status === 'deleting'
+              ? 'Deletion incomplete; name reserved'
+              : profile.status === 'moving'
+                ? 'Migration pending'
+                : profile.open
+                  ? 'Open'
+                  : 'Closed',
     )
     state.className = 'profile-state'
     state.dataset.tone = stateTone(profile)
@@ -464,10 +463,23 @@ function draw(snapshot) {
     const openWindow = action('Open window', { action: 'open-window', profile: profile.name })
     openWindow.className = 'primary'
     actions.append(onSwitch(profile, label), openWindow)
+    const more = document.createElement('div')
+    more.className = 'profile-actions'
+    const canClose = profile.canClose || profile.open || profile.closeStatus === 'closing'
+    if (canClose) {
+      const closeProfile = action(
+        'Close profile',
+        { action: 'close-profile', profile: profile.name },
+        "Didn't close.",
+      )
+      closeProfile.disabled = profile.closeStatus === 'closing'
+      const hint = text('span', 'May sign you out of some sites.')
+      hint.className = 'profile-close-hint'
+      more.append(hint, closeProfile)
+    }
     const rename = focusKey(text('button', 'Rename'), `rename:${profile.name}`)
     rename.disabled = profile.status === 'deleting'
     rename.addEventListener('click', () => startRename(profile))
-    actions.append(rename)
     const remove = focusKey(text('button', 'Delete'), `delete:${profile.name}`)
     remove.className = 'quiet-danger'
     remove.addEventListener('click', () => {
@@ -476,7 +488,8 @@ function draw(snapshot) {
       deletionError = ''
       redraw()
     })
-    actions.append(remove)
+    more.append(rename, remove)
+    details.append(more)
     heading.append(name, ...key, state, actions)
     const summary = [
       ...(profile.shared ? [`On in ${(profile.onIn ?? []).join(', ') || 'no workspaces'}`] : []),
@@ -489,7 +502,7 @@ function draw(snapshot) {
       heading.append(line)
     }
     row.append(heading)
-    if (renaming?.profile === profile.name) row.append(renameForm(profile))
+    if (renaming?.profile === profile.name) details.append(renameForm(profile))
     if (profile.migration === 'chrome-unknown') {
       const sharing = text(
         'p',
@@ -541,9 +554,9 @@ function draw(snapshot) {
       )
       confirmation.append(cancel, confirm)
       if (deletionError) confirmation.append(text('p', deletionError))
-      row.append(confirmation)
+      details.append(confirmation)
     }
-    if (details.childElementCount) row.append(details)
+    row.append(details)
     profiles.append(row)
   }
   if (snapshot.profiles.length === 0) {

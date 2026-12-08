@@ -116,6 +116,7 @@
               "create-profile",
               "set-enabled",
               "open-window",
+              "close-profile",
               "delete-profile",
               "helper-on",
               "set-flags",
@@ -200,6 +201,10 @@
       {
         "id": "open-window",
         "text": "Open window"
+      },
+      {
+        "id": "close-profile",
+        "text": "Close profile"
       },
       {
         "id": "no-profiles",

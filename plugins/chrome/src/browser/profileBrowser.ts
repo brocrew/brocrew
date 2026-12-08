@@ -21,6 +21,8 @@ export interface ProfileBrowser {
     generation: number
   }>
   close(profile: string, signal?: AbortSignal): Promise<void>
+  requestClose(profile: string, signal: AbortSignal): Promise<void>
+  closeStatus?(profile: string, sharedInUse?: boolean): 'closing' | 'unconfirmed' | undefined
   removeWhenIdle(profile: string, remove: () => void, signal?: AbortSignal): Promise<void>
   state(profile: string): {
     generation: number

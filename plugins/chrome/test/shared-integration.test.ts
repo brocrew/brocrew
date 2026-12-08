@@ -4,14 +4,16 @@ import path from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { loadConfig } from '../src/config.js'
 import { sharedProfilesRelease, sharedProfilesReleased } from '../src/sharedProfilesRelease.js'
-import { createConfiguredProfileStore } from '../src/index.js'
+import { createChromeBrowser, createConfiguredProfileStore } from '../src/index.js'
 import { createSharedProfileStore } from '../src/profiles/sharedStore.js'
 import * as chromeLiveness from '../src/profiles/chromeLiveness.js'
 import * as profileUsage from '../src/profiles/profileUsage.js'
 import * as sharedLock from '../src/profiles/sharedLock.js'
+import type { ChromeState } from '../src/profiles/chromeLiveness.js'
 import { startAgentChrome } from '../src/app.js'
 import { silentLogger } from '../src/logger.js'
 import { FakeBrowser } from './fakes.js'
+import type { ProfileBrowser } from '../src/browser/profileBrowser.js'
 import { createAgentChromeTools } from '../src/tools/index.js'
 import { createKeyedSerializer } from '../src/shared/browser/browser-lease.js'
 import { createWindowTasks } from '../src/windows.js'
@@ -21,7 +23,7 @@ afterEach(async () => {
   vi.restoreAllMocks()
   for (const c of clean.splice(0).reverse()) await c()
 })
-function fixture() {
+function fixture(chromeState: () => ChromeState = () => 'ended') {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'fictional-shared-ui-'))
   clean.push(() => fs.rmSync(root, { recursive: true, force: true }))
   const home = path.join(root, 'local')
@@ -45,11 +47,64 @@ function fixture() {
     shared,
     workspaceId: env.BROCREW_PLUGIN_OWNER_ID,
     workspaceLabel: 'Alpha',
-    chromeState: () => 'ended',
+    chromeState,
   })
   const browser = new FakeBrowser(store.dirOf)
   return { root, home, shared, env, config, store, browser }
 }
+it('closes the local profile and reports success only after its reservation is released', async () => {
+  const chromeState = vi.fn(() => 'unknown' as const)
+  const f = fixture(chromeState)
+  f.store.create('fern', 'panel')
+  f.store.create('cedar', 'panel')
+  const lease = f.store.shared.acquire('fern')
+  await f.browser.ensure('fern')
+  await f.browser.ensure('cedar')
+  const close = f.browser.close.bind(f.browser)
+  const requested = vi.spyOn(f.browser, 'requestClose')
+  const browser: ProfileBrowser = f.browser
+  let pending = true
+  browser.closeStatus = () => (pending ? 'closing' : undefined)
+  let canRelease = false
+  vi.spyOn(f.browser, 'close').mockImplementation(async (name) => {
+    await close(name)
+    if (name === 'fern' && canRelease) lease.release('confirmed')
+  })
+  const server = await startAgentChrome(f.config, {
+    store: f.store,
+    browser: f.browser,
+    logger: silentLogger,
+  })
+  clean.push(() => server.close())
+  const url = `http://127.0.0.1:${(server.httpServer.address() as { port: number }).port}/v1`
+  const headers = { authorization: 'Bearer ' + 'a'.repeat(64), 'content-type': 'application/json' }
+  const accepted = await fetch(url + '/profiles/fern/close', { method: 'POST', headers })
+  expect(accepted.status).toBe(202)
+  expect(await accepted.json()).toMatchObject({
+    profile: { closeStatus: 'closing', inUseIn: 'Alpha' },
+  })
+  pending = false
+  const apply = () =>
+    fetch(url + '/configuration', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        payload: { action: 'close-profile', profile: 'fern' },
+        configRevision: 0,
+      }),
+    })
+  expect((await apply()).status).toBe(409)
+  expect(f.store.shared.view('fern')).toMatchObject({ inUseIn: 'Alpha', inUseHere: true })
+  canRelease = true
+  expect((await apply()).status).toBe(200)
+  expect(requested).toHaveBeenLastCalledWith('fern', expect.any(AbortSignal))
+  expect(f.browser.state('fern')).toBeNull()
+  expect(f.browser.state('cedar')).not.toBeNull()
+  expect(f.store.shared.view('fern').inUseIn).toBeUndefined()
+  expect(f.store.shared.view('fern').inUseHere).toBe(false)
+  expect(chromeState).not.toHaveBeenCalled()
+  expect(f.store.get('fern')?.enabled).toBe(true)
+})
 it('config uses only supplied capability, binds workspace identity and keeps files/downloads local', () => {
   const f = fixture()
   const released = sharedProfilesReleased(process.platform, sharedProfilesRelease)
@@ -78,16 +133,75 @@ it('config uses only supplied capability, binds workspace identity and keeps fil
     f.config.shared,
   )
 })
-async function serve(f: ReturnType<typeof fixture>) {
+async function serve(f: ReturnType<typeof fixture>, browser: ProfileBrowser = f.browser) {
   const server = await startAgentChrome(f.config, {
     store: f.store,
-    browser: f.browser,
+    browser,
     logger: silentLogger,
   })
   clean.push(() => server.close())
   const port = (server.httpServer.address() as { port: number }).port
   return `http://127.0.0.1:${port}/v1`
 }
+it.each([true, false])(
+  'reports and settles a close from another workspace (accepted=%s)',
+  async (accepted) => {
+    const f = fixture()
+    f.store.create('fern', 'panel')
+    const reservation = f.store.shared.acquire('fern')
+    clean.push(() => reservation.release('confirmed'))
+    const otherHome = path.join(f.root, 'other')
+    fs.mkdirSync(otherHome)
+    const other = createSharedProfileStore({
+      home: otherHome,
+      shared: f.shared,
+      workspaceId: 'other',
+      workspaceLabel: 'Beta',
+    })
+    let answer!: (result: boolean) => void
+    const requested = new Promise<boolean>((resolve) => {
+      answer = resolve
+    })
+    const quit = vi.fn(
+      async (_dir: string, _owner: sharedLock.ProcessIdentity, current: () => boolean) => {
+        expect(current()).toBe(true)
+        return requested
+      },
+    )
+    const sweep = vi.fn(async () => {})
+    const browser = createChromeBrowser(other, silentLogger, undefined, {
+      requestForeignQuit: quit,
+      killChrome: sweep,
+    })
+    vi.spyOn(chromeLiveness, 'readChromeProcessList').mockResolvedValue('fixture listing')
+    vi.spyOn(chromeLiveness, 'inspectChrome').mockReturnValue('ended')
+    const url = await serve({ ...f, store: other }, browser)
+    const headers = { authorization: 'Bearer ' + 'a'.repeat(64) }
+    const response = await fetch(url + '/profiles/fern/close', { method: 'POST', headers })
+    expect(response.status).toBe(202)
+    expect(await response.json()).toMatchObject({
+      profile: { closeStatus: 'closing', inUseIn: 'Alpha' },
+    })
+    expect(quit).toHaveBeenCalledOnce()
+    expect(quit).toHaveBeenCalledWith(
+      f.store.dirOf('fern'),
+      expect.objectContaining({ pid: process.pid, birth: expect.any(String) }),
+      expect.any(Function),
+      expect.any(AbortSignal),
+    )
+    answer(accepted)
+    await vi.waitFor(async () => {
+      const settings = await fetch(url + '/configuration', { headers })
+      expect(settings.status).toBe(200)
+      const profile = (await settings.json()).profiles.find(
+        (row: { name: string }) => row.name === 'fern',
+      )
+      expect(profile.closeStatus).toBe(accepted ? undefined : 'unconfirmed')
+    })
+    expect(f.store.shared.view('fern').inUseIn).toBe(accepted ? undefined : 'Alpha')
+    expect(sweep).not.toHaveBeenCalled()
+  },
+)
 it('shows a windowless local browser as closed while preserving its shared reservation', async () => {
   const f = fixture()
   f.store.create('fern', 'panel')
@@ -332,6 +446,7 @@ it('keeps a successor visible while a settings read is observing its predecessor
   await vi.waitFor(() => expect(chromeLiveness.readChromeProcessList).toHaveBeenCalledOnce())
   expect(predecessor.release()).toBe(true)
   const successor = observer.shared.acquire('fern')
+  predecessor.release('confirmed')
   listing.resolve('fictional listing')
   expect((await view)('fern').inUseIn).toBe('QA Observer')
   expect(inspect).toHaveBeenCalledOnce()

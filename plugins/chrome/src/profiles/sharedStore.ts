@@ -25,6 +25,7 @@ import type {
 import { readVolumeIdentity } from './volumeIdentity.js'
 import { inspectChrome, type ChromeState } from './chromeLiveness.js'
 import { endedProfileLeases, sharedLeaseHandle } from './profileUsage.js'
+import { foreignCloseTarget } from './foreignClose.js'
 import { untilAbort } from '../browser/waitForBrowser.js'
 import { blocking } from '../blockingStep.js'
 import { directoryStat, readJson, same, type FileIdentity } from './fileIdentity.js'
@@ -379,12 +380,18 @@ export function createSharedProfileStore(
       globalRevision: r.revision,
       onIn: onIn(r, p),
       inUseIn: lease?.label,
+      inUseHere: lease?.runId === runId,
       status: p.state,
       migratedFrom: p.migratedFrom,
       appliesAtNextLaunch: !!lease,
       deleteConfirmation: confirmation(r, p),
     }
   }
+  const leaseRelease = (name: string, lease: Lease) => (timeout?: number) =>
+    transaction((r) => {
+      const p = r.profiles.find((p) => p.name === name)
+      if (p?.lease?.token === lease.token && p.lease.runId === lease.runId) delete p.lease
+    }, timeout)
   const shared: SharedProfileAccess = {
     acquire(name) {
       const pending = pendingDisk.get(name)
@@ -410,13 +417,10 @@ export function createSharedProfileStore(
           throw new ProfileInUseElsewhereError(p.lease.label, name, p.lease.pid)
         p.lease = lease
       })
-      const dropLease = (timeout?: number) =>
-        transaction((r) => {
-          const p = r.profiles.find((p) => p.name === name)
-          if (p?.lease?.token === lease.token && p.lease.runId === runId) delete p.lease
-        }, timeout)
-      return sharedLeaseHandle(() => sharedDir(name), dropLease, o.chromeState)
+      return sharedLeaseHandle(() => sharedDir(name), leaseRelease(name, lease), o.chromeState)
     },
+    foreignCloseTarget: (name) =>
+      foreignCloseTarget({ runId, read, supported, sharedDir, leaseRelease }, name),
     withDiskAccess(name, write, work) {
       const lp = localRecord(name)
       if (lp) {

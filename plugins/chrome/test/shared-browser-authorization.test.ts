@@ -1,7 +1,6 @@
 import { EventEmitter } from 'node:events'
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import type { BrowserContext, Page } from 'playwright-core'
 import { afterEach, expect, it, onTestFailed, vi } from 'vitest'
@@ -24,67 +23,16 @@ import { fenceToolDefs } from '../src/tools/authorization.js'
 import { watchWindow } from '../src/tools/showTab.js'
 import { describeError } from '../src/tools/common.js'
 import type { ToolDeps } from '../src/tools/common.js'
+import {
+  Context,
+  browserFixture,
+  deferred,
+  home,
+  resetSharedBrowserFixture,
+  until,
+} from './shared-browser-fixture.js'
 
-const homes: string[] = []
-afterEach(() => {
-  vi.restoreAllMocks()
-  vi.useRealTimers()
-  vi.unstubAllGlobals()
-  for (const home of homes.splice(0)) fs.rmSync(home, { recursive: true, force: true })
-})
-function home() {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fictional-shared-browser-'))
-  homes.push(dir)
-  return dir
-}
-function deferred<T = void>() {
-  let resolve!: (value: T | PromiseLike<T>) => void
-  const promise = new Promise<T>((yes) => {
-    resolve = yes
-  })
-  return { promise, resolve }
-}
-async function until(predicate: () => boolean) {
-  for (let n = 0; n < 50 && !predicate(); n++) await Promise.resolve()
-  expect(predicate()).toBe(true)
-}
-class Context extends EventEmitter {
-  closed = false
-  driver = new EventEmitter() as EventEmitter & { newBrowserCDPSession?: unknown }
-  constructor() {
-    super()
-    this.driver.newBrowserCDPSession = async () => ({ on() {}, send: async () => ({}) })
-  }
-  pages(): Page[] {
-    return []
-  }
-  browser() {
-    return this.driver
-  }
-  async close() {
-    this.closed = true
-    this.emit('close')
-  }
-}
-function browserFixture(overrides: Partial<ConstructorParameters<typeof ChromeBrowser>[0]> = {}) {
-  const dir = home()
-  fs.mkdirSync(path.join(dir, 'fern'))
-  const context = new Context()
-  const release = vi.fn(() => true)
-  const acquire = vi.fn(() => ({ release }))
-  const launch = vi.fn(async () => context as unknown as BrowserContext)
-  const browser = new ChromeBrowser({
-    dirOf: () => path.join(dir, 'fern'),
-    downloadsRoot: path.join(dir, 'downloads'),
-    acquireLease: acquire,
-    authorization: () => 'permission-1',
-    lockHeld: async () => false,
-    launchContext: launch,
-    killChrome: vi.fn(async () => {}),
-    ...overrides,
-  })
-  return { browser, acquire, release, launch, context }
-}
+afterEach(resetSharedBrowserFixture)
 function pendingFallback(disconnectFirst = false, holdSweepAfterAbort = false) {
   const entered = deferred()
   const exited = deferred()
@@ -144,6 +92,7 @@ it.each(['request cancellation', 'Chrome exit'] as const)(
     expect(f.release).toHaveBeenCalledOnce()
   },
 )
+
 it('cancels a download policy fallback without running the tool', async () => {
   const f = pendingFallback()
   const request = new AbortController()

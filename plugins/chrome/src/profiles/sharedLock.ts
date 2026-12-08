@@ -15,7 +15,7 @@ export interface ProcessIdentity {
   pid: number
   birth: string
 }
-const birthArgs = (pid: number) => ['-p', String(pid), '-o', 'lstart=']
+export const birthArgs = (pid: number) => ['-p', String(pid), '-o', 'lstart=']
 // Keep the same process birth spelling across workspaces and inspection paths.
 const birthOptions = () => ({
   encoding: 'utf8' as const,

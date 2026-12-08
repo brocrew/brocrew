@@ -6,8 +6,17 @@ import { loadConfig } from '../src/config.js'
 import { createProfileStore } from '../src/profiles/store.js'
 import { silentLogger } from '../src/logger.js'
 import { FakeBrowser } from './fakes.js'
+import type { ProfileBrowser } from '../src/browser/profileBrowser.js'
+import type { ProfileStore } from '../src/profiles/store.js'
 
-export async function personProfile(cleanup: Array<() => void | Promise<void>>) {
+export function personProfile(cleanup: Array<() => void | Promise<void>>) {
+  return personProfileWithBrowser(cleanup, (store) => new FakeBrowser(store.dirOf))
+}
+
+export async function personProfileWithBrowser<Browser extends ProfileBrowser>(
+  cleanup: Array<() => void | Promise<void>>,
+  createBrowser: (store: ProfileStore) => Browser,
+) {
   const home = fs.mkdtempSync(
     join(process.platform === 'win32' ? tmpdir() : '/tmp', 'fictional-person-delete-'),
   )
@@ -18,7 +27,7 @@ export async function personProfile(cleanup: Array<() => void | Promise<void>>) 
   fs.writeFileSync(authPath, JSON.stringify({ mcpToken, adminToken }), { mode: 0o600 })
   const config = loadConfig({ BROCREW_CHROME_DATA: home, BROCREW_CHROME_AUTH: authPath })
   const store = createProfileStore({ home })
-  const browser = new FakeBrowser(store.dirOf)
+  const browser = createBrowser(store)
   const server = await startAgentChrome(config, { store, browser, logger: silentLogger })
   cleanup.push(() => server.close())
   store.create('fern', 'panel')

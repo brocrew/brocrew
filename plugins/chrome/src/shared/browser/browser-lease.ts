@@ -58,6 +58,7 @@ export function createTransitionBarrier(): TransitionBarrier {
 export interface KeyedSerializer {
   runExclusive<T>(key: string, fn: () => Promise<T>): Promise<T>
   activeKeys(): number
+  hasPending(key: string): boolean
 }
 export function createKeyedSerializer(): KeyedSerializer {
   const chains = new Map<string, Promise<unknown>>()
@@ -74,5 +75,5 @@ export function createKeyedSerializer(): KeyedSerializer {
     })
     return run
   }
-  return { runExclusive, activeKeys: () => chains.size }
+  return { runExclusive, activeKeys: () => chains.size, hasPending: (key) => chains.has(key) }
 }

@@ -26,12 +26,14 @@ export function sharedLeaseHandle(
     released = mac
     return true
   }
-  const release = () => released || ((chromeState ?? inspectChrome)(dir()) === 'ended' && finish())
+  const release: SharedLeaseHandle['release'] = (exit) =>
+    released ||
+    ((exit === 'confirmed' || (chromeState ?? inspectChrome)(dir()) === 'ended') && finish())
   if (!mac) return { release }
   return {
     release,
-    async releaseAfterExit(signal) {
-      let ended = false
+    async releaseAfterExit(signal, exit) {
+      let ended = exit === 'confirmed'
       while (!released && !signal.aborted) {
         if (!ended) {
           const folder = dir()

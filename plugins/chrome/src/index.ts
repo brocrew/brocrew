@@ -6,6 +6,7 @@ import { startAgentChrome } from './app.js'
 import type { RunningAgentChrome } from './app.js'
 import { ChromeBrowser } from './browser/chromeBrowser.js'
 import type { ChromeBrowserOptions } from './browser/chromeBrowser.js'
+import { requestMacProfileQuit } from './browser/macProfileQuit.js'
 import { loadConfig } from './config.js'
 import type { AgentChromeConfig } from './config.js'
 import { createLogger } from './logger.js'
@@ -23,7 +24,12 @@ export function createChromeBrowser(
   return new ChromeBrowser({
     dirOf: store.dirOf,
     ...(store.shared
-      ? { acquireLease: store.shared.acquire, authorization: store.shared.identity }
+      ? {
+          acquireLease: store.shared.acquire,
+          authorization: store.shared.identity,
+          foreignCloseTarget: store.shared.foreignCloseTarget,
+          ...(process.platform === 'darwin' ? { requestForeignQuit: requestMacProfileQuit } : {}),
+        }
       : {}),
     profileExists: (name) => {
       const rec = store.get(name)

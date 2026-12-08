@@ -109,6 +109,8 @@ export function registerAdminRoutes(app: Express, deps: AdminDeps): void {
       ...(rec.deleting ? { status: 'deleting' } : {}),
       ...(windowless && shared?.inUseIn ? { inUseIn: undefined, reservedIn: shared.inUseIn } : {}),
       open: s !== null && !windowless,
+      canClose: !!(s || shared?.inUseHere || (process.platform === 'darwin' && shared?.inUseIn)),
+      closeStatus: browser.closeStatus?.(name, Boolean(shared?.inUseHere || shared?.inUseIn)),
       helperOff: rec.helper === 'off',
     }
   }
@@ -261,6 +263,25 @@ export function registerAdminRoutes(app: Express, deps: AdminDeps): void {
       return fail(res, 409, ADMIN_ERRORS.failed)
     }
     if (!signal.aborted) send(res, 202, { profile: view(name) })
+  })
+  command('close-profile', '/profiles/:name/close', async ({ profile, body }, res, signal) => {
+    const name = named(profile, res)
+    if (!name) return
+    if (!bodyOf(body, [])) return fail(res, 400, ADMIN_ERRORS.body)
+    try {
+      await browser.requestClose(name, signal)
+      if (!signal.aborted) {
+        const current = view(name)
+        if (current?.closeStatus === 'closing') return send(res, 202, { profile: current })
+        if (current?.open || current?.inUseIn || current?.reservedIn || current?.closeStatus)
+          return fail(res, 409, "Didn't close.")
+        send(res, 200, { profile: current })
+      }
+    } catch (error) {
+      if (signal.aborted) return
+      if (res.locals.configuration) throw error
+      fail(res, 409, ADMIN_ERRORS.failed)
+    }
   })
   command('rename-profile', '/profiles/:name/rename', ({ profile, body: input }, res) => {
     const name = named(profile, res)
