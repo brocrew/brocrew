@@ -1,7 +1,7 @@
 import { onBeforeUnmount, onMounted, ref, type Ref, type ShallowRef } from 'vue'
 
 /** The room "N more" takes under the last row, in the box's own text size. */
-const MORE_EM = 2.5
+const MORE_EM = 2.75
 
 /**
  * Marks `beyond` every row button the box cannot hold whole, and counts them. The box's height must

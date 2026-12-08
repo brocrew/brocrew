@@ -87,6 +87,12 @@ const open = (conversation: string): void => cast.goTo.value?.(conversation)
   white-space: normal;
   overflow-wrap: anywhere;
 }
+/* Stacked, more stands above the agents, so less of a tall window is left for them. */
+@container (max-width: 940px) {
+  .shown {
+    height: max(22em, 100vh - 70em);
+  }
+}
 .more {
   margin-top: var(--space-3);
   padding: var(--space-2) var(--space-3);

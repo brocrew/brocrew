@@ -15,8 +15,6 @@ const props = defineProps<{
   heading: string
   /** What the line says when there is none. */
   none: string
-  /** How many rows are drawn; all of them when not said. */
-  limit?: number
 }>()
 const emit = defineEmits<{ open: [conversation: string] }>()
 
@@ -49,8 +47,7 @@ const rows = computed(() =>
       (a, b) =>
         Number(a.standing !== null) - Number(b.standing !== null) ||
         (b.context ?? -1) - (a.context ?? -1),
-    )
-    .slice(0, props.limit),
+    ),
 )
 </script>
 

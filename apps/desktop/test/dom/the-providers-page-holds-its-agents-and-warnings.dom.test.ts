@@ -114,6 +114,12 @@ it.each([
   },
 )
 
+it('keeps the buttons on the screen when the parts are stacked in a tall window', async () => {
+  const m = await screen(null, false, 864, 1100)
+  await drawn(m, idle(40))
+  expect(m.q('connection-edit').getBoundingClientRect().bottom).toBeLessThanOrEqual(1100)
+})
+
 it('shows more rows in a taller window, and no "N more" when all fit', async () => {
   const short = (await drawn(await screen(), idle(40))).seen.length
   unmountAll()
