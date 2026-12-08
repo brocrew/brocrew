@@ -26,6 +26,10 @@ import ProviderKeySheet from './ProviderKeySheet.vue'
 import { useKeyConnections } from '../composables/useKeyConnections'
 import type { useProviderKey } from '../composables/useProviderKey'
 import { readableError } from '../lib/session-record'
+import { useConnectionUsage } from '../composables/useConnectionUsage'
+import { useProviderConnections } from '../composables/useProviderConnections'
+import ConnectionActivity from './ConnectionActivity.vue'
+import ConnectionAgents from './ConnectionAgents.vue'
 
 const props = defineProps<{
   provider: Provider
@@ -46,7 +50,7 @@ const props = defineProps<{
   installName?: string
 }>()
 /** A person chose to add the subscription; a key is added here. */
-const emit = defineEmits<{ signIn: [] }>()
+const emit = defineEmits<{ signIn: []; listed: [count: number | null] }>()
 const client = useClientProviders()
 const connectionKinds = useConnectionKinds(client)
 const heading = useId()
@@ -177,18 +181,20 @@ const keys = useKeyConnections(client, {
   builtInKey: () => props.apiKey,
   loginMoved: () => props.loginMoved,
 })
-/** Whether the list stays as it is: the card asks, or a key is being typed on one of its rows. */
-const keeping = computed(() => props.keepControls || keys.typing.value)
+/** A drawer of one of the rows is open. */
+const drawerOpen = ref(false)
+/** Whether the list stays as it is: the card asks, or a person is using one of its rows. */
+const keeping = computed(() => props.keepControls || keys.typing.value || drawerOpen.value)
 watch(keeping, (active, before) => {
   if (before && !active) void read()
 })
 const kinds = computed(() => connectionKinds.of(props.provider) ?? [])
 const kindOf = (row: ConnectionView): ConnectionKindView | undefined =>
   kinds.value.find((kind) => kind.id === row.kind)
-const signsIn = (row: ConnectionView): boolean => {
-  const kind = kindOf(row)
-  return kind !== undefined && !takesAKey(kind)
-}
+/** Whether the host says this connection's kind offers the action. */
+const offers = (row: ConnectionView, action: ConnectionKindView['actions'][number]): boolean =>
+  kindOf(row)?.actions.includes(action) === true
+const signsIn = (row: ConnectionView): boolean => offers(row, 'sign-in')
 /** The host lists the connections that are set up; their kinds say how each is drawn. */
 const rows = computed(() =>
   kinds.value.length === 0 || (props.missing && props.signInAuth === null)
@@ -381,6 +387,34 @@ const selected = computed(
   () => rows.value.find((row) => row.id === chosenId.value) ?? rows.value[0] ?? null,
 )
 
+watch(
+  () => (known.value ? rows.value.length : null),
+  (count) => emit('listed', count),
+  { immediate: true },
+)
+const records = useProviderConnections()
+const usage = useConnectionUsage(
+  undefined,
+  () => records.value,
+  (provider) => (provider === props.provider ? rows.value.map((row) => row.id) : []),
+)
+/** A listed connection's agents and limits; none until the running list is read. */
+const activity = computed(
+  () =>
+    new Map(
+      usage.groups.value
+        .filter((group) => group.provider === props.provider)
+        .map((group) => [group.connectionId, group]),
+    ),
+)
+function agentsSay(id: string): string | null {
+  const group = activity.value.get(id)
+  if (!group) return null
+  const open = group.agents.length
+  if (open === 0) return 'No agents'
+  return `${open} ${open === 1 ? 'agent' : 'agents'} · ${group.working.length} working`
+}
+
 const savedOn = localFormat({ day: 'numeric', month: 'short' })
 const signInExpiryDay = localFormat({ day: 'numeric', month: 'long', year: 'numeric' })
 function kindName(row: ConnectionView): string {
@@ -454,6 +488,9 @@ function status(row: ConnectionView): string {
             <span class="row-words">
               <strong>{{ title(row) }}</strong>
               <span class="meta">{{ summary(row) }}</span>
+              <span v-if="agentsSay(row.id)" class="meta" data-cy="connection-agents">{{
+                agentsSay(row.id)
+              }}</span>
             </span>
             <span class="standing" :class="{ ready: status(row) === 'Ready' }">{{
               status(row)
@@ -516,14 +553,32 @@ function status(row: ConnectionView): string {
               </div>
             </dl>
             <p v-if="row.description" class="meta">{{ row.description }}</p>
+            <div class="models">
+              <slot
+                name="models"
+                :connection-id="row.id"
+                :connection-name="title(row)"
+                :ready="status(row) === 'Ready'"
+                :drawer="(open: boolean) => (drawerOpen = open)"
+              />
+            </div>
           </div>
-          <div class="models">
-            <slot name="models" :connection-id="row.id" :ready="status(row) === 'Ready'" />
+          <div class="side">
+            <ConnectionActivity :group="activity.get(row.id)" :clock="usage.clock.value" />
+            <div class="agents" data-cy="connection-working">
+              <ConnectionAgents
+                :agents="activity.get(row.id)?.agents"
+                :connection-name="title(row)"
+                :provider-name="props.name"
+                @drawer="(open) => (drawerOpen = open)"
+              />
+            </div>
           </div>
           <div class="pane-actions">
-            <template v-if="signsIn(row)">
-              <slot name="sign-in" />
+            <template v-if="offers(row, 'sign-in')">
+              <slot name="sign-in" :stop-shown="activity.get(row.id)?.atItsLimit ?? null" />
               <button
+                v-if="offers(row, 'rename')"
                 type="button"
                 class="bb-button"
                 data-cy="connection-edit"
@@ -534,13 +589,14 @@ function status(row: ConnectionView): string {
               </button>
             </template>
             <ProviderKeyPart
-              v-else-if="!props.missing"
+              v-else-if="offers(row, 'replace-key') && !props.missing"
               class="key-controls"
               :name="props.name"
               :connection-name="title(row)"
               :api-key="keys.of(row.id).apiKey"
             >
               <button
+                v-if="offers(row, 'rename')"
                 type="button"
                 data-cy="connection-edit"
                 :disabled="props.renameOff || saving"
@@ -740,7 +796,7 @@ h3 {
 .pane {
   grid-area: 1 / 1;
   display: grid;
-  grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+  grid-template-columns: minmax(0, 4fr) minmax(0, 7fr);
   grid-template-rows: 1fr auto;
   gap: var(--space-5) var(--space-8);
   min-width: 0;
@@ -753,10 +809,18 @@ h3 {
   visibility: hidden;
 }
 .about,
-.models {
+.side {
   min-width: 0;
 }
 .models {
+  margin-top: var(--space-6);
+  padding-top: var(--space-5);
+  border-top: var(--border-width) solid var(--line);
+}
+.agents {
+  margin-top: var(--space-5);
+}
+.side {
   padding-left: var(--space-8);
   border-left: var(--border-width) solid var(--line);
 }
@@ -769,10 +833,14 @@ h3 {
 .pane-title strong {
   font-size: var(--type-reading);
 }
+/* Room for four facts, so what follows starts in one place on every connection. */
 .facts {
   display: grid;
+  align-content: start;
+  min-height: 7em;
   gap: var(--space-2);
   margin: 0;
+  font-size: var(--type-small);
 }
 .facts div {
   display: grid;
@@ -879,11 +947,17 @@ strong {
     grid-template-columns: minmax(0, 252px) minmax(0, 1fr);
     gap: var(--space-4);
   }
+}
+@container (max-width: 940px) {
   .pane {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto 1fr auto;
   }
-  .models {
+  .facts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    min-height: 3.5em;
+  }
+  .side {
     padding-left: 0;
     padding-top: var(--space-5);
     border-left: 0;

@@ -647,6 +647,8 @@ describe('§5 · 5d5a991a · the card says what new conversations start on in th
       { list: { ...LIST, lastPicked: { model: 'claude-opus-5-5[1M]', effort: 'high' } } },
     )
     await settled()
+    m.q('provider-models-all').click()
+    await settled()
     const line = text(m.q('provider-starts-on'))
     expect(line).toContain('Starts on claude-opus-5-5[1m] · high')
     expect(line).not.toContain('[1M]')
@@ -657,6 +659,8 @@ describe('§5 · 5d5a991a · the card says what new conversations start on in th
       {},
       { list: { ...LIST, lastPicked: { model: 'Claude-Haiku-9', effort: null } } },
     )
+    await settled()
+    m.q('provider-models-all').click()
     await settled()
     expect(text(m.q('provider-starts-on'))).toContain('Starts on Claude-Haiku-9')
   })

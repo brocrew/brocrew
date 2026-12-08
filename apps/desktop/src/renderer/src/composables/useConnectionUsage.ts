@@ -8,8 +8,10 @@ import { currentUsageWarnings } from '../lib/current-usage-warnings'
 import { processMemoryWords } from '../lib/process-memory'
 import {
   atItsLimitSays,
+  NO_USAGE_TO_SHOW,
   resetWords,
   UNCONFIRMED_USAGE,
+  USAGE_NOT_READ,
   usageProviderName,
   type UsageProviderNames,
 } from '../lib/usage-limit'
@@ -37,6 +39,8 @@ interface ConnectionWindow {
 }
 
 export interface ConnectionUsage {
+  /** `null` where a conversation recorded none. */
+  readonly connectionId: string | null
   readonly key: string
   readonly provider: Provider
   readonly connectionName: string
@@ -44,6 +48,8 @@ export interface ConnectionUsage {
   readonly kind: 'subscription' | 'API key' | null
   /** The connection's own current limit, in words; null while none is stopping it. */
   readonly atItsLimit: string | null
+  /** What stands in the windows' place where there is none to show. */
+  readonly noWindows: string
   /** The windows the provider has reported, none for a key. */
   readonly windows: readonly ConnectionWindow[]
   /**
@@ -166,7 +172,7 @@ export function useConnectionUsage(
           const label = `${nameOf(provider)} · ${connectionName}`
           const saying =
             kind === 'API key'
-              ? [`${label}: no limit to show`]
+              ? [`${label}: ${NO_USAGE_TO_SHOW.toLowerCase()}`]
               : windows.length === 0
                 ? [`${label} usage: unknown`]
                 : windows.map(
@@ -174,6 +180,7 @@ export function useConnectionUsage(
                       `${label} ${word} usage: ${usedWords(reading, now)}${reading.unconfirmed === true ? ` (${UNCONFIRMED_USAGE})` : ''}; ${resetWords(reading.resetsAt, now) ?? 'reset time not said'}`,
                   )
           return {
+            connectionId,
             key:
               connectionId !== null && connectionId === kinds.builtIn(provider, 'sign-in')
                 ? provider
@@ -182,6 +189,7 @@ export function useConnectionUsage(
             connectionName,
             kind,
             atItsLimit,
+            noWindows: kind === 'API key' ? NO_USAGE_TO_SHOW : USAGE_NOT_READ,
             windows,
             tightest,
             agents,

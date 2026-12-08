@@ -133,6 +133,8 @@ it('loads a fictional catalogue through the injected client before its actual mo
     state: 'answered',
     list: { notAsked: null, startsOn: { model: 'fable-one' } },
   })
+  m.q('provider-models-all').click()
+  await settle()
   expect(m.q('provider-card').textContent).toContain('Fable One')
   expect(m.q('provider-card').querySelector('[data-cy="loading-cards"]')).toBeNull()
 })

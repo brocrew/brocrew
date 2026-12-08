@@ -124,8 +124,8 @@ describe('the Providers page holds each provider’s controls on its own card', 
     const m = screen()
     await settle()
     expect(m.all('provider-card')).toHaveLength(PROVIDER_DESCRIPTORS.length)
-    expect(card(m, 'claude').textContent).toContain('3 agents running')
-    expect(card(m, 'codex').textContent).toContain('1 agent running')
+    expect(card(m, 'claude').textContent).toContain('3 agents · ')
+    expect(card(m, 'codex').textContent).toContain('1 agent · ')
   })
 
   it('adds a made-up descriptor card and letter mark without another UI branch', async () => {
@@ -303,6 +303,8 @@ describe('the Providers page holds each provider’s controls on its own card', 
       PROVIDER_DESCRIPTORS.map(({ id, capabilities }) => [id, capabilities]),
     )
     const m = screen({ capabilities })
+    await settle()
+    m.q('provider-tile-codex').click()
     await settle()
     const item = card(m, 'codex').querySelector(
       '[data-cy="native-sign-in-again"]',

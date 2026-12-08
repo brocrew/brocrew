@@ -304,6 +304,8 @@ it('one refreshed provider catalogue feeds the drawer, the agent picker and the 
   lists.forget(DEFAULT_PROFILE_ID, { retainAnswered: true })
   await lists.reread()
   await settle()
+  out.m.q('provider-models-all').click()
+  await settle()
   const drawerRows = out.m.all('provider-model-row')
   const pickerRows = picker.all('model-picker-row')
   expect(drawerRows).toHaveLength(2)

@@ -37,9 +37,9 @@ const readAt = computed(() => {
 
 function fact(group: ConnectionUsage): string {
   if (group.atItsLimit !== null) return group.atItsLimit
-  if (group.kind === 'API key') return 'No limit to show'
+  if (group.kind === 'API key') return group.noWindows
   const window = factWindow(group)
-  if (window === undefined) return 'Usage not read yet'
+  if (window === undefined) return group.noWindows
   const line = usageWindowLine(window.reading, props.clock)
   return line.status ? `${line.text} · ${line.status}` : line.text
 }

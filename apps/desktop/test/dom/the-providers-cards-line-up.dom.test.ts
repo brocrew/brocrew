@@ -59,13 +59,18 @@ async function drawn(): Promise<void> {
   await nextTick()
   await drawnReady()
 }
+/** Shows the provider's card in place of the others. */
+async function choose(m: Mounted, provider: string): Promise<void> {
+  m.q(`provider-tile-${provider}`).click()
+  await drawn()
+}
 /** The provider's Details sheet, opening it in place of another provider's. */
 async function details(m: Mounted, provider: string): Promise<HTMLElement> {
   const own = cardOf(m, provider)
   const other = m.host.querySelector<HTMLElement>('[data-cy="provider-details-sheet"]')
   if (other !== null && own.contains(other)) return other
   other?.querySelector<HTMLButtonElement>('[data-cy="close-overlay"]')!.click()
-  await drawn()
+  await choose(m, provider)
   own.querySelector<HTMLButtonElement>('[data-cy="provider-details"]')!.click()
   await drawn()
   return own.querySelector<HTMLElement>('[data-cy="provider-details-sheet"]')!
@@ -89,15 +94,19 @@ describe('the Providers cards fit and each holds every part', () => {
     const m = await screen(width)
     const cards = m.all('provider-card')
     expect(cards).toHaveLength(2)
-    const bounds = cards.map((el) => el.getBoundingClientRect())
+    const bounds: DOMRect[] = []
+    for (const provider of ['claude', 'codex']) {
+      await choose(m, provider)
+      bounds.push(cardOf(m, provider).getBoundingClientRect())
+      expect(m.q('providers-screen').scrollWidth).toBeLessThanOrEqual(
+        m.q('providers-screen').clientWidth,
+      )
+    }
     expect(bounds[0]!.left).toBeCloseTo(bounds[1]!.left, 1)
     expect(bounds[0]!.right).toBeCloseTo(bounds[1]!.right, 1)
     expect(bounds[0]!.right).toBeLessThanOrEqual(m.host.getBoundingClientRect().right)
-    expect(m.q('providers-screen').scrollWidth).toBeLessThanOrEqual(
-      m.q('providers-screen').clientWidth,
-    )
     for (const provider of ['claude', 'codex']) {
-      for (const cy of ['provider-status', 'provider-models'])
+      for (const cy of ['provider-status', 'provider-models-fold'])
         expect(cardOf(m, provider).querySelector(`[data-cy="${cy}"]`)).not.toBeNull()
       for (const part of PROVIDER_PARTS)
         expect((await details(m, provider)).querySelector(`[data-cy="${CY[part]}"]`)).not.toBeNull()
@@ -106,12 +115,17 @@ describe('the Providers cards fit and each holds every part', () => {
   it.each(['claude', 'codex'])('adding to %s does not stretch the other card', async (provider) => {
     const m = await screen(WIDTHS[0])
     const other = provider === 'claude' ? 'codex' : 'claude'
+    // A card has a height only while its tile is the chosen one.
+    await choose(m, other)
     const height = cardOf(m, other).getBoundingClientRect().height
+    expect(height).toBeGreaterThan(0)
+    await choose(m, provider)
     cardOf(m, provider).querySelector<HTMLButtonElement>('[data-cy="connection-add"]')!.click()
     await nextTick()
     m.q('connection-add-api-key').click()
     await drawn()
     assertDrawn(m.q('provider-key-input'), 'the key field', m.host)
+    await choose(m, other)
     expect(cardOf(m, other).getBoundingClientRect().height).toBeCloseTo(height, 0)
     expect(m.all('connection-key-sheet')).toHaveLength(1)
   })
@@ -129,6 +143,7 @@ describe('the same part-fold preferences apply to each provider', () => {
   it('the first visit keeps Version and Models folded and connection details visible', async () => {
     const m = await screen(WIDTHS[0])
     for (const provider of ['claude', 'codex']) {
+      await choose(m, provider)
       const login = cardOf(m, provider).querySelector<HTMLElement>('[data-cy="provider-status"]')!
       expect(login.querySelector('h3 button.fold')).toBeNull()
       expect(login.closest('[data-cy="provider-connection"]')?.textContent).toContain(

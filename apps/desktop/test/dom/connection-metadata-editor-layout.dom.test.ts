@@ -49,6 +49,8 @@ for (const provider of ['claude', 'codex'] as const) {
       })
       const m = mount(Frame, {}, { width, height: 900 })
       await settle()
+      m.q(`provider-tile-${provider}`).click()
+      await settle()
       const entry = m
         .all('provider-connection')
         .find((one) =>

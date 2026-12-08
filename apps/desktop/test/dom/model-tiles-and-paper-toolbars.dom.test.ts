@@ -138,6 +138,8 @@ async function card(theme: Look, provider: Provider) {
       ]),
   })
   const view = mount(fixture, {}, { width: 1100, height: 850 })
+  await vi.waitFor(() => view.q('provider-models-all'))
+  view.q('provider-models-all').click()
   await vi.waitFor(() => expect(view.all('provider-model-row')).toHaveLength(2))
   return { view, remove, finishDelete: () => finishDelete?.() }
 }

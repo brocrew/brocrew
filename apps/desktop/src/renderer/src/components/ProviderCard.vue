@@ -19,7 +19,7 @@ import {
   limitsDisplayWords,
   type LimitsDisplayState,
 } from '../lib/limits-display'
-import { resourcesSays } from '../lib/provider-card-says'
+import { resourcesSays, resourcesInShort } from '../lib/provider-card-says'
 import type { ModelLists } from '../lib/model-lists'
 import { readableError } from '../lib/session-record'
 import { wasCancelled } from '../lib/sign-in-gesture'
@@ -50,7 +50,7 @@ import ProviderSetupProgress from './ProviderSetupProgress.vue'
 import ProviderConnections from './ProviderConnections.vue'
 import { useFocusKept } from '../composables/useFocusKept'
 import LoadingCards from './LoadingCards.vue'
-import ProviderModelsPart from './ProviderModelsPart.vue'
+import ProviderModelsFold from './ProviderModelsFold.vue'
 import ProviderResourcesPart from './ProviderResourcesPart.vue'
 import ProviderVersionPart from './ProviderVersionPart.vue'
 
@@ -124,6 +124,8 @@ const emit = defineEmits<{
   authChanged: [profileId: string]
   /** A person pressed Check again: the program and its version are read again with the login. */
   checkedAgain: []
+  /** How many connections the card lists; `null` while that is not known. */
+  listed: [count: number | null]
 }>()
 
 const nativeSetup = useProviderSetup(
@@ -403,6 +405,7 @@ const limitLines = computed(() => {
 const resourcesSaid = computed(() =>
   resourcesSays(props.resources, props.resourcesPaused, props.resourcesError),
 )
+const bandRunning = computed(() => resourcesInShort(props.resources, props.resourcesError))
 const resourcesWarn = computed(() =>
   resourcesSaid.value.tone === 'warn' ? resourcesSaid.value.text : null,
 )
@@ -576,7 +579,7 @@ defineExpose({ beginSetup })
         @install="nativeSetup.install()"
         @cancel="nativeSetup.cancel()"
       />
-      <ProviderBandFacts v-else :version="props.version" :running="resourcesSaid.text" />
+      <ProviderBandFacts v-else :version="props.version" :running="bandRunning" />
       <button
         v-if="!programMissing"
         type="button"
@@ -604,9 +607,14 @@ defineExpose({ beginSetup })
         :keep-controls="controlsBusy || keyHasFocus"
         :rename-off="controlsBusy"
         @sign-in="beginSetup"
+        @listed="(count) => emit('listed', count)"
       >
-        <template #sign-in>
-          <ProviderLimitLines v-if="!programMissing" v-bind="limitLines" />
+        <template #sign-in="{ stopShown }">
+          <ProviderLimitLines
+            v-if="!programMissing"
+            v-bind="limitLines"
+            :at-its-limit="limitLines.atItsLimit === stopShown ? null : limitLines.atItsLimit"
+          />
           <section v-if="!programMissing" class="connection-details" data-cy="provider-status">
             <div class="part-body">
               <template v-if="signInAuth?.state === 'usable'">
@@ -724,17 +732,19 @@ defineExpose({ beginSetup })
             </div>
           </section>
         </template>
-        <template #models="{ connectionId, ready }">
-          <ProviderModelsPart
+        <template #models="{ connectionId, connectionName, ready, drawer }">
+          <ProviderModelsFold
             v-if="!programMissing"
             :provider="props.provider"
             :connection-id="connectionId"
+            :connection-name="connectionName"
             :ready="ready"
             :name="name"
             :lists="lists"
             :sign-in="signIn"
             :reprovision="reprovision"
             :models-refreshing="modelsRefreshing && connectionId === subscription()"
+            @drawer="drawer"
           />
         </template>
         <template #unlisted>

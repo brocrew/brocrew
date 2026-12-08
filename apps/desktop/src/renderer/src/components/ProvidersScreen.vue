@@ -35,6 +35,11 @@ import { useMinuteClock } from '../composables/useMinuteClock'
 import { usePersistentToggle } from '../composables/usePersistentToggle'
 import { OPEN_AT_FIRST, PROVIDER_PARTS, partKey, type ProviderPart } from '../lib/provider-parts'
 import ProviderCard from './ProviderCard.vue'
+import ProviderTiles from './ProviderTiles.vue'
+import { useWhoCalledWhom } from '../composables/useWhoCalledWhom'
+import { isWorking } from '../composables/useConnectionUsage'
+import { currentUsageWarnings } from '../lib/current-usage-warnings'
+import { atItsLimitSays } from '../lib/usage-limit'
 import LoadingCards from './LoadingCards.vue'
 import ErrorDetails from './ErrorDetails.vue'
 
@@ -128,6 +133,14 @@ function readVisibleAccess(): void {
   }
 }
 const surface = ref<HTMLElement | null>(null)
+/** The provider whose card the page shows. */
+const chosen = ref<Provider | null>(null)
+const shown = computed(() =>
+  chosen.value !== null && providers.value.includes(chosen.value)
+    ? chosen.value
+    : providers.value[0],
+)
+const listed = ref<Readonly<Record<string, number | null>>>({})
 /** The provider another screen asked for, until its card is drawn. */
 let pendingEntry: { provider: Provider; setup: boolean } | null = null
 const setupAsked = ref<Provider | null>(null)
@@ -135,6 +148,7 @@ function fulfillPendingEntry(): void {
   if (pendingEntry === null || !providers.value.includes(pendingEntry.provider)) return
   const { provider, setup: wanted } = pendingEntry
   pendingEntry = null
+  chosen.value = provider
   setupAsked.value = wanted ? provider : null
   void nextTick(() =>
     surface.value
@@ -317,6 +331,58 @@ const limitsDisplay = useSettledLimits(() => props.warnings?.display)
 function limitOf(provider: Provider) {
   return props.warnings?.walls.find((wall) => wall.provider === provider) ?? null
 }
+
+const cast = useWhoCalledWhom()
+/** What a tile warns of: a stop the provider reported, or what its current readings say. */
+function limitSays(provider: Provider): string | null {
+  // A stop the provider reported counts whether or not a usage reading shows it.
+  const reported = limitOf(provider)
+  const warnings = [
+    ...(reported !== null && atItsLimitSays(reported, now.value) !== null ? [reported] : []),
+    ...currentUsageWarnings(usage.value?.[provider] ?? [], now.value),
+  ]
+  if (warnings.length === 0) return null
+  return warnings.some((one) => atItsLimitSays(one, now.value) !== null)
+    ? 'at its limit'
+    : 'near limit'
+}
+function tileSays(provider: Provider): { says: string; warns: boolean } {
+  if (versions.value?.[provider]?.program?.standing === 'missing')
+    return { says: 'Not installed', warns: false }
+  if (listed.value[provider] === 0) return { says: 'No connections', warns: false }
+  const running = cast.runningConversations.value
+  const open = running?.filter((row) => row.provider === provider).length
+  const agents =
+    open === undefined
+      ? null
+      : open === 0
+        ? 'No agents'
+        : `${open} ${open === 1 ? 'agent' : 'agents'}`
+  const limit = limitSays(provider)
+  return { says: [agents, limit].filter(Boolean).join(' · '), warns: limit !== null }
+}
+const tiles = computed(() =>
+  descriptors.value.map((descriptor) => {
+    const provider = descriptor.id as Provider
+    return {
+      provider,
+      name: descriptor.displayName,
+      mark: props.capabilities?.[provider]?.mark ?? descriptor.capabilities.mark,
+      ...tileSays(provider),
+    }
+  }),
+)
+
+// The working rows show each conversation's context, which is read when they change.
+watch(
+  () =>
+    cast.runningConversations.value
+      ?.filter(isWorking)
+      .map((row) => row.sessionId)
+      .join(),
+  () => cast.readAtWork.value?.(),
+  { immediate: true },
+)
 </script>
 
 <template>
@@ -356,9 +422,17 @@ function limitOf(provider: Provider) {
         v-if="props.descriptors === undefined && catalogueState.state === 'unread'"
         :detail="catalogueState.why"
       />
+      <ProviderTiles
+        v-if="descriptors.length > 1"
+        :tiles="tiles"
+        :selected="shown!"
+        @select="(provider) => (chosen = provider)"
+      />
       <div class="provider-list">
+        <!-- Every card stays, so a choice reads nothing again and keeps what was being done. -->
         <ProviderCard
           v-for="descriptor in descriptors"
+          v-show="descriptor.id === shown"
           :key="descriptor.id"
           :provider="descriptor.id as Provider"
           :descriptor="descriptor"
@@ -384,6 +458,7 @@ function limitOf(provider: Provider) {
           @auth-changed="(profileId) => emit('authChanged', profileId)"
           :read-versions="readVersions"
           @checked-again="readVersions"
+          @listed="(count) => (listed = { ...listed, [descriptor.id]: count })"
         />
       </div>
     </div>

@@ -53,6 +53,8 @@ async function drawerHead(capabilities: ProviderCapabilityMap | null): Promise<H
     }
   }
   await settle()
+  view.q('provider-tile-codex').click()
+  await settle()
   return view.host.querySelector<HTMLElement>(
     '[data-cy="provider-card"][data-provider="codex"] header',
   )!

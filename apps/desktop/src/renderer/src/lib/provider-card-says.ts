@@ -1,6 +1,6 @@
-import type { CapabilityStatus, ProviderResources } from '../../../shared/runtime-ipc'
+import type { CapabilityStatus, Provider, ProviderResources } from '../../../shared/runtime-ipc'
 import { modelField } from './model-field'
-import type { ModelLists } from './model-lists'
+import { inTheListsSpelling, theFormStartsOn, type ModelLists } from './model-lists'
 
 /** Bytes as a person reads them: MB under a gigabyte, else GB to a tenth. */
 function memoryWords(bytes: number): string {
@@ -26,6 +26,19 @@ export function resourcesSays(
     text: `${count} · ${memoryWords(resources.rssBytes)} memory · ${Math.round(resources.cpuPercent)}% CPU`,
     tone: 'note',
   }
+}
+
+/** The band's figures; nothing before there are any, or once measuring them has failed. */
+export function resourcesInShort(
+  resources: ProviderResources | null,
+  error: string | null,
+): string {
+  if (resources === null || error !== null) return ''
+  if (resources.running === 0) return 'No agents'
+  const agents = `${resources.running} ${resources.running === 1 ? 'agent' : 'agents'}`
+  return resources.rssBytes === null
+    ? agents
+    : `${agents} · ${memoryWords(resources.rssBytes)} · ${Math.round(resources.cpuPercent)}% CPU`
 }
 
 /** What the Models part says over its list: reading, updating, or why there is no list. */
@@ -66,4 +79,18 @@ export function modelListSays(input: {
       ? `Couldn't load ${input.name}'s models.`
       : 'Models show once this connection is ready.',
   }
+}
+
+/** What a new conversation on this connection starts on, in the list's own spelling. */
+export function modelsStartOn(
+  lists: ModelLists,
+  provider: Provider,
+  connectionId: string | undefined,
+  name: string,
+): string {
+  const held = lists.held(provider, undefined, connectionId)
+  const pair = theFormStartsOn(lists.choices(provider, undefined, connectionId))
+  if (pair === null) return `${name}’s own default`
+  const model = inTheListsSpelling(held?.state === 'answered' ? held.list : null, pair.model)
+  return pair.effort === null ? model : `${model} · ${pair.effort}`
 }

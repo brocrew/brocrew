@@ -239,10 +239,10 @@ const comeBack = async (): Promise<void> => {
 /* ================================================================ §1 · the sampling gate */
 
 /**
- * The screen's minute clock, which keeps a reset said as "in 2 h" true: one timer, armed while the
- * screen is mounted, and never a sample.
+ * The minute clocks that keep a reset said as "in 2 h" true: the screen's and one for each card's
+ * connections, armed while the screen is mounted, and never a sample.
  */
-const MINUTE_CLOCK = 1
+const MINUTE_CLOCKS = 3
 
 describe('§1 · 25cca325 · what is running is sampled only while a person can see the screen', () => {
   beforeEach(() => {
@@ -299,11 +299,11 @@ describe('§1 · 25cca325 · what is running is sampled only while a person can 
     await flush()
     expect(runtime.providerResources).toHaveBeenCalledTimes(1)
     // ⚑ The premise: the next sample is armed while the window is in front.
-    expect(vi.getTimerCount()).toBe(1 + MINUTE_CLOCK)
+    expect(vi.getTimerCount()).toBe(1 + MINUTE_CLOCKS)
 
     await leaveTheFront()
     // ⛔ …and leaving takes the armed one away, not only the sample it would ask (3018 M13).
-    expect(vi.getTimerCount()).toBe(MINUTE_CLOCK)
+    expect(vi.getTimerCount()).toBe(MINUTE_CLOCKS)
     await vi.advanceTimersByTimeAsync(60_000)
     await flush()
     expect(runtime.providerResources).toHaveBeenCalledTimes(1)
@@ -333,7 +333,7 @@ describe('§1 · 25cca325 · what is running is sampled only while a person can 
     first.answer(RESOURCES)
     await flush()
     // ⛔ No timer is armed by an answer that came after the window left (3018 M11).
-    expect(vi.getTimerCount()).toBe(MINUTE_CLOCK)
+    expect(vi.getTimerCount()).toBe(MINUTE_CLOCKS)
     await vi.advanceTimersByTimeAsync(60_000)
     await flush()
     expect(runtime.providerResources).toHaveBeenCalledTimes(1)
@@ -358,14 +358,14 @@ describe('§1 · 25cca325 · what is running is sampled only while a person can 
     const { m, runtime, unsubscribe } = theScreen()
     await flush()
     // The screen's own listener, the window's usage holder while this screen reads it, and each
-    // card's connections.
-    expect(runtime.onProvidersChanged).toHaveBeenCalledTimes(4)
+    // card's connections and their records.
+    expect(runtime.onProvidersChanged).toHaveBeenCalledTimes(6)
     m.unmount()
     await vi.advanceTimersByTimeAsync(60_000)
     await flush()
     expect(runtime.providerResources).toHaveBeenCalledTimes(1)
     // This screen was the holder's only reader, so all of them go.
-    expect(unsubscribe).toHaveBeenCalledTimes(4)
+    expect(unsubscribe).toHaveBeenCalledTimes(6)
     // ⚑ The window's own events no longer reach it.
     await leaveTheFront()
     await comeBack()
@@ -396,8 +396,9 @@ describe('§1 · 25cca325 · what is running is sampled only while a person can 
     expect(await running(m)).toContain('Couldn’t measure just now:')
     expect(await running(m)).toContain('ps did not answer within 2 s')
     const band = await inCard(m, 'claude', 'provider-band-facts')
-    expect(band.textContent).not.toContain('2 agents running')
-    expect(band.textContent).toContain('Couldn’t measure just now:')
+    // The old figures leave the band; Details says why.
+    expect(band.textContent).not.toContain('2 agents')
+    expect(band.textContent).not.toContain('CPU')
   })
 })
 

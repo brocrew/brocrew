@@ -209,7 +209,7 @@ it('reads only the running connection, without borrowing another mode or a defau
   expect(title).toContain('Claude · subscription weekly usage: 42% used')
   expect(title).toContain('Codex · ChatGPT weekly usage: 88% used')
   expect(times(title, '88%')).toBe(1)
-  // The key has no limit to show, so the reading attributed to it is said nowhere.
+  // The key has no usage to show, so the reading attributed to it is said nowhere.
   expect(title).not.toContain('99%')
   expect(usagePills(m)).toHaveLength(1)
   const pill = usagePills(m)[0]!
@@ -240,7 +240,7 @@ it('keeps two running connections of one provider separate and counts each agent
   expect(line.title).toContain('Claude · subscription')
   expect(line.title).toContain('Claude · work account')
   expect(line.title).toContain('42%')
-  expect(line.title).toContain('Claude · work account: no limit to show')
+  expect(line.title).toContain('Claude · work account: no usage to show')
   expect(line.title).not.toContain('12%')
   const pills = usagePills(m)
   expect(pills.map((pill) => words(pill.querySelector('.pill-count')!)).sort()).toEqual(['1', '2'])
@@ -271,7 +271,7 @@ it('removes a stopped connection without losing the remaining provider', async (
     claude: [reading(work.id, 87)],
     codex: [reading('codex:sign-in', 23)],
   })
-  expect(m.q('app-usage').title).toContain('Claude · work account: no limit to show')
+  expect(m.q('app-usage').title).toContain('Claude · work account: no usage to show')
   expect(usagePills(m)).toHaveLength(2)
   railFacts().update({ runningConversations: [running('codex', 'codex:sign-in')] })
   await settle()
@@ -279,7 +279,7 @@ it('removes a stopped connection without losing the remaining provider', async (
   expect(words(usagePills(m)[0]!)).not.toMatch(/Claude|87%/)
   // The stopped connection stays declared: its card, with its own usage and nobody working.
   expect(cardText(m, 'work account')).toContain('None working')
-  expect(cardText(m, 'work account')).toContain('No limit to show')
+  expect(cardText(m, 'work account')).toContain('No usage to show')
   expect(cardText(m, 'work account')).toContain('87%')
   expect(cardText(m, 'ChatGPT')).not.toContain('87%')
   expect(m.q('app-usage').title).toContain('Claude · work account: 0 working')

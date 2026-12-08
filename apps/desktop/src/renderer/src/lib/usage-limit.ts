@@ -20,6 +20,10 @@ export function usageProviderName(
 }
 
 export const UNCONFIRMED_USAGE = 'Not yet confirmed'
+/** Said of a connection that reports no usage, wherever one is listed. */
+export const NO_USAGE_TO_SHOW = 'No usage to show'
+/** Said of a connection that reports usage and has none read. */
+export const USAGE_NOT_READ = 'Usage not read yet'
 
 function readingStatus(reading: ProviderUsageReading, now: number): string | null {
   return reading.unconfirmed === true

@@ -139,13 +139,14 @@ it('uses injected versions and resources on arrival and focus, then stops after 
   })
   await settle()
   expect(m.q('provider-band-facts').textContent).toContain('8.0')
-  expect(m.q('provider-band-facts').textContent).toContain(
-    '7 agents running. No process measurements supplied.',
-  )
+  expect(m.q('provider-band-facts').textContent).toContain('7 agents')
   m.q('provider-details').click()
   await settle()
   expect(m.q('provider-details-sheet').textContent).toContain(
     'Fern supplied installation observation.',
+  )
+  expect(m.q('provider-details-sheet').textContent).toContain(
+    '7 agents running. No process measurements supplied.',
   )
   expect(out.api.providerVersions).toHaveBeenCalledTimes(1)
   expect(out.api.providerResources).toHaveBeenCalledTimes(1)
@@ -160,8 +161,8 @@ it('uses injected versions and resources on arrival and focus, then stops after 
   window.dispatchEvent(new Event('focus'))
   await settle()
   expect(out.api.providerResources).toHaveBeenCalledTimes(2)
-  // The screen's listener and the card's connections.
-  expect(out.off).toHaveBeenCalledTimes(2)
+  // The screen's listener, and the card's connections and their records.
+  expect(out.off).toHaveBeenCalledTimes(3)
   expect(out.usageOff).toHaveBeenCalledTimes(1)
   expect(out.forbidden).not.toHaveBeenCalled()
 })

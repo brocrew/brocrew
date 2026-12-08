@@ -2,8 +2,8 @@
 import { computed, onMounted, ref } from 'vue'
 import type { CapabilityStatus, Provider } from '../../../shared/runtime-ipc'
 import { theListedRow } from '../../../shared/model-choice'
-import { modelListSays } from '../lib/provider-card-says'
-import { inTheListsSpelling, theFormStartsOn, type ModelLists } from '../lib/model-lists'
+import { modelListSays, modelsStartOn } from '../lib/provider-card-says'
+import type { ModelLists } from '../lib/model-lists'
 import ErrorDetails from './ErrorDetails.vue'
 import LoadingCards from './LoadingCards.vue'
 
@@ -50,12 +50,9 @@ const listSays = computed(() =>
   }),
 )
 
-const startsOn = computed(() => {
-  const pair = theFormStartsOn(props.lists.choices(props.provider, undefined, props.connectionId))
-  if (pair === null) return `${props.name}’s own default`
-  const model = inTheListsSpelling(list.value, pair.model)
-  return pair.effort === null ? model : `${model} · ${pair.effort}`
-})
+const startsOn = computed(() =>
+  modelsStartOn(props.lists, props.provider, props.connectionId, props.name),
+)
 /** Read-only: change the last-picked pair on the new-conversation form, not app-wide. */
 const startsOnWhy = computed(() => (list.value?.lastPicked != null ? '(your last pick).' : ''))
 

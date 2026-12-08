@@ -234,10 +234,10 @@ describe('a pill', () => {
     const m = await bar([run('keyed', 'claude', { connectionId: 'claude:api-key' })])
     const pill = usagePills(m)[0]!
     expect(words(pill.querySelector('.pill-usage')!)).toBe('API key')
-    expect(pill.getAttribute('aria-label')).toContain('no limit to show')
+    expect(pill.getAttribute('aria-label')).toContain('no usage to show')
     expect(words(pill)).not.toContain('%')
     const keyed = connectionCards(m).find((card) => words(card).includes('API key'))!
-    expect(words(keyed.querySelector('[data-cy="usage-fact"]')!)).toBe('No limit to show')
+    expect(words(keyed.querySelector('[data-cy="usage-fact"]')!)).toBe('No usage to show')
     expect(keyed.textContent).not.toContain('82%')
     // The sign-in's reading stays the sign-in's.
     expect(pill.title).not.toContain('82%')
@@ -458,10 +458,10 @@ describe('every set-up connection', () => {
   it('shows only its own usage, none lent between connections', async () => {
     const m = await bar([], [weekly(82)], declared())
     expect(factOf(cardNamed(m, 'subscription'))).toContain('82%')
-    expect(factOf(cardNamed(m, 'work'))).toBe('No limit to show')
+    expect(factOf(cardNamed(m, 'work'))).toBe('No usage to show')
     expect(cardNamed(m, 'work').textContent).not.toContain('82%')
     for (const card of connectionCards(m).filter((one) => words(one).includes('API key')))
-      expect(factOf(card)).toBe('No limit to show')
+      expect(factOf(card)).toBe('No usage to show')
   })
 })
 
@@ -505,7 +505,7 @@ describe('a connection at its limit', () => {
   it('says until when on its closed card, and on no other connection’s', async () => {
     const m = await limitedAs(limited())
     expect(factOf(cardNamed(m, 'subscription'))).toMatch(/^At its limit until /)
-    expect(factOf(cardNamed(m, 'work'))).toBe('No limit to show')
+    expect(factOf(cardNamed(m, 'work'))).toBe('No usage to show')
     // Its own reading is on its own card.
     expect(cardNamed(m, 'work').textContent).toContain('30%')
     for (const card of connectionCards(m).filter((one) => one !== cardNamed(m, 'subscription')))

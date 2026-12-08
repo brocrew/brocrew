@@ -280,7 +280,9 @@ it('a dark theme draws the content’s own controls dark, and a white card light
 
 it('a model name keeps its words whole in a narrow pane', async () => {
   const f = await card(700)
-  const names = [...f.m.host.querySelectorAll<HTMLElement>('.pane:not(.away) .model-name')]
+  f.m.host.querySelector<HTMLElement>('.pane:not(.away) [data-cy="provider-models-all"]')!.click()
+  await vi.waitFor(() => f.m.q('provider-models-sheet'))
+  const names = [...f.m.q('provider-models-sheet').querySelectorAll<HTMLElement>('.model-name')]
   expect(names.length).toBeGreaterThan(0)
   const em = parseFloat(getComputedStyle(names[0]!).fontSize)
   expect(names[0]!.getBoundingClientRect().width).toBeGreaterThanOrEqual(8 * em - 1)

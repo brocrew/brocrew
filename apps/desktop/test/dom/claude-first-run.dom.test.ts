@@ -365,6 +365,9 @@ it('uses CLI-owned browser sign-in and automatically retries a warming model cat
     completedSignInMessage: 'The supplied native sign-in completed.',
   })
   await settle()
+  // This connection's own list has answered, so the note over it is with the whole list.
+  m.q('provider-models-all').click()
+  await settle()
   expect(m.q('provider-models-said').textContent?.trim()).toBe('Updating models…')
   expect(m.q('provider-models-said').textContent).not.toContain('Try again')
   await vi.waitFor(() => expect(m.all('provider-model-row')).toHaveLength(1))

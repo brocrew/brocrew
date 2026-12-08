@@ -309,6 +309,8 @@ it('keeps model chips visible and names the pending refresh until its new answer
   window.api.runtime.modelList = () => (refreshing ? pending.promise : Promise.resolve(known))
   const { m, props } = card(async () => rows('claude'))
   await settle()
+  m.q('provider-models-all').click()
+  await settle()
   expect(m.q('provider-model-row').textContent).toContain('Fern known')
   refreshing = true
   props.lists.forget(DEFAULT_PROFILE_ID, { retainAnswered: true })

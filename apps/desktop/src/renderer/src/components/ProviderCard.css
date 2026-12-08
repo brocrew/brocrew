@@ -47,7 +47,7 @@
 }
 .provider-zone {
   display: grid;
-  grid-template-columns: 200px minmax(0, 1fr) auto;
+  grid-template-columns: minmax(130px, auto) minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--space-5) var(--space-8);
   padding: var(--space-5) var(--space-8);
@@ -89,11 +89,7 @@
 }
 @container (max-width: 780px) {
   .provider-zone {
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
-  .provider-zone > :not(.provider-id, .provider-act) {
-    grid-column: 1 / -1;
-    grid-row: 2;
+    grid-template-columns: auto minmax(0, 1fr) auto;
   }
 }
 .at-limit {
