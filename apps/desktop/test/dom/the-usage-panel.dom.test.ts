@@ -317,6 +317,37 @@ describe('an open card’s working conversations', () => {
     expect(listed()).toEqual(['usage-row-second'])
   })
 
+  it('says what each agent that is not working is doing, in the words the app uses', async () => {
+    const states = [
+      { is: 'needs-you' },
+      { is: 'waiting-on-an-answer', from: 'Recipe worker' },
+      { is: 'waiting-on-a-worker', on: ['Menu worker'] },
+      { is: 'idle' },
+    ] as const
+    const m = await bar(states.map((state) => run(state.is, 'claude', { state })))
+    m.q('usage-pill-claude').click()
+    await settle()
+    const said = (is: string) => words(m.q(`usage-row-${is}`).querySelector('.who')!)
+    expect(states.map(({ is }) => said(is))).toEqual([
+      'Conversation needs you',
+      'Conversation waiting on an answer from Recipe worker',
+      'Conversation waiting on Menu worker',
+      'Conversation idle',
+    ])
+  })
+
+  it('keeps a space between a conversation’s task label and its state', async () => {
+    const m = await bar([run('first', 'claude', { state: { is: 'needs-you' } })])
+    railFacts().update({
+      listedConversations: [
+        { ...named('first', 'Baker'), named: { label: 'W1' } } as ListedConversation,
+      ],
+    })
+    m.q('usage-pill-claude').click()
+    await settle()
+    expect(words(m.q('usage-row-first').querySelector('.who')!)).toBe('Baker W1 needs you')
+  })
+
   it('opens the pressed conversation and closes the panel', async () => {
     const { m } = await rows()
     // Nothing can open a conversation until a screen offers it.

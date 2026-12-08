@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useWhoCalledWhom, type RunningConversation } from '../composables/useWhoCalledWhom'
+import { agentStateWords } from '../../../shared/agent-state'
 import { byConversation } from '../../../shared/what-is-being-done'
 import { formatTokens } from '../lib/context-meter'
 import { isWorking } from '../composables/useConnectionUsage'
 
 /**
  * The conversations running on one connection, each a way to it: those working first, and any that
- * is not working marked idle.
+ * is not working saying its state in the app's own words.
  */
 const props = defineProps<{
   agents: readonly RunningConversation[]
@@ -39,12 +40,16 @@ const rows = computed(() =>
   props.agents
     .map((row) => ({
       ...row,
-      idle: !isWorking(row),
+      standing: isWorking(row) ? null : agentStateWords(row.state),
       who: listed.value.get(row.sessionId)?.label ?? 'Conversation',
       label: listed.value.get(row.sessionId)?.named?.label ?? null,
       context: contextOf(row.sessionId),
     }))
-    .sort((a, b) => Number(a.idle) - Number(b.idle) || (b.context ?? -1) - (a.context ?? -1))
+    .sort(
+      (a, b) =>
+        Number(a.standing !== null) - Number(b.standing !== null) ||
+        (b.context ?? -1) - (a.context ?? -1),
+    )
     .slice(0, props.limit),
 )
 </script>
@@ -68,7 +73,7 @@ const rows = computed(() =>
     >
       <span class="who">
         <strong>{{ row.who }}</strong> <code v-if="row.label">{{ row.label }}</code>
-        <span v-if="row.idle" class="idle"> idle</span>
+        <span v-if="row.standing" class="standing">{{ ` ${row.standing}` }}</span>
       </span>
       <code>{{ row.model ?? '—' }}</code>
       <span>{{ row.reasoningEffort ?? '—' }}</span>
@@ -107,7 +112,7 @@ button.row:hover:enabled {
   background: var(--wash-4);
 }
 
-.idle {
+.standing {
   color: var(--muted);
 }
 
