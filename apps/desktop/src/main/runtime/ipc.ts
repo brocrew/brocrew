@@ -19,7 +19,7 @@ import { runtimeCommandSchema } from './ipc-schemas'
 import { libraryQueryFromCommand } from './ipc-conversation-commands'
 import { executeConnectionCommand } from './ipc-connection-commands'
 import { executeAgentGivenCommand } from './ipc-agent-given-commands'
-import { DURING_A_QUIT, refusedDuringAQuit, requireAPerson } from './ipc-doors'
+import { ANSWERED_DURING_A_QUIT, refusedDuringAQuit, requireAPerson } from './ipc-doors'
 
 export { runtimeCommandSchema } from './ipc-schemas'
 export { noPersonBehindIt, refusedDuringAQuit } from './ipc-doors'
@@ -99,16 +99,8 @@ export async function executeRuntimeCommand(
     throw new Error(`invalid runtime command: ${describeIssues(parsed.error)}`)
   }
   const command = parsed.data
-  // 🔴 **The shutdown door** (273 §1) — see {@link DURING_A_QUIT} for what it refuses and why the
-  // exemptions are exemptions.
-  //
-  // ⚠️ **After the parse and before the switch**, and both halves of that are deliberate. After,
-  // because the ruling is per command and there is no kind to rule on until the wire has been
-  // checked — an unparseable payload is still an unparseable payload during a quit, and saying so is
-  // more use than "we are shutting down". Before, because the whole point is that nothing reaches a
-  // host method: a refusal written inside one would be the try/catch 273 §1 forbids, hiding the call
-  // rather than stopping it.
-  if (host.closing && DURING_A_QUIT[command.kind] === 'refused') {
+  // Refuse before dispatch while closing; the exceptions keep their own answers.
+  if (host.closing && !ANSWERED_DURING_A_QUIT.has(command.kind)) {
     // The stamped queue says its refusal at its stamp, so a window can order it; nothing is read.
     if (command.kind === 'personsQueue')
       return host.personsQueueRefused(refusedDuringAQuit(command.kind))
@@ -898,6 +890,14 @@ export interface IpcHandleRegistrar {
   ): void
 }
 
+const RUNTIME_COMMAND_KINDS = new Set<string>(
+  runtimeCommandSchema.options.flatMap((option) =>
+    'shape' in option
+      ? [option.shape.kind.value]
+      : option.options.map((nested) => nested.shape.kind.value),
+  ),
+)
+
 /**
  * A command's kind for a log line: one this app knows, or a fixed word — never text a page made up.
  */
@@ -905,7 +905,7 @@ export function aCommandsKind(raw: unknown): string {
   const kind =
     typeof raw === 'object' && raw !== null ? (raw as { kind?: unknown }).kind : undefined
   if (typeof kind !== 'string') return 'not a command'
-  if (Object.hasOwn(DURING_A_QUIT, kind) || isAPageReport(raw)) return kind
+  if (RUNTIME_COMMAND_KINDS.has(kind) || isAPageReport(raw)) return kind
   return 'of an unknown kind'
 }
 
