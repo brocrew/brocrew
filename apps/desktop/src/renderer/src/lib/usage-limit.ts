@@ -183,7 +183,15 @@ function limitSays(
     else limits[at] = { word, used: fuller(limits[at]!.used, used) }
   }
   const where = onOneSignIn ? ` ${ON_ONE_SIGN_IN}` : ''
-  return `${usageProviderName(condition.provider, names, 'This provider')} ${HOW_NEAR[condition.standing]} ${whichLimit(limits, unnamedUsed)}${where}; ${whenItResets(condition.resetsAt, now)}.`
+  return `${usageProviderName(condition.provider, names, 'This provider')} ${HOW_NEAR[condition.standing]} ${whichLimit(limits, unnamedUsed)}${where}; ${leastWait(condition, now) ?? whenItResets(condition.resetsAt, now)}.`
+}
+
+/** An untimed wall makes a stopped provider's known time the least it waits, not its return. */
+function leastWait(condition: ProviderCondition, now: number): string | null {
+  const at = condition.resetsAt
+  if (condition.standing !== 'stopped' || at === null || at <= now) return null
+  if (condition.meaning?.some((one) => one.untimed) !== true) return null
+  return `at least until ${clockTimeFrom(at, now)}`
 }
 
 /** ⚑ **What the sentence's title carries** — the provider's own lines, and the exact reset. */

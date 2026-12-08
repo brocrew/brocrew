@@ -4,6 +4,7 @@ import { limitMeaning, limitsForDisplay } from '../src/main/usage-readings/limit
 import { fullTime } from '../src/renderer/src/lib/clock'
 import {
   atItsLimitSays,
+  bandSays,
   readingSays,
   readingTitle,
   resetWords,
@@ -143,6 +144,25 @@ const reading = (
   resetsAt,
   at: NOW,
   period: usagePeriod(provider, window),
+})
+
+describe('card 953 · a warning names no definite reset while one reached limit is untimed', () => {
+  const reset = at(3, 17, 50)
+
+  it.each([usageSays, bandSays])('%o says "at least until", as the card’s heading does', (says) => {
+    const said = says(wall([TIMED, UNTIMED]), NOW)
+    expect(said).toContain(`; at least until ${clockTimeFrom(reset, NOW)}.`)
+    expect(said).not.toContain('resets')
+  })
+
+  it('keeps the timed words where every limit has a time, or where none is reached', () => {
+    expect(usageSays(wall([TIMED]), NOW)).toContain(`; it ${resetWords(reset, NOW)}.`)
+    const near = wall([TIMED, UNTIMED], { standing: 'about-to-stop' })
+    expect(usageSays(near, NOW)).toContain(`; it ${resetWords(reset, NOW)}.`)
+    expect(usageSays(wall([UNTIMED], { resetsAt: null }), NOW)).toContain(
+      '; it hasn’t said when it resets.',
+    )
+  })
 })
 
 describe('25cca325 · readingSays — one window’s newest reading, near a limit or not', () => {
