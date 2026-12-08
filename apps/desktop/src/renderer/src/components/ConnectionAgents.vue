@@ -15,7 +15,7 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{ drawer: [open: boolean] }>()
-const beyond = useRowsThatFit(useTemplateRef<HTMLElement>('box'))
+const beyond = useRowsThatFit(useTemplateRef<HTMLElement>('box'), 'button.row')
 const all = ref(false)
 useDrawerOpen(all, (open) => emit('drawer', open))
 const cast = useWhoCalledWhom()

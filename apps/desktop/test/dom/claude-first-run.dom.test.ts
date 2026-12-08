@@ -370,7 +370,12 @@ it('uses CLI-owned browser sign-in and automatically retries a warming model cat
   await settle()
   expect(m.q('provider-models-said').textContent?.trim()).toBe('Updating models…')
   expect(m.q('provider-models-said').textContent).not.toContain('Try again')
-  await vi.waitFor(() => expect(m.all('provider-model-row')).toHaveLength(1))
+  // In the drawer: the page lists the connection's models too.
+  await vi.waitFor(() =>
+    expect(
+      m.q('provider-models-sheet').querySelectorAll('[data-cy="provider-model-row"]'),
+    ).toHaveLength(1),
+  )
   // One before signing in, then each list's first answer and its retry.
   await vi.waitFor(() => expect(modelList).toHaveBeenCalledTimes(5))
   await vi.waitFor(() =>

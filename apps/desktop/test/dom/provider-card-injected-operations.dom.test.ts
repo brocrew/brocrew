@@ -306,7 +306,9 @@ it('one refreshed provider catalogue feeds the drawer, the agent picker and the 
   await settle()
   out.m.q('provider-models-all').click()
   await settle()
-  const drawerRows = out.m.all('provider-model-row')
+  const drawerRows = [
+    ...out.m.q('provider-models-sheet').querySelectorAll('[data-cy="provider-model-row"]'),
+  ]
   const pickerRows = picker.all('model-picker-row')
   expect(drawerRows).toHaveLength(2)
   expect(pickerRows).toHaveLength(2)

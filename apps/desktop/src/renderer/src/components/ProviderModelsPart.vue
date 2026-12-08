@@ -20,6 +20,8 @@ const props = defineProps<{
   reprovision: CapabilityStatus
   /** The card is reading the list again after a new connection. */
   modelsRefreshing: boolean
+  /** The list alone, on the page: adding and removing are in the drawer. */
+  brief?: boolean
 }>()
 
 /** The answer to a person's add or remove. */
@@ -119,6 +121,9 @@ function readModelsAgain(): void {
       v-if="listSays && 'detail' in listSays && listSays.detail"
       :detail="listSays.detail"
     />
+    <p v-if="brief && list" class="line quiet" data-cy="provider-starts-on">
+      Starts on {{ startsOn }}{{ startsOnWhy === '' ? '' : ` ${startsOnWhy}` }}
+    </p>
     <ul v-if="list && list.models.length > 0" class="models" data-cy="provider-model-rows">
       <li
         v-for="row in list.models"
@@ -137,7 +142,7 @@ function readModelsAgain(): void {
           (row.efforts ?? []).map((effort) => effort.label).join(' · ') || 'No effort levels'
         }}</span>
         <button
-          v-if="row.addedBy === 'a-person'"
+          v-if="row.addedBy === 'a-person' && !brief"
           class="delete"
           type="button"
           data-cy="provider-model-delete"
@@ -149,10 +154,10 @@ function readModelsAgain(): void {
         </button>
       </li>
     </ul>
-    <p v-if="list" class="line quiet" data-cy="provider-starts-on">
+    <p v-if="!brief && list" class="line quiet" data-cy="provider-starts-on">
       Starts on {{ startsOn }}{{ startsOnWhy === '' ? '' : ` ${startsOnWhy}` }}
     </p>
-    <form v-if="adding" class="key-form" @submit.prevent="addModel">
+    <form v-if="adding && !brief" class="key-form" @submit.prevent="addModel">
       <input
         v-model="addName"
         type="text"
@@ -164,7 +169,7 @@ function readModelsAgain(): void {
       <button type="button" @click="adding = false">Cancel</button>
     </form>
     <button
-      v-else
+      v-else-if="!brief"
       type="button"
       class="link"
       data-cy="provider-model-add-open"

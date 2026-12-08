@@ -1,13 +1,13 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, useTemplateRef } from 'vue'
 import { useDrawerOpen } from '../composables/useDrawerOpen'
+import { useRowsThatFit } from '../composables/useRowsThatFit'
 import type { CapabilityStatus, Provider } from '../../../shared/runtime-ipc'
-import { modelsStartOn } from '../lib/provider-card-says'
 import type { ModelLists } from '../lib/model-lists'
 import ProviderDrawer from './ProviderDrawer.vue'
 import ProviderModelsPart from './ProviderModelsPart.vue'
 
-/** A connection's models in one line, with the whole list over the page. */
+/** A connection's models: those there is room for here, and the whole list in a drawer. */
 const props = defineProps<{
   provider: Provider
   connectionId: string
@@ -28,9 +28,7 @@ const held = computed(() => props.lists.held(props.provider, undefined, props.co
 const rows = computed(() =>
   held.value?.state === 'answered' && !held.value.list.notAsked ? held.value.list.models : [],
 )
-const startsOn = computed(() =>
-  modelsStartOn(props.lists, props.provider, props.connectionId, props.name),
-)
+const beyond = useRowsThatFit(useTemplateRef<HTMLElement>('box'), 'li.model', true)
 onMounted(() => {
   void props.lists.read(props.provider, undefined, {
     once: true,
@@ -40,13 +38,12 @@ onMounted(() => {
 </script>
 
 <template>
-  <section v-if="rows.length > 0" class="fold" data-cy="provider-models-fold">
-    <h3>Models and efforts</h3>
-    <p>{{ rows.length }} {{ rows.length === 1 ? 'model' : 'models' }} · starts on {{ startsOn }}</p>
-    <button type="button" class="see-all" data-cy="provider-models-all" @click="open = true">
-      See all {{ rows.length }} models
+  <div v-if="rows.length > 0" ref="box" class="fold" data-cy="provider-models-fold">
+    <ProviderModelsPart v-bind="props" brief />
+    <button type="button" class="more" data-cy="provider-models-all" @click="open = true">
+      {{ beyond > 0 ? `${beyond} more` : '+ Add a model' }}
     </button>
-  </section>
+  </div>
   <ProviderModelsPart v-else-if="!open" v-bind="props" />
   <!-- Outside the line above, so reading the list again leaves it open with what was typed. -->
   <ProviderDrawer
@@ -62,31 +59,37 @@ onMounted(() => {
 </template>
 
 <style scoped>
+/* No taller than the agents beside it; a row it cannot hold whole is behind "N more". */
 .fold {
-  display: grid;
-  justify-items: start;
-  gap: var(--space-2);
-}
-h3 {
-  margin: 0;
-  color: var(--muted);
+  display: flow-root;
+  height: max(18em, 100vh - 60em);
   font-size: var(--type-caption);
-  font-weight: var(--fw-bold);
-  letter-spacing: var(--tracking-label);
-  text-transform: uppercase;
 }
-p {
-  margin: 0;
-  color: var(--muted);
-  font-size: var(--type-small);
-  overflow-wrap: anywhere;
+.fold :deep(.models) {
+  position: relative;
 }
-.see-all {
-  padding: 0;
+.fold :deep(.model.beyond) {
+  position: absolute;
+  inset: 0 0 auto;
+  visibility: hidden;
+}
+.fold :deep(.model) {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  padding: var(--space-2) 0;
+}
+.more {
+  margin-top: var(--space-2);
+  padding: var(--space-2) 0;
   border: 0;
   background: none;
   color: var(--accent-text);
   font: inherit;
-  font-size: var(--type-small);
+  font-size: var(--type-caption);
+}
+/* Stacked, the page scrolls, and the list keeps to about three rows. */
+@container (max-width: 940px) {
+  .fold {
+    height: 13em;
+  }
 }
 </style>

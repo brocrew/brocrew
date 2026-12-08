@@ -114,10 +114,13 @@ it.each([
   },
 )
 
-it('keeps the buttons on the screen when the parts are stacked in a tall window', async () => {
-  const m = await screen(null, false, 864, 1100)
-  await drawn(m, idle(40))
-  expect(m.q('connection-edit').getBoundingClientRect().bottom).toBeLessThanOrEqual(1100)
+it('shows each model with its efforts on the page, and the way to the whole list', async () => {
+  const m = await screen()
+  const shown = () => m.q('provider-models-fold')
+  await vi.waitFor(() => expect(shown().querySelectorAll('li.model').length).toBeGreaterThan(0))
+  expect(shown().querySelector('li.model .model-efforts')).not.toBeNull()
+  shown().querySelector<HTMLElement>('[data-cy="provider-models-all"]')!.click()
+  await vi.waitFor(() => expect(inBody('provider-models-sheet')).not.toBeNull())
 })
 
 it('shows more rows in a taller window, and no "N more" when all fit', async () => {
