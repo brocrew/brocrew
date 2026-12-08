@@ -1,8 +1,12 @@
 import { seedLegacyMcpGrant } from './lib/legacy-mcp-grant-fixture'
 import {
-  startLocalMcpServer,
-  type LocalServer,
-} from '../../../packages/runtime/test/helpers/local-mcp-server'
+  WatchingRuntime,
+  closeLocalMcpServers,
+  localMcpServer,
+  personLaunches,
+  publishedInstructions,
+  type Launched,
+} from './lib/watched-mcp-launches-fixture'
 import { RecordingSink as Sink, numberedFixtureHostPaths } from './lib/host-fixture'
 import { sessionStoreSource } from './lib/session-store-source'
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -10,22 +14,13 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import {
-  capabilitiesFor,
-  type ExternalMcpReach,
-  type ResumeOptions,
-  type SessionRef,
-  type StartOptions,
-} from '@brobot2/runtime'
-import { FakeProviderSessions, FakeRuntime } from '@brobot2/runtime/testing'
+import { capabilitiesFor } from '@brobot2/runtime'
+import { FakeProviderSessions } from '@brobot2/runtime/testing'
 import type { Provider } from '@brobot2/shared'
 import { type AppDatabase, openDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost } from './helpers/test-host'
-import { composeProfileBundle, type InstructionContext } from '../src/main/runtime/factory-text'
-import { publishProfileBundle } from '../src/main/runtime/profile-bundle'
-import { readSessionInstructions } from '../src/main/runtime/instructions'
 import { TOOL_NAMES } from '../src/main/runtime/agent-tools'
 import { executeRuntimeCommand } from '../src/main/runtime/ipc'
 import { DEFAULT_PROFILE_ID } from '../src/shared/runtime-ipc'
@@ -69,48 +64,6 @@ const migrationsFolder = join(here, '../src/main/db/migrations')
  * pid by construction.
  */
 
-/* ────────────────────────────────────────── a real local MCP server, for the length of a test */
-
-const running: LocalServer[] = []
-
-/** One launch, as the provider saw it. */
-interface Launched {
-  provider: Provider
-  externalMcp: ExternalMcpReach | undefined
-  /** ⛔ Whether the launch context carried the field AT ALL — absent and empty are different. */
-  hasField: boolean
-}
-
-class WatchingRuntime extends FakeRuntime {
-  constructor(
-    provider: Provider,
-    private readonly launches: Launched[],
-    sessions: FakeProviderSessions,
-  ) {
-    super(provider, { sessions })
-  }
-  private note(options: StartOptions | ResumeOptions): void {
-    this.launches.push({
-      provider: this.provider,
-      externalMcp: options.externalMcp,
-      hasField: 'externalMcp' in options,
-    })
-  }
-  override async start(options: StartOptions): ReturnType<FakeRuntime['start']> {
-    const handle = await super.start(options)
-    this.note(options)
-    return handle
-  }
-  override async resume(
-    ref: SessionRef,
-    options: ResumeOptions,
-  ): ReturnType<FakeRuntime['resume']> {
-    const handle = await super.resume(ref, options)
-    this.note(options)
-    return handle
-  }
-}
-
 describe('524 · a server the workspace has', () => {
   let userData: string
   let work: string
@@ -132,46 +85,29 @@ describe('524 · a server the workspace has', () => {
     store = createSessionStore(db, tick)
     launches = []
     sessions = new FakeProviderSessions()
-    const seen: InstructionContext[] = []
     host = new RuntimeHost({
       store,
       ...numberedFixtureHostPaths(() => userData, tick),
       createRuntime: (provider: Provider) => new WatchingRuntime(provider, launches, sessions),
-      readInstructions: (provider, cwd, providerHome, ctx) => {
-        seen.push(ctx)
-        const bundle = publishProfileBundle(provider, providerHome, composeProfileBundle(ctx))
-        const read = readSessionInstructions({ provider, cwd, providerHome, bundle })
-        return { instructions: read.instructions, systemHint: undefined, memoryLoaded: null }
-      },
+      readInstructions: publishedInstructions,
     })
     window = new Sink('webContents:1')
   })
 
   afterEach(async () => {
-    while (running.length > 0) await running.pop()?.close()
+    await closeLocalMcpServers()
     await host.closeAll()
     db.close()
     rmSync(userData, { recursive: true, force: true })
     rmSync(work, { recursive: true, force: true })
   })
 
-  const personOpens = async (profileId: string, provider: Provider = 'claude'): Promise<string> => {
-    const { sessionId } = await host.createSession(
-      { provider, profileId, cwd: work, approvalMode: 'ask' },
-      window,
-    )
-    return sessionId
-  }
-
-  const openAndClose = async (profileId: string, provider: Provider = 'claude'): Promise<void> => {
-    await host.close(await personOpens(profileId, provider), window)
-  }
-
-  const lastLaunch = (): Launched => {
-    const one = launches.at(-1)
-    if (one === undefined) throw new Error('nothing was launched')
-    return one
-  }
+  const { personOpens, openAndClose, lastLaunch } = personLaunches(() => ({
+    host,
+    work,
+    window,
+    launches,
+  }))
 
   /** ⚑ The names the provider was actually handed, which is the only thing that decides reach. */
   const handedTo = async (profileId: string, provider: Provider = 'claude'): Promise<string[]> => {
@@ -457,10 +393,3 @@ describe('524 · a server the workspace has', () => {
     })
   })
 })
-
-/** Starts a real local MCP server and keeps it for afterEach to close. */
-async function localMcpServer(tools: readonly string[]): Promise<LocalServer> {
-  const one = await startLocalMcpServer(tools)
-  running.push(one)
-  return one
-}

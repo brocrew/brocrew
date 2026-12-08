@@ -4,6 +4,15 @@ import { openPmWithSeededWorker } from './lib/give-fixture'
 import { expectRecordedCannotRun, expectTaskKept, logKeepsFailure } from './lib/recorded-send'
 import { waitFor } from './lib/f093-host'
 import type { SessionInstructions } from '../src/shared/instruction-contracts'
+import { Wire } from './lib/scripted-codex-compaction'
+import {
+  OWED,
+  aCompaction,
+  owesALead,
+  scriptedInitialize,
+  scriptedThread,
+  theTurnAnswers,
+} from './lib/scripted-codex-lead-fixture'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -42,9 +51,7 @@ import {
   type ResumeRefusal,
 } from '../../../packages/runtime/test/fixtures/a-codex-that-refuses'
 import {
-  completedTurn,
   failedTurn,
-  threadStartResponse,
   turnCompletedNotification,
   turnStartResponse,
   turnStartedNotification,
@@ -120,43 +127,6 @@ import { homesUnder } from './helpers/scratch-host'
 const here = dirname(fileURLToPath(import.meta.url))
 const migrationsFolder = join(here, '../src/main/db/migrations')
 
-/** An async queue the scripted app-server pushes into. */
-class Wire<T> implements AsyncIterable<T> {
-  private readonly waiting: T[] = []
-  private settle: ((result: IteratorResult<T>) => void) | null = null
-  private closed = false
-  push(item: T): void {
-    const settle = this.settle
-    if (settle) {
-      this.settle = null
-      settle({ value: item, done: false })
-      return
-    }
-    this.waiting.push(item)
-  }
-  close(): void {
-    this.closed = true
-    const settle = this.settle
-    if (settle) {
-      this.settle = null
-      settle({ value: undefined as never, done: true })
-    }
-  }
-  [Symbol.asyncIterator](): AsyncIterator<T> {
-    return {
-      next: (): Promise<IteratorResult<T>> => {
-        if (this.waiting.length > 0) {
-          return Promise.resolve({ value: this.waiting.shift() as T, done: false })
-        }
-        if (this.closed) return Promise.resolve({ value: undefined as never, done: true })
-        return new Promise<IteratorResult<T>>((resolve) => {
-          this.settle = resolve
-        })
-      },
-    }
-  }
-}
-
 /**
  * ⚑ **What the scripted app-server does next**, shared by every transport an app makes so a test can
  * move one fact between two launches.
@@ -216,23 +186,10 @@ class ScriptedCodex implements CodexTransport {
     if (method === 'model/list') return Promise.resolve(THE_MODEL_LIST)
     if (method === 'initialize') {
       const version = this.script.driftVersion ?? CODEX_PROTOCOL_VERSION
-      return Promise.resolve({
-        userAgent: `brobot2/${version} (Mac OS 26.3.0; arm64) vscode/1.130.0 (brobot2; 0.0.0)`,
-        codexHome: this.script.echoHome ?? this.home,
-      })
+      return Promise.resolve(scriptedInitialize(version, this.script.echoHome ?? this.home))
     }
     if (method === 'thread/start' || method === 'thread/resume') {
-      const cwd = (given as { cwd?: string }).cwd ?? '/tmp/x'
-      // ⚑ A conformant app-server applies the profile it was asked for — `auto` is `never` with no
-      // sandbox — and the adapter fails a handshake that echoes anything else (013).
-      const unattended = given['approvalPolicy'] === 'never'
-      return Promise.resolve(
-        threadStartResponse(
-          'th_1',
-          cwd,
-          unattended ? { approvalPolicy: 'never', sandbox: { type: 'dangerFullAccess' } } : {},
-        ) as unknown as Record<string, unknown>,
-      )
+      return Promise.resolve(scriptedThread('th_1', given))
     }
     if (method === 'turn/start') {
       if (this.script.rejectTurnStarts > 0) {
@@ -248,35 +205,22 @@ class ScriptedCodex implements CodexTransport {
     }
     if (method === 'thread/compact/start') {
       const id = `tc_${String(++this.turns)}`
-      setTimeout(() => this.aCompaction(id), 0)
+      setTimeout(() => aCompaction(this.push, 'th_1', id), 0)
       return Promise.resolve({})
     }
     return Promise.resolve({})
   }
-  private push(method: string, params: unknown): void {
+  private readonly push = (method: string, params: unknown): void => {
     this.queue.push({ kind: 'notification', method, params })
   }
   private anOrdinaryTurn(id: string): void {
     this.push('turn/started', turnStartedNotification('th_1', id))
-    this.push('item/completed', {
-      threadId: 'th_1',
-      turnId: id,
-      item: { type: 'agentMessage', id: `m_${id}`, text: 'ok' },
-      completedAtMs: 1,
-    })
-    this.push('turn/completed', turnCompletedNotification('th_1', completedTurn(id)))
+    theTurnAnswers(this.push, 'th_1', id)
   }
   /** ⚑ The provider BEGAN the turn and then failed it — its word, not this app's. */
   private aFailedTurn(id: string): void {
     this.push('turn/started', turnStartedNotification('th_1', id))
     this.push('turn/completed', turnCompletedNotification('th_1', failedTurn(id)))
-  }
-  private aCompaction(id: string): void {
-    this.push('turn/started', turnStartedNotification('th_1', id))
-    const item = { type: 'contextCompaction', id: `cc_${id}` }
-    this.push('item/started', { threadId: 'th_1', turnId: id, item, startedAtMs: 1 })
-    this.push('item/completed', { threadId: 'th_1', turnId: id, item, completedAtMs: 2 })
-    this.push('turn/completed', turnCompletedNotification('th_1', completedTurn(id)))
   }
   notify(): void {}
   respond(): void {}
@@ -363,26 +307,6 @@ const userTurns = (events: TranscriptEvent[]): string[] =>
 /** The `turn` rows of a ledger, whole — their `wordOf` is what says whose word a failure is. */
 const turnRows = (events: TranscriptEvent[]) =>
   events.flatMap((event) => (event.type === 'turn' ? [event] : []))
-
-const OWED = 'OWED LEAD'
-
-/** ⚑ A reader that owes every life one lead, as `main/index.ts`'s does and nothing else of it. */
-const NOTHING_INJECTED: SessionInstructions = {
-  injected: [],
-  agentMemory: [],
-  provider: [],
-  refused: [],
-  note: '',
-  recallsReported: false,
-  writesReported: true,
-  composed: null,
-}
-const owesALead: HostOptions['readInstructions'] = () => ({
-  instructions: NOTHING_INJECTED,
-  systemHint: undefined,
-  memoryLoaded: null,
-  firstTurnLead: OWED,
-})
 
 /** A context with every field at its least interesting value, so a test moves exactly one thing. */
 function context(over: Partial<InstructionContext> = {}): InstructionContext {

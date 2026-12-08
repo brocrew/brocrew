@@ -1,6 +1,14 @@
 import { waitFor } from './lib/f093-host'
 import type { LaunchedEvent, TranscriptEvent } from '../src/shared/conversation-events'
-import type { SessionInstructions } from '../src/shared/instruction-contracts'
+import { Wire } from './lib/scripted-codex-compaction'
+import {
+  OWED,
+  aCompaction,
+  owesALead,
+  scriptedInitialize,
+  scriptedThread,
+  theTurnAnswers,
+} from './lib/scripted-codex-lead-fixture'
 import type { UserTurnEvent } from '../src/shared/human-answer-contracts'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -17,9 +25,6 @@ import {
 import type { Provider } from '@brobot2/shared'
 import { CODEX_PROTOCOL_VERSION } from '../../../packages/runtime/src/codex/protocol-version'
 import {
-  completedTurn,
-  threadStartResponse,
-  turnCompletedNotification,
   turnStartResponse,
   turnStartedNotification,
 } from '../../../packages/runtime/test/fixtures/codex-protocol'
@@ -63,43 +68,6 @@ import { RecordingSink, syntheticProviderHome, neutralHostDeps } from './lib/hos
 const here = dirname(fileURLToPath(import.meta.url))
 const migrationsFolder = join(here, '../src/main/db/migrations')
 
-/** An async queue the scripted app-server pushes into. */
-class Wire<T> implements AsyncIterable<T> {
-  private readonly waiting: T[] = []
-  private settle: ((result: IteratorResult<T>) => void) | null = null
-  private closed = false
-  push(item: T): void {
-    const settle = this.settle
-    if (settle) {
-      this.settle = null
-      settle({ value: item, done: false })
-      return
-    }
-    this.waiting.push(item)
-  }
-  close(): void {
-    this.closed = true
-    const settle = this.settle
-    if (settle) {
-      this.settle = null
-      settle({ value: undefined as never, done: true })
-    }
-  }
-  [Symbol.asyncIterator](): AsyncIterator<T> {
-    return {
-      next: (): Promise<IteratorResult<T>> => {
-        if (this.waiting.length > 0) {
-          return Promise.resolve({ value: this.waiting.shift() as T, done: false })
-        }
-        if (this.closed) return Promise.resolve({ value: undefined as never, done: true })
-        return new Promise<IteratorResult<T>>((resolve) => {
-          this.settle = resolve
-        })
-      },
-    }
-  }
-}
-
 /** Every scripted app-server this file made, so a test can read what each was sent. */
 const madeTransports: ScriptedCodex[] = []
 /** Each conversation whose leads the window's reader was asked for, in order. */
@@ -136,25 +104,12 @@ class ScriptedCodex implements CodexTransport {
     this.requests.push({ method, params: given })
     if (method === 'model/list') return Promise.resolve(THE_MODEL_LIST)
     if (method === 'initialize') {
-      return Promise.resolve({
-        userAgent: `brobot2/${CODEX_PROTOCOL_VERSION} (Mac OS 26.3.0; arm64) vscode/1.130.0 (brobot2; 0.0.0)`,
-        codexHome: this.home,
-      })
+      return Promise.resolve(scriptedInitialize(CODEX_PROTOCOL_VERSION, this.home))
     }
     if (method === 'thread/start' || method === 'thread/resume') {
       const asked = given['threadId']
       if (method === 'thread/resume' && typeof asked === 'string') this.thread = asked
-      const cwd = typeof given['cwd'] === 'string' ? given['cwd'] : '/tmp/x'
-      // ⚑ A conformant app-server applies the profile it was asked for — `auto` is `never` with no
-      // sandbox — and the adapter fails a handshake that echoes anything else (013).
-      const unattended = given['approvalPolicy'] === 'never'
-      return Promise.resolve(
-        threadStartResponse(
-          this.thread,
-          cwd,
-          unattended ? { approvalPolicy: 'never', sandbox: { type: 'dangerFullAccess' } } : {},
-        ) as unknown as Record<string, unknown>,
-      )
+      return Promise.resolve(scriptedThread(this.thread, given))
     }
     if (method === 'turn/start') {
       if (this.script.rejectTurnStarts > 0) {
@@ -168,12 +123,12 @@ class ScriptedCodex implements CodexTransport {
     }
     if (method === 'thread/compact/start') {
       const id = `tc_${String(++this.turns)}`
-      setTimeout(() => this.aCompaction(id), 0)
+      setTimeout(() => aCompaction(this.push, this.thread, id), 0)
       return Promise.resolve({})
     }
     return Promise.resolve({})
   }
-  private push(method: string, params: unknown): void {
+  private readonly push = (method: string, params: unknown): void => {
     this.queue.push({ kind: 'notification', method, params })
   }
   private anOrdinaryTurn(id: string, input: unknown): void {
@@ -202,20 +157,7 @@ class ScriptedCodex implements CodexTransport {
         event: { diagnostic: `fictional diagnostic: ${said}` },
       })
     }
-    this.push('item/completed', {
-      threadId: this.thread,
-      turnId: id,
-      item: { type: 'agentMessage', id: `m_${id}`, text: 'ok' },
-      completedAtMs: 1,
-    })
-    this.push('turn/completed', turnCompletedNotification(this.thread, completedTurn(id)))
-  }
-  private aCompaction(id: string): void {
-    this.push('turn/started', turnStartedNotification(this.thread, id))
-    const item = { type: 'contextCompaction', id: `cc_${id}` }
-    this.push('item/started', { threadId: this.thread, turnId: id, item, startedAtMs: 1 })
-    this.push('item/completed', { threadId: this.thread, turnId: id, item, completedAtMs: 2 })
-    this.push('turn/completed', turnCompletedNotification(this.thread, completedTurn(id)))
+    theTurnAnswers(this.push, this.thread, id)
   }
   notify(): void {}
   respond(): void {}
@@ -231,27 +173,6 @@ class ScriptedCodex implements CodexTransport {
 
 type HostOptions = ConstructorParameters<typeof RuntimeHost>[0]
 type Reader = NonNullable<HostOptions['readInstructions']>
-
-/** A lead that does not open with this conversation's line — the D-039 file's reader. */
-const OWED = 'OWED LEAD'
-
-const NOTHING_INJECTED: SessionInstructions = {
-  injected: [],
-  agentMemory: [],
-  provider: [],
-  refused: [],
-  note: '',
-  recallsReported: false,
-  writesReported: true,
-  composed: null,
-}
-
-const owesALead: Reader = () => ({
-  instructions: NOTHING_INJECTED,
-  systemHint: undefined,
-  memoryLoaded: null,
-  firstTurnLead: OWED,
-})
 
 describe('adc4232b · the lead a Codex thread holds, over the host', () => {
   const cleanup: (() => Promise<void> | void)[] = []
