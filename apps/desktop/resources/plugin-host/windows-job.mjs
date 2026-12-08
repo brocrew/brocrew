@@ -1,12 +1,11 @@
 import { execFile, spawn } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { join } from 'node:path'
 import { powershellPath } from './process-groups.mjs'
 
 /**
- * Starts the job keeper (`windows-job.ps1`, beside this file) and talks to it a line at a time.
+ * Starts the job keeper (`windows-job.ps1` in the `scripts` folder) and talks to it a line at a time.
  * The keeper is this process's ordinary child, so it ends with it, and its job, with every process
  * in it, ends with the keeper. Every answer has a deadline; a keeper that misses one is let go,
  * which ends the job. `cache` is a private folder the compiled job code is kept in between starts.
@@ -55,13 +54,13 @@ export function recoverWindowsJob(name, cache, scripts) {
     )
   })
 }
-export function startJobKeeper(options = {}) {
+export function startJobKeeper(options) {
   const name = options.name ?? `Local\\BroCrew.Plugin.${randomUUID()}`
   if (!/^Local\\BroCrew\.Plugin\.[a-f0-9-]{36}$/.test(name)) return failedKeeper('refused')
   const program = powershellPath()
   const started = performance.now()
   if (!program) return failedKeeper('no-powershell')
-  const script = readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'windows-job.ps1'))
+  const script = readFileSync(join(options.scripts, 'windows-job.ps1'))
   let child
   try {
     child = spawn(

@@ -60,6 +60,7 @@ const send = (value) => {
 const keeper =
   process.platform === 'win32'
     ? startJobKeeper({
+        scripts: dirname(fileURLToPath(import.meta.url)),
         cache: config.keeperCache,
         openMs: 120_000,
         name: config.windowsJob?.name ?? '',

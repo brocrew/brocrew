@@ -18,7 +18,9 @@ export interface JobIdentity {
   keeper: { pid: number; birth: string }
   boot: { kind: 'windows-tick64-v1'; value: string }
 }
-export function startJobKeeper(options?: {
+export function startJobKeeper(options: {
+  /** The folder holding `windows-job.ps1`. */
+  scripts: string
   name?: string
   openMs?: number
   cache?: string

@@ -34,6 +34,8 @@ import { recoverWindowsJob, startJobKeeper } from '../resources/plugin-host/wind
 import { writeReceipt } from '../resources/plugin-host/receipts.mjs'
 import { manifestFor, packageFixture } from './plugin-package-fixtures'
 
+const scripts = resolve(__dirname, '../resources/plugin-host')
+
 const optionalRecoveryReader = vi.hoisted(() => vi.fn(async () => null))
 vi.mock('../resources/plugin-host/boot-witness.mjs', async (original) => ({
   ...(await original<typeof import('../resources/plugin-host/boot-witness.mjs')>()),
@@ -116,7 +118,7 @@ describe.runIf(process.platform === 'win32')('the plugin host on Windows', () =>
       const cache = join(home, 'keeper')
       mkdirSync(cache)
       const name = `Local\\BroCrew.Plugin.${randomUUID()}`
-      const keeper = startJobKeeper({ name, cache, openMs: 120_000 })
+      const keeper = startJobKeeper({ scripts, name, cache, openMs: 120_000 })
       const bystander = spawn(process.execPath, ['-e', 'setInterval(()=>{},1000)'], {
         stdio: 'ignore',
       })
@@ -214,7 +216,7 @@ describe.runIf(process.platform === 'win32')('the plugin host on Windows', () =>
   }, 30000)
 
   it('opens a job keeper, holds a child in its job, ends it and counts the job empty', async () => {
-    const keeper = startJobKeeper({ openMs: 120_000 })
+    const keeper = startJobKeeper({ scripts, openMs: 120_000 })
     const opened = await keeper.opened
     // A failure names its closed reason in the report.
     expect({ opened: opened !== null, reason: keeper.reason }).toEqual({
@@ -237,7 +239,7 @@ describe.runIf(process.platform === 'win32')('the plugin host on Windows', () =>
     keeper.close()
   }, 150_000)
   it("refuses to hold a process that is not this process's own child", async () => {
-    const keeper = startJobKeeper({ openMs: 120_000 })
+    const keeper = startJobKeeper({ scripts, openMs: 120_000 })
     expect(await keeper.opened).not.toBeNull()
     expect(await keeper.assign(process.pid)).toBeNull()
     expect(await keeper.assign(process.ppid)).toBeNull()
@@ -249,7 +251,7 @@ describe.runIf(process.platform === 'win32')('the plugin host on Windows', () =>
     const cache = join(home, 'keeper')
     mkdirSync(cache)
     const env = { ...process.env, USERPROFILE: home, TEMP: home, TMP: home }
-    const first = startJobKeeper({ openMs: 120_000, env, cache })
+    const first = startJobKeeper({ scripts, openMs: 120_000, env, cache })
     try {
       const compiled = await first.opened
       expect({ opened: compiled !== null, reason: first.reason, cached: first.cached }).toEqual({
@@ -265,7 +267,7 @@ describe.runIf(process.platform === 'win32')('the plugin host on Windows', () =>
     )
     // A second open loads the compiled code instead of compiling it again. How long PowerShell
     // itself takes to start varies too much on a hosted runner to bound here; the gate records it.
-    const second = startJobKeeper({ openMs: 120_000, env, cache })
+    const second = startJobKeeper({ scripts, openMs: 120_000, env, cache })
     try {
       const opened = await second.opened
       expect({ opened: opened !== null, reason: second.reason, cached: second.cached }).toEqual({
@@ -284,7 +286,7 @@ describe.runIf(process.platform === 'win32')('the plugin host on Windows', () =>
     const cache = join(home, 'keeper')
     mkdirSync(cache)
     // A fresh cache: the keeper is compiling when it is let go, and does not read its input.
-    const keeper = startJobKeeper({ openMs: 120_000, cache })
+    const keeper = startJobKeeper({ scripts, openMs: 120_000, cache })
     const pid = keeper.pid!
     expect(await until(() => running(pid), 5000)).toBe(true)
     expect(await keeper.end(500)).toBe(true)
