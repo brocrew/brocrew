@@ -10,6 +10,7 @@ import { AuthUnavailableError } from '@brobot2/runtime'
 import { createProviderModules, providerAuthFromModules } from '../src/main/providers'
 import type { ProviderHomePaths } from '../src/main/providers/module'
 import { ApiKeyUnreadableError } from '../src/shared/api-key-error'
+import { aSignInRecord } from './helpers/a-door'
 
 afterEach(() => vi.restoreAllMocks())
 
@@ -410,12 +411,12 @@ describe('bound provider home modules', () => {
   it('preserves the current refusal results for operations without a profile credential', async () => {
     const state = fixture()
     const auth = providerAuthFromModules(state.modules)
-    expect(() => auth.reprovision('claude', 'willow')).toThrow(
-      'there is no profile credential to re-copy',
-    )
-    await expect(auth.signIn('claude', 'willow')).rejects.toThrow(
-      'there is no profile credential to sign in',
-    )
+    expect(() =>
+      auth.reprovision('claude', 'willow', undefined, undefined, aSignInRecord('claude')),
+    ).toThrow('there is no profile credential to re-copy')
+    await expect(
+      auth.signIn('claude', 'willow', undefined, aSignInRecord('claude')),
+    ).rejects.toThrow('there is no profile credential to sign in')
     expect(state.provision).not.toHaveBeenCalled()
     expect(state.key).not.toHaveBeenCalled()
   })

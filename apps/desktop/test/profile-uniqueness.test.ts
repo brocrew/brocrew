@@ -22,6 +22,7 @@ import { NULL_SESSION_STORE } from './lib/null-session-store'
 import { DEFAULT_PROFILE_ID, profileAlreadyNamed } from '../src/shared/runtime-ipc'
 import { providerAuthFromModules } from '../src/main/providers'
 import { providerModulesIn } from './helpers/provider-modules-in'
+import { aSignInRecord } from './helpers/a-door'
 
 /**
  * ⛔ **Profile uniqueness, enforced where the caller will not be a person** (187 §1, from 168 M5).
@@ -393,9 +394,9 @@ describe('a profile name is unique at the boundary — since 417, the only place
 
     it('⛔ `checkProviderAuth` on a case variant of the DEFAULT profile creates nothing', async () => {
       // 190 H2's exact command, on a fresh install where no physical default home exists.
-      await expect(ops().check('codex', A_LOUD_SPELLING_OF_IT)).rejects.toThrow(
-        /spelled differently/,
-      )
+      await expect(
+        ops().check('codex', A_LOUD_SPELLING_OF_IT, undefined, aSignInRecord('codex')),
+      ).rejects.toThrow(/spelled differently/)
       expect(spellings()).toEqual([])
       expect(listProfileIds(userData)).toEqual([DEFAULT_PROFILE_ID])
     })
@@ -405,16 +406,24 @@ describe('a profile name is unique at the boundary — since 417, the only place
       await launch(host, 'developer')
       await host.closeAll()
 
-      await expect(ops().check('codex', 'Developer')).rejects.toThrow(/"developer"/)
+      await expect(
+        ops().check('codex', 'Developer', undefined, aSignInRecord('codex')),
+      ).rejects.toThrow(/"developer"/)
       // ⚠️ The dirent spellings, not `existsSync`: this volume is case-insensitive, so
       // `existsSync(.../Developer)` is true the moment `developer` exists and proves nothing.
       expect(spellings()).toEqual(['developer'])
     })
 
     it('all three gestures refuse a profile nobody has started, rather than bringing it into being', async () => {
-      await expect(ops().check('codex', 'writer')).rejects.toThrow(/there is no profile "writer"/)
-      expect(() => ops().reprovision('codex', 'writer')).toThrow(/no profile/)
-      await expect(ops().signIn('codex', 'writer')).rejects.toThrow(/no profile/)
+      await expect(
+        ops().check('codex', 'writer', undefined, aSignInRecord('codex')),
+      ).rejects.toThrow(/there is no profile "writer"/)
+      expect(() =>
+        ops().reprovision('codex', 'writer', undefined, undefined, aSignInRecord('codex')),
+      ).toThrow(/no profile/)
+      await expect(
+        ops().signIn('codex', 'writer', undefined, aSignInRecord('codex')),
+      ).rejects.toThrow(/no profile/)
       expect(spellings()).toEqual([])
     })
 
@@ -430,7 +439,7 @@ describe('a profile name is unique at the boundary — since 417, the only place
       )
 
       await ops()
-        .check('codex', 'developer')
+        .check('codex', 'developer', undefined, aSignInRecord('codex'))
         .catch(() => undefined)
       // Every Codex agent's sign-in is the workspace's one: the check reads BroBot's own home.
       expect(
@@ -458,7 +467,9 @@ describe('a profile name is unique at the boundary — since 417, the only place
       // Claude keeps no credential in the profile home — `claudeKeychainTokenProvider` re-reads the
       // machine login per launch — and these two arms refuse before `homeFor` is called. Asserted
       // through the arms that touch neither the Keychain nor the disk.
-      expect(() => ops().reprovision('claude', 'writer')).toThrow(/machine login/)
+      expect(() =>
+        ops().reprovision('claude', 'writer', undefined, undefined, aSignInRecord('claude')),
+      ).toThrow(/machine login/)
       expect(spellings()).toEqual([])
     })
   })

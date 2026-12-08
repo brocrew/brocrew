@@ -260,17 +260,6 @@ for (const adapted of [false, true]) {
     expect(f.machineAuthPath).not.toHaveBeenCalled()
     expect(readFileSync(f.file(), 'utf8')).toBe(f.before)
   })
-  for (const status of ['saved', 'throws'] as const) {
-    it(`${adapted ? 'bound' : 'native'} omitted re-copy retains the ${status} legacy global-key veto`, async () => {
-      const f = await nativeFixture(status)
-      await expect(
-        Promise.resolve().then(() => (adapted ? f.forwarded('codex', 'fern') : f.direct('fern'))),
-      ).rejects.toThrow('An API key is saved for Codex')
-      expect(f.keyPresence).toHaveBeenCalledOnce()
-      expect(f.homeOf).not.toHaveBeenCalled()
-      expect(f.machineAuthPath).not.toHaveBeenCalled()
-    })
-  }
 }
 
 it('a named sign-in joins its shared account only while still wanted', async () => {

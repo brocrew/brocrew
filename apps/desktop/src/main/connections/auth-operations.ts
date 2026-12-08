@@ -16,8 +16,8 @@ export interface ProviderAuthOps {
   probe?(
     provider: Provider,
     profileId: string,
-    signal?: AbortSignal,
-    connection?: ProviderConnection,
+    signal: AbortSignal | undefined,
+    connection: ProviderConnection,
   ): Promise<AuthState>
   /**
    * 🔴 **The home whose authentication state a gesture would change — the identity, not a
@@ -50,8 +50,8 @@ export interface ProviderAuthOps {
   check(
     provider: Provider,
     profileId: string,
-    signal?: AbortSignal,
-    connection?: ProviderConnection,
+    signal: AbortSignal | undefined,
+    connection: ProviderConnection,
   ): Promise<AuthState>
   /**
    * Re-copy the machine credential over the profile's. Automatic callers request newerOnly after
@@ -65,12 +65,12 @@ export interface ProviderAuthOps {
   reprovision(
     provider: Provider,
     profileId: string,
-    newerOnly?: true,
-    stillWanted?: () => boolean,
-    connection?: ProviderConnection,
+    newerOnly: true | undefined,
+    stillWanted: (() => boolean) | undefined,
+    connection: ProviderConnection,
   ): ReprovisionOutcome | Promise<ReprovisionOutcome>
   /** A read-only freshness check before arranging the existing stop/copy/restart sequence. */
-  hasNewerCopy?(provider: Provider, profileId: string, connection?: ProviderConnection): boolean
+  hasNewerCopy?(provider: Provider, profileId: string, connection: ProviderConnection): boolean
   /**
    * Sign this profile into its own account. Resolves when the browser flow settles.
    *
@@ -81,8 +81,8 @@ export interface ProviderAuthOps {
   signIn(
     provider: Provider,
     profileId: string,
-    signal?: AbortSignal,
-    connection?: ProviderConnection,
+    signal: AbortSignal | undefined,
+    connection: ProviderConnection,
   ): Promise<ProviderSignIn>
   /**
    * Replace a profile's Codex sign-in that Codex has just refused with a fresh copy of the same
@@ -98,6 +98,6 @@ export interface ProviderAuthOps {
     profileId: string,
     refused: unknown,
     stillWanted: () => boolean,
-    connection?: ProviderConnection,
+    connection: ProviderConnection,
   ): Promise<SignInCopySource | 'not-tried'>
 }

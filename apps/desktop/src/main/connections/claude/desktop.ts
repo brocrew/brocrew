@@ -37,7 +37,6 @@ export function claudeConnectionInputs(
     auth: {
       platform: context.platform,
       key,
-      keyStatus: () => context.keys.status('claude'),
       programFound: installed,
       renewLogin: renew,
       probeLogin: (signal) =>

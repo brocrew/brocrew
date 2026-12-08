@@ -14,6 +14,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as codex from '@brobot2/runtime/codex'
 import { stopKeepingCodexSignInsInStep } from '../../../packages/runtime/src/codex/shared-sign-in'
 import { aCodexWorkspace, aFakeNativeSignIn } from './lib/codex-workspace-fixture'
+import { aSignInRecord } from './helpers/a-door'
 
 const signIn = (account: string, refresh: string, refreshed: string): string =>
   JSON.stringify({
@@ -111,7 +112,7 @@ describe('every Codex agent in a workspace uses the sign-in Settings shows', () 
     const native = aFakeNativeSignIn(
       signIn('acct-fictional-a', 'key-a-fresh', '2026-11-24T18:10:00Z'),
     )
-    const started = await module.auth.signIn('ui-designer')
+    const started = await module.auth.signIn('ui-designer', undefined, aSignInRecord('codex'))
     expect((await started.completed).success).toBe(true)
     expect(dirname(native.ranIn()!)).toBe(homeOf('brobot'))
     // Every agent now reads the fresh sign-in, BroBot's own included.
@@ -159,7 +160,7 @@ describe('every Codex agent in a workspace uses the sign-in Settings shows', () 
           signIn('acct-fictional-a', 'key-a-fresh', '2026-11-24T18:10:00Z'),
           { finish: browser, success: outcome !== 'failure' },
         )
-        const attempt = await module.auth.signIn('brobot')
+        const attempt = await module.auth.signIn('brobot', undefined, aSignInRecord('codex'))
         const pending = profiles.map(keyIn)
         if (outcome === 'cancel') await attempt.cancel()
         finish()

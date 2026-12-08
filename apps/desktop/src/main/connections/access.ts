@@ -13,32 +13,32 @@ export interface HomeAuthOperations {
   signInHeld(): boolean
   probe?(
     profileId: string,
-    signal?: AbortSignal,
-    connection?: ProviderConnection,
+    signal: AbortSignal | undefined,
+    connection: ProviderConnection,
   ): Promise<AuthState>
   credentialHome(profileId: string): string
   check(
     profileId: string,
-    signal?: AbortSignal,
-    connection?: ProviderConnection,
+    signal: AbortSignal | undefined,
+    connection: ProviderConnection,
   ): Promise<AuthState>
-  hasNewerCopy?(profileId: string, connection?: ProviderConnection): boolean
+  hasNewerCopy?(profileId: string, connection: ProviderConnection): boolean
   reprovision(
     profileId: string,
-    newerOnly?: true,
-    stillWanted?: () => boolean,
-    connection?: ProviderConnection,
+    newerOnly: true | undefined,
+    stillWanted: (() => boolean) | undefined,
+    connection: ProviderConnection,
   ): ReprovisionOutcome | Promise<ReprovisionOutcome>
   signIn(
     profileId: string,
-    signal?: AbortSignal,
-    connection?: ProviderConnection,
+    signal: AbortSignal | undefined,
+    connection: ProviderConnection,
   ): Promise<ProviderSignIn>
   replaceARefusedCopy(
     profileId: string,
     refused: unknown,
     stillWanted: () => boolean,
-    connection?: ProviderConnection,
+    connection: ProviderConnection,
   ): Promise<SignInCopySource | 'not-tried'>
 }
 

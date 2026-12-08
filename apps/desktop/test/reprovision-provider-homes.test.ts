@@ -478,6 +478,8 @@ describe('copying this install’s provider sign-ins', () => {
     const before = statSync(join(home('alpha'), 'auth.json')).ino
     expect(await run()).toMatchObject({ replaced: 3, skipped: 0, failed: 0 })
     expect(copy.mock.calls.map((call) => call[1])).toEqual([DEFAULT_PROFILE_ID, 'alpha', 'beta'])
+    // The command names no connection: every copy is made on the provider's own sign-in.
+    expect(copy.mock.calls.map((call) => call[4]?.id)).toEqual(Array(3).fill('codex:sign-in'))
     expect(statSync(join(home('alpha'), 'auth.json')).ino).not.toBe(before)
     expect(keyRead).not.toHaveBeenCalled()
     expect(await run()).toMatchObject({ replaced: 0, skipped: 3, failed: 0 })

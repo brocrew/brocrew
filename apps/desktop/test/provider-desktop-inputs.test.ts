@@ -3,6 +3,7 @@ import { providerRecord } from '@brobot2/shared'
 import * as registry from '../src/main/providers'
 import { claudeAuth } from '../src/main/connections/claude/by-connection'
 import { LOOK_FOR_THE_INSTALLED_ONE } from '../src/main/providers/claude/program'
+import { aSignInRecord } from './helpers/a-door'
 
 type Inputs = Parameters<typeof registry.createProviderModules>[1]
 function inputsFactory(): (...args: unknown[]) => Inputs {
@@ -112,12 +113,10 @@ describe('provider-owned desktop inputs', () => {
         profiles: () => ['fern'],
         assertMayOpen: () => {},
       },
-      {
-        ...inputs.claude.auth,
-        keyStatus: () => ({ set: true }),
-      },
+      inputs.claude.auth,
     )
-    expect((await auth.probe!('fern')).state).toBe('unknown')
+    const onTheKey = { ...aSignInRecord('claude'), authMethod: 'api-key' as const }
+    expect((await auth.probe!('fern', undefined, onTheKey)).state).toBe('unknown')
     expect(probe).not.toHaveBeenCalled()
     expect(env.keys.read).not.toHaveBeenCalled()
   })

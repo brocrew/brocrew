@@ -41,7 +41,7 @@ interface LaunchingHost {
     profileId: string | null,
     launch: () => Promise<SessionHandle>,
     stillWanted: () => boolean,
-    connection?: ProviderConnection,
+    connection: ProviderConnection,
   ): Promise<SessionHandle>
   stateMayHaveMoved(conversation: string): void
   terminationOf(handle: SessionHandle, teardown: Promise<void>, launch?: Launch): Promise<void>
@@ -364,7 +364,7 @@ export class Launching {
     slot: SessionSlot,
     opening: { readonly provider: Provider; readonly kind: 'fresh' | 'resume' },
     launch: (startPhases: StartPhaseSink) => Promise<SessionHandle>,
-    connection?: ProviderConnection,
+    connection: ProviderConnection,
   ): Promise<SessionHandle> {
     const timeoutMs = this.host.launchTimeouts()[opening.provider][opening.kind]
     const timing = this.timeTheLaunch(slot.id, opening, timeoutMs)

@@ -12,7 +12,7 @@ interface SignInPorts {
 /** A sign-in admitted to its port and folder, not yet started. */
 export interface AdmittedSignIn {
   /** Starts the program. The claims go once the flow is cancelled and has really ended. */
-  start(signal: AbortSignal, connection?: ProviderConnection): Promise<ProviderSignIn>
+  start(signal: AbortSignal, connection: ProviderConnection): Promise<ProviderSignIn>
   /** Lets go when nothing was started; once a flow was cancelled, that cancel decides. */
   release(): void
 }
@@ -67,9 +67,7 @@ export function claimedProgramLogin(ops: ProviderAuthOps, ports: SignInPorts): P
       }
       return {
         async start(signal, connection) {
-          const flow = await (connection === undefined
-            ? ops.signIn(provider, profileId, signal)
-            : ops.signIn(provider, profileId, signal, connection))
+          const flow = await ops.signIn(provider, profileId, signal, connection)
           return {
             authUrl: flow.authUrl,
             completed: flow.completed,

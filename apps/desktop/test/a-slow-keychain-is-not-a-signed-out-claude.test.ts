@@ -1,6 +1,7 @@
 import { execFile } from 'node:child_process'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { claudeAuth } from '../src/main/connections/claude/by-connection'
+import { aSignInRecord } from './helpers/a-door'
 
 vi.mock('node:child_process', async (original) => ({
   ...(await original<typeof import('node:child_process')>()),
@@ -27,7 +28,8 @@ const paths = {
   profiles: () => ['fern'],
   assertMayOpen: () => {},
 }
-const check = () => claudeAuth(paths, { platform: 'darwin' }).check('fern')
+const check = () =>
+  claudeAuth(paths, { platform: 'darwin' }).check('fern', undefined, aSignInRecord('claude'))
 
 const platform = process.platform
 beforeAll(() => Object.defineProperty(process, 'platform', { value: 'darwin' }))

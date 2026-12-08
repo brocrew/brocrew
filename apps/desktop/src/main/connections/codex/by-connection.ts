@@ -51,32 +51,11 @@ export function codexAuth(paths: ProviderHomePaths, seams: CodexAuthSeams): Home
   const subscriptionSeams = { paths, command: seams.command, key: seams.key }
   const subscription = codexSubscription(subscriptionSeams)
 
-  const refuseWhileAKeyIsSaved = (connection?: ProviderConnection): void => {
-    if (connection?.authMethod === 'sign-in') return
-    if (connection?.authMethod === 'api-key')
+  const refuseAKeyConnection = (connection: ProviderConnection): void => {
+    if (connection.authMethod === 'api-key')
       throw new Error(
         'Choose a sign-in connection to copy a machine sign-in; this connection uses an API key.',
       )
-    let saved: boolean
-    try {
-      if (seams.key?.isSaved !== undefined) saved = seams.key.isSaved()
-      else {
-        const current = seams.key?.current()
-        if (current instanceof Promise) {
-          void current.catch(() => undefined)
-          throw new Error('An asynchronous key reader needs a presence check')
-        }
-        saved = current != null
-      }
-    } catch {
-      saved = true
-    }
-    if (saved) {
-      throw new Error(
-        'An API key is saved for Codex, and it is what Codex runs on. Remove it under “API key” on ' +
-          'the Codex card in Providers to use a sign-in instead.',
-      )
-    }
   }
 
   const homePathFor = (profileId: string): string => {
@@ -101,22 +80,20 @@ export function codexAuth(paths: ProviderHomePaths, seams: CodexAuthSeams): Home
       return signInScope(paths).ownHome
     },
     async check(profileId, signal, connection) {
-      if (connection?.authMethod === 'api-key') return NOT_A_CODEX_SIGN_IN
+      if (connection.authMethod === 'api-key') return NOT_A_CODEX_SIGN_IN
       const folder = await theSettingsHome(profileId)
       return checkCodexSignIn(subscriptionSeams, folder, signal)
     },
     reprovision(profileId, _newerOnly, stillWanted, connection) {
-      refuseWhileAKeyIsSaved(connection)
+      refuseAKeyConnection(connection)
       const home = homePathFor(profileId)
       return provisionProviderHome(paths.managedRoot, home).then(async () => {
         if (stillWanted?.() === false) return 'unchanged'
-        return (await share(paths, home, connection !== undefined)) === 'joined'
-          ? 'replaced'
-          : 'unchanged'
+        return (await share(paths, home, true)) === 'joined' ? 'replaced' : 'unchanged'
       })
     },
     async signIn(profileId, signal, connection) {
-      refuseWhileAKeyIsSaved(connection)
+      refuseAKeyConnection(connection)
       const folder = await theSettingsHome(profileId)
       return subscription.signIn({ record: connection, folder, secret: () => null }, signal)
     },

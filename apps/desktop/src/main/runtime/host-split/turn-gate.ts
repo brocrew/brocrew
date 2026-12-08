@@ -34,8 +34,8 @@ interface TurnGateHost {
   queueANewerHomeCopy(
     provider: Provider,
     profileId: string,
-    stillWanted?: () => boolean,
-    connection?: ProviderConnection,
+    stillWanted: (() => boolean) | undefined,
+    connection: ProviderConnection,
   ): boolean
   providersMoved(message: ProvidersChangedMessage): void
   noteASignInChange(

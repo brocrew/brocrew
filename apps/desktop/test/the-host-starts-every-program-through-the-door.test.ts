@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { FakeProviderSessions, FakeRuntime } from '@brobot2/runtime/testing'
 import type { Provider, ProviderConnection } from '@brobot2/shared'
 import {
@@ -14,6 +14,7 @@ import { ApiKeys } from '../src/main/connections/secrets'
 import type { ProviderAccesses } from '../src/main/connections'
 import { doorOverModules } from '../src/main/providers/index'
 import { RuntimeHost, type RuntimeEventSink } from '../src/main/runtime/runtime-host'
+import { executeRuntimeCommand } from '../src/main/runtime/ipc'
 import { aServiceWorld, type AServiceWorld } from './helpers/a-service-world'
 import { fixtureProviderConfig, neutralHostDeps, syntheticProviderHome } from './lib/host-fixture'
 import { keysOver } from './helpers/a-door'
@@ -44,8 +45,14 @@ function fixture(keys?: ApiKeys, signInHeld = false) {
   const homeOf = syntheticProviderHome(() => world.folder)
   const launched: string[] = []
   const renewed: Provider[] = []
+  const checked = vi.fn<(connectionId: string) => void>()
   const bound = (provider: Provider) => ({
     auth: {
+      credentialHome: (profileId: string) => homeOf(provider, profileId),
+      check: async (_profileId: string, _signal: AbortSignal, connection: ProviderConnection) => {
+        checked(connection.id)
+        return { state: 'usable' as const, login: 'account' as const, expiresAt: null }
+      },
       renewal: {
         launchLabel: 'Fictional renewal',
         renew: async () => {
@@ -115,7 +122,7 @@ function fixture(keys?: ApiKeys, signInHeld = false) {
     readProviderConfig: fixtureProviderConfig,
     newSessionId: () => `fictional-through-the-door-${++serial}`,
   })
-  return { launched, renewed, door, modules }
+  return { launched, renewed, checked, door, modules }
 }
 
 for (const provider of ['claude', 'codex'] as const) {
@@ -177,6 +184,15 @@ for (const provider of ['claude', 'codex'] as const) {
     expect(f.launched).toEqual([added.id])
   })
 
+  it(`${provider}: a check that names no connection is of the one a new conversation gets`, async () => {
+    const f = fixture()
+
+    const asked = { kind: 'checkProviderAuth', provider, profileId: 'fern' } as const
+    await executeRuntimeCommand(host, sink, asked)
+
+    expect(f.checked.mock.calls).toEqual([[`${provider}:sign-in`]])
+  })
+
   it(`${provider}: a launch says how its connection’s login renews, and a key has none`, async () => {
     const f = fixture()
     const added = addProviderConnection(world.db, { provider, name: 'Fictional harbour' })
@@ -204,20 +220,12 @@ for (const provider of ['claude', 'codex'] as const) {
   })
 
   it(`${provider}: the program's login applies to a sign-in, never to a key`, () => {
-    let saved = false
-    const keys = {
-      status: () => ({ set: saved, inUse: saved, setAt: saved ? 1 : null }),
-    } as unknown as ApiKeys
-    const { door } = fixture(keys)
+    const { door } = fixture()
     const added = addProviderConnection(world.db, { provider, name: 'Fictional harbour' })
 
     expect(door.runsOnTheProgramLogin(provider, `${provider}:sign-in`)).toBe(true)
     expect(door.runsOnTheProgramLogin(provider, `${provider}:api-key`)).toBe(false)
     expect(door.runsOnTheProgramLogin(provider, added.id)).toBe(false)
-    // Naming none, it is the sign-in until a built-in key is saved.
-    expect(door.runsOnTheProgramLogin(provider)).toBe(true)
-    saved = true
-    expect(door.runsOnTheProgramLogin(provider)).toBe(false)
   })
 
   it(`${provider}: the list marks the one connection an unasked start runs on`, async () => {

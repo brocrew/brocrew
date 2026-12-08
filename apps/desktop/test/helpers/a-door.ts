@@ -20,7 +20,7 @@ import {
 import type { RuntimeHostDeps } from '../../src/main/runtime/runtime-host'
 
 /** A built-in sign-in record, as a test's saved connection. */
-function aSignInRecord(provider: Provider): ProviderConnection {
+export function aSignInRecord(provider: Provider): ProviderConnection {
   return {
     id: compatibilityConnectionId(provider, 'sign-in'),
     provider,

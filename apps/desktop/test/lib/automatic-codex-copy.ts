@@ -5,6 +5,7 @@ import type { AppDatabase } from '../../src/main/db/connection'
 import type { ProviderAuthOps } from '../../src/main/connections/homes'
 import type { RuntimeHost, RuntimeEventSink } from '../helpers/test-host'
 import type { RuntimeEventMessage } from '../../src/shared/runtime-ipc'
+import { aSignInRecord } from '../helpers/a-door'
 
 interface AutomaticCopyFixture {
   host: RuntimeHost
@@ -127,9 +128,16 @@ export function currentSignInAdmission(getFixture: () => CurrentCopyFixture): vo
     const fixture = getFixture()
     const { host, copy } = fixture
     const automatic = host as unknown as {
-      queueANewerHomeCopy(provider: 'claude', profileId: string): boolean
+      queueANewerHomeCopy(
+        provider: 'claude',
+        profileId: string,
+        wanted: (() => boolean) | undefined,
+        connection: ProviderConnection,
+      ): boolean
     }
-    expect(automatic.queueANewerHomeCopy('claude', 'other-provider')).toBe(false)
+    expect(
+      automatic.queueANewerHomeCopy('claude', 'other-provider', undefined, aSignInRecord('claude')),
+    ).toBe(false)
     await expect(host.reprovisionProviderHomes('claude', true)).rejects.toThrow(
       'This provider does not keep a separate sign-in for each agent.',
     )
@@ -146,9 +154,16 @@ export function currentSignInAdmission(getFixture: () => CurrentCopyFixture): vo
       )
       Object.assign(ops, { hasNewerCopy: () => true })
       const automatic = host as unknown as {
-        queueANewerHomeCopy(provider: 'codex', profileId: string): boolean
+        queueANewerHomeCopy(
+          provider: 'codex',
+          profileId: string,
+          wanted: (() => boolean) | undefined,
+          connection: ProviderConnection,
+        ): boolean
       }
-      expect(automatic.queueANewerHomeCopy('codex', 'alpha')).toBe(true)
+      expect(
+        automatic.queueANewerHomeCopy('codex', 'alpha', undefined, aSignInRecord('codex')),
+      ).toBe(true)
       const pending = await host.reprovisionProviderHomes('codex', true)
       expect(pending.profiles.find((one) => one.profileId === 'alpha')?.state).toBe('pending')
       const text = `continue ${door} on the working sign-in`
@@ -222,9 +237,16 @@ export function currentSignInAdmission(getFixture: () => CurrentCopyFixture): vo
     await vi.waitFor(() => expect(siblingHandle.status()).toBe('waiting_permission'))
     let wanted = true
     const automatic = host as unknown as {
-      queueANewerHomeCopy(provider: 'codex', profileId: string, wanted?: () => boolean): boolean
+      queueANewerHomeCopy(
+        provider: 'codex',
+        profileId: string,
+        wanted: (() => boolean) | undefined,
+        connection: ProviderConnection,
+      ): boolean
     }
-    expect(automatic.queueANewerHomeCopy('codex', 'alpha', () => wanted)).toBe(true)
+    expect(
+      automatic.queueANewerHomeCopy('codex', 'alpha', () => wanted, aSignInRecord('codex')),
+    ).toBe(true)
     let started = false
     const next = host
       .createSession({ provider: 'codex', profileId: 'alpha', cwd: root }, sink)
@@ -243,7 +265,9 @@ export function currentSignInAdmission(getFixture: () => CurrentCopyFixture): vo
     expect(copy).not.toHaveBeenCalled()
     expect(fixture.stopped).toBe(0)
     expect(fixture.launches).toBe(2)
-    expect(automatic.queueANewerHomeCopy('codex', 'alpha')).toBe(true)
+    expect(automatic.queueANewerHomeCopy('codex', 'alpha', undefined, aSignInRecord('codex'))).toBe(
+      true,
+    )
   })
 
   for (const requesters of [1, 2]) {
@@ -253,14 +277,28 @@ export function currentSignInAdmission(getFixture: () => CurrentCopyFixture): vo
       await host.createSession({ provider: 'codex', profileId: 'alpha', cwd: root }, sink)
       Object.assign(ops, { hasNewerCopy: () => true })
       const automatic = host as unknown as {
-        queueANewerHomeCopy(provider: 'codex', profileId: string, wanted?: () => boolean): boolean
+        queueANewerHomeCopy(
+          provider: 'codex',
+          profileId: string,
+          wanted: (() => boolean) | undefined,
+          connection: ProviderConnection,
+        ): boolean
         copyHomeWhenIdle(provider: 'codex', key: string): Promise<void>
       }
       let firstWanted = true
       let secondWanted = true
-      expect(automatic.queueANewerHomeCopy('codex', 'alpha', () => firstWanted)).toBe(true)
+      expect(
+        automatic.queueANewerHomeCopy('codex', 'alpha', () => firstWanted, aSignInRecord('codex')),
+      ).toBe(true)
       if (requesters === 2)
-        expect(automatic.queueANewerHomeCopy('codex', 'alpha', () => secondWanted)).toBe(true)
+        expect(
+          automatic.queueANewerHomeCopy(
+            'codex',
+            'alpha',
+            () => secondWanted,
+            aSignInRecord('codex'),
+          ),
+        ).toBe(true)
       if (requesters === 1) firstWanted = false
       else secondWanted = false
 
@@ -281,9 +319,16 @@ export function currentSignInAdmission(getFixture: () => CurrentCopyFixture): vo
       )
       Object.assign(ops, { hasNewerCopy: () => true })
       const automatic = host as unknown as {
-        queueANewerHomeCopy(provider: 'codex', profileId: string): boolean
+        queueANewerHomeCopy(
+          provider: 'codex',
+          profileId: string,
+          wanted: (() => boolean) | undefined,
+          connection: ProviderConnection,
+        ): boolean
       }
-      expect(automatic.queueANewerHomeCopy('codex', 'alpha')).toBe(true)
+      expect(
+        automatic.queueANewerHomeCopy('codex', 'alpha', undefined, aSignInRecord('codex')),
+      ).toBe(true)
       if (boundary === 'plan-exit') await host.endPlanMode(current.sessionId, sink)
       else {
         await host.send(current.sessionId, 'finish on the working sign-in', sink)
@@ -308,7 +353,9 @@ export function currentSignInAdmission(getFixture: () => CurrentCopyFixture): vo
   it('stops a stale child and copies a newer sign-in before sending once', () => {
     const fixture = getFixture()
     const { ops, currentSignIn } = fixture
-    currentSignIn.mockImplementation(async () => ops.hasNewerCopy?.('codex', 'alpha') === true)
+    currentSignIn.mockImplementation(
+      async () => ops.hasNewerCopy?.('codex', 'alpha', aSignInRecord('codex')) === true,
+    )
     return copiesBeforeEveryTurn(getFixture())
   })
 
@@ -321,7 +368,9 @@ export function currentSignInAdmission(getFixture: () => CurrentCopyFixture): vo
   it('copies a newer sign-in before approving a plan on a stale child', () => {
     const fixture = getFixture()
     const { ops, currentSignIn } = fixture
-    currentSignIn.mockImplementation(async () => ops.hasNewerCopy?.('codex', 'alpha') === true)
+    currentSignIn.mockImplementation(
+      async () => ops.hasNewerCopy?.('codex', 'alpha', aSignInRecord('codex')) === true,
+    )
     return copiesBeforeApprovingAPlan(getFixture())
   })
 

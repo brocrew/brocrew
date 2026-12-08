@@ -15,6 +15,7 @@ import { RuntimeHost, type RuntimeEventSink } from './helpers/test-host'
 import { oneRuntimePerProvider } from './lib/hosts-over-a-scratch-database'
 import { providerAuthFromModules } from '../src/main/providers'
 import { providerModulesIn } from './helpers/provider-modules-in'
+import { aSignInRecord } from './helpers/a-door'
 
 /**
  * # ⛔ A conversation of ANY profile lives in the one home folder (D-016a, commit 2)
@@ -96,7 +97,7 @@ describe('a credential gesture is keyed by the home it writes (D-016a)', () => {
     const key = ops().credentialHome('codex', 'developer')
     expect(fs.existsSync(key)).toBe(false)
     await ops()
-      .check('codex', 'developer')
+      .check('codex', 'developer', undefined, aSignInRecord('codex'))
       .catch(() => undefined)
     expect(fs.existsSync(key)).toBe(true)
     expect(fs.readdirSync(join(userData, 'provider-homes'))).toEqual(['default'])

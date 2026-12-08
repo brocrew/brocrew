@@ -8,6 +8,7 @@ import {
 } from '@brobot2/runtime/claude'
 import { claudeAuth } from '../src/main/connections/claude/by-connection'
 import { bindClaudeModule, desktopProviderInputs } from '../src/main/providers'
+import { aSignInRecord } from './helpers/a-door'
 
 const store = vi.hoisted(() => ({ login: null as string | null }))
 vi.mock('@brobot2/runtime/claude', async (original) => ({
@@ -71,7 +72,7 @@ function inputsFor(run: Run, found: boolean, key: string | null = null) {
 /** The Providers check. */
 function check(run: Run, found = true) {
   const auth = claudeAuth(paths, inputsFor(run, found).auth)
-  return () => auth.check('fern')
+  return () => auth.check('fern', undefined, aSignInRecord('claude'))
 }
 
 /** The launch a model list reads through, which says whether the provider needs setup. */
@@ -180,8 +181,9 @@ describe('a saved API key', () => {
     store.login = login('fictional-old', Date.now() - HOUR)
     const run = vi.fn(async () => ({ code: 0, timedOut: false }))
     const inputs = inputsFor(run, true, 'fictional-key')
-    const auth = claudeAuth(paths, { ...inputs.auth, loginPresence: async () => true })
-    expect(await auth.check('fern')).toMatchObject({ state: 'usable', login: 'api-key' })
+    const auth = claudeAuth(paths, inputs.auth)
+    const onTheKey = { ...aSignInRecord('claude'), authMethod: 'api-key' as const }
+    expect(await auth.check('fern', undefined, onTheKey)).toMatchObject({ state: 'unknown' })
     await expect(modelListLaunch(run, 'fictional-key')).resolves.toMatchObject({
       home: '/fictional/homes/fern/claude',
     })

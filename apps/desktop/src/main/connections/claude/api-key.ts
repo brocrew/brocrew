@@ -13,7 +13,6 @@ import { AuthUnavailableError, type AuthState } from '@brobot2/runtime'
 import {
   claudeCredentialsFileReader,
   claudeKeychainTokenProviderAsync,
-  claudeLoginStateWithAKey,
   parseClaudeOAuthToken,
   type ClaudeStart,
 } from '@brobot2/runtime/claude'
@@ -21,12 +20,7 @@ import { ApiKeyUnreadableError } from '../../../shared/api-key-error'
 import type { ApiKeyCheck } from '../../../shared/runtime-ipc'
 import { bodyOf, checkKeyModelList, KEY_CHECK_TIMEOUT_MS, refusedAt, succeeded } from '../key-check'
 import type { ConnectionKind } from '../kind'
-import {
-  loginOnce,
-  machineLoginPresence,
-  whyNoLoginFor,
-  type ClaudeLoginSeams,
-} from './subscription'
+import { loginOnce, whyNoLoginFor, type ClaudeLoginSeams } from './subscription'
 
 /**
  * Whether removing a provider's key leaves a login it runs on here, for the words a refused key is
@@ -138,16 +132,6 @@ export const NOT_A_SIGN_IN: AuthState = {
 
 export interface ClaudeKeySeams extends ClaudeLoginSeams {
   readonly platform?: NodeJS.Platform
-  readonly loginPresence?: (signal?: AbortSignal) => Promise<boolean | undefined>
-}
-
-/** What a check reports while a key is saved: the key is not opened and the Mac login not read. */
-export async function stateOnTheKey(seams: ClaudeKeySeams, signal?: AbortSignal) {
-  const platform = seams.platform ?? process.platform
-  const state = claudeLoginStateWithAKey(undefined, undefined, platform)
-  if (platform !== 'darwin') return state
-  const behind = await (seams.loginPresence ?? machineLoginPresence)(signal)
-  return behind === undefined ? state : { ...state, loginBehindTheKey: behind }
 }
 
 /** A saved key that cannot be opened is said as the launch's missing sign-in. */

@@ -52,8 +52,7 @@ it('an explicit Claude sign-in check ignores the saved key and uses the existing
   const reader = vi.spyOn(claude, 'defaultKeychainReaderForALaunch').mockResolvedValue(null)
   const state = vi.spyOn(claude, 'claudeLoginState').mockReturnValue(signedIn)
   const key = vi.fn(async () => 'fictional-key')
-  const keyStatus = vi.fn(() => ({ set: true }))
-  const auth = claudeAuth(paths, { key, keyStatus, platform: 'linux' })
+  const auth = claudeAuth(paths, { key, platform: 'linux' })
   const answer = await Reflect.apply(auth.check, auth, [
     'fern',
     undefined,
@@ -63,28 +62,16 @@ it('an explicit Claude sign-in check ignores the saved key and uses the existing
   expect(reader).toHaveBeenCalledExactlyOnceWith('rejects')
   expect(state).toHaveBeenCalledOnce()
   expect(key).not.toHaveBeenCalled()
-  expect(keyStatus).not.toHaveBeenCalled()
 })
 
 it('an explicit Claude sign-in probe reaches the existing probe with its cancellation signal', async () => {
   const probeLogin = vi.fn(async () => signedIn)
-  const keyStatus = vi.fn(() => ({ set: true }))
-  const auth = claudeAuth(paths, { probeLogin, keyStatus })
+  const auth = claudeAuth(paths, { probeLogin })
   const signal = new AbortController().signal
   expect(
     await Reflect.apply(auth.probe!, auth, ['fern', signal, connection('claude', 'sign-in')]),
   ).toEqual(signedIn)
   expect(probeLogin).toHaveBeenCalledExactlyOnceWith(signal)
-  expect(keyStatus).not.toHaveBeenCalled()
-})
-
-it('an omitted Claude connection retains the existing saved-key check', async () => {
-  const reader = vi.spyOn(claude, 'defaultKeychainReaderForALaunch').mockResolvedValue(null)
-  const keyStatus = vi.fn(() => ({ set: true }))
-  const auth = claudeAuth(paths, { keyStatus, platform: 'linux' })
-  expect(await auth.check('fern')).toMatchObject({ state: 'usable', login: 'api-key' })
-  expect(keyStatus).toHaveBeenCalledExactlyOnceWith()
-  expect(reader).not.toHaveBeenCalled()
 })
 
 for (const method of ['check', 'probe'] as const) {
@@ -92,17 +79,15 @@ for (const method of ['check', 'probe'] as const) {
     vi.spyOn(claude, 'defaultKeychainReaderForALaunch').mockResolvedValue(null)
     vi.spyOn(claude, 'claudeLoginState').mockReturnValue(signedIn)
     const error = new ApiKeyUnreadableError('claude')
-    const keyStatus = vi.fn(() => ({ set: true, unreadableReason: error.message }))
     const key = vi.fn(() => {
       throw error
     })
     const probeLogin = vi.fn(async () => signedIn)
-    const auth = claudeAuth(paths, { keyStatus, key, probeLogin, platform: 'linux' })
+    const auth = claudeAuth(paths, { key, probeLogin, platform: 'linux' })
     const signal = new AbortController().signal
     expect(
       await Reflect.apply(auth[method]!, auth, ['fern', signal, connection('claude', 'sign-in')]),
     ).toEqual(signedIn)
-    expect(keyStatus).not.toHaveBeenCalled()
     expect(key).not.toHaveBeenCalled()
     if (method === 'probe') expect(probeLogin).toHaveBeenCalledExactlyOnceWith(signal)
   })
@@ -130,11 +115,10 @@ for (const provider of ['claude', 'codex'] as const) {
     const reader = vi.spyOn(claude, 'defaultKeychainReaderForALaunch').mockResolvedValue(null)
     const probe = vi.spyOn(codex, 'probeCodexAuthInHome').mockResolvedValue(signedIn)
     const provision = vi.spyOn(runtime, 'provisionProviderHome')
-    const keyStatus = vi.fn(() => ({ set: true }))
     const command = vi.fn(() => '/fictional/codex')
     const auth =
       provider === 'claude'
-        ? claudeAuth(paths, { keyStatus, platform: 'linux' })
+        ? claudeAuth(paths, { platform: 'linux' })
         : codexAuth(paths, { command })
     const answer = await Reflect.apply(auth.check, auth, [
       'fern',
@@ -145,7 +129,6 @@ for (const provider of ['claude', 'codex'] as const) {
     expect(reader).not.toHaveBeenCalled()
     expect(probe).not.toHaveBeenCalled()
     expect(provision).not.toHaveBeenCalled()
-    expect(keyStatus).not.toHaveBeenCalled()
     expect(command).not.toHaveBeenCalled()
   })
 }

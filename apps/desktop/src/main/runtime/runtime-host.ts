@@ -3959,7 +3959,7 @@ export class RuntimeHost implements LiveHost {
     slot: SessionSlot,
     opening: { readonly provider: Provider; readonly kind: 'fresh' | 'resume' },
     launch: (startPhases: StartPhaseSink) => Promise<SessionHandle>,
-    connection?: ProviderConnection,
+    connection: ProviderConnection,
   ): Promise<SessionHandle> {
     return this.launching.awaitLaunch(slot, opening, launch, connection)
   }
@@ -11171,8 +11171,8 @@ export class RuntimeHost implements LiveHost {
     provider: Provider,
     profileId: string,
     /** A real-401 requester may replace a refused copy once siblings are idle. */
-    stillWanted?: () => boolean,
-    connection?: ProviderConnection,
+    stillWanted: (() => boolean) | undefined,
+    connection: ProviderConnection,
   ): boolean {
     return this.homeLaunchesAndSignIns.queueANewerHomeCopy(
       provider,
@@ -11214,7 +11214,7 @@ export class RuntimeHost implements LiveHost {
     profileId: string | null,
     launch: () => Promise<SessionHandle>,
     stillWanted: () => boolean,
-    connection?: ProviderConnection,
+    connection: ProviderConnection,
   ): Promise<SessionHandle> {
     return this.homeLaunchesAndSignIns.startedAfterARefusedCopy(
       provider,
@@ -11239,7 +11239,7 @@ export class RuntimeHost implements LiveHost {
     refused: 'at a start' | 'in a turn',
     copy: unknown,
     stillWanted: () => boolean,
-    connection?: ProviderConnection,
+    connection: ProviderConnection,
   ): Promise<boolean> {
     return this.homeLaunchesAndSignIns.replaceARefusedCopy(
       provider,
@@ -11282,7 +11282,7 @@ export class RuntimeHost implements LiveHost {
     provider: Provider,
     profileId: string,
     key: string,
-    connection?: ProviderConnection,
+    connection: ProviderConnection,
   ): Promise<ProviderSignInResult> {
     return this.teardown.runSignIn(admitted, provider, profileId, key, connection)
   }

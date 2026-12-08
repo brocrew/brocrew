@@ -69,15 +69,15 @@ interface SignInReopensHost {
     refused: 'at a start' | 'in a turn',
     copy: unknown,
     stillWanted: () => boolean,
-    connection?: ProviderConnection,
+    connection: ProviderConnection,
   ): Promise<boolean>
   refusedLoginOfSession(session: HostedSession): string | null
   reconcileWork(holders?: ReadonlySet<string>): void
   queueANewerHomeCopy(
     provider: Provider,
     profileId: string,
-    stillWanted?: () => boolean,
-    connection?: ProviderConnection,
+    stillWanted: (() => boolean) | undefined,
+    connection: ProviderConnection,
   ): boolean
   publishStateIfChanged(session: HostedSession): void
   letGoOfItsMissedJobs(conversation: string, why: string, notice?: AppNotice): boolean

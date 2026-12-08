@@ -100,9 +100,9 @@ export type HostDoor = {
   recorded(): readonly ProviderConnection[]
   /**
    * Whether what is done about the program's own login, its copy in an agent's folder above all,
-   * applies to this connection. None named asks for what runs unasked.
+   * applies to this connection.
    */
-  runsOnTheProgramLogin(provider: Provider, connectionId?: string): boolean
+  runsOnTheProgramLogin(provider: Provider, connectionId: string): boolean
   /** The gestures on the program's own login; absent where the build has none. */
   readonly programLogin?: ProgramLogin
   /**
@@ -231,10 +231,7 @@ export function doorOverModules(
     },
     removed,
     recorded,
-    runsOnTheProgramLogin: (provider, connectionId) =>
-      connectionId === undefined
-        ? !keyCommands.saved(provider).set
-        : runsOnAKey(connectionId) !== true,
+    runsOnTheProgramLogin: (_provider, connectionId) => runsOnAKey(connectionId) !== true,
     programLogin: programLoginOver(providerAuthFromModules(access)),
     unrecorded: (provider) =>
       unrecordedRanOn(
@@ -395,32 +392,18 @@ function forwardAuth(auth: Readonly<Record<Provider, HomeAuthOperations>>): Prov
   return {
     credentialHome: (provider, profileId) => auth[provider].credentialHome(profileId),
     check: (provider, profileId, signal, connection) =>
-      connection === undefined
-        ? auth[provider].check(profileId, signal)
-        : auth[provider].check(profileId, signal, connection),
+      auth[provider].check(profileId, signal, connection),
     probe: (provider, profileId, signal, connection) =>
-      connection === undefined
-        ? (auth[provider].probe?.(profileId, signal) ?? auth[provider].check(profileId, signal))
-        : (auth[provider].probe?.(profileId, signal, connection) ??
-          auth[provider].check(profileId, signal, connection)),
+      auth[provider].probe?.(profileId, signal, connection) ??
+      auth[provider].check(profileId, signal, connection),
     hasNewerCopy: (provider, profileId, connection) =>
-      (connection === undefined
-        ? auth[provider].hasNewerCopy?.(profileId)
-        : auth[provider].hasNewerCopy?.(profileId, connection)) ?? false,
+      auth[provider].hasNewerCopy?.(profileId, connection) ?? false,
     reprovision: (provider, profileId, newerOnly, stillWanted, connection) =>
-      connection !== undefined
-        ? auth[provider].reprovision(profileId, newerOnly, stillWanted, connection)
-        : newerOnly === undefined
-          ? auth[provider].reprovision(profileId)
-          : auth[provider].reprovision(profileId, newerOnly, stillWanted),
+      auth[provider].reprovision(profileId, newerOnly, stillWanted, connection),
     signIn: (provider, profileId, signal, connection) =>
-      connection === undefined
-        ? auth[provider].signIn(profileId, signal)
-        : auth[provider].signIn(profileId, signal, connection),
+      auth[provider].signIn(profileId, signal, connection),
     replaceARefusedCopy: (provider, profileId, refused, stillWanted, connection) =>
-      connection === undefined
-        ? auth[provider].replaceARefusedCopy(profileId, refused, stillWanted)
-        : auth[provider].replaceARefusedCopy(profileId, refused, stillWanted, connection),
+      auth[provider].replaceARefusedCopy(profileId, refused, stillWanted, connection),
   }
 }
 

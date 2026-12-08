@@ -25,13 +25,13 @@ import { withADoor } from './helpers/a-door'
 type Start = (
   provider: Provider,
   profile: string,
-  signal?: AbortSignal,
-  row?: ProviderConnection,
+  signal: AbortSignal | undefined,
+  row: ProviderConnection,
 ) => Promise<ProviderSignIn>
 type HomeStart = (
   profile: string,
-  signal?: AbortSignal,
-  row?: ProviderConnection,
+  signal: AbortSignal | undefined,
+  row: ProviderConnection,
 ) => Promise<ProviderSignIn>
 const outcome = {
   success: true,
@@ -381,15 +381,4 @@ for (const adapted of [false, true]) {
     expect(f.command).not.toHaveBeenCalled()
     expect(f.login).not.toHaveBeenCalled()
   })
-  for (const status of ['saved', 'throws'] as const) {
-    it(`${adapted ? 'bound' : 'native'} omitted sign-in keeps the ${status} legacy key veto`, async () => {
-      const f = nativeFixture(status)
-      await expect(adapted ? f.forwarded('codex', 'fern') : f.direct('fern')).rejects.toThrow(
-        'An API key is saved for Codex',
-      )
-      expect(f.keyPresence).toHaveBeenCalledOnce()
-      expect(f.homeOf).not.toHaveBeenCalled()
-      expect(f.command).not.toHaveBeenCalled()
-    })
-  }
 }

@@ -19,6 +19,7 @@ import { aFictionalHome } from './lib/a-fictional-home'
 import { stopKeepingCodexSignInsInStep } from '../../../packages/runtime/src/codex/shared-sign-in'
 import { providerAuthFromModules } from '../src/main/providers'
 import { providerModulesIn } from './helpers/provider-modules-in'
+import { aSignInRecord } from './helpers/a-door'
 
 interface FictionalSignIn {
   readonly auth_mode: 'chatgpt'
@@ -201,11 +202,15 @@ describe('Codex agents in a workspace share its one sign-in', () => {
       [
         'the check before a turn',
         async (profileId) => {
-          if (ops.hasNewerCopy?.('codex', profileId) === true)
-            await ops.reprovision('codex', profileId, true, () => true)
+          if (ops.hasNewerCopy?.('codex', profileId, aSignInRecord('codex')) === true)
+            await ops.reprovision('codex', profileId, true, () => true, aSignInRecord('codex'))
         },
       ],
-      ['a re-copy', async (profileId) => ops.reprovision('codex', profileId)],
+      [
+        'a re-copy',
+        async (profileId) =>
+          ops.reprovision('codex', profileId, undefined, undefined, aSignInRecord('codex')),
+      ],
       [
         'a refusal',
         async (profileId) =>
@@ -214,6 +219,7 @@ describe('Codex agents in a workspace share its one sign-in', () => {
             profileId,
             codexCopyIdentityIn(homeOf(profileId)),
             () => true,
+            aSignInRecord('codex'),
           ),
       ],
     ]
@@ -251,7 +257,7 @@ describe('Codex agents in a workspace share its one sign-in', () => {
     const ops = providerAuthFromModules(
       providerModulesIn(userData, { codexCommand: () => join(userData, 'no-codex') }).access,
     )
-    await expect(ops.signIn('codex', 'farah')).rejects.toThrow()
+    await expect(ops.signIn('codex', 'farah', undefined, aSignInRecord('codex'))).rejects.toThrow()
     expect(keyIn('farah')).toBe(keyIn(DEFAULT_PROFILE_ID))
     // What Codex's own sign-in leaves in BroBot's own home, where every sign-in runs.
     rmSync(join(homeOf(DEFAULT_PROFILE_ID), 'auth.json'))
@@ -274,7 +280,7 @@ describe('Codex agents in a workspace share its one sign-in', () => {
     const ops = providerAuthFromModules(
       providerModulesIn(userData, { codexCommand: () => join(userData, 'no-codex') }).access,
     )
-    await expect(ops.signIn('codex', 'kofi')).rejects.toThrow()
+    await expect(ops.signIn('codex', 'kofi', undefined, aSignInRecord('codex'))).rejects.toThrow()
     await prepare('kofi')
     const held = JSON.parse(
       readFileSync(join(homeOf('kofi'), 'auth.json'), 'utf8'),

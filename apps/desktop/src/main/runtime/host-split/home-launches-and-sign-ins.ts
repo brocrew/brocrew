@@ -66,7 +66,7 @@ interface HomeLaunchesAndSignInsHost {
     provider: Provider,
     profileId: string,
     key: string,
-    connection?: ProviderConnection,
+    connection: ProviderConnection,
   ): Promise<ProviderSignInResult>
 }
 
@@ -106,18 +106,15 @@ export class HomeLaunchesAndSignIns {
     provider: Provider,
     profileId: string,
     /** A real-401 requester may replace a refused copy once siblings are idle. */
-    stillWanted?: () => boolean,
-    connection?: ProviderConnection,
+    stillWanted: (() => boolean) | undefined,
+    connection: ProviderConnection,
   ): boolean {
-    if (!this.deps.door.runsOnTheProgramLogin(provider, connection?.id)) return false
+    if (!this.deps.door.runsOnTheProgramLogin(provider, connection.id)) return false
     const key = profileSignInKey(provider, profileId)
     const rows = this.host.homeCopies().get(provider)
     const pending = rows?.get(key)
     const ops = this.deps.door.programLogin
-    const hasNewerCopy = () =>
-      connection === undefined
-        ? ops?.hasNewerCopy?.(provider, profileId)
-        : ops?.hasNewerCopy?.(provider, profileId, connection)
+    const hasNewerCopy = () => ops?.hasNewerCopy?.(provider, profileId, connection)
     if (pending?.state === 'pending') {
       if (pending.newerOnly !== true) return false
       if (stillWanted !== undefined && pending.stillWanted === undefined && !hasNewerCopy()) {
@@ -137,7 +134,7 @@ export class HomeLaunchesAndSignIns {
     copies.set(key, {
       profileId,
       state: 'pending',
-      ...(connection === undefined ? {} : { connection }),
+      connection,
       newerOnly: true,
       ...(stillWanted === undefined ? {} : { stillWanted }),
     })
@@ -165,12 +162,14 @@ export class HomeLaunchesAndSignIns {
       !restartActive &&
       ![...(rows?.values() ?? [])].some((one) => one.state === 'pending')
     ) {
+      // The machine sign-in goes into every home, so each is queued on the provider's own sign-in.
+      const connection = this.theConnectionAGestureMeans(provider, undefined)
       rows = new Map(
         this.host
           .profiles(provider)
           .map((profileId) => [
             profileSignInKey(provider, profileId),
-            { profileId, state: 'pending' as const },
+            { profileId, connection, state: 'pending' as const },
           ]),
       )
       this.host.homeCopies().set(provider, rows)
@@ -202,9 +201,12 @@ export class HomeLaunchesAndSignIns {
     if (current) return current
     const request = rows?.get(key)
     if (rows === undefined || request?.state !== 'pending') return Promise.resolve()
-    const { profileId, connection } = request
+    // Every pending row was queued with its connection.
+    const { profileId, connection } = request as typeof request & { connection: ProviderConnection }
     const notTheProgramLogin = (): boolean =>
-      !this.deps.door.runsOnTheProgramLogin(provider, connection?.id)
+      !this.deps.door.runsOnTheProgramLogin(provider, connection.id) ||
+      // A person's copy into every home leaves them all alone while a key is saved.
+      (request.newerOnly !== true && this.deps.door.keys.saved(provider).set)
     const copying = this.host.homeCopyJobs().get(key)
     if (copying) return copying
     if (request.newerOnly === true && request.stillWanted?.() === false) {
@@ -289,7 +291,7 @@ export class HomeLaunchesAndSignIns {
           profileId,
           request.newerOnly,
           () => !this.host.launches().closed && request.stillWanted?.() !== false,
-          connection?.id,
+          connection.id,
         )
         copied =
           outcome === 'replaced'
@@ -391,7 +393,7 @@ export class HomeLaunchesAndSignIns {
     profileId: string | null,
     launch: () => Promise<SessionHandle>,
     stillWanted: () => boolean,
-    connection?: ProviderConnection,
+    connection: ProviderConnection,
   ): Promise<SessionHandle> {
     try {
       return await launch()
@@ -447,12 +449,12 @@ export class HomeLaunchesAndSignIns {
   private theCopyRefused(
     provider: Provider,
     error: unknown,
-    connection?: ProviderConnection,
+    connection: ProviderConnection,
   ): unknown | null {
     const copy = providerAuthPolicies[provider].copy.refused(error)
     return copy !== null &&
       this.deps.door.programLogin !== undefined &&
-      this.deps.door.runsOnTheProgramLogin(provider, connection?.id)
+      this.deps.door.runsOnTheProgramLogin(provider, connection.id)
       ? copy
       : null
   }
@@ -482,14 +484,12 @@ export class HomeLaunchesAndSignIns {
     refused: 'at a start' | 'in a turn',
     copy: unknown,
     stillWanted: () => boolean,
-    connection?: ProviderConnection,
+    connection: ProviderConnection,
   ): Promise<boolean> {
     const ops = this.deps.door.programLogin
-    if (!ops || !this.deps.door.runsOnTheProgramLogin(provider, connection?.id)) return false
+    if (!ops || !this.deps.door.runsOnTheProgramLogin(provider, connection.id)) return false
     try {
-      const from = await (connection === undefined
-        ? ops.replaceARefusedCopy(provider, profileId, copy, stillWanted)
-        : ops.replaceARefusedCopy(provider, profileId, copy, stillWanted, connection))
+      const from = await ops.replaceARefusedCopy(provider, profileId, copy, stillWanted, connection)
       if (from === 'not-tried') return false
       console.warn(
         `runtime host replaced profile ${profileId}'s ${providerDescriptor(provider).displayName} sign-in, which ${providerDescriptor(provider).displayName} refused ${refused}, with ${from === 'the-computers' ? "this computer's" : "BroBot's own"}, refreshed later`,
@@ -501,16 +501,16 @@ export class HomeLaunchesAndSignIns {
       )
       return false
     } finally {
-      this.host.forgetModels(provider, connection?.id)
+      this.host.forgetModels(provider, connection.id)
     }
   }
 
   private async recopy(
     provider: Provider,
     profileId: string,
-    newerOnly?: true,
-    stillWanted?: () => boolean,
-    connection?: ProviderConnection,
+    newerOnly: true | undefined,
+    stillWanted: (() => boolean) | undefined,
+    connection: ProviderConnection,
   ): Promise<ReprovisionOutcome> {
     const ops = this.deps.door.programLogin
     if (!ops) throw new Error('this app build cannot re-copy provider sign-ins')
@@ -521,11 +521,9 @@ export class HomeLaunchesAndSignIns {
     // last catches that one too. A refusal drops it as well, which costs one re-probe on the next
     // ask and is the cheaper direction to be wrong in.
     try {
-      return await (newerOnly === undefined && connection === undefined
-        ? ops.reprovision(provider, profileId)
-        : ops.reprovision(provider, profileId, newerOnly, stillWanted, connection))
+      return await ops.reprovision(provider, profileId, newerOnly, stillWanted, connection)
     } finally {
-      this.host.forgetModels(provider, connection?.id)
+      this.host.forgetModels(provider, connection.id)
     }
   }
 

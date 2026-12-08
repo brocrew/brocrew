@@ -55,7 +55,7 @@ export class Teardown {
     provider: Provider,
     profileId: string,
     key: string,
-    connection?: ProviderConnection,
+    connection: ProviderConnection,
   ): Promise<ProviderSignInResult> {
     // ⛔ **The same door as a session start, and a quit closes it** (202, from 191 H1) — see
     // {@link checkProviderAuth} for the window this shuts. It throws when admission is closed, so a
@@ -84,7 +84,7 @@ export class Teardown {
     // have: tear the app-server down and report the sign-in as cancelled.
     if (launch.signal.aborted) {
       this.host.signIns().delete(key)
-      this.host.forgetModels(provider, connection?.id)
+      this.host.forgetModels(provider, connection.id)
       await this.boundedCancel(signIn, launch)
       return { success: false, detail: 'canceled', state: { state: 'unknown', reason: 'canceled' } }
     }
@@ -127,7 +127,7 @@ export class Teardown {
       // fail after writing one, and the timeout path has no outcome at all — and the cost of being
       // wrong is one short-lived child on the NEXT ask, against a menu that silently describes
       // somebody else's account. Nothing re-probes on its own; see {@link providerModels}.
-      this.host.forgetModels(provider, connection?.id)
+      this.host.forgetModels(provider, connection.id)
       // Idempotent, reached on the timeout and throw paths too — and itself bounded, because the
       // thing being cancelled is exactly the app-server that may have stopped answering.
       await this.boundedCancel(signIn, launch)

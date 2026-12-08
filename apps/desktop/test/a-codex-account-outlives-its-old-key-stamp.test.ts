@@ -15,6 +15,7 @@ import * as codex from '@brobot2/runtime/codex'
 import { stopKeepingCodexSignInsInStep } from '../../../packages/runtime/src/codex/shared-sign-in'
 import { leaveTheCodexKeyLogin } from '../src/main/connections/codex/key-login'
 import { aCodexWorkspace, aFakeNativeSignIn } from './lib/codex-workspace-fixture'
+import { aSignInRecord } from './helpers/a-door'
 
 vi.mock('node:fs/promises', async (original) => {
   const actual = await original<typeof import('node:fs/promises')>()
@@ -80,7 +81,7 @@ for (const noLinks of [true, false]) {
   it(`a ${noLinks ? 'Windows no-link' : 'linked'} manual sign-in from an agent signs in the workspace’s one, which the agent then joins`, async () => {
     const f = fixture(noLinks)
     f.nativeSignIn()
-    const started = await f.module.auth.signIn('fern')
+    const started = await f.module.auth.signIn('fern', undefined, aSignInRecord('codex'))
     expect((await started.completed).success).toBe(true)
     await f.module.home.prepare('fern')
     // Its own stamped key login is logged out natively, then it reads the workspace's B.
@@ -124,7 +125,7 @@ it('an actual stamped key still uses native logout before joining the default si
 it('a failed native manual sign-in retains its key stamp for cleanup', async () => {
   const f = fixture()
   f.nativeSignIn(false)
-  const started = await f.module.auth.signIn('fern')
+  const started = await f.module.auth.signIn('fern', undefined, aSignInRecord('codex'))
   expect((await started.completed).success).toBe(false)
   expect(readFileSync(join(f.home, stamp), 'utf8')).toBe('{"setAt":17}')
   expect(f.change).not.toHaveBeenCalled()
@@ -144,7 +145,7 @@ it('a sign-in from an agent still reaches it when its old stamp is held open', a
   const f = fixture()
   f.nativeSignIn()
   await holdStamp(f.home)
-  const started = await f.module.auth.signIn('fern')
+  const started = await f.module.auth.signIn('fern', undefined, aSignInRecord('codex'))
   expect((await started.completed).success).toBe(true)
   await f.module.home.prepare('fern')
   expect(existsSync(join(f.home, stamp))).toBe(true)

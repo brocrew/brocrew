@@ -50,7 +50,7 @@ function fixture(provider: Provider, saved: boolean) {
   }).door
   const ops =
     provider === 'claude'
-      ? claudeAuth(paths, { keyStatus: () => ({ set: saved }), platform: 'linux' })
+      ? claudeAuth(paths, { platform: 'linux' })
       : codexAuth(paths, { command: () => '/fictional/codex' })
   const check = vi.fn(ops.check)
   deps.door = {

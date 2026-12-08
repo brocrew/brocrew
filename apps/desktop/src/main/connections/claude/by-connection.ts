@@ -13,12 +13,11 @@ import {
 import type { PreparedConnection, ProviderHomePaths } from '@brobot2/runtime/provider-module'
 import type { ProviderConnection } from '@brobot2/shared'
 import { ApiKeyUnreadableError } from '../../../shared/api-key-error'
-import { claudeApiKey, NOT_A_SIGN_IN, stateOnTheKey } from './api-key'
+import { claudeApiKey, NOT_A_SIGN_IN } from './api-key'
 import {
   askedOnceAMoment,
   checkClaudeLogin,
   claudeCommandFor,
-  claudeLoginUnread,
   claudeSubscription,
   loginRenewal,
   machineLoginHeld,
@@ -43,10 +42,8 @@ export interface ClaudeHomeSeams {
   readonly programFound?: () => string | null
 }
 export interface ClaudeAuthSeams extends Omit<ClaudeSignInSeams, 'login'> {
-  readonly loginPresence?: (signal?: AbortSignal) => Promise<boolean | undefined>
   readonly signInHeld?: () => boolean
   readonly key?: KeyReader
-  readonly keyStatus?: () => { set: boolean; unreadableReason?: string }
 }
 
 /** The start of a runtime no connection was prepared for: it reads the key at each launch. */
@@ -102,38 +99,12 @@ export function claudeAuth(paths: ProviderHomePaths, seams: ClaudeAuthSeams): Ho
     ...(renewal === undefined ? {} : { renewal }),
     signInHeld: seams.signInHeld ?? askedOnceAMoment(() => machineLoginHeld(seams.platform)),
     async probe(_profileId, signal, connection) {
-      if (connection?.authMethod === 'api-key') return NOT_A_SIGN_IN
-      if (
-        connection?.authMethod !== 'sign-in' &&
-        (seams.keyStatus?.().set || (await seams.key?.()))
-      ) {
-        return {
-          state: 'unknown',
-          reason: 'This check is for the Claude Code sign-in. Use Check key for the saved API key.',
-        }
-      }
+      if (connection.authMethod === 'api-key') return NOT_A_SIGN_IN
       return probeClaudeLogin(seams, signal)
     },
     credentialHome: (profileId) => paths.homeOf(profileId),
-    async check(_profileId, signal, connection) {
-      if (connection?.authMethod === 'api-key') return NOT_A_SIGN_IN
-      const apiKey = seams.key
-      try {
-        const status = connection?.authMethod === 'sign-in' ? undefined : seams.keyStatus?.()
-        if (status?.set) {
-          if (status.unreadableReason !== undefined)
-            return { state: 'absent', reason: status.unreadableReason }
-          return await stateOnTheKey(seams, signal)
-        }
-        const keyed =
-          connection?.authMethod !== 'sign-in' && status === undefined ? await apiKey?.() : null
-        if (keyed) return await stateOnTheKey(seams, signal)
-      } catch (error) {
-        if (error instanceof ApiKeyUnreadableError) {
-          return { state: 'absent', reason: error.message }
-        }
-        return claudeLoginUnread(error)
-      }
+    async check(_profileId, _signal, connection) {
+      if (connection.authMethod === 'api-key') return NOT_A_SIGN_IN
       return checkClaudeLogin(seams)
     },
     reprovision() {
