@@ -495,20 +495,17 @@ describe('prune', () => {
     expect(await listCheckpoints(userData)).toHaveLength(5)
   })
 
-  it.runIf(POSIX)('removes nothing through a backups folder that is a link', async () => {
+  it.runIf(POSIX)('removes old copies through a backups folder that is a link', async () => {
     const userData = aLiveWorkspace()
     for (let n = 1; n <= 5; n += 1) await make(userData, { now: () => minute(n) })
     const elsewhere = join(aRoot(), 'backups-elsewhere')
     renameSync(join(userData, 'backups'), elsewhere)
     symlinkSync(elsewhere, join(userData, 'backups'))
-    const before = readdirSync(elsewhere).sort()
-    const warnings: string[] = []
 
-    expect(
-      await prune(userData, LINEAGE, { ...SOLE, warn: (line) => warnings.push(line) }),
-    ).toEqual([])
-    expect(readdirSync(elsewhere).sort()).toEqual(before)
-    expect(warnings.join('\n')).toContain('is a link')
+    const removed = await prune(userData, LINEAGE, SOLE)
+
+    expect(removed.length).toBeGreaterThan(0)
+    for (const id of removed) expect(readdirSync(elsewhere)).not.toContain(id)
   })
 
   it.runIf(POSIX)('never follows a link named like a copy', async () => {

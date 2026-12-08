@@ -562,7 +562,7 @@ describe('migrationsOf', () => {
   })
 
   it.runIf(POSIX)(
-    'reads directly without using a recovery or scratch folder that is a link',
+    'leaves nothing behind in a recovery or scratch folder that is a link',
     async () => {
       for (const linked of ['recovery', join('recovery', 'scratch')]) {
         const { userData } = aFolder()

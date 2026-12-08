@@ -20,7 +20,6 @@ import {
   type MigrationsRead,
 } from './database-facts'
 import {
-  assertOwnedPathsAreReal,
   copyDurably,
   errorCode,
   nodeFs,
@@ -294,7 +293,6 @@ async function capture(
     options.signal?.throwIfAborted()
     checkFreeSpace(userData, copyDatabase.bytes, options.freeBytes ?? freeBytesOn)
     await privateDir(backupsDir(userData), fs)
-    await assertOwnedPathsAreReal(userData, [folder], fs)
     await fs.mkdir(folder, { mode: 0o700 })
     made = true
     await fs.writeFile(join(folder, UNFINISHED_FILE), '', { mode: 0o600, flag: 'wx' })
@@ -411,7 +409,6 @@ async function copyStateFilesOnce(
     const copy = join(folder, file.name)
     let tree
     try {
-      await assertOwnedPathsAreReal(userData, [copy], fs)
       tree = await retrying(async () => {
         await removeCheckpointEntry(userData, folder, file.name, fs)
         if (file.kind === 'tree') return copySkillTree(source, copy, fs)

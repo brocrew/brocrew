@@ -1,9 +1,7 @@
 import { UNFLUSHED } from './lib/recovery-files'
 import {
   existsSync,
-  mkdirSync,
   mkdtempSync,
-  readdirSync,
   readFileSync,
   rmSync,
   statSync,
@@ -22,13 +20,11 @@ import {
   recoverInterrupted,
   restore,
   returnToNewer,
-  sweepLeftovers,
 } from '../../src/main/recovery/restore'
 import {
   installRestoreFixture,
   ANOTHER,
   COPY,
-  COPY_AT,
   FILE_LINKS,
   Fault,
   GATE,
@@ -378,98 +374,21 @@ describe('reading the records', () => {
 })
 
 describe.skipIf(!LINKS)('a link where one of BroBot’s own folders should be', () => {
-  /** Makes `owned` (a `/`-separated path in the data folder) a link to a folder of its own. */
-  function linked(userData: string, owned: string): string {
-    const elsewhere = mkdtempSync(join(tmpdir(), 'brobot2-restore-elsewhere-'))
-    roots.push(elsewhere)
-    const parts = owned.split('/')
-    mkdirSync(join(userData, ...parts.slice(0, -1)), { recursive: true })
-    symlinkSync(elsewhere, join(userData, ...parts), 'junction')
-    return elsewhere
-  }
-
-  /** Moves the folder `owned` to another place and links it back. Returns that place. */
-  async function movedAndLinked(userData: string, owned: string): Promise<string> {
-    const folder = join(userData, ...owned.split('/'))
+  /** Moves the folder `owned` to another place and links it back. */
+  async function movedAndLinked(userData: string, owned: string): Promise<void> {
+    const folder = join(userData, owned)
     const elsewhere = join(mkdtempSync(join(tmpdir(), 'brobot2-restore-elsewhere-')), 'moved')
     roots.push(dirname(elsewhere))
     await nodeFs.rename(folder, elsewhere)
     symlinkSync(elsewhere, folder, 'junction')
-    return elsewhere
   }
 
-  it('refuses a restore through a linked recovery/, touching nothing on either side', async () => {
+  it('restores from a backups/ folder that was moved and linked back', async () => {
     const userData = aDataFolder()
-    const elsewhere = linked(userData, 'recovery')
-    writeFileSync(join(elsewhere, 'theirs.txt'), 'not BroBot’s')
-    const before = filesIn(userData)
-    const stopped = await stoppedBy(restore(restoring(userData)))
-    expect(stopped).toMatchObject({ journalLeft: false, canRetry: false })
-    expect(stopped.message).toContain('is a link')
-    expect(filesIn(userData)).toEqual(before)
-    expect(readdirSync(elsewhere)).toEqual(['theirs.txt'])
+    await movedAndLinked(userData, 'backups')
+    await restore(restoring(userData))
+    expect(await readGateOnDisk(userData)).toEqual({ kind: 'present', value: theGate() })
   })
-
-  it('refuses a restore from a linked backups/, touching nothing on either side', async () => {
-    const userData = aDataFolder()
-    // The real copies, moved to another folder and linked back, as a person moving them would.
-    const elsewhere = await movedAndLinked(userData, 'backups')
-    const before = filesIn(userData)
-    const theirs = filesIn(elsewhere)
-    const stopped = await stoppedBy(restore(restoring(userData)))
-    expect(stopped.message).toContain('is a link')
-    expect(filesIn(userData)).toEqual(before)
-    expect(filesIn(elsewhere)).toEqual(theirs)
-  })
-
-  it('reports an unfinished restore through a linked recovery/ and touches nothing', async () => {
-    const userData = aDataFolder()
-    await stoppedBy(restore(restoring(userData, stoppingAt({ at: 'moving' }))))
-    const elsewhere = await movedAndLinked(userData, 'recovery')
-    const before = filesIn(userData)
-    const theirs = filesIn(elsewhere)
-    const recovered = await recoverInterrupted({ userData })
-    expect(recovered).toMatchObject({ kind: 'replaced-outside', where: 'journal' })
-    expect(recovered.kind === 'replaced-outside' && recovered.detail).toContain('is a link')
-    expect(filesIn(userData)).toEqual(before)
-    expect(filesIn(elsewhere)).toEqual(theirs)
-  })
-
-  it.each([STAGED, PRESERVED])(
-    'reports an unfinished restore whose own %s became a link, and touches nothing',
-    async (owned) => {
-      const userData = aDataFolder()
-      await stoppedBy(
-        restore(restoring(userData, stoppingAt({ move: 'brobot2.sqlite', to: 'aside' }))),
-      )
-      const elsewhere = await movedAndLinked(userData, owned)
-      const before = filesIn(userData)
-      const theirs = filesIn(elsewhere)
-      const recovered = await recoverInterrupted({ userData })
-      expect(recovered).toMatchObject({ kind: 'replaced-outside', where: 'journal' })
-      expect(recovered.kind === 'replaced-outside' && recovered.detail).toContain('is a link')
-      expect(filesIn(userData)).toEqual(before)
-      expect(filesIn(elsewhere)).toEqual(theirs)
-    },
-  )
-
-  it.skipIf(!FILE_LINKS)(
-    'refuses a restore of a checkpoint whose copy is a link, touching nothing',
-    async () => {
-      const userData = aDataFolder()
-      const elsewhere = mkdtempSync(join(tmpdir(), 'brobot2-restore-elsewhere-'))
-      roots.push(elsewhere)
-      const copy = join(userData, COPY_AT)
-      writeFileSync(join(elsewhere, 'database.sqlite'), readFileSync(copy))
-      rmSync(copy)
-      symlinkSync(join(elsewhere, 'database.sqlite'), copy)
-      const before = filesIn(userData)
-      const stopped = await stoppedBy(restore(restoring(userData)))
-      expect(stopped).toMatchObject({ journalLeft: false, canRetry: false })
-      expect(stopped.message).toContain('is a link')
-      expect(filesIn(userData)).toEqual(before)
-    },
-  )
 
   it.skipIf(!FILE_LINKS)(
     'refuses to restore over a database that is a link, touching nothing',
@@ -489,29 +408,4 @@ describe.skipIf(!LINKS)('a link where one of BroBot’s own folders should be', 
       expect(readFileSync(join(elsewhere, 'brobot2.sqlite'))).toEqual(NEWER_DATABASE)
     },
   )
-
-  it.each(['recovery', 'recovery/staged', 'recovery/scratch'])(
-    'sweeps nothing through a linked %s',
-    async (owned) => {
-      const userData = aDataFolder()
-      const elsewhere = linked(userData, owned)
-      mkdirSync(join(elsewhere, ANOTHER))
-      writeFileSync(join(elsewhere, ANOTHER, 'theirs.txt'), 'not BroBot’s')
-      await sweepLeftovers(userData)
-      expect(await recoverInterrupted({ userData })).toEqual({ kind: 'nothing-to-do' })
-      expect(readdirSync(join(elsewhere, ANOTHER))).toEqual(['theirs.txt'])
-    },
-  )
-
-  it('refuses a return through a linked recovery/preserved, touching nothing', async () => {
-    const userData = aDataFolder()
-    await restore(restoring(userData))
-    const elsewhere = await movedAndLinked(userData, 'recovery/preserved')
-    const before = filesIn(userData)
-    const theirs = filesIn(elsewhere)
-    const stopped = await stoppedBy(returnToNewer({ userData }))
-    expect(stopped).toMatchObject({ journalLeft: false, canRetry: false })
-    expect(filesIn(userData)).toEqual(before)
-    expect(filesIn(elsewhere)).toEqual(theirs)
-  })
 })

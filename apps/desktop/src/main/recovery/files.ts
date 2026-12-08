@@ -10,14 +10,11 @@ import { createHash } from 'node:crypto'
 import { execFile } from 'node:child_process'
 import { constants, type BigIntStats } from 'node:fs'
 import * as nodeFsPromises from 'node:fs/promises'
-import { dirname, isAbsolute, join, relative, sep } from 'node:path'
+import { dirname, join } from 'node:path'
 import type { Step } from './contract'
 import {
-  BACKUPS_DIRNAME,
   GATE_FILE,
   JOURNAL_FILE,
-  RECOVERY_DIRNAME,
-  backupsDir,
   gateFile,
   journalFile,
   isUuid,
@@ -106,7 +103,6 @@ export interface RecoveryFs {
   stat(path: string): Promise<RecoveryStats>
   /** The entry itself, a link included. */
   lstat(path: string): Promise<RecoveryStats>
-  realpath(path: string): Promise<string>
   /** The file's text, as UTF-8. */
   readFile(path: string): Promise<string>
   writeFile(
@@ -134,7 +130,6 @@ function recoveryStats(stats: BigIntStats): RecoveryStats {
 }
 
 export const nodeFs: RecoveryFs = {
-  realpath: (path) => nodeFsPromises.realpath(path),
   rename: (from, to) => nodeFsPromises.rename(from, to),
   copyFile: (from, to, mode) => nodeFsPromises.copyFile(from, to, mode),
   cloneFile: cloneRecoveryFile,
@@ -265,62 +260,6 @@ export async function copyDurably(
 
 export async function privateDir(path: string, fs: RecoveryFs = nodeFs): Promise<void> {
   await fs.mkdir(path, { recursive: true, mode: 0o700 })
-  const stats = await fs.lstat(path)
-  if (stats.isSymbolicLink()) throw new OwnedPathIsALink(path)
-  if (!stats.isDirectory()) throw new Error(`${path} is not a folder`)
-}
-
-/** A link or junction where one of the app's own recovery folders or files should be. */
-export class OwnedPathIsALink extends Error {
-  constructor(readonly path: string) {
-    super(
-      `${path} is a link to another place, not a folder BroCrew made, so BroCrew did not change ` +
-        'anything through it.',
-    )
-    this.name = 'OwnedPathIsALink'
-  }
-}
-
-export async function assertOwnedPathsAreReal(
-  userData: string,
-  paths: readonly string[] = [],
-  fs: RecoveryFs = nodeFs,
-): Promise<void> {
-  const owned = [
-    backupsDir(userData),
-    recoveryDir(userData),
-    stagedRoot(userData),
-    preservedRoot(userData),
-    scratchDir(userData),
-  ]
-  const checked = new Set<string>()
-  const check = async (path: string): Promise<boolean> => {
-    if (checked.has(path)) return true
-    checked.add(path)
-    let stats: RecoveryStats
-    try {
-      stats = await fs.lstat(path)
-    } catch (error) {
-      if (errorCode(error) === 'ENOENT') return false
-      throw error
-    }
-    if (stats.isSymbolicLink()) throw new OwnedPathIsALink(path)
-    return true
-  }
-  for (const path of owned) await check(path)
-  for (const path of paths) {
-    const inside = relative(userData, path)
-    if (inside === '' || inside.startsWith('..') || isAbsolute(inside)) {
-      throw new Error(`${path} is not inside the data folder ${userData}`)
-    }
-    const parts = inside.split(sep)
-    if (parts[0] !== BACKUPS_DIRNAME && parts[0] !== RECOVERY_DIRNAME) continue
-    let at = userData
-    for (const part of parts) {
-      at = join(at, part)
-      if (!(await check(at))) break
-    }
-  }
 }
 
 const CHUNK_BYTES = 1024 * 1024
@@ -364,18 +303,13 @@ export async function contentAt(path: string, fs: RecoveryFs = nodeFs): Promise<
   return { kind: 'file', sha256: await sha256Of(path, fs) }
 }
 
-/** Removes a file or a folder and all it holds, once nothing on the way to it is a link. */
-export async function remove(userData: string, path: string, fs: RecoveryFs): Promise<void> {
-  await assertOwnedPathsAreReal(userData, [path], fs)
+/** Removes a file or a folder and all it holds. */
+export async function remove(path: string, fs: RecoveryFs): Promise<void> {
   await retrying(() => fs.rm(path, { recursive: true, force: true }))
 }
 
 /** Removes a folder only when nothing is in it. */
-export async function removeIfEmpty(
-  userData: string,
-  folder: string,
-  fs: RecoveryFs,
-): Promise<void> {
+export async function removeIfEmpty(folder: string, fs: RecoveryFs): Promise<void> {
   let entries: string[]
   try {
     entries = await fs.readdir(folder)
@@ -383,7 +317,7 @@ export async function removeIfEmpty(
     if (errorCode(error) === 'ENOENT') return
     throw error
   }
-  if (entries.length === 0) await remove(userData, folder, fs)
+  if (entries.length === 0) await remove(folder, fs)
 }
 
 /** Whether `name` is a temporary file `writeAtomically` left while writing the journal or gate. */
@@ -397,7 +331,6 @@ function isRecordLeftover(name: string): boolean {
 export async function sweepLeftovers(userData: string, fs: RecoveryFs = nodeFs): Promise<boolean> {
   let hasGate: boolean
   try {
-    await assertOwnedPathsAreReal(userData, [], fs)
     if (await pathExists(journalFile(userData), fs)) return false
     hasGate = await pathExists(gateFile(userData), fs)
   } catch {
@@ -407,9 +340,9 @@ export async function sweepLeftovers(userData: string, fs: RecoveryFs = nodeFs):
   for (const root of [stagedRoot(userData), scratchDir(userData)]) {
     for (const entry of await entriesOf(root)) {
       if (!isUuid(entry)) continue
-      await remove(userData, join(root, entry), fs).catch(() => undefined)
+      await remove(join(root, entry), fs).catch(() => undefined)
     }
-    await removeIfEmpty(userData, root, fs).catch(() => undefined)
+    await removeIfEmpty(root, fs).catch(() => undefined)
   }
   let returnedCopiesRemoved = true
   if (!hasGate) {
@@ -421,15 +354,15 @@ export async function sweepLeftovers(userData: string, fs: RecoveryFs = nodeFs):
     for (const entry of preserved) {
       if (!entry.endsWith(restoredSuffix) || !isUuid(entry.slice(0, -restoredSuffix.length)))
         continue
-      await remove(userData, join(preservedRoot(userData), entry), fs).catch(() => {
+      await remove(join(preservedRoot(userData), entry), fs).catch(() => {
         returnedCopiesRemoved = false
       })
     }
-    await removeIfEmpty(userData, preservedRoot(userData), fs).catch(() => undefined)
+    await removeIfEmpty(preservedRoot(userData), fs).catch(() => undefined)
   }
   for (const entry of await entriesOf(recoveryDir(userData))) {
     if (isRecordLeftover(entry)) {
-      await remove(userData, join(recoveryDir(userData), entry), fs).catch(() => undefined)
+      await remove(join(recoveryDir(userData), entry), fs).catch(() => undefined)
     }
   }
   return returnedCopiesRemoved

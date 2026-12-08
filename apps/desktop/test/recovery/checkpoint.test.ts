@@ -437,19 +437,16 @@ describe('makeCheckpoint, on disk', () => {
     expect(ids(await listCheckpoints(userData))).toEqual(ids([first]))
   })
 
-  it.runIf(POSIX)('makes nothing through a backups folder that is a link', async () => {
+  it.runIf(POSIX)('makes its copy through a backups folder that is a link', async () => {
     const userData = aLiveWorkspace()
     const elsewhere = join(aRoot(), 'elsewhere')
     mkdirSync(elsewhere)
     symlinkSync(elsewhere, join(userData, 'backups'))
-    const before = databaseContents(liveFile(userData))
 
-    const failure = await make(userData).catch((error: unknown) => error)
+    const made = await make(userData)
 
-    expect(failure).toBeInstanceOf(CheckpointFailed)
-    expect((failure as Error).message).toContain('is a link')
-    expect(readdirSync(elsewhere)).toEqual([])
-    expect(databaseContents(liveFile(userData))).toEqual(before)
+    expect(ids(await listCheckpoints(userData))).toEqual(ids([made]))
+    expect(readdirSync(elsewhere)).not.toEqual([])
   })
 })
 

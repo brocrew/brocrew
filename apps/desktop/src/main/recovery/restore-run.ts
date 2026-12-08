@@ -17,7 +17,6 @@ import {
 } from './contract'
 import { inRollbackMode, migrationsOf } from './database-facts'
 import {
-  assertOwnedPathsAreReal,
   copyDurably,
   errorCode,
   remove,
@@ -94,7 +93,6 @@ export function startedRun(
 export async function publish(run: Run, step: Step): Promise<void> {
   run.journal = { ...run.journal, step }
   const path = journalFile(run.userData)
-  await assertOwnedPathsAreReal(run.userData, [path], run.fs)
   await writeAtomically(path, serializeJournal(run.journal), run.fs)
 }
 
@@ -115,8 +113,8 @@ function participantNamed(run: Run, live: string): Participant {
 
 export async function stage(run: Run, manifest: CheckpointManifest): Promise<void> {
   const { userData, fs } = run
-  await ownedFolder(userData, stagedRoot(userData), fs)
-  await ownedFolder(userData, stagedDir(userData, run.journal.id), fs)
+  await ownedFolder(stagedRoot(userData), fs)
+  await ownedFolder(stagedDir(userData, run.journal.id), fs)
   for (const participant of run.journal.participants) {
     if (!participant.becomes.present) continue
     const source =
@@ -124,7 +122,6 @@ export async function stage(run: Run, manifest: CheckpointManifest): Promise<voi
         ? checkpointDatabase(userData, manifest.id)
         : join(checkpointDir(userData, manifest.id), participant.live)
     const copy = pathOf(userData, participant, 'incoming')
-    await assertOwnedPathsAreReal(userData, [source, copy], fs)
     if (!(await pathExists(source, fs))) refuse(FAILED_CHECK)
     if (participant.role === 'database' && manifest.database.compression === 'gzip') {
       const compressed = await contentAt(source, fs)
@@ -158,10 +155,10 @@ export async function stage(run: Run, manifest: CheckpointManifest): Promise<voi
 export async function abandon(run: Run): Promise<void> {
   const { userData, fs } = run
   try {
-    await remove(userData, stagedDir(userData, run.journal.id), fs)
-    await removeIfEmpty(userData, stagedRoot(userData), fs)
+    await remove(stagedDir(userData, run.journal.id), fs)
+    await removeIfEmpty(stagedRoot(userData), fs)
     await removeTheJournal(run)
-    await removeIfEmpty(userData, recoveryDir(userData), fs)
+    await removeIfEmpty(recoveryDir(userData), fs)
   } catch {
     // The journal stays, and the next recovery undoes what is left.
   }
@@ -182,7 +179,6 @@ export function gateFor(journal: RestoreJournal, checkpointCreatedAt: string): H
 
 export async function writeTheGate(run: Run, gate: HistoryOnlyGate): Promise<void> {
   const path = gateFile(run.userData)
-  await assertOwnedPathsAreReal(run.userData, [path], run.fs)
   await writeAtomically(path, serializeGate(gate), run.fs)
 }
 
@@ -203,7 +199,6 @@ async function move(run: Run, participant: Participant, from: Place, to: Place):
   const { userData, fs } = run
   const source = pathOf(userData, participant, from)
   const target = pathOf(userData, participant, to)
-  await assertOwnedPathsAreReal(userData, [source, target], fs)
   if (await pathExists(target, fs)) {
     throw new Error(`${target} is already there, so BroCrew did not move ${source} onto it`)
   }
@@ -262,8 +257,8 @@ type Outcome =
 export async function forward(run: Run): Promise<Outcome> {
   run.hooks.beforeStep('moving')
   try {
-    await ownedFolder(run.userData, preservedRoot(run.userData), run.fs)
-    await ownedFolder(run.userData, asideFolder(run), run.fs)
+    await ownedFolder(preservedRoot(run.userData), run.fs)
+    await ownedFolder(asideFolder(run), run.fs)
     for (const participant of leavingOrder(run.journal.participants)) {
       if (run.where.get(participant.live) !== 'before') continue
       if (participant.was.present) await move(run, participant, 'live', 'aside')
@@ -300,13 +295,13 @@ export async function forward(run: Run): Promise<Outcome> {
   run.hooks.beforeStep('done')
   const { userData, fs } = run
   if (run.journal.kind === 'restore') {
-    await remove(userData, stagedDir(userData, run.journal.id), fs)
-    await removeIfEmpty(userData, stagedRoot(userData), fs)
+    await remove(stagedDir(userData, run.journal.id), fs)
+    await removeIfEmpty(stagedRoot(userData), fs)
     await syncFolder(recoveryDir(userData), fs)
   } else {
-    await remove(userData, gateFile(userData), fs)
+    await remove(gateFile(userData), fs)
     await syncFolder(recoveryDir(userData), fs)
-    await removeIfEmpty(userData, preservedDir(userData, run.journal.id), fs)
+    await removeIfEmpty(preservedDir(userData, run.journal.id), fs)
   }
   run.hooks.afterStep('done')
   await publish(run, 'done')
@@ -324,8 +319,8 @@ export async function back(run: Run, undoing?: unknown): Promise<void> {
       if (participant.becomes.present) {
         // A restore's staged folder may be gone already; the installed file goes back into it.
         const waiting = dirname(pathOf(userData, participant, 'incoming'))
-        await ownedFolder(userData, dirname(waiting), fs)
-        await ownedFolder(userData, waiting, fs)
+        await ownedFolder(dirname(waiting), fs)
+        await ownedFolder(waiting, fs)
         await move(run, participant, 'live', 'incoming')
       }
       run.where.set(participant.live, 'aside')
@@ -345,21 +340,21 @@ export async function back(run: Run, undoing?: unknown): Promise<void> {
 
   run.hooks.beforeStep('done')
   if (run.journal.kind === 'restore') {
-    await remove(userData, stagedDir(userData, run.journal.id), fs)
-    await removeIfEmpty(userData, stagedRoot(userData), fs)
-    await remove(userData, gateFile(userData), fs)
+    await remove(stagedDir(userData, run.journal.id), fs)
+    await removeIfEmpty(stagedRoot(userData), fs)
+    await remove(gateFile(userData), fs)
     await syncFolder(recoveryDir(userData), fs)
   }
-  await removeIfEmpty(userData, asideFolder(run), fs)
-  await removeIfEmpty(userData, preservedRoot(userData), fs)
+  await removeIfEmpty(asideFolder(run), fs)
+  await removeIfEmpty(preservedRoot(userData), fs)
   run.hooks.afterStep('done')
   await removeTheJournal(run)
-  if (run.journal.kind === 'restore') await removeIfEmpty(userData, recoveryDir(userData), fs)
+  if (run.journal.kind === 'restore') await removeIfEmpty(recoveryDir(userData), fs)
   run.tick()
 }
 
 async function removeTheJournal(run: Run): Promise<void> {
-  await remove(run.userData, journalFile(run.userData), run.fs)
+  await remove(journalFile(run.userData), run.fs)
   await syncFolder(recoveryDir(run.userData), run.fs)
   await sweepLeftovers(run.userData, run.fs)
 }

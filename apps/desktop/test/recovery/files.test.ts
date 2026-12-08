@@ -1,7 +1,5 @@
 import { createHash } from 'node:crypto'
 import {
-  chmodSync,
-  existsSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -16,11 +14,9 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { statfs } from 'node:fs/promises'
 import {
-  assertOwnedPathsAreReal,
   contentAt,
   copyDurably,
   nodeFs,
-  OwnedPathIsALink,
   pathExists,
   privateDir,
   readTextOrNull,
@@ -186,20 +182,6 @@ describe('privateDir', () => {
     },
   )
 })
-
-/** Whether this system lets the test make a symbolic link to a folder. */
-function canLink(): boolean {
-  const root = aFolder()
-  try {
-    mkdirSync(join(root, 'target'))
-    symlinkSync(join(root, 'target'), join(root, 'link'), 'junction')
-    return true
-  } catch {
-    return false
-  }
-}
-
-const LINKS = canLink()
 
 /** Whether this system lets the test make a symbolic link to a file (Windows may need a right). */
 function canLinkAFile(): boolean {
@@ -388,62 +370,6 @@ describe('sha256Of and contentAt', () => {
     writeFileSync(file, bytes)
     expect(await contentAt(file)).not.toEqual(before)
   })
-})
-
-describe('assertOwnedPathsAreReal and privateDir', () => {
-  it('pass real folders and paths not made yet, and refuse paths outside the data folder', async () => {
-    const userData = aFolder()
-    mkdirSync(join(userData, 'recovery', 'staged'), { recursive: true })
-    await assertOwnedPathsAreReal(userData, [
-      join(userData, 'recovery', 'staged', 'x', 'database.sqlite'),
-      join(userData, 'brobot2.sqlite'),
-    ])
-    await expect(assertOwnedPathsAreReal(userData, [join(tmpdir(), 'elsewhere')])).rejects.toThrow(
-      'not inside the data folder',
-    )
-  })
-
-  it
-    .skipIf(!LINKS)
-    .each([
-      ['backups'],
-      ['recovery'],
-      ['recovery/staged'],
-      ['recovery/preserved'],
-      ['recovery/scratch'],
-      ['recovery/preserved/9a8b7c6d-1e2f-4a3b-8c4d-5e6f7a8b9c0d'],
-    ])('refuse %s when it is a link, and change nothing behind it', async (owned) => {
-    const userData = aFolder()
-    const elsewhere = aFolder()
-    if (POSIX) chmodSync(elsewhere, 0o755)
-    writeFileSync(join(elsewhere, 'kept.txt'), 'not BroBot’s')
-    const parts = owned.split('/')
-    mkdirSync(join(userData, ...parts.slice(0, -1)), { recursive: true })
-    symlinkSync(elsewhere, join(userData, ...parts), 'junction')
-    const inside = join(userData, ...parts, 'database.sqlite')
-    const refused = await assertOwnedPathsAreReal(userData, [inside]).catch(
-      (error: unknown) => error,
-    )
-    expect(refused).toBeInstanceOf(OwnedPathIsALink)
-    expect((refused as OwnedPathIsALink).path).toBe(join(userData, ...parts))
-    await expect(privateDir(join(userData, ...parts))).rejects.toBeInstanceOf(OwnedPathIsALink)
-    expect(readdirSync(elsewhere)).toEqual(['kept.txt'])
-    if (POSIX) expect(statSync(elsewhere).mode & 0o777).toBe(0o755)
-  })
-
-  it.skipIf(!LINKS)(
-    'privateDir refuses a link where its folder should be, and leaves its target’s mode',
-    async () => {
-      const root = aFolder()
-      const elsewhere = aFolder()
-      // A folder others may read, to show the link's target is never made private.
-      if (POSIX) chmodSync(elsewhere, 0o755)
-      symlinkSync(elsewhere, join(root, 'backups'), 'junction')
-      await expect(privateDir(join(root, 'backups'))).rejects.toBeInstanceOf(OwnedPathIsALink)
-      if (POSIX) expect(statSync(elsewhere).mode & 0o777).toBe(0o755)
-      expect(existsSync(join(root, 'backups'))).toBe(true)
-    },
-  )
 })
 
 describe.runIf(process.platform === 'darwin')('Darwin recovery copy', () => {

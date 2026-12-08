@@ -6,14 +6,7 @@ import { join } from 'node:path'
 import type { RetainedRecoveryCopy } from '../../shared/recovery-retention'
 import type { HostGateVerdict } from '../one-host-gate'
 import type { BuildMigration } from './database-facts'
-import {
-  assertOwnedPathsAreReal,
-  nodeFs,
-  pathExists,
-  readTextOrNull,
-  writeAtomically,
-  type RecoveryFs,
-} from './files'
+import { nodeFs, pathExists, readTextOrNull, writeAtomically, type RecoveryFs } from './files'
 import {
   COPY_FILE,
   MANIFEST_FILE,
@@ -83,7 +76,6 @@ export async function prune(
   let folders: InBackups[]
   let workspace: WorkspaceIdOnDisk
   try {
-    await assertOwnedPathsAreReal(userData, [], fs)
     if ((await pathExists(gateFile(userData), fs)) || (await pathExists(journalFile(userData), fs)))
       return notThisTime('A restore is in progress.')
     folders = await foldersInBackups(userData, fs)
@@ -264,7 +256,6 @@ async function readRetentionReceipt(
   fs: RecoveryFs,
 ): Promise<RetentionReceipt | null> {
   const path = join(backupsDir(userData), RETENTION_FILE)
-  await assertOwnedPathsAreReal(userData, [path, workspaceIdFile(userData)], fs)
   const text = await readTextOrNull(path, fs)
   if (text === null) return null
   const value = JSON.parse(text) as Partial<RetentionReceipt> | null
@@ -295,7 +286,6 @@ export async function recordSuccessfulStart(
 ): Promise<void> {
   if (options.ownership !== 'sole' || options.currentAppVersion === undefined) return
   const fs = options.fs ?? nodeFs
-  await assertOwnedPathsAreReal(userData, [], fs)
   if ((await pathExists(gateFile(userData), fs)) || (await pathExists(journalFile(userData), fs)))
     return
   const workspace = await readWorkspaceId(userData, fs)
@@ -315,7 +305,6 @@ export async function recordSuccessfulStart(
     successfulStarts: 1,
   }
   const path = join(backupsDir(userData), RETENTION_FILE)
-  await assertOwnedPathsAreReal(userData, [path], fs)
   await writeAtomically(path, JSON.stringify(receipt) + '\n', fs)
 }
 
@@ -344,7 +333,6 @@ export async function retainedCopyInfo(
   options: PruneOptions,
 ): Promise<RetainedRecoveryCopy | null> {
   const fs = options.fs ?? nodeFs
-  await assertOwnedPathsAreReal(userData, [], fs)
   await readRetentionReceipt(userData, fs)
   const workspace = await readWorkspaceId(userData, fs)
   const deletion = await readCheckpointDeletion(
@@ -384,7 +372,6 @@ export async function deleteRetainedCopy(
   if (options.ownership !== 'sole' || !isUuid(id)) return false
   const fs = options.fs ?? nodeFs
   try {
-    await assertOwnedPathsAreReal(userData, [], fs)
     if ((await pathExists(gateFile(userData), fs)) || (await pathExists(journalFile(userData), fs)))
       return false
     const folders = await foldersInBackups(userData, fs)
@@ -425,7 +412,6 @@ export async function deleteRetainedCopy(
       return false
     const runningVersion = options.currentAppVersion ?? copy.manifest.madeBy.appVersion
     if (!receipt || receipt.appVersion !== runningVersion) return false
-    await assertOwnedPathsAreReal(userData, [copy.folder], fs)
     await finishCheckpointDeletion(userData, await beginCheckpointDeletion(userData, copy, fs), fs)
     return true
   } catch {

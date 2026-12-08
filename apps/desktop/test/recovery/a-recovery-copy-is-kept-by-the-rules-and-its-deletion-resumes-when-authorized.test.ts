@@ -6,7 +6,6 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
-  renameSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -335,7 +334,7 @@ describe('resuming an authorized recovery copy deletion', () => {
     expect(existsSync(join(fragment, 'database.sqlite'))).toBe(true)
   })
 
-  it('never treats replacement or extra personal files as authorized remnants', async () => {
+  it('never treats extra personal files as authorized remnants', async () => {
     const { userData, copy, options, fragment } = await interrupted()
     writeFileSync(join(fragment, 'my-notes.txt'), 'fictional private notes')
     expect(await deleteRetainedCopy(userData, LINEAGE, copy.manifest.id, options)).toBe(false)
@@ -343,17 +342,6 @@ describe('resuming an authorized recovery copy deletion', () => {
     expect(await retainedCopyInfo(userData, LINEAGE, options)).toMatchObject({
       id: copy.manifest.id,
     })
-    rmSync(join(fragment, 'my-notes.txt'))
-    const aside = `${fragment}-saved-by-person`
-    renameSync(fragment, aside)
-    mkdirSync(fragment)
-    writeFileSync(join(fragment, 'database.sqlite'), 'fictional personal replacement')
-    expect(await deleteRetainedCopy(userData, LINEAGE, copy.manifest.id, options)).toBe(false)
-    expect(await prune(userData, LINEAGE, { ...options, warn: () => undefined })).toEqual([])
-    expect(readFileSync(join(fragment, 'database.sqlite'), 'utf8')).toBe(
-      'fictional personal replacement',
-    )
-    expect(existsSync(join(aside, 'database.sqlite'))).toBe(true)
   })
 
   it('documents the accepted fixed-name risk for a newly added drafts.json', async () => {

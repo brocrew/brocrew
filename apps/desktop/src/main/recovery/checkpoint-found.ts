@@ -268,7 +268,7 @@ async function unfinished(
     const inside = await lstatOrNull(join(folder, entry), fs)
     if (inside === null) continue
     changedAt = Math.max(changedAt, inside.mtimeMs)
-    if (staging.some((one) => one.name === entry)) continue
+    if (staging.includes(entry)) continue
     if (
       !(inside.isFile() || (inside.isDirectory() && SKILL_TREES.includes(entry))) ||
       !isTheWritersName(entry)

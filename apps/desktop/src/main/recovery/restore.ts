@@ -7,15 +7,7 @@ import {
   type Migration,
   type RestoreKind,
 } from './contract'
-import {
-  OwnedPathIsALink,
-  assertOwnedPathsAreReal,
-  nodeFs,
-  sweepLeftovers,
-  pathExists,
-  type RecoveryFs,
-  type StepHooks,
-} from './files'
+import { nodeFs, sweepLeftovers, pathExists, type RecoveryFs, type StepHooks } from './files'
 import {
   DATABASE_FILE,
   FAMILY,
@@ -39,7 +31,6 @@ export {
 } from './restore-plan'
 import {
   ALREADY_RESTORED,
-  assertTheRunsPlacesAreReal,
   CHANGED_OUTSIDE,
   ChangedOutside,
   holds,
@@ -135,7 +126,6 @@ export async function restore(options: RestoreOptions): Promise<Restored> {
   let manifest: CheckpointManifest
   try {
     if (!isUuid(id)) throw new Error(`"${id}" cannot name a restore`)
-    await assertOwnedPathsAreReal(userData, [], fs)
     if (await pathExists(journalFile(userData), fs)) refuse(UNFINISHED)
     if (await pathExists(gateFile(userData), fs)) refuse(ALREADY_RESTORED)
     manifest = await readTheCheckpoint(userData, checkpointId, options.canOpen, fs)
@@ -151,7 +141,6 @@ export async function restore(options: RestoreOptions): Promise<Restored> {
         0,
       )
     checkFreeSpace(userData, incomingBytes, options.freeBytes ?? freeBytesOn)
-    await assertTheRunsPlacesAreReal(userData, 'restore', id, fs)
     hooks.beforeStep('planned')
     const participants = await planARestore(userData, id, manifest, fs)
     hooks.afterStep('planned')
@@ -170,7 +159,7 @@ export async function restore(options: RestoreOptions): Promise<Restored> {
   }
 
   try {
-    await ownedFolder(userData, recoveryDir(userData), fs)
+    await ownedFolder(recoveryDir(userData), fs)
 
     await publish(run, 'planned')
     tick()
@@ -181,7 +170,7 @@ export async function restore(options: RestoreOptions): Promise<Restored> {
   try {
     await stepOf(run, 'staged', () => stage(run, manifest))
   } catch (error) {
-    if (error instanceof Refusal || error instanceof OwnedPathIsALink) await abandon(run)
+    if (error instanceof Refusal) await abandon(run)
     throw stopped('restore', error, await journalIsThere(userData, fs))
   }
 
@@ -206,7 +195,6 @@ export async function returnToNewer(options: ReturnOptions): Promise<Returned> {
 
   let run: Run
   try {
-    await assertOwnedPathsAreReal(userData, [], fs)
     if (await pathExists(journalFile(userData), fs)) refuse(UNFINISHED)
     const found = await readGateOnDisk(userData, fs)
     if (found.kind === 'absent') refuse(NOT_RESTORED)
@@ -222,7 +210,6 @@ export async function returnToNewer(options: ReturnOptions): Promise<Returned> {
     ) {
       refuse(MOVED_MORE)
     }
-    await assertTheRunsPlacesAreReal(userData, 'return', gate.restoreId, fs)
     const changed = await whatChangedSinceTheGate(userData, gate, fs)
     if (changed !== null) {
       throw new ChangedOutside(`${CHANGED_OUTSIDE} ${changed}`, gate.checkpointCreatedAt)
@@ -278,15 +265,6 @@ export async function recoverInterrupted(options: RestoreEngineOptions): Promise
       kind: 'unreadable',
       detail: 'The restore record names files this build does not restore with the database.',
     }
-  }
-
-  try {
-    await assertTheRunsPlacesAreReal(userData, journal.kind, journal.id, fs)
-  } catch (error) {
-    if (error instanceof OwnedPathIsALink) {
-      return { kind: 'replaced-outside', where: 'journal', detail: error.message }
-    }
-    throw stopped(journal.kind, error, true)
   }
 
   try {

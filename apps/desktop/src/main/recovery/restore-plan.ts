@@ -2,7 +2,7 @@
  * What a restore or return reads and checks before it moves anything: the copy's record, the
  * plan, the places, and the sentences a refusal says. Split out of restore.ts as a pure move.
  */
-import { dirname, join } from 'node:path'
+import { dirname } from 'node:path'
 import type { HistoryOnlyGate, InstalledFile, ProgressListener } from '../../shared/recovery'
 import {
   parseGate,
@@ -19,8 +19,6 @@ import {
   type RestoreKind,
 } from './contract'
 import {
-  OwnedPathIsALink,
-  assertOwnedPathsAreReal,
   nodeFs,
   pathExists,
   privateDir,
@@ -34,8 +32,6 @@ import {
 import {
   DATABASE_FILE,
   FAMILY,
-  checkpointDatabase,
-  checkpointDir,
   databaseFile,
   fromRecorded,
   gateFile,
@@ -157,7 +153,6 @@ export function stopped(during: RestoreKind, error: unknown, journalLeft: boolea
   if (error instanceof RestoreStopped) return error
   if (
     error instanceof Refusal ||
-    error instanceof OwnedPathIsALink ||
     error instanceof ChangedOutside ||
     error instanceof CannotPutBack
   ) {
@@ -266,25 +261,7 @@ function stateOf(content: Content): FileState | null {
   return content.kind === 'file' ? { present: true, sha256: content.sha256 } : null
 }
 
-export async function assertTheRunsPlacesAreReal(
-  userData: string,
-  kind: RestoreKind,
-  id: string,
-  fs: RecoveryFs,
-): Promise<void> {
-  const places = PARTICIPANT_NAMES.flatMap((live) => {
-    const { aside, incoming } = participantPlaces(kind, id, live)
-    return [fromRecorded(userData, aside), fromRecorded(userData, incoming)]
-  })
-  await assertOwnedPathsAreReal(
-    userData,
-    [journalFile(userData), gateFile(userData), ...places],
-    fs,
-  )
-}
-
-export async function ownedFolder(userData: string, folder: string, fs: RecoveryFs): Promise<void> {
-  await assertOwnedPathsAreReal(userData, [folder], fs)
+export async function ownedFolder(folder: string, fs: RecoveryFs): Promise<void> {
   await privateDir(folder, fs)
   await syncFolder(dirname(folder), fs)
 }
@@ -296,16 +273,6 @@ export async function readTheCheckpoint(
   fs: RecoveryFs,
 ): Promise<CheckpointManifest> {
   if (!isUuid(checkpointId)) refuse(NO_SUCH_COPY)
-  const folder = checkpointDir(userData, checkpointId)
-  await assertOwnedPathsAreReal(
-    userData,
-    [
-      manifestFile(userData, checkpointId),
-      checkpointDatabase(userData, checkpointId),
-      ...WITH_THE_DATABASE.map((name) => join(folder, name)),
-    ],
-    fs,
-  )
   const text = await readTextOrNull(manifestFile(userData, checkpointId), fs)
   if (text === null) refuse(NO_SUCH_COPY)
   const parsed = parseManifest(text)

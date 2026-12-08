@@ -6,7 +6,6 @@ import { basename, dirname, join } from 'node:path'
 import { freeBytesOn } from '../archive/native-file'
 import type { Migration } from './contract'
 import {
-  assertOwnedPathsAreReal,
   errorCode,
   nodeFs,
   privateDir,
@@ -253,7 +252,6 @@ async function throughScratch(
 ): Promise<MigrationsRead> {
   const { file, holding } = toRead
   const folder = join(scratchDir(userData), randomUUID())
-  await assertOwnedPathsAreReal(userData, [folder], fs)
   try {
     await privateDir(recoveryDir(userData), fs)
     await privateDir(scratchDir(userData), fs)
@@ -333,7 +331,6 @@ async function copyWithCloneAdapter(
 
 async function removeScratch(userData: string, folder: string, fs: RecoveryFs): Promise<void> {
   try {
-    await assertOwnedPathsAreReal(userData, [folder], fs)
     await retrying(() => fs.rm(folder, { recursive: true, force: true }))
     for (const emptied of [scratchDir(userData), recoveryDir(userData)]) {
       await fs.rmdir(emptied)
