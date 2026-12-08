@@ -600,7 +600,7 @@ export type RuntimeCommand =
    * ⛔ **A second read rather than a field on `agentInstructions`**, and the reason is on this
    * wire rather than in the popup: {@link RuntimeCommand} `instructAgent` answers an
    * `AgentInstructionsReading` too, so folding a memory store into that type would make every rule
-   * a person saves walk two provider homes. ⚑ `shared/agent-memory.ts` argues it in full.
+   * a person saves walk two provider homes.
    *
    * ⚠️ **It is LIVE, and that is the whole point.** `SessionInstructions.agentMemory` is what a
    * conversation was given at its launch; this is what is in the store when the popup opens —
