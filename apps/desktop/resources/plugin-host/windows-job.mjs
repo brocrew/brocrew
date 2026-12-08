@@ -18,12 +18,16 @@ function cacheFile(folder, script) {
   return join(folder, `job-${createHash('sha256').update(script).digest('hex').slice(0, 32)}.dll`)
 }
 
-/** Recover the whole recorded job, including descendants, after its owner has exited. */
-export function recoverWindowsJob(name, cache) {
+/**
+ * Recover the whole recorded job, including descendants, after its owner has exited. `scripts` is
+ * the runtime folder holding `windows-job.ps1`: the plugin service runs this from a bundle, where
+ * no file of this module's own lies beside it.
+ */
+export function recoverWindowsJob(name, cache, scripts) {
   const program = powershellPath()
   if (!program || !/^Local\\BroCrew\.Plugin\.[a-f0-9-]{36}$/.test(name))
     return Promise.resolve(false)
-  const script = readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'windows-job.ps1'))
+  const script = readFileSync(join(scripts, 'windows-job.ps1'))
   return new Promise((resolve) => {
     execFile(
       program,

@@ -245,6 +245,8 @@ async function census(root: string, identify = identity): Promise<Census> {
 
 export interface RecoveryObservation {
   previous: OwnerRecord | null
+  /** The verified runtime folder whose `windows-job.ps1` recovers a recorded Windows job. */
+  jobScripts?: string
   /** Trusted tests may substitute the native observation, never workspace or plugin input. */
   readBootWitness?: () => Promise<unknown>
   /** Native identity seam for trusted fictional-volume tests; never a plugin setting. */
@@ -329,7 +331,11 @@ async function hasExitReceipt(root: string, runId: string): Promise<boolean> {
  *   unresolved. On Windows job-ready.json records the job assigned before admission; recovery
  *   ends and observes that whole job rather than treating its server as a process tree.
  */
-async function proveRunStopped(root: string, runId: string): Promise<boolean> {
+async function proveRunStopped(
+  root: string,
+  runId: string,
+  jobScripts: string | undefined,
+): Promise<boolean> {
   const run = join(root, 'host/runs', runId)
   if (!(await exists(join(run, 'process.json')))) return true
   const record = await readRunFile(root, runId, 'process.json', processRecord)
@@ -338,7 +344,12 @@ async function proveRunStopped(root: string, runId: string): Promise<boolean> {
     const assigned = await readRunFile(root, runId, 'job-ready.json', assignedJob)
     if (
       !assigned ||
-      !(await recoverWindowsJob(assigned.job.name, await privateChild(root, 'host/keeper')))
+      !jobScripts ||
+      !(await recoverWindowsJob(
+        assigned.job.name,
+        await privateChild(root, 'host/keeper'),
+        jobScripts,
+      ))
     )
       return false
   } else if (!(await stopGroups(new Map(record.groups)))) return false
@@ -441,7 +452,10 @@ export async function previousRunsProvenStopped(
     let covered = await census(root)
     const unresolved = new Set<string>()
     for (const run of covered)
-      if (!(await hasExitReceipt(root, run.id)) && !(await proveRunStopped(root, run.id)))
+      if (
+        !(await hasExitReceipt(root, run.id)) &&
+        !(await proveRunStopped(root, run.id, observation?.jobScripts))
+      )
         unresolved.add(run.id)
     if (!unresolved.size) {
       // Every earlier run is proven and no comparison follows, so their folders can go.

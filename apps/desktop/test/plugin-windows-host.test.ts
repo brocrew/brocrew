@@ -144,7 +144,9 @@ describe.runIf(process.platform === 'win32')('the plugin host on Windows', () =>
           expect(await keeper.count()).toBe(2)
         }
         if (state === 'closed') expect(await keeper.end()).toBe(true)
-        expect(await recoverWindowsJob(name, cache)).toBe(true)
+        expect(
+          await recoverWindowsJob(name, cache, resolve(__dirname, '../resources/plugin-host')),
+        ).toBe(true)
         if (member) expect(running(member.pid!)).toBe(false)
         if (descendant) expect(running(descendant)).toBe(false)
         if (state !== 'closed') expect(await keeper.count()).toBe(0)

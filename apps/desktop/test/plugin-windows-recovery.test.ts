@@ -6,7 +6,9 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { previousRunsProvenStopped } from '../src/main/plugins/supervisor/recovery-proof'
 
 const native = vi.hoisted(() => ({
-  recover: vi.fn<(name: string, cache: string) => Promise<boolean>>(async () => true),
+  recover: vi.fn<(name: string, cache: string, scripts: string) => Promise<boolean>>(
+    async () => true,
+  ),
 }))
 vi.mock('../resources/plugin-host/windows-job.mjs', async (original) => ({
   ...(await original<typeof import('../resources/plugin-host/windows-job.mjs')>()),
@@ -61,12 +63,14 @@ it.each(['missing', 'failed'])(
     expect(
       await previousRunsProvenStopped(root, {
         previous: null,
+        jobScripts: 'C:\\fictional\\runtime',
         readBootWitness: reboot,
         onRebootRequired: reboot,
       }),
     ).toBe(true)
     expect(native.recover).toHaveBeenCalledOnce()
     expect(native.recover.mock.calls[0]?.[0]).toBe((job.job as { name: string }).name)
+    expect(native.recover.mock.calls[0]?.[2]).toBe('C:\\fictional\\runtime')
     expect(reboot).not.toHaveBeenCalled()
     // A run with a process record goes only once its exit receipt is written.
     expect(await readdir(join(root, 'host/runs'))).toEqual([])
@@ -75,7 +79,9 @@ it.each(['missing', 'failed'])(
 
 it('keeps a Windows run unresolved when the native job cannot be stopped and observed empty', async () => {
   native.recover.mockResolvedValue(false)
-  expect(await previousRunsProvenStopped(root)).toBe(false)
+  expect(
+    await previousRunsProvenStopped(root, { previous: null, jobScripts: 'C:\\fictional' }),
+  ).toBe(false)
   expect(native.recover).toHaveBeenCalledOnce()
   await expect(readFile(join(run, 'exit.json'))).rejects.toMatchObject({ code: 'ENOENT' })
 })

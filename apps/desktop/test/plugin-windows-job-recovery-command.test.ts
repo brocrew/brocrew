@@ -1,3 +1,4 @@
+import { resolve } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { recoverWindowsJob } from '../resources/plugin-host/windows-job.mjs'
 
@@ -35,7 +36,8 @@ it.each(['gone', 'alive', 'stderr', 'exit'])(
     if (result === 'stderr') native.stderr = 'Fictional native failure'
     if (result === 'exit') native.error = new Error('Fictional native nonzero exit')
     const name = 'Local\\BroCrew.Plugin.11111111-1111-4111-8111-111111111111'
-    expect(await recoverWindowsJob(name, '/fictional/keeper')).toBe(result === 'gone')
+    const scripts = resolve(__dirname, '../resources/plugin-host')
+    expect(await recoverWindowsJob(name, '/fictional/keeper', scripts)).toBe(result === 'gone')
     const [, args, options] = native.exec.mock.calls[0] as [
       string,
       string[],
