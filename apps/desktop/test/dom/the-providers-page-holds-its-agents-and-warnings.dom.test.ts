@@ -18,9 +18,9 @@ afterEach(async () => {
   await page.viewport(ORIGINAL.width, ORIGINAL.height)
 })
 
-/** Five agents on Claude's subscription, one working and the rest waiting on someone. */
-const agents = (working = true): RunningConversation[] =>
-  Array.from({ length: 5 }, (_, index) => ({
+/** Agents on Claude's subscription, one working and the rest waiting on someone. */
+const agents = (working = true, count = 5): RunningConversation[] =>
+  Array.from({ length: count }, (_, index) => ({
     sessionId: `fictional-${index}`,
     provider: 'claude',
     connectionId: 'claude:sign-in',
@@ -30,12 +30,16 @@ const agents = (working = true): RunningConversation[] =>
         : { is: 'waiting-on-an-answer', from: 'Ada (the owner of W1.2 · Build the pages)' },
   }))
 
+const idle = (count: number): RunningConversation[] =>
+  agents(false, count).map((row) => ({ ...row, state: { is: 'idle' as const } }))
+
 async function screen(
   warnings: unknown = null,
   noReadings = false,
   width = 1440,
+  height = 900,
 ): Promise<Mounted> {
-  await page.viewport(width, 900)
+  await page.viewport(width, height)
   providersBridge()
   if (noReadings) window.api.runtime.providerUsage = async () => ({ claude: [], codex: [] })
   // A saved key too, so there are two connections to move between.
@@ -48,14 +52,29 @@ async function screen(
   const m = mount(
     SettingsScreen,
     { capabilities: null, warnings, clock: Date.now() },
-    { width, height: 900 },
+    { width, height },
   )
   await vi.waitFor(() => expect(m.all('provider-connection').length).toBeGreaterThan(0))
   return m
 }
 const inBody = <T extends HTMLElement = HTMLElement>(cy: string): T | null =>
   document.querySelector<T>(`[data-cy="${cy}"]`)
-const rows = (scope: Element) => scope.querySelectorAll('button[data-cy^="usage-row-"]')
+/** The rows a person sees: one with no room is behind "N more". */
+const rows = (scope: Element) =>
+  [...scope.querySelectorAll<HTMLElement>('button[data-cy^="usage-row-"]')].filter(
+    (row) => getComputedStyle(row).visibility !== 'hidden',
+  )
+
+/** What the open connection draws of ten agents, once the drawing has settled. */
+async function drawn(m: Mounted, list: RunningConversation[]) {
+  railFacts().update({ runningConversations: list })
+  await vi.waitFor(() => expect(rows(m.q('connection-working')).length).toBeGreaterThan(0))
+  await new Promise((done) => setTimeout(done, 200))
+  const area = m.q('connection-working')
+  const seen = rows(area)
+  const more = area.querySelector<HTMLElement>('[data-cy="connection-more-agents"]')
+  return { area, seen, more }
+}
 
 it('warns on the tile of a provider that reported a stop, with no usage reading', async () => {
   const stop = {
@@ -67,22 +86,49 @@ it('warns on the tile of a provider that reported a stop, with no usage reading'
   expect(m.q('provider-tile-claude').textContent).not.toContain('at its limit')
 })
 
-it('shows three agents on a connection, and all of them in a drawer', async () => {
-  const m = await screen()
-  railFacts().update({ runningConversations: agents() })
-  await vi.waitFor(() => expect(inBody('connection-more-agents')).not.toBeNull())
-  const box = m.q('connection-working')
-  expect(rows(box)).toHaveLength(3)
-  expect(inBody('connection-more-agents')!.textContent?.trim()).toBe('2 more')
-  inBody('connection-more-agents')!.click()
-  await vi.waitFor(() => expect(inBody('connection-agents-drawer')).not.toBeNull())
-  expect(rows(inBody('connection-agents-drawer')!)).toHaveLength(5)
+it.each([
+  [800, 900],
+  [1024, 900],
+  [1440, 900],
+  [1728, 1117],
+  [2560, 1440],
+])(
+  'shows every agent row that fits, with "N more" directly under the last, at %i × %i',
+  async (width, height) => {
+    const m = await screen(null, false, width, height)
+    const { area, seen, more } = await drawn(m, idle(40))
+    expect(seen.length).toBeGreaterThan(3)
+    const last = seen.at(-1)!.getBoundingClientRect().bottom
+    expect(more!.textContent?.trim()).toBe(`${40 - seen.length} more`)
+    expect(more!.getBoundingClientRect().top - last).toBeGreaterThanOrEqual(-1)
+    expect(more!.getBoundingClientRect().top - last).toBeLessThanOrEqual(12)
+    // Nothing is cut and nothing scrolls.
+    const box = area.querySelector<HTMLElement>('.shown')!
+    expect(box.scrollHeight).toBeLessThanOrEqual(box.clientHeight + 1)
+    expect(more!.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+      box.getBoundingClientRect().bottom + 1,
+    )
+    more!.click()
+    await vi.waitFor(() => expect(inBody('connection-agents-drawer')).not.toBeNull())
+    expect(rows(inBody('connection-agents-drawer')!)).toHaveLength(40)
+  },
+)
+
+it('shows more rows in a taller window, and no "N more" when all fit', async () => {
+  const short = (await drawn(await screen(), idle(40))).seen.length
+  unmountAll()
+  railFacts().update({ runningConversations: null })
+  const tall = await screen(null, false, 2560, 1440)
+  expect((await drawn(tall, idle(40))).seen.length).toBeGreaterThan(short)
+  const ten = await drawn(tall, idle(10))
+  expect(ten.seen).toHaveLength(10)
+  expect(ten.more).toBeNull()
 })
 
 it('shows what a waiting agent waits on in full', async () => {
   const m = await screen()
   railFacts().update({ runningConversations: agents() })
-  await vi.waitFor(() => expect(rows(m.q('connection-working'))).toHaveLength(3))
+  await vi.waitFor(() => expect(rows(m.q('connection-working')).length).toBeGreaterThan(2))
   const words = m.q('connection-working').querySelector<HTMLElement>('.standing')!
   expect(words.textContent).toContain('Ada (the owner of W1.2 · Build the pages)')
   // Nothing between the words and their row cuts any of them off.
@@ -95,21 +141,6 @@ it('shows what a waiting agent waits on in full', async () => {
   )
   const box = m.q('connection-working').querySelector<HTMLElement>('.shown')!
   expect(box.scrollHeight).toBeLessThanOrEqual(box.clientHeight + 1)
-})
-
-it('shows three idle agents with "2 more" below them', async () => {
-  const m = await screen()
-  railFacts().update({
-    runningConversations: agents(false).map((row) => ({ ...row, state: { is: 'idle' as const } })),
-  })
-  await vi.waitFor(() => expect(inBody('connection-more-agents')).not.toBeNull())
-  const box = m.q('connection-working').querySelector<HTMLElement>('.shown')!
-  expect(rows(box)).toHaveLength(3)
-  expect(box.scrollHeight).toBeLessThanOrEqual(box.clientHeight + 1)
-  expect(box.contains(inBody('connection-more-agents'))).toBe(false)
-  expect(inBody('connection-more-agents')!.getBoundingClientRect().top).toBeGreaterThanOrEqual(
-    box.getBoundingClientRect().bottom - 1,
-  )
 })
 
 it('shows usage first, then the agents, on a subscription and on a key', async () => {
@@ -157,19 +188,18 @@ it.each([1440, 1024])(
         const box = button.getBoundingClientRect()
         return `${button.textContent?.trim()} at ${Math.round(box.left)},${Math.round(box.top)}`
       })
-    const now = async (list: RunningConversation[], drawn: number) => {
+    const now = async (list: RunningConversation[], some: boolean) => {
       railFacts().update({ runningConversations: list })
-      await vi.waitFor(() => expect(rows(shown())).toHaveLength(drawn))
-      await new Promise((done) => setTimeout(done, 100))
+      await vi.waitFor(() => expect(rows(shown()).length > 0).toBe(some))
+      await new Promise((done) => setTimeout(done, 200))
       return places()
     }
-    const none = await now([], 0)
+    const none = await now([], false)
     expect(none.join()).toContain('Rename')
-    expect(await now(agents(false), 3)).toEqual(none)
-    expect(await now(agents(), 3)).toEqual(none)
-    const idle = agents(false).map((row) => ({ ...row, state: { is: 'idle' as const } }))
-    expect(await now(idle, 3)).toEqual(none)
-    expect(await now([], 0)).toEqual(none)
+    expect(await now(agents(false, 12), true)).toEqual(none)
+    expect(await now(agents(true, 3), true)).toEqual(none)
+    expect(await now(idle(40), true)).toEqual(none)
+    expect(await now([], false)).toEqual(none)
   },
 )
 
@@ -179,7 +209,7 @@ it('keeps the buttons in place while the running list loads', async () => {
   await new Promise((done) => setTimeout(done, 300))
   const before = rename()
   railFacts().update({ runningConversations: agents() })
-  await vi.waitFor(() => expect(rows(m.q('connection-working'))).toHaveLength(3))
+  await vi.waitFor(() => expect(rows(m.q('connection-working')).length).toBeGreaterThan(0))
   expect(rename()).toBeCloseTo(before, 0)
 })
 
@@ -209,7 +239,7 @@ it.each([
     { width: 1440, height: 900 },
   )
   await vi.waitFor(() => expect(m.all('provider-connection').length).toBeGreaterThan(0))
-  railFacts().update({ runningConversations: agents() })
+  railFacts().update({ runningConversations: agents(true, 30) })
   await vi.waitFor(() => expect(inBody(opener)).not.toBeNull())
   inBody(opener)!.click()
   await vi.waitFor(() => expect(inBody(drawer)).not.toBeNull())
