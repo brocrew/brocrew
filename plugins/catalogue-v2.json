@@ -5,30 +5,30 @@
       "id": "chrome",
       "name": "Chrome",
       "description": "Lets agents use Google Chrome with its own separate profiles: read pages, use sites and save downloads.",
-      "version": "0.1.30",
+      "version": "0.1.31",
       "authors": [
         "brocrew"
       ],
       "minAppVersion": "0.2.20",
-      "sourceCommit": "ce939360e8712b364f75b258b9d76fcb196cc80e",
+      "sourceCommit": "fb02327980c9fe76b635e59e07a639360f4a9b4d",
       "targets": [
         {
           "os": "darwin",
           "cpu": "arm64",
-          "url": "https://github.com/brocrew/brocrew-plugin-chrome/releases/download/v0.1.30/chrome-darwin-arm64.tar.gz",
-          "sha256": "bed78aaa212ea894d53a3cba3aeddff563cdbc55f4e530bb322eb12516844791",
-          "bytes": 3830458,
+          "url": "https://github.com/brocrew/brocrew-plugin-chrome/releases/download/v0.1.31/chrome-darwin-arm64.tar.gz",
+          "sha256": "590b1a2e3219e1a52205684035521fcb15832c65da7dc13f0e10eaff902ddb89",
+          "bytes": 3831130,
           "compression": "tar.gz",
-          "manifestSha256": "d49c9624c0d37a5d79afd1531f16f91319eaf75f80c927bbb60251c031876bbd"
+          "manifestSha256": "63c9a694d5a3e3f56deab1b26fbb12c4291755ce631a0b8012d88c17e9518715"
         },
         {
           "os": "win32",
           "cpu": "x64",
-          "url": "https://github.com/brocrew/brocrew-plugin-chrome/releases/download/v0.1.30/chrome-win32-x64.tar.gz",
-          "sha256": "055bfa3c5cea04eb33558f857585679843cca37d8706d1dd3949ed0433cafbf0",
-          "bytes": 4594636,
+          "url": "https://github.com/brocrew/brocrew-plugin-chrome/releases/download/v0.1.31/chrome-win32-x64.tar.gz",
+          "sha256": "6f93d6fcbe71070e0ce48856e75d7d260301dcf31ff4ef913331db6afdc830e3",
+          "bytes": 4595307,
           "compression": "tar.gz",
-          "manifestSha256": "0bd97bd1574ba9db109d4f9e83ff9198adcc414e1c47b92b78b530dbb53efba3"
+          "manifestSha256": "1350d5ec5016c3f07af5019edd1b07b26aba358911c5a98344861ab1d2956d53"
         }
       ]
     },
