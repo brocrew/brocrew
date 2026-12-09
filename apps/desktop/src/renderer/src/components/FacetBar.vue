@@ -11,51 +11,21 @@ import {
   type StateKey,
 } from '../lib/library-filters'
 
-/**
- * **The facet row** (121, to `120` §2/§3) — three identity facets always visible, five state
- * predicates behind a disclosure, and a pinned declaration that the list is narrowed.
- *
- * ## It lives in the sticky head, and that is the design
- *
- * `120` §3: *"a filtered list that looks unfiltered is `086`'s fabricated number in a new hat."*
- * Three layers stop that, and this component is two of them — the row never scrolls away (it is
- * inside `.lib-top`, which does not scroll), active facets take an **accent fill** rather than a
- * quiet pressed state, and a `N match · Clear all` rides the right of the row whenever anything is
- * on, whether the result is bounded or complete.
- *
- * ## ⛔ Never amber
- *
- * `080` reserves amber for the attention channel — a question waiting on the person. A filter is
- * not a question, so the whole surface is blue: `--accent` for on, the ordinary panel ramp for off.
- * The amber on this screen belongs to a ROW asking to be rebuilt, and it stays there.
- *
- * ## Native controls, on purpose
- *
- * The three facets are `<select>`s and the state group is a `<details>`. `120`'s mock draws custom
- * popovers; a custom popover is also an outside-click handler, a focus trap and a keyboard map
- * written by hand, and every one of those is a way for a control to look pressable and not be
- * (`106`). The browser's own disclosure gets all of it right, and `SessionLibrary` already uses one
- * for the skipped-files footnote.
- */
-
 const props = defineProps<{
   filters: LibraryFilters
   profiles?: readonly AgentIdentityName[] | null
-  /** The whole-library tally — where the Provider options come from. Null before the first read. */
+  /** Library-wide tally the Provider options are built from. */
   counts: LibraryCounts | null
-  /** How many rows matched `query ∧ filters`, counted main-side BEFORE the page was sliced. */
+  /** Matches across the whole library, not only the loaded page; null while pending. */
   matched: number | null
-  /**
-   * Whether only archived conversations are shown. Held beside `filters`, because the window
-   * applies it to the rows in hand: main's filters have no key for it.
-   */
+  /** Whether only archived conversations are shown. */
   archived?: boolean
 }>()
 
 const emit = defineEmits<{
   'update:filters': [filters: LibraryFilters]
   'update:archived': [archived: boolean]
-  /** Clear both axes — filters and the search box. The row's own clears are separate (120 §4). */
+  /** Clears the search box as well as the filters. */
   clearAll: []
 }>()
 
@@ -63,21 +33,14 @@ const providers = computed(() => providerOptions(props.counts))
 const active = computed(() => anyFilter(props.filters))
 const states = computed(() => stateCount(props.filters))
 
-/**
- * Set or drop one facet. The empty option is not a value: `''` means "do not narrow by this", and
- * it is sent as an ABSENT key rather than as an empty string, because main-side an absent field is
- * what "unfiltered" means and a `''` provider would match nothing at all.
- */
+/** The empty option deletes the key, since main reads an absent key as unfiltered. */
 function pick(key: 'provider' | 'origin' | 'kind' | 'profileId', value: string): void {
   const next: LibraryFilters = { ...props.filters }
   if (value === '') delete next[key]
-  // The cast is the one place a facet's string becomes its typed value. Every option rendered here
-  // came from a typed list, so the set is closed — and the wire validates it again anyway (ipc.ts).
   else next[key] = value as never
   emit('update:filters', next)
 }
 
-/** Turn one of the five on or off. Off is an absent key, for the same reason as above. */
 function toggle(key: StateKey, on: boolean): void {
   const next: LibraryFilters = { ...props.filters }
   if (on) next[key] = true
@@ -86,11 +49,8 @@ function toggle(key: StateKey, on: boolean): void {
 }
 
 /**
- * Getting OUT of the disclosure — the half a native `<details>` does not do (review).
- *
- * Escape returns focus to the summary, because a control that closes under the cursor and leaves
- * focus on nothing is worse than one that will not close. The outside-press listener exists only
- * while the panel is open, so the page carries no handler for a popover nobody has opened.
+ * Native <details> lacks Escape and outside-press close. Escape refocuses the summary.
+ * The outside-press listener is attached only while the panel is open.
  */
 const stateBox = ref<HTMLDetailsElement | null>(null)
 

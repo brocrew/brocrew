@@ -15,18 +15,11 @@ import {
 import type { FoundMessagePath } from './message-paths'
 
 /**
- * Path-like text in a rendered message: found first, then marked once main said what it is.
- *
- * Only text main answered `found: true` for becomes a control. Everything else, and everything
- * while main has not answered, is the text it always was. The walk is `named-in-a-reply.ts`'s, so
- * `<pre>`, `<a>` and `<button>` are left alone and inline `<code>` is read.
+ * Path-like text in a rendered message. A prose path becomes a control only once main
+ * answers found: true. The walk is named-in-a-reply.ts's: <pre>, <a>, <button> are left.
  */
 
-/**
- * One line of characters that could contain paths, as it is shown. Quotes, brackets and the
- * characters a Windows path cannot hold end it; markdown-it has already turned `&`, `<`, `>` and
- * `"` into entities, which the walk steps around.
- */
+/** markdown-it has already turned &, <, > and " into entities, which the walk steps around. */
 const A_SHOWN_RUN = /[^\t\r\n<>"'`()[\]{}|]+/g
 /** The walk's run: a shown run, joined over any character whose backslash an escape removed. */
 const A_RUN = /(?:[^\t\r\n<>"'`()[\]{}|\uFDD0]|\uFDD0[^\s<>])+/g
@@ -34,7 +27,6 @@ const REMOVED = new RegExp(REMOVED_BACKSLASH, 'g')
 
 /** A run as the agent wrote it: each removed backslash back in its place, at the same length. */
 const asWritten = (run: string): string => run.replace(REMOVED, '\\')
-/** A run as it is shown. */
 const asShown = (run: string): string => run.replace(REMOVED, '')
 const MAX_PREFIXES = 8
 
@@ -48,7 +40,7 @@ const A_DRIVE = /^[A-Za-z]:[\\/][^\\/]/
 const FROM_HOME = /^~[\\/][^\\/]/
 const FROM_ROOT = /^\/[^/]/
 const FROM_HERE = /^\.\.?\/[^/]/
-/** A last segment with an extension (`report.md`, `.env`), or none at all after a closing `/`. */
+/** A last segment with an extension (`report.md`, `.env`). */
 const A_FILE_NAME = /(?:^|\/)[^/]*\.[A-Za-z][A-Za-z0-9_-]*$/
 const A_FOLDER_NAME = /[^/]\/$/
 
@@ -65,8 +57,8 @@ export function pathIn(run: string): { path: string; tail: string } | null {
 
 function isAPath(text: string): boolean {
   const drive = A_DRIVE.test(text)
-  // A colon past a drive letter is a scheme, a `host:path`, an id like `doc:`, a drive-relative
-  // `C:foo` or a stream; main resolves none of them, nor a share, a device path or `//`.
+  // A colon past a drive letter is a scheme, `host:path`, `C:foo` or a stream; none of
+  // these, a share, a device path or `//` is a path here.
   if (text.includes(':', drive ? 2 : 0)) return false
   if (text.startsWith('\\\\') || text.startsWith('//')) return false
   if (/[*?]/.test(text)) return false
@@ -86,7 +78,7 @@ interface PathBudget {
   starts: number
 }
 
-/** Bounded prefixes from each path start; file/folder endings get the first lookup slots. */
+/** Up to eight prefixes per path start, keeping file and folder endings over others. */
 function candidatesIn(run: string, budget: PathBudget): PathCandidate[] {
   if (budget.starts === 0) return []
   const words = /[^ ]+/g
@@ -166,18 +158,18 @@ function placedIn(run: string, budget: PathBudget, writtenBudget: PathBudget): P
   return placed
 }
 
-/** Up to fifty candidates, with complete file/folder endings ahead of other prefixes. */
+/** Local link destinations and file/folder endings come ahead of other prefixes. */
 export function pathsNamedIn(rendered: string): string[] {
   const budget = { starts: MAX_MESSAGE_PATHS }
   const writtenBudget = { starts: MAX_MESSAGE_PATHS }
   const preferred = new Set<string>()
   const other = new Set<string>()
   const links = localLinksIn(rendered)
-  // A link to a file on this computer is asked about by its destination, under the same rules.
+  // A local link is asked about by its destination; a network share is not asked about.
   for (const link of links) {
     if (preferred.size < MAX_MESSAGE_PATHS && !isNetworkPath(link.path)) preferred.add(link.path)
   }
-  // The walk reads the message with each local link held in a slot of its own.
+  // Each local link becomes an empty <a> slot, which the walk skips.
   const html = localSlotsIn(rendered, links)
   markNamesIn(html, {
     pattern: A_RUN,
@@ -195,7 +187,7 @@ export function pathsNamedIn(rendered: string): string[] {
 
 /** What the markup says about where a path is shown, and whether a press may open it. */
 export interface PathWords {
-  /** False in a window that only shows. */
+  /** False when this window has no open call. */
   readonly canOpen: boolean
   /** "Finder", "Explorer" or "your file manager". */
   readonly fileManager: string
@@ -237,10 +229,7 @@ function pathAndCopy(kind: string, display: string, absolute: string, label?: st
   )
 }
 
-/**
- * One found path: its text, then Copy and Open. Copy takes main's resolved absolute path;
- * Open sends the text as written, and main decides whether it opens or only shows.
- */
+/** Copy carries main's resolved absolute path; Open carries the text as written. */
 function pathMarkup(
   found: FoundMessagePath,
   words: PathWords,
@@ -263,7 +252,7 @@ function pendingPathMarkup(path: string, label?: string): string {
   return `<span class="message-path" data-kind="file">` + pathText(said, said, label) + `</span>`
 }
 
-/** A network share: main never reads one, so Open stays off and says why. */
+/** A network share is never asked about, so Open stays disabled and says why. */
 function networkPathMarkup(path: string, label?: string): string {
   const said = escaped(path)
   return (
@@ -300,11 +289,9 @@ function withRemovedBackslashes(shown: string, written: string): string {
 }
 
 /**
- * Marks every path main found in one message's rendered HTML.
- *
- * @param known main's answer for a text, or undefined while it has not answered.
- * @param written the same message from `renderChatMarkdownAsWritten`, so Copy and Open take a
- *   path as the agent wrote it, backslashes and all, while the shown text stays as it is.
+ * Marks the paths main found in one message's rendered HTML. `known` is main's answer
+ * for a text, undefined until it answers; `written` is the same message from
+ * renderChatMarkdownAsWritten, so a drive path is looked up as written.
  */
 export function markPathsIn(
   rendered: string,

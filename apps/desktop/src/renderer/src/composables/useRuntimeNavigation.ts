@@ -56,12 +56,8 @@ export function useRuntimeNavigation({
   say: (message: string) => void
 }) {
   /**
-   * A library entry this app holds no ledger for, being READ (047) — a conversation found in a
-   * provider's folder and never imported, so there is no conversation to open: its view says so.
-   *
-   * Held here beside `place` rather than fetched inside the reading pane, for the same reason the
-   * selected conversation is: the surface renders what it is handed, and the screen owns which one
-   * that is.
+   * A Library entry with no record (never imported), shown in the Library reader.
+   * The screen, not the pane, owns which one is shown.
    */
   const reading = ref<{ entry: LibraryEntry; history: WindowState } | null>(null)
 
@@ -86,16 +82,8 @@ export function useRuntimeNavigation({
   }
 
   /**
-   * ⚑ **D-017b · open one conversation in its one full view** — every press that opens a conversation:
-   * the rail's and the palette's rows, the room's and the Team page's, the forest's, a work report's
-   * link, a queue row's travel and the library's rows.
-   *
-   * ⚑ One this window is fed is shown at once. Any other is looked at first ({@link SessionStore.look}):
-   * the host hands it over — attached, taken when it runs with no window, or drawn from its ledger —
-   * and it is shown only if the person has not moved meanwhile (`095`, `useSurface`'s rule).
-   * ⛔ **Nothing is started**: a message sent from its view is what continues it.
-   *
-   * Resolves to whether it is on screen; a refusal is said in the host's own words.
+   * Shown at once if this window is fed it; otherwise looked up first with `store.look`.
+   * Opening never starts it. Resolves to whether it ended up on screen.
    */
   let conversationRequests = 0
 
@@ -165,7 +153,6 @@ export function useRuntimeNavigation({
     identity: string | null
   }
   const appElement = ref<HTMLElement | null>(null)
-  /** The main area, where each place draws its page. */
   const mainArea = (): HTMLElement | null =>
     appElement.value?.querySelector<HTMLElement>('main.main') ?? null
   const linkedIdentity = ref<string | null>(null)
@@ -248,18 +235,15 @@ export function useRuntimeNavigation({
   }
 
   /**
-   * Back and Forward: the places this window has shown, as `place-history.ts` keeps them. A place is a
-   * screen, a conversation (with its tab), a Team profile, a library entry being read, or an archived
-   * conversation's read-only history. It is recorded by watching what the screen shows, so every way
-   * of getting somewhere counts the same. Going there again only reads: a conversation is opened as
-   * the sidebar opens it, and nothing is sent, started or answered.
+   * Back and Forward. A place is recorded by watching what the screen shows, so every way
+   * of getting there counts. A step only reads: nothing is sent, started or answered.
    */
   const mainTab = ref<MainTab>('conversation')
   provideMainTab(mainTab)
   const places = createPlaceHistory()
   /** Set while Back or Forward puts a place on screen, so nothing reads that as a move of its own. */
   let showingFromHistory = false
-  /** Moves whenever the history does, so what reads it draws again. */
+  /** Bumped on each history change, since `places` is not reactive. */
   const historyMoved = ref(0)
   /**
    * Counts the places a person went to, so a step that finishes after they went on is dropped. A
@@ -277,7 +261,6 @@ export function useRuntimeNavigation({
   }
 
   function conversationName(sessionId: string): string {
-    // Read here rather than through `cast`: the watch below first runs before `cast` is declared.
     const row = useWhoCalledWhom().listedConversations.value?.find(
       (one) => one.sessionId === sessionId,
     )
@@ -342,7 +325,6 @@ export function useRuntimeNavigation({
     }
   }
 
-  /** The page's scroller: the tallest box in the main area that scrolls. */
   function mainScroller(): HTMLElement | null {
     const main = mainArea()
     if (main === null) return null
@@ -391,7 +373,6 @@ export function useRuntimeNavigation({
     return places.next(1)?.place.name ?? null
   })
 
-  /** Read an archived conversation's newest page, for its read-only history. */
   async function archiveReading(sessionId: string, title: string): Promise<LinkedHistoryReading> {
     const page = await runtime().latestHistory({ sessionId })
     const history = createWindow()
@@ -399,10 +380,7 @@ export function useRuntimeNavigation({
     return { sessionId, title, history }
   }
 
-  /**
-   * What showing `entry` again needs, read before anything moves: `ready` with the archived page it
-   * shows, if any; `gone` when its profile was removed; or `refused` with the host's words.
-   */
+  /** Read before anything moves; `gone` covers a removed profile or a deleted conversation. */
   type Readiness =
     | { kind: 'ready'; archive: LinkedHistoryReading | null }
     | { kind: 'gone' }
@@ -421,8 +399,7 @@ export function useRuntimeNavigation({
     if (id === null) return { kind: 'ready', archive: null }
     const archived = target.key.startsWith('archive:')
     if (!archived && store.get(id) !== null) return { kind: 'ready', archive: null }
-    // The host is asked first, every time: deleted since, it is gone past; archived since, from here
-    // or elsewhere, it comes back as its read-only history.
+    // Deleted since, it is gone past; archived since, it comes back as its read-only history.
     const now = await resolveMessageLink(`brocrew://conversation/${encodeURIComponent(id)}`).catch(
       () => null,
     )
@@ -559,7 +536,7 @@ export function useRuntimeNavigation({
         )
         const scroller = mainScroller()
         if (scroller !== null && reached.scroll !== null) scroller.scrollTop = reached.scroll
-        // Focus left with the page it was on goes to the new page's heading, never to the body.
+        // Focus lost with the old page moves to the new page's first h1 or h2.
         const focused = document.activeElement
         if (focused === null || focused === document.body || !focused.isConnected) {
           const heading = mainArea()?.querySelector<HTMLElement>('h1, h2')
@@ -590,7 +567,6 @@ export function useRuntimeNavigation({
 
   const onAMac = /mac/i.test(platformHere())
 
-  /** The step a key press asks for: ⌘[ and ⌘] on a Mac, Alt+← and Alt+→ elsewhere; else `null`. */
   function historyKey(event: KeyboardEvent): -1 | 1 | null {
     if (onAMac) {
       if (!event.metaKey || event.ctrlKey || event.altKey) return null

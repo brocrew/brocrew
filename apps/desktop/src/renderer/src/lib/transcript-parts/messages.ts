@@ -27,25 +27,8 @@ import { type Timed, nextId } from './items'
 import { everyCard } from './cards'
 
 /**
- * The queued message an ending is ABOUT (077, 413) — **by name**, and by position only where there
- * is no name to go on.
- *
- * ## ⛔ Never *the last unresolved one*
- *
- * ⚠️ The mailbox can hold a work message AND a question (`394`), so the last unresolved row is not
- * necessarily the one an ending is about. 🔴 Queue `m_work`, queue `m_q`, then publish
- * `message_unqueued{messageId: 'm_work', reason: 'sent'}`: matched by position, the fold splices out
- * the QUESTION's row and leaves the work's on screen, where nothing would ever settle it. ⚑ Both
- * halves are damage: a child's question disappears from the one surface a person reads it on, and a
- * message that HAS been sent goes on saying *not sent · waiting for the turn to end* for ever.
- *
- * ## ⚠️ The fallback is for ledgers with no names, and only those
- *
- * ⛔ **A row that carries an id and does not match is NOT the answer.** Returning it would settle
- * the wrong row, which is the defect; returning nothing sends the fold down its rebuild branch,
- * which is right — an ending whose beginning is not on screen is exactly what that branch is for
- * (`054` pages the transcript). ⚑ Rows with no id at all are pre-`354` and pair only with endings
- * that have none either, so the two eras never mix in one window.
+ * The open held row named by messageId; failing that, the newest open row with no id.
+ * A row with another id is never returned.
  */
 export function openQueuedItem(
   state: TranscriptState,
@@ -62,21 +45,8 @@ export function openQueuedItem(
 }
 
 /**
- * 🔴 **537 · the held row this id NAMES, and nothing else** — no fallback and no position.
- *
- * ⛔ **Deliberately NOT {@link openQueuedItem}, whose unnamed fallback would be wrong here.** That
- * one exists for a ledger written before `354`, where an ending with no id may only pair with a
- * beginning that has none either; this is asked by `work_given`, which is written by
- * `RuntimeHost.recordTheGive` and carries the held message's id whenever the brief was held, and
- * since D-022 by `work_rebriefed`, whose id names the held give a new brief rides. ⚠️
- * **So a miss here is a real absence** — `054` pages the transcript, and a window that joined this
- * window after the message was queued holds the give without the row it is about — and answering it
- * with *the oldest row nobody named* would put one message's label, or one piece's brief, on another
- * message.
- *
- * ⚑ **`outcome === null` for {@link openQueuedItem}'s reason**: a row that has already ended is not
- * waiting for anything, and a label or a brief would change a sentence nobody is still reading as
- * *now*.
+ * No unnamed fallback, unlike openQueuedItem: a miss must not put one message's label
+ * or brief on another.
  */
 export function heldMessageNamed(
   state: TranscriptState,
@@ -91,21 +61,8 @@ export function heldMessageNamed(
 }
 
 /**
- * 🔴 **658 · which of this app's two messaging tools a call is — by the names THIS session was
- * handed.**
- *
- * ⛔ **Not by a provider's spelling written here.** Claude says `mcp__brobot__reply_to_parent` and
- * Codex `brobot__reply_to_parent`; both are the `tool_inventory` row's `naming` applied to its
- * `declared.server`, and {@link splitQualified} is the one reader of that convention. ⚠️ So a session
- * that was never told (`set` or `declared` null) recognises nothing, and its calls draw as every
- * other tool does — the honest fallback, not a guess.
- *
- * ⚠️ **The two TOOL names are this app's own and the same for every provider** — `agent-tools.ts`
- * declares them — and the call must also be one the session was declared, so a foreign server that
- * happened to share our server's name and a tool's name is not enough on its own.
- *
- * ⛔ **`name` is read as `unknown`**: replay is a trust boundary, and a row whose name is not a string
- * must draw as the tool row it always drew as rather than take the whole fold down.
+ * Recognised by the server and tool names this session's tool_inventory declared, read
+ * through splitQualified. With no declared set nothing is recognised.
  */
 export function outgoingToolOf(
   state: TranscriptState,
@@ -117,8 +74,6 @@ export function outgoingToolOf(
   const split = splitQualified(set.naming, name)
   if (split === null || split.server !== set.declared.server) return null
   if (!set.declared.tools.some((tool) => tool.name === split.tool)) return null
-  // ⚑ **And the two question tools** ({@link QuestionTool}) and the give, by the same
-  // names-it-was-handed rule.
   return split.tool === 'reply_to_parent' ||
     split.tool === 'message_agent' ||
     split.tool === 'ask_question' ||
@@ -127,10 +82,7 @@ export function outgoingToolOf(
     split.tool === 'give_work' ||
     split.tool === 'take_on_work'
     ? split.tool
-    : // ⚑ **D-047 · `update_work` only where its arguments carry a new brief** — a status, a title
-      // or a close writes no `work_sent`, so it would wait for a row that never comes and stand
-      // beside a real new brief as a second candidate for its row. ⚠️ A brief whose key was cut out
-      // of the arguments' bound leaves the call a tool row, as it always drew.
+    : // `update_work` counts only with a `brief`: other updates write no `work_sent` row.
       split.tool === 'update_work' &&
         typeof summary === 'string' &&
         argumentExcerpt(summary, 'brief') !== null
@@ -138,10 +90,6 @@ export function outgoingToolOf(
       : null
 }
 
-/**
- * ⚑ **Has this call's host row landed yet** — the one question {@link callsWaitingFor} asks of each
- * card, per tool.
- */
 function awaitsItsRow(words: OutgoingWords | undefined): boolean {
   if (words === undefined) return false
   if (words.tool === 'reply_to_parent') return words.reply === null
@@ -152,7 +100,6 @@ function awaitsItsRow(words: OutgoingWords | undefined): boolean {
   return words.asked === null
 }
 
-/** ⚑ A recognised call with no host row on it yet. */
 function noRowYet(tool: OutgoingWords['tool']): OutgoingWords {
   if (tool === 'reply_to_parent') return { tool, reply: null }
   if (tool === 'message_agent') return { tool, sent: null }
@@ -163,12 +110,8 @@ function noRowYet(tool: OutgoingWords['tool']): OutgoingWords {
 }
 
 /**
- * ⚑ **The ids a host row names, and the argument its call names them in** — `message_agent`'s
- * `agent` (the recipient conversation), and the `piece` of `reply_to_parent` and `ask_question`.
- *
- * ⚠️ **A piece has TWO spellings a call may use** — its id and its label, since D-016 every door
- * takes either — so a piece pairs by both. ⛔ **`labelUnknown` when the row's label is not in view**:
- * an argument spelled as a label cannot then be compared, and is not a mismatch.
+ * The argument a call names its host row by. A piece matches by id or label; an unknown
+ * label makes a label-shaped argument unknown, not a mismatch.
  */
 function pairingIdOf(
   words: OutgoingWords,
@@ -181,11 +124,7 @@ function pairingIdOf(
   if (words.tool === 'reply_to_parent') {
     return words.reply === null ? null : aPieceNamed(words.reply.piece, words.reply.label)
   }
-  // ⚑ **UI-003 · a take-on names no id** — its arguments are a title and a brief, and its row keeps
-  // the title as the call wrote it (trimmed, by its door's schema), so it pairs by the title. ⚠️
-  // Without it a row that came ahead of its call landed on an older take-on whose run died.
-  // ⚑ **D-047 · a give's piece is minted by the give**, so its arguments name it nowhere either:
-  // it pairs by the title the same way.
+  // A take-on's or give's arguments name no piece, so the row pairs by title.
   if (words.tool === 'give_work') {
     return words.given === null
       ? null
@@ -196,14 +135,11 @@ function pairingIdOf(
       ? null
       : { key: 'title', ids: [words.taken.title], labelUnknown: false }
   }
-  // ⚑ **D-047 · a new brief names its piece** — by id or label, as `ask_question` does.
   if (words.tool === 'update_work') {
     return words.rebriefed === null
       ? null
       : aPieceNamed(words.rebriefed.piece, words.rebriefed.label)
   }
-  // ⚑ **A question** — `ask_question` names the piece it is about, `pass_question_up` the question
-  // it carries; ⚠️ one about no piece pairs by position alone.
   const asked = words.asked
   if (asked === null) return null
   if (words.tool === 'pass_question_up') {
@@ -214,7 +150,6 @@ function pairingIdOf(
   return asked.piece === undefined ? null : aPieceNamed(asked.piece, asked.label)
 }
 
-/** ⚑ A piece's two spellings, as {@link pairingIdOf} compares them. */
 function aPieceNamed(
   piece: string,
   label: string | undefined,
@@ -225,22 +160,11 @@ function aPieceNamed(
 }
 
 /**
- * 🔴 **658 · does this call's own argument name the row's id?** — `match`, `mismatch`, or `unknown`
- * when the argument is absent or was cut before it could say.
- *
- * ⚑ **A correlation between two records of ONE act**: the arguments the model sent, and the host's
- * row of what it did with them. ⛔ The value compared is an opaque id (`sess_…`, `work_…`) or a
- * piece's label — and a give's or a take-on's title, the one prose their rows repeat as it was
- * sent — and it decides only WHICH recognised call a row belongs to, never whether a call is ours.
- * ⚠️ **Why it exists**: the host's row names no call id (neither provider hands one to the tool
- * layer), and two calls of one tool in flight — a parallel batch, or a call whose turn died before it
- * answered — are otherwise told apart by position alone.
+ * Whether the call's arguments name the value its host row carries. The row has no call
+ * id, so this tells in-flight calls of one tool apart.
  */
 function pairing(summary: unknown, words: OutgoingWords): 'match' | 'mismatch' | 'unknown' {
-  // ⚑ **D-047 · a new brief is told apart by its brief as well as its piece** — the host keeps it
-  // as the call sent it, so a call whose own brief differs is never its call. ⚠️ Without it, the
-  // row of a call that was not recognised (its brief cut out of the arguments' bound) waits ahead
-  // of every later call on that piece, and the next one would draw the brief before it.
+  // A new brief also pairs by its text: a call with a different brief is not this row's.
   if (words.tool === 'update_work' && words.rebriefed !== null && typeof summary === 'string') {
     const brief = argumentExcerpt(summary, 'brief')
     if (brief !== null) {
@@ -254,7 +178,6 @@ function pairing(summary: unknown, words: OutgoingWords): 'match' | 'mismatch' |
   if (want === null || typeof summary !== 'string') return 'unknown'
   const excerpt = argumentExcerpt(summary, want.key)
   if (excerpt === null) return 'unknown'
-  // ⚑ **A title is kept trimmed** and the argument is as the model wrote it.
   const said = want.key === 'title' ? { ...excerpt, text: excerpt.text.trim() } : excerpt
   if (!said.cut) {
     if (want.ids.includes(said.text)) return 'match'
@@ -265,29 +188,18 @@ function pairing(summary: unknown, words: OutgoingWords): 'match' | 'mismatch' |
     : 'mismatch'
 }
 
-/**
- * ⚑ **A non-empty string, as a replayed field actually is** — {@link relayerIdentity}'s discipline
- * for every id and slug the two messaging cards read.
- */
 export function isAnId(value: unknown): value is string {
   return typeof value === 'string' && value.length > 0
 }
 
-/**
- * ⚑ **688 · a piece's label, as a replayed or live field actually is** — a string `pieceCalled`
- * spells. ⛔ Never *W0*, never *W1.02*.
- */
+/** A piece label as pieceNumbersOf accepts it: not `W0` or `W1.02`. */
 export function isALabel(value: unknown): value is string {
   return typeof value === 'string' && pieceNumbersOf(value) !== null
 }
 
 /**
- * 🔴 **688 · R22 — is this held row BroBot's plan go-ahead?** See {@link QueuedItem.goAhead}.
- *
- * ⚑ **The `user_turn` arm's rule, asked of a held row and of its ending**: app-authored, and no
- * subject. ⛔ Each subject is read the way the arms read it — a report as a report, a relay and a
- * notice as a non-empty string — so a row edited on disk cannot make itself the go-ahead by carrying
- * a subject in a shape this fold ignores.
+ * BroBot's plan go-ahead: app-authored with no work report, relay or notice, read as
+ * the user_turn arm reads them.
  */
 function isTheGoAhead(
   event: Pick<QueuedMessageEvent, 'attribution' | 'work' | 'relayedFrom' | 'appNotice'>,
@@ -308,13 +220,9 @@ interface MessagingCall {
 }
 
 /**
- * ⚑ **Every call of this tool still waiting for its host row** — at every depth.
- *
- * ⚠️ **A sub-agent's call counts** (found in review): its handler writes the same row into this
- * ledger, so it is a candidate even though it can never wear the card. ⛔ **A call whose run ended
- * without an answer stops waiting once a NEWER call of its tool exists** — a late row may still land
- * on it inside its own turn's aftermath, but a dead call must not stand beside every later one as a
- * second candidate for the rest of the window.
+ * Includes sub-agents' calls on cards, because their host rows land in this ledger too.
+ * Of this conversation's own calls, an unfinished one waits only while it is the newest
+ * of its tool.
  */
 function callsWaitingFor(state: TranscriptState, tool: OutgoingWords['tool']): MessagingCall[] {
   const mine = state.items.filter(
@@ -338,17 +246,9 @@ function callsWaitingFor(state: TranscriptState, tool: OutgoingWords['tool']): M
 }
 
 /**
- * 🔴 **658 · the host's row lands on the call that wrote it** — one call, or none, never a guess.
- *
- * ⚑ **Chosen by the call's own argument first** ({@link pairing}): a call that names the row's id
- * wins when it is the only one; a call that names a DIFFERENT id is never a candidate. ⚠️ Failing
- * that, the one call left still waiting takes it. ⛔ **Two candidates the arguments cannot tell
- * apart** — a parallel batch whose arguments were cut before the id — **and the row lands on
- * neither**: both calls draw from their receipts, `heldMessageNamed`'s refusal to guess.
- *
- * ⚠️ **A row whose call is a SUB-AGENT's lands nowhere**: that call is on a card, which draws no
- * outgoing card. ⚑ **No candidate at all ⇒ the row came FIRST** — see
- * {@link TranscriptState.outgoingAhead}, where it waits for its call.
+ * The row goes to the one call whose arguments name it, else to the only waiting call
+ * they do not contradict; with several, to none. A sub-agent's call keeps no row.
+ * With no candidate the row came first and waits in outgoingAhead.
  */
 export function landOutgoing(state: TranscriptState, words: OutgoingWords): void {
   const open = callsWaitingFor(state, words.tool).filter(
@@ -364,12 +264,10 @@ export function landOutgoing(state: TranscriptState, words: OutgoingWords): void
 }
 
 /**
- * 🔴 **D-047 · a give's answer settles which `work_sent` is its own.** ⚠️ The row pairs by its title
- * alone ({@link pairingIdOf}), and a give whose call ended before its answer goes on in the host —
- * so its row lands on the newest give of that title still waiting, which can be a retry of it.
- * ⚑ **The receipt names the piece the call gave** — `give_work`'s own sentence begins *"W1.2 given
- * to …"* — so a row naming another comes off the call, which takes its own from those waiting ahead
- * of a call. ⛔ A call whose answer gave nothing — a refusal, an error — keeps none.
+ * A successful give's answer begins '<label> given to ', which identifies its own
+ * work_sent row. Title pairing can land another give's row on this call. A row stays
+ * only if the answer is ok and begins '<label> given to '; otherwise the call takes its
+ * own from outgoingAhead, or none.
  */
 export function settleTheGive(state: TranscriptState, item: ToolItem): void {
   if (item.outgoing?.tool !== 'give_work' || item.result === null) return
@@ -388,10 +286,6 @@ export function settleTheGive(state: TranscriptState, item: ToolItem): void {
   item.outgoing = own
 }
 
-/**
- * ⚑ **UI-003 · the take-on that holds this piece** — on its call's card, or waiting ahead of its
- * call; the newest first. `null` for a piece no take-on in view holds.
- */
 export function takeOnOf(state: TranscriptState, piece: string): OutgoingTakeOn | null {
   for (const words of state.outgoingAhead) {
     if (words.tool === 'take_on_work' && words.taken?.piece === piece) return words.taken
@@ -404,10 +298,7 @@ export function takeOnOf(state: TranscriptState, piece: string): OutgoingTakeOn 
   return null
 }
 
-/**
- * 🔴 **658 · the reply for this piece went nowhere** — marked on the card that carries it, or on the
- * row still waiting ahead of its call. ⚑ The newest such reply: a piece is answered once.
- */
+/** Marks one reply: a piece is answered once. */
 export function markUndelivered(state: TranscriptState, piece: string, because: string): void {
   for (const words of state.outgoingAhead) {
     if (words.tool === 'reply_to_parent' && words.reply?.piece === piece) {
@@ -425,10 +316,8 @@ export function markUndelivered(state: TranscriptState, piece: string, because: 
 }
 
 /**
- * ⚑ **A recognised call claims a row that landed ahead of it** — the one whose id its arguments name,
- * or else the only one of its tool waiting; never one its arguments contradict, and never a guess
- * between two. ⛔ **Not while a sub-agent's call of the same tool is waiting** unless the arguments
- * name the row: the row could be that call's.
+ * Unless its arguments name the row, a call does not take the only waiting row while a
+ * sub-agent's call of the same tool waits: the row could be that call's.
  */
 export function claimAhead(
   state: TranscriptState,
@@ -449,11 +338,7 @@ export function claimAhead(
   return noRowYet(tool)
 }
 
-/**
- * ⚑ **The question this conversation sent, by its request id** — on the call that carries it, or
- * waiting ahead of its call; the newest first. `null` for a request that is not one of ours (a
- * provider's own card), or a question that landed on no card.
- */
+/** A question still waiting ahead of its call counts; `null` means no outgoing question matches. */
 export function questionSent(state: TranscriptState, requestId: string): OutgoingQuestion | null {
   for (const words of state.outgoingAhead) {
     if ('asked' in words && words.asked?.requestId === requestId) return words.asked
@@ -482,9 +367,8 @@ export function endActionsAbout(state: TranscriptState, piece: unknown): void {
 }
 
 /**
- * ⚑ **`question_asked`, read as the card draws it** — each field as a replayed row actually is:
- * an id a non-empty string, the words a string, a part only with a prompt, an option only with a
- * label. `null` for a row with no request id, which nothing could ever close.
+ * Each replayed field is checked by shape. A row with no request id is dropped, because
+ * nothing could close it.
  */
 export function questionAsked(event: QuestionAskedEvent): OutgoingQuestion | null {
   if (!isAnId(event.requestId)) return null
@@ -513,8 +397,6 @@ export function questionAsked(event: QuestionAskedEvent): OutgoingQuestion | nul
         if (typeof label !== 'string') return []
         return [typeof description === 'string' ? { label, description } : { label }]
       })
-      // ⚑ **UI-009 · each rule only where the row states it** — an absent flag is *not said*, and the
-      // card reads it as the narrower answer (`UserInputQuestion`'s own reading).
       return [
         {
           id: typeof id === 'string' ? id : '',
@@ -532,9 +414,8 @@ export function questionAsked(event: QuestionAskedEvent): OutgoingQuestion | nul
 }
 
 /**
- * ⚑ **UI-009 · the call whose card carries that question** — its item id, so *Open the
- * conversation* lands on the card; `undefined` while its row waits ahead of its call, or for a
- * question that is not on this page.
+ * The item id of the call whose card carries the question, so goToQuestion can focus
+ * that card. `undefined` while its row waits ahead of its call.
  */
 export function askedQuestionItemIn(state: TranscriptState, requestId: string): string | undefined {
   for (let i = state.items.length - 1; i >= 0; i -= 1) {
@@ -547,11 +428,8 @@ export function askedQuestionItemIn(state: TranscriptState, requestId: string): 
 }
 
 /**
- * 🔴 **UI-011 · the row a piece's brief is drawn on, in the conversation it was given to** (F037)
- * — the relayed turn that opened it ({@link RelayedItem.opened}), or the held row still carrying it
- * ({@link QueuedItem.label}), by the piece's label; so a give card's cut note lands on the whole
- * brief. ⚑ **The FIRST**: a new brief opens a later turn under the same label, and the card shows
- * the brief it gave. `undefined` for a brief that is not on this page.
+ * The first match, because a new brief opens a later turn under the same label and the
+ * card shows the brief it gave.
  */
 export function briefItemIn(state: TranscriptState, label: string): string | undefined {
   for (const item of state.items) {
@@ -562,15 +440,8 @@ export function briefItemIn(state: TranscriptState, label: string): string | und
 }
 
 /**
- * The user's own message — the runtime has no event for it, the app knows it sent one.
- *
- * `attribution` is spread rather than assigned so the ordinary case pushes an item with **no such
- * key at all**: absent is the honest reading of "the host recorded us sending this", and an
- * explicit `undefined` would be a field claiming to have been considered.
- */
-/**
- * 🔴 **F093 · keep the whole text a turn handed the provider on the message it drew** — for "Show
- * what the model got". ⛔ A string, read as one: replay is a trust boundary.
+ * Puts the text the provider was handed on the message items drawn for that turn, for
+ * "Show what the model got".
  */
 export function keepWhatWasSent(
   state: TranscriptState,
@@ -605,55 +476,29 @@ export function appendUserMessage(
     id: nextId(state, 'user'),
     text,
     ...(attribution ? { attribution } : {}),
-    // Spread, so an ordinary turn carries no such key — the same rule `attribution` follows above.
     ...(attachments && attachments.length > 0 ? { attachments: [...attachments] } : {}),
   })
-  // 096: a user message opens a turn, and that is the Changes pane's scope axis. It is counted HERE
-  // rather than read off a provider turn id because Codex's diff carries one and Claude's edits carry
-  // nothing comparable — keying on it would hand the scope toggle to one provider and take it from
-  // the other. Where the message sits in the transcript is a fact about both.
+  // A user message opens a turn, which scopes the Changes pane. Counted here, not taken
+  // from a provider turn id, which not every provider supplies.
   state.changes.turn += 1
 }
 
 /**
- * 🔴 **The go-ahead, drawn as BroBot's and not as anybody's bubble** (278 §1, from 276).
- *
- * ⚑ **The turn counter is bumped here too, and that is not symmetry for its own sake.** 096's axis
- * is *"where a turn begins"*, and this begins one — the provider receives the message, works, and
- * writes files under it. A continuation that did not count would put every change it produced in
- * the previous turn's scope, which is the Changes pane quietly attributing work to the wrong prompt.
- *
- * This go-ahead currently carries no attachments: `endPlanMode` publishes only text and attribution. If paths are added later, this item and its component must display them. `app-authored-turn.test.ts` checks the absence on the event so that contract change becomes visible.
+ * Counts as a turn: the provider works on it, so its changes belong to it and not to
+ * the previous prompt. It carries no attachments; app-authored-turn.test.ts asserts it.
  */
 export function appendAppTurn(state: TranscriptState, text: string): void {
   state.items.push({ kind: 'continuation', id: nextId(state, 'continuation'), text })
   state.changes.turn += 1
 }
 
-/**
- * 🔴 **A turn the app sent to report something it observed** (624) — see {@link AppNoticeItem}.
- *
- * ⚑ **`changes.turn` is bumped for {@link appendAppTurn}'s reason**: the provider receives this
- * and answers it, so a scope axis that did not count it would file whatever the agent does about
- * a decision or an answer under the prompt before it.
- *
- * ⛔ **A parameter rather than a field read off the event in here**, which is
- * {@link appendRelayedTurn}'s shape: this function is also the one `transcript.ts`' own tests
- * drive directly, and the fold above it is where a replayed word is checked.
- */
+/** Counts as a turn for appendAppTurn's reason. */
 export function appendAppNotice(state: TranscriptState, text: string, notice: string): void {
   state.items.push({ kind: 'appNotice', id: nextId(state, 'appNotice'), text, notice })
   state.changes.turn += 1
 }
 
-/**
- * 🔴 **A turn the app sent to report on work this conversation gave out** (406) — see
- * {@link WorkReportItem}.
- *
- * ⚑ **`changes.turn` is bumped for {@link appendAppTurn}'s reason**: this really is a turn, the
- * provider really received it, and `045` opens a turn row from the event underneath it. A reader
- * that treated it as chrome would show work with no visible cause.
- */
+/** Counts as a turn for appendAppTurn's reason. */
 export function appendWorkReport(
   state: TranscriptState,
   text: string,
@@ -677,23 +522,12 @@ export function appendWorkReport(
   state.changes.turn += 1
 }
 
-/**
- * 🔴 **A turn whose words another conversation wrote** (413) — see {@link RelayedItem}.
- *
- * ⚑ **`changes.turn` is bumped for {@link appendAppTurn}'s reason** and it matters most here: a
- * piece one agent gives another is the turn the whole of that work happens under, so a scope axis
- * that did not count it would file every file the child touched under the previous prompt.
- */
+/** Counts as a turn for appendAppTurn's reason. */
 export function appendRelayedTurn(
   state: TranscriptState,
   text: string,
-  /**
-   * ⚑ **545 · the relayer's identity, or `undefined` when the ledger cannot name one.** ⛔ A
-   * parameter rather than a field read off the event inside here, because this function is also
-   * the one `transcript.ts`'s own tests drive directly.
-   */
   relayedFromProfile: string | undefined,
-  /** ⚑ **688** — {@link RelayedItem.says}, already read as a member by the caller. */
+  /** Already checked by the caller. */
   says?: AgentMessageKind,
   relayedFrom?: string,
 ): void {
@@ -709,14 +543,8 @@ export function appendRelayedTurn(
 }
 
 /**
- * 🔴 **678 · the relayed turn just appended gives a piece, or gives it a new brief** — title it now
- * if the row that titles it came first (held, and every new brief), or leave it waiting for that
- * row (idle). See {@link RelayedItem.opened}.
- *
- * ⚑ **688 · the turn's OWN label first** (`687` H6; D-016 · R4 puts it on both branches), so a page
- * that begins at that turn — the row a turn earlier is outside the window — still names the piece.
- * ⛔ Read as a label ({@link isALabel}) and never as truthy: a live row reaches this fold without the
- * store's replay bound.
+ * Prefers the turn's own label, so a page that starts at this turn still names the
+ * piece. With no work_given yet, the turn waits in briefsAwaitingTheirTitle.
  */
 export function openedAPiece(state: TranscriptState, piece: string, itsOwnLabel?: unknown): void {
   const turn = state.items[state.items.length - 1]
@@ -730,12 +558,7 @@ export function openedAPiece(state: TranscriptState, piece: string, itsOwnLabel?
   if (given === undefined) state.briefsAwaitingTheirTitle.set(piece, turn)
 }
 
-/**
- * ⚑ **658 · who gave a piece in hand, as far as this ledger says** — see
- * {@link TranscriptState.pieceGivers}. ⛔ Each row adds the half it carries — the give its
- * conversation, the brief its identity — whichever of the two arrives first. ⚑ A piece taken on for
- * a person has one row and one half: its `work_given` says the person gave it.
- */
+/** Each row merges the half it carries, in whichever order they arrive. */
 export function rememberTheGiver(
   state: TranscriptState,
   piece: string,
@@ -744,15 +567,6 @@ export function rememberTheGiver(
   state.pieceGivers.set(piece, { ...state.pieceGivers.get(piece), ...half })
 }
 
-/**
- * ⛔ **Did another conversation write these words?** (413) — asked of the stored value, not of the
- * type.
- *
- * ⚠️ A replayed event is broadly cast after `JSON.parse`, so a truthiness check would let `{}` or
- * `0` decide which entry a person reads.
- *
- * The navigation id is separately bounded by {@link relayNavigation}; this check decides authorship.
- */
 /** Authorship is retained even when its navigation target cannot be used. */
 function relayNavigation(value: unknown): { relayedFrom?: string } {
   return typeof value === 'string' && value.length > 0 && value.length <= 200
@@ -765,23 +579,16 @@ export function wasRelayed(relayedFrom: unknown): boolean {
 }
 
 /**
- * ⚑ **This app's own report rides the row** — {@link AppNoticeItem.notice}'s reading: a non-empty
- * string, like {@link wasRelayed}'s, because a notice word this build has no sentence for is still
- * a notice and never the go-ahead.
+ * Any non-empty string: a notice word this build has no sentence for is still a notice,
+ * not the go-ahead.
  */
 export function carriesANotice(appNotice: unknown): appNotice is string {
   return typeof appNotice === 'string' && appNotice.length > 0
 }
 
 /**
- * ⛔ **WHO relayed them, as the stored value actually is** (545) — {@link wasRelayed}'s discipline,
- * one field over, and asked for the same reason.
- *
- * ⚠️ **Replay is a trust boundary**, so this reads a non-empty STRING rather than anything truthy:
- * a row edited on disk must not be able to put an object where a person reads a heading.
- *
- * ⛔ **`undefined` is *this app cannot name the relayer*** and the surface has a word for it; it is
- * never spelled as an empty string, which would be a heading nobody can read.
+ * A non-empty string or undefined, so a replayed row cannot put an object or an empty
+ * heading where a person reads the relayer.
  */
 export function relayerIdentity(relayedFromProfile: unknown): string | undefined {
   return typeof relayedFromProfile === 'string' && relayedFromProfile.length > 0
@@ -790,16 +597,8 @@ export function relayerIdentity(relayedFromProfile: unknown): string | undefined
 }
 
 /**
- * What a held message is and who it came from, read from its `message_queued` or, when the window
- * paged past that, from its `message_unqueued` alone. Each fact is read the way the user_turn arm
- * reads it, and a fact that is absent or malformed is left off.
- *
- * - `messageId` is its name, so an ending settles the row it names (see {@link QueuedItem.messageId}).
- * - `report`: a reply held behind a running turn is not the person's message.
- * - `relayed` and `relayedFromProfile` come only where the relay itself was read, so a row with an
- *   identity and no conversation names nobody; `says` likewise.
- * - `appNotice` is read as a non-empty string (see {@link carriesANotice}).
- * - `goAhead` marks BroBot's go-ahead, never the person's (see {@link isTheGoAhead}).
+ * Provenance of a held message, from its message_queued or, when the window paged past
+ * that, from its message_unqueued. Relayer identity and `says` only for a relayed row.
  */
 export function queuedProvenance(
   event: Pick<

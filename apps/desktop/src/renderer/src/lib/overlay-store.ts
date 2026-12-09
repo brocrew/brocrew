@@ -1,63 +1,17 @@
 import { ref, type Ref } from 'vue'
 
-/**
- * Which overlay is open, and what it is about.
- *
- * One at a time, on purpose: an overlay is a question the app is asking, and two questions at once
- * is how a person ends up answering the wrong one. Opening a second replaces the first.
- *
- * A tiny module rather than props threaded through three surfaces — the triggers are deep and every
- * one of them opens the same overlay with the same payload. It is plain state with no Vue component
- * around it, so it is driven directly in a test.
- */
+/** One overlay at a time: opening another replaces the current one. */
 
-/** The sections a profile sheet can be opened on. */
 export type ProfileSection = 'settings' | 'rules'
 
 export type Overlay =
-  /**
-   * 🔴 **An agent being brought into being** (423, HO-023 §3).
-   *
-   * ⛔ **It carries NOTHING, and the absence is the point** — there is no identity to name yet.
-   * The sheet holds its own four boxes and hands them to `AgentStore.create`, which is the one
-   * place a person's `agent_identity` row comes into being.
-   *
-   * ⚠️ **A separate member rather than a nullable `profileSlug` on `agentProfile`.** That
-   * overlay is an editor over rows the spawn rails read at the moment a spawn is asked for; a null
-   * slug on it would make every guard in `CapabilitiesSheet` conditional — and a creation form is
-   * not an editor.
-   */
+  /** Carries nothing: no identity exists yet to name. */
   | { kind: 'newAgent' }
-  /**
-   * 🔴 **One agent profile's sheet, opened on one section**: Settings from its name, Standing rules
-   * from Book.
-   *
-   * ⛔ **Slugs, not a snapshot.** This is an editor over rows the spawn rails read at the moment a
-   * spawn is asked for; a copy taken at open time is how an editor comes to save over a change it
-   * never saw. The sheet reads its own list through `useAgentStore`, which is the one place that
-   * answer comes from.
-   */
+  /** A slug, not a snapshot, so the sheet reads the profile's current rows. */
   | { kind: 'agentProfile'; profileSlug: string; section: ProfileSection }
-  /**
-   * 🔴 **A conversation opened as one identity** (423 relay 1, HO-023 §2).
-   *
-   * ⛔ **A SLUG, for `agentProfile`'s reason** — this is about the row the spawn rails and the
-   * launch both read at the moment they are asked, and a snapshot taken at open time is how a
-   * surface comes to start a conversation on a provider the identity has since stopped naming.
-   *
-   * ⚠️ **The FOLDER is not on the member.** It is what this sheet exists to ask, and carrying a
-   * default here would make the overlay layer the place that answers it.
-   */
+  /** A slug, for the same reason as agentProfile. No folder: the sheet asks for it. */
   | { kind: 'startAsAgent'; profileSlug: string }
-  /**
-   * 🔴 **The global external MCP registry, opened to be read and changed** (516, HO-040 §4.2).
-   *
-   * ⛔ **It carries NOTHING, and the absence is the point** — `newAgent`'s reason above. Every
-   * member that names something names one row; this surface is about the WHOLE registry, which is
-   * app-wide like the spawning switch rather than about any identity. ⚑ The grants are elsewhere by
-   * ruling: *"Register the server once, globally. Grant it per identity"*, so the tick-boxes live on
-   * {@link agentProfile}'s sheet and nothing here grants anybody.
-   */
+  /** Carries nothing: the registry is app-wide. Per-profile grants are set on agentProfile. */
   | { kind: 'externalMcpServers' }
   /**
    * The confirmation before a conversation is deleted. It carries the conversation's id alone: the
@@ -75,16 +29,10 @@ export interface OverlayStore {
   readonly toasts: Readonly<Ref<readonly Readonly<Toast>[]>>
   open(overlay: Overlay): void
   close(): void
-  /**
-   * Say what just happened — or, for everything Slice 2 cannot do yet, what did NOT. A confirm
-   * that is not wired says so here rather than pretending; nothing in this app may report work it
-   * did not do.
-   */
   notify(text: string): number
   dismiss(id: number): void
 }
 
-/** How long a toast stays up. Long enough to read twice, short enough not to be dismissed. */
 export const TOAST_MS = 3200
 
 export function createOverlayStore(
@@ -117,7 +65,6 @@ export function createOverlayStore(
   }
 }
 
-/** The window's one overlay layer. */
 const store = createOverlayStore()
 
 export function useOverlays(): OverlayStore {

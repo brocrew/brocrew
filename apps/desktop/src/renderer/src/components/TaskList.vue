@@ -8,67 +8,39 @@ import AgentState from './AgentState.vue'
 import PieceMark from './PieceMark.vue'
 import MarkdownWords from './MarkdownWords.vue'
 
-/**
- * 🔴 **One list of pieces of work, one line each** — the rows `WorkingTogether` drew twice, once for the work
- * this conversation gave out and once for the work it was given (`631`), now drawn in one place.
- *
- * List work given to this conversation under Current task. Each `cast-taken-work` row names its giver and shows the giver's dot when the band has its card; a press opens that giver. The caller's hook falls through from `<TaskList>` to `<ol>`, naming the list where it is placed.
- */
 const props = defineProps<{
   tasks: readonly CastTask[]
   conversation?: string
-  /** ⚑ `false` where no caller can act on a press, so none is drawn. */
   canOpen: boolean
-  /**
-   * Optional briefs keyed by work label; draw the current brief below its row.
-   */
+  /** Keyed by the piece's heading; only the current row's brief is drawn. */
   briefs?: ReadonlyMap<string, string>
-  /**
-   * 🔴 **UI-008 · F051 — the work a PERSON gave this conversation: its root**, or `null` — the
-   * first line, since it came first. ⚑ Its line says it is for the person and is never a press (no
-   * conversation gave it); it is open for as long as its conversation is, so it is the current
-   * piece where no other is open. ⛔ No state of its own: a root's is its conversation's (R1),
-   * which the plate above says.
-   */
+  /** Work a person gave this conversation: drawn first, never a press. Current if no other is. */
   root?: WorkThatNamesIt | null
-  /**
-   * `current` shows only current work on the card. `all` shows every item oldest first in the All tasks popup.
-   */
+  /** `current`: newest open piece. `all`, `other`: every piece; `other` marks no task current. */
   mode: 'current' | 'all' | 'other'
-  /** The last open match in the full result when All Tasks is paged. */
+  /** Set when paged: the current piece's id from the full result; null makes the root current. */
   currentPiece?: string | null
 }>()
 
-/**
- * ⚑ **What the list draws** — every piece, oldest first (the order the rows ARRIVE in: the walk is
- * sorted by when the work was handed out), or the newest one still open alone.
- */
 const shown = computed(() => {
   if (props.mode !== 'current') return props.tasks
   const open = props.tasks.filter((one) => one.piece.open).at(-1)
   return open === undefined ? [] : [open]
 })
 
-/**
- * Expand the newest open work with its label, state, title and brief. Keep the other items to one line.
- */
 const current = computed(() => {
   if (props.mode === 'other') return null
   if (props.currentPiece !== undefined)
     return shown.value.find((one) => one.piece.piece === props.currentPiece) ?? null
   return shown.value.filter((one) => one.piece.open).at(-1) ?? null
 })
-/** ⚑ **UI-008 · the root is the current piece where no other is open** — see {@link root}. */
 const rootIsCurrent = computed(() =>
   props.currentPiece === undefined ? current.value === null : props.currentPiece === null,
 )
 const briefOf = (one: CastTask): string | null =>
   props.briefs?.get(one.piece.reading.heading) ?? null
 
-/**
- * ⚑ **The brief is cut at three lines, and *Show more* brings the rest** — offered only where the
- * cut is real, measured on the drawn element.
- */
+/** Show more appears only when the clamped brief overflows. */
 const briefOpen = ref(false)
 const briefCut = ref(false)
 let watching: ResizeObserver | undefined
@@ -84,16 +56,10 @@ function watchBrief(el: unknown): void {
 onBeforeUnmount(() => watching?.disconnect())
 
 const emit = defineEmits<{
-  /** ⛔ **Names the conversation and does nothing else** — the act is the screen's (506). */
   openConversation: [conversation: string]
 }>()
 
-/**
- * ⚑ **Whether a press on this line would open a conversation** — `canOpen`, and a conversation that
- * gave the piece, which is the one a press opens. ⛔ D-016 · commit 6: a line given by a PERSON —
- * work its holder took on for them — has no giving conversation, so it is never a control, whatever
- * `canOpen` says.
- */
+/** A piece given by a person has no `from`, so its line is never a button. */
 const pressable = (one: CastTask): boolean => props.canOpen && one.piece.from !== null
 </script>
 

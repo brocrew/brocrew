@@ -7,92 +7,35 @@ import ThinkingEntry from './ThinkingEntry.vue'
 import ToolEntry from './ToolEntry.vue'
 
 /**
- * 🔴 **587 · a run of settled tool calls, as ONE quiet line** — `EXT-013` §3.1.
- *
- * ## ⛔ What changed, and the sizing IS the fix
- *
- * ⚠️ **`EXT-013` §3.2:** *"the agent's words are the small quiet part and the plumbing is the loud
- * part."* ⚑ **The inversion is the defect. The sizing is the fix.** This row takes six of
- * `ThinkingEntry`'s `.head` declarations exactly — `--text-3xs`, `--faint`, `border: 0`,
- * `background: transparent`, an 8 px chevron at `--text-5xs`, and `--space-3` between — because
- * `thought · ~434 tokens` is the line `EXT-013` names as the reference and *"do not invent a third
- * weight"* is the instruction. ⚠️ **It is not a copy**: this row is baseline-aligned where the
- * reference centres, because it carries a badge and a mark the reference does not.
- *
- * ⛔ **Which means the TYPE GOT BIGGER.** The card this replaces drew its tool name at `--text-4xs`
- * and its argument at `--text-5xs`, both smaller than the reference; what made seven of them
- * dominate a transcript was a `--line` border, a `--wash-1` fill and a 34 px floor. ⚑ **The chrome
- * was the loudness, and the chrome is what went.**
- *
- * ## ⚑ Expanded: a tab per call, each drawn by `ToolEntry`
- *
- * ⚑ The run owns the line and the tabs only. The selected call is `ToolEntry` opened, the same
- * drawing a call has on its own, and a selected thought is `ThinkingEntry` opened.
- *
- * ## 🔴 What is NOT in here, and each absence is somebody's ruling
- *
- * ⛔ **A live call never reaches this component** — `tool-runs.ts`'s `joinsARun` keeps it out, so
- * `300`'s Stop, `029`'s sub-agent cards and `108`'s workflow tree are all still drawn by
- * `ToolEntry` on a row of their own, outside every fold. ⚠️ **And a REFUSAL breaks a run rather
- * than joining one**: `tool-runs.ts` carries the measurement.
- *
- * ## ⚠️ What a keyboard does through one of these (`587` §4.1)
- *
- * ⛔ **A collapsed run is ONE tab stop where the cards were 2N** — a toggle and a *Show the whole
- * answer* per call. ⚑ **Opened, it is three**: the toggle, the tab strip, and whatever the open
- * panel offers. 🔴 **The strip is a real `tablist` with a ROVING `tabindex`** — the selected tab is
- * the only one in the tab order and `←`/`→`/`Home`/`End` move between them — so a transcript with
- * forty tool calls in it never becomes forty tab stops. ⚠️ **`tabindex="-1"` works here and would
- * not inside a custom focus trap** (`a-custom-focus-trap-is-the-tab-order`): nothing here overrides
- * the document's own order, so removing a node from it genuinely removes it.
+ * Settled tool calls and finished thoughts as one line.
+ * Calls with sub-agents, a workflow, a card or still running stay off this row (joinsARun).
  */
 const props = withDefaults(
   defineProps<{
     paths?: PathsHere | null
-    /** The run's members, tool calls and finished thoughts, in ledger order. */
     members: readonly RunMember[]
-    /**
-     * ⛔ **Whether this conversation can be asked what its tools answered** (462) —
-     * `SessionLiveness.canReadToolAnswer`, passed straight through as `ToolEntry` takes it.
-     * ⚑ `false` draws the GAP rather than nothing, which is `462` §2.2.
-     */
     canReadAnswer?: boolean
-    /** An answer already opened and held by the pane. */
+    /** Per call; when given, overrides canReadAnswer. */
     canReadAnswerFor?: (callId: string) => boolean
   }>(),
   { canReadAnswer: false },
 )
 
 const emit = defineEmits<{
-  /**
-   * ⛔ **Show the whole of what one tool answered** (462). Raised, never opened here — the overlay
-   * is the pane's state, exactly as it is when `ToolEntry` raises the same thing.
-   */
   openAnswer: [callId: string, name: string]
 }>()
 
-/** Closed by default: the whole point of the row is that a finished call asks for nothing. */
 const open = ref(false)
 
 const line = computed(() => runLine(props.members))
 const calls = computed(() => props.members.filter((m): m is RunCall => m.kind === 'tool'))
 
-/**
- * What gets a tab when the run is opened: every call, and every thought that has words, in ledger
- * order. A thought with no words is counted on the line and gets no tab, because its panel would
- * hold nothing to read.
- */
+/** A thought with no words gets no tab: its panel would be empty. */
 const tabbed = computed(() =>
   props.members.filter((m) => m.kind === 'tool' || m.text.trim() !== ''),
 )
 
-/**
- * ⛔ **The line, untruncated, on the row's own `title`** — `531`'s standard, and this row needs it.
- *
- * ⚠️ **`.detail` is the one part allowed to shorten** and it shortens with an ellipsis, so at a
- * narrow pane the tool names are text a browser cut and nothing brings back. ⚑ A `title` on the
- * element that carries them is what `titleRecovers` looks for, and it costs nothing.
- */
+/** The full line as the row's title, because `.detail` truncates with an ellipsis. */
 const whole = computed(() =>
   [
     line.value.head,
@@ -105,11 +48,7 @@ const whole = computed(() =>
     .join(' · '),
 )
 
-/**
- * ⚠️ **The selected tab is an INDEX into a list that grows**, and the clamp is not defensive
- * tidiness. A run gains members as calls settle, and older history prepending can move its first
- * member — so the array this indexes is rebuilt under it while a person has it open.
- */
+/** `tabbed` can change while the run is open, so the index is clamped. */
 const tab = ref(0)
 watch(
   () => tabbed.value.length,
@@ -138,9 +77,7 @@ function moveTab(event: KeyboardEvent, index: number): void {
   if (to < 0) return
   event.preventDefault()
   tab.value = to
-  // ⚠️ **Focus FOLLOWS selection**, which is the pattern a `tablist` with no lazy panels wants: the
-  // panel is already rendered, so moving focus without selecting would leave a person hearing a tab
-  // that is not the one on screen.
+  // Focus follows selection, so the focused tab is the one whose panel is shown.
   const strip = event.currentTarget as HTMLElement | null
   const next = strip?.parentElement?.children[to]
   if (next instanceof HTMLElement) next.focus()
