@@ -4,10 +4,11 @@
  * The Graph tab shows its top-level tree with the current conversation outlined.
  * The Files tab reads the workspace library independently of the selected conversation.
  */
-import { computed } from 'vue'
+import { computed, useId } from 'vue'
 import { filesPerPiece, rootFilesOf, type FilesRead } from '../lib/files-kept'
 import type { ForestView } from '../lib/the-forest'
 import { conversationForest } from '../lib/conversation-forest'
+import { moveHorizontalTab } from '../lib/tab-stops'
 import TeamForest from './TeamForest.vue'
 import FilesLibrary from './FilesLibrary.vue'
 import { useFilesLibrary } from '../composables/useFilesLibrary'
@@ -61,6 +62,7 @@ const TABS: readonly { id: MainTab; label: string; icon: string }[] = [
   { id: 'graph', label: 'Graph', icon: '#i-graph' },
   { id: 'files', label: 'Files', icon: '#i-file' },
 ]
+const id = useId()
 
 /** ⚑ **UI-002 · each piece's file count, for the Graph tab** — none before the tree has been read. */
 const fileCounts = computed(() => (props.files ? filesPerPiece(props.files.files) : undefined))
@@ -73,6 +75,7 @@ const rootFiles = computed(() =>
 function choose(one: MainTab): void {
   tab.value = one
 }
+
 function showFiles(piece: string): void {
   const file = props.files?.files.find((one) => one.piece === piece)
   library?.graphTask(piece, file?.label, file?.pieceTitle ?? null)
@@ -90,15 +93,19 @@ const fileCount = computed(() => library?.count.value ?? null)
       data-cy="main-tabs"
     >
       <button
-        v-for="one in TABS"
+        v-for="(one, index) in TABS"
         :key="one.id"
+        :id="`${id}-tab-${one.id}`"
         class="main-tab"
         :class="{ on: tab === one.id }"
         type="button"
         role="tab"
         :aria-selected="tab === one.id"
+        :aria-controls="`${id}-panel-${one.id}`"
+        :tabindex="tab === one.id ? 0 : -1"
         :data-cy="`main-tab-${one.id}`"
         @click="choose(one.id)"
+        @keydown="moveHorizontalTab($event, index)"
       >
         <svg class="icon" aria-hidden="true"><use :href="one.icon" /></svg>
         {{ one.label }}
@@ -110,11 +117,26 @@ const fileCount = computed(() => library?.count.value ?? null)
         >
       </button>
     </div>
-    <div v-show="tab === 'conversation'" class="main-conversation" data-cy="main-conversation">
+    <div
+      v-show="tab === 'conversation'"
+      :id="`${id}-panel-conversation`"
+      role="tabpanel"
+      :aria-labelledby="`${id}-tab-conversation`"
+      class="main-conversation"
+      data-cy="main-conversation"
+    >
       <slot />
     </div>
-    <div v-if="tab === 'graph'" class="main-graph" data-cy="conversation-graph">
+    <div
+      :style="{ display: tab === 'graph' ? undefined : 'none' }"
+      :id="`${id}-panel-graph`"
+      role="tabpanel"
+      :aria-labelledby="`${id}-tab-graph`"
+      class="main-graph"
+      :data-cy="tab === 'graph' ? 'conversation-graph' : undefined"
+    >
       <TeamForest
+        v-if="tab === 'graph'"
         :key="graphTree"
         :view="graphView"
         :pending="props.forestPending"
@@ -127,7 +149,14 @@ const fileCount = computed(() => library?.count.value ?? null)
         @files="showFiles"
       />
     </div>
-    <div v-show="tab === 'files'" class="main-files" data-cy="conversation-files">
+    <div
+      v-show="tab === 'files'"
+      :id="`${id}-panel-files`"
+      role="tabpanel"
+      :aria-labelledby="`${id}-tab-files`"
+      class="main-files"
+      data-cy="conversation-files"
+    >
       <FilesLibrary :can-open="props.canOpenDocument ?? false" :active="tab === 'files'" />
     </div>
   </div>

@@ -526,8 +526,7 @@ function withLead(html: string, lead: string | undefined): string {
   return html.startsWith('<p>') ? `<p>${label} ${html.slice(3)}` : `<p>${label}</p>\n${html}`
 }
 
-/** One short plain preview, parsed by the same markdown library as the full words. */
-export function plainChatPreview(source: string): string {
+function plainChatWords(source: string): string {
   const words: string[] = []
   const walk = (tokens: ReturnType<typeof chatRenderer.parse>): void => {
     for (const token of tokens) {
@@ -543,6 +542,15 @@ export function plainChatPreview(source: string): string {
         words.push(' ')
     }
   }
-  walk(chatRenderer.parse(source.slice(0, 2048), {}))
-  return words.join('').replace(/\s+/g, ' ').trim().slice(0, 160)
+  walk(chatRenderer.parse(source, {}))
+  return words.join('').replace(/\s+/g, ' ').trim()
+}
+
+export function hasChatWords(source: string): boolean {
+  return plainChatWords(source).length > 0
+}
+
+/** One short plain preview, parsed by the same markdown library as the full words. */
+export function plainChatPreview(source: string): string {
+  return plainChatWords(source.slice(0, 2048)).slice(0, 160)
 }

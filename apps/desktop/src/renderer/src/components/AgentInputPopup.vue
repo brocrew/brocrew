@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useProviderLabel } from '../composables/useProviderLabel'
-import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, useId, watch } from 'vue'
 import type { Provider } from '../../../shared/runtime-ipc'
 import type { WhatThisAgentWasGiven } from '../../../shared/what-this-agent-was-given'
 import { WHEN_SAVED_RULES_APPLY } from '../../../shared/own-instructions'
@@ -63,6 +63,7 @@ const emit = defineEmits<{ close: [] }>()
 
 /** `0` is Overview; the rest are the request's positions, in order. */
 const tab = ref(0)
+const id = useId()
 
 function onTabKey(event: KeyboardEvent): void {
   const last = labels.value.length - 1
@@ -208,10 +209,12 @@ const versionLine = computed(() =>
       <button
         v-for="(label, index) in labels"
         :key="label"
+        :id="`${id}-tab-${index}`"
         class="bb-tab"
         type="button"
         role="tab"
         :aria-selected="tab === index"
+        :aria-controls="`${id}-panel`"
         :tabindex="tab === index ? 0 : -1"
         :data-cy="`input-tab-${String(index)}`"
         :data-position="tabs[index - 1]?.key"
@@ -222,7 +225,14 @@ const versionLine = computed(() =>
       </button>
     </div>
 
-    <div class="popup-body" role="tabpanel" data-cy="input-popup-body">
+    <div
+      :id="`${id}-panel`"
+      class="popup-body"
+      role="tabpanel"
+      :aria-labelledby="`${id}-tab-${tab}`"
+      tabindex="0"
+      data-cy="input-popup-body"
+    >
       <p v-if="given === null" class="not-yet" data-cy="input-popup-why">{{ givenWhy }}</p>
 
       <!-- Overview -->

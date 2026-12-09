@@ -22,6 +22,7 @@ import type { RequestDraft, TakenWithoutThisWindow } from '../lib/session-record
 import type { TranscriptItem, UserInputItem } from '../lib/transcript'
 import { inTheAgentsWords } from '../lib/permission-offer'
 import { escaped } from '../lib/named-in-a-reply'
+import { hasChatWords } from '../lib/markdown'
 import { userInputOffer, whatThisAnswerDoes, type AttentionDecision } from '../lib/user-input-offer'
 import { BODY_WAS_CUT } from '../lib/outgoing-card'
 import {
@@ -231,11 +232,14 @@ function describesReadOnlyPart(part: QuestionPart): string {
     .filter(Boolean)
     .join(' · ')
 }
-/** What names a part's own box: its ask line, else the question's words it shares them with. */
-function boxLabel(part: QuestionPart, index: number): string | undefined {
-  if (asks(part)) return askId(index)
-  return reading.value.words !== null && !reading.value.wordsMissing ? wordsId : undefined
-}
+const answerLabels = computed(() => {
+  const { parts, words, wordsMissing } = reading.value
+  const sharedLabel = !wordsMissing && words && hasChatWords(words) ? wordsId : undefined
+  return parts.map((part, index) => {
+    const hasWords = part.header?.trim() || (part.prompt && hasChatWords(part.prompt))
+    return hasWords ? askId(index) : sharedLabel
+  })
+})
 
 /** ⚑ Lit by a press only — words typed in the box are the box's, whatever they spell. */
 function chosen(part: QuestionPart, label: string): boolean {
@@ -617,7 +621,8 @@ watch(
             class="box"
             :type="part.secret ? 'password' : 'text'"
             :data-cy="boxHook(part)"
-            :aria-labelledby="boxLabel(part, index)"
+            :aria-labelledby="answerLabels[index]"
+            :aria-label="TYPE_YOUR_ANSWER"
             :value="typedOf(part, answers)"
             :disabled="!open && !closable"
             :readonly="closable"
@@ -638,7 +643,8 @@ watch(
             class="box"
             rows="1"
             data-cy="question-box"
-            :aria-labelledby="boxLabel(part, index)"
+            :aria-labelledby="answerLabels[index]"
+            :aria-label="TYPE_YOUR_ANSWER"
             :value="typedOf(part, answers)"
             :disabled="!open && !closable"
             :readonly="closable"
