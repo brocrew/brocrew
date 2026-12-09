@@ -341,7 +341,7 @@ export class ModelCatalogues {
         const reading = this.readVersionBeforeModels(provider, own)
           .then((version) => this.setProviderVersion(provider, version, own))
           .finally(() => {
-            if (state.reading === reading) delete state.reading
+            delete state.reading
           })
         state.reading = reading
       }
