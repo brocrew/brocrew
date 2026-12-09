@@ -5,6 +5,7 @@ import { FakeRuntime } from '@brobot2/runtime/testing'
 import { expect, it, vi } from 'vitest'
 import { withAgentLaunch } from '../src/main/agent-launch'
 import { addServerConnection } from '../src/main/connections/records'
+import { createSqliteDraftStorage } from '../src/main/database/sqlite/workspace/drafts'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { executeRuntimeCommand } from '../src/main/runtime/ipc'
 import { aDoor, aSignInRecord } from './helpers/a-door'
@@ -303,6 +304,94 @@ async function create(
     throw new Error('Missing session id.')
   return opened.sessionId
 }
+
+it('checks an idle released server conversation and sends the next draft only on request', async () => {
+  const { host, world, start, resume, client, turns, connection, nextLink, close } =
+    fixture('normal')
+  const app = host()
+  const sink = new RecordingSink('fictional-window')
+  try {
+    const sessionId = await create(app, sink, connection.id)
+    const handle = await start.mock.results[0]!.value
+    const sent = vi.spyOn(handle, 'send')
+    const draft = { slot: `session:${sessionId}`, text: 'Next input.', attached: [] }
+    const drafts = createSqliteDraftStorage(world.db)
+    await drafts.persist({ drafts: [draft] })
+    await executeRuntimeCommand(app, sink, { kind: 'send', sessionId, text: 'First input.' })
+    await vi.waitFor(() => {
+      expect(world.store.lastEndedTurn(sessionId)).not.toBeNull()
+      expect(world.store.theOpenTurn(sessionId)).toBeNull()
+      expect(world.store.newestOfType?.(sessionId, 'status')?.event).toMatchObject({
+        state: 'idle',
+      })
+    })
+    const launched = world.store.newestOfType?.(sessionId, 'launched')?.event
+    if (launched?.type !== 'launched' || !launched.onServer)
+      throw new Error('Missing server launch.')
+    const key = launched.onServer.serverSessionKey
+
+    client.close()
+    await vi.waitFor(() => expect(sink.liveness.at(-1)?.state).toBe('disconnected'))
+    const next = nextLink()
+    await vi.waitFor(async () =>
+      expect(await next.ask('turn.status', { key })).toMatchObject({
+        status: 'finished',
+        ref: handle.ref,
+        answer: { type: 'assistant_message' },
+        ending: { state: 'completed' },
+      }),
+    )
+    expect(turns.running()).toBe(0)
+    const checked = await executeRuntimeCommand(app, sink, {
+      kind: 'look',
+      sessionId,
+      checkStatus: true,
+    })
+
+    expect(start).toHaveBeenCalledOnce()
+    expect(resume).not.toHaveBeenCalled()
+    expect(sent).toHaveBeenCalledOnce()
+    expect(drafts.read()).toMatchObject({ drafts: [draft] })
+    const conversation = () => world.store.events(sessionId).map(({ event }) => event)
+    expect(conversation().filter((event) => event.type === 'assistant_message')).toHaveLength(1)
+    expect(sink.liveness.at(-1)?.state).toBe('ended')
+    expect(sink.events()).toContainEqual({ type: 'status', state: 'ended' })
+    expect(checked).toMatchObject({
+      sessionId,
+      connectionId: connection.id,
+      liveness: { state: 'ended' },
+      cannotTakeAMessage: null,
+    })
+    expect(await executeRuntimeCommand(app, sink, { kind: 'look', sessionId })).toMatchObject({
+      liveness: { state: 'ended' },
+    })
+
+    const sentDraft = await executeRuntimeCommand(app, sink, {
+      kind: 'startAndSend',
+      sessionId,
+      text: draft.text,
+    })
+    expect(sentDraft).not.toHaveProperty('notSent')
+    expect(start).toHaveBeenCalledOnce()
+    expect(resume).toHaveBeenCalledExactlyOnceWith(handle.ref, expect.any(Object))
+    await vi.waitFor(() =>
+      expect(conversation().filter((event) => event.type === 'assistant_message')).toHaveLength(2),
+    )
+    expect(
+      conversation()
+        .filter((event) => event.type === 'user_turn')
+        .map(({ text }) => text),
+    ).toEqual(['First input.', draft.text])
+    expect(world.store.newestOfType?.(sessionId, 'launched')?.event).toMatchObject({
+      onServer: { connectionId: connection.id, serverSessionKey: expect.any(String) },
+    })
+  } finally {
+    await app.recordOpenForQuit()
+    await app.closeAll()
+    close()
+    await world.cleanUp()
+  }
+})
 
 it('does not attach the previous answer to a send lost before server acceptance', async () => {
   const { host, world, start, client, connection, nextLink, dropNextInput, close } =
