@@ -105,22 +105,16 @@ interface KeptFilesOperations {
   handBackTheMainProcess(): Promise<void>
 }
 
-/** ⚑ **D-037 · how many files a search names and looks through at once**, between hand-backs. */
+/** Rows read per search page; the main process is handed back between pages. */
 const FILES_SEARCHED_AT_ONCE = 100
 
-/** ⚑ **D-037 · how many text bytes a search reads before it hands the main process back.** */
+/** Text bytes a search reads before handing the main process back. */
 const TEXT_READ_AT_ONCE = 2_097_152
 
-/** ⚑ **F046** — how many files kept before titles were taken are read for one page of titling. */
+/** Rows read per page by titleTheOlderFiles. */
 const FILES_TITLED_AT_ONCE = 50
 
-/**
- * ⚑ **F046 — files kept from this moment on were titled by a reader that reads front matter**, so
- * only a file kept before it can hold a title the older, heading-only reader gave
- * ({@link RuntimeHost.titleTheOlderFiles}). ⚑ The reader shipped on 2026-10-03; this is the week of
- * the first public release, so every beta still in a tester's hands is covered, and the set the
- * pass reads stays the files kept before it rather than growing with every file kept.
- */
+/** Files kept before this time may hold a title from the older heading-only reader. */
 const FRONT_MATTER_READ_EVERYWHERE_SINCE = Date.UTC(2026, 9, 11)
 
 /** A send's overflow file, as the resource it is kept as, under an id minted now. */
@@ -177,28 +171,14 @@ export class KeptFiles {
   }
 
   /**
-   * 🔴 **D-037 · find the files this app keeps** — `find_files`: on the caller's tree (the pieces it
-   * holds or gave and everything under them — what a person sees on its Files tab, {@link filesKept}'s
-   * `tree`) or everywhere, newest first; with words, only the files that hold every one of them
-   * ({@link wordsOutsideTheText}, then a report's or a page's text).
-   *
-   * ⛔ **It asks nothing about who is calling**, as {@link readResource} does not: a kept file is the
-   * work's documentation, shared, and no line runs between agents.
-   *
-   * ⚑ **Bounded, and only when called.** A list names {@link FILES_FOUND_LISTED}. A search looks
-   * through at most {@link MOST_FILES_SEARCHED} files and {@link MOST_TEXT_SEARCHED} bytes of text,
-   * newest first, {@link FILES_SEARCHED_AT_ONCE} at a time, handing the main process back between
-   * pages and every {@link TEXT_READ_AT_ONCE} bytes read: naming a page walks its pieces' owners'
-   * work rows (`SessionStore.keptFilesNewestFirst`). ⚑ What it did not look through is counted, and
-   * `goOnFrom` names the file to carry on from.
-   *
-   * ⚠️ **Text is read through {@link resourceBytes}**, `read_document`'s own reader — inside the tree
-   * and re-hashed — each kept copy once a call. A file it cannot read is searched by its names and
-   * its piece alone, and counted.
+   * `find_files`: the caller's tree or everywhere, newest first; with words, files holding every
+   * word in their title, name, maker, piece or text. A search is bounded by MOST_FILES_SEARCHED,
+   * FILES_FOUND_LISTED and MOST_TEXT_SEARCHED; goOnFrom names where to resume. A text file
+   * that cannot be read is matched on its other fields and counted in textUnread.
    */
   async findKeptFiles(asAgent: string, asked: FindFilesAsked): Promise<FoundFiles> {
-    // ⚑ **The cursor carries the position it stopped at** (`res_…@12`), so it still places the next
-    // page when that file has since gone. A bare id, as an older answer gave, is placed by its row.
+    // The cursor carries the position (`res_…@12`), so the next page is placed even when that
+    // file is gone; a bare id is placed by its row.
     const stoppedAt = asked.olderThan === null ? null : this.positionOf(asked.olderThan)
     if (asked.olderThan !== null && stoppedAt === null) {
       return { ok: false, reason: 'older-than-names-no-file' }
@@ -211,7 +191,7 @@ export class KeptFiles {
     // ⚑ The position comes from the row as it was read, never looked up again by id: the main
     // process is handed back between pages, and the file may be gone by then.
     const positions = new Map<string, number>()
-    /** ⚑ What is left once `last` was looked through — counted once a call, and capped. */
+    /** What is left after `last`, capped at OLDER_FILES_COUNTED. */
     const leftAfter = (
       last: KeptFileRow | undefined,
     ): Pick<FoundFiles & { ok: true }, 'older' | 'goOnFrom'> => {
@@ -247,10 +227,7 @@ export class KeptFiles {
     }
 
     const root = this.deps.resourcesRoot?.()
-    /**
-     * ⚑ What each kept copy's text holds of the words, once a call — by its folder and name, where
-     * its bytes are — or `null`: it could not be read. ⛔ The text itself is not kept.
-     */
+    /** Per kept copy (hash and name): which words its text holds, or null when unreadable. */
     const texts = new Map<string, TextHolds | null>()
     const files: FoundFile[] = []
     let looked = 0
@@ -274,8 +251,8 @@ export class KeptFiles {
         const isText = file.form === 'markdown' || file.form === 'page'
         const copy = `${row.resource.sha256}/${row.resource.name}`
         const unread = isText && !texts.has(copy)
-        // ⛔ **A file is looked through whole or not at all**: one whose text would pass the bound
-        // is left for the next call, so every file counted as looked through was.
+        // A text file that would pass the bound is left for the next call, unless it is the
+        // first, so each call makes progress.
         if (unread && looked > 0 && textRead + row.resource.bytes > MOST_TEXT_SEARCHED) {
           break search
         }
@@ -329,29 +306,10 @@ export class KeptFiles {
   }
 
   /**
-   * ⚑ **F046 — the files kept before titles were taken, titled once from their kept bytes** — by
-   * {@link resourceTitle}, the rule a file kept now is titled by, so an older one reads as a new one
-   * would. Started once after a launch, behind the window (`index.ts`), and never on a door.
-   *
-   * ⚑ **Once, by the data**: every file it visits leaves with a title — its name, when its bytes are
-   * gone, unreadable or changed, or it is a form with no text (read only for those that have one) —
-   * so a later launch finds none; ⚠️ it still asks for them, a scan of `work_resource` (no index
-   * holds a missing title), after handing the main process back first. ⚑ **Bounded**:
-   * {@link FILES_TITLED_AT_ONCE} rows a page, one file read at a time, handing the main process back
-   * between them; it stops when a quit begins, and when a page titles nothing. Open windows are told
-   * once, at the end.
-   *
-   * ⚑ **And the files the old reader titled, read again**: a Markdown file kept while a front matter
-   * `title:` was not read took its first `# ` heading, or its name, and is titled by what its bytes
-   * say now. ⛔ **Only a title the reader gave is replaced**: the stored title must be the file's name
-   * or exactly what the reader before front matter gives from the same bytes
-   * ({@link resourceTitleBeforeFrontMatter}), and it must still be that when the write lands
-   * (`retitleResource` compares). So a title anyone chose, or one taken from the front matter, is
-   * never replaced; a title cut at 200 characters equals a fresh read and changes nothing.
-   * ⚠️ **Read on each launch:** a file titled by its name, as before, and a Markdown file titled
-   * otherwise only if it was kept before {@link FRONT_MATTER_READ_EVERYWHERE_SINCE} (a page has no
-   * older reader) — a page at a time by its place, one file at a time, handing the main process back
-   * between them. Answers how many it titled and how many it titled again.
+   * Titles untitled rows: Markdown and pages from their bytes (resourceTitle), anything else or
+   * an unreadable file by its name; stops on quit, an empty page, or a page that titles nothing.
+   * Then re-titles Markdown and pages whose title is the name, or for Markdown what
+   * resourceTitleBeforeFrontMatter gives. Windows are told at most once, at the end.
    */
   async titleTheOlderFiles(): Promise<{ titled: number; retitled: number }> {
     const root = this.deps.resourcesRoot?.()
@@ -391,7 +349,7 @@ export class KeptFiles {
         const was = row.title
         const form = formOfName(row.name)
         if (was === null || (form !== 'markdown' && form !== 'page')) continue
-        // ⚑ A page is titled as it always was, so only one titled by its name can read otherwise.
+        // A page's title reader did not change, so only a page titled by its name can be re-titled.
         if (form === 'page' && was !== row.name) continue
         const read = resourceBytes(root, row)
         if (read.ok) {
@@ -414,18 +372,8 @@ export class KeptFiles {
   }
 
   /**
-   * 🔴 **The AGENT's door onto a kept resource** — `read_document` (380 §7's reader, for resources
-   * since D-016) — **and it asks NOTHING about who is calling** (HO-057, carried from the documents
-   * resources replaced).
-   *
-   * ⛔ **Any agent may read any resource**: a resource is the trail of a piece, and a piece's record
-   * names its resources to whoever may read that record. ⚑ **What still bounds it is WHAT is
-   * returned**: {@link resourceBytes} holds the row's file inside the resources tree and re-checks
-   * it against the hash it was kept with before a byte is returned.
-   *
-   * ⚠️ **Three answers before the bytes, each its own word**: this app has nowhere it keeps
-   * resources (`resource-store-unavailable`), no resource has that id (`no-such-resource` — an id
-   * from before D-016 among them), and then the byte rails.
+   * `read_document`: any agent may read any resource; resourceBytes keeps the read inside the
+   * resources tree.
    */
   readResource(
     resourceId: string,
@@ -447,22 +395,8 @@ export class KeptFiles {
   }
 
   /**
-   * 🔴 **The PERSON's door onto the same bytes** (510) — a person reading a reply that names a
-   * resource opens it here.
-   *
-   * ## ⛔ A SIBLING of {@link readResource}, and the difference is the VOCABULARY
-   *
-   * ⚑ An agent meets `RESOURCE_RAILS` — a permanence and a remedy, because a model decides whether
-   * to stop — and a window meets the four words of {@link ResourceReading}, because a person
-   * decides whether to go and look. ⛔ A nullable-caller parameter would have been the wrong shape: a
-   * door is where a vocabulary is chosen.
-   *
-   * ⚑ **It asks no capability** — HO-005: *"the human is unrestricted"*. ⚠️ **What bounds it is
-   * {@link resourceBytes}**, the one reader both doors go through, so an agent may never read what a
-   * person may not (517's rule, one boundary in one place).
-   *
-   * ⚠️ **`unreadable` folds *gone* and *something is standing there that cannot be read***: both
-   * end at a person going to look, and the one sentence the panel draws says so.
+   * The person's door: the same reader as readResource, answering with ResourceReading's
+   * reasons. `unreadable` covers both missing and unreadable bytes.
    */
   readResourceForAPerson(resourceId: string): ResourceReading {
     const root = this.deps.resourcesRoot?.()
@@ -474,26 +408,17 @@ export class KeptFiles {
     return {
       ok: true,
       resourceId: row.resource,
-      // ⚑ **The name a person reads is the FILE's** — the name it was handed in with.
       name: row.name,
-      // The preview's Copy path copies this; the window never draws it.
       path: keptFilePath(root, row),
-      // 🔴 **635 · the FORM, so the window knows which viewer to be** (`HO-097` §1.3).
       form: read.form,
-      // ⛔ **The TEXT for a text form and `null` otherwise** — a `''` here would draw an empty page
-      // over a picture (`an-unenumerated-state-counts-as-success`).
       text: read.content.as === 'file' ? read.content.preview : read.content.text,
       bytes: read.bytes.length,
     }
   }
 
   /**
-   * 🔴 **D-032 · a kept picture or PDF, for the PERSON who opened it** — {@link readResourceForAPerson}'s
-   * door, handing over the bytes rather than the text. ⚑ {@link keptPictureOrPdf} reads them through
-   * {@link resourceBytes}, so they are inside the resources tree and hash to what was kept; reads their
-   * type off the bytes, within the kind their name says; holds a picture to a number of pixels; and
-   * sets the type a window draws them as. ⚑ Read when a person opens one and at no other time.
-   * ⛔ What a window may do with them is {@link ResourceDrawing}'s to say.
+   * Bytes of a kept picture or PDF for a window; keptPictureOrPdf reads them inside the
+   * resources tree and checks type and pixel count.
    */
   drawResourceForAPerson(resourceId: string): ResourceDrawing {
     const found = this.keptForAPerson(resourceId)
@@ -517,11 +442,7 @@ export class KeptFiles {
     return { ok: true, resourceId: resource, name, drawnAs: kept.drawnAs, bytes: kept.bytes }
   }
 
-  /**
-   * 🔴 **D-032 · a kept file, shown in Finder by its id** — {@link revealPath}'s act, on a resource.
-   * ⛔ **The path is found from the row by {@link keptFileToShow}**, which holds it inside the
-   * resources tree and says when nothing is to be shown. ⚑ Nothing is opened either way.
-   */
+  /** Shows a kept file in the file manager; keptFileToShow places it inside the resources tree. */
   revealResource(resourceId: string): ResourceReveal {
     const found = this.keptForAPerson(resourceId)
     if (!('row' in found)) return found
@@ -531,11 +452,6 @@ export class KeptFiles {
     return { ok: true, changed: kept.changed }
   }
 
-  /**
-   * ⚑ **D-032 · the kept row a person's window names, and the folder it is kept in** — or
-   * {@link ResourceReading}'s word for why there is none: this app keeps no resources folder in this
-   * run, or holds no resource by that id. ⚠️ `row` is `undefined` only when there is no folder.
-   */
   private keptForAPerson(
     resourceId: string,
   ):
@@ -548,17 +464,8 @@ export class KeptFiles {
   }
 
   /**
-   * 🔴 **D-026 · R1 — the files kept in one scope, for a person** ({@link FilesKept}): a
-   * conversation's tree, what one conversation added, or one piece.
-   *
-   * ⚑ **Existence first, then the read** (`SessionStore.spawnedBy`'s rule): a conversation or a
-   * piece this app does not hold answers its own word, never an empty list that would say it holds
-   * no files. ⚑ **A tree counts the gives of the conversations it took the place of as its own**
-   * ({@link theIdsItStandsFor}, D-017 · R10), as its board does; ⚠️ the conversation scope is
-   * exact: a file a conversation added is its own act, and each row names who added it.
-   *
-   * ⚑ **One store read** ({@link filesKeptWithRoster}), each row through {@link keptFileOf}, the mapper
-   * the push uses too. ⛔ It asks no capability — HO-005, as {@link readResourceForAPerson}.
+   * An unknown conversation or piece answers its own reason, not an empty list. A tree includes
+   * the gives of the conversations it stands for; the conversation scope does not.
    */
   filesKept(asked: FilesKeptScope): FilesKept {
     let conversation: string | null = null
@@ -581,14 +488,8 @@ export class KeptFiles {
   }
 
   /**
-   * The two opening lists share a worker snapshot; no ledger read falls back to main. `read` is the
-   * host's window read, which lets the worker reuse the piece folds it keeps for the other reads.
-   *
-   * Each answer names its revision: the Files revision (which moves with every commit that changes
-   * a file, a piece, a title or a name) and the conversations it stands for. A window that sends
-   * back the revision it holds, unchanged, is told so and sent no rows. The revision is taken
-   * before the read, so a commit landing during it moves the next one and that read is answered
-   * whole.
+   * Reads both Files lists from the worker, with no fallback to a main-process read. The
+   * revision is taken before the read, so a commit landing during it changes the next one.
    */
   async filesKeptForWindow(
     conversation: string,
@@ -618,7 +519,6 @@ export class KeptFiles {
     }
   }
 
-  /** A send's overflow file, kept through the awaited command. */
   async keepOverflow(
     piece: string,
     overflow: SendOverflow,
@@ -657,23 +557,9 @@ export class KeptFiles {
   }
 
   /**
-   * 🔴 **D-016 · the files a conversation hands over, read, hashed and KEPT** — or the first
-   * refusal, with nothing kept for a call that is refused. ⚑ **Three doors**: a reply's resources,
-   * a give's inputs and `update_work`'s files.
-   *
-   * ⛔ **Every file is read and checked before any is kept**, so a call refused on its third file
-   * leaves nothing of the first two behind. ⚑ A relative path is read from the calling
-   * conversation's own folder — from its ROW, not its slot: the row is what the launch recorded, and
-   * a conversation the provider never named still has one (`recordedOne`). ⚠️ A conversation this
-   * host holds no row for refuses as `resource-unreadable`: there is no folder to read a relative
-   * path against.
-   *
-   * ⚑ **Synchronous, every call it makes**, so a give asks it inside its one synchronous stretch.
-   * ⚠️ **Kept files are not rows yet.** A call that then fails to record leaves a kept file nothing
-   * names, which is harmless: nothing reads a resource except through its row.
-   *
-   * 🔴 **D-026 · R2 — and each gets its title here, from the bytes in hand** ({@link resourceTitle}),
-   * so the three doors write the one they are handed.
+   * Reads and checks every file before keeping any. Relative paths resolve against the
+   * conversation's recorded folder; without that row the call refuses as resource-unreadable.
+   * Synchronous, so a give can call it in one stretch. Each file is titled from its bytes.
    */
   keptFor<T extends ReplyRefusal = never>(
     conversation: string,

@@ -7,29 +7,12 @@ import { quotedLiteral, type DroppedPathVerdict } from '../../shared/runtime-ipc
 import { MAX_HANDED_PATHS, MAX_PATH_CHARS } from '../../shared/text-budgets'
 
 /**
- * ⛔ **A refusal, and whether the thing is still THERE** (232, found reviewing this diff).
- *
- * ⚠️ **`recheckHandedPaths` used to glue *"it was there when you attached it, so it has been moved
- * or deleted since"* onto EVERY refusal the classifier could return**, and only one of them is a
- * disappearance. A staged file replaced by a fifo, a socket or a device is refused with *"that is
- * not a file or a folder"* — and was then told it had been moved or deleted, about a name something
- * is demonstrably sitting at. ⛔ **That is the sentence this dispatch's own §1 forbids**, arriving
- * through the one replacement `consentChanged` cannot see: `kind` is `file | directory`, so a file
- * that became a fifo never reaches the comparison.
- *
- * ⚑ **A flag rather than a second classifier** (`197`): the two questions are answered by the same
- * `stat` and there is no second opinion to disagree with.
+ * `gone` is true when the name is missing or is a dangling link.
+ * recheckHandedPaths uses it to choose between "moved or deleted" and "something else is there".
  */
 type PathVerdictRefusal = { refusal: string; gone: boolean }
 
-/**
- * ⚠️ **A symlink is followed, and then BOTH ends are checked** (`170`, `190`).
- *
- * `lstat` first says whether the thing chosen is itself a link; `realpath` then says what it points
- * at. A dangling link is refused by name rather than by `ENOENT` on the target, because *"that file
- * no longer exists"* is a different sentence from *"that shortcut points nowhere"* and the second is
- * the one that tells a person what to fix.
- */
+/** realpath follows a link; when it fails, lstat tells a dangling link from a missing path. */
 async function describeKind(
   path: string,
 ): Promise<{ kind: 'file' | 'directory'; real: string } | PathVerdictRefusal> {
@@ -37,8 +20,6 @@ async function describeKind(
   try {
     real = await realpath(path)
   } catch {
-    // A link whose target is gone — `lstat` succeeds and `realpath` does not, which is exactly how
-    // the two calls tell those apart.
     try {
       if ((await lstat(path)).isSymbolicLink()) {
         return {
@@ -47,7 +28,7 @@ async function describeKind(
         }
       }
     } catch {
-      /* falls through to the plain "not there" sentence, which is the right one */
+      /* falls through to the plain "not there" sentence */
     }
     return { refusal: `there is nothing at ${path}`, gone: true }
   }
@@ -58,15 +39,9 @@ async function describeKind(
     return { refusal: `there is nothing at ${path}`, gone: true }
   }
   if (stats.isDirectory()) return { kind: 'directory', real }
-  // ⛔ **Regular files only.** A socket, a fifo or a device is something an agent's `Read` cannot
-  // make sense of, and handing one over would spend a turn to learn that. `183`/`190` refuse the
-  // same shapes for the same reason.
+  // Sockets, fifos and devices are refused: an agent cannot read them.
   if (!stats.isFile()) {
-    // ⚠️ **`gone: false`, and it is load-bearing** (232, found reviewing this diff). Something IS at
-    // that name — it is simply not something an agent can read — so {@link recheckHandedPaths} must
-    // not tell the person it was moved or deleted. ⛔ **This is the THIRD replacement outcome**, and
-    // it is the one {@link consentChanged} can never see: `kind` is `file | directory`, so a staged
-    // file replaced by a fifo never reaches the comparison at all.
+    // `gone: false`: something is at the name, so the send-time refusal must not say it was moved.
     return {
       refusal: `that is not a file or a folder — BroCrew can only hand over something readable: ${path}`,
       gone: false,
@@ -76,38 +51,13 @@ async function describeKind(
 }
 
 /**
- * Is `target` inside `cwd`? — a LABEL, never a permission.
- *
- * ⛔ **`target` is the ALREADY-RESOLVED thing, and that is 232 §3's MEDIUM 1** (from `227`). This
- * used to take the path as SPELLED and `realpath` it a second time, so the string handed to the
- * model came from one observation of the filesystem and the label describing it came from another.
- * ⚠️ **Two observations can disagree**: a same-uid process retargeting `/repo/swap` between them
- * paired an OUTSIDE target with an INSIDE label — the exact failure `216` §2 names, arriving through
- * a race rather than through a bug in the comparison. ⚑ One `realpath` of the target now, in
- * {@link describeKind}, and its answer is what both the message and this decision are about.
- *
- * ⚠️ **The cwd is still resolved here**, and that is not the same hazard: a session's cwd is fixed
- * for its whole life and the launcher's is what the person is currently typing, so there is no
- * earlier observation of it for this one to disagree with.
- *
- * ⚑ **An unknown cwd counts as OUTSIDE.** A conversation whose directory we cannot resolve is one
- * where we cannot claim containment, and the honest default is the sentence that says less.
- *
- * ⛔ **A step is compared as PATH SEGMENTS, not as a substring** (234 §4, from `227` LOW 1). It read
- * `step.startsWith('..')`, and `..prefix` is a legal directory name: `/repo/..prefix/notes.md`
- * relativises to `..prefix/notes.md`, which that test accepts, so the chip said **outside** about a
- * file plainly inside the working directory. ⚠️ **A label that is wrong in the SAFE direction is
- * still wrong** — `216` §2 made this mark the one thing a person can check the handover against, and
- * one that cries wolf on ordinary names teaches people to stop reading it. ⚑ The separator is the
- * fix: `..` exactly, or `..` followed by the platform's separator, and nothing else.
+ * A label, not a permission. `target` must already be resolved, so the label describes the
+ * path the model is sent. An empty or unresolvable cwd counts as outside. `..` is matched as
+ * a whole segment because `..prefix` is a legal folder name.
  */
 export async function outsideWorkingDirectory(target: string, cwd: string): Promise<boolean> {
   if (cwd.trim() === '') return true
-  // ⛔ **`~` is expanded first** (217, found in review). The launcher hands its folder field over as
-  // TYPED, and main's own cwd rule is `resolve(expandHome(trimmed))` — so without this a
-  // `~/dev/thing` folder made `realpath` throw, the honest-default `catch` below answered
-  // "outside", and every chip claimed a file was outside a directory it was plainly inside. ⚑ A
-  // no-op for a session's cwd, which main resolved before it ever got here.
+  // The launcher passes its folder field as typed, so `~` is expanded before realpath.
   const home = expandHome(cwd.trim())
   let here: string
   try {
@@ -122,23 +72,13 @@ export async function outsideWorkingDirectory(target: string, cwd: string): Prom
   return step === '..' || step.startsWith(`..${sep}`)
 }
 
-/**
- * ⛔ **Classify a chosen path, at CHOOSE-TIME** — `{ handed }` or `{ refusal }`, never a throw.
- *
- * A refusal is an ordinary thing that happens to a person picking a file, and it belongs on the
- * surface that asked rather than in a stack trace. `076` §3's cwd picker settled this shape for the
- * folder chooser and `214`'s bundle picker followed it; this is the third.
- */
+/** A bad path comes back as a refusal sentence for the surface that asked, not as an error. */
 export async function classifyHandedPath(
   chosen: string,
   cwd: string,
 ): Promise<{ handed: HandedPath } | PathVerdictRefusal> {
-  // ⛔ **A relative path is REFUSED, not resolved** (found in review). It used to `resolve(chosen)`,
-  // and single-argument `resolve` bases on the MAIN PROCESS's own `process.cwd()` — never on
-  // `session.cwd`, the one directory this whole feature is framed around. ⚠️ A renderer sending
-  // `".env"` therefore got `<wherever the app was launched>/.env` classified, labelled and
-  // disclosed to the agent as *"attached by the user"* — a file no picker returned and nobody
-  // chose. 🔒 Main resolves paths; it does not invent them.
+  // A relative path is refused: resolving it would use the main process's cwd, not the
+  // conversation's, and name a file nobody chose.
   if (!isAbsolute(chosen)) {
     return {
       refusal: `that is not a full path, so there is no saying what it points at: ${chosen}`,
@@ -148,29 +88,8 @@ export async function classifyHandedPath(
   const path = chosen
   const kind = await describeKind(path)
   if ('refusal' in kind) return kind
-  // ⛔ **The path is the RESOLVED one, not the one the gesture happened to spell** (221 §5).
-  //
-  // ⚠️ **`220` staged one folder twice — `/tmp/…/folder-drop` by drop, `/private/tmp/…/folder-drop`
-  // by picker — and got two chips with the same visible label, both sent to the model as two
-  // attachments.** `PromptComposer.stage` deduplicates on `path` and was right to; it had two
-  // strings for one directory. This is the same `/tmp` vs `/private/tmp` family that broke live
-  // assertions in `176`, `178` and `179` after `170`'s whole subject was path resolution.
-  //
-  // ⚑ **The resolution was already happening and was being thrown away.** {@link describeKind} calls
-  // `realpath` to decide file-vs-directory, and its answer is now the ONE observation everything
-  // else here is about — see {@link outsideWorkingDirectory}.
-  //
-  // ⚠️ **The bound is checked on what was CHOSEN and the answer is what was resolved** (found
-  // reviewing this diff). A short symlink standing in front of a very deep path could in principle
-  // hand back a string longer than {@link MAX_PATH_CHARS}, which the wire would then refuse with a
-  // zod message — the class `221` §3 is about. It is out of reach rather than guarded: `realpath`
-  // cannot return more than `PATH_MAX`, which is 1,024 on this platform against a ceiling of 4,096.
-  //
-  // ⚠️ **Deliberately not `packages/runtime`'s `realResolve`** (the ticket asks why): that function
-  // exists for a path that does not exist YET — a `Write` target — where it climbs to the deepest
-  // existing ancestor, and it is internal to that package. Nothing reaches this line unless
-  // `describeKind` has already stat'd the thing, so the two answers are identical here by
-  // construction, and the one already in hand costs no second `realpath` and no new export.
+  // Hand over the resolved path, so one file reached by two spellings (/tmp, /private/tmp)
+  // dedupes in the composer; outsideCwd comes from the same resolution.
   return {
     handed: {
       path: kind.real,
@@ -181,21 +100,8 @@ export async function classifyHandedPath(
 }
 
 /**
- * ⛔ **Say the captions again for paths already chosen** (217 §2) — bounded, and never a refusal.
- *
- * ⚠️ **The launcher's folder can move after a file is attached to it**, which a live conversation
- * never has to deal with: a session's cwd is fixed the moment it starts. Choose a file, then choose
- * a different folder, and the chip's `outside` mark answers a question nobody is asking any more.
- *
- * ⛔ **A path that has since VANISHED is DROPPED, not refused.** This is a caption pass over
- * something already chosen, not a gesture anybody is waiting on — an error about a file the person
- * has not touched would be noise. {@link recheckHandedPaths} still refuses it by name at the send,
- * which is where a refusal belongs.
- *
- * ⚑ **Bounded HERE rather than at the IPC handler**, so the bound is reachable by a test: the
- * handler in `main/index.ts` is an `ipcMain.handle` callback that nothing can call directly, and a
- * rule the mutation table cannot reach is a rule nobody is checking (`216` M55's lesson, and 217's
- * own table found this row surviving).
+ * Refreshes only the outside-cwd label of staged paths, because the launcher's folder can
+ * change after a file is attached. The bound sits here so a test can reach it.
  */
 export async function captionHandedPaths(
   handed: readonly HandedPath[],
@@ -206,21 +112,8 @@ export async function captionHandedPaths(
     if (typeof each?.path !== 'string' || each.path === '') continue
     if (each.path.length > MAX_PATH_CHARS) continue
     const verdict = await classifyHandedPath(each.path, cwd)
-    // ⛔ **A path that cannot be classified KEEPS its old caption — it is not dropped** (review).
-    // Dropping it removed it from the staged list, so it never reached `recheckHandedPaths` at the
-    // send and was never refused: the compensating control this function's own note appealed to
-    // could not fire, and a file that went away while the launcher sat open vanished from the chip
-    // strip silently. ⚑ One entry out per entry in, so the answer still corresponds to the request.
-    //
-    // 🔴 **ONLY the caption is refreshed — never the IDENTITY** (232 §1, found reviewing this diff,
-    // by three reviewers independently). ⛔ **This line used to push `verdict.handed` whole**, whose
-    // `path` is a fresh `realpath` and whose `kind` is a fresh `stat` — so the one pass that exists
-    // to re-answer *"is it outside this folder?"* silently re-baselined the record consent is
-    // measured against. ⚠️ **That re-opened `227` HIGH 1 through the launcher's own door**: the
-    // debounced re-caption (`217` §2) between the swap and the press laundered the replacement into
-    // the staged list, `recheckHandedPaths` then compared it against itself, and the target nobody
-    // chose went to the provider as *"attached by the user"*. ⚑ **The comparison is
-    // {@link consentChanged}**, not a second rule written here — the same question the send asks.
+    // An entry that cannot be classified, or no longer names what was attached, keeps its old
+    // record for recheckHandedPaths to judge at send. Only outsideCwd is refreshed.
     const fresh = 'handed' in verdict ? verdict.handed : null
     kept.push(
       fresh !== null && (await consentChanged(each, fresh)) === null
@@ -231,15 +124,7 @@ export async function captionHandedPaths(
   return kept
 }
 
-/**
- * What a person is told when they drop more than one message can carry (232 §3, from `227`
- * MEDIUM 5).
- *
- * ⚑ **Deliberately a different sentence from the composer's ceiling refusal**, which says *"the rest
- * were not added"*. That one is about a staged list that is already full; this one is about a batch
- * main declined to look at, and it says *not looked at* rather than *not added* because that is
- * exactly what happened — nothing here stat'd them, so nothing here knows whether they were files.
- */
+/** "Not looked at" rather than "not added": nothing past the ceiling was checked. */
 export function tooManyDropped(overflow: number): string {
   return (
     `BroCrew looks at ${MAX_HANDED_PATHS} at a time — ${overflow} more ` +
@@ -248,27 +133,9 @@ export function tooManyDropped(overflow: number): string {
 }
 
 /**
- * ⛔ **Classify paths that arrived by DROP** (218 §2) — the picker's rule, over a list.
- *
- * ⚑ **This is acceptance 7 in one line: it calls {@link classifyHandedPath} and decides nothing
- * itself.** The dialog and the drop are two GESTURES that end in one rule. A drop that classified
- * itself — in the renderer, or here with its own `stat` — would be a second opinion about what a
- * path is, and `197` spent a whole dispatch on the two that already existed.
- *
- * ⛔ **A folder is ONE path** (§3). Nothing here enumerates, expands or counts what is inside a
- * directory: `describeKind` answers `directory` and that is the end of it. The agent has its own
- * tools for looking inside, and `215`'s whole choice was to let it use them.
- *
- * ⚠️ **Every entry gets an answer**, refusals included, so the reply corresponds to the request —
- * the caller shows one sentence per thing that could not be taken. What is dropped SILENTLY is only
- * what could never have been a path: a non-string, an empty string, or something past the ceiling.
- *
- * ⛔ **…and the CEILING says so too** (232 §3, from `227` MEDIUM 5). It used to `slice` and stop:
- * drop eleven files on an empty composer and ten chips appeared, the eleventh gone with no verdict,
- * no sentence and nothing on screen that had changed. ⚠️ **The composer's own ceiling refusal could
- * not fire either** — it counts ACCEPTED verdicts against the remaining slots, and the eleventh
- * produced no verdict to count. ⚑ `106`: a cap is fine, a silent cap is not. The bound on the WORK
- * is unchanged — nothing past the tenth is stat'd — and the trailing sentence costs one subtraction.
+ * Uses classifyHandedPath, the picker's rule. A folder is one path; its contents are not
+ * listed. Non-strings, empty strings and paths over MAX_PATH_CHARS are skipped silently;
+ * paths past MAX_HANDED_PATHS are not checked but share one trailing refusal.
  */
 export async function classifyDroppedPaths(
   paths: readonly unknown[],
@@ -279,64 +146,19 @@ export async function classifyDroppedPaths(
     if (typeof each !== 'string' || each === '') continue
     if (each.length > MAX_PATH_CHARS) continue
     const verdict = await classifyHandedPath(each, cwd)
-    // ⚑ **`gone` does not cross the wire** (232, review). It is the tail {@link recheckHandedPaths}
-    // picks its sentence with, and {@link DroppedPathVerdict} is two cases and no third field —
-    // the picker in `main/index.ts` narrows the same way, at the same boundary, for the same
-    // reason: what the renderer receives is what the type says it receives.
+    // `gone` is stripped: DroppedPathVerdict has no such field.
     verdicts.push('handed' in verdict ? verdict : { refusal: verdict.refusal })
   }
-  // ⚠️ **LAST, so a real path's own refusal wins the one slot on screen** — the same ordering
-  // `onDrop` gives its pathless sentence, and for the same reason: the specific thing that went
-  // wrong is what a person can act on.
+  // The overflow sentence goes last, so a refusal naming a real path is the one shown.
   const overflow = paths.length - MAX_HANDED_PATHS
   if (overflow > 0) verdicts.push({ refusal: tooManyDropped(overflow) })
   return verdicts
 }
 
 /**
- * ⛔ **What the person agreed to hand over, as a comparable fact** (232 §1).
- *
- * ## Why this pair and not the other candidates
- *
- * ⚑ **Consent is over the OBJECT — what it is and where it lives — because those are the two things
- * the chip showed and the two the model is told about.** The dispatch asks which of `path`, `kind`,
- * `outsideCwd` and `dev`/`ino` make up identity, and the answer is the first two:
- *
- *  - **the canonical path.** This is the one that carries the attack: `/repo/report.txt` replaced by
- *    a symlink to `~/.ssh/id_rsa` resolves to a different target, and every other field can be left
- *    untouched while it happens.
- *  - **`kind`.** A file that became a folder is a different thing to read, with a different tool,
- *    and the agent is told which. It is also the case existing coverage called ACCEPTABLE.
- *
- * ⛔ **`outsideCwd` is deliberately NOT here, and this is the subtle one.** It is not a property of
- * the thing chosen; it is a property of the RELATION between that thing and a folder which, on the
- * launcher, is still being decided. `217` §2 built a debounced re-caption for exactly that — attach
- * a file, then choose the folder — so a staged copy is legitimately a fifth of a second behind the
- * cwd it is about. ⚠️ **Comparing it would refuse the person who attached before choosing**, which
- * is the order the re-caption exists to support. And it costs nothing: for a LIVE session the cwd is
- * fixed for its whole life, so with the target pinned the label cannot move under it — the one thing
- * that could is a mutable cwd symlink, which is `227` MEDIUM 2 and its own dispatch (§4). The label
- * is still re-derived and it is the fresh one that is SENT; it is only not a reason to refuse.
- *
- * ⛔ **`dev`/`ino` were considered and REJECTED, for two reasons that both stand alone.**
- *
- *  1. ⚠️ **It would bind an object nothing ever opens.** `215`'s whole mechanism is that the AGENT
- *     reads the path later, with its own tools, BY NAME. An inode pinned at send time says nothing
- *     about what that name resolves to a minute afterwards, so the precision would be false —
- *     reassurance about a binding this app does not hold.
- *  2. ⚠️ **It would refuse the commonest thing that happens to a staged file.** Most editors save by
- *     writing a temporary file and renaming it over the target; the inode changes and NOTHING the
- *     person agreed to has. A queued message would be abandoned because somebody pressed ⌘S.
- *
- * ## What is compared against what — and why the renderer's copy is the right basis
- *
- * ⚠️ **`ipc.ts` says a renderer's `kind`/`outsideCwd` are *"accepted for shape and then thrown
- * away"*, and that stays true of what is SENT.** The distinction this rests on: the renderer's copy
- * is not evidence about the FILESYSTEM — main re-derives that — it is evidence about the SCREEN, the
- * caption main itself wrote and the person then looked at. ⛔ **And the comparison is fail-closed in
- * one direction only**: a mismatch can REFUSE and can never authorise, because the values that go on
- * the wire are always the freshly derived ones. A renderer that lies gets a refusal; a renderer that
- * tells the truth changes nothing.
+ * Consent covers the resolved path and the kind. outsideCwd is not compared: the launcher's
+ * folder may change after attaching. No inode is kept from attach time: the agent reads by
+ * name later, and a save by rename changes the inode. The values sent are freshly derived.
  */
 /**
  * Whether the path a person attached still names what it resolves to now, with nothing put in
@@ -409,33 +231,8 @@ async function consentChanged(was: HandedPath, now: HandedPath): Promise<string 
 }
 
 /**
- * ⛔ **Is this still true?** — re-run at SEND time, because choosing and sending are two moments.
- *
- * §3 asks what happens to a path that vanishes between the two, and this is the answer: the send is
- * refused, by name, and the message the person typed is still in the box. ⚠️ **Refusing here rather
- * than sending anyway is the `106`/`118` reading**: we know before the turn is spent, and a path the
- * agent will fail to read is worth more as a sentence now than as a failed tool call in a minute.
- *
- * ⚑ **It re-classifies rather than trusting what the renderer carried back.** The renderer's copy is
- * a label from a moment ago; this is main asking the filesystem again, which is also what stops a
- * renderer-supplied `kind` or `outsideCwd` from being taken on trust.
- *
- * ## ⛔ …and then it COMPARES, which is 232 §1 (from `227` HIGH 1)
- *
- * ⚠️ **Re-deriving and then taking the new answer is silent re-consent.** The reasoning above is
- * right and it stopped one step short: main asked the filesystem again and never asked whether the
- * answer had CHANGED. cwd `/repo`, the person stages the ordinary file `/repo/report.txt`, and
- * before the press — or during a queued wait that can be minutes long — another same-uid process
- * replaces it with a symlink to `~/.ssh/id_rsa`. The old code re-classified, got a perfectly valid
- * answer, and told the provider that file was *"attached by the user"*. ⛔ **A pure move or delete
- * was always refused; it was the valid REPLACEMENT that walked through.**
- *
- * ⚑ **This makes `216` §3's ruling safe rather than reversing it.** That ruling says the caption a
- * person is looking at is from choose-time. It is only a safe thing to show if what is on disk at
- * send-time still matches it — otherwise the caption is a promise the send quietly breaks.
- *
- * ⛔ **The refusal names WHAT CHANGED and is not the moved-or-deleted sentence**, which would be
- * false: the file is right there. See {@link consentChanged}.
+ * Re-classifies at send: a path whose resolved target or kind changed, or that no longer
+ * classifies, is refused rather than sent as attached by the user.
  */
 export async function recheckHandedPaths(
   handed: readonly HandedPath[],
@@ -445,13 +242,6 @@ export async function recheckHandedPaths(
   for (const each of handed) {
     const now = await classifyHandedPath(each.path, cwd)
     if ('refusal' in now) {
-      // ⛔ **The tail is decided by whether the thing is still THERE** (232, found reviewing this
-      // diff). This used to glue *"moved or deleted"* onto every refusal the classifier can return,
-      // and only one of them is a disappearance — so a staged file replaced by a fifo, a socket or
-      // a device was refused with a sentence saying it had gone, about a name something is
-      // demonstrably sitting at. ⚠️ **That is the third replacement outcome and the one
-      // {@link consentChanged} can never see**, because `kind` is `file | directory`; it has to name
-      // what changed here or nowhere.
       return {
         refusal: now.gone
           ? `${now.refusal} — it was there when you attached it, so it has been moved or deleted since`
@@ -460,12 +250,8 @@ export async function recheckHandedPaths(
     }
     const changed = await consentChanged(each, now.handed)
     if (changed !== null) return { refusal: changed }
-    // ⛔ **Deduplicated on the canonical path, AFTER the re-check** (232 §1; `221` §5 did the same at
-    // staging). ⚠️ **The composer already dedupes and the wire is not the composer's to trust**: a
-    // forged or replayed command can carry one path twice, and two identical rows would tell the
-    // agent to read the same file twice and make the transcript claim two attachments where the
-    // person made one. ⚑ It is reachable only that way — a duplicate arising on DISK would have had
-    // to change one of the two entries first, and {@link consentChanged} refuses before this line.
+    // Dedupes on the resolved path: the wire can carry one path twice even though the composer
+    // dedupes.
     if (paths.some((kept) => kept.path === now.handed.path)) continue
     paths.push(now.handed)
   }

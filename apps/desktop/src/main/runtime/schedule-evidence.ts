@@ -25,34 +25,22 @@ import {
   type CalendarSource,
 } from '../../shared/schedule-wake'
 
-/**
- * **A conversation's scheduling evidence, built from its own ledger rows** — the receipts the
- * provider's tool hooks gave (`scheduled_work` rows carrying a `receipt`), the levels it stated at
- * each turn's end, and when each of its lives began and ended. The planner
- * (`shared/schedule-receipts.ts`) decides from it what a start would bring back and when.
- *
- * Every observation is a row already appended, so the evidence is persisted as it is built. The
- * same rows always give the same evidence: nothing here reads the clock.
- */
-
 /** The provider every receipt here comes from: only Claude's adapter keeps them. */
 const PROVIDER = recordedScheduleReceiptProvider
 
-/** What made the observations, for the planner's records. */
 const ADAPTER_VERSION = 'brobot-schedule-evidence-1'
 
-/** What a receipt kept before the host stamped its calendar, so its time stays unknown. */
+/** Calendar of a receipt kept without the host's stamp; it matches no host calendar. */
 const UNRECORDED = 'unrecorded'
 
 /**
- * The source of the level the host writes from the planner's listing. Read back, it is not
- * evidence: only the provider's own levels are.
+ * Source on this app's own `scheduled_work` rows, which `add` never reads as a
+ * provider's level.
  */
 export const RECEIPTS_LEVEL_SOURCE = 'app/receipts'
 
 export type { ScheduleEvidenceRow }
 
-/** The row types the evidence reads; a `status` only when it ends a life. */
 export function isScheduleEvidence(type: string, payload: unknown): boolean {
   if (type === 'scheduled_work' || type === 'launched') return true
   if (type !== 'status' || !isFields(payload)) return false
@@ -65,16 +53,11 @@ export interface ReceiptStamp {
   readonly version: string
 }
 
-/**
- * **Which clock era a moment belongs to.** An era ends when this app sees the wall clock jump
- * against one that is never set; the planner trusts a time only within the era it was read in.
- */
 export type ClockEraAt = (at: number) => string
 
 /**
- * **The Mac's own calendar, as the planner reads one** — the zone this app reads off the system
- * (`local-time.ts`). Its version is a digest of that zone's data, so a zone that moves, or whose
- * rules change, is another version and the planner places a job's time again.
+ * A changed zone gets a new version, so receipts stamped under the old one no
+ * longer match.
  */
 export function hostCalendar(zone: LocalZone | null): CalendarSource {
   return {
@@ -100,15 +83,11 @@ export function hostCalendar(zone: LocalZone | null): CalendarSource {
   }
 }
 
-/** The stamp the host adds to a receipt as it keeps it. */
 export function receiptStamp(calendar: CalendarSource): ReceiptStamp {
   return { calendar: calendar.identity, version: calendar.version }
 }
 
-/**
- * A level this app stated, by its source: the one it writes from the planner's listing, and the
- * one it wrote, before that, when it took a one-shot whose minute had come out of the level.
- */
+/** Older rows spell this app's own source `this app…`. */
 const isTheAppsOwn = (source: string): boolean =>
   source.startsWith('app/') || source.startsWith('this app')
 
@@ -116,8 +95,8 @@ const isFields = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
 
 /**
- * The planner's scope for one life of a conversation. ⚑ A life is named by the row that began it
- * (its moment and ordinal), so the same rows name it the same way however many came before them.
+ * A life is named by its `launched` row's moment and ordinal, so its name does not
+ * depend on how many rows were read before it.
  */
 function scheduleScope(conversation: string, life: string, childId?: string): ScheduleScope {
   return {
@@ -133,12 +112,8 @@ function scheduleScope(conversation: string, life: string, childId?: string): Sc
 const BEFORE_ANY_LIFE = 'before'
 
 /**
- * **This app's own name for one making of a job** — its id with the call that made it (the call's
- * own id and the row its result was kept in) and whose call it was, or its id alone for a job only
- * ever seen listed. ⚑ What this app did about a job is kept under it, so a job made again under an
- * id used before starts with nothing done. ⚑ Its parts are kept apart as written (a list, not a
- * joined string), so no two makings read alike; ⚑ and none of them is the life it was made in, so
- * it stays the same when the rows of older lives leave the read.
+ * Keys what this app did about a job, so a job id reused by a new making starts
+ * with nothing done; `theJobOfAMaking` parses this shape.
  */
 export function aJobsMaking(generation: ReceiptGeneration): string {
   const made = generation.creation?.result
@@ -174,24 +149,13 @@ export function aConversationsScope(conversation: string): ScheduleScope {
 }
 
 /**
- * **A conversation's evidence, kept in step with its ledger**: built once from the rows the store
- * holds, then handed each row as it is written, so a plan made in the middle of a turn costs no
- * read of the ledger.
- *
- * ⚑ A row that is not one of the shapes below is passed over: the planner is never handed
- * something it would refuse. ⚑ A wake-up's and a listing's receipts are passed over too: no start
- * is planned from the one, and the planner reads nothing from the other. ⚠️ A job is placed
- * only on the calendar it was created under: one created before the zone moved has no placed
- * time, and its plan asks for one start to find out.
- *
- * ⚑ Each row's observations are named by the row's own moment and ordinal, so none is taken twice
- * and they are kept as they come; the planner's ledger is made from them when it is asked for.
- * ⚑ A row this app wrote to mark a reset of the provider's conversation is no observation: it
- * draws the line {@link ScheduleEvidence.heardOfSinceItsReset} reads.
+ * Built once from the store, then handed each row as it is written, so planning
+ * mid-turn needs no ledger read. Observations the planner would refuse are dropped,
+ * as are wake-up and listing receipts.
  */
 export class ScheduleEvidence {
   private ledger = emptyScheduleEvidence()
-  /** Each observation taken, in order; a cancellation's are `null` until its target is read. */
+  /** A cancellation reserves two slots here, filled when `on` reads its target. */
   private readonly observations: (ScheduleObservation | null)[] = []
   /** The cancellations whose target is read as the evidence is next placed ({@link on}). */
   private waiting: {
@@ -202,21 +166,16 @@ export class ScheduleEvidence {
     readonly slot: number
     readonly order: number
   }[] = []
-  /** The placements made so far: a job already placed is not placed again. */
   private placements: ScheduleEvidenceLedger['placements'] = []
   private order = 0
   private life = BEFORE_ANY_LIFE
-  /** A life began and no row has ended it. */
   private open = false
-  /** When the newest life began. */
   private began = 0
-  /** Each life read, oldest first: when it began and, once known, when it ended. */
   private readonly lives: { readonly began: number; ended: number | null }[] = []
   /** The observations and calendar the evidence was last placed for ({@link on}). */
   private placedFor: string | null = null
   /** What each job was last said to ask, by its id: the provider's own words, for a notice. */
   private readonly asked = new Map<string, { schedule?: string; prompt?: string }>()
-  /** Whether the rows it was built from left older scheduling history out. */
   private cut = false
   /**
    * The newest reset of its provider's conversation among the rows taken: the row that marks it,
@@ -228,7 +187,6 @@ export class ScheduleEvidence {
    * in the rows ({@link itsProviderWasResetAt}).
    */
   private resetUnmarkedAt: number | undefined
-  /** Whether a level its provider stated is among the rows taken. */
   private aLevelWasRead = false
 
   constructor(
@@ -236,24 +194,15 @@ export class ScheduleEvidence {
     private readonly eraAt: ClockEraAt,
   ) {}
 
-  /** What job `id` was last listed as asking, where a level said. */
   askedBy(id: string): { readonly schedule?: string; readonly prompt?: string } {
     return this.asked.get(id) ?? {}
   }
 
-  /**
-   * Whether one life of this conversation ran from `from` to `to`, as far as its rows show. ⚑ A
-   * life still running has run as far as `now`.
-   */
+  /** A life with no end yet counts as running until `now`. */
   wasRunningThrough(from: number, to: number, now: number): boolean {
     return this.lives.some((life) => life.began <= from && to <= (life.ended ?? now))
   }
 
-  /**
-   * The conversation holds scheduling history older than the rows this was built from. ⚑ Nothing
-   * is planned differently for it: a job made before those rows is known only from where it is
-   * still listed, so its time is not known, and a cancellation of one confirms nothing.
-   */
   itsHistoryIsCut(): void {
     this.cut = true
   }
@@ -273,29 +222,23 @@ export class ScheduleEvidence {
     return this.reset?.mark ?? this.resetUnmarkedAt?.toString()
   }
 
-  /**
-   * **Its provider's conversation was reset just now** — a line drawn after every observation taken
-   * so far, at once, whether or not the row that marks it could be written: nothing from before it
-   * starts a job until its provider lists the job again.
-   */
+  /** Called before the reset row is written, so the line holds even if that write fails. */
   itsProviderWasReset(): void {
     this.reset = { mark: 'now', order: this.order }
   }
 
   /**
-   * **Its provider's conversation was reset at `at`, and no row marks it** — the mark could not be
-   * written, and this app kept the moment instead. A job neither made nor listed after `at` is
-   * not heard of since, as after a mark.
+   * For a reset not known to be marked in the rows: a job neither made nor listed
+   * after `at` is not heard of since.
    */
   itsProviderWasResetAt(at: number): void {
     this.resetUnmarkedAt = Math.max(at, this.resetUnmarkedAt ?? at)
   }
 
   /**
-   * **Whether a job has been heard of since its provider's conversation was last reset** — made, or
-   * listed by its provider, after that reset. ⚑ A provider keeps or drops its jobs across a reset
-   * by rules of its own, so one not heard of since is neither there nor gone as far as this app
-   * can tell: its provider's next level says. ⚑ With no reset read, every job has been heard of.
+   * A provider keeps or drops jobs across a reset by its own rules, so a job not
+   * made or listed since is unknown until its next level. With no reset, every job
+   * counts as heard of.
    */
   heardOfSinceItsReset(generation: ReceiptGeneration): boolean {
     const presence =
@@ -315,22 +258,17 @@ export class ScheduleEvidence {
     )
   }
 
-  /** Whether the newest life has a beginning and no end in the rows taken so far. */
   get itsLifeIsOpen(): boolean {
     return this.open
   }
 
   /**
-   * **The newest life ended with no row to say so** — the app died under it — so its end is taken
-   * as `at`, the last moment its provider is known to have said anything. ⚠️ An inference: it ran
-   * on for some time after `at`. It is right about what the planner asks of it — whether the life
-   * was running at a job's minute — because a provider that runs a job says so. ⚑ Nothing when the
-   * life is not open.
+   * Ends an open life no row ended, at `at` but never before it began. An estimate:
+   * the life may have run past `at`.
    */
   itsLifeEndedUnseen(at: number): void {
     if (!this.open) return
     this.open = false
-    // Never before the life began: a life that reported nothing ended, at the earliest, then.
     const endedAt = Math.max(at, this.began)
     const life = this.lives.at(-1)
     if (life !== undefined) life.ended = endedAt
@@ -344,10 +282,7 @@ export class ScheduleEvidence {
     })
   }
 
-  /**
-   * The evidence so far, each created job placed on `calendar`, confirmed persisted. ⚑ Made again
-   * only when a row was taken since, or the calendar is another.
-   */
+  /** Cached until another observation is taken or the calendar changes. */
   on(calendar: CalendarSource): ScheduleEvidenceLedger {
     const placedFor = `${String(this.order)}:${calendar.identity}:${calendar.version}`
     if (this.placedFor === placedFor) return this.ledger
@@ -470,8 +405,7 @@ export class ScheduleEvidence {
     }
     if (row.rowType !== 'scheduled_work') return
     if (payload['reset'] === true) {
-      // ⚑ This app's own mark of a reset: an observation of nothing, and a line drawn after all
-      // those taken so far.
+      // A reset mark is no observation; it moves the line `heardOfSinceItsReset` reads.
       this.reset = { mark: eventId, order: this.order }
       return
     }
@@ -557,7 +491,6 @@ function observationsOfAReceipt(
   life: string,
   eventId: string,
   eraAt: ClockEraAt,
-  /** What it says was run, in the planner's terms; `undefined` where it does not say. */
   executed: SchedulingInput | undefined,
 ): Record<string, unknown>[] {
   const stamp = receipt.stamp
@@ -615,10 +548,7 @@ function observationsOfAReceipt(
   ]
 }
 
-/**
- * What a receipt says was run, in the planner's terms; `undefined` where it does not say. ⚑ A
- * cancellation's is read with the job it names ({@link ScheduleEvidence}).
- */
+/** A cancellation's is built later, once the job it names is read. */
 function executedInputOf(
   receipt: ScheduleReceipt,
   conversation: string,
@@ -647,24 +577,9 @@ function executedInputOf(
 }
 
 /**
- * **Which of a plan's notices are worth a turn**, and which the conversation needs no word about.
- *
- * A notice that a job *is no longer on the schedule* is not told when the conversation saw for
- * itself why:
- *  - the life whose level left it out had listed or made the job itself (it ran, was cancelled, or
- *    ran out, while that life watched);
- *  - the job's minute came while that life was running (it ran in it, as far as anything shows);
- *  - or the conversation has already been told something of that job.
- *
- * What is left is a job a start did not bring back, which its provider drops without a word.
- * Every other kind of notice is told.
- *
- * ⚑ **Old news is not told either**: a job that first left the listing more than
- * {@link AN_ABSENCE_IS_OLD_AFTER_MS} ago, with the conversation started twice or more since. The
- * first start after it left does not count: a conversation is planned for as it stops, so the stop
- * of that life may be the first time anything could tell it, however long the app was closed.
- * ⛔ Never a one-shot whose minute had passed before it left the listing: it came due while nothing
- * ran, and its work may never have happened.
+ * A `not-present` notice is settled, not told, when the life that dropped the job
+ * had made or listed it, its minute fell in that life, it was already told, or it
+ * is old news (`itIsOldNews`). Other notices are told.
  */
 export function noticesWorthTelling(
   ledger: ScheduleEvidenceLedger,
@@ -710,13 +625,12 @@ export function noticesWorthTelling(
   return { tell, settle }
 }
 
-/** How long ago a job must have left the listing for its leaving to be old news. */
 const AN_ABSENCE_IS_OLD_AFTER_MS = 24 * 60 * 60_000
 
 /**
- * Whether a job the newest listing leaves out is old news ({@link noticesWorthTelling}). ⚑ Its age
- * is that of the first listing to leave it out since it was last listed, never of the newest one,
- * nor of the last time it was seen.
+ * Old news: the earliest complete listing to leave it out since it was last made
+ * or listed is over a day old and two starts have followed. Never for a one-shot
+ * already due by then.
  */
 function itIsOldNews(
   ledger: ScheduleEvidenceLedger,
@@ -750,10 +664,7 @@ function itIsOldNews(
   return startedSince.length >= 2
 }
 
-/**
- * A one-shot nobody saw made runs at its first time after it was first listed: an estimate, used
- * only to tell whether it came due while a life watched, and how long a life holds it.
- */
+/** Estimates a one-shot's minute as its first cron time after it was first listed. */
 function firstTimeAfterItWasListed(
   state: ReceiptSchedulePlan['states'][number],
   calendar: CalendarSource,
@@ -772,20 +683,16 @@ function firstTimeAfterItWasListed(
 }
 
 /**
- * **Until when a life started for a plan's jobs holds them, if its provider states no level** — a
- * provider that brought a job back says nothing until the job runs, so the life holds each through
- * the time this app reads for it: a repeating job until its next time and how late that may be, a
- * one-shot until its minute. `null` is *until its provider states a level*: a job this app cannot
- * place, or rows the level could not list. ⚑ This decides only when the idle stop may count the
- * life again. ⚠️ It is this app's own reading of a clock, and no proof of anything about a job:
- * nothing is said of one, and nothing is written.
+ * Until when a started life holds its plan's jobs while its provider states no
+ * level: each job's latest eligible time plus `leadMs`, or `now + briefMs` for a
+ * one-shot already due. `null` when a job cannot be placed or the listing dropped some.
  */
 export function heldUntil(
   plan: ReceiptSchedulePlan,
   calendar: CalendarSource,
   now: number,
   leadMs: number,
-  /** How long a job already past its minute, or brought back for a start at once, is held. */
+  /** How long a one-shot already past its minute is held. */
   briefMs: number,
 ): number | null {
   if (plan.currentListing.dropped > 0) return null
