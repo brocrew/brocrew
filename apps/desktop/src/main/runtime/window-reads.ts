@@ -12,7 +12,6 @@ import type { FilesLibraryWindows } from '../database/files-library-windows'
 import type { TeamProfileGraphWindows } from '../database/team-profile-graph-windows'
 
 type FilesWindow = { readonly ownerId: string; readonly alive: boolean }
-type GraphWindow = { readonly ownerId: string; readonly aPersonIsBehindIt: boolean }
 type FilesRead = {
   readonly libraries: FilesLibraryWindows | undefined
   readonly revision: () => string | null | undefined
@@ -60,11 +59,11 @@ export async function filesLibraryForWindow(
 
 export async function teamProfileGraphForWindow(
   request: TeamProfileGraphRequest,
-  sink: GraphWindow,
+  sink: { readonly ownerId: string },
   read: GraphRead,
 ): Promise<TeamProfileGraphResult> {
   const graphs = read.graphs
-  if (!graphs || read.closed() || !sink.aPersonIsBehindIt) return graphUnavailable('closed')
+  if (!graphs || read.closed()) return graphUnavailable('closed')
   if (request.operation === 'release') {
     await graphs.closeWindow(sink.ownerId)
     return { type: 'released' }
