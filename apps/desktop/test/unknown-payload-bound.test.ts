@@ -39,7 +39,7 @@ import { applyEvent, createTranscript, type UnknownItem } from '../src/renderer/
  * ## Every stage the payload crosses, and the three doors
  *
  * The bound is applied where a payload ENTERS something that will hold it: at construction
- * (`wrapUnknown`, `toRuntimeEvent`), and at the database on the way in AND on the way out. The
+ * (`wrapUnknown` and `degradeEvent`), and at the database on the way in AND on the way out. The
  * third of those was missed on the first pass and found in review — bounding at construction does
  * nothing about a row already on disk, and the database that prompted this dispatch has exactly
  * one. The assertions below drive each stage with the real production function: main's wire

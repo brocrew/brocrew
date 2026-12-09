@@ -8,7 +8,6 @@ import {
   parseRuntimeEvent,
   permissionDecisionSchema,
   runtimeEventSchema,
-  toRuntimeEvent,
   userInputResponseSchema,
   wrapUnknown,
   type RuntimeEvent,
@@ -421,28 +420,6 @@ describe('runtimeEventSchema', () => {
   })
 })
 
-describe('toRuntimeEvent (boundary parser)', () => {
-  it('passes a valid candidate through unchanged', () => {
-    for (const type of RUNTIME_EVENT_TYPES) {
-      expect(toRuntimeEvent('claude', validEvents[type])).toEqual(validEvents[type])
-    }
-  })
-
-  it('degrades an unmapped payload to an unknown event, never throwing', () => {
-    for (const garbage of [{ type: 'mystery', x: 1 }, 'a string', 42, null, undefined, {}, []]) {
-      let result: RuntimeEvent | undefined
-      expect(() => {
-        result = toRuntimeEvent('codex', garbage)
-      }).not.toThrow()
-      expect(result?.type).toBe('unknown')
-      if (result?.type === 'unknown') {
-        expect(result.provider).toBe('codex')
-        expect(result.raw).toEqual(garbage)
-      }
-    }
-  })
-})
-
 describe('wrapUnknown (raw-payload boundary)', () => {
   it('wraps ANY candidate as unknown{raw} without interpreting it — even a valid variant shape (007 P2-8)', () => {
     for (const type of RUNTIME_EVENT_TYPES) {
@@ -568,41 +545,9 @@ describe('235 · a degraded frame says what it was', () => {
     expect(degraded.type === 'unknown' && degraded.raw).toEqual(erasedToolCall)
   })
 
-  it('⛔ BOTH doors mark it — `toRuntimeEvent` is the other one', () => {
-    // 233's lesson, applied before it could be repeated: the rule changed at one of its call sites
-    // is a rule nothing can rely on. `toRuntimeEvent` and the desktop wire boundary are the two
-    // places a malformed event of ours becomes an `unknown`.
-    const viaParser = toRuntimeEvent('claude', erasedToolCall)
-    expect(viaParser.type === 'unknown' && viaParser.degradedFrom).toBe('tool_call')
-    expect(viaParser.type === 'unknown' && viaParser.label).toBe('degraded:tool_call')
-  })
-
-  it('⛔ an ERASED tool call and an HONEST unknown are countable apart — the whole point', () => {
-    const stream: RuntimeEvent[] = [
-      toRuntimeEvent('claude', erasedToolCall),
-      wrapUnknown('claude', { method: 'thread/compacted' }, 'lifecycle', 'thread/compacted'),
-      wrapUnknown('claude', { some: 'chatter' }, 'reasoning'),
-      toRuntimeEvent('claude', { type: 'assistant_message', text: 'the tool said 4' }),
-    ]
-    const erasedToolCalls = stream.filter(
-      (event) => event.type === 'unknown' && event.degradedFrom === 'tool_call',
-    )
-    const realToolCalls = stream.filter((event) => event.type === 'tool_call')
-    // The ledger says no tool was called…
-    expect(realToolCalls).toHaveLength(0)
-    // …and it can now also say that one was erased, which is a different sentence.
-    expect(erasedToolCalls).toHaveLength(1)
-    // Honest chatter is untouched: marking erasures must not make every `unknown` look like a bug.
-    expect(stream.filter((e) => e.type === 'unknown' && e.degradedFrom !== undefined)).toHaveLength(
-      1,
-    )
-  })
-
   it('a degraded frame is itself schema-valid, or it would be erased twice over', () => {
     const degraded = degradeEvent('codex', erasedToolCall)
-    expect(runtimeEventSchema.safeParse(degraded).success).toBe(true)
-    // Idempotent: re-validating one at the next boundary must not change it.
-    expect(toRuntimeEvent('codex', degraded)).toEqual(degraded)
+    expect(parseRuntimeEvent(degraded)).toEqual({ ok: true, event: degraded })
   })
 
   it('`wrapUnknown` NEVER sets it — provider chatter is not an erasure', () => {
@@ -639,30 +584,21 @@ describe('235 · a degraded frame says what it was', () => {
     }
   })
 
-  it('⛔ the DOOR never throws on a candidate that cannot be asked for its type', () => {
-    // ⚠️ **Through `toRuntimeEvent`, not `degradeEvent`, and that is the whole assertion.** 235's
-    // first draft guarded the property read inside `degradedTypeOf` and tested it by calling
-    // `degradeEvent` directly — one call too late. `runtimeEventSchema` is a DISCRIMINATED union,
-    // so Zod reads `.type` off the candidate to choose an arm before any of our code runs, and that
-    // read is unguarded: both doors threw, out through a function whose docstring has promised
-    // *"Never throws"* since HO-001. Measured, then fixed, then pinned here.
+  it('handles a candidate whose type cannot be read', () => {
     const throwing = {
       get type() {
-        throw new Error('a getter that refuses')
+        throw new Error('cannot read the type')
       },
     }
     const revoked = Proxy.revocable({}, {})
     revoked.revoke()
     for (const candidate of [throwing, revoked.proxy]) {
-      let degraded: RuntimeEvent | undefined
-      expect(() => {
-        degraded = toRuntimeEvent('claude', candidate)
-      }).not.toThrow()
-      expect(degraded?.type === 'unknown' && degraded.label).toBe(DEGRADED_UNNAMED)
+      expect(parseRuntimeEvent(candidate)).toMatchObject({ ok: false })
+      expect(degradeEvent('claude', candidate)).toMatchObject({
+        type: 'unknown',
+        label: DEGRADED_UNNAMED,
+      })
     }
-    // …and the same candidate straight into the marker, so the inner guard is not left untested by
-    // the outer one being fixed.
-    expect(() => degradeEvent('claude', throwing)).not.toThrow()
   })
 
   it('⛔ a provider cannot forge the marker in the one field a live step reads', () => {
