@@ -5,7 +5,11 @@ import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { openDatabase, type AppDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
-import { createRoutingParentIndex, ROUTED_PARENT } from '../src/main/db/routing-parent-index'
+import {
+  createRoutingParentIndex,
+  ROUTED_PARENT,
+  ROUTED_TO,
+} from '../src/main/db/routing-parent-index'
 import { createSessionStore } from '../src/main/db/session-store'
 import { openWorkspaceDatabase } from '../src/main/db/open-workspace-database'
 import { buildLineage } from '../src/main/recovery/database-facts'
@@ -68,6 +72,38 @@ it('finds who routed to a conversation, skipping unreadable rows and other types
     .all('p') as { detail: string }[]
   expect(plan.map((row) => row.detail).join(' ')).toContain('events_request_parent_idx')
   expect(store.questionsRoutedToAtHand('nobody')).toEqual([])
+})
+
+it('who routed to whom reads the same with and without its index, and seeks it when there', () => {
+  const store = createSessionStore(db)
+  for (const id of ['a', 'b', 'c', 'd', 'e']) {
+    store.create({ id, provider: 'codex', cwd: dir, approvalMode: 'ask', profileId: 'd' })
+  }
+  routed('a', 1, '{"to":"the-parent","parent":"p"}')
+  routed('a', 2, '{"to":"the-parent","parent":"p"}')
+  routed('b', 1, '{"to":"an-agent","parent":"q"}')
+  routed('c', 1, '{"to":"a-person","parent":"p"}')
+  routed('d', 1, '{')
+  routed('e', 1, '{"to":"the-parent","parent":"p"}', 'question_asked')
+  const read = () =>
+    [...store.whoRoutedToWhom()].sort((left, right) => left.asker.localeCompare(right.asker))
+  const query = `SELECT DISTINCT session_id AS asker, ${ROUTED_PARENT} AS parent FROM events
+      WHERE type = 'request_routed' AND ${ROUTED_TO} IS NOT 'a-person'`
+  const plan = () =>
+    (db.prepare(`EXPLAIN QUERY PLAN ${query}`).all() as { detail: string }[])
+      .map((row) => row.detail)
+      .join(' ')
+  const expected = [
+    { asker: 'a', parent: 'p' },
+    { asker: 'b', parent: 'q' },
+  ]
+
+  db.exec('DROP INDEX IF EXISTS events_request_routed_to_idx')
+  expect(read()).toEqual(expected)
+  expect(plan()).not.toContain('events_request_routed_to_idx')
+  createRoutingParentIndex(db)
+  expect(read()).toEqual(expected)
+  expect(plan()).toContain('events_request_routed_to_idx')
 })
 
 it('a failed index creation does not stop the open, is said, and is tried again at the next open', async () => {

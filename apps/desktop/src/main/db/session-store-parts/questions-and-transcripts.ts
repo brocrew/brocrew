@@ -1,4 +1,4 @@
-import { ROUTED_PARENT } from '../routing-parent-index'
+import { ROUTED_PARENT, ROUTED_TO } from '../routing-parent-index'
 import { aPersonsOwnWords } from '../../../shared/a-persons-own-words'
 import type { TheQuestionItAsks, TranscriptEvent } from '../../../shared/conversation-events'
 import {
@@ -138,11 +138,9 @@ export function createQuestionsPart(deps: QuestionsPartDeps) {
        ORDER BY ordinal DESC LIMIT ?`,
   )
   const selectWhoRoutedToWhom = db.prepare(
-    `SELECT DISTINCT session_id AS asker,
-            CASE WHEN json_valid(payload) THEN json_extract(payload, '$.parent') END AS parent
-       FROM events INDEXED BY events_request_routed_idx
-      WHERE type = 'request_routed'
-        AND CASE WHEN json_valid(payload) THEN json_extract(payload, '$.to') END IS NOT 'a-person'`,
+    `SELECT DISTINCT session_id AS asker, ${ROUTED_PARENT} AS parent
+       FROM events
+      WHERE type = 'request_routed' AND ${ROUTED_TO} IS NOT 'a-person'`,
   )
   const selectLatestMoveOffer = db.prepare(
     `SELECT payload FROM events INDEXED BY events_kind_owner_idx
