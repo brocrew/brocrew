@@ -159,9 +159,8 @@ const mayTakeItBack = computed(() => props.recorded !== true)
  * 🔴 **545 · and where there is no report, it is the RELAYER rather than a constant.** ⛔ `HO-054`
  * §3 reversed `413` §4's second half: an actor that used to be uninventable is resolvable now, so
  * a piece a project manager handed down reads *project-manager* instead of *BroBot*. ⚑ The held row
- * and the turn it becomes ask the SAME function — `relayed-turn.ts`'s — for the reason this
- * component's own `WORK_REPORT_MARK` neighbour records: two spellings of one heading had already
- * diverged once.
+ * and the turn it becomes ask the SAME function — `relayed-turn.ts`'s — so the two spellings of
+ * one heading cannot diverge.
  */
 /**
  * ⚑ **508 · read ONCE for this row**, because the heading and the facts line are the same reading.

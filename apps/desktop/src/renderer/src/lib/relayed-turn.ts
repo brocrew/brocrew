@@ -8,9 +8,7 @@ import { pieceLine } from '../../../shared/piece-called'
  * ## ⛔ One owner, and `406` learned that the hard way one subject over
  *
  * ⚠️ **A relayed message is drawn twice**: as a HELD row while the target conversation is
- * mid-turn, and as a turn once it flushes. `WORK_REPORT_MARK`'s own docblock records what
- * happens when a string like this is spelled at both ends — *"the two spellings had already
- * diverged, so while a reply was held nothing on it said who wrote it."*
+ * mid-turn, and as a turn once it flushes.
  *
  * 🔴 **545 · so the NAME is one function here and not an expression in each entry**, which is
  * `537` §3.1's answer repeated rather than re-decided: one derivation feeding every surface, fixed
@@ -83,8 +81,7 @@ export const RELAYED_MARK = 'from another conversation'
  *
  * ⚠️ **`537` §3.1 found one naming function feeding five surfaces and repaired it at the
  * derivation rather than at the five call sites.** ⛔ The held row and the turn it becomes are the
- * same row a few seconds apart, and `WORK_REPORT_MARK`'s docblock records what happened last time
- * a string like that was spelled at both ends: *"the two spellings had already diverged."*
+ * same row a few seconds apart.
  *
  * ## 🔴 The `undefined` guard is load-bearing, and the reason is {@link agentName}'s own null
  *
