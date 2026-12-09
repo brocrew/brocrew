@@ -1,14 +1,10 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import {
   readProviderSetup,
-  whyNoLogin,
   type ProviderSetupSays,
 } from '../../src/renderer/src/lib/provider-setup'
 
-/**
- * Main's setup facts, read for the setup window: `readProviderSetup` asks main for them and
- * `whyNoLogin` reads the reason off an auth state.
- */
+/** Main's setup facts, read for the setup window: `readProviderSetup` asks main for them. */
 
 const WITH_INSTALL: ProviderSetupSays = {
   tool: 'Claude Code',
@@ -34,14 +30,5 @@ describe('§2 · readProviderSetup is main’s answer or null, never a throw', (
 
     client.providerSetup = () => Promise.resolve(answer)
     await expect(readProviderSetup(client)).resolves.toEqual(answer)
-  })
-})
-
-describe('§3 · whyNoLogin reads only a string reason', () => {
-  it('⚑ a string → that string; ⛔ a number, no reason, null → undefined', () => {
-    expect(whyNoLogin({ state: 'missing', why: 'expired' })).toBe('expired')
-    expect(whyNoLogin({ state: 'missing', why: 3 })).toBeUndefined()
-    expect(whyNoLogin({ state: 'missing' })).toBeUndefined()
-    expect(whyNoLogin(null)).toBeUndefined()
   })
 })

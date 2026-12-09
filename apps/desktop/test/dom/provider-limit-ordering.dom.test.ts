@@ -295,7 +295,12 @@ describe('Root channel ordering stays the same across pane, rail and Team', () =
       const s = await screens()
       const previous = {
         ...unavailable,
-        providerBlockLastKnown: { provider: 'claude', resetsAt: NOW + 3600000, asOf: NOW - 1000 },
+        providerBlockLastKnown: {
+          provider: 'claude',
+          resetsAt: NOW + 3600000,
+          asOf: NOW - 1000,
+          displayUntil: NOW + 3600000,
+        },
       } as const
       await (door === 'state' ? s.state(previous) : s.live(previous))
       s.check('unavailable')
@@ -328,7 +333,12 @@ describe('Root channel ordering stays the same across pane, rail and Team', () =
     const s = await screens()
     const previous = {
       ...unavailable,
-      providerBlockLastKnown: { provider: 'claude', resetsAt: null, asOf: NOW },
+      providerBlockLastKnown: {
+        provider: 'claude',
+        resetsAt: null,
+        asOf: NOW,
+        displayUntil: NOW + 5 * 60_000,
+      },
     } as const
     await s.live(previous)
     await s.store.close(s.record.sessionId)

@@ -11,9 +11,3 @@ export async function readProviderSetup(
     return null
   }
 }
-
-/** Why there is no usable login, when main names it beside its sentence. */
-export function whyNoLogin(state: unknown): string | undefined {
-  const why = (state as { why?: unknown } | null)?.why
-  return typeof why === 'string' ? why : undefined
-}

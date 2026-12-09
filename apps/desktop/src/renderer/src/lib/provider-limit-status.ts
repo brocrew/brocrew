@@ -51,11 +51,7 @@ function historicalStop(
   names?: UsageProviderNames,
 ): string | null {
   const block = facts.providerBlockLastKnown
-  if (block == null || !Number.isFinite(now) || !Number.isFinite(block.asOf) || now < block.asOf)
-    return null
-  // Older facts can time history only when the provider supplied an explicit reset.
-  const until = block.displayUntil ?? block.resetsAt
-  if (until == null || !Number.isFinite(until) || now >= until) return null
+  if (block == null || now < block.asOf || now >= block.displayUntil) return null
   return limitsDisplayWords.lastKnown(block, names)
 }
 

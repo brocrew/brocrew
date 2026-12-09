@@ -7,6 +7,7 @@ import type { Provider } from '../../src/shared/runtime-ipc'
 import type { GivenLaunchSettings } from '../../src/shared/what-this-agent-was-given'
 import { mount, unmountAll, visible, type Mounted } from './harness'
 import { givenAnswer } from './what-this-agent-was-given.fixture'
+import { launchSettingDisplay } from '../../src/main/runtime/launch-settings-at-read'
 
 afterEach(() => {
   unmountAll()
@@ -58,6 +59,10 @@ async function popup(
     ...answer,
     provider,
     launchSettings,
+    launchSettingDisplay:
+      launchSettings === undefined
+        ? answer.launchSettingDisplay
+        : launchSettingDisplay(launchSettings, {}, undefined),
     tools: {
       ...answer.tools,
       ...(notSentDeclarations === undefined ? {} : { notSentDeclarations }),

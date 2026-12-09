@@ -674,8 +674,6 @@ defineExpose({ beginSetup })
             :ready="ready"
             :name="name"
             :lists="lists"
-            :sign-in="signIn"
-            :reprovision="reprovision"
             :models-refreshing="modelsRefreshing && connectionId === subscription()"
             @drawer="drawer"
           />

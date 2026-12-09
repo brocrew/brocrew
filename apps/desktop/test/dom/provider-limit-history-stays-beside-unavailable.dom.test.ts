@@ -12,6 +12,7 @@ const original = {
   provider: 'claude',
   resetsAt: NOW + 3 * 60 * 60_000,
   asOf: NOW - 60_000,
+  displayUntil: NOW + 3 * 60 * 60_000,
 } as const
 afterEach(unmountAll)
 

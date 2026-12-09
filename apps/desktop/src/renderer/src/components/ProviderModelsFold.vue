@@ -2,7 +2,7 @@
 import { computed, onMounted, ref, useTemplateRef } from 'vue'
 import { useDrawerOpen } from '../composables/useDrawerOpen'
 import { useRowsThatFit } from '../composables/useRowsThatFit'
-import type { CapabilityStatus, Provider } from '../../../shared/runtime-ipc'
+import type { Provider } from '../../../shared/runtime-ipc'
 import type { ModelLists } from '../lib/model-lists'
 import ProviderDrawer from './ProviderDrawer.vue'
 import ProviderModelsPart from './ProviderModelsPart.vue'
@@ -15,8 +15,6 @@ const props = defineProps<{
   ready: boolean
   name: string
   lists: ModelLists
-  signIn: CapabilityStatus
-  reprovision: CapabilityStatus
   modelsRefreshing: boolean
 }>()
 

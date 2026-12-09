@@ -83,27 +83,8 @@ describe('dated conversation history stays separate from current facts', () => {
     expect(providerLimitDisplay(supplied, { is: 'idle' }, AT + 7)?.history).toBeUndefined()
   })
 
-  it('older facts use only their explicit finite reset, leaving unknown history absent', () => {
-    const older = { provider: history.provider, resetsAt: history.resetsAt, asOf: history.asOf }
-    const known = { ...unavailable, providerBlockLastKnown: older }
-    expect(providerLimitDisplay(known, { is: 'idle' }, older.resetsAt! - 1)?.history).toBeDefined()
-    expect(providerLimitDisplay(known, { is: 'idle' }, older.resetsAt!)?.history).toBeUndefined()
-    const unknown = { ...known, providerBlockLastKnown: { ...older, resetsAt: null } }
-    const shown = providerLimitDisplay(unknown, { is: 'idle' }, AT + 1)
-    expect(shown?.word).toBe('Current limit status unavailable')
-    expect(shown).not.toHaveProperty('history')
-  })
-
-  it.each([NaN, Infinity])(
-    'an invalid supplied deadline shows no historical stop (%s)',
-    (displayUntil) => {
-      const invalid = { ...unavailable, providerBlockLastKnown: { ...history, displayUntil } }
-      expect(providerLimitDisplay(invalid, { is: 'idle' }, AT + 1)?.history).toBeUndefined()
-    },
-  )
-
-  it.each([NaN, AT - 1])('an unverifiable history clock shows no stop (%s)', (now) => {
-    expect(providerLimitDisplay(unavailable, { is: 'idle' }, now)).not.toHaveProperty('history')
+  it('a clock before the history was dated shows no stop', () => {
+    expect(providerLimitDisplay(unavailable, { is: 'idle' }, AT - 1)).not.toHaveProperty('history')
   })
 
   it('a history-only null push retires the value and an older descriptor cannot revive it', () => {

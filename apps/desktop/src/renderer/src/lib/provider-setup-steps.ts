@@ -1,6 +1,6 @@
 import type { AuthState, ProviderVersion } from '../../../shared/runtime-ipc'
 import { A_STANDING_WARNS } from '../../../shared/runtime-ipc'
-import { whyNoLogin, type ProviderSetupSays } from './provider-setup'
+import type { ProviderSetupSays } from './provider-setup'
 
 /**
  * Where a provider's setup stands, read from the facts the window already holds: its program's
@@ -80,9 +80,8 @@ function stateAt(step: SetupStep, facts: SetupFacts): SetupState | null {
       }
       if (auth.state === 'stale') return { step, kind: 'expired' }
       if (auth.state === 'unknown') return { step, kind: 'cannot-check' }
-      const why = whyNoLogin(auth)
-      if (why === 'unreadable') return { step, kind: 'cannot-check' }
-      if (why === 'expired') return { step, kind: 'expired' }
+      if (auth.why === 'unreadable') return { step, kind: 'cannot-check' }
+      if (auth.why === 'expired') return { step, kind: 'expired' }
       return { step, kind: 'sign-in' }
     }
     case 'ready': {

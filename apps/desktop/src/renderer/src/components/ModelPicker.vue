@@ -122,7 +122,6 @@ const sections = computed(() =>
         ? (resolvedReadiness.value[provider] ?? null)
         : suppliedReady(provider),
       thePickItsRowsHold(provider),
-      props.capabilities,
       providerName(provider),
       props.chooseConnection && selectedProvider.value === provider
         ? selectedConnectionId.value
@@ -525,13 +524,7 @@ function draftAnEffort(effort: string): void {
 
 async function commit(): Promise<void> {
   const chosen = pick.value
-  if (
-    chosen === null ||
-    props.readOnly ||
-    busy.value ||
-    sections.value.find((section) => section.provider === chosen.provider)?.selectable !== true
-  )
-    return
+  if (chosen === null || props.readOnly || busy.value) return
   busy.value = true
   refusal.value = null
   try {
@@ -548,11 +541,6 @@ async function commit(): Promise<void> {
 }
 
 async function openAdd(provider: Provider): Promise<void> {
-  if (
-    props.readOnly ||
-    sections.value.find((section) => section.provider === provider)?.ready !== true
-  )
-    return
   adding.value = provider
   addName.value = ''
   listSaid.value = { ...listSaid.value, [provider]: undefined }
@@ -595,7 +583,7 @@ async function add(provider: Provider): Promise<void> {
 }
 
 async function remove(provider: Provider, id: string): Promise<void> {
-  if (props.readOnly || busy.value) return
+  if (busy.value) return
   busy.value = true
   const refused = await store.value.remove(provider, id).finally(() => {
     busy.value = false
@@ -775,9 +763,6 @@ async function focusAddOpen(provider: Provider): Promise<void> {
             data-cy="model-picker-said"
           >
             {{ section.field.message }}
-            <strong v-if="section.field.remedy" data-cy="model-picker-remedy">{{
-              section.field.remedy
-            }}</strong>
           </p>
           <ErrorDetails v-if="section.field.detail" :detail="section.field.detail" />
           <button

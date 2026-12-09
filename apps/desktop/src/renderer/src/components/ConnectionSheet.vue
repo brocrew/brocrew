@@ -69,7 +69,6 @@ function save(): void {
 }
 function close(): void {
   if (props.busy) return
-  forgetSecrets()
   emit('close')
 }
 </script>

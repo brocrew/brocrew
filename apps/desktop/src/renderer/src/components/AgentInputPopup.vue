@@ -164,9 +164,7 @@ const copyNotice = computed(() =>
     ? `Stored copy from ${providerLabel(props.provider) || 'the provider'} ${snapshot.value.version}, not this launch.${given.value && modeDiffersFromCopy(given.value) ? ` ${MODE_DIFFERS}` : ''}`
     : null,
 )
-const settings = computed(() =>
-  settingRows(given.value?.launchSettings, given.value?.launchSettingDisplay),
-)
+const settings = computed(() => settingRows(given.value?.launchSettingDisplay))
 const versionLine = computed(() =>
   versionLineWords(providerLabel(props.provider), given.value?.providerParts.version ?? null),
 )

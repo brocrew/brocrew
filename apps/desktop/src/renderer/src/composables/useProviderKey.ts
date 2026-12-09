@@ -147,7 +147,7 @@ export function useProviderKey(
     if (status.unreadableReason === undefined && status.inUse) {
       return 'This API-key connection uses the saved key.'
     }
-    return unreadableKeySays(status, name(), loginBehindTheKey.value)
+    return unreadableKeySays(status, loginBehindTheKey.value)
   })
 
   /** What pressing the check sends, said under it before it is pressed. */

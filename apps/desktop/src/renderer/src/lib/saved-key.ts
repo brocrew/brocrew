@@ -9,11 +9,7 @@ export function keyCantBeRead(status: ApiKeyStatus | null | undefined): boolean 
  * What the app says of a saved key it can't read: main's own sentence where it gave one, else the
  * card's. This describes only API-key connections; choosing a sign-in connection is explicit.
  */
-export function unreadableKeySays(
-  status: ApiKeyStatus,
-  _name: string,
-  loginBehindTheKey: boolean,
-): string {
+export function unreadableKeySays(status: ApiKeyStatus, loginBehindTheKey: boolean): string {
   if (status.unreadableReason !== undefined) return status.unreadableReason
   return loginBehindTheKey
     ? "Saved key can't be read. Save it again or choose a sign-in connection for a new conversation."

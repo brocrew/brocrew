@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { modelField, type ModelFieldWorld } from '../src/renderer/src/lib/model-field'
-import type { CapabilityStatus, ModelChoice } from '../src/shared/runtime-ipc'
+import type { ModelChoice } from '../src/shared/runtime-ipc'
 
 /**
  * 310 §2 · **One `null` that meant three things.**
@@ -30,17 +30,10 @@ const ROWS: ModelChoice[] = [
   { id: 'gpt-5.3-codex-spark', label: 'GPT-5.3-Codex-Spark' },
 ]
 
-/** Codex's real shape: it can be signed into inside a profile, and copied into (098). */
-const CODEX_SIGN_IN: CapabilityStatus = { state: 'available', note: 'its own account' }
-const CODEX_COPY: CapabilityStatus = { state: 'available', note: 'shares one token' }
-
 function world(over: Partial<ModelFieldWorld> = {}): ModelFieldWorld {
   return {
     catalogue: { ok: true, models: ROWS },
-    profileExists: true,
     provider: 'codex',
-    signIn: CODEX_SIGN_IN,
-    reprovision: CODEX_COPY,
     ...over,
   }
 }
@@ -53,47 +46,24 @@ describe('310 §2 · the model field says WHICH silence it is in', () => {
     // ⚠️ **The one `null` message, and it is a single meaning.** The menu IS the message here; a
     // sentence beside a working dropdown is noise. The paired positive is the line above.
     expect(field.message).toBeNull()
-    expect(field.remedy).toBeNull()
     expect(field.tone).toBe('note')
   })
 
-  it('a not-yet-created profile shows that its model list is coming', () => {
-    // ⛔ The `+ New profile…` case. Nothing has been asked, because asking would create the home and
-    // provision a credential into it (098, held by 257 §2) — so this is the deliberate path, and it
-    // is the normal one for every first conversation in a new profile.
-    const field = modelField(world({ catalogue: null, profileExists: false }))
-    expect(field.state).toBe('no-profile')
-    expect(field.choices).toBeNull()
-    expect(field.message).toBe('Models show after the first start.')
-    // ⛔ **It must not read as an error**, which is the half that decides whether a person reports
-    // a healthy provider as broken.
-    expect(field.tone, 'this is the normal path, not a fault').toBe('note')
-    expect(
-      field.remedy,
-      'there is nothing to fix — starting the conversation is the fix',
-    ).toBeNull()
-  })
-
-  it('⛔ the HOST’s own no-profile answer lands in the same state, by the same words', () => {
-    // Two ways in and one fact: the launcher never asks about a name being typed, and the host
-    // refuses to probe a profile it has no home for. A race between the profile list and a probe
-    // takes the second path, and a person must not be able to tell — see `comingWithTheProfile`.
+  it('the host’s no-profile answer shows that the model list is coming', () => {
     const fromHost = modelField(world({ catalogue: { ok: false, reason: 'no-profile' } }))
-    const fromLauncher = modelField(world({ catalogue: null, profileExists: false }))
     expect(fromHost.state).toBe('no-profile')
-    expect(fromHost.message).toBe(fromLauncher.message)
-    expect(fromHost.message, 'and it is a real sentence, not two empty strings').toContain(
-      'Models show after the first start.',
-    )
+    expect(fromHost.choices).toBeNull()
+    expect(fromHost.message).toBe('Models show after the first start.')
+    // It is the normal path for a first conversation, not a fault.
+    expect(fromHost.tone).toBe('note')
   })
 
   it('a probe still out says so, and does not read as an absent list', () => {
-    const field = modelField(world({ catalogue: null, profileExists: true }))
+    const field = modelField(world({ catalogue: null }))
     expect(field.state).toBe('asking')
     expect(field.choices).toBeNull()
     expect(field.message).toBe("Loading codex's models…")
     expect(field.tone).toBe('note')
-    expect(field.remedy).toBeNull()
   })
 
   it('gives a setup instruction while keeping the diagnostic out of visible text', () => {
@@ -125,7 +95,6 @@ describe('310 §2 · the model field says WHICH silence it is in', () => {
     expect(field.message).toBe("Couldn't load codex's models. Try again.")
     expect(field.detail).toBe('network failed at /fictional/socket')
     expect(field.retry).toBe(true)
-    expect(field.remedy).toBeNull()
   })
 
   it('⛔ an EMPTY list is the provider answering, never "we could not ask" (058 review’s rule)', () => {
@@ -139,7 +108,6 @@ describe('310 §2 · the model field says WHICH silence it is in', () => {
     expect(field.message).toContain('listed no models')
     expect(field.message).not.toContain('could not be asked')
     expect(field.tone).toBe('note')
-    expect(field.remedy).toBeNull()
   })
 
   it('a quit says it was US, and does not blame the provider for it', () => {
@@ -150,29 +118,6 @@ describe('310 §2 · the model field says WHICH silence it is in', () => {
     expect(field.message).toContain('BroCrew is closing')
     expect(field.message).not.toContain('could not be asked')
     expect(field.tone).toBe('note')
-    expect(field.remedy).toBeNull()
-  })
-
-  it('a profile that does not exist OUT-VOTES a catalogue still being held', () => {
-    // A launcher still holding the previous profile's answer must not offer it under the new name.
-    // `profileExists` is `true` while the profile list is still out, so `false` means the list came
-    // back without this name, which no real answer can coexist with.
-    const stale = modelField(world({ catalogue: { ok: true, models: ROWS }, profileExists: false }))
-    expect(stale.state).toBe('no-profile')
-    expect(stale.choices, 'the other profile’s rows are not offered under this name').toBeNull()
-    // The paired positive: the very same catalogue IS offered when the profile does exist.
-    expect(modelField(world({ catalogue: { ok: true, models: ROWS } })).choices).toEqual(ROWS)
-
-    // …and a refusal cannot out-rank it either, in the other direction: a name nobody has a home
-    // for was never asked, so it must not inherit the last profile's login failure.
-    const wrongBlame = modelField(
-      world({
-        catalogue: { ok: false, reason: 'refused', detail: 'not logged in' },
-        profileExists: false,
-      }),
-    )
-    expect(wrongBlame.state).toBe('no-profile')
-    expect(wrongBlame.message).not.toContain('not logged in')
   })
 
   it('⛔ never names a provider it was not handed (039)', () => {
@@ -180,14 +125,14 @@ describe('310 §2 · the model field says WHICH silence it is in', () => {
     // is the gate on the components, and this is the same rule on the function they read.
     for (const over of [
       {},
-      { catalogue: null, profileExists: false },
-      { catalogue: null, profileExists: true },
+      { catalogue: null },
+      { catalogue: { ok: false as const, reason: 'no-profile' as const } },
       { catalogue: { ok: true as const, models: [] } },
       { catalogue: { ok: false as const, reason: 'closing' as const } },
       { catalogue: { ok: false as const, reason: 'refused' as const, detail: 'x' } },
     ]) {
       const field = modelField(world({ ...over, provider: 'a-provider-we-invented' }))
-      const words = `${field.message ?? ''} ${field.remedy ?? ''}`
+      const words = field.message ?? ''
       expect(words, 'no hard-coded provider id').not.toMatch(/\bcodex\b/i)
       // ⚠️ `claude` appears in Claude's own capability reason, which arrives as data — so the
       // negative is scoped to the world this case built, where neither name was supplied.

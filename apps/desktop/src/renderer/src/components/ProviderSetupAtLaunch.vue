@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { useProviderNames } from '../composables/useProviderNames'
 import { SUPPORTED_PROVIDERS } from '@brobot2/shared/providers'
 import { useClientProviders } from '../client-provider/injection'
 import { onMounted, ref, shallowRef, watchEffect } from 'vue'
@@ -17,7 +16,6 @@ const emit = defineEmits<{
 
 const client = useClientProviders()
 const providers = [...SUPPORTED_PROVIDERS]
-const nameOf = useProviderNames(client)
 
 const versions = shallowRef<Readonly<Record<Provider, ProviderVersion>> | null>(null)
 const setup = shallowRef<Awaited<ReturnType<typeof readProviderSetup>>>(null)
@@ -68,7 +66,6 @@ function factsOf(provider: Provider): SetupFacts {
       key !== undefined && keyCantBeRead(key)
         ? unreadableKeySays(
             key,
-            nameOf(provider) ?? 'the provider',
             (signIns[provider].auth as { loginBehindTheKey?: boolean } | null)
               ?.loginBehindTheKey === true,
           )

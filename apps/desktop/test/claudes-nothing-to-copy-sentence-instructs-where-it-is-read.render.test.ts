@@ -85,10 +85,7 @@ describe('Claude’s “nothing to copy” sentence', () => {
         detail: 'credentials expired',
         setupRequired: true,
       },
-      profileExists: true,
       provider: 'claude',
-      signIn: declared.signIn,
-      reprovision: declared.reprovisionAuth,
     })
     expect(field.state).toBe('refused')
     expect(field.message).toBe("claude isn't set up. Set it up in Settings → Providers.")

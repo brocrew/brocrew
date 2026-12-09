@@ -198,6 +198,9 @@ it('uses generic provider wording for an explicit unread context, with no native
   )
   expect(limitsDisplayWords.rail(['claude'], {})).toBe('Provider limit')
   expect(
-    limitsDisplayWords.lastKnown({ provider: 'claude', resetsAt: null, asOf: NOW }, {}),
+    limitsDisplayWords.lastKnown(
+      { provider: 'claude', resetsAt: null, asOf: NOW, displayUntil: NOW + 5 * 60_000 },
+      {},
+    ),
   ).toMatch(/^Last known: stopped at the provider’s limit/)
 })

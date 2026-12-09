@@ -29,9 +29,7 @@ describe('provider launch-setting display at the read', () => {
     expect(read.launchSettingDisplay?.rows).toEqual([
       { key: 'approval', label: 'Approval', words: 'Runs without asking.', lines: [] },
     ])
-    expect(settingRows(read.launchSettings, read.launchSettingDisplay)).toBe(
-      read.launchSettingDisplay?.rows,
-    )
+    expect(settingRows(read.launchSettingDisplay)).toBe(read.launchSettingDisplay?.rows)
   })
   it.each([
     [
@@ -91,7 +89,7 @@ describe('provider launch-setting display at the read', () => {
       captured,
     )
     expect(display.rows).toEqual([{ key, label, words, lines }])
-    expect(settingRows(undefined, display)).toBe(display.rows)
+    expect(settingRows(display)).toBe(display.rows)
   })
 
   it('keeps old recorded nulls distinct from missing records, and changed sentences in order', () => {
@@ -146,7 +144,7 @@ describe('provider launch-setting display at the read', () => {
     }
     const raw = { recorded: true, settings: [{ key: 'settings-sources' as const, atLaunch: [] }] }
     const display = launchSettingDisplay(raw, policy, undefined)
-    expect(settingRows(raw, display)).toEqual([
+    expect(settingRows(display)).toEqual([
       { key: 'settings-sources', label: 'Fern', words: 'Supplied words.', lines: ['opaque'] },
     ])
     const given = {
@@ -178,7 +176,6 @@ describe('provider launch-setting display at the read', () => {
       { key: 'settings-sources', label: 'settings-sources', words: 'future-format.', lines: [] },
       { key: 'memory', label: 'memory', words: 'unknown.', lines: [] },
     ])
-    expect(settingRows(settings)).toEqual(launchSettingDisplay(settings, {}, undefined).rows)
     expect(
       launchSettingDisplay(
         { recorded: true, settings: [{ key: 'settings-sources', atLaunch: 'future-format' }] },

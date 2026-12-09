@@ -1,10 +1,5 @@
 import type { ProviderConnection } from '@brobot2/shared'
-import type {
-  Provider,
-  ProviderCapabilityMap,
-  CapabilityStatus,
-  ProviderProgram,
-} from '../../../shared/runtime-ipc'
+import type { Provider, ProviderCapabilityMap, ProviderProgram } from '../../../shared/runtime-ipc'
 import type { ModelList, ReportedModel } from '../../../shared/model-choice-contracts'
 import type { OfferedConnection } from '../../../shared/provider-launch'
 import { MODEL_CHOICE_SAID, sameModel, theListedRow } from '../../../shared/model-choice'
@@ -72,19 +67,12 @@ export const modelPickerDefaults = {
   lists: undefined,
 }
 
-const PENDING: CapabilityStatus = {
-  state: 'absent',
-  reason: 'Still asking this provider what it can do.',
-  checkedAgainst: 'the capability fetch has not returned yet',
-}
-
 export function modelPickerSection(
   lists: Pick<ModelLists, 'held' | 'choices'>,
   provider: Provider,
   profileId: string | undefined,
   ready: boolean | null,
   startsOn: PickedModel | null,
-  capabilities: ProviderCapabilityMap | null,
   suppliedName: string | undefined,
   selectedConnectionId?: string,
   readConnectionId?: string,
@@ -137,10 +125,7 @@ export function modelPickerSection(
               models: list.models.filter((row) => row.addedBy === 'the-provider'),
             }),
     ready,
-    profileExists: true,
     provider: name,
-    signIn: capabilities?.[provider]?.signIn ?? PENDING,
-    reprovision: capabilities?.[provider]?.reprovisionAuth ?? PENDING,
   })
   const current = startsOn?.provider === provider ? startsOn.model : null
   const chosen = connections.find((row) => row.id === selectedConnectionId)

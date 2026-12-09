@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import type { CapabilityStatus, Provider } from '../../../shared/runtime-ipc'
+import type { Provider } from '../../../shared/runtime-ipc'
 import { theListedRow } from '../../../shared/model-choice'
 import { modelListSays, modelsStartOn } from '../lib/provider-card-says'
 import type { ModelLists } from '../lib/model-lists'
@@ -16,8 +16,6 @@ const props = defineProps<{
   ready?: boolean
   name: string
   lists: ModelLists
-  signIn: CapabilityStatus
-  reprovision: CapabilityStatus
   /** The card is reading the list again after a new connection. */
   modelsRefreshing: boolean
   /** The list alone, on the page: adding and removing are in the drawer. */
@@ -46,8 +44,6 @@ const listSays = computed(() =>
     held: held.value,
     refreshing: props.modelsRefreshing,
     name: props.name,
-    signIn: props.signIn,
-    reprovision: props.reprovision,
     ready: props.ready,
   }),
 )
@@ -107,7 +103,6 @@ function readModelsAgain(): void {
       data-cy="provider-models-said"
     >
       {{ listSays.message }}
-      <strong v-if="listSays.remedy">{{ listSays.remedy }}</strong>
       <button
         v-if="!updating && (held?.state === 'unread' || list?.notAsked)"
         type="button"

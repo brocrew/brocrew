@@ -1,4 +1,4 @@
-import type { CapabilityStatus, Provider, ProviderResources } from '../../../shared/runtime-ipc'
+import type { Provider, ProviderResources } from '../../../shared/runtime-ipc'
 import { modelField } from './model-field'
 import { inTheListsSpelling, theFormStartsOn, type ModelLists } from './model-lists'
 
@@ -46,14 +46,12 @@ export function modelListSays(input: {
   held: ReturnType<ModelLists['held']>
   refreshing: boolean
   name: string
-  signIn: CapabilityStatus
-  reprovision: CapabilityStatus
   /** The connection these models are of reads Ready. */
   ready?: boolean
 }) {
   const now = input.held
   if (now?.state === 'answered' && (input.refreshing || now.refreshing)) {
-    return { message: 'Updating models…', tone: 'note' as const, remedy: null }
+    return { message: 'Updating models…', tone: 'note' as const }
   }
   if (now === null || now.state === 'asking') return null
   const catalogue =
@@ -61,13 +59,7 @@ export function modelListSays(input: {
       ? { ok: false as const, reason: 'refused' as const, detail: now.why }
       : now.list.notAsked
   if (catalogue === null) return null
-  const said = modelField({
-    catalogue,
-    profileExists: true,
-    provider: input.name,
-    signIn: input.signIn,
-    reprovision: input.reprovision,
-  })
+  const said = modelField({ catalogue, provider: input.name })
   // The Try again button follows these words, so they don't say it as well.
   if (!('notSetUp' in said && said.notSetUp))
     return { ...said, message: said.message?.replace(/ Try again\.$/, '') ?? null }

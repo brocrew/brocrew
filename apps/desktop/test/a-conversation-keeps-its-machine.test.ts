@@ -158,24 +158,13 @@ for (const [from, expected] of [
       'fern',
       true,
       null,
-      null,
       'Codex',
       from.id,
       from.id,
       from.id,
     )
     expect(section.connections.map((row) => row.id)).toEqual(expected)
-    const launch = modelPickerSection(
-      lists,
-      'codex',
-      'fern',
-      true,
-      null,
-      null,
-      'Codex',
-      from.id,
-      from.id,
-    )
+    const launch = modelPickerSection(lists, 'codex', 'fern', true, null, 'Codex', from.id, from.id)
     expect(launch.connections.map((row) => row.id)).toEqual(records.map((row) => row.id))
   })
 }
@@ -194,7 +183,6 @@ it('waits for the conversation choices instead of showing general launch connect
     lists,
     'codex',
     'fern',
-    null,
     null,
     null,
     'Codex',
