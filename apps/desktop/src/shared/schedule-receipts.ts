@@ -25,10 +25,8 @@ import {
 import { receiptGenerations } from './schedule-placement'
 export {
   type CalendarStamp,
-  confirmSchedulePersistence,
   emptyScheduleEvidence,
   type ReceiptGeneration,
-  recordScheduleObservation,
   type ScheduleEvidenceLedger,
   type ScheduleObservation,
   type ScheduleScope,
@@ -164,7 +162,6 @@ export function planReceiptSchedule(
     remaining -= result.work
     return result
   }
-  const persisted = ledger.revision === ledger.persistedRevision
   const states: EvidenceJobState[] = [],
     notices: ScheduleNotice[] = [],
     jobs: WakeJob[] = [],
@@ -219,7 +216,7 @@ export function planReceiptSchedule(
       placement !== undefined &&
       (placement.calendar.identity !== options.calendar.identity ||
         placement.calendar.version !== options.calendar.version)
-    if (persisted && calendarChanged && g.presence === 'present' && !g.progress) {
+    if (calendarChanged && g.presence === 'present' && !g.progress) {
       const id = stable([
         lineageKey(scope),
         g.generation,
@@ -247,7 +244,6 @@ export function planReceiptSchedule(
       .reverse()
       .find((r) => r.kind === 'lifecycle' && r.phase === 'started' && r.observedAt <= options.now)
     const expiredOnResume =
-      persisted &&
       g.presence === 'present' &&
       g.input.recurring === true &&
       age === 'expired' &&
@@ -263,12 +259,10 @@ export function planReceiptSchedule(
     let gapAt = placement?.gapAt
     let result: JobWakeResult = {
       kind: 'unknown',
-      reason: !persisted
-        ? 'receipt persistence pending'
-        : 'missing or ambiguous original placement',
+      reason: 'missing or ambiguous original placement',
       startAt: options.now,
     }
-    if (persisted && !g.conflicted && g.progress && g.input.schedule) {
+    if (!g.conflicted && g.progress && g.input.schedule) {
       const match = find(g.input.schedule, g.progress.throughNominalAt)
       if (match.kind === 'known') {
         pending = match.nominalAt
@@ -290,7 +284,6 @@ export function planReceiptSchedule(
     const trustworthyClock =
       options.clockContinuous && g.creation?.result.clockEra === options.clockEra
     if (
-      persisted &&
       !g.conflicted &&
       trustworthyClock &&
       candidates.length > 0 &&
@@ -327,7 +320,7 @@ export function planReceiptSchedule(
         'The recorded recurring job is older than its documented lifetime on resume; check whether its work is still needed. Final execution is unconfirmed.',
         window,
       )
-    if (persisted && g.presence === 'absent') {
+    if (g.presence === 'absent') {
       const compaction = g.restoration?.compactionCause
       const expired = g.restoration?.status === 'expired'
       addNotice(
@@ -343,7 +336,6 @@ export function planReceiptSchedule(
       )
     }
     if (
-      persisted &&
       g.input.recurring === false &&
       pending !== undefined &&
       pending < options.now &&
@@ -378,7 +370,6 @@ export function planReceiptSchedule(
         )
     }
     if (
-      persisted &&
       !g.conflicted &&
       continuous &&
       !expiredOnResume &&
@@ -430,14 +421,14 @@ export function planReceiptSchedule(
           )
       }
     }
-    const removed = persisted && (g.presence !== 'present' || expiredOnResume)
+    const removed = g.presence !== 'present' || expiredOnResume
     const label = removed
       ? 'not-present'
       : pending !== undefined && pending <= options.now
         ? 'due-unconfirmed'
         : 'scheduled'
     let nextNominalAt: number | undefined
-    if (g.input.recurring === true && g.input.schedule && persisted && g.creation) {
+    if (g.input.recurring === true && g.input.schedule && g.creation) {
       const next = find(g.input.schedule, options.now)
       if (next.kind === 'known') nextNominalAt = next.nominalAt
     }
@@ -493,7 +484,7 @@ export function planReceiptSchedule(
     notices,
     currentListing: {
       revision: ledger.revision,
-      publishable: persisted,
+      publishable: true,
       count: jobs.length,
       dropped,
       jobs: jobs.map((job) => {
@@ -508,9 +499,7 @@ export function planReceiptSchedule(
               ? 'cancellation not confirmed'
               : status === 'failed'
                 ? 'cancellation failed'
-                : status === 'confirmed'
-                  ? 'cancellation confirmed; persistence pending'
-                  : null,
+                : null,
         }
       }),
     },
@@ -567,15 +556,10 @@ export function dynamicScheduleReceipts(
         r.toolUseId === result.toolUseId &&
         r.action === result.action,
     )
-    const conflict = (r: ScheduleObservation) =>
-      ledger.conflicts.includes(stable([scopeKey(r.scope), r.eventId]))
     if (
       calls.length !== 1 ||
       calls[0]!.order >= result.order ||
-      conflict(calls[0]!) ||
-      related.some(
-        (r) => conflict(r) || r.outcome !== 'success' || stable(r.executedInput) !== stable(input),
-      )
+      related.some((r) => r.outcome !== 'success' || stable(r.executedInput) !== stable(input))
     )
       continue
     if (input.stop) {

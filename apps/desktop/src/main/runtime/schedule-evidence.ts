@@ -5,7 +5,6 @@ import type { ScheduleEvidenceRow } from '../db/session-store'
 import { localFields, type LocalZone } from '../../shared/local-time'
 import { clockTime } from '../../shared/clock'
 import {
-  confirmSchedulePersistence,
   emptyScheduleEvidence,
   receiptGenerations,
   recordReceiptPlacements,
@@ -345,7 +344,7 @@ export class ScheduleEvidence {
   }
 
   /**
-   * The evidence so far, each created job placed on `calendar`, confirmed persisted. ⚑ Made again
+   * The evidence so far, each created job placed on `calendar`. ⚑ Made again
    * only when a row was taken since, or the calendar is another.
    */
   on(calendar: CalendarSource): ScheduleEvidenceLedger {
@@ -365,10 +364,7 @@ export class ScheduleEvidence {
       scheduleScope(this.conversation, this.life),
     )
     this.placements = placed.placements
-    this.ledger = confirmSchedulePersistence(placed, {
-      revision: placed.revision,
-      storageReference: `ledger:${this.conversation}`,
-    })
+    this.ledger = placed
     return this.ledger
   }
 
