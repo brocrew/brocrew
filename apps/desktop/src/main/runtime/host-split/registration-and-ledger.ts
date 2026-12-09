@@ -127,6 +127,7 @@ export class RegistrationAndLedger {
        * nobody corrects.
        */
       continuesARecording: boolean
+      reattachingServerSession?: true
       /** What this launch appended, when anything did (158). Absent ⇒ nothing was appended. */
       instructions?: SessionInstructions
       builtInSkills?: PreparedBuiltInSkills
@@ -421,7 +422,7 @@ export class RegistrationAndLedger {
     // reads no rows at all — `piecesGivenBy` reads its candidates off `work` by giver — so the
     // ordinary case costs one index probe, and making it a resume-only line would be a rule about how the
     // conversation happened to come up rather than about what it is owed.
-    this.host.tellAboutWorkItGaveOut(session)
+    if (!options.reattachingServerSession) this.host.tellAboutWorkItGaveOut(session)
     return session
   }
 

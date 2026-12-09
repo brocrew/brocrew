@@ -127,12 +127,21 @@ export class ServerConversationRecovery {
           sink,
           startingOrdinal: start,
           continuesARecording: true,
+          reattachingServerSession: true,
         })
       if (live) {
         live.handle = handle
         if (!handle.released) live.pump = this.host.pump(live)
       }
       this.refreshStop(session)
+      const raised = store.questionsRaisedIn(sessionId)
+      for (const request of store.routedRequestsOf(sessionId)) {
+        if (
+          REQUEST_IS_OPEN[request.state] &&
+          raised.get(request.requestId)?.raisedBy === 'the-provider'
+        )
+          this.host.interruptRequest(session, request.requestId)
+      }
       const turn = store.theOpenTurn(sessionId)
       const { status } = result
       if (turn && status.status === 'finished') {
@@ -151,16 +160,6 @@ export class ServerConversationRecovery {
               : last.messageId !== status.answer.messageId))
         )
           this.host.deliver(session, status.answer)
-        if (status.ending?.state === 'interrupted') {
-          const raised = store.questionsRaisedIn(sessionId)
-          for (const request of store.routedRequestsOf(sessionId)) {
-            if (
-              REQUEST_IS_OPEN[request.state] &&
-              raised.get(request.requestId)?.raisedBy === 'the-provider'
-            )
-              this.host.interruptRequest(session, request.requestId)
-          }
-        }
         if (status.ending) this.host.deliver(session, status.ending)
       }
       if (handle.released) {

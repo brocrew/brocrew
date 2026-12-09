@@ -198,6 +198,14 @@ it.each(['drop', 'quit', 'approval'] as const)('recovers after %s', async (how) 
       expect(answers).toHaveLength(1)
       expect(answers[0]?.event).toMatchObject({ text: expect.stringContaining('Keep working.') })
     }
+    if (how === 'approval') {
+      const card = sink.find('permission_request')
+      if (!card) throw new Error('Missing provider approval.')
+      expect(world.store.events(sessionId).map(({ event }) => event)).toContainEqual({
+        type: 'request_interrupted',
+        requestId: card.id,
+      })
+    }
     expect(granted).not.toHaveBeenCalled()
     expect(sent).not.toHaveBeenCalled()
     expect(start).toHaveBeenCalledOnce()
