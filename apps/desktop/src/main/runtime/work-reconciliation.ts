@@ -8,17 +8,13 @@ import { circularWaits, type SweptPiece } from './circular-waits'
 
 export const WORK_RECONCILIATION_MS = 60_000
 
-/**
- * How many holders a whole sweep reads before it lets other work run. A sweep reads every
- * conversation that ever held work; the first one after a launch folds each ledger afresh, which
- * in one piece holds the main thread for seconds.
- */
+/** A full sweep yields to other work between groups of this many holders. */
 const HOLDERS_READ_AT_ONCE = 100
 
 export type ReminderProgress = 'pending' | 'running' | 'turn-ended' | 'not-delivered'
 export type WorkDisposition = 'working' | 'waiting' | 'ended' | 'unresolved' | 'unknown'
 
-/** Card 589: how a validly waiting piece waits on other pieces, and the key each link stands on. */
+/** How a validly waiting piece waits on other pieces, and the key each link stands on. */
 interface WaitLinks extends Omit<SweptPiece, 'piece' | 'waiting'> {
   /** Its marked wait's key and when it was set, when the wait names a piece. */
   readonly line?: { readonly key: string; readonly at: number }
@@ -26,18 +22,15 @@ interface WaitLinks extends Omit<SweptPiece, 'piece' | 'waiting'> {
   readonly childKeyStem: string
 }
 
-/** Card 589: the key a circle's incident is keyed by, when the incident is one, as its steps say. */
 export function circleKeyOf(episode: readonly ReconciliationReceipt[]): string | undefined {
   return episode.some((one) => one.kind === 'wait-circular') ? episode.at(-1)?.waitKey : undefined
 }
 
-/** What the work check last read of a piece, for its circles. */
 type Known = Pick<ReconciliationPiece, 'piece' | 'label' | 'disposition' | 'links'>
 
 /** How a circle the last full sweep found stands now: as found, paused while a holder works, or not. */
 export type CircleStands = 'standing' | 'paused' | 'broken'
 
-/** How a full sweep judged the circle a piece is on, and the key it stands on. */
 interface Verdict {
   readonly stands: Exclude<CircleStands, 'broken'>
   readonly waitKey: string
@@ -52,7 +45,6 @@ interface Round {
   readonly keys: ReadonlyMap<string, string>
 }
 
-/** A circle the last finished full sweep found, as one of its pieces stands on it. */
 interface Circle extends Round {
   readonly other: string
   readonly since: number
@@ -96,9 +88,8 @@ function itCarries(links: WaitLinks | undefined, key: string): boolean {
 }
 
 /**
- * Card 589: whether a piece as read now still needs a step's notice. A circle's incident needs its
- * circle still standing or paused, whatever the piece now reads as; any other needs the piece still
- * open and not waiting validly.
+ * An ended or unread piece needs no notice. A circle's incident needs its circle not broken;
+ * any other needs the piece not waiting.
  */
 export function aStepStillNeedsItsNotice(
   current: ReconciliationPiece | undefined,
@@ -111,12 +102,10 @@ export function aStepStillNeedsItsNotice(
   return current.disposition !== 'waiting'
 }
 
-/** Whether two circles hold the same pieces, each by the same key. */
 function theSameCircle(a: ReadonlyMap<string, string>, b: ReadonlyMap<string, string>): boolean {
   return a.size === b.size && [...a].every(([piece, key]) => b.get(piece) === key)
 }
 
-/** Whether two full sweeps judged every circle alike. */
 function theSameVerdicts(
   a: ReadonlyMap<string, Verdict>,
   b: ReadonlyMap<string, Verdict>,
@@ -159,8 +148,8 @@ export interface ReconciliationReads {
   prepareHolders?(): Promise<(() => readonly string[] | undefined) | undefined>
   providerFailures?(holders: ReadonlySet<string>): void
   /**
-   * Reads a group off the writer. The returned step, run right after the await, settles the group's
-   * provider failures and answers its pieces, or answers `undefined` having done neither.
+   * The returned step runs right after the await. When it answers `undefined`, it has settled
+   * no provider failures, so they are settled here.
    */
   preparePieces?(
     holders: ReadonlySet<string>,
@@ -176,13 +165,11 @@ export interface ReconciliationReads {
   id(): string
   now(): number
   /**
-   * Card 589: a full sweep judged the circles differently from the sweep before. *Waiting on you*
-   * lists a circle only while it stands, and no row says that it moved.
+   * *Waiting on you* lists a circle only while it stands.
    */
   verdictsMoved?(): void
 }
 
-/** A finished reminded turn with no valid disposition, or an observed failed delivery. */
 export function unresolved(disposition: WorkDisposition, progress: ReminderProgress): boolean {
   return (
     disposition !== 'ended' &&
@@ -219,8 +206,8 @@ export function currentIncident(
 }
 
 /**
- * When an incident's holder and giver were told of it: the steps whose notice was delivered. A notice
- * handed over and then taken off the queue unsent told nobody.
+ * When the holder and giver were told: delivered steps, skipping any whose queued notice
+ * now reads as not delivered.
  */
 export function whoWasTold(
   episode: readonly ReconciliationReceipt[],
@@ -249,9 +236,9 @@ export class WorkReconciler {
   private readonly delivering = new Set<string>()
   private readonly attempted = new Set<string>()
   private readonly watching = new Map<string, Set<string>>()
-  /** Card 589: what the last finished full sweep found waiting in a circle; empty after a restart. */
+  /** What the last finished full sweep found waiting in a circle; empty after a restart. */
   private circles = new Map<string, Circle>()
-  /** Card 589: how the circles the last two full sweeps both found stand, by piece. */
+  /** How the circles the last two full sweeps both found stand, by piece. */
   private judged = new Map<string, Verdict>()
 
   constructor(private readonly reads: ReconciliationReads) {}
@@ -262,9 +249,8 @@ export class WorkReconciler {
   }
 
   /**
-   * Card 589: how the circle this piece's incident is keyed by stands, as the last full sweep judged
-   * it; broken too when the piece as read now no longer carries that key, and paused while its own
-   * holder works.
+   * Broken unless the last full sweep judged this key and, when `current` is given, it still
+   * waits carrying that key.
    */
   howItStands(piece: string, waitKey: string, current?: ReconciliationPiece): CircleStands {
     const judged = this.judged.get(piece)
@@ -280,7 +266,7 @@ export class WorkReconciler {
       : judged.stands
   }
 
-  /** The sweep already running, excluding future reruns and paced notice deliveries. */
+  /** The running pass alone: not the rerun it queues, nor the notice deliveries it starts. */
   currentPass(): Promise<void> | null {
     return this.running
   }
@@ -361,9 +347,8 @@ export class WorkReconciler {
   }
 
   /**
-   * Moves each piece along its ladder. ⚑ Card 589: a valid wait on a circle, or with a circle's
-   * incident open, is held for the end of a full sweep, the only read that sees every piece; a partial
-   * run leaves it as it is.
+   * A waiting piece on a known circle, or with a circle's incident open, waits for the end of
+   * a full sweep, the only read that sees every piece; a partial run skips it.
    */
   private settle(
     pieces: readonly ReconciliationPiece[],
@@ -408,7 +393,7 @@ export class WorkReconciler {
         receipt = undefined
       }
       if (piece.disposition === 'waiting') {
-        // A reminder to the holder is judged when its turn ends: stopped on an approval, it is not.
+        // While the holder's reminder turn is still running, the incident stays open.
         if (
           receipt !== undefined &&
           !(receipt.step === 'holder' && this.reads.progress(receipt) === 'running')
@@ -445,7 +430,6 @@ export class WorkReconciler {
       }
       if (receipt === undefined) {
         if (piece.issue === null || piece.disposition === 'working') continue
-        // W1: a timed wait fires once. A closed incident does not fire the same wait again.
         if (firedAlready(rows ?? [], piece.issue)) continue
         receipt = {
           type: 'work_reconciliation',
@@ -467,7 +451,7 @@ export class WorkReconciler {
       if (receipt.step === 'person' || this.delivering.has(`${receipt.incident}:${receipt.step}`))
         continue
       const progress = receipt.outcome === 'failed' ? 'not-delivered' : this.reads.progress(receipt)
-      // Retry a pending plan left by a quit or crash, even if the wall clock went back.
+      // Retry a plan still pending that this process has not tried, such as one a quit left.
       if (receipt.outcome === 'planned' && progress === 'pending') {
         if (!this.attempted.has(receipt.messageId!)) this.dispatch(piece, receipt)
         continue
@@ -495,7 +479,6 @@ export class WorkReconciler {
     }
   }
 
-  /** Wake the same pass when the earliest timed wait can change. */
   private wakeAt(at: number): void {
     if (at >= this.wakeDeadline) return
     clearTimeout(this.wakeTimer)
@@ -512,10 +495,9 @@ export class WorkReconciler {
   }
 
   /**
-   * Card 589: at the end of a full sweep, the only read that sees every piece, the circles are judged.
-   * A circle the sweep before found, found again unchanged, stands while every holder on it is idle; it
-   * is paused while it holds only with a holder at work counted idle. Any other circle is kept for the
-   * next sweep to confirm. Answers the held pieces as judged.
+   * Only a full sweep sees every piece. A circle the sweep before found, found again
+   * unchanged, stands while every holder on it is idle and is paused otherwise. A new circle
+   * is kept unjudged only when it holds with every holder idle.
    */
   private judgeTheCircles(
     swept: readonly ReconciliationPiece[],
@@ -590,7 +572,7 @@ export class WorkReconciler {
     try {
       accepted = await this.reads.deliver(piece, receipt)
     } catch {
-      /* The failed step is recorded below. */
+      /* Counted as not accepted. */
     }
     // A quit is not an answer: a delivery its owner's close cut short records no outcome, so the
     // next launch finds the step as it was left.
