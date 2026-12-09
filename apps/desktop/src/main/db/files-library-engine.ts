@@ -23,6 +23,13 @@ import {
   type LibraryUnavailable,
 } from '../../shared/files-library'
 import { clip, scopeTaskOf, taskRef } from './files-library-task-ref'
+import {
+  attachedFiles,
+  attachedGroups,
+  withAttached,
+  type Resource,
+  type StreamRow,
+} from './files-library-attached'
 import { currentWorkTitle } from './current-work-title'
 import { profileLabel } from '../../shared/runtime-ipc'
 
@@ -34,17 +41,6 @@ type Work = {
   given_by_session_id: string | null
   title: string | null
 }
-type Resource = {
-  id: string
-  work_id: string
-  role: 'made' | 'input'
-  title: string | null
-  name: string
-  sha256: string
-  bytes: number
-  added_by_session_id: string | null
-  created_at: number
-}
 type FullTask = {
   row: Work
   label: string
@@ -53,15 +49,6 @@ type FullTask = {
 }
 type FullKeep = LibraryKeep
 type Group = { representative: FullKeep; matching: Set<string>; matchingCount?: number }
-type StreamRow = {
-  id: string
-  matching: number
-  documents: number
-  images: number
-  made: number
-  input: number
-  unreadable: number
-}
 type Metrics = { rows: number; bytes: number; elapsedMs: number; cacheBytes: number }
 type Snapshot = {
   token: string
@@ -523,11 +510,14 @@ export class FilesLibraryEngine {
           max(role='input') OVER (PARTITION BY sha256) AS input
         FROM work_resource
         ${selected === null ? '' : 'WHERE work_id IN (SELECT value FROM json_each(?))'}
-      ) SELECT id,matching,documents,images,made,input,unreadable FROM ranked WHERE rank=1
-        ORDER BY created_at DESC, sha256 ASC`
-      const rows = source.iterate<StreamRow>(
-        sql,
-        ...(selected === null ? [] : [JSON.stringify([...selected])]),
+      ) SELECT id,sha256,created_at,matching,documents,images,made,input,unreadable FROM ranked
+        WHERE rank=1 ORDER BY created_at DESC, sha256 ASC`
+      const rows = withAttached(
+        source.iterate<StreamRow>(
+          sql,
+          ...(selected === null ? [] : [JSON.stringify([...selected])]),
+        ),
+        attachedGroups(attachedFiles(source.iterate.bind(source), selected)),
       )
       return {
         ...this.base(context),
@@ -564,14 +554,16 @@ export class FilesLibraryEngine {
         break
       }
       const row = next.value
-      const resource = source.get<Resource>(
-        `SELECT id,work_id,role,sha256,bytes,added_by_session_id,created_at,
+      const resource =
+        row.resource ??
+        source.get<Resource>(
+          `SELECT id,work_id,role,sha256,bytes,added_by_session_id,created_at,
           CASE WHEN length(CAST(title AS BLOB)) <= ${B.fieldBytes} THEN title END AS title,
           CASE WHEN length(CAST(name AS BLOB)) <= ${B.fieldBytes} THEN name END AS name,
           (length(CAST(title AS BLOB)) > ${B.fieldBytes} OR length(CAST(name AS BLOB)) > ${B.fieldBytes}) AS oversized
           FROM work_resource WHERE id=?`,
-        row.id,
-      )
+          row.id,
+        )
       if (resource === undefined || row.unreadable === 1) throw new Failed('metadata', 1)
       const file = stream.metadata.keep(resource)
       const group = {
@@ -743,6 +735,7 @@ export class FilesLibraryEngine {
         pieceTitle: on.title,
         breadcrumb: on.breadcrumb,
         form: formOfName(row.name),
+        ...(row.path === undefined ? {} : { path: row.path }),
       }
       this.allocated(result)
       return result
@@ -825,7 +818,7 @@ export class FilesLibraryEngine {
   private allocated(value: unknown): void {
     this.workingBytes += serialize(value).byteLength + 128
   }
-  private *resources(): Generator<Resource> {
+  private *resources(attached: readonly Resource[]): Generator<Resource> {
     let after = Number.NEGATIVE_INFINITY
     for (;;) {
       let count = 0
@@ -845,11 +838,13 @@ export class FilesLibraryEngine {
       }
       if (count < B.page) break
     }
+    yield* attached
   }
   private buildFiles(query: FilesLibraryQuery, context: LibraryReadContext): FileSnapshot {
     const metadata = this.metadata()
     const selected = this.scope(query, context, metadata.task)
     const scopeTask = scopeTaskOf(query, metadata.task)
+    const attached = attachedFiles(this.iterate.bind(this), selected)
     const groups = new Map<string, Group>()
     const kinds = {
       all: new Set<string>(),
@@ -860,7 +855,7 @@ export class FilesLibraryEngine {
     const tokens = libraryWords(query.query)
     let totalKeeps = 0,
       scopeKeeps = 0
-    for (const row of this.resources()) {
+    for (const row of this.resources(attached)) {
       if (selected !== null && !selected.has(row.work_id)) continue
       scopeKeeps++
       const file = metadata.keep(row)
@@ -909,7 +904,7 @@ export class FilesLibraryEngine {
     }
     const provenance = new Map<string, FullKeep[]>()
     if (groups.size > 0)
-      for (const row of this.resources()) {
+      for (const row of this.resources(attached)) {
         if (!groups.has(row.sha256)) continue
         const keeps = provenance.get(row.sha256) ?? []
         keeps.push(metadata.keep(row))

@@ -34,6 +34,8 @@ const emit = defineEmits<{
 }>()
 
 const failure = ref<string | null>(null)
+/** Where a row's file sits when it opens there: a file a question or a person attached. */
+const pathOf = (file: FileRow): string | undefined => ('path' in file ? file.path : undefined)
 const keyOf = (file: FileRow): string =>
   'resourceId' in file ? file.resourceId : 'path' in file ? file.path : file.resource
 const nameOf = (file: FileRow): string =>
@@ -42,7 +44,8 @@ const nameOf = (file: FileRow): string =>
     : 'path' in file
       ? (file.name ?? file.path.split(/[\\/]/).at(-1) ?? '')
       : file.name
-const canOpen = (file: FileRow): boolean => ('path' in file ? props.paths != null : props.canOpen)
+const canOpen = (file: FileRow): boolean =>
+  pathOf(file) !== undefined ? props.paths != null : props.canOpen
 
 // The line under the rows says how the latest press went; an earlier press that ends later says nothing.
 let presses = 0
@@ -50,11 +53,13 @@ async function open(file: FileRow, event: MouseEvent): Promise<void> {
   if (!canOpen(file)) return
   const press = ++presses
   failure.value = null
-  if (!('path' in file)) {
+  const path = pathOf(file)
+  if (path === undefined) {
     emit('openDocument', keyOf(file), event.currentTarget as HTMLElement)
     return
   }
-  const said = (await props.paths?.press(file.path, 'file')) ?? null
+  const yours = 'addedBy' in file && file.addedBy === null
+  const said = (await props.paths?.press(path, 'file', yours)) ?? null
   if (press === presses) failure.value = said
 }
 
@@ -104,12 +109,12 @@ const itemHook = computed(() => {
         class="file-row"
         :class="{ flat: !canOpen(file) }"
         :data-cy="itemHook"
-        :data-document="'path' in file ? undefined : keyOf(file)"
+        :data-document="pathOf(file) === undefined ? keyOf(file) : undefined"
         :data-role="'role' in file ? file.role : undefined"
         :title="'resourceId' in file ? fileTitleSays(file) : nameOf(file)"
         :aria-label="
           collection === 'library' && 'resourceId' in file
-            ? `${fileTitleSays(file)} · ${file.label} · ${addedBySays(file)} · ${fullTime(file.keptAt)} · ${sizeWords(file.bytes)}`
+            ? `${fileTitleSays(file)} · ${file.label} · ${addedBySays(file)} · ${fullTime(file.keptAt)}${file.path === undefined ? ` · ${sizeWords(file.bytes)}` : ''}`
             : undefined
         "
         @click="open(file, $event)"

@@ -8,15 +8,19 @@ import {
 } from '../../shared/files-library'
 import { changesWhatIsRead, committedRevision } from '../db/committed-revision'
 import type { AppDatabase } from '../db/connection'
+import type { Committed } from './committed-changes'
 
 /**
  * provider_session is left out: Files reads only id and agent identity, set when the row
  * is made, and a removal is a whole `deleted` change. Status writes would move it for nothing.
  */
-const changesWhatFilesRead = changesWhatIsRead(
+const changesWhatTheTablesRead = changesWhatIsRead(
   new Set(['work', 'work_resource', 'agent_identity', 'derived_generation']),
   new Set(['work_retitled', 'replaced_by']),
 )
+// Files also lists the files a person attached, read from their messages.
+const changesWhatFilesRead = (change: Committed): boolean =>
+  changesWhatTheTablesRead(change) || (!change.resync && change.rows.some((row) => row.attached))
 
 export const filesLibraryRevision = (db: AppDatabase, canRead: () => boolean, moved?: () => void) =>
   committedRevision(db, canRead, changesWhatFilesRead, moved)

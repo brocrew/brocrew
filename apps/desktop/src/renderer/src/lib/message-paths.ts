@@ -41,14 +41,19 @@ export function answerFor(text: string, answer: MessagePath | undefined): Messag
 
 const capitalised = (words: string): string => words.charAt(0).toUpperCase() + words.slice(1)
 
-/** The plain line shown under a message when a press did not do what it said. */
+/**
+ * The plain line shown under a message when a press did not do what it said. `yours`: a file the
+ * person attached, so there is no agent to ask where it went.
+ */
 export function pressFailedWords(
   reason: 'gone' | 'no-path' | 'failed',
   kind: 'file' | 'folder',
   fileManager: string,
   pressed: 'open' | 'show',
+  yours = false,
 ): string {
-  if (reason === 'gone') return `That ${kind} is gone. Ask the agent where it is.`
+  if (reason === 'gone')
+    return yours ? `That ${kind} is gone.` : `That ${kind} is gone. Ask the agent where it is.`
   if (reason === 'no-path') {
     return `Can’t locate that ${kind}. Ask the agent for its full path.`
   }

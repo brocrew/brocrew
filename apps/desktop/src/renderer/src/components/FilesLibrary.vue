@@ -6,6 +6,7 @@ import {
   libraryFailureSays,
   type FilesLibraryController,
 } from '../composables/useFilesLibrary'
+import { useClientMessagePaths } from '../composables/useMessagePaths'
 import { useModalDepth } from './OverlayHost.vue'
 import FilesTaskPicker from './FilesTaskPicker.vue'
 import FileRows from './FileRows.vue'
@@ -16,6 +17,11 @@ const props = withDefaults(
   { canOpen: true, active: true },
 )
 const library = props.controller ?? useFilesLibrary()
+// An attached file opens where it sits; its path is absolute, so no conversation's folder is needed.
+const paths = useClientMessagePaths(
+  () => null,
+  () => props.canOpen,
+)
 const picker = ref(false),
   scroller = ref<HTMLElement | null>(null)
 const modalDepth = useModalDepth()
@@ -287,6 +293,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
           :class="{ 'view-icons': library.state.view === 'icons' }"
           collection="library"
           :files="files"
+          :paths="paths"
           :matching-keeps="library.state.view === 'list' ? matchingKeeps : undefined"
           :can-open="props.canOpen"
           @open-document="openFile"

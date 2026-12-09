@@ -12,8 +12,12 @@ import {
 } from '../../src/renderer/src/composables/useFilesLibrary'
 import { filesLibraryReplies } from '../fixtures/files-library-replies'
 import { screenFacts } from '../../src/renderer/src/composables/useWhoCalledWhom'
-import { libraryUnavailable, type LibraryKeep } from '../../src/shared/files-library'
-import type { ResourceReading } from '../../src/shared/runtime-ipc'
+import {
+  libraryUnavailable,
+  type FilesLibraryResult,
+  type LibraryKeep,
+} from '../../src/shared/files-library'
+import type { MessagePathTarget, ResourceReading } from '../../src/shared/runtime-ipc'
 import { readLocalTimeFrom, type LocalZone } from '../../src/shared/local-time'
 import { META, expandAgentCards, mount, paneProps, record, unmountAll } from './harness'
 import { assertClippedButTold, assertDrawn, drawnReady } from './drawn'
@@ -722,4 +726,71 @@ it('reads the edited search while a slow file opening reports a busy reader', as
   await vi.waitFor(() => expect(m.all('canonical-document-viewer')).toHaveLength(0))
   await vi.waitFor(() => expect(m.all('files-empty')).toHaveLength(1))
   expect(text(m.q('files-empty'))).toContain('No files match.')
+})
+
+it('lists a file the person attached as "You", opens it where it sits, and says only that it is gone', async () => {
+  const opened: MessagePathTarget[] = []
+  ;(window as unknown as { api: unknown }).api = {
+    runtime: {
+      resolveMessagePaths: async () => [],
+      openMessagePath: async (target: MessagePathTarget) => {
+        opened.push(target)
+        return { ok: false, reason: 'gone' }
+      },
+      revealMessagePath: async () => ({ ok: false, reason: 'gone' }),
+    },
+  }
+  const path = '/fictional/garden/garden-notes.md'
+  const attached: LibraryKeep = {
+    resourceId: 'attached:1:0',
+    title: 'garden-notes.md',
+    name: 'garden-notes.md',
+    clipped: false,
+    form: 'markdown',
+    bytes: 0,
+    role: 'input',
+    keptAt: Date.parse('2026-12-09T12:05:00Z'),
+    sha256: 'a'.repeat(64),
+    addedBy: null,
+    piece: 'work_fictional_root',
+    label: 'W1',
+    pieceTitle: null,
+    breadcrumb: 'W1',
+    path,
+  }
+  const reply: FilesLibraryResult = {
+    type: 'files',
+    complete: true,
+    snapshot: 'fictional-snapshot',
+    readAt: Date.parse('2026-12-09T20:00:00Z'),
+    stale: false,
+    metrics: { rows: 1, bytes: 1, elapsedMs: 1, cacheBytes: 1 },
+    files: [{ file: attached, matchingKeeps: 1 }],
+    totalFiles: 1,
+    totalKeeps: 1,
+    scopeKeeps: 1,
+    scopeTask: null,
+    facets: { kinds: { all: 1, documents: 1, images: 0 }, roles: { all: 1, made: 0, input: 1 } },
+    next: null,
+  }
+  try {
+    const { s, m } = await ready(false, 1180, 880, async (request) =>
+      request.operation === 'query' ? reply : libraryUnavailable('worker'),
+    )
+    expect(text(m.q('files-count'))).toBe('1 files · 1 keeps')
+    expect(m.all('files-empty')).toHaveLength(0)
+    const row = m.q('library-file')
+    expect(text(row)).toContain('garden-notes.md')
+    expect(text(row.querySelector('.file-meta')!)).toMatch(/^W1 · You · /)
+    expect(row.dataset.document).toBeUndefined()
+    row.click()
+    await vi.waitFor(() => expect(opened).toEqual([{ sessionId: null, text: path }]))
+    await vi.waitFor(() =>
+      expect(text(m.host.querySelector('.message-path-failure')!)).toBe('That file is gone.'),
+    )
+    expect(s.readResource).not.toHaveBeenCalled()
+    expect(m.all('canonical-document-viewer')).toHaveLength(0)
+  } finally {
+    delete (window as unknown as { api?: unknown }).api
+  }
 })

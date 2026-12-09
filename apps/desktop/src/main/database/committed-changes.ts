@@ -1,6 +1,7 @@
 import type { TurnEnding } from '@brobot2/shared'
 import type { TranscriptEvent } from '../../shared/conversation-events'
 import type { AppDatabase } from '../db/connection'
+import { aPersonAttachedAFile } from '../db/files-library-attached'
 
 export interface CommittedRow {
   readonly session: string
@@ -18,6 +19,8 @@ export interface CommittedRow {
   /** The conversation a replacement row names. */
   readonly replacedBy?: string
   readonly opensItsConversation?: true
+  /** A person's message that attached a file. */
+  readonly attached?: true
 }
 
 export function committedRowOf(
@@ -43,6 +46,9 @@ export function committedRowOf(
     ...(event.type === 'replaced_by' ? { replacedBy: event.sessionId } : {}),
     ...(turnOpened === 0 && event.type === 'user_turn' && !event.attribution
       ? { opensItsConversation: true as const }
+      : {}),
+    ...(event.type === 'user_turn' && aPersonAttachedAFile(event)
+      ? { attached: true as const }
       : {}),
   }
 }

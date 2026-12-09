@@ -29,9 +29,9 @@ export interface PathsHere {
   ask(texts: readonly string[]): void
   /**
    * Opens the path a text names, or shows it where main will not open it or the window may not.
-   * Resolves to the line to show when it did not work.
+   * Resolves to the line to show when it did not work; `yours` is a file the person attached.
    */
-  press(text: string, kindHint?: 'file' | 'folder'): Promise<string | null>
+  press(text: string, kindHint?: 'file' | 'folder', yours?: boolean): Promise<string | null>
 }
 
 /** The captured client's path calls. */
@@ -111,7 +111,7 @@ export function useMessagePaths(
           () => settle(fresh, []),
         )
       },
-      async press(text, kindHint = 'file') {
+      async press(text, kindHint = 'file', yours = false) {
         if (text === '') return null
         const answer = known(text)
         const kind = answer?.found === true ? answer.kind : kindHint
@@ -119,10 +119,10 @@ export function useMessagePaths(
         try {
           if (here.open !== null) {
             const did = await here.open({ sessionId: session, text })
-            return did.ok ? null : pressFailedWords(did.reason, kind, fileManager, 'open')
+            return did.ok ? null : pressFailedWords(did.reason, kind, fileManager, 'open', yours)
           }
           const shown = await here.reveal({ sessionId: session, text })
-          return shown.ok ? null : pressFailedWords(shown.reason, kind, fileManager, 'show')
+          return shown.ok ? null : pressFailedWords(shown.reason, kind, fileManager, 'show', yours)
         } catch {
           return pressFailedWords('failed', kind, fileManager, opening ? 'open' : 'show')
         }

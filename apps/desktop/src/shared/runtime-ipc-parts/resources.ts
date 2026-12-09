@@ -256,6 +256,8 @@ export interface KeptFile {
   readonly label: string
   /** The title that piece stands under now — `null`: a root nobody has titled. */
   readonly pieceTitle: string | null
+  /** A file a person attached: where it sits. Nothing of it was kept, so it opens there. */
+  readonly path?: string
 }
 
 /**

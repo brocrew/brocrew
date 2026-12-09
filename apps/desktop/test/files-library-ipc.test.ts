@@ -327,9 +327,18 @@ it('keeps a reading fresh through unrelated writes and marks it stale, and tells
   })
   try {
     let trimmed: number | null = null
+    const attached = [{ path: '/fictional/notes.md', kind: 'file' as const, outsideCwd: false }]
     during = () => {
       say({ type: 'status', state: 'working' })
       say({ type: 'work_status_set', piece: 't16', line: 'Fictional progress', by: 'jae' })
+      say({ type: 'user_turn', text: 'Nothing attached.' })
+      say({
+        type: 'user_turn',
+        text: 'An agent attached this.',
+        attribution: 'app_authored',
+        relayedFrom: 'ida',
+        attachments: attached,
+      })
       trimmed ??= trim({
         session: 'jae',
         active: 0,
@@ -356,6 +365,12 @@ it('keeps a reading fresh through unrelated writes and marks it stale, and tells
 
     let kept = 0
     during = () => f.keep(`fictional-later-${kept++}`, 't16', 'f'.repeat(64))
+    expect(
+      await host.filesLibraryForWindow({ operation: 'query', query: workspaceQuery }, sink),
+    ).toMatchObject({ type: 'files', stale: true })
+    expect(told).toBeGreaterThan(0)
+    told = 0
+    during = () => say({ type: 'user_turn', text: 'My notes.', attachments: attached })
     expect(
       await host.filesLibraryForWindow({ operation: 'query', query: workspaceQuery }, sink),
     ).toMatchObject({ type: 'files', stale: true })

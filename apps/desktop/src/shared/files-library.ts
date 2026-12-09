@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { DOCUMENT_FORMS, formOfName } from './documents'
+import { MAX_PATH_CHARS } from './text-budgets'
 
 export const FILES_LIBRARY_BOUNDS = {
   replyBytes: 512 * 1024,
@@ -101,6 +102,7 @@ const libraryKeep = z.strictObject({
   label: display,
   pieceTitle: display.nullable(),
   breadcrumb: display,
+  path: z.string().min(1).max(MAX_PATH_CHARS).optional(),
 })
 export type LibraryKeep = z.infer<typeof libraryKeep>
 const group = z.strictObject({

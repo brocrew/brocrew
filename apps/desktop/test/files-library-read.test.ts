@@ -9,6 +9,7 @@ import {
   workspaceQuery,
 } from './helpers/files-library-fixture'
 import { filesExample } from './fixtures/files-library-example'
+import type { TranscriptEvent } from '../src/shared/conversation-events'
 import {
   FILES_LIBRARY_BOUNDS,
   filesLibraryRequest,
@@ -746,4 +747,132 @@ it('names the browsed parent and the scope task as they stand now, even when no 
     ),
   )
   expect(emptyScope).toMatchObject({ totalFiles: 0, scopeTask: named })
+})
+
+it('lists the files a person attached as their own inputs beside made ones, wherever the conversation is in scope', () => {
+  const f = fixture()
+  f.owner('fictional', 'Gardener')
+  f.owner('elsewhere')
+  const root = f.store.rootOf('fictional')!.piece
+  const other = f.store.rootOf('elsewhere')!.piece
+  f.keep('plan', root, sha('planting plan'), {
+    name: 'planting-plan.md',
+    title: 'Planting plan',
+    at: 30,
+    by: 'fictional',
+  })
+  const file = (path: string, kind: 'file' | 'directory' = 'file') => ({
+    path,
+    kind,
+    outsideCwd: false,
+  })
+  const say = (conversation: string, event: TranscriptEvent, at: number) =>
+    f.store.append(conversation, f.store.nextOrdinal(conversation), event, at)
+  const notes = '/fictional/garden/garden-notes.md'
+  const pasted = `/fictional/pasted/pasted-${'a'.repeat(32)}.png`
+  say(
+    'fictional',
+    {
+      type: 'user_turn',
+      text: 'My notes and photos.',
+      attachments: [file(notes), file('/fictional/garden/photos', 'directory')],
+    },
+    10,
+  )
+  say(
+    'fictional',
+    {
+      type: 'user_turn',
+      text: 'A photo.',
+      humanInitiated: true,
+      attachments: [file('/fictional/garden/back-bed.png')],
+    },
+    20,
+  )
+  say('fictional', { type: 'user_turn', text: 'Again.', attachments: [file(notes)] }, 25)
+  say(
+    'fictional',
+    {
+      type: 'user_turn',
+      text: 'An agent sent this.',
+      attribution: 'app_authored',
+      relayedFrom: 'elsewhere',
+      attachments: [file('/fictional/agent/sent-by-an-agent.md')],
+    },
+    26,
+  )
+  say(
+    'fictional',
+    {
+      type: 'user_turn',
+      text: 'Two messages.',
+      parts: [
+        { text: 'From the person.', attachments: [file('/fictional/garden/seeds.pdf')] },
+        {
+          text: 'From an agent.',
+          attribution: 'app_authored',
+          relayedFrom: 'elsewhere',
+          attachments: [file('/fictional/agent/also-by-an-agent.md')],
+        },
+      ],
+    },
+    27,
+  )
+  say('elsewhere', { type: 'user_turn', text: 'One.', attachments: [file('/fictional/one.md')] }, 5)
+  say('elsewhere', { type: 'user_turn', text: 'Pasted.', attachments: [file(pasted)] }, 4)
+
+  const read = (query: Partial<FilesLibraryQuery> = {}, context = libraryContext) =>
+    files(f.engine.read({ operation: 'query', query: { ...workspaceQuery, ...query } }, context))
+  const rows = (result: ReturnType<typeof read>) =>
+    result.files.map(({ file, matchingKeeps }) => [
+      file.title,
+      file.piece === root ? 'fictional' : 'elsewhere',
+      file.addedBy === null ? 'You' : file.addedBy.name,
+      file.role,
+      file.path ?? null,
+      matchingKeeps,
+    ])
+
+  const newest = read()
+  expect(rows(newest)).toEqual([
+    ['Planting plan', 'fictional', 'Gardener', 'made', null, 1],
+    ['seeds.pdf', 'fictional', 'You', 'input', '/fictional/garden/seeds.pdf', 1],
+    ['garden-notes.md', 'fictional', 'You', 'input', notes, 2],
+    ['back-bed.png', 'fictional', 'You', 'input', '/fictional/garden/back-bed.png', 1],
+    ['one.md', 'elsewhere', 'You', 'input', '/fictional/one.md', 1],
+    ['an image you pasted', 'elsewhere', 'You', 'input', pasted, 1],
+  ])
+  expect(newest).toMatchObject({
+    complete: true,
+    totalFiles: 6,
+    totalKeeps: 7,
+    scopeKeeps: 7,
+    facets: { kinds: { all: 6, documents: 4, images: 2 }, roles: { all: 6, made: 1, input: 5 } },
+  })
+
+  const inputs = read({ role: 'input', sort: 'name' })
+  expect(inputs.files.map(({ file }) => file.name)).toEqual([
+    'back-bed.png',
+    'garden-notes.md',
+    'one.md',
+    `pasted-${'a'.repeat(32)}.png`,
+    'seeds.pdf',
+  ])
+  expect(inputs).toMatchObject({
+    totalFiles: 5,
+    totalKeeps: 6,
+    facets: { kinds: { all: 5, documents: 3, images: 2 }, roles: { all: 6, made: 1, input: 5 } },
+  })
+
+  expect(rows(read({ scope: { type: 'task', id: root, includeSubtasks: false } }))).toHaveLength(4)
+  const conversation = read(
+    { scope: { type: 'conversationWork', id: 'fictional', includeSubtasks: true } },
+    { ...libraryContext, givers: ['fictional'] },
+  )
+  expect(rows(conversation)).toEqual(rows(newest).slice(0, 4))
+  // A conversation with nothing made still has files: the ones the person attached.
+  expect(read({ scope: { type: 'task', id: other, includeSubtasks: false } })).toMatchObject({
+    totalFiles: 2,
+    scopeKeeps: 2,
+  })
 })
