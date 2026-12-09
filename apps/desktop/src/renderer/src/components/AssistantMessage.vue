@@ -89,7 +89,6 @@ function choicesReading(question: AskedWithoutWaiting): QuestionCardReading {
               prompt: null,
               multiSelect: false,
               typed: false,
-              secret: false,
               options: choices.map((label) => ({ label, description: null })),
             },
           ],

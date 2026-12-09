@@ -415,30 +415,6 @@ describe('396 · nothing waits on somebody looking', () => {
       expect(listed?.words).toContain(`quoting ${liveAsked.id} with asked_by ${address}.`)
     })
 
-    it('lists a secret request for the task giver without its words and refuses an answer', async () => {
-      const { pm, worker, workerHandle, aboutPiece } = await aPmAndItsWorker(true)
-      await world.host.send(worker, 'continue this piece', asPm(pm), [], { aboutPiece })
-      await cardOn(worker)
-      const secret = await nativeQuestion(worker, workerHandle, 'the token?', [], { secret: true })
-      const rows = (await callOn(agentToolsFor(world.host, pm), 'list_questions'))
-        .questions as Record<string, unknown>[]
-      const row = rows.find((one) => one.question === secret.id)
-      expect(row).toMatchObject({
-        state: 'open',
-        answerable_by_you: false,
-        because: 'a-secret-only-a-person-can-type',
-        words: null,
-      })
-      // The ledger has the words, so the null in the listing exercises the person-only route.
-      expect(world.store.questionsRaisedIn(worker).get(secret.id)?.prompt).toBe('the token?')
-      expect(
-        await callOn(agentToolsFor(world.host, pm), 'answer_question', {
-          question: secret.id,
-          answers: [{ part: 'answer', answer: ['hunter2'] }],
-        }),
-      ).toMatchObject({ outcome: 'refused', rail: 'a-person-answers-this-one' })
-    })
-
     it.each([true, false])(
       'keeps the permission card with the person and lists it for the giver only on a named task (%s)',
       async (namedTask) => {

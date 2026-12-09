@@ -30,13 +30,13 @@ const asked = (requestId: string, over: Parameters<typeof routedProviderQuestion
     undefined,
     { raisedBy: 'this-app', ...over },
   )
-const question = (secret = false) =>
+const question = () =>
   asked('req_question', {
     asked: {
       prompt: 'Which fictional colour?',
       context: null,
       passedUp: false,
-      parts: [{ id: 'answer', prompt: 'Which fictional colour?', options: [], secret }],
+      parts: [{ id: 'answer', prompt: 'Which fictional colour?', options: [] }],
     },
   })
 const todo = asked('req_todo', { action: { text: 'Check the fictional report.', files: [] } })
@@ -79,8 +79,8 @@ async function launch(onDisk: SavedDraft[], rows: PersonsQuestion[], ready?: Pro
 }
 
 /** A run in which the person half types an answer and a to-do note, then quits. */
-async function typedThenQuit(secret = false) {
-  const app = await launch([], [question(secret), todo])
+async function typedThenQuit() {
+  const app = await launch([], [question(), todo])
   await expect.poll(() => app.box('question-box')?.value).toBe('')
   app.type('question-box', 'Half of a long answer')
   await app.showTodos()
@@ -139,10 +139,4 @@ it.each([
     .toBe('Half of a long note')
   again.view.q('waiting-pill-questions').click()
   await expect.poll(() => again.box('question-box')?.value).toBe(typed ?? 'Half of a long answer')
-})
-
-it('an answer to a secret question is never saved', async () => {
-  const onDisk = await typedThenQuit(true)
-  expect(cards(onDisk)).toEqual(['card:note:req_todo'])
-  expect(JSON.stringify(onDisk)).not.toContain('Half of a long answer')
 })

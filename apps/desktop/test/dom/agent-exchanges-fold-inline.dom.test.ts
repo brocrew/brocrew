@@ -643,7 +643,6 @@ describe('agent exchanges fold inline', () => {
           options: [{ label: 'Keep', description: null }],
           multiSelect: false,
           typed: false,
-          secret: false,
         },
       ],
       state: 'open',

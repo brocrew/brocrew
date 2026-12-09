@@ -156,40 +156,6 @@ describe('394 · the question channel', () => {
       expect(askedOfTheChannel(CARD({ id: 'req_2' }))).toMatchObject({ travels: true })
     })
 
-    it('⚠️ a secret question is a person’s, and the identical question without the flag travels', () => {
-      const secret = CARD({
-        questions: [{ id: 'q0', prompt: 'paste the token', options: [], secret: true }],
-      })
-      expect(askedOfTheChannel(secret)).toEqual({
-        travels: false,
-        id: 'req_1',
-        because: 'a-secret-only-a-person-can-type',
-      })
-      // ⛔ **ONE FACT OVER, and the pair is the measurement.** The same request with `secret`
-      // removed travels — so what was measured is the flag rather than the free-form shape.
-      expect(
-        askedOfTheChannel(
-          CARD({ questions: [{ id: 'q0', prompt: 'paste the token', options: [] }] }),
-        ),
-      ).toMatchObject({ travels: true })
-    })
-
-    it('⛔ ONE secret among several makes the whole request a person’s', () => {
-      // ⚠️ **`139` measured a real two-question call** (`sess_71a5b654` ord 234), and both providers
-      // take ONE response for the whole request — a partial answer is failed closed by both adapters
-      // — so a request cannot be split into the part an agent may see and the part it may not.
-      expect(
-        askedOfTheChannel(
-          CARD({
-            questions: [
-              { id: 'q0', prompt: 'which branch?', options: [{ label: 'main' }] },
-              { id: 'q1', prompt: 'paste the token', options: [], secret: true },
-            ],
-          }),
-        ),
-      ).toMatchObject({ because: 'a-secret-only-a-person-can-type' })
-    })
-
     it('⚑ an event that asks nobody anything is not classified at all', () => {
       for (const event of [
         { type: 'status', state: 'idle' },
@@ -242,9 +208,6 @@ describe('394 · the question channel', () => {
         'a-grant-of-access': CARD({ questions: [], permission: { paths: [], network: false } }),
         'a-consent-with-nothing-to-answer': CARD({ questions: [] }),
         'a-shape-this-app-has-not-been-taught': CARD({ escalate: true }),
-        'a-secret-only-a-person-can-type': CARD({
-          questions: [{ id: 'q0', prompt: 'token', options: [], secret: true }],
-        }),
         // ⚑ 728 · a server's own form — an ordinary question's shape, plus the marker that says whose.
         'a-server-asks-the-person': CARD({
           questions: [{ id: 'name', prompt: 'Your name', options: [] }],

@@ -51,7 +51,7 @@ const ASKED: AskedQuestion = {
       multiSelect: true,
       allowOther: true,
     },
-    { id: 'q2', prompt: 'The access key for it', options: [], secret: true },
+    { id: 'q2', prompt: 'The access key for it', options: [] },
   ],
 }
 
@@ -150,7 +150,6 @@ describe('§1 · its words are on the row', () => {
     expect(said).toContain('takes several answers')
     expect(said).toContain('also takes an answer of your own')
     expect(said).toContain('takes a typed answer')
-    expect(said).toContain('the answer is hidden')
   })
 
   it('⛔ …and with no words found, nothing is drawn in their place', () => {

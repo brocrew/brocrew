@@ -86,7 +86,6 @@ export interface QuestionPart {
   readonly options: readonly QuestionOption[]
   readonly multiSelect: boolean
   readonly typed: boolean
-  readonly secret: boolean
   readonly providerPart?: true
 }
 
@@ -136,7 +135,6 @@ export interface QuestionCardReading {
 
 type AskedPart = Pick<OutgoingQuestionPart, 'id' | 'prompt' | 'header' | 'options'> & {
   readonly allowOther?: boolean | undefined
-  readonly secret?: boolean | undefined
   readonly multiSelect?: boolean | undefined
 }
 
@@ -152,7 +150,6 @@ function partOf(part: AskedPart, words: string | null): QuestionPart {
     })),
     multiSelect: part.multiSelect === true,
     typed: part.options.length === 0 || part.allowOther === true,
-    secret: part.secret === true,
   }
 }
 
@@ -333,7 +330,6 @@ export function questionOnTheQueue(
             options: question.offered.options.map((label) => ({ label, description: null })),
             multiSelect: false,
             typed: false,
-            secret: false,
           },
         ])
   const asker = row.chain[0]

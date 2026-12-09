@@ -53,7 +53,6 @@ const reading = (): QuestionCardReading => ({
       ],
       multiSelect: false,
       typed: false,
-      secret: false,
     },
   ],
   state: 'open',

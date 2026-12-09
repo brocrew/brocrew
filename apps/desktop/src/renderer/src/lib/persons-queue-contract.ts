@@ -169,9 +169,9 @@ export interface PersonsQueue {
   readonly presses: ReadonlyMap<string, QueuePress>
   /**
    * What the person has chosen and typed on a request's card and not sent. Kept for the window, so
-   * the card holds it wherever it is drawn next. `secret` keeps this request's answers off disk.
+   * the card holds it wherever it is drawn next.
    */
-  typedAnswers(request: string, secret?: boolean): Map<string, string | string[]>
+  typedAnswers(request: string): Map<string, string | string[]>
   /**
    * The rows drawn as cards: the view's, and among them by age those of questions that ended
    * unanswered while the person was typing, each until they close it. Counts read the view, which

@@ -60,7 +60,6 @@ describe('CodexRuntime — user-input requests (007 P2-1)', () => {
         header: 'Color',
         options: [{ label: 'blue' }],
         allowOther: false,
-        secret: false,
         multiSelect: false,
       },
     ])
@@ -514,29 +513,6 @@ describe('CodexRuntime — user-input requests (007 P2-1)', () => {
     expect(resultFor(transport, 96)).toEqual({
       answers: { q_a: { answers: ['neither — the third thing'] }, q_b: { answers: ['y'] } },
     })
-    await handle.close()
-    await consumer
-  })
-
-  it('carries `isSecret` rather than dropping it a second time (143, from 141 §3.1)', async () => {
-    // 141: *"not exposed by the ordinary pinned model-tool schema and defaults false"* — so no
-    // ordinary question sets it today — and BroBot dropped it anyway, *"leaving a latent masking gap
-    // if another valid producer sets it"*. Carried, so the card can mask the field instead of
-    // rendering a secret in clear text the first time some producer does send one.
-    const secretParams = {
-      ...multiQuestionParams,
-      questions: [{ ...multiQuestionParams.questions[0]!, isSecret: true, isOther: true }],
-    }
-    const { transport, handle, events, consumer } = await startCodexInTurn()
-    transport.serverRequest(97, 'item/tool/requestUserInput', secretParams)
-    await vi.waitFor(has(events, (e) => e.type === 'user_input_request'))
-    const question = firstOfType(events, 'user_input_request').questions[0]!
-    expect(question.secret).toBe(true)
-    // The paired negative on the same run: the sibling fixture says `false`, so `true` is being read
-    // off the request rather than stamped onto every question.
-    expect(multiQuestionParams.questions[0]!.isSecret).toBe(false)
-    await handle.respondUserInput('number:97', { kind: 'answer', answers: { q_a: 'hunter2' } })
-    await vi.waitFor(() => expect(transport.responses.some((r) => r.id === 97)).toBe(true))
     await handle.close()
     await consumer
   })

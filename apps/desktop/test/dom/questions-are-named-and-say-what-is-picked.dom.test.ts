@@ -35,7 +35,6 @@ const part = (id: string, over: Partial<QuestionPart> = {}): QuestionPart => ({
   options: [],
   multiSelect: false,
   typed: true,
-  secret: false,
   ...over,
 })
 
@@ -106,13 +105,6 @@ describe('the question card names each free-answer field by its question', () =>
   it('a question whose part has no words of its own is named by the question', () => {
     const m = card(reading([part('q1')], 'What should the migration be called?'))
     expect(nameOf(m.q('question-box'))).toBe('What should the migration be called?')
-  })
-
-  it('a masked field is named too', () => {
-    const m = card(reading([part('q1', { prompt: 'Your token?', secret: true })]))
-    const box = m.q('question-box')
-    expect(box.tagName).toBe('INPUT')
-    expect(nameOf(box)).toBe('Your token?')
   })
 
   it('two cards in one page never share a label id', () => {

@@ -57,7 +57,7 @@ import { askedOfAPerson, routedProviderQuestion } from '../helpers/queue-fixture
  *  2. **the card on the asker's page**: a press on a question asked of a person answers it through
  *     the pane, one asked of an agent presses nothing, and the typed words outlive a remount;
  *  3. **the card's own rules**: the box and Enter, one press or several parts, several choices, a
- *     secret part, a part with no id, the in-flight word, and the fold at four lines;
+ *     part with no id, the in-flight word, and the fold at four lines;
  *  4. **the card on *Waiting on you***: the host's words when an answer is not taken, one press at a
  *     time, a press forgotten with its row, the choices alone where the window holds no words;
  *  5. **the ledger under the card**: a decision settles it, a refusal leaves it open, a closing note
@@ -723,21 +723,7 @@ describe('a question asked with no options, one press, several parts and several
     expect(single.answers.map(flat)).toEqual([{ q1: ['Red'] }])
   })
 
-  it('⛔ a secret part’s box masks what is typed, and a part with no id offers nothing to press', async () => {
-    const secret = card(readingOf(ofAPerson([partOf('q1', { secret: true })])))
-    const masked = secret.q('question-box') as HTMLInputElement
-    expect(masked.tagName).toBe('INPUT')
-    expect(masked.type).toBe('password')
-    await typeInto(masked, 'hunter2')
-    keydown(masked, { key: 'Enter' })
-    expect(secret.answers.map(flat)).toEqual([{ q1: ['hunter2'] }])
-    unmountAll()
-
-    // One fact over: the same part, not secret, is a TEXTAREA that shows its words.
-    const plain = card(readingOf(ofAPerson([partOf('q1')])))
-    expect(plain.q('question-box').tagName).toBe('TEXTAREA')
-    unmountAll()
-
+  it('⛔ a part with no id offers nothing to press', async () => {
     // A part the host's row gave no id: nothing could file an answer under it, so it is read, not
     // pressed — chips, no box and no Send.
     const noId = readingOf(ofAPerson([{ prompt: PROMPT, options: choices('Yes', 'No') }]))

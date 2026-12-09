@@ -134,10 +134,7 @@ const waitingElsewhere = computed(
 const answers = computed(() => {
   const request = props.item ? null : reading.value.requestId
   if (request === null) return draft.value.answers
-  return queue.typedAnswers(
-    request,
-    reading.value.parts.some((part) => part.secret),
-  )
+  return queue.typedAnswers(request)
 })
 const offer = computed(() => props.item && userInputOffer(props.item.request))
 const shortcuts = computed(() => props.queueOffers !== undefined)
@@ -227,7 +224,6 @@ function describesReadOnlyPart(part: QuestionPart): string {
         ? 'takes a typed answer'
         : 'also takes an answer of your own'
       : '',
-    part.secret ? 'the answer is hidden' : '',
   ]
     .filter(Boolean)
     .join(' · ')
@@ -281,11 +277,7 @@ function submit(response: UserInputResponse): void {
 }
 
 const boxHook = (part: QuestionPart): string =>
-  !props.item
-    ? 'question-box'
-    : part.options.length > 0
-      ? `user-input-other-${part.id}`
-      : `user-input-answer-${part.id}`
+  part.options.length > 0 ? `user-input-other-${part.id}` : `user-input-answer-${part.id}`
 
 function press(part: QuestionPart, label: string): void {
   if (!open.value || (shortcuts.value && !queuedChoice(part, label))) return
@@ -615,28 +607,18 @@ watch(
           {{ describesReadOnlyPart(part) }}
         </p>
         <template v-if="(live || item || closable) && part.typed && !shortcuts">
-          <!-- ⚑ A secret part's words are masked as they are typed, and never echoed. -->
           <input
-            v-if="part.secret || item"
+            v-if="item"
             class="box"
-            :type="part.secret ? 'password' : 'text'"
+            type="text"
             :data-cy="boxHook(part)"
             :aria-labelledby="answerLabels[index]"
             :aria-label="TYPE_YOUR_ANSWER"
             :value="typedOf(part, answers)"
             :disabled="!open && !closable"
             :readonly="closable"
-            :placeholder="
-              item
-                ? part.options.length > 0
-                  ? 'Other — type your own answer'
-                  : ''
-                : part.options.length > 0
-                  ? TYPE_YOUR_OWN
-                  : TYPE_YOUR_ANSWER
-            "
+            :placeholder="part.options.length > 0 ? 'Other — type your own answer' : ''"
             @input="type(part, ($event.target as HTMLInputElement).value)"
-            @keydown="!item && onKey($event)"
           />
           <textarea
             v-else

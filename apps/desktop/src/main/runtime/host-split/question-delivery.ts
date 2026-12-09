@@ -252,8 +252,8 @@ export class QuestionDelivery {
    * 🔴 **Where a request this conversation's provider raised goes: to the person, always.**
    *
    * ⚑ A provider's own request — a command or file approval, an access grant, a plan consent, a
-   * secret, a server's form, or a plain question — is answered at its card, as it would be in the
-   * provider on its own. An agent that wants another conversation's answer asks it with
+   * server's form, or a plain question — is answered at its card, as it would be in the provider on
+   * its own. An agent that wants another conversation's answer asks it with
    * `ask_question`, which is recorded by {@link raiseAQuestion}, not here.
    *
    * ⚑ **The row is written whatever is watching** (`RequestRoutedEvent`), so the host's reads

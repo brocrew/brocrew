@@ -15,9 +15,8 @@ export const nativeQuestionOn =
     handle: FakeSessionHandle,
     prompt = 'which branch?',
     options: readonly string[] = ['main', 'dev'],
-    extra: { secret?: boolean } = {},
   ): Promise<{ id: string; answered: Promise<UserInputResponse> }> => {
-    const raised = handle.simulateUserInput(prompt, options, false, extra)
+    const raised = handle.simulateUserInput(prompt, options, false)
     await waitFor(
       () => ledger(child).some((event) => event.type === 'user_input_request'),
       `the request ${raised.id} to reach ${child}'s ledger`,

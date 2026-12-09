@@ -41,7 +41,6 @@ const reading: QuestionCardReading = {
       prompt: null,
       multiSelect: false,
       typed: true,
-      secret: false,
       options: [
         { label: 'Saturday only', description: null },
         { label: 'Full weekend', description: null },

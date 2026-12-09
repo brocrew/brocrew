@@ -3,7 +3,7 @@ import type { UserInputQuestion } from './permission'
 
 /**
  * Classifies, does not filter: only a plain question may travel; anything else (an approval,
- * access grant, consent, secret, MCP server request or untaught shape) stays with a person.
+ * access grant, consent, MCP server request or untaught shape) stays with a person.
  * The caller records the verdict.
  */
 
@@ -19,8 +19,6 @@ export const CHANNEL_REFUSALS = [
   'a-consent-with-nothing-to-answer',
   /** A key outside QUESTION_REQUEST_KEYS, or a prompt that is not a string. */
   'a-shape-this-app-has-not-been-taught',
-  /** A question marked `secret`, which Codex sets from its isSecret. */
-  'a-secret-only-a-person-can-type',
   /** A request marked `mcpServerAsks`: an MCP server, not the agent, is asking the person. */
   'a-server-asks-the-person',
 ] as const
@@ -84,12 +82,6 @@ export function askedOfTheChannel(event: RuntimeEvent): ChannelVerdict | null {
   if (!Array.isArray(questions) || questions.length === 0) {
     return { travels: false, id, because: 'a-consent-with-nothing-to-answer' }
   }
-  // Any secret question keeps the whole request with a person: it is answered as one.
-  for (const question of questions as readonly UserInputQuestion[]) {
-    if (question.secret === true) {
-      return { travels: false, id, because: 'a-secret-only-a-person-can-type' }
-    }
-  }
   return {
     travels: true,
     id,
@@ -103,8 +95,6 @@ export const CHANNEL_REFUSAL_SENTENCES: Readonly<Record<ChannelRefusal, string>>
   'a-grant-of-access': 'a request for wider access, which is a person’s to grant',
   'a-consent-with-nothing-to-answer': 'a consent card with nothing to answer, which is an approval',
   'a-shape-this-app-has-not-been-taught': 'an unsupported request, which is declined',
-  'a-secret-only-a-person-can-type':
-    'a question whose answer is a secret, which is a person’s to type',
   'a-server-asks-the-person':
     'a request an MCP server made of the person, which is theirs to answer',
 }

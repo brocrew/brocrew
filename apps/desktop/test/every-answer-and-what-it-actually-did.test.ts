@@ -92,7 +92,6 @@ const LIMITED_QUESTIONS = {
   ],
   'multi-select': [{ id: 'many', prompt: 'Many?', options: [{ label: 'A' }], multiSelect: true }],
   'free-form': [{ id: 'typed', prompt: 'Type?', options: [] }],
-  secret: [{ id: 'secret', prompt: 'Secret?', options: [{ label: 'A' }], secret: true }],
 } as const satisfies Readonly<Record<AttentionLimit, readonly UserInputQuestion[]>>
 
 /** The relevant shape of `createPersonsQueue`'s deep `ref<PersonsQueueWorld>`. */

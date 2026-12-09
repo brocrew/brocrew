@@ -367,10 +367,6 @@ describe('348 · dynamic tools, on the wire', () => {
  * and emits `{questions: [], permission}` for it and `{questions}` for a question. ⚠️ **A classifier
  * that asked only *"is this a `permission_request`?"* would hand a parent agent the power to widen
  * its child's sandbox** — which is why `a-grant-of-access` is its own member and is asked FIRST.
- *
- * ⚑ **And `isSecret` is Codex's alone.** `141` measured that the pinned model-tool schema does not
- * expose it and it defaults false, so no ordinary question sets it today — *absence in a capture is
- * not absence*, and the neutral question has carried the flag since `143` for exactly this.
  */
 describe('394 · Codex · what may travel to a parent', () => {
   const askParams = {
@@ -458,7 +454,7 @@ describe('394 · Codex · what may travel to a parent', () => {
     await consumer
   })
 
-  it('⛔ a question whose answer is a SECRET is a person’s to type, and the ordinary one beside it still travels', async () => {
+  it('a question Codex marks secret travels like any other', async () => {
     const { transport, handle, events, consumer } = await startCodexInTurn()
     transport.serverRequest(85, 'item/tool/requestUserInput', askParams)
     transport.serverRequest(86, 'item/tool/requestUserInput', {
@@ -480,18 +476,12 @@ describe('394 · Codex · what may travel to a parent', () => {
     )
     const raised = (id: string) =>
       events.find((event) => event.type === 'user_input_request' && event.id === id)
-    // ⚑ **The pair, one fact over.** Same provider, same method, same shape; one field differs and
-    // one of them travels — which is what makes this a measurement rather than a preference.
     expect(askedOfTheChannel(raised('number:85')!)).toMatchObject({ travels: true })
-    expect(askedOfTheChannel(raised('number:86')!)).toEqual({
-      travels: false,
-      id: 'number:86',
-      because: 'a-secret-only-a-person-can-type',
-    })
-    // ⛔ **And the flag really did survive the normalizer**, or the assertion above would be about a
-    // question the adapter had flattened — the shape `143` added the field to prevent.
-    const secret = raised('number:86')
-    expect(secret?.type === 'user_input_request' && secret.questions[0]?.secret).toBe(true)
+    expect(askedOfTheChannel(raised('number:86')!)).toMatchObject({ travels: true })
+    const marked = raised('number:86')
+    expect(marked?.type === 'user_input_request' ? marked.questions[0] : null).not.toHaveProperty(
+      'secret',
+    )
 
     await handle.close()
     await consumer

@@ -434,10 +434,6 @@ describe('the attention queue', () => {
         { questions: [{ id: 'q1', prompt: 'Many', multiSelect: true, options: [{ label: 'A' }] }] },
       ],
       ['free-form', { questions: [{ id: 'q1', prompt: 'Type it', options: [] }] }],
-      [
-        'secret',
-        { questions: [{ id: 'q1', prompt: 'Token?', secret: true, options: [{ label: 'A' }] }] },
-      ],
     ])('⛔ refuses a one-click answer when the question is %s, and says why', (limit, over) => {
       const queue = queueOf(recordWith('sess_a', [{ event: questionEvent('req_1', over), at: 1 }]))
 

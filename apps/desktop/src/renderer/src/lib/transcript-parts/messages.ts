@@ -386,7 +386,7 @@ export function questionAsked(event: QuestionAskedEvent): OutgoingQuestion | nul
     prompt: typeof event.prompt === 'string' ? event.prompt : '',
     parts: parts.flatMap((part: unknown): OutgoingQuestionPart[] => {
       if (typeof part !== 'object' || part === null) return []
-      const { id, header, prompt, options, multiSelect, allowOther, secret } = part as Record<
+      const { id, header, prompt, options, multiSelect, allowOther } = part as Record<
         string,
         unknown
       >
@@ -405,7 +405,6 @@ export function questionAsked(event: QuestionAskedEvent): OutgoingQuestion | nul
           options: offered,
           ...(multiSelect === true ? { multiSelect: true as const } : {}),
           ...(allowOther === true ? { allowOther: true as const } : {}),
-          ...(secret === true ? { secret: true as const } : {}),
         },
       ]
     }),

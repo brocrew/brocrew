@@ -174,7 +174,6 @@ describe('toWireEvent', () => {
             { label: 'sqlite' },
           ],
           allowOther: true,
-          secret: false,
           multiSelect: false,
         },
       ],

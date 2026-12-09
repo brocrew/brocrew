@@ -33,7 +33,7 @@ import { callOn } from './helpers/call-tool'
  * ⚑ `RuntimeHost.questionsForAPerson()` — the list *Waiting on you* reads — carries `asked` on
  * every row: the words, what the LAST conversation that passed it up added, whether it was passed
  * up, and every part whole (its id, header, wording, choices with their descriptions, and the rules
- * `allowOther`, `secret`, `multiSelect`). ⚑ Read off the SAME raised row `raisedBy`, `about` and
+ * `allowOther`, `multiSelect`). ⚑ Read off the SAME raised row `raisedBy`, `about` and
  * `offered` read; ⛔ `null` where no row was found, beside `raisedBy: 'nothing-says'`.
  *
  * ⚑ **§1 plants the ledger** (`scope-the-panes-claim`'s idiom), so every field is a known value and
@@ -134,7 +134,7 @@ describe('D-046 · the person’s list carries each question as it was asked', (
       multiSelect: true,
       allowOther: false,
     },
-    { id: 'q2', prompt: 'and the key for it?', options: [], secret: true },
+    { id: 'q2', prompt: 'and the key for it?', options: [] },
   ]
 
   describe('§1 · read off the row that raised it, whole', () => {
@@ -207,7 +207,11 @@ describe('D-046 · the person’s list carries each question as it was asked', (
         type: 'user_input_request',
         id: 'req_provider',
         prompt: 'which region?',
-        questions: PROVIDER_PARTS,
+        // A stored part may still say `secret`; the read drops it.
+        questions: [
+          PROVIDER_PARTS[0]!,
+          { ...PROVIDER_PARTS[1]!, secret: true } as UserInputQuestion,
+        ],
       })
       routedToAPerson('sess_worker', 'req_provider', FROM + 2)
 
@@ -223,7 +227,7 @@ describe('D-046 · the person’s list carries each question as it was asked', (
       })
       // ⚑ A `false` rule crosses as `false`, never dropped into *not said*.
       expect(row?.asked?.parts[0]?.allowOther).toBe(false)
-      expect(row?.asked?.parts[1]?.secret).toBe(true)
+      expect(row?.asked?.parts[1]).not.toHaveProperty('secret')
     })
 
     it('⛔ a routing whose raising row is not in the ledger carries NO words, beside `nothing-says`', () => {

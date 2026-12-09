@@ -66,7 +66,7 @@ const PARTS: UserInputQuestion[] = [
     multiSelect: true,
     allowOther: false,
   },
-  { id: 'q2', prompt: 'and the key for it?', options: [], secret: true },
+  { id: 'q2', prompt: 'and the key for it?', options: [] },
 ]
 
 const FROM_THE_PROVIDER: AskedQuestion = {
@@ -110,7 +110,6 @@ describe('§1 · `wordsAsked` — the list’s question, as a card draws it', ()
           multiSelect: true,
           // ⛔ `allowOther: false` with choices takes no typed answer.
           typed: false,
-          secret: false,
         },
         {
           id: 'q2',
@@ -120,7 +119,6 @@ describe('§1 · `wordsAsked` — the list’s question, as a card draws it', ()
           multiSelect: false,
           // ⚑ No choices at all is a typed answer, whatever `allowOther` says.
           typed: true,
-          secret: true,
         },
       ] satisfies QuestionWords['parts'],
     })

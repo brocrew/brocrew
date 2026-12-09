@@ -349,7 +349,7 @@ describe('609 · three waits, one family', () => {
             went: {
               is: 'the-person-the-channel-left-it-with',
               to: 'a-person',
-              because: 'a-secret-only-a-person-can-type',
+              because: 'a-grant-of-access',
             },
           }),
         ]),

@@ -764,16 +764,28 @@ describe('394 · a question finds a person, and a permission never travels', () 
       const { worker, workerHandle } = await aPmAndItsWorker()
       // ⚑ **D-016** — the card the brief's own turn parks on.
       const card = await cardOn(worker)
-      const secret = await nativeQuestion(worker, workerHandle, 'paste the deploy token', [], {
-        secret: true,
-      })
+      // Stored ledgers still hold this word, which no build writes any more.
+      const publish = host as unknown as {
+        publishOurs: (session: unknown, event: TranscriptEvent, at?: number) => void
+        slots: Map<string, { session: unknown }>
+      }
+      publish.publishOurs(
+        publish.slots.get(worker)!.session,
+        {
+          type: 'request_routed',
+          requestId: 'req_secret',
+          to: 'a-person',
+          because: 'a-secret-only-a-person-can-type' as never,
+        },
+        tick(),
+      )
       const ordinary = await nativeQuestion(worker, workerHandle, 'which branch?', ['main', 'dev'])
 
       const arrived = store.routedRequestsOf(worker)
       // ⚠️ **Three arrivals, and every one of them is recorded** — the instrument sees the whole
       // channel rather than the half that was let through.
       expect(arrived.map((one) => one.requestId).sort()).toEqual(
-        [card, secret.id, ordinary.id].sort(),
+        [card, 'req_secret', ordinary.id].sort(),
       )
 
       const shaped = permissionShaped(arrived)
