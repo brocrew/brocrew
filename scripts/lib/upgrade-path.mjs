@@ -407,7 +407,7 @@ export function rowsPreserved(
         : table === 'identity_memory_amendment'
           ? { source_id: null, outcome: 'done', actual: null, settled_by: null, settled_at: null }
           : table === 'provider_connection'
-            ? { description: null }
+            ? { description: null, ssh_host: null }
             : {}),
       ...requiredDefaults,
     }
