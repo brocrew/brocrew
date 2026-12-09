@@ -4,7 +4,7 @@
  */
 import { createHash } from 'node:crypto'
 
-type ServerStateName = 'ready' | 'not-signed-in' | 'needs-admin' | 'cannot-connect' | 'disconnected'
+type ServerStateName = 'ready' | 'not-signed-in' | 'needs-admin' | 'cannot-connect'
 
 /** What a server is: one state, one reason line, and the command to copy where there is one. */
 export interface ServerState {

@@ -67,7 +67,7 @@ export async function checkServer(
     if (options.signal?.aborted) throw error
     const reason = (error as Error).message
     return error instanceof SshFailed
-      ? { state: 'disconnected', reason, command: `ssh ${shellQuoted(host)}` }
+      ? { state: 'cannot-connect', reason, command: `ssh ${shellQuoted(host)}` }
       : { state: 'cannot-connect', reason }
   }
 }

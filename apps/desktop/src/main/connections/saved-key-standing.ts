@@ -78,16 +78,14 @@ async function serverStandingOf(
     reached.add(of.connection)
     return { offered: true, auth: { state: 'usable', login: 'account', expiresAt: null } }
   }
-  // A link that fails on a server never reached is only a server that cannot be reached.
-  if (state === 'disconnected' && reached.has(of.connection))
+  // A check that fails on a server that answered ready is a dropped link; on one never reached it
+  // is only a server that cannot be reached.
+  if (state === 'cannot-connect' && reached.has(of.connection))
     return {
       offered: false,
-      auth: { state: 'unknown', reason: 'Disconnected.', server: state },
+      auth: { state: 'unknown', reason: 'Disconnected.', server: 'disconnected' },
     }
-  if (state === 'cannot-connect' || state === 'disconnected')
-    return {
-      offered: false,
-      auth: { state: 'unknown', reason, server: 'cannot-connect', ...said },
-    }
+  if (state === 'cannot-connect')
+    return { offered: false, auth: { state: 'unknown', reason, server: state, ...said } }
   return { offered: false, auth: { state: 'absent', reason, server: state, ...said } }
 }

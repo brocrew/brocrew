@@ -197,7 +197,7 @@ describe.skipIf(process.platform === 'win32')(
 
     it("gives ssh's own error and the command to try when the server cannot be reached", async () => {
       expect(await checkServer({ ...TARGET, host: 'unreachable' }, program, options())).toEqual({
-        state: 'disconnected',
+        state: 'cannot-connect',
         reason: 'ssh: Could not resolve hostname unreachable: Name or service not known',
         command: 'ssh unreachable',
       })

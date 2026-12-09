@@ -260,7 +260,7 @@ describe('the door over a server connection', () => {
     const link: ServerLink = { ...aLink().link, check: async () => answer }
     const d = door(link)
     const dropped = standing({
-      state: 'disconnected',
+      state: 'cannot-connect',
       reason: 'ssh: no route',
       command: 'ssh build-box',
     })
