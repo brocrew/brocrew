@@ -5,6 +5,7 @@ import { z } from 'zod'
 import type { AgentToolset } from '../src/agent-tools'
 import { offerTools } from '../src/remote/tools'
 import { turnOperations } from '../src/remote/server'
+import { createRemoteRuntime } from '../src/remote/runtime'
 import type { RemoteEvent } from '../src/remote/state'
 import type { StartOptions } from '../src/runtime'
 import { FakeLaunchGate, FakeRuntime } from './fake-runtime'
@@ -200,4 +201,32 @@ it('settles a tool call from a dropped link and sends a new call through the new
   await expect(tool.call({ path: 'new' })).resolves.toEqual({ text: 'the new call completed' })
   expect(callback.mock.calls).toEqual([[{ path: 'old' }], [{ path: 'new' }]])
   await (await start.mock.results[0]!.value).close()
+})
+
+it.each([
+  { scenario: 'app quit', reason: 'app-quit', running: 1 },
+  { scenario: 'explicit close', reason: undefined, running: 0 },
+] as const)('handles a running server turn on $scenario', async ({ reason, running }) => {
+  const { turns, start, first } = fixture()
+  const session = await createRemoteRuntime('codex', first.client).start({
+    cwd: '/fictional-work',
+    providerHome: '/fictional-home',
+  })
+  const handle = await start.mock.results[0]!.value
+  try {
+    handle.holdNextTurn()
+    await session.send('Keep working on the server')
+    expect(turns.running()).toBe(1)
+
+    await session.close(reason)
+
+    expect(turns.running()).toBe(running)
+    if (reason === 'app-quit') {
+      await expect(status(first.client)).rejects.toThrow('The server link was interrupted.')
+    } else {
+      await expect(status(first.client)).resolves.toEqual({ status: 'gone' })
+    }
+  } finally {
+    await handle.close()
+  }
 })
