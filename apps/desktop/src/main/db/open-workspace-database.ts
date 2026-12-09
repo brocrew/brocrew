@@ -4,6 +4,7 @@ import { WorkspaceUnavailable } from '../workspace-startup'
 import { openDatabase, type AppDatabase } from './connection'
 import { applyMigrations } from './migrate'
 import { NewerDatabaseError, openOrRefuse, UnreadableDatabaseError } from './newer-database'
+import { createRoutingParentIndex } from './routing-parent-index'
 
 export class MigrationFailed extends Error {}
 
@@ -19,6 +20,8 @@ export interface WorkspaceDatabaseOpening {
   readonly openFailed?: () => void
   /** Lets the caller report the migrations as they run. */
   readonly migrate?: (apply: () => void) => void
+  /** Where a note about an open that went on without something goes; the console by default. */
+  readonly warn?: (line: string) => void
 }
 
 /**
@@ -37,7 +40,10 @@ export function openWorkspaceDatabase(opening: WorkspaceDatabaseOpening): AppDat
   })()
   openOrRefuse(database, opening.build, { folder: opening.folder })
   refuseSideFilesBefore0218(database, opening.folder)
-  const apply = () => applyMigrations(database, opening.migrationsFolder)
+  const apply = () => {
+    applyMigrations(database, opening.migrationsFolder)
+    createRoutingParentIndex(database, opening.warn)
+  }
   try {
     if (opening.migrate === undefined) apply()
     else opening.migrate(apply)

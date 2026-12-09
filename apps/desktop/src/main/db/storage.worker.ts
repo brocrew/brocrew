@@ -26,6 +26,7 @@ if (port) {
           try {
             openWorkspaceDatabase({
               ...request.opening,
+              warn: (line) => port.postMessage({ warning: line }),
               migrate: (apply) => {
                 port.postMessage({ migrating: true })
                 apply()

@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { Worker } from 'node:worker_threads'
-import { afterAll, afterEach, beforeAll, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest'
 import { openDatabase, type AppDatabase } from '../src/main/db/connection'
 import { counted, NewerDatabaseError, UnreadableDatabaseError } from '../src/main/db/newer-database'
 import { OPEN_IN_0_2_18_FIRST } from '../src/main/database/sqlite/workspace/side-file-import'
@@ -89,6 +89,21 @@ it('a new workspace is migrated on the worker; main opens it ready', async () =>
   const db = openDatabase(join(folder, 'brobot2.sqlite'), { fileMustExist: true })
   open.push(db)
   expect(recorded(db)).toBe(build.length)
+})
+
+it('an index the worker could not create is said on main, and the workspace still opens', async () => {
+  const folder = aFolder()
+  await opening().open(request(folder), steps().migration)
+  const blocked = openDatabase(join(folder, 'brobot2.sqlite'), { fileMustExist: true })
+  blocked.exec('DROP INDEX events_request_parent_idx; CREATE TABLE events_request_parent_idx (x)')
+  blocked.close()
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+  try {
+    await opening().open(request(folder, true), steps().migration)
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('events_request_parent_idx'))
+  } finally {
+    warn.mockRestore()
+  }
 })
 
 it('a workspace that skipped 0.2.18 is stopped on the worker with the same sentence, unmigrated', async () => {

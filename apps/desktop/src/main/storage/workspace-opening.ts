@@ -5,7 +5,7 @@ import {
   type WorkspaceDatabaseOpening,
 } from '../db/open-workspace-database'
 
-type Opening = Omit<WorkspaceDatabaseOpening, 'openFailed' | 'migrate'>
+type Opening = Omit<WorkspaceDatabaseOpening, 'openFailed' | 'migrate' | 'warn'>
 
 /**
  * The start's database open, run on the storage worker: open, refuse a newer database, migrate and
@@ -32,6 +32,7 @@ export function workspaceOpening(start: (request: { kind: 'open'; opening: Openi
         current.on('message', (message) => {
           if ('migrating' in message) migration.begun()
           else if ('migrated' in message) migration.ended()
+          else if ('warning' in message) console.warn(message.warning)
           else answer = message
         })
         current.once('error', (error) => {

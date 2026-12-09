@@ -1,3 +1,4 @@
+import { ROUTED_PARENT } from '../routing-parent-index'
 import { aPersonsOwnWords } from '../../../shared/a-persons-own-words'
 import type { TheQuestionItAsks, TranscriptEvent } from '../../../shared/conversation-events'
 import {
@@ -345,6 +346,10 @@ export function createQuestionsPart(deps: QuestionsPartDeps) {
              OR (NOT routed.readable
                  AND routed.generation = coalesce((SELECT active FROM derived_generation g
                                                     WHERE g.session_id = routed.session_id), 0)))`,
+  )
+  const selectSessionsRoutingToAtHand = db.prepare(
+    `SELECT DISTINCT session_id AS id FROM events
+      WHERE type = 'request_routed' AND ${ROUTED_PARENT} = ?`,
   )
   const piecesKeptOnly = theKeptOnly(foldPiecesKept)
   const piecesAtHand = (owner: string) => piecesKeptOnly(owner)?.answer ?? null
@@ -713,12 +718,10 @@ export function createQuestionsPart(deps: QuestionsPartDeps) {
     questionsRoutedToAtHand(parentSessionId) {
       const routed: RoutedRequest[] = []
       const read = new Set<string>()
-      for (const candidate of selectSessionsRoutingTo.all(parentSessionId) as {
+      for (const candidate of selectSessionsRoutingToAtHand.all(parentSessionId) as {
         id: string
-        unreadAt: number | null
       }[]) {
-        // A routing that cannot be read names no parent: it is in no answer.
-        if (candidate.unreadAt !== null || read.has(candidate.id)) continue
+        if (read.has(candidate.id)) continue
         read.add(candidate.id)
         const kept = routedRequestsAtHand(candidate.id)
         if (kept === null) return null
