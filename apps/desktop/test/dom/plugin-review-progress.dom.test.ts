@@ -90,7 +90,7 @@ function reviewTransfer(update = false) {
 }
 
 it.each([false, true])(
-  'shows real review bytes, unknown totals and checking without granting consent early (update=%s)',
+  'shows review progress, unknown totals and checking without granting consent early (update=%s)',
   async (update) => {
     const f = reviewTransfer(update),
       m = mount(PluginsSection, { client: f.client })
@@ -105,7 +105,7 @@ it.each([false, true])(
     expect(bar.value).toBe(25)
     expect(bar.max).toBe(100)
     expect(bar.getAttribute('aria-labelledby')).toBe(m.q('plugin-review-progress-label').id)
-    expect(m.q('plugin-review-progress-label').textContent).toContain('25 of 100 bytes')
+    expect(m.q('plugin-review-progress-label').textContent?.trim()).toBe('Downloading…')
     expect(m.host.querySelector('[data-plugin="fictional-maps"] progress')).toBeNull()
     expect(m.all('plugin-review-details')).toHaveLength(0)
     expect(f.calls.some((c) => c.kind === 'install' || c.kind === 'update')).toBe(false)
@@ -115,11 +115,11 @@ it.each([false, true])(
     f.progress(0, { totalBytes: undefined, receivedBytes: 30 })
     await nextTick()
     expect(bar.hasAttribute('value')).toBe(false)
-    expect(m.q('plugin-review-progress-label').textContent).toContain('30 bytes')
+    expect(m.q('plugin-review-progress-label').textContent?.trim()).toBe('Downloading…')
     f.progress(0, { phase: 'checking', receivedBytes: 100 })
     await nextTick()
     expect(bar.hasAttribute('value')).toBe(false)
-    expect(m.q('plugin-review-progress-label').textContent).toContain('Checking Chrome')
+    expect(m.q('plugin-review-progress-label').textContent?.trim()).toBe('Checking…')
     f.progress(0, { phase: 'downloading', receivedBytes: 2, totalBytes: 20 })
     await nextTick()
     expect(bar.value).toBe(2)
@@ -156,7 +156,7 @@ it.each(['chrome', 'fictional-maps'])(
     await vi.waitFor(() => expect(f.pending).toHaveLength(2))
     expect(f.pending[1]!.input.requestId).not.toBe(f.pending[0]!.input.requestId)
     expect(m.all('plugin-review-progress')).toHaveLength(0)
-    expect(m.q('plugin-review-progress-label').textContent).toContain('Preparing plugin review')
+    expect(m.q('plugin-review-progress-label').textContent?.trim()).toBe('Preparing…')
     f.progress(1, { receivedBytes: 50 })
     f.progress(1, { id: nextId === 'chrome' ? 'fictional-maps' : 'chrome', receivedBytes: 90 })
     f.progress(0, { receivedBytes: 99 })

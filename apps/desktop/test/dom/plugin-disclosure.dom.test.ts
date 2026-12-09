@@ -97,12 +97,9 @@ it.each([false, true])(
     m.q(update ? 'plugin-review-update' : 'plugin-review-install').click()
     await vi.waitFor(() => expect(m.all('plugin-review-details')).toHaveLength(1))
     expect(m.q('plugin-review-details').textContent).toContain('fern-makers')
-    expect(m.q('plugin-review-details').textContent).toContain('Fictional recipes')
-    expect(m.q('plugin-review-details').textContent).toContain('Read')
+    expect(m.q('plugin-review-access').textContent?.trim()).toBe('Reads: Fictional recipes')
     if (update)
-      expect(m.q('plugin-review-details').textContent).toContain(
-        "The installed version's details couldn't be checked, so all its authors and permissions are shown as new.",
-      )
+      expect(m.q('plugin-review-details').textContent).toContain('Access changed. New publisher.')
     m.q('plugin-review-confirm').click()
     await vi.waitFor(() =>
       expect(
@@ -117,6 +114,12 @@ it.each([false, true])(
     const prepareIndex = calls.findIndex((x) => x.kind === 'prepare'),
       commitIndex = calls.indexOf(command)
     expect(calls.slice(prepareIndex + 1, commitIndex).some((x) => x.kind === 'close')).toBe(false)
+    // Only a new install opens the plugin's own page by itself.
+    await vi.waitFor(() =>
+      expect(f.request.mock.calls.some(([x]) => (x as { kind: string }).kind === 'configure')).toBe(
+        !update,
+      ),
+    )
   },
 )
 it('removes displayed consent on invalidation and never auto-renews it', async () => {

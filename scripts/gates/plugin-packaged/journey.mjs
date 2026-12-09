@@ -147,8 +147,9 @@ async function installed(run, wanted) {
     )
   }, 90_000)
 }
-async function configure(run) {
-  await press(run.cdp, '[data-plugin="chrome"] [data-cy="plugin-configure"]')
+/** A new install has already opened the page by itself (`opened`); otherwise press Configure. */
+async function configure(run, opened = false) {
+  if (!opened) await press(run.cdp, '[data-plugin="chrome"] [data-cy="plugin-configure"]')
   const page = await pluginPage(run.port)
   await waitFor(() =>
     page.evaluate('return document.querySelector(\'#status\')?.textContent === "Running"'),
@@ -338,7 +339,7 @@ export async function journey(root) {
     await installed(a, true)
     requireCheck(summary, 'installed', true)
     step = 'profile-create'
-    let view = await configure(a)
+    let view = await configure(a, true)
     views.push(view)
     await press(view, '#name')
     await view.send('Input.insertText', { text: 'fern' })
@@ -460,7 +461,7 @@ export async function journey(root) {
     step = 'reinstall'
     await press(a.cdp, '[data-plugin="chrome"] [data-cy="plugin-install"]')
     await installed(a, true)
-    view = await configure(a)
+    view = await configure(a, true)
     views.push(view)
     await enabledProfile(view)
     requireCheck(

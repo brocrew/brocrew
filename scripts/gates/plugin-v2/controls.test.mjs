@@ -591,13 +591,13 @@ test('false Read/Write flags and extra labels cannot be accepted', () => {
     { label: 'Write only', read: false, write: true },
     { label: 'Neither', read: false, write: false },
   ]
-  const good = ['Read only: Read', 'Write only: Write', 'Neither: No access']
+  const good = ['Reads: Read only', 'Writes: Write only', 'No access: Neither']
   assert.doesNotThrow(() => assertAccessLabels(good, rows))
   for (const bad of [
-    ['Read only: Read, Write', ...good.slice(1)],
-    [good[0], 'Write only: Read, Write', good[2]],
-    [...good.slice(0, 2), 'Neither: Read'],
-    [...good, 'Extra: Write'],
+    ['Reads and writes: Read only', ...good.slice(1)],
+    [good[0], 'Reads and writes: Write only', good[2]],
+    [...good.slice(0, 2), 'Reads: Neither'],
+    [...good, 'Writes: Extra'],
   ])
     assert.throws(() => assertAccessLabels(bad, rows))
 })

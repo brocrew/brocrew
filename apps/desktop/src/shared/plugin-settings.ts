@@ -93,23 +93,14 @@ export function canonicalPluginDisclosure(value: unknown): string {
 }
 /** W4-approved static disclosure text. Package data is validated separately and escaped by Vue. */
 export const PLUGIN_DISCLOSURE_WORDS = Object.freeze({
-  reviewInstall: 'Review install',
-  reviewUpdate: 'Review update',
-  details: 'Plugin details',
-  version: 'Version',
-  authors: 'Authors',
-  permissions: 'Permissions',
-  read: 'Read',
-  write: 'Write',
+  by: 'by',
+  readWrite: 'Reads and writes',
+  read: 'Reads',
+  write: 'Writes',
   noAccess: 'No access',
-  changes: 'Changes in this update',
-  authorsChanged: 'Authors changed.',
-  authorsUnchanged: 'Authors are unchanged.',
-  permissionsChanged: 'Permissions changed.',
-  permissionsUnchanged: 'Permissions are unchanged.',
-  unknownInstalled:
-    "The installed version's details couldn't be checked, so all its authors and permissions are shown as new.",
-  beforeChange: 'Review details before installing or updating this plugin.',
+  sameAccess: 'Same access as before.',
+  accessChanged: 'Access changed.',
+  authorsChanged: 'New publisher.',
   cancel: 'Cancel',
   reviewAgain:
     "This change couldn't be confirmed. If the plugin now shows as installed or updated, it went through. Otherwise, review it again.",

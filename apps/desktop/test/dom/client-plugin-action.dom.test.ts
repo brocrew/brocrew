@@ -100,7 +100,6 @@ it('keeps loading visible, then sends the supplied fictional action through the 
   list({ ok: true, cards: [card] })
   await vi.waitFor(() => expect(m.all('plugin-restart')).toHaveLength(1))
   expect(m.q('plugin-restart').textContent?.trim()).toBe('Reconnect Fern')
-  expect(m.q('plugin-restart-note').textContent).toContain(card.action!.note)
   let finish!: (reply: PluginSettingsReply) => void
   f.setAction(
     () =>

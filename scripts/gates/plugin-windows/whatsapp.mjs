@@ -183,7 +183,7 @@ export async function gate(release) {
       check(summary, 'bridgeStarted', count === 1)
     })
     await step('configure', async () => {
-      await press(a.cdp, '[data-plugin="whatsapp"] [data-cy="plugin-configure"]')
+      // The install opened WhatsApp's own page by itself.
       view = await pluginPage(a.port)
       // The bridge itself answers "unlinked"; the page draws it with the link offer and its settings.
       await waitFor(() =>

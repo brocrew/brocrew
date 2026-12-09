@@ -64,15 +64,15 @@ Nothing performs a global restore today. Workspace restore/reset/delete never re
 
 ## 6 Person-visible words
 
-The host’s words live in `shared/plugin-settings.ts` and the Plugins screen; the main fixed ones are below; the review dialog’s words are `PLUGIN_DISCLOSURE_WORDS`. Plugin names, reviewed capability/resource labels, workspace names and counts are escaped bounded substitutions. Each curated package must submit its complete UI/catalogue text inventory for separate approval; no remote/unreviewed copy. Existing unchanged BroCrew strings may be reused.
+The host’s words live in `shared/plugin-settings.ts` and the Plugins screen; the main fixed ones are below; the review’s words are `PLUGIN_DISCLOSURE_WORDS`. The review is one line in the plugin’s card (version, authors and, for an update, whether access changed) plus one line per resource, then the button; a new install then opens the plugin’s own page. Plugin names, reviewed capability/resource labels, workspace names and counts are escaped bounded substitutions. Each curated package must submit its complete UI/catalogue text inventory for separate approval; no remote/unreviewed copy. Existing unchanged BroCrew strings may be reused.
 
 | Use | Exact approved strings/templates |
 | --- | --- |
-| Labels/actions | “Plugins”; “Search plugins”; “Install”; “Update”; “Uninstall”; “Configure”; “Cancel”. |
+| Labels/actions | “Plugins”; “Search plugins”; “Install”; “Update”; “Uninstall”; “Configure”; “Cancel”; “Done”; “Installing…”. |
 | States | “Available”; “Installed”; “Running”; “Needs setup”; “Unavailable”; “Update available”. |
-| Global effects | “Installed for all workspaces.”; “This change applies to all workspaces.”; “Uninstall {plugin} from all workspaces. Its data will be kept.”; “Uninstall {plugin} from all workspaces and delete its local data.” |
+| Global effects | “Uninstall {plugin} from all workspaces. Its data will be kept.”; “Uninstall {plugin} from all workspaces and delete its local data.” |
 | Failures/login | “{plugin} can't start right now.”; “Try again”; “Restart BroCrew if this keeps happening.”; “Plugin unavailable. Try again.”; “Plugin busy. Try again.”; “Plugin recovery is required. Open Plugins.” |
-| Agent catalogue/trust | “{plugin} — {state}; tools: …; service: ….” followed by its description; “Plugins run with your computer user’s rights; they are not sandboxed.” (agents); “Plugins have the same computer access as you.” (the Plugins screen). |
+| Agent catalogue/trust | “{plugin} — {state}; tools: …; service: ….” followed by its description; “Plugins run with your computer user’s rights; they are not sandboxed.” (agents). |
 
 ## 7 Later lifts and acceptance
 

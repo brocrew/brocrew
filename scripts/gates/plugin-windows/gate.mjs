@@ -563,8 +563,9 @@ export async function installed(record, wanted, id = 'chrome') {
   }, 240_000)
   return card
 }
-async function configure(record) {
-  await press(record.cdp, '[data-plugin="chrome"] [data-cy="plugin-configure"]')
+/** A new install has already opened the page by itself (`opened`); otherwise press Configure. */
+async function configure(record, opened = false) {
+  if (!opened) await press(record.cdp, '[data-plugin="chrome"] [data-cy="plugin-configure"]')
   const page = await pluginPage(record.port)
   await waitFor(() =>
     page.evaluate('return document.querySelector(\'#status\')?.textContent === "Running"'),
@@ -888,7 +889,7 @@ export async function gate(node22) {
     let view = await step('profile-create', async () => {
       let page
       try {
-        page = await configure(a)
+        page = await configure(a, true)
       } catch (error) {
         summary.configureObserved = await observeCard(a)
         throw error
@@ -1002,7 +1003,7 @@ export async function gate(node22) {
     await step('reinstall', async () => {
       await press(a.cdp, '[data-plugin="chrome"] [data-cy="plugin-install"]')
       await installed(a, true)
-      view = await configure(a)
+      view = await configure(a, true)
       views.push(view)
       await enabledProfile(view)
       check(summary, 'reinstallRetained', keptWhileAbsent && retained())

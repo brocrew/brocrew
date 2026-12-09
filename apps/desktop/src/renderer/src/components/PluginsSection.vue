@@ -45,15 +45,18 @@ interface ReviewPreparation {
 const preparation = shallowRef<ReviewPreparation | null>(null)
 const reviewProgress = ref<PluginReviewProgress | null>(null)
 const progressLabel = computed(() => {
-  const progress = reviewProgress.value
-  if (!progress) return 'Preparing plugin review…'
-  const name = cards.value.find((card) => card.id === progress.id)?.name ?? progress.id
-  if (progress.phase === 'checking') return `Checking ${name}…`
-  const received = progress.receivedBytes.toLocaleString()
-  return progress.totalBytes
-    ? `Downloading ${name}: ${received} of ${progress.totalBytes.toLocaleString()} bytes`
-    : `Downloading ${name}: ${received} bytes`
+  const phase = reviewProgress.value?.phase
+  return phase === 'checking' ? 'Checking…' : phase ? 'Downloading…' : 'Preparing…'
 })
+type Resource = PluginWindowReview['details']['permissions']['resources'][number]
+const access = (resource: Resource) =>
+  resource.read && resource.write
+    ? words.readWrite
+    : resource.read
+      ? words.read
+      : resource.write
+        ? words.write
+        : words.noAccess
 function currentPreparation(own: ReviewPreparation) {
   return alive && preparation.value === own && own.generation === generation
 }
@@ -392,6 +395,10 @@ async function change(kind: 'install' | 'update' | 'uninstall', card: PluginCard
   busy.value = false
   if (answer.ok) {
     if (answer.cards) cards.value = answer.cards
+    // A new install goes straight to the plugin's own page, where its setup is.
+    const installed = cards.value.find((one) => one.id === card.id)
+    if (kind === 'install' && installed?.installed && !cannotStart(installed))
+      void configure(installed)
     if (kind === 'uninstall' && answer.removal) {
       removalNotice.value = [
         `${card.name}'s local data was ${answer.removal.data === 'deleted' ? 'deleted' : 'kept'}.`,
@@ -468,8 +475,6 @@ onUnmounted(() => {
     :aria-busy="listState === null"
     data-cy="plugins-section"
   >
-    <p v-if="!selected" class="plugin-trust">Plugins have the same computer access as you.</p>
-    <p v-if="!selected" class="plugin-trust">This change applies to all workspaces.</p>
     <label v-if="!selected" class="plugin-search"
       ><span>Search plugins</span
       ><input
@@ -501,10 +506,9 @@ onUnmounted(() => {
       <header>
         <h2>{{ selected.name }}</h2>
         <button class="bb-button" type="button" data-cy="plugin-close" @click="cancel">
-          Cancel
+          Done
         </button>
       </header>
-      <p>This change applies to all workspaces.</p>
       <div
         ref="stage"
         class="plugin-stage"
@@ -538,7 +542,12 @@ onUnmounted(() => {
       >
         <div class="plugin-card-copy">
           <h2>{{ card.name }}</h2>
-          <span class="plugin-state" data-cy="plugin-state">{{ card.state }}</span>
+          <span class="plugin-state"
+            ><span data-cy="plugin-state">{{ card.state }}</span
+            ><span v-if="card.installed && card.installedVersion" data-cy="plugin-version">
+              · {{ card.installedVersion }}</span
+            ></span
+          >
           <p
             v-if="card.state === 'Running' && card.toolsPending"
             role="status"
@@ -555,32 +564,8 @@ onUnmounted(() => {
             Agents can't use {{ card.name }} right now.
             {{ card.toolsCause }}
           </p>
-          <p v-if="card.installed">Installed for all workspaces.</p>
-          <p v-if="card.installed && card.installedVersion" data-cy="plugin-version">
-            Version {{ card.installedVersion
-            }}<template v-if="card.updateVersion">
-              · Update available: {{ card.updateVersion }}</template
-            >
-          </p>
-          <template v-if="card.action">
-            <button
-              class="bb-button"
-              type="button"
-              :disabled="busy"
-              data-cy="plugin-restart"
-              @click="runAction(card)"
-            >
-              {{ card.action.label }}
-            </button>
-            <p class="plugin-trust" data-cy="plugin-restart-note">
-              {{ card.action.note }}
-            </p>
-          </template>
           <p v-if="card.updatesUnavailable" role="status" data-cy="plugin-updates-unavailable">
             Updates aren’t available for this version of BroCrew.
-          </p>
-          <p v-if="starting === card.id" role="status" data-cy="plugin-starting">
-            Installing and starting {{ card.name }}. The first start can take a minute.
           </p>
           <p
             v-if="cannotStart(card)"
@@ -609,7 +594,16 @@ onUnmounted(() => {
           </p>
         </div>
         <div
-          v-if="preparation?.id === card.id"
+          v-if="starting === card.id"
+          class="plugin-review-transfer"
+          role="status"
+          data-cy="plugin-starting"
+        >
+          <p>Installing…</p>
+          <ProgressBar phase="checking" :received="0" aria-label="Installing" />
+        </div>
+        <div
+          v-else-if="preparation?.id === card.id"
           class="plugin-review-transfer"
           data-cy="plugin-review-transfer"
         >
@@ -638,44 +632,33 @@ onUnmounted(() => {
           </button>
         </div>
         <div
-          v-if="reviews.get(card.id)"
-          class="plugin-confirmation plugin-disclosure"
+          v-else-if="reviews.get(card.id)"
+          class="plugin-review-transfer"
           data-cy="plugin-review-details"
         >
           <template v-for="review in [reviews.get(card.id)!]" :key="review.consent.reviewId">
-            <h3>{{ words.details }}</h3>
-            <p>{{ words.beforeChange }}</p>
             <p>
-              <strong>{{ words.version }}</strong>
-              <bdi dir="auto">{{ review.details.version }}</bdi>
-            </p>
-            <p>
-              <strong>{{ words.authors }}</strong>
-              <bdi dir="auto">{{ review.details.authors?.join(', ') }}</bdi>
-            </p>
-            <h4>{{ words.permissions }}</h4>
-            <p>
-              <bdi dir="auto">{{ review.details.permissions.description }}</bdi>
-            </p>
-            <ul>
-              <li v-for="resource in review.details.permissions.resources" :key="resource.id">
-                <bdi dir="auto">{{ resource.label }}</bdi
-                >: <span v-if="resource.read">{{ words.read }}</span
-                ><span v-if="resource.read && resource.write">, </span
-                ><span v-if="resource.write">Write</span
-                ><span v-if="!resource.read && !resource.write">{{ words.noAccess }}</span>
-              </li>
-            </ul>
-            <template v-if="review.action === 'update'">
-              <h4>{{ words.changes }}</h4>
-              <p v-if="!review.installed">
-                {{ words.unknownInstalled }}
-              </p>
-              <p>{{ review.changes.authors ? words.authorsChanged : words.authorsUnchanged }}</p>
-              <p>
+              <bdi dir="auto">{{ review.details.version }}</bdi> · {{ words.by }}
+              <bdi dir="auto">{{ review.details.authors?.join(', ') }}</bdi
+              ><template v-if="review.action === 'update'">
+                ·
                 {{
-                  review.changes.permissions ? words.permissionsChanged : words.permissionsUnchanged
+                  review.changes.permissions || !review.installed
+                    ? words.accessChanged
+                    : words.sameAccess
                 }}
+                <template v-if="review.changes.authors">{{ words.authorsChanged }}</template>
+              </template>
+            </p>
+            <template
+              v-if="review.action === 'install' || review.changes.permissions || !review.installed"
+            >
+              <p
+                v-for="resource in review.details.permissions.resources"
+                :key="resource.id"
+                data-cy="plugin-review-access"
+              >
+                {{ access(resource) }}: <bdi dir="auto">{{ resource.label }}</bdi>
               </p>
             </template>
             <div class="plugin-actions">
@@ -686,9 +669,7 @@ onUnmounted(() => {
                 data-cy="plugin-review-confirm"
                 @click="change(review.action, card)"
               >
-                {{
-                  review.action === 'install' ? 'Install' : `Update to ${review.details.version}`
-                }}
+                {{ review.action === 'install' ? 'Install' : 'Update' }}
               </button>
               <button
                 class="bb-button"
@@ -702,7 +683,7 @@ onUnmounted(() => {
             </div>
           </template>
         </div>
-        <div class="plugin-actions">
+        <div v-else class="plugin-actions">
           <button
             v-if="cannotStart(card) && pluginUnavailableRetryable(card.unavailableReason)"
             :disabled="busy"
@@ -714,22 +695,17 @@ onUnmounted(() => {
             Try again
           </button>
           <button
-            v-else-if="
-              card.installed === false &&
-              card.preparationRequired &&
-              !card.mutationBlocked &&
-              !reviews.has(card.id)
-            "
+            v-else-if="card.installed === false && card.preparationRequired && !card.mutationBlocked"
             :disabled="busy || card.state === 'Unavailable'"
             type="button"
             class="bb-button bb-button--primary"
             data-cy="plugin-review-install"
             @click="preview('install', card)"
           >
-            {{ words.reviewInstall }}
+            Install
           </button>
           <button
-            v-else-if="card.installed === false && !reviews.has(card.id)"
+            v-else-if="card.installed === false"
             :disabled="
               busy ||
               card.state === 'Unavailable' ||
@@ -745,34 +721,17 @@ onUnmounted(() => {
           </button>
           <template v-else-if="card.installed"
             ><button
-              :disabled="busy || card.state === 'Unavailable'"
-              type="button"
+              v-if="card.updateVersion && card.preparationRequired && !card.mutationBlocked"
               class="bb-button bb-button--primary"
-              data-cy="plugin-configure"
-              @click="configure(card)"
-            >
-              Configure</button
-            ><button
-              v-if="
-                card.updateVersion &&
-                card.preparationRequired &&
-                !card.mutationBlocked &&
-                !reviews.has(card.id)
-              "
-              class="bb-button"
               :disabled="busy || card.state === 'Unavailable'"
               type="button"
               data-cy="plugin-review-update"
               @click="preview('update', card)"
             >
-              {{ words.reviewUpdate }}</button
+              Update to {{ card.updateVersion }}</button
             ><button
-              v-if="
-                card.updateVersion &&
-                !reviews.has(card.id) &&
-                (!card.preparationRequired || card.mutationBlocked)
-              "
-              class="bb-button"
+              v-else-if="card.updateVersion"
+              class="bb-button bb-button--primary"
               :disabled="
                 busy ||
                 card.state === 'Unavailable' ||
@@ -785,6 +744,15 @@ onUnmounted(() => {
             >
               Update to {{ card.updateVersion }}</button
             ><button
+              :disabled="busy || card.state === 'Unavailable'"
+              type="button"
+              class="bb-button"
+              :class="{ 'bb-button--primary': !card.updateVersion }"
+              data-cy="plugin-configure"
+              @click="configure(card)"
+            >
+              Configure</button
+            ><button
               class="bb-button"
               :disabled="busy"
               type="button"
@@ -793,7 +761,16 @@ onUnmounted(() => {
             >
               Uninstall
             </button></template
+          ><button
+            v-if="card.action"
+            class="bb-button"
+            type="button"
+            :disabled="busy"
+            data-cy="plugin-restart"
+            @click="runAction(card)"
           >
+            {{ card.action.label }}
+          </button>
         </div>
         <p v-if="card.mutationBlocked" class="plugin-trust" role="status">
           {{ pluginMutationNotice(card.mutationBlocked) }}
@@ -862,9 +839,8 @@ onUnmounted(() => {
 }
 .plugin-card {
   display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 20px;
+  flex-direction: column;
+  gap: 14px;
   padding: 22px;
   border: var(--border-width) solid var(--line);
   border-radius: var(--radius-card);
@@ -876,8 +852,7 @@ h2 {
   font-weight: var(--fw-bold);
 }
 .plugin-card-copy {
-  flex: 1;
-  min-width: 180px;
+  min-width: 0;
 }
 .plugin-state {
   display: inline-block;
@@ -899,14 +874,18 @@ button:disabled {
   opacity: 0.55;
 }
 .plugin-review-transfer {
-  flex-basis: 100%;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: 10px;
 }
+.plugin-card .plugin-review-transfer p {
+  margin: 0;
+}
+.plugin-review-transfer > progress {
+  max-width: 320px;
+}
 .plugin-confirmation {
-  flex-basis: 100%;
   border-top: var(--border-width) solid var(--line);
   padding-top: 14px;
 }

@@ -32,8 +32,8 @@ it('shows installed and available versions from fictional plugin cards', async (
   const m = mount(settingsWindow('plugins', 'classic', f.client), {}, { width: 1100, height: 720 })
   await vi.waitFor(() => expect(m.all('plugin-card')).toHaveLength(4))
   expect(m.all('plugin-version').map((line) => line.textContent?.trim())).toEqual([
-    'Version 1.2.0 · Update available: 1.3.0',
-    'Version 2.4.1',
+    '· 1.2.0',
+    '· 2.4.1',
   ])
   expect(f.calls.filter((call) => call.kind === 'list')).toHaveLength(1)
 })

@@ -19,8 +19,11 @@ it('uses explicitly fake install/uninstall seams, searches, configures its measu
     m = mount(settingsWindow('plugins', 'classic', f.client), {}, { width: 1180, height: 900 })
   await vi.waitFor(() => expect(m.all('plugin-card')).toHaveLength(2))
   m.q('plugin-install').click()
-  await vi.waitFor(() => expect(m.q('plugin-state').textContent).toBe('Installed'))
+  await vi.waitFor(() => expect(m.all('plugin-configuration')).toHaveLength(1))
   expect(f.calls.some((c) => c.kind === 'install' && c.id === 'chrome')).toBe(true)
+  m.q('plugin-close').click()
+  await vi.waitFor(() => expect(m.q('plugin-state').textContent).toBe('Installed'))
+  f.calls.length = 0
   const search = m.q('plugins-search') as HTMLInputElement
   search.value = 'chrome'
   search.dispatchEvent(new Event('input', { bubbles: true }))
@@ -57,15 +60,19 @@ it('says an install is starting while it waits, and not as an error', async () =
   const release = f.holdInstall()
   m.q('plugin-install').click()
   await vi.waitFor(() =>
-    expect(m.q('plugin-starting').textContent).toContain(
-      'Installing and starting Chrome. The first start can take a minute.',
-    ),
+    expect(m.q('plugin-starting').textContent?.trim()).toBe('Installing…'),
   )
   expect(m.all('plugins-error')).toHaveLength(0)
   expect(m.all('plugin-start-error')).toHaveLength(0)
   release()
-  await vi.waitFor(() => expect(m.q('plugin-state').textContent).toBe('Installed'))
+  // The new plugin's own page opens by itself, where its setup is.
+  await vi.waitFor(() =>
+    expect(f.calls.some((c) => c.kind === 'configure' && c.id === 'chrome')).toBe(true),
+  )
+  expect(m.all('plugin-configuration')).toHaveLength(1)
   expect(m.all('plugin-starting')).toHaveLength(0)
+  m.q('plugin-close').click()
+  await vi.waitFor(() => expect(m.q('plugin-state').textContent).toBe('Installed'))
 })
 it('hides Plugins without an injected or available real controller', async () => {
   const m = mount(settingsWindow('plugins', 'classic'), {}, { width: 1180, height: 900 })
@@ -881,9 +888,6 @@ it('offers the approved one-click Chrome restart only on the supported degraded 
   const m = mount(settingsWindow('plugins', 'classic', f.client), {}, { width: 1180, height: 900 })
   await vi.waitFor(() => expect(m.all('plugin-card')).toHaveLength(1))
   expect(m.q('plugin-restart').textContent?.trim()).toBe('Restart Chrome')
-  expect(m.q('plugin-restart-note').textContent?.trim()).toBe(
-    'Closes the Chrome windows BroCrew opened.',
-  )
   m.q('plugin-restart').click()
   await vi.waitFor(() => expect(calls.filter((kind) => kind === 'action')).toHaveLength(1))
   await vi.waitFor(() => expect(m.all('plugin-tools-unavailable')).toHaveLength(0))
@@ -935,7 +939,6 @@ it('renders supplied action words, targets that card and ignores a reply after l
   m.q('settings-tab-plugins').click()
   await vi.waitFor(() => expect(m.all('plugin-restart')).toHaveLength(1))
   expect(m.q('plugin-restart').textContent?.trim()).toBe('Reconnect the fictional browser')
-  expect(m.q('plugin-restart-note').textContent?.trim()).toBe('Closes its fictional windows.')
   m.q('plugin-restart').click()
   await nextTick()
   expect(m.q('plugin-restart').hasAttribute('disabled')).toBe(true)

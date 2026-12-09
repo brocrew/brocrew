@@ -29,7 +29,7 @@ async function state(run, id, wanted) {
 export function assertAccessLabels(shown, resources) {
   const labels = resources.map(
     (r) =>
-      `${r.label}: ${r.read ? (r.write ? 'Read, Write' : 'Read') : r.write ? 'Write' : 'No access'}`,
+      `${r.read ? (r.write ? 'Reads and writes' : 'Reads') : r.write ? 'Writes' : 'No access'}: ${r.label}`,
   )
   demand(
     Array.isArray(shown) && shown.length === labels.length && new Set(shown).size === shown.length,
@@ -43,12 +43,11 @@ async function visibleReview(run, id, expected) {
     shown = await run.cdp.evaluate(`
    const box=document.querySelector(${JSON.stringify(selector(id, 'plugin-review-details'))});
    return box?{bdi:[...box.querySelectorAll('bdi')].map(e=>e.textContent.trim()),
-     resources:[...box.querySelectorAll('li')].map(e=>e.textContent.trim()),
+     resources:[...box.querySelectorAll('[data-cy="plugin-review-access"]')].map(e=>e.textContent.trim()),
      confirm:!!box.querySelector('[data-cy="plugin-review-confirm"]:not(:disabled)')}:null;`)
     return shown?.confirm === true
   }, 60000)
   demand(shown.bdi[0] === expected.version && shown.bdi[1] === expected.authors.join(', '))
-  demand(shown.bdi[2] === expected.permissions.description)
   assertAccessLabels(shown.resources, expected.permissions.resources)
 }
 async function pluginWitness(run) {
@@ -64,7 +63,7 @@ async function pluginWitness(run) {
       cards:[...(section?.querySelectorAll('[data-plugin]')??[])].map(e=>({
         dataPlugin:e.getAttribute('data-plugin'),
         state:text(e.querySelector('[data-cy="plugin-state"]')),
-        installed:e.innerText.includes('Installed for all workspaces.'),
+        installed:!!e.querySelector('[data-cy="plugin-configure"]'),
         visible:visible(e),text:text(e)})),
       messages:[...(section?.querySelectorAll('[data-cy="plugins-error"], [data-cy="plugins-list-status"], [data-cy*="empty"]')??[])]
         .filter(visible).map(e=>({kind:e.getAttribute('data-cy'),text:text(e)}))};
@@ -180,12 +179,18 @@ export async function journey(options, summary) {
       p.confirmed = true
       // A list request itself invalidates consent. Wait passively for the UI handler to finish
       // before polling the normal list API, or the test would revoke its own accepted review.
+      // A new install opens the plugin's own page by itself; Done returns to the list.
+      await waitFor(
+        () => run.cdp.evaluate(`return !!document.querySelector('[data-cy="plugin-configuration"]')`),
+        240000,
+      )
+      await press(run.cdp, '[data-cy="plugin-close"]')
       await waitFor(
         () =>
           run.cdp.evaluate(`
     const c=document.querySelector('[data-plugin="${id}"]');
-    return !!c&&c.textContent.includes('Installed for all workspaces.')&&c.textContent.includes('Running')&&
-      !c.querySelector('[data-cy="plugin-starting"]');`),
+    return !!c&&!!c.querySelector('[data-cy="plugin-configure"]')&&
+      c.querySelector('[data-cy="plugin-state"]')?.textContent==='Running';`),
         240000,
       )
       const c = await state(run, id, true)
