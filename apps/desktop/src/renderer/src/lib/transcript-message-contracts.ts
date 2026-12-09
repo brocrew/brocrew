@@ -20,61 +20,31 @@ export interface UserItem {
   id: string
   text: string
   /**
-   * 🔴 **F093 · the whole text the provider was handed for this turn** —
-   * {@link UserTurnEvent.sent}, kept by {@link keepWhatWasSent}. ⚠️ Absent on turns from before it
-   * was kept. ⛔ {@link text} stays the words alone, which is what the transcript draws.
+   * The whole text the provider was handed for this turn (set by keepWhatWasSent when the
+   * event carries a string `sent`). `text` stays the person's words alone, which is what the
+   * transcript draws.
    */
   sent?: string
-  /** ⚑ {@link sent} carries the other messages of its turn too: they were handed over as one. */
+  /** Set when `sent` also carries other messages handed over in the same turn. */
   sentWithOthers?: true
   /**
-   * Carried through from {@link UserTurnEvent.attribution} (074) — the bubble is the one surface
-   * where "we watched this" and "a file says so" have to stop looking identical.
-   *
-   * ⚠️ **Narrower than the event's field, deliberately** (278 §1). That field grew a third value,
-   * `'app_authored'`, and a turn carrying it never becomes a {@link UserItem} at all — the fold
-   * makes a {@link ContinuationItem} instead. Widening this to match would be offering a state the
-   * bubble has no way to draw honestly, which is how the "You" heading with a footnote gets built.
+   * Only 'provider_transcript' (a turn read from the provider's transcript, which
+   * UserMessage.vue marks beside "You"). An app_authored turn never becomes a UserItem.
    */
   attribution?: 'provider_transcript'
   /**
-   * ⛔ **Paths BroBot attached to this turn — never part of {@link text}** (216 §2).
-   *
-   * Expose attachment paths appended to the prompt separately from the person's words. The provider receives both, and the bubble must show which content BroBot supplied.
-   *
-   * ⚠️ **This is `214`'s defect prevented from the other end.** That dispatch removed 12,646 messages
-   * that rendered injected material as *"You"*; folding the attachment block into `text` would put
-   * BroBot's sentence inside somebody's quoted turn, permanently, with nothing to tell them apart.
+   * Paths handed with this turn, kept out of `text`. The provider receives them in a block
+   * BroBot appends (handed-path.ts), and the bubble draws them separately so that block never
+   * reads as the person's words.
    */
   attachments?: HandedPath[]
 }
 
 /**
- * 🔴 **A message BroBot sent, in BroBot's own words, because a person pressed a control** (278 §1,
- * from 276).
- *
- * Today there is exactly one: the plan go-ahead. `endPlanMode` composes the mode change with a real
- * message, and 276 measured against real Codex that the message is doing work the switch cannot —
- * the switch alone started **0/2** turns and produced **0/2** artifacts, the switch plus the
- * sentence executed **2/2**. So it is still sent, and it still reaches the model.
- *
- * ⚠️ **624 · *exactly one* stopped being true at `615` and is true again.** ⛔ A decision
- * carrier and a question answered by a PERSON both reached this entry with no subject, and both
- * inherited a caption about a button nobody had pressed (`HO-095` §6.3). ⚑ {@link AppNoticeItem}
- * is the entry they were missing; this one is the go-ahead's again, and
- * `a-message-says-who-wrote-it.test.ts` §5 is where the count is measured rather than claimed.
- *
- * ⛔ **Its own kind, not a {@link UserItem} with a flag, and 077's argument is the argument.**
- * `QueuedItem` is separate because a message that was sent and one that was not must not be
- * confusable at the type level; this is the same rule about a different axis — a message the person
- * WROTE and a message BroBot wrote for them. ⚠️ `214` removed 12,646 messages that rendered
- * injected material as *"You"*, and a go-ahead nobody typed rendered under a "You" heading with a
- * quiet footnote would be that defect surviving its own fix. The heading is BroBot's.
- *
- * ⚑ **It is still a TURN, and the ledger still says so.** The event underneath it is a `user_turn`
- * carrying {@link UserTurnEvent.attribution} `'app_authored'` — because `045` opens a turn row from
- * that event and from nothing else, and this really did start a turn on the provider. What is app-
- * authored is the AUTHORSHIP, and the authorship is all that changed.
+ * An app-authored turn with no work report, relayer or app notice: words BroBot wrote and
+ * sent, such as the plan go-ahead from endPlanMode. It is its own kind, not a UserItem with
+ * a flag, so these words never draw under the person's "You" heading. The fold also uses it
+ * for a batched turn that has no readable messages.
  */
 export interface ContinuationItem {
   kind: 'continuation'
@@ -83,36 +53,14 @@ export interface ContinuationItem {
   sent?: string
   /** As {@link UserItem.sentWithOthers}. */
   sentWithOthers?: true
-  /**
-   * The sentence that went to the provider, verbatim.
-   *
-   * Show the app-supplied text in full. The composer discloses it before the click through `GO_AHEAD_NOTE`; this item records the same text afterward.
-   */
   text: string
 }
 
 /**
- * 🔴 **A turn this app sent to REPORT something it observed** (624, `HO-095` §6.1) — see
- * `shared/app-notice.ts`.
- *
- * ## ⛔ The defect it removes, photographed
- *
- * Classify approval carriers as app notices instead of {@link ContinuationItem}. Approving a proposal is not pressing Start work on this plan, and the app rather than the conversation's agent wrote the carrier.
- *
- * ## ⚑ Its own kind, for {@link WorkReportItem}'s reason and {@link RelayedItem}'s
- *
- * ⛔ **`app_authored` says the app wrote the words; it does not say what they are ABOUT.** ⚑ Three
- * subjects now select an entry — work this conversation gave out, another conversation's words,
- * and this app's own report — and the fourth case, NO subject, is the go-ahead and only the
- * go-ahead. ⚠️ **That is what makes the continuation's caption true again**: after this dispatch
- * nothing but `endPlanMode` can reach it.
- *
- * ## ⚠️ Why it is a TURN and counts as one
- *
- * ⛔ **`045` opens a turn row from `user_turn` and from nothing else**, and this really is one:
- * the provider receives the notice and answers it. ⚑ {@link appendAppNotice} bumps
- * `changes.turn` for {@link appendAppTurn}'s stated reason — a notice that did not count would
- * file everything the agent does about it under the previous prompt.
+ * A turn the app sent to report something it observed (see shared/app-notice.ts), for
+ * example a decision on an approval or a question a person answered. It is its own kind
+ * because app_authored names who wrote the words, not their subject, and drawing it as a
+ * ContinuationItem would give it the go-ahead's caption.
  */
 export interface AppNoticeItem {
   answeredQuestion?: AnsweredQuestion
@@ -122,52 +70,19 @@ export interface AppNoticeItem {
   sent?: string
   /** As {@link UserItem.sentWithOthers}. */
   sentWithOthers?: true
-  /** The words that went to the provider, verbatim — {@link ContinuationItem.text}'s rule. */
   text: string
   /**
-   * 🔴 **WHAT this app is reporting** — {@link UserTurnEvent.appNotice}, and the caption is
-   * rendered from it.
-   *
-   * ⛔ **Read as a non-empty STRING, as {@link RelayedItem}'s relayer is** ({@link carriesANotice}):
-   * a word this build no longer has a sentence for is still this app's own report — a row written
-   * before D-016 carries `a-decision-a-person-made` — and reading it as a member would hand that row
-   * the go-ahead's caption about a button nobody pressed, which is `HO-095` §6.3 again. ⚑
-   * `noticeMeans` is the reader that says what any notice means when this build has no sentence
-   * for the word.
+   * Which app notice this is. The caption comes from it through noticeMeans. It is read as
+   * any non-empty string (carriesANotice), so a word an older build wrote still draws as an
+   * app notice, with noticeMeans' generic sentence, and not as the go-ahead.
    */
   notice: string
 }
 
 /**
- * 🔴 **What came back from work this conversation gave out** (406, HO-019 §2).
- *
- * ## ⛔ Its own kind, and it is {@link ContinuationItem}'s argument with a third producer
- *
- * ⚠️ **`app_authored` says BroBot wrote the words; it does not say what they are ABOUT.** Several
- * paths write it — the go-ahead, a child's reply, the notice that nothing is driving work, and
- * (`624`) this app's own report of what became of a question — and drawing any of them as a
- * continuation would put somebody else's words under *"sent for you"* and the go-ahead's own
- * authorship line. ⛔ One word answering two questions is `395`'s ruling; the subject travels on
- * {@link UserTurnEvent.work} and this is the item it selects.
- *
- * ⚑ **624 · the count is gone rather than corrected**, which is
- * `a-number-can-survive-the-death-of-its-derivation`: it read *three* and a fourth arrived, and
- * a fifth must not need this line edited again.
- *
- * ## ⚑ Why it is a transcript item at all, when `393` ruled the reply's own row is not
- *
- * ⚠️ **That ruling is about the CHILD's ledger and is untouched.** *"The conversation already
- * shows the reply: the agent called a tool"* — true where the tool call is, and the child's
- * transcript still draws no task ROW of its own: since `658` the reply's facts land on that call,
- * which draws as the reply's card (`OutgoingEntry`). ⛔ **This is the PARENT's ledger**, where the reply arrives
- * as words and there is nothing else: `derivePieces` folds one session's own rows, so the
- * conversation that gave the work cannot see the row that answers it.
- *
- * ## ⛔ It carries FACTS and never re-derives them
- *
- * ⚑ Every field below is {@link WorkReport}'s, copied. A renderer that read the outcome out of
- * {@link text} would be a second reading of a fold it cannot see, free to disagree with the
- * sentence printed beside it.
+ * A turn reporting on work this conversation gave out (UserTurnEvent.work). It is its own
+ * kind because app_authored names who wrote the words, not what they are about. `report`
+ * carries the facts, so the renderer never re-reads the outcome out of `text`.
  */
 export interface WorkReportItem {
   /** The recorded sender, retained for opening its conversation. */
@@ -178,65 +93,28 @@ export interface WorkReportItem {
   sent?: string
   /** As {@link UserItem.sentWithOthers}. */
   sentWithOthers?: true
-  /** The words that went to the provider, verbatim — {@link ContinuationItem.text}'s rule. */
   text: string
   /** The facts, as the app reported them at that moment. */
   report: WorkReport
   /**
-   * 🔴 **658 · the conversation whose reply this report carries** — a slug for {@link agentName}, or
-   * absent.
-   *
-   * ⛔ **The event always carried it and this fold dropped it.** `deliverReplyTo` queues a reply with
-   * the piece's owner as `carriedFor`, so the `user_turn` arrives with `relayedFrom` and
-   * `relayedFromProfile` — but the `work` check runs FIRST and built this item from `text` and
-   * `report` alone. ⚑ So a child's answer drew as its label with no word for who sent it, which is
-   * the half of *"Ada to BroBot"* this row could never say.
-   *
-   * ⚠️ **Absent on a STALL notice, and that is true rather than lost**: `tellOneParent` queues the
-   * app's own words about a child that stopped, with no `carriedFor`, so there is no relayer to keep.
-   * Read through {@link relayerIdentity} — the same trust boundary {@link RelayedItem} uses.
+   * Identity slug of the conversation whose reply this report carries, for agentName. Set
+   * only on a relayed report whose relayedFromProfile is a non-empty string (relayerIdentity).
+   * A report the app wrote itself has none.
    */
   relayedFromProfile?: string
   /**
-   * 🔴 **658 · whether another conversation's words are on this row at all** — {@link QueuedItem.relayed}'s
-   * flag, one row over, and for its stated reason.
-   *
-   * ⛔ **The two fields answer two questions**: this one decides that the row came from OUTSIDE,
-   * and {@link relayedFromProfile} decides the NAME. ⚠️ A reply relayed by a conversation with no
-   * identity row carries `relayedFrom` and no profile — still another conversation's words, drawn
-   * shifted and headed by `AN_UNNAMED_RELAYER`. ⚑ Found by `658`'s own test: keyed on the name
-   * alone, that reply drew as the app's own report.
+   * Whether another conversation's words are on this row, kept separate from
+   * relayedFromProfile. A relay whose sender has no identity still counts as from outside
+   * (fromOutside) and is headed AN_UNNAMED_RELAYER.
    */
   relayed?: true
 }
 
 /**
- * 🔴 **Words another conversation wrote, carried here by BroBot** (413).
- *
- * ## ⛔ The producers, and what they were drawn as until this dispatch
- *
- *  - `message_agent` carries a note or follow-up from another agent; `give_work` briefs arrive through the same outside-message framing. Attribute them to their sender rather than the person.
- *  - `routeRequest` carries a child's question to its parent. It needs the relayed entry instead of the plan go-ahead's sent-for-you caption.
- *
- * ## ⚠️ Its own kind, for {@link ContinuationItem}'s reason and not as a variant of it
- *
- * ⛔ **A continuation with a flag would be one entry making two different claims**, and the
- * difference is not decoration: the go-ahead is BroBot speaking FOR the person, and this is
- * BroBot speaking for somebody else entirely. `395`'s ruling — one word answering two questions —
- * is the same ruling {@link WorkReportItem} above was split out under.
- *
- * ## ⛔ It named nobody, and `HO-054` §3 reversed exactly half of that
- *
- * ⚑ *"No invented actor … a turn attributed to the app is not a turn attributed to a named agent
- * unless the ledger holds that name."* ⛔ **The first clause SURVIVES and is not weakened by a
- * word**; what expired is the reason `413` gave for stopping there — *"the only thing the renderer
- * could print is a `sess_…` handle"* — because `449` made a conversation resolvable to an identity
- * and `545` put that identity on the row.
- *
- * ⚠️ **So the CONVERSATION id is still deliberately NOT on this item**: printing a handle as a
- * sender would be an actor invented out of an id, which is the half that did not move. ⚑ What is
- * here is {@link RelayedItem.relayedFromProfile} — the identity, which {@link agentName} turns into
- * the same word every other surface uses for that agent.
+ * Words another conversation wrote, delivered here, for example a message_agent note or
+ * follow-up, a give_work brief, or a child's question or an agent's answer routed to it.
+ * Drawn under the sender, not the person and not the go-ahead's caption. The name comes from
+ * relayedFromProfile through agentName.
  */
 export interface RelayedItem {
   answeredQuestion?: AnsweredQuestion
@@ -244,77 +122,39 @@ export interface RelayedItem {
   relayedFrom?: string
   kind: 'relayed'
   id: string
-  /** The words that went to the provider, verbatim — {@link ContinuationItem.text}'s rule. */
   text: string
-  /**
-   * 🔴 **F093 · the whole text the provider was handed for this turn** —
-   * {@link UserTurnEvent.sent}, kept by {@link keepWhatWasSent}. ⚠️ Absent on turns from before it
-   * was kept. ⛔ {@link text} stays the words alone, which is what the transcript draws.
-   */
+  /** The whole text the provider was handed, as UserItem.sent. */
   sent?: string
-  /** ⚑ {@link sent} carries the other messages of its turn too: they were handed over as one. */
+  /** As UserItem.sentWithOthers. */
   sentWithOthers?: true
   /**
-   * 🔴 **WHO relayed it** (545) — {@link UserTurnEvent.relayedFromProfile}, the identity slug, and
-   * never the conversation beside it.
-   *
-   * ⚠️ **Absent is a state a person meets today, not a defensive branch**: every row written before
-   * `545` carries the conversation and not this. ⛔ The entry then says what it can — see
-   * `relayed-turn.ts`'s `AN_UNNAMED_RELAYER` — rather than inventing a name.
-   *
-   * ⚑ **Read as a non-empty STRING and never as truthy**, for {@link
-   * UserTurnEvent.relayedFrom}'s reason: replay is a trust boundary and a row edited on disk must
-   * not be able to put an object where a heading goes.
+   * The relayer's identity slug, read as a non-empty string (relayerIdentity) because
+   * replayed rows are untrusted. Absent when the ledger names none, and the heading is then
+   * AN_UNNAMED_RELAYER (relayed-turn.ts).
    */
   relayedFromProfile?: string
   /**
-   * 🔴 **678 · the piece these words GIVE, or give a new brief** (`671` G2 —
-   * {@link UserTurnEvent.piece}), so the card can say the words arrived as WORK rather than as a
-   * message. ⚑ `label` is the turn's own — the label is taken before the brief is sent (D-016 ·
-   * R4), so both branches carry it — and `title` is the `work_given` row's.
-   *
-   * ## ⚠️ The title is joined in BOTH directions, because the ledger's order differs by branch
-   *
-   * ⚑ **Held:** the `work_given` row first, then this turn when the message flushes — the title is
-   * in {@link TranscriptState.piecesGiven} already. ⚑ **Idle:** this turn FIRST, then the row — so
-   * the turn waits in {@link TranscriptState.briefsAwaitingTheirTitle} and the row fills it in.
-   * ⚑ **A new brief** comes after its piece's row on either branch, so its title is found the held
-   * way.
-   *
-   * ⚠️ **`title` absent is one of TWO things, and the card says the label alone for both**, never a
-   * title guessed from the words: a brief whose piece was never written down has a turn naming it and
-   * no row (`recordTheGive`'s stated price); ⛔ **or the row is outside the loaded window**
-   * (`678`'s review). On the HELD branch the row is written a turn earlier than the words, so a page
-   * that starts at the flushed turn — a resume, a recording, a live window's release — has the turn
-   * and not the row. ⚑ It corrects itself when older history loads. ⛔ **`label` absent** is a turn
-   * whose stored label is not one `pieceCalled` spells, and no row in view names it: the card then
-   * says *Piece* — the outgoing reply card's rule for the same honest absence.
+   * The piece these words give or re-brief (UserTurnEvent.piece), so the card can say they
+   * arrived as work. `label` is the turn's own (isALabel) or the work_given row's.
+   * `title` comes from the work_given row: if that row came first, from
+   * piecesGiven; if it comes later, the turn waits in briefsAwaitingTheirTitle until
+   * work_given fills it in. With no title the card shows the label alone, and with no label
+   * it says 'Piece' (pieceSays).
    */
   opened?: { label?: string; title?: string }
   /**
-   * 🔴 **688 · what the SENDER said these words are** (`687` H1) — {@link UserTurnEvent.says},
-   * `note` or `follow-up` (since D-016; a row that says `work` is older and is no longer a kind), the
-   * word the sender's own card draws from `message_sent.kind`.
-   *
-   * ⛔ **Absent is *not recorded*, and never *a question***: a row written before `687`, and every
-   * relayed turn no agent declared — a question the app ROUTED for a child names the child and was
-   * declared by nobody. ⚑ Read as a MEMBER ({@link isAgentMessageKind}) and only where the relay
-   * itself was read, `545`'s rule for the relayer.
+   * The recorded kind of these words (UserTurnEvent.says: 'note' or 'follow-up').
+   * Set only on a relayed turn, and only when isAgentMessageKind accepts the value. Absent
+   * is never read as 'a question'.
    */
   says?: AgentMessageKind
 }
 
 /**
- * A message the user wrote while a turn was running and asked us to hold (077).
- *
- * ⚠️ **Its own kind, not a {@link UserItem} with a flag.** A user item is a turn that was sent; this
- * is one that has not been, and the dispatch's rule — *"the transcript must not show a message as
- * sent before it was"* — is only enforceable if the two cannot be confused at the type level.
- *
- * When it is finally sent this item is REMOVED and the ordinary user bubble that follows takes its
- * place, so the same text is never on screen twice. Nothing is lost by that: the ledger keeps both
- * events, so "it was queued" stays recoverable in the raw stream even though the chat stops saying
- * it once it has stopped being true.
+ * A message held while a turn runs, shown as not sent. It is its own kind so a held message
+ * cannot be confused with a sent one. When message_unqueued says 'sent', the fold removes
+ * this item and the user_turn that follows draws the message, so the text is not on screen
+ * twice.
  */
 export interface QueuedItem {
   movedFrom?: MoveOrigin
@@ -324,137 +164,62 @@ export interface QueuedItem {
   kind: 'queued'
   id: string
   /**
-   * The words held. ⚑ **D-022 · R1 — a held give's card reads its piece's NEWEST brief**: a
-   * `work_rebriefed` that rides it ({@link WorkRebriefedEvent.messageId}) rewrites it here, as the
-   * turn it becomes will carry it. ⚠️ A card rebuilt from its ending alone (`054`) reads the words
-   * it was queued with.
+   * The held words. A work_rebriefed whose messageId names this waiting row replaces them.
    */
   text: string
   /**
-   * How it ended, or `null` while it is still waiting.
-   *
-   * In practice `'sent'` never survives here, because a sent message stops being a queued item at
-   * all. The union carries it anyway because the EVENT does, and a narrower type here would make
-   * the fold's removal look like a choice rather than the mechanical consequence it is.
-   *
-   * ⚑ **690 · `retracted`** — the app took back its own notice (R32). ⛔ It always carries a
-   * `detail`, so `QueuedMessage.vue` draws it through the *not sent · detail* arm — ⚑ **701 · in the
-   * quiet ending style every ending takes** (its `ended` class), and the export prints the detail.
+   * How it ended, or null while it is still waiting. 'sent' is in the union because the event
+   * has it, but the fold removes a sent item instead of marking it.
    */
   outcome: 'sent' | 'cancelled' | 'retracted' | 'abandoned' | 'handover' | null
   /**
-   * ⛔ **The paths queued with it** (216, review).
-   *
-   * Show attachments while a message is held, when the person can still cancel or revise it. Restoring it to the composer must also restore its paths so the draft is complete.
+   * Paths held with the message, shown while it waits and handed back to the composer with
+   * the text by 'Put it back in the composer'.
    */
   attachments?: HandedPath[]
-  /** A more specific reason than the outcome word alone — see the event's `detail` (216). */
+  /** A more specific reason than the outcome word, from the event's `detail`. */
   detail?: string
   /**
-   * 🔴 **What this held message reports about work, when the APP queued it** (406) — see
-   * {@link WorkReportItem}.
-   *
-   * ⛔ **Present on the queued item as well as on the turn it becomes**, because a busy parent is
-   * the ordinary case: a reply to a conversation that is mid-turn sits here first, and a row a
-   * person reads must not say *"You"* for a few seconds and then stop. ⚠️ Absent for every
-   * message a person wrote.
+   * The work report an app-queued held message carries (see WorkReportItem), so the held row
+   * is headed like the turn it becomes and not as "You".
    */
   report?: WorkReport
   /**
-   * 🔴 **Whether the HELD words came from another conversation** (413) — see {@link RelayedItem}.
-   *
-   * ⛔ **A message or a brief for a busy agent is held until that agent finishes what it is
-   * doing**, so a busy child receives every piece as a held row. Until this dispatch that row
-   * said *"You"* and offered **Cancel it** and **Put it back in the composer** — the first would
-   * destroy a task another agent had already been told was accepted, and the second would load
-   * another model's words into the person's draft. ⚑ `406` closed exactly this pair for a work
-   * report; this is the half that reaches every task in the product.
-   *
-   * ⚠️ **A flag and not an id**, for {@link RelayedItem}'s stated reason — and it stays a flag
-   * after `545`. ⛔ **The two fields answer two questions**: this one decides the ENTRY and the
-   * controls, and {@link QueuedItem.relayedFromProfile} decides the NAME. ⚑ A relayed row this app
-   * cannot name is still not the person's, so folding them into one field would put **Cancel it**
-   * back on every held task written before `545`.
+   * Whether the held words came from another conversation. This flag hides
+   * 'Cancel it' and 'Put it back in the composer' (`theirs` in QueuedMessage.vue).
+   * relayedFromProfile supplies only the name, so a relayed row with no identity is still not
+   * treated as the person's.
    */
   relayed?: true
   /**
-   * 🔴 **WHO relayed the held words** (545) — {@link RelayedItem.relayedFromProfile}, on the row a
-   * person reads first.
-   *
-   * ⚠️ **The held row and the turn it becomes are the same row a few seconds apart**, which is
-   * `406`'s own rule for {@link QueuedItem.report}: a heading that named nobody while the words
-   * waited and somebody once they went would be two answers to *whose words are these*.
+   * The relayer's identity, as RelayedItem.relayedFromProfile, so the held row names the same
+   * sender as the turn it becomes. Set only when `relayed` is.
    */
   relayedFromProfile?: string
   /**
-   * 🔴 **This app's own report, on the row a person reads FIRST** (624, `HO-095` §6.1) — see
-   * {@link AppNoticeItem}.
-   *
-   * Carry app-notice provenance while queued. Without it, a held notice can fall back to You and offer cancellation even though it reports an app-authored durable fact.
-   *
-   * ⚠️ **Present here as well as on the turn**, which is {@link QueuedItem.report}'s rule and its
-   * reason: a row that said one thing while the words waited and another once they went would be
-   * two answers to *whose words are these*, a few seconds apart.
+   * The app notice a held row carries (read like AppNoticeItem.notice), so while it waits it
+   * is headed as the app's and not "You", as the turn it becomes will be.
    */
   appNotice?: string
   /**
-   * 🔴 **688 · R22 — the held words are BroBot's plan go-ahead** (`687`,
-   * {@link QueuedMessageEvent.attribution}).
-   *
-   * ⛔ **Present only when the row says `app_authored` and names NO subject** — no `work`, no
-   * `relayedFrom`, no `appNotice`. That is the turn fold's own rule for the go-ahead's entry
-   * ({@link ContinuationItem}), asked of the held row so the row and the turn it becomes answer
-   * *whose words are these* the same way. ⚑ `687` measured it: `endPlanMode` holds the go-ahead as
-   * `THE_APP_ITSELF`'s words when it loses its race to a turn, and nothing else writes that shape.
-   *
-   * ⚠️ **Absent on a person's own held message, and on every row written before `687`**, which
-   * carried no authorship on a held row at all — so an older held go-ahead still draws as the
-   * person's. ⛔ Never inferred from the TEXT: a person may type *"Go ahead with this plan."*.
-   *
-   * ⚑ **R33** — a person MAY take it back, from this row, in its own words; what follows is the
-   * state `060` and `670` already name. See `QueuedMessage.vue`.
+   * Set when the held row is app_authored with no work report, relayer or notice
+   * (isTheGoAhead), the same rule that makes the delivered turn a ContinuationItem, so the
+   * held row and the turn agree. Decided from the attribution, never from the text.
+   * QueuedMessage.vue heads it as the app's and hides Cancel and restore.
    */
   goAhead?: true
-  /**
-   * 🔴 **688 · what the SENDER said the held words are** — {@link RelayedItem.says}, on the row a
-   * person reads first. ⛔ The same absence rule: *not recorded*, never *a question*.
-   */
+  /** As RelayedItem.says, for the held row, with the same absence rule. */
   says?: AgentMessageKind
   /**
-   * 🔴 **WHICH held message this row is** — the {@link QueuedMessageEvent.messageId} it was
-   * queued under.
-   *
-   * ## ⛔ Because a session can hold TWO, and has been able to since `394`
-   *
-   * ⛔ **So {@link openQueuedItem} finds a row by this id, never as *the last unresolved one*:**
-   * with a work message AND a question held, queue `m_work`, queue `m_q`, then send `m_work`, and
-   * the last-unresolved rule splices out the QUESTION's row and leaves the work's on screen with no
-   * ending it could ever receive.
-   *
-   * ⚠️ **Optional, because a ledger written before `354` has no ids at all** — `messageId`'s own
-   * absence rule, carried one layer out.
+   * The messageId it was queued under. A session can hold several queued messages, so
+   * openQueuedItem settles an ending on the row with this id, and falls back to the newest
+   * open row with no id only when nothing matches.
    */
   messageId?: string
   /**
-   * 🔴 **537 · the LABEL of the piece these held words hand over, once `work_given` names it.**
-   *
-   * ## ⛔ Because the work arrives at QUEUE time and the words do not
-   *
-   * ⚠️ **A brief has two branches and this field is the second one's.** An idle owner takes the
-   * words straight out; a BUSY one gets `message_queued` — and on that branch `recordTheGive` writes
-   * {@link WorkGivenEvent} immediately after, carrying {@link WorkGivenEvent.messageId}. ⛔ **From
-   * that moment `list_tasks` answers with the piece** — its label, `waiting`, and its brief — so the
-   * receiving agent can read and act on work this row was calling `not sent`.
-   *
-   * 🔴 **Measured in the photograph `537` was dispatched from**: a held row reading *not sent ·
-   * waiting for the turn to end* with the next assistant turn, in the same minute, saying *"a new
-   * formal task arrived (`task_3b480f7e`)"*. ⚠️ **Both sentences were true of different things**,
-   * which is what made the page read as a contradiction.
-   *
-   * ⛔ **Absent on every held message that hands over no work** — a person's own mid-turn message,
-   * a routed question, a reply to a busy parent — and those rows go on saying `not sent`, because
-   * for them nothing has arrived anywhere. ⚑ See {@link QueuedItem.report}, which is the same
-   * shape for the same reason one subject over.
+   * The label of the piece these held words give, set when a work_given names this waiting row's
+   * messageId. The work is already given while the words still wait, so the row should not read as
+   * plainly not sent.
    */
   label?: string
 }
@@ -467,30 +232,24 @@ export interface AssistantItem {
   kind: 'assistant'
   id: string
   text: string
-  /** True while deltas are still landing in this item. */
   streaming: boolean
   /**
-   * Set when this turn is a SUB-AGENT's words that had nowhere to go yet (131) — the exact twin of
-   * {@link ToolItem.parentToolCallId}, for the same window and the same reason. A child can speak
-   * before its `task_started` creates the card, and 128 dropped that sentence into the conversation
-   * with nothing recording whose it was: `reclaimChildRows` understood tool rows only, so the words
-   * stayed a loose parent-level turn forever. Remembering the owner is what lets the card take them
-   * back, and what makes 127's *"never a loose top-level turn"* a rule rather than a hope.
+   * Set on a sub-agent's words that arrived before its card existed. reclaimChildRows moves
+   * them into the card when it appears, as it does for ToolItem.parentToolCallId.
    */
   parentToolCallId?: string
   /**
-   * ⚑ **Questions this message asked without waiting** (provider follow-ups 1) — the event's own
-   * `questions`, carried so a surface can draw the options as choices. The `text` already says them.
-   * ⛔ Nothing waits on them, so nothing here makes the conversation "waiting on you".
+   * Questions the message asked without waiting for an answer, carried so a surface can draw
+   * their options as choices. `text` already says them, and picking one sends an ordinary
+   * message (asked-without-waiting.ts).
    */
   questions?: readonly { title: string; options?: readonly string[] }[]
 }
 
 /**
- * A sub-agent whose dispatching tool row is not on screen (029) — an out-of-order `task_started`,
- * or a provider that reports a sub-agent without naming its parent. It renders at top level rather
- * than being dropped, and is ADOPTED into the tool row if that row arrives later, which is what
- * makes the nesting a binding on `parentToolCallId` rather than on arrival order.
+ * A sub-agent card with no dispatching tool row (or call on another card) to sit in yet. It
+ * is drawn at top level instead of being dropped, and rehome moves it under its row once
+ * the dispatch is known.
  */
 interface SubAgentItem {
   kind: 'subAgent'
@@ -498,23 +257,18 @@ interface SubAgentItem {
   card: SubAgentCard
 }
 
-/**
- * The model's reasoning (027). One item per reasoning block, growing while it streams.
- *
- * Usually there are no WORDS: Claude reports a token estimate and never the text, and Codex only
- * sends a summary when the turn asked for one. `redacted` is what lets the UI say "it thought, and
- * we cannot show you what" instead of rendering an empty box — the same rule as `…` vs `n/a`.
- */
+/** One item per reasoning block, growing while it streams. */
 export interface ThinkingItem {
   kind: 'thinking'
   id: string
-  /** The reasoning text so far. Empty is the normal case, not a failure. */
+  /** The reasoning text so far. Often empty: a block can carry only a token count. */
   text: string
-  /** True when the provider told us it thought but withheld the words. */
+  /**
+   * True when the provider marked the block redacted and sent no words. Any later words clear
+   * it.
+   */
   redacted: boolean
-  /** Reasoning tokens, when counted. Claude's is an estimate. */
   tokens?: number
-  /** True while the block is still growing. */
   streaming: boolean
 }
 
@@ -523,9 +277,9 @@ export interface NoticeItem {
   id: string
   level: 'info' | 'warn' | 'error'
   /**
-   * The sentence. ⚠️ **On a {@link lostReply} notice it is that sentence with NO roster** — the
-   * parent under its slug — until the roster is available. The transcript
-   * draws the same function WITH the roster, so the two differ only in which name the parent has.
+   * On a lostReply, instructionAsked, stopUnanswered or askedToStop notice, `text` is the
+   * matching sentence built without the roster or provider. NoticeEntry builds the same
+   * sentence again with them.
    */
   text: string
   /** Sign-in retries and the final refusal share one row; diagnostics stay in Details. */
@@ -536,79 +290,54 @@ export interface NoticeItem {
     details: string[]
   }
   /**
-   * 🔴 **667 · a reply that reached nobody, as facts** — see `lib/lost-reply.ts`. ⛔ Facts and not
-   * the sentence, because the parent is named through a roster that lands after the ledger.
+   * Facts behind a lost-reply notice (lib/lost-reply.ts), kept so NoticeEntry can name the
+   * parent with the roster, which can arrive after the fold.
    */
   lostReply?: LostReply
   /**
-   * 🔴 **F035 · the line naming the scheduled job that woke a turn its provider began** — `info`,
-   * and shown in both modes all the same: it says what the turn acts on, which is content, as a
-   * `continuation` is, and not lifecycle chrome like the plain *"turn started by Claude itself"*.
+   * Marks the info notice naming the scheduled job that woke a turn the provider began. The
+   * reading view keeps it (transcript-mode.ts) because it says what the turn acts on.
    */
   wokenByAJob?: true
   /**
-   * 🔴 **712 · R41 — an agent's ask about an identity's own rules, as facts** — see
-   * `lib/instruction-asked.ts`; ⚠️ {@link text} is then that sentence with NO roster, as for
-   * {@link lostReply}.
+   * Facts behind an ask about an identity's own rules (lib/instruction-asked.ts). `text` is
+   * instructionAskedSentence without the roster, and NoticeEntry redraws it with one.
    */
   instructionAsked?: InstructionAsked
   /** The MCP server request this line is about, so its ending can rewrite it. */
   mcpServerRequest?: { readonly requestId: string; readonly name: string; readonly url: string }
-  /** Provider words are clamped to a few lines, with the complete diagnostic on the title. */
+  /**
+   * Marks `text` as the provider's own words. NoticeEntry clamps them on non-warn rows, with
+   * the whole text on the title.
+   */
   providersWords?: true
   /**
-   * 🔴 **685 · what the refused call was TOLD, off its own receipt** (`675` F-d) — the row's
-   * sentence after `refused (<rail>): `, with every `sess_` handle read aloud.
-   *
-   * ⛔ **Not on the `tool_refused` row and not composed here**: that row carries the rail and no
-   * sentence by design (`ToolRefusedEvent`), and the words are the ones the model was handed —
-   * `675` put the act inside the receipt's first 200 characters. ⚑ Joined by {@link tellItsRefusal}
-   * to exactly one receipt of the same tool whose words begin with this rail's prefix, or not at
-   * all: a row written before `675` (a Claude receipt was JSON) and two refusals of one tool on one
-   * rail in flight both leave it absent, which says nothing rather than something wrong.
-   *
-   * ⚠️ **Its own field, never folded into {@link text}**: `text` is the app's sentence in the
-   * third person (`REMEDY_SAID`'s register), and this is a quotation of what the model was told.
-   *
-   * ⛔ **The normalizer's cut mark is NOT inside it** (`685`'s review): a receipt cut at the row's
-   * bound ends in `…` (Claude) or `… (200 of N characters)` (Codex), and neither was said to the
-   * model. ⚑ The mark is removed here and {@link toldInPart} says the words are the first part.
+   * What the refused call was told, quoted from its tool receipt or the host's kept copy,
+   * with sess_ handles replaced (withoutHandles). tellItsRefusal sets it only when exactly one
+   * waiting refusal of that tool matches. It is kept apart from `text`, which is the app's
+   * own sentence. A truncation mark is removed, and toldInPart says the quote is partial.
    */
   told?: string
-  /** ⚑ **685 · the receipt was cut at the row's bound**, so {@link told} is its first part. */
+  /** `told` is only the first part of what the call was told. */
   toldInPart?: true
   /**
-   * 🔴 **730 · R83 — a Stop the provider has not answered, as facts** — see `lib/stop-unanswered.ts`.
-   * ⚠️ {@link text} is then that sentence with the provider unnamed (*the provider*), until it is known.
-   * The transcript draws the same function with the
-   * pane's provider, `lostReply`'s split over a different missing fact.
+   * Facts behind an unanswered Stop (lib/stop-unanswered.ts). `text` is stopUnansweredSays
+   * with no provider ('The provider'), and NoticeEntry redraws it with the pane's provider.
    */
   stopUnanswered?: StopUnanswered
   /**
-   * 🔴 **737 · `734` F-2, `732` F-4 — an ask to stop, as facts** — who asked, and since `732` which
-   * agent (`agentProfile`). ⚠️ {@link text} is then the sentence with the asker's CATEGORY
-   * (*"asked to stop by an agent"*) — never the `sess_…` handle it printed before `737` — for a
-   * reader with no roster. The transcript draws the same function with the
-   * roster and names the agent (`askedToStopSays`), {@link stopUnanswered}'s split over the other
-   * missing fact.
+   * Facts behind an ask to stop: who asked, and which agent if one did. `text` names only the
+   * asker's category (askedToStopSays without the roster), and NoticeEntry redraws it with
+   * the roster to name the agent.
    */
   askedToStop?: AskedToStop
 }
 
 /**
- * **Everything above this line is no longer in the model's head** (087, designed in 086).
- *
- * The one durable fact a compaction leaves behind, drawn where it happened. It is deliberately NOT a
- * {@link NoticeItem}: notices at `info` are dropped by the reading view (`transcript-mode.ts`), and
- * this is the opposite of chatter — it is the reason the agent will not remember what you told it an
- * hour ago, and a reader who cannot see it has no way to explain the amnesia. So it is its own kind
- * and it is exempt from the toggle.
- *
- * ⚠️ **Every magnitude is optional and a missing one is drawn as missing.** Codex reports none at
- * all; Claude reports `before` and sometimes `after`. The row says what it was told and no more.
- *
- * `compactionId` is the provider's identity for it, and it is what stops one compaction becoming two
- * rows — Codex announces its item on both `item/started` and `item/completed`.
+ * Marks where the provider compacted the context. It is its own kind, not a NoticeItem, so
+ * the reading view (transcript-mode.ts), which hides info notices, still shows it. Sizes
+ * stay absent when the provider gave none. compactionId lets the fold skip a repeated
+ * announcement of the same compaction.
  */
 export interface CompactionItem {
   kind: 'compaction'
@@ -622,20 +351,9 @@ export interface CompactionItem {
 }
 
 /**
- * **The provider is no longer in the conversation above this line** (199, from 192 H5).
- *
- * A reset is a compaction's harsher sibling and it is drawn like one, for the reason spelled out on
- * {@link CompactionItem}: a compaction SUMMARIZED the earlier turns, and a reset dropped them
- * outright and opened a new provider conversation to carry on in. A reader who cannot see it has no
- * way to explain why the agent has forgotten everything rather than merely most things.
- *
- * ⛔ **Emphatically NOT a {@link NoticeItem}.** `session started · <id>` is already an `info` notice
- * and the reading view drops those — which is exactly how a reset that moves the session's identity
- * would have gone past a reader as one more line of chrome they never see.
- *
- * {@link sessionId} is the conversation the provider MOVED TO — the one a resume will reopen, and
- * the only fact on this row that a reader could ever need to cross-check against the session header
- * or an exported file.
+ * Marks where the provider dropped the earlier turns and continued in a new provider
+ * conversation. It is its own kind, not an info NoticeItem, so the reading view shows it.
+ * `sessionId` is the provider conversation it moved to.
  */
 export interface ResetItem {
   kind: 'reset'
@@ -647,21 +365,15 @@ export interface ResetItem {
 }
 
 /**
- * A picture the agent made, in the conversation where it made it (067).
- *
- * ⚠️ **`path` may be absent, and that is a state to render, not an error to hide.** The runtime
- * sets it only after confirming a real, regular image file — wherever it is, since `726` · R92.
- * Codex's image-generation skill tells the model to move that file into the workspace for project
- * work, so an image whose file has legitimately walked away is an ordinary outcome. The entry says
- * the image was made and that its file is gone — which is more than the chatter line it replaces
- * ever said.
+ * `path` can be absent, and the file can be moved after the event was recorded.
+ * Absent is a state to draw: the entry still says the image was made.
  */
 export interface ImageItem {
   kind: 'image'
   id: string
   /** The provider's id for the image — the only stable handle when there is no file. */
   imageId: string
-  /** Absolute path on disk, already checked by the runtime. Absent when no file was found. */
+  /** Absolute path on disk, checked when recorded. Absent when no file was found. */
   path?: string
   /** What it was generated from. The caption, and the `alt` text. */
   prompt?: string
@@ -672,72 +384,41 @@ export interface UnknownItem {
   id: string
   provider: string
   /**
-   * The NEUTRAL classification from the runtime (049). The renderer switches on this alone —
-   * never on Codex/Claude specifics — so recognized chatter renders quietly while a genuinely
-   * `unrecognized` payload stays a prominent card.
+   * Provider-neutral classification, from the runtime except where the fold turns a known
+   * quiet label into 'lifecycle' (QUIET_BY_ITS_LABEL). Display decisions use it, not provider
+   * details, and an 'unrecognized' item shows only in Debug mode (transcript-mode.ts).
    */
   category: UnknownCategory
   /**
-   * The provider's own kind string, stamped by the adapter (072) — `thread/compacted`,
-   * `thinking_delta`. Opaque here: the renderer displays it and never interprets it, which is what
-   * keeps this layer provider-agnostic. Absent when the adapter had nothing meaningful to name.
+   * The provider's own kind string from the adapter, for example `thread/compacted`, shown
+   * beside the category. Absent when the adapter named none.
    */
   label?: string
   raw: unknown
 }
 
 /**
- * When the thing an item represents happened, epoch ms — stamped from the envelope's `at` rather
- * than read from a clock here, so a replayed conversation shows the times it originally had.
- *
- * Optional because an item can be built without one: the fold is a pure function over events and
- * a caller that has no time to give (a test, a synthetic entry) should not be forced to invent
- * one. An item that keeps growing — an assistant block taking deltas — keeps the time it started.
+ * Epoch ms from the ledger envelope's `at`, so a replayed conversation shows its original
+ * times. Optional: a fold with no time to give stamps none.
  */
 interface Timed {
   at?: number
 }
 
 /**
- * WHICH ledger event built this row — the envelope's `ordinal`, stamped for the same reason and in
- * the same place {@link Timed.at} is (299 §2, findings 4 and 5).
- *
- * ⛔ **The one identifier of a row that survives a RE-FOLD.** `item.id` is a per-fold counter, so a
- * prepend renumbers every row on screen — `assistant_1` becomes `assistant_1901` — and any surface
- * that remembered a row across a page-back was pointing at a different one. An ordinal is the
- * ledger's own number for the event, and the ledger does not renumber.
- *
- * ⚑ **What it made possible**, both in one dispatch: the transcript can find the row a reader was
- * looking at after a page has been inserted above it (`useOlderHistory`), and the change log can
- * tell which of its reports were built from events a window release has thrown away
- * (`carryForward`). ⛔ Neither may be answered with arithmetic on heights and lengths: a
- * simultaneous release makes it wrong.
- *
- * Optional for the reason `at` is: the fold is a pure function over events and a caller with no
- * ordinal to give — a test, a synthetic entry, the read-only child viewer — should not have to
- * invent one. An item that keeps growing keeps the ordinal it started with.
+ * Ledger ordinal of the event that built this row. Unlike `id`, a per-fold counter that
+ * changes when the transcript is folded again, it stays stable, and useOlderHistory uses it
+ * to keep the reader's row in place after older history loads. Optional, as `at` is.
  */
 interface Placed {
   ordinal?: number
 }
 
 /**
- * 🔴 **A note appeared in this profile's memory store while this turn ran** (318 §2.1, friction F5).
- *
- * ⛔ **NOT a {@link ToolItem}, and the difference is the whole point.** A tool row says *the provider
- * reported this call*; nothing reported this. 316 measured fifteen config arms and found no event of
- * any kind for a memory write, so what the app has is a directory listing taken at each end of the
- * turn. Drawing that as a tool call would be inventing a wire fact, which is 009's rule and the
- * defect 305 was dispatched for.
- *
- * ⛔ **And NOT a {@link NoticeItem}**, for the reason {@link CompactionItem} and {@link ResetItem}
- * each record above: the reading view drops `info` notices, and this is the one row in the
- * conversation that answers *"you said you would remember that — where did it go?"*. A reader who
- * cannot see it is the reader who filed F4.
- *
- * ⚠️ **`notes` is empty only on an unfinished check**: the fold draws no item for a finished check
- * that found nothing. `dropped` counts the notes past the cap — on the way in AND on the way out —
- * so a turn that wrote thirty cannot show twenty and read as complete.
+ * Notes that appeared in this profile's memory folder while the turn ran, found by listing
+ * the folder at each end of the turn. Not a ToolItem, because no provider event reported a
+ * write, and not an info NoticeItem, so the reading view shows it. `notes` is empty only on
+ * an unfinished check: the fold draws nothing for a finished check that found nothing.
  */
 export interface MemoryNoteItem {
   kind: 'memoryNote'
@@ -750,53 +431,33 @@ export interface MemoryNoteItem {
 }
 
 /**
- * 🔴 **The agent said it read these out of its memory** (319 §1, friction log F5).
- *
- * ⛔ **The OTHER half of {@link MemoryNoteItem}, and 319 §1.4 is the rule that keeps them apart.**
- * That row is *the agent wrote this* — a directory listing BroBot took itself, app-authored, and
- * worded *"Seen in the memory store"*. This row is *the agent read
- * this* — reported by the provider, on the message item, parsed by the app-server out of the model's
- * own citation block. ⚠️ **Two different sources of truth for two different acts**, and the reason
- * 318 was so careful about its own wording is precisely so this one can say something stronger.
- *
- * ⛔ **Still not a {@link ToolItem}.** What the provider structured is the model's CLAIM about what
- * it used; nothing watched a file being read. *"The agent cited"* is the strongest true verb, and
- * `009`'s rule — a disclosure must not say we saw what we were only told — is why it is not *"read"*.
- *
- * ⚑ **And it renders in BOTH modes**, for {@link MemoryNoteItem}'s reason: F5 is a person saying he
- * cannot see this happen, and a row only visible in debug mode is a row he would not have seen.
+ * Memory files the model cited, as the provider reported them, as opposed to
+ * MemoryNoteItem's writes the app saw on disk. It is a claim, not an observed read, so it
+ * is not a ToolItem and the row says 'cited'. Shown in the reading view.
  */
 export interface MemoryRecallItem {
   kind: 'memoryRecall'
   id: string
-  /** The cited files, in the model's own order of importance. Never empty — see the fold. */
+  /**
+   * The cited files, in the model's order. Never empty: the fold draws no row for an empty
+   * citation.
+   */
   entries: MemoryRecallEntry[]
   /** Entries the citation named that this row does not hold. Absent or 0 normally. */
   dropped?: number
   /**
-   * ⚠️ **Carried to the row and drawn only as a COUNT** — 319 §1.2. These are ids of earlier Codex
-   * sessions the model transcribed out of its own memory files; the provider calls the list *"for us
-   * to track"* while calling the entries *"for rendering"*, and nothing in this app can resolve one
-   * into a conversation a person would recognise. ⛔ Printing a raw UUID would be `106`: a thing on
-   * screen that looks like a handle and that nothing can open.
+   * Ids of earlier provider sessions the citation names. Drawn only as a count (with
+   * threadsDropped) because nothing in the app can open one.
    */
   threadIds?: string[]
-  /** Ids past the wire cap, so a count on screen can never quietly understate. */
+  /** Ids past the cap, added to the drawn count. */
   threadsDropped?: number
 }
 
 /**
- * 🔴 **This conversation opened with the profile's memory index in the prompt** (332, friction F15).
- *
- * Distinguish memory loaded before the first turn from {@link MemoryNoteItem} writes and {@link MemoryRecallItem} citations during turns. An answer can come from the injected index without a read, tool call or citation; this row makes that launch source visible.
- *
- * ⚠️ **It is not a {@link NoticeItem}**, for {@link MemoryNoteItem}'s reason: the reading view drops
- * `info` notices, and a row only a debug toggle reveals is a row the person who filed this would
- * still not see.
- *
- * ⛔ **`index` is never empty ON THIS ITEM**, and the fold is what makes that true: the host
- * publishes nothing when nothing reaches the prompt, and the replay path can still hand the fold a
- * row whose path did not survive the stored-event bound.
+ * The profile's memory index was in the prompt this conversation opened with, so an answer
+ * can come from it with no read, tool call or citation. Shown in the reading view. `index`
+ * is never empty: the fold skips an event with an empty index.
  */
 export interface MemoryLoadedItem {
   kind: 'memoryLoaded'
@@ -850,46 +511,17 @@ export type TranscriptItem = (
   Placed
 
 /**
- * 🔴 **667 · a reply that reached nobody, said the way its card says it** (`658`'s G3).
- *
- * ## ⛔ What the notice printed until this dispatch
- *
- * > *"the reply to task_… did not reach sess_…: no-conversation"*
- *
- * ⚠️ **Three words a person cannot read, beside a card that already said all of it in words** — the
- * card reads *"Ada to BroBot · W1.2 · reply · not delivered"*. ⛔ A raw id where the card says
- * *W1.2*, a `sess_` handle where the card names the agent, and a closed-vocabulary word where a
- * person needs a reason.
- *
- * ## ⚑ Three facts, each asked of the function the card asks
- *
- * | fact | ⚑ from |
- * |---|---|
- * | the piece | its label, from this ledger's `work_given` — the work report's heading and the card's, one spelling |
- * | the parent | {@link agentName} over the roster, or {@link AN_UNNAMED_PARENT} — the card's recipient word |
- * | why | {@link UNDELIVERED_REASON_WORDS} — exhaustive over the delivery's reasons, so no raw word reaches a person; ⚠️ since `729` (R89) main also writes `held-then-lost`, a LATER loss with no words here yet (the frontend's), so the sentence gives no reason; ⚑ since D-017 (R14) the row's `detail` follows, in the words of what failed |
- */
-
-/**
- * 🔴 **The answers `reply_to_parent`'s delivery can give that landed NOWHERE** — `REPLY_DELIVERIES`'
- * members that `REPLY_LANDED` marks `false`, in `main/runtime/reply-rails.ts`.
- *
- * ## ⛔ Spelled here because the renderer cannot import `main/`, and PINNED so it cannot drift
- *
- * ⚠️ **`tsconfig.web.json` holds `renderer/` and `shared/` and nothing else**, so this type cannot
- * be `Exclude<ReplyDelivery, …>`. ⚑ **`test/the-three-sentences-beside-the-cards.test.ts` §1 is
- * compiled by `tsconfig.node.json`, which sees both sides, and it asserts at the TYPE level that main's
- * vocabulary is exactly this one plus the three that landed** — so a new delivery answer in main
- * is a compile error in `pnpm run typecheck`, and never a raw word on a person's screen.
- * ⚑ **D-017 · R14 — `no-conversation` is gone**: a giver that is not running is started for the
- * reply, so a row that still says it is read with no reason.
+ * The reply_to_parent delivery answers that reached nobody: the REPLY_DELIVERIES members
+ * that REPLY_LANDED marks false (main/runtime/reply-rails.ts). Spelled out here because the
+ * renderer's tsconfig.web.json does not include main/.
+ * test/the-three-sentences-beside-the-cards.test.ts asserts at the type level that main's
+ * vocabulary is this plus the landed answers.
  */
 export type UndeliveredReason = 'not-delivered'
 
 /**
- * ⚑ **What the fold knows about a lost reply**, kept as FACTS so the sentence can name the parent
- * through the roster at the moment it is drawn — the roster arrives later than the ledger, and a
- * name frozen into the row at fold time would be the slug forever.
+ * Facts, not a sentence, so the notice can name the parent with the roster, which can
+ * arrive after the fold.
  */
 export interface LostReply {
   /** Set when the lost words were an answer to a question or a message, not a piece's reply. */
@@ -897,17 +529,15 @@ export interface LostReply {
   /** The piece's label, when its `work_given` is in this transcript. */
   readonly label?: string
   /**
-   * The identity that gave the piece — ⛔ **only when the brief in view names it**, so a name is
-   * never borrowed from a different giver.
+   * The giver's identity, set only when the giving conversation recorded in view is this
+   * reply's parent, so a name is never borrowed from another giver.
    */
   readonly toProfile?: string
-  /** ⛔ `null` for a word this build does not know: the sentence then gives no reason, never the word. */
+  /** `null` for a word this build does not know, so the raw word is never shown. */
   readonly because: UndeliveredReason | null
   /**
-   * ⚑ **D-017 · R14 — what failed, in its own words** (`ReplyUndeliveredEvent.detail`): since D-030
-   * why nothing could hold the words for the giver — its record would not take them, or they could
-   * not be composed; ⚠️ a row an earlier build wrote may name a start that failed. Absent on rows
-   * written before D-017.
+   * What failed, in the event's own words (ReplyUndeliveredEvent.detail), added after the
+   * reason.
    */
   readonly detail?: string
 }

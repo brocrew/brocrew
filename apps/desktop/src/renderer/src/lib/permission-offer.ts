@@ -4,103 +4,24 @@ import type { PermissionDecision, Provider } from '../../../shared/runtime-ipc'
 import type { NoPositiveBecause, PermissionOutcome, PermissionRequestEvent } from './transcript'
 
 /**
- * # ⛔ Where a permission outcome may be DRAWN — decided once, for every surface (299 §1)
- *
- * `297`, reading the two consumers side by side: **the wholesale session grant is the second button
- * on the Home overview.**
- *
- * ## Why it could happen
- *
- * The same rule was written down once and consumed twice, and only one consumer held it:
- *
- * | surface | what it drew | |
- * |---|---|---|
- * | `PermissionCard.vue` | `ORDER.filter(…)` — four outcomes, wide grant apart, under its own warning | ✔ right |
- * | `attention.ts` | `scope.availableDecisions.map(…)` — **every** offered outcome, positionally | ⛔ wrong |
- *
- * `claudeDecisionsFor` is a `.filter` over a fixed array, so the provider's order is preserved: on a
- * `Write` card index 1 is `allow_for_session`, and on a `Bash` card — where `031` refuses the narrow
- * grant precisely because the card cannot describe what it would cover — index 1 is
- * `allow_all_for_session`. `AttentionQueue.vue` drew each as a peer `<button class="request-decide">`
- * with one shared `data-cy` and `.deny` as the only style variant. ⛔ **Same row, same slot, same
- * styling: a person who has learned that the second button means _this conversation_ presses it on a
- * Bash card and grants any Bash command for the session.**
- *
- * ⚑ **Both tests were correct.** `claude-runtime.test.ts:4272` proves the runtime really ships the
- * wholesale grant to an opaque tool; `wide-grant.render.test.ts:72` proves the CARD holds the rule
- * structurally. **There were two consumers and only one was ever asked.**
- *
- * ## ⛔ The rule, and it is ONE rule
- *
- * `permission.ts` states it normatively — *"a UI must never present the two as the same choice"* —
- * and this is where that sentence becomes code the surfaces cannot each interpret for themselves.
- * **{@link permissionOffer} decides both halves together**: what belongs in the button row, in what
- * order, and which outcome is not a button in a row at all.
- *
- * ⚠️ **A second filter beside the first would have been the same defect with a longer fuse** — the
- * `238` lesson about two implementations of one fold, and `214` §3's lesson about the overview and
- * the card holding one fact apart. There is no second predicate here to drift.
- *
- * ## ⚑ What is deliberately NOT shared, so this file is not read as more than it is
- *
- * **The WORDS on the buttons.** The card says `Approve` / `Cancel turn`; the overview says `Allow` /
- * `Cancel`. `297` looked at that pair and ruled it *"real but a different defect"*, and it is: two
- * surfaces may legitimately address a reader differently, and nothing about the divergence can widen
- * a grant. What may not differ is which outcomes are peers — so composition is shared here and
- * vocabulary stays where it is drawn. ⚑ **Except the words that name how long a grant lasts**: the
- * conversation grant is {@link ALLOW_FOR_THIS_CONVERSATION} on every surface, so the card and Waiting
- * on you never name one choice two ways.
- * ⚑ **730 · R80 — except where an MCP tool call made the words one ruling**: both surfaces say
- * {@link ALLOW_ONCE} and {@link ALLOW_FOR_THIS_CONVERSATION} there (and {@link ALWAYS_ALLOW}, the
- * *Always allow* R95 added at `736`, withdrawing R80's *"never always"*, drawn since `739` on every
- * surface — {@link PLACE}); and a cancel that cannot stop the turn (R81) is {@link CANCEL_REQUEST} on
- * the card.
- * ⚑ **737 · and where an MCP SERVER asks** (`mcpServerAsks`, `728`): both surfaces say {@link ALLOW},
- * its CLI's word.
- *
- * ⚠️ **One word IS shared, because it names a consequence rather than a surface**:
- * {@link wideGrantLabel}. The card puts it on the button and, since `743` (`739` F-1, ruled), so do
- * the overview and the person's queue — until then the overview quoted it in a sentence saying where
- * that button was — three surfaces naming one grant, which is the thing that must not come apart.
+ * Decides once, for every permission surface (PermissionCard.vue and attention.ts), which
+ * offered outcomes are buttons in the row, in what order, and that allow_all_for_session is
+ * drawn apart from the row. Button words shared across surfaces are the constants in this file.
  */
 
-/**
- * The one wholesale outcome. Its own constant so the placement table below and the two sentences
- * that name it cannot drift onto different members of {@link PermissionOutcome}.
- */
 const WIDE = 'allow_all_for_session' as const satisfies PermissionOutcome
 
 /**
- * ⛔ **Where each outcome is drawn, and a `Record` so a NEW outcome does not compile until somebody
- * rules on it.**
- *
- * A number is a slot in the button row, in that order — the card's own `ORDER`, which is now the
- * overview's too, so the second button means the same thing on both surfaces whatever the provider
- * happens to list first — ⚠️ except on a `defaultToNo` ask (695), whose refusals lead in this same
- * order and its allowing answers follow. `'apart'` is *not a button in the row*: every surface draws
- * it after the row, under its own warning ({@link wideGrantWarning}) — ⚑ since `743` (`739` F-1,
- * ruled) *Waiting on you* and the person's queue as well as the card; until then they said where it was. ⚑ Since
- * `739` the wholesale grant is the only outcome that is `'apart'`.
- *
- * ⚠️ **The alternative — a plain `PermissionOutcome[]` of the row members — is what the card had,
- * and it is silent about the outcome it leaves out.** A sixth outcome added to the runtime's enum
- * would simply not render anywhere, which is `106`'s defect (a control the provider offered and no
- * surface draws) arriving without a build error. Here it is a type error in this file, which is the
- * only place that has an opinion.
+ * A Record so that a new PermissionOutcome does not compile until it is placed here.
+ * A number is the outcome's slot in the button row. 'apart' is never in the row: surfaces
+ * draw it after the row, with its own warning. permissionOffer puts refusals first on a
+ * defaultToNo ask.
  */
 const PLACE: Record<PermissionOutcome, number | 'apart'> = {
   allow: 0,
   allow_for_session: 1,
-  // 🔴 **739 · `736` F-1 — R95's *Always allow*, a button in the row on every surface**, after the
-  // conversation's grant and before the refusals — the Codex terminal's own order (*Allow* / *for
-  // this session* / *Always allow*, `736` §1), and the brief's roster (`2 * 5`). ⚑ `'apart'` is the
-  // wholesale grant's: EVERY use of a tool, whatever it is given — over a card that could not show
-  // all of what that covers (058, `031`) — under its own warning. *Always allow* keeps the provider's
-  // own rule for the ask, and the line under it names that rule and where it is kept
-  // ({@link keptGrantOf}). ⚠️ **One card where the two meet**: on Codex's MCP card the kept rule IS
-  // the whole tool, so the wider grant is the in-row one (`739` F-1; ruled — both on every surface,
-  // drawn since `743`). ⚠️ Each
-  // numbered entry stays alone on its line so the permission matrix smoke can read the outcomes.
+  // Keep each numbered entry on its own line: scripts/ui-live-smoke/step-82-setup.mjs reads
+  // the row outcomes from this table with a per-line regex.
   allow_always: 2,
   deny: 3,
   cancel: 4,
@@ -108,14 +29,9 @@ const PLACE: Record<PermissionOutcome, number | 'apart'> = {
 }
 
 /**
- * ⛔ **Whether pressing an outcome ALLOWS the request or REFUSES it** (487) — a `Record`, for
- * {@link PLACE}'s reason: a sixth outcome does not compile until somebody has ruled on which it is.
- *
- * ⚠️ **A second table rather than an import**, and the trade is measured. The runtime's
- * {@link ALWAYS_HONOURED} is the same two members, and a VALUE import of it drags zod into the
- * renderer bundle (`a-value-import-from-shared-costs-the-renderer-135kb`). ⛔ So the agreement is
- * ASSERTED instead of assumed: `the-card-nobody-could-answer.render.test.ts` §1 walks the schema's
- * own outcome list and fails if these two sets ever come apart.
+ * A Record so that a new outcome must be classed as allowing or refusing. Kept apart from the
+ * runtime's ALWAYS_HONOURED because a value import from there would pull zod into the renderer
+ * bundle. the-card-nobody-could-answer.render.test.ts checks that the two agree.
  */
 const SENSE: Record<PermissionOutcome, 'allows' | 'refuses'> = {
   allow: 'allows',
@@ -126,102 +42,67 @@ const SENSE: Record<PermissionOutcome, 'allows' | 'refuses'> = {
   cancel: 'refuses',
 }
 
-/** Whether pressing this outcome is a way to ALLOW the request — see {@link SENSE}. */
 export function outcomeAllows(outcome: PermissionOutcome): boolean {
   return SENSE[outcome] === 'allows'
 }
 
-/** The WHOLESALE grant, once a request offers one. */
 interface WideGrant {
   outcome: typeof WIDE
-  /** What it says, with the tool in it — see {@link wideGrantLabel} (and its R80 arm, which has none). */
   label: string
 }
 
 /** What every surface may draw for one permission request. */
 export interface PermissionOffer {
   /**
-   * The button ROW, in a stable order, containing only what the provider offered.
-   *
-   * ⛔ **The wholesale grant is never in here**, whatever the provider listed and in whatever order.
-   * That is the whole rule; see {@link wide} for where it goes instead.
+   * The offered outcomes in PLACE order (refusals first when primary is 'refuses').
+   * allow_all_for_session is never in the row; it is in wide.
    */
   row: PermissionOutcome[]
-  /**
-   * The wholesale grant this request offers, or null.
-   *
-   * ⚠️ **Null means the provider did not offer one — never "this surface would rather not show it".**
-   * A surface that chooses not to draw it still has to say so, because the grant exists and the
-   * relief it offers is real (`058`): silently dropping it would leave `Bash` — the tool with the
-   * worst approval fatigue and the reason the outcome exists — looking like a tool with no relief at
-   * all.
-   */
+  /** Null when the request does not offer allow_all_for_session. */
   wide: WideGrant | null
   /**
-   * 🔴 **695 · R36b — which KIND of answer is the card's default: the filled, first one.**
-   *
-   * `'allows'` everywhere except where the provider marked the ask `defaultToNo`, which makes it
-   * `'refuses'` — and then the row leads with the refusals, the card draws Approve OUTLINED rather
-   * than filled (Deny keeps the tint every Deny has), and *Waiting on you* stops dimming the refusals. ⚑ Decided
-   * here, beside the order, so the card's styling and *Waiting on you*'s row cannot come apart the way `299`
-   * found the grant's placement had.
+   * 'refuses' when the ask is marked defaultToNo (the row then leads with refusals and the card
+   * draws the allowing buttons unfilled), otherwise 'allows'. Decided here, next to the order, so
+   * surfaces style from one value.
    */
   primary: 'allows' | 'refuses'
 }
 
 /**
- * 🔴 **695 · the two marks a provider can put on an ask, as the request carries them** — the same two
- * optional fields `permission_request` carries (`events.ts`, `suppressAlwaysAllowRule` and
- * `defaultToNo`). A type rather than the event, so a caller holding a stored row passes it as is.
- * ⚑ **700 · and the provider's own reason for them** (`695` F-f), which rides a marked ask — and, since `720` (R73) a Codex command an exec-policy rule stopped carries it too, labelled `providerReasonFrom: 'a-policy-rule'`, which every surface draws as the provider's RULE since `725`.
+ * The optional fields of a permission_request event (events-requests.ts) that this module
+ * reads, so callers pass the stored request as is (PermissionCard and attention.ts pass
+ * item.request).
  */
 export interface AskMarks {
   readonly suppressAlwaysAllowRule?: true
   readonly defaultToNo?: true
-  /** 🔴 700 · `events.ts`'s `providerReason` — see {@link inTheProvidersWords}. */
   readonly providerReason?: string
   /**
-   * 🔴 **725 · R73 — `events.ts`'s `providerReasonFrom`**: `'a-policy-rule'` when {@link providerReason}
-   * is the provider's RULE (Codex's *"`<command>` requires approval: <rule text>"*, `720`), and absent
-   * on every other row — see {@link inItsRulesWords}.
+   * 'a-policy-rule' marks providerReason as the text of a Codex exec-policy rule, drawn with
+   * inItsRulesWords.
    */
   readonly providerReasonFrom?: 'a-policy-rule'
   /**
-   * 🔴 **730 · R80 — Codex's own approval before an MCP tool runs** (`events.ts`' `mcpToolCall`,
-   * carried since `723`): the server and the tool, which is all the grant's WORDS need. ⚑ Present
-   * only on the card Codex raised for a call of its own; ⛔ never inferred from a question's text —
-   * a server can send that text byte for byte (`723`'s `spoof` arm).
+   * Set only on a card Codex raised before running an MCP tool. The runtime takes the tool from
+   * Codex's own tool-call item, not from question text, because a server can send a form that
+   * looks like Codex's.
    */
   readonly mcpToolCall?: { readonly server: string; readonly tool: string }
 }
 
 /**
- * 🔴 **700 · `695` F-f — the provider's own reason for a marked ask, as a surface draws it** (a
- * Codex policy's rule, carried since `720`, is drawn by {@link inItsRulesWords} since `725`).
- *
- * ⚑ **Quoted and attributed, never restated.** The words are the provider's (the adapter cleaned them
- * of terminal codes and refused to carry our own hook's sentence as one), so they go between quotation
- * marks after a label that says whose they are. ⛔ **Like {@link GRANT_WITHHELD}, it does not name a
- * provider**: the field is on the neutral event.
+ * Quotes the provider's reason under a label instead of rewording it. Names no provider,
+ * because the field is on the provider-neutral event.
  */
 export function inTheProvidersWords(reason: string): string {
   return `The provider’s reason: “${reason}”`
 }
 
 /**
- * 🔴 **725 · R73 — a policy's own words, labelled as its RULE** (`709` F-5, ruled by the PM): Codex's
- * *"… requires approval: <rule text>"* is the provider's words, labelled as Codex's rule.
- *
- * ⚑ **The whole sentence, between the quotation marks, exactly as {@link inTheProvidersWords} draws a
- * reason** — the adapter cleaned it (`wordsForACard`) and carried it only when it names a rule.
- * ⚠️ **It is not split**: its head is the command in backticks, which is bytes the MODEL wrote, so a
- * crafted command can put its own *"requires approval: …"* first (`720` F-G) — and the rule text
- * cannot be cut off it here, because the carried sentence is whitespace-collapsed and the `action`
- * beside it is not. The quotation marks say where the provider's words begin and end; they do not
- * vouch for what the model put inside the command.
- *
- * ⚑ **The provider is NAMED where the surface knows it** — composed from {@link heldProviderName}, never
- * typed (`317`) — and is *the provider* where it does not (a card mounted without its conversation).
+ * Quotes the whole policy sentence and does not split it: its head is the command the model
+ * wrote, so a crafted command can contain its own "requires approval:". The quotation marks
+ * show where the provider's words start and end; they do not vouch for the command. Names the
+ * provider through heldProviderName when known, otherwise "The provider".
  */
 export function inItsRulesWords(rule: string, provider: Provider | null): string {
   return provider === null
@@ -229,54 +110,29 @@ export function inItsRulesWords(rule: string, provider: Provider | null): string
     : `${heldProviderName(provider) ?? 'The provider'}’s rule: “${rule}”`
 }
 
-/** 🔴 725 · R44 — who said it, where a surface cannot name the agent. */
+/** Who is quoted when a surface has no name for the agent. */
 export const THE_AGENT = 'The agent'
 
 /**
- * 🔴 **725 · R44 — what the MODEL wrote on a card, as its agent's words** (`704` H-4/H-5, ruled by
- * the PM): *"words the MODEL wrote that reach a card are the agent's, drawn under the agent's name;
- * never unlabelled, never the provider's."*
- *
- * ⚑ **Quoted and attributed, never restated** — {@link inTheProvidersWords}' form, with the agent's
- * name where the provider's label is. The name is the one this app gives the conversation's own
- * agent (`agentName`); ⚠️ where a surface has none it says {@link THE_AGENT}, the absence said out
- * loud rather than an identity invented.
- *
- * ⛔ **Never the disclosure of what Allow runs** (`181`) and never a scope line
- * (`permission.ts`): a sentence the agent wrote ABOUT the command or the access, drawn beside them.
- * ⛔ **And only off the field that names its author** (`agentReason`): a row written before `709`
- * carries the same words unlabelled in `permission.reason`, with no author recorded, and is drawn
- * as it was.
+ * Words the model wrote (the request's agentReason), quoted under the agent's name (THE_AGENT
+ * when there is none), in the same form inTheProvidersWords uses for the provider.
  */
 export function inTheAgentsWords(name: string | null, words: string): string {
   return `${name ?? THE_AGENT} says: “${words}”`
 }
 
 /**
- * 🔴 **695 · R36a — why a card offers nothing for the rest of the conversation, when the provider
- * said so.** ⚑ The offer already obeys the mark — the adapter withholds both session grants — so
- * this sentence explains an absence; it grants and refuses nothing. ⛔ **It does not name a
- * provider**: the mark is on the neutral event, and naming one here would be a claim about which
- * adapter can raise it that nothing checks.
- * 🔴 **743 · `739` F-8's word** — *for the rest of this conversation*, the span the two grants it
- * explains the absence of say on their buttons (it said *session*).
+ * Explains why no conversation grant is offered on an ask the provider marked
+ * suppressAlwaysAllowRule (the runtime withholds the session grants). Names no provider,
+ * because the mark is on the neutral event.
  */
 export const GRANT_WITHHELD = 'Only one-time approval is available.'
 
 /**
- * 🔴 **695 · R36 — what the provider's marks SAY on a surface, from ONE function for every surface.**
- *
- * ⚑ The card and *Waiting on you*'s row both draw these, and `299` is why they read one function rather than
- * two predicates: a sentence one surface drew and the other did not would be the same fact held apart.
- *
- * ⛔ **`grantWithheld` follows the OFFER as well as the mark.** The sentence explains an absence, so it
- * is drawn only where the absence is real — a marked card that still offered a session grant (no
- * producer does, today) would otherwise say *"nothing here allows it for the rest of this conversation"*
- * beside a button that does. `defaultIsNo` follows the offer's own {@link PermissionOffer.primary}.
- * ⚑ **700 · `providerReason` is the provider's own reason**, whenever the request carries one —
- * {@link inTheProvidersWords} — ⚑ **and, since `725` (R73), its RULE where the request says so**
- * (`providerReasonFrom: 'a-policy-rule'`) — {@link inItsRulesWords}, naming `provider` where the
- * caller knows it.
+ * Used by both PermissionCard and attention.ts. grantWithheld appears only when the offer has
+ * neither allow_for_session in the row nor a wide grant, because the sentence explains an
+ * absence. defaultIsNo follows offer.primary. providerReason is drawn
+ * as the provider's rule when providerReasonFrom is 'a-policy-rule', otherwise as its reason.
  */
 export function whatTheMarksSay(
   marks: AskMarks,
@@ -300,99 +156,64 @@ export function whatTheMarksSay(
 }
 
 /**
- * 🔴 **695 · R36b — why Deny comes first on this card.** The provider's own words for the mark are
- * *"must not be approvable by a single stray keystroke"* (`sdk.d.ts:263-267`).
+ * Shown when the ask is marked defaultToNo (offer.primary 'refuses'), to explain why the
+ * refusals come first.
  */
 export const DEFAULT_IS_NO = 'Provider recommends declining.'
 
 /**
- * 🔴 **730 · R80, ruled by the PM** (`720` F-A): *"When Codex asks to run an MCP tool, a person sees
- * it. A card naming the server, the tool and the parameters, with Allow once, Allow for this
- * conversation (when Codex offers `session`) and Deny. ⛔ Never always."* — its two words.
- * ⚑ **`736` · R95 withdrew the *"never always"***: the runtime now offers the Codex terminal's
- * *Always allow* (`allow_always`) beside these, drawn since `739` as {@link ALWAYS_ALLOW}.
- *
- * ⚑ **Each is what the answer does, measured** (`723` §1): *Allow once* — the tool ran, and the next
- * call was asked again; *Allow for this conversation* — the same tool with different parameters ran
- * with no ask, and another tool of the same server was asked again (`allow_all_for_session`, the
- * tool's grant whatever it is given).
+ * ALLOW_ONCE is allow's button word on a Codex MCP tool card. ALLOW_FOR_THIS_CONVERSATION is
+ * allow_for_session's word on every surface and the MCP wholesale grant's label
+ * (wideGrantLabel).
  */
 export const ALLOW_ONCE = 'Allow once'
 export const ALLOW_FOR_THIS_CONVERSATION = 'Allow for this conversation'
 
-/**
- * 🔴 **739 · `737` F-5 — what Codex's MCP card reads back after {@link ALLOW_ONCE}**: what was
- * granted and for how long, in its button's word — the tool ran, once, and the next call is asked
- * again (`723` §1, measured). ⛔ Never *Approved*, a word no button on that card says.
- */
+/** What an answered MCP tool card reads back after Allow once, in its button's word. */
 export const ALLOWED_ONCE = 'Allowed once'
 
 /**
- * 🔴 **739 · `736` F-1 — R95's *Always allow*, the word on its button on every surface**: the Codex
- * terminal's own (`736` §1: *Allow* / *for this session* / *Always allow*) and R95's. ⚑ What it keeps
- * and where is said under it, off the wire ({@link keptGrantOf}), never in the word.
+ * allow_always's button word on every surface. What it keeps, and where, is said separately
+ * (keptGrantOf / keptGrantSaid).
  */
 export const ALWAYS_ALLOW = 'Always allow'
 
-/**
- * 🔴 **730 · R81 — the card's word for a Cancel that asks no turn to stop** (`cancelStopsNothing`):
- * *"the request is cancelled"* — never `Cancel turn`, which is what the press does everywhere else.
- */
+/** Cancel's word on a card marked cancelStopsNothing, where pressing it stops no turn. */
 export const CANCEL_REQUEST = 'Cancel request'
 
-/** 🔴 **730 · R80 — the card's kind, where Codex asks before an MCP tool runs** (not *command*). */
+/** The kind chip on a card carrying mcpToolCall, in place of request.kind. */
 export const MCP_TOOL_KIND = 'MCP tool'
 
-/**
- * 🔴 **737 · `728` — the card's kind where an MCP SERVER asks the person** (`mcpServerAsks`) on a
- * PERMISSION card — a server's zero-field form, and the url and `openai/form` cards Codex also marks
- * — not *command* (`730` F-9). ⚠️ A server's form WITH fields is a question card (`UserInputCard`),
- * which draws no kind chip. ⚑ It interpolates nothing: the server is named in the runtime's own
- * first sentence on the card, and its name reaches the renderer uncleaned (`737` GAP).
- */
+/** The kind chip on a permission card an MCP server raised (mcpServerAsks). */
 export const MCP_SERVER_KIND = 'MCP server'
 
 /**
- * 🔴 **737 · `728` — the word on a server form's Allow, as the CLI draws it** (`728` §2: Codex's
- * terminal UI shows a server's zero-field form as *Allow* / *Deny* / *Cancel*) — and the word the
- * overview has always drawn for `allow` (`attention.ts`' `OUTCOME_LABEL`), so the card, *Waiting on you* and
- * the person's queue say one word for the one answer a server is told.
+ * Allow's word on a server's card and in attention.ts's OUTCOME_LABEL, so the surfaces share
+ * one word.
  */
 export const ALLOW = 'Allow'
 
 /**
- * Allow tells the server `accept` when the person says they opened the URL shown on the card. BroBot does not open it or verify that they did.
+ * Allow's word on a server card that shows a link for the person to open. The press sends the
+ * server accept.
  */
 export const I_OPENED_IT = 'I opened it'
 
 /**
- * What the wholesale grant says, with the tool in it.
- *
- * The tool name comes from `request.action` — the backend's word for what is being asked about —
- * rather than being written here: the renderer does not know what tools exist, and a hardcoded
- * `Bash` would be it deciding.
- *
- * ⚑ **730 · R80 — except on Codex's MCP tool card**, where the label is the ruling's own
- * {@link ALLOW_FOR_THIS_CONVERSATION} and names no tool: the tool and its server are in the warning
- * beside it ({@link mcpToolGrantCovers}) and in the line under it ({@link mcpToolGrantDoes}).
+ * The tool name comes from request.action because the renderer does not know which tools
+ * exist. On an MCP tool card the label is ALLOW_FOR_THIS_CONVERSATION and names no tool; the
+ * warning (mcpToolGrantCovers) names the tool and server.
  */
 export function wideGrantLabel(action: string, marks: AskMarks = {}): string {
-  // ⚑ 730 · R80 — Codex's MCP tool grant FOR THE CONVERSATION, in the ruling's own words (the
-  // *Always allow* the runtime offers beside it since `736` is `allow_always`, another outcome).
   if (marks.mcpToolCall !== undefined) return ALLOW_FOR_THIS_CONVERSATION
-  // 🔴 **739 · `730` F-1's reason, on the button** — it said *"Always allow <tool> this session"*,
-  // and since R95 *Always allow* is the grant that OUTLIVES the conversation ({@link ALWAYS_ALLOW}),
-  // drawn beside this one on a card that offers both. ⚑ This grant ends with the conversation, so
-  // it says so — in {@link ruleSaid}'s own words for a whole-tool rule (*every <tool> call*).
+  // Says "for this conversation" so it cannot be confused with Always allow, which outlives the
+  // conversation.
   return `Allow every ${action} call for this conversation`
 }
 
 /**
- * 🔴 **730 · R80 — who asks, on the card Codex raised before an MCP tool runs.** ⚑ The provider is
- * NAMED where the surface knows it — composed from {@link heldProviderName}, never typed (`317`) — and
- * is *the provider* where it does not. ⛔ **Only on a card carrying `mcpToolCall`**: a request a
- * server makes on its own is the server asking, never Codex (`730` §2) — ⚑ since `728` that card
- * carries `mcpServerAsks` and is drawn as {@link MCP_SERVER_KIND}, in the server's own words (`737`).
+ * Who asks, on a card Codex raised before running an MCP tool. Names the provider when known,
+ * otherwise "The provider".
  */
 export function mcpToolAsker(provider: Provider | null): string {
   const who = (provider === null ? undefined : heldProviderName(provider)) ?? 'The provider'
@@ -400,17 +221,16 @@ export function mcpToolAsker(provider: Provider | null): string {
 }
 
 /**
- * ⚑ **730 review · the tool as a sentence names it** — *this tool* where the adapter could not clean
- * its name (`aToolApprovalCard`: `wordsForACard(approval.tool) ?? ''`), never an empty gap.
+ * The runtime sends '' when it could not clean the tool name (server-requests.ts); that reads
+ * as "this tool".
  */
 function theMcpTool(call: { readonly tool: string }): string {
   return call.tool === '' ? `this tool` : call.tool
 }
 
 /**
- * What the conversation's grant for an MCP tool covers, said before it is pressed: the same tool,
- * whatever it is given, and nothing of the server's other tools. It never says the rest is asked
- * about: Codex runs some tools its server marks as harmless with no ask at all.
+ * Says what the grant covers (this tool, any input, this conversation). It does not claim the
+ * server's other tools will still be asked: Codex may run some without asking.
  */
 export function mcpToolGrantCovers(call: {
   readonly server: string
@@ -420,30 +240,16 @@ export function mcpToolGrantCovers(call: {
 }
 
 /**
- * 🔴 **730 review · R80 — the line under the conversation's grant on the MCP card**, in place of
- * `PERMISSION_EFFECTS`' *"anything of this kind"*: beside a chip that says *MCP tool*, that read as
- * every MCP tool, and the grant is one tool of one server.
+ * The line under the conversation grant on an MCP tool card. It names the one tool and server
+ * so it does not read as every MCP tool.
  */
 export function mcpToolGrantDoes(call: { readonly server: string; readonly tool: string }): string {
   return `allows every call to ${theMcpTool(call)} on ${call.server}, with any input, for this conversation`
 }
 
 /**
- * 🔴 **743 · the wholesale grant's own warning, on EVERY surface that offers the grant** (058: the one
- * control that explains itself before it can be pressed).
- *
- * ⚑ **`739` F-1, ruled by the PM** (2026-09-27): *"a surface that offers the choices offers ALL of
- * them. Where Always allow is a one-click answer (Home, the person's queue), Allow for this
- * conversation is too. Neither is card-only while the other is not."* So *Waiting on you* and the person's
- * queue offer this grant as a one-click answer, after the row (the card draws it below the row), and
- * draw this warning with it — one function, so the three surfaces cannot word it three ways.
- * ⚠️ **Until `743` they said instead that it was not offered there** (`wideGrantElsewhere`, 299 §1:
- * *"… is not offered here — … lives on the card. Open it to grant that."*), which the ruling made
- * false.
- *
- * ⚑ The MCP arm is {@link mcpToolGrantCovers} (R80: the tool, whatever it is given, and not the
- * server's other tools). ⚑ **`739` F-8 — the other arm says *"for this conversation"***, the words on
- * its button ({@link wideGrantLabel}); it said *"for the rest of this session"* until `743`.
+ * The warning drawn with the wholesale grant, as one string (attention.ts). The card draws the
+ * same text from wideGrantWarningParts and mcpToolGrantCovers.
  */
 export function wideGrantWarning(action: string, marks: AskMarks = {}): string {
   const call = marks.mcpToolCall
@@ -453,9 +259,8 @@ export function wideGrantWarning(action: string, marks: AskMarks = {}): string {
 }
 
 /**
- * 🔴 **743 · the plain arm of {@link wideGrantWarning}, in three parts** — so the card can set its
- * REACH in bold (058: *"any … command"* and *"not just this one"* are what a person has to take in
- * before pressing it) while *Waiting on you* and the person's queue draw the same sentence whole.
+ * Split so the card can set the reach in bold; wideGrantWarning joins the parts for surfaces
+ * that draw it whole.
  */
 export function wideGrantWarningParts(action: string): {
   readonly lead: string
@@ -469,17 +274,12 @@ export function wideGrantWarningParts(action: string): {
   }
 }
 
-/** 🔴 743 · what a settled card that granted nothing says in its `persistence` row. */
+/** A settled card's persistence row when its answer granted nothing. */
 const NOTHING_GRANTED = 'nothing granted'
 
 /**
- * 🔴 **743 · `739` F-7 — what a SETTLED card's `persistence` row says: how long its ANSWER grants
- * for**, never the offer's summary. ⛔ `scope.persistence` is the widest thing the card COULD grant
- * (`persistenceOf`), so a card answered *Allow once* read *always* under its own *Allowed once*.
- *
- * ⚑ A `Record`, for {@link PLACE}'s reason: a new outcome does not compile until somebody has said
- * how long it grants for. ⚑ In the offer's own words (`once` / `session` / `always`); a refusal
- * granted nothing, and says so.
+ * A settled card shows how long its answer granted for, not scope.persistence, which is the
+ * widest thing the card could grant. A Record so a new outcome must be mapped.
  */
 const GRANTED_FOR: Record<PermissionOutcome, GrantedFor> = {
   allow: 'once',
@@ -490,97 +290,42 @@ const GRANTED_FOR: Record<PermissionOutcome, GrantedFor> = {
   cancel: NOTHING_GRANTED,
 }
 
-/** 🔴 743 · a settled card's `persistence`: the offer's own three words, or {@link NOTHING_GRANTED}. */
 export type GrantedFor = 'once' | 'session' | 'always' | typeof NOTHING_GRANTED
 
-/**
- * 🔴 **743 · `739` F-7 — how long an answer granted for** ({@link GRANTED_FOR}), or
- * {@link NOTHING_GRANTED} for a card that closed with no answer at all.
- */
+/** Null (a card that closed with no answer) is NOTHING_GRANTED. */
 export function grantedFor(outcome: PermissionOutcome | null): GrantedFor {
   return outcome === null ? NOTHING_GRANTED : GRANTED_FOR[outcome]
 }
 
 /**
- * 🔴 **What a surface says when a request offers no way to ALLOW it** (487, `483`'s repair 1).
- *
- * ## ⛔ The sentence this replaces said the opposite of what happened
- *
- * `PermissionCard` said *"The provider offered no decisions for this request."* on every card
- * whose offer came back empty. ⚠️ **On the branch `483` traced as reachable the provider offered
- * plenty** — BroBot withheld every positive because the grant riding along with the command could
- * not be displayed faithfully. ⛔ **A claim drawn as an observation about someone else** is
- * criterion 18's shape, and this is it on a card.
- *
- * ## ⚑ Three reasons, because there are three and they are not the same fact
- *
- * ⛔ **Keyed by the adapter's own word, so a fourth reason does not compile until somebody writes
- * its sentence** — `PLACE`'s device above, applied to copy rather than to placement. The word is
- * what crosses the wire; the sentence is made here, which is `persons-queue.ts`'s rule and the
- * reason a string never travels.
- *
- * ⚠️ **Not one of them names the shape that could not be described.** That is the whole reason
- * the positives were withheld, and a sentence that leaked it through the refusal would hand back
- * exactly what withholding them was for.
- *
- * ⚑ **Every one of them ends with what a person can still do**, because after 487 there is always
- * something: both refusals are on the card whatever the request offered.
+ * Keyed by the runtime's NoPositiveBecause word, so a new reason does not compile until it has
+ * a sentence. The sentences do not name the shape that could not be described, and each ends
+ * with what the person can still do (decline).
  */
 const NO_POSITIVE_SAYS: Record<NoPositiveBecause, string> = {
   'could-not-describe-the-grant': 'Approval scope unavailable. You can decline.',
-  // ⚠️ **It does NOT say an accept was offered** (corrected by this dispatch's own review).
-  // `outcomeOfCodexDecision` returns null for the network-amendment accept (the exec-policy one is
-  // `allow_always` since `736`) AND for any value it
-  // does not recognise, so a list of `['decline','cancel','somethingNew']` reaches this word — and
-  // whether that third token was an accept is precisely what this app could not read.
   'could-not-represent-the-answers': 'Approval options unavailable. You can decline.',
   'none-was-offered': 'No approval option offered. You can decline.',
 }
 
-/**
- * ⛔ **The sentence for one reason** — a function rather than the `Record`, so no caller can
- * rewrite the copy three surfaces read.
- */
 export function noPositiveSays(because: NoPositiveBecause): string {
   return NO_POSITIVE_SAYS[because]
 }
 
 /**
- * ⚠️ **What a surface says when a request offers NOTHING AT ALL and does not say why** (487).
- *
- * ⛔ **Every producer this app owns now publishes the two refusals** — see `publishedOffer` — and
- * says why when it withholds the positives. ⚑ **This component still renders events off the
- * WIRE**: a ledger replayed from before that change, or an adapter this window has never met, can
- * carry an offer with nothing in it and no reason beside it. 🔴 **A surface may not invent the
- * refusals for one.** The floor is a promise about the gate that will answer, and this window
- * cannot see which gate that is; drawing a Deny that the far side may not honour is the same
- * class of lie as drawing an Allow it will reject.
- *
- * ⚠️ **And it does not say who.** The old copy said *the provider* offered nothing; nothing here
- * knows that, which is exactly how the sentence came to be false.
+ * For a request off the wire that offers nothing and gives no reason (for example a replayed
+ * older ledger or an unknown adapter). A surface must not add refusals the far side may not
+ * honour, and the sentence names no one.
  */
 export const NO_ANSWER_ON_THIS_REQUEST = 'No answers offered.'
 
 /**
- * ⚠️ **What a surface says when a request can only be REFUSED and does not say why** (487).
- *
- * ⛔ **This arm exists because the first draft tested for an EMPTY row and that was the wrong
- * question** (found by this dispatch's own review). A ledger persisted before 487 can hold a
- * Codex command approval whose provider list was `['decline','cancel']` — two refusals, no
- * positive, and no reason field, because the field did not exist yet. ⚠️ **On an empty-row test
- * that request falls through to silence**, and the overview then drew *"Open it before you allow it"*
- * over a card with no Allow on it: `483`'s defect, surviving the repair, on replayed data.
- *
- * ⚑ **It does not guess at a reason.** The request did not record one and this window cannot
- * derive it, so the sentence says only what it can see and what a person can still do.
- *
- * ⚑ **739 · a Codex command whose only accept is its *don't ask again for commands that start with
- * …*** (`allow_always`) is no longer a case: since `739` that answer is drawn, so the card offers a
- * way to allow it (from `736` until `739` a sentence said BroBot did not offer that choice yet).
+ * For a request whose row has only refusals and no reason word (for example an older stored
+ * request). It states only what is visible and what the person can still do.
  */
 export const NO_REASON_ON_THIS_REQUEST = 'Can’t allow this one. You can still refuse.'
 
-/** ⛔ **Why nothing on a card can ALLOW its request**, and the sentence that says so. */
+/** Why nothing on a card can allow its request, and the sentence that says so. */
 export interface NoWayToAllow {
   /**
    * The adapter's own word, or one of the two residuals for a request that carried none — kept
@@ -592,29 +337,16 @@ export interface NoWayToAllow {
 }
 
 /**
- * ⛔ **Whether a request offers a way to allow it, and what to say when it does not** (487).
- *
- * ## 🔴 The question is *is there a POSITIVE*, and the first draft asked something else
- *
- * ⚠️ **It read the adapter's word first and tested the row for EMPTINESS**, and both halves were
- * wrong (found by this dispatch's own review):
- *
- *  - ⛔ **A word with a positive beside it** — reachable off any event this window did not build,
- *    and off the double — rendered *"BroBot is offering no way to allow this"* directly above a
- *    live Approve button. The two fields are independent on the wire and nothing cross-checks
- *    them, so the OFFER has to be the thing that decides, and the word only says why.
- *  - ⛔ **A pre-487 ledger row offering `['deny','cancel']` and no reason** is not an empty row,
- *    so it fell through to silence — and Home kept telling a person to open it and allow it. That
- *    is the defect this dispatch exists to remove, surviving on replayed data.
- *
- * ⚑ **So: the offer decides WHETHER, and the word decides WHY.** Three answers, and the first is
- * the only one that can be read off the buttons a person can actually see.
+ * The offer decides whether there is a way to allow (an allowing outcome in the row, or a wide
+ * grant), because the reason word and the offer are independent on the wire. The word only
+ * picks the sentence. With no word, an empty row and a refusals-only row get the two residual
+ * sentences.
  */
 export function noWayToAllow(
   because: NoPositiveBecause | undefined,
   offer: PermissionOffer,
 ): NoWayToAllow | null {
-  // ⛔ **The wholesale grant is a way to allow**, even though it is never in the row (299 §1).
+  // The wholesale grant is a way to allow even though it is never in the row.
   if (offer.wide !== null || offer.row.some(outcomeAllows)) return null
   if (because !== undefined) return { why: because, says: noPositiveSays(because) }
   return offer.row.length === 0
@@ -623,21 +355,10 @@ export function noWayToAllow(
 }
 
 /**
- * What may be drawn for this request, from a dashboard and from the card.
- *
- * Takes the offered outcomes, the action and the request's two {@link AskMarks} (695) rather than
- * the whole request, so the two callers can pass what they have — the overview walks a fold item,
- * the card holds a computed — and so this cannot reach for anything else about the session and
- * become a second opinion about it.
- *
- * ⚠️ **The provider's ORDER is discarded, deliberately.** `availableDecisions` arrives in whatever
- * order the adapter's own filter produced, and "whatever the adapter listed first" is not a fact
- * about what a reader should press first. Sorting by {@link PLACE} is what makes the second button
- * the same choice on every card and on every surface — ⚠️ except a `defaultToNo` ask, whose
- * refusals lead in {@link PLACE} order (695 · R36b).
- *
- * An outcome offered twice is drawn once: the row is built from the placement table, not from the
- * provider's array, so a duplicate cannot become a duplicate button.
+ * Takes the outcomes, action and marks rather than the whole request, so the overview and the
+ * card can each pass what they hold. Ignores the provider's order and sorts by PLACE so a slot
+ * means the same choice on every surface; a defaultToNo ask puts refusals first. Built from
+ * PLACE's keys, so a duplicate offer gives one button.
  */
 export function permissionOffer(
   available: readonly PermissionOutcome[],
@@ -648,8 +369,8 @@ export function permissionOffer(
   const placed = (Object.keys(PLACE) as PermissionOutcome[])
     .filter((outcome) => offered.has(outcome) && typeof PLACE[outcome] === 'number')
     .sort((a, b) => (PLACE[a] as number) - (PLACE[b] as number))
-  // ⚑ 695 · R36b: a `defaultToNo` ask leads with its refusals, in their own stable order — the
-  // allowing answers keep theirs, after. Nothing is added or dropped; only the order moves.
+  // A defaultToNo ask leads with its refusals; nothing is added or dropped, only the order
+  // changes.
   const refusesFirst = marks.defaultToNo === true
   const row = refusesFirst
     ? [...placed.filter((one) => !outcomeAllows(one)), ...placed.filter(outcomeAllows)]
@@ -662,34 +383,11 @@ export function permissionOffer(
 }
 
 /**
- * 🔴 **The permission value that crosses the wire, built HERE and nowhere else** (473, from `469`).
- *
- * ⛔ **It was written twice, and only one copy was safe.** `PermissionCard` had this switch; the
- * overview's `answerFor` returned `decision.decision` — the object it was handed — and
- * `createPersonsQueue` keeps its world in a deep `ref`, so by the time a person pressed **Deny** on
- * a spawned child's card that object was a Vue reactive `Proxy`. 🔴 **Electron cannot
- * structured-clone one**, so `ipcRenderer.invoke` rejected before `ipcMain` saw the call: the child
- * ledger held zero `user_decision` rows, the provider stayed `waiting_permission`, and the window
- * drew the card as settled. ⚠️ **The card's copy was never wrong** — which is exactly why a second
- * copy was the defect: one producer held the rule and the other never learned it.
- *
- * ⚑ **A fresh literal per outcome, and every field of it is written here.** That is standing rule
- * 2's question answered on both halves — this builds the outer object, and there is no field it did
- * not build — so a `Proxy` cannot survive the way in however reactive the caller's state is.
- *
- * ⛔ **No `updatedInput` and no deny `message`, deliberately.** Both are edits to what will RUN, and
- * a surface that sends one has to be showing what it is editing (071). ⚠️ **No surface in this app
- * sends either today** — `PermissionCard` has no field to type into, and this sentence used to say
- * it rewrote a request "through its own form", which is a form that does not exist (found by this
- * dispatch's own review). Every answer this app sends is the bare outcome. ⚠️ **A producer
- * that needs to send an edit adds the field HERE**, where the copy it needs is one function rather
- * than one per surface — `the-press-that-cloned-nothing.test.ts` §4 walks the whole renderer for a
- * second construction, and §9 of `the-bridge-that-clones-nothing.test.ts` lists the producers of
- * every handed-over verb.
- *
- * ⚠️ **A `Record` would not do**, unlike {@link PLACE} above: the two outcomes that carry an
- * optional field are different SHAPES of {@link PermissionDecision}, so the exhaustiveness has to
- * come from the switch narrowing the discriminant. A sixth outcome still fails to compile here.
+ * Builds a fresh literal per outcome, so a Vue reactive Proxy from caller state never reaches
+ * ipcRenderer.invoke, which cannot structured-clone one. Sends no updatedInput or deny
+ * message: a surface that sends one must show what it edits. A switch rather than a Record,
+ * because allow and deny are different shapes of PermissionDecision; a new outcome fails to
+ * compile here.
  */
 export function permissionDecisionFor(outcome: PermissionOutcome): PermissionDecision {
   switch (outcome) {
@@ -713,13 +411,9 @@ type GrantRules = NonNullable<
 >
 
 /**
- * 🔴 **739 · `726` F-14 — a Claude rule for reading ONE folder, in the words its CLI shows**: the
- * interactive CLI's own row for that ask is *"allow reading from <dir>"* (`736` §1, measured), and
- * the rule the SDK suggests is `Read(//<dir>/**)`. ⚠️ **Only the `//` form is a folder named from
- * the root** — a single `/` is relative to the settings file and a bare path to the working folder
- * (Claude's rule syntax), so nothing else is turned into a folder here. ⛔ **And it names no
- * subfolder**: measured was a second file in that folder read unasked and a file in another folder
- * asked (`736`'s loopback), nothing deeper — so the rule itself is kept beside the words.
+ * Matches Claude's Read(//<dir>/**) rule. Only the // form names a folder from the root (a
+ * single / is relative to the settings file, a bare path to the working folder), so only it is
+ * said as "reading from <dir>", with the rule kept beside the words.
  */
 const A_FOLDER_FROM_THE_ROOT = /^\/\/(.+)\/\*\*$/
 
@@ -730,40 +424,34 @@ const A_COMMAND_PREFIX = /^(.*\S)(?: \*|:\*)$/
 function ruleSaid(rule: GrantRules[number], cwd?: string): string {
   switch (rule.kind) {
     case 'tool': {
-      // 🔴 739 · `726` F-14 — see {@link A_FOLDER_FROM_THE_ROOT}.
       const folder = rule.tool === 'Read' ? A_FOLDER_FROM_THE_ROOT.exec(rule.content ?? '') : null
       if (folder !== null) return `reading from /${folder[1]} (${rule.tool}(${rule.content}))`
-      // ⚑ 739 · a rule keyed by server and tool (Codex's `mcp_servers.<server>.tools.<tool>`)
-      // names its server, as the MCP card's own warning does.
       const on = rule.server === undefined ? '' : ` on ${rule.server}`
-      // ⚑ 739 review — a server's tool the adapter could not clean is *this tool*, as
-      // {@link theMcpTool} says it, never an empty gap.
+      // An empty tool name on a server's rule reads "this tool", as in theMcpTool.
       if (rule.server !== undefined && rule.tool === '') {
         return rule.content === undefined
           ? `every call to this tool${on}`
           : `this tool (${rule.content})${on}`
       }
       if (rule.content === undefined) return `every ${rule.tool} call${on}`
-      // ⚑ A rule ending in ` *` or `:*` covers a command with any further arguments: said in Codex's
-      // prefix rule's words, with the rule itself beside them.
+      // A rule ending in ' *' or ':*' is said as "commands starting with ...", the same words as a
+      // command-prefix rule, with the rule itself beside them.
       const prefix = A_COMMAND_PREFIX.exec(rule.content)
       return prefix !== null
         ? `commands starting with ${prefix[1]} (${rule.tool}(${rule.content}))${on}`
         : `${rule.tool}(${rule.content})${on}`
     }
     case 'mode':
-      // 🔴 **739 · review — what *accept edits* was measured to cover**: the next edit in the
-      // conversation's folder ran unasked and one outside it was asked (`736`'s loopback,
-      // `claude-runtime.ts`' `sessionGrantOf`). ⛔ It said *"every file edit"*.
+      // acceptEdits covers edits inside the working folders, so it is not said as "every file
+      // edit".
       return rule.mode === 'acceptEdits'
         ? 'edits in its working folders, without asking'
         : rule.mode === 'bypassPermissions'
           ? 'every action, without asking'
           : `${rule.mode} mode`
     case 'directory':
-      // 🔴 **740 · R99 (`736` F-9)** — an `rm`'s grant is its FOLDER (the interactive CLI's own
-      // choice), which is the folder the conversation already works in: it adds nothing, and the same
-      // `rm` is asked again (measured, K1). ⛔ *"working in <cwd>"* alone promised coverage it lacks.
+      // A directory rule for the conversation's own folder adds nothing, so the words say the
+      // person is still asked.
       return sameFolder(rule.path, cwd)
         ? `working in ${rule.path} (its current folder; you’re still asked)`
         : `working in ${rule.path}`
@@ -773,25 +461,22 @@ function ruleSaid(rule: GrantRules[number], cwd?: string): string {
 }
 
 /**
- * 🔴 **739 · a grant's rules in {@link ruleSaid}'s words** — for a surface that holds the rules a
- * press installed and no scope to read them off (the kept list, `standing-grants.ts`).
+ * For surfaces that hold installed rules without a request scope (KeptRules.vue,
+ * standing-grants.ts).
  */
 export function grantRulesSaid(rules: GrantRules, cwd?: string): string {
   return rules.map((rule) => ruleSaid(rule, cwd)).join('; ')
 }
 
 /**
- * 🔴 **739 · `726` F-14 — what the conversation grant a card draws covers, as ONE list of rules**
- * (`scope.grants.allow_for_session`), or `null` when the grant is not offered or carries no rules
- * to say. ⚑ The line under its button on every surface ({@link covers} on the decision) and the
- * card's and *Waiting on you*'s disclosure ({@link conversationGrantSaid}) read it, so the three cannot say two
- * things. ⚠️ **Absent is not "nothing"** (`permission.ts`): a card with no rules — every Codex card,
- * every row before `736` — keeps the line that says the provider's own rule without naming it.
+ * The allow_for_session rules in words, read by the line under that button (PermissionCard,
+ * attention.ts) and by conversationGrantSaid. Null when allow_for_session is not offered or
+ * carries no rules; surfaces then fall back to a line that does not name the rule.
  */
 export function conversationGrantCovers(scope: {
   readonly availableDecisions?: readonly string[]
   readonly grants?: PermissionRequestEvent['scope']['grants']
-  /** ⚑ 740 · the conversation's folder — a grant of it adds nothing, and says so. */
+  /** The conversation's folder; a directory rule for it is said as adding nothing. */
   readonly cwd?: string
 }): string | null {
   if (!(scope.availableDecisions ?? []).includes('allow_for_session')) return null
@@ -808,16 +493,13 @@ function sameFolder(a: string, b: string | undefined): boolean {
 }
 
 /**
- * 🔴 **736 · R94 — *"The card's words say what the rule covers"*, for the conversation grant a card
- * DRAWS.** Since R94 that grant is the provider's own rule for the ask, which can be much wider than
- * the one action — an edit's is *every edit* — so the line is built from the rules the button installs
- * (`scope.grants.allow_for_session`, {@link conversationGrantCovers}), one derivation for the card and
- * for *Waiting on you*. `null` when the grant is not offered, or carries no rules to say.
+ * allow_for_session installs the provider's own rule for the ask, which can be wider than the
+ * one action, so the line lists the rules it installs. Null as in conversationGrantCovers.
  */
 export function conversationGrantSaid(scope: {
   readonly availableDecisions?: readonly string[]
   readonly grants?: PermissionRequestEvent['scope']['grants']
-  /** ⚑ 740 · the conversation's folder — a grant of it adds nothing, and says so. */
+  /** The conversation's folder; a directory rule for it is said as adding nothing. */
   readonly cwd?: string
 }): string | null {
   const covers = conversationGrantCovers(scope)
@@ -825,22 +507,11 @@ export function conversationGrantSaid(scope: {
 }
 
 /**
- * 🔴 **739 · `736` F-1 — what *Always allow* keeps, where, and what else it installs**, read off the
- * wire and never typed: `740` moves WHERE a Claude rule is kept (R99), and this prints whatever file
- * the request names, so it flows through with no redraw.
- *
- *  - `rules` — `scope.grants.allow_always`, in {@link ruleSaid}'s words; `null` where the request did
- *    not name them (⚠️ absent is not "nothing", `permission.ts`).
- *  - `file` — `scope.grants.alwaysFile`, verbatim; `null` where the request did not say.
- *  - `alsoForThisConversation` — the conversation grant's rules that the kept ones do not already
- *    say. ⚑ The wire's own contract (`permissionGrantsSchema.allow_always`): *"pressing it also
- *    installs for this conversation what `allow_for_session` lists"* — the CLI's same row held to
- *    the session: since `740` (R99) a shell ask's rules and a folder it adds (`736`'s `rm` also carried
- *    *accept edits*; 740's CLI row carries no mode on a shell ask, and offers an `rm` no *Always
- *    allow* at all). ⚠️ Only a card that publishes those rules (Claude's) has any; `null` otherwise.
- *    A folder rule for the conversation's own folder adds nothing and is left out.
- *
- * `null` when the card does not offer *Always allow*.
+ * What Always allow keeps and where, read from scope.grants. rules: allow_always's rules in
+ * words, null when the request names none. file: alwaysFile verbatim, null when not given.
+ * alsoForThisConversation: allow_for_session rules not already in rules, minus a directory
+ * rule for the conversation's own folder, because on Claude pressing Always allow also
+ * installs those (permission.ts). keptGrantOf returns null when allow_always is not offered.
  */
 export interface KeptGrant {
   readonly rules: string | null
@@ -851,14 +522,15 @@ export interface KeptGrant {
 export function keptGrantOf(scope: {
   readonly availableDecisions?: readonly string[]
   readonly grants?: PermissionRequestEvent['scope']['grants']
-  /** ⚑ 740 · the conversation's folder, for {@link ruleSaid}'s folder arm. */
+  /**
+   * The conversation's folder, used by ruleSaid's directory arm and to drop the own-folder rule.
+   */
   readonly cwd?: string
 }): KeptGrant | null {
   if (!(scope.availableDecisions ?? []).includes('allow_always')) return null
   const kept = (scope.grants?.allow_always ?? []).map((rule) => ruleSaid(rule, scope.cwd))
-  // ⚑ 739 review — a folder rule for the conversation's OWN folder adds nothing, and beside a kept
-  // rule that covers the request, 740's *"so the same request is still asked"* would be false: it
-  // is left out of what the press also covers.
+  // A directory rule for the conversation's own folder adds nothing, so it is left out of what
+  // the press also covers.
   const here = (scope.grants?.allow_for_session ?? [])
     .filter((rule) => !(rule.kind === 'directory' && sameFolder(rule.path, scope.cwd)))
     .map((rule) => ruleSaid(rule, scope.cwd))
@@ -871,8 +543,8 @@ export function keptGrantOf(scope: {
 }
 
 /**
- * 🔴 **739 · the kept grant, said as a disclosure line** — the card's `kept grant` row and *Waiting on you*'s
- * scope line, beside {@link conversationGrantSaid}'s. `null` when the card does not offer it.
+ * The kept grant as one disclosure line, for the card's kept-grant row and attention.ts's
+ * scope line. Null when kept is null.
  */
 export function keptGrantSaid(kept: KeptGrant | null): string | null {
   if (kept === null) return null
