@@ -9,6 +9,7 @@ import { FakeRuntime } from '@brobot2/runtime/testing'
 import type { StartOptions } from '@brobot2/runtime'
 import { serverFiles } from '../src/main/remote-server/files'
 import { AFakeServer } from './lib/a-fake-server'
+import { codexAround } from './lib/a-codex-runtime-around'
 
 /**
  * A BroCrew tool called by an agent on a server names files there. They reach the tool as ordinary
@@ -37,15 +38,11 @@ async function aServerAgent(tools: Record<string, (args: Record<string, unknown>
   const inner = new FakeRuntime('codex')
   let received: StartOptions | undefined
   turnOperations({
-    runtimeFor: () => ({
-      provider: 'codex',
-      start: async (options) => {
+    runtimeFor: () =>
+      codexAround(inner, async (options) => {
         received = options
         return inner.start(options)
-      },
-      resume: inner.resume.bind(inner),
-      listModels: inner.listModels.bind(inner),
-    }),
+      }),
   }).bind(server)
   const files = serverFiles(
     { host: 'build-box', connection: 'c1', cwd: folder },
