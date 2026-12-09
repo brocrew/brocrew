@@ -94,15 +94,10 @@ const givenWhy = ref<string | null>('Reading…')
 /** The press made last wins, not the read that answers last. */
 let asked = 0
 async function read(): Promise<void> {
-  const sessions = client.sessions
-  if (sessions?.whatThisAgentWasGiven === undefined) {
-    givenWhy.value = 'This window cannot read what the agent was given.'
-    return
-  }
   const mine = (asked += 1)
   givenWhy.value = given.value === null ? 'Reading…' : null
   try {
-    const answer = await sessions.whatThisAgentWasGiven(props.sessionId)
+    const answer = await client.sessions.whatThisAgentWasGiven(props.sessionId)
     if (mine !== asked) return
     given.value = answer
     givenWhy.value = null
