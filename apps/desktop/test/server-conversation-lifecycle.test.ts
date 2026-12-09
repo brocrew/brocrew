@@ -268,7 +268,11 @@ it.each(['drop', 'quit', 'approval'] as const)('recovers after %s', async (how) 
   }
 })
 
-async function create(app: RuntimeHost, sink: RecordingSink, connectionId: string): Promise<string> {
+async function create(
+  app: RuntimeHost,
+  sink: RecordingSink,
+  connectionId: string,
+): Promise<string> {
   const opened = await executeRuntimeCommand(app, sink, {
     kind: 'createSession',
     provider: 'codex',
@@ -287,7 +291,8 @@ async function create(app: RuntimeHost, sink: RecordingSink, connectionId: strin
 }
 
 it('does not attach the previous answer to a send lost before server acceptance', async () => {
-  const { host, world, start, client, connection, nextLink, dropNextInput, close } = fixture('normal')
+  const { host, world, start, client, connection, nextLink, dropNextInput, close } =
+    fixture('normal')
   const app = host()
   const sink = new RecordingSink('fictional-window')
   try {
@@ -298,7 +303,9 @@ it('does not attach the previous answer to a send lost before server acceptance'
     await vi.waitFor(() => {
       expect(world.store.theOpenTurn(sessionId)).toBeNull()
       expect(world.store.lastEndedTurn(sessionId)).not.toBeNull()
-      expect(world.store.newestOfType?.(sessionId, 'status')?.event).toMatchObject({ state: 'idle' })
+      expect(world.store.newestOfType?.(sessionId, 'status')?.event).toMatchObject({
+        state: 'idle',
+      })
     })
     const launched = world.store.newestOfType?.(sessionId, 'launched')?.event
     if (launched?.type !== 'launched' || !launched.onServer)
@@ -316,7 +323,9 @@ it('does not attach the previous answer to a send lost before server acceptance'
     expect(sent).toHaveBeenCalledOnce()
 
     const next = nextLink()
-    expect(await next.ask('turn.status', { key: launched.onServer.serverSessionKey })).toMatchObject({
+    expect(
+      await next.ask('turn.status', { key: launched.onServer.serverSessionKey }),
+    ).toMatchObject({
       status: 'finished',
       answer: { type: 'assistant_message', text: expect.stringContaining('First input.') },
       ending: { state: 'completed' },
@@ -347,7 +356,11 @@ it('cancels a reconnect without dropping another conversation on the shared link
     const first = await create(app, firstSink, connection.id)
     const second = await create(app, secondSink, connection.id)
     await executeRuntimeCommand(app, firstSink, { kind: 'send', sessionId: first, text: 'First.' })
-    await executeRuntimeCommand(app, secondSink, { kind: 'send', sessionId: second, text: 'Second.' })
+    await executeRuntimeCommand(app, secondSink, {
+      kind: 'send',
+      sessionId: second,
+      text: 'Second.',
+    })
     client.close()
     await vi.waitFor(() => expect(firstSink.liveness.at(-1)?.state).toBe('disconnected'))
     await vi.waitFor(() => expect(secondSink.liveness.at(-1)?.state).toBe('disconnected'))
