@@ -1,12 +1,6 @@
-import { heldProviderName } from './held-provider-names'
 import type { AgentModelChoice } from '../../../shared/model-choice-contracts'
 import type { AgentIdentity, Provider } from '../../../shared/runtime-ipc'
 import { agentName } from '../../../shared/runtime-ipc'
-import { aChoiceIsInForce } from '../../../shared/model-choice'
-
-type ProviderNames = Readonly<Partial<Record<Provider, string>>>
-const nameOf = (provider: Provider, names: ProviderNames | undefined): string =>
-  (names === undefined ? heldProviderName(provider) : names[provider]) ?? 'the provider'
 
 /**
  * # 🔴 685 · the control `677` built the doors for — a person chooses each agent's model and effort
@@ -35,34 +29,6 @@ const nameOf = (provider: Provider, names: ProviderNames | undefined): string =>
  */
 
 /**
- * 🔴 **685 · what the row adds when the held choice is NOT IN FORCE** — or `null` when it is.
- *
- * ⚑ **`691` · the question is `682`'s own {@link aChoiceIsInForce}** (`R31b`): the row draws a
- * choice as in force exactly when main reads it.
- * ⚑ `null` when the agent has no provider of its own: the choice is then what holds its launches
- * (`R31a`). ⚠️ **Only a choice written before `682` can reach the sentence** — the model door now
- * refuses a choice for another provider (`not-its-provider`) and `setAgentProvider` clears one.
- *
- * 🔴 **`696` · in `R31b`'s own terms: such a choice is read by NOTHING.** ⛔ It said *"a launch on
- * Codex does not read it"*, which was true under `677` and is now the smaller half: a spawn resolves
- * its provider and model as though nobody had chosen (the spawner's own `model` is admitted, where a
- * choice in force refuses it), a wake resumes as recorded, and `list_profiles` does not list it
- * (`682` §3). ⚑ **Then the two presses beside it, and what each does**: its picker lists the agent's
- * own provider's models ({@link theMenusAreFor}), so a save replaces it; *Clear* takes it
- * away. ⚠️ The provider row above is a third way — moving it back brings the choice into force —
- * and it is not named here, because this sentence is about THIS control.
- */
-export function aChoiceForAnotherProviderSays(
-  choice: AgentModelChoice,
-  itsProvider: Provider | null,
-  names?: ProviderNames,
-): string | null {
-  // ⚠️ `aChoiceIsInForce` already answers yes for `null`; the first test is here to narrow the type.
-  if (itsProvider === null || aChoiceIsInForce(choice, itsProvider)) return null
-  return `This model is for ${nameOf(choice.provider, names)}; unused. Clear it.`
-}
-
-/**
  * 🔴 **`696` · which provider the menus are for** — `688` §1b, the half `691` left (§8.3).
  *
  * ⚑ **The sheet's resolved *Runs on*, except where a choice holds the provider instead.** An agent
@@ -74,7 +40,7 @@ export function aChoiceForAnotherProviderSays(
  * agent-started launch of it to Codex without a word.
  *
  * ⚑ With its own provider the menus are that provider's — the choice is either for it (in force) or
- * read by nothing ({@link aChoiceForAnotherProviderSays}), and neither is a reason to offer the
+ * read by nothing, and neither is a reason to offer the
  * other provider's rows. ⚑ With no choice they are the resolved one, as `685` built.
  */
 export function theMenusAreFor(

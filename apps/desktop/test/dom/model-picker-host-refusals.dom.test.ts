@@ -36,7 +36,9 @@ function picker() {
   const host = {
     modelList: vi.fn(async () => list()),
     addHandAddedModel: vi.fn(async ({ model }: { provider: string; model: string }) => {
-      models = [...models, row(model, 'a-person')]
+      // As main lists it: a model already listed keeps its one row.
+      if (!models.some((one) => one.id.toLowerCase() === model.toLowerCase()))
+        models = [...models, row(model, 'a-person')]
       return models.filter((one) => one.addedBy === 'a-person').map((one) => one.id)
     }),
     deleteHandAddedModel: vi.fn(async ({ model }: { provider: string; model: string }) => {
@@ -168,7 +170,7 @@ describe('model picker host refusals and pending gestures', () => {
     expect(m.all('model-picker-add-said')).toHaveLength(0)
   })
 
-  it('selects an already listed id without writing a second row', async () => {
+  it('hands an already listed id to main, which keeps its one row', async () => {
     const { m, host, take } = picker()
     await open(m)
     button(m, 'model-picker-add-open').click()
@@ -176,10 +178,9 @@ describe('model picker host refusals and pending gestures', () => {
     await typeName(m, ' LISTED-MODEL ')
     button(m, 'model-picker-add').click()
     await expect.poll(() => m.all('model-picker-add-name').length).toBe(0)
-    expect(words(m.q('model-picker-add-said'))).toBe(
-      '“LISTED-MODEL” is already in Codex’s list — selected it.',
-    )
-    expect(host.addHandAddedModel).not.toHaveBeenCalled()
+    expect(host.addHandAddedModel).toHaveBeenCalledTimes(1)
+    expect(m.all('model-picker-add-said')).toHaveLength(0)
+    expect(m.all('model-picker-row')).toHaveLength(2)
     button(m, 'model-picker-take').click()
     await expect.poll(() => take.mock.calls.length).toBe(1)
     expect(take).toHaveBeenLastCalledWith({

@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import type { Provider } from '../../../shared/runtime-ipc'
-import { theListedRow } from '../../../shared/model-choice'
 import { modelListSays, modelsStartOn } from '../lib/provider-card-says'
 import type { ModelLists } from '../lib/model-lists'
 import ErrorDetails from './ErrorDetails.vue'
@@ -63,10 +62,6 @@ async function addModel(): Promise<void> {
   if (id === '' || modelBusy.value) return
   // A new operation's answer is news even when its words repeat the last one's.
   modelSaid.value = null
-  if (list.value !== null && theListedRow(list.value.models, id) !== undefined) {
-    modelSaid.value = `“${id}” is already in ${props.name}’s list.`
-    return
-  }
   modelBusy.value = true
   const said = await props.lists.add(props.provider, id).finally(() => {
     modelBusy.value = false

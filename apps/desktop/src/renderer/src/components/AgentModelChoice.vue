@@ -9,11 +9,7 @@ import {
   whatAModelChoiceReaches,
 } from '../../../shared/model-choice'
 import type { AgentStore } from '../lib/agent-store'
-import {
-  aChoiceForAnotherProviderSays,
-  theMenusAreFor,
-  theStandInNamed,
-} from '../lib/agent-model-choice'
+import { theMenusAreFor, theStandInNamed } from '../lib/agent-model-choice'
 import type { ModelLists, PickedModel } from '../lib/model-lists'
 import { useAgentStore } from '../composables/useAgentStore'
 import { useModelLists } from '../composables/useModelLists'
@@ -59,8 +55,8 @@ const props = withDefaults(
      */
     runsOn: Provider
     /**
-     * ⚑ **The agent's OWN provider column** — `null` is *nobody has said*. Read to say when the
-     * held choice is not in force (see `aChoiceForAnotherProviderSays`), and ⚑ `696` · to decide
+     * ⚑ **The agent's OWN provider column** — `null` is *nobody has said*. Read to mark when the
+     * held choice is not in force, and ⚑ `696` · to decide
      * which provider the menus are for ({@link menusFor}).
      */
     itsProvider?: Provider | null
@@ -176,11 +172,6 @@ const shown = computed<PickedModel | null>(() =>
   held.value !== null && held.value.provider === menusFor.value ? held.value : null,
 )
 
-const otherProvider = computed(() =>
-  held.value === null
-    ? null
-    : aChoiceForAnotherProviderSays(held.value, props.itsProvider, names.value),
-)
 /**
  * 🔴 **`696` · the row says a choice is NOT IN FORCE** (`R31b`; `688` §1b) — beside the values, not
  * only in the sentence under them, so the row a person reads first does not look like a choice
@@ -279,9 +270,6 @@ async function clear(): Promise<void> {
 
       <p v-if="cannotStart" class="agent-model-note" data-cy="agent-model-cannot-start">
         {{ cannotStart }}
-      </p>
-      <p v-if="otherProvider" class="agent-model-note" data-cy="agent-model-other-provider">
-        {{ otherProvider }}
       </p>
 
       <p v-if="unreadable" class="sheet-state err" data-cy="agent-model-unreadable" role="alert">

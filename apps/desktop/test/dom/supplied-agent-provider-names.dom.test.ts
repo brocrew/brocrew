@@ -247,12 +247,7 @@ it('uses both supplied names for a held choice that is not in force', async () =
     })),
     {},
   )
-  await vi.waitFor(() =>
-    expect(view.q('agent-model-other-provider').textContent).toContain(
-      'This model is for Fern; unused. Clear it.',
-    ),
-  )
-  expect(view.q('agent-model-held').textContent).toContain('on Fern')
+  await vi.waitFor(() => expect(view.q('agent-model-held').textContent).toContain('on Fern'))
   expect(view.q('agent-model-not-in-force').textContent).toContain('not in force')
   expect(view.host.querySelector('[data-cy="agent-model-reaches"]')).toBeNull()
 })

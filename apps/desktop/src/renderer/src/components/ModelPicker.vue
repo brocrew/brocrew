@@ -557,18 +557,6 @@ async function add(provider: Provider): Promise<void> {
     sections.value.find((section) => section.provider === provider)?.ready !== true
   )
     return
-  const name = providerName(provider) ?? 'this provider'
-  const list = listOf(provider)
-  const listed = list === null ? undefined : theListedRow(list.models, id)
-  if (listed !== undefined) {
-    void closeAdd(provider)
-    draftModel(provider, listed.id)
-    listSaid.value = {
-      ...listSaid.value,
-      [provider]: `“${id}” is already in ${name}’s list — selected it.`,
-    }
-    return
-  }
   busy.value = true
   const refused = await store.value.add(provider, id).finally(() => {
     busy.value = false
@@ -579,7 +567,9 @@ async function add(provider: Provider): Promise<void> {
   }
   listSaid.value = { ...listSaid.value, [provider]: undefined }
   void closeAdd(provider)
-  draftModel(provider, id)
+  // A model the list already holds is drafted by the list's own spelling.
+  const list = listOf(provider)
+  draftModel(provider, (list === null ? undefined : theListedRow(list.models, id))?.id ?? id)
 }
 
 async function remove(provider: Provider, id: string): Promise<void> {

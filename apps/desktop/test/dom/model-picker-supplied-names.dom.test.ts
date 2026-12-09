@@ -92,7 +92,7 @@ it('uses the ancestor Fern/Birch catalogue for the face and both provider sectio
   expect(ambientCatalogue).not.toHaveBeenCalled()
 })
 
-it('keeps duplicate selection and refusal behavior while naming the supplied provider', async () => {
+it('hands an already listed id to main and keeps refusal behavior', async () => {
   const { view, add, take } = picker()
   await settle()
   view.q('model-picker-face').click()
@@ -105,10 +105,8 @@ it('keeps duplicate selection and refusal behavior while naming the supplied pro
   await nextTick()
   view.q('model-picker-add').click()
   await expect.poll(() => view.all('model-picker-add-name').length).toBe(0)
-  expect(view.q('model-picker-add-said').textContent).toBe(
-    '“LISTED-MODEL” is already in Fern’s list — selected it.',
-  )
-  expect(add).not.toHaveBeenCalled()
+  expect(view.all('model-picker-add-said')).toHaveLength(0)
+  expect(add).toHaveBeenCalledTimes(1)
   take.mockResolvedValueOnce('The supplied host refused this exact choice.')
   view.q('model-picker-take').click()
   await expect.poll(() => view.all('model-picker-refusal').length).toBe(1)

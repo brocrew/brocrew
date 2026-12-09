@@ -287,8 +287,9 @@ async function saveNewKey({ name, key }: { name: string; key: string }): Promise
     const builtIn = builtInFree.value
       ? records.find((row) => row.id === builtInKey.value)
       : undefined
+    // The built-in key is saved before it is renamed, so a taken name is refused before the key is.
     const wanted = name.toLowerCase()
-    if (records.some((row) => row !== builtIn && row.name.toLowerCase() === wanted)) {
+    if (builtIn && records.some((row) => row !== builtIn && row.name.toLowerCase() === wanted)) {
       addSaid.value = { text: 'A connection with this name already exists.' }
       return
     }

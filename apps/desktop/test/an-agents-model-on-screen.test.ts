@@ -16,7 +16,6 @@ import { executeRuntimeCommand } from '../src/main/runtime/ipc'
 import type { RuntimeBridge } from '../src/shared/runtime-ipc'
 import { aChoiceIsInForce, whatAModelChoiceReaches } from '../src/shared/model-choice'
 import { createAgentStore, type AgentStore } from '../src/renderer/src/lib/agent-store'
-import { aChoiceForAnotherProviderSays } from '../src/renderer/src/lib/agent-model-choice'
 import {
   isNoLongerListed,
   NO_LONGER_LISTED,
@@ -514,17 +513,11 @@ describe('685 · a person chooses each agent’s model and effort — over the r
 
   /* ─────────────────────────────────────────────────────────────── §6b · another provider ── */
 
-  it('⚑ §6b · a choice for another provider says it is read by NOTHING — `R31b`, re-aimed by 696', async () => {
+  it('⚑ §6b · a choice for another provider draws no sentence that it holds — `R31b`', async () => {
     anAgent('worker')
     await agents.chooseModelFor('worker', { provider: 'claude', model: 'opus', effort: null })
     const said = await agents.modelChoiceFor('worker')
     if (said === null || said.held === null) throw new Error('no choice read back')
-    expect(aChoiceForAnotherProviderSays(said.held, 'codex')).toBe(
-      'This model is for Claude; unused. Clear it.',
-    )
-    // ⚑ The controls: its own provider, and no provider of its own, add nothing.
-    expect(aChoiceForAnotherProviderSays(said.held, 'claude')).toBeNull()
-    expect(aChoiceForAnotherProviderSays(said.held, null)).toBeNull()
     // Main reads nothing of this one; it is in force on its own provider, and on none.
     expect(aChoiceIsInForce(said.held, 'codex')).toBe(false)
     expect(aChoiceIsInForce(said.held, 'claude')).toBe(true)

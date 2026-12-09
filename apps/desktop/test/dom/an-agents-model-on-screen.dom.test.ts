@@ -415,9 +415,6 @@ describe('685 §2 · a choice held for ANOTHER provider', () => {
     world.held = { provider: 'claude', model: 'opus', effort: 'max' }
     const { m } = await control('codex', 'codex')
     expect(words(m.q('agent-model-not-in-force'))).toBe('not in force')
-    expect(words(m.q('agent-model-other-provider'))).toBe(
-      'This model is for Claude; unused. Clear it.',
-    )
     // 🔴 **`691` · and no sentence claiming the choice holds its launches** — main reads nothing of
     // a choice not in force (`R31b`), so *"its new conversations start on this, on Claude"*
     // (D-042's words) would be false here.
@@ -426,7 +423,6 @@ describe('685 §2 · a choice held for ANOTHER provider', () => {
     // the choice holds, so the sentence is drawn.
     unmountAll()
     const none = await control('codex', null)
-    expect(none.m.all('agent-model-other-provider')).toHaveLength(0)
     expect(none.m.all('agent-model-not-in-force')).toHaveLength(0)
   })
 
@@ -682,9 +678,7 @@ describe('685 §7 · where it is — beside the provider choice on the agent’s
     world.held = { provider: 'claude', model: 'opus', effort: 'high' }
     await page.viewport(700, 900)
     const m = await mountedAgentSheet()
-    expect(words(m.q('agent-model-other-provider'))).toBe(
-      'This model is for Claude; unused. Clear it.',
-    )
+    expect(words(m.q('agent-model-not-in-force'))).toBe('not in force')
     // ⛔ `691` · …and the sheet draws no sentence claiming it holds (see §2's pair).
     expect(m.all('agent-model-reaches')).toHaveLength(0)
   })

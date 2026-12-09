@@ -294,9 +294,6 @@ describe('696 §2 · the held row says where the choice stands', () => {
     ).getBoundingClientRect()
     const box = mark.getBoundingClientRect()
     expect(Math.abs(box.top - provider.top)).toBeLessThan(provider.height)
-    expect(words(m.q('agent-model-other-provider'))).toBe(
-      'This model is for Claude; unused. Clear it.',
-    )
     // ⚑ D-042 · *"no provenance for a choice nothing reads"* is retired with the provenance itself:
     // a held default carries no `standIn`, so the row has no list to draw for any choice.
   })
@@ -305,7 +302,6 @@ describe('696 §2 · the held row says where the choice stands', () => {
     reset({ held: { provider: 'claude', model: 'opus', effort: 'max' } })
     const m = await theControl('codex')
     expect(m.all('agent-model-not-in-force')).toHaveLength(0)
-    expect(m.all('agent-model-other-provider')).toHaveLength(0)
   })
 })
 

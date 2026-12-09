@@ -29,7 +29,6 @@ import {
   type AgentStore,
 } from '../src/renderer/src/lib/agent-store'
 import {
-  aChoiceForAnotherProviderSays,
   theMenusAreFor,
   theStandInNamed,
   whatTheProviderPressCleared,
@@ -295,9 +294,6 @@ describe('696 §1–§5 · what a person reads about a model choice under R31', 
     const held = await heldBy('worker')
     if (held === null) throw new Error('nothing held')
     expect(aChoiceIsInForce(held, 'codex')).toBe(false)
-    expect(aChoiceForAnotherProviderSays(held, 'codex')).toBe(
-      'This model is for Claude; unused. Clear it.',
-    )
     expect(aChoiceIsInForce(held, 'codex')).toBe(false)
 
     // ⚑ *Its picker picks a Codex model in its place* — the list is Codex's, and the door replaces
@@ -324,7 +320,6 @@ describe('696 §1–§5 · what a person reads about a model choice under R31', 
     expect(sessions.setModelChoice('free', planted)).toBe(true)
     const free = await heldBy('free')
     if (free === null) throw new Error('nothing held')
-    expect(aChoiceForAnotherProviderSays(free, null)).toBeNull()
     expect(aChoiceIsInForce(free, null)).toBe(true)
   })
 
