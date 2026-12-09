@@ -184,8 +184,8 @@ const agentSays = computed(() =>
 const wide = computed(() => offer.value.wide)
 
 /**
- * Why nothing here allows the request: the adapter's noPositiveBecause when sent, else a fallback,
- * from noWayToAllow, which attention.ts also uses.
+ * Why nothing here allows the request, in the adapter's noPositiveBecause words, from noWayToAllow,
+ * which attention.ts also uses.
  */
 const cannotAllow = computed(() => noWayToAllow(scope.value.noPositiveBecause, offer.value))
 /** What allow_for_session's rule covers, in words; null when the row does not offer it. */

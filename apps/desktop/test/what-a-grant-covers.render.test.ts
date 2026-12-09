@@ -7,7 +7,6 @@ import { publishedOffer, type PermissionOutcome } from '@brobot2/runtime'
 import PermissionCard from '../src/renderer/src/components/PermissionCard.vue'
 import { attentionQueue, type AttentionRequest } from '../src/renderer/src/lib/attention'
 import {
-  NO_REASON_ON_THIS_REQUEST,
   conversationGrantSaid,
   noWayToAllow,
   permissionOffer,
@@ -216,13 +215,5 @@ describe('§3 · a way to allow that the provider offered is DRAWN, so nothing s
     const html = await renderCard(permissionEvent(ALWAYS_ONLY, 'always'))
     expect(html).toContain('data-cy="permission-allow_always"')
     expect(html).not.toContain('data-cy="permission-cannot-allow"')
-    expect(html).not.toContain(NO_REASON_ON_THIS_REQUEST)
-  })
-
-  it('⚑ THE CONTROL — an offer with no way to allow at all keeps the residual sentence', () => {
-    expect(noWayToAllow(undefined, permissionOffer(['deny', 'cancel'], 'Bash'))).toEqual({
-      why: 'not-said',
-      says: NO_REASON_ON_THIS_REQUEST,
-    })
   })
 })

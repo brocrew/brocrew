@@ -13,8 +13,6 @@ import AttentionQueue from '../src/renderer/src/components/AttentionQueue.vue'
 import PermissionCard from '../src/renderer/src/components/PermissionCard.vue'
 import { attentionQueue, type AttentionRequest } from '../src/renderer/src/lib/attention'
 import {
-  NO_ANSWER_ON_THIS_REQUEST,
-  NO_REASON_ON_THIS_REQUEST,
   noPositiveSays,
   noWayToAllow,
   outcomeAllows,
@@ -233,14 +231,6 @@ describe('§1 · the vocabulary, and what each member says', () => {
     for (const word of EVERY_WORD) expect(noPositiveSays(word)).toMatch(/[Rr]efus|decline/)
   })
 
-  it('⛔ the residual sentence names nobody, because nothing that renders it knows who', () => {
-    // ⚠️ **The mistake `483` found, in the arm it survives in.** An event with no answers on it
-    // reaches this window from a replayed ledger or an adapter it has never met; saying *the
-    // provider* offered nothing is a claim this window cannot make.
-    expect(NO_ANSWER_ON_THIS_REQUEST).not.toMatch(/provider|Codex|Claude|agent/i)
-    expect(NO_ANSWER_ON_THIS_REQUEST).not.toBe(noPositiveSays('none-was-offered'))
-  })
-
   it('🔴 the OFFER decides whether, and the word decides why', () => {
     // ⛔ **The word explains a withheld positive; it cannot create one** (corrected by this
     // dispatch's own review). The two fields are independent on the wire — nothing cross-checks
@@ -263,25 +253,9 @@ describe('§1 · the vocabulary, and what each member says', () => {
     })
   })
 
-  it('🔴 a request that can only be REFUSED and says no why is not silence', () => {
-    // ⛔ **The arm the first draft missed.** A Codex command approval persisted before 487 whose
-    // provider list was `['decline','cancel']` carries two refusals, no positive and no reason
-    // field — it is not an EMPTY row, so an empty-row test fell through to `null` and every
-    // surface said nothing while Home kept saying *"Open it before you allow it"*.
-    expect(noWayToAllow(undefined, permissionOffer(['deny', 'cancel'], 'Bash'))).toEqual({
-      why: 'not-said',
-      says: NO_REASON_ON_THIS_REQUEST,
-    })
-    // ⚠️ …and it is a DIFFERENT sentence from the one for a row with nothing on it at all,
-    // because that one says there is nothing to press and this row has two things to press.
-    expect(noWayToAllow(undefined, permissionOffer([], 'Bash'))).toEqual({
-      why: 'nothing-at-all',
-      says: NO_ANSWER_ON_THIS_REQUEST,
-    })
-    expect(NO_REASON_ON_THIS_REQUEST).not.toBe(NO_ANSWER_ON_THIS_REQUEST)
-    expect(NO_REASON_ON_THIS_REQUEST).toMatch(/[Rr]efus/)
-    expect(NO_ANSWER_ON_THIS_REQUEST).not.toMatch(/[Rr]efus/)
-
+  it('a request that carries no reason word draws no sentence', () => {
+    expect(noWayToAllow(undefined, permissionOffer(['deny', 'cancel'], 'Bash'))).toBeNull()
+    expect(noWayToAllow(undefined, permissionOffer([], 'Bash'))).toBeNull()
     // ⚑ The control: anything that can be allowed answers null, including the wholesale grant,
     // which is not in the row and is still a way to allow.
     expect(noWayToAllow(undefined, permissionOffer(publishedOffer(['allow']), 'Bash'))).toBeNull()
@@ -356,11 +330,11 @@ describe('§2 · one sentence, on all three surfaces', () => {
   })
 })
 
-describe('§3 · the residual: an event this window did not produce', () => {
-  it('⚠️ an offer with nothing in it says so on every surface, and draws no control', async () => {
+describe('§3 · an event this window did not produce', () => {
+  it('⚠️ an offer with nothing in it draws no control', async () => {
     const empty = rowFor([])
     const card = await renderCard(empty, requestEvent([]))
-    expect(card).toContain(NO_ANSWER_ON_THIS_REQUEST)
+    expect(card).not.toContain('data-cy="permission-cannot-allow"')
     // ⛔ **A surface may not invent the refusals for one.** The floor is a promise about the gate
     // that will answer, and this window cannot see which gate that is.
     for (const outcome of [
@@ -373,13 +347,8 @@ describe('§3 · the residual: an event this window did not produce', () => {
       expect(card).not.toContain(`data-cy="permission-${outcome}"`)
     }
     expect(empty.decisions).toEqual([])
-    expect(empty.noPositive).toBe(NO_ANSWER_ON_THIS_REQUEST)
-    expect(await renderHome([empty])).toContain(NO_ANSWER_ON_THIS_REQUEST)
-    // 🔴 **The person's queue says it ONCE, and not with this sentence** (corrected by this
-    // dispatch's own review). ⛔ That surface already has a word for a row with nothing to press
-    // — `nothing-on-offer` — and every sentence `noPositive` can carry ends with *refusing still
-    // works*, which is false beside zero buttons. Two sentences about one row, one of them
-    // describing controls that are not there, is `468`'s false instruction with a new subject.
+    expect(empty.noPositive).toBeNull()
+    // The person's queue has its own word for a row with nothing to press.
     const row = personsRowFor(empty)
     expect(row.noPositive).toBeNull()
     expect(row.noAnswerHere).toBe('nothing-on-offer')

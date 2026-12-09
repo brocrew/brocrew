@@ -74,7 +74,12 @@ function decision(askedBy: string, requestId: string, age: number): PersonsDecis
 }
 
 /** The card the host read in that conversation's record: a shell command, with a conversation grant. */
-function card(id: string, detail: string, available: readonly string[]): CardNobodyHolds {
+function card(
+  id: string,
+  detail: string,
+  available: readonly string[],
+  because?: string,
+): CardNobodyHolds {
   return {
     asked: {
       type: 'permission_request',
@@ -89,6 +94,7 @@ function card(id: string, detail: string, available: readonly string[]): CardNob
         persistence: 'session',
         amendments: [],
         availableDecisions: available,
+        ...(because === undefined ? {} : { noPositiveBecause: because }),
         underDisclosed: false,
         grants: { allow_for_session: [{ kind: 'tool', tool: 'Bash', content: 'npm test:*' }] },
       },
@@ -340,7 +346,10 @@ describe('§2 · every choice the card supplies, in its own words', () => {
   })
 
   it('draws the reason a request cannot be approved and offers only refusals', async () => {
-    const cannot = fromTheRecord('sess_orbit', card('req_no', COMMAND, ['deny', 'cancel']))
+    const cannot = fromTheRecord(
+      'sess_orbit',
+      card('req_no', COMMAND, ['deny', 'cancel'], 'none-was-offered'),
+    )
     supply([decision('sess_orbit', 'req_no', 40_000)], new Map([[cannot.key, cannot]]))
     const m = await thePage()
     expect(answersOf(m, cannot.key).map(label)).toEqual(['Deny', 'Cancel turn'])

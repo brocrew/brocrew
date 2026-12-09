@@ -8,7 +8,7 @@ import { publishedOffer, type PermissionOutcome } from '@brobot2/runtime'
 import AttentionQueue from '../src/renderer/src/components/AttentionQueue.vue'
 import PermissionCard from '../src/renderer/src/components/PermissionCard.vue'
 import { attentionQueue, type AttentionRequest } from '../src/renderer/src/lib/attention'
-import { NO_ANSWER_ON_THIS_REQUEST, noPositiveSays } from '../src/renderer/src/lib/permission-offer'
+import { noPositiveSays } from '../src/renderer/src/lib/permission-offer'
 import type { NoPositiveBecause } from '../src/renderer/src/lib/transcript'
 import { createSessionRecord } from '../src/renderer/src/lib/session-record'
 import { applyEvent } from '../src/renderer/src/lib/transcript'
@@ -185,13 +185,7 @@ describe('the wholesale grant is offered apart, and says what it covers (058)', 
     // The empty-offer line keys off the neutral `offered` projection. With the wide grant living
     // outside that projection, a card offering ONLY the wide grant must not show “no decisions”
     // above a perfectly good button.
-    //
-    // 🔴 **487 narrowed what can reach this arm and did not remove it.** No producer this app owns
-    // publishes an offer with nothing in it any more; what still renders here is an event this
-    // window did not produce — a replayed ledger, or an adapter it has never met — and the
-    // sentence no longer says WHO offered nothing, because nothing here knows.
     const empty = await render(card([]))
-    expect(empty).toContain(NO_ANSWER_ON_THIS_REQUEST)
     expect(empty).not.toContain('The provider offered no decisions')
     // 🔴 **483 · pin the gap, not merely its explanation.** Nothing is drawn on this one, and
     // that is right: a surface may not invent a refusal against a gate it cannot see.
@@ -213,7 +207,6 @@ describe('the wholesale grant is offered apart, and says what it covers (058)', 
     // ⛔ **The control, in BOTH readings** (`482`'s own rule): a card that CAN be allowed draws
     // neither sentence, so neither negative above is satisfied by a component that says nothing.
     const wideOnly = await render(card(['allow_all_for_session']))
-    expect(wideOnly).not.toContain(NO_ANSWER_ON_THIS_REQUEST)
     expect(wideOnly).not.toContain('data-cy="permission-cannot-allow"')
     expect(wideOnly).not.toContain('The provider offered no decisions')
   })

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { publishedOffer } from '@brobot2/runtime'
 import { answerFor, attentionQueue, type AttentionRequest } from '../src/renderer/src/lib/attention'
-import { NO_ANSWER_ON_THIS_REQUEST, noPositiveSays } from '../src/renderer/src/lib/permission-offer'
+import { noPositiveSays } from '../src/renderer/src/lib/permission-offer'
 import type { AttentionDecision } from '../src/renderer/src/lib/user-input-offer'
 import {
   createSessionRecord,
@@ -406,25 +406,6 @@ describe('the attention queue', () => {
       // one fact over, the row grows an Allow and loses the sentence.
       expect(queue[0]?.decisions.map(outcomeOf)).toEqual(['allow', 'deny', 'cancel'])
       expect(queue[0]?.noPositive).toBeNull()
-    })
-
-    it('⚠️ an offer with nothing in it still carries no answer, and says nothing about why (487)', () => {
-      // ⛔ **The residual, and it is not reachable from any producer this app owns.** A replayed
-      // ledger or an adapter this window has never met can still carry one; the row must not
-      // invent a refusal for it, because the floor is a promise about a gate this window cannot
-      // see. See `permission-offer.ts`'s `NO_ANSWER_ON_THIS_REQUEST`.
-      const queue = queueOf(
-        recordWith('sess_a', [
-          {
-            event: permissionEvent('req_empty', { scope: { ...SCOPE, availableDecisions: [] } }),
-            at: 1,
-          },
-        ]),
-      )
-
-      expect(queue).toHaveLength(1)
-      expect(queue[0]?.decisions).toEqual([])
-      expect(queue[0]?.noPositive).toBe(NO_ANSWER_ON_THIS_REQUEST)
     })
 
     it('offers a question’s options one click each, plus Reject', () => {

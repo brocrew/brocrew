@@ -312,46 +312,26 @@ export function noPositiveSays(because: NoPositiveBecause): string {
   return NO_POSITIVE_SAYS[because]
 }
 
-/**
- * For a request off the wire that offers nothing and gives no reason (for example a replayed
- * older ledger or an unknown adapter). A surface must not add refusals the far side may not
- * honour, and the sentence names no one.
- */
-export const NO_ANSWER_ON_THIS_REQUEST = 'No answers offered.'
-
-/**
- * For a request whose row has only refusals and no reason word (for example an older stored
- * request). It states only what is visible and what the person can still do.
- */
-export const NO_REASON_ON_THIS_REQUEST = 'Can’t allow this one. You can still refuse.'
-
 /** Why nothing on a card can allow its request, and the sentence that says so. */
 export interface NoWayToAllow {
-  /**
-   * The adapter's own word, or one of the two residuals for a request that carried none — kept
-   * beside the sentence so a test can name the case without matching on copy.
-   */
-  readonly why: NoPositiveBecause | 'not-said' | 'nothing-at-all'
-  /** {@link noPositiveSays} for {@link why}, or one of the two residual constants. */
+  /** The adapter's own word, kept beside the sentence so a test can name the case. */
+  readonly why: NoPositiveBecause
+  /** {@link noPositiveSays} for {@link why}. */
   readonly says: string
 }
 
 /**
  * The offer decides whether there is a way to allow (an allowing outcome in the row, or a wide
- * grant), because the reason word and the offer are independent on the wire. The word only
- * picks the sentence. With no word, an empty row and a refusals-only row get the two residual
- * sentences.
+ * grant), because the reason word and the offer are independent on the wire. The word picks the
+ * sentence; every adapter sends one whenever it offers no Allow.
  */
 export function noWayToAllow(
   because: NoPositiveBecause | undefined,
   offer: PermissionOffer,
 ): NoWayToAllow | null {
   // The wholesale grant is a way to allow even though it is never in the row.
-  if (offer.wide !== null || offer.row.some(outcomeAllows)) return null
-  if (because !== undefined) return { why: because, says: noPositiveSays(because) }
-  return offer.row.length === 0
-    ? { why: 'nothing-at-all', says: NO_ANSWER_ON_THIS_REQUEST }
-    : { why: 'not-said', says: NO_REASON_ON_THIS_REQUEST }
+  if (because === undefined || offer.wide !== null || offer.row.some(outcomeAllows)) return null
+  return { why: because, says: noPositiveSays(because) }
 }
 
 /**
