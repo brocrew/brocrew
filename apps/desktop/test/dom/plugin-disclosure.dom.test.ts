@@ -98,8 +98,8 @@ it.each([false, true])(
     await vi.waitFor(() => expect(m.all('plugin-review-details')).toHaveLength(1))
     expect(m.q('plugin-review-details').textContent).toContain('fern-makers')
     expect(m.q('plugin-review-access').textContent?.trim()).toBe('Reads: Fictional recipes')
-    if (update)
-      expect(m.q('plugin-review-details').textContent).toContain('Access changed. New publisher.')
+    // With the installed version unknown, every access line shows and no change is claimed.
+    expect(m.q('plugin-review-details').textContent).not.toContain('Access changed')
     m.q('plugin-review-confirm').click()
     await vi.waitFor(() =>
       expect(

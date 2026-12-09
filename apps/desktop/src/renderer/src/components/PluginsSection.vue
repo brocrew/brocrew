@@ -640,13 +640,9 @@ onUnmounted(() => {
             <p>
               <bdi dir="auto">{{ review.details.version }}</bdi> · {{ words.by }}
               <bdi dir="auto">{{ review.details.authors?.join(', ') }}</bdi
-              ><template v-if="review.action === 'update'">
+              ><template v-if="review.action === 'update' && review.installed">
                 ·
-                {{
-                  review.changes.permissions || !review.installed
-                    ? words.accessChanged
-                    : words.sameAccess
-                }}
+                {{ review.changes.permissions ? words.accessChanged : words.sameAccess }}
                 <template v-if="review.changes.authors">{{ words.authorsChanged }}</template>
               </template>
             </p>
@@ -753,6 +749,15 @@ onUnmounted(() => {
             >
               Configure</button
             ><button
+              v-if="card.action"
+              class="bb-button"
+              type="button"
+              :disabled="busy"
+              data-cy="plugin-restart"
+              @click="runAction(card)"
+            >
+              {{ card.action.label }}</button
+            ><button
               class="bb-button"
               :disabled="busy"
               type="button"
@@ -761,16 +766,7 @@ onUnmounted(() => {
             >
               Uninstall
             </button></template
-          ><button
-            v-if="card.action"
-            class="bb-button"
-            type="button"
-            :disabled="busy"
-            data-cy="plugin-restart"
-            @click="runAction(card)"
           >
-            {{ card.action.label }}
-          </button>
         </div>
         <p v-if="card.mutationBlocked" class="plugin-trust" role="status">
           {{ pluginMutationNotice(card.mutationBlocked) }}
