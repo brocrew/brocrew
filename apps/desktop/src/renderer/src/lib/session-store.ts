@@ -509,7 +509,7 @@ export function createSessionStore(bridge: ClientSessionApi): SessionStore {
     },
 
     async look(sessionId, by = 'press') {
-      if (this.isLive(sessionId)) {
+      if (by !== 'check-status' && this.isLive(sessionId)) {
         lookError.value = null
         return sessionId
       }
@@ -520,7 +520,11 @@ export function createSessionStore(bridge: ClientSessionApi): SessionStore {
       lookError.value = null
       let looked = false
       try {
-        const handed = await bridge.look({ sessionId, claim: by === 'press' })
+        const handed = await bridge.look({
+          sessionId,
+          claim: by === 'press',
+          ...(by === 'check-status' ? { checkStatus: true } : {}),
+        })
         const into = handed.sessionId === sessionId ? holding : slot(handed.sessionId)
         adoptHandover(into, handed, providerReadAt)
         looked = true

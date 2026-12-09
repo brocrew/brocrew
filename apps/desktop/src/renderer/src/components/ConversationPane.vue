@@ -422,6 +422,7 @@ const fromPane: PanelFromThePane = {
       @hand-back="emit('handBack')"
       @delete="emit('delete')"
       @toggle-drawer="emit('toggleDrawer')"
+      @check-status="emit('checkStatus')"
     />
 
     <!-- ⛔ **The shared shelf** — a `flex: 0 0 auto` sibling of `.pane-body`, so it spans

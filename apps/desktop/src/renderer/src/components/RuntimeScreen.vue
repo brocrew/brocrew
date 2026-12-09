@@ -1420,6 +1420,7 @@ onUnmounted(() => {
             @cancel-queued="cancelQueued"
             @stop-queued="stopQueued"
             @hand-back="activeId && handBack(activeId)"
+            @check-status="activeId && store.look(activeId, 'check-status')"
             @delete="activeId && overlays.open({ kind: 'deleteConversation', sessionId: activeId })"
             @take-it-over="activeId && openConversation(activeId)"
             @refresh-config="activeId && store.refreshConfig(activeId)"

@@ -26,6 +26,9 @@
  */
 export const SIGN_IN_SUPERSEDED_BLOCK = 'Sign-in changed. Reopen above.'
 
+/** What the composer says while a server conversation's link is down. */
+export const DISCONNECTED_BLOCK = 'Check again before sending.'
+
 /**
  * ⛔ **What the composer says while this conversation is being closed.**
  *

@@ -60,7 +60,7 @@ export type FirstMessageCameTo =
     }
 
 /** `press` lets the host claim a conversation running with no window; `again` claims nothing. */
-export type LookedBy = 'press' | 'again'
+export type LookedBy = 'press' | 'again' | 'check-status'
 
 export type LaunchDoor = 'front-door' | 'sheet'
 export type SendIntent =
