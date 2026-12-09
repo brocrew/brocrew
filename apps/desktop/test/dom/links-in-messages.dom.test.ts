@@ -424,15 +424,14 @@ it('waits for an older read, then takes a fresh unavailable decision on repeated
   expect(open).not.toHaveBeenCalled()
 })
 
-it('keeps every brocrew destination off OS anchors, including refused images and malformed targets', () => {
+it('keeps every brocrew destination off OS anchors, including linked images and malformed targets', () => {
   const document = renderMarkdown(
-    '[open](BROCREW://unknown/elsewhere) ![image](brocrew://agent/aid%3Aana) [![nested](brocrew://piece/missing)](brocrew://conversation/fictional)',
+    '[open](BROCREW://unknown/elsewhere) [![nested](data:image/gif;base64,R0lGODlhAQABAAAAACw=)](brocrew://conversation/fictional)',
   )
   const host = window.document.createElement('div')
   host.innerHTML = document
-  expect(host.querySelectorAll('button[data-brocrew-target]')).toHaveLength(3)
+  expect(host.querySelectorAll('button[data-brocrew-target]')).toHaveLength(2)
   expect(host.querySelector('a')).toBeNull()
-  expect(host.querySelector('img')).toBeNull()
 })
 
 it('wraps only typed work labels and keeps person textContent byte-equal, including Markdown-looking text', async () => {

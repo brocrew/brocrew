@@ -205,13 +205,11 @@ describe('the candidates a message names', () => {
     expect(named('report.md x [anchor](#part) [empty]() [mail](mailto:x@example.com)')).toEqual([])
   })
 
-  it('renders a refused image inside a local label without nested anchors', () => {
+  it('keeps an image inside a local label as the label, with one anchor', () => {
     const source = renderChatMarkdown('[![badge](https://example.com/badge.png)](report.md)')
     expect(source.match(/<a\b/g)).toHaveLength(1)
-    expect(source).toContain('<span class="refused-image">')
+    expect(source).toContain('<img src="https://example.com/badge.png" alt="badge">')
     expect(pathsNamedIn(source)).toEqual(['report.md'])
-    const standalone = renderChatMarkdown('![badge](https://example.com/badge.png)')
-    expect(standalone).toContain('<a href="https://example.com/badge.png" class="refused-image">')
   })
 })
 
@@ -323,26 +321,6 @@ describe('marking what main found', () => {
     expect(out).not.toContain('aria-label="Open')
   })
 
-  it('draws a picture on this computer as its path with Copy and Open, never a link or an image', () => {
-    const path = '/tmp/report.png'
-    const source = renderChatMarkdown(
-      `See ![screenshot](${path}) and ![badge](https://example.com/b.png).`,
-    )
-    expect(source).not.toContain('<img')
-    expect(source).not.toContain(`href="${path}"`)
-    expect(source).toContain('<a href="https://example.com/b.png" class="refused-image">')
-    expect(pathsNamedIn(source)).toEqual([path])
-    const out = markPathsIn(source, () => FOUND(path, { absolute: path }), MAC)
-    expect(out).toContain(`title="${path}" aria-label="${path}">screenshot</span>`)
-    expect(out).not.toContain(`>${path}</span>`)
-    expect(out).toContain(`data-message-path-copy="${path}"`)
-    expect(out).toContain(`data-message-path="${path}"`)
-    expect(out).not.toContain(`href="${path}"`)
-    const inside = renderChatMarkdown(`[![screenshot](${path})](https://example.com/a)`)
-    expect(inside).not.toContain(`href="${path}"`)
-    expect(inside.match(/<a\b/g)).toHaveLength(1)
-  })
-
   it('draws a Windows link destination for Copy with its backslashes, never %5C', () => {
     const path = 'C:\\Users\\someone\\out\\app.apk'
     const out = markPathsIn(
@@ -413,16 +391,14 @@ describe('what the window reads off main', () => {
 })
 
 describe('a web link that wraps an image', () => {
-  it('leaves no link inside the label and keeps the anchors balanced', () => {
+  it('draws the image as the link text, then Copy and Open, with no anchor left', () => {
     const html = renderChatMarkdown(
       '[![badge](https://img.example.org/b.svg)](https://site.example.org/)',
     )
     const out = markPathsIn(html, () => undefined, MAC)
-    const opens = out.match(/<a[\s>]/g)?.length ?? 0
-    const closes = out.match(/<\/a>/g)?.length ?? 0
-    expect(opens).toBe(closes)
-    expect(out).not.toContain('data-message-link')
-    expect(out).not.toContain('message-web')
+    expect(out).not.toMatch(/<a[\s>]/)
+    expect(out).toContain('alt="badge"></span>')
+    expect(out).toContain('data-message-link="https://site.example.org/"')
   })
 })
 

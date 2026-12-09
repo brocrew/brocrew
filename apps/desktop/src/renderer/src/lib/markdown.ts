@@ -110,18 +110,10 @@ chatRenderer.core.ruler.after('text_join', 'work-label-links', (state) => {
   }
 })
 
-/** Asset URLs come from image components that have a resolved path. */
-const forbidden = /^brobot-asset:/i
-for (const md of [renderer, chatRenderer]) {
-  const base = md.validateLink.bind(md)
-  md.validateLink = (url: string): boolean => !forbidden.test(url.trim()) && base(url)
-}
-
 const A_WINDOWS_PATH = /^(?:[A-Za-z]:\\|\\\\)/
 const LOCAL_LINK_ATTRIBUTE = 'data-local-path'
 export const LOCAL_LINK_START = '<!--local-file:'
 export const LOCAL_LINK_END = '<!--/local-file:'
-export const LOCAL_LABEL_END = '<!--/local-file-label:'
 
 export function isLocalLinkPath(path: string): boolean {
   return (
@@ -190,125 +182,22 @@ for (const md of [renderer, chatRenderer]) {
         } else if (token.type === 'link_close') {
           const key = links.pop()
           if (key != null) token.meta = { ...token.meta, localFileKey: key }
-        } else if (token.type === 'image' && links.length > 0) {
-          token.meta = {
-            ...token.meta,
-            insideALink: true,
-            localFileLabel: links.some((key) => key !== null),
-          }
         }
       }
     }
   })
-  md.core.ruler.after('linkify', 'internal-link-labels', (state) => {
-    for (const block of state.tokens) {
-      let internal = false
-      for (const token of block.children ?? []) {
-        if (token.type === 'link_open') internal = /^brocrew:/i.test(token.attrGet('href') ?? '')
-        else if (token.type === 'link_close') internal = false
-        else if (token.type === 'image' && internal)
-          token.meta = { ...token.meta, internalLinkLabel: true }
-      }
-    }
-  })
 }
 
-const INLINE_IMAGE = /^data:image\//i
-
-/**
- * Only inline image data renders an image. Other destinations can be shown without fetching them.
- */
-for (const md of [renderer, chatRenderer]) {
-  md.renderer.rules.image = (tokens, index, options, env, self) => {
-    const token = tokens[index]
-    if (!token) return ''
-    const source = token.attrGet('src')?.trim() ?? ''
-    if (INLINE_IMAGE.test(source)) {
-      // Use Markdown’s parsed alt text for the image attribute.
-      token.attrSet('alt', self.renderInlineAsText(token.children ?? [], options, env))
-      return self.renderToken(tokens, index, options)
-    }
-    const escaped = md.utils.escapeHtml(source)
-    const alt = self.renderInlineAsText(token.children ?? [], options, env)
-    const label = alt === '' ? escaped : `${md.utils.escapeHtml(alt)} — ${escaped}`
-    if (env?.streaming) return `<span class="refused-image">${label}</span>`
-    if (/^brocrew:/i.test(source) && token.meta?.internalLinkLabel !== true)
-      return `${internalLinkStart(source, md.utils.escapeHtml)}${label}</button>`
-    // A path inside a link stays text to avoid nesting links.
-    if (isLocalLinkPath(source) || isNetworkPath(source)) {
-      const key = token.meta?.insideALink === true ? null : localLinkKey(source)
-      if (key === null) return `<span class="refused-image">${label}</span>`
-      const caption = alt === '' ? escaped : md.utils.escapeHtml(alt)
-      return (
-        `${LOCAL_LINK_START}${key}--><a ${LOCAL_LINK_ATTRIBUTE}="${escaped}" title="${escaped}">` +
-        `${caption}</a>${LOCAL_LABEL_END}${key}-->${LOCAL_LINK_END}${key}-->`
-      )
-    }
-    return md.validateLink(source) &&
-      token.meta?.localFileLabel !== true &&
-      token.meta?.internalLinkLabel !== true
-      ? `<a href="${escaped}" class="refused-image">${label}</a>`
-      : `<span class="refused-image">${label}</span>`
-  }
-}
-
-/** Require a URL-shaped label so filenames do not look like host claims. */
-function claimedHost(text: string): string | null {
-  const trimmed = text.trim()
-  const scheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed)
-  const urlShaped =
-    scheme ||
-    /^www\.[a-z0-9-]+(\.[a-z0-9-]+)+/i.test(trimmed) ||
-    /^[a-z0-9-]+(\.[a-z0-9-]+)+[/?#]/i.test(trimmed)
-  if (!urlShaped) return null
-  try {
-    return new URL(scheme ? trimmed : `https://${trimmed}`).hostname.toLowerCase()
-  } catch {
-    return null
-  }
-}
-
-function targetHost(href: string): string | null {
-  try {
-    return new URL(href.trim()).hostname.toLowerCase() || null
-  } catch {
-    return null
-  }
-}
-
-function clip(value: string): string {
-  return value.length > 64 ? `${value.slice(0, 63)}…` : value
-}
-
-/** Show a different destination inline when the label names another host. */
 for (const md of [renderer, chatRenderer]) {
   md.renderer.rules.link_close = (tokens, index, options, env, self) => {
     if (env?.streaming) return '</span>'
-    const closed = self.renderToken(tokens, index, options)
-    const localKey = tokens[index]?.meta?.localFileKey
-    const finish = (disclosure: string): string =>
-      typeof localKey === 'string'
-        ? `${closed}${LOCAL_LABEL_END}${localKey}-->${disclosure}${LOCAL_LINK_END}${localKey}-->`
-        : closed + disclosure
     let open = index - 1
     while (open >= 0 && tokens[open]?.type !== 'link_open') open -= 1
-    // A local link has lost its `href` by now; its destination is still on `data-local-path`.
-    const destination = tokens[open]?.attrGet('href') ?? tokens[open]?.attrGet(LOCAL_LINK_ATTRIBUTE)
-    const href = open >= 0 ? (destination?.trim() ?? '') : ''
+    const href = tokens[open]?.attrGet('href')?.trim() ?? ''
     if (/^brocrew:/i.test(href) || tokens[open]?.meta?.messageLink === true) return '</button>'
-    if (href === '') return finish('')
-    // Use rendered alt text when comparing a linked image’s label with its destination.
-    const text = tokens
-      .slice(open + 1, index)
-      .map((token) =>
-        token.type === 'image'
-          ? self.renderInlineAsText(token.children ?? [], options, env)
-          : token.content,
-      )
-      .join('')
-    const claimed = claimedHost(text)
-    if (claimed === null || claimed === targetHost(href)) return finish('')
-    return finish(`<span class="link-target"> → ${md.utils.escapeHtml(clip(href))}</span>`)
+    const closed = self.renderToken(tokens, index, options)
+    const localKey = tokens[index]?.meta?.localFileKey
+    return typeof localKey === 'string' ? `${closed}${LOCAL_LINK_END}${localKey}-->` : closed
   }
 
   md.renderer.rules.link_open = (tokens, index, options, env, self) => {

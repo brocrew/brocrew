@@ -278,90 +278,18 @@ describe('§2.4 · a provider-supplied line cannot be rendered as the human’s 
   })
 })
 
-describe('§1.8 · a link discloses where it really goes', () => {
-  it('states the disagreement inline when the text claims somewhere else', () => {
-    // ⚠️ The phishing shape 069 finding 8 names: the visible text asserts a host, the href is
-    // another. Inline rather than on hover, because a disclosure a reader has to already suspect
-    // enough to go looking for has not disclosed anything.
-    const html = renderChatMarkdown('[github.com/anthropics/x](https://attacker.example/x)')
-    expect(html).toContain('link-target')
-    expect(html).toContain('https://attacker.example/x')
-  })
-
-  it('says nothing about prose, which claims no destination to disagree with', () => {
-    // The false-positive case, and refusing it is the same discipline as the rest of this file: a
-    // "mismatch" marker where nothing was ever compared would be an assertion we cannot support.
-    const html = renderChatMarkdown('[the diff on GitHub](https://attacker.example/x)')
-    expect(html).not.toContain('link-target')
-  })
-
-  it('says nothing when the text names the host it actually goes to', () => {
-    expect(renderChatMarkdown('[example.com](https://example.com/docs)')).not.toContain(
-      'link-target',
+describe('§1.8 · a link shows where it goes on hover', () => {
+  it('carries its destination in title, on both presets', () => {
+    expect(renderChatMarkdown('[github.com](https://attacker.example/x)')).toContain(
+      'title="https://attacker.example/x"',
     )
-    expect(renderChatMarkdown('[https://example.com/a](https://example.com/a)')).not.toContain(
-      'link-target',
+    expect(renderMarkdown('[docs](https://example.com/d)')).toContain(
+      'title="https://example.com/d"',
     )
-  })
-
-  it('treats a filename as prose, never as a claim about Moldova', () => {
-    // ⚠️ `README.md` and `deploy.sh` are in almost every reply an agent writes here, and `.md` and
-    // `.sh` are real ccTLDs — the collision `fuzzyLink:false` already exists for. A rule that read a
-    // bare dotted token as a host claim would mark ordinary output constantly, which does not make
-    // the app more honest; it makes the one marker that matters unreadable. Caught by this test
-    // against the first version of the rule, which did exactly that.
-    for (const name of ['README.md', 'deploy.sh', 'transcript.ts', 'main.py']) {
-      expect(renderChatMarkdown(`[${name}](https://example.com/x)`), name).not.toContain(
-        'link-target',
-      )
-    }
-  })
-
-  it('pins the gap that costs, rather than leaving it to be discovered', () => {
-    // The deliberate consequence of the rule above: a BARE host in the text is not flagged, because
-    // it is indistinguishable from a filename without a TLD list — and a TLD list is what made
-    // `README.md` a link to Moldova. Written as a test so the trade-off is visible and revisitable
-    // instead of reading like an oversight.
-    const bare = renderChatMarkdown('[github.com](https://attacker.example/x)')
-    expect(bare).not.toContain('link-target')
-    // Not silent, though: the destination is still one hover away, as it is on every link.
-    expect(bare).toContain('title="https://attacker.example/x"')
-    // And the same text with the path it is imitating IS flagged — which is the shape that actually
-    // gets written, because the point is to look like the page being impersonated.
-    expect(renderChatMarkdown('[github.com/anthropics/x](https://attacker.example/x)')).toContain(
-      'link-target',
-    )
-  })
-
-  it('discloses a schemeless destination the text dressed up as a host', () => {
-    // Where §1.5 and §1.8 meet: a relative href names no host at all, so a text that claims one
-    // disagrees with it by definition — and the reader gets to see what it really is.
-    const html = renderChatMarkdown('[github.com/anthropics/x](?v=2)')
-    expect(html).toContain('link-target')
-    expect(html).toContain('?v=2')
-  })
-
-  it('holds on the document preset too, which is no longer fixture-only', () => {
-    // The premise that justified the asymmetry between the presets is already false — plan bodies
-    // are model-authored and render through this one.
-    const html = renderMarkdown('[github.com/anthropics/x](https://attacker.example/x)')
-    expect(html).toContain('link-target')
-    expect(renderMarkdown('[docs](https://example.com/d)')).toContain('title=')
   })
 
   it('never overwrites a title an author wrote themselves', () => {
     const html = renderChatMarkdown('[docs](https://example.com "the handbook")')
     expect(html).toContain('title="the handbook"')
-  })
-
-  it('compares what a reader SEES, not the raw source, when the alt carries markup', () => {
-    // The narrow case that makes `renderInlineAsText` more than decoration: `**github.com**/x`
-    // renders as `github.com/x`, so comparing the raw source would compare against a string with
-    // asterisks in it — which parses as no host at all, and the disclosure would go missing.
-    const html = renderChatMarkdown(
-      '[![**github.com**/anthropics/x](https://example.com/b.png)](https://attacker.example/x)',
-    )
-    expect(html).toContain('link-target')
-    expect(html).toContain('https://attacker.example/x')
   })
 })

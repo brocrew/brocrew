@@ -724,19 +724,17 @@ describe('a link to a file on this computer offers the same controls as a path i
     expect(main.opens).toEqual([{ sessionId: 'sess_1', text: path }])
   })
 
-  it('keeps a refused image label complete and outside the single local control', async () => {
+  it('keeps an image label complete and outside the single local control', async () => {
     const path = '/tmp/report.md'
     const main = installMain({ existing: [path] })
     const { view } = await transcript([
-      said(`Before [![badge](https://example.com/badge.png)](${path}) after.`),
+      said(`Before [![badge](data:image/gif;base64,R0lGODlhAQABAAAAACw=)](${path}) after.`),
     ])
     const body = view.q('assistant-markdown')
     expect(controls(view)).toHaveLength(1)
     expect(anchors(view)).toHaveLength(0)
-    expect(body.querySelector('img')).toBeNull()
-    expect(body.querySelector('.message-path-label .refused-image')?.tagName).toBe('SPAN')
+    expect(body.querySelector('.message-path-label img')?.getAttribute('alt')).toBe('badge')
     expect(body.querySelector('button button, a button, button a')).toBeNull()
-    expect(body.textContent?.trim()).toBe('Before badge — https://example.com/badge.png after.')
     controlFor(view, path)!.click()
     await settle()
     expect(main.opens).toEqual([{ sessionId: 'sess_1', text: path }])
@@ -815,23 +813,6 @@ describe('a link to a file on this computer offers the same controls as a path i
     expect(body.querySelector('a')).toBeNull()
     expect(textFor(view, path)?.textContent).toBe('the report')
     expect(copyFor(view, path)).toBeDefined()
-    controlFor(view, path)!.click()
-    await settle()
-    expect(main.opens).toEqual([{ sessionId: 'sess_1', text: path }])
-  })
-
-  it('draws a picture on this computer as its path with Copy and Open, never loading or linking it', async () => {
-    const path = '/tmp/report.png'
-    const main = installMain({ existing: [path] })
-    const { view } = await transcript([said(`See ![screenshot](${path}).`)])
-    const body = view.q('assistant-markdown')
-    expect(main.asks.flatMap((ask) => ask.texts)).toEqual([path])
-    expect(body.querySelector('img')).toBeNull()
-    expect(body.querySelector('a[href]')).toBeNull()
-    expect(textFor(view, path)?.textContent).toBe('screenshot')
-    expect(textFor(view, path)?.closest('a, button')).toBeNull()
-    expect(copyFor(view, path)).toBeDefined()
-    expect(body.textContent?.trim()).toBe('See screenshot.')
     controlFor(view, path)!.click()
     await settle()
     expect(main.opens).toEqual([{ sessionId: 'sess_1', text: path }])
@@ -925,23 +906,14 @@ describe('a web link in a message shows its text, then Copy and Open', () => {
     expect(opened).toHaveBeenCalledWith(url, '_blank', 'noopener')
   })
 
-  it('leaves a linked web image as it was, with no controls and no link around any', async () => {
+  it('draws a linked image as the link text, then Copy and Open', async () => {
     installMain()
     const { view } = await transcript([
-      said('[![badge](https://img.example.org/b.svg)](https://site.example.org/)'),
+      said('[![badge](data:image/gif;base64,R0lGODlhAQABAAAAACw=)](https://site.example.org/)'),
     ])
-    expect(view.all('message-link-text')).toHaveLength(0)
-    expect(view.all('message-link-copy')).toHaveLength(0)
-    expect(view.all('message-link-open')).toHaveLength(0)
-    expect(view.q('assistant-markdown').querySelector('a button')).toBeNull()
-  })
-
-  it('leaves a web image as the link it is', async () => {
-    installMain()
-    const { view } = await transcript([said('![chart](https://cdn.example.org/chart.png)')])
-    expect(anchors(view).map((a) => a.getAttribute('href'))).toEqual([
-      'https://cdn.example.org/chart.png',
-    ])
-    expect(view.all('message-link-text')).toHaveLength(0)
+    expect(anchors(view)).toHaveLength(0)
+    expect(view.q('message-link-text').querySelector('img')?.getAttribute('alt')).toBe('badge')
+    expect(view.all('message-link-copy')).toHaveLength(1)
+    expect(view.all('message-link-open')).toHaveLength(1)
   })
 })

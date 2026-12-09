@@ -52,7 +52,7 @@ import { NO_LAUNCH_CHOICES } from '../../src/renderer/src/lib/launch-choices'
  *  - **`provider-is-fixed` carries a provider NAME** from the same place.
  *
  * ⚠️ **And nothing on this surface sets `overflow-wrap`** — `base.css` declares it only for
- * `.refused-image` and `.link-target` — so the hazard is a property of the strings, not of the box.
+ * `.message-path-text` — so the hazard is a property of the strings, not of the box.
  * What this file measures is therefore still the OUTCOME at seven widths, with a detector proven to
  * fire; what it no longer reaches is a string longer than the ones the fixture hands it.
  */

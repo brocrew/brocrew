@@ -361,40 +361,11 @@ code .message-path-text {
 }
 
 /* An image is markdown too, and `html: false` does not disable `![…](…)`. Unconstrained, a wide
-   one is the single thing on this surface that can still push the conversation sideways — nothing
-   wraps an <img>.
-
-   ⚠️ 069 finding 2 called these three lines "the tell": the element was seen here, and the ORIGIN of
-   its `src` was not, so a layout rule was written for the exact element that was also a click-free
-   outbound beacon. Only an inline `data:image/…` reaches this selector now — `markdown.ts` renders
-   every other destination as an inert link — and a CSP refuses the rest a second time. */
-.md-chat img {
+   one pushes the conversation or the page sideways — nothing wraps an <img>. The window's CSP refuses web images, so only the app's own ever load. */
+.md-chat img,
+.md-doc img {
   max-width: 100%;
   height: auto;
-}
-
-/* What a destination that may not be fetched looks like: the text the model wrote, followed by
-   where it actually pointed. Quiet, because it is usually nothing — an agent writing a relative
-   image path in a reply is far more often a mistake than an attack — and legible, because the one
-   time it is not, the destination is the whole story. */
-.md-chat .refused-image,
-.md-doc .refused-image {
-  color: var(--muted);
-  font-family: var(--font-mono);
-  overflow-wrap: anywhere;
-}
-
-/* Where a link REALLY goes, when its own text claimed somewhere else (074, from 069 finding 8). The
-   same grammar as the refused destination above, and deliberately NOT a hover affordance: the whole
-   finding is that a reader cannot tell, so the telling may not depend on them already suspecting.
-   Every other link — the overwhelming majority, whose text claims no host at all — carries its
-   destination in `title` and nothing here. */
-.md-chat .link-target,
-.md-doc .link-target {
-  color: var(--muted);
-  font-family: var(--font-mono);
-  font-size: var(--type-caption);
-  overflow-wrap: anywhere;
 }
 
 .md-chat blockquote {

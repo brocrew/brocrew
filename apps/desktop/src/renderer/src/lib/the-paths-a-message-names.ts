@@ -9,7 +9,6 @@ import {
   isNetworkPath,
   LOCAL_LINK_START,
   LOCAL_LINK_END,
-  LOCAL_LABEL_END,
   REMOVED_BACKSLASH,
 } from './markdown'
 import type { FoundMessagePath } from './message-paths'
@@ -332,24 +331,23 @@ export function markPathsIn(
 export const LINK_COPY_ATTRIBUTE = 'data-message-link-copy'
 const LINK_ATTRIBUTE = 'data-message-link'
 
-const A_WEB_ANCHOR = /<a href="(https?:\/\/[^"]*)"([^>]*)>((?:(?!<a[\s>])[\s\S])*?)<\/a>/gi
+const A_WEB_ANCHOR = /<a href="(https?:\/\/[^"]*)"[^>]*>((?:(?!<a[\s>])[\s\S])*?)<\/a>/gi
 
 /**
- * Every web link in a message: its text, which is not a control, then Copy and Open. Images the
- * message could not draw stay the link they are, and so does anything that is not http or https.
+ * Every web link in a message: its text, which is not a control, then Copy and Open. Anything
+ * that is not http or https stays the link it is.
  */
 function markWebLinksIn(html: string): string {
-  return html.replace(A_WEB_ANCHOR, (whole, href: string, rest: string, label: string) => {
-    if (rest.includes('refused-image')) return whole
-    return (
+  return html.replace(
+    A_WEB_ANCHOR,
+    (_whole, href: string, label: string) =>
       `<span class="message-path message-web" data-kind="link">` +
       `<span class="message-path-text message-web-text" data-cy="message-link-text" title="${href}">${label}</span>` +
       `<button type="button" class="message-path-icon" data-cy="message-link-copy" ` +
       `${LINK_COPY_ATTRIBUTE}="${href}" title="Copy link" aria-label="Copy link">${icon('#i-copy')}</button>` +
       `<button type="button" class="message-path-icon" data-cy="message-link-open" ` +
-      `${LINK_ATTRIBUTE}="${href}" title="Open link" aria-label="Open link">${icon('#i-open')}</button></span>`
-    )
-  })
+      `${LINK_ATTRIBUTE}="${href}" title="Open link" aria-label="Open link">${icon('#i-open')}</button></span>`,
+  )
 }
 
 /** A rendered link to a local path, with what its destination names. */
@@ -384,11 +382,8 @@ function localLinksIn(html: string): LocalLink[] {
     const ending = `${LOCAL_LINK_END}${key}-->`
     const end = html.indexOf(ending, at)
     if (end === -1) continue
-    const body = html.slice(at, end)
+    const anchor = html.slice(at, end)
     at = end + ending.length
-    const labelEnd = body.indexOf(`${LOCAL_LABEL_END}${key}-->`)
-    if (labelEnd === -1) continue
-    const anchor = body.slice(0, labelEnd)
     if (!anchor.startsWith('<a ') || !anchor.endsWith('</a>')) continue
     const labelStart = anchor.indexOf('>') + 1
     if (labelStart === 0) continue
@@ -401,7 +396,7 @@ function localSlot(index: number): string {
   return `<a data-local-file-slot="${index}"></a>`
 }
 
-/** Keep whole labels and their disclosures out of every prose-path pass. */
+/** Keep whole labels out of every prose-path pass. */
 function localSlotsIn(html: string, links: readonly LocalLink[]): string {
   let out = html
   links.forEach((link, index) => {

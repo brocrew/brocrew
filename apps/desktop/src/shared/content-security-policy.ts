@@ -17,11 +17,8 @@ import { THEME_SCHEME } from './themes/css'
  *
  * It re-fires on read, too: replaying an archived conversation re-renders the same markdown.
  *
- * **This is the browser's half of the fix and it is the second half.** The first is `markdown.ts`,
- * which no longer emits an `<img>` for a destination that could reach the network at all. Two
- * mechanisms for one hazard on purpose: a CSP is enforced by the document, so it is only as good as
- * every future window and every future scheme remembering to carry it, and a renderer that never
- * writes the element is a fact about our own output. Either alone would close the beacon today.
+ * **This policy is what stops it.** Markdown draws every image as written, so a remote image in a
+ * reply shows broken: its `img-src` names no network scheme.
  */
 
 /** The scheme the app serves its own generated images on (067). */
