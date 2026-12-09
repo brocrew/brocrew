@@ -184,9 +184,10 @@ async function unseenApprovalOnSameLink(options: StartOptions) {
       args: ['an unseen approval'],
     })
     await expect.poll(() => frames).toContain('"type":"permission_request"')
-    expect(
-      await first.runtime.reconnect(session.serverSessionKey, options.agentTools, options.cwd!),
-    ).toMatchObject({ status: 'finished', ending: { state: 'interrupted' } })
+    await first.runtime.reconnect(session.serverSessionKey, options.agentTools, options.cwd!)
+    await expect
+      .poll(() => first.runtime.checkStatus(session.serverSessionKey), { timeout: 10_000 })
+      .toMatchObject({ status: 'finished', ending: { state: 'interrupted' } })
   } finally {
     first.bridge.close()
   }
