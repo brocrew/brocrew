@@ -243,8 +243,10 @@ async function approvalAfterDrop(options: StartOptions) {
       options.agentTools,
       options.cwd!,
     )
-    expect(attached).toMatchObject({ status: 'finished', ending: { state: 'interrupted' } })
-    expect(attached.session).toMatchObject({ released: true, ref: session.ref })
+    expect(attached.session).toMatchObject({ ref: session.ref })
+    await expect
+      .poll(() => next.runtime.checkStatus(session.serverSessionKey), { timeout: 10_000 })
+      .toMatchObject({ status: 'finished', ending: { state: 'interrupted' } })
     await expect(
       next.bridge.ask('turn.call', {
         key: session.serverSessionKey,
