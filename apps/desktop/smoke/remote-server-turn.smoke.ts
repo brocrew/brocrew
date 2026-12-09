@@ -129,7 +129,7 @@ async function approvalAfterDrop(options: StartOptions) {
       options.cwd!,
     )
     expect(attached).toMatchObject({ status: 'finished', ending: { state: 'interrupted' } })
-    expect(attached.session).toBeUndefined()
+    expect(attached.session).toMatchObject({ released: true, ref: session.ref })
     await expect(
       next.bridge.ask('turn.call', {
         key: session.serverSessionKey,
