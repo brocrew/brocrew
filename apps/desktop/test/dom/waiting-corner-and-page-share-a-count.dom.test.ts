@@ -14,12 +14,12 @@ afterEach(() => {
   usePersonsQueue().forget()
 })
 
-it('counts and renders all five waiting kinds in the mounted corner and page', async () => {
+it('counts and renders all four waiting kinds in the mounted corner and page', async () => {
   const page = await aWaitingPageWithEveryCard(1351, 1200, true, false, undefined, true)
-  const lists = ['questions', 'todo', 'approvals', 'work', 'reply']
+  const lists = ['questions', 'todo', 'approvals', 'work']
   const totals = lists.map((list) => Number(page.q(`waiting-pill-count-${list}`).textContent))
-  expect(totals).toEqual([2, 1, 5, 5, 1])
-  expect(page.q('waiting-intro').textContent?.trim()).toBe('14 things need you.')
+  expect(totals).toEqual([2, 1, 5, 5])
+  expect(page.q('waiting-intro').textContent?.trim()).toBe('13 things need you.')
   const rows = (host: HTMLElement) =>
     [...host.querySelectorAll('[data-cy^="persons-queue-row-"]')]
       .map((row) => row.getAttribute('data-cy'))
@@ -33,7 +33,6 @@ it('counts and renders all five waiting kinds in the mounted corner and page', a
     ['waiting-server-request-mcp_1', 'persons-queue-server-request-mcp_1'],
     ['waiting-incidents-work_51', 'persons-queue-incidents-work_51'],
     ['waiting-recoveries-work_61', 'persons-queue-recoveries-work_61'],
-    ['waiting-reply-work_71', 'persons-queue-reply-work_71'],
     ['waiting-stopped-work_41', 'persons-queue-stopped-work_41'],
   ] as const
   for (const [onPage] of cards) expect(page.all(onPage), onPage).toHaveLength(1)

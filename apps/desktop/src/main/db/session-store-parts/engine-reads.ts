@@ -145,16 +145,12 @@ export function boardPieces<Shown>(
   return { root, hold, gave }
 }
 
-/** The three ledger lists a person's waiting count is made of. */
+/** The two ledger lists a person's waiting count is made of. */
 export function listsWaitingOnAPerson(
-  store: Pick<
-    SessionStore,
-    'questionsAPersonMustAnswer' | 'decisionsAwaitingAPerson' | 'piecesWaitingOnWhoWrote'
-  >,
+  store: Pick<SessionStore, 'questionsAPersonMustAnswer' | 'decisionsAwaitingAPerson'>,
 ) {
   return {
     questions: store.questionsAPersonMustAnswer(),
     decisions: store.decisionsAwaitingAPerson(),
-    waitingOnWhoWrote: store.piecesWaitingOnWhoWrote(),
   }
 }

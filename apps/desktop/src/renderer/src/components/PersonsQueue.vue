@@ -39,7 +39,6 @@ import CloseWorkButton from './CloseWorkButton.vue'
 import MarkdownWords from './MarkdownWords.vue'
 import QuestionCard from './QuestionCard.vue'
 import PermissionCard from './PermissionCard.vue'
-import WaitingOnWhoWrote from './WaitingOnWhoWrote.vue'
 
 /**
  * 🔴 **The queue that ends at a person** (401, HO-007 criterion 11) — what has been escalated to
@@ -119,8 +118,7 @@ import WaitingOnWhoWrote from './WaitingOnWhoWrote.vue'
  * ⛔ **The corner is the queue's copy on the layer that covers everything else, so it owes what the
  * page it summarises owes**: *Waiting on you* draws the instruction asks beside these rows, and the
  * corner counts them in its head and lists them under the rows (`InstructionAsks`), in the same
- * scroller, as it does the work whose agent answered a person (`WaitingOnWhoWrote`). The in-flow
- * copy does not: the page draws those in lists of their own.
+ * scroller. The in-flow copy does not: the page draws those in lists of their own.
  */
 const props = withDefaults(
   defineProps<{
@@ -184,13 +182,6 @@ const asks = computed(() => queue.asks.value)
 const asksSaySomething = computed(
   () =>
     asks.value !== null && (asks.value.rows.length > 0 || asks.value.partial || asks.value.stale),
-)
-/** The work whose agent answered a person, drawn here by the corner copy only, as the asks. */
-const replies = computed(() => queue.waitingOnWhoWrote.value)
-const repliesSaySomething = computed(
-  () =>
-    replies.value !== null &&
-    (replies.value.rows.length > 0 || replies.value.unread || !!replies.value.short),
 )
 /**
  * The agents' requests to register an MCP server, drawn here by the corner copy only, as the asks:
@@ -384,7 +375,6 @@ function answer(row: PersonsQueueRow, response: UserInputResponse): void {
           stopped?.unread === true ||
           !!stopped?.short ||
           asksSaySomething ||
-          repliesSaySomething ||
           serverRequestsSaySomething ||
           queue.todoCards.value.length > 0 ||
           queue.workWaits.value.todos.unread))
@@ -790,9 +780,6 @@ function answer(row: PersonsQueueRow, response: UserInputResponse): void {
         <WorkWaits part="incidents" floating @leave="emit('leave')" />
         <WorkWaits part="recoveries" floating @leave="emit('leave')" />
       </template>
-      <!-- ⚑ **F097 · the work waiting on the person's reply, in the corner** — below the asks, each
-           row a door to its conversation. ⛔ The corner copy only; see `replies` above. -->
-      <WaitingOnWhoWrote v-if="props.floating" floating @leave="emit('leave')" />
     </div>
   </section>
 </template>

@@ -67,7 +67,6 @@ export class WindowRoutingReads {
         rootless: false,
         openWork: { value: [], skipped: [] },
         given: { value: [], skipped: [] },
-        waitsOnWhoWrote: { value: [], skipped: [] },
         naming: { value: { named: null, waitingOnPurpose: null }, skipped: [] },
       }
     )
@@ -87,11 +86,6 @@ export class WindowRoutingReads {
   given(id: string, unread?: RowsUnread) {
     const owner = this.owner(id)
     return owner === undefined ? undefined : this.fact(owner.given, unread)
-  }
-
-  waitingOnWhoWrote(id: string, unread?: RowsUnread) {
-    const owner = this.owner(id)
-    return owner === undefined ? undefined : this.fact(owner.waitsOnWhoWrote, unread)
   }
 
   naming(id: string, unread?: RowsUnread) {

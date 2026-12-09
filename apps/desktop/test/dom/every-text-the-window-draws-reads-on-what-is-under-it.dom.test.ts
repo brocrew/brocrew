@@ -374,16 +374,6 @@ const STATES: readonly [string, () => Promise<Element>][] = [
       return m.host
     },
   ],
-  [
-    'Waiting on you with every kind of card, its replies',
-    async () => {
-      await page.viewport(1200, 900)
-      const m = await aWaitingPageWithEveryCard(1180, 900, true)
-      m.q('waiting-pill-reply').click()
-      await pause()
-      return m.host
-    },
-  ],
 ]
 
 /**
@@ -462,9 +452,6 @@ const PROOF: Record<string, Proof> = {
   },
   'Waiting on you with every kind of card, its approvals': {
     read: ['.asks > .ask .ask-text', '.request-who'],
-  },
-  'Waiting on you with every kind of card, its replies': {
-    read: ['.reply-who'],
   },
 }
 

@@ -93,34 +93,29 @@ describe('F097 · a turn a person opened leaves the work waiting on them', () =>
     idle,
   ]
 
-  it('🔴 the headline: open, no cause, no notice for its giver, and when its turn answered them', () => {
-    const { rows, at } = fold(answeredThePerson)
+  it('🔴 the headline: open, no cause, no notice for its giver', () => {
+    const { rows } = fold(answeredThePerson)
     const piece = pieceIn(rows)
     expect(piece.state).toBe(WAITS)
     expect(piece).toMatchObject({ ...noStall, endedAt: null, giver: THE_GIVER })
     expect(TASK_IS_OPEN[piece.state]).toBe(true)
     // ⛔ No stall, so nothing its giver is owed: the giver keeps reading the holder as working on it.
     expect(aStallItsGiverCanBeToldOf(piece)).toBe(false)
-    // ⚑ The moment is the turn row's own — the end of the turn that answered the person.
-    expect(piece.answeredAPersonAt).toBe(at(7))
   })
 
   it('⛔ THE CONTROL — a turn the giver’s words opened stalls as it always did', () => {
     // The brief's own turn, ended with the piece open.
     const afterTheBrief = pieceIn(fold([given(), working, theBrief(), turnEnds, idle]).rows)
     expect(afterTheBrief).toMatchObject({ state: 'stalled', stalledBecause: 'turn_ended' })
-    expect(afterTheBrief).not.toHaveProperty('answeredAPersonAt')
     const afterANote = pieceIn(
       fold([given(), working, theGiverWrites('note'), turnEnds, idle]).rows,
     )
     expect(afterANote).toMatchObject({ state: 'stalled', stalledBecause: 'turn_ended' })
-    expect(afterANote).not.toHaveProperty('answeredAPersonAt')
     const afterAFollowUp = pieceIn(
       fold([...answeredThePerson, working, theGiverWrites('follow-up', 'work_1'), turnEnds, idle])
         .rows,
     )
     expect(afterAFollowUp).toMatchObject({ state: 'stalled', stalledBecause: 'turn_ended' })
-    expect(afterAFollowUp).not.toHaveProperty('answeredAPersonAt')
     // ⚑ This app's own words: a reply carried to it, about work it gave out.
     const carried = pieceIn(
       fold([
@@ -144,16 +139,15 @@ describe('F097 · a turn a person opened leaves the work waiting on them', () =>
   })
 
   it('keeps the original person wait through two notes, including a note naming the piece', () => {
-    const first = fold(answeredThePerson)
     const notes = [theGiverWrites('note'), theGiverWrites('note', 'work_1')]
     const events = [...answeredThePerson]
     for (const note of notes) {
       events.push(working, note)
       const mid = pieceIn(fold(events).rows)
-      expect(mid).toMatchObject({ state: WAITS, ...noStall, answeredAPersonAt: first.at(7) })
+      expect(mid).toMatchObject({ state: WAITS, ...noStall })
       events.push(turnEnds, idle)
       const ended = pieceIn(fold(events).rows)
-      expect(ended).toMatchObject({ state: WAITS, ...noStall, answeredAPersonAt: first.at(7) })
+      expect(ended).toMatchObject({ state: WAITS, ...noStall })
       expect(aStallItsGiverCanBeToldOf(ended)).toBe(false)
     }
   })
@@ -184,7 +178,7 @@ describe('F097 · a turn a person opened leaves the work waiting on them', () =>
       idle,
       { type: 'message_unqueued', messageId: 'msg_reply', reason: 'cancelled', text: 'the reply' },
     ])
-    expect(pieceIn(ended.rows)).toMatchObject({ state: WAITS, answeredAPersonAt: ended.at(7) })
+    expect(pieceIn(ended.rows)).toMatchObject({ state: WAITS })
   })
 
   it.each([
@@ -220,12 +214,10 @@ describe('F097 · a turn a person opened leaves the work waiting on them', () =>
     }
     const mid = pieceIn(fold([...prefix, working, message as TranscriptEvent]).rows)
     expect(mid).toMatchObject({ state: 'working', ...noStall })
-    expect(mid).not.toHaveProperty('answeredAPersonAt')
     const ended = pieceIn(
       fold([...prefix, working, message as TranscriptEvent, turnEnds, idle]).rows,
     )
     expect(ended).toMatchObject({ state: 'stalled', stalledBecause: 'turn_ended' })
-    expect(ended).not.toHaveProperty('answeredAPersonAt')
   })
 
   it('does not let a batched note override a substantive follow-up about the waiting piece', () => {
@@ -269,7 +261,7 @@ describe('F097 · a turn a person opened leaves the work waiting on them', () =>
       turnEnds,
       idle,
     ])
-    expect(pieceIn(after.rows)).toMatchObject({ state: WAITS, answeredAPersonAt: after.at(8) })
+    expect(pieceIn(after.rows)).toMatchObject({ state: WAITS })
     expect(pieceIn(after.rows, 'work_2').state).toBe('stalled')
   })
 
@@ -291,7 +283,7 @@ describe('F097 · a turn a person opened leaves the work waiting on them', () =>
     const prefix = [...answeredThePerson, working, batch]
     expect(pieceIn(fold(prefix).rows).state).toBe('working')
     const ended = fold([...prefix, turnEnds, idle])
-    expect(pieceIn(ended.rows)).toMatchObject({ state: WAITS, answeredAPersonAt: ended.at(11) })
+    expect(pieceIn(ended.rows)).toMatchObject({ state: WAITS })
   })
 
   it('establishes the person wait when the only queued delivery is an informational note', () => {
@@ -306,7 +298,7 @@ describe('F097 · a turn a person opened leaves the work waiting on them', () =>
     }
     const prefix = [given(), working, aPersonWrites(), queued, turnEnds, idle]
     const first = fold(prefix)
-    expect(pieceIn(first.rows)).toMatchObject({ state: WAITS, answeredAPersonAt: first.at(4) })
+    expect(pieceIn(first.rows)).toMatchObject({ state: WAITS })
     const ended = fold([
       ...prefix,
       { type: 'message_unqueued', messageId: 'msg_note', reason: 'sent', text: 'standing rule' },
@@ -315,7 +307,7 @@ describe('F097 · a turn a person opened leaves the work waiting on them', () =>
       turnEnds,
       idle,
     ])
-    expect(pieceIn(ended.rows)).toMatchObject({ state: WAITS, answeredAPersonAt: first.at(4) })
+    expect(pieceIn(ended.rows)).toMatchObject({ state: WAITS })
   })
 
   it.each([
@@ -338,14 +330,13 @@ describe('F097 · a turn a person opened leaves the work waiting on them', () =>
       ]).rows,
     )
     expect(ended.state).toBe(state)
-    expect(ended).not.toHaveProperty('answeredAPersonAt')
     expect(TASK_IS_OPEN[ended.state]).toBe(false)
   })
 
   it('keeps the wait on a note relaying prose, but drives it on a recorded personal answer', () => {
     const prose = { ...theGiverWrites('note'), text: 'The person answered yes.' }
     const kept = pieceIn(fold([...answeredThePerson, working, prose, turnEnds, idle]).rows)
-    expect(kept).toMatchObject({ state: WAITS, answeredAPersonAt: fold(answeredThePerson).at(7) })
+    expect(kept).toMatchObject({ state: WAITS })
     const answer: TranscriptEvent = {
       type: 'user_turn',
       text: 'yes',
@@ -356,9 +347,8 @@ describe('F097 · a turn a person opened leaves the work waiting on them', () =>
     }
     const mid = pieceIn(fold([...answeredThePerson, working, answer]).rows)
     expect(mid.state).toBe('working')
-    expect(mid).not.toHaveProperty('answeredAPersonAt')
     const ended = fold([...answeredThePerson, working, answer, turnEnds, idle])
-    expect(pieceIn(ended.rows)).toMatchObject({ state: WAITS, answeredAPersonAt: ended.at(11) })
+    expect(pieceIn(ended.rows)).toMatchObject({ state: WAITS })
   })
 
   it('clears a wait when the owner explicitly works the piece during a note turn', () => {
@@ -379,8 +369,7 @@ describe('F097 · a turn a person opened leaves the work waiting on them', () =>
   it('⚑ the person’s next message drives it, and that turn’s end leaves it waiting on them again', () => {
     const { rows: mid } = fold([...answeredThePerson, working, aPersonWrites('and now?')])
     expect(pieceIn(mid)).toMatchObject({ state: 'working', ...noStall })
-    expect(pieceIn(mid)).not.toHaveProperty('answeredAPersonAt')
-    const { rows, at } = fold([
+    const { rows } = fold([
       ...answeredThePerson,
       working,
       aPersonWrites('and now?'),
@@ -388,8 +377,6 @@ describe('F097 · a turn a person opened leaves the work waiting on them', () =>
       idle,
     ])
     expect(pieceIn(rows).state).toBe(WAITS)
-    // ⚑ Since the LATER turn: the person owes it their words from that moment.
-    expect(pieceIn(rows).answeredAPersonAt).toBe(at(11))
   })
 
   it('⚑ the giver’s follow-up drives it; that turn was the giver’s, so its end stalls it', () => {
@@ -494,7 +481,7 @@ describe('F097 · a turn a person opened leaves the work waiting on them', () =>
     expect(named).toMatchObject({ state: 'stalled', stalledBecause: 'turn_ended' })
   })
 
-  it('⚑ a person’s reply held while the agent is busy drives the piece; taken back, it waits on them again from the first moment', () => {
+  it('⚑ a person’s reply held while the agent is busy drives the piece; taken back, it waits on them again', () => {
     const theReplyHeld: TranscriptEvent = {
       type: 'message_queued',
       messageId: 'msg_reply',
@@ -510,10 +497,9 @@ describe('F097 · a turn a person opened leaves the work waiting on them', () =>
       theGiverWrites('follow-up', 'work_2'),
       theReplyHeld,
     ]
-    const { rows: held, at } = fold(busyWithW2)
+    const { rows: held } = fold(busyWithW2)
     // ⚑ The reply is held, so the piece waits on nothing: working, and not since anything.
     expect(pieceIn(held)).toMatchObject({ state: 'working', ...noStall })
-    expect(pieceIn(held)).not.toHaveProperty('answeredAPersonAt')
     // ⚑ The running turn's end leaves both held for the reply, which names no piece and so will
     // drive every one (D-005a).
     const { rows: ended } = fold([...busyWithW2, turnEnds, idle])
@@ -533,7 +519,6 @@ describe('F097 · a turn a person opened leaves the work waiting on them', () =>
       },
     ])
     expect(pieceIn(takenBack).state).toBe(WAITS)
-    expect(pieceIn(takenBack).answeredAPersonAt).toBe(at(7))
     expect(pieceIn(takenBack, 'work_2')).toMatchObject({
       state: 'stalled',
       stalledBecause: 'turn_ended',
@@ -549,7 +534,6 @@ describe('F097 · a turn a person opened leaves the work waiting on them', () =>
       turnEnds,
     ])
     expect(pieceIn(sent.rows).state).toBe(WAITS)
-    expect(pieceIn(sent.rows).answeredAPersonAt).toBe(sent.at(18))
     // ⛔ The control: a held message of the giver's own is no reply, and moves nothing.
     const { rows: theGivers } = fold([
       ...answeredThePerson,
@@ -617,7 +601,6 @@ describe('F097 · a turn a person opened leaves the work waiting on them', () =>
       fold([given('work_1', 'W1.1', null), working, aPersonWrites(), turnEnds]).rows,
     )
     expect(taken.state).toBe<TaskState>('waiting-on-the-person-who-asked')
-    expect(taken).not.toHaveProperty('answeredAPersonAt')
   })
 
   it('⚑ the queue’s hold keeps whose words opened the turn, for the ending it puts off', () => {
@@ -631,7 +614,7 @@ describe('F097 · a turn a person opened leaves the work waiting on them', () =>
     // ⚑ A message waiting will drive it, so the turn's end holds it: still working.
     expect(pieceIn(fold(held).rows)).toMatchObject({ state: 'working', ...noStall })
     // ⚑ The message leaves unsent: the held ending is written — the person's turn's, so the wait.
-    const { rows, at } = fold([
+    const { rows } = fold([
       ...held,
       {
         type: 'message_unqueued',
@@ -641,7 +624,6 @@ describe('F097 · a turn a person opened leaves the work waiting on them', () =>
       } as TranscriptEvent,
     ])
     expect(pieceIn(rows).state).toBe(WAITS)
-    expect(pieceIn(rows).answeredAPersonAt).toBe(at(6))
     // ⛔ The control: the same hold under the giver's turn stalls when it is let go.
     const underTheGiver = pieceIn(
       fold([
@@ -683,7 +665,6 @@ describe('F097 · a turn a person opened leaves the work waiting on them', () =>
     ]
     const held = pieceIn(fold(prefix).rows)
     expect(held).toMatchObject({ state: 'working', ...noStall })
-    expect(held).not.toHaveProperty('answeredAPersonAt')
     const released = pieceIn(
       fold([
         ...prefix,
@@ -696,7 +677,6 @@ describe('F097 · a turn a person opened leaves the work waiting on them', () =>
       ]).rows,
     )
     expect(released.state).toBe('waiting-on-the-person-who-asked')
-    expect(released).not.toHaveProperty('answeredAPersonAt')
   })
 
   it.each([
@@ -735,7 +715,6 @@ describe('F097 · a turn a person opened leaves the work waiting on them', () =>
       expect(piece).toMatchObject({ state, ...noStall })
       expect(piece).not.toHaveProperty('inTheBackground')
       if (giver === null) {
-        expect(piece).not.toHaveProperty('answeredAPersonAt')
         const unqueued = pieceIn(
           fold(
             [
@@ -752,7 +731,7 @@ describe('F097 · a turn a person opened leaves the work waiting on them', () =>
         )
         expect(unqueued.state).toBe('waiting-on-the-person-who-asked')
       } else {
-        expect(piece.answeredAPersonAt).toBe(released.at(prefix.length - 1))
+        expect(piece.state).toBe(WAITS)
       }
     },
   )
@@ -784,10 +763,9 @@ describe('F097 · a turn a person opened leaves the work waiting on them', () =>
     const released = fold([...prefix, finished], { backgroundWakesIt: true })
     expect(pieceIn(released.rows)).toMatchObject({
       state: WAITS,
-      answeredAPersonAt: released.at(8),
     })
     const ended = fold([...prefix, finished, turnEnds, idle], { backgroundWakesIt: true })
-    expect(pieceIn(ended.rows)).toMatchObject({ state: WAITS, answeredAPersonAt: released.at(8) })
+    expect(pieceIn(ended.rows)).toMatchObject({ state: WAITS })
   })
 
   it('⚑ the background’s hold keeps it too, and a wake goes on with the turn before it', () => {
@@ -818,7 +796,6 @@ describe('F097 · a turn a person opened leaves the work waiting on them', () =>
     ]
     const afterTheWake = fold([...heldForIt, finished, ...theWake], { backgroundWakesIt: true })
     expect(pieceIn(afterTheWake.rows).state).toBe(WAITS)
-    expect(pieceIn(afterTheWake.rows).answeredAPersonAt).toBe(afterTheWake.at(8))
     // ⛔ The control: a wake after the giver's turn stalls the work, as it always did.
     const afterTheGivers = pieceIn(
       fold(
@@ -902,7 +879,6 @@ describe('F097 · a turn a person opened leaves the work waiting on them', () =>
       fold([...answeredThePerson, { type: 'replaced_by', sessionId: 'sess_eli_2' }]).rows,
     )
     expect(replaced).toMatchObject({ state: 'stalled', stalledBecause: 'could_not_be_reopened' })
-    expect(replaced).not.toHaveProperty('answeredAPersonAt')
   })
 
   it('⛔ a reply ends it, as it ends every open piece', () => {
@@ -916,6 +892,5 @@ describe('F097 · a turn a person opened leaves the work waiting on them', () =>
       ] as TranscriptEvent[]).rows,
     )
     expect(answered.state).toBe<TaskState>('answered')
-    expect(answered).not.toHaveProperty('answeredAPersonAt')
   })
 })

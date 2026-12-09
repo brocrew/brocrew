@@ -24,7 +24,6 @@ describe('the person’s queue is composed once until it moves', () => {
     host.mcpServerRequestsForAPerson(),
     host.stalledWorkForAPerson(),
     host.stoppedWorkForAPerson(),
-    host.waitingOnWhoWroteForAPerson(),
   ]
   const quiet = async () => {
     await vi.waitFor(async () => {
@@ -54,7 +53,7 @@ describe('the person’s queue is composed once until it moves', () => {
 
   it('three windows asking every answer at one version share each composition', async () => {
     await quiet()
-    const walked = vi.spyOn(world.store, 'piecesWaitingOnWhoWrote')
+    const walked = vi.spyOn(world.store, 'stalledWorkNobodyWasToldAbout')
     const replayed = vi.spyOn(world.store, 'mcpServerRequestsWaiting')
     const first = asked()
     const answers = [asked(), asked()]
@@ -65,14 +64,14 @@ describe('the person’s queue is composed once until it moves', () => {
 
   it('a commit holding a row the queue reads composes it again', async () => {
     await quiet()
-    const walked = vi.spyOn(world.store, 'piecesWaitingOnWhoWrote')
+    const walked = vi.spyOn(world.store, 'stalledWorkNobodyWasToldAbout')
     world.store.append(
       giver,
       world.store.nextOrdinal(giver),
       { type: 'request_routed', requestId: 'fictional-q', to: 'a-person' } as TranscriptEvent,
       world.clock++,
     )
-    host.waitingOnWhoWroteForAPerson()
+    host.stalledWorkForAPerson()
     expect(walked).toHaveBeenCalledTimes(1)
   })
 
@@ -118,15 +117,15 @@ describe('the person’s queue is composed once until it moves', () => {
     await quiet()
     // A row the queue reads moves it, so the next ask composes; its walk counts one row unread, once.
     routed('fictional-unread')
-    const read = world.store.piecesWaitingOnWhoWrote.bind(world.store)
+    const read = world.store.stalledWorkNobodyWasToldAbout.bind(world.store)
     const walked = vi
-      .spyOn(world.store, 'piecesWaitingOnWhoWrote')
+      .spyOn(world.store, 'stalledWorkNobodyWasToldAbout')
       .mockImplementationOnce((...args) => ({ ...read(...args), rowsUnread: 1 }))
-    expect(host.waitingOnWhoWroteForAPerson().rowsUnread).toBe(1)
-    const recovered = host.waitingOnWhoWroteForAPerson()
+    expect(host.stalledWorkForAPerson().rowsUnread).toBe(1)
+    const recovered = host.stalledWorkForAPerson()
     expect(walked).toHaveBeenCalledTimes(2)
     expect(recovered.rowsUnread).toBe(0)
-    expect(host.waitingOnWhoWroteForAPerson()).toBe(recovered)
+    expect(host.stalledWorkForAPerson()).toBe(recovered)
   })
 
   it('a rebuild’s cleanup that takes out an ask composes the queue, listing and waits again, and other cleanup does not', async () => {

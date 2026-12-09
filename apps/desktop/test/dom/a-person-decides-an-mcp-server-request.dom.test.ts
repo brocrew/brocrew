@@ -61,7 +61,6 @@ function supply(rows: readonly McpServerRequestForAPerson[] | null, lastLookAnsw
     undefined,
     undefined,
     undefined,
-    undefined,
     {
       walked: rows,
       lastLookAnswered,

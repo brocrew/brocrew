@@ -691,7 +691,6 @@ import {
   type ProviderLimitSeen,
 } from '../../shared/provider-limit'
 import { type WorkIncident } from '../../shared/work-incidents'
-import type { WaitingOnWhoWrote } from '../../shared/waiting-on-who-wrote'
 import type { PublicationEpoch } from '../../shared/data-version'
 import {
   type ListingAnswer,
@@ -6258,7 +6257,6 @@ export class RuntimeHost implements LiveHost {
         })),
         stalled: part(() => this.stalledWorkForAPerson()),
         stopped: part(() => this.stoppedWorkForAPerson()),
-        waitingOnWhoWrote: part(() => this.waitingOnWhoWroteForAPerson()),
         incidents:
           incidents !== null &&
           incidents.seq === seq &&
@@ -6297,41 +6295,6 @@ export class RuntimeHost implements LiveHost {
     boundary?: { next: number },
   ): LedgerWalk<WorkIncident> {
     return this.listingsAndWindowReads.readWorkIncidentsForAPerson(holders, boundary)
-  }
-
-  /** Legacy reply-list contract; recorded person questions and actions use questionsForAPerson. */
-  waitingOnWhoWroteForAPerson(): LedgerWalk<WaitingOnWhoWrote> {
-    return this.forAPerson('waitingOnWhoWroteForAPerson', () =>
-      this.waitingOnWhoWroteForAPersonComposed(),
-    )
-  }
-
-  private waitingOnWhoWroteForAPersonComposed(): LedgerWalk<WaitingOnWhoWrote> {
-    // ⚑ **The holder's IDENTITY name, once per conversation per answer** — the memo
-    // {@link stalledWorkForAPerson} keeps, for its reason (`732`, R41): a holder with several pieces
-    // waiting on the person is named once.
-    const theHolder = this.oneCallingPerAnswer()
-    // 🔴 **D-017 · R8** — one set for the walk, so a record it skipped is counted once.
-    const unread = rowsUnreadOnce()
-    const walked = this.shown(
-      this.windowRoutingReads.queue('replies', unread) ??
-        this.deps.store.piecesWaitingOnWhoWrote(unread),
-      (row) => row.owner,
-    )
-    return {
-      walk: walked.walk,
-      ledgers: walked.ledgers,
-      rowsUnread: walked.rowsUnread,
-      rows: walked.rows.map((waiting) => ({
-        piece: waiting.piece,
-        label: waiting.label,
-        title: waiting.title,
-        owner: waiting.owner,
-        ownerName: theHolder(waiting.owner),
-        answeredAt: waiting.answeredAPersonAt,
-      })),
-      ...ledgersSkippedOf(unread.ledgersSkipped),
-    }
   }
 
   async workGivenBy(sessionId: string): Promise<LedgerWalk<WorkGivenOut>> {

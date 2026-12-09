@@ -9,7 +9,6 @@ import type { McpServerRequestForAPerson } from '../../../shared/conversation-ev
 import { computed, reactive, ref, type Ref } from 'vue'
 import type { StalledWork } from '../../../shared/stalled-work'
 import type { StoppedWorkForAPerson } from '../../../shared/stopped-work'
-import type { WaitingOnWhoWrote } from '../../../shared/waiting-on-who-wrote'
 import type { InstructionAskWaiting } from '../../../shared/own-instructions'
 import type { ProviderLimitSeen } from '../../../shared/provider-limit'
 import type { LimitsDisplayState } from './limits-display'
@@ -37,7 +36,6 @@ import {
   stalledWorkView,
   stopKey,
   stoppedWorkView,
-  waitingOnWhoWroteView,
 } from './persons-queue-beside'
 import { cornerHead } from './persons-queue-corner'
 import type {
@@ -73,15 +71,12 @@ export {
   stalledWorkLead,
   stalledWorkView,
   instructionAsksView,
-  waitingOnWhoWroteView,
 } from './persons-queue-beside'
 export type {
   ProviderLimitsView,
   StalledWorkRow,
   InstructionAskRow,
   InstructionAsksView,
-  WaitingOnWhoWroteRow,
-  WaitingOnWhoWroteView,
 } from './persons-queue-beside'
 export { LOOK, stopKey } from './persons-queue-beside'
 export { cornerHead } from './persons-queue-corner'
@@ -141,11 +136,6 @@ const NOBODY_HAS_LOOKED_FOR_AN_ASK = {
   nameOf: (slug: string) => string
 }
 
-const NOBODY_HAS_LOOKED_FOR_A_REPLY = {
-  walked: null,
-  lastLookAnswered: true,
-} as const satisfies { walked: LedgerWalk<WaitingOnWhoWrote> | null; lastLookAnswered: boolean }
-
 const NOBODY_HAS_LOOKED_FOR_AN_INCIDENT: IncidentsRead = { incidents: null, lastLookAnswered: true }
 
 const NOBODY_HAS_LOOKED_FOR_A_STOP = {
@@ -189,10 +179,6 @@ export function createPersonsQueue(): PersonsQueue {
     lastLookAnswered: boolean
     nameOf: (slug: string) => string
   }>(NOBODY_HAS_LOOKED_FOR_AN_ASK)
-  const replyOwed = ref<{
-    walked: LedgerWalk<WaitingOnWhoWrote> | null
-    lastLookAnswered: boolean
-  }>(NOBODY_HAS_LOOKED_FOR_A_REPLY)
   const serverAsked = ref<{
     walked: readonly McpServerRequestForAPerson[] | null
     lastLookAnswered: boolean
@@ -382,14 +368,6 @@ export function createPersonsQueue(): PersonsQueue {
   const asks = computed(() =>
     instructionAsksView(asked.value.walked, asked.value.lastLookAnswered, asked.value.nameOf),
   )
-  const waitingOnWhoWrote = computed(() =>
-    waitingOnWhoWroteView(
-      replyOwed.value.walked,
-      replyOwed.value.lastLookAnswered,
-      world.value.now,
-      world.value.held,
-    ),
-  )
   // A request decided here leaves the list at once, though the next look has not dropped it yet.
   const serverRequests = computed(() => {
     const read = mcpServerRequestsView(
@@ -403,13 +381,7 @@ export function createPersonsQueue(): PersonsQueue {
   })
   const serverRequestsSettled = computed(() => [...settledHere.values()].reverse())
   const corner = computed(() =>
-    cornerHead(
-      view.value,
-      asks.value,
-      waitingOnWhoWrote.value,
-      serverRequests.value,
-      workWaits.value.todos,
-    ),
+    cornerHead(view.value, asks.value, serverRequests.value, workWaits.value.todos),
   )
 
   const mayBeShort = computed(
@@ -419,8 +391,6 @@ export function createPersonsQueue(): PersonsQueue {
       asks.value?.stale === true ||
       serverRequests.value?.partial === true ||
       serverRequests.value?.stale === true ||
-      waitingOnWhoWrote.value?.unread === true ||
-      (waitingOnWhoWrote.value?.short ?? null) !== null ||
       stalled.value?.unread === true ||
       (stalled.value?.short ?? null) !== null ||
       stopped.value?.unread === true ||
@@ -440,7 +410,6 @@ export function createPersonsQueue(): PersonsQueue {
     stopped,
     mayBeShort,
     asks,
-    waitingOnWhoWrote,
     serverRequests,
     corner,
     take(row) {
@@ -615,7 +584,6 @@ export function createPersonsQueue(): PersonsQueue {
       nextLimits,
       nextStalled,
       nextAsks,
-      nextOwed,
       nextServerRequests,
       nextStopped,
       nextIncidents,
@@ -635,7 +603,6 @@ export function createPersonsQueue(): PersonsQueue {
       walls.value = nextLimits ?? NOBODY_HAS_LOOKED_FOR_A_WALL
       stalledWork.value = nextStalled ?? NOBODY_HAS_LOOKED_FOR_A_STALL
       asked.value = nextAsks ?? NOBODY_HAS_LOOKED_FOR_AN_ASK
-      replyOwed.value = nextOwed ?? NOBODY_HAS_LOOKED_FOR_A_REPLY
       serverAsked.value = nextServerRequests ?? NOBODY_HAS_LOOKED_FOR_A_SERVER_REQUEST
       stoppedWork.value = nextStopped ?? NOBODY_HAS_LOOKED_FOR_A_STOP
       incidentsRead.value = nextIncidents ?? NOBODY_HAS_LOOKED_FOR_AN_INCIDENT
@@ -680,7 +647,6 @@ export function createPersonsQueue(): PersonsQueue {
       walls.value = NOBODY_HAS_LOOKED_FOR_A_WALL
       stalledWork.value = NOBODY_HAS_LOOKED_FOR_A_STALL
       asked.value = NOBODY_HAS_LOOKED_FOR_AN_ASK
-      replyOwed.value = NOBODY_HAS_LOOKED_FOR_A_REPLY
       serverAsked.value = NOBODY_HAS_LOOKED_FOR_A_SERVER_REQUEST
       stoppedWork.value = NOBODY_HAS_LOOKED_FOR_A_STOP
       incidentsRead.value = NOBODY_HAS_LOOKED_FOR_AN_INCIDENT

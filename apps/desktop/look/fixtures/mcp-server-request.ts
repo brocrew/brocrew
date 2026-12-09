@@ -41,7 +41,6 @@ export function aFictionalMcpServerRequest() {
     undefined,
     undefined,
     undefined,
-    undefined,
     { walked: [request], lastLookAnswered: true, nameOf: () => 'Notes writer' },
   )
 }

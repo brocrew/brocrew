@@ -203,10 +203,6 @@ export interface PieceRow {
    * notice waits for that turn. Never stored.
    */
   readonly aTurnMayGoBackToIt?: true
-  /**
-   * On a row `waiting-on-the-person-who-wrote`: when the turn that answered them ended. Never stored.
-   */
-  readonly answeredAPersonAt?: number
   /** Ids of what the reply handed in, never paths. Empty until a reply lands. */
   readonly resources: readonly string[]
   readonly resultDocument?: string
@@ -246,9 +242,6 @@ export interface PieceRow {
 
 /** The few fields of a piece the work reads give back. */
 export type StateWork = Pick<PieceRow, 'piece' | 'parent' | 'owner' | 'state' | 'givenAt'>
-
-/** {@link derivePieces} stamps `answeredAPersonAt` on every row it leaves in that state. */
-export type PieceWaitingOnWhoWrote = PieceRow & { readonly answeredAPersonAt: number }
 
 /**
  * What one conversation is waiting on, read once and used for both a piece row

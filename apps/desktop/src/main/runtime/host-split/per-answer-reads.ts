@@ -291,8 +291,8 @@ export class PerAnswerReads {
   }
 
   /**
-   * ⚑ **{@link whatToCallTheConversation}, once per conversation per answer** — for the stalled,
-   * stopped and waiting-on-who-wrote rows (card 91). ⛔ Per answer and never per host: a rename
+   * ⚑ **{@link whatToCallTheConversation}, once per conversation per answer** — for the stalled
+   * and stopped rows (card 91). ⛔ Per answer and never per host: a rename
    * moves a name.
    */
   oneCallingPerAnswer(): (conversation: string) => string {
