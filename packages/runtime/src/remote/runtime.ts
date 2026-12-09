@@ -63,6 +63,8 @@ interface RemoteTurnStatus {
 interface RemoteSessionHandle extends SessionHandle {
   readonly serverSessionKey: string
   readonly released: boolean
+  /** Release this client's registrations while the transport and server session stay open. */
+  dispose(): void
 }
 
 export interface RemoteRuntime extends AgentRuntime {

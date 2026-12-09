@@ -1,4 +1,5 @@
 import type { AgentToolset, RuntimeEvent } from '@brobot2/runtime'
+import { errorMessage } from '@brobot2/runtime/wire-values'
 import type { ResumedSession } from '../../../shared/runtime-ipc'
 import { REQUEST_IS_OPEN } from '../../../shared/questions'
 import { DEFAULT_PROFILE_ID } from '../../profiles'
@@ -74,6 +75,7 @@ export class ServerConversationRecovery {
       })
     this.checking.add(sessionId)
     try {
+      let failure: string | undefined
       const result = await (async () => {
         const server = this.deps.door.serverFor?.(row.provider, launch.connectionId)
         if (!server) return null
@@ -86,13 +88,14 @@ export class ServerConversationRecovery {
           row.cwd,
         )
         return { status: connected, server, session: connected.session }
-      })().catch(() => null)
-      if (
-        this.host.slot(sessionId) !== held ||
-        held.launch.signal.aborted ||
-        this.host.quitting()
-      ) {
-        await result?.session?.close('app-quit')
+      })().catch((error: unknown) => {
+        failure = errorMessage(error)
+        return null
+      })
+      const quitting = this.host.quitting()
+      if (this.host.slot(sessionId) !== held || held.launch.signal.aborted || quitting) {
+        if (quitting) await result?.session?.close('app-quit')
+        else result?.session?.dispose()
         return this.host.recordedHandover(sessionId, sink)
       }
       if (result?.status.status === 'gone') {
@@ -106,7 +109,12 @@ export class ServerConversationRecovery {
           liveness: { ...handover.liveness, detail: 'Server session is gone.' },
         }
       }
-      if (!result?.session) return this.host.look(sessionId, sink, false)
+      if (!result?.session) {
+        const handover = await this.host.look(sessionId, sink, false)
+        return failure === undefined
+          ? handover
+          : { ...handover, liveness: { ...handover.liveness, detail: failure } }
+      }
       const handle = result.session
       const start = store.nextOrdinal(sessionId)
       const session =

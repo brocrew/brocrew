@@ -47,8 +47,7 @@ function fixture(how: 'drop' | 'quit' | 'approval' | 'normal') {
       transform(chunk, _encoding, done) {
         if (!nextInputDropped) return done(null, chunk)
         const request = JSON.parse(String(chunk)) as { op?: string; args?: { method?: string } }
-        if (request.op !== 'turn.call' || request.args?.method !== 'send')
-          return done(null, chunk)
+        if (request.op !== 'turn.call' || request.args?.method !== 'send') return done(null, chunk)
         const dropped = nextInputDropped
         nextInputDropped = undefined
         dropped()
@@ -269,11 +268,7 @@ it.each(['drop', 'quit', 'approval'] as const)('recovers after %s', async (how) 
   }
 })
 
-async function create(
-  app: RuntimeHost,
-  sink: RecordingSink,
-  connectionId: string,
-): Promise<string> {
+async function create(app: RuntimeHost, sink: RecordingSink, connectionId: string): Promise<string> {
   const opened = await executeRuntimeCommand(app, sink, {
     kind: 'createSession',
     provider: 'codex',
@@ -281,9 +276,14 @@ async function create(
     connectionId,
     approvalMode: 'auto',
   })
-  if (!opened || typeof opened !== 'object' || !('sessionId' in opened))
+  if (
+    !opened ||
+    typeof opened !== 'object' ||
+    !('sessionId' in opened) ||
+    typeof opened.sessionId !== 'string'
+  )
     throw new Error('Missing session id.')
-  return opened.sessionId as string
+  return opened.sessionId
 }
 
 it('does not attach the previous answer to a send lost before server acceptance', async () => {
