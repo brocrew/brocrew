@@ -129,9 +129,7 @@ async function approvalAfterDrop(options: StartOptions) {
       options.cwd!,
     )
     expect(attached).toMatchObject({ status: 'finished', ending: { state: 'interrupted' } })
-    await expect(
-      attached.session!.respondPermission(id!, { outcome: 'allow' }),
-    ).rejects.toThrow()
+    await expect(attached.session!.respondPermission(id!, { outcome: 'allow' })).rejects.toThrow()
     await attached.session!.close()
   } finally {
     next.bridge.close()
@@ -171,14 +169,17 @@ async function quitAndReopen(options: StartOptions) {
       expect((await onServer(`systemctl --user restart ${service}`)).code).toBe(0)
       await later.bridge.closed
       await expect
-        .poll(async () => {
-          const restarted = controlledBridge()
-          try {
-            return await restarted.runtime.checkStatus(key)
-          } finally {
-            restarted.bridge.close()
-          }
-        }, { timeout: 10_000 })
+        .poll(
+          async () => {
+            const restarted = controlledBridge()
+            try {
+              return await restarted.runtime.checkStatus(key)
+            } finally {
+              restarted.bridge.close()
+            }
+          },
+          { timeout: 10_000 },
+        )
         .toEqual({ status: 'gone' })
     } finally {
       later.bridge.close()
