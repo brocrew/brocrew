@@ -255,6 +255,37 @@ describe('the door over a server connection', () => {
     }
   })
 
+  it('says Disconnected once a server that answered loses its link, and recovers when it answers again', async () => {
+    let answer: ServerState = standing()
+    const link: ServerLink = { ...aLink().link, check: async () => answer }
+    const d = door(link)
+    const dropped = standing({
+      state: 'disconnected',
+      reason: 'ssh: no route',
+      command: 'ssh build-box',
+    })
+
+    answer = dropped
+    expect((await d.ownStanding(server.id))?.auth).toMatchObject({
+      state: 'unknown',
+      server: 'cannot-connect',
+      reason: 'ssh: no route',
+    })
+
+    answer = standing()
+    expect((await d.ownStanding(server.id))?.auth).toMatchObject({ state: 'usable' })
+
+    answer = dropped
+    expect((await d.ownStanding(server.id))?.auth).toEqual({
+      state: 'unknown',
+      server: 'disconnected',
+      reason: 'Disconnected.',
+    })
+
+    answer = standing()
+    expect((await d.ownStanding(server.id))?.auth).toMatchObject({ state: 'usable' })
+  })
+
   it('cannot be asked where no link is built, and says so', async () => {
     expect(await door(undefined).ownStanding(server.id)).toMatchObject({
       offered: false,
