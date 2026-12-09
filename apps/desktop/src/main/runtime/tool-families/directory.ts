@@ -504,6 +504,7 @@ export function createListAgentsTool(
   readerInputs: ReturnType<typeof readerFields>['readerInputs'],
   readerFieldRefusal: ReturnType<typeof readerFields>['readerFieldRefusal'],
 ): AgentToolDefinition & { readonly name: ToolName } {
+  const inputSchema = z.strictObject(readerInputs.list_agents)
   return {
     name: 'list_agents',
     handlerOwnsMissingInput: true,
@@ -527,18 +528,14 @@ export function createListAgentsTool(
     ),
     call: async (args) => {
       args = toolArgumentsAtHandler(args)
-      if (args.archived !== undefined && typeof args.archived !== 'boolean') {
-        return readerFieldRefusal('list_agents', args, [
-          'archived, when given, must be true or false',
-        ])!
-      }
-      const fieldRefusal = readerFieldRefusal('list_agents', args)
-      if (fieldRefusal !== null) return fieldRefusal
-      const parsed = z.object(readerInputs.list_agents).safeParse(args)
+      const parsed = inputSchema.safeParse(args)
       if (!parsed.success) {
-        return readerFieldRefusal('list_agents', args, [
-          'use a profile slug, calendar dates in YYYY-MM-DD, and a cursor from list_agents',
-        ])!
+        return (
+          readerFieldRefusal('list_agents', args) ??
+          readerFieldRefusal('list_agents', args, [
+            'use a profile slug, calendar dates in YYYY-MM-DD, and a cursor from list_agents',
+          ])!
+        )
       }
       const filters = parsed.data
       const archivedOnly = filters.archived === true

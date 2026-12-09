@@ -350,7 +350,7 @@ export function createListTasksTool(
       }
       const made = args.made
       if (made !== undefined && typeof made !== 'boolean') {
-        return readerFieldRefusal('list_tasks', args, ['made, when given, must be true or false'])!
+        return readerFieldRefusal('list_tasks', args)!
       }
       if (made === true && named !== undefined) {
         return readerFieldRefusal('list_tasks', args, ['made and piece cannot be given together'])!

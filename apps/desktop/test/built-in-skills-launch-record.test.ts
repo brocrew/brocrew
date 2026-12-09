@@ -72,12 +72,15 @@ describe('the text pack kept on a launch', () => {
 })
 
 it('keeps an explicitly empty installed view instead of inventing defaults', () => {
-  const empty = { version: 'v23', listed: [], catalogueRevision: 4, versions: [] }
+  const empty = { version: 'v23', listed: [], catalogueRevision: 4 }
   expect(
-    aLaunchRecordIn({ placement: 'first-message', builtInSkills: empty })?.builtInSkills,
+    aLaunchRecordIn({
+      placement: 'first-message',
+      builtInSkills: { ...empty, versions: [] },
+    })?.builtInSkills,
   ).toEqual(empty)
 })
-it('keeps more than eight version pins and refuses a mismatched pin or an overfull record', () => {
+it('keeps the saved skill list with matching, mismatched or malformed legacy pins', () => {
   const listed = Array.from({ length: 12 }, (_, index) => ({
     name: `personal-recipe-${index}`,
     description: 'A fictional recipe.',
@@ -95,33 +98,27 @@ it('keeps more than eight version pins and refuses a mismatched pin or an overfu
     bytes: 128,
     requirement: null,
   }))
-  const offered = {
-    version: 'v23',
-    listed,
-    versions,
-    catalogueRevision: 5,
+  const saved = { version: 'v23', listed, catalogueRevision: 5 }
+  const mismatched = [{ ...versions[0], alias: 'wrong' }, ...versions.slice(1)]
+  for (const pins of [mismatched, [{ id: 'unreadable' }], versions]) {
+    expect(
+      aLaunchRecordIn({
+        placement: 'first-message',
+        builtInSkills: { ...saved, versions: pins },
+      })?.builtInSkills,
+    ).toEqual(saved)
   }
-  expect(
-    aLaunchRecordIn({ placement: 'first-message', builtInSkills: offered })?.builtInSkills,
-  ).toEqual(offered)
-  expect(
-    aLaunchRecordIn({
-      placement: 'first-message',
-      builtInSkills: {
-        ...offered,
-        versions: [{ ...versions[0], alias: 'wrong' }, ...versions.slice(1)],
-      },
-    })?.builtInSkills,
-  ).toBeUndefined()
-  const many = Array.from({ length: 65 }, (_, index) => ({
-    ...listed[0],
+})
+
+it('continues to reject a list with more than 64 skills', () => {
+  const listed = Array.from({ length: 65 }, (_, index) => ({
+    ...offered.listed[0],
     name: `recipe-${index}`,
     path: `/fictional/skills/recipe-${index}/SKILL.md`,
   }))
-  expect(
-    aLaunchRecordIn({
-      placement: 'first-message',
-      builtInSkills: { ...offered, versions: undefined, listed: many },
-    })?.builtInSkills,
-  ).toBeUndefined()
+  const read = aLaunchRecordIn({
+    placement: 'first-message',
+    builtInSkills: { ...offered, listed },
+  })
+  expect(read?.builtInSkills).toBeUndefined()
 })

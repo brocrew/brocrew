@@ -3,7 +3,6 @@ import { providerKnowledge, legacyLaunchSettingKeys } from '../providers/index'
 import { z } from 'zod'
 import type { LaunchSetting, LaunchSettingValue } from '@brobot2/runtime'
 import type { Provider } from '@brobot2/shared'
-import { INSTALLED_SKILL_BYTE_LIMIT } from '../../shared/skills-installation'
 import type {
   GivenFileKind,
   GivenRecordFile,
@@ -41,37 +40,8 @@ const BuiltInSkillsRecord = z
     /** Older launches also kept the skill lines they sent; the view leaves them out. */
     reminder: z.string().max(16_384).optional(),
     catalogueRevision: z.number().int().nonnegative().safe().optional(),
-    versions: z
-      .array(
-        z
-          .object({
-            id: z.string().min(1).max(256),
-            versionId: z.string().min(1).max(256),
-            version: z.string().min(1).max(80),
-            alias: z.string().regex(/^[a-z][a-z0-9-]{0,63}$/),
-            sourceSha256: z.string().regex(/^[a-f0-9]{64}$/),
-            sha256: z.string().regex(/^[a-f0-9]{64}$/),
-            bytes: z.number().int().min(1).max(INSTALLED_SKILL_BYTE_LIMIT),
-            requirement: z.enum(['create-agents', 'create-agents-or-coordinator']).nullable(),
-            textPackDigest: z
-              .string()
-              .regex(/^[a-f0-9]{64}$/)
-              .optional(),
-            textPackVersion: z.string().min(1).max(80).optional(),
-            textPackSourceSha256: z
-              .string()
-              .regex(/^[a-f0-9]{64}$/)
-              .optional(),
-          })
-          .strict()
-          .refine((one) =>
-            one.textPackDigest === undefined
-              ? one.textPackVersion === undefined && one.textPackSourceSha256 === undefined
-              : one.textPackVersion !== undefined && one.textPackSourceSha256 !== undefined,
-          ),
-      )
-      .max(64)
-      .optional(),
+    /** Retired pins cannot tell the window anything about the saved skill list. */
+    versions: z.unknown().optional(),
     listed: z
       .array(
         z
@@ -89,19 +59,10 @@ const BuiltInSkillsRecord = z
   .strict()
   .refine((value) => new Set(value.listed.map((one) => one.name)).size === value.listed.length)
   .refine((value) => new Set(value.listed.map((one) => one.path)).size === value.listed.length)
-  .refine(
-    (value) =>
-      value.versions === undefined ||
-      (value.versions.length === value.listed.length &&
-        new Set(value.versions.map((one) => one.id)).size === value.versions.length &&
-        value.versions.every((one, index) => {
-          const name = value.listed[index]?.name
-          return name === one.alias || name === `brobot:${one.alias}`
-        })),
-  )
   .transform((record) => {
-    const { reminder: _lines, ...view } = record
+    const { reminder: _lines, versions: _pins, ...view } = record
     void _lines
+    void _pins
     return view
   })
 
