@@ -115,7 +115,7 @@ const rowKey = (row: { readonly sessionId: string }): string => row.sessionId
 /** Listing membership and pushed state share the same read and recovery lifetime. */
 export function useRecoveredConversationList(
   workspace: () => string | null,
-  sessions: () => ClientSessionApi | undefined,
+  sessions: () => ClientSessionApi,
   sharedProviderBlocks: () => ProviderBlockStore | undefined,
 ) {
   const listing = shallowRef<{
@@ -219,7 +219,7 @@ export function useRecoveredConversationList(
     const providerReadAt = providerBlocks.value.beginRead()
     try {
       const sessionsApi = sessions()
-      if (!recentAsked && sessionsApi?.listRecentConversations !== undefined) {
+      if (!recentAsked) {
         recentAsked = true
         void sessionsApi.listRecentConversations().then(
           (rows) => {
@@ -228,55 +228,40 @@ export function useRecoveredConversationList(
           () => {},
         )
       }
-      let answer: PublishedListing | undefined
-      let resumable: readonly ResumableSessionInfo[]
-      let unresumable: readonly UnresumableSessionInfo[]
-      if (typeof sessionsApi?.listConversations === 'function') {
-        const result = await sessionsApi.listConversations()
-        if (!listRecovery.current(cycle)) return
-        const refused = 'refused' in result
-        retry = !refused && result.refresh === true
-        if (lastShown !== undefined) {
-          const epoch = epochDecision(lastShown.published.epoch, result.published.epoch)
-          if (epoch === 'drop' || epoch === 'hold') return
-          if (
-            epoch === 'accept' &&
-            (result.published.seq < lastShown.published.seq ||
-              (!refused &&
-                result.published.seq === lastShown.published.seq &&
-                (result.readAsOf ?? 0) <= (lastShown.readAsOf ?? 0)))
-          )
-            return
-        }
-        if (refused) throw new Error(result.refused)
-        answer = result
-        resumable = result.resumable
-        unresumable = result.unresumable
-        if (!result.published.covers.complete) {
-          const included = new Set([...resumable, ...unresumable].map((row) => row.sessionId))
-          resumable = [
-            ...resumable,
-            ...hostResumable.value.filter((row) => !included.has(row.sessionId)),
-          ]
-          unresumable = [
-            ...unresumable,
-            ...hostUnresumable.value.filter((row) => !included.has(row.sessionId)),
-          ]
-        }
-        lastShown = { published: result.published, readAsOf: result.readAsOf }
-      } else {
-        if (!sessionsApi?.listResumable || !sessionsApi.listUnresumable)
-          throw new Error('The client does not provide session reads and intents')
-        ;[resumable, unresumable] = await Promise.all([
-          sessionsApi.listResumable(),
-          sessionsApi.listUnresumable(),
-        ])
+      const answer = await sessionsApi.listConversations()
+      if (!listRecovery.current(cycle)) return
+      const refused = 'refused' in answer
+      retry = !refused && answer.refresh === true
+      if (lastShown !== undefined) {
+        const epoch = epochDecision(lastShown.published.epoch, answer.published.epoch)
+        if (epoch === 'drop' || epoch === 'hold') return
+        if (
+          epoch === 'accept' &&
+          (answer.published.seq < lastShown.published.seq ||
+            (!refused &&
+              answer.published.seq === lastShown.published.seq &&
+              (answer.readAsOf ?? 0) <= (lastShown.readAsOf ?? 0)))
+        )
+          return
       }
+      if (refused) throw new Error(answer.refused)
+      let resumable: readonly ResumableSessionInfo[] = answer.resumable
+      let unresumable: readonly UnresumableSessionInfo[] = answer.unresumable
+      if (!answer.published.covers.complete) {
+        const included = new Set([...resumable, ...unresumable].map((row) => row.sessionId))
+        resumable = [
+          ...resumable,
+          ...hostResumable.value.filter((row) => !included.has(row.sessionId)),
+        ]
+        unresumable = [
+          ...unresumable,
+          ...hostUnresumable.value.filter((row) => !included.has(row.sessionId)),
+        ]
+      }
+      lastShown = { published: answer.published, readAsOf: answer.readAsOf }
       if (!listRecovery.current(cycle)) return
       providerBlocks.value.acceptListed(
-        answer === undefined
-          ? [...resumable, ...unresumable]
-          : [...answer.resumable, ...answer.unresumable],
+        [...answer.resumable, ...answer.unresumable],
         providerReadAt,
       )
       // An overtaken full answer still covers every conversation it draws; its re-read follows.
@@ -284,13 +269,13 @@ export function useRecoveredConversationList(
       listing.value = {
         resumable: keptRowsIfSame(listing.value.resumable, resumable, rowKey),
         unresumable: keptRowsIfSame(listing.value.unresumable, unresumable, rowKey),
-        complete: answer?.published.covers.complete === true,
+        complete: answer.published.covers.complete,
       }
       accepted = true
       // A dispatch floor cannot replace states pushed after that floor, even before this caller joined.
       said.value = new Map(
         [...said.value].filter(([id, heard]) => {
-          if (answer === undefined || heard.published === undefined) return heard.after >= asked
+          if (heard.published === undefined) return heard.after >= asked
           if (!answer.published.covers.complete && !answer.published.covers.ids.includes(id))
             return true
           const epoch = epochDecision(answer.published.epoch, heard.published.epoch)

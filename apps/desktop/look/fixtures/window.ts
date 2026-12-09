@@ -101,27 +101,37 @@ export async function windowAtItsRailWidth(
 /** ⚑ Sets the cast and the rail's list, and returns the window, ready to mount. */
 export function windowStage(options: WindowStageOptions = {}): Component {
   setTheCast()
+  const listed = async () =>
+    RAIL.map((one, index) => ({
+      sessionId: one.id,
+      provider: 'claude',
+      cwd: SESSION.cwd,
+      status: 'idle',
+      state: { is: 'idle' },
+      label: one.label,
+      profileId: one.profileId,
+      named: { label: one.title.split(' · ')[0], title: one.title.split(' · ')[1] },
+      updatedAt: NOW - index * 60_000,
+      createdAt: NOW - 3_600_000,
+      running: 'unwatched',
+      inAnotherWindow: false,
+    }))
   window.api = {
     ...window.api,
     runtime: {
       providerUsage: async () => USAGE,
       onProvidersChanged: () => () => {},
-      listResumable: async () =>
-        RAIL.map((one, index) => ({
-          sessionId: one.id,
-          provider: 'claude',
-          cwd: SESSION.cwd,
-          status: 'idle',
-          state: { is: 'idle' },
-          label: one.label,
-          profileId: one.profileId,
-          named: { label: one.title.split(' · ')[0], title: one.title.split(' · ')[1] },
-          updatedAt: NOW - index * 60_000,
-          createdAt: NOW - 3_600_000,
-          running: 'unwatched',
-          inAnotherWindow: false,
-        })),
+      listResumable: listed,
       listUnresumable: async () => [],
+      listConversations: async () => ({
+        resumable: await listed(),
+        unresumable: [],
+        published: {
+          epoch: { run: 'look', n: 0 },
+          seq: 1,
+          covers: { population: 'listing', complete: true },
+        },
+      }),
     },
   } as never
   const record = createSessionRecord(META.sessionId)

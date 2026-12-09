@@ -1,3 +1,4 @@
+import { listingOf } from '../lib/listing-of'
 import { chooseIdle } from './sub-agents-idle-fixture'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
@@ -204,7 +205,9 @@ describe('Sub agents: distinct parallel workers and their pieces', () => {
     }
     const listResumable = vi.fn(async () => rows)
     const listUnresumable = vi.fn(async () => [])
-    window.api = { runtime: { listResumable, listUnresumable } } as never
+    window.api = {
+      runtime: { listConversations: listingOf(listResumable, listUnresumable) },
+    } as never
     const rail = mount(
       SideRail,
       { open: [], activeId: OWNER, place: null, agents: null },

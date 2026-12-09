@@ -1,3 +1,4 @@
+import { inertComposer, inertRuntime } from '../lib/inert-window-api'
 import type { TranscriptEvent } from '../../src/shared/conversation-events'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, h, nextTick, ref } from 'vue'
@@ -365,7 +366,10 @@ describe('§2 · every fact on the index is under the subject the ruling gives i
   })
 
   it('⛔ the WIDE surface is headed by one subject, and carries no fact from the other', async () => {
-    vi.stubGlobal('api', { runtime: { whatThisAgentWasGiven: async () => givenAnswer() } })
+    vi.stubGlobal('api', {
+      ...inertComposer,
+      runtime: { ...inertRuntime, whatThisAgentWasGiven: async () => givenAnswer() },
+    })
     const view = pane()
     view.q('told-index').click()
     await nextTick()

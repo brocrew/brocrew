@@ -1,3 +1,4 @@
+import { listingOf } from '../lib/listing-of'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, h, nextTick, provide } from 'vue'
 import { PROVIDER_DESCRIPTORS } from '@brobot2/shared'
@@ -186,6 +187,7 @@ async function namedRail(name: string, late = false) {
     ...window.api.runtime,
     listResumable: async () => [],
     listUnresumable: async () => [],
+    listConversations: listingOf(async () => []),
     providerCatalogue: vi.fn(async function (this: object) {
       expect(this).toBe(runtime)
       return late ? held : providers

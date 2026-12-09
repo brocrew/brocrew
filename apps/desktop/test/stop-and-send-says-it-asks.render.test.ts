@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { createSSRApp, h } from 'vue'
+import { h } from 'vue'
+import { ssrApp } from './helpers/ssr-app.render.fixture'
 import { renderToString } from 'vue/server-renderer'
 import PromptComposer, {
   interruptKeyLabel,
@@ -33,7 +34,7 @@ const QUEUE_TITLE = `Let Codex finish, then send this (${SEND_KEY})`
 const QUEUE_BEHIND = `Let Codex finish, then send this with what is already waiting — a command goes alone (${SEND_KEY})`
 
 const render = (component: unknown, props: Record<string, unknown>): Promise<string> =>
-  renderToString(createSSRApp({ render: () => h(component as never, props) }))
+  renderToString(ssrApp({ render: () => h(component as never, props) }))
 
 /** ⚑ What a person reads — the templates carry their reasoning inline, as comments. */
 const shown = (markup: string): string => markup.replace(/<!--[\s\S]*?-->/g, '')

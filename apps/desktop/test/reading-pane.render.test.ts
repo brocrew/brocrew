@@ -1,6 +1,7 @@
 import type { PersistedEventInfo } from '../src/shared/conversation-events'
 import { describe, expect, it } from 'vitest'
-import { createSSRApp, h } from 'vue'
+import { h } from 'vue'
+import { ssrApp } from './helpers/ssr-app.render.fixture'
 import { renderToString } from 'vue/server-renderer'
 import ReadingPane from '../src/renderer/src/components/ReadingPane.vue'
 import PromptComposer from '../src/renderer/src/components/PromptComposer.vue'
@@ -9,7 +10,7 @@ import type { LibraryEntry } from '../src/shared/runtime-ipc'
 import { applyEvent, createTranscript, markReadOnly } from '../src/renderer/src/lib/transcript'
 import { createWindow, openAt, type WindowState } from '../src/renderer/src/lib/transcript-window'
 const render = (props: Record<string, unknown>): Promise<string> =>
-  renderToString(createSSRApp({ render: () => h(ReadingPane as never, props) }))
+  renderToString(ssrApp({ render: () => h(ReadingPane as never, props) }))
 
 const ENTRY: LibraryEntry = {
   id: 'sess_read',
@@ -140,7 +141,7 @@ describe('a conversation being read', () => {
     it('mounts no composer and offers no resume', async () => {
       // The selectors are proven real first, by rendering the composer itself.
       const composer = await renderToString(
-        createSSRApp({
+        ssrApp({
           render: () => h(PromptComposer as never, { state: 'idle', who: 'claude', draft: '' }),
         }),
       )
@@ -174,7 +175,7 @@ describe('a conversation being read', () => {
       // pass, do show the buttons. Without this the assertion below would pass just as happily if
       // the selector were misspelled or the card had never rendered at all.
       const offered = await renderToString(
-        createSSRApp({
+        ssrApp({
           render: () => h(TranscriptView as never, { items: live.items }),
         }),
       )

@@ -18,10 +18,8 @@ import type { ClientScreenApi } from './client-screen-api'
 export interface ClientDesktopApi {
   chooseBundle(): Promise<string | null>
   chooseCwd(): Promise<ChosenCwd>
-  /** Optional only because the DOM suite's default window has no api; the app always has it. */
-  onClosing?(listener: () => void): () => void
-  /** Optional only because the DOM suite's default window has no api; the app always has it. */
-  readonly updates?: UpdatesBridge
+  onClosing(listener: () => void): () => void
+  readonly updates: UpdatesBridge
   getAppInfo(): Promise<AppInfo>
   onNavigate(listener: (direction: 'back' | 'forward') => void): () => void
   readonly waitingCount: {

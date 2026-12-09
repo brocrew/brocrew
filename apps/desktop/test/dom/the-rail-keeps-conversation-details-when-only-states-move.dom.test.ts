@@ -1,3 +1,4 @@
+import { listingOf } from '../lib/listing-of'
 import { afterEach, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
 import SideRail from '../../src/renderer/src/components/SideRail.vue'
@@ -54,6 +55,10 @@ async function railOver(folder: () => string) {
     runtime: {
       listResumable: async () => syntheticRows(folder()),
       listUnresumable: async () => [],
+      listConversations: listingOf(
+        async () => syntheticRows(folder()),
+        async () => [],
+      ),
     },
   } as unknown as typeof window.api
   const mounted = mount(

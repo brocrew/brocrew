@@ -1,3 +1,4 @@
+import { listingOf } from '../lib/listing-of'
 import { defineComponent, h, nextTick, provide, ref } from 'vue'
 import { settleTicks } from '../helpers/test-timing'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -48,7 +49,11 @@ function fakeUpdates(first: UpdatesSnapshot) {
   }
   api().api = {
     updates: fake,
-    runtime: { listResumable: async () => [], listUnresumable: async () => [] },
+    runtime: {
+      listConversations: listingOf(async () => []),
+      listResumable: async () => [],
+      listUnresumable: async () => [],
+    },
   }
   return fake
 }

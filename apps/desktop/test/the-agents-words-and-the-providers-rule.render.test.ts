@@ -1,4 +1,4 @@
-import { decode, render, shown } from './helpers/rendered-markup'
+import { decode, render, shown } from './helpers/rendered-markup.render.fixture'
 import type { LedgerWalk, PersonsDecision } from '../src/shared/question-contracts'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { afterEach, beforeAll, describe, expect, it } from 'vitest'

@@ -1,3 +1,4 @@
+import { listingOf } from '../lib/listing-of'
 import type { AgentState } from '../../src/shared/agent-state-contracts'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { answerTheCatalogue } from './answered-catalogue'
@@ -289,6 +290,10 @@ describe('a read of the list that fails after one that succeeded', () => {
       runtime: {
         listResumable: () => Promise.reject(new Error('the database is locked')),
         listUnresumable: () => Promise.resolve([]),
+        listConversations: listingOf(
+          () => Promise.reject(new Error('the database is locked')),
+          () => Promise.resolve([]),
+        ),
       },
     }
     await refresh()
@@ -306,6 +311,10 @@ describe('a read of the list that fails after one that succeeded', () => {
       runtime: {
         listResumable: () => Promise.resolve([OPENABLE, READABLE]),
         listUnresumable: () => Promise.resolve([]),
+        listConversations: listingOf(
+          () => Promise.resolve([OPENABLE, READABLE]),
+          () => Promise.resolve([]),
+        ),
       },
     }
     await refresh()
@@ -314,7 +323,7 @@ describe('a read of the list that fails after one that succeeded', () => {
     expect(drawnOrder(m)).toHaveLength(2)
     expect(visible(m.q('open-session-sess_child'))).toBe(true)
     // Recent is one list for both profiles.
-    expect(said(m.q('rail-count-recent'))).toBe('2 shown')
+    expect(said(m.q('rail-count-recent'))).toBe('2 of 2')
   })
 })
 
@@ -331,6 +340,10 @@ describe('the palette the rail hosts', () => {
       runtime: {
         listResumable: () => new Promise<ResumableSessionInfo[]>(() => undefined),
         listUnresumable: () => new Promise<UnresumableSessionInfo[]>(() => undefined),
+        listConversations: listingOf(
+          () => new Promise<ResumableSessionInfo[]>(() => undefined),
+          () => new Promise<UnresumableSessionInfo[]>(() => undefined),
+        ),
       },
     }
     const waiting = mount(SideRail, { open: [], activeId: null, place: null }, { width: 251.68 })
@@ -347,6 +360,10 @@ describe('the palette the rail hosts', () => {
       runtime: {
         listResumable: () => Promise.reject(new Error('the database is locked')),
         listUnresumable: () => Promise.resolve([]),
+        listConversations: listingOf(
+          () => Promise.reject(new Error('the database is locked')),
+          () => Promise.resolve([]),
+        ),
       },
     }
     const failing = mount(SideRail, { open: [], activeId: null, place: null }, { width: 251.68 })

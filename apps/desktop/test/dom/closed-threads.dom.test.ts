@@ -1,3 +1,5 @@
+import type { ListingAnswer } from '../../src/shared/listing-published'
+import { listingOf } from '../lib/listing-of'
 import { nextTick } from 'vue'
 import { afterEach, describe, expect, it } from 'vitest'
 import SessionLibrary from '../../src/renderer/src/components/SessionLibrary.vue'
@@ -98,6 +100,7 @@ const CHILD: ResumableSessionInfo = {
  */
 type ResumeApi = {
   runtime: {
+    listConversations?: () => Promise<ListingAnswer>
     listResumable: () => Promise<ResumableSessionInfo[]>
     listUnresumable: () => Promise<UnresumableSessionInfo[]>
     listLibrary?: () => Promise<LibraryPage>
@@ -262,6 +265,10 @@ describe('a row that cannot take input does not offer a button that would (118)'
       runtime: {
         listResumable: () => Promise.resolve([CHILD]),
         listUnresumable: () => Promise.resolve([]),
+        listConversations: listingOf(
+          () => Promise.resolve([CHILD]),
+          () => Promise.resolve([]),
+        ),
       },
     }
     const forwarded: string[] = []
@@ -492,6 +499,10 @@ describe('a profile that is not the default, on the surfaces that show one (167 
       runtime: {
         listResumable: () => Promise.resolve([{ ...PARENT, profileId: 'developer' }]),
         listUnresumable: () => Promise.resolve([]),
+        listConversations: listingOf(
+          () => Promise.resolve([{ ...PARENT, profileId: 'developer' }]),
+          () => Promise.resolve([]),
+        ),
       },
     }
     const rail = mount(SideRail, { open: [], activeId: null, place: null }, { width: 320 })

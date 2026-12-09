@@ -31,9 +31,7 @@ const { bundlePath, restoring, restored, restoreBundle, clearRestored } = useBun
 )
 
 async function chooseBundle(): Promise<void> {
-  const desktop = selectedClientApi.desktop
-  if (!desktop) return
-  const picked = await desktop.chooseBundle()
+  const picked = await selectedClientApi.desktop.chooseBundle()
   // Null is CANCELLED, which is not a failure and must not clear what was already typed.
   if (picked === null) return
   bundlePath.value = picked

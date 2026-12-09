@@ -94,7 +94,6 @@ import { useFrontDoorResolve } from '../composables/useFrontDoorResolve'
 import { useUsageDoors } from '../composables/useUsageDoors'
 import { useProfileSignIn } from '../composables/useProfileSignIn'
 import { useClientApi, useClientProviders } from '../client-provider/injection'
-import { desktopProviderApi } from '../client-provider/window'
 import type { ClientDesktopApi } from '../../../shared/client-api'
 import type { ClientScreenApi } from '../../../shared/client-screen-api'
 import { oneReadAtATime } from '../lib/one-read-at-a-time'
@@ -168,24 +167,9 @@ const client = useClientApi()
 const { refresh: refreshConversationStars } = provideConversationStars(client.sessions, () =>
   say('Could not update star.'),
 )
-/**
- * The screen's runtime reads and intents from the selected client, falling back to the
- * window's own adapter when the client has none.
- */
-function runtime(): ClientScreenApi {
-  const api = client.screen ?? desktopProviderApi.screen
-  if (api === undefined) throw new Error('The runtime is not available.')
-  return api
-}
-/** The desktop-only operations (app info, navigation, drafts), when the client has them. */
-function desktopIfAny(): ClientDesktopApi | undefined {
-  return client.desktop ?? desktopProviderApi.desktop
-}
-function desktop(): ClientDesktopApi {
-  const api = desktopIfAny()
-  if (api === undefined) throw new Error('The desktop is not available.')
-  return api
-}
+/** The screen's runtime reads and intents, from the selected client. */
+const runtime = (): ClientScreenApi => client.screen
+const desktop = (): ClientDesktopApi => client.desktop
 const resolveMessageLink = createMessageLinkResolver(client.sessions)
 const store = useSessionStore()
 /**
@@ -489,10 +473,8 @@ const programs = ref<Partial<Record<Provider, ProviderProgram>> | null>(null)
 let programsRead = 0
 async function readProgramsOnce(): Promise<void> {
   const reading = ++programsRead
-  const ask = runtime().providerVersions
-  if (typeof ask !== 'function') return
   try {
-    const versions = await ask()
+    const versions = await runtime().providerVersions()
     const found: Partial<Record<Provider, ProviderProgram>> = {}
     for (const [provider, version] of Object.entries(versions) as [Provider, ProviderVersion][]) {
       if (version.program !== undefined) found[provider] = version.program
@@ -638,7 +620,7 @@ const draftKeeping = keepTheDraftBook({
   book: withCardDrafts(drafts, persons),
   sweep: draftSweep,
   handoff: inject(SAVED_DRAFTS, null),
-  bridge: desktopIfAny(),
+  bridge: desktop(),
   closing: () => appClosing.value,
 })
 onBeforeUnmount(draftKeeping.stop)
@@ -1008,7 +990,7 @@ const attention = useRuntimeAttention({
   store,
   persons,
   agentStore,
-  desktopIfAny,
+  desktop: desktop(),
   rail,
   agentHeadingFor,
 })
@@ -1140,9 +1122,9 @@ onMounted(async () => {
   window.addEventListener('mousedown', onSideButton)
   // A swipe on a Mac's trackpad and a Windows Back key, as main hears them; a mouse's side button
   // can arrive this way too, and counts once.
-  stopHearingNavigate =
-    desktopIfAny()?.onNavigate?.((direction) => pressed(direction === 'back' ? -1 : 1, 'main')) ??
-    null
+  stopHearingNavigate = desktop().onNavigate((direction) =>
+    pressed(direction === 'back' ? -1 : 1, 'main'),
+  )
   // Not awaited and outside the settled group, so a slow, failed or refused identities read
   // does not delay the other startup reads.
   void agentStore.load()

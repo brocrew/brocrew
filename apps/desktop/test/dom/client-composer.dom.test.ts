@@ -1,3 +1,4 @@
+import { inertVoice } from '../lib/inert-window-api'
 import { afterEach, expect, it, vi } from 'vitest'
 import { defineComponent, h, nextTick, provide, ref } from 'vue'
 import type { ClientComposerApi } from '../../src/shared/client-composer-api'
@@ -62,6 +63,7 @@ function operations(): ClientComposerApi {
     pathForDroppedFile: () => '',
     handDroppedPaths: async () => [],
     pasteImage: async () => ({ refusal: 'Fictional clipboard is empty' }),
+    voice: inertVoice,
   }
 }
 
@@ -163,17 +165,4 @@ it('requests a pathless paste during dispatch, leaves text paste alone, and show
     expect(c.view.q('composer-notice').textContent).toContain('Fictional clipboard is empty'),
   )
   expect(composer.pasteImage).toHaveBeenCalledOnce()
-})
-
-it('withholds attachment and voice controls when the supplied capability is absent', async () => {
-  const c = screen()
-  expect((c.view.q('attach-path') as HTMLButtonElement).disabled).toBe(true)
-  expect(c.view.all('voice-mic')).toHaveLength(0)
-  const file = new File(['fictional'], 'fern.txt')
-  c.view.q('prompt-input').dispatchEvent(gesture('drop', [file]))
-  c.view.q('prompt-input').dispatchEvent(gesture('paste', [file]))
-  await nextTick()
-  expect(c.book.read('first')).toEqual([])
-  c.view.q('send-prompt').click()
-  await vi.waitFor(() => expect(c.send).toHaveBeenCalledOnce())
 })

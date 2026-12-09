@@ -1,3 +1,4 @@
+import { listingOf } from '../lib/listing-of'
 import type { AgentState } from '../../src/shared/agent-state-contracts'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
@@ -86,6 +87,10 @@ const answering = (resumable: ResumableSessionInfo[]): RailApi => ({
   runtime: {
     listResumable: () => Promise.resolve(resumable),
     listUnresumable: () => Promise.resolve([]),
+    listConversations: listingOf(
+      () => Promise.resolve(resumable),
+      () => Promise.resolve([]),
+    ),
     providerCatalogue: async () => PROVIDER_DESCRIPTORS,
   },
 })
@@ -261,7 +266,14 @@ describe('the rail draws what main pushed over the list it read', () => {
       release = resolve
     })
     stubbed().api = {
-      runtime: { listResumable: () => answer, listUnresumable: () => Promise.resolve([]) },
+      runtime: {
+        listConversations: listingOf(
+          () => answer,
+          () => Promise.resolve([]),
+        ),
+        listResumable: () => answer,
+        listUnresumable: () => Promise.resolve([]),
+      },
     }
     const inFlight = readAgain(m)
 
@@ -305,6 +317,10 @@ describe('the rail draws what main pushed over the list it read', () => {
       runtime: {
         listResumable: () => Promise.reject(new Error('the database is locked')),
         listUnresumable: () => Promise.resolve([]),
+        listConversations: listingOf(
+          () => Promise.reject(new Error('the database is locked')),
+          () => Promise.resolve([]),
+        ),
       },
     }
     await readAgain(m)
@@ -351,7 +367,14 @@ describe('the rail draws what main pushed over the list it read', () => {
       release = resolve
     })
     stubbed().api = {
-      runtime: { listResumable: () => answer, listUnresumable: () => Promise.resolve([]) },
+      runtime: {
+        listConversations: listingOf(
+          () => answer,
+          () => Promise.resolve([]),
+        ),
+        listResumable: () => answer,
+        listUnresumable: () => Promise.resolve([]),
+      },
     }
     const inFlight = readAgain(m)
 

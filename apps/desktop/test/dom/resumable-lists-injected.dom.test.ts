@@ -1,3 +1,5 @@
+import { inertRuntime } from '../lib/inert-window-api'
+import { listingOf } from '../lib/listing-of'
 import { PROVIDER_DESCRIPTORS } from '@brobot2/shared'
 import { afterEach, expect, it, vi } from 'vitest'
 import { defineComponent, h, nextTick, provide } from 'vue'
@@ -79,6 +81,13 @@ function screen() {
       return pending.closed.promise
     }),
   }
+  Object.assign(selected, {
+    listRecentConversations: inertRuntime.listRecentConversations,
+    listConversations: listingOf(
+      () => selected.listResumable(),
+      () => selected.listUnresumable(),
+    ),
+  })
   let capability: typeof selected | undefined = selected
   let getterFailure: Error | undefined
   const getSessions = vi.fn(() => {
@@ -167,24 +176,6 @@ it('the rail reads one selected snapshot concurrently with receiver and refresh/
   closing.value = true
   await out.refresh()
   expect(out.getSessions.mock.calls.length).toBe(6)
-  expect(out.raw.listResumable).not.toHaveBeenCalled()
-  expect(out.raw.listUnresumable).not.toHaveBeenCalled()
-})
-
-it('the rail reports missing capability or method through its existing list notice', async () => {
-  const out = screen()
-  out.pending.open.resolve([])
-  out.pending.closed.resolve([])
-  await settle()
-  Reflect.deleteProperty(out.selected, 'listUnresumable')
-  await out.refresh()
-  await vi.waitFor(
-    () => expect(out.error()).toContain('The client does not provide session reads and intents'),
-    { timeout: 3_000 },
-  )
-  out.omit()
-  await out.refresh()
-  expect(out.error()).toContain('The client does not provide session reads and intents')
   expect(out.raw.listResumable).not.toHaveBeenCalled()
   expect(out.raw.listUnresumable).not.toHaveBeenCalled()
 })

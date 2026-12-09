@@ -1,3 +1,4 @@
+import { listingOf } from '../lib/listing-of'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
 import AgentInputPopup from '../../src/renderer/src/components/AgentInputPopup.vue'
@@ -140,7 +141,9 @@ describe('accent-coloured words read on their surface', () => {
     expect(read.ok).toBe(true)
     applyTheme(resolveTheme(own as never, BASE))
     ;(window as { api?: unknown }).api = {
-      runtime: { listResumable: async () => [], listUnresumable: async () => [] },
+      runtime: {
+        listConversations: listingOf(async () => []),
+      },
     }
     const m = mount(
       SideRail,

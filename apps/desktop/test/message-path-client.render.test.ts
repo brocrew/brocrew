@@ -5,7 +5,6 @@ import type { ClientSessionApi } from '../src/shared/client-session-api'
 import type { ClientApi } from '../src/shared/client-api'
 import type { MessagePath, MessagePathAsk, MessagePathTarget } from '../src/shared/runtime-ipc'
 import { desktopClient } from './lib/desktop-client'
-import { desktopProviderApi } from '../src/renderer/src/client-provider/window'
 import { CLIENT_PROVIDERS } from '../src/renderer/src/client-provider/injection'
 import {
   runtimePathCalls,
@@ -115,21 +114,6 @@ describe('captured message path and link calls', () => {
     expect(supplied).toHaveBeenCalledTimes(1)
   })
 
-  it('has explicit missing capability behavior without a window or raw bridge fallback', async () => {
-    expect(typeof window).toBe('undefined')
-    expect(desktopProviderApi.sessions).toBeUndefined()
-    expect(runtimePathCalls(undefined)).toBeNull()
-    expect(runtimePathCalls({ resolveMessagePaths: async () => [] })).toBeNull()
-    expect(
-      runtimePathCalls({ revealMessagePath: async () => ({ ok: true, path: 'x' }) }),
-    ).toBeNull()
-    const html = await inSetup(client(), () =>
-      h(MarkdownWords, { text: 'Read src/file.md', sessionId: 'one' }),
-    )
-    expect(html).toContain('src/file.md')
-    expect(html).not.toContain('data-message-path')
-  })
-
   it('captures injected operations in setup, keeps asks lazy, bounded and keyed across session changes', async () => {
     const session = ref('one')
     let paths!: ComputedRef<PathsHere | null>
@@ -178,59 +162,21 @@ describe('captured message path and link calls', () => {
     expect(asks).toHaveLength(2)
   })
 
-  it('uses reveal-only and open failure outcomes through the captured pane context', async () => {
-    let paths!: ComputedRef<PathsHere | null>
-    const revealed: MessagePathTarget[] = []
-    const operations: Operations = {
-      resolveMessagePaths: async () => [],
-      revealMessagePath: async (target) => {
-        revealed.push(target)
-        return { ok: true, path: '/fictional' }
-      },
-    }
-    const Child = defineComponent({
-      setup() {
-        paths = useClientMessagePaths(() => 'read-only')
-        return () => h('div')
-      },
-    })
-    const Parent = defineComponent({
-      setup() {
-        provide(CLIENT_PROVIDERS, client(operations))
-        return () => h(Child)
-      },
-    })
-    await renderToString(createSSRApp(Parent))
-    expect(paths.value?.words.canOpen).toBe(false)
-    expect(await paths.value?.press('relative/file.md')).toBeNull()
-    expect(revealed).toEqual([{ sessionId: 'read-only', text: 'relative/file.md' }])
-    const error = new Error('Fictional failure')
-    operations.revealMessagePath = () => Promise.reject(error)
-    // Binding captured the original method, not a later replacement on the supplier.
-    expect(await paths.value?.press('relative/file.md')).toBeNull()
-    await expect(
-      createMessageLinkResolver({ resolveLink: () => Promise.reject(error) })('W2'),
-    ).rejects.toBe(error)
-  })
-
   it('keeps open and reveal rejection words at the existing press seam', async () => {
     vi.stubGlobal('navigator', { platform: 'FictionalOS' })
     try {
       const failure = new Error('Fictional path failure')
-      const revealOnly: Operations = {
-        resolveMessagePaths: async () => [],
-        revealMessagePath: () => Promise.reject(failure),
-      }
       const shown = useMessagePaths(
         () => 'same',
-        () => runtimePathCalls(revealOnly),
+        () => ({ resolve: async () => [], reveal: () => Promise.reject(failure), open: null }),
       ).value!
       expect(await shown.press('a.md')).toBe("Your file manager didn't show that file. Try again.")
       const opening = useMessagePaths(
         () => 'same',
         () =>
           runtimePathCalls({
-            ...revealOnly,
+            resolveMessagePaths: async () => [],
+            revealMessagePath: () => Promise.reject(failure),
             openMessagePath: () => {
               throw failure
             },

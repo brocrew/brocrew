@@ -69,6 +69,7 @@ function surface() {
   })
   const transport = {
     listResumable: listing,
+    listUnresumable: vi.fn(async () => []),
     listLibrary,
     exportSession: vi.fn<ClientSessionApi['exportSession']>(async function (this: unknown, input) {
       expect(this).toBe(transport)
@@ -204,32 +205,22 @@ it.each(['export', 'import'] as const)(
     expect(out.wrongImport).not.toHaveBeenCalled()
   },
 )
-it.each(['absent', 'older', 'getter'] as const)(
-  'keeps %s capability errors in the existing row result and clears both busy flags',
-  async (kind) => {
-    const out = surface()
-    await ready(out)
-    out.supplier.mockImplementation(() => {
-      if (kind === 'getter') throw new Error('Supplied session getter failure.')
-      return kind === 'absent' ? undefined : ({} as ClientSessionApi)
-    })
-    out.view.q('export-native-fern-a').click()
-    out.view.q('import-messages-fern-b').click()
-    await expect.poll(() => out.view.all('export-result').length).toBe(1)
-    expect(out.view.q('export-result').textContent).toContain(
-      kind === 'getter'
-        ? 'Supplied session getter failure.'
-        : 'Session export is not available in this window.',
-    )
-    expect(out.view.q('import-result-fern-b').textContent).toContain(
-      kind === 'getter'
-        ? 'Supplied session getter failure.'
-        : 'Importing recorded messages is not available in this window.',
-    )
-    expect((out.view.q('export-native-fern-a') as HTMLButtonElement).disabled).toBe(false)
-    expect((out.view.q('import-messages-fern-b') as HTMLButtonElement).disabled).toBe(false)
-    expect(out.listing).toHaveBeenCalledTimes(1)
-    expect(out.wrongExport).not.toHaveBeenCalled()
-    expect(out.wrongImport).not.toHaveBeenCalled()
-  },
-)
+it('keeps a session getter failure in the existing row result and clears both busy flags', async () => {
+  const out = surface()
+  await ready(out)
+  out.supplier.mockImplementation(() => {
+    throw new Error('Supplied session getter failure.')
+  })
+  out.view.q('export-native-fern-a').click()
+  out.view.q('import-messages-fern-b').click()
+  await expect.poll(() => out.view.all('export-result').length).toBe(1)
+  expect(out.view.q('export-result').textContent).toContain('Supplied session getter failure.')
+  expect(out.view.q('import-result-fern-b').textContent).toContain(
+    'Supplied session getter failure.',
+  )
+  expect((out.view.q('export-native-fern-a') as HTMLButtonElement).disabled).toBe(false)
+  expect((out.view.q('import-messages-fern-b') as HTMLButtonElement).disabled).toBe(false)
+  expect(out.listing).toHaveBeenCalledTimes(1)
+  expect(out.wrongExport).not.toHaveBeenCalled()
+  expect(out.wrongImport).not.toHaveBeenCalled()
+})

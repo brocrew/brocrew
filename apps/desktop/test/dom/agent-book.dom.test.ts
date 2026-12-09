@@ -130,6 +130,8 @@ describe('the shared agent book', () => {
               resolve = done
             })
           : { unread: false, seenThrough: 0, newestDirectVersion: 0 },
+      agentOwnNotesUnread: async () => ({ unread: false, seenThrough: 0, newestAgentVersion: 0 }),
+      onChanged: () => () => {},
     }
     const Button = throughTheClient(AgentBookButton, bridge)
     const wrapper = defineComponent({

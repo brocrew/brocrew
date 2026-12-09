@@ -4,7 +4,6 @@ import { useClientApi } from '../client-provider/injection'
 const props = defineProps<{ profileSlug: string; compact?: boolean }>()
 const emit = defineEmits<{ open: [profileSlug: string] }>()
 const client = useClientApi()
-const bridge = computed(() => client.sessions)
 const unread = ref<boolean | null>(null)
 let sequence = 0
 let stopped = false
@@ -24,17 +23,14 @@ function read() {
           : null
   }
   const sources = [
-    () => bridge.value?.agentRulesUnread({ profileId }),
-    () =>
-      bridge.value?.agentOwnNotesUnread
-        ? bridge.value.agentOwnNotesUnread({ profileId })
-        : Promise.resolve({ unread: false }),
+    () => client.sessions.agentRulesUnread({ profileId }),
+    () => client.sessions.agentOwnNotesUnread({ profileId }),
   ]
   for (const [index, source] of sources.entries()) {
     try {
       void Promise.resolve(source())
         .then((result) => {
-          values[index] = result?.unread
+          values[index] = result.unread
           update()
         })
         .catch(update)
@@ -52,7 +48,7 @@ watch(
   { immediate: true },
 )
 onMounted(() => {
-  unsubscribe = bridge.value?.onChanged?.((change) => {
+  unsubscribe = client.sessions.onChanged((change) => {
     if (change.what === 'agents') void read()
   })
 })

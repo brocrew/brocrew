@@ -142,9 +142,8 @@ const text = computed({
 /** Open while busy so the next message can be ready. */
 const canType = computed(() => props.state === 'idle' || props.state === 'busy')
 const composer = useClientApi().composer
-const voiceBridge = composer?.voice
 const voice = useVoiceInput({
-  bridge: voiceBridge,
+  bridge: composer.voice,
   draft: text,
   identity: () => props.handing,
   allowed: () => canType.value,
@@ -526,19 +525,17 @@ defineExpose({
           class="attach-button"
           :disabled="!canStage"
           :title="
-            !composer
-              ? 'Attachments are unavailable in this view'
-              : staged.length >= MAX_HANDED_PATHS
-                ? `One message can carry ${MAX_HANDED_PATHS} attachments`
-                : !canType
-                  ? // This reason also applies to the launcher, where no conversation exists yet.
-                    'Not right now — this is busy'
-                  : // ⚑ **The paste has no control of its own, so the one control there IS names it**
-                    // (254 §2). A gesture nothing on screen mentions is a gesture only the person who
-                    // built it knows about — `213` is the dispatch about exactly that, from the other
-                    // end. ⚠️ The two existing assertions match on the prefix, deliberately left
-                    // intact so this reads as an addition rather than a replacement.
-                    'Attach files'
+            staged.length >= MAX_HANDED_PATHS
+              ? `One message can carry ${MAX_HANDED_PATHS} attachments`
+              : !canType
+                ? // This reason also applies to the launcher, where no conversation exists yet.
+                  'Not right now — this is busy'
+                : // ⚑ **The paste has no control of its own, so the one control there IS names it**
+                  // (254 §2). A gesture nothing on screen mentions is a gesture only the person who
+                  // built it knows about — `213` is the dispatch about exactly that, from the other
+                  // end. ⚠️ The two existing assertions match on the prefix, deliberately left
+                  // intact so this reads as an addition rather than a replacement.
+                  'Attach files'
           "
           data-cy="attach-path"
           @click="attach"
@@ -556,7 +553,7 @@ defineExpose({
           Cancel
         </button>
         <button
-          v-if="voiceBridge?.supported"
+          v-if="composer.voice.supported"
           type="button"
           class="voice-button"
           :class="{ listening: voicePhase === 'listening' }"

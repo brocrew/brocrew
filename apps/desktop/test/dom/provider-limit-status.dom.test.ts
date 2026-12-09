@@ -1,3 +1,4 @@
+import { listingOf } from '../lib/listing-of'
 import type { AgentState } from '../../src/shared/agent-state-contracts'
 import type { TranscriptEvent } from '../../src/shared/conversation-events'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
@@ -569,7 +570,14 @@ describe('A narrow rail folds facts even when AgentState is unchanged', () => {
       ...CURRENT,
     }
     ;(window as { api?: unknown }).api = {
-      runtime: { listResumable: async () => [row], listUnresumable: async () => [] },
+      runtime: {
+        listConversations: listingOf(
+          async () => [row],
+          async () => [],
+        ),
+        listResumable: async () => [row],
+        listUnresumable: async () => [],
+      },
     }
     const m = mount(
       SideRail,
@@ -745,6 +753,7 @@ describe('An open rail record follows the latest folded channel fact', () => {
       runtime: {
         listResumable: async () => [],
         listUnresumable: async () => [],
+        listConversations: listingOf(async () => []),
         providerCatalogue: async () => PROVIDER_DESCRIPTORS,
       },
     }

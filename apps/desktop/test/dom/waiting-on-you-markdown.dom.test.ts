@@ -52,6 +52,10 @@ describe.each(['classic', 'crew-night'] as const)('Waiting on you markdown in %s
   it('renders question words, added notes, part prompts, disclosed requests and to-dos', async () => {
     await page.viewport(1180, 1000)
     if (theme === 'crew-night') wearTheme(theme)
+    // Main answers every path ask; none of these names a file it found.
+    ;(window as unknown as { api: unknown }).api = {
+      runtime: { resolveMessagePaths: async () => [] },
+    }
     const m = await aWaitingPageWithMarkdown()
     for (const button of m.all('question-more')) button.click()
     await nextTick()
@@ -63,7 +67,9 @@ describe.each(['classic', 'crew-night'] as const)('Waiting on you markdown in %s
       expect(words.querySelector('strong')?.textContent).toBe('Choose a draft')
       expect(words.querySelectorAll('ul > li')).toHaveLength(2)
       expect(words.querySelector('code')?.textContent).toBe('notes.md')
-      expect(words.querySelector('a')?.getAttribute('href')).toBe('https://example.test/preview')
+      expect(words.querySelector('[data-cy="message-link-text"]')?.getAttribute('title')).toBe(
+        'https://example.test/preview',
+      )
       expect(words.textContent).toContain('/work/sample/notes.md')
       expect(words.textContent).not.toContain('**')
     }

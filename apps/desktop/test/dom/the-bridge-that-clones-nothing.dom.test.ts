@@ -233,7 +233,8 @@ describe('the wire itself is armed, for every stub in this project (361 §2)', (
     const stub = window as unknown as { api?: unknown }
     stub.api = { runtime: { project: () => Promise.resolve(null) } }
     delete stub.api
-    expect(stub.api).toBeUndefined()
+    // Back to the window no test has given an api: the stub is gone.
+    expect((stub.api as { runtime: { project?: unknown } }).runtime.project).toBeUndefined()
 
     const seen: unknown[] = []
     stub.api = { runtime: { project: (input: unknown) => Promise.resolve(void seen.push(input)) } }

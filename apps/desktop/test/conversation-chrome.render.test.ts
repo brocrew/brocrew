@@ -3,7 +3,8 @@ import { createdSession } from './lib/created-session'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { answerTheCatalogue } from './dom/answered-catalogue'
-import { createSSRApp, h } from 'vue'
+import { h } from 'vue'
+import { ssrApp } from './helpers/ssr-app.render.fixture'
 import { renderToString } from 'vue/server-renderer'
 import type { CreatedSession } from '../src/shared/runtime-ipc'
 import ConversationPane from '../src/renderer/src/components/ConversationPane.vue'
@@ -86,11 +87,11 @@ const paneProps = (over: Record<string, unknown> = {}): Record<string, unknown> 
 })
 
 const pane = (over: Record<string, unknown> = {}): Promise<string> =>
-  renderToString(createSSRApp({ render: () => h(ConversationPane as never, paneProps(over)) }))
+  renderToString(ssrApp({ render: () => h(ConversationPane as never, paneProps(over)) }))
 
 const drawer = (over: Record<string, unknown> = {}): Promise<string> =>
   renderToString(
-    createSSRApp({
+    ssrApp({
       render: () =>
         h(
           SessionDrawer as never,

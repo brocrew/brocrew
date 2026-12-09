@@ -1,3 +1,4 @@
+import { listingOf } from '../lib/listing-of'
 import { afterEach, describe, expect, it } from 'vitest'
 import { PROVIDER_DESCRIPTORS } from '@brobot2/shared'
 import { page } from 'vitest/browser'
@@ -97,6 +98,7 @@ const TOOLS: ToolRegistry = { set: null, dropped: 0, at: null }
     agentIdentities: async () => identities(),
     listResumable: async () => [],
     listUnresumable: async () => [],
+    listConversations: listingOf(async () => []),
     // The delete sheet reads its list as it opens: a path with no break in it is its widest state.
     checkDeleteConversation: async () => ({
       ok: true,

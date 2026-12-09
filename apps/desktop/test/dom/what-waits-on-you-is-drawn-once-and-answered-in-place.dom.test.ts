@@ -1,3 +1,4 @@
+import { listingOf } from '../lib/listing-of'
 import type {
   LedgerWalk,
   PersonsDecision,
@@ -637,7 +638,14 @@ describe('a typed wait says what it waits on where its holder read idle', () => 
       },
     ]
     window.api = {
-      runtime: { listResumable: async () => rows, listUnresumable: async () => [] },
+      runtime: {
+        listConversations: listingOf(
+          async () => rows,
+          async () => [],
+        ),
+        listResumable: async () => rows,
+        listUnresumable: async () => [],
+      },
     } as never
     const m = mount(
       SideRail,
@@ -677,7 +685,14 @@ describe('a typed wait says what it waits on where its holder read idle', () => 
       },
     ]
     window.api = {
-      runtime: { listResumable: async () => rows, listUnresumable: async () => [] },
+      runtime: {
+        listConversations: listingOf(
+          async () => rows,
+          async () => [],
+        ),
+        listResumable: async () => rows,
+        listUnresumable: async () => [],
+      },
     } as never
     const m = mount(
       SideRail,

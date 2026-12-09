@@ -23,6 +23,8 @@ const noMethods = () => ({
 export function aBridgeOfAnEmptyProfile(over: Record<string, unknown> = {}): RuntimeBridge {
   return {
     agentRulesUnread: async () => ({ unread: false, seenThrough: 0, newestDirectVersion: 0 }),
+    agentOwnNotesUnread: async () => ({ unread: false, seenThrough: 0, newestAgentVersion: 0 }),
+    onChanged: () => () => {},
     markAgentRulesSeen: async () => true,
     undoAgentRules: async () => null,
     agentMethods: async () => noMethods(),

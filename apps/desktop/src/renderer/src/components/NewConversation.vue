@@ -79,7 +79,7 @@ const folder = ref<string | null>(null)
 const folderRefusal = ref<string | null>(null)
 
 async function chooseFolder(): Promise<void> {
-  const chosen = await desktop?.chooseCwd()
+  const chosen = await desktop.chooseCwd()
   if (chosen == null) return
   folderRefusal.value = chosen.refusal ?? null
   if (chosen.refusal === undefined) folder.value = chosen.path

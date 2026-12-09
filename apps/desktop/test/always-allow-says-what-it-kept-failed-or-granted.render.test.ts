@@ -1,4 +1,4 @@
-import { permissionAnswers } from './helpers/rendered-markup'
+import { permissionAnswers } from './helpers/rendered-markup.render.fixture'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { beforeAll, describe, expect, it } from 'vitest'
 import type { PermissionOutcome } from '@brobot2/runtime'

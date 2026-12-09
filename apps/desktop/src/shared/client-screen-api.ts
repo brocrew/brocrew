@@ -17,7 +17,9 @@ export type ClientScreenApi = Pick<
   | 'onEvent'
   | 'onLimitsDisplayChanged'
   | 'onStates'
+  | 'onProvidersChanged'
   | 'profiles'
+  | 'providerVersions'
   | 'readAllConversationTasks'
   | 'readConversationIdentities'
   | 'readConversationIdentity'
@@ -28,6 +30,4 @@ export type ClientScreenApi = Pick<
   | 'searchWork'
   | 'takeBackWork'
   | 'teamProfileGraph'
-> &
-  /** Optional only because the DOM suite's default window has no api; the app always has them. */
-  Partial<Pick<RuntimeBridge, 'onProvidersChanged' | 'providerVersions'>>
+>

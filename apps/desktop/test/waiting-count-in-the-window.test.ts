@@ -40,8 +40,4 @@ describe('the number the window shows for what waits on the person', () => {
     await Promise.resolve()
     expect(count.value).toBe(9)
   })
-
-  it('keeps no count of its own when there is no main to ask', () => {
-    expect(useWaitingCount(undefined).value).toBeNull()
-  })
 })

@@ -3,20 +3,16 @@ import type { ClientApi } from '../../shared/client-api'
 import { desktopProviderApi } from './client-provider/window'
 
 /**
- * Subscribe to the main process's closing announcement. Export the subscription from the
- * plain script block so it can be tested without a window or preload; setup owns only
- * the ref and lifecycle hooks.
+ * Subscribe to the main process's closing announcement. Exported from the plain script block so
+ * it can be tested with a client of its own; setup owns only the ref and lifecycle hooks.
  *
- * Both optional checks matter: SSR and DOM tests may have no preload, and an older
- * preload may lack `onClosing`. Neither should fail mounting for a shutdown-only message.
- *
- * @returns the unsubscribe, or a no-op when no subscription is available.
+ * @returns the unsubscribe.
  */
 export function watchClosing(
   onClosing: () => void,
   client: ClientApi = desktopProviderApi,
 ): () => void {
-  return client.desktop?.onClosing?.(onClosing) ?? ((): void => {})
+  return client.desktop.onClosing(onClosing)
 }
 </script>
 

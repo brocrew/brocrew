@@ -1,3 +1,4 @@
+import { listingOf } from '../lib/listing-of'
 import { defineComponent, h, nextTick, provide } from 'vue'
 import { settleTicks } from '../helpers/test-timing'
 import { CLIENT_PROVIDERS } from '../../src/renderer/src/client-provider/injection'
@@ -94,7 +95,11 @@ function fakeWorkspaces(rows: WorkspaceRow[] = [HERE, RESEARCH, GONE]) {
   }
   api().api = {
     workspaces: fake,
-    runtime: { listResumable: async () => [], listUnresumable: async () => [] },
+    runtime: {
+      listConversations: listingOf(async () => []),
+      listResumable: async () => [],
+      listUnresumable: async () => [],
+    },
   }
   return fake
 }

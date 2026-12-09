@@ -7,7 +7,8 @@ import type {
 } from '../src/shared/task-contracts'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { answerTheCatalogue } from './dom/answered-catalogue'
-import { createSSRApp, h } from 'vue'
+import { h } from 'vue'
+import { ssrApp } from './helpers/ssr-app.render.fixture'
 import { renderToString } from 'vue/server-renderer'
 import AgentCard from '../src/renderer/src/components/AgentCard.vue'
 import ConversationPane from '../src/renderer/src/components/ConversationPane.vue'
@@ -230,7 +231,7 @@ const aReading = (...rows: ConversationWaiting[]): WhatEachConversationIsWaiting
 })
 
 const markup = (component: unknown, props: Record<string, unknown>): Promise<string> =>
-  renderToString(createSSRApp({ render: () => h(component as never, props) }))
+  renderToString(ssrApp({ render: () => h(component as never, props) }))
 
 /** What a person reads: this repo's templates carry their reasoning inline, as comments. */
 const visible = (html: string): string => html.replace(/<!--[\s\S]*?-->/g, '')

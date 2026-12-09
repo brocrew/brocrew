@@ -3,7 +3,7 @@ import {
   escapeRegExp,
   permissionAnswers,
   shown as visible,
-} from './helpers/rendered-markup'
+} from './helpers/rendered-markup.render.fixture'
 import { ToolWatchingResumeRuntime } from './lib/provider-double'
 import type { LedgerWalk, PersonsDecision } from '../src/shared/question-contracts'
 import type { TranscriptEvent } from '../src/shared/conversation-events'

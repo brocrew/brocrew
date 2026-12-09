@@ -1,5 +1,5 @@
 import { supplyPermissionQueue } from './helpers/queue-fixtures'
-import { permissionAnswers } from './helpers/rendered-markup'
+import { permissionAnswers } from './helpers/rendered-markup.render.fixture'
 import { beforeAll, afterEach, describe, expect, it } from 'vitest'
 import PersonsQueue from '../src/renderer/src/components/PersonsQueue.vue'
 import TranscriptView from '../src/renderer/src/components/TranscriptView.vue'

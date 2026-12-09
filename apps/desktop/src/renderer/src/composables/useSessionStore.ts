@@ -9,9 +9,7 @@ export function useSessionStore(): SessionStore {
   const inherited = inject(SESSION_STORE, null)
   if (inherited) return inherited
 
-  const sessions = useClientApi().sessions
-  if (!sessions) throw new Error('The client does not provide session reads and intents')
-  const store = createSessionStore(sessions)
+  const store = createSessionStore(useClientApi().sessions)
   provide(SESSION_STORE, store)
   onScopeDispose(() => store.dispose())
   // Reconcile live conversations after mounting or hot reload. attachOpen owns read failures.

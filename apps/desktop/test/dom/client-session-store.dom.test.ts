@@ -141,7 +141,3 @@ it('keeps concurrent roots and a remounted root independent', () => {
   expect(one.transport.onEvent).toHaveBeenCalledTimes(2)
   expect(two.transport.attachOpen).toHaveBeenCalledTimes(1)
 })
-
-it('does not fall back to window when an injected client has no session capability', () => {
-  expect(() => screen()).toThrow('The client does not provide session reads and intents')
-})

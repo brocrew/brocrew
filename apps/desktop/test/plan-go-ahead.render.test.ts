@@ -1,6 +1,7 @@
 import { createdSession } from './lib/created-session'
 import { describe, expect, it } from 'vitest'
-import { createSSRApp, h } from 'vue'
+import { h } from 'vue'
+import { ssrApp } from './helpers/ssr-app.render.fixture'
 import { renderToString } from 'vue/server-renderer'
 import ConversationPane from '../src/renderer/src/components/ConversationPane.vue'
 import {
@@ -71,7 +72,7 @@ function pane(
 }
 
 const render = (props: Record<string, unknown>): Promise<string> =>
-  renderToString(createSSRApp({ render: () => h(ConversationPane as never, props) }))
+  renderToString(ssrApp({ render: () => h(ConversationPane as never, props) }))
 
 describe('the go-ahead bar (060)', () => {
   it('offers it while the conversation is planning, and says what pressing it sends', async () => {

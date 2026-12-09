@@ -44,7 +44,7 @@ export function useUpdates(): Updates {
   const client = useClientApi()
   let holder = holders.get(client)
   if (holder === undefined) {
-    holder = updatesOver(client.desktop?.updates ?? null)
+    holder = updatesOver(client.desktop.updates)
     holders.set(client, holder)
   }
   return holder.updates
@@ -58,35 +58,31 @@ export function forgetUpdates(): void {
 
 import.meta.hot?.dispose(forgetUpdates)
 
-function updatesOver(bridge: UpdatesBridge | null): UpdatesHolder {
+function updatesOver(bridge: UpdatesBridge): UpdatesHolder {
   const snapshot = shallowRef<UpdatesSnapshot | null>(null)
-  let stop = (): void => {}
-  if (bridge !== null) {
-    stop = bridge.onChanged((next) => {
-      snapshot.value = next
-    })
-    void bridge.read().then(
-      (next) => {
-        snapshot.value ??= next
-      },
-      () => {},
-    )
-  }
-  const take = async (call: (() => Promise<UpdatesSnapshot>) | undefined): Promise<void> => {
-    if (call === undefined) return
-    snapshot.value = await call.call(bridge)
+  const stop = bridge.onChanged((next) => {
+    snapshot.value = next
+  })
+  void bridge.read().then(
+    (next) => {
+      snapshot.value ??= next
+    },
+    () => {},
+  )
+  const take = async (call: () => Promise<UpdatesSnapshot>): Promise<void> => {
+    snapshot.value = await call()
   }
   return {
     updates: {
       snapshot,
-      checkNow: () => take(bridge?.checkNow),
-      download: () => take(bridge?.download),
-      restartWhenQuiet: () => take(bridge?.restartWhenQuiet),
-      restartPlan: () => bridge?.restartPlan() ?? Promise.resolve([]),
-      restartNow: () => take(bridge?.restartNow),
-      cancelRestart: () => take(bridge?.cancelRestart),
-      set: (change) => take(bridge === null ? undefined : () => bridge.set(change)),
-      refresh: () => take(bridge?.read).catch(() => {}),
+      checkNow: () => take(() => bridge.checkNow()),
+      download: () => take(() => bridge.download()),
+      restartWhenQuiet: () => take(() => bridge.restartWhenQuiet()),
+      restartPlan: () => bridge.restartPlan(),
+      restartNow: () => take(() => bridge.restartNow()),
+      cancelRestart: () => take(() => bridge.cancelRestart()),
+      set: (change) => take(() => bridge.set(change)),
+      refresh: () => take(() => bridge.read()).catch(() => {}),
     },
     stop,
   }

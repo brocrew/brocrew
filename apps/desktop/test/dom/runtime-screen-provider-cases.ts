@@ -24,6 +24,26 @@ import {
   replaceFixtureModelLists,
 } from './runtime-screen-fixture'
 
+/** The desktop client over this window's own api, as the app builds it. */
+function windowClient() {
+  return desktopClient(
+    () => window.api.runtime,
+    () => undefined,
+    undefined,
+    () => window.api.runtime as never,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    () => window.api as never,
+    () => window.api.runtime as never,
+  )
+}
+
 export function registerRootProviderCases(RuntimeScreen: Component) {
   it('opens Providers from the unavailable-provider launcher and sets up Codex after its catalogue answers', async () => {
     const original = window.api
@@ -54,10 +74,7 @@ export function registerRootProviderCases(RuntimeScreen: Component) {
         why: 'no-login',
         reason: 'No fictional login.',
       }
-    const api = desktopClient(
-      () => window.api.runtime,
-      () => undefined,
-    )
+    const api = windowClient()
     const host = defineComponent({
       setup() {
         provide(CLIENT_PROVIDERS, api)
@@ -126,10 +143,7 @@ export function registerRootProviderCases(RuntimeScreen: Component) {
         }),
       },
     }
-    const api = desktopClient(
-      () => window.api.runtime,
-      () => undefined,
-    )
+    const api = windowClient()
     replaceFixtureModelLists(suppliedModelLists(() => api))
     const host = defineComponent({
       setup() {
@@ -184,10 +198,7 @@ export function registerRootProviderCases(RuntimeScreen: Component) {
     replaceFixtureSessionStore(createSessionStore(window.api.runtime))
     replaceFixtureAgentStore(createAgentStore(window.api.runtime))
     const api: ClientProviderApi = {
-      ...desktopClient(
-        () => window.api.runtime,
-        () => undefined,
-      ),
+      ...windowClient(),
       resolveProviderLaunch: (input) =>
         input.profileId === DEFAULT_PROFILE_ID || input.providers.length > 0
           ? providerRuntime.resolveProviderLaunch(input)
@@ -370,10 +381,7 @@ export function registerRootProviderCases(RuntimeScreen: Component) {
       resolveProviderLaunch(input, identity),
     )
     const api: ClientProviderApi = {
-      ...desktopClient(
-        () => window.api.runtime,
-        () => undefined,
-      ),
+      ...windowClient(),
       resolveProviderLaunch: resolve,
       providerLaunchChoices: async ({ provider }) => ({
         auth: { state: 'usable', login: 'account', expiresAt: null },

@@ -1,6 +1,12 @@
-import { AT, homeRow, queueOver, textsOf, wordOn } from './helpers/permission-surfaces'
+import {
+  AT,
+  homeRow,
+  queueOver,
+  textsOf,
+  wordOn,
+} from './helpers/permission-surfaces.render.fixture'
 import { createdSession } from './lib/created-session'
-import { permissionAnswers, render } from './helpers/rendered-markup'
+import { permissionAnswers, render } from './helpers/rendered-markup.render.fixture'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'

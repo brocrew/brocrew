@@ -1,6 +1,7 @@
 import { createdSession } from './lib/created-session'
 import { describe, expect, it } from 'vitest'
-import { createSSRApp, h } from 'vue'
+import { h } from 'vue'
+import { ssrApp } from './helpers/ssr-app.render.fixture'
 import { renderToString } from 'vue/server-renderer'
 import ConversationPane from '../src/renderer/src/components/ConversationPane.vue'
 import {
@@ -59,7 +60,7 @@ function pane(fold: (state: ReturnType<typeof createTranscript>) => void) {
 }
 
 const render = (props: Record<string, unknown>): Promise<string> =>
-  renderToString(createSSRApp({ render: () => h(ConversationPane as never, props) }))
+  renderToString(ssrApp({ render: () => h(ConversationPane as never, props) }))
 
 describe('what a reader meets afterwards (278 §1)', () => {
   it('🔴 the entry is attributed to BroBot and is NOT the user bubble', async () => {

@@ -1,3 +1,4 @@
+import { inertVoice } from './lib/inert-window-api'
 import type { HandedPath } from '../src/shared/attachment-contracts'
 import { describe, expect, it } from 'vitest'
 import { createSSRApp, h } from 'vue'
@@ -46,6 +47,7 @@ const render = (props: Record<string, unknown>): Promise<string> => {
     pathForDroppedFile: unused,
     handDroppedPaths: unused,
     pasteImage: unused,
+    voice: inertVoice,
   }
   return renderToString(
     createSSRApp({

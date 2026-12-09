@@ -1,5 +1,5 @@
 import { createdSession } from './lib/created-session'
-import { shown as visible } from './helpers/rendered-markup'
+import { shown as visible } from './helpers/rendered-markup.render.fixture'
 import { newConversationGive } from './lib/give-fixture'
 import { waitFor } from './lib/f093-host'
 import { personOpener } from './helpers/person-opens-session'
@@ -10,7 +10,8 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { createSSRApp, h } from 'vue'
+import { h } from 'vue'
+import { ssrApp } from './helpers/ssr-app.render.fixture'
 import { renderToString } from 'vue/server-renderer'
 import { FakeProviderSessions, FakeRuntime } from '@brobot2/runtime/testing'
 import type { Provider } from '@brobot2/shared'
@@ -132,7 +133,7 @@ const pane = (
   identities: AgentIdentity[] | null = null,
 ): Promise<string> =>
   renderToString(
-    createSSRApp({
+    ssrApp({
       render: () =>
         h(ConversationPane as never, {
           record: record(events),
