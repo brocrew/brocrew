@@ -76,7 +76,6 @@ export function useRuntimeQueueActions({
     stoppedWork,
     workIncidents,
     instructionAsks,
-    waitingOnWhoWrote,
     mcpServerRequests,
     lastLookAnswered,
     queueLooked,
@@ -84,7 +83,6 @@ export function useRuntimeQueueActions({
     lastStopLookAnswered,
     lastIncidentLookAnswered,
     lastAskLookAnswered,
-    lastReplyLookAnswered,
     lastServerRequestLookAnswered,
     lookForWhatIsYours,
   } = attention
@@ -216,7 +214,6 @@ export function useRuntimeQueueActions({
         lastLookAnswered: lastAskLookAnswered.value,
         nameOf: agentHeadingFor,
       },
-      { walked: waitingOnWhoWrote.value, lastLookAnswered: lastReplyLookAnswered.value },
       {
         walked: mcpServerRequests.value,
         lastLookAnswered: lastServerRequestLookAnswered.value,

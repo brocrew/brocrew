@@ -19,7 +19,6 @@ export function asWaitingOnPurpose(row: PieceRow): PieceRow {
   delete next.stoppedOnALimit
   delete next.stoppedOnALogin
   delete next.aTurnMayGoBackToIt
-  delete next.answeredAPersonAt
   return next
 }
 

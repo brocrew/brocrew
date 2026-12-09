@@ -96,7 +96,7 @@ export class WaitingCount {
 
 /** The pieces of the number, each from a read the host already makes. */
 export interface WaitingParts {
-  /** The queue's questions and decisions, the instruction asks, the server requests and the replies. */
+  /** The queue's questions and decisions, the instruction asks, and the server requests. */
   readonly queue: number
   /** Work that needs a person's look. */
   readonly incidents: number

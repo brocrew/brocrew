@@ -71,7 +71,6 @@ describe('every marker says only what waits on the person', () => {
       ] as unknown as StalledWork[]),
       undefined,
       undefined,
-      undefined,
       looked([
         { ...piece('stopped-by-the-person'), at: 2 },
         { ...piece('told'), at: 2 },

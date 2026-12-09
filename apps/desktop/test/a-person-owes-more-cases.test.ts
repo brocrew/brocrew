@@ -5,7 +5,6 @@ import { givePagesAndWaitForStall } from './lib/give-fixture'
 import { waitFor } from './lib/f093-host'
 import type { AgentState } from '../src/shared/agent-state-contracts'
 import type { PieceRow } from '../src/shared/task-contracts'
-import { waitsOnWhoWrote } from '../src/shared/tasks'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { AgentToolset } from '@brobot2/runtime'
@@ -39,7 +38,7 @@ describe('answered work preserves task state without reply attention — more ca
   let tick: () => number
   /** The live piece fold, narrowed to the pieces waiting on whoever wrote. */
   const wrote = (owner: string, unread?: ReturnType<typeof rowsUnreadOnce>) =>
-    store.piecesOwnedBy(owner, unread).filter(waitsOnWhoWrote)
+    store.piecesOwnedBy(owner, unread).filter((row) => row.state === WROTE)
 
   beforeEach(() => {
     ;({ root, db, store, host, turnEnds, window, pushed, tick, cleanUp } = heldTurnHostFixture(
@@ -121,7 +120,6 @@ describe('answered work preserves task state without reply attention — more ca
     it('🔴 not needs you, not listed, not counted — while the fold’s own row still says the person wrote', async () => {
       const { ada, piece } = await adaWaitsOnThePerson()
       // ⚑ THE CONTROL — before the give, the task is open without a person request.
-      expect(host.waitingOnWhoWroteForAPerson().rows).toEqual([])
       expect(host.readWorkspace().needsYou).toEqual({ counted: 'in-full', count: 0 })
       expect(needsYouOnItsPlate(ada)).toBe(false)
 
@@ -156,8 +154,6 @@ describe('answered work preserves task state without reply attention — more ca
       expect(needsYouOnItsPlate(ada)).toBe(false)
       expect(lastSaid(ada)?.is).toBe('waiting-on-a-worker')
       // Handing out work also creates no person request.
-      expect(host.waitingOnWhoWroteForAPerson().rows).toEqual([])
-      expect(store.piecesWaitingOnWhoWrote().rows).toEqual([])
       expect(host.readWorkspace().needsYou).toEqual({ counted: 'in-full', count: 0 })
 
       letTheTurnEndsGo()
@@ -168,8 +164,7 @@ describe('answered work preserves task state without reply attention — more ca
   describe('§2 · the rows that move what the windows were told, with no other row behind them', () => {
     it('⛔ a person’s reply held while the agent is busy, then taken back: the task wait returns while the agent stays active', async () => {
       const { brobotTools, ada, piece } = await adaWaitsOnThePerson()
-      const first = pieceOf(ada, piece)?.answeredAPersonAt
-      expect(typeof first).toBe('number')
+      expect(pieceOf(ada, piece)?.state).toBe(WROTE)
 
       // BroBot gives Ada W1.2; its brief names only W1.2, and its turn's end is held — so Ada is busy
       // while W1.1 still waits on the person.
@@ -207,7 +202,6 @@ describe('answered work preserves task state without reply attention — more ca
       await host.cancelQueuedMessage(ada, queued.messageId, window)
       await settle()
       expect(pieceOf(ada, piece)?.state).toBe(WROTE)
-      expect(pieceOf(ada, piece)?.answeredAPersonAt).toBe(first)
       expect(stateOf(ada)).toEqual({ is: 'active' })
       // 🔴 Taking back the message restores task state, without creating a person request.
       expect(lastSaid(ada)).toEqual({ is: 'active' })
@@ -228,15 +222,14 @@ describe('answered work preserves task state without reply attention — more ca
       expect(pieceOf(ada, piece)?.state).toBe('answered')
       // ⚑ THE CONTROL — read fresh, Ada no longer needs anybody.
       expect(stateOf(ada)?.is).not.toBe('needs-you')
-      expect(host.waitingOnWhoWroteForAPerson().rows).toEqual([])
       // 🔴 …and the windows were told so. Without `work_replied` in the set nothing marks Ada (the
       // reply marks only those waiting on her, and her giver), so this would stay needs you.
       expect(lastSaid(ada)).toEqual(stateOf(ada))
     })
   })
 
-  describe('task wait timestamps and fold freshness', () => {
-    it('two holders keep their task timestamps and create no reply attention', async () => {
+  describe('task waits and fold freshness', () => {
+    it('two holders keep their task wait and create no person request', async () => {
       const { brobot, brobotTools, ada, piece } = await aGiverAndItsHelper()
       await callOn(brobotTools, 'create_agent', { profile_slug: 'tester' })
       const second = await callOn(brobotTools, 'give_work', {
@@ -256,15 +249,10 @@ describe('answered work preserves task state without reply attention — more ca
       // The person writes to the SECOND helper first, then to Ada.
       await aPersonWritesTo(bob, 'how is the review?')
       await aPersonWritesTo(ada, 'is it done?')
-      const bobs = pieceOf(bob, second.piece as string)?.answeredAPersonAt ?? Number.NaN
-      const adas = pieceOf(ada, piece)?.answeredAPersonAt ?? Number.NaN
-      expect(bobs).toBeLessThan(adas)
 
-      // Both task timestamps remain, but neither answer invents an attention entry.
-      expect(wrote(bob).map((row) => row.answeredAPersonAt)).toEqual([bobs])
-      expect(wrote(ada).map((row) => row.answeredAPersonAt)).toEqual([adas])
-      expect(store.piecesWaitingOnWhoWrote().rows).toEqual([])
-      expect(host.waitingOnWhoWroteForAPerson().rows).toEqual([])
+      // Both task waits remain, but neither answer creates a person request.
+      expect(wrote(bob).map((row) => row.piece)).toEqual([second.piece])
+      expect(wrote(ada).map((row) => row.piece)).toEqual([piece])
       expect(host.readWorkspace().needsYou).toEqual({ counted: 'in-full', count: 0 })
     })
 
@@ -307,14 +295,14 @@ describe('answered work preserves task state without reply attention — more ca
       expect(pieceOf(ada, piece)).toMatchObject({ state: 'stalled', stalledBecause: 'turn_ended' })
 
       expect(wrote(ada)).toEqual([])
-      expect(store.piecesWaitingOnWhoWrote().rows).toEqual([])
-      expect(host.waitingOnWhoWroteForAPerson().rows).toEqual([])
     })
 
     it('⛔ a ledger with a row that cannot be read is never kept: every read counts the row', async () => {
       const { ada, piece } = await adaWaitsOnThePerson()
       // ⚑ THE CONTROL — a clean ledger: nothing unread.
-      expect(store.piecesWaitingOnWhoWrote().rowsUnread).toBe(0)
+      const clean = rowsUnreadOnce()
+      wrote(ada, clean)
+      expect(clean.count).toBe(0)
 
       // A torn `status` row after everything else: the piece fold reads it and skips it (W1.1 is
       // unchanged — the turn before it already ended), and no wait read selects it.
@@ -328,13 +316,6 @@ describe('answered work preserves task state without reply attention — more ca
         expect(wrote(ada, unread).map((row) => row.piece)).toEqual([piece])
         expect(unread.count).toBe(1)
       }
-      // The retired attention reader opens no ledger; it does not claim to have read this row.
-      expect(host.waitingOnWhoWroteForAPerson()).toMatchObject({
-        rows: [],
-        walk: 'no-ledger',
-        ledgers: 0,
-        rowsUnread: 0,
-      })
     })
   })
 })

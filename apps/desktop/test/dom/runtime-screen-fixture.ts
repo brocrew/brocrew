@@ -196,7 +196,6 @@ export const runtime = {
   stalledWorkForAPerson: vi.fn(async () => walk()),
   stoppedWorkForAPerson: vi.fn(async () => walk()),
   workIncidentsForAPerson: vi.fn<() => Promise<LedgerWalk<WorkIncident>>>(async () => walk()),
-  waitingOnWhoWroteForAPerson: vi.fn(async () => walk()),
   instructionAsksForAPerson: vi.fn(async () => []),
   mcpServerRequestsForAPerson: vi.fn(async () => []),
   readLimitsDisplay: vi.fn(async () => null),

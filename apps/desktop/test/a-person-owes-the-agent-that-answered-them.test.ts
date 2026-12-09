@@ -90,10 +90,8 @@ describe('an answered turn preserves work without inventing a person request', (
       await aPersonWritesTo(ada, 'Thanks for completing the requested result.')
       expect(pieceOf(ada, piece)).toMatchObject({
         state: 'waiting-on-the-person-who-wrote',
-        answeredAPersonAt: expect.any(Number),
       })
       expect(host.questionsForAPerson().rows).toEqual([])
-      expect(host.waitingOnWhoWroteForAPerson().rows).toEqual([])
       expect(host.readWorkspace().needsYou).toEqual({ counted: 'in-full', count: 0 })
       expect(stateOf(ada)?.is).not.toBe('needs-you')
       expect(needsYouOnItsPlate(ada)).toBe(false)
@@ -119,7 +117,6 @@ describe('an answered turn preserves work without inventing a person request', (
       expect(asked).toMatchObject({ outcome: 'ok', question: expect.any(String) })
       const id = asked.question as string
       expect(host.questionsForAPerson().rows.map((row) => row.request.requestId)).toEqual([id])
-      expect(host.waitingOnWhoWroteForAPerson().rows).toEqual([])
       expect(host.readWorkspace().needsYou).toEqual({ counted: 'in-full', count: 1 })
       expect(stateOf(ada)?.is).toBe('needs-you')
       if (ending === 'withdrawn') {
@@ -142,7 +139,6 @@ describe('an answered turn preserves work without inventing a person request', (
       }
       await settle()
       expect(host.questionsForAPerson().rows).toEqual([])
-      expect(host.waitingOnWhoWroteForAPerson().rows).toEqual([])
       expect(host.readWorkspace().needsYou).toEqual({ counted: 'in-full', count: 0 })
       expect(stateOf(ada)?.is).not.toBe('needs-you')
     })
@@ -163,14 +159,13 @@ describe('an answered turn preserves work without inventing a person request', (
     expect(pieceOf(ada, piece)).toMatchObject({ state: 'stalled', stalledBecause: 'turn_ended' })
     expect(stallNoticesIn(brobot)).toHaveLength(1)
     expect(stateOf(ada)?.is).not.toBe('needs-you')
-    expect(host.waitingOnWhoWroteForAPerson().rows).toEqual([])
     expect(host.readWorkspace().needsYou).toEqual({ counted: 'in-full', count: 0 })
 
     // The person writes, and Ada's turn ends with the piece still open.
     host.claimSession(ada, window)
     await aPersonWritesTo(ada, 'is it done?')
 
-    // The task keeps its existing state and timestamp.
+    // The task keeps its existing state.
     const waiting = pieceOf(ada, piece)
     expect(waiting).toMatchObject({
       state: 'waiting-on-the-person-who-wrote',
@@ -179,7 +174,6 @@ describe('an answered turn preserves work without inventing a person request', (
       stalledBy: null,
       giver: brobot,
     })
-    expect(typeof waiting?.answeredAPersonAt).toBe('number')
 
     // No ask was recorded: every conversation surface stays free of reply attention.
     await expectNoReplyAttention(brobot, ada)
@@ -197,10 +191,6 @@ describe('an answered turn preserves work without inventing a person request', (
     })
     expect(stallNoticesIn(brobot)).toHaveLength(1)
 
-    // The list and the count agree through the host.
-    const listed = host.waitingOnWhoWroteForAPerson()
-    expect(listed).toMatchObject({ walk: 'no-ledger', ledgers: 0, rowsUnread: 0 })
-    expect(listed.rows).toEqual([])
     expect(host.readWorkspace().needsYou).toEqual({ counted: 'in-full', count: 0 })
   })
 
@@ -208,7 +198,6 @@ describe('an answered turn preserves work without inventing a person request', (
     const { brobot, brobotTools, ada, piece } = await aGiverAndItsHelper()
     host.claimSession(ada, window)
     await aPersonWritesTo(ada, 'which answer should it use?')
-    const first = pieceOf(ada, piece)?.answeredAPersonAt
 
     for (const text of [
       'Use the standing workflow rules.',
@@ -224,7 +213,6 @@ describe('an answered turn preserves work without inventing a person request', (
       await settle()
       expect(pieceOf(ada, piece)).toMatchObject({
         state: 'waiting-on-the-person-who-wrote',
-        answeredAPersonAt: first,
         stalledBecause: null,
         stalledAt: null,
         stalledBy: null,
@@ -235,7 +223,6 @@ describe('an answered turn preserves work without inventing a person request', (
         on: [ADA],
         since: expect.any(Number),
       })
-      expect(host.waitingOnWhoWroteForAPerson().rows).toEqual([])
       expect(host.readWorkspace().needsYou).toEqual({ counted: 'in-full', count: 0 })
       expect(stallNoticesIn(brobot)).toHaveLength(1)
     }
@@ -245,7 +232,6 @@ describe('an answered turn preserves work without inventing a person request', (
     const { ada, piece } = await aGiverAndItsHelper()
     host.claimSession(ada, window)
     await aPersonWritesTo(ada, 'is it done?')
-    const first = pieceOf(ada, piece)?.answeredAPersonAt
     expect(stateOf(ada)).toEqual({ is: 'idle' })
 
     // The next message opens a turn whose end the provider holds.
@@ -261,14 +247,13 @@ describe('an answered turn preserves work without inventing a person request', (
     await waitFor(() => lastSaid(ada)?.is === 'active', 'the window to be told it is active')
 
     // 🔴 Mid-turn: the piece is driven, so nothing waits on the person — not the state, not the
-    // list, not the count.
+    // count.
     expect(pieceOf(ada, piece)).toMatchObject({ state: 'working', stalledBecause: null })
     expect(stateOf(ada)).toEqual({ is: 'active' })
     expect(needsYouOnItsPlate(ada)).toBe(false)
-    expect(host.waitingOnWhoWroteForAPerson().rows).toEqual([])
     expect(host.readWorkspace().needsYou).toEqual({ counted: 'in-full', count: 0 })
 
-    // The turn ends: the person's words opened it, so the piece waits on them again — from now.
+    // The turn ends: the person's words opened it, so the piece waits on them again.
     const turns = turnsIn(ada)
     turnEnds.held = null
     turnEnds.release()
@@ -277,10 +262,8 @@ describe('an answered turn preserves work without inventing a person request', (
     await settle()
     const again = pieceOf(ada, piece)
     expect(again?.state).toBe('waiting-on-the-person-who-wrote')
-    expect(again?.answeredAPersonAt).toBeGreaterThan(first ?? Number.POSITIVE_INFINITY)
     expect(stateOf(ada)).toEqual({ is: 'idle' })
     expect(lastSaid(ada)).toEqual({ is: 'idle' })
-    expect(host.waitingOnWhoWroteForAPerson().rows).toEqual([])
   })
 
   it('⚑ a new give to the agent while it waits names no stall — where a stall is named — and its own brief’s end still stalls', async () => {
@@ -313,7 +296,6 @@ describe('an answered turn preserves work without inventing a person request', (
       stalledBecause: 'turn_ended',
     })
     expect(pieceOf(ada, piece)?.state).toBe('waiting-on-the-person-who-wrote')
-    expect(host.waitingOnWhoWroteForAPerson().rows).toEqual([])
     expect(stateOf(ada)).toEqual({ is: 'idle' })
 
     // ⛔ THE CONTROL — the next give names the piece that stalled, and not the one that
@@ -375,7 +357,6 @@ describe('an answered turn preserves work without inventing a person request', (
     expect(lastSaid(ada)?.is).toBe('waiting-on-an-answer')
     expect(needsYouOnItsPlate(ada)).toBe(false)
     expect(await wordsOf(brobot, ada)).not.toBe('needs you')
-    expect(host.waitingOnWhoWroteForAPerson().rows).toEqual([])
     expect(host.readWorkspace().needsYou).toEqual({ counted: 'in-full', count: 0 })
   })
 })

@@ -28,7 +28,6 @@ import {
 
 import type { StalledWork } from '../../src/shared/stalled-work'
 import type { StoppedWorkForAPerson } from '../../src/shared/stopped-work'
-import type { WaitingOnWhoWrote } from '../../src/shared/waiting-on-who-wrote'
 import type { WorkIncident } from '../../src/shared/work-incidents'
 import { mount, type Mounted } from './harness'
 import { askedOfAPerson, routedProviderQuestion } from '../helpers/queue-fixtures'
@@ -37,8 +36,7 @@ import { askedOfAPerson, routedProviderQuestion } from '../helpers/queue-fixture
  * *Waiting on you* with a card of every kind it lays out in its grid: two providers' usage, a piece
  * that stopped with nobody told, two pieces whose agent stopped, and three permission requests —
  * and, with `every`, a question with choices and one in parts, a to-do, a piece no agent is
- * driving, a recovery, an ask about an agent's rules, an MCP server request and work waiting on the
- * person's reply. Made-up agents, folders and commands.
+ * driving, a recovery, an ask about an agent's rules and an MCP server request. Made-up agents, folders and commands.
  */
 
 export const NOW = Date.UTC(2026, 8, 21, 14, 0, 0)
@@ -283,15 +281,6 @@ const SERVER: McpServerRequestForAPerson = {
   },
 } as McpServerRequestForAPerson
 
-const REPLY: WaitingOnWhoWrote = {
-  piece: 'work_71',
-  label: 'W7.1',
-  title: 'Choose the font for the headings',
-  owner: 'sess_tide',
-  ownerName: 'Tide',
-  answeredAt: NOW - 300_000,
-}
-
 const DECISIONS = ASKERS.map((asker, index) =>
   decision(asker.session, `req_${String(index)}`, NOW - 60_000 * (index + 1)),
 )
@@ -305,8 +294,6 @@ export function waitingCardReaders(rowsUnread = 0) {
     decisionsForAPerson: async () => walked(DECISIONS, 'every-conversation-that-routed'),
     stalledWorkForAPerson: async () => walked([STALL], 'every-conversation-that-was-given-work'),
     stoppedWorkForAPerson: async () => walked(STOPS, 'every-conversation-that-was-given-work'),
-    waitingOnWhoWroteForAPerson: async () =>
-      walked([REPLY], 'every-conversation-that-was-given-work'),
     workIncidentsForAPerson: async () =>
       walked([INCIDENT, RECOVERY], 'every-conversation-that-was-given-work'),
     instructionAsksForAPerson: async () => [ASK],
@@ -400,12 +387,6 @@ export async function aWaitingPageWithEveryCard(
     },
     { walked: walked([STALL], 'every-conversation-that-was-given-work'), lastLookAnswered: true },
     every ? { walked: [ASK], lastLookAnswered: true, nameOf: nameIt } : undefined,
-    every
-      ? {
-          walked: walked([REPLY], 'every-conversation-that-was-given-work'),
-          lastLookAnswered: true,
-        }
-      : undefined,
     every ? { walked: [SERVER], lastLookAnswered: true, nameOf: nameIt } : undefined,
     { walked: walked(STOPS, 'every-conversation-that-was-given-work'), lastLookAnswered: true },
     every

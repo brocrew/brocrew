@@ -95,7 +95,6 @@ type WorkSettlingMethods = Pick<
   SessionStore,
   | 'stalledWorkNobodyWasToldAbout'
   | 'stalledWorkItsGiverWasToldAbout'
-  | 'piecesWaitingOnWhoWrote'
   | 'providerLimitsSeen'
   | 'readAheadProviderWalls'
   | 'messagesWaitingIn'
@@ -585,10 +584,6 @@ export function createWorkSettlingPart(deps: WorkSettlingPartDeps) {
         unread,
       )
       return stalledInOrder(found)
-    },
-    piecesWaitingOnWhoWrote() {
-      // An answered turn creates no request. Real asks are in questionsAPersonMustAnswer.
-      return { rows: [], walk: 'no-ledger', ledgers: 0, rowsUnread: 0 }
     },
     providerLimitsSeen,
     readAheadProviderWalls,

@@ -128,7 +128,6 @@ function supply(
     stalled === undefined ? undefined : { walked: stalled, lastLookAnswered: true },
     undefined,
     undefined,
-    undefined,
     { walked: stopped, lastLookAnswered },
   )
   return { opened, handed }

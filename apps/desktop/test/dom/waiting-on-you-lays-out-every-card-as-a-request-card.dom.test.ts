@@ -8,8 +8,8 @@ import { unmountAll, windowCleanup, type Mounted } from './harness'
 
 /**
  * On *Waiting on you*, every kind of card is of the same family as the request cards — stopped
- * work, questions, to-dos, work no agent is driving, recoveries, asks about an agent's rules, MCP
- * server requests and work waiting on a reply: one to a row, the same shell and the same top-line
+ * work, questions, to-dos, work no agent is driving, recoveries, asks about an agent's rules and MCP
+ * server requests: one to a row, the same shell and the same top-line
  * type, with their words, buttons and doors unchanged. The providers' usage sits in the page head.
  */
 
@@ -41,15 +41,15 @@ const shell = (card: HTMLElement): Record<string, string> => {
 const box = (card: HTMLElement) => card.getBoundingClientRect()
 
 /** Each kind of card besides the permission requests, by the class its own component gives it. */
-const KINDS = ['.pq-row', '.pq-stall', '.wait', '.request', '.asks > .ask', '.reply'] as const
+const KINDS = ['.pq-row', '.pq-stall', '.wait', '.request', '.asks > .ask'] as const
 
 const TOP_LINES =
-  '.pq-stop-who, .wait-who, .pq-stall > .pq-stall-says:first-child, .request-who, .ask-who, .reply-who, .todo-head'
+  '.pq-stop-who, .wait-who, .pq-stall > .pq-stall-says:first-child, .request-who, .ask-who, .todo-head'
 
 const FEET =
-  '.pq-stop-actions, .pq-stall > .pq-go, .wait-controls, .request-controls, .ask-controls, .reply-go'
+  '.pq-stop-actions, .pq-stall > .pq-go, .wait-controls, .request-controls, .ask-controls'
 
-const LISTS = ['questions', 'todo', 'approvals', 'work', 'reply'] as const
+const LISTS = ['questions', 'todo', 'approvals', 'work'] as const
 
 /** Every card of the given kinds, list by list, as a person pages through the pills. */
 async function eachList(
@@ -115,7 +115,7 @@ describe('every kind of card is a card like the request cards', () => {
     const m = await aWaitingPageWithEveryCard(1180, 3200, true)
     await eachList(m, () => {
       for (const foot of cardsOf(m, FEET)) {
-        const card = foot.closest<HTMLElement>('.pq-stall, .wait, .request, .ask, .reply')!
+        const card = foot.closest<HTMLElement>('.pq-stall, .wait, .request, .ask')!
         expect(box(card).bottom - box(foot).bottom, foot.className).toBeLessThan(
           parseFloat(getComputedStyle(card).paddingBottom) + 2,
         )

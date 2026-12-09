@@ -213,7 +213,6 @@ describe('the idle stop and what is on its way into a conversation that needs yo
     )
     await settle()
     expect(lastSaid(helper)?.is).toBe('idle')
-    expect(host.waitingOnWhoWroteForAPerson().rows).toEqual([])
     const asked = await callOn(agentToolsFor(host, helper), 'ask_question', {
       who_answers: 'a-person',
       question: 'Which completed result should I keep?',
