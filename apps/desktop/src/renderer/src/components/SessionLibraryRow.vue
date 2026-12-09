@@ -246,8 +246,7 @@ function provenance(): string {
   return `in ${props.providerLabel ?? 'the provider'}'s own folder, not imported`
 }
 
-function size(bytes: number | null): string {
-  if (bytes === null) return ''
+function size(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`
   if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`

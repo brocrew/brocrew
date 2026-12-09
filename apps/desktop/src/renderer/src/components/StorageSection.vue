@@ -180,7 +180,7 @@ async function cacheCompleted(id: number) {
     message.value = 'Cache cleared.'
 }
 async function clearCache() {
-  if (acting.value || !storage) return
+  if (!storage) return
   actionBusy.value = true
   cacheMessage.value = ''
   try {
@@ -195,7 +195,7 @@ async function clearCache() {
   }
 }
 async function pruneBackups() {
-  if (acting.value || !storage) return
+  if (!storage) return
   actionBusy.value = true
   cacheMessage.value = ''
   const before = overview.value?.partial ? null : partBytes('backups')

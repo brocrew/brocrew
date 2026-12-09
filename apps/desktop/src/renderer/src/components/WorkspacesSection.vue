@@ -121,7 +121,6 @@ async function act(
 }
 
 function openRow(row: WorkspaceRow): void {
-  if (row.isThisOne || row.state === 'missing') return
   void act(async (b) => {
     const opened = await b.open(row.path)
     if (!opened.opened) return opened.refusal

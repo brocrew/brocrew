@@ -336,7 +336,6 @@ const messagePaths = useMessagePaths(
               <TranscriptView
                 v-else
                 :items="chosen.transcript.items"
-                mode="normal"
                 :who="who"
                 :provider="chosen.conversation.provider"
                 :own-agent="ownAgent"

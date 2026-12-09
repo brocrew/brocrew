@@ -5,7 +5,7 @@ const emit = defineEmits<{ choose: [mode: 'ask' | 'auto'] }>()
 function choose(event: Event): void {
   const input = event.target as HTMLInputElement
   const mode = input.checked ? 'auto' : 'ask'
-  if (props.approval.changeable && !props.approval.saving) emit('choose', mode)
+  emit('choose', mode)
 }
 </script>
 <template>

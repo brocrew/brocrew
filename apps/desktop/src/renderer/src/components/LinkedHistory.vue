@@ -34,7 +34,6 @@ const transcript = computed(() => {
     <TranscriptView
       v-else
       :items="transcript.items"
-      mode="normal"
       :recorded="true"
       :has-older="history.hasOlder"
       :turn-aligned="history.turnAligned"

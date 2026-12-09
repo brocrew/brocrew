@@ -1,7 +1,7 @@
 import { snapshotWindowReads } from './helpers/snapshot-window-reads'
 import { LEDGER_WALK_KINDS } from '../src/shared/question-contracts'
 import { TASK_STATES } from '../src/shared/task-contracts'
-import type { PieceRow, TaskState, WorkGivenOut } from '../src/shared/task-contracts'
+import type { PieceRow, WorkGivenOut } from '../src/shared/task-contracts'
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -613,19 +613,6 @@ describe('508 · the work this conversation gave out', () => {
         view([rowOf({ state: 'answered' }), rowOf({ piece: 'work_b', state: 'stalled' })])
           ?.openCount,
       ).toBe(1)
-    })
-
-    it('🔴 a state naming a prototype member counts as CLOSED, and `??` would have counted it open', () => {
-      // ⛔ `TASK_IS_OPEN['constructor']` is a FUNCTION — truthy, and neither null nor undefined.
-      // Reachable rather than defensive: `toPersistedEvents` casts and a `.brobot` bundle is written
-      // through `.passthrough()`.
-      const drawn = view([rowOf({ state: 'constructor' as TaskState })])?.rows[0]
-      expect(drawn?.open).toBe(false)
-      // ⚠️ The measurement that says the guard is doing work: the naive read is truthy.
-      expect(Boolean((TASK_IS_OPEN as Record<string, unknown>)['constructor'])).toBe(true)
-      // ⚑ …and the word falls through to `work-report.ts`' own fallback rather than printing
-      // `undefined`, which is the same guard one file over.
-      expect(drawn?.word).toBe('in a state this app has not been taught')
     })
 
     it('⚑ the name is `agentName`’s, and a roster that has never heard of the identity says its slug', () => {

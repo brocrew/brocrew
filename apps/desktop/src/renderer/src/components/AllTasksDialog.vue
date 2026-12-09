@@ -100,10 +100,6 @@ async function read(cursor?: string): Promise<void> {
       }
       return
     }
-    if (result.conversation !== sessionId) {
-      failed.value = true
-      return
-    }
     const previous = cursor === undefined ? null : page.value
     page.value = previous
       ? { ...result, root: previous.root, tasks: [...previous.tasks, ...result.tasks] }

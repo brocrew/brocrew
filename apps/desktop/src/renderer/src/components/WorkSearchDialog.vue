@@ -57,8 +57,7 @@ async function runSearch(more = false): Promise<void> {
     })
     if (mine !== request) return
     if (!answer.ok) {
-      failure.value =
-        WORK_SEARCH_REFUSAL_WORDS[answer.reason] ?? WORK_SEARCH_REFUSAL_WORDS.unavailable
+      failure.value = WORK_SEARCH_REFUSAL_WORDS[answer.reason]
       return
     }
     result.value = workSearchPalettePage(answer.page, more ? result.value : null)

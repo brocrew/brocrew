@@ -382,7 +382,7 @@ export function taskGivenToThisOne(
     // could word two carriers. ⚑ A third carrier costs nothing here and a second table would cost
     // the app a disagreement.
     reading: workReading(row),
-    open: Object.hasOwn(TASK_IS_OPEN, row.state) && TASK_IS_OPEN[row.state],
+    open: TASK_IS_OPEN[row.state],
     state: row.state,
     said: row.title,
     from: row.from,

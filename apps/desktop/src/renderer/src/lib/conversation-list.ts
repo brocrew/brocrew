@@ -276,9 +276,7 @@ export function aGiverWaitsOnPurposeSays(
   readonly lead: string
   readonly status: string | null
 } | null {
-  const open = gave.filter(
-    (piece) => Object.hasOwn(TASK_IS_OPEN, piece.state) && TASK_IS_OPEN[piece.state],
-  )
+  const open = gave.filter((piece) => TASK_IS_OPEN[piece.state])
   const piece = open.find((one) => one.state === 'waiting-on-purpose')
   if (piece === undefined) return null
   const holder = listed?.find((row) => row.sessionId === piece.to)

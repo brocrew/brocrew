@@ -84,7 +84,7 @@ const approvalSaving = ref(false)
 const approvalError = ref<string | null>(null)
 async function saveApprovalDefault(event: Event): Promise<void> {
   const input = event.target as HTMLInputElement
-  if (!props.store || approvalSaving.value) return
+  if (!props.store) return
   const requested = input.checked ? 'auto' : 'ask'
   input.checked = props.store.identities.value?.defaultApprovalMode === 'auto'
   approvalSaving.value = true

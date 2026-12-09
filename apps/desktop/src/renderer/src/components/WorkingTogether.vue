@@ -242,7 +242,7 @@ const piecesByConversation = computed(() => {
     edges.set(piece.piece, piece)
   }
   for (const piece of edges.values()) {
-    if (!Object.hasOwn(TASK_IS_OPEN, piece.state) || !TASK_IS_OPEN[piece.state]) continue
+    if (!TASK_IS_OPEN[piece.state]) continue
     const held = byConversation.get(piece.to) ?? []
     held.push(piece)
     byConversation.set(piece.to, held)

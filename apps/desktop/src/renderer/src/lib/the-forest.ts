@@ -439,9 +439,7 @@ export function forestView(input: ForestViewInput): ForestView | null {
     })
     for (const task of tasksOf.get(node.conversation) ?? []) {
       const reading = workReading(task.work)
-      const open = Object.hasOwn(TASK_IS_OPEN, task.work.state)
-        ? TASK_IS_OPEN[task.work.state]
-        : false
+      const open = TASK_IS_OPEN[task.work.state]
       rows.push({
         kind: 'a-task',
         conversation: node.conversation,

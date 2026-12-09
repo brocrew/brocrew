@@ -279,6 +279,6 @@ function rowOf(
     who: agentName(row.givenToProfile, input.identities ?? null),
     said: row.title,
     given: agoWords(row.givenAt, input.now),
-    open: Object.hasOwn(TASK_IS_OPEN, row.state) && TASK_IS_OPEN[row.state],
+    open: TASK_IS_OPEN[row.state],
   }
 }
