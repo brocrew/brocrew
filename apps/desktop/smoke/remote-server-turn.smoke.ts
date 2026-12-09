@@ -215,6 +215,7 @@ async function suspendedTransport(options: StartOptions) {
   const pending = session.send('brocrew-sleep', undefined, accepted)
   const lost = pending.catch(() => {})
   await inputAccepted
+  const suspendedAt = performance.now()
   expect(first.child.kill('SIGSTOP')).toBe(true)
   const observer = controlledBridge()
   try {
@@ -224,7 +225,10 @@ async function suspendedTransport(options: StartOptions) {
         status: 'finished',
         answer: { text: expect.stringMatching(/interrupted/i) },
       })
+    const elapsed = performance.now() - suspendedAt
+    expect(elapsed).toBeGreaterThanOrEqual(120_000)
     expect(called).toBe(false)
+    console.log(`RESULT remote-lifetime callback interrupted after ${Math.round(elapsed)} ms`)
   } finally {
     // Discard the suspended connection rather than deliver its buffered callback on wake.
     first.child.kill('SIGKILL')

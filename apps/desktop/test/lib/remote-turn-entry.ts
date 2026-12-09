@@ -14,6 +14,9 @@ const wrap = async (options: StartOptions | ResumeOptions, ref?: SessionRef) => 
   const send = handle.send.bind(handle)
   const events = handle.events.bind(handle)
   const interrupt = handle.interrupt.bind(handle)
+  const status = handle.status.bind(handle)
+  let calling = false
+  handle.status = () => (calling ? 'working' : status())
   let slowStop = false
   handle.events = async function* () {
     for await (const event of events()) {
@@ -30,11 +33,16 @@ const wrap = async (options: StartOptions | ResumeOptions, ref?: SessionRef) => 
     if (text === 'hold' || text === 'hold-stop') handle.holdNextTurn()
     slowStop = text === 'hold-stop'
     if (text === 'brocrew-sleep') {
+      calling = true
       accepted?.()
       accepted = undefined
-      await delay(1000)
-      const answer = await options.agentTools!.tools[0]!.call({ from: 'sleeping-client' })
-      text = answer.text
+      try {
+        await delay(1000)
+        const answer = await options.agentTools!.tools[0]!.call({ from: 'sleeping-client' })
+        text = answer.text
+      } finally {
+        calling = false
+      }
     }
     if (text === 'brocrew-tool') {
       const answer = await options.agentTools!.tools[0]!.call({ from: 'server' })
