@@ -8,25 +8,10 @@ import { NORMALIZER_VERSION } from './normalizer'
 import { errorMessage } from '@brobot2/runtime/wire-values'
 
 /**
- * **Project a provider's own file into the conversation the app renders** — once, or again.
- *
- * The provider's file is the record; `events` is the product's reading of it. This is the one place
- * that turns the first into the second, and the one place that REBUILDS one. Nothing of the file is
- * kept: a conversation whose file is gone keeps what was read from it and can't be read again.
- *
- * A generation is built into `active + 1`, **beside** the one being read, in bounded batches that
- * yield and ask whether they may continue. Nothing it writes is ever read, because reads are scoped
- * to the active generation — so a failure, a crash or a quit costs disk and nothing else, and the
- * previous projection stays whole and current. Only when the build has finished does one small
- * transaction make it the active one.
- *
- * A file of nothing but the provider's own bookkeeping ends as `nothing-readable`: its entries are
- * written as they are parsed and the generation is simply never promoted.
- *
- * ## It does not decide to rebuild
- *
- * `rebuild` is a parameter and it is always the caller's. Nothing here re-derives a session because
- * it noticed it was stale. A rebuild happens when a session is named.
+ * Projects a provider's file into a session's ledger. The new generation is built beside the
+ * active one in bounded, cancellable batches and promoted in one small transaction only when
+ * complete, so a failure or quit leaves the previous projection intact.
+ * It never decides to rebuild on its own; `rebuild` is the caller's.
  */
 
 /**
@@ -35,37 +20,28 @@ import { errorMessage } from '@brobot2/runtime/wire-values'
  */
 export type ProviderLines = (from: number, maxLines: number) => LineChunk
 
-/** What a derive did. Every ending is named; none of them is silent. */
 export type DeriveOutcome =
   /** A projection was built and promoted. */
   | 'imported'
   /** The file holds no line of conversation. Nothing was promoted. */
   | 'nothing-readable'
-  /** The final record was unfinished. Nothing was promoted; another import can retry. */
+  /**
+   * The file was still being written (an unfinished last record, or it changed between reads).
+   * Nothing was promoted; a later import can retry.
+   */
   | 'still-writing'
   /** Already projected, and not a rebuild. */
   | 'skipped'
   /**
-   * Asked to stop — before a batch, or between the write slices inside one (073). The previous
-   * projection is untouched, and the next pass retries.
-   *
-   * The boundary is named precisely because it moved: it used to be only "between batches", which
-   * meant a derive small enough to fit in one was never asked at all.
+   * Asked to stop before a batch, between write slices, or just before promotion.
+   * The previous projection is untouched and the next pass retries.
    */
   | 'stopped'
   /** It threw. The previous projection is untouched, and the reason is on the session's record. */
   | 'failed'
   /**
-   * 🔴 **Everything was built and the flip was REFUSED** (293 §4, from 289 rank 3) — another writer
-   * had replaced the `building` marker, so `promoteGeneration`'s `building = ?` guard changed zero
-   * rows and nothing this pass wrote is readable.
-   *
-   * ⚠️ **Not `failed`**, which puts a reason on the session's record and reads as *"your conversation
-   * is broken"*; nothing is broken and the projection that IS active is somebody else's, built from
-   * the same file. ⚠️ **Not `refused`** either — that word already means *"the app was shutting
-   * down and started nothing"*, and this one started everything and lost. ⚠️ **And not `stale`**,
-   * which is taken: `LedgerStatus.derived === 'stale'` means an older version of the app read it,
-   * which is a different sentence about a different object.
+   * Built in full, but promotion was refused because another writer replaced the build first.
+   * Nothing this pass wrote is readable; callers treat it as up to date, not failed.
    */
   | 'superseded'
 
@@ -75,48 +51,29 @@ interface DeriveTally {
 }
 
 export interface DeriveOptions {
-  /** Only if the file names no time at all does this stand in. */
+  /** The time given to records read before the file's first timestamp. */
   fallbackAt: number
   /**
-   * The ceiling on one step, applied in BOTH directions — lines read, and rows written in one
-   * transaction. One Claude assistant record with a long `content` array becomes many rows, so a
-   * bound on the reading alone would leave the writing, which holds the main process, unbounded.
-   *
-   * ⚠️ **One number, two units, and a caller tuning either one tunes both.** It is `n` lines per
-   * read and `n` events per commit, which are not the same quantity — a fan-out line crosses the
-   * two. That is deliberate rather than overlooked: a second knob would be a second thing every
-   * caller has to get right, and there is no caller today that wants the two apart. If one ever
-   * does, it needs its own field and this comment is where to say so.
+   * Caps both lines per read and rows per write transaction, because one line can fan out
+   * into many rows.
    */
   batchSize?: number
   /** Counters the caller is accumulating. */
   tally?: DeriveTally
   /**
-   * Turn a Codex image item's claim into a path we are willing to serve, or null (065/067). Absent
-   * means no image event carries a path at all — which is the honest answer when the caller has no
-   * home to check a claim against, and never a reason to pass the provider's string through unread.
+   * Turns a Codex image item's path into one safe to serve, or null.
+   * When absent, image events carry no path at all.
    */
   resolveImage?: ResolveImagePath
   /**
-   * Asked BEFORE every batch and between the write slices within one; true stops the build (062's
-   * coordinator signal, unchanged). Stopping loses nothing — the file is still there and the
-   * previous projection is still active.
-   *
-   * ⚠️ **The longest uninterruptible span is therefore one read plus one parse plus one slice**, not
-   * zero — the question has to be asked somewhere, and everything between the asking and the next
-   * ask is committed. Stated rather than rounded up to "always interruptible", because a bound that
-   * overstates itself is the class of claim 068 finding 6 was about in the first place.
-   *
-   * Optional here and REQUIRED of the callers, which is not a contradiction: the imports and
-   * `rebuildLedger` all run under the coordinator and all pass theirs, and a test that derives a
-   * fixture directly has nobody to ask.
+   * Polled before each batch, between write slices and before promotion; true abandons the
+   * build and leaves the previous projection active. Every production caller passes one;
+   * it is optional only for tests.
    */
   cancelled?: () => boolean
   /**
-   * Rebuild a session that ALREADY has a projection.
-   *
-   * False everywhere an import calls this, which is what makes "mark stale, rebuild on request" a
-   * property of the code rather than a promise in a comment.
+   * Rebuild a session that already has a projection; imports pass false, and only the
+   * `rebuildLedger` path passes true.
    */
   rebuild?: boolean
 }
@@ -165,7 +122,7 @@ export async function deriveLedger(
     for (let from = 0; ;) {
       // Asked BEFORE the batch, so a derive that fits in one batch is still asked.
       if (options.cancelled?.() === true) {
-        // Null, not a message: being asked to stop during a quit is not a fault.
+        // Null, not a failure: being asked to stop is not a fault.
         await generations.abandonGeneration(sessionId, generation, null)
         return 'stopped'
       }
@@ -202,9 +159,8 @@ export async function deriveLedger(
         if (!sawConversation) {
           sawConversation = parsed.entries.some((entry) => isConversation(entry.event))
         }
-        // ⚠️ **The bound is on events WRITTEN, not on lines read.** One line can become many rows,
-        // and `appendGeneration` is one synchronous transaction per call, so the rows are sliced to
-        // the same ceiling, with the same yield and the same question between slices.
+        // One line can become many rows and each `appendGeneration` is one synchronous transaction,
+        // so the rows are written in `batchSize` slices with a yield and a stop check between them.
         for (let start = 0; start < parsed.entries.length; start += batchSize) {
           if (start > 0) {
             await yieldToLoop()
@@ -244,8 +200,8 @@ export async function deriveLedger(
     return 'nothing-readable'
   }
 
-  // ⚠️ **Asked once more at the flip itself.** From here to the transaction there is no turn of the
-  // event loop, so an answer of "stop" given now holds when the generation is swapped in.
+  // Checked once more right before promotion, since no event-loop turn happens between here
+  // and the transaction.
   if (options.cancelled?.() === true) {
     await generations.abandonGeneration(sessionId, generation, null)
     return 'stopped'
@@ -257,8 +213,8 @@ export async function deriveLedger(
       derivedThrough: linesRead,
     })
   } catch (error) {
-    // A flip that throws still ends this attempt, or the row reads as rebuilding for good; the
-    // error then goes on to the caller, which reports it as before, even if ending it fails too.
+    // Abandon the build even when promotion throws, or the row stays marked as building;
+    // then rethrow to the caller.
     await generations
       .abandonGeneration(sessionId, generation, errorMessage(error))
       .catch((cleanup: unknown) => {
@@ -268,23 +224,15 @@ export async function deriveLedger(
       })
     throw error
   }
-  // ⛔ **Collected either way, and the outcome is the flip's answer.** A generation that was not
-  // promoted is unreachable by construction, so it is exactly what {@link collectDeadGenerations}
-  // exists to delete.
+  // Collected whether or not promotion succeeded: a generation that was not promoted is
+  // unreachable too.
   await collectDeadGenerations(generations, sessionId, options.cancelled)
   return promoted ? 'imported' : 'superseded'
 }
 
 /**
- * Delete what the promotion made unreachable, in bounded steps.
- *
- * AFTER the flip and never inside it, which is the whole point of the column: the promotion is one
- * small write whatever the size of the conversation, and the cost of tidying up is paid where it can
- * be interrupted. Stopping early costs disk, never correctness — nothing here is readable.
- *
- * ⚠️ **It cannot fail the derive.** The projection is already active and already correct by the time
- * this runs; a delete that throws means some rows are still on disk, which is a housekeeping problem
- * and not a reason to tell the caller their conversation did not import.
+ * Deletes generations nothing reads any more (abandoned or replaced) in bounded,
+ * interruptible steps. It never fails the derive: leftover rows only cost disk.
  */
 async function collectDeadGenerations(
   generations: LedgerGenerations,

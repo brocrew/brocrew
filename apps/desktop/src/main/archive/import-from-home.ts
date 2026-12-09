@@ -88,7 +88,7 @@ export async function importFromHome(
     source.provider,
     deps.lines(source.path),
     {
-      // Only if the file names no time at all does the conversation's own recorded start stand in.
+      // The conversation's recorded start dates the records before the file's first timestamp.
       fallbackAt: source.createdAt,
       cancelled,
       rebuild: false,

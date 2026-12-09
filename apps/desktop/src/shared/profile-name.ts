@@ -58,15 +58,11 @@ export const PATH_SEGMENT_RULE = `${PATH_SEGMENT_SHAPE_RULE}, not ending in a do
  * beside a `k` the disk already treats as one folder, and a Unicode-folding derivation would make
  * `agentIdentityRowId` disagree with the SQL that computes the same id.
  *
- * ⚑ **And they cannot disagree about anything either of them will ever see, because the ALPHABET is
- * ASCII** (review — the first draft of this paragraph claimed a residual that does not exist).
- * {@link PATH_SEGMENT_PATTERN} is `[A-Za-z0-9][A-Za-z0-9._-]*`, and it is not only the wire that
- * enforces it: the adoption sweep filters every DIRENT through {@link isPathSegment}
- * (`provider-homes.ts`, `listProviderHomes`), and a `.brobot` bundle's `meta.profileId` is refined by
- * it in `read-bundle.ts` — which 203 added, its own comment naming that reader as *"the one entrance
- * that skipped it"*. ⛔ **Those two guards are what make this pair safe.** Relaxing either one
- * without also giving SQLite the same fold — an ICU build, or a stored fold column — reopens 208 H1
- * for every name outside the alphabet.
+ * They cannot disagree on any name either will see, because the alphabet is ASCII:
+ * {@link PATH_SEGMENT_PATTERN} is `[A-Za-z0-9][A-Za-z0-9._-]*`, the adoption sweep filters every
+ * dirent through {@link isPathSegment} (`listProviderHomes`), and `read-bundle.ts` refines a
+ * bundle's `meta.profileId` with it. Relaxing either guard without giving SQLite the same fold (an
+ * ICU build, or a stored fold column) lets the two disagree for names outside the alphabet.
  *
  * ⚠️ `toLowerCase` per ASCII letter, never `toLocaleLowerCase`: under a Turkish locale
  * `'I'.toLocaleLowerCase()` is `'ı'`, so an identity would resolve by the machine's locale. Applied

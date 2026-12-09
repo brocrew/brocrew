@@ -20,43 +20,19 @@ import { insideBySpelling, sameFolder, samePath } from './same-folder'
 import { asStartedOn, BROBOT_FOLDER_SIGNS, forgetWorkspace, isBroBotsFolder } from './workspaces'
 
 /**
- * 🔴 **W4.151 · F092 — deleting a workspace a person made and no longer wants**: its folder goes to
- * the Trash, so it can be put back, and its row leaves the list. ⛔ **Never `rm`**: nothing here
- * removes a file; the system's Trash takes the folder whole ({@link deleteWorkspace}'s `trash`,
- * Electron's `shell.trashItem` in the app).
- *
- * ⛔ **What is never deleted**, each refused in words (`deleteVerdict`):
- *  - the one this window runs on (the Default workspace goes like any other);
- *  - one that is open — its gate answers, or Chromium's lock names a live process;
- *  - a folder that is not in the list;
- *  - a folder that is not BroBot's: it must hold BroBot's own files, and nothing at its top but
- *    what BroBot and the browser it is built on write (`BROBOTS_OWN`, `THE_BROWSERS`);
- *  - a folder that is, holds, or is inside a home directory, a provider's own folder (`~/.claude`,
- *    `~/.codex`, a `CLAUDE_CONFIG_DIR` or `CODEX_HOME`), or the directory this app runs from — the
- *    reset's own anchor (`scripts/lib/safe-remove.mjs`' `trustedAnchor`, W4.124), which compares
- *    what folders ARE (device and file id, both of macOS's spellings), never how they are spelled;
- *  - a folder that holds another workspace, or is inside one — this one, a listed one, or the Default's own folder
- *    (W4.155: where each listed folder IS, every link followed, never only how the list spells it),
- *    or any folder above or below it with a sign of one — or another disk mounted inside it.
- *
- * ⚑ **Its pasted pictures go with it**: `<folder>-pasted-images`, a sibling only that workspace ever
- * sweeps, which would otherwise stay on the disk for good — when it holds nothing but BroBot's own
- * pasted pictures.
+ * Deletes a workspace by moving its folder, and its <folder>-pasted-images sibling when that
+ * holds only pasted pictures, to the system Trash; nothing here removes a file. `check` holds
+ * the refusal rules.
  */
 
-/** BroBot's own names at the top of a workspace — the reset's manifest, which a source census keeps
- * whole (`scripts/test/clean-base-without-running-it.test.mjs` §1). */
 const BROBOTS_OWN = new Set(MANIFEST.map((entry) => entry.name))
 /** The instructions BroBot writes into a workspace's working folder: not the person's. */
 const INSTRUCTIONS = new Set(workspaceInstructionNames)
 const BROBOTS_OWN_PARTS = [DRAFTS_PART, UPDATE_SETTINGS_PART, WORKSPACES_PART]
 
 /**
- * ⚑ **What the browser BroBot is built on writes at the top of its data folder** — Chromium's
- * profile, measured on a packaged launch of this build (`DevToolsActivePort` is a launch's with a
- * debugging port), and the names a profile gains once it
- * has been online (`clean-base.mjs`' note lists the ones measured in a person's folder). ⚠️ **A name not here refuses the delete**, by its name: a person reading it can
- * move it out, or delete the folder themselves. That is the safe way to be wrong.
+ * Chromium's top-level profile names. A name missing here refuses the delete, which is the safe
+ * way to be wrong.
  */
 const THE_BROWSERS = new Set([
   'Cache',
@@ -127,12 +103,10 @@ const isTheBrowsers = (name: string): boolean =>
 
 /** What the delete is checked against: the app's facts, handed in so a test can give its own. */
 export interface DeleteContext {
-  /** The list's folders, as it spells them. */
   readonly listed: readonly string[]
-  /** The folder this window runs on, and the default one. */
   readonly thisOne: string
   readonly defaultFolder: string
-  /** ⛔ The account's home and environment: the folders no delete may touch are read from them. */
+  /** trustedAnchor reads the home and provider folders a delete may never touch from these. */
   readonly home: string
   readonly env: NodeJS.ProcessEnv
   /** The directory this app runs from: never taken with a folder. */
@@ -163,11 +137,8 @@ const refused = (refusal: string): Extract<WorkspaceDeleteVerdict, { ok: false }
 const IDENTITY_WAIT_MS = 3_000
 
 /**
- * The lookups still running, by what they ask. ⛔ **A lookup that is no longer waited on still
- * runs**: on a share that has gone dead it holds one of Node's four file threads until the system
- * gives up, and a second ask of the same folder would hold another — two deletes would leave the
- * main process's file work queued behind them. So an ask of a folder already being asked waits on
- * that lookup again, and starts none.
+ * A lookup that times out keeps running and, on a dead share, holds one of Node's few file
+ * threads, so asks of the same key share one lookup and do not start another.
  */
 const stillAsking = new Map<string, Promise<unknown>>()
 
@@ -209,10 +180,8 @@ async function identityOf(path: string, fresh = false): Promise<string | null> {
 }
 
 /**
- * 🔴 **W4.155 · where a listed workspace is on the disk**: its real path, every link followed
- * (`realpath(3)`, as `trustedAnchor` asks), asked without blocking and waited on for a few seconds
- * at most. `null` when it is not there — nothing of it can be taken — and `undefined` when it does
- * not answer.
+ * Real path with every link followed; null when it is not there, undefined when it does not
+ * answer within the wait.
  */
 async function whereItIs(folder: string): Promise<string | null | undefined> {
   return askedOnce<string | null | undefined>(
@@ -234,10 +203,8 @@ async function whereItIs(folder: string): Promise<string | null | undefined> {
 }
 
 /**
- * The list's own spelling of `asked`: exactly as asked, or as BroBot would be started on it; else
- * by spelling with case folded where disks usually fold it — confirmed by what the folders are, for
- * a disk that does not — else by what the folders are, each asked without blocking and for a few
- * seconds at most, so a listed folder on a share that is gone holds up no window.
+ * The list's row for `asked`: exact or as-started spelling first, then a case-folded spelling
+ * confirmed by identity, then identity alone.
  */
 async function listedSpelling(asked: string, listed: readonly string[]): Promise<string | null> {
   const started = asStartedOn(asked)
@@ -290,12 +257,8 @@ function aBrowserHolds(folder: string): 'open' | 'closed' | { unknown: string } 
 }
 
 /**
- * Whether a BroBot runs on `folder` now: a refusal when one does, or when nothing can say.
- *
- * ⛔ **A silent gate is not proof**: the gate fails open — a BroBot runs on when it could not make
- * its socket (a disk that cannot hold one, a path too long for it, a check of its own that came too
- * late) — so off Windows, Chromium's lock is read whenever the gate did not answer, and a lock that
- * names a live process, or one this computer cannot read, refuses too.
+ * The gate can fail open (a BroBot runs without its socket), so off Windows Chromium's lock is
+ * also read when the gate does not say open; a live or unreadable lock refuses.
  */
 async function runsOn(folder: string, context: DeleteContext): Promise<string | null> {
   const gate = await context.ask(folder)
@@ -399,9 +362,8 @@ async function whatItHolds(
       } else {
         files += 1
         bytes += Number(seen.size)
-        // ⚑ What the person's conversations made: in the old shared workspace, beside the
-        // instructions older versions wrote there, and in each profile's home outside its provider
-        // homes.
+        // The person's work: files in the working folder other than BroBot's instructions, plus a
+        // profile's own files in its home, outside its provider folders.
         const its = folder === working && INSTRUCTIONS.has(name)
         const inAHome = isAncestor(homes, path) && isAProfilesWork(relative(homes, path).split(sep))
         if ((isAncestor(working, path) && !its) || inAHome) workingFiles += 1
@@ -449,13 +411,9 @@ async function itsPastedImages(
   }
 }
 
-/**
- * 🔴 **Whether `asked` may be deleted, and what would go** — every refusal in words, and for a
- * folder that may go, its size and its pasted pictures' folder. See this module's note for the
- * rules, in the order they are asked.
- */
+/** Whether `asked` may be deleted: a refusal in words, or its size and pasted pictures' folder. */
 async function check(asked: string, context: DeleteContext): Promise<Checked> {
-  // ⚑ The two that are never deleted are named first, listed or not (a hidden launch lists none).
+  // This window's own workspace is refused first, listed or not (a hidden launch lists none).
   if (sameFolder(asked, context.thisOne)) {
     return refused('This is the workspace this window runs on.')
   }
@@ -493,16 +451,9 @@ async function check(asked: string, context: DeleteContext): Promise<Checked> {
     const refusal = againstAWorkspace(real, theirs, what)
     if (refusal !== null) return refused(refusal)
   }
-  // ⛔ …nor with a listed one: by its spelling, and — W4.155 — by where it is. A list can hold a
-  // workspace only by a link to it, and then its spelling says nothing about the folder it leads to:
-  // `real/brobot-workspace/inner`, with `link → real` listed, was accepted and its outer workspace's
-  // working folder lost a part. So every listed folder is followed to where it is, and compared with
-  // this one by what the folders ARE (`whereItStands`: device and file id, both of macOS's
-  // spellings — W4.117, W4.124). ⚠️ The lookup is waited on for a few seconds at most; the
-  // comparison after it reads the folder and the ones above it directly, as the reset's does — a
-  // share that answers the lookup and then stalls can hold the window while it is compared.
-  // ⚑ Every row that is this same folder, by another spelling: each is asked whether it is open,
-  // and each leaves the list with it.
+  // A listed link's spelling says nothing about where it leads, so each row is followed to its
+  // real path and compared by identity; rows that are this same folder are collected, so each is
+  // checked for open and taken off the list.
   const rows = [listedAs]
   for (const other of context.listed) {
     // ⛔ Its own row by its exact spelling only: a row spelled like it, case or `..` aside, may lead
@@ -531,8 +482,8 @@ async function check(asked: string, context: DeleteContext): Promise<Checked> {
     if (where === 'holds') return refused(`This folder holds the workspace ${other}.`)
     if (where === 'inside') return refused(`This folder is inside the workspace ${other}.`)
   }
-  // ⛔ …nor inside any workspace at all, listed or not: a folder above it, on the disk, with a sign
-  // of one — the walk A2's open asks of a folder (`checkWorkspaceFolder`).
+  // Nor inside any workspace, listed or not: the same upward walk `checkWorkspaceFolder` does on
+  // open.
   for (let above = dirname(real); ; above = dirname(above)) {
     if (isBroBotsFolder(above)) return refused(`This folder is inside the workspace ${above}.`)
     if (dirname(above) === above) break
@@ -597,12 +548,11 @@ async function check(asked: string, context: DeleteContext): Promise<Checked> {
   }
 }
 
-/** Where a deleted folder goes, by the name its system gives the place. */
 export function whereDeletedFoldersGo(platform: NodeJS.Platform): string {
   return platform === 'win32' ? 'the Recycle Bin' : 'the Trash'
 }
 
-/** 🔴 **Whether `asked` may be deleted, and what would go** — for the confirmation. */
+/** The verdict for the confirmation, without the internal fields. */
 export async function deleteVerdict(
   asked: string,
   context: DeleteContext,
@@ -614,12 +564,10 @@ export async function deleteVerdict(
 }
 
 /**
- * 🔴 **Delete `asked`**: every check again, the gate asked once more just before, then its folder
- * to the Trash, its pasted pictures' folder after it, and its row off the list.
- *
- * ⛔ **The Trash or nothing**: a folder the Trash will not take stays where it is, and the answer
- * says so — nothing here removes a file. ⚠️ A BroBot that starts on the folder between the last ask
- * and the move keeps running from the Trash; the folder is put back from there.
+ * Runs every check and the open gate again, confirms the identity is unchanged, then moves the
+ * folder and its pasted pictures' folder to the Trash and removes its rows; a folder the Trash
+ * refuses stays. A BroBot started between the last check and the move keeps running from the
+ * Trash.
  */
 export async function deleteWorkspace(
   asked: string,
