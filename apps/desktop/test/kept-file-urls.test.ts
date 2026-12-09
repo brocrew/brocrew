@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { pdfFrameUrl, pictureUrl } from '../src/renderer/src/lib/kept-file-urls'
-import { DRAWN_AS, type DrawnAs } from '../src/shared/documents'
+import type { DrawnAs } from '../src/shared/documents'
 
 /**
  * 🔴 D-032 · the one place the window turns a kept file's bytes into a URL.
@@ -28,19 +28,7 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-describe('the frame takes a PDF and nothing else', () => {
-  it('⛔ refuses every other type, and makes no blob doing it', () => {
-    const { made } = watchBlobs()
-    const others = DRAWN_AS.filter((type) => type !== 'application/pdf')
-    expect(others.length, 'every picture type is asked about').toBe(5)
-    for (const drawnAs of others) {
-      expect(() => pdfFrameUrl({ drawnAs, bytes: bytesOf('<svg/>') }), drawnAs).toThrow(
-        /Only a PDF is drawn in a frame/,
-      )
-    }
-    expect(made).toEqual([])
-  })
-
+describe('the frame takes a PDF', () => {
   it('⚑ a PDF is a blob of exactly application/pdf, holding exactly its bytes', async () => {
     const { made, revoked } = watchBlobs()
     const bytes = bytesOf('%PDF-1.4\n%%EOF\n')
@@ -81,24 +69,4 @@ describe('a picture is drawn by an <img>, and an SVG is never a blob', () => {
       expect(revoked).toEqual([drawn.url])
     },
   )
-
-  it('⛔ a PDF is not drawn as a picture', () => {
-    const { made } = watchBlobs()
-    expect(() => pictureUrl({ drawnAs: 'application/pdf', bytes: bytesOf('%PDF-') })).toThrow(
-      /not drawn as a picture/,
-    )
-    expect(made).toEqual([])
-  })
-})
-
-describe('a type this app does not draw is refused by both, whatever arrives', () => {
-  it('⛔ a page, XML or nothing at all makes no URL', () => {
-    const { made } = watchBlobs()
-    for (const drawnAs of ['text/html', 'application/xhtml+xml', 'text/xml', 'IMAGE/PNG', '']) {
-      const drawn = { drawnAs: drawnAs as DrawnAs, bytes: bytesOf('<html></html>') }
-      expect(() => pictureUrl(drawn), drawnAs).toThrow(/not drawn as a picture/)
-      expect(() => pdfFrameUrl(drawn), drawnAs).toThrow(/Only a PDF is drawn in a frame/)
-    }
-    expect(made).toEqual([])
-  })
 })

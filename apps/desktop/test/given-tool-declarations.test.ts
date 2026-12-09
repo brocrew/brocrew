@@ -26,7 +26,7 @@ const toolset: AgentToolset = {
 
 function read(provider: Provider, published: readonly string[] | null): WhatTheReadIsHanded {
   const template = givenAnswer()
-  const text = 'Before ⟨BroBot’s part: the names of BroBot’s tools⟩ After'
+  const text = 'Before ⟨BroCrew’s part: the names of BroCrew’s tools⟩ After'
   const names: SnapshotPart = {
     id: 'names',
     title: 'Names',

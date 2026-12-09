@@ -228,6 +228,3 @@ export function recoveryWords(verdict: StartupVerdict, now?: number): RecoveryWo
       return workingWords(verdict)
   }
 }
-
-/** What the window says when it is opened anywhere but inside BroBot. */
-export const NO_BRIDGE_WORDS = 'Open this from BroCrew.'

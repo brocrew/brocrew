@@ -4,7 +4,7 @@ import type { WhatEachConversationIsWaitingOn } from '../../../shared/task-contr
 import type { AgentIdentityName } from '../../../shared/runtime-ipc'
 import { agentNamer } from '../../../shared/runtime-ipc'
 
-import { walkCovers } from '../../../shared/questions'
+import { WALK_COVERS } from '../../../shared/questions'
 import type {
   ForestConversation,
   ForestParent,
@@ -183,8 +183,8 @@ interface TaskRow {
  * Disclose incomplete coverage for the whole forest. Large trees need this explanation even when the smaller conversation band omits general reassurance.
  */
 interface ForestCoverage {
-  /** ⛔ **The walk's own sentence**, or `null` for a word this build cannot spell (fail-closed). */
-  readonly covers: string | null
+  /** The walk's own sentence. */
+  readonly covers: string
   /** ⚑ **How many conversations this app has PLACED** — counted before the bound. */
   readonly there: number
   /** ⚑ **How many this reading DREW.** */
@@ -494,7 +494,7 @@ export function forestView(input: ForestViewInput): ForestView | null {
   return {
     rows,
     coverage: {
-      covers: walkCovers(forest.nodes.walk),
+      covers: WALK_COVERS[forest.nodes.walk],
       there: forest.conversations,
       drawn: forest.nodes.ledgers,
       replaced: [...conversations.keys()].filter((id) => placeOf.has(id)).length,

@@ -212,12 +212,6 @@ export function markReadOnly(state: TranscriptState, reason: string): void {
   // pulsing under a "Read-only" banner. The step did not finish, so it goes back to `pending` —
   // which is what it was, and is the only one of the three that is still true.
   restActiveSteps(state)
-  // Both nulled for the same reason `markReopened` nulls them: they point INTO items, and a state
-  // that is handed one more event would use them to overwrite what was just replayed —
-  // `dropProvisional` splicing out the last streamed block, a `plan_update` clobbering the
-  // checklist. Nothing feeds this state today; the asymmetry with `markReopened` is the trap.
-  state.provisionalId = null
-  state.planId = null
 }
 
 /** Stop attributing deltas to the open assistant item (a turn ended, or a message replaced it). */

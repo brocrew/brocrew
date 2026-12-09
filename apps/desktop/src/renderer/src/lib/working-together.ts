@@ -1,6 +1,5 @@
 import type { LedgerWalk, LedgerWalkKind } from '../../../shared/question-contracts'
 import { agentName, type AgentIdentity } from '../../../shared/runtime-ipc'
-import { walkCovers } from '../../../shared/questions'
 import { TASK_IS_OPEN } from '../../../shared/work-report-contracts'
 import type { SpawnEdge, WhoCalledWhom, WorkEdge } from '../../../shared/who-called-whom'
 import type { TheWholeForest } from '../../../shared/the-whole-forest'
@@ -30,19 +29,16 @@ export const NOBODY_IN_THIS_APP_SPAWNED_IT = 'Nothing in this app spawned this c
 
 /** A missing conversation or ledger cannot establish that a relationship list is empty. */
 export type ListDoubt =
-  /** 🔴 The read answered with a walk word this build cannot spell — `467` F7, the preload CASTS. */
-  | 'a-word-this-app-cannot-spell'
   /**
    * ⛔ **The walk that answered is not the walk that looks** — `no-such-conversation`, `no-ledger`,
    * or any other word that reads nothing for this question. ⚑ Detected by comparing the word the
    * answer carries against the word this list is asking for: the empty sentence is drawn only under
    * the word that means *I really looked*.
    */
-  | 'nothing-was-walked'
+  'nothing-was-walked'
 
 /** ⛔ **Exhaustive**: a third cause fails to compile until somebody has decided what it says. */
 export const LIST_DOUBT_WORDS: Readonly<Record<ListDoubt, string>> = {
-  'a-word-this-app-cannot-spell': 'List coverage unknown.',
   'nothing-was-walked': 'Conversation details unavailable.',
 }
 
@@ -296,15 +292,9 @@ function coverageOf(
   looks: LedgerWalkKind,
   answered: boolean,
 ): ListCoverage {
-  const says = walkCovers(walk.walk)
   // ⛔ **About the WORD the answer carried, and nothing else.** Whether the round trip answered at
   // all is {@link THE_READ_DID_NOT_ANSWER}'s, said once for the band — see its own note.
-  const doubt: ListDoubt | null =
-    says === null
-      ? 'a-word-this-app-cannot-spell'
-      : walk.walk !== looks
-        ? 'nothing-was-walked'
-        : null
+  const doubt: ListDoubt | null = walk.walk !== looks ? 'nothing-was-walked' : null
   return {
     doubt,
     short: walk.rowsUnread,

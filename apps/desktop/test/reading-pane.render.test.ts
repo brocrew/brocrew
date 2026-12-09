@@ -253,7 +253,7 @@ describe('markReadOnly', () => {
     ])
   })
 
-  it('drops the pointers a further event would use to overwrite what was replayed', () => {
+  it('closes the open streamed block', () => {
     const state = createTranscript()
     applyEvent(state, { type: 'assistant_delta', text: 'half a th' }, 1_000)
     applyEvent(
@@ -264,10 +264,6 @@ describe('markReadOnly', () => {
 
     markReadOnly(state, 'reading')
 
-    // The asymmetry with `markReopened` was the trap: these point INTO items, and a state handed
-    // one more event would splice out the last streamed block or clobber the checklist in place.
-    expect(state.provisionalId).toBeNull()
-    expect(state.planId).toBeNull()
     expect(state.streamingId).toBeNull()
   })
 

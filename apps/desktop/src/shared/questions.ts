@@ -940,28 +940,3 @@ export const WALK_COVERS: Readonly<Record<LedgerWalkKind, string>> = {
   'no-ledger':
     'Nothing was read, because this app has no ledger open. An empty list here is a statement about this app and not about what is waiting on you.',
 }
-
-/**
- * 🔴 **{@link WALK_COVERS}, read fail-closed** (472, spending `467` F7).
- *
- * ## ⛔ Why a lookup that cannot miss needs a function
- *
- * ⚠️ **The type says it cannot miss and the WIRE says otherwise.** `preload/index.ts` casts —
- * `command({…}) as Promise<…>` — and nothing between the host and a fold validates the word that
- * arrives, so a {@link LedgerWalkKind} this build does not spell is reachable the moment the two
- * sides are not the same build. ⛔ `WALK_COVERS[walk]` then answers `undefined`, which type-checks,
- * and a surface that draws it prints the word **undefined** where a sentence about what was read
- * belongs.
- *
- * ⚑ **`438` ruled the neighbouring register must be fail-closed and `467` filed this one as F7.**
- * The ruling is here: a word with no sentence is **not an answer**, and a caller treats it exactly
- * as it treats a read that did not answer — it does not draw the rows as an authoritative list and
- * it does not claim the list is empty.
- *
- * ⛔ **`persons-queue.ts` still reads the record directly and that is UNCHANGED by this dispatch**
- * ({@link QueueCoverage.says} is typed `string`, so making it honest widens a field `453`'s surface
- * and four of its tests read). 🔴 **F7 is open for that caller and closed for this one.**
- */
-export function walkCovers(walk: LedgerWalkKind): string | null {
-  return WALK_COVERS[walk] ?? null
-}

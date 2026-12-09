@@ -12,7 +12,7 @@ import { executeRuntimeCommand } from '../src/main/runtime/ipc'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { openElsewhere } from '../src/renderer/src/lib/taking-over'
 import { conversationList } from '../src/renderer/src/lib/conversation-list'
-import { walkCovers } from '../src/shared/questions'
+import { WALK_COVERS } from '../src/shared/questions'
 import { type RuntimeChangeMessage } from '../src/shared/runtime-ipc'
 import { TASK_IS_OPEN } from '../src/shared/work-report-contracts'
 import type { WhoCalledWhom } from '../src/shared/who-called-whom'
@@ -393,9 +393,9 @@ describe('543 · who called whom', () => {
       expect(read.children.rows).toEqual([])
       expect(read.parent).toBeNull()
       // ⛔ **`452` §5.1's forbidden sentence, one noun over** — the two words draw different copy.
-      expect(walkCovers('no-such-conversation')).toContain('no conversation by that id')
-      expect(walkCovers('no-such-conversation')).not.toBe(
-        walkCovers('every-conversation-this-one-spawned'),
+      expect(WALK_COVERS['no-such-conversation']).toContain('no conversation by that id')
+      expect(WALK_COVERS['no-such-conversation']).not.toBe(
+        WALK_COVERS['every-conversation-this-one-spawned'],
       )
       // ⚑ **The control**: a conversation that really exists and spawned nothing gets the OTHER
       // word over the same empty list.
@@ -423,7 +423,7 @@ describe('543 · who called whom', () => {
       expect(NULL_SESSION_STORE.conversationBinding('sess_x')).toBeNull()
       // ⛔ **`no-ledger` and never `no-such-conversation`** — a store that cannot look an id up has
       // nothing to say about whether that conversation exists.
-      expect(walkCovers('no-ledger')).toContain('no ledger')
+      expect(WALK_COVERS['no-ledger']).toContain('no ledger')
     })
 
     it('⛔ every word this read can answer with is in the register and has a sentence', () => {
@@ -434,15 +434,13 @@ describe('543 · who called whom', () => {
       ] as const
       for (const word of words) {
         expect(LEDGER_WALK_KINDS).toContain(word)
-        // ⛔ **Fail-closed** — `walkCovers` answers null for a word this build cannot spell, and a
-        // surface treats that as *the read did not answer*.
-        expect(walkCovers(word)).toBeTruthy()
+        expect(WALK_COVERS[word]).toBeTruthy()
       }
       // ⚑ **Distinct sentences**: two words that draw the same copy are one word with two names.
-      const said = words.map((word) => walkCovers(word))
+      const said = words.map((word) => WALK_COVERS[word])
       expect(new Set(said).size).toBe(words.length)
       // ⚠️ **The one that promises NOTHING about a ledger**, because that walk opens none.
-      expect(walkCovers('every-conversation-this-one-spawned')).toContain(
+      expect(WALK_COVERS['every-conversation-this-one-spawned']).toContain(
         'No conversation’s record was opened',
       )
     })

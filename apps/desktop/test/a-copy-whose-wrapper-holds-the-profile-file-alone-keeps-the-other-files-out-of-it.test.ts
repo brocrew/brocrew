@@ -14,8 +14,8 @@ import { givenAnswer } from './dom/what-this-agent-was-given.fixture'
  * of the wrapper is its closing, and the person's other files come after every part of the copy.
  */
 
-const PROFILE = '⟨BroBot’s part: the AGENTS file it writes for this profile⟩'
-const WORKSPACE = '⟨BroBot’s part: the workspace’s AGENTS.md⟩'
+const PROFILE = '⟨BroCrew’s part: the AGENTS file it writes for this profile⟩'
+const WORKSPACE = '⟨BroCrew’s part: the workspace’s AGENTS.md⟩'
 const HISTORICAL_INTRO = 'Instruction files, then the environment, in one message.'
 
 function part(id: string, text: string): SnapshotPart {

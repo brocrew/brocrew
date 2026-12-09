@@ -20,7 +20,7 @@ export type { ReaderRow, ReaderTab }
 /**
  * "What this agent receives" in request order: one tab per position in the request, and in each
  * tab its parts in the order the agent got them. The provider's stored copy gives the order for
- * this conversation's model and marks with `⟨BroBot’s part: …⟩` where this app's text goes, so
+ * this conversation's model and marks with `⟨BroCrew’s part: …⟩` where this app's text goes, so
  * the real text is put in at that mark and never moved to another tab.
  */
 
@@ -70,20 +70,14 @@ const SELF_WORDS = {
   toolsInsideExec: 'Starts with tool declarations.',
 } as const
 
-const JOIN_MARK = '⟨BroBot’s text joins the system prompt here⟩'
-const BROBOT_TOOLS_MARK = '⟨BroBot’s part: its tools, declared here as code⟩'
-const TOOLS_PARAGRAPH_MARK = '⟨BroBot’s part: its paragraph about its tools⟩'
-const TOOL_NAMES_MARK = '⟨BroBot’s part: the names of BroBot’s tools⟩'
+const JOIN_MARK = '⟨BroCrew’s text joins the system prompt here⟩'
+const BROBOT_TOOLS_MARK = '⟨BroCrew’s part: its tools, declared here as code⟩'
+const TOOLS_PARAGRAPH_MARK = '⟨BroCrew’s part: its paragraph about its tools⟩'
+const TOOL_NAMES_MARK = '⟨BroCrew’s part: the names of BroCrew’s tools⟩'
 const MEMORY_INDEX_MARK = '⟨the agent’s memory index: its MEMORY.md⟩'
 const MEMORY_SUMMARY_MARK = '⟨the agent’s memory summary: its memory_summary.md⟩'
-const PROFILE_FILE_MARK = '⟨BroBot’s part: the AGENTS file it writes for this profile⟩'
-const WORKSPACE_FILE_MARK = '⟨BroBot’s part: the workspace’s AGENTS.md⟩'
-
-/** Match the marker without rewriting the stored text around it. */
-function matchingMark(text: string, legacy: string): string {
-  const current = legacy.replaceAll('BroBot', 'BroCrew')
-  return text.includes(current) ? current : legacy
-}
+const PROFILE_FILE_MARK = '⟨BroCrew’s part: the AGENTS file it writes for this profile⟩'
+const WORKSPACE_FILE_MARK = '⟨BroCrew’s part: the workspace’s AGENTS.md⟩'
 
 /** Above the files a stored copy's AGENTS wrapper did not hold. */
 export const NOT_IN_THIS_COPY = 'Not in this copy’s instructions:'
@@ -313,10 +307,9 @@ function spliced(
 ): { pieces: Piece[]; found: boolean } {
   let pieces: Piece[] = [{ kind: 'text', text }]
   let found = false
-  for (const { mark: originalMark, pieces: fill } of marks) {
+  for (const { mark, pieces: fill } of marks) {
     pieces = pieces.flatMap((one) => {
       if (one.kind !== 'text') return [one]
-      const mark = matchingMark(one.text, originalMark)
       if (!one.text.includes(mark)) return [one]
       found = true
       const [before, ...after] = one.text.split(mark)
@@ -432,7 +425,7 @@ function toolRow(stream: Stream, ctx: Context, tool: { name: string; text: strin
   } catch {
     description = tool.text
   }
-  const mark = matchingMark(description ?? '', BROBOT_TOOLS_MARK)
+  const mark = BROBOT_TOOLS_MARK
   if (description === null || !description.includes(mark)) {
     stream.row({
       key: `tool:${tool.name}`,
@@ -540,7 +533,7 @@ function systemPromptTabs(ctx: Context, messages: readonly InputMessage[]): Read
   for (const part of partsAt(ctx, 'system-prompt')) {
     // A copy captured since the join was recorded marks where this app's text joined; the text
     // after the mark is the provider's again, and stays after it.
-    const mark = matchingMark(part.text, JOIN_MARK)
+    const mark = JOIN_MARK
     const at = part.text.indexOf(mark)
     if (at === -1) {
       providerRow(system, ctx, part)
@@ -808,13 +801,13 @@ function instructionsTabs(ctx: Context, messages: readonly InputMessage[]): Read
   // Whether the copy's wrapper held the profile's file alone: the other files are then not in it.
   let profileOnly = false
   for (const part of partsAt(ctx, 'user-message')) {
-    const profileMark = matchingMark(part.text, PROFILE_FILE_MARK)
+    const profileMark = PROFILE_FILE_MARK
     if (!part.text.includes(profileMark)) {
       providerRow(files, ctx, part)
       continue
     }
     const [opening = '', afterProfile = ''] = part.text.split(profileMark)
-    const workspaceMark = matchingMark(afterProfile, WORKSPACE_FILE_MARK)
+    const workspaceMark = WORKSPACE_FILE_MARK
     const wrapper = (key: string, title: string, text: string): void =>
       files.row({
         key: `part:${part.id}:${key}`,

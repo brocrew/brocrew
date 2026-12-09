@@ -8,7 +8,6 @@ export const pageMarkers = [
   'provider-setup-dialog',
   'setup-close',
   'recovery',
-  'recovery-no-bridge',
   'pane-sign-in',
   'session-error',
   'plugins-section',

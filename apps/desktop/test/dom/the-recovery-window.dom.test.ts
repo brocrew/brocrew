@@ -598,11 +598,4 @@ describe('Close, and the edges', () => {
     expect(view.q('recovery-heading').textContent).toContain('can be opened normally')
     expect(labels(view)).toEqual(['Close'])
   })
-
-  it('opened outside BroBot, it says so instead of breaking', async () => {
-    const view = mount(RecoveryApp, { bridge: null }, { width: 800, height: 600 })
-    await settle()
-    expect(view.q('recovery-no-bridge').textContent).toContain('Open this from BroCrew.')
-    expect(view.host.querySelectorAll('button')).toHaveLength(0)
-  })
 })

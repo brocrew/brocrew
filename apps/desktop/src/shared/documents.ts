@@ -134,15 +134,8 @@ export function textTypeOf(form: DocumentForm, name: string): string {
  * (`image/svg+xml` in an `<img>`), which runs nothing inside it, and never as a document.
  * ⚑ Main reads which one off the bytes themselves, within the form the name says.
  */
-export const DRAWN_AS = [
-  'image/png',
-  'image/jpeg',
-  'image/gif',
-  'image/webp',
-  'image/svg+xml',
-  'application/pdf',
-] as const
-export type DrawnAs = (typeof DRAWN_AS)[number]
+export type DrawnAs =
+  'image/png' | 'image/jpeg' | 'image/gif' | 'image/webp' | 'image/svg+xml' | 'application/pdf'
 
 /**
  * 🔴 **731 · the view a text viewer OPENS a file on, read off its name** — the one thing about a

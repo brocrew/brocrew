@@ -1,13 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
 import type { HistoryConversation, RecoveryBridge, StartupVerdict } from '../../../shared/recovery'
-import {
-  copyDate,
-  dateWords,
-  NO_BRIDGE_WORDS,
-  recoveryWords,
-  type RecoveryAction,
-} from '../lib/recovery-words'
+import { copyDate, dateWords, recoveryWords, type RecoveryAction } from '../lib/recovery-words'
 import { readableError } from '../lib/session-record'
 import { storageSize } from '../lib/storage-words'
 import type { TranscriptState } from '../lib/transcript'
@@ -33,14 +27,7 @@ import { useMessagePaths } from '../composables/useMessagePaths'
  * no control that would need a handler here. Pictures, documents and attachments are not read,
  * since this window has no reader for them and the copy may not hold them.
  */
-const props = defineProps<{
-  /** The bridge; `null` when the page was opened outside BroBot. Defaults to `window.recovery`. */
-  bridge?: RecoveryBridge | null
-}>()
-
-const bridge = computed(() =>
-  props.bridge === undefined ? (window.recovery ?? null) : props.bridge,
-)
+const props = defineProps<{ bridge: RecoveryBridge }>()
 
 /** The recovery copy has no navigation bridge to the running workspace. */
 async function resolveSavedLink(): Promise<ResolvedMessageLink> {
@@ -92,8 +79,7 @@ const stopListening: (() => void)[] = []
 let generation = 0
 
 onMounted(async () => {
-  const recovery = bridge.value
-  if (!recovery) return
+  const recovery = props.bridge
   try {
     stopListening.push(
       recovery.onProgress((done, total) => {
@@ -140,8 +126,8 @@ async function run(label: string, call: () => Promise<StartupVerdict>): Promise<
 }
 
 async function act(action: RecoveryAction): Promise<void> {
-  const recovery = bridge.value
-  if (!recovery || busy.value !== null) return
+  const recovery = props.bridge
+  if (busy.value !== null) return
   switch (action.kind) {
     case 'close':
       await recovery.quit()
@@ -174,8 +160,7 @@ const chosen = shallowRef<{
 } | null>(null)
 
 async function loadConversations(): Promise<void> {
-  const recovery = bridge.value
-  if (!recovery) return
+  const recovery = props.bridge
   const asked = generation
   try {
     const rows = await recovery.history.conversations()
@@ -189,9 +174,9 @@ async function loadConversations(): Promise<void> {
 const READ_ONLY_NOTE = 'Read-only copy.'
 
 async function choose(conversation: HistoryConversation): Promise<void> {
-  const recovery = bridge.value
+  const recovery = props.bridge
   // No new read while the data is being moved, and none outside the history view.
-  if (!recovery || busy.value !== null || verdict.value?.kind !== 'history-only') return
+  if (busy.value !== null || verdict.value?.kind !== 'history-only') return
   const asked = generation
   chosen.value = { conversation, transcript: null, trouble: null }
   try {
@@ -231,8 +216,8 @@ const who = computed(() => (chosen.value ? whoOf(chosen.value.conversation) : ''
 const messagePaths = useMessagePaths(
   () => chosen.value?.conversation.id ?? null,
   () => {
-    const recovery = bridge.value
-    if (!recovery || verdict.value?.kind !== 'history-only') return null
+    const recovery = props.bridge
+    if (verdict.value?.kind !== 'history-only') return null
     return {
       resolve: (ask) => recovery.resolveMessagePaths(ask),
       reveal: (target) => recovery.revealMessagePath(target),
@@ -253,7 +238,7 @@ const messagePaths = useMessagePaths(
       <!-- The window's own icons: it is a separate entry, so nothing else mounts them. -->
       <IconSprite />
       <section
-        v-if="bridge && verdict?.kind === 'history-only' && words"
+        v-if="verdict?.kind === 'history-only' && words"
         class="history"
         data-cy="recovery-history"
       >
@@ -375,11 +360,7 @@ const messagePaths = useMessagePaths(
           <img :src="appIcon" alt="" width="32" height="32" />
           <span>BroCrew</span>
         </header>
-        <section v-if="!bridge" class="dialog" data-cy="recovery-no-bridge">
-          <p class="lone">{{ NO_BRIDGE_WORDS }}</p>
-        </section>
-
-        <section v-else-if="compacting" class="dialog" role="status" data-cy="recovery-dialog">
+        <section v-if="compacting" class="dialog" role="status" data-cy="recovery-dialog">
           <div class="dialog-body">
             <p ref="heading" tabindex="-1">Checking this workspace’s data…</p>
             <div class="progress" data-cy="recovery-progress">
@@ -475,12 +456,7 @@ const messagePaths = useMessagePaths(
             <ErrorDetails :detail="trouble" data-cy="recovery-detail" />
           </div>
           <footer class="dialog-foot">
-            <button
-              type="button"
-              class="bb-button"
-              data-cy="recovery-close"
-              @click="bridge?.quit()"
-            >
+            <button type="button" class="bb-button" data-cy="recovery-close" @click="bridge.quit()">
               Close
             </button>
           </footer>

@@ -183,9 +183,6 @@ function bytesOf(text: string): number {
 /**
  * ⚑ **The composed bundle's row, split into one block per section** — or one block for the whole
  * file when the launch published no map of it.
- *
- * ⛔ **`Array.isArray` rather than a truthiness check**, for `agentMemory`'s reason and found the
- * same way: a host that predates the field sends the key MISSING, and `undefined` is not `null`.
  */
 function blocksOf(item: InjectedInstruction): FileBlock[] {
   const declared = WHOSE_FILE[item.kind]
@@ -194,7 +191,7 @@ function blocksOf(item: InjectedInstruction): FileBlock[] {
   // `profile-instructions` alone — two readings of one field, disagreeing about who it applies to,
   // and a host that put the key on another kind would have produced sections with the file's
   // owner stamped on all of them.
-  const sections = declared === BY_ITS_SECTIONS && Array.isArray(item.sections) ? item.sections : []
+  const sections = declared === BY_ITS_SECTIONS ? (item.sections ?? []) : []
   const reachAndLink = {
     ...(item.reach === undefined ? {} : { reach: item.reach }),
     ...(item.link === undefined ? {} : { link: item.link }),
@@ -238,32 +235,20 @@ function blocksOf(item: InjectedInstruction): FileBlock[] {
  * sections.
  *
  * 🔴 **`null` is *this app could not tell*, and it is NOT a group** — see {@link UnsplitBundle}.
- * ⚠️ **It also answers `null` for an owner this build does not know**, which is `438`'s
- * fail-closed rule rather than the silent drop that was here before: results are CAST on the way
- * back over the wire, so a host one build ahead can send a `whose` no member of
- * {@link WHOSE_TEXT} matches, and pushing it into a map keyed by the members made it vanish.
  */
 function whoseOf(item: InjectedInstruction, block: ToldBlock): WhoseText | null {
   const declared = WHOSE_FILE[item.kind]
-  const known = (whose: unknown): WhoseText | null =>
-    (WHOSE_TEXT as readonly string[]).includes(whose as string) ? (whose as WhoseText) : null
-  if (declared !== BY_ITS_SECTIONS) return known(declared)
-  return block.heading === null && block.key === block.path ? null : known(block.whose)
+  if (declared !== BY_ITS_SECTIONS) return declared
+  return block.heading === null && block.key === block.path ? null : block.whose
 }
 
 /**
  * ⚑ **D-024 · R1 — this conversation's own text, one block per section** — or none when this launch
- * composed none.
- *
- * ⛔ **Normalised rather than trusted**, for `agentMemory`'s reason: a reading from before the field
- * has the key MISSING. ⚠️ **An owner this build does not know is filed as `dynamic`**, because the
- * composition is that layer by its definition (`thisConversationSections`) — so a section is never
- * lost from the sheet, and never filed under an owner that could not have written it. ⚑ D-039's
- * tools section, on Codex, says `factory` itself.
+ * composed none. ⚑ D-039's tools section, on Codex, says `factory` itself.
  */
 function conversationBlocks(instructions: SessionInstructions): ToldBlock[] {
   const composed = instructions.thisConversation
-  if (typeof composed !== 'object' || composed === null || !Array.isArray(composed.spans)) return []
+  if (composed === undefined) return []
   return composed.spans.map((span, index) => ({
     key: `this-conversation:${String(index)}`,
     path: null,
@@ -271,7 +256,7 @@ function conversationBlocks(instructions: SessionInstructions): ToldBlock[] {
     kind: 'this-conversation',
     text: composed.text.slice(span.start, span.end),
     truncated: false,
-    whose: (WHOSE_TEXT as readonly string[]).includes(span.whose) ? span.whose : 'dynamic',
+    whose: span.whose,
     name: span.heading ?? 'this conversation',
   }))
 }
@@ -288,15 +273,14 @@ export function whoseGroups(instructions: SessionInstructions): WhoseView {
 
   // ⚑ **The agent's store FIRST, because it reaches the model first** — the provider loads it
   // inside its own preset, and this panel's order has been the prompt's order since `165` §3.
-  const memory = Array.isArray(instructions.agentMemory) ? instructions.agentMemory : []
-  for (const item of [...memory, ...instructions.injected]) {
+  for (const item of [...instructions.agentMemory, ...instructions.injected]) {
     blocksOf(item).forEach((block) => {
       const whose = whoseOf(item, block)
       if (whose === null) {
         unsplit = { block }
         return
       }
-      blocks.get(whose)?.push({ ...block, whose })
+      blocks.get(whose)!.push({ ...block, whose })
     })
   }
   // 🔴 **D-024 · R1 — what is true of this conversation, one block per section**, after the files,

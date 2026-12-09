@@ -1,7 +1,6 @@
 import type { LedgerWalk } from '../../../shared/question-contracts'
 import type { WorkGivenOut } from '../../../shared/task-contracts'
 import { agentName, type AgentIdentity } from '../../../shared/runtime-ipc'
-import { walkCovers } from '../../../shared/questions'
 import { TASK_IS_OPEN } from '../../../shared/work-report-contracts'
 import { agoWords } from './clock'
 import { workReading, type WorkReading } from './work-report'
@@ -68,8 +67,7 @@ import { unreadSays } from './rows-unread'
  * **Toward saying too little, and toward saying it late.** A piece that changed state moments ago
  * reads as it was at the last read until the next move of its work is pushed, and
  * {@link WorkGivenOutView.asOf} says how old a reading kept after a refused read is. A read that
- * did not answer keeps the last good rows and marks them; a read that answered with a walk word
- * this build cannot spell keeps its rows and withholds the sentence saying what was covered.
+ * did not answer keeps the last good rows and marks them.
  * ⛔ **None of those is a false promise**, which is the direction that would matter: the failure
  * available here is a row that is stale or a list that is short by a number it states, never a row
  * claiming work is being driven when nothing is driving it.
@@ -78,20 +76,12 @@ import { unreadSays } from './rows-unread'
 /** ⛔ **The ONE empty that is about the conversation**, rather than about this app or about a read. */
 export const NOTHING_GIVEN_OUT = 'This conversation has not given anybody work'
 
-/**
- * 🔴 **Why what is on this tab may not be what is in the database** — or `null`, no reason at all.
- *
- * ⛔ **Two causes, and a vocabulary rather than a flag**, because the two sentences below name two
- * different things. ⚠️ A
- * boolean would have made *the read did not answer* the only thing this tab could say, and one of
- * these two states is a read that answered perfectly well.
- */
-export type WorkDoubt = 'the-read-did-not-answer' | 'a-word-this-app-cannot-spell'
+/** Why what is on this tab may not be what is in the database, or `null` for no reason. */
+export type WorkDoubt = 'the-read-did-not-answer'
 
 /** ⛔ **Exhaustive**: a third cause fails to compile until somebody has decided what it says. */
 export const WORK_DOUBT_WORDS: Readonly<Record<WorkDoubt, string>> = {
   'the-read-did-not-answer': "Couldn't refresh. Showing last known work.",
-  'a-word-this-app-cannot-spell': 'List coverage unknown.',
 }
 
 /** One piece of work this conversation gave out, as the tab draws it. */
@@ -249,14 +239,7 @@ export function workGivenOutView(input: WorkGivenOutInput): WorkGivenOutView | n
   const reading = input.reading ?? null
   if (reading === null || reading.conversation !== input.forConversation) return null
 
-  // ⛔ **Order matters and the first arm wins**: a read that did not answer is a fact about THIS
-  // poll, while an unspellable word is a fact about the answer it gave. A refused read leaves the
-  // previous answer's word standing, so asking the word first would report the older problem.
-  const doubt: WorkDoubt | null = !reading.answered
-    ? 'the-read-did-not-answer'
-    : walkCovers(reading.walk.walk) === null
-      ? 'a-word-this-app-cannot-spell'
-      : null
+  const doubt: WorkDoubt | null = reading.answered ? null : 'the-read-did-not-answer'
 
   const rows = reading.walk.rows.map((row) => rowOf(row, input))
   const open = rows.filter((row) => row.open).length

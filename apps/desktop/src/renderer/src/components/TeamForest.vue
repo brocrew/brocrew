@@ -300,7 +300,7 @@ function toggle(conversation: string): void {
       </p>
 
       <p v-if="!props.view.coverage.walked" class="quiet" data-cy="forest-not-walked">
-        {{ props.view.coverage.covers ?? "Couldn't load conversation details." }}
+        {{ props.view.coverage.covers }}
       </p>
       <p v-if="props.view.coverage.short" class="quiet" data-cy="forest-rows-unread">
         {{ ROWS_UNREAD_LEAD }} {{ props.view.coverage.short }}

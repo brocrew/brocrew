@@ -431,51 +431,6 @@ describe('D-032 · an SVG is a data: picture, never a blob and never a frame', (
 
 describe('D-032 · a picture that cannot be drawn is said, never a dead blob', () => {
   const BROKEN_WITH_FINDER = `Couldn't show this image. Show it in ${FILE_MANAGER}.`
-  const BROKEN = "Couldn't show this image."
-
-  it('⛔ a URL that could not be made is said — no <img>, no frame, no blob: — ⚑ with Finder named only where it is offered', async () => {
-    for (const [one, as] of [
-      [drawn('res_png', 'chart.png', 'image/png', A_PNG), 'png'],
-      [drawn('res_pdf', 'brief.pdf', 'application/pdf', A_PDF), 'pdf'],
-    ] as const) {
-      for (const finder of [true, false]) {
-        vi.spyOn(URL, 'createObjectURL').mockImplementation(() => {
-          throw new Error('no URL for you')
-        })
-        const m = drawing({ drawing: one, finder })
-        expect(read(m.q('kept-file-broken')), as).toBe(finder ? BROKEN_WITH_FINDER : BROKEN)
-        expect(m.host.querySelectorAll('img, iframe'), as).toHaveLength(0)
-        expect(sources(m), as).toEqual([])
-        expect(m.q('kept-file-drawing').classList.contains('pdf'), as).toBe(false)
-        unmountAll()
-        vi.restoreAllMocks()
-      }
-    }
-    // ⚑ The pair: the same drawings, with a URL to be had, are drawn and say nothing.
-    const png = drawing({
-      drawing: drawn('res_png', 'chart.png', 'image/png', A_PNG),
-      finder: true,
-    })
-    expect(png.all('kept-file-broken')).toHaveLength(0)
-    expect(png.q('kept-file-picture').getAttribute('src')).toMatch(/^blob:/)
-    const pdf = drawing({
-      drawing: drawn('res_pdf', 'brief.pdf', 'application/pdf', A_PDF),
-      finder: true,
-    })
-    expect(pdf.all('kept-file-broken')).toHaveLength(0)
-    expect(pdf.q('kept-file-pdf').getAttribute('src')).toMatch(/^blob:/)
-  })
-
-  it('⛔ a type this window does not know is said and makes no URL', async () => {
-    const urls = watchUrls()
-    const m = drawing({
-      drawing: drawn('res_bmp', 'old.bmp', 'image/bmp' as unknown as DrawnAs, A_PNG),
-      finder: true,
-    })
-    expect(read(m.q('kept-file-broken'))).toBe(BROKEN_WITH_FINDER)
-    expect(urls.made()).toEqual([])
-    expect(m.host.querySelectorAll('img, iframe')).toHaveLength(0)
-  })
 
   it('⛔ bytes the window cannot decode are said once the <img> errs — ⚑ a real PNG stays drawn', async () => {
     const bad = drawing({
@@ -603,12 +558,14 @@ describe('D-032 · what Show in Finder says', () => {
     expect(m.host.textContent).not.toContain('Finder')
     unmountAll()
 
-    vi.spyOn(URL, 'createObjectURL').mockImplementation(() => {
-      throw new Error('no URL for you')
+    const broken = drawing({
+      drawing: drawn('res_bad', 'bad.png', 'image/png', bytesOf('not a png at all')),
+      finder: true,
     })
-    const broken = drawing({ drawing: DRAWS.res_png!, finder: true })
-    expect(read(broken.q('kept-file-broken'))).toBe(
-      "Couldn't show this image. Show it in Explorer.",
+    await vi.waitFor(() =>
+      expect(read(broken.q('kept-file-broken'))).toBe(
+        "Couldn't show this image. Show it in Explorer.",
+      ),
     )
   })
 

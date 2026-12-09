@@ -92,12 +92,9 @@ export function useComposerFacts(
     hasQueued: hasQueued.value,
     // ⚑ **The person's own `/compact`, held behind the turn** — the answer to R60's question already
     // on its way, read off the same CONTROL truth {@link hasQueued} reads (`meta.queued`).
-    // ⚠️ `typeof` because a held row read by a double or an older bridge may carry no words at all, and
-    // a computed the drawer reads must not throw over a fact it only needs for one sentence.
     compactionIsWaiting: (props.record.meta?.queued ?? []).some(
       (held) =>
         held.attribution !== 'app_authored' &&
-        typeof held.text === 'string' &&
         held.text.trim().split(/\s/)[0] === THE_COMPACT_COMMAND,
     ),
     who: who.value,

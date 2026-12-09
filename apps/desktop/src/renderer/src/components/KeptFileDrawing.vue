@@ -41,13 +41,7 @@ watch(
     shown.value = null
     broken.value = false
     isPdf.value = drawing.drawnAs === 'application/pdf'
-    try {
-      shown.value = isPdf.value ? pdfFrameUrl(drawing) : pictureUrl(drawing)
-    } catch {
-      // ⚠️ A type main draws and this window does not know: said, never framed or guessed at.
-      isPdf.value = false
-      broken.value = true
-    }
+    shown.value = isPdf.value ? pdfFrameUrl(drawing) : pictureUrl(drawing)
   },
   { immediate: true },
 )

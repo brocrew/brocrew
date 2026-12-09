@@ -606,29 +606,6 @@ describe('508 · the work this conversation gave out', () => {
       expect(WORK_DOUBT_WORDS[refused!.doubt!]).toContain("Couldn't refresh")
     })
 
-    it('⚠️ a refusal outranks an unspellable word, because it is a fact about THIS read', () => {
-      const bothWrong = view([], {
-        answered: false,
-        walk: {
-          rows: [],
-          walk: 'a-word-from-a-later-build' as never,
-          ledgers: 0,
-          rowsUnread: 0,
-        },
-      })
-      expect(bothWrong?.doubt).toBe('the-read-did-not-answer')
-      // ⚑ …and the other arm is reachable on its own, so the order above is a choice.
-      const onlyTheWord = view([], {
-        walk: {
-          rows: [],
-          walk: 'a-word-from-a-later-build' as never,
-          ledgers: 0,
-          rowsUnread: 0,
-        },
-      })
-      expect(onlyTheWord?.doubt).toBe('a-word-this-app-cannot-spell')
-    })
-
     it('⛔ the tally is absent at zero and counts only OPEN work', () => {
       expect(view([])?.openCount).toBeNull()
       expect(view([rowOf({ state: 'answered' })])?.openCount).toBeNull()

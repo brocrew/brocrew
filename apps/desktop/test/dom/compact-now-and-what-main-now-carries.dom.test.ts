@@ -201,7 +201,10 @@ describe('§1 · `R60` — "Compact now…" works, after a confirm', () => {
   })
 
   it('🔴 D-010 · a message already held, whoever wrote it: lit — the compaction waits its turn behind it', async () => {
-    for (const held of [{ messageId: 'm1' }, { messageId: 'm1', attribution: 'app_authored' }]) {
+    for (const held of [
+      { messageId: 'm1', text: 'later' },
+      { messageId: 'm1', text: 'later', attribution: 'app_authored' },
+    ]) {
       const { m } = await theContextPopup(
         conversation([WORKING], { meta: { queued: [held] as never } }),
       )

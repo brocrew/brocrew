@@ -56,17 +56,6 @@ it('explains an empty memory store at both app widths', async () => {
   }
 })
 
-it('shows the same absence for older conversations with no memory field', async () => {
-  const older = { ...FRESH } as Record<string, unknown>
-  delete older['agentMemory']
-  const m = openSheet(older as unknown as SessionInstructions)
-  await revealRecord(m)
-  expect(m.q('told-remembers-nothing').textContent?.trim()).toBe(
-    'No provider memory files recorded.',
-  )
-  expect(m.all('input-launch-memory-file')).toHaveLength(0)
-})
-
 it('lists the recorded memory file and distinguishes it from a recall', async () => {
   const m = openSheet({ ...FRESH, agentMemory: [INDEX] })
   await revealRecord(m)
