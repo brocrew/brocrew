@@ -349,7 +349,6 @@ describe('F146 · a conversation holding a stalled or parked piece still takes m
     await waitFor(() => rowsIn(child, 'turn') > turns, 'the turn the person opened to end')
 
     expect(store.openPiecesOf(child).map((one) => one.state)).toEqual(['waiting-on-purpose'])
-    expect(host.waitingOnWhoWroteForAPerson().rows).toEqual([])
   })
 
   it('⛔ a wait needs a status line, a new brief in the same call contradicts it, and waiting alone names nothing: nothing is written', async () => {

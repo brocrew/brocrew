@@ -6,7 +6,6 @@ const readersOfThePersonsQueue = {
   decisions: 'decisionsForAPerson',
   stalled: 'stalledWorkForAPerson',
   stopped: 'stoppedWorkForAPerson',
-  waitingOnWhoWrote: 'waitingOnWhoWroteForAPerson',
   incidents: 'workIncidentsForAPerson',
   instructionAsks: 'instructionAsksForAPerson',
   mcpServerRequests: 'mcpServerRequestsForAPerson',

@@ -164,16 +164,6 @@ describe('how much waits on a person, counted in main', () => {
     expect(host.waitingOnAPerson()).toBe(1)
   })
 
-  it('counts work waiting on a person’s reply once', () => {
-    vi.spyOn(store, 'piecesWaitingOnWhoWrote').mockReturnValue({
-      rows: [{ owner: 'sess_a' }],
-      ledgers: 1,
-      rowsUnread: 0,
-      walk: 'every-conversation-that-routed',
-    } as never)
-    expect(host.waitingOnAPerson()).toBe(1)
-  })
-
   it('counts work that needs a person’s look once each', () => {
     privately('readWorkIncidentsForAPerson').mockReturnValue({
       rows: [{}, {}],

@@ -16,10 +16,9 @@ function queue(): PersonsQueue {
     view: ref({ count: 1, ...rows(1) }),
     asks: ref(rows(2)),
     serverRequests: ref(rows(3)),
-    waitingOnWhoWrote: ref(rows(4)),
-    workWaits: ref({ todos: rows(5), incidents: rows(6), recoveries: rows(7) }),
-    stalled: ref(rows(8)),
-    stopped: ref(rows(9)),
+    workWaits: ref({ todos: rows(4), incidents: rows(5), recoveries: rows(6) }),
+    stalled: ref(rows(7)),
+    stopped: ref(rows(8)),
   } as unknown as PersonsQueue
 }
 
@@ -29,7 +28,7 @@ const notChosen = {
 
 describe('what a person owes outside this window', () => {
   it('counts every population once, and the agents whose provider they must choose', () => {
-    expect(owedHere(queue(), notChosen)).toBe(1 + 2 + 3 + 4 + 5 + 6 + 7 + 8 + 9 + 1)
+    expect(owedHere(queue(), notChosen)).toBe(1 + 2 + 3 + 4 + 5 + 6 + 7 + 8 + 1)
   })
 
   it('counts nothing for a queue that has not been read', () => {
@@ -37,7 +36,6 @@ describe('what a person owes outside this window', () => {
       view: ref(null),
       asks: ref(null),
       serverRequests: ref(null),
-      waitingOnWhoWrote: ref(null),
       workWaits: ref({ todos: rows(0), incidents: rows(0), recoveries: rows(0) }),
       stalled: ref(null),
       stopped: ref(null),

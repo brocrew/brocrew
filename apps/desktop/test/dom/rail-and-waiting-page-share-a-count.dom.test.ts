@@ -57,20 +57,18 @@ it('moves the rail badge and the page together on a person-queue notice', async 
   queue.mockImplementation(() => combinedPersonsQueue(waitingCardReaders()))
   vi.spyOn(window.api.runtime, 'readLimitsDisplay').mockResolvedValue(stoppedProvider())
 
-  // 731 · the badge is main's count; main counts what the page reads: 14, then 13, then 0.
-  const main = standInForMainsCount(14)
+  // 731 · the badge is main's count; main counts what the page reads: 13, then 12, then 0.
+  const main = standInForMainsCount(13)
   const windowView = mount(RuntimeScreen, {}, { width: 1440, height: 950 })
   windowView.q('rail-waiting').click()
   const words = (cy: string) => windowView.q(cy).textContent?.trim()
-  await expect.poll(() => windowView.all('waiting-badge')[0]?.textContent?.trim()).toBe('14')
+  await expect.poll(() => windowView.all('waiting-badge')[0]?.textContent?.trim()).toBe('13')
   await expect
     .poll(() => windowView.all('waiting-intro')[0]?.textContent?.trim())
-    .toBe('14 things need you.')
+    .toBe('13 things need you.')
   expect(
-    ['questions', 'todo', 'approvals', 'work', 'reply'].map((id) =>
-      words(`waiting-pill-count-${id}`),
-    ),
-  ).toEqual(['2', '1', '5', '5', '1'])
+    ['questions', 'todo', 'approvals', 'work'].map((id) => words(`waiting-pill-count-${id}`)),
+  ).toEqual(['2', '1', '5', '5'])
   await expect
     .poll(() => windowView.all('rail-live-stopped')[0]?.textContent)
     .toContain('Claude limit')
@@ -86,8 +84,8 @@ it('moves the rail badge and the page together on a person-queue notice', async 
   )
   changed({ what: 'persons' })
   await vi.advanceTimersByTimeAsync(LOOK_EVERY_MS)
-  await expect.poll(() => words('waiting-badge')).toBe('14*')
-  expect(words('waiting-intro')).toBe('14 things need you.')
+  await expect.poll(() => words('waiting-badge')).toBe('13*')
+  expect(words('waiting-intro')).toBe('13 things need you.')
   expect(windowView.q('waiting-badge').title).toContain('incomplete or old')
   expect(windowView.q('waiting-badge').title).not.toContain('floor')
 
@@ -101,11 +99,11 @@ it('moves the rail badge and the page together on a person-queue notice', async 
       },
     }),
   )
-  main.push(13)
+  main.push(12)
   changed({ what: 'persons' })
   await vi.advanceTimersByTimeAsync(LOOK_EVERY_MS)
-  await expect.poll(() => words('waiting-badge')).toBe('13*')
-  expect(words('waiting-intro')).toBe('13 things need you.')
+  await expect.poll(() => words('waiting-badge')).toBe('12*')
+  expect(words('waiting-intro')).toBe('12 things need you.')
   expect(windowView.q('waiting-badge').title).toContain('incomplete')
   expect(words('rail-live-stopped')).toContain('Claude limit')
 

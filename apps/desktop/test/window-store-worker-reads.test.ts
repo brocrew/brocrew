@@ -517,9 +517,9 @@ describe('canonical window worker folds and independent live-store reads', () =>
       { type: 'request_routed', requestId: 'third', to: 'a-person' } as TranscriptEvent,
       1000 + ordinal++,
     )
-    const real = store.piecesWaitingOnWhoWrote.bind(store)
+    const real = store.decisionsAwaitingAPerson.bind(store)
     const walked = vi
-      .spyOn(store, 'piecesWaitingOnWhoWrote')
+      .spyOn(store, 'decisionsAwaitingAPerson')
       .mockImplementationOnce((...args) => ({ ...real(...args), rowsUnread: 1 }))
     const short = host.readWorkspace()
     expect(short.needsYou.counted).toBe('short')

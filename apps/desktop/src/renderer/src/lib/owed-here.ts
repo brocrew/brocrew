@@ -33,7 +33,6 @@ export function owedByList(
       persons.workWaits.value.recoveries.rows.length +
       (persons.stalled.value?.rows.length ?? 0) +
       (persons.stopped.value?.rows.length ?? 0),
-    reply: persons.waitingOnWhoWrote.value?.rows.length ?? 0,
   }
 }
 

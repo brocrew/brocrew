@@ -3,8 +3,8 @@ import type { PersonsPart, PersonsQueue } from '../../../shared/persons-publishe
 /** How much of each part a queue answer carried. */
 export type PersonsCovers = PersonsQueue['published']['covers']
 
-/** The five lists of Waiting on you, in the order its pills draw them. */
-export type WaitingList = 'questions' | 'todo' | 'approvals' | 'work' | 'reply'
+/** The four lists of Waiting on you, in the order its pills draw them. */
+export type WaitingList = 'questions' | 'todo' | 'approvals' | 'work'
 
 /** The parts of a queue answer each Waiting on you list reads. */
 const READS: Readonly<Record<WaitingList, readonly PersonsPart[]>> = {
@@ -12,7 +12,6 @@ const READS: Readonly<Record<WaitingList, readonly PersonsPart[]>> = {
   todo: ['questions'],
   approvals: ['questions', 'decisions', 'instructionAsks', 'mcpServerRequests'],
   work: ['incidents', 'stalled', 'stopped'],
-  reply: ['waitingOnWhoWrote'],
 }
 
 /**

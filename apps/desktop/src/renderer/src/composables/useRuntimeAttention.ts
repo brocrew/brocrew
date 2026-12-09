@@ -29,7 +29,6 @@ import { theWaitIn, theWorkIn, whoItOwesIn } from '../lib/conversation-waits'
 import type { StalledWork } from '../../../shared/stalled-work'
 import type { StoppedWorkForAPerson } from '../../../shared/stopped-work'
 import type { WorkIncident } from '../../../shared/work-incidents'
-import type { WaitingOnWhoWrote } from '../../../shared/waiting-on-who-wrote'
 import type { InstructionAskWaiting } from '../../../shared/own-instructions'
 import type { SessionStore } from '../lib/session-store'
 import type SideRail from '../components/SideRail.vue'
@@ -124,7 +123,6 @@ export function useRuntimeAttention({
       needsYou.value.length > 0 ||
       (persons.view.value?.count ?? 0) > 0 ||
       (persons.limits.value?.walls.length ?? 0) > 0 ||
-      (persons.waitingOnWhoWrote.value?.rows.length ?? 0) > 0 ||
       (persons.stalled.value?.rows.length ?? 0) > 0 ||
       persons.workWaits.value.incidents.rows.length > 0 ||
       persons.workWaits.value.recoveries.rows.length > 0,
@@ -171,9 +169,6 @@ export function useRuntimeAttention({
   const lastIncidentLookAnswered = ref(true)
   const instructionAsks = ref<readonly InstructionAskWaiting[] | null>(null)
   const lastAskLookAnswered = ref(true)
-  /** Work whose agent answered a person and now waits on their reply. */
-  const waitingOnWhoWrote = ref<LedgerWalk<WaitingOnWhoWrote> | null>(null)
-  const lastReplyLookAnswered = ref(true)
   const mcpServerRequests = ref<readonly McpServerRequestForAPerson[] | null>(null)
   const lastServerRequestLookAnswered = ref(true)
   const lookAtLimits = limitsReadCadence()
@@ -221,7 +216,6 @@ export function useRuntimeAttention({
     const decisions = queue?.decisions ?? null
     const stalls = queue?.stalled ?? null
     const asks = queue?.instructionAsks?.rows ?? null
-    const owed = queue?.waitingOnWhoWrote ?? null
     const serverAsks = queue?.mcpServerRequests?.rows ?? null
     const stops = queue?.stopped ?? null
     const incidents = queue?.incidents ?? null
@@ -234,9 +228,6 @@ export function useRuntimeAttention({
     lastStallLookAnswered.value = stalls !== null && queue!.published.covers.stalled.complete
     if (asks !== null) instructionAsks.value = asks
     lastAskLookAnswered.value = asks !== null && queue!.published.covers.instructionAsks.complete
-    if (owed !== null) waitingOnWhoWrote.value = owed
-    lastReplyLookAnswered.value =
-      owed !== null && queue!.published.covers.waitingOnWhoWrote.complete
     if (serverAsks !== null) mcpServerRequests.value = serverAsks
     lastServerRequestLookAnswered.value =
       serverAsks !== null && queue!.published.covers.mcpServerRequests.complete
@@ -295,8 +286,6 @@ export function useRuntimeAttention({
     lastIncidentLookAnswered,
     instructionAsks,
     lastAskLookAnswered,
-    waitingOnWhoWrote,
-    lastReplyLookAnswered,
     mcpServerRequests,
     lastServerRequestLookAnswered,
     lookAfterAUsageNotice,

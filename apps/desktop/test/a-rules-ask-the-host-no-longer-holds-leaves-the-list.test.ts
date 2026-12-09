@@ -56,7 +56,6 @@ function aScreen(asks: readonly ReturnType<typeof anAsk>[], ack: AnswerAck) {
         decisions: null,
         stalled: null,
         stopped: null,
-        waitingOnWhoWrote: null,
         incidents: null,
         mcpServerRequests: null,
         instructionAsks: { rows: asks, rowsUnread: 0 },

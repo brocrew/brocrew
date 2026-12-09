@@ -10,7 +10,6 @@ import { rowsUnreadOnce } from '../src/shared/rows-unread'
 import { WindowReadEngine } from '../src/main/db/window-read-engine'
 import { windowFoldCache } from '../src/main/db/window-fold-cache'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
-import { waitsOnWhoWrote } from '../src/shared/tasks'
 
 const cleanup: (() => void)[] = []
 afterEach(() => {
@@ -291,22 +290,12 @@ it('bounds giver and stall history while retaining task waits without person att
   }
   const canonical = createSessionStore(w.db)
   const expectedStalls = canonical.stalledWorkNobodyWasToldAbout()
-  const expectedReplies = canonical.piecesWaitingOnWhoWrote()
   const expectedGiven = canonical.piecesGivenBy('person')
   expect(expectedStalls.rows.map((one) => one.piece)).toEqual(['stall'])
-  expect(
-    canonical
-      .piecesOwnedBy('agent')
-      .filter(waitsOnWhoWrote)
-      .map((one) => one.piece),
-  ).toEqual(['reply'])
-  expect(canonical.piecesOwnedBy('agent')[0]).toMatchObject({
-    piece: 'reply',
-    state: 'waiting-on-the-person-who-wrote',
-    answeredAPersonAt: 4,
-  })
+  expect(canonical.piecesOwnedBy('agent').map(({ piece, state }) => ({ piece, state }))).toEqual([
+    { piece: 'reply', state: 'waiting-on-the-person-who-wrote' },
+  ])
   expect(expectedGiven.map((one) => one.piece)).toEqual(['reply', 'stall'])
-  expect(expectedReplies).toEqual({ rows: [], walk: 'no-ledger', ledgers: 0, rowsUnread: 0 })
   const engine = new WindowReadEngine(w.file)
   cleanup.push(() => engine.close())
   Object.assign(engine, { answers: windowFoldCache(0) })
@@ -326,20 +315,14 @@ it('bounds giver and stall history while retaining task waits without person att
   const actual = engine.read({ kind: 'incidents' })
   if (actual.kind !== 'incidents') throw new Error('wrong reading')
   const queue = actual.routing.work!.queue!
-  for (const [reading, expected] of [
-    [queue.stalls, expectedStalls],
-    [queue.replies, expectedReplies],
-  ] as const) {
-    expect(reading.value.rows.map((one) => one.piece)).toEqual(
-      expected.rows.map((one) => one.piece),
+  const stalls = queue.stalls.value
+  expect(stalls.rows.map((one) => one.piece)).toEqual(expectedStalls.rows.map((one) => one.piece))
+  for (const row of stalls.rows)
+    expect(expectedStalls.rows.find((one) => one.piece === row.piece)).toEqual(
+      expect.objectContaining(row),
     )
-    for (const row of reading.value.rows)
-      expect(expected.rows.find((one) => one.piece === row.piece)).toEqual(
-        expect.objectContaining(row),
-      )
-    expect(reading.value.rowsUnread).toBe(expected.rowsUnread)
-    expect(reading.value.ledgers).toBe(expected.ledgers)
-  }
+  expect(stalls.rowsUnread).toBe(expectedStalls.rowsUnread)
+  expect(stalls.ledgers).toBe(expectedStalls.ledgers)
   expect(actual.routing.work!.owners.find((one) => one.id === 'person')?.given.value).toEqual(
     expectedGiven.map(({ piece, parent, owner, state, givenAt }) => ({
       piece,

@@ -144,7 +144,6 @@ export const NULL_SESSION_STORE: SessionStore = {
     ledgers: 0,
     rowsUnread: 0,
   }),
-  piecesWaitingOnWhoWrote: () => ({ rows: [], walk: 'no-ledger', ledgers: 0, rowsUnread: 0 }),
   providerLimitsSeen: () => ({ rows: [], walk: 'no-ledger', ledgers: 0, rowsUnread: 0 }),
   readAheadProviderWalls: () => true,
   // ⚠️ **0 for {@link settleStrandedRequests}' reason**: a store with no database repaired nothing.

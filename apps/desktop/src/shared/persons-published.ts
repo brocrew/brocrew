@@ -6,7 +6,7 @@ import type {
 } from './question-contracts'
 import type { McpServerRequestForAPerson } from './conversation-events'
 /**
- * The person's queue as one publication: all eight parts a person must see, under one
+ * The person's queue as one publication: all seven parts a person must see, under one
  * `{epoch, seq}`, each part with its own coverage. A window keeps one scope per part, so a part
  * that was refused or read short never removes what the window already holds for that part.
  */
@@ -15,7 +15,6 @@ import type { InstructionAskWaiting } from './own-instructions'
 
 import type { StalledWork } from './stalled-work'
 import type { StoppedWorkForAPerson } from './stopped-work'
-import type { WaitingOnWhoWrote } from './waiting-on-who-wrote'
 import type { WorkIncident } from './work-incidents'
 
 export const PERSONS_PARTS = [
@@ -25,7 +24,6 @@ export const PERSONS_PARTS = [
   'mcpServerRequests',
   'stalled',
   'stopped',
-  'waitingOnWhoWrote',
   'incidents',
 ] as const
 
@@ -52,7 +50,6 @@ export interface PersonsQueue {
   readonly mcpServerRequests: CountedRows<McpServerRequestForAPerson> | null
   readonly stalled: LedgerWalk<StalledWork> | null
   readonly stopped: LedgerWalk<StoppedWorkForAPerson> | null
-  readonly waitingOnWhoWrote: LedgerWalk<WaitingOnWhoWrote> | null
   readonly incidents: LedgerWalk<WorkIncident> | null
   /** The cards running conversations wait on, from the host's memory, so there is no coverage. */
   readonly pendingCards?: readonly PendingCard[] | null
@@ -79,7 +76,6 @@ export const PERSONS_ROW_KEY: {
   mcpServerRequests: (row) => row.requested.requestId,
   stalled: (row) => row.piece,
   stopped: (row) => row.piece,
-  waitingOnWhoWrote: (row) => row.piece,
   incidents: (row) => row.piece,
 }
 

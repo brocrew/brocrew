@@ -17,13 +17,12 @@ import LoadingCards from './LoadingCards.vue'
 import McpServerRequests from './McpServerRequests.vue'
 import WorkWaits from './WorkWaits.vue'
 import PersonsQueue from './PersonsQueue.vue'
-import WaitingOnWhoWrote from './WaitingOnWhoWrote.vue'
 import WaitingProviderChoice from './WaitingProviderChoice.vue'
 import SinceYouWereLastHere from './SinceYouWereLastHere.vue'
 import type { SinceView } from '../lib/recent-activity'
 
 /**
- * Waiting on you: everything a person owes, however old, sorted into five lists. A big pill per
+ * Waiting on you: everything a person owes, however old, sorted into four lists. A big pill per
  * list carries its count, and one list shows at a time. While a list is open, what arrives in it
  * waits behind a "new" pill, so nothing moves under the person's eyes. Nothing here computes a
  * population: `persons-queue.ts` and `attention.ts` decide what each list holds.
@@ -68,7 +67,6 @@ const view = computed(() => persons.view.value)
 const personsRows = computed(() => view.value?.rows ?? [])
 const askRows = computed(() => persons.asks.value?.rows ?? [])
 const serverRequests = computed(() => persons.serverRequests.value?.rows ?? [])
-const replies = computed(() => persons.waitingOnWhoWrote.value?.rows ?? [])
 const todos = computed(() => persons.workWaits.value.todos)
 const incidents = computed(() => persons.workWaits.value.incidents)
 
@@ -105,7 +103,6 @@ const permissionsOnly = computed(
     !attention.value.unread &&
     askRows.value.length === 0 &&
     serverRequests.value.length === 0 &&
-    replies.value.length === 0 &&
     todos.value.rows.length === 0 &&
     incidents.value.rows.length === 0 &&
     persons.workWaits.value.recoveries.rows.length === 0 &&
@@ -123,13 +120,12 @@ const permissionsOnly = computed(
 
 type Pill = WaitingList
 
-/** The five lists, always all five and always in this order, so the pills never move. */
+/** The four lists, always all four and always in this order, so the pills never move. */
 const PILLS: readonly { readonly id: Pill; readonly label: string; readonly none: string }[] = [
   { id: 'questions', label: 'Questions', none: 'No questions for you.' },
   { id: 'todo', label: 'To do', none: 'Nothing to do.' },
   { id: 'approvals', label: 'Approvals', none: 'Nothing to approve.' },
   { id: 'work', label: 'Work that needs you', none: 'No work needs you.' },
-  { id: 'reply', label: 'Your reply', none: 'Nobody is waiting on your reply.' },
 ]
 
 const liveQuestions = computed(() => props.needsYou.filter((one) => one.kind === 'question'))
@@ -144,15 +140,7 @@ type Aged = { readonly key: string; readonly at: number | null } & (
   | { readonly from: 'not-chosen'; readonly agent: (typeof notChosen.value)[number] }
   | {
       readonly from:
-        | 'persons'
-        | 'ask'
-        | 'server'
-        | 'todo'
-        | 'incidents'
-        | 'recoveries'
-        | 'stalled'
-        | 'stopped'
-        | 'reply'
+        'persons' | 'ask' | 'server' | 'todo' | 'incidents' | 'recoveries' | 'stalled' | 'stopped'
     }
 )
 const live = (request: AttentionRequest): Aged => ({
@@ -200,7 +188,6 @@ const aged = computed<Readonly<Record<Pill, readonly Aged[]>>>(() => ({
       at: row.at,
     })),
   ],
-  reply: replies.value.map((row) => ({ from: 'reply', key: row.key, at: row.at })),
 }))
 
 /** How many things in each list are the person's to settle: what its pill counts. */
@@ -208,7 +195,7 @@ const owed = computed(() => owedByList(persons, props.agents, props.needsYou))
 
 /**
  * Before the screen's first reading, every list is drawn as grey cards, never as empty. The reads
- * behind the lists are supplied together, so the first one ends it for all five, answered or not.
+ * behind the lists are supplied together, so the first one ends it for all four, answered or not.
  */
 const loading = computed(() => !persons.looked.value)
 
@@ -227,7 +214,6 @@ const workShort = computed(() =>
 const short = computed<Readonly<Record<Pill, boolean>>>(() => {
   const asks = persons.asks.value
   const requests = persons.serverRequests.value
-  const written = persons.waitingOnWhoWrote.value
   const found: Record<Pill, boolean> = {
     questions: personsShort.value,
     todo: todos.value.unread || !!todos.value.short,
@@ -236,7 +222,6 @@ const short = computed<Readonly<Record<Pill, boolean>>>(() => {
       (asks !== null && (asks.partial || asks.stale)) ||
       (requests !== null && (requests.partial || requests.stale)),
     work: incidents.value.unread || !!incidents.value.short || workShort.value,
-    reply: written !== null && (written.unread || !!written.short),
   }
   // Read whole while a write landed: nothing failed to be read, and the next look is owed.
   for (const list of persons.listsBehind.value) found[list] = false
@@ -566,7 +551,6 @@ const stillReading = (pill: Pill): boolean =>
               :part="one.from"
               :only="one.key"
             />
-            <WaitingOnWhoWrote v-else-if="one.from === 'reply'" :only="one.key" />
             <WaitingProviderChoice
               v-else-if="one.from === 'not-chosen'"
               :agent="one.agent"
@@ -665,7 +649,7 @@ const stillReading = (pill: Pill): boolean =>
   font-weight: var(--fw-semibold);
 }
 
-/* The five lists: big, and always in one place. */
+/* The four lists: big, and always in one place. */
 .pills {
   display: flex;
   flex-wrap: wrap;
@@ -812,7 +796,6 @@ const stillReading = (pill: Pill): boolean =>
 .attention-list :deep(.pq-stall),
 .attention-list :deep(.wait),
 .attention-list :deep(.request),
-.attention-list :deep(.reply),
 .attention-list :deep(.asks > .ask),
 .attention-list :deep(.attention-request) {
   min-width: 0;
@@ -838,7 +821,6 @@ const stillReading = (pill: Pill): boolean =>
 .attention-list :deep(.pq-stalled),
 .attention-list :deep(.waits),
 .attention-list :deep(.requests),
-.attention-list :deep(.replies),
 .attention-list :deep(.asks),
 .attention-list :deep(.attention-live),
 .attention-list :deep(.attention-rows) {
@@ -855,7 +837,6 @@ const stillReading = (pill: Pill): boolean =>
 .attention-list :deep(.pq-stall),
 .attention-list :deep(.wait),
 .attention-list :deep(.request),
-.attention-list :deep(.reply),
 .attention-list :deep(.asks > .ask) {
   gap: var(--space-4);
 }
@@ -870,7 +851,6 @@ const stillReading = (pill: Pill): boolean =>
 .attention-list :deep(.wait-what + .wait-says),
 .attention-list :deep(.wait-who),
 .attention-list :deep(.request-who),
-.attention-list :deep(.reply-who),
 .attention-list :deep(.ask-who),
 .attention-list :deep(.question-head),
 .attention-list :deep(.request-head) {
@@ -882,7 +862,6 @@ const stillReading = (pill: Pill): boolean =>
 .attention-list :deep(.pq-stall-what),
 .attention-list :deep(.wait-what),
 .attention-list :deep(.wait-says),
-.attention-list :deep(.reply-what),
 .attention-list :deep(.request-line),
 .attention-list :deep(.ask-why) {
   color: var(--text);
@@ -919,7 +898,6 @@ const stillReading = (pill: Pill): boolean =>
 }
 
 .attention-list :deep(.pq-stall > .pq-go),
-.attention-list :deep(.reply-go),
 .attention-list :deep(.pq-stall-actions .pq-go),
 .attention-list :deep(.pq-door),
 .attention-list :deep(.wait-door) {
@@ -948,7 +926,6 @@ const stillReading = (pill: Pill): boolean =>
 
 /* The way to the conversation reads as a link, so the answers stay the buttons. */
 .attention-list :deep(.pq-go),
-.attention-list :deep(.reply-go),
 .attention-list :deep(.request-open),
 .attention-list :deep(.wait-controls > .wait-door) {
   display: inline-flex;
@@ -973,14 +950,12 @@ const stillReading = (pill: Pill): boolean =>
 }
 
 .attention-list :deep(.pq-go:hover),
-.attention-list :deep(.reply-go:hover),
 .attention-list :deep(.request-open:hover),
 .attention-list :deep(.wait-controls > .wait-door:hover) {
   background: var(--accent-2-mix-7);
 }
 
 .attention-list :deep(.pq-go .icon),
-.attention-list :deep(.reply-go .icon),
 .attention-list :deep(.wait-door .icon) {
   width: var(--icon-sm);
   height: var(--icon-sm);

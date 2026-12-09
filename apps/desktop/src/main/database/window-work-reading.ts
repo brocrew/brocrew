@@ -5,7 +5,6 @@ import type { PieceRow, StateWork } from '../../shared/task-contracts'
 import type { LedgerWalk, RaisedQuestion, WorkInHand } from '../../shared/question-contracts'
 import { TASK_IS_OPEN } from '../../shared/work-report-contracts'
 import { openWorkOf } from '../../shared/piece-called'
-import { waitsOnWhoWrote } from '../../shared/tasks'
 import type { SkipNote } from '../../shared/rows-unread'
 type SkippedRow = Parameters<SkipNote>[0]
 
@@ -22,9 +21,6 @@ type QueueStall = Pick<
   | 'stalledBy'
   | 'stalledAt'
 >
-type QueueReply = Pick<PieceRow, 'piece' | 'label' | 'title' | 'owner'> & {
-  readonly answeredAPersonAt: number
-}
 type Name = ReturnType<SessionStore['workThatNames']>
 type StateQuestion = Pick<RaisedQuestion, 'piece' | 'raisedBy'>
 export interface WindowFact<T> {
@@ -37,7 +33,6 @@ export interface WindowWorkReading {
     readonly rootless: boolean
     readonly openWork: WindowFact<readonly WorkInHand[]>
     readonly given: WindowFact<readonly StateWork[]>
-    readonly waitsOnWhoWrote: WindowFact<readonly StateWork[]>
     readonly naming: WindowFact<{
       readonly named: Name
       readonly namingTaskStatus?: string
@@ -52,7 +47,6 @@ export interface WindowWorkReading {
   readonly queue?: {
     readonly stalls: WindowFact<LedgerWalk<QueueStall>>
     readonly stops: WindowFact<LedgerWalk<QueueStall>>
-    readonly replies: WindowFact<LedgerWalk<QueueReply>>
     readonly instructions: WindowFact<ReturnType<SessionStore['instructionAsksWaiting']>>
     readonly servers: WindowFact<ReturnType<SessionStore['mcpServerRequestsWaiting']>>
   }
@@ -109,7 +103,6 @@ export function projectWindowPieces(
       id,
       rootless: store.serviceBorn(id),
       openWork: fact([...(root === null ? [] : [{ label: root.label }]), ...openWorkOf(open)]),
-      waitsOnWhoWrote: fact(open.filter(waitsOnWhoWrote).map(stateWork)),
       naming: fact({
         named,
         ...(namingTaskStatus === undefined || folded.skipped.length !== 0
@@ -320,19 +313,6 @@ export function readWindowWork(
           stops: counted((unread) =>
             stalled(store.stalledWorkItsGiverWasToldAbout(unread, noOpenPieces, work)),
           ),
-          replies: counted((unread) => {
-            const walk = store.piecesWaitingOnWhoWrote(unread, work)
-            return {
-              ...walk,
-              rows: walk.rows.map(({ piece, label, title, owner, answeredAPersonAt }) => ({
-                piece,
-                label,
-                title,
-                owner,
-                answeredAPersonAt,
-              })),
-            }
-          }),
           instructions: counted((unread) => store.instructionAsksWaiting(unread)),
           servers: counted((unread) => store.mcpServerRequestsWaiting(unread)),
         }

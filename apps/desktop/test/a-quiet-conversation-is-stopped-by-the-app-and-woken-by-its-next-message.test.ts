@@ -644,7 +644,6 @@ describe('D-018 · a quiet conversation is stopped by the app, and woken by its 
     // The process stop preserves task state and creates no new person request.
     expect(listed(quiet)?.state.is).toBe('idle')
     expect(await theWordsOf(pm, quiet)).toEqual(['idle', 'idle'])
-    expect(host.waitingOnWhoWroteForAPerson().rows).toEqual([])
     expect(pieceGivenTo(quiet).state).toBe('waiting-on-the-person-who-wrote')
 
     // ⚑ The person's next message starts it again, through the window's door.
