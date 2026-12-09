@@ -80,6 +80,16 @@ export function theRestartsOrder(log, version, folder = null) {
   if (folder !== null && at(/updater: Install:/) >= 0) {
     problems.push('electron-updater started the installer too, with its own way back')
   }
+  // ⚑ The installer must be started by our own shutdown, not by Electron's quit event: Electron's exit
+  // can be slow, and the last-resort closer ends the app before that event, so an installer started
+  // from it would never run. The app logs the event it reached after its shutdown.
+  const willQuit = at(/BroCrew reached Electron's will-quit/)
+  const lateInstaller = [order.installing, order.executing].some((i) => i >= 0 && i > willQuit)
+  if (willQuit >= 0 && lateInstaller) {
+    problems.push(
+      "the installer was started only after Electron's quit, not by BroCrew's own shutdown",
+    )
+  }
   if (problems.length === 0) {
     if (!(order.chose < order.shutDown))
       problems.push('the teardown reported before BroCrew chose to restart')

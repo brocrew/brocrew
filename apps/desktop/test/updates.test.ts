@@ -36,7 +36,12 @@ import {
   type FoundUpdate,
   type UpdatesDeps,
 } from '../src/main/updates'
-import { installerArgsFor, REOPEN_SWITCH, theWayBack } from '../src/main/reopen-after-update'
+import {
+  installedForAllUsers,
+  installerArgsFor,
+  REOPEN_SWITCH,
+  theWayBack,
+} from '../src/main/reopen-after-update'
 import { builtEnvironment } from '../src/main/built-launch'
 import { argvOf } from '../../../scripts/lib/windows-update-test.mjs'
 
@@ -711,6 +716,20 @@ describe('§6 · 🔴 W4.128 — after a Windows update, BroBot reopens the work
     expect(installerArgsFor('D:\\x').join(' ')).not.toMatch(
       /force-run|brobot-hidden|remote-debugging/,
     )
+  })
+
+  it('🔴 only an install in Program Files is for every user, and its installer is shown', () => {
+    const env = {
+      ProgramFiles: 'C:\\Program Files',
+      'ProgramFiles(x86)': 'C:\\Program Files (x86)',
+    }
+    expect(installedForAllUsers('C:\\Program Files\\BroCrew\\BroCrew.exe', env)).toBe(true)
+    expect(installedForAllUsers('c:\\program files (x86)\\BroCrew\\BroCrew.exe', env)).toBe(true)
+    expect(
+      installedForAllUsers('C:\\Users\\r\\AppData\\Local\\Programs\\BroCrew\\BroCrew.exe', env),
+    ).toBe(false)
+    expect(installedForAllUsers('C:\\Program Files Extra\\BroCrew.exe', env)).toBe(false)
+    expect(installedForAllUsers('C:\\Program Files\\BroCrew\\BroCrew.exe', {})).toBe(false)
   })
 
   it('🔴 every folder survives the whole way: Node’s command line → the installer → BroBot’s', () => {

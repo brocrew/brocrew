@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process'
+import { win32 } from 'node:path'
 import { builtEnvironment } from './built-launch'
 
 /**
@@ -29,16 +30,35 @@ export function installerArgsFor(folder: string): string[] {
 }
 
 /**
+ * An install in Program Files is for every user, and its update asks Windows for an administrator.
+ * Silently, that prompt comes up after BroCrew has closed with nothing to say what it is for, and
+ * unanswered it ends the installer with nothing installed. For these the installer is shown
+ * instead, told `/allusers` so that its first page does not ask who the app is for ("Only for me"
+ * would add a second copy); it then shows the prompt, its progress and a finish page whose
+ * "Run BroCrew" opens the default workspace. Measured on a hosted runner.
+ */
+export const SHOWN_INSTALLER_ARGS = ['--updated', '--force-run', '/allusers']
+
+export function installedForAllUsers(execPath: string, env: NodeJS.ProcessEnv): boolean {
+  const here = win32.normalize(execPath).toLowerCase()
+  return ['ProgramFiles', 'ProgramFiles(x86)', 'ProgramW6432'].some((name) => {
+    const root = env[name]
+    if (root === undefined || root === '') return false
+    return here.startsWith(`${win32.normalize(root).toLowerCase()}\\`)
+  })
+}
+
+/**
  * Detached and unref'd so it outlives the app; runs in the built environment, which drops
  * BROBOT_*, ELECTRON_* and NODE_OPTIONS. Returns undefined when the installer did not
  * start, and the caller then falls back to the updater's own install.
  */
 export function startTheInstaller(options: {
   readonly installer: string
-  readonly folder: string
+  readonly args: readonly string[]
   readonly env: NodeJS.ProcessEnv
 }): number | undefined {
-  const installer = spawn(options.installer, installerArgsFor(options.folder), {
+  const installer = spawn(options.installer, [...options.args], {
     detached: true,
     stdio: 'ignore',
     env: builtEnvironment(options.env),

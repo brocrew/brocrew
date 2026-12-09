@@ -1,10 +1,11 @@
 import { ipcMain } from './app-ipc'
-import { join } from 'node:path'
+import { join, win32 } from 'node:path'
 import { autoUpdater as nativeUpdater, BrowserWindow, dialog } from 'electron'
 import type { App } from 'electron'
 import type { AppUpdater, BaseUpdater } from 'electron-updater'
 import { UPDATES_CHANNELS } from '../shared/updates'
 import { shownVersion } from './build-identity'
+import { freeBytesOn } from './archive/native-io'
 import { defaultDataFolder, workspaceOf } from './data-folder'
 import { feedOfTheApp } from './release-feed'
 import { otherDataFolder } from './launch-presentation'
@@ -13,7 +14,13 @@ import { readWorkspaceForUpdate, requestWorkspaceUpdate } from './one-host-gate'
 import { readWorkspaceList, workspaceListFile } from './workspaces'
 import { packagedWorkspaceOwners } from './workspace-routing-store'
 import { workspaceUpdate, type UpdateWorkspace } from './update-workspaces'
-import { startTheInstaller, theWayBack } from './reopen-after-update'
+import {
+  installedForAllUsers,
+  installerArgsFor,
+  SHOWN_INSTALLER_ARGS,
+  startTheInstaller,
+  theWayBack,
+} from './reopen-after-update'
 import type { RuntimeHost } from './runtime/runtime-host'
 import {
   forgetUpdateWorkspaces,
@@ -24,6 +31,7 @@ import {
 } from './update-settings'
 import {
   createUpdates,
+  SaidToThePerson,
   parseSettingsChange,
   theAutoUpdaterOf,
   type FoundUpdate,
@@ -34,6 +42,12 @@ declare const __BROCREW_RELEASE_BUILD__: boolean | undefined
 
 const STOPPED_FOR_NOTHING =
   'This workspace has stopped its agents. Quit BroCrew and open it again to start them.'
+
+/**
+ * What the Windows installer needs free on the install drive: it wrote all 1010 MB of a build with
+ * 1500 MB free, and failed silently below about 800 MB, once leaving a broken install with exit 0.
+ */
+const ROOM_TO_INSTALL = 1_500_000_000
 
 const NOBODY_IN_PARTICULAR = { 'x-user-staging-id': '00000000-0000-0000-0000-000000000000' }
 
@@ -182,24 +196,36 @@ export function startUpdates(options: {
     userData,
     otherDataFolder(userData, defaultDataFolder(app.getPath('appData'))) === null,
   )
-  app.on('quit', () => {
-    if (!installOnTheWayOut || updater === null) return
-    const theInstallersWayBack = (): void => void (updater as BaseUpdater).install(true, true)
-    if (wayBack.on === 'the-default-workspace' || installer === null) {
-      theInstallersWayBack()
+  let installerStarted = false
+  // Started once our own shutdown is done, not from Electron's `quit`: a slow Electron exit is
+  // stopped by the last-resort closer before that event, and no installer would ever start.
+  const startTheInstallerOnce = (): void => {
+    if (!installOnTheWayOut || updater === null || installerStarted) return
+    installerStarted = true
+    const silently = (): void => void (updater as BaseUpdater).install(true, true)
+    // Another workspace's folder is reopened by the installer itself, silently. The default
+    // workspace's all-users install shows the installer, so its administrator prompt is seen.
+    let args: readonly string[] | null = null
+    if (wayBack.on === 'a-folder') args = installerArgsFor(wayBack.folder)
+    else if (installedForAllUsers(process.execPath, process.env)) args = SHOWN_INSTALLER_ARGS
+    if (installer === null || args === null) {
+      silently()
       return
     }
     console.info(
-      `updates: installing ${installer}, then reopening BroCrew with --user-data-dir=${wayBack.folder}`,
+      wayBack.on === 'a-folder'
+        ? `updates: installing ${installer}, then reopening BroCrew with --user-data-dir=${wayBack.folder}`
+        : `updates: showing the installer ${installer}, for an install in Program Files`,
     )
     try {
-      const pid = startTheInstaller({ installer, folder: wayBack.folder, env: process.env })
+      const pid = startTheInstaller({ installer, args, env: process.env })
       if (pid === undefined) throw new Error('the installer did not start')
     } catch (error) {
       console.error(`updates: ${String(error)}; the installer starts BroCrew again instead`)
-      theInstallersWayBack()
+      silently()
     }
-  })
+  }
+  app.on('quit', startTheInstallerOnce)
 
   const updates = createUpdates({
     updateNow: process.platform === 'darwin',
@@ -259,6 +285,13 @@ export function startUpdates(options: {
         nativeInstallOnQuit = true
         app.quit()
         return
+      }
+      const drive = win32.parse(process.execPath).root
+      const free = process.platform === 'win32' ? freeBytesOn(drive) : null
+      if (free !== null && free < ROOM_TO_INSTALL) {
+        throw new SaidToThePerson(
+          'Not enough free space to update. Free some space, then try again.',
+        )
       }
       installOnTheWayOut = true
       app.quit()
@@ -333,6 +366,7 @@ export function startUpdates(options: {
     workspaceUpdates,
     finishQuit: () => {
       if (workspaceUpdates.finishQuit()) return true
+      startTheInstallerOnce()
       if (!nativeInstallOnQuit) return false
       installNative()
       return true

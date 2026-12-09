@@ -5,6 +5,7 @@ import type { App } from 'electron'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { QUIET_LOOK_EVERY_MS } from '../src/main/updates'
 import { UPDATES_CHANNELS, type UpdatesSnapshot } from '../src/shared/updates'
+import { defaultDataFolder } from '../src/main/data-folder'
 import { startUpdates } from '../src/main/updates-in-the-app'
 import { nameWorkspace } from '../src/main/workspaces'
 
@@ -35,10 +36,25 @@ const fake = await vi.hoisted(async () => {
     quits: 0,
     fetched: 0,
     nativeInstalls: 0,
+    windowsInstalls: [] as [boolean, boolean][],
+    shownInstallers: [] as (readonly string[])[],
+    installerPid: undefined as number | undefined,
+    free: 10_000_000_000 as number | null,
     downloadFailure: null as Error | null,
   }
 })
 
+vi.mock('../src/main/archive/native-io', async (original) => ({
+  ...(await original<typeof import('../src/main/archive/native-io')>()),
+  freeBytesOn: () => fake.free,
+}))
+vi.mock('../src/main/reopen-after-update', async (original) => ({
+  ...(await original<typeof import('../src/main/reopen-after-update')>()),
+  startTheInstaller: (options: { args: readonly string[] }) => {
+    fake.shownInstallers.push(options.args)
+    return fake.installerPid
+  },
+}))
 vi.mock('../src/main/other-brobots', () => ({
   otherBroBotsRunning: async () => fake.otherWorkspaces,
   macAppProcesses: async () => [process.pid],
@@ -93,6 +109,10 @@ vi.mock('electron-updater', () => ({
       quitAndInstall: () => {
         fake.nativeInstalls += 1
       },
+      install: (silent: boolean, forceRun: boolean) => {
+        fake.windowsInstalls.push([silent, forceRun])
+        return true
+      },
       on: (...args: Parameters<typeof fake.updaterEvents.on>) => fake.updaterEvents.on(...args),
       once: (...args: Parameters<typeof fake.updaterEvents.once>) =>
         fake.updaterEvents.once(...args),
@@ -110,9 +130,9 @@ const ask = async <T = unknown>(channel: string, ...args: unknown[]): Promise<T>
   return handler({ sender: null }, ...args) as T
 }
 
-const start = (packaged = true, hidden = true): void => {
-  const userData = join(root, 'data')
+const start = (packaged = true, hidden = true, inTheDefaultFolder = false): void => {
   const appData = join(root, 'app-data')
+  const userData = inTheDefaultFolder ? defaultDataFolder(appData) : join(root, 'data')
   mkdirSync(userData, { recursive: true })
   mkdirSync(appData, { recursive: true })
   const paths: Record<string, string> = { userData, appData, downloads: join(root, 'downloads') }
@@ -167,6 +187,10 @@ beforeEach(() => {
   fake.quits = 0
   fake.fetched = 0
   fake.nativeInstalls = 0
+  fake.windowsInstalls.length = 0
+  fake.shownInstallers.length = 0
+  fake.installerPid = undefined
+  fake.free = 10_000_000_000
   fake.downloadFailure = null
 })
 
@@ -466,4 +490,85 @@ it('Update all names this workspace by the name it was given after it started', 
   start()
   nameWorkspace(data, 'Cedar')
   expect(await ask(UPDATES_CHANNELS.restartPlan)).toEqual([{ path: data, name: 'Cedar' }])
+})
+
+it('starts the Windows installer when its own shutdown is done, and once, whatever Electron does next', async () => {
+  Object.defineProperty(process, 'platform', { value: 'win32', configurable: true })
+  fake.answer = {
+    isUpdateAvailable: true,
+    updateInfo: { version: '0.2.0', files: [{ url: 'fictional.exe', sha512: 'fictional' }] },
+  }
+  start()
+  await ask(UPDATES_CHANNELS.checkNow)
+  await ask(UPDATES_CHANNELS.download)
+  await ask(UPDATES_CHANNELS.restartWhenQuiet)
+  await vi.waitFor(() => expect(fake.quits).toBe(1))
+  // The mock app calls finishQuit as the real one does once its teardown is done: Electron's own
+  // `quit` event has not come, and may never, when its exit is slow enough to be cut short.
+  expect(fake.windowsInstalls).toEqual([[true, true]])
+  fake.appEvents.get('quit')?.()
+  expect(fake.windowsInstalls).toEqual([[true, true]])
+})
+
+it('shows the Windows installer, told all users, for the default workspace in Program Files', async () => {
+  Object.defineProperty(process, 'platform', { value: 'win32', configurable: true })
+  const execPath = Object.getOwnPropertyDescriptor(process, 'execPath')
+  Object.defineProperty(process, 'execPath', {
+    value: 'C:\\Program Files\\BroCrew\\BroCrew.exe',
+    configurable: true,
+  })
+  vi.stubEnv('ProgramFiles', 'C:\\Program Files')
+  try {
+    fake.answer = {
+      isUpdateAvailable: true,
+      updateInfo: { version: '0.2.0', files: [{ url: 'fictional.exe', sha512: 'fictional' }] },
+    }
+    fake.installerPid = 4242
+    start(true, true, true)
+    await ask(UPDATES_CHANNELS.checkNow)
+    await ask(UPDATES_CHANNELS.download)
+    await ask(UPDATES_CHANNELS.restartWhenQuiet)
+    await vi.waitFor(() => expect(fake.quits).toBe(1))
+    expect(fake.shownInstallers).toEqual([['--updated', '--force-run', '/allusers']])
+    expect(fake.windowsInstalls).toEqual([])
+  } finally {
+    if (execPath !== undefined) Object.defineProperty(process, 'execPath', execPath)
+  }
+})
+
+it('says what to free and does not close when Windows has too little room to install', async () => {
+  Object.defineProperty(process, 'platform', { value: 'win32', configurable: true })
+  const execPath = Object.getOwnPropertyDescriptor(process, 'execPath')
+  Object.defineProperty(process, 'execPath', {
+    value: 'D:\\Programs\\BroCrew\\BroCrew.exe',
+    configurable: true,
+  })
+  try {
+    fake.answer = {
+      isUpdateAvailable: true,
+      updateInfo: { version: '0.2.0', files: [{ url: 'fictional.exe', sha512: 'fictional' }] },
+    }
+    fake.free = 800_000_000
+    start()
+    await ask(UPDATES_CHANNELS.checkNow)
+    await ask(UPDATES_CHANNELS.download)
+    await ask(UPDATES_CHANNELS.restartWhenQuiet)
+    await vi.waitFor(async () => {
+      expect((await ask<UpdatesSnapshot>(UPDATES_CHANNELS.read)).state).toMatchObject({
+        kind: 'error',
+        message: 'Not enough free space to update. Free some space, then try again.',
+      })
+    })
+    expect(fake.quits).toBe(0)
+    expect(fake.windowsInstalls).toEqual([])
+    // Space is freed: Check again finds the update, and a later restart installs it.
+    fake.free = 9_000_000_000
+    await ask(UPDATES_CHANNELS.checkNow)
+    await ask(UPDATES_CHANNELS.download)
+    await ask(UPDATES_CHANNELS.restartWhenQuiet)
+    await vi.waitFor(() => expect(fake.quits).toBe(1))
+    expect(fake.windowsInstalls).toEqual([[true, true]])
+  } finally {
+    if (execPath !== undefined) Object.defineProperty(process, 'execPath', execPath)
+  }
 })
