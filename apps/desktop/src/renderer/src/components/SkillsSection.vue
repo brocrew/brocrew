@@ -40,10 +40,12 @@ async function refresh(): Promise<void> {
   }
 }
 async function toggle(skill: SharedSkill): Promise<void> {
-  if (saving.value || loading.value) return
+  if (saving.value) return
   saving.value = true
   status.value = ''
+  // A read still out is dropped, so it no longer counts as reading.
   ++serial
+  loading.value = false
   try {
     const reply = await callSkills()({
       operation: 'shared-toggle',
@@ -79,7 +81,7 @@ onBeforeUnmount(() => {
   <section class="skills-section" data-cy="skills-section">
     <h2>Skills</h2>
     <p class="skills-intro">Every agent can use these skills, and add or edit them.</p>
-    <p v-if="loading" role="status" data-cy="skills-loading">Reading skills…</p>
+    <p v-if="loading && !loaded" role="status" data-cy="skills-loading">Reading skills…</p>
     <p v-if="saving" role="status">Saving…</p>
     <p v-if="status" role="alert" data-cy="skills-status">{{ status }}</p>
     <p v-if="loaded && items.length === 0" data-cy="skills-empty">No skills yet.</p>
@@ -103,7 +105,7 @@ onBeforeUnmount(() => {
               type="button"
               class="bb-button"
               data-cy="skill-toggle"
-              :disabled="saving || loading"
+              :disabled="saving"
               :aria-label="`${skill.enabled ? 'Turn off' : 'Turn on'} ${skill.name}`"
               @click="toggle(skill)"
             >

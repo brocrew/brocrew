@@ -80,7 +80,8 @@ it('keeps the last list and readable text while reading and after a failed read'
   window.dispatchEvent(new Event('focus'))
   await nextTick()
   expect(m.all('skill-row')).toHaveLength(2)
-  expect(m.all('skills-loading')).toHaveLength(1)
+  expect(m.all('skills-loading')).toHaveLength(0)
+  expect((m.q('skill-toggle') as HTMLButtonElement).disabled).toBe(false)
   state.failRead = true
   release()
   await vi.waitFor(() =>
@@ -101,6 +102,33 @@ it('a refused move keeps the previous state and text', async () => {
   )
   expect(m.q('skill-toggle').textContent).toBe('Turn off')
   expect(m.all('skill-source')[1]!.textContent).toContain('Check the flour')
+})
+it('a refused move during a background read leaves later reads running', async () => {
+  const fixture = fictionalSkills()
+  let held: Promise<void> | null = null
+  let release!: () => void
+  const bridge = vi.fn<SkillsWindow>(async (request) => {
+    if (request.operation === 'shared-toggle') throw new Error('fictional save failure')
+    if (held) await held
+    return fixture.bridge(request)
+  })
+  const { m } = await ready(bridge, fixture)
+  held = new Promise<void>((done) => (release = done))
+  window.dispatchEvent(new Event('focus'))
+  await nextTick()
+  held = null
+  m.q('skill-toggle').click()
+  await vi.waitFor(() =>
+    expect(m.q('skills-status').textContent).toBe(
+      'The skill was not saved: fictional save failure',
+    ),
+  )
+  release()
+  await nextTick()
+  const reads = bridge.mock.calls.length
+  window.dispatchEvent(new Event('focus'))
+  await vi.waitFor(() => expect(bridge.mock.calls.length).toBe(reads + 1))
+  expect(bridge.mock.calls.at(-1)![0]).toEqual({ operation: 'shared-list' })
 })
 it('disables another move until the pending move finishes', async () => {
   const fixture = fictionalSkills()
