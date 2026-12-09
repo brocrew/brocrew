@@ -112,6 +112,7 @@ describe('conformance · the gap ledger (186)', () => {
         'claude',
         [
           'awaitManagedPlugins',
+          'builtInSkillsConfirmed',
           'instructionSources',
           'signInCopyAtLaunch',
           'carryOn',

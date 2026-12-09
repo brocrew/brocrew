@@ -306,6 +306,26 @@ describe('CodexRuntime — config-independent prompting (007 P1-6)', () => {
       expect(said.indexOf('skills-registered')).toBeLessThan(said.indexOf('thread-sent'))
       await handle.close()
     })
+    it('a Codex that cannot load the built-in skills still starts the conversation', async () => {
+      const transport = new FakeTransport()
+      transport.onRequest('thread/start', () => okThread('th_1'))
+      transport.onRequest('skills/extraRoots/set', () => {
+        throw new Error('fictional unknown method')
+      })
+      const warned = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      const handle = await new CodexRuntime(adopt(transport)).start({
+        cwd: resolve('/tmp/x'),
+        providerHome: resolve('/tmp/x/home'),
+        builtInSkills: { root: resolve('/tmp/fictional/codex'), skills: [] },
+      })
+      expect(transport.requests.map((one) => one.method)).toContain('thread/start')
+      expect(warned).toHaveBeenCalledWith(
+        'Codex did not load the built-in skills',
+        expect.any(Error),
+      )
+      warned.mockRestore()
+      await handle.close()
+    })
     it('a sink that throws does not stop the launch', async () => {
       const transport = new FakeTransport()
       transport.onRequest('thread/start', () => okThread('th_1'))

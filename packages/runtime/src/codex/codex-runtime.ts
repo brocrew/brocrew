@@ -464,6 +464,11 @@ export class CodexSessionHandle implements SessionHandle {
     if (this.builtInSkills) {
       try {
         await prepareCodexSkills(this.beforeSkillDiscovery, this.transport.closedSignal)
+      } catch (cause) {
+        this.transport.closedSignal?.throwIfAborted()
+        throw new Error(BUILT_IN_SKILLS_FAILURE, { cause })
+      }
+      try {
         await registerCodexBuiltInSkills(
           this.builtInSkills,
           this.cwd,
@@ -471,8 +476,9 @@ export class CodexSessionHandle implements SessionHandle {
           this.sharedSkillsRoot,
         )
       } catch (cause) {
+        // The conversation starts without them.
         this.transport.closedSignal?.throwIfAborted()
-        throw new Error(BUILT_IN_SKILLS_FAILURE, { cause })
+        console.warn('Codex did not load the built-in skills', cause)
       }
       this.startPhase('skills-registered')
     }
