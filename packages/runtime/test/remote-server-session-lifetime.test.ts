@@ -126,9 +126,12 @@ it.each(['idle', 'finished before quit', 'finished after quit'] as const)(
     if (held) handle.holdNextTurn()
     if (timing !== 'idle') await session.send('kept answer')
     if (timing === 'finished before quit') {
+      const runtime = createRemoteRuntime('codex', first.client)
       await vi.waitFor(async () =>
-        expect(await createRemoteRuntime('codex', first.client).checkStatus(session.serverSessionKey))
-          .toMatchObject({ status: 'finished', ending: { state: 'completed' } }),
+        expect(await runtime.checkStatus(session.serverSessionKey)).toMatchObject({
+          status: 'finished',
+          ending: { state: 'completed' },
+        }),
       )
     }
 

@@ -91,12 +91,12 @@ function detach(session: Session): void {
 function isWorking(session: Session): boolean {
   const status = session.handle?.status()
   if (status === undefined) return false
-  return status !== 'idle' && status !== 'ended' && status !== 'errored'
+  return session.awaitingEnding || (status !== 'idle' && status !== 'ended' && status !== 'errored')
 }
 
 function releaseIfIdle(session: Session): void {
   const handle = session.handle
-  if (!handle || session.bridge.current || session.awaitingEnding || isWorking(session)) return
+  if (!handle || session.bridge.current || isWorking(session)) return
   session.released = { ...sessionState(handle), methods: [], status: 'ended' }
   session.handle = undefined
   void handle.close().catch((error: unknown) => {

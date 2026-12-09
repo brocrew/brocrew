@@ -29,7 +29,11 @@ import { whyNoSettingForItsNextStart } from './reopens'
 import { type SessionSlot, onItsWayOut } from './session-slot'
 import type { LaunchInstructionFacts } from './launch-instruction-facts'
 import type { ReopenAndAttach } from './reopen-and-attach'
-import { NO_PROVIDER_CONFIG, recordedServerLaunch, serverStopIsPending } from '../host-connections'
+import {
+  NO_PROVIDER_CONFIG,
+  recordedServerLaunch,
+  serverStopIsPending,
+} from '../host-connections'
 
 /** A wait a window's look holds open while a startup repair settles. */
 type OwnedWait = { readonly ownerId: string; released: boolean }
@@ -310,9 +314,7 @@ export class WindowLooksAndClaims {
       ...(ranAsNobody === null ? {} : { ranAsNobody }),
       ref: launch?.ref ?? null,
       config:
-        homeHere === null
-          ? NO_PROVIDER_CONFIG
-          : this.deps.readProviderConfig(row.provider, homeHere),
+        homeHere === null ? NO_PROVIDER_CONFIG : this.deps.readProviderConfig(row.provider, homeHere),
       instructions: instructions?.instructions ?? NO_INSTRUCTIONS,
       approvalMode,
       pendingApprovalMode: null,
