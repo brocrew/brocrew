@@ -4,7 +4,6 @@ import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import { useClientApi } from '../client-provider/injection'
 import type { Provider, ProviderCapabilityMap } from '../../../shared/runtime-ipc'
 import type { ProviderLimitsView } from '../lib/persons-queue'
-import type { ModelLists } from '../lib/model-lists'
 import type { AgentStore } from '../lib/agent-store'
 import { useAttentionSignals } from '../composables/useAttentionSignals'
 import { useLogging } from '../composables/useLogging'
@@ -35,12 +34,11 @@ const props = withDefaults(
     capabilities: ProviderCapabilityMap | null
     warnings: ProviderLimitsView | null
     clock: number
-    lists?: ModelLists
     store?: AgentStore
     toolsNow?: number
     plugins?: PluginsClient
   }>(),
-  { tab: 'providers', lists: undefined, store: undefined, toolsNow: undefined },
+  { tab: 'providers', store: undefined, toolsNow: undefined },
 )
 
 const emit = defineEmits<{
@@ -183,7 +181,6 @@ async function tabKey(event: KeyboardEvent, current: SettingsTab): Promise<void>
         :capabilities="props.capabilities"
         :warnings="props.warnings"
         :clock="props.clock"
-        :lists="props.lists"
         @auth-changed="(profileId) => emit('authChanged', profileId)"
         @usage-moved="emit('usageMoved')"
       />

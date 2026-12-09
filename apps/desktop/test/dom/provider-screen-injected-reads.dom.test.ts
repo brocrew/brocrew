@@ -132,7 +132,6 @@ it('uses injected versions and resources on arrival and focus, then stops after 
   let focused = true
   vi.spyOn(document, 'hasFocus').mockImplementation(() => focused)
   const m = surface(ProvidersScreen, out.api, {
-    descriptors: [out.descriptor],
     capabilities: null,
     warnings: null,
     clock: Date.now(),

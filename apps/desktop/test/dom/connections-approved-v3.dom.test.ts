@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest'
-import { defineComponent, h, ref, type Component } from 'vue'
+import { defineComponent, h, ref } from 'vue'
 import { providerDescriptor, type Provider, type ProviderConnection } from '@brobot2/shared'
-import ProviderCard from '../../src/renderer/src/components/ProviderCard.vue'
+import { ScreenCard } from './the-screens-card'
 import { mount } from './harness'
 import {
   attributedUsageFixtures,
@@ -65,7 +65,7 @@ async function drawer(
   const readings = attributedUsageFixtures(await window.api.runtime.providerUsage())
   const currentProvider = ref(provider)
   const revision = ref(0)
-  const card: Component = ProviderCard
+  const card = ScreenCard
   const readingProps = providerCardReadingProps(readings[provider])
   const m = mount(
     defineComponent({

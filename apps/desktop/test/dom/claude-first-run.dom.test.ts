@@ -3,7 +3,7 @@ import { providerDescriptor } from '@brobot2/shared'
 import type { ModelList } from '../../src/shared/model-choice-contracts'
 import { afterEach, expect, it, vi } from 'vitest'
 import { defineComponent, h, nextTick, reactive } from 'vue'
-import ProviderCard from '../../src/renderer/src/components/ProviderCard.vue'
+import { ScreenCard } from './the-screens-card'
 import { providersBridge } from '../../look/fixtures/providers'
 import { wearTheme } from '../../look/fixtures/themes'
 import { applyTheme } from '../../src/renderer/src/lib/apply-theme'
@@ -160,7 +160,7 @@ function fixture(
     readVersions,
   })
   const m = mount(
-    defineComponent({ setup: () => () => h(ProviderCard, { ...props }) }),
+    defineComponent({ setup: () => () => h(ScreenCard, { ...props }) }),
     {},
     { width: 800, height: 1200 },
   )
@@ -210,7 +210,7 @@ it.each(['classic', 'defined', 'crew-night'] as const)(
     const fixture = defineComponent({
       setup: () => () =>
         h('section', { 'data-on-white': '', style: 'background:var(--panel)' }, [
-          h(ProviderCard, {
+          h(ScreenCard, {
             provider: 'claude',
             descriptor: providerDescriptor('claude'),
             capabilities: null,

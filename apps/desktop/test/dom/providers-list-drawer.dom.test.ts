@@ -6,6 +6,7 @@ import {
   compatibilityConnectionId,
   PROVIDER_DESCRIPTORS,
   type ProviderConnection,
+  type ProviderDescriptor,
 } from '@brobot2/shared'
 import ProvidersScreen from '../../src/renderer/src/components/ProvidersScreen.vue'
 import { CLIENT_PROVIDERS } from '../../src/renderer/src/client-provider/injection'
@@ -42,6 +43,27 @@ const screen = (extra: Record<string, unknown> = {}, width = 1180) =>
     { capabilities: null, warnings: { walls: [], unread: false }, clock: NOW, ...extra },
     { width, height: 900 },
   )
+/** The screen over a client whose catalogue lists these providers. */
+const listing = (providers: readonly ProviderDescriptor[]) => {
+  const client = Object.create(desktopProviderApi, {
+    providerCatalogue: { value: async () => providers },
+  })
+  return mount(
+    defineComponent({
+      setup() {
+        provide(CLIENT_PROVIDERS, client)
+        return () =>
+          h(ProvidersScreen, {
+            capabilities: null,
+            warnings: { walls: [], unread: false },
+            clock: NOW,
+          })
+      },
+    }),
+    {},
+    { width: 1180, height: 900 },
+  )
+}
 const card = (m: Mounted, provider: string) => {
   const found = m.host.querySelector<HTMLElement>(
     `[data-cy="provider-card"][data-provider="${provider}"]`,
@@ -150,7 +172,6 @@ describe('the Providers page holds each provider’s controls on its own card', 
         provide(CLIENT_PROVIDERS, client)
         return () =>
           h(ProvidersScreen, {
-            descriptors: [...PROVIDER_DESCRIPTORS, cedar],
             capabilities: null,
             warnings: { walls: [], unread: false },
             clock: NOW,
@@ -183,17 +204,18 @@ describe('the Providers page holds each provider’s controls on its own card', 
       displayName: 'Lumen',
       debugOnly: true,
     }
-    let m = screen({ descriptors: [experiment, ...PROVIDER_DESCRIPTORS] })
+    const providers = [experiment, ...PROVIDER_DESCRIPTORS]
+    let m = listing(providers)
     await settle()
     expect(ids(m)).toEqual(['claude', 'codex'])
     localStorage.setItem('brobot2.debugMode', 'true')
     m.unmount()
-    m = screen({ descriptors: [experiment, ...PROVIDER_DESCRIPTORS] })
+    m = listing(providers)
     await settle()
     expect(ids(m)).toEqual(['claude', 'codex', 'lumen'])
     localStorage.removeItem('brobot2.debugMode')
     m.unmount()
-    m = screen({ descriptors: [experiment, ...PROVIDER_DESCRIPTORS] })
+    m = listing(providers)
     await settle()
     expect(ids(m)).toEqual(['claude', 'codex'])
   })
@@ -210,7 +232,7 @@ describe('the Providers page holds each provider’s controls on its own card', 
       displayName: 'Fable',
       debugOnly: false,
     }
-    const m = screen({ descriptors: [...PROVIDER_DESCRIPTORS, descriptor] })
+    const m = listing([...PROVIDER_DESCRIPTORS, descriptor])
     await settle()
     expect(m.all('copy-all-sign-ins')).toHaveLength(0)
     expect(card(m, 'fable').textContent).toContain('Fable')
@@ -235,7 +257,7 @@ describe('the Providers page holds each provider’s controls on its own card', 
         manualProbeSuccess: 'Fable is ready to answer.',
       },
     }
-    const m = screen({ descriptors: [descriptor] })
+    const m = listing([descriptor])
     await settle()
     const button = Array.from(card(m, 'fable').querySelectorAll('button')).find(
       (item) => item.textContent?.trim() === 'Check again',

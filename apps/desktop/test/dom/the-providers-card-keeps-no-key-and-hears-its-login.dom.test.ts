@@ -4,8 +4,8 @@ import { compatibilityConnectionId, providerDescriptor } from '@brobot2/shared'
 import { settleDom as settled } from './settle-dom'
 import type { ModelList } from '../../src/shared/model-choice-contracts'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { defineComponent, h, nextTick, ref, type Component } from 'vue'
-import ProviderCard from '../../src/renderer/src/components/ProviderCard.vue'
+import { defineComponent, h, nextTick, ref } from 'vue'
+import { ScreenCard } from './the-screens-card'
 
 import { clockTimeFrom } from '../../src/shared/clock'
 import type { ProviderCondition } from '../../src/shared/provider-limit'
@@ -19,7 +19,6 @@ import {
   type ProviderCapabilityMap,
   type ProviderUsageReading,
 } from '../../src/shared/runtime-ipc'
-import { useKeyAsked } from '../../src/renderer/src/composables/useKeyAsked'
 import { mount, unmountAll, visible, type Mounted } from './harness'
 
 afterEach(unmountAll)
@@ -153,7 +152,7 @@ function theCard(
     name: 'ProviderCardHost',
     setup() {
       return () =>
-        h(ProviderCard as Component, {
+        h(ScreenCard, {
           provider: over.provider ?? 'claude',
           descriptor: providerDescriptor(over.provider ?? 'claude'),
           capabilities: over.capabilities ?? CAPS,
@@ -450,15 +449,14 @@ describe('§3 · 25cca325 · a login notice that lands while a copy is out is no
     reading = SIGNED_IN
     moved.value += 1
     await settled()
-    // ⛔ The sign-in row is not asked while the copy is out — one gesture at a time…
-    expect(runtime.checkProviderAuth.mock.calls).toEqual([[asked]])
-    // …but the key's status is read again at once.
+    // The screen reads the login and the key again at once; the card's own check waits for the copy…
+    expect(runtime.checkProviderAuth.mock.calls).toEqual([[asked], [asked]])
     expect(runtime.apiKeyStatus).toHaveBeenCalledTimes(2)
 
     copy.answer('replaced')
     await settled()
-    // 🔴 …and kept for when it settles: asked once more, and the card is Ready by itself.
-    expect(runtime.checkProviderAuth.mock.calls).toEqual([[asked], [asked]])
+    // 🔴 …and is kept for when it settles: asked once more, and the card is Ready by itself.
+    expect(runtime.checkProviderAuth.mock.calls).toEqual([[asked], [asked], [asked]])
     expect(standingShown(m)).toBe('Ready')
     // The person's own login, named by its tool: BroBot made no sign-in.
     expect(text(rowOf(m, 'Subscription')!.querySelector('.meta')!)).toBe('Subscription · Max plan')
@@ -615,27 +613,6 @@ describe('a saved key this computer can’t read: the card says one true thing',
       expect(noKey.m.host.textContent).toContain('Subscription · Max plan')
     })
   }
-})
-
-describe('the setup window at launch asked for a provider’s key field', () => {
-  it('🔴 that provider’s card takes focus to its key field once it is drawn, and the ask is answered once', async () => {
-    useKeyAsked().value = 'claude'
-    const { m } = theCard()
-    await settled()
-    await new Promise((resolve) => setTimeout(resolve, 20))
-    expect(document.activeElement).toBe(keyInput(m))
-    expect(useKeyAsked().value).toBeNull()
-  })
-
-  it('⛔ the control: another provider’s card leaves focus alone and leaves the ask standing', async () => {
-    useKeyAsked().value = 'codex'
-    const { m } = theCard()
-    await settled()
-    await new Promise((resolve) => setTimeout(resolve, 20))
-    expect(m.all('connection-key-sheet')).toHaveLength(0)
-    expect(useKeyAsked().value).toBe('codex')
-    useKeyAsked().value = null
-  })
 })
 
 /* ================================================================ §5 · the list's spelling */

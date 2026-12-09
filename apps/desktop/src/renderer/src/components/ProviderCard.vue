@@ -2,7 +2,6 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
 import type { ProviderDescriptor } from '@brobot2/shared'
 import { useClientProviders } from '../client-provider/injection'
-import { providerCatalogue } from '../client-provider/catalogue'
 import { PROVIDER_PARTS, type ProviderPart } from '../lib/provider-parts'
 import type {
   CapabilityStatus,
@@ -27,7 +26,6 @@ import { checkRanOutOfTime, COPY_MACHINE_SIGN_IN, signInProblem } from '../lib/c
 import { usageTitle } from '../lib/usage-limit'
 import { useModelLists } from '../composables/useModelLists'
 import type { ProviderSetupSays } from '../lib/provider-setup'
-import { useKeyAsked } from '../composables/useKeyAsked'
 import { useProviderKey } from '../composables/useProviderKey'
 import SignInPanel from './SignInPanel.vue'
 import { createProviderAccess, type ProviderAccess } from '../lib/provider-access'
@@ -49,7 +47,6 @@ import ErrorDetails from './ErrorDetails.vue'
 import ProviderSetupProgress from './ProviderSetupProgress.vue'
 import ProviderConnections from './ProviderConnections.vue'
 import { useFocusKept } from '../composables/useFocusKept'
-import LoadingCards from './LoadingCards.vue'
 import ProviderModelsFold from './ProviderModelsFold.vue'
 import ProviderResourcesPart from './ProviderResourcesPart.vue'
 import ProviderVersionPart from './ProviderVersionPart.vue'
@@ -68,11 +65,10 @@ import ProviderVersionPart from './ProviderVersionPart.vue'
 const props = withDefaults(
   defineProps<{
     setupRequested?: boolean
-    /** The list owns these readings; standalone cards keep their own controller. */
-    access?: ProviderAccess
-    displayName?: string
+    /** The list owns these readings. */
+    access: ProviderAccess
     provider: Provider
-    descriptor?: ProviderDescriptor
+    descriptor: ProviderDescriptor
     capabilities: ProviderCapabilityMap | null
     /** This provider's usage warning, or `null` when it has sent none. */
     limit: ProviderCondition | null
@@ -104,16 +100,14 @@ const props = withDefaults(
      */
     setup?: ProviderSetupSays | null
     /** Reads the program and its version again; resolves once it answered. */
-    readVersions?: () => Promise<void>
+    readVersions: () => Promise<void>
     /** Which parts are open; a part not named is open. */
     open?: Readonly<Partial<Record<ProviderPart, boolean>>>
   }>(),
-  { lists: undefined, setup: undefined, readVersions: undefined, open: undefined },
+  { lists: undefined, setup: undefined, open: undefined },
 )
 
 const client = useClientProviders()
-const catalogue = providerCatalogue(client)
-const catalogueState = catalogue.held
 
 const emit = defineEmits<{
   /** A person pressed a part's heading: fold it, or open it. */
@@ -122,8 +116,6 @@ const emit = defineEmits<{
   reveal: [part: ProviderPart]
   /** A sign-in or a copy settled for this profile: what the window holds about it is old. */
   authChanged: [profileId: string]
-  /** A person pressed Check again: the program and its version are read again with the login. */
-  checkedAgain: []
   /** How many connections the card lists; `null` while that is not known. */
   listed: [count: number | null]
 }>()
@@ -150,7 +142,7 @@ const canSignInAgain = computed(
   () => nativeSignIn.value || props.capabilities?.[props.provider]?.signIn.whileSignedIn === true,
 )
 
-const name = computed(() => props.displayName ?? descriptor.value?.displayName ?? 'Provider')
+const name = computed(() => props.descriptor.displayName)
 
 const partIds = useId()
 const isOpen = (part: ProviderPart): boolean => props.open?.[part] ?? true
@@ -166,14 +158,7 @@ const reprovision = computed(() => props.capabilities?.[props.provider]?.reprovi
 
 /* ------------------------------------------------------------------ status */
 
-const access =
-  props.access ??
-  createProviderAccess(
-    () => props.provider,
-    () => emit('authChanged', DEFAULT_PROFILE_ID),
-    () => client,
-    (pair) => signInFact(pair, client),
-  )
+const access = props.access
 const auth = access.auth
 const connectionKinds = useConnectionKinds(client)
 const subscription = (): string | undefined => connectionKinds.builtIn(props.provider, 'sign-in')
@@ -200,13 +185,8 @@ function noticeSays(text: string | null, warns: boolean, summary?: string): void
 async function aPersonChecksAgain(publishChange = true): Promise<void> {
   const provider = props.provider
   const target = signInAccess
-  const probe = publishChange && descriptor.value?.signIn.manualProbe === true
-  if (props.readVersions === undefined) {
-    emit('checkedAgain')
-    await target.check(probe)
-  } else {
-    await Promise.all([props.readVersions(), target.check(probe)])
-  }
+  const probe = publishChange && props.descriptor.signIn.manualProbe === true
+  await Promise.all([props.readVersions(), target.check(probe)])
   const late = target.unanswered.value
   await access.readDefault()
   if (target.asked().connectionId !== access.asked().connectionId) await access.check()
@@ -216,7 +196,7 @@ async function aPersonChecksAgain(publishChange = true): Promise<void> {
     if (target.auth.value?.state !== 'usable') noticeSays(null, false)
     else
       noticeSays(
-        descriptor.value?.signIn.manualProbeSuccess ?? 'Sign-in works.',
+        props.descriptor.signIn.manualProbeSuccess ?? 'Sign-in works.',
         false,
         'Sign-in works.',
       )
@@ -309,17 +289,7 @@ async function cancelSignIn(): Promise<void> {
   }
 }
 
-const descriptor = computed(
-  () =>
-    props.descriptor ??
-    (catalogueState.value.state === 'answered'
-      ? catalogueState.value.providers.find((item) => item.id === props.provider)
-      : undefined),
-)
-
-const mark = computed(
-  () => props.capabilities?.[props.provider]?.mark ?? descriptor.value!.capabilities.mark,
-)
+const mark = computed(() => props.descriptor.capabilities.mark)
 
 const standing = computed(() =>
   providerStanding({
@@ -341,7 +311,7 @@ const apiKey = useProviderKey(
   () => props.provider,
   () => name.value,
 )
-const { authHint, keyBusy, keyEditing, keyStatus, keyHasFocus, readKey } = apiKey
+const { authHint, keyBusy, keyEditing, keyStatus, keyHasFocus } = apiKey
 
 /* ------------------------------------------------------------------ models */
 
@@ -461,31 +431,12 @@ function addKeyInstead(): void {
   connections.value?.addKey()
 }
 
-/** The setup window at launch asked for this provider's key field: go to it once it is drawn. */
-const keyAsked = useKeyAsked()
-watch(
-  [keyAsked, () => keyStatus.value !== null],
-  ([asked, read]) => {
-    if (asked !== props.provider || !read) return
-    keyAsked.value = null
-    connections.value?.showKey()
-  },
-  { immediate: true, flush: 'post' },
-)
-
-async function readOwnAccess(): Promise<void> {
-  await readKey()
-  await access.readDefault()
-  if (signInAccess.asked().connectionId !== access.asked().connectionId) await access.check()
-}
-
 /**
  * The list asks about the connection it reads, so the sign-in is asked here only when it is another
  * one, or when a sign-in under way has to be asked again once it ends.
  */
 function checkSignIn(): void {
   if (
-    props.access === undefined ||
     authBusy.value !== 'idle' ||
     signInAccess.asked().connectionId !== access.asked().connectionId
   )
@@ -493,22 +444,10 @@ function checkSignIn(): void {
 }
 
 /** ⚑ The provider said its login moved (a key, a sign-in, a copy): ask again. */
-watch(
-  () => props.loginMoved,
-  () => {
-    checkSignIn()
-    if (props.access === undefined) {
-      void readOwnAccess()
-    }
-  },
-)
+watch(() => props.loginMoved, checkSignIn)
 
 onMounted(() => {
-  if (props.descriptor === undefined) void catalogue.read()
   checkSignIn()
-  if (props.access === undefined) {
-    void readOwnAccess()
-  }
   if (!programMissing.value) void lists.value.read(props.provider, undefined, { once: true })
 })
 watch(programMissing, (missing) => {
@@ -550,13 +489,7 @@ defineExpose({ beginSetup })
 </script>
 
 <template>
-  <article
-    v-if="descriptor"
-    ref="cardRoot"
-    class="card"
-    data-cy="provider-card"
-    :data-provider="props.provider"
-  >
+  <article ref="cardRoot" class="card" data-cy="provider-card" :data-provider="props.provider">
     <!-- The provider's own facts: its program, not any connection's. -->
     <header class="provider-zone">
       <div class="provider-id">
@@ -899,18 +832,6 @@ defineExpose({ beginSetup })
       />
     </ProviderDetailsSheet>
   </article>
-  <LoadingCards v-else-if="catalogueState.state === 'loading'" :count="1" />
-  <div v-else data-cy="provider-catalogue-status" role="status">
-    {{
-      catalogueState.state === 'unread'
-        ? "Couldn't load providers."
-        : 'This provider is not available.'
-    }}
-    <button v-if="catalogueState.state === 'unread'" type="button" @click="catalogue.read()">
-      Try again
-    </button>
-    <ErrorDetails v-if="catalogueState.state === 'unread'" :detail="catalogueState.why" />
-  </div>
 </template>
 
 <style scoped src="./ProviderCard.css"></style>

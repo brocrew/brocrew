@@ -3,7 +3,6 @@ import { settleTicks } from '../helpers/test-timing'
 import { defineComponent, h, nextTick, provide, reactive } from 'vue'
 import { PROVIDER_DESCRIPTORS, type ProviderDescriptor } from '@brobot2/shared'
 import type { Provider, RuntimeBridge } from '../../src/shared/runtime-ipc'
-import { useKeyAsked } from '../../src/renderer/src/composables/useKeyAsked'
 import type { ClientProviderApi } from '../../src/shared/client-provider-api'
 import { CLIENT_PROVIDERS } from '../../src/renderer/src/client-provider/injection'
 import { asClient, desktopClient } from '../lib/desktop-client'
@@ -19,18 +18,15 @@ import { mount, unmountAll } from './harness'
 const settle = (): Promise<void> =>
   settleTicks(nextTick, { rounds: 6, timerMs: 0, tickFirst: true })
 beforeEach(() => {
-  useKeyAsked().value = null
   providersBridge()
 })
 afterEach(() => {
   unmountAll()
-  useKeyAsked().value = null
   Reflect.deleteProperty(window, 'api')
 })
 
 type ScreenProps = {
   setupProvider?: Provider | null
-  descriptors?: readonly ProviderDescriptor[]
 }
 
 function screen(api: ClientProviderApi, props: ScreenProps = {}) {
@@ -205,28 +201,6 @@ it('uses the latest setup request made during catalogue loading', async () => {
   expect(on(m, 'provider-inline-setup')).toBe('codex')
 })
 
-it('lets a later key request select and focus its actual field after catalogue readiness', async () => {
-  const catalogue = deferredCatalogue()
-  const m = screen(
-    {
-      ...client(),
-      providerCatalogue: catalogue.read,
-      apiKeyStatus: async ({ provider }) => ({ provider, set: false, setAt: null, inUse: false }),
-    },
-    { setupProvider: 'codex' },
-  )
-  await settle()
-  useKeyAsked().value = 'codex'
-  await settle()
-  useKeyAsked().value = 'claude'
-  await settle()
-  catalogue.answer(suppliedProviders)
-  await settle()
-  expect(on(m, 'provider-key-input')).toBe('claude')
-  expect(useKeyAsked().value).toBeNull()
-  expect(document.activeElement).toBe(m.q('provider-key-input'))
-})
-
 it('fulfills the current setup request after an unread catalogue is retried', async () => {
   const catalogue = deferredCatalogue()
   const read = vi
@@ -262,28 +236,6 @@ it('retains a one-shot setup request through the parent prop cleanup before the 
   catalogue.answer(suppliedProviders)
   await settle()
   expect(on(m, 'provider-inline-setup')).toBe('claude')
-})
-
-it('keeps a newer manual choice and close ahead of the earlier catalogue continuation', async () => {
-  const catalogue = deferredCatalogue()
-  const props = reactive<ScreenProps>({ setupProvider: 'claude' })
-  const m = screen({ ...client(), providerCatalogue: catalogue.read }, props)
-  await settle()
-  props.descriptors = suppliedProviders
-  await settle()
-  expect(on(m, 'provider-inline-setup')).toBe('claude')
-  const cancel = [...m.q('provider-inline-setup').querySelectorAll('button')].find(
-    (one) => one.textContent?.trim() === 'Cancel',
-  )!
-  cancel.click()
-  await settle()
-  expect(m.all('provider-inline-setup')).toHaveLength(0)
-  catalogue.answer(suppliedProviders)
-  await settle()
-  expect(m.all('provider-inline-setup')).toHaveLength(0)
-  props.descriptors = undefined
-  await settle()
-  expect(m.all('provider-inline-setup')).toHaveLength(0)
 })
 
 it('disposes selection ownership before an unmounted screen catalogue answers', async () => {

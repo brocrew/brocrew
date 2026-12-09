@@ -105,6 +105,7 @@ async function card(width = 1100, subscription = true, listed = true) {
     provider: 'claude' as const,
     descriptor: providerDescriptor('claude'),
     access,
+    readVersions: async () => {},
     capabilities: CAPABILITY_FIXTURE,
     ...providerCardReadingProps([]),
     limit: null,

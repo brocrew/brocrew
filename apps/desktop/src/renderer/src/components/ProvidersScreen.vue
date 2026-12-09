@@ -18,18 +18,15 @@ import type {
   ProviderVersion,
 } from '../../../shared/runtime-ipc'
 import { DEFAULT_PROFILE_ID } from '../../../shared/runtime-ipc'
-import type { ProviderDescriptor } from '@brobot2/shared'
 import { useVisibleProviders } from '../composables/useVisibleProviders'
 import { useClientProviders } from '../client-provider/injection'
 import { providerCatalogue } from '../client-provider/catalogue'
-import { useKeyAsked } from '../composables/useKeyAsked'
 import { useProviderUsage } from '../composables/useProviderUsage'
 import { useModelLists } from '../composables/useModelLists'
 import { createProviderAccess } from '../lib/provider-access'
 import { signInFact } from '../composables/useProfileSignIn'
 import { useSettledLimits } from '../composables/useSettledLimits'
 import type { ProviderLimitsView } from '../lib/persons-queue'
-import type { ModelLists } from '../lib/model-lists'
 import { readableError } from '../lib/session-record'
 import { useMinuteClock } from '../composables/useMinuteClock'
 import { usePersistentToggle } from '../composables/usePersistentToggle'
@@ -63,19 +60,13 @@ import ErrorDetails from './ErrorDetails.vue'
  *   when nobody is looking: the CPU fix this follows must not be undone by a screen left open.
  * - **Notices**: `onProvidersChanged` while mounted, unsubscribed on unmount.
  */
-const props = withDefaults(
-  defineProps<{
-    /** Registry injection for preview and provider-extension controls. */
-    descriptors?: readonly ProviderDescriptor[]
-    capabilities: ProviderCapabilityMap | null
-    /** The usage warnings — the queue's own view of the walls; `null` before the first look. */
-    warnings: ProviderLimitsView | null
-    clock: number
-    lists?: ModelLists
-    setupProvider?: Provider | null
-  }>(),
-  { lists: undefined },
-)
+const props = defineProps<{
+  capabilities: ProviderCapabilityMap | null
+  /** The usage warnings — the queue's own view of the walls; `null` before the first look. */
+  warnings: ProviderLimitsView | null
+  clock: number
+  setupProvider?: Provider | null
+}>()
 
 const emit = defineEmits<{
   authChanged: [profileId: string]
@@ -86,14 +77,12 @@ const emit = defineEmits<{
 const client = useClientProviders()
 const catalogue = providerCatalogue(client)
 const catalogueState = catalogue.held
-const descriptors = useVisibleProviders(
-  () =>
-    props.descriptors ??
-    (catalogueState.value.state === 'answered' ? catalogueState.value.providers : []),
+const descriptors = useVisibleProviders(() =>
+  catalogueState.value.state === 'answered' ? catalogueState.value.providers : [],
 )
 const providers = computed(() => descriptors.value.map((descriptor) => descriptor.id as Provider))
 const accesses = new Map<Provider, ReturnType<typeof createProviderAccess>>()
-const modelLists = computed(() => props.lists ?? useModelLists(client))
+const modelLists = useModelLists(client)
 function accessFor(provider: Provider) {
   let access = accesses.get(provider)
   if (!access) {
@@ -129,7 +118,7 @@ function readAccess(provider: Provider): Promise<void> {
 function readVisibleAccess(): void {
   for (const provider of providers.value) {
     readAccess(provider)
-    void modelLists.value.read(provider, undefined, { once: true })
+    void modelLists.read(provider, undefined, { once: true })
   }
 }
 const surface = ref<HTMLElement | null>(null)
@@ -165,16 +154,6 @@ watch(
   (provider) => {
     if (!provider) return
     pendingEntry = { provider, setup: true }
-    fulfillPendingEntry()
-  },
-  { immediate: true },
-)
-const keyAsked = useKeyAsked()
-watch(
-  keyAsked,
-  (provider) => {
-    if (!provider) return
-    pendingEntry = { provider, setup: false }
     fulfillPendingEntry()
   },
   { immediate: true },
@@ -285,7 +264,7 @@ let stopListening: (() => void) | null = null
 
 onMounted(() => {
   mounted = true
-  if (props.descriptors === undefined) void catalogue.read()
+  void catalogue.read()
   void readVersions()
   readVisibleAccess()
   stopListening = client.onProvidersChanged((message) => {
@@ -367,7 +346,7 @@ const tiles = computed(() =>
     return {
       provider,
       name: descriptor.displayName,
-      mark: props.capabilities?.[provider]?.mark ?? descriptor.capabilities.mark,
+      mark: descriptor.capabilities.mark,
       ...tileSays(provider),
     }
   }),
@@ -403,12 +382,9 @@ watch(
         </p>
       </header>
 
-      <LoadingCards
-        v-if="props.descriptors === undefined && catalogueState.state === 'loading'"
-        :count="3"
-      />
+      <LoadingCards v-if="catalogueState.state === 'loading'" :count="3" />
       <p
-        v-else-if="props.descriptors === undefined && catalogueState.state === 'unread'"
+        v-else-if="catalogueState.state === 'unread'"
         data-cy="provider-catalogue-status"
         role="status"
       >
@@ -418,10 +394,7 @@ watch(
       <p v-else-if="descriptors.length === 0" data-cy="provider-catalogue-empty" role="status">
         No providers are available.
       </p>
-      <ErrorDetails
-        v-if="props.descriptors === undefined && catalogueState.state === 'unread'"
-        :detail="catalogueState.why"
-      />
+      <ErrorDetails v-if="catalogueState.state === 'unread'" :detail="catalogueState.why" />
       <ProviderTiles
         v-if="descriptors.length > 1"
         :tiles="tiles"
@@ -436,7 +409,6 @@ watch(
           :key="descriptor.id"
           :provider="descriptor.id as Provider"
           :descriptor="descriptor"
-          :display-name="descriptor.displayName"
           :access="accessFor(descriptor.id as Provider)"
           :setup-requested="setupAsked === descriptor.id"
           :capabilities="props.capabilities"
@@ -451,13 +423,11 @@ watch(
           :resources-paused="!looking"
           :resources-error="resourcesError"
           :login-moved="loginMoved[descriptor.id as Provider] ?? 0"
-          :lists="props.lists"
           :open="open"
           @toggle="(part) => (openParts[part].value = !openParts[part].value)"
           @reveal="(part) => (openParts[part].value = true)"
           @auth-changed="(profileId) => emit('authChanged', profileId)"
           :read-versions="readVersions"
-          @checked-again="readVersions"
           @listed="(count) => (listed = { ...listed, [descriptor.id]: count })"
         />
       </div>

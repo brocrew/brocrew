@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { defineComponent, h, nextTick, ref, type Component } from 'vue'
-import { PROVIDER_DESCRIPTORS, type Provider, type ProviderConnection } from '@brobot2/shared'
+import type { Provider, ProviderConnection } from '@brobot2/shared'
 import ProvidersScreen from '../../src/renderer/src/components/ProvidersScreen.vue'
 import ProviderConnections from '../../src/renderer/src/components/ProviderConnections.vue'
 import type { ProvidersChangedMessage } from '../../src/shared/runtime-ipc'
@@ -273,10 +273,6 @@ for (const provider of ['claude', 'codex'] as const) {
       capabilities: null,
       warnings: null,
       clock: Date.now(),
-      descriptors: PROVIDER_DESCRIPTORS.map((row) => ({
-        ...row,
-        displayName: row.id === 'claude' ? 'Fern' : 'Birch',
-      })),
     })
     await settle()
     editSelected(m, selected)

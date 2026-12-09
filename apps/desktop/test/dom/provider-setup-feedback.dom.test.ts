@@ -3,7 +3,7 @@ import { createModelLists } from '../lib/provider-launch-fixture'
 import { providerDescriptor } from '@brobot2/shared'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, h, nextTick, reactive, ref } from 'vue'
-import ProviderCard from '../../src/renderer/src/components/ProviderCard.vue'
+import { ScreenCard } from './the-screens-card'
 
 import {
   limitsDisplayWords,
@@ -148,7 +148,7 @@ function card(provider: Provider = 'claude', initial: AuthState = ABSENT, setupR
   })
   // A card is a size container: it takes its width from the block around it, as on the page.
   const host = defineComponent({
-    setup: () => () => h('div', { style: 'width:100%' }, [h(ProviderCard, { ...props })]),
+    setup: () => () => h('div', { style: 'width:100%' }, [h(ScreenCard, { ...props })]),
   })
   const m = mount(host, {}, { width: 760, height: 1400 })
   return { m, auth, runtime, props, copied }

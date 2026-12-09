@@ -7,7 +7,7 @@ import { providerDescriptor } from '@brobot2/shared'
 import type { ClientProviderApi } from '../../src/shared/client-provider-api'
 import type { ApiKeyStatus, ProviderVersion } from '../../src/shared/runtime-ipc'
 import { CLIENT_PROVIDERS } from '../../src/renderer/src/client-provider/injection'
-import ProviderCard from '../../src/renderer/src/components/ProviderCard.vue'
+import { ScreenCard } from './the-screens-card'
 import ModelPicker from '../../src/renderer/src/components/ModelPicker.vue'
 import type { ModelList } from '../../src/shared/model-choice-contracts'
 import { useModelLists } from '../../src/renderer/src/composables/useModelLists'
@@ -161,7 +161,7 @@ function card(models: ModelList['models'] = []) {
     defineComponent({
       setup() {
         provide(CLIENT_PROVIDERS, asClient(api))
-        return () => h(ProviderCard, props)
+        return () => h(ScreenCard, props)
       },
     }),
     {},

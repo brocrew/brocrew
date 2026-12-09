@@ -3,7 +3,7 @@ import { providerDescriptor } from '@brobot2/shared'
 import { afterEach, describe, expect, it } from 'vitest'
 import { defineComponent, h, nextTick, reactive } from 'vue'
 import KeptRules from '../../src/renderer/src/components/KeptRules.vue'
-import ProviderCard from '../../src/renderer/src/components/ProviderCard.vue'
+import { ScreenCard } from './the-screens-card'
 
 import { PROVIDER_PARTS, type ProviderPart } from '../../src/renderer/src/lib/provider-parts'
 import { providersBridge } from '../../look/fixtures/providers'
@@ -76,7 +76,7 @@ async function card(over: Record<string, unknown> = {}) {
   const Parent = defineComponent({
     setup: () => () =>
       h('div', { style: 'width:100%' }, [
-        h(ProviderCard as never, {
+        h(ScreenCard, {
           provider: 'claude',
           descriptor: providerDescriptor('claude'),
           capabilities: CAPABILITY_FIXTURE,

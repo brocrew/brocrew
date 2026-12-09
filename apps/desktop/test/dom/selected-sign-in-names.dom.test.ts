@@ -13,7 +13,7 @@ import { DEFAULT_PROFILE_ID } from '../../src/shared/runtime-ipc'
 import type { ClientProviderApi } from '../../src/shared/client-provider-api'
 import { CLIENT_PROVIDERS } from '../../src/renderer/src/client-provider/injection'
 import { asClient, desktopClient } from '../lib/desktop-client'
-import ProviderCard from '../../src/renderer/src/components/ProviderCard.vue'
+import { ScreenCard } from './the-screens-card'
 import NewConversation from '../../src/renderer/src/components/NewConversation.vue'
 import ConversationPane from '../../src/renderer/src/components/ConversationPane.vue'
 import SignInPanel from '../../src/renderer/src/components/SignInPanel.vue'
@@ -100,7 +100,8 @@ function selected(name = 'Fern', state: AuthState = absent) {
     () => undefined,
   )
   signInFact({ provider: 'claude', profileId: DEFAULT_PROFILE_ID }, api).auth = state
-  return { api, transport, descriptors, raw, rawAuth }
+  const descriptor = (provider: Provider) => descriptors.find((one) => one.id === provider)!
+  return { api, transport, descriptors, descriptor, raw, rawAuth }
 }
 
 function ancestor(component: Component, props: Record<string, unknown>, api: ClientProviderApi) {
@@ -136,8 +137,8 @@ async function caller(
   out: ReturnType<typeof selected>,
 ): Promise<{ m: Mounted; props: Record<string, unknown> }> {
   if (kind === 'card') {
-    const props = reactive(cardProps())
-    return { m: ancestor(ProviderCard, props, out.api), props }
+    const props = reactive({ ...cardProps(), descriptor: out.descriptor('claude') })
+    return { m: ancestor(ScreenCard, props, out.api), props }
   }
   if (kind === 'launcher') {
     const props = reactive({
@@ -283,7 +284,7 @@ it('the card passes its explicitly supplied descriptor name to its nested panel'
     ...cardProps(),
     descriptor: { ...providerDescriptor('claude'), displayName: 'Explicit Willow' },
   })
-  const m = ancestor(ProviderCard, props, out.api)
+  const m = ancestor(ScreenCard, props, out.api)
   await settle()
   expect(m.q('sign-in-heading').textContent).toBe('Sign in to use Explicit Willow with this agent')
   props.descriptor = { ...props.descriptor, displayName: 'Later Rowan' }
@@ -298,6 +299,7 @@ it('updates a real card heading when the live provider key changes', async () =>
   await settle()
   expect(m.q('sign-in-heading').textContent).toBe('Sign in to use Fern with this agent')
   props.provider = 'codex'
+  props.descriptor = out.descriptor('codex')
   await settle()
   expect(m.q('sign-in-heading').textContent).toBe('Sign in to use Birch with this agent')
   expect(m.q('sign-in-reason').textContent).toBe('Sign-in expired.')

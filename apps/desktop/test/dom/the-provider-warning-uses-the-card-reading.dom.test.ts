@@ -2,8 +2,8 @@ import { providerConnectionFixtures } from '../../look/fixtures/providers'
 import { createModelLists } from '../lib/provider-launch-fixture'
 import { compatibilityConnectionId, providerDescriptor } from '@brobot2/shared'
 import { afterEach, expect, it } from 'vitest'
-import { defineComponent, h, nextTick, reactive, type Component } from 'vue'
-import ProviderCard from '../../src/renderer/src/components/ProviderCard.vue'
+import { defineComponent, h, nextTick, reactive } from 'vue'
+import { ScreenCard } from './the-screens-card'
 
 import {
   providerConditions,
@@ -117,7 +117,7 @@ function card(usedPercent: number, resetsAt: number, warningUsed: number | null)
       apiKeyStatus: async () => ({ provider: 'claude', set: false, setAt: null, inUse: false }),
     },
   }
-  const host = defineComponent({ setup: () => () => h(ProviderCard as Component, props) })
+  const host = defineComponent({ setup: () => () => h(ScreenCard, props) })
   return { m: mount(host, {}, { width: 760, height: 1400 }), props }
 }
 

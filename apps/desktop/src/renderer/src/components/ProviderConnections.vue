@@ -346,25 +346,7 @@ watch(
   },
   { flush: 'post' },
 )
-/** Goes to the provider's key: its field when there is none, else its connection's actions. */
-function showKey(): void {
-  if (builtInFree.value) {
-    openKeySheet()
-    return
-  }
-  chosenId.value = builtInKey.value
-  // After the dialog layer has given focus back to what opened it.
-  void nextTick(() =>
-    setTimeout(() => {
-      const part = root.value?.querySelector<HTMLElement>(
-        '.pane:not(.away) [data-cy="provider-key"]',
-      )
-      part?.scrollIntoView({ block: 'center' })
-      part?.querySelector<HTMLElement>('.part-body button:not(:disabled)')?.focus()
-    }, 0),
-  )
-}
-defineExpose({ showKey, addKey: openKeySheet })
+defineExpose({ addKey: openKeySheet })
 function menuKey(event: KeyboardEvent): void {
   if (!menuOpen.value) return
   const by = event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0

@@ -127,6 +127,7 @@ async function drawer(provider: Provider, options: Options = {}) {
     provider,
     descriptor: providerDescriptor(provider),
     access: overview,
+    readVersions: async () => {},
     capabilities,
     ...providerCardReadingProps(options.readings ?? []),
     limit: options.limit ?? null,

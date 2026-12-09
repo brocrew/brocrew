@@ -2,10 +2,10 @@ import { settleTicks } from '../helpers/test-timing'
 import { compatibilityConnectionId, providerDescriptor } from '@brobot2/shared'
 import type { ModelList } from '../../src/shared/model-choice-contracts'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { defineComponent, h, nextTick, reactive, type Component } from 'vue'
+import { defineComponent, h, nextTick, reactive } from 'vue'
 import type { Provider, ProviderConnection } from '@brobot2/shared'
 import { DEFAULT_PROFILE_ID } from '../../src/shared/runtime-ipc'
-import ProviderCard from '../../src/renderer/src/components/ProviderCard.vue'
+import { ScreenCard } from './the-screens-card'
 
 import { providersBridge } from '../../look/fixtures/providers'
 import { mount, unmountAll } from './harness'
@@ -50,7 +50,7 @@ function card(read: () => Promise<readonly ProviderConnection[]>) {
   })
   const component = defineComponent({
     setup: () => () =>
-      h(ProviderCard as Component, {
+      h(ScreenCard, {
         ...props,
         descriptor: providerDescriptor(props.provider),
       }),
@@ -270,18 +270,16 @@ it('clears the previous metadata when the recheck identifies a different account
   const pending = held<ProviderConnection[]>()
   let refreshing = false
   let account = 'first@example.test'
-  window.api.runtime.checkProviderAuth = async () => ({
-    state: 'usable',
-    login: 'account',
-    account,
-    expiresAt: null,
-  })
+  window.api.runtime.checkProviderAuth = async () => {
+    // Once the recheck names another account, the list's next read stays out until answered.
+    refreshing = account !== 'first@example.test'
+    return { state: 'usable', login: 'account', account, expiresAt: null }
+  }
   const { m, props } = card(() =>
     refreshing ? pending.promise : Promise.resolve(rows('claude', 'Previous account')),
   )
   await settle()
   expect(m.q('provider-connection').textContent).toContain('Previous account')
-  refreshing = true
   account = 'second@example.test'
   props.loginMoved++
   await settle()

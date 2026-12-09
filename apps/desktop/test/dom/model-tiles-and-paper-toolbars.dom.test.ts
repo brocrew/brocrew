@@ -4,7 +4,7 @@ import type { ModelList } from '../../src/shared/model-choice-contracts'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
 import { defineComponent, h } from 'vue'
-import ProviderCard from '../../src/renderer/src/components/ProviderCard.vue'
+import { ScreenCard } from './the-screens-card'
 import DocumentBody from '../../src/renderer/src/components/DocumentBody.vue'
 import DiffBody from '../../src/renderer/src/components/DiffBody.vue'
 import { providersBridge } from '../../look/fixtures/providers'
@@ -119,7 +119,7 @@ async function card(theme: Look, provider: Provider) {
   const fixture = defineComponent({
     setup: () => () =>
       h('section', { 'data-chat-theme': 'light' }, [
-        h(ProviderCard, {
+        h(ScreenCard, {
           provider,
           descriptor: providerDescriptor(provider),
           capabilities: null,

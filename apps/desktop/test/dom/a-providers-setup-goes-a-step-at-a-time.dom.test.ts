@@ -5,10 +5,9 @@ import { compatibilityConnectionId, providerDescriptor } from '@brobot2/shared'
 import { memoryStorage } from './memory-storage'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { page } from 'vitest/browser'
-import { nextTick, type Component } from 'vue'
-import ProviderCard from '../../src/renderer/src/components/ProviderCard.vue'
+import { nextTick } from 'vue'
+import { ScreenCard } from './the-screens-card'
 import ProviderSetupAtLaunch from '../../src/renderer/src/components/ProviderSetupAtLaunch.vue'
-import { useKeyAsked } from '../../src/renderer/src/composables/useKeyAsked'
 import { forgetProfileSignIns } from '../../src/renderer/src/composables/useProfileSignIn'
 
 import { usePersonsQueue } from '../../src/renderer/src/lib/persons-queue'
@@ -72,7 +71,6 @@ beforeEach(async () => {
 })
 
 afterEach(async () => {
-  useKeyAsked().value = null
   unmountAll()
   usePersonsQueue().forget()
   forgetProfileSignIns()
@@ -238,7 +236,7 @@ describe('§8 · the Providers card’s Set up opens it', () => {
     )
     const readVersions = vi.fn(async () => undefined)
     const m = mount(
-      ProviderCard as Component,
+      ScreenCard,
       {
         provider: 'claude',
         descriptor: providerDescriptor('claude'),

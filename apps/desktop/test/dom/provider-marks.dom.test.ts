@@ -83,34 +83,11 @@ describe('provider marks beside the provider name', () => {
     ).toHaveLength(2)
   })
 
-  it('keeps an answered capability mark ahead of the descriptor', async () => {
-    const declared = allProviderCapabilities()
-    const head = await drawerHead({
-      ...declared,
-      codex: { ...declared.codex, mark: { state: 'available', kind: 'letter' } },
-    })
-    const mark = head.querySelector('[data-provider-mark="codex"]')!
-    expect(mark.textContent).toBe('C')
-    expect(mark.querySelectorAll('img')).toHaveLength(0)
-  })
-
   it('does not infer artwork from an unknown provider id without supplied visual facts', () => {
     const view = mount(ProviderMark, { provider: 'fictional-native-id', name: 'Fable' })
     const mark = view.host.querySelector('[data-provider-mark="fictional-native-id"]')!
     expect(mark.textContent?.trim()).toBe('')
     expect(mark.querySelectorAll('img')).toHaveLength(0)
-  })
-
-  it('falls back to the descriptor mark when an older capability map has no mark', async () => {
-    const complete = allProviderCapabilities()
-    const head = await drawerHead({
-      ...complete,
-      codex: { ...complete.codex, mark: undefined },
-    } as unknown as ProviderCapabilityMap)
-    expect(head.querySelector('h2')?.textContent).toBe('Codex')
-    expect(
-      head.querySelector('[data-provider-mark="codex"]')?.querySelectorAll('img'),
-    ).toHaveLength(2)
   })
 
   it('draws supplied artwork for an opaque fictional provider id', () => {

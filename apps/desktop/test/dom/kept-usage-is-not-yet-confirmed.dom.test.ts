@@ -4,7 +4,7 @@ import { compatibilityConnectionId, providerDescriptor } from '@brobot2/shared'
 import type { ModelList } from '../../src/shared/model-choice-contracts'
 import { afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { nextTick } from 'vue'
-import ProviderCard from '../../src/renderer/src/components/ProviderCard.vue'
+import { ScreenCard } from './the-screens-card'
 import WaitingOnYou from '../../src/renderer/src/components/WaitingOnYou.vue'
 
 import { usePersonsQueue } from '../../src/renderer/src/lib/persons-queue'
@@ -163,7 +163,7 @@ async function provider(now: number, usage: Usage, confirmed = false): Promise<M
     deleteHandAddedModel: async () => [],
   }))
   const m = mount(
-    ProviderCard,
+    ScreenCard,
     {
       provider: 'claude',
       descriptor: providerDescriptor('claude'),

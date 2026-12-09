@@ -58,6 +58,7 @@ function fixture() {
       () => raw,
       () => undefined,
     ),
+    providerCatalogue: async () => [{ ...providerDescriptor('claude'), displayName: 'Fern' }],
     providerSetup: vi.fn<RuntimeBridge['providerSetup']>(async function (this: object) {
       expect(this).toBe(api)
       return selected
@@ -77,7 +78,6 @@ function fixture() {
 }
 
 const screenProps = () => ({
-  descriptors: [{ ...providerDescriptor('claude'), displayName: 'Fern' }],
   capabilities: caps,
   warnings: null,
   clock: Date.now(),
