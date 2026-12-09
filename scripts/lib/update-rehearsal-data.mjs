@@ -94,6 +94,13 @@ export async function aConversation(cdp, { answerARefusal = false } = {}) {
  * is typed, not saved through the bridge: the window's own book is what it writes at quit.
  */
 export async function makeData(cdp, { say }) {
+  // A fresh workspace opens Providers once its launch check has read the providers, and that opens
+  // over whatever was pressed before it. So the window is let to get there first, as a person lets it.
+  await until(
+    () => cdp.evaluate(`return document.querySelector('[data-cy="providers-screen"]') !== null`),
+    90_000,
+    500,
+  )
   await saveRehearsalCodexKey(cdp)
   say('the fictional Codex key is saved and usable')
   await press(cdp, '[data-cy="new-conversation"]')
@@ -105,7 +112,15 @@ export async function makeData(cdp, { say }) {
       500,
     ))
   ) {
-    throw new Error('the launcher shows no message box to type a draft into')
+    // What the window shows instead, so a rehearsal that stops here says why.
+    const shown = await cdp
+      .evaluate(
+        `return JSON.stringify({ cy: [...new Set([...document.querySelectorAll('[data-cy]')].map((one) => one.getAttribute('data-cy')))].slice(0, 60), text: document.body.innerText.replace(/\\s+/g, ' ').slice(0, 600) })`,
+      )
+      .catch((error) => `could not be read: ${String(error)}`)
+    throw new Error(
+      `the launcher shows no message box to type a draft into; the window shows ${shown}`,
+    )
   }
   await press(cdp, input)
   await cdp.send('Input.insertText', { text: THE_DRAFT })
