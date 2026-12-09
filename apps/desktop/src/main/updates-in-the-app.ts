@@ -182,8 +182,12 @@ export function startUpdates(options: {
     userData,
     otherDataFolder(userData, defaultDataFolder(app.getPath('appData'))) === null,
   )
-  app.on('quit', () => {
-    if (!installOnTheWayOut || updater === null) return
+  let installerStarted = false
+  // Started once our own shutdown is done, not from Electron's `quit`: a slow Electron exit is
+  // stopped by the last-resort closer before that event, and no installer would ever start.
+  const startTheInstallerOnce = (): void => {
+    if (!installOnTheWayOut || updater === null || installerStarted) return
+    installerStarted = true
     const theInstallersWayBack = (): void => void (updater as BaseUpdater).install(true, true)
     if (wayBack.on === 'the-default-workspace' || installer === null) {
       theInstallersWayBack()
@@ -199,7 +203,8 @@ export function startUpdates(options: {
       console.error(`updates: ${String(error)}; the installer starts BroCrew again instead`)
       theInstallersWayBack()
     }
-  })
+  }
+  app.on('quit', startTheInstallerOnce)
 
   const updates = createUpdates({
     updateNow: process.platform === 'darwin',
@@ -333,6 +338,7 @@ export function startUpdates(options: {
     workspaceUpdates,
     finishQuit: () => {
       if (workspaceUpdates.finishQuit()) return true
+      startTheInstallerOnce()
       if (!nativeInstallOnQuit) return false
       installNative()
       return true
