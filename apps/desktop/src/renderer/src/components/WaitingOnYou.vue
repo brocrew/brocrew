@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, ref, useId, watch } from 'vue'
 import type { AgentIdentities } from '../../../shared/runtime-ipc'
 import { providersNotChosenIn } from '../lib/agent-store'
 import type { WaitingList } from '../lib/lists-behind'
@@ -8,6 +8,7 @@ import { homeAttention, permissionsIntro, type HomeAttention } from '../lib/home
 import { isAnApproval, stopKey, usePersonsQueue } from '../lib/persons-queue'
 import { bandSays, usageTitle } from '../lib/usage-limit'
 import { limitsDisplayLabel, limitsDisplayWords } from '../lib/limits-display'
+import { moveHorizontalTab } from '../lib/tab-stops'
 import { usePersistentChoice } from '../composables/usePersistentToggle'
 import type { AttentionDecision, AttentionRequest } from '../lib/attention'
 import AttentionQueue from './AttentionQueue.vue'
@@ -332,6 +333,7 @@ watch(held, (count) => {
 })
 
 const list = ref<HTMLElement | null>(null)
+const id = useId()
 watch(sort, () => {
   look()
   list.value?.scrollTo({ top: 0 })
@@ -456,15 +458,19 @@ const stillReading = (pill: Pill): boolean =>
       </div>
       <div class="pills" role="tablist" aria-label="What is waiting on you">
         <button
-          v-for="pill in PILLS"
+          v-for="(pill, index) in PILLS"
           :key="pill.id"
+          :id="`${id}-tab-${pill.id}`"
           type="button"
           role="tab"
           class="pill"
           :class="{ zero: owed[pill.id] === 0 }"
           :aria-selected="pill.id === shown"
+          :aria-controls="`${id}-panel`"
+          :tabindex="pill.id === shown ? 0 : -1"
           :data-cy="`waiting-pill-${pill.id}`"
           @click="pick(pill.id)"
+          @keydown="moveHorizontalTab($event, index)"
         >
           <span class="count" :data-cy="`waiting-pill-count-${pill.id}`">{{
             (short[pill.id] || stillReading(pill.id)) && owed[pill.id] === 0 ? '' : owed[pill.id]
@@ -474,7 +480,14 @@ const stillReading = (pill: Pill): boolean =>
       </div>
     </header>
 
-    <div ref="list" class="attention-list" role="tabpanel" :data-list="shown">
+    <div
+      ref="list"
+      :id="`${id}-panel`"
+      class="attention-list"
+      role="tabpanel"
+      :aria-labelledby="`${id}-tab-${shown}`"
+      :data-list="shown"
+    >
       <div class="list-bar">
         <p v-if="short[shown]" class="short" role="status" data-cy="waiting-list-short">
           Couldn't read all of this list. Trying again…
