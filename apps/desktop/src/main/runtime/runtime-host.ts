@@ -7254,18 +7254,20 @@ export class RuntimeHost implements LiveHost {
 
   private runtimeWithPlugins(
     runtime: AgentRuntime,
-    provider: Provider,
+    connection: ProviderConnection,
     profileId: string | null,
   ): AgentRuntime {
+    if (onAServer(connection) || !this.deps.pluginAttachments) return runtime
     try {
-      if (!this.deps.pluginAttachments) return runtime
       return withManagedPluginAttachments(
         runtime,
         this.deps.pluginAttachments.agent([
           AGENT_TOOL_SERVER,
-          ...(externalMcpContext(this.deps.store, provider, profileId).externalMcp?.servers.map(
-            (one) => one.name,
-          ) ?? []),
+          ...(externalMcpContext(
+            this.deps.store,
+            connection.provider,
+            profileId,
+          ).externalMcp?.servers.map((one) => one.name) ?? []),
         ]),
       )
     } catch {
@@ -7381,7 +7383,7 @@ export class RuntimeHost implements LiveHost {
       { provider: input.provider, kind: 'fresh' },
       (startPhases) => {
         if (builtInSkills && !builtInSkills.isCurrent()) throw new Error(BUILT_IN_SKILLS_FAILURE)
-        const runtime = this.runtimeWithPlugins(agent.runtime, input.provider, profileId)
+        const runtime = this.runtimeWithPlugins(agent.runtime, connection, profileId)
         return runtime.start({
           startPhases,
           startedByAgent: parent !== null,
