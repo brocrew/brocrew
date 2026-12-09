@@ -26,7 +26,6 @@
         "scripts/build-plugin-release.mjs",
         "scripts/check-plugins.mjs",
         "scripts/check-protocol.mjs",
-        "scripts/claude-code-newest.mjs",
         "scripts/clean-base.mjs",
         "scripts/coverage-gate.mjs",
         "scripts/db-generate.mjs",
