@@ -1,0 +1,509 @@
+import { PassThrough, Transform } from 'node:stream'
+import { RemoteLink } from '@brobot2/shared/remote-link'
+import { createRemoteRuntime, turnOperations } from '@brobot2/runtime/remote'
+import { FakeRuntime } from '@brobot2/runtime/testing'
+import { expect, it, vi } from 'vitest'
+import { withAgentLaunch } from '../src/main/agent-launch'
+import { addServerConnection } from '../src/main/connections/records'
+import { createSqliteDraftStorage } from '../src/main/database/sqlite/workspace/drafts'
+import { RuntimeHost } from '../src/main/runtime/runtime-host'
+import { executeRuntimeCommand } from '../src/main/runtime/ipc'
+import { aDoor, aSignInRecord } from './helpers/a-door'
+import { aServiceWorld } from './helpers/a-service-world'
+import { deferredRelease } from './helpers/test-timing'
+import { fixtureHostPaths, fixtureProviderConfig, RecordingSink } from './lib/host-fixture'
+
+const cwd = '/fictional-work'
+const providerHome = '/fictional-provider-home'
+
+function fixture(how: 'drop' | 'quit' | 'approval' | 'normal') {
+  const world = aServiceWorld()
+  const connection = addServerConnection(world.db, {
+    provider: 'codex',
+    name: 'Build box',
+    host: 'fictional-host',
+  })
+  const fake = new FakeRuntime('codex')
+  const resume = vi.spyOn(fake, 'resume')
+  const answerMayLeave = deferredRelease()
+  const start = vi.spyOn(fake, 'start').mockImplementation(async (options) => {
+    const handle = await FakeRuntime.prototype.start.call(fake, options)
+    if (how === 'drop') handle.holdNextTurn()
+    if (how === 'quit') {
+      const events = handle.events()
+      handle.events = async function* () {
+        for await (const event of events) {
+          if (event.type === 'assistant_message') await answerMayLeave.promise
+          yield event
+        }
+      }
+    }
+    return handle
+  })
+  const turns = turnOperations({ runtimeFor: () => fake })
+  let beforeReconnectReply: (() => Promise<void>) | undefined
+  let nextInputDropped: (() => void) | undefined
+  const bridge = (operations = turns) => {
+    const toServer = new Transform({
+      transform(chunk, _encoding, done) {
+        if (!nextInputDropped) return done(null, chunk)
+        const request = JSON.parse(String(chunk)) as { op?: string; args?: { method?: string } }
+        if (request.op !== 'turn.call' || request.args?.method !== 'send') return done(null, chunk)
+        const dropped = nextInputDropped
+        nextInputDropped = undefined
+        dropped()
+        done()
+      },
+    })
+    const toApp = new PassThrough()
+    const client = new RemoteLink(toApp, toServer)
+    const server = new RemoteLink(toServer, toApp)
+    const handle = server.handle.bind(server)
+    vi.spyOn(server, 'handle').mockImplementation((operation, run) => {
+      if (operation !== 'turn.reconnect') return handle(operation, run)
+      return handle(operation, async (args, link) => {
+        const result = await run(args, link)
+        await beforeReconnectReply?.()
+        return result
+      })
+    })
+    operations.bind(server)
+    return client
+  }
+  let client = bridge()
+  let launches = 0
+  const door = withAgentLaunch(
+    aDoor(() => world.folder, [connection, aSignInRecord('codex'), aSignInRecord('claude')]),
+    { resolveCwd: () => world.folder, readProviderConfig: fixtureProviderConfig },
+    {
+      runtime: () => createRemoteRuntime('codex', client),
+      prepare: async () => ({
+        cwd,
+        providerHome,
+        config: fixtureProviderConfig('codex', providerHome),
+        memoryNotes: { dir: null, names: [] },
+      }),
+      files: () => ({
+        copy: async (paths) => expect(paths).toEqual([]),
+        pathOf: (path) => path,
+      }),
+    },
+  )
+  const host = () =>
+    new RuntimeHost({
+      ...fixtureHostPaths(() => world.folder),
+      store: world.store,
+      door,
+      listProfiles: () => ['brobot'],
+      pluginAttachments: {
+        agent: () => ({
+          read: async () => ({ revision: '', servers: [] }),
+          close: async () => {},
+        }),
+      },
+      readProviderConfig: () => {
+        throw new Error('A server conversation must not read config from this Mac.')
+      },
+      newSessionId: () => `fictional-conversation-${++launches}`,
+    })
+  return {
+    host,
+    world,
+    start,
+    resume,
+    client,
+    turns,
+    connection,
+    nextLink: (restarted = false) => {
+      client.close()
+      client = bridge(restarted ? turnOperations({ runtimeFor: () => fake }) : turns)
+      return client
+    },
+    answerMayLeave,
+    holdReconnectReply: (wait: () => Promise<void>) => {
+      beforeReconnectReply = wait
+    },
+    dropNextInput: (dropped: () => void) => {
+      nextInputDropped = dropped
+    },
+    close: () => client.close(),
+  }
+}
+
+it.each(['drop', 'quit', 'approval'] as const)('recovers after %s', async (how) => {
+  const { host, world, start, resume, client, turns, connection, nextLink, close, answerMayLeave } =
+    fixture(how)
+  let app = host()
+  const sink = new RecordingSink('fictional-window')
+  try {
+    const created = await executeRuntimeCommand(app, sink, {
+      kind: 'createSession',
+      provider: 'codex',
+      profileId: 'brobot',
+      connectionId: connection.id,
+    })
+    expect(created).toHaveProperty('sessionId')
+    const { sessionId } = created as { sessionId: string }
+    await executeRuntimeCommand(app, sink, { kind: 'send', sessionId, text: 'Keep working.' })
+    await vi.waitFor(() => expect(world.store.theOpenTurn(sessionId)).not.toBeNull())
+    const handle = await start.mock.results[0]!.value
+    const sent = vi.spyOn(handle, 'send')
+    const granted = vi.spyOn(handle, 'respondPermission')
+    if (how === 'approval')
+      await vi.waitFor(() => expect(sink.find('permission_request')).toBeDefined())
+    if (how === 'quit') {
+      await app.recordOpenForQuit()
+      await app.closeAll()
+      expect(world.store.theOpenTurn(sessionId)).not.toBeNull()
+      app = host()
+    } else {
+      client.close()
+      await vi.waitFor(() => expect(sink.liveness.at(-1)?.state).toBe('disconnected'))
+    }
+    const launched = world.store.newestOfType?.(sessionId, 'launched')?.event
+    expect(launched).toMatchObject({
+      type: 'launched',
+      onServer: { connectionId: connection.id, serverSessionKey: expect.any(String) },
+    })
+    if (launched?.type !== 'launched' || !launched.onServer)
+      throw new Error('Missing server launch.')
+    const { serverSessionKey } = launched.onServer
+    expect(world.store.theOpenTurn(sessionId)).not.toBeNull()
+    expect(turns.running()).toBe(1)
+    expect(start).toHaveBeenCalledOnce()
+
+    expect(await executeRuntimeCommand(app, sink, { kind: 'look', sessionId })).toMatchObject({
+      liveness: { state: 'disconnected' },
+    })
+    if (how === 'drop') {
+      expect(
+        await executeRuntimeCommand(app, sink, { kind: 'look', sessionId, checkStatus: true }),
+      ).toMatchObject({
+        liveness: { state: 'disconnected', detail: 'The server link was interrupted.' },
+      })
+    }
+    const next = nextLink()
+    if (how === 'quit') {
+      await handle.interrupt()
+      answerMayLeave.release()
+      await vi.waitFor(async () =>
+        expect(await next.ask('turn.status', { key: serverSessionKey })).toMatchObject({
+          status: 'finished',
+          answer: { type: 'assistant_message', text: expect.stringContaining('Keep working.') },
+          ending: { state: 'interrupted' },
+        }),
+      )
+    }
+    const checked = await executeRuntimeCommand(app, sink, {
+      kind: 'look',
+      sessionId,
+      checkStatus: true,
+    })
+    expect(checked).toMatchObject({ sessionId, connectionId: connection.id })
+    if (how === 'quit') expect(checked).toMatchObject({ liveness: { state: 'ended' } })
+    if (how === 'drop') {
+      expect(checked).toMatchObject({ liveness: { state: 'live' } })
+      expect(turns.running()).toBe(1)
+      const confirm = deferredRelease()
+      const interrupt = handle.interrupt.bind(handle)
+      vi.spyOn(handle, 'interrupt').mockImplementationOnce(async () => {
+        await confirm.promise
+        await interrupt()
+      })
+      try {
+        const stopping = executeRuntimeCommand(app, sink, { kind: 'interrupt', sessionId })
+        await vi.waitFor(() => expect(sink.liveness.at(-1)?.stopRequested).toBe(true))
+        expect(world.store.theOpenTurn(sessionId)).not.toBeNull()
+        confirm.release()
+        await stopping
+      } finally {
+        confirm.release()
+      }
+      await vi.waitFor(() => expect(sink.liveness.at(-1)?.stopRequested).toBeUndefined())
+    }
+    await vi.waitFor(() => expect(world.store.theOpenTurn(sessionId)).toBeNull())
+    expect(world.store.lastEndedTurn(sessionId)?.how).toBe('it-was-stopped')
+    if (how === 'drop')
+      await vi.waitFor(() =>
+        expect(world.store.newestOfType?.(sessionId, 'status')?.event).toMatchObject({
+          state: 'idle',
+        }),
+      )
+    if (how !== 'drop') {
+      const answers = world.store
+        .events(sessionId)
+        .filter(({ event }) => event.type === 'assistant_message')
+      expect(answers).toHaveLength(1)
+      expect(answers[0]?.event).toMatchObject({ text: expect.stringContaining('Keep working.') })
+    }
+    if (how === 'approval') {
+      const card = sink.find('permission_request')
+      if (!card) throw new Error('Missing provider approval.')
+      expect(world.store.events(sessionId).map(({ event }) => event)).toContainEqual({
+        type: 'request_interrupted',
+        requestId: card.id,
+      })
+    }
+    expect(granted).not.toHaveBeenCalled()
+    expect(sent).not.toHaveBeenCalled()
+    expect(start).toHaveBeenCalledOnce()
+    expect(resume).not.toHaveBeenCalled()
+    if (how === 'quit') {
+      expect(await executeRuntimeCommand(app, sink, { kind: 'resume', sessionId })).toMatchObject({
+        sessionId,
+        connectionId: connection.id,
+        ref: handle.ref,
+      })
+      expect(resume).toHaveBeenCalledOnce()
+      expect(sent).not.toHaveBeenCalled()
+      const reopened = world.store.newestOfType?.(sessionId, 'launched')?.event
+      expect(reopened).toMatchObject({
+        type: 'launched',
+        onServer: { connectionId: connection.id, serverSessionKey: expect.any(String) },
+      })
+      expect(reopened?.type === 'launched' && reopened.onServer?.serverSessionKey).not.toBe(
+        serverSessionKey,
+      )
+    }
+    if (how === 'drop') {
+      nextLink(true)
+      await vi.waitFor(() => expect(sink.liveness.at(-1)?.state).toBe('disconnected'))
+      expect(
+        await executeRuntimeCommand(app, sink, { kind: 'look', sessionId, checkStatus: true }),
+      ).toMatchObject({ liveness: { state: 'ended', detail: 'Server session is gone.' } })
+      expect(start).toHaveBeenCalledOnce()
+    }
+  } finally {
+    answerMayLeave.release()
+    await app.recordOpenForQuit()
+    await app.closeAll()
+    await (await start.mock.results[0]?.value)?.close()
+    close()
+    await world.cleanUp()
+  }
+})
+
+async function create(
+  app: RuntimeHost,
+  sink: RecordingSink,
+  connectionId: string,
+): Promise<string> {
+  const opened = await executeRuntimeCommand(app, sink, {
+    kind: 'createSession',
+    provider: 'codex',
+    profileId: 'brobot',
+    connectionId,
+    approvalMode: 'auto',
+  })
+  if (
+    !opened ||
+    typeof opened !== 'object' ||
+    !('sessionId' in opened) ||
+    typeof opened.sessionId !== 'string'
+  )
+    throw new Error('Missing session id.')
+  return opened.sessionId
+}
+
+it('checks an idle released server conversation and sends the next draft only on request', async () => {
+  const { host, world, start, resume, client, turns, connection, nextLink, close } =
+    fixture('normal')
+  const app = host()
+  const sink = new RecordingSink('fictional-window')
+  try {
+    const sessionId = await create(app, sink, connection.id)
+    const handle = await start.mock.results[0]!.value
+    const sent = vi.spyOn(handle, 'send')
+    const draft = { slot: `session:${sessionId}`, text: 'Next input.', attached: [] }
+    const drafts = createSqliteDraftStorage(world.db)
+    await drafts.persist({ drafts: [draft] })
+    await executeRuntimeCommand(app, sink, { kind: 'send', sessionId, text: 'First input.' })
+    await vi.waitFor(() => {
+      expect(world.store.lastEndedTurn(sessionId)).not.toBeNull()
+      expect(world.store.theOpenTurn(sessionId)).toBeNull()
+      expect(world.store.newestOfType?.(sessionId, 'status')?.event).toMatchObject({
+        state: 'idle',
+      })
+    })
+    const launched = world.store.newestOfType?.(sessionId, 'launched')?.event
+    if (launched?.type !== 'launched' || !launched.onServer)
+      throw new Error('Missing server launch.')
+    const key = launched.onServer.serverSessionKey
+
+    client.close()
+    await vi.waitFor(() => expect(sink.liveness.at(-1)?.state).toBe('disconnected'))
+    const next = nextLink()
+    await vi.waitFor(async () =>
+      expect(await next.ask('turn.status', { key })).toMatchObject({
+        status: 'finished',
+        ref: handle.ref,
+        answer: { type: 'assistant_message' },
+        ending: { state: 'completed' },
+      }),
+    )
+    expect(turns.running()).toBe(0)
+    const checked = await executeRuntimeCommand(app, sink, {
+      kind: 'look',
+      sessionId,
+      checkStatus: true,
+    })
+
+    expect(start).toHaveBeenCalledOnce()
+    expect(resume).not.toHaveBeenCalled()
+    expect(sent).toHaveBeenCalledOnce()
+    expect(drafts.read()).toMatchObject({ drafts: [draft] })
+    const conversation = () => world.store.events(sessionId).map(({ event }) => event)
+    expect(conversation().filter((event) => event.type === 'assistant_message')).toHaveLength(1)
+    expect(sink.liveness.at(-1)?.state).toBe('ended')
+    expect(sink.events()).toContainEqual({ type: 'status', state: 'ended' })
+    expect(checked).toMatchObject({
+      sessionId,
+      connectionId: connection.id,
+      liveness: { state: 'ended' },
+      cannotTakeAMessage: null,
+    })
+    expect(await executeRuntimeCommand(app, sink, { kind: 'look', sessionId })).toMatchObject({
+      liveness: { state: 'ended' },
+    })
+
+    const sentDraft = await executeRuntimeCommand(app, sink, {
+      kind: 'startAndSend',
+      sessionId,
+      text: draft.text,
+    })
+    expect(sentDraft).not.toHaveProperty('notSent')
+    expect(start).toHaveBeenCalledOnce()
+    expect(resume).toHaveBeenCalledExactlyOnceWith(handle.ref, expect.any(Object))
+    await vi.waitFor(() =>
+      expect(conversation().filter((event) => event.type === 'assistant_message')).toHaveLength(2),
+    )
+    expect(
+      conversation()
+        .filter((event) => event.type === 'user_turn')
+        .map(({ text }) => text),
+    ).toEqual(['First input.', draft.text])
+    expect(world.store.newestOfType?.(sessionId, 'launched')?.event).toMatchObject({
+      onServer: { connectionId: connection.id, serverSessionKey: expect.any(String) },
+    })
+  } finally {
+    await app.recordOpenForQuit()
+    await app.closeAll()
+    close()
+    await world.cleanUp()
+  }
+})
+
+it('does not attach the previous answer to a send lost before server acceptance', async () => {
+  const { host, world, start, client, connection, nextLink, dropNextInput, close } =
+    fixture('normal')
+  const app = host()
+  const sink = new RecordingSink('fictional-window')
+  try {
+    const sessionId = await create(app, sink, connection.id)
+    const handle = await start.mock.results[0]!.value
+    const sent = vi.spyOn(handle, 'send')
+    await executeRuntimeCommand(app, sink, { kind: 'send', sessionId, text: 'First input.' })
+    await vi.waitFor(() => {
+      expect(world.store.theOpenTurn(sessionId)).toBeNull()
+      expect(world.store.lastEndedTurn(sessionId)).not.toBeNull()
+      expect(world.store.newestOfType?.(sessionId, 'status')?.event).toMatchObject({
+        state: 'idle',
+      })
+    })
+    const launched = world.store.newestOfType?.(sessionId, 'launched')?.event
+    if (launched?.type !== 'launched' || !launched.onServer)
+      throw new Error('Missing server launch.')
+
+    const dropped = deferredRelease()
+    dropNextInput(dropped.release)
+    const rejected = expect(
+      executeRuntimeCommand(app, sink, { kind: 'send', sessionId, text: 'Never delivered.' }),
+    ).rejects.toThrow('The server link was interrupted.')
+    await dropped.promise
+    client.close()
+    await rejected
+    expect(world.store.theOpenTurn(sessionId)).toBeNull()
+    expect(sent).toHaveBeenCalledOnce()
+
+    const next = nextLink()
+    expect(
+      await next.ask('turn.status', { key: launched.onServer.serverSessionKey }),
+    ).toMatchObject({
+      status: 'finished',
+      answer: { type: 'assistant_message', text: expect.stringContaining('First input.') },
+      ending: { state: 'completed' },
+    })
+    await executeRuntimeCommand(app, sink, { kind: 'look', sessionId, checkStatus: true })
+    const events = world.store.events(sessionId).map(({ event }) => event)
+    expect(events.filter((event) => event.type === 'user_turn').map(({ text }) => text)).toEqual([
+      'First input.',
+    ])
+    expect(events.filter((event) => event.type === 'assistant_message')).toHaveLength(1)
+    expect(sent).toHaveBeenCalledOnce()
+  } finally {
+    await app.recordOpenForQuit()
+    await app.closeAll()
+    close()
+    await world.cleanUp()
+  }
+})
+
+it('cancels a reconnect without dropping another conversation on the shared link', async () => {
+  const { host, world, start, client, connection, turns, nextLink, holdReconnectReply, close } =
+    fixture('drop')
+  const app = host()
+  const firstSink = new RecordingSink('first-window')
+  const secondSink = new RecordingSink('second-window')
+  const replyMayLeave = deferredRelease()
+  try {
+    const first = await create(app, firstSink, connection.id)
+    const second = await create(app, secondSink, connection.id)
+    await executeRuntimeCommand(app, firstSink, { kind: 'send', sessionId: first, text: 'First.' })
+    await executeRuntimeCommand(app, secondSink, {
+      kind: 'send',
+      sessionId: second,
+      text: 'Second.',
+    })
+    client.close()
+    await vi.waitFor(() => expect(firstSink.liveness.at(-1)?.state).toBe('disconnected'))
+    await vi.waitFor(() => expect(secondSink.liveness.at(-1)?.state).toBe('disconnected'))
+
+    nextLink()
+    expect(
+      await executeRuntimeCommand(app, secondSink, {
+        kind: 'look',
+        sessionId: second,
+        checkStatus: true,
+      }),
+    ).toMatchObject({ liveness: { state: 'live' } })
+    const readyToReply = deferredRelease()
+    holdReconnectReply(() => {
+      readyToReply.release()
+      return replyMayLeave.promise
+    })
+    const checking = executeRuntimeCommand(app, firstSink, {
+      kind: 'look',
+      sessionId: first,
+      checkStatus: true,
+    })
+    await readyToReply.promise
+    await executeRuntimeCommand(app, firstSink, { kind: 'close', sessionId: first })
+    replyMayLeave.release()
+    await checking
+
+    expect(turns.running()).toBe(2)
+    expect(
+      await executeRuntimeCommand(app, secondSink, { kind: 'look', sessionId: second }),
+    ).toMatchObject({ liveness: { state: 'live' } })
+    await executeRuntimeCommand(app, secondSink, { kind: 'interrupt', sessionId: second })
+    await vi.waitFor(() => expect(world.store.lastEndedTurn(second)?.how).toBe('it-was-stopped'))
+    expect(turns.running()).toBe(1)
+  } finally {
+    replyMayLeave.release()
+    await app.recordOpenForQuit()
+    await app.closeAll()
+    for (const result of start.mock.results) await (await result.value)?.close()
+    close()
+    await world.cleanUp()
+  }
+})

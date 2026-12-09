@@ -1,16 +1,20 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { Transform } from 'node:stream'
+import { setTimeout as delay } from 'node:timers/promises'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { z } from 'zod'
 import { createRemoteRuntime } from '@brobot2/runtime/remote'
 import type { RuntimeEvent, SessionHandle, StartOptions } from '@brobot2/runtime'
-import type { RemoteLink } from '@brobot2/shared/remote-link'
+import { RemoteLink } from '@brobot2/shared/remote-link'
+import { nodeFolder, serverFolder } from '@brobot2/shared/remote-server'
 import { buildServerProgram } from '../../../scripts/build-server-program.mjs'
 import { checkServer, serverProgramFrom } from '../src/main/remote-server/check'
 import { serverBridge } from '../src/main/remote-server/session-link'
 import { handedOnTheServer, serverFiles } from '../src/main/remote-server/files'
-import { runSsh, type SshSeams } from '../src/main/remote-server/ssh'
+import { runSsh, spawnSsh, type SshSeams } from '../src/main/remote-server/ssh'
+import { NODE_VERSION } from '../src/main/remote-server/install'
 import { skillsAsSent, type WirePrepareAnswer } from '../src/main/prepare-agent'
 import { readBuiltInSkills } from '../src/main/skills/prepare-built-in-skills'
 
@@ -24,6 +28,7 @@ const target = {
 const ssh: SshSeams = { extraArgs: ['-F', config ?? ''] }
 let work: string
 let link: RemoteLink | undefined
+const controlled = new Set<RemoteLink>()
 const service = 'brocrew-server-turn1'
 const onServer = (command: string) => runSsh(target.host, command, ssh)
 
@@ -34,6 +39,7 @@ beforeAll(async () => {
 })
 afterAll(async () => {
   link?.close()
+  for (const held of controlled) held.close()
   if (!config) return
   // The hosted script checks logout survival; the throwaway runner owns this service's lifetime.
   rmSync(work, { recursive: true, force: true })
@@ -55,6 +61,304 @@ async function aTurn(session: SessionHandle, text: string, decision: 'allow' | '
   await session.send(text)
   await done
   return events
+}
+
+// Keep the real SSH child's process handle so a test can kill or suspend only that transport.
+function controlledBridge() {
+  const command = `"${nodeFolder('$HOME', NODE_VERSION)}/bin/node" "${serverFolder('$HOME', target.connection)}/server.mjs" bridge`
+  const child = spawnSsh(target.host, command, ssh)
+  let loseNextSend = false
+  const outgoing = new Transform({
+    transform(chunk, _encoding, done) {
+      if (loseNextSend) {
+        const request = JSON.parse(String(chunk)) as { op?: string; args?: { method?: string } }
+        if (request.op === 'turn.call' && request.args?.method === 'send') {
+          loseNextSend = false
+          child.kill('SIGKILL')
+          return done()
+        }
+      }
+      done(null, chunk)
+    },
+  })
+  outgoing.pipe(child.stdin!)
+  const bridge = new RemoteLink(child.stdout!, outgoing)
+  child.stdin!.once('error', (error) => bridge.close(error))
+  child.once('close', () => bridge.close())
+  child.once('error', (error) => bridge.close(error))
+  controlled.add(bridge)
+  child.stderr!.resume()
+  bridge.onClose(() => {
+    controlled.delete(bridge)
+    child.kill('SIGKILL')
+  })
+  return {
+    child,
+    bridge,
+    runtime: createRemoteRuntime('codex', bridge),
+    loseNextSend: () => {
+      loseNextSend = true
+    },
+  }
+}
+
+async function unacceptedSend(options: StartOptions) {
+  const first = controlledBridge()
+  const session = await first.runtime.start(options)
+  await aTurn(session, 'previous answer', 'allow')
+  first.loseNextSend()
+  let accepted = false
+  await expect(
+    session.send('never delivered', undefined, () => {
+      accepted = true
+    }),
+  ).rejects.toThrow()
+  await first.bridge.closed
+  expect(accepted).toBe(false)
+  const next = controlledBridge()
+  try {
+    expect(await next.runtime.checkStatus(session.serverSessionKey)).toMatchObject({
+      status: 'finished',
+      answer: { text: 'echo: previous answer' },
+      ending: { state: 'completed' },
+    })
+  } finally {
+    next.bridge.close()
+  }
+}
+
+async function disposeOneReconnect(options: StartOptions) {
+  const first = controlledBridge()
+  const one = await first.runtime.start(options)
+  const two = await first.runtime.start(options)
+  await one.send('hold')
+  await two.send('hold')
+  first.child.kill('SIGKILL')
+  await first.bridge.closed
+  const next = controlledBridge()
+  try {
+    const second = await next.runtime.reconnect(
+      two.serverSessionKey,
+      options.agentTools,
+      options.cwd!,
+    )
+    const cancelled = await next.runtime.reconnect(
+      one.serverSessionKey,
+      options.agentTools,
+      options.cwd!,
+    )
+    // The host's cancelled-check branch uses this local disposal; its race is tested separately.
+    cancelled.session!.dispose()
+    await second.session!.interrupt()
+    expect(await next.runtime.checkStatus(two.serverSessionKey)).toMatchObject({
+      status: 'finished',
+      ending: { state: 'interrupted' },
+    })
+    expect(await next.runtime.checkStatus(one.serverSessionKey)).toEqual({ status: 'working' })
+    const remaining = await next.runtime.reconnect(
+      one.serverSessionKey,
+      options.agentTools,
+      options.cwd!,
+    )
+    await remaining.session!.interrupt()
+    await remaining.session!.close()
+    await second.session!.close()
+  } finally {
+    next.bridge.close()
+  }
+}
+
+async function unseenApprovalOnSameLink(options: StartOptions) {
+  const first = controlledBridge()
+  const session = await first.runtime.start({ ...options, approvalMode: 'ask' })
+  session.dispose()
+  let frames = ''
+  first.child.stdout!.on('data', (chunk) => {
+    frames += String(chunk)
+  })
+  try {
+    // Start the scripted turn with no client event registration to receive its card.
+    await first.bridge.ask('turn.call', {
+      key: session.serverSessionKey,
+      method: 'send',
+      args: ['an unseen approval'],
+    })
+    await expect.poll(() => frames).toContain('"type":"permission_request"')
+    await first.runtime.reconnect(session.serverSessionKey, options.agentTools, options.cwd!)
+    await expect
+      .poll(() => first.runtime.checkStatus(session.serverSessionKey), { timeout: 10_000 })
+      .toMatchObject({ status: 'finished', ending: { state: 'interrupted' } })
+  } finally {
+    first.bridge.close()
+  }
+}
+
+async function killedLink(options: StartOptions) {
+  const first = controlledBridge()
+  const session = await first.runtime.start(options)
+  await session.send('hold-stop')
+  const key = session.serverSessionKey
+  first.child.kill('SIGKILL')
+  await first.bridge.closed
+  const next = controlledBridge()
+  try {
+    expect(await next.runtime.checkStatus(key)).toEqual({ status: 'working' })
+    const attached = await next.runtime.reconnect(key, options.agentTools, options.cwd!)
+    expect(attached.status).toBe('working')
+    expect(attached.session!.ref).toEqual(session.ref)
+    const stopped = attached.session!.interrupt()
+    await delay(100)
+    expect(attached.session!.status()).toBe('working')
+    await stopped
+    expect(attached.session!.status()).toBe('idle')
+    expect(await next.runtime.checkStatus(key)).toMatchObject({
+      status: 'finished',
+      ending: { state: 'interrupted' },
+    })
+    await attached.session!.close()
+  } finally {
+    next.bridge.close()
+  }
+}
+
+async function approvalAfterDrop(options: StartOptions) {
+  const first = controlledBridge()
+  const session = await first.runtime.start({ ...options, approvalMode: 'ask' })
+  await session.send('a pending approval')
+  let id: string | undefined
+  for await (const event of session.events()) {
+    if (event.type === 'permission_request') {
+      id = event.id
+      break
+    }
+  }
+  expect(id).toBeDefined()
+  // Leaving a for-await loop disposes its iterator; use the remote key for the new stream.
+  first.child.kill('SIGKILL')
+  await first.bridge.closed
+  const next = controlledBridge()
+  try {
+    const attached = await next.runtime.reconnect(
+      session.serverSessionKey,
+      options.agentTools,
+      options.cwd!,
+    )
+    expect(attached.session).toMatchObject({ ref: session.ref })
+    await expect
+      .poll(() => next.runtime.checkStatus(session.serverSessionKey), { timeout: 10_000 })
+      .toMatchObject({ status: 'finished', ending: { state: 'interrupted' } })
+    await expect(
+      next.bridge.ask('turn.call', {
+        key: session.serverSessionKey,
+        method: 'respondPermission',
+        args: [id, { outcome: 'allow' }],
+      }),
+    ).rejects.toThrow()
+  } finally {
+    next.bridge.close()
+  }
+}
+
+async function quitAndReopen(options: StartOptions) {
+  const first = controlledBridge()
+  const working = await first.runtime.start(options)
+  await working.send('hold')
+  const workingKey = working.serverSessionKey
+  await working.close('app-quit')
+  const reopened = controlledBridge()
+  try {
+    expect(await reopened.runtime.checkStatus(workingKey)).toEqual({ status: 'working' })
+    const attached = await reopened.runtime.reconnect(workingKey, options.agentTools, options.cwd!)
+    await attached.session!.interrupt()
+    await attached.session!.close()
+
+    const finishing = await reopened.runtime.start(options)
+    await finishing.send('result after quit')
+    const key = finishing.serverSessionKey
+    await finishing.close('app-quit')
+    const later = controlledBridge()
+    try {
+      await expect
+        .poll(() => later.runtime.checkStatus(key), { timeout: 10_000 })
+        .toMatchObject({
+          status: 'finished',
+          answer: { text: 'echo: result after quit' },
+          ending: { state: 'completed' },
+        })
+      // The answer is read without another start, resume or send.
+      expect(await later.runtime.checkStatus(key)).toMatchObject({
+        answer: { text: 'echo: result after quit' },
+      })
+      expect((await onServer(`systemctl --user restart ${service}`)).code).toBe(0)
+      await later.bridge.closed
+      await expect
+        .poll(
+          async () => {
+            const restarted = controlledBridge()
+            try {
+              return await restarted.runtime.checkStatus(key)
+            } finally {
+              restarted.bridge.close()
+            }
+          },
+          { timeout: 10_000 },
+        )
+        .toEqual({ status: 'gone' })
+    } finally {
+      later.bridge.close()
+    }
+  } finally {
+    reopened.bridge.close()
+  }
+}
+
+async function suspendedTransport(options: StartOptions) {
+  const first = controlledBridge()
+  let called = false
+  let accepted!: () => void
+  const inputAccepted = new Promise<void>((resolve) => (accepted = resolve))
+  const session = await first.runtime.start({
+    ...options,
+    agentTools: {
+      server: 'brobot',
+      tools: [
+        {
+          name: 'read',
+          description: 'A callback while the client cannot answer.',
+          input: { from: z.string() },
+          beyondItsRails: 'nothing-its-rails-do-not-cover',
+          call: async () => {
+            called = true
+            return { text: 'The callback answered.' }
+          },
+        },
+      ],
+    },
+  })
+  const pending = session.send('brocrew-sleep', undefined, accepted)
+  const lost = pending.catch(() => {})
+  await inputAccepted
+  const suspendedAt = performance.now()
+  expect(first.child.kill('SIGSTOP')).toBe(true)
+  const observer = controlledBridge()
+  try {
+    await expect
+      .poll(() => observer.runtime.checkStatus(session.serverSessionKey), { timeout: 180_000 })
+      .toMatchObject({
+        status: 'finished',
+        answer: { text: expect.stringMatching(/interrupted/i) },
+      })
+    const elapsed = performance.now() - suspendedAt
+    expect(elapsed).toBeGreaterThanOrEqual(120_000)
+    expect(called).toBe(false)
+    console.log(`RESULT remote-lifetime callback interrupted after ${Math.round(elapsed)} ms`)
+  } finally {
+    // Discard the suspended connection rather than deliver its buffered callback on wake.
+    first.child.kill('SIGKILL')
+    await first.bridge.closed
+    await lost
+    observer.bridge.close()
+  }
 }
 
 it.skipIf(config === undefined)(
@@ -187,10 +491,21 @@ it.skipIf(config === undefined)(
       ),
     ).toBe(true)
     await second.close()
+    const unattended = { ...options, approvalMode: 'auto' as const }
+    await unacceptedSend(unattended)
+    await disposeOneReconnect(unattended)
+    await unseenApprovalOnSameLink(unattended)
+    await killedLink(unattended)
+    await approvalAfterDrop(unattended)
+    await suspendedTransport(unattended)
+    await quitAndReopen(unattended)
     expect((await onServer('test ! -e "$HOME/.codex"')).code).toBe(0)
     console.log(
       `RESULT remote-turn ${process.arch}: two-starts stream approve deny stop resume BroCrew-tools sftp-tool-files busy-replacement PASS; stand-in model; no real sign-in`,
     )
+    console.log(
+      `RESULT remote-lifetime ${process.arch}: unaccepted-send shared-link-disposal same-link-unseen-approval killed-link check-status reconnect interrupted-approval confirmed-stop app-quit reopen retained-result service-restart-gone suspended-SSH-call PASS; FakeRuntime; physical Mac sleep unproven`,
+    )
   },
-  120_000,
+  240_000,
 )

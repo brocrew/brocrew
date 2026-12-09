@@ -11,6 +11,14 @@ export function refusedToOpen(reason: string | null): string {
   return reason?.trim() || COULD_NOT_BE_OPENED
 }
 
+/** What a check of a server conversation says when it could not be made and the host gave no reason. */
+const COULD_NOT_CHECK = "Couldn't check. Try again."
+
+/** What a check that failed says: the host's own words, or {@link COULD_NOT_CHECK}. */
+export function couldNotCheck(reason: string | null): string {
+  return reason?.trim() || COULD_NOT_CHECK
+}
+
 /** Says "take it over" because the press makes this window the owner (claimSession). */
 export const TAKE_IT_OVER_TO_ANSWER_HERE = 'Take it over to answer here'
 

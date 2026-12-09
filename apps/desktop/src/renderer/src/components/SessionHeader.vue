@@ -72,6 +72,7 @@ const emit = defineEmits<{
   delete: []
 
   toggleDrawer: []
+  checkStatus: []
 }>()
 
 /**
@@ -357,6 +358,11 @@ const panelToggleName = computed(() =>
       >
         silent {{ silentFor }}s
       </span>
+      <template v-if="liveness?.state === 'disconnected'">
+        <span class="liveness waiting">Disconnected.</span>
+        <button type="button" class="bb-button" @click="emit('checkStatus')">Check again</button>
+      </template>
+      <span v-if="liveness?.stopRequested" class="liveness waiting">Stop requested</span>
 
       <!-- Mode changes belong on the agent card; the header shows the confirmed mode. -->
       <span

@@ -11,6 +11,8 @@ export interface ServerState {
   readonly state: ServerStateName
   readonly reason: string
   readonly command?: string
+  /** The check failed on the link itself (ssh), not on something the server answered. */
+  readonly linkFailed?: true
 }
 
 interface ServerRequest {

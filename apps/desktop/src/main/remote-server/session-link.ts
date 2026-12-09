@@ -24,9 +24,9 @@ export function serverBridge(target: Target, seams: SshSeams = {}): RemoteLink {
   child.once('error', (error) => link.close(error))
   child.once('close', () => link.close(new Error(lastLineOf(stderr))))
   connections.set(target.connection, { host: target.host, link })
-  void link.closed.then(() => {
+  link.onClose(() => {
     if (connections.get(target.connection)?.link === link) connections.delete(target.connection)
-    child.kill()
   })
+  void link.closed.then(() => child.kill())
   return link
 }

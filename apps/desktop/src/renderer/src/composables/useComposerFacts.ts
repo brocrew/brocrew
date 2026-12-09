@@ -5,7 +5,7 @@ import { stopJoinsThatAsk } from '../lib/stop-unanswered'
 import { THE_COMPACT_COMMAND, type CompactionFacts } from '../lib/compaction-offer'
 import type { SessionRecord } from '../lib/session-record'
 import type { SessionPanel } from '../lib/session-panel'
-import { CLOSING_BLOCK, SIGN_IN_SUPERSEDED_BLOCK } from '../lib/send-refusals'
+import { CLOSING_BLOCK, DISCONNECTED_BLOCK, SIGN_IN_SUPERSEDED_BLOCK } from '../lib/send-refusals'
 import { aCommandInTheBox, aCommandTakesNoAttachmentsYet } from '../lib/a-command-with-files'
 import type { SendBlock } from '../lib/composer-notice'
 import type { ComposerState } from '../components/PromptComposer.vue'
@@ -75,6 +75,7 @@ export function useComposerFacts(
    * 064's rule: the composer's state is CONTROL truth.
    */
   const hasQueued = computed(() => (props.record.meta?.queued?.length ?? 0) > 0)
+  const disconnected = computed(() => props.record.meta?.liveness.state === 'disconnected')
 
   /**
    * 🔴 **718 · `R60` — what the panel's "Compact now…" is offered on: the facts the COMPOSER
@@ -132,7 +133,11 @@ export function useComposerFacts(
    * this keeps the user from having to learn that by pressing.
    */
   const canGoAhead = computed(
-    () => composerState.value === 'idle' && !props.record.busy && !signInSuperseded.value,
+    () =>
+      composerState.value === 'idle' &&
+      !props.record.busy &&
+      !signInSuperseded.value &&
+      !disconnected.value,
   )
 
   /**
@@ -150,6 +155,7 @@ export function useComposerFacts(
   const sendBlocked = computed<SendBlock[]>(() => {
     // Every reason that holds, most important first: the composer shows the first and counts the rest.
     const reasons: SendBlock[] = []
+    if (disconnected.value) reasons.push({ words: DISCONNECTED_BLOCK })
     // ⚑ **D-017b · a message from here cannot continue it** — the host said so when it drew it
     // (another window has it open, or this app cannot start it again), in its own words.
     const cannot = props.record.meta?.cannotTakeAMessage ?? null
@@ -193,6 +199,7 @@ export function useComposerFacts(
   const canTakeAMessage = computed(
     () =>
       (props.record.meta?.cannotTakeAMessage ?? null) === null &&
+      !disconnected.value &&
       props.record.phase !== 'closing' &&
       !signInSuperseded.value &&
       props.record.window.atTail,
@@ -222,6 +229,7 @@ export function useComposerFacts(
   const interruptible = computed(
     () =>
       props.record.phase !== 'closing' &&
+      !disconnected.value &&
       (props.launching === true ||
         itsStartCanBeStopped.value ||
         (!yetToStart.value && (!runsWithoutThisWindow.value || aTurnOnItsPage.value))),

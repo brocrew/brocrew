@@ -1,0 +1,41 @@
+import { EventEmitter } from 'node:events'
+import { PassThrough } from 'node:stream'
+import { RemoteLink } from '@brobot2/shared/remote-link'
+import { expect, it, vi } from 'vitest'
+import { serverBridge } from '../src/main/remote-server/session-link'
+
+vi.mock('../src/main/remote-server/ssh', () => ({
+  spawnSsh: () => {
+    const stdin = new PassThrough()
+    const stdout = new PassThrough()
+    const server = new RemoteLink(stdin, stdout)
+    server.handle('turn.status', () => ({ status: 'working' }))
+    return Object.assign(new EventEmitter(), {
+      stdin,
+      stdout,
+      stderr: new PassThrough(),
+      kill: () => {
+        server.close()
+        return true
+      },
+    })
+  },
+}))
+
+it('opens a fresh bridge when a status check immediately follows a link drop', async () => {
+  const target = { connection: 'fictional-connection', host: 'fictional-host' }
+  const dropped = serverBridge(target)
+  expect(serverBridge(target)).toBe(dropped)
+  dropped.close()
+
+  const next = serverBridge(target)
+  try {
+    await expect(next.ask('turn.status', { key: 'session' })).resolves.toEqual({
+      status: 'working',
+    })
+    await dropped.closed
+    expect(serverBridge(target)).toBe(next)
+  } finally {
+    next.close()
+  }
+})

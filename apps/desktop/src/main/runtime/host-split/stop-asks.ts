@@ -367,6 +367,8 @@ export class StopAsks {
     by: Caller,
     refusalPrefix = '',
   ): Promise<void> {
+    if (session.liveness.current.state === 'disconnected')
+      throw new Error('Check status before stopping.')
     const refusal = this.nonPersonStopRefusal(session, by)
     if (refusal !== null) throw new Error(refusalPrefix + refusal.reason)
     // 🔴 **723 · R83 — a second press joins the first ask**: *"a second press does not queue a second

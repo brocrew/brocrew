@@ -15,7 +15,9 @@ import { toWireEvent } from '../event-wire'
 import { promptUpdatesFor } from '../kept-prompt-start'
 import { RecordWriteFailed } from '../record-write'
 import { receiptStamp } from '../schedule-evidence'
-import type { WhatAFailedTurnWasFor } from '../session-disclosures'
+import type { SessionEnding, WhatAFailedTurnWasFor } from '../session-disclosures'
+import { errorMessage } from '@brobot2/runtime/wire-values'
+import { RemoteSessionDisconnected } from '@brobot2/runtime/remote'
 import { type HostedSession, TURN_ENDINGS } from './hosted-session'
 import { compactionClearsContext } from './reopens'
 import {
@@ -31,6 +33,12 @@ import type { WakeUpArming } from './wake-up-arming'
 
 /** What EventDelivery reaches in RuntimeHost, each read only when called. */
 interface EventDeliveryHost {
+  scheduleSave(id: string): Promise<unknown> | undefined
+  isClosing(): boolean
+  stateMayHaveMoved(id: string): void
+  streamBroke(session: HostedSession): void
+  finishStream(session: HostedSession, ending: SessionEnding): Promise<void>
+  confirmedTurn(session: HostedSession): void
   aReopenIsBeingDecidedFor(): Map<string, number>
   aTurnWentIn(): WeakSet<HostedSession>
   deliveryFailures(): { session: HostedSession; errors: RecordWriteFailed[] } | null
@@ -135,12 +143,78 @@ export class EventDelivery {
     return this.readDeps()
   }
 
+  async pump(session: HostedSession, deliver: (event: RuntimeEvent) => void): Promise<void> {
+    let ending: SessionEnding = 'stream-ended'
+    let disconnected = false
+    try {
+      for await (const event of session.handle.events()) {
+        // ⛔ **`break`, not `continue`** (293 §3). A pump that has stopped being this conversation's
+        // pump has nothing left to do, and leaving the `for await` is also the only way this code
+        // can ask the adapter to let its iterator go: the protocol calls `return()` on the way out.
+        // ⚠️ `ending` is left where it was on purpose — {@link finalize} is memoized and the
+        // finalization that outran this loop has already named the ending. The value only matters
+        // on a path where nothing finalized, and there `stream-ended` is the honest word.
+        if (!this.host.isCurrentLife(session)) {
+          this.host.noteStaleEvent(session)
+          break
+        }
+        const schedulingFrame =
+          event.type === 'scheduled_work' || event.type === 'conversation_reset'
+        if (schedulingFrame) {
+          const pending = this.host.scheduleSave(session.id)
+          if (pending !== undefined) {
+            await pending
+            if (!this.host.isCurrentLife(session)) {
+              this.host.noteStaleEvent(session)
+              break
+            }
+          }
+        }
+        try {
+          deliver(event)
+        } catch (error) {
+          if (!(error instanceof RecordWriteFailed)) throw error
+        }
+        // Keep allocation and publication of the frame's ordinals together. Its ordinary
+        // save can settle after publication, before this pump takes another frame.
+        if (schedulingFrame) {
+          const pending = this.host.scheduleSave(session.id)
+          if (pending !== undefined) await pending
+        }
+      }
+    } catch (error) {
+      if (
+        error instanceof RemoteSessionDisconnected &&
+        this.host.isCurrentLife(session) &&
+        session.closing === null &&
+        session.finalizing === null &&
+        !this.host.isClosing()
+      ) {
+        disconnected = true
+        session.liveness.disconnect()
+        this.host.stateMayHaveMoved(session.id)
+        return
+      }
+      ending = 'stream-failed'
+      this.host.streamBroke(session)
+      deliver({
+        type: 'error',
+        message: `event stream failed: ${errorMessage(error)}`,
+        fatal: true,
+      })
+    } finally {
+      // The finalizer waits for this pump to drain, so it must run without being awaited here.
+      if (!disconnected) void this.host.finishStream(session, ending)
+    }
+  }
+
   deliver(session: HostedSession, given: RuntimeEvent): void {
     const previous = this.host.deliveryFailures()
     const errors: RecordWriteFailed[] = []
     this.host.setDeliveryFailures({ session, errors })
     try {
       this.deliverEvent(session, given, errors)
+      if (given.type === 'turn') this.host.confirmedTurn(session)
     } finally {
       this.host.setDeliveryFailures(previous)
       if (previous?.session === session) previous.errors.push(...errors)

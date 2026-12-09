@@ -65,6 +65,8 @@ export class TurnGate {
    * closing session as one somebody typed.
    */
   assertAcceptsMessages(session: HostedSession, verb: 'send' | 'queue'): void {
+    if (session.liveness.current.state === 'disconnected')
+      throw new Error('Check status before sending.')
     if (
       session.closing !== null ||
       session.finalizing !== null ||

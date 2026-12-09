@@ -200,6 +200,7 @@ describe.skipIf(process.platform === 'win32')(
         state: 'cannot-connect',
         reason: 'ssh: Could not resolve hostname unreachable: Name or service not known',
         command: 'ssh unreachable',
+        linkFailed: true,
       })
     })
 

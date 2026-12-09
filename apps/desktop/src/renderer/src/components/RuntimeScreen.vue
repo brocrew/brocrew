@@ -98,6 +98,7 @@ import type { ClientDesktopApi } from '../../../shared/client-api'
 import type { ClientScreenApi } from '../../../shared/client-screen-api'
 import { oneReadAtATime } from '../lib/one-read-at-a-time'
 import { handedBackSays } from '../lib/handing-it-back'
+import { couldNotCheck } from '../lib/taking-over'
 import {
   archiveConversation,
   dropTheirDrafts,
@@ -763,6 +764,13 @@ async function start(
   return accepted
 }
 
+/** Ask the server whether the conversation is still there; a check that fails says so. */
+async function checkStatus(sessionId: string): Promise<void> {
+  if ((await store.look(sessionId, 'check-status')) === null) {
+    say(couldNotCheck(store.lookError.value))
+  }
+}
+
 /**
  * Hand the open conversation back. The view stays, now drawn from its record, and sending
  * from it takes it back.
@@ -1420,6 +1428,7 @@ onUnmounted(() => {
             @cancel-queued="cancelQueued"
             @stop-queued="stopQueued"
             @hand-back="activeId && handBack(activeId)"
+            @check-status="activeId && checkStatus(activeId)"
             @delete="activeId && overlays.open({ kind: 'deleteConversation', sessionId: activeId })"
             @take-it-over="activeId && openConversation(activeId)"
             @refresh-config="activeId && store.refreshConfig(activeId)"

@@ -25,12 +25,17 @@ export function ownStandingOf(
   connection: Pick<ProviderConnection, 'id' | 'provider' | 'authMethod' | 'sshHost'> | undefined,
   keys: SavedKeys | undefined,
   refusals: KeyRefusals,
-  servers?: { readonly link: ServerLink | undefined },
+  servers?: {
+    readonly link: ServerLink | undefined
+    /** Servers that answered ready since this app started: only those can be Disconnected. */
+    readonly reached?: Set<string>
+  },
 ): Promise<OwnStanding> | null {
   if (connection?.sshHost != null)
     return serverStandingOf(
       { host: connection.sshHost, connection: connection.id, provider: connection.provider },
       servers?.link,
+      servers?.reached,
     )
   if (connection?.authMethod !== 'api-key') return null
   return standingOfItsKey(connection.provider, connection.id, keys, refusals)
@@ -61,6 +66,7 @@ function stateOf(key: ApiKeyStatus, held: ReturnType<KeyRefusals['against']>): A
 async function serverStandingOf(
   of: ServerTarget,
   link: ServerLink | undefined,
+  reached: Set<string> = new Set(),
 ): Promise<OwnStanding> {
   const answer: ServerState =
     link === undefined
@@ -68,8 +74,17 @@ async function serverStandingOf(
       : await link.check(of)
   const { state, reason, command } = answer
   const said = command === undefined ? {} : { command }
-  if (state === 'ready')
+  if (state === 'ready') {
+    reached.add(of.connection)
     return { offered: true, auth: { state: 'usable', login: 'account', expiresAt: null } }
+  }
+  // A link that fails on a server that answered ready is a dropped link; what a reachable server
+  // answered (an update to wait for, a setup failure) keeps its own reason, as on one never reached.
+  if (state === 'cannot-connect' && answer.linkFailed && reached.has(of.connection))
+    return {
+      offered: false,
+      auth: { state: 'unknown', reason: 'Disconnected.', server: 'disconnected' },
+    }
   if (state === 'cannot-connect')
     return { offered: false, auth: { state: 'unknown', reason, server: state, ...said } }
   return { offered: false, auth: { state: 'absent', reason, server: state, ...said } }

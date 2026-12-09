@@ -69,6 +69,8 @@ export type LivenessState =
   | 'live'
   /** Working, but nothing has arrived for the stall window — busy, rate-limited, or stuck. */
   | 'silent'
+  /** The link is gone while the session may still be running on its server. */
+  | 'disconnected'
   /** The session closed cleanly. */
   | 'ended'
   /** A fatal error, or the provider child died. */
@@ -81,6 +83,8 @@ export interface SessionLiveness {
   /** Explicit null retires history; omission is no update. */
   readonly providerBlockLastKnown?: LastKnownProviderBlock | null
   state: LivenessState
+  /** The server has yet to confirm the requested stop. */
+  stopRequested?: boolean
   /**
    * Epoch ms this state has been true since — for `silent`, when the provider
    * actually went quiet, not when we concluded it had. A duration would be stale by

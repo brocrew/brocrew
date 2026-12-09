@@ -29,6 +29,7 @@ import { whyNoSettingForItsNextStart } from './reopens'
 import { type SessionSlot, onItsWayOut } from './session-slot'
 import type { LaunchInstructionFacts } from './launch-instruction-facts'
 import type { ReopenAndAttach } from './reopen-and-attach'
+import { NO_PROVIDER_CONFIG, recordedServerLaunch, serverStopIsPending } from '../host-connections'
 
 /** A wait a window's look holds open while a startup repair settles. */
 type OwnedWait = { readonly ownerId: string; released: boolean }
@@ -71,7 +72,15 @@ interface WindowLooksAndClaimsHost {
 type WindowLooksAndClaimsDeps = {
   readonly store: Pick<
     SessionStore,
-    'checkCommitted' | 'connectionOf' | 'recordedOne' | 'findLive' | 'parentOf' | 'nextOrdinal'
+    | 'checkCommitted'
+    | 'connectionOf'
+    | 'recordedOne'
+    | 'findLive'
+    | 'parentOf'
+    | 'nextOrdinal'
+    | 'newestOfType'
+    | 'theOpenTurn'
+    | 'howATurnEnded'
   >
 } & Pick<RuntimeHostDeps, 'readInstructions' | 'readProviderConfig'>
 
@@ -256,11 +265,17 @@ export class WindowLooksAndClaims {
       )
     }
     const launch = this.deps.store.findLive(sessionId)
+    const detached =
+      row.status !== 'ended' &&
+      row.status !== 'errored' &&
+      recordedServerLaunch(this.deps.store, sessionId) !== undefined
     const slot = this.host.slots().get(sessionId)
     const running = slot !== undefined && slot.session !== null && !onItsWayOut(slot)
     const heldElsewhere = running && slot.ownerId !== null && !mayControl(slot, sink)
     const parent = this.deps.store.parentOf(sessionId)
-    const connectionId = this.deps.store.connectionOf(sessionId)
+    const connectionId =
+      recordedServerLaunch(this.deps.store, sessionId)?.connectionId ??
+      this.deps.store.connectionOf(sessionId)
     // A conversation on a server has its folders there, and this Mac holds nothing of them.
     const homeHere = this.host.providerHomeFor(row)
     const providerHome = homeHere ?? ''
@@ -296,7 +311,7 @@ export class WindowLooksAndClaims {
       ref: launch?.ref ?? null,
       config:
         homeHere === null
-          ? { home: '', homeEnv: '', model: '', authNote: null, files: [] }
+          ? NO_PROVIDER_CONFIG
           : this.deps.readProviderConfig(row.provider, homeHere),
       instructions: instructions?.instructions ?? NO_INSTRUCTIONS,
       approvalMode,
@@ -318,7 +333,13 @@ export class WindowLooksAndClaims {
         pendingPlanMode: null,
       },
       queued: [],
-      liveness: { state: 'ended', since: row.updatedAt },
+      liveness: {
+        state: detached ? 'disconnected' : 'ended',
+        since: row.updatedAt,
+        ...(detached && serverStopIsPending(this.deps.store, sessionId)
+          ? { stopRequested: true }
+          : {}),
+      },
       history: this.host.historyWindow(sessionId, {}),
       handover: 'recorded',
       ...(running ? {} : { liveFrom: this.deps.store.nextOrdinal(sessionId) }),

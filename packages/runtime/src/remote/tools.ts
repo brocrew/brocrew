@@ -66,13 +66,25 @@ export function offerTools(
   }
 }
 
+export const TOOL_INTERRUPTED = new Error('The BroCrew call was interrupted.')
+const TOOL_CALL_LIMIT_MS = 120_000
+
 /** Both classification and execution stay with the same host handlers. */
 export function toolsOnServer(
   link: RemoteLink,
   key: string,
   offered: RemoteTools | undefined,
+  disconnected?: AbortSignal,
 ): AgentToolset | undefined {
   if (!offered) return undefined
+  async function askMac<T>(op: string, args: unknown): Promise<T> {
+    const timer = setTimeout(() => link.close(TOOL_INTERRUPTED), TOOL_CALL_LIMIT_MS)
+    try {
+      return await link.ask<T>(op, args, disconnected)
+    } finally {
+      clearTimeout(timer)
+    }
+  }
   return {
     ...offered,
     tools: offered.tools.map((one) => ({
@@ -81,13 +93,13 @@ export function toolsOnServer(
       ...(one.classifiesArguments
         ? {
             beyondItsRailsWhen: (args: Readonly<Record<string, unknown>>) =>
-              link.ask<AgentToolDefinition['beyondItsRails']>(`classify:${key}`, {
+              askMac<AgentToolDefinition['beyondItsRails']>(`classify:${key}`, {
                 name: one.name,
                 args,
               }),
           }
         : {}),
-      call: (args) => link.ask(`tool:${key}`, { name: one.name, args }),
+      call: (args) => askMac(`tool:${key}`, { name: one.name, args }),
     })),
   }
 }

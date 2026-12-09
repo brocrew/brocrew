@@ -92,32 +92,41 @@ it('keeps the Claude approval floor when its dynamic classification link closes'
   }
 })
 
-it('keeps the Codex approval floor when its dynamic classification link closes', async () => {
-  const remote = classificationOverALink()
-  const { handle, transport, events } = await inTurn(remote.tools, 'ask')
-  try {
-    transport.serverRequest('remote-call', 'item/tool/call', {
-      tool: 'spawn_agent',
-      arguments: {},
-      callId: 'remote-call',
-    })
-    await remote.entered
-    remote.mac.close()
-    await vi.waitFor(() =>
-      expect(
-        events.some((event) => event.type === 'permission_request') ||
-          transport.responses.some((response) => response.id === 'remote-call') ||
-          transport.errors.some((response) => response.id === 'remote-call'),
-      ).toBe(true),
-    )
-    expect(events).toContainEqual(expect.objectContaining({ type: 'permission_request' }))
-    const card = events.find((event) => event.type === 'permission_request')!
-    await handle.respondPermission(card.id, { outcome: 'deny' })
-    await vi.waitFor(() =>
-      expect(transport.responses.some((response) => response.id === 'remote-call')).toBe(true),
-    )
-    expect(remote.call).not.toHaveBeenCalled()
-  } finally {
-    await handle.close()
-  }
-})
+it.each(['closes', 'goes silent'])(
+  'keeps the Codex approval floor when its dynamic classification link %s',
+  async (ending) => {
+    const remote = classificationOverALink()
+    const { handle, transport, events } = await inTurn(remote.tools, 'ask')
+    try {
+      if (ending === 'goes silent') vi.useFakeTimers()
+      transport.serverRequest('remote-call', 'item/tool/call', {
+        tool: 'spawn_agent',
+        arguments: {},
+        callId: 'remote-call',
+      })
+      await remote.entered
+      if (ending === 'closes') remote.mac.close()
+      else {
+        await vi.advanceTimersByTimeAsync(120_000)
+        vi.useRealTimers()
+      }
+      await vi.waitFor(() =>
+        expect(
+          events.some((event) => event.type === 'permission_request') ||
+            transport.responses.some((response) => response.id === 'remote-call') ||
+            transport.errors.some((response) => response.id === 'remote-call'),
+        ).toBe(true),
+      )
+      expect(events).toContainEqual(expect.objectContaining({ type: 'permission_request' }))
+      const card = events.find((event) => event.type === 'permission_request')!
+      await handle.respondPermission(card.id, { outcome: 'deny' })
+      await vi.waitFor(() =>
+        expect(transport.responses.some((response) => response.id === 'remote-call')).toBe(true),
+      )
+      expect(remote.call).not.toHaveBeenCalled()
+    } finally {
+      vi.useRealTimers()
+      await handle.close()
+    }
+  },
+)

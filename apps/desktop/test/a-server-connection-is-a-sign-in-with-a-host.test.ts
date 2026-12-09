@@ -255,6 +255,62 @@ describe('the door over a server connection', () => {
     }
   })
 
+  it('says Disconnected once a server that answered loses its link, and recovers when it answers again', async () => {
+    let answer: ServerState = standing()
+    const link: ServerLink = { ...aLink().link, check: async () => answer }
+    const d = door(link)
+    const dropped = standing({
+      state: 'cannot-connect',
+      reason: 'ssh: no route',
+      command: 'ssh build-box',
+      linkFailed: true,
+    })
+
+    answer = dropped
+    expect((await d.ownStanding(server.id))?.auth).toMatchObject({
+      state: 'unknown',
+      server: 'cannot-connect',
+      reason: 'ssh: no route',
+    })
+
+    answer = standing()
+    expect((await d.ownStanding(server.id))?.auth).toMatchObject({ state: 'usable' })
+
+    answer = dropped
+    expect((await d.ownStanding(server.id))?.auth).toEqual({
+      state: 'unknown',
+      server: 'disconnected',
+      reason: 'Disconnected.',
+    })
+
+    answer = standing()
+    expect((await d.ownStanding(server.id))?.auth).toMatchObject({ state: 'usable' })
+  })
+
+  it('keeps what a reachable server answered after Ready, and says Disconnected only for the link', async () => {
+    let answer: ServerState = standing()
+    const d = door({ ...aLink().link, check: async () => answer })
+    await d.ownStanding(server.id)
+
+    answer = standing({
+      state: 'cannot-connect',
+      reason: 'An older version of the server program is still running a turn.',
+    })
+    expect((await d.ownStanding(server.id))?.auth).toMatchObject({
+      state: 'unknown',
+      server: 'cannot-connect',
+      reason: 'An older version of the server program is still running a turn.',
+    })
+
+    answer = standing({
+      state: 'cannot-connect',
+      reason: 'ssh: no route',
+      command: 'ssh build-box',
+      linkFailed: true,
+    })
+    expect((await d.ownStanding(server.id))?.auth).toMatchObject({ server: 'disconnected' })
+  })
+
   it('cannot be asked where no link is built, and says so', async () => {
     expect(await door(undefined).ownStanding(server.id)).toMatchObject({
       offered: false,

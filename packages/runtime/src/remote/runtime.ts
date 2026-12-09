@@ -3,6 +3,7 @@ import type { Provider } from '@brobot2/shared'
 import type { RemoteLink } from '@brobot2/shared/remote-link'
 import { AsyncQueue } from '../internal/async-queue'
 import type { RuntimeEvent } from '../events'
+import type { AgentToolset } from '../agent-tools'
 import {
   type AgentRuntime,
   type ApprovalMode,
@@ -18,7 +19,7 @@ import type { PermissionDecision, UserInputResponse } from '../permission'
 import type { SessionRef } from '../session-ref'
 import type { RemoteEvent, RemoteSessionState } from './state'
 import { offerTools, type AroundToolCall } from './tools'
-import { localFailure } from './errors'
+import { localFailure, RemoteSessionDisconnected } from './errors'
 
 /** Only launch selections and paths prepared on the server cross the link. */
 function launchOptions(
@@ -52,10 +53,37 @@ function launchOptions(
   }
 }
 
-class RemoteSession implements SessionHandle {
+interface RemoteTurnStatus {
+  readonly status: 'working' | 'finished' | 'gone'
+  readonly answer?: Extract<RuntimeEvent, { type: 'assistant_message' }>
+  readonly ending?: Extract<RuntimeEvent, { type: 'turn' }>
+  readonly ref?: SessionRef | null
+}
+
+interface RemoteSessionHandle extends SessionHandle {
+  readonly serverSessionKey: string
+  readonly released: boolean
+  /** Release this client's registrations while the transport and server session stay open. */
+  dispose(): void
+}
+
+export interface RemoteRuntime extends AgentRuntime {
+  start(options: StartOptions): Promise<RemoteSessionHandle>
+  resume(ref: SessionRef, options: ResumeOptions): Promise<RemoteSessionHandle>
+  checkStatus(key: string): Promise<RemoteTurnStatus>
+  reconnect(
+    key: string,
+    agentTools: AgentToolset | undefined,
+    cwd: string,
+  ): Promise<RemoteTurnStatus & { session?: RemoteSessionHandle }>
+}
+
+class RemoteSession implements RemoteSessionHandle {
   private readonly queue = new AsyncQueue<RuntimeEvent>()
   private readonly accepted = new Map<string, () => void>()
   private state!: RemoteSessionState
+  private detachedForQuit = false
+  private releasedOnServer = false
   private readonly removeEvents: () => void
   private readonly removeClosed: () => void
   private removeTools: () => void = () => {}
@@ -77,7 +105,9 @@ class RemoteSession implements SessionHandle {
       if (message.error) this.queue.fail(new Error(message.error))
       if (message.ended) this.queue.close()
     })
-    this.removeClosed = link.onClose((error) => this.queue.fail(error))
+    this.removeClosed = link.onClose((error) =>
+      this.queue.fail(new RemoteSessionDisconnected(error)),
+    )
   }
 
   adopt(state: RemoteSessionState, removeTools: () => void): void {
@@ -99,9 +129,25 @@ class RemoteSession implements SessionHandle {
     if (state.methods.includes('awaitProcessExit')) {
       const exited = this.call<void>('awaitProcessExit')
       // A host may ask after close, when the server has released its session entry.
-      Object.assign(this, { awaitProcessExit: () => exited })
+      Object.assign(this, {
+        awaitProcessExit: () => (this.detachedForQuit ? undefined : exited),
+      })
       void exited.catch(() => {})
     }
+  }
+
+  adoptReleased(state: RemoteSessionState): void {
+    this.releasedOnServer = true
+    this.state = state
+    this.dispose()
+  }
+
+  get released(): boolean {
+    return this.releasedOnServer
+  }
+
+  get serverSessionKey(): string {
+    return this.key
   }
 
   get ref() {
@@ -225,6 +271,13 @@ class RemoteSession implements SessionHandle {
     }
   }
   async close(reason?: 'app-quit'): Promise<void> {
+    if (this.released) return
+    if (reason === 'app-quit') {
+      this.detachedForQuit = true
+      this.dispose()
+      this.link.close()
+      return
+    }
     try {
       await this.call('close', [reason])
     } finally {
@@ -248,7 +301,7 @@ export function createRemoteRuntime(
     /** How a BroCrew tool call from the server runs, given the folder the conversation is in. */
     toolCalls?(cwd: string): AroundToolCall
   } = {},
-): AgentRuntime {
+): RemoteRuntime {
   const launch = async (options: StartOptions | ResumeOptions, ref?: SessionRef) => {
     options.signal?.throwIfAborted()
     const key = randomUUID()
@@ -287,10 +340,37 @@ export function createRemoteRuntime(
       options.signal?.removeEventListener('abort', cancel)
     }
   }
+  const reconnect: RemoteRuntime['reconnect'] = async (key, agentTools, cwd) => {
+    const tools = offerTools(link, key, agentTools, callbacks.toolCalls?.(cwd))
+    const session = new RemoteSession(link, key, provider)
+    let attached = false
+    try {
+      const { state, released, ...status } = await link.ask<
+        RemoteTurnStatus & { state?: RemoteSessionState; released?: RemoteSessionState }
+      >('turn.reconnect', { key })
+      if (released !== undefined) {
+        session.adoptReleased(released)
+        return { ...status, session }
+      }
+      if (state === undefined) return status
+      session.adopt(state, tools.dispose)
+      attached = true
+      return { ...status, session }
+    } catch (error) {
+      throw localFailure(error, provider)
+    } finally {
+      if (!attached) {
+        tools.dispose()
+        session.dispose()
+      }
+    }
+  }
   return {
     provider,
     start: (options) => launch(options),
     resume: (ref, options) => launch(options, ref),
     listModels: () => link.ask<ModelChoice[]>('models', { provider }),
+    checkStatus: (key) => link.ask<RemoteTurnStatus>('turn.status', { key }),
+    reconnect,
   }
 }

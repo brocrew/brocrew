@@ -1,5 +1,5 @@
 import type { RuntimeHostDeps } from '../host-dependencies'
-import type { Provider } from '@brobot2/shared'
+import type { Provider, ProviderConnection } from '@brobot2/shared'
 import type { AgentRuntime, AgentToolset, SessionHandle } from '@brobot2/runtime'
 import type { SessionSlot } from './session-slot'
 import type { ThreadLeadRow } from '../../db/session-store'
@@ -46,7 +46,7 @@ export interface ReopenAndAttachHost {
   readThreadLeads: ConversationInspection['readThreadLeads']
   runtimeWithPlugins(
     runtime: AgentRuntime,
-    provider: Provider,
+    connection: ProviderConnection,
     profileId: string | null,
   ): AgentRuntime
   theWorkFoldersALaunchCarries(conversation: string): string[]
