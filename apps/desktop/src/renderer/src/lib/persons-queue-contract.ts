@@ -53,7 +53,7 @@ export interface TodoCard {
   readonly pending: boolean
   /** What its last answer came to, or `null`. */
   readonly said: string | null
-  /** The host took its answer: the presses go, and the card says so until dismissed. */
+  /** The host took its answer, so the card offers no more presses. */
   readonly taken: boolean
   /** The host took it but it did not go on: `said` is the host's own words, not "told". */
   readonly held?: true
@@ -77,80 +77,37 @@ export interface StoppedWorkCard {
 }
 
 /**
- * A request decided from this window, kept on its card with the host's own words for how it ended
- * — "Registered. It offers: …", "Refused. Nothing was registered.", or why it is over — until the
- * person dismisses it. Nothing needs them any more, so it counts nowhere.
+ * A request decided from this window, kept with the host's words for how it ended until dismissed
+ * or pushed out by newer ones.
  */
 export interface McpServerRequestSettledHere {
   readonly row: McpServerRequestRow
   readonly said: string
 }
 
-/**
- * ⛔ **What a person may do to a row, handed in rather than reached for** (434) — so this module
- * stays a fold with no store, no bridge and no host in it. ⚠️ Stated without a COUNT: `557` and
- * D-017 · R19 each added a door.
- */
+/** The actions on a row, passed in so this module holds no store, bridge or host. */
 export interface PersonsQueueDoors {
   /** Take a person to the card this row names. */
   travel(row: PersonsQueueRow): void
   /**
-   * 🔴 **Settle the row where it is, through the door that already exists** (434, criterion 17's
-   * second clause).
-   *
-   * ⛔ **`respondPermission` / `respondUserInput` and NOTHING ELSE.** The request fold closes the
-   * row, every projection refolds, and this queue holds no idea of its own about what is closed —
-   * see {@link PersonsQueueView.rows}. ⚠️ A second write path, or a dismissed-list in this module,
-   * would be a copy that can disagree with the ledger, which is the whole of what *clearing it
-   * there clears it everywhere* forbids.
+   * Answers through `respondPermission` / `respondUserInput`.
    */
   settle(row: PersonsQueueRow, decision: AttentionDecision): void
-  /**
-   * 🔴 **UI-009 · answer a question this app asked, on its card** ({@link PersonsQueueRow.question})
-   * — `respondUserInput` with the id this app minted, through the store. ⚑ It answers the host's
-   * words when the answer did not land as sent, or `null`. ⚠️ **Optional**, as a caller that
-   * supplies no such row has nothing to answer.
-   */
+  /** Resolves to the words to show on the card when the answer was not taken, or `null`. */
   answer?(row: PersonsQueueRow, response: UserInputResponse): Promise<string | null>
   move?(row: PersonsQueueRow, decision: 'move' | 'here'): Promise<string | null>
   /**
-   * 🔴 **Take the conversation over so the card can be answered HERE, without going to it** (434).
-   *
-   * ⛔ **`336`'s door, and not a new one.** {@link PersonsQueueDoors.travel} already claims on the
-   * way past for exactly this population — an agent-spawned child is reserved under no owner — so
-   * this is that claim with the navigation left off. ⚠️ **What the button discloses is the ACT**,
-   * and `523` corrected this clause twice over: it said the cost was on the button, which it never
-   * was — `TAKE_IT_OVER_TO_ANSWER_HERE` names the gesture and no cost — and it named the wrong cost.
-   * ⚑ Taking a conversation over makes this window the one that may answer it; it does not make it
-   * the window the conversation ends with. `closeSessionsForOwner` releases a claim on a session
-   * born without a surface, so leaving hands it back, and ending it is a press of its own.
+   * Claim the conversation for this window so its card can be answered here, without going to it.
    */
   takeOver(row: PersonsQueueRow): void
-  /**
-   * 🔴 **Take a person to the conversation a stalled piece of work is IN** (557) — see
-   * {@link StalledWorkView} for why this band has a door where the wall band deliberately has none.
-   *
-   * ⛔ **{@link PersonsQueueDoors.travel}'s act with no card to land on.** It claims on the way past
-   * for the same reason — an agent-spawned child is reserved under no owner — and then shows the
-   * conversation; there is no request id to focus, because a stall is not a request.
-   *
-   * ⚠️ **It settles nothing and it is not offered as settling anything.** No gesture in this app
-   * closes a piece on a person's behalf, which this band's docblock states rather than works around.
-   *
-   * ⚑ **F097 · and the conversation holding work that waits on the person's reply** — the same act
-   * to the same place: what the person owes there is their next words, which they write in it.
-   */
+  /** Show the conversation a row's work or request is in; it settles nothing. */
   open(sessionId: string): void
-  /**
-   * Hand a stopped piece back to its giver (`takeBackWork`), by its label: the door's answer in
-   * words. Optional: a caller that supplies no stopped work has none to hand back.
-   */
+  /** Take back a piece by its label (`takeBackWork`); resolves to the host's words. */
   handBack?(label: string): Promise<string>
   closeWork?(piece: string): Promise<{ ok: boolean; said: string }>
   /**
-   * Answer a to-do an agent asked of a person: done or not, with an optional note. `null` when the
-   * host took it and it went on, `{ kept }` when the host took it and its words say it did not go
-   * yet, else its words for why not. Optional: a caller that supplies no to-dos has none.
+   * Answer a to-do, done or not, with an optional note. Resolves `null` when the host took it, `{
+   * kept }` when it took it with words of its own, else its words for why not.
    */
   answerTodo?(
     sessionId: string,
@@ -160,11 +117,7 @@ export interface PersonsQueueDoors {
   ): Promise<string | null | { readonly kept: string }>
   /** Open a file a to-do was handed with, by its resource id. */
   openFile?(resource: string): void
-  /**
-   * ⚑ **D-017 · R19 · approve or refuse one ask about an identity's rules, on its row** — the
-   * `decideInstruction` that identity's own sheet presses. ⚠️ **Optional, as the asks' supply is**:
-   * a caller that supplies no asks has none to decide.
-   */
+  /** Approve or refuse one ask about an identity's rules, on its row. */
   decideInstruction?(askId: string, approve: boolean): void
   /** Approve or refuse one agent's request to register an MCP server, on its row. */
   decideMcpServerRequest?(requestId: string, approve: boolean): Promise<AnswerAck>
@@ -184,65 +137,38 @@ export interface PersonsQueue {
   /** The lists short only because a write landed while they were read: nothing failed. */
   readonly listsBehind: ComputedRef<readonly WaitingList[]>
   /**
-   * 🔴 **What the queue says about the PROVIDERS, or `null` while nobody has looked** (533) — see
-   * {@link ProviderLimitsView}, whose docblock is the whole argument for why this is a second
-   * computed rather than a fourth population of {@link view}.
+   * Provider limits, drawn beside {@link view} rather than in it (see {@link ProviderLimitsView}).
    */
   readonly limits: ComputedRef<ProviderLimitsView | null>
-  /**
-   * 🔴 **What the queue says about work that stopped with nobody left to tell, or `null` while
-   * nobody has looked** (557) — see {@link StalledWorkView}, whose docblock is the whole argument
-   * for why this is a third computed rather than a fourth population of {@link view}.
-   */
+  /** Stalled work, or `null` while nobody has looked. */
   readonly stalled: ComputedRef<StalledWorkView | null>
   /** The pieces whose holder stopped with them, or `null` while nobody has looked. */
   readonly stopped: ComputedRef<StoppedWorkView | null>
   /**
-   * 🔴 **678 · whether ANY list this queue reads may be short** — the one field both `homeAttention`
-   * call sites pass as `unread`, so *"the workspace is quiet"* is forbidden by every hole the queue
-   * knows of and the two sites cannot come apart (`453`'s rule).
-   *
-   * ⚑ **{@link PersonsQueueView.mayBeShort} for the request lists, OR the stalled band's two
-   * holes**: a stall look that did not answer, and one that could not read some rows (`678`
-   * F-R18b) — ⚑ **D-017 · R19 · OR a look for the asks that has not answered** ({@link asks}) —
-   * ⚑ **F097 · OR the same two holes in the work waiting on the person's reply**
-   * ({@link waitingOnWhoWrote}). ⛔ **Not folded into the view's field**, which the queue's
-   * HEADING reads — `557` kept the stall band off that heading so a dropped stall read cannot
-   * re-word a list of questions that answered. ⚠️ Found by `678`'s review: once the Waiting-on-you
-   * page drew the stall band, an all-clear above it said the opposite of the line under it.
+   * Whether any list this queue reads may be short: what both `homeAttention` call sites pass as
+   * `unread`.
    */
   readonly mayBeShort: ComputedRef<boolean>
-  /**
-   * ⚑ **D-017 · R19 · the asks against an identity's rules, or `null` while nobody has looked** —
-   * see {@link InstructionAsksView} for why they are beside {@link view} and not in it.
-   */
+  /** The asks against an identity's rules, or `null` while nobody has looked. */
   readonly asks: ComputedRef<InstructionAsksView | null>
-  /**
-   * ⚑ **F097 · the work whose agent answered a person, or `null` while nobody has looked** — see
-   * {@link WaitingOnWhoWroteView} for why it is beside {@link view} and not in it.
-   */
+  /** Work waiting on the person's reply, or `null` while nobody has looked. */
   readonly waitingOnWhoWrote: ComputedRef<WaitingOnWhoWroteView | null>
   /** The agents' requests to register an MCP server, or `null` while nobody has looked. */
   readonly serverRequests: ComputedRef<McpServerRequestsView | null>
-  /**
-   * ⚑ **D-017 · R19 · the corner copy's head** — {@link cornerHead} over {@link view}, {@link asks}
-   * and (F097) {@link waitingOnWhoWrote}.
-   */
   readonly corner: ComputedRef<CornerHead | null>
-  /** Take a person to the card this row names. ⛔ It never answers; it only arrives. */
+  /** Go to the card this row names — {@link PersonsQueueDoors.travel}. */
   take(row: PersonsQueueRow): void
   /** Settle the row here — {@link PersonsQueueDoors.settle}. */
   settle(row: PersonsQueueRow, decision: AttentionDecision): void
   /**
-   * ⚑ **UI-009 · answer a question this app asked, on its card** — {@link PersonsQueueDoors.answer}.
-   * ⚑ What it came to is {@link presses}' until the row leaves the list.
+   * Answer a question this app asked, on its card — {@link PersonsQueueDoors.answer}; the outcome
+   * is in {@link presses}.
    */
   answer(row: PersonsQueueRow, response: UserInputResponse): Promise<void>
   move(row: PersonsQueueRow, decision: 'move' | 'here'): Promise<void>
   /**
-   * ⚑ **UI-009 · the last press on each question card, by row key** — *answer sent* until the row
-   * leaves, or the host's words for an answer it did not take. ⛔ One map for both copies, so the
-   * corner and *Waiting on you* cannot say one press two ways.
+   * The last press on each question card, by row key: sending until the row leaves the list, or the
+   * host's words when the answer was not taken.
    */
   readonly presses: ReadonlyMap<string, QueuePress>
   /**
@@ -269,10 +195,7 @@ export interface PersonsQueue {
   restoreCard(slot: string, text: string): boolean
   /** Take the conversation over without leaving — {@link PersonsQueueDoors.takeOver}. */
   takeOver(row: PersonsQueueRow): void
-  /**
-   * Go to the conversation a stalled piece of work is in — ⚑ or (F097) one waiting on the person's
-   * reply — {@link PersonsQueueDoors.open}.
-   */
+  /** Go to the conversation a row's work or request is in — {@link PersonsQueueDoors.open}. */
   openWork(row: { readonly sessionId: string }): void
   /** Hand a stopped piece back — {@link PersonsQueueDoors.handBack}; its answer is on its card. */
   handBack(row: StoppedWorkRow): void
@@ -287,7 +210,7 @@ export interface PersonsQueue {
   readonly workWaits: ComputedRef<WorkWaitsView>
   /** Read-presence facts, separate from whether the most recent look failed. */
   readonly attentionReady: ComputedRef<{ readonly todos: boolean; readonly incidents: boolean }>
-  /** The to-do cards: each listed to-do, then each answered here the list no longer holds. */
+  /** The listed to-dos, plus cards this window still holds after the list dropped them. */
   readonly todoCards: ComputedRef<readonly TodoCard[]>
   /** Answer a to-do on its card — {@link PersonsQueueDoors.answerTodo}. */
   answerTodo(row: TodoRow, done: boolean, note: string): void
@@ -312,71 +235,39 @@ export interface PersonsQueue {
   readonly deciding: ReadonlySet<string>
   /** The host's words for the last press on a request that is still waiting, by request id. */
   readonly serverRequestPressed: ReadonlyMap<string, string>
-  /** The requests decided from this window, newest first, until the person dismisses them. */
+  /**
+   * The requests decided from this window, newest first, until dismissed or pushed out by newer
+   * ones.
+   */
   readonly serverRequestsSettled: ComputedRef<readonly McpServerRequestSettledHere[]>
   /** Take one settled request's card away. */
   dismissServerRequest(requestId: string): void
   /**
-   * Hand over what the last look said, what this window holds, and the doors.
-   *
-   * ⛔ **Every population in one call** (403, widened by 533 to the walls that are not a
-   * population), and that is the shape rather than an economy: a supply that took one of them
-   * would let the module hold a view assembled from looks taken at different moments, and the count
-   * it draws is one number over all of them.
-   *
-   * ⚑ **533 · it said *All THREE* and the next read made the count false** — standing rule 19, a
-   * repair correcting the prose it makes stale in the same commit; the reads are not counted here
-   * since.
+   * Hand over what the last looks said, what this window holds, and the doors.
    */
   supply(
     questionsForAPerson: PersonsQuestionsRead<PersonsQuestion> | null,
     decisionsForAPerson: LedgerWalk<PersonsDecision> | null,
     world: PersonsQueueWorld,
     doors: PersonsQueueDoors,
-    /**
-     * The separately dated limits reading shares the view, without sharing the actionable lane's
-     * completion time. Its display metadata qualifies retained evidence.
-     *
-     * ⛔ **Optional, and the default is *nobody has looked for a wall*** — `null` with
-     * `lastLookAnswered` true, which draws nothing. ⚠️ That is what every caller that predates this
-     * dispatch means, and it is the only value for which {@link providerLimitsView} claims nothing.
-     */
+    /** Read on its own cadence; absent means nobody has looked. */
     limits?: {
       readonly walked: LedgerWalk<ProviderLimitSeen> | null
       readonly lastLookAnswered: boolean
       readonly display?: LimitsDisplayState
     },
-    /**
-     * ⚑ **557 · the stall read, in the SAME call as the others** — this method's own rule, for
-     * its stated reason: one supply, one moment.
-     *
-     * ⛔ **Optional, and the default is *nobody has looked for a stall*** — `null` with
-     * `lastLookAnswered` true, which draws nothing, and is what every caller that predates this
-     * dispatch means.
-     */
+    /** Stalled work; absent means nobody has looked. */
     stalled?: {
       readonly walked: LedgerWalk<StalledWork> | null
       readonly lastLookAnswered: boolean
     },
-    /**
-     * ⚑ **D-017 · R19 · the ask read, in the SAME call as the others** — this method's own
-     * rule, for its stated reason: one supply, one moment. `nameOf` names a slug over the roster.
-     *
-     * ⛔ **Optional, and the default is *nobody has looked for an ask*** — `null` with
-     * `lastLookAnswered` true, which draws nothing, and is what every caller that predates it means.
-     */
+    /** The asks; absent means nobody has looked. */
     asks?: {
       readonly walked: readonly InstructionAskWaiting[] | null
       readonly lastLookAnswered: boolean
       readonly nameOf: (slug: string) => string
     },
-    /**
-     * ⚑ **F097 · the read of the work waiting on the person's reply, in the SAME call as the
-     * others** — this method's own rule, for its stated reason: one supply, one moment.
-     *
-     * ⛔ **Optional, and the default is *nobody has looked for it*** — `null` with
-     * `lastLookAnswered` true, which draws nothing, and is what every caller that predates it means.
-     */
+    /** Work waiting on the person's reply; absent means nobody has looked. */
     waitingOnWhoWrote?: {
       readonly walked: LedgerWalk<WaitingOnWhoWrote> | null
       readonly lastLookAnswered: boolean
@@ -393,8 +284,8 @@ export interface PersonsQueue {
       readonly lastLookAnswered: boolean
     },
     /**
-     * Open work no other list shows (incidents and recovery), in the same call; absent is nobody
-     * looked. ⚑ The to-dos are the question rows the host marked as actions.
+     * Incidents and recoveries no other list shows; absent means nobody has looked. To-dos come
+     * from the questions read instead.
      */
     incidents?: IncidentsRead,
   ): void
