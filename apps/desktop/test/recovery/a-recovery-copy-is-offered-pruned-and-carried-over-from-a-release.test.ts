@@ -527,7 +527,7 @@ describe('prune', () => {
     const userData = aLiveWorkspace()
     const made: Checkpoint[] = []
     for (let n = 1; n <= 4; n += 1) made.push(await make(userData, { now: () => minute(n) }))
-    const held: RecoveryFs = { ...nodeFs, unlink: () => Promise.reject(coded('ENOTEMPTY')) }
+    const held: RecoveryFs = { ...nodeFs, rm: () => Promise.reject(coded('ENOTEMPTY')) }
     const warnings: string[] = []
 
     expect(
@@ -540,10 +540,22 @@ describe('prune', () => {
     ).toEqual([])
     expect(warnings).toHaveLength(1)
     expect(warnings.join('\n')).toContain(made[2]?.manifest.id)
-    expect(await listCheckpoints(userData)).toHaveLength(3)
+    expect(await listCheckpoints(userData)).toHaveLength(4)
     expect(await retainedCopyInfo(userData, LINEAGE, SOLE)).toMatchObject({
-      id: made[2]?.manifest.id,
+      id: made[3]?.manifest.id,
     })
+  })
+
+  it('removes an old copy whatever else is in its folder', async () => {
+    const userData = aLiveWorkspace()
+    const made: Checkpoint[] = []
+    for (let n = 1; n <= 4; n += 1) made.push(await make(userData, { now: () => minute(n) }))
+    writeFileSync(join(made[0]!.folder, '.DS_Store'), 'Finder')
+
+    const removed = await prune(userData, LINEAGE, { ...SOLE, now: () => minute(12) })
+
+    expect(removed).toContain(made[0]!.manifest.id)
+    expect(existsSync(made[0]!.folder)).toBe(false)
   })
 
   it('does nothing when there are no backups', async () => {

@@ -3,14 +3,13 @@
  * successful start, and deleting a retained copy. Split out of checkpoint.ts as a pure move.
  */
 import { join } from 'node:path'
+import type { CheckpointManifest } from './contract'
 import type { RetainedRecoveryCopy } from '../../shared/recovery-retention'
 import type { HostGateVerdict } from '../one-host-gate'
 import type { BuildMigration } from './database-facts'
 import { nodeFs, pathExists, readTextOrNull, writeAtomically, type RecoveryFs } from './files'
 import {
   COPY_FILE,
-  MANIFEST_FILE,
-  UNFINISHED_FILE,
   backupsDir,
   checkpointDir,
   gateFile,
@@ -18,16 +17,7 @@ import {
   isUuid,
   workspaceIdFile,
 } from './layout'
-import {
-  beginCheckpointDeletion,
-  checkpointFileBytes,
-  deletionRemnant,
-  finishCheckpointDeletion,
-  readCheckpointDeletion,
-  removeCheckpointCopy,
-  type CheckpointDeletion,
-} from './checkpoint-deletion'
-import { SKILL_TREES } from '../skills/shared-paths'
+import { removeCheckpointCopy, sweepDeletions } from './checkpoint-deletion'
 import { CheckpointFailed } from './checkpoint-space'
 import {
   type Checkpoint,
@@ -93,20 +83,13 @@ export async function prune(
     return notThisTime(`${workspaceIdFile(userData)} could not be read.`)
   }
 
-  let deletion: CheckpointDeletion | null
   try {
     await readRetentionReceipt(userData, fs)
-    deletion = await readCheckpointDeletion(
-      userData,
-      workspace.kind === 'id' ? workspace.id : null,
-      fs,
-    )
   } catch (error) {
     return notThisTime(messageOf(error))
   }
   const whole: Checkpoint[] = []
   for (const checkpoint of workspace.kind === 'id' ? ofThisWorkspace(workspace.id, folders) : []) {
-    if (checkpoint.manifest.id === deletion?.manifest.id) continue
     if (
       options.currentAppVersion !== undefined &&
       newerAppVersion(checkpoint.manifest.madeBy.appVersion, options.currentAppVersion)
@@ -137,62 +120,32 @@ export async function prune(
     else candidates = candidates.filter((checkpoint) => checkpoint !== unchecked)
   }
   const kept = keepingOf(candidates)
-  const goes: string[] = []
-  for (const checkpoint of candidates) {
-    if (!kept.has(checkpoint.manifest.id)) {
-      try {
-        if (await onlyCheckpointFiles(checkpoint, fs)) goes.push(checkpoint.manifest.id)
-        else if (options.replacing)
-          return notThisTime('The previous recovery folder contains other files.')
-      } catch (error) {
-        return notThisTime(messageOf(error))
-      }
-    }
-  }
+  const goes = candidates.filter(({ manifest }) => !kept.has(manifest.id))
 
   const unfinished = options.replacing
     ? folders.filter(({ found }) => found.kind === 'unfinished' && found.marked)
     : []
-  if (unfinished.some(({ found }) => found.kind === 'unfinished' && !found.onlyTheWritersFiles))
-    return notThisTime('An unfinished recovery folder contains other files.')
-  if (deletion) {
-    const selected = {
-      folder: checkpointDir(userData, deletion.manifest.id),
-      manifest: deletion.manifest,
-    }
-    if (
-      !couldBeOffered(selected, lineage) ||
-      (options.currentAppVersion !== undefined &&
-        newerAppVersion(deletion.manifest.madeBy.appVersion, options.currentAppVersion))
-    )
-      return notThisTime('An unfinished deletion belongs to a newer recovery copy.')
+  let removed: string[]
+  try {
+    removed = await sweepDeletions(userData, fs)
+  } catch (error) {
+    return notThisTime(messageOf(error))
   }
   if (options.beforeDelete) {
-    let bytes = deletion ? ((await deletionRemnant(userData, deletion, fs))?.bytes ?? 0) : 0
-    for (const name of goes)
-      bytes += await checkpointFileBytes(userData, checkpointDir(userData, name), fs)
-    for (const { name } of unfinished)
-      bytes += await checkpointFileBytes(userData, checkpointDir(userData, name), fs)
+    let bytes = 0
+    for (const { manifest } of goes) bytes += copyBytes(manifest)
+    for (const { name } of unfinished) {
+      bytes +=
+        (await fs.lstat(join(checkpointDir(userData, name), COPY_FILE)).catch(() => null))?.size ??
+        0
+    }
     await options.beforeDelete(bytes)
   }
-  const removed: string[] = []
-  if (deletion) {
+  for (const { manifest } of goes) {
+    const folder = checkpointDir(userData, manifest.id)
     try {
-      if (await finishCheckpointDeletion(userData, deletion, fs)) removed.push(deletion.manifest.id)
-    } catch (error) {
-      return notThisTime(messageOf(error))
-    }
-  }
-  for (const name of goes) {
-    const folder = checkpointDir(userData, name)
-    try {
-      const copy = candidates.find(({ manifest }) => manifest.id === name)!
-      await finishCheckpointDeletion(
-        userData,
-        await beginCheckpointDeletion(userData, copy, fs),
-        fs,
-      )
-      removed.push(name)
+      await removeCheckpointCopy(userData, folder, fs)
+      removed.push(manifest.id)
     } catch (error) {
       if (options.replacing) return notThisTime(messageOf(error))
       warn(`BroCrew could not remove the old recovery copy in ${folder}: ${messageOf(error)}`)
@@ -204,6 +157,14 @@ export async function prune(
     removed.push(name)
   }
   return removed
+}
+
+/** The bytes a recovery copy holds, as its record says. */
+function copyBytes(manifest: CheckpointManifest): number {
+  return (
+    manifest.database.bytes +
+    manifest.files.reduce((total, file) => total + (file.present ? file.bytes : 0), 0)
+  )
 }
 
 function newerAppVersion(candidate: string, current: string): boolean {
@@ -308,25 +269,6 @@ export async function recordSuccessfulStart(
   await writeAtomically(path, JSON.stringify(receipt) + '\n', fs)
 }
 
-async function onlyCheckpointFiles(checkpoint: Checkpoint, fs: RecoveryFs): Promise<boolean> {
-  const allowed = new Set([
-    MANIFEST_FILE,
-    UNFINISHED_FILE,
-    COPY_FILE,
-    ...checkpoint.manifest.files.filter((file) => file.present).map((file) => file.name),
-  ])
-  for (const name of await fs.readdir(checkpoint.folder)) {
-    if (!allowed.has(name)) return false
-    const stat = await fs.lstat(join(checkpoint.folder, name))
-    if (
-      stat.isSymbolicLink() ||
-      !(stat.isFile() || (SKILL_TREES.includes(name) && stat.isDirectory()))
-    )
-      return false
-  }
-  return true
-}
-
 export async function retainedCopyInfo(
   userData: string,
   lineage: readonly BuildMigration[],
@@ -334,20 +276,6 @@ export async function retainedCopyInfo(
 ): Promise<RetainedRecoveryCopy | null> {
   const fs = options.fs ?? nodeFs
   await readRetentionReceipt(userData, fs)
-  const workspace = await readWorkspaceId(userData, fs)
-  const deletion = await readCheckpointDeletion(
-    userData,
-    workspace.kind === 'id' ? workspace.id : null,
-    fs,
-  )
-  const remnant = deletion ? await deletionRemnant(userData, deletion, fs) : null
-  if (deletion && remnant) {
-    return {
-      id: deletion.manifest.id,
-      appVersion: deletion.manifest.madeBy.appVersion,
-      bytes: remnant.bytes,
-    }
-  }
   const copy = (await listOfferable(userData, lineage, fs)).find(
     ({ manifest }) =>
       options.currentAppVersion === undefined ||
@@ -357,9 +285,7 @@ export async function retainedCopyInfo(
   return {
     id: copy.manifest.id,
     appVersion: copy.manifest.madeBy.appVersion,
-    bytes:
-      copy.manifest.database.bytes +
-      copy.manifest.files.reduce((total, file) => total + (file.present ? file.bytes : 0), 0),
+    bytes: copyBytes(copy.manifest),
   }
 }
 
@@ -380,24 +306,6 @@ export async function deleteRetainedCopy(
     const receipt = await readRetentionReceipt(userData, fs)
     const workspace = await readWorkspaceId(userData, fs)
     if (workspace.kind !== 'id') return false
-    const deletion = await readCheckpointDeletion(userData, workspace.id, fs)
-    if (deletion) {
-      const remnant = await deletionRemnant(userData, deletion, fs)
-      if (deletion.manifest.id === id) {
-        if (
-          !couldBeOffered(
-            { folder: checkpointDir(userData, id), manifest: deletion.manifest },
-            lineage,
-          ) ||
-          (options.currentAppVersion !== undefined &&
-            newerAppVersion(deletion.manifest.madeBy.appVersion, options.currentAppVersion))
-        )
-          return false
-        await finishCheckpointDeletion(userData, deletion, fs)
-        return true
-      }
-      if (remnant) return false
-    }
     const candidates = ofThisWorkspace(workspace.id, folders)
     const copy = candidates[0]
     if (
@@ -406,13 +314,12 @@ export async function deleteRetainedCopy(
       !couldBeOffered(copy, lineage) ||
       (options.currentAppVersion !== undefined &&
         newerAppVersion(copy.manifest.madeBy.appVersion, options.currentAppVersion)) ||
-      !(await isIntact(copy, fs)) ||
-      !(await onlyCheckpointFiles(copy, fs))
+      !(await isIntact(copy, fs))
     )
       return false
     const runningVersion = options.currentAppVersion ?? copy.manifest.madeBy.appVersion
     if (!receipt || receipt.appVersion !== runningVersion) return false
-    await finishCheckpointDeletion(userData, await beginCheckpointDeletion(userData, copy, fs), fs)
+    await removeCheckpointCopy(userData, copy.folder, fs)
     return true
   } catch {
     return false

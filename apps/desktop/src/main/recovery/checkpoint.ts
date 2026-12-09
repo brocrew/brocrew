@@ -235,7 +235,7 @@ function completion(
         serializeManifest(manifest),
         fs,
       )
-      await removeCheckpointEntry(options.userData, folder, UNFINISHED_FILE, fs)
+      await removeCheckpointEntry(folder, UNFINISHED_FILE, fs)
       options.progress?.(3, 3)
       ;(options.log ?? console.log)(CHECKPOINT_LINE)
       return { folder, manifest }
@@ -410,7 +410,7 @@ async function copyStateFilesOnce(
     let tree
     try {
       tree = await retrying(async () => {
-        await removeCheckpointEntry(userData, folder, file.name, fs)
+        await removeCheckpointEntry(folder, file.name, fs)
         if (file.kind === 'tree') return copySkillTree(source, copy, fs)
         await copyDurably(source, copy, fs)
         return null

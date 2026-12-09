@@ -17,7 +17,7 @@ import {
   type VerifyCopy,
 } from '../src/main/recovery/copy-check'
 import { nodeFs } from '../src/main/recovery/files'
-import { UNFINISHED_FILE, workspaceIdFile } from '../src/main/recovery/layout'
+import { workspaceIdFile } from '../src/main/recovery/layout'
 import { bundleAWorker } from './helpers/bundle-a-worker'
 
 const index = readFileSync(new URL('../src/main/index.ts', import.meta.url), 'utf8')
@@ -159,13 +159,13 @@ for (const route of [
             log: () => {},
             fs: {
               ...nodeFs,
-              unlink: async (file) => {
-                if (file.endsWith(UNFINISHED_FILE)) {
+              rename: async (from, to) => {
+                if (to.includes('deleting-')) {
                   order.push('cleanup entered')
                   cleaning.resolve()
                   await clean.promise
                 }
-                await nodeFs.unlink(file)
+                await nodeFs.rename(from, to)
               },
             },
           }).then(

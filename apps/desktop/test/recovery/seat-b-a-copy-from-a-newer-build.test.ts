@@ -454,10 +454,7 @@ describe('a folder with no manifest', () => {
     const added = readdirSync(backupsDir(userData)).filter((name) => !known.has(name))
     const left = added.filter(isUuid)
     expect(left).toHaveLength(1)
-    expect(added.sort()).toEqual([...left, 'deletion.json'].sort())
-    const retired = JSON.parse(readFileSync(join(backupsDir(userData), 'deletion.json'), 'utf8'))
-    expect(retired.format).toBe('brocrew-recovery-delete')
-    expect(known.has(retired.manifest.id)).toBe(true)
+    expect(added.sort()).toEqual(left)
     const id = left[0] ?? ''
     const folder = checkpointDir(userData, id)
     expect(Object.keys(filesIn(folder))).toEqual([UNFINISHED_FILE])

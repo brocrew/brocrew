@@ -15,7 +15,6 @@ import {
 } from './files'
 import {
   COPY_FILE,
-  MANIFEST_FILE,
   UNFINISHED_FILE,
   backupsDir,
   checkpointDir,
@@ -23,11 +22,6 @@ import {
   manifestFile,
   workspaceIdFile,
 } from './layout'
-import {
-  captureStagingFolders,
-  readCheckpointDeletion,
-  type CheckpointDeletion,
-} from './checkpoint-deletion'
 import { APP_STATE_FILES } from './state-files'
 import { stateContentAt as contentAt } from './trees'
 import { SKILL_TREES } from '../skills/shared-paths'
@@ -114,19 +108,7 @@ export async function listOfferable(
   fs: RecoveryFs = nodeFs,
 ): Promise<Checkpoint[]> {
   const offerable: Checkpoint[] = []
-  const workspace = await readWorkspaceId(userData, fs)
-  let deletion: CheckpointDeletion | null
-  try {
-    deletion = await readCheckpointDeletion(
-      userData,
-      workspace.kind === 'id' ? workspace.id : null,
-      fs,
-    )
-  } catch {
-    return []
-  }
   for (const checkpoint of await listCheckpoints(userData, fs)) {
-    if (checkpoint.manifest.id === deletion?.manifest.id) continue
     if (!couldBeOffered(checkpoint, lineage)) continue
     if ((await wholeness(checkpoint, fs)) === 'whole') offerable.push(checkpoint)
   }
@@ -159,7 +141,6 @@ type FoundInBackups =
       readonly kind: 'unfinished'
       readonly changedAt: number
       readonly marked: boolean
-      readonly onlyTheWritersFiles: boolean
     }
   | { readonly kind: 'other' }
   | { readonly kind: 'unknown' }
@@ -224,7 +205,7 @@ async function readFolder(userData: string, name: string, fs: RecoveryFs): Promi
     const stats = await lstatOrNull(folder, fs)
     if (stats === null || stats.isSymbolicLink() || !stats.isDirectory()) return OTHER
     const manifest = await lstatOrNull(manifestPath, fs)
-    if (manifest === null) return await unfinished(userData, folder, stats, fs)
+    if (manifest === null) return await unfinished(folder, stats, fs)
     if (manifest.isSymbolicLink() || !manifest.isFile()) return OTHER
     const text = await readTextOrNull(manifestPath, fs)
     if (text === null) return UNKNOWN
@@ -236,47 +217,20 @@ async function readFolder(userData: string, name: string, fs: RecoveryFs): Promi
   }
 }
 
-const MANIFEST_BEING_WRITTEN = new RegExp(
-  `^${MANIFEST_FILE.replace(/\./g, '\\.')}\\.[0-9a-f]{12}\\.tmp$`,
-)
-
-function isTheWritersName(name: string): boolean {
-  return (
-    [
-      UNFINISHED_FILE,
-      COPY_FILE,
-      `${COPY_FILE}-journal`,
-      `${COPY_FILE}-wal`,
-      `${COPY_FILE}-shm`,
-    ].includes(name) ||
-    REGISTRY.has(name) ||
-    MANIFEST_BEING_WRITTEN.test(name)
-  )
-}
-
 async function unfinished(
-  userData: string,
   folder: string,
   stats: RecoveryStats,
   fs: RecoveryFs,
 ): Promise<FoundInBackups> {
   let changedAt = stats.mtimeMs
   let marked = false
-  let onlyTheWritersFiles = true
-  const staging = await captureStagingFolders(userData, folder, fs)
   for (const entry of await fs.readdir(folder)) {
     const inside = await lstatOrNull(join(folder, entry), fs)
     if (inside === null) continue
     changedAt = Math.max(changedAt, inside.mtimeMs)
-    if (staging.includes(entry)) continue
-    if (
-      !(inside.isFile() || (inside.isDirectory() && SKILL_TREES.includes(entry))) ||
-      !isTheWritersName(entry)
-    )
-      onlyTheWritersFiles = false
     if (entry === UNFINISHED_FILE && inside.isFile()) marked = true
   }
-  return { kind: 'unfinished', changedAt, marked, onlyTheWritersFiles }
+  return { kind: 'unfinished', changedAt, marked }
 }
 
 function installedByARestore(
