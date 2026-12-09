@@ -22,10 +22,8 @@ import { ownNameIn, workspaceNameOf, workspacesIn } from './workspaces'
 import { samePath } from './same-folder'
 
 /**
- * The Dock label (`shared/dock-label.ts`): this workspace's short name on a coloured band along
- * the bottom of the app's own icon. Kept per workspace in `<userData>/dock-label.json`, painted
- * here in the main process, and set in the Dock with `setIcon` alone, so the Dock's count badge
- * and bounce are never touched.
+ * The workspace's short name on a band over the app icon. index.ts shows it with `setIcon`
+ * alone, so the Dock's count badge and bounce stay untouched.
  */
 
 export const DOCK_LABEL_FILE = 'dock-label.json'
@@ -38,9 +36,9 @@ interface Saved {
 }
 
 /**
- * A small JSON file in `folder`, read through the theme files' bounded reader: a regular file only,
- * at most `maximum` bytes, without waiting on a pipe. Answers `undefined` for
- * one that is missing, not readable that way, or not JSON.
+ * Undefined for a missing, unreadable, non-regular, oversized or non-JSON file, or a folder
+ * that can't be resolved. Opened non-blocking so a pipe can't stall the read. Also used by
+ * transcript-retention.
  */
 export async function readSmallJson(
   folder: string,
@@ -69,26 +67,19 @@ function jsonIn(bytes: Buffer): unknown {
   }
 }
 
-/** The most the file may hold: a few lines of settings. */
 export const DOCK_LABEL_FILE_BYTES = 4096
 
-/**
- * The settings in a workspace's data folder, read through the theme files' bounded reader: a
- * regular file only, at most {@link DOCK_LABEL_FILE_BYTES}, without waiting on a pipe.
- * A missing, oversized or unreadable file says nothing, so the defaults stand.
- */
 export async function readDockLabelFile(folder: string): Promise<Saved> {
   return savedFrom(await readSmallJson(folder, DOCK_LABEL_FILE, DOCK_LABEL_FILE_BYTES))
 }
 
 /**
- * The settings a save keeps. Only a file that is absent, or that does not hold the settings, starts
- * empty. A file that is there and that the system refused to read fails the save, so what it holds
- * is never replaced unread.
+ * A read the system refused (such as permissions), or a state folder that can't be resolved,
+ * fails the save, so that file is not replaced unread. A missing, oversized, non-regular or
+ * malformed file starts from empty.
  */
 async function dockLabelToKeep(folder: string): Promise<Saved> {
   const read = await readSmallFile(folder, DOCK_LABEL_FILE, DOCK_LABEL_FILE_BYTES)
-  // A folder that could not be resolved is no answer about the file, and the writer needs one too.
   if (read === null) throw new Error('unavailable workspace state folder')
   if (!read.ok && 'refused' in read && read.refused !== undefined) throw read.refused
   return read.ok ? savedFrom(jsonIn(read.bytes)) : {}
@@ -105,7 +96,6 @@ function savedFrom(said: unknown): Saved {
   }
 }
 
-/** Saves the settings through the app's careful writer for a workspace's state files. */
 export async function writeDockLabelFile(folder: string, saved: Saved): Promise<void> {
   await writeWorkspaceFile(folder, DOCK_LABEL_FILE, `${JSON.stringify(saved, null, 2)}\n`)
 }
@@ -142,8 +132,6 @@ function changedDockLabel(saved: Saved, change: DockLabelChange): Saved {
   return next
 }
 
-// ── The letters ────────────────────────────────────────────────────────────────────────────────
-
 /** A point on a glyph's grid: x from 0 to its width, y from 0 (cap top) to 6 (baseline). */
 type Point = readonly [number, number]
 
@@ -156,7 +144,6 @@ function arc(cx: number, cy: number, rx: number, ry: number, from: number, to: n
   })
 }
 
-/** A glyph: its width on the grid, and the strokes drawn through its points. */
 interface Glyph {
   readonly width: number
   readonly strokes: readonly (readonly Point[])[]
@@ -385,12 +372,9 @@ export interface DockLabelText {
   readonly bottom: number
 }
 
-// ── The icon ───────────────────────────────────────────────────────────────────────────────────
-
 /**
- * The icon's canvas, and Apple's rounded tile on it, as the app's own icon draws them (an 824 px
- * tile with a 185 px radius on 1024), at half that size: 512 px is what a Retina Dock shows at
- * its largest.
+ * Half the 1024 px icon's tile geometry (824 px tile, 185 px radius). 512 px is the largest a
+ * Retina Dock shows.
  */
 export const DOCK_ICON_SIZE = 512
 const TILE_AT = 50
@@ -401,7 +385,7 @@ const TILE_RADIUS = 92.5
 export const DOCK_LABEL_BAND_TOP = TILE_AT + TILE_SIZE - Math.round(TILE_SIZE * 0.3)
 /** The widest the text may be: clear of the tile's rounded corners beside it. */
 const TEXT_ROOM = 300
-/** The letters' height at most, and the stroke's width and the space between letters, on the grid. */
+/** Largest cap height in icon pixels; STROKE and SPACING are in grid units. */
 const CAP_HEIGHT = 56
 const STROKE = 1.1
 const SPACING = 1.15
@@ -489,18 +473,15 @@ function blend(pixels: Float32Array, at: number, top: Rgba, k: number): void {
   pixels[at + 3] = a + pixels[at + 3]! * keep
 }
 
-/** A labelled icon being painted, some rows at a time. */
 interface DockLabelPainter {
-  /** Paints rows `from` up to `to`. */
   rows(from: number, to: number): void
   /** The painted icon as premultiplied 8-bit pixels, red first (`0`) or third (`2`). */
   finish(red?: 0 | 2): Buffer
 }
 
 /**
- * Paints the band and the name over the app's icon: `icon` is its 512 px premultiplied RGBA, row
- * by row. Only the band's rows change; the rest of the icon, its top-right corner where the Dock
- * shows a count among it, is left exactly as it is.
+ * `icon` is 512 px premultiplied RGBA. Only rows from the band down change, so the corner
+ * where the Dock draws its badge stays exact.
  */
 function dockLabelPainter(
   icon: Uint8Array,
@@ -550,7 +531,6 @@ function dockLabelPainter(
   return { rows, finish }
 }
 
-/** A labelled icon painted whole, as premultiplied RGBA, row by row. */
 export function paintDockLabel(
   icon: Uint8Array,
   name: string,
@@ -561,13 +541,11 @@ export function paintDockLabel(
   return painter.finish()
 }
 
-/** What a band's text and band colour measure, for the readability check. */
+/** The band and the ink composited over it, for the contrast test. */
 export function dockLabelColours(colour: DockLabelColour): { band: Rgba; ink: Rgba } {
   const band = dockLabelBand(colour)
   return { band, ink: over(dockLabelInk(band), band) }
 }
-
-// ── Following the setting ──────────────────────────────────────────────────────────────────────
 
 /** Rows painted between turns of the main process's event loop: about a millisecond's work. */
 const ROWS_PER_SLICE = 8
@@ -648,8 +626,6 @@ export function startDockLabel(options: DockLabelOptions): DockLabelHost {
       return undefined
     }
   }
-  // The name and the starting colour may wait on a slow or odd folder: each is given up after
-  // `withinMs`, timed from before anything is read, and a stand-in is used.
   const within = options.withinMs ?? 2000
   const bounded = <T>(work: () => Promise<T>, fallback: T): Promise<T> => {
     let timer: ReturnType<typeof setTimeout> | undefined
@@ -776,17 +752,14 @@ export function startDockLabel(options: DockLabelOptions): DockLabelHost {
   }
 }
 
-/** A workspace as the label sees it: its data folder and the name its chooser shows. */
 export interface KnownWorkspace {
   readonly path: string
   readonly name: string
 }
 
 /**
- * This workspace's starting colour among the other known workspaces: each one's
- * chosen colour is read from its own folder, and the starting colours are shared out so that no
- * two are alike (`defaultDockLabelColours`), in the order of the folders' paths so the same set
- * of workspaces gives the same colours at every launch.
+ * Workspaces are sorted by path so the same set gets the same starting colours every launch.
+ * Each one's chosen colour is read from its folder.
  */
 export async function startingColourAmong(
   here: KnownWorkspace,
@@ -808,14 +781,12 @@ export async function startingColourAmong(
   return defaultDockLabelColours(entries).get(here.path)!
 }
 
-/** The most the workspace list may hold, read for the starting colours. */
 export const WORKSPACE_LIST_BYTES = 256 * 1024
-/** The most a workspace's `workspace.json` may hold, read for its name. */
 const WORKSPACE_NAME_BYTES = 4096
 
 /**
- * A workspace's name as its chooser shows it, with its own `workspace.json` read carefully: a
- * regular file only, never through a link, at most 4 KB, without waiting on a pipe.
+ * `workspaceNameOf` with workspace.json read through `readSmallJson` (regular file, at most
+ * 4 KB, non-blocking).
  */
 export function carefulWorkspaceName(folder: string, isDefault: boolean): Promise<string> {
   return workspaceNameOf(folder, isDefault, true, async (one) =>
@@ -824,10 +795,9 @@ export function carefulWorkspaceName(folder: string, isDefault: boolean): Promis
 }
 
 /**
- * How this workspace's starting colour is worked out among every workspace the list names. The
- * list is read carefully ({@link readSmallJson}, at most {@link WORKSPACE_LIST_BYTES}); one that
- * can't be read that way, or a whole answer slower than `withinMs`, rejects, so the plain hash of
- * the name stands. A list that isn't there names no other workspace.
+ * A list file that is there but can't be read, or a reply slower than `withinMs`, rejects so
+ * the name's own colour is used. A missing list, or a list folder that can't be resolved,
+ * means no other workspaces.
  */
 export function startingColourFromList(options: {
   readonly here: string

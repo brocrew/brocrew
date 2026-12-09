@@ -24,19 +24,15 @@ import {
 import { insideBySpelling, samePath } from './same-folder'
 import { withWorkspaceListWrite } from './workspace-routing-store'
 
-/**
- * Packaged and development builds keep separate lists beside their workspaces. Hidden copies
- * keep a private list. Explicit restarts keep their folder; a packaged Finder launch can reopen
- * its last workspace without inspecting other workspace contents.
- */
-
-/** One workspace in the list file. */
 export interface ListedWorkspace {
   readonly path: string
   readonly lastOpenedAt: number
 }
 
-/** Where the list is: beside the default folder for a person's launch; a hidden one keeps its own. */
+/**
+ * Packaged and development builds keep separate list files beside the default data folder;
+ * a hidden launch keeps its own in its data folder.
+ */
 export function workspaceListFile(where: {
   readonly appData: string
   readonly userData: string
@@ -58,7 +54,6 @@ const LIST_VERSION = 1
 /** A list file's rows as they were read — any field this build does not know is kept. */
 type ListRow = ListedWorkspace & Record<string, unknown>
 
-/** The rows of a list's parsed JSON that name a folder and a time. */
 function rowsOf(said: unknown): ListRow[] {
   const rows =
     typeof said === 'object' && said !== null ? (said as { workspaces?: unknown }).workspaces : null
@@ -91,9 +86,9 @@ export function readWorkspaceList(file: string): ListedWorkspace[] {
 }
 
 /**
- * The list in `file`, to be written again. ⛔ Only "not there" or "not JSON" is an empty list: a
- * file that cannot be read now (antivirus holding it) or one in a newer format throws, so it is
- * never overwritten with one row.
+ * The list in `file`, to be written again: a missing file or invalid JSON reads as empty, and
+ * rows without a path and an open time are dropped. An unreadable file or a newer format throws,
+ * so that list is not overwritten with one row.
  */
 function readToRewrite(file: string): ListRow[] {
   let text: string
@@ -140,10 +135,10 @@ function writeWorkspaceList(file: string, workspaces: readonly ListRow[], now: n
 }
 
 /**
- * `folder` as BroBot is started on it, so the list spells it as the BroBot there will: on macOS and
- * Linux, every link resolved, as Chromium resolves `--user-data-dir` (`/tmp/x` reads
- * `/private/tmp/x`). ⚑ On Windows as it is: a mapped drive resolved would read as a network path,
- * and the gate's pipe is named by the spelling.
+ * `folder` spelled as the started BroBot will see it. On macOS and Linux links are resolved
+ * as Chromium resolves `--user-data-dir` (`/tmp/x` becomes `/private/tmp/x`). On Windows it
+ * is left as typed: resolving a mapped drive gives a network path, and the gate's pipe is
+ * named by the spelling.
  */
 export function asStartedOn(folder: string, platform: NodeJS.Platform = process.platform): string {
   if (platform === 'win32') return folder
@@ -155,10 +150,8 @@ export function asStartedOn(folder: string, platform: NodeJS.Platform = process.
 }
 
 /**
- * 🔴 **A person's launch puts its own folder first in the list**, with now as when it was opened.
- * ⚑ Matched by spelling only ({@link samePath}): it reads no other listed folder, so it cannot wait
- * on one. ⚑ Called once the launch runs, never before; a list it cannot write leaves the launch as
- * it is (the caller logs it).
+ * Puts `path` first, with `now` as its open time. Matches by spelling only ({@link samePath}),
+ * so no other listed folder is read and an unreachable one cannot stall it.
  */
 export function rememberWorkspace(file: string, path: string, now: number): void {
   withWorkspaceListWrite(file, () => {
@@ -179,21 +172,19 @@ export function forgetWorkspace(file: string, path: string, now: number): void {
 }
 
 /**
- * ⚑ **What makes a folder a BroBot workspace**: a database, a provider home, its own working folder
- * or its gate — the signs `scripts/lib/clean-base.mjs` reads a nested data folder by
- * (`NESTED_USERDATA_SIGNS`), and a test holds the two lists in step.
+ * Must match `NESTED_USERDATA_SIGNS` in `scripts/lib/clean-base.mjs`; a test checks the two
+ * lists agree.
  */
 export { BROBOT_FOLDER_SIGNS } from './workspace-signs'
 
-/** Whether `folder` is a BroBot workspace. */
 export function isBroBotsFolder(folder: string): boolean {
   return BROBOT_FOLDER_SIGNS.some((sign) => existsSync(join(folder, sign)))
 }
 
 /**
- * What a folder may hold and still be empty: what an OS leaves in a folder nobody used — and the
- * name and starting look a new workspace was given before it first started, so one whose start
- * failed can be opened.
+ * Entries that still count as empty: OS clutter, plus the `workspace.json` and starting theme
+ * a new workspace gets before its first start, so a workspace whose first start failed can
+ * still be opened.
  */
 function isNothingOfAnyones(entry: string): boolean {
   return (
@@ -227,18 +218,11 @@ const CLOUD_SYNCED =
   /[\\/]Library[\\/](Mobile Documents|CloudStorage)[\\/]|[\\/](OneDrive|Dropbox|Google Drive|iCloud Drive)( - [^\\/]+| \([^\\/]+\))?([\\/]|$)/i
 
 /**
- * 🔴 **Whether `folder` may be a workspace** — opened, or made for a new one:
- *  - it is a BroBot workspace already, or it is empty (or not there yet, when `toMake`) — so BroBot
- *    never fills somebody's `Documents` with its files;
- *  - ⛔ it is not inside another workspace — the nested data folder `clean-base` refuses on — read
- *    on the disk, through links, up to and including the root; nor inside a listed one, by its
- *    spelling as asked and as it is on the disk, so no listed folder is read: one on a share that
- *    is gone cannot hold the window up;
- *  - ⛔ not a network share (`\\server\share`): SQLite cannot keep a database whole on one, and the
- *    gate guards one computer only;
- *  - ⚑ warned, not refused: a gate whose socket names are longer than the system allows, wherever
- *    the gate is kept (the folder still opens, without the backstop against a second BroBot
- *    starting on it at the same moment), and a folder a cloud service syncs.
+ * Whether `folder` may be a workspace. It must already be one, or be empty (or absent when
+ * `toMake`). Refused inside another workspace (checked on disk, through links) or inside a
+ * listed one (by spelling only, so an unreachable share cannot block), and on a Windows UNC
+ * path (`\\server\share`), where SQLite cannot keep a database whole. A cloud-synced folder
+ * is only warned about.
  */
 export function checkWorkspaceFolder(
   folder: string,
@@ -276,7 +260,6 @@ export function checkWorkspaceFolder(
   }
   if (exists && !isDirectory) return verdict(`This is a file, not a folder: ${path}`)
   if (!exists && !options.toMake) return verdict(`Not found — ${path}`)
-  // ⛔ Every folder above it, on the disk, up to and including the root.
   for (let above = dirname(real); ; above = dirname(above)) {
     if (isBroBotsFolder(above)) return verdict(`This folder is inside the workspace ${above}.`)
     if (dirname(above) === above) break
@@ -349,7 +332,6 @@ export function folderForANewWorkspace(home: string, name: string): string {
   }
 }
 
-/** Creates and names the workspace selected by the person. */
 export async function makeWorkspaceFolder(folder: string, name: string): Promise<void> {
   mkdirSync(folder, { recursive: true })
   nameWorkspace(folder, name)
@@ -360,16 +342,13 @@ export function createFirstWorkspaceDatabase(folder: string): void {
   writeFileSync(join(folder, 'brobot2.sqlite'), '', { flag: 'wx', mode: 0o600 })
 }
 
-/** Keep `name` as the workspace's own, in its folder (`workspace.json`). */
 export function nameWorkspace(folder: string, name: string): void {
   writeWhole(join(folder, WORKSPACE_FILE), `${JSON.stringify({ name }, null, 2)}\n`)
 }
 
 /**
- * 🔴 **The arguments that open BroBot on `folder`** — built, never copied: the folder, and nothing
- * of this launch's own (no debugging port). ⚑ A development build is `electron <app> …`; a packaged
- * one is the app itself. ⚑ A hidden launch — a test — opens it hidden too, so no test ever puts a
- * window on a person's screen; a person's launch never passes a test's switch.
+ * Built from scratch so nothing of this launch (such as a debugging port) carries over. A
+ * hidden (test) launch opens the new one hidden too, so tests never show a window.
  */
 export function argumentsToOpen(
   folder: string,
@@ -383,11 +362,10 @@ export function argumentsToOpen(
 }
 
 /**
- * 🔴 **How to start it so it is nobody's child**: on macOS and Linux through `/bin/sh`, which starts
- * it in the background and leaves, so the system adopts it — a workspace is not this app's process,
- * and this app's memory watch must not count it as one of its agents. The executable and its
- * arguments are the shell's parameters, never its script, so nothing in a folder's name is run.
- * ⚑ Windows starts it directly (its memory watch reads no process tree).
+ * On macOS and Linux `/bin/sh` backgrounds it and exits, so the system adopts it: the memory
+ * watch walks this app's process tree from `ps` and would count the new workspace as one of its
+ * agents. Windows starts it directly; the watch reads no `ps` table there. The executable and
+ * arguments go in as shell parameters, never the script, so a folder name is never run.
  */
 export function howToStart(
   executable: string,
@@ -401,7 +379,6 @@ export function howToStart(
   }
 }
 
-/** The name `folder`'s own `workspace.json` gives, read without blocking; `null` for none. */
 async function ownName(folder: string): Promise<string | null> {
   try {
     return ownNameIn(JSON.parse(await readFile(join(folder, WORKSPACE_FILE), 'utf8')) as unknown)
@@ -410,17 +387,12 @@ async function ownName(folder: string): Promise<string | null> {
   }
 }
 
-/** The name a parsed `workspace.json` gives; `null` for none. */
 export function ownNameIn(said: unknown): string | null {
   const name =
     typeof said === 'object' && said !== null ? (said as { name?: unknown }).name : undefined
   return typeof name === 'string' ? aWorkspaceName(name) : null
 }
 
-/**
- * The name a workspace goes by, as its chooser shows it: its own (`workspace.json`), else
- * `Default` for the default folder, else its folder's name.
- */
 export async function workspaceNameOf(
   folder: string,
   isDefault: boolean,
@@ -433,7 +405,6 @@ export async function workspaceNameOf(
   )
 }
 
-/** Whether `folder` is there, asked without blocking. */
 async function isThere(folder: string): Promise<boolean> {
   try {
     await stat(folder)
@@ -444,17 +415,14 @@ async function isThere(folder: string): Promise<boolean> {
 }
 
 /**
- * 🔴 **The chooser's rows**: the listed workspaces, most recently opened first, and this one even
- * when it is not listed (a hidden launch's); each with its name, and whether it runs now — its
- * folder's gate asked (`ask`), or `missing` when its folder is gone. ⚑ Asked without blocking, so a
- * folder on a disk that does not answer holds up no window.
+ * Includes this workspace even when it is not listed (a hidden launch). The file system is
+ * queried asynchronously so a disk that does not answer cannot hold up the window.
  */
 export async function workspaceRows(options: {
   readonly listed: readonly ListedWorkspace[]
   readonly thisOne: string
   readonly defaultFolder: string
   readonly ask: (folder: string) => Promise<'open' | 'closed' | 'unknown'>
-  /** What to tell the person about who else may read this workspace's data, or null. */
 }): Promise<WorkspaceRow[]> {
   const listed = [...options.listed].sort((a, b) => b.lastOpenedAt - a.lastOpenedAt)
   const rows: { path: string; lastOpenedAt: number | null }[] = listed.some((one) =>

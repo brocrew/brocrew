@@ -16,11 +16,9 @@ export interface WorkspaceUpdateConnection {
   receive(request: WorkspaceUpdateRequest): Promise<void>
 }
 
-/** Workspace presence for the chooser. Startup ownership comes from Electron's OS lock. */
+/** Whether this launch holds Electron's single-instance lock for its data folder. */
 export type HostGateVerdict =
-  /** The launch holds Electron's OS lock. */
   | 'sole'
-  /** The OS lock was not acquired. */
   | 'taken'
   /** No lock decision is available to this caller. */
   | 'unknown'
@@ -31,18 +29,14 @@ export type HostGateVerdict =
  */
 const ANSWER_MS = 1500
 
-/** A timed-out question gets one retry with more time for a busy host to answer. */
 const RETRY_ANSWER_MS = 3000
 
-/** The step in which an answer deadline counts this process's own running time. */
 const AWAKE_STEP_MS = 100
 
 /**
- * Calls `expire` once this process has run for about `ms` while waiting. A frozen main thread
- * spends none of it: Node fires a late interval once rather than once per missed step, and each
- * step leaves the event loop a turn to read what the other side has already sent. The last step
- * fails only after one more turn, because timers run before pending reads when a freeze ends. So a
- * busy workspace never blames another for its own freeze. Returns a function that cancels it.
+ * Calls `expire` once this process has run about `ms` while waiting, so time this main
+ * thread spends frozen does not count against the peer. The final setImmediate lets reads
+ * that arrived during a freeze land first. Returns a cancel function.
  */
 function awakeDeadline(ms: number, expire: () => void): () => void {
   let left = Math.ceil(ms / AWAKE_STEP_MS)
@@ -66,11 +60,11 @@ function awakeDeadline(ms: number, expire: () => void): () => void {
 const holding = new Set<Server>()
 
 /**
- * One presence endpoint per data folder keeps separate workspaces and test profiles independent.
- * Windows uses a pipe name derived from the directory's {@link workspaceKeySpelling}, so every
- * spelling of one folder asks one pipe; its digest only distinguishes directories.
- * POSIX resolves directory aliases and uses {@link OutsideGates} when the socket path would exceed
- * {@link socketPathMax}, so long workspace paths still have a reachable endpoint.
+ * One endpoint per data folder. Windows: a pipe named from a digest of
+ * {@link workspaceKeySpelling}, so every spelling reaches one pipe. POSIX: `one-host.sock`
+ * in the folder's real path (as spelled if it cannot be resolved), or, when that path exceeds
+ * {@link socketPathMax} and a home is known, a digest-named socket in the
+ * {@link OutsideGates} folder.
  */
 export function hostGatePath(
   userData: string,
@@ -84,19 +78,16 @@ export function hostGatePath(
 }
 
 /**
- * External sockets use the home from the OS user database so launches with different HOME or
- * TMPDIR values still find the same endpoint. Socket kind, liveness and the protocol identify
- * presence; filesystem ownership does not supply that answer.
+ * The folder comes from the OS user database's home, so launches with different HOME or
+ * TMPDIR find the same socket.
  */
 export interface OutsideGates {
-  /** `~/Library/Caches/brobot2-gates` on macOS, `~/.cache/brobot2-gates` elsewhere. */
   readonly folder: string
   readonly lstat: (path: string) => GateEntry
   /** Where a link the person made at the folder leads. */
   readonly stat: (path: string) => GateEntry
 }
 
-/** Filesystem facts used to locate a presence socket. */
 type GateEntry = Pick<Stats, 'uid' | 'mode' | 'isDirectory' | 'isSocket'>
 
 /**
@@ -126,15 +117,12 @@ function theGatesFolder(platform: string): string | null {
     : join(home, '.cache', 'brobot2-gates')
 }
 
-/** A workspace's presence endpoint, inside or outside its data folder. */
 interface PosixGate {
-  /** The name every launch asks. */
   readonly public: string
-  /** Set when the names are in {@link OutsideGates}' folder. */
+  /** Non-null when the socket lives in the outside folder. */
   readonly outside: OutsideGates | null
 }
 
-/** The presence endpoint for the folder, with a short external name when needed. */
 function posixGate(spelled: string, platform: string, changes: Partial<OutsideGates>): PosixGate {
   const userData = onTheDisk(spelled)
   const outside = outsideGates(changes, platform)
@@ -197,7 +185,6 @@ function thePrivateFolder(
   return 'private'
 }
 
-/** What is at a public name outside the data folder: nothing, a socket, or anything else. */
 function atThePublicName(path: string, outside: OutsideGates): 'nothing' | 'ours' | 'not-ours' {
   try {
     const seen = outside.lstat(path)
@@ -211,20 +198,16 @@ function digest(value: string): string {
   return createHash('sha256').update(value).digest('hex').slice(0, 16)
 }
 
-/** What a listener says to anyone who connects: who it is, and nothing else. */
+/** What asking a gate found. */
 type Answer =
-  /** Somebody is there, and this is their token. */
   | { kind: 'token'; token: string }
-  /** Nothing is there. On POSIX that means the path is an artefact of a process that has gone. */
+  /** Connection refused or no such name: nobody listens there. */
   | { kind: 'silent' }
-  /** No definite presence answer. */
   | { kind: 'unclear' }
 
 /**
- * Listen at `path`, answering every caller with `token`.
- *
- * Keep the error handler attached for the listener's lifetime: an unhandled accept error would
- * otherwise terminate the process after startup has settled.
+ * The error handler stays attached for the listener's lifetime: an unhandled accept error
+ * would otherwise kill the process after startup.
  */
 function listen(
   path: string,
@@ -275,7 +258,6 @@ function listen(
   })
 }
 
-/** Ask whoever is at `path` who they are. */
 async function ask(path: string): Promise<Answer> {
   const first = await askOnce(path, ANSWER_MS)
   if (first.kind !== 'timeout') return first
@@ -324,10 +306,9 @@ export function socketPathMax(platform: string): number {
 }
 
 /**
- * Whether a BroBot runs on `userData` now, for the chooser: its gate is asked exactly as a second
- * launch asks it, and a BroBot there answers with its token. `open`, `closed` (nothing listens), or
- * `unknown`: no answer in time, names too long to reach, or a gate outside the folder that fails
- * the checks a claim makes there. The listener is published after the OS lock is held.
+ * For the chooser: asks the gate as a second launch would. 'closed' when nothing listens;
+ * 'unknown' when no clear answer comes, the name is too long, or the outside folder or
+ * name is unusable.
  */
 export async function whoIsOn(
   userData: string,
@@ -390,7 +371,10 @@ export async function publishWorkspacePresence(
     })
 }
 
-/** A live older workspace is an unsupported participant, never a closed one. */
+/**
+ * Null only when nothing listens; a live workspace that does not speak update protocol 1
+ * throws rather than reading as closed.
+ */
 export async function readWorkspaceForUpdate(
   userData: string,
   platform: string = process.platform,
@@ -486,7 +470,6 @@ function identityOf(path: string): string | null {
   }
 }
 
-/** Hold the listener for this process's lifetime — see {@link holding}. */
 function keep(server: Server): void {
   server.unref()
   holding.add(server)
@@ -496,9 +479,8 @@ function keep(server: Server): void {
 const heldOutside = new Map<string, string>()
 
 /**
- * Removes a public name outside its data folder as this process exits, while it is still this
- * process's own socket. Nothing else removes a name there, so every long folder ever opened would
- * otherwise leave one behind for good.
+ * Removes the outside socket at exit if it is still this process's; otherwise every long
+ * folder opened leaves one behind until it is opened again.
  */
 function letGoAtExit(path: string): void {
   const ours = identityOf(path)
@@ -513,7 +495,6 @@ function letGoAtExit(path: string): void {
   heldOutside.set(path, ours)
 }
 
-/** Remove a socket name and report whether it is gone. */
 function tidy(path: string): boolean {
   try {
     unlinkSync(path)
