@@ -7,7 +7,7 @@ import { offerTools } from '../src/remote/tools'
 import { turnOperations } from '../src/remote/server'
 import type { RemoteEvent } from '../src/remote/state'
 import type { StartOptions } from '../src/runtime'
-import { FakeRuntime } from './fake-runtime'
+import { FakeLaunchGate, FakeRuntime } from './fake-runtime'
 
 const cleanups: (() => void)[] = []
 afterEach(() => {
@@ -83,6 +83,29 @@ it('checks a live detached session without resending and retains its finished st
     status: 'gone',
   })
   await handle.close()
+})
+
+it('reports an in-flight launch as working after its reply link drops', async () => {
+  const gate = new FakeLaunchGate()
+  cleanups.push(() => gate.release())
+  const runtime = new FakeRuntime('codex', { gate })
+  const turns = turnOperations({ runtimeFor: () => runtime })
+  const first = peer(turns)
+  const interrupted = expect(launch(first.client)).rejects.toThrow()
+  await vi.waitFor(() => expect(gate.held).toBe(1))
+  first.close()
+  await interrupted
+
+  const next = peer(turns)
+  expect(await status(next.client)).toEqual({ status: 'working' })
+  expect(turns.running()).toBe(1)
+  gate.release()
+  await vi.waitFor(async () =>
+    expect(await status(next.client)).toMatchObject({ status: 'finished' }),
+  )
+  expect(gate.arrived).toBe(1)
+  await next.client.ask('turn.reconnect', { key })
+  await next.client.ask('turn.call', { key, method: 'close', args: [] })
 })
 
 it('returns the answer of a finished turn even if its client is gone', async () => {

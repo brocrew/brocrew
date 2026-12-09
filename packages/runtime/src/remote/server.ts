@@ -142,8 +142,10 @@ export function turnOperations(deps: {
 }) {
   const sessions = new Map<string, Session>()
   const launching = new Map<string, AbortController>()
+  const statusOf = (key: string) =>
+    launching.has(key) ? { status: 'working' as const } : turnStatus(sessions.get(key))
   return {
-    running: () => [...sessions.values()].filter(isWorking).length,
+    running: () => launching.size + [...sessions.values()].filter(isWorking).length,
     bind(link: RemoteLink): void {
       link.onClose(() => {
         for (const session of sessions.values()) {
@@ -214,11 +216,11 @@ export function turnOperations(deps: {
       operation('turn.start', (raw) => launch(raw, false))
       operation('turn.resume', (raw) => launch(raw, true))
       operation('turn.cancel', (raw) => launching.get((raw as { key: string }).key)?.abort())
-      operation('turn.status', (raw) => turnStatus(sessions.get((raw as { key: string }).key)))
+      operation('turn.status', (raw) => statusOf((raw as { key: string }).key))
       operation('turn.reconnect', async (raw) => {
         const { key } = raw as { key: string }
         const session = sessions.get(key)
-        if (!session) return turnStatus(undefined)
+        if (!session) return statusOf(key)
         if (session.bridge.current?.link !== link) {
           detach(session)
           if (session.approvals.size && !session.reconnecting) {
