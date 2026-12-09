@@ -35,9 +35,6 @@ export class ClaudeMessageReceipts {
 }
 
 function contextOf(value: unknown): string | undefined {
-  return value === null || value === undefined
-    ? ''
-    : typeof value === 'string' && value.length <= 512
-      ? value
-      : undefined
+  if (value === null || value === undefined) return ''
+  return typeof value === 'string' ? value : undefined
 }
