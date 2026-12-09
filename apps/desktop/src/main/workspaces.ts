@@ -244,14 +244,12 @@ export function checkWorkspaceFolder(
   }
   const isBroBots = isDirectory && isBroBotsFolder(path)
   const real = onTheDisk(path)
-  const warnings = [
-    CLOUD_SYNCED.test(real) ? 'Cloud-synced folder. Choose another folder.' : null,
-  ].filter((one): one is string => one !== null)
+  const warning = CLOUD_SYNCED.test(real) ? 'Cloud-synced folder. Choose another folder.' : null
   const verdict = (refusal: string | null): WorkspaceFolderVerdict => ({
     path,
     ok: refusal === null,
     refusal,
-    warning: refusal === null && warnings.length > 0 ? warnings.join(' ') : null,
+    warning: refusal === null ? warning : null,
     exists,
     isBroBots,
   })
