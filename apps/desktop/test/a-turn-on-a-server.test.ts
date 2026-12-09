@@ -6,6 +6,7 @@ import { createRemoteRuntime, turnOperations } from '@brobot2/runtime/remote'
 import { FakeProcessExit, FakeRuntime } from '@brobot2/runtime/testing'
 import { answerRefusalOf, ResumeError, TurnInProgress } from '@brobot2/runtime'
 import type { RuntimeEvent, SessionHandle, StartOptions } from '@brobot2/runtime'
+import { codexAround } from './lib/a-codex-runtime-around'
 
 const links: RemoteLink[] = []
 afterEach(() => {
@@ -186,15 +187,11 @@ it('calls BroCrew tools and their argument-sensitive classification back on the 
   const fake = new FakeRuntime('codex')
   let received: StartOptions | undefined
   turnOperations({
-    runtimeFor: () => ({
-      provider: 'codex',
-      start: async (opts) => {
+    runtimeFor: () =>
+      codexAround(fake, async (opts) => {
         received = opts
         return fake.start(opts)
-      },
-      resume: fake.resume.bind(fake),
-      listModels: fake.listModels.bind(fake),
-    }),
+      }),
   }).bind(server)
   const session = await createRemoteRuntime('codex', client).start({
     ...folder,
@@ -266,9 +263,8 @@ it('pairs delayed input acceptance with its own send when a second send is refus
   const fake = new FakeRuntime('codex')
   let accept!: () => void
   turnOperations({
-    runtimeFor: () => ({
-      provider: 'codex',
-      start: async (options) => {
+    runtimeFor: () =>
+      codexAround(fake, async (options) => {
         const handle = await fake.start(options)
         handle.holdNextTurn()
         const send = handle.send.bind(handle)
@@ -277,10 +273,7 @@ it('pairs delayed input acceptance with its own send when a second send is refus
           accept = accepted!
         }
         return handle
-      },
-      resume: fake.resume.bind(fake),
-      listModels: fake.listModels.bind(fake),
-    }),
+      }),
   }).bind(server)
   const session = await createRemoteRuntime('codex', client).start(folder)
   const first = vi.fn()
@@ -315,16 +308,12 @@ it('keeps the process exit receipt available after the remote handle closes', as
   const fake = new FakeRuntime('codex', { exit })
   let exitReads: ReturnType<typeof vi.fn> | undefined
   turnOperations({
-    runtimeFor: () => ({
-      provider: 'codex',
-      start: async (options) => {
+    runtimeFor: () =>
+      codexAround(fake, async (options) => {
         const handle = await fake.start(options)
         exitReads = vi.spyOn(handle, 'awaitProcessExit')
         return handle
-      },
-      resume: fake.resume.bind(fake),
-      listModels: fake.listModels.bind(fake),
-    }),
+      }),
   }).bind(server)
   const session = await createRemoteRuntime('codex', client).start(folder)
   const exited = session.awaitProcessExit!()!
@@ -348,9 +337,8 @@ it('reads current command tails and whole tool answers from the server on demand
   const fake = new FakeRuntime('codex')
   let text = 'first output'
   turnOperations({
-    runtimeFor: () => ({
-      provider: 'codex',
-      start: async (options) =>
+    runtimeFor: () =>
+      codexAround(fake, async (options) =>
         Object.assign(await fake.start(options), {
           commandOutput: (id: string) =>
             id === 'command' ? { text, dropped: 0, closed: false } : null,
@@ -359,9 +347,7 @@ it('reads current command tails and whole tool answers from the server on demand
               ? { parts: [{ text: 'whole answer', dropped: 0 }], partsDropped: 0 }
               : null,
         }),
-      resume: fake.resume.bind(fake),
-      listModels: fake.listModels.bind(fake),
-    }),
+      ),
   }).bind(server)
   const session = await createRemoteRuntime('codex', client).start(folder)
   expect(await session.commandOutput!('command')).toMatchObject({ text: 'first output' })
