@@ -486,6 +486,14 @@ describe('starting up', () => {
     })
   }
 
+  it('an update in progress says only that, with no bar and nothing to press', async () => {
+    const { view } = await open({ verdict: { kind: 'working', what: 'update' } })
+    expect(view.q('recovery-heading').textContent?.trim()).toBe('Updating…')
+    expect(view.all('recovery-body')).toHaveLength(0)
+    expect(view.all('recovery-progress')).toHaveLength(0)
+    expect(labels(view)).toEqual([])
+  })
+
   it('a working verdict is replaced by the next one main delivers', async () => {
     const { view, bridge } = await open({ verdict: { kind: 'working', what: 'restore' } })
     expect(view.q('recovery-heading').textContent).toContain('Restoring the copy')

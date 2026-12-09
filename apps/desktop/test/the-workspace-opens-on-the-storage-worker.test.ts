@@ -1,13 +1,17 @@
+import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
+import { EventEmitter } from 'node:events'
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { Worker } from 'node:worker_threads'
 import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest'
-import { openDatabase, type AppDatabase } from '../src/main/db/connection'
+import { openDatabase, openReadOnlyDatabase, type AppDatabase } from '../src/main/db/connection'
 import { counted, NewerDatabaseError, UnreadableDatabaseError } from '../src/main/db/newer-database'
 import { OPEN_IN_0_2_18_FIRST } from '../src/main/database/sqlite/workspace/side-file-import'
+import { ROUTED_PARENT } from '../src/main/db/routing-parent-index'
+import { createSessionStore } from '../src/main/db/session-store'
 import {
   describeOpenFailure,
   MigrationFailed,
@@ -77,6 +81,30 @@ const recorded = (db: AppDatabase): number | null => {
   const record = migrationsRecordedIn(db)
   return record.kind === 'recorded' ? record.migrations.length : null
 }
+const routingIndexes = (db: AppDatabase): number =>
+  (
+    db
+      .prepare(
+        "SELECT count(*) AS n FROM sqlite_master WHERE name IN ('events_request_parent_idx', 'events_request_routed_to_idx')",
+      )
+      .get() as { n: number }
+  ).n
+/** A stand-in for the opening worker, driven message by message. */
+const aStandInOpening = () => {
+  const worker = new EventEmitter()
+  const runner = workspaceOpening(() => worker as unknown as Worker)
+  return { worker, runner }
+}
+/** Whether `promise` has settled after the given wait. */
+const settledWithin = async (promise: Promise<unknown>, ms: number): Promise<boolean> => {
+  let settled = false
+  void promise.then(
+    () => (settled = true),
+    () => (settled = true),
+  )
+  await new Promise((resolve) => setTimeout(resolve, ms))
+  return settled
+}
 
 it('a new workspace is migrated on the worker; main opens it ready', async () => {
   const folder = aFolder()
@@ -89,6 +117,54 @@ it('a new workspace is migrated on the worker; main opens it ready', async () =>
   const db = openDatabase(join(folder, 'brobot2.sqlite'), { fileMustExist: true })
   open.push(db)
   expect(recorded(db)).toBe(build.length)
+  // Main's first write comes after the open, so it never meets the index build's write lock.
+  expect(routingIndexes(db)).toBe(2)
+})
+
+it('the migrations end before the routing indexes build, so the start can say it is updating', () => {
+  const folder = aFolder()
+  let builtWhenMigrated: number | null = null
+  const db = openWorkspaceDatabase({
+    ...request(folder),
+    migrate: (apply) => {
+      apply()
+      const reader = openReadOnlyDatabase(join(folder, 'brobot2.sqlite'), 1000)
+      builtWhenMigrated = routingIndexes(reader)
+      reader.close()
+    },
+  })
+  open.push(db)
+  expect(builtWhenMigrated).toBe(0)
+  expect(routingIndexes(db)).toBe(2)
+})
+
+it('the open is answered only once the worker has exited, after the migrations end', async () => {
+  const { worker, runner } = aStandInOpening()
+  const { said, migration } = steps()
+  const opened = runner.open(request(aFolder()), migration)
+  worker.emit('message', { migrating: true })
+  worker.emit('message', { migrated: true })
+  expect(said).toEqual(['begun', 'ended'])
+  expect(await settledWithin(opened, 50)).toBe(false)
+  worker.emit('message', { ok: true, value: null })
+  worker.emit('exit', 0)
+  await expect(opened).resolves.toBeUndefined()
+})
+
+it('a quit waits for the migrations, but not for the index build after them', async () => {
+  const migrating = aStandInOpening()
+  void migrating.runner.open(request(aFolder()), steps().migration).catch(() => undefined)
+  migrating.worker.emit('message', { migrating: true })
+  const waiting = migrating.runner.stop()
+  expect(await settledWithin(waiting, 50)).toBe(false)
+  migrating.worker.emit('exit', 0)
+  await expect(waiting).resolves.toBeUndefined()
+
+  const building = aStandInOpening()
+  void building.runner.open(request(aFolder()), steps().migration).catch(() => undefined)
+  building.worker.emit('message', { migrating: true })
+  building.worker.emit('message', { migrated: true })
+  expect(await settledWithin(building.runner.stop(), 50)).toBe(true)
 })
 
 it('an index the worker could not create is said on main, and the workspace still opens', async () => {
@@ -191,3 +267,70 @@ it('a quit waits for the opening worker to exit, and nothing opens after it', as
     'The workspace is closing.',
   )
 })
+
+it('a process killed while the indexes build leaves a workspace the next open opens and indexes', async () => {
+  const folder = aFolder()
+  const file = join(folder, 'brobot2.sqlite')
+  await opening().open(request(folder), steps().migration)
+  // Enough rows that each index takes a moment to build, so the kill lands inside the first one.
+  const rows = 120_000
+  const seeding = openDatabase(file, { fileMustExist: true })
+  createSessionStore(seeding).create({
+    id: 'fictional-asker',
+    provider: 'codex',
+    cwd: folder,
+    approvalMode: 'ask',
+    profileId: 'd',
+  })
+  const insert = seeding.prepare(
+    "INSERT INTO events (id, session_id, generation, ordinal, type, payload, created_at) VALUES (?, 'fictional-asker', 0, ?, ?, ?, 1)",
+  )
+  const words = JSON.stringify({ type: 'assistant_delta', text: 'Fictional words. '.repeat(90) })
+  const routed = '{"type":"request_routed","to":"the-parent","parent":"fictional-parent"}'
+  seeding.transaction(() => {
+    for (let n = 0; n < rows; n++) {
+      const kind = n % 100 === 0 ? 'request_routed' : 'assistant_delta'
+      insert.run(`fictional-${n}`, n, kind, kind === 'request_routed' ? routed : words)
+    }
+  })()
+  seeding.exec('DROP INDEX events_request_parent_idx; DROP INDEX events_request_routed_to_idx')
+  seeding.close()
+
+  const script = join(bundles, 'open-in-a-process.cjs')
+  writeFileSync(
+    script,
+    `const { Worker } = require('node:worker_threads')
+const worker = new Worker(process.argv[2], { workerData: { maintenance: { kind: 'open', opening: JSON.parse(process.argv[3]) } } })
+worker.on('message', (message) => { if ('migrated' in message) process.stdout.write('migrated\\n') })`,
+  )
+  const opener = spawn(process.execPath, [script, storage, JSON.stringify(request(folder, true))], {
+    stdio: ['ignore', 'pipe', 'inherit'],
+  })
+  const gone = new Promise<NodeJS.Signals | null>((resolve) =>
+    opener.once('exit', (_code, signal) => resolve(signal)),
+  )
+  await new Promise<void>((resolve) =>
+    opener.stdout.on('data', (chunk: Buffer) => {
+      if (String(chunk).includes('migrated')) resolve()
+    }),
+  )
+  opener.kill('SIGKILL')
+  expect(await gone).toBe('SIGKILL')
+  const killed = openReadOnlyDatabase(file, 1000)
+  expect(routingIndexes(killed)).toBe(0)
+  killed.close()
+
+  await opening().open(request(folder, true), steps().migration)
+  const db = openDatabase(file, { fileMustExist: true })
+  open.push(db)
+  expect(db.pragma('integrity_check', { simple: true })).toBe('ok')
+  expect(routingIndexes(db)).toBe(2)
+  expect((db.prepare('SELECT count(*) AS n FROM events').get() as { n: number }).n).toBe(rows)
+  expect(
+    db
+      .prepare(
+        `SELECT count(*) AS n FROM events WHERE type = 'request_routed' AND ${ROUTED_PARENT} = ?`,
+      )
+      .get('fictional-parent'),
+  ).toEqual({ n: rows / 100 })
+}, 120_000)

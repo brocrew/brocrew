@@ -40,10 +40,7 @@ export function openWorkspaceDatabase(opening: WorkspaceDatabaseOpening): AppDat
   })()
   openOrRefuse(database, opening.build, { folder: opening.folder })
   refuseSideFilesBefore0218(database, opening.folder)
-  const apply = () => {
-    applyMigrations(database, opening.migrationsFolder)
-    createRoutingParentIndex(database, opening.warn)
-  }
+  const apply = () => applyMigrations(database, opening.migrationsFolder)
   try {
     if (opening.migrate === undefined) apply()
     else opening.migrate(apply)
@@ -58,6 +55,8 @@ export function openWorkspaceDatabase(opening: WorkspaceDatabaseOpening): AppDat
       { cause: error },
     )
   }
+  // After `migrate` returns, so its caller can show that the data is updating while these build.
+  createRoutingParentIndex(database, opening.warn)
   return database
 }
 

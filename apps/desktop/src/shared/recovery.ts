@@ -15,7 +15,7 @@ export type StartupVerdict =
   | { readonly kind: 'history-only'; readonly gate: HistoryOnlyGate; readonly database: string }
   | {
       readonly kind: 'working'
-      readonly what: 'check' | 'checkpoint' | 'restore' | 'return' | 'compact'
+      readonly what: 'check' | 'checkpoint' | 'restore' | 'return' | 'compact' | 'update'
     }
   | {
       readonly kind: 'failed'

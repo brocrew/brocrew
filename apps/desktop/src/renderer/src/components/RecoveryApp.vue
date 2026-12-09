@@ -412,7 +412,7 @@ const messagePaths = useMessagePaths(
               data-cy="recovery-detail"
             />
             <div
-              v-if="busy || verdict?.kind === 'working'"
+              v-if="busy || (verdict?.kind === 'working' && verdict.what !== 'update')"
               class="progress"
               data-cy="recovery-progress"
             >

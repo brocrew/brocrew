@@ -47,6 +47,7 @@ function wire(context: Record<string, unknown>) {
     'withRecoveryWork',
     'stopRecoveryWork',
     'stopWindowServices',
+    'stopCheckingTheData',
   ])
   const functions = parsed.statements.filter(
     (node) => ts.isFunctionDeclaration(node) && wanted.has(node.name?.text ?? ''),
@@ -195,8 +196,8 @@ for (const route of [
       pluginSupervisor: { quit: async () => {} },
       BrowserWindow: { getAllWindows: () => [] },
       theLastDraftSaves: async () => {},
-      armLastResortExit: () => {},
-      spawn: () => {},
+      armTheLastResort: () => {},
+      indexes: { exit: (code: number) => (context.app as { exit(code: number): void }).exit(code) },
       process: {
         pid: 0,
         execPath: '',

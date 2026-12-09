@@ -202,13 +202,17 @@ const WORKING_HEADING = {
   checkpoint: 'Making a checked copy of this workspace’s data',
   restore: 'Restoring the copy',
   return: 'Returning to the newer data',
+  update: 'Updating…',
 } as const
 
 /** Work that must not be interrupted: no action is offered until the next verdict arrives. */
 function workingWords(verdict: Extract<StartupVerdict, { kind: 'working' }>): RecoveryWords {
   return {
     heading: WORKING_HEADING[verdict.what],
-    body: verdict.what === 'compact' ? [] : ['Keep BroCrew open until this finishes.'],
+    body:
+      verdict.what === 'compact' || verdict.what === 'update'
+        ? []
+        : ['Keep BroCrew open until this finishes.'],
     actions: [],
   }
 }

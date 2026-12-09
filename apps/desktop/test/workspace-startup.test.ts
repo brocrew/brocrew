@@ -223,7 +223,7 @@ async function startup(
   if (exits.length) return { lines, exits, databaseStarts, exists: existsSync(workspace) }
   beforeCheck?.()
   const code =
-    ['theRecoveryService', 'theVerdictBeforeTheData', 'endAFailedStart']
+    ['theRecoveryService', 'theVerdictBeforeTheData', 'endAFailedStart', 'stopCheckingTheData']
       .map(declaration)
       .join('\n') +
     `\n(async () => { const ownership = 'unknown'; try { ${index.slice(begin, end)} } catch(error) { pluginStartupTrace.failure('app-startup', error, 'all'); await endAFailedStart(error, ownership) } })()`

@@ -54,7 +54,7 @@ import {
 import { LOGGING_CHANNELS } from '../shared/logging'
 import { broadcastRuntime } from './runtime/window-broadcast'
 import { changeNotices } from './runtime/change-notices'
-import { execFile, spawn } from 'node:child_process'
+import { execFile } from 'node:child_process'
 import { writeSync } from 'node:fs'
 import { inspect } from 'node:util'
 import { join } from 'node:path'
@@ -76,7 +76,7 @@ import { appInfoSchema, type AppInfo } from '@brobot2/shared'
 import { APP_CLOSING_CHANNEL, RUNTIME_CHANGED_CHANNEL } from '../shared/runtime-ipc'
 import { buildBranches, buildIdentity, shownVersion } from './build-identity'
 import { createAppLifetime } from './app-lifetime'
-import { armLastResortExit } from './last-resort-exit'
+import { armTheLastResort, indexesAtStart } from './indexes-at-start'
 import { runAsSoleInstance } from './single-instance'
 import {
   KEPT_OUT_OF_SIGHT,
@@ -384,6 +384,8 @@ async function theLastDraftSaves(): Promise<void> {
   if (outcome === 'failed') throw new Error('the last unsent drafts could not be written to disk')
 }
 
+const indexes = indexesAtStart(() => sayWorkingIfItTakesLong('update'), stopCheckingTheData)
+
 /**
  * Open, refuse a newer database, migrate and import the side files on the storage worker, so the
  * window's main thread does none of it; main then opens the database that is ready.
@@ -406,13 +408,19 @@ async function openTheDatabaseOffMain(): Promise<void> {
         begun: () => {
           migration.finish = pluginStartupTrace.begin('database-migration', 'startup')
         },
-        ended: () => migration.finish?.(),
+        ended: () => {
+          migration.finish?.()
+          checkingTheData = true
+          indexes.began()
+        },
       },
     )
   } catch (error) {
     if (error instanceof MigrationFailed) migration.finish?.(error)
     if (error instanceof WorkspaceUnavailable) existing?.assertDatabase()
     throw error
+  } finally {
+    indexes.ended()
   }
 }
 
@@ -920,10 +928,7 @@ async function theVerdictBeforeTheData(launchOwnership: HostGateVerdict): Promis
     }
     return verdict
   } finally {
-    checkingTheData = false
-    if (workingTimer !== null) clearTimeout(workingTimer)
-    workingTimer = null
-    workingOnNow = null
+    stopCheckingTheData()
   }
 }
 
@@ -970,12 +975,16 @@ async function compactDataBeforeOpen(): Promise<void> {
     if (recoveryCaptureAbort.signal.aborted) throw error
     console.warn('BroCrew could not make its workspace smaller at this launch:', error)
   } finally {
-    checkingTheData = false
-    if (workingTimer !== null) clearTimeout(workingTimer)
-    workingTimer = null
-    workingOnNow = null
+    stopCheckingTheData()
   }
   existing?.assertDatabase()
+}
+
+function stopCheckingTheData(): void {
+  checkingTheData = false
+  if (workingTimer !== null) clearTimeout(workingTimer)
+  workingTimer = null
+  workingOnNow = null
 }
 
 function sayWorkingIfItTakesLong(what: WorkingOn): void {
@@ -1217,7 +1226,7 @@ async function letGoOfOldCopies(): Promise<void> {
 function endTheProcess(code: number): void {
   if (host === null && db === null) {
     void stopRecoveryWork()
-      .then(() => app.exit(code))
+      .then(() => indexes.exit(code))
       .catch((error: unknown) => {
         sayAtOnce(`BroCrew could not finish its recovery work before closing: ${inspect(error)}`)
       })
@@ -1477,7 +1486,7 @@ function start(ownership: HostGateVerdict): void {
         }
       })
       await openTheDatabaseOffMain()
-      if (memoryJournal.closing) return
+      if (memoryJournal.closing || closedWhileCheckingSaid) return
       const database = initDatabase()
       const drafts = createSqliteDraftStorage(database)
       host = await createRuntimeHost(database, drafts)
@@ -1736,23 +1745,13 @@ const lifetime = createAppLifetime({
   quit: () => app.quit(),
   quitAfterShutdown: () => {
     if (!theDataOpened || startFailed) {
-      app.exit(1)
+      indexes.exit(1)
       return
     }
     if (!updates?.finishQuit()) app.quit()
   },
   exit: (code) => app.exit(code),
-  armLastResort: (withinMs) =>
-    armLastResortExit(
-      {
-        spawn,
-        now: () => Date.now(),
-        execPath: process.execPath,
-        pid: process.pid,
-        env: process.env,
-      },
-      withinMs,
-    ),
+  armLastResort: armTheLastResort,
   log: (message, error) => {
     sayAtOnce(error === undefined ? message : `${message} ${inspect(error)}`)
   },
