@@ -969,7 +969,9 @@ describe('§9 · one agent instruction set', () => {
       'Keep the judgement and hand off separable, noisy work when the saved time or expertise justifies coordination.',
     )
     expect(said).not.toContain('Respect locked choices.')
-    expect(said).toContain('State how to check it; give the next agent enough context.')
+    expect(said).toContain(
+      'State how to check it; give the next agent the goal, the rule and the evidence, and leave how to do it to them. A brief you receive says what is wanted and why; how is yours. If it suggests a method that looks wrong, say so and do what works.',
+    )
     expect(said).toContain(
       'Prefer visible BroCrew agents to provider sub-agents, whose work cannot be revisited here.',
     )
