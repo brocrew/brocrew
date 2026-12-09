@@ -263,6 +263,7 @@ export {
 export type { RuntimeEventSink, CallerIdentity, Caller } from './conversation-caller'
 import type { ProviderHomesReprovision } from '../../shared/runtime-ipc'
 import { providerAuthPolicies, ProviderConnectionUnavailable } from '../providers/index'
+import type { AgentToLaunch, LaunchedAgent } from '../agent-launch'
 import type { IdentityFact } from '@brobot2/runtime/provider-module'
 import {
   providerDefinitions,
@@ -308,7 +309,6 @@ import { randomUUID } from 'node:crypto'
 import { returnedDocumentIndex } from '../resources/returned-document-index'
 import { CurrentProviderLimitFacts } from './current-provider-limit-facts'
 import type { PreparedBuiltInSkills } from '../skills/prepare-built-in-skills'
-import type { TextPackRead } from '../skills/text-pack'
 import type {
   AgentRuntime,
   AuthState,
@@ -776,7 +776,6 @@ import {
 } from './host-split/whose-words'
 import { type UnclaimedSession, NO_SURFACE } from './host-split/unclaimed-sessions'
 import { ReopenAndAttach } from './host-split/reopen-and-attach'
-import { builtInSkillOptions } from './host-split/built-in-skill-options'
 import {
   isRunnableHeldMessage,
   somethingRunnableIsHeld,
@@ -4007,7 +4006,7 @@ export class RuntimeHost implements LiveHost {
     const id = this.deps.newSessionId()
     const recordingGive = firstGive !== undefined && spawn !== null
     if (recordingGive) {
-      const cwd = this.deps.resolveCwd(spawn.profileId, input.cwd)
+      const cwd = this.deps.door.workingFolder(spawn.profileId, input.cwd)
       const selected = this.freshConnectionId(input.provider, spawn.profileId, input.connectionId)
       const connection = this.deps.door.chosen(input.provider, selected)
       const conversation: NewSessionRecord = {
@@ -4098,8 +4097,13 @@ export class RuntimeHost implements LiveHost {
     )
   }
 
-  private aFolderThatIsGoneAsARefusal(error: unknown, cwd: string, id: string): unknown {
-    return aFolderThatIsGoneAsARefusal(error, cwd, id)
+  private aFolderThatIsGoneAsARefusal(
+    error: unknown,
+    cwd: string,
+    id: string,
+    folderIsGone: LaunchedAgent['folderIsGone'],
+  ): unknown {
+    return aFolderThatIsGoneAsARefusal(error, cwd, id, folderIsGone)
   }
 
   private howAFailureReads(error: unknown, readsTranscripts = false): string {
@@ -7183,22 +7187,6 @@ export class RuntimeHost implements LiveHost {
     return this.launchInstructionFacts.promptUpdateBaseline(context)
   }
 
-  private readLaunchInstructions(
-    provider: Provider,
-    cwd: string,
-    providerHome: string,
-    profile: string | null,
-    parent: string | null,
-    conversation: string,
-    pack: TextPackRead | undefined,
-  ) {
-    const reader = this.deps.readInstructions
-    if (reader === undefined) return undefined
-    const context = this.instructionContext(profile, cwd, parent, conversation)
-    const read = reader(provider, cwd, providerHome, context, pack, 'a-launch')
-    return { ...read, context: read.context ?? context }
-  }
-
   private keptStart(
     read: ReturnType<NonNullable<RuntimeHostDeps['readInstructions']>> | undefined,
     model: string | null,
@@ -7215,20 +7203,18 @@ export class RuntimeHost implements LiveHost {
   }
 
   /**
-   * Launches a start on its connection, once the profile's sign-in copies have settled.
+   * Launches an agent on its connection, once the profile's sign-in copies have settled.
    * `loginRenewed` records a renewal so the conversation can say so.
    */
-  private async prepareAHome(
-    provider: Provider,
-    profileId: string,
-    sessionId: string,
-    connection: ProviderConnection,
-  ): Promise<{
-    readonly home: string
-    readonly loginRenewed: boolean
-    readonly renewal: HostedSession['renewal']
-    readonly runtime: AgentRuntime
-  }> {
+  private async launchAnAgent(
+    slot: SessionSlot,
+    agent: Pick<
+      AgentToLaunch,
+      'provider' | 'connectionId' | 'profileId' | 'folder' | 'context' | 'pack'
+    >,
+  ): Promise<LaunchedAgent> {
+    const sessionId = slot.id
+    const { provider, profileId } = agent
     const key = profileSignInKey(provider, profileId)
     const barrier = this.homeCopyBarriers.get(key)
     const launch = this.slots.get(sessionId)?.launch
@@ -7247,37 +7233,13 @@ export class RuntimeHost implements LiveHost {
     }
     await this.homeCopyJobs.get(key)
     const renewedForIt = this.renewedForItsReopen.delete(sessionId)
-    const launched = await this.deps.door.launch(connection.id, profileId, (what, run) =>
-      this.withProviderLaunch(what, run),
-    )
-    return {
-      home: launched.folder,
-      loginRenewed: renewedForIt || launched.loginRenewed === true,
-      renewal: launched.renewal,
-      runtime: launched.runtime,
-    }
-  }
-
-  private async theSkillsForALaunch(
-    slot: SessionSlot,
-    provider: Provider,
-    providerHome: string,
-    pack: TextPackRead | undefined,
-  ): Promise<PreparedBuiltInSkills | undefined> {
-    if (!this.deps.prepareBuiltInSkills) return undefined
-    const sharedRoot = await this.deps.sharedSkillsRoot?.()
-    if (sharedRoot) await this.deps.prepareSharedSkills?.()
-    const isCurrent = () => this.whyNotOurs(slot) === null && !slot.launch.signal.aborted
-    const installed = await this.deps.prepareBuiltInSkills({
-      provider,
-      providerHome,
-      isCurrent,
+    const launched = await this.deps.door.launchAgent({
+      ...agent,
+      isCurrent: () => this.whyNotOurs(slot) === null && !slot.launch.signal.aborted,
       inUseUntil: slot.launch.settled,
-      ...(pack ? { pack } : {}),
+      owned: (what, run) => this.withProviderLaunch(what, run),
     })
-    if (!isCurrent())
-      throw new Error('The skill launch was cancelled or its profile is no longer available.')
-    return sharedRoot ? { ...installed, sharedRoot } : installed
+    return { ...launched, loginRenewed: renewedForIt || launched.loginRenewed }
   }
 
   private runtimeWithPlugins(
@@ -7316,17 +7278,10 @@ export class RuntimeHost implements LiveHost {
     const id = slot.id
     const parent = recorded ? slot.spawnedBy : (spawn?.parentSessionId ?? null)
     const instructionConversation = recorded ? id : null
-    // ⛔ **The cwd BEFORE the home** (203, from 195 H4). Both of these can refuse a launch, and a
-    // named folder is refused before anything is written, so the refusal that costs nothing goes
-    // first — the same rule the uniqueness check above already follows, and
-    // `profile-uniqueness.test.ts` already pins for the NAME (*"the refused launch created
-    // NOTHING"*). The folder is that defect one field over.
-    //
-    // ⚠️ **What the swap costs, said out loud:** when the folder is wrong AND the Claude login is
-    // unhealthy, the person is now told about the folder. That is the better of the two answers —
-    // it is the one they just typed — and neither ordering can report both.
+    // The folder is asked about first, as it always was: a wrong one is refused before the
+    // connection is chosen, before any sign-in copy is waited for and before anything is written.
     // A folder a person or the give named, else the profile's own home.
-    const cwd = this.deps.resolveCwd(profileId, input.cwd)
+    const cwd = this.deps.door.workingFolder(profileId, input.cwd)
     const connectionId = recorded
       ? undefined
       : this.freshConnectionId(input.provider, profileId, input.connectionId)
@@ -7336,12 +7291,18 @@ export class RuntimeHost implements LiveHost {
     )
     slot.connectionId = connection.id
     const removals = this.providerCredentials.removalsOf(connection.id)
-    const {
-      home: providerHome,
-      loginRenewed,
-      renewal,
-      runtime: rawRuntime,
-    } = await this.prepareAHome(input.provider, profileId, id, connection)
+    // Everything else in the agent's folders for this start: the sign-in, the skills and the
+    // instruction files (158).
+    const agent = await this.launchAnAgent(slot, {
+      provider: input.provider,
+      connectionId: connection.id,
+      profileId,
+      folder: cwd,
+      context: () => this.instructionContext(profileId, cwd, parent, id),
+      // One reading of a text pack for the whole launch: its skills and its core are the same one's.
+      pack: this.deps.readTextPack?.(),
+    })
+    const { providerHome, loginRenewed, renewal, builtInSkills, instructions } = agent
     // ⛔ **Asked again now the home exists, because the first answer was about a different disk**
     // (265 §4). The claim above covers every creation in THIS host; a variant laid down while we
     // waited — another BroBot tree over the same `userData`, or a person making the directory — is
@@ -7386,22 +7347,6 @@ export class RuntimeHost implements LiveHost {
     // The composition root resolves the mode ONCE (078): absent ⇒ the prompting default, and only
     // the exact string `'auto'` opts out. Neither the renderer nor the adapters re-decide this.
     const approvalMode = input.approvalMode === 'auto' ? 'auto' : 'ask'
-    // The instruction files this session will be launched with (158) — the profile's own memory,
-    // the cwd chain, and the workspace file the app generates. The composition root owns the
-    // reading and the security boundary around it; the host asks, passes the text to the provider,
-    // and keeps the items so the drawer can show what was sent. See `instructions.ts`.
-    // One reading of a text pack for the whole launch: its skills and its core come from the same one.
-    const pack = this.deps.readTextPack?.()
-    const builtInSkills = await this.theSkillsForALaunch(slot, input.provider, providerHome, pack)
-    const instructions = this.readLaunchInstructions(
-      input.provider,
-      cwd,
-      providerHome,
-      profileId,
-      parent,
-      id,
-      pack,
-    )
     const systemHint = instructions?.systemHint
     // Plan mode (030): propose first, act after. Wired on BOTH providers now — the comment here
     // said "Claude-only, the Codex adapter ignores it" until 057 measured that it does not, and a
@@ -7427,13 +7372,12 @@ export class RuntimeHost implements LiveHost {
       { provider: input.provider, kind: 'fresh' },
       (startPhases) => {
         if (builtInSkills && !builtInSkills.isCurrent()) throw new Error(BUILT_IN_SKILLS_FAILURE)
-        const runtime = this.runtimeWithPlugins(rawRuntime, input.provider, profileId)
+        const runtime = this.runtimeWithPlugins(agent.runtime, input.provider, profileId)
         return runtime.start({
           startPhases,
           startedByAgent: parent !== null,
           cwd,
-          providerHome,
-          ...builtInSkillOptions(builtInSkills, this.deps),
+          ...agent.folderOptions,
           approvalMode,
           // The launch's own cancel (070). It is what a Close, a Cancel or a quit during this await
           // reaches — the provider, rather than the promise waiting for it.
@@ -7492,8 +7436,11 @@ export class RuntimeHost implements LiveHost {
       () => this.instructionContext(profileId, cwd, parent, instructionConversation),
       handle.launchSettings,
       builtInSkills,
+      agent.readSavedMethods,
     )
+    const { config, memoryNotes } = agent.afterStart()
     const session = this.register(slot, {
+      memoryNotes,
       id,
       provider: input.provider,
       cwd,
@@ -7602,7 +7549,7 @@ export class RuntimeHost implements LiveHost {
       // Codex has a ref the instant start() resolves; Claude's stays null until its
       // first turn's init — the canonical `session` event announces it either way.
       ref: handle.ref,
-      config: this.deps.readProviderConfig(session.provider, providerHome),
+      config,
       // What this session was told, ours and the provider's (158) — read at launch, disclosed here,
       // and never refreshed while it runs. See {@link instructionsFor}.
       instructions: instructionsFor(session),
@@ -12412,6 +12359,8 @@ export class RuntimeHost implements LiveHost {
     /** The settings the adapter says it launched with; none for a composition made for a read. */
     launchSettings?: readonly LaunchSetting<string>[],
     builtInSkills?: PreparedBuiltInSkills,
+    /** The launched agent's reading of its saved methods; a read for a look asks this machine. */
+    readSavedMethods?: LaunchedAgent['readSavedMethods'],
   ): WhatALaunchGave | null {
     return this.agentInputReads.whatALaunchGave(
       provider,
@@ -12422,6 +12371,7 @@ export class RuntimeHost implements LiveHost {
       contextIfUnsaid,
       launchSettings,
       builtInSkills,
+      readSavedMethods,
     )
   }
 
@@ -12778,12 +12728,10 @@ export class RuntimeHost implements LiveHost {
       get deps() {
         return readHost().deps
       },
-      prepareAHome: (...args) => this.prepareAHome(...args),
+      launchAnAgent: (...args) => this.launchAnAgent(...args),
       now: (...args) => this.now(...args),
       theSelectedModel: (...args) => this.theSelectedModel(...args),
-      theSkillsForALaunch: (...args) => this.theSkillsForALaunch(...args),
       sessionLives: () => this.sessionLives,
-      readLaunchInstructions: (...args) => this.readLaunchInstructions(...args),
       agentToolsForSession: (...args) => this.agentToolsForSession(...args),
       whyNotOurs: (...args) => this.whyNotOurs(...args),
       awaitLaunch: (...args) => this.awaitLaunch(...args),

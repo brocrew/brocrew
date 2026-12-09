@@ -161,7 +161,7 @@ describe.skipIf(process.platform === 'win32')('the packaged Chrome gate', () => 
     for (const [inEntry, anchor] of [
       [true, 'const updateReopenAtLaunch ='],
       [true, 'pinTheDataFolder(app,'],
-      [false, 'door: doorOverModules(\n      providerAccess,'],
+      [false, 'door: withAgentLaunch(\n      doorOverModules(\n        providerAccess,'],
     ]) {
       const holder = inEntry ? entry : composition
       expect(holder.split(anchor)).toHaveLength(2)

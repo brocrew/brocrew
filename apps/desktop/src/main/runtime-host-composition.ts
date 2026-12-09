@@ -54,6 +54,7 @@ import { createSqliteMemoryAmendmentJournal } from './database/sqlite/agents/kno
 import { committedChangesOf } from './database/committed-changes'
 import { DEFAULT_SILENCE_WINDOW_MS } from './runtime/liveness'
 import { readProviderConfig } from './runtime/provider-config'
+import { withAgentLaunch, type AgentFolderOps } from './agent-launch'
 import {
   listProfileIds,
   listProviderHomes,
@@ -315,6 +316,63 @@ export async function composeRuntimeHost(
     defaultProfile: DEFAULT_PROFILE_ID,
   })
   announceTurnEndings(database, (change) => windowChangeNotices.announce(change))
+  // What a start reads and writes in an agent's folders, on this Mac.
+  const agentFolders: AgentFolderOps = {
+    resolveCwd: (profileId, requested) => resolveSessionCwd(userData, profileId, requested),
+    sharedSkillsRoot: () => sharedDiscovery.root(),
+    prepareSharedSkills: () => sharedDiscovery.prepareLaunch(),
+    beforeSkillDiscovery: () => sharedDiscovery.library.beforeOffer(),
+    prepareBuiltInSkills: ({ pack, ...input }) =>
+      prepareBuiltInSkills({
+        ...input,
+        managedRoot: providerHomesRoot(userData),
+        shipped: shippedSkills,
+        ...(pack?.kind === 'read' ? { skills: pack.pack.skills } : {}),
+      }),
+    readProviderConfig,
+    readSavedMethodsFor: (profile, at) =>
+      readSavedMethods(savedMethodsFolder(userData, profile), at),
+    readInstructions: (provider, cwd, providerHome, context, launchPack, use) => {
+      const pack = launchPack ?? readTextPack(process.env, app.isPackaged, shippedVersion)
+      const composed = profileBundleSpans(
+        pack.kind === 'read' ? { ...context, factoryText: factoryTextOf(pack.pack) } : context,
+        provider,
+      )
+      const bundle =
+        use === 'a-launch'
+          ? publishProfileBundle(provider, providerHome, composed.text)
+          : profileBundleAt(provider, providerHome, composed.text)
+      const read = readSessionInstructions({
+        provider,
+        identity: { profileSlug: context.profileSlug, displayName: context.displayName },
+        cwd,
+        providerHome,
+        bundle,
+        bundleComposed: composed,
+        thisConversation: thisConversationSpans(context, toolsToldInTextFor(provider), provider),
+        workspaceFile: providerKnowledge[provider].instructions.workspaceFile?.(
+          brobotWorkspace(userData),
+        ),
+        workspaceOwnFiles: workspaceOwnFilesIn(userData),
+      })
+      return {
+        instructions: read.instructions,
+        systemHint: read.systemHint ?? undefined,
+        ...(read.firstTurnLead === null ? {} : { firstTurnLead: read.firstTurnLead }),
+        memoryLoaded: read.memoryLoaded,
+        profileFile: read.profileFile,
+        ...(pack.kind === 'none'
+          ? {}
+          : {
+              textPack:
+                pack.kind === 'read'
+                  ? { folder: pack.pack.folder, refused: null }
+                  : { folder: pack.folder, refused: pack.refusal },
+            }),
+        context,
+      }
+    },
+  }
   const runtimeHost = new RuntimeHost({
     plugins: pluginController,
     pluginAttachments: {
@@ -325,10 +383,7 @@ export async function composeRuntimeHost(
         ).agent(occupied),
     },
     skillImports: (from, to) => sharedSkills.recentImports(from, to),
-    sharedSkillsRoot: () => sharedDiscovery.root(),
     readPromptSkills: () => sharedDiscovery.promptSkillsAtHand(),
-    prepareSharedSkills: () => sharedDiscovery.prepareLaunch(),
-    beforeSkillDiscovery: () => sharedDiscovery.library.beforeOffer(),
     closeSharedSkills: () => sharedDiscovery.close(),
     skillsForAPerson: sharedDiscovery.window,
     savedMethods: methodKnowledge,
@@ -372,20 +427,16 @@ export async function composeRuntimeHost(
     ),
     signInChanges: signInChangesIn(database),
     archived: archivedConversationsIn(database),
-    door: doorOverModules(
-      providerAccess,
-      connections,
-      (provider, connectionId) => removedProviderConnection(database, provider, connectionId),
-      (provider, connectionId) => apiKeys.revision(provider, connectionId),
-      apiKeys,
+    door: withAgentLaunch(
+      doorOverModules(
+        providerAccess,
+        connections,
+        (provider, connectionId) => removedProviderConnection(database, provider, connectionId),
+        (provider, connectionId) => apiKeys.revision(provider, connectionId),
+        apiKeys,
+      ),
+      agentFolders,
     ),
-    prepareBuiltInSkills: ({ pack, ...input }) =>
-      prepareBuiltInSkills({
-        ...input,
-        managedRoot: providerHomesRoot(userData),
-        shipped: shippedSkills,
-        ...(pack?.kind === 'read' ? { skills: pack.pack.skills } : {}),
-      }),
     readTextPack: () => readTextPack(process.env, app.isPackaged, shippedVersion),
     recordStartAttempt: (line) => logInfo('launch', line.stage, { ...line }),
     ...providerHomePaths,
@@ -434,50 +485,9 @@ export async function composeRuntimeHost(
     stopWorkerCommands: (cwd, occupied) => stopWorkerCommands(userData, cwd, occupied),
     whichBuild: () => ({ ...buildIdentity(), schema: migrationsAppliedOrNull() }),
     providerSnapshot: (provider, model) => snapshotFor(provider, model),
-    resolveCwd: (profileId, requested) => resolveSessionCwd(userData, profileId, requested),
     savedMethodsFolderFor: (profile) => savedMethodsFolder(userData, profile),
-    readSavedMethodsFor: (profile, at) =>
-      readSavedMethods(savedMethodsFolder(userData, profile), at),
-    readInstructions: (provider, cwd, providerHome, context, launchPack, use) => {
-      const pack = launchPack ?? readTextPack(process.env, app.isPackaged, shippedVersion)
-      const composed = profileBundleSpans(
-        pack.kind === 'read' ? { ...context, factoryText: factoryTextOf(pack.pack) } : context,
-        provider,
-      )
-      const bundle =
-        use === 'a-launch'
-          ? publishProfileBundle(provider, providerHome, composed.text)
-          : profileBundleAt(provider, providerHome, composed.text)
-      const read = readSessionInstructions({
-        provider,
-        identity: { profileSlug: context.profileSlug, displayName: context.displayName },
-        cwd,
-        providerHome,
-        bundle,
-        bundleComposed: composed,
-        thisConversation: thisConversationSpans(context, toolsToldInTextFor(provider), provider),
-        workspaceFile: providerKnowledge[provider].instructions.workspaceFile?.(
-          brobotWorkspace(userData),
-        ),
-        workspaceOwnFiles: workspaceOwnFilesIn(userData),
-      })
-      return {
-        instructions: read.instructions,
-        systemHint: read.systemHint ?? undefined,
-        ...(read.firstTurnLead === null ? {} : { firstTurnLead: read.firstTurnLead }),
-        memoryLoaded: read.memoryLoaded,
-        profileFile: read.profileFile,
-        ...(pack.kind === 'none'
-          ? {}
-          : {
-              textPack:
-                pack.kind === 'read'
-                  ? { folder: pack.pack.folder, refused: null }
-                  : { folder: pack.folder, refused: pack.refusal },
-            }),
-        context,
-      }
-    },
+    readSavedMethodsFor: agentFolders.readSavedMethodsFor,
+    readInstructions: agentFolders.readInstructions,
     exportDirectory: () => join(userData, 'exports'),
     newSessionId: newProviderSessionId,
     nativeTranscriptPath,
@@ -493,7 +503,7 @@ export async function composeRuntimeHost(
           }),
           { found: [], skipped: [] },
         ),
-    readProviderConfig,
+    readProviderConfig: agentFolders.readProviderConfig,
     liveness: { windowMs: readSilenceWindowMs() },
     announce: (change) => windowChangeNotices.announce(change),
     waitingCountMoved,

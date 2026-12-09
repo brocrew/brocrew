@@ -12,14 +12,19 @@ import {
   RuntimeHost as ProductRuntimeHost,
   type RuntimeHostDeps,
 } from '../../src/main/runtime/runtime-host'
-import { aDoor, keysOver, ownStandingOver, type KeyPieces } from './a-door'
+import type { AgentDoor, AgentFolderOps } from '../../src/main/agent-launch'
+import { aDoor, agentDoorFor, keysOver, ownStandingOver, type KeyPieces } from './a-door'
 
 export * from '../../src/main/runtime/runtime-host'
 
-/** The host's dependencies as a test writes them: a door, or the two pieces one is made from. */
+/**
+ * The host's dependencies as a test writes them: a door, or the two pieces one is made from, and the
+ * folder work the door does for a start.
+ */
 export type TestHostDeps = Omit<RuntimeHostDeps, 'door' | 'createRuntime' | 'prepareProviderHome'> &
+  AgentFolderOps &
   KeyPieces & {
-    door?: RuntimeHostDeps['door']
+    door?: DoorOfTheHost | AgentDoor
     providerAuth?: ProviderAuthOps
     createRuntime?(provider: Provider): AgentRuntime
     prepareProviderHome?(
@@ -100,6 +105,6 @@ export function doorOver(deps: TestHostDeps): HostDoor & DoorOfTheHost {
 /** The product's host, behind a door. A test imports this one in place of it. */
 export class RuntimeHost extends ProductRuntimeHost {
   constructor(deps: TestHostDeps) {
-    super({ ...deps, door: deps.door ?? doorOver(deps) })
+    super({ ...deps, door: agentDoorFor(deps.door ?? doorOver(deps), deps) })
   }
 }

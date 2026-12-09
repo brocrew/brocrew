@@ -1,10 +1,7 @@
 import type { RuntimeHostDeps } from '../host-dependencies'
-import type { Provider, ProviderConnection } from '@brobot2/shared'
+import type { Provider } from '@brobot2/shared'
 import type { AgentRuntime, AgentToolset, SessionHandle } from '@brobot2/runtime'
 import type { SessionSlot } from './session-slot'
-import type { TextPackRead } from '../../skills/text-pack'
-import type { PreparedBuiltInSkills } from '../../skills/prepare-built-in-skills'
-import type { InstructionContext } from '../factory-text'
 import type { ThreadLeadRow } from '../../db/session-store'
 import type {
   HistoryWindow,
@@ -28,43 +25,21 @@ import type { ConversationInspection } from './conversation-inspection'
 import type { LaunchInstructionFacts } from './launch-instruction-facts'
 import type { Launching } from './launching'
 import type { TurnHandover } from './turn-handover'
+import type { AgentToLaunch, LaunchedAgent } from '../../agent-launch'
 
 /** Live state and operations used to reopen and attach conversations. */
 export interface ReopenAndAttachHost {
   readonly deps: RuntimeHostDeps
-  prepareAHome(
-    provider: Provider,
-    profileId: string,
-    sessionId: string,
-    connection: ProviderConnection,
-  ): Promise<{
-    readonly home: string
-    readonly loginRenewed: boolean
-    readonly renewal: HostedSession['renewal']
-    readonly runtime: AgentRuntime
-  }>
+  launchAnAgent(
+    slot: SessionSlot,
+    agent: Pick<
+      AgentToLaunch,
+      'provider' | 'connectionId' | 'profileId' | 'folder' | 'context' | 'pack'
+    >,
+  ): Promise<LaunchedAgent>
   now(): number
   sessionLives(): SessionLives
   theSelectedModel: AgentKnowledgeAndSettings['theSelectedModel']
-  theSkillsForALaunch(
-    slot: SessionSlot,
-    provider: Provider,
-    providerHome: string,
-    pack: TextPackRead | undefined,
-  ): Promise<PreparedBuiltInSkills | undefined>
-  readLaunchInstructions(
-    provider: Provider,
-    cwd: string,
-    providerHome: string,
-    profile: string | null,
-    parent: string | null,
-    conversation: string,
-    pack: TextPackRead | undefined,
-  ):
-    | (ReturnType<NonNullable<RuntimeHostDeps['readInstructions']>> & {
-        context: InstructionContext
-      })
-    | undefined
   agentToolsForSession(sessionId: string): AgentToolset
   whyNotOurs(slot: SessionSlot): string | null
   awaitLaunch: Launching['awaitLaunch']
@@ -75,7 +50,12 @@ export interface ReopenAndAttachHost {
     profileId: string | null,
   ): AgentRuntime
   theWorkFoldersALaunchCarries(conversation: string): string[]
-  aFolderThatIsGoneAsARefusal(error: unknown, cwd: string, id: string): unknown
+  aFolderThatIsGoneAsARefusal(
+    error: unknown,
+    cwd: string,
+    id: string,
+    folderIsGone: LaunchedAgent['folderIsGone'],
+  ): unknown
   withinTheLeadsGrace(
     read: Promise<readonly ThreadLeadRow[] | null>,
   ): Promise<readonly ThreadLeadRow[] | null>

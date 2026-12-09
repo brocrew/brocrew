@@ -8,16 +8,13 @@ import type { SkillImportNotice } from '../../shared/recent-activity'
 import type { StartAttemptLine } from '../start-attempt-line'
 import type { ThemeStore } from '../themes/store'
 import type { MainThreadWork } from '../stall-watch'
-import type { PreparedBuiltInSkills } from '../skills/prepare-built-in-skills'
-import type { SavedMethodsReading } from '../saved-methods'
-import type { TextPackUse } from '../../shared/text-pack'
 import type { TextPackRead } from '../skills/text-pack'
 import type { SessionRef } from '@brobot2/runtime'
 import type { Provider, ProviderConnection } from '@brobot2/shared'
 import type { ArchivedConversations } from '../archived-file'
-import type { InstructionContext, TheBuildRunning } from './factory-text'
+import type { TheBuildRunning } from './factory-text'
 import type { MessagePathPlace } from '../message-paths'
-import type { DoorOfTheHost } from '../providers'
+import type { AgentDoor, AgentFolderOps } from '../agent-launch'
 import type { SignInChanges } from '../sign-in-changes'
 import type { ListedProcess } from './process-listing'
 import type {
@@ -25,12 +22,9 @@ import type {
   RuntimeStatesMessage,
   KeptRuleRemoved,
   KeptRules,
-  ProviderConfigInfo,
   ProviderVersion,
   ProvidersChangedMessage,
 } from '../../shared/runtime-ipc'
-import type { MemoryLoadedEvent } from '../../shared/conversation-events'
-import type { SessionInstructions } from '../../shared/instruction-contracts'
 import type { Discovery, ProviderDescription } from '../adopt/discover-sessions'
 import type { UserHomeDiscovery } from '../adopt/user-homes'
 import type { SessionStore } from '../db/session-store'
@@ -42,7 +36,6 @@ import type { WindowReadQuery, WindowStoreReader } from '../database/window-read
 import type { SavedMethodService } from '../saved-method-service'
 import type { PromptSkillsReading } from '../skills/shared-discovery'
 import type { MemoryService } from './agent-memory'
-import type { LaunchProfileFile } from './what-this-agent-was-given'
 import type { SnapshotAnswer } from '../../shared/provider-snapshots'
 import type { KeptUsage } from '../provider-usage-file'
 import type { KeptAccounts } from '../provider-accounts-file'
@@ -53,15 +46,12 @@ import type { KeptCuts } from '../turns-the-app-cut-file'
 
 /** The seams the host is built on — all injected, so the whole host runs against `FakeRuntime`. */
 export interface RuntimeHostDeps {
-  prepareSharedSkills?: () => Promise<void>
-  beforeSkillDiscovery?: () => Promise<void>
-  sharedSkillsRoot?: () => Promise<string>
   readPromptSkills?(): PromptSkillsReading | undefined
   closeSharedSkills?: () => void
   skillsForAPerson?: SkillsWindow
   savedMethods?: SavedMethodService
   savedMethodsFolderFor?(profile: string): string
-  readSavedMethodsFor?(profile: string, at: number): SavedMethodsReading
+  readSavedMethodsFor?: AgentFolderOps['readSavedMethodsFor']
   readCurrentAgentRules?: SessionStore['readCurrentAgentRules']
   writeDirectAgentRules?: SessionStore['writeDirectAgentRules']
   skillImports?: (from: number, to: number) => Promise<readonly SkillImportNotice[]>
@@ -69,16 +59,8 @@ export interface RuntimeHostDeps {
   readonly themes?: Pick<ThemeStore, 'refresh' | 'snapshot' | 'raw' | 'save' | 'set'>
   /** Records synchronous work without timing provider waits. */
   mainThreadWork?: Pick<MainThreadWork, 'start' | 'timed'>
-  /** The door to connections: which one a conversation is on, and a launch on it. */
-  door: DoorOfTheHost
-  prepareBuiltInSkills?: (input: {
-    provider: Provider
-    providerHome: string
-    isCurrent: () => boolean
-    inUseUntil?: Promise<void>
-    /** The launch's one reading of a text pack ({@link RuntimeHostDeps.readTextPack}). */
-    pack?: TextPackRead
-  }) => Promise<PreparedBuiltInSkills>
+  /** The door: which connection a conversation is on, and starting an agent on it. */
+  door: AgentDoor
   /**
    * A build run from its source reads a text pack once per launch, and hands that one reading to the
    * skills and the instructions alike, so a pack that changes during the launch cannot give it the
@@ -93,7 +75,7 @@ export interface RuntimeHostDeps {
   /**
    * Where a profile's provider home WOULD be — the path, and nothing else (112, review HIGH).
    *
-   * ⛔ **{@link DoorOfTheHost.launch} is the LAUNCH call and must not be used to answer a question.**
+   * ⛔ **The door's launch is the LAUNCH call and must not be used to answer a question.**
    * It provisions the directory, it copies Codex's credential, and for Claude it probes the machine
    * Keychain and **throws `AuthUnavailableError` when the login is unhealthy**. Reading a finished
    * sub-agent's transcript through it therefore wrote to disk on every open, and on a machine whose
@@ -256,8 +238,6 @@ export interface RuntimeHostDeps {
    * throws costs the line, never the launch.
    */
   whichBuild?(): TheBuildRunning
-  /** The directory the session runs in; its profile's own home when the caller asked for none. */
-  resolveCwd(profileId: string, requested: string | undefined): string
   /**
    * Where exported files are written (089). App-owned, like every other path here: a renderer
    * cannot be trusted with a destination, and a file dialog is a UI slice of its own.
@@ -294,7 +274,7 @@ export interface RuntimeHostDeps {
    */
   indexedDescriptions?: () => Promise<Map<string, ProviderDescription>>
   /** Read what is really in a provider home — the sandboxed renderer cannot look for itself. */
-  readProviderConfig(provider: Provider, providerHome: string): ProviderConfigInfo
+  readProviderConfig: AgentFolderOps['readProviderConfig']
   /**
    * Where sessions and their events are recorded, so a session can outlive the
    * process that ran it. Required rather than optional: a host that quietly stopped
@@ -323,73 +303,8 @@ export interface RuntimeHostDeps {
   /** The same real controller that makes Settings → Plugins available. */
   plugins?: PluginInstructionSource
   pluginAttachments?: Pick<WorkspacePluginAttachments, 'agent'>
-  /**
-   * **The instruction files this launch will append, read now** (158) — the profile's own memory,
-   * the cwd chain, and the app's own workspace file, each with the text that goes to the model.
-   *
-   * ⚑ **Called on start AND on resume**, and by design it re-READS rather than replaying: 158 §2
-   * ruled the live-profile semantic, because a profile is an identity the user edits. The host
-   * passes the composed text to the adapter and hands the ITEMS to the renderer, so what the user
-   * is shown and what the model was told come from one read.
-   *
-   * Optional like its predecessor (`workspaceSystemHint`, 006, which this replaces): a host without
-   * it appends nothing, which is what every test that is not about instructions wants.
-   */
-  readInstructions?: (
-    provider: Provider,
-    cwd: string,
-    providerHome: string,
-    /**
-     * 🔴 **What this launch is, as data** (377) — the dynamic layer's whole input.
-     *
-     * ⛔ **The argument `370` measured missing.** *"Fresh start and cold resume call the same reader
-     * seam, `readInstructions(provider, cwd, providerHome)`, with none of these values… Its
-     * declaration has no dynamic context argument."* ⚑ Adding it here rather than letting the
-     * composition root reach into the database is what keeps that root the security boundary it is
-     * documented as: it reads files and publishes them, and the host is what knows who is launching.
-     *
-     * ⚠️ **Built by {@link RuntimeHost.instructionContext} on BOTH paths**, so a fresh child and a
-     * cold-resumed one are told the same things about themselves — which is the property `362` §1.3
-     * measured on a live child and the one `373` made true of the parent relationship.
-     */
-    context: InstructionContext,
-    /** The launch's one reading of a text pack; absent for a composition made only to be read. */
-    pack: TextPackRead | undefined,
-    /**
-     * A launch publishes the profile's bundle into its provider home; a look composes the same
-     * reading and writes nothing there.
-     */
-    use: 'a-launch' | 'a-look',
-  ) => {
-    instructions: SessionInstructions
-    systemHint: string | undefined
-    /**
-     * 🔴 **The one row a launch is worth, or `null`** (332) — see {@link MemoryLoadedEvent}.
-     *
-     * ⚠️ **Optional on this type, not on the reader.** Every host test that stubs `readInstructions`
-     * predates 332 and is about something else; a required field would have made forty of them
-     * declare a launch fact they have no opinion about, which is how a default becomes an assertion.
-     * ⛔ Absent is *"this host has nothing to say"*, exactly as a missing `readInstructions` is.
-     */
-    memoryLoaded?: MemoryLoadedEvent | null
-    /**
-     * 🔴 **D-024 · R1 — what this life's first turn carries in front of its words**, or absent:
-     * nothing is owed — see `SessionLaunchRead.firstTurnLead` and
-     * {@link HostedSession.firstTurnLead}. ⚠️ Optional on this type for {@link memoryLoaded}'s
-     * reason.
-     */
-    firstTurnLead?: string
-    /**
-     * 🔴 **F093 · R2 — BroBot's profile file for this launch**: its text, its sections, where it was
-     * published and whether it was refused — kept on the `launched` row, on Codex too, where the
-     * provider reads the file itself. ⚠️ Optional for {@link memoryLoaded}'s reason.
-     */
-    profileFile?: LaunchProfileFile | null
-    /** The text pack a build run from its source read for this launch, or could not use. */
-    textPack?: TextPackUse
-
-    context?: InstructionContext
-  }
+  /** The instruction files, for a look at what a launch would append. */
+  readInstructions?: AgentFolderOps['readInstructions']
   /**
    * 🔴 **F093 · R3 — what the bundled provider puts in front of a model on its own**, as this build
    * captured it (`provider-snapshots.ts`): by the model a conversation names, or `null` for the

@@ -12,7 +12,6 @@ import {
 import { SessionUnavailable, saidOfAReopen, whatAFolderRefused } from '../session-unavailable'
 import { errorMessage } from '@brobot2/runtime/wire-values'
 import { theProviderLostIt } from './reopens'
-import { folderIsGone } from '../scratch-cwd'
 
 /**
  * 🔴 **710 · R52 — a launch the MACHINE ran short for is a refusal a person can read** (`707` F-3).
@@ -148,7 +147,12 @@ function aFolderAsARefusal(error: unknown, id: string, reopening = false): unkno
  * returned as it came, so every other failure keeps its words. ⚑ The adapter's error is the
  * `cause`, for {@link aShortageAsARefusal}'s reason.
  */
-export function aFolderThatIsGoneAsARefusal(error: unknown, cwd: string, id: string): unknown {
+export function aFolderThatIsGoneAsARefusal(
+  error: unknown,
+  cwd: string,
+  id: string,
+  folderIsGone: (cwd: string) => boolean,
+): unknown {
   if (spawnNoWaitClearsOf(error) !== 'ENOENT' || !folderIsGone(cwd)) return error
   return new SessionUnavailable(
     'its-folder-is-gone',

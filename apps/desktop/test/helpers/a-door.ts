@@ -20,6 +20,7 @@ import {
   type HostDoor,
 } from '../../src/main/providers/index'
 import type { RuntimeHostDeps } from '../../src/main/runtime/runtime-host'
+import { withAgentLaunch, type AgentDoor, type AgentFolderOps } from '../../src/main/agent-launch'
 
 /** A built-in sign-in record, as a test's saved connection. */
 export function aSignInRecord(provider: Provider): ProviderConnection {
@@ -208,6 +209,17 @@ export function aDoor(
   return door
 }
 
+/**
+ * A test's door as the host takes it: one that already starts agents, or the product's over it with
+ * the folder work found beside the host's dependencies. A test whose host starts none gives none.
+ */
+export function agentDoorFor(
+  door: DoorOfTheHost | AgentDoor,
+  folders: Partial<AgentFolderOps>,
+): AgentDoor {
+  return 'launchAgent' in door ? door : withAgentLaunch(door, folders as AgentFolderOps)
+}
+
 /** The separate pieces an older host test gives in place of a door. */
 export interface DoorPieces extends KeyPieces {
   providerAuth?: ProviderAuthOps
@@ -234,8 +246,9 @@ export interface DoorPieces extends KeyPieces {
  * `connectionFor` asks for one of these; without it, connections are chosen as {@link aDoor} does.
  */
 export function withADoor(
-  deps: Omit<RuntimeHostDeps, 'door'> & { door?: RuntimeHostDeps['door'] } & DoorPieces,
-): RuntimeHostDeps {
+  deps: Omit<RuntimeHostDeps, 'door'> &
+    Partial<AgentFolderOps> & { door?: DoorOfTheHost | AgentDoor } & DoorPieces,
+): RuntimeHostDeps & AgentFolderOps {
   const {
     connectionFor: asked,
     removedConnection,
@@ -251,10 +264,12 @@ export function withADoor(
     providerAuth,
     ...host
   } = deps
+  /** The folder work stays as it came in, for a test that passes these on to a host of its own. */
+  const withIts = (door: AgentDoor) => ({ ...host, door }) as RuntimeHostDeps & AgentFolderOps
   const programLogin =
     providerAuth === undefined ? {} : { programLogin: programLoginOver(providerAuth) }
   if (asked === undefined && given !== undefined)
-    return { ...host, door: { ...given, ...programLogin } }
+    return withIts(agentDoorFor({ ...given, ...programLogin }, host))
   const connectionFor: DoorOfTheHost['chosen'] =
     asked ??
     ((provider, recorded) => aDoor(() => '', listConnections?.()).chosen(provider, recorded))
@@ -272,84 +287,81 @@ export function withADoor(
   )
   const runsOnAKey = (connectionId: string): boolean | undefined =>
     keyed([...chosen.values(), ...(listConnections?.() ?? [])], connectionId)
-  return {
-    ...host,
-    door: {
-      ownStanding: ownStandingOver(
-        { recorded: () => listConnections?.() ?? [], keys: commands },
-        apiKeys,
-      ),
-      keys: commands,
-      connections: {
-        list: () => [],
-        kinds: aSignInKind,
-        update: async (connectionId, change) => {
-          const provider = change.provider!
-          const changed = (updateConnectionMetadata ?? notInThisTest('update'))({
-            provider,
-            connectionId,
-            name: change.name!,
-            description: change.description ?? null,
-          })
-          return {
-            ...changed,
-            kind: changed.authMethod,
-            status: { state: 'unknown', reason: 'Not checked yet.' },
-          }
-        },
-        remove: async (connectionId, meant) => {
-          const provider = meant!
-          await (removeConnection ?? notInThisTest('remove'))({ provider, connectionId })
-        },
-      },
-      unrecorded: (provider) =>
-        unrecordedRanOn(
+  const door: DoorOfTheHost = {
+    ownStanding: ownStandingOver(
+      { recorded: () => listConnections?.() ?? [], keys: commands },
+      apiKeys,
+    ),
+    keys: commands,
+    connections: {
+      list: () => [],
+      kinds: aSignInKind,
+      update: async (connectionId, change) => {
+        const provider = change.provider!
+        const changed = (updateConnectionMetadata ?? notInThisTest('update'))({
           provider,
-          (id) => (id === undefined ? connectionFor(provider) : connectionFor(provider, id)),
-          apiKeys?.status(provider).setAt ?? null,
-        ),
-      chosen: (provider, recorded) => {
-        // An omitted choice stays omitted: a test asserts how it was asked.
-        const record =
-          recorded === undefined ? connectionFor(provider) : connectionFor(provider, recorded)
-        chosen.set(record.id, record)
-        return record
+          connectionId,
+          name: change.name!,
+          description: change.description ?? null,
+        })
+        return {
+          ...changed,
+          kind: changed.authMethod,
+          status: { state: 'unknown', reason: 'Not checked yet.' },
+        }
       },
-      removed: (provider, id) => removedConnection?.(provider, id),
-      recorded: () => listConnections?.() ?? [],
-      kindOf: kindIdOf,
-      reachedByTheProgramLogin: (provider) =>
-        reachedByTheProgramLogin(
-          [aSignInRecord(provider), ...chosen.values(), ...(listConnections?.() ?? [])].filter(
-            (one) => one.provider === provider,
-          ),
-        ),
-      runsOnTheProgramLogin: (provider, connectionId) =>
-        connectionId === undefined
-          ? !commands.saved(provider).set
-          : runsOnAKey(connectionId) !== true,
-      ...programLogin,
-      launch: async (connectionId, profileId, owned) => {
-        const record = chosen.get(connectionId)!
-        const renewal =
-          record.authMethod === 'api-key' ? undefined : loginRenewal?.(record.provider)
-        let runtime: AgentRuntime | undefined
-        const { home, loginRenewed } = await preparedOnARenewedLogin(
-          renewal,
-          async () => {
-            if (prepareProviderLaunch !== undefined) {
-              const launch = await prepareProviderLaunch(record.provider, profileId, record)
-              runtime = launch.runtime
-              return launch.home
-            }
-            const folder = await host.prepareProviderHome!(record.provider, profileId)
-            runtime = host.createRuntime!(record.provider)
-            return folder
-          },
-          owned,
-        )
-        return { runtime: runtime!, folder: home, revision: 0, loginRenewed, renewal }
+      remove: async (connectionId, meant) => {
+        const provider = meant!
+        await (removeConnection ?? notInThisTest('remove'))({ provider, connectionId })
       },
     },
+    unrecorded: (provider) =>
+      unrecordedRanOn(
+        provider,
+        (id) => (id === undefined ? connectionFor(provider) : connectionFor(provider, id)),
+        apiKeys?.status(provider).setAt ?? null,
+      ),
+    chosen: (provider, recorded) => {
+      // An omitted choice stays omitted: a test asserts how it was asked.
+      const record =
+        recorded === undefined ? connectionFor(provider) : connectionFor(provider, recorded)
+      chosen.set(record.id, record)
+      return record
+    },
+    removed: (provider, id) => removedConnection?.(provider, id),
+    recorded: () => listConnections?.() ?? [],
+    kindOf: kindIdOf,
+    reachedByTheProgramLogin: (provider) =>
+      reachedByTheProgramLogin(
+        [aSignInRecord(provider), ...chosen.values(), ...(listConnections?.() ?? [])].filter(
+          (one) => one.provider === provider,
+        ),
+      ),
+    runsOnTheProgramLogin: (provider, connectionId) =>
+      connectionId === undefined
+        ? !commands.saved(provider).set
+        : runsOnAKey(connectionId) !== true,
+    ...programLogin,
+    launch: async (connectionId, profileId, owned) => {
+      const record = chosen.get(connectionId)!
+      const renewal = record.authMethod === 'api-key' ? undefined : loginRenewal?.(record.provider)
+      let runtime: AgentRuntime | undefined
+      const { home, loginRenewed } = await preparedOnARenewedLogin(
+        renewal,
+        async () => {
+          if (prepareProviderLaunch !== undefined) {
+            const launch = await prepareProviderLaunch(record.provider, profileId, record)
+            runtime = launch.runtime
+            return launch.home
+          }
+          const folder = await host.prepareProviderHome!(record.provider, profileId)
+          runtime = host.createRuntime!(record.provider)
+          return folder
+        },
+        owned,
+      )
+      return { runtime: runtime!, folder: home, revision: 0, loginRenewed, renewal }
+    },
   }
+  return withIts(agentDoorFor(door, host))
 }

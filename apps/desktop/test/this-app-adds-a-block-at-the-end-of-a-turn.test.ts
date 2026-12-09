@@ -14,7 +14,7 @@ import { type AppDatabase, openDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { giverStallReceipts, RuntimeHost } from './helpers/giver-notice-host'
-import type { RuntimeEventSink, RuntimeHostDeps } from './helpers/giver-notice-host'
+import type { RuntimeEventSink, TestHostDeps } from './helpers/giver-notice-host'
 import { readSessionInstructions } from '../src/main/runtime/instructions'
 import { thisConversationSpans } from '../src/main/runtime/factory-text'
 import type { TextPackRead } from '../src/main/skills/text-pack'
@@ -132,7 +132,7 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
   /** The text pack each launch handed its skills, in launch order. */
   let packsGivenToSkills: unknown[] = []
 
-  const buildHost = (withSkills = false, extra: Partial<RuntimeHostDeps> = {}): RuntimeHost => {
+  const buildHost = (withSkills = false, extra: Partial<TestHostDeps> = {}): RuntimeHost => {
     const built = new RuntimeHost({
       store,
       ...neutralHostDeps(() => userData),
@@ -511,7 +511,7 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
   it('reads a text pack once for each launch, and hands its skills and its instructions that one reading', async () => {
     const readings: TextPackRead[] = []
     const toInstructions: (TextPackRead | undefined)[] = []
-    const extra: Partial<RuntimeHostDeps> = {
+    const extra: Partial<TestHostDeps> = {
       readTextPack: () => {
         const one: TextPackRead = {
           kind: 'refused',
@@ -549,7 +549,7 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
       // The launch text, and the skills the provider lists itself, at every launch.
       const told: string[] = []
       const bundle = readBuiltInSkills(join(import.meta.dirname, '../resources/built-in-skills'))
-      const telling: Partial<RuntimeHostDeps> = {
+      const telling: Partial<TestHostDeps> = {
         prepareBuiltInSkills: (input) =>
           prepareBuiltInSkills({ ...input, managedRoot: userData, shipped: () => bundle }),
         readInstructions: (one, cwd, providerHome, context) => {

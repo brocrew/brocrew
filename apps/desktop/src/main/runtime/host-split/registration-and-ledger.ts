@@ -1,3 +1,4 @@
+import type { LaunchedAgent } from '../../agent-launch'
 import type { RuntimeHostDeps } from '../host-dependencies'
 import { NOTHING_IN_THE_BACKGROUND, NOTHING_SCHEDULED } from '../../../shared/agent-state'
 import type { LeadInFront } from '../../../shared/human-answer-contracts'
@@ -12,7 +13,6 @@ import { CurrentProviderLimitFacts } from '../current-provider-limit-facts'
 import { promptUpdatesFor } from '../kept-prompt-start'
 import { createLaunchRegistry } from '../launch-registry'
 import { LivenessTracker } from '../liveness'
-import { memoryNoteDir, noteNamesIn } from '../memory-notes'
 import { RecordWriteFailed } from '../record-write'
 import { errorMessage } from '@brobot2/runtime/wire-values'
 import type { ProviderLimitDisclosure, SessionEnding } from '../session-disclosures'
@@ -99,6 +99,8 @@ export class RegistrationAndLedger {
       cwd: string
       providerHome: string
       profileId: string
+      /** The provider's notes folder and what it held as this life began. */
+      memoryNotes: ReturnType<LaunchedAgent['afterStart']>['memoryNotes']
       connection: ProviderConnection
       renewal?: HostedSession['renewal']
       createdApprovalMode: 'ask' | 'auto'
@@ -147,7 +149,6 @@ export class RegistrationAndLedger {
           ? options.promptStart.updates
           : undefined,
     }
-    const noteDir = memoryNoteDir(provider, options.providerHome)
     // 🔴 **What this conversation has already been TOLD, off its own ledger** (404) — see
     // {@link HostedSession.toldAboutStall} and {@link WorkStallTold}.
     //
@@ -227,10 +228,10 @@ export class RegistrationAndLedger {
       // report fifty of them the first time this session ends a turn — every one of those was
       // written before this conversation existed. The empty set is what a fresh profile has, and it
       // is also what an unreadable store reads as (`noteNamesIn`).
-      memoryNoteDir: noteDir,
+      memoryNoteDir: options.memoryNotes.dir,
       // A store that cannot be listed at registration seeds EMPTY and publishes nothing, because
       // `turnOpened` is false until this session sends a turn — see `recordMemoryNotes`.
-      memoryNotes: noteNamesIn(noteDir) ?? new Set<string>(),
+      memoryNotes: options.memoryNotes.names,
       memoryNotesListedAtOpening: false,
       turnOpened: false,
       itsTurnDrives: null,

@@ -1,0 +1,171 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { afterEach, beforeEach, expect, it } from 'vitest'
+import type { ResumeOptions, SessionRef, StartOptions } from '@brobot2/runtime'
+import { FakeProviderSessions, FakeRuntime } from '@brobot2/runtime/testing'
+import type { AgentToLaunch, AgentDoor, LaunchedAgent } from '../src/main/agent-launch'
+import { type AppDatabase, openDatabase } from '../src/main/db/connection'
+import { applyMigrations } from '../src/main/db/migrate'
+import { createSessionStore } from '../src/main/db/session-store'
+import { aDoor } from './helpers/a-door'
+import { RuntimeHost } from './helpers/test-host'
+import { neutralHostDeps, RecordingSink } from './lib/host-fixture'
+
+const migrationsFolder = join(dirname(fileURLToPath(import.meta.url)), '../src/main/db/migrations')
+
+/**
+ * The host starts an agent with one call on its door and takes everything about the agent's folder
+ * from the answer, so the folder may be on a machine the host cannot read.
+ */
+
+const FOLDER = '/elsewhere/work'
+const HOME = '/elsewhere/home'
+
+let userData: string
+let db: AppDatabase
+let host: RuntimeHost
+let asked: AgentToLaunch[]
+let started: StartOptions[]
+let folderIsRight = true
+/** What the host asked the door, in order. */
+let order: string[]
+let resumed: ResumeOptions[]
+
+const native = new FakeProviderSessions()
+
+class Recording extends FakeRuntime {
+  override async start(options: StartOptions) {
+    started.push(options)
+    return super.start(options)
+  }
+  override async resume(ref: SessionRef, options: ResumeOptions) {
+    resumed.push(options)
+    return super.resume(ref, options)
+  }
+}
+
+function anAgentElsewhere(agent: AgentToLaunch): LaunchedAgent {
+  const cwd = agent.folder
+  return {
+    runtime: new Recording(agent.provider, { sessions: native }),
+    providerHome: HOME,
+    cwd,
+    loginRenewed: false,
+    renewal: undefined,
+    instructions: {
+      instructions: {
+        injected: [],
+        agentMemory: [],
+        provider: [],
+        refused: [],
+        note: 'read where the program runs',
+        recallsReported: false,
+        writesReported: true,
+        composed: 'Work carefully.',
+      },
+      systemHint: 'Work carefully.',
+      context: agent.context(),
+    },
+    builtInSkills: undefined,
+    folderOptions: { providerHome: HOME },
+    afterStart: () => ({
+      config: { home: HOME, homeEnv: 'ELSEWHERE', model: 'm', authNote: null, files: [] },
+      memoryNotes: { dir: null, names: new Set() },
+    }),
+    readSavedMethods: () => undefined,
+    folderIsGone: () => false,
+  }
+}
+
+const notHere = (what: string) => (): never => {
+  throw new Error(`the host asked this machine for ${what}`)
+}
+
+beforeEach(() => {
+  userData = mkdtempSync(join(tmpdir(), 'brobot2-one-call-'))
+  db = openDatabase(join(userData, 'app.db'))
+  applyMigrations(db, migrationsFolder)
+  asked = []
+  folderIsRight = true
+  order = []
+  started = []
+  resumed = []
+  const base = aDoor(() => userData)
+  const door: AgentDoor = {
+    ...base,
+    chosen: (provider, recorded) => {
+      order.push('connection')
+      return base.chosen(provider, recorded)
+    },
+    launchAgent: async (agent) => {
+      asked.push(agent)
+      return anAgentElsewhere(agent)
+    },
+    workingFolder: () => {
+      order.push('folder')
+      if (!folderIsRight) throw new Error('cwd does not exist: /not/there')
+      return FOLDER
+    },
+  }
+  host = new RuntimeHost({
+    ...neutralHostDeps(() => userData),
+    door,
+    store: createSessionStore(db),
+    providerHomePath: () => HOME,
+    newSessionId: () => 'sess_one',
+    resolveCwd: notHere('the working folder'),
+    readInstructions: notHere('the instructions'),
+    readProviderConfig: notHere('the configuration'),
+  })
+})
+
+afterEach(async () => {
+  await host.closeAll()
+  db.close()
+  rmSync(userData, { recursive: true, force: true })
+})
+
+it('starts and reopens an agent with what its one launch call answers', async () => {
+  const sink = new RecordingSink()
+  const created = await host.createSession({ provider: 'codex' }, sink)
+
+  expect(asked).toHaveLength(1)
+  expect(created).toMatchObject({
+    cwd: FOLDER,
+    providerHome: HOME,
+    config: { homeEnv: 'ELSEWHERE' },
+    instructions: { note: 'read where the program runs' },
+  })
+  expect(started).toHaveLength(1)
+  expect(started[0]).toMatchObject({
+    cwd: FOLDER,
+    providerHome: HOME,
+    systemHint: 'Work carefully.',
+  })
+
+  await host.close(created.sessionId, sink)
+  const reopened = await host.resumeSession(created.sessionId, sink)
+
+  expect(asked).toHaveLength(2)
+  expect(asked[1]!.folder).toBe(FOLDER)
+  expect(reopened).toMatchObject({
+    cwd: FOLDER,
+    providerHome: HOME,
+    config: { homeEnv: 'ELSEWHERE' },
+  })
+  expect(resumed).toHaveLength(1)
+  expect(resumed[0]).toMatchObject({ providerHome: HOME })
+})
+
+it('refuses a wrong folder before it asks about the connection', async () => {
+  folderIsRight = false
+  await expect(
+    host.createSession({ provider: 'codex', cwd: '/not/there' }, new RecordingSink()),
+  ).rejects.toThrow('cwd does not exist: /not/there')
+  // Nothing about the connection was asked after the folder, so no sign-in copy was waited for.
+  expect(order.slice(order.indexOf('folder') + 1)).toEqual([])
+  expect(asked).toEqual([])
+  expect(started).toEqual([])
+})

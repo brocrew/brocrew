@@ -1,3 +1,4 @@
+import type { LaunchedAgent } from '../../agent-launch'
 import { type Provider, providerDescriptor } from '@brobot2/shared'
 import type { AgentToolset, LaunchSetting, ProviderCommand, ContextReading } from '@brobot2/runtime'
 import type { RuntimeHostDeps } from '../host-dependencies'
@@ -88,6 +89,8 @@ export class AgentInputReads {
     /** The settings the adapter says it launched with; none for a composition made for a read. */
     launchSettings?: readonly LaunchSetting<string>[],
     builtInSkills?: PreparedBuiltInSkills,
+    /** The launched agent's reading of its saved methods; a read for a look asks this machine. */
+    readSavedMethods: LaunchedAgent['readSavedMethods'] | undefined = this.deps.readSavedMethodsFor,
   ): WhatALaunchGave | null {
     if (read === undefined) return null
     try {
@@ -96,7 +99,7 @@ export class AgentInputReads {
       const savedMethods =
         context.profileSlug === null
           ? undefined
-          : this.deps.readSavedMethodsFor?.(context.profileSlug, this.host.now())
+          : readSavedMethods?.(context.profileSlug, this.host.now())
       return whatThisLaunchGave({
         provider,
         build: context.build ?? null,

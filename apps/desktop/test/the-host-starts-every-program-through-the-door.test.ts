@@ -13,6 +13,7 @@ import {
 import { ApiKeys } from '../src/main/connections/secrets'
 import type { ProviderAccesses } from '../src/main/connections'
 import { doorOverModules } from '../src/main/providers/index'
+import { withAgentLaunch } from '../src/main/agent-launch'
 import { RuntimeHost, type RuntimeEventSink } from '../src/main/runtime/runtime-host'
 import { executeRuntimeCommand } from '../src/main/runtime/ipc'
 import { aServiceWorld, type AServiceWorld } from './helpers/a-service-world'
@@ -115,10 +116,12 @@ function fixture(keys?: ApiKeys, signInHeld = false) {
   host = new RuntimeHost({
     ...neutralHostDeps(() => world.folder),
     store: world.store,
-    door,
+    door: withAgentLaunch(door, {
+      resolveCwd: () => world.folder,
+      readProviderConfig: fixtureProviderConfig,
+    }),
     providerHomePath: homeOf,
     listProfiles: () => ['brobot', 'fern'],
-    resolveCwd: () => world.folder,
     readProviderConfig: fixtureProviderConfig,
     newSessionId: () => `fictional-through-the-door-${++serial}`,
   })

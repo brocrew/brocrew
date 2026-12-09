@@ -119,7 +119,7 @@ const NO_SURFACE: RuntimeEventSink = {
 }
 
 /**
- * The profile id {@link RuntimeHost.checkCwd} passes, because `resolveCwd` takes one and there is no
+ * The profile id {@link RuntimeHost.checkCwd} passes, because `workingFolder` takes one and there is no
  * profile (203). It is never used: the only branch that reads it is the blank-path one, which
  * `checkCwd` short-circuits before it gets here. Named rather than `''` so a stub that echoes its
  * arguments produces something a reader can place.

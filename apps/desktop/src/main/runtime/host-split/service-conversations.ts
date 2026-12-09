@@ -37,10 +37,7 @@ import type { AgentKnowledgeAndSettings } from './agent-knowledge-and-settings'
 interface ServiceConversationsHost {
   appendIntoItsLedger(sessionId: string, row: IntoItsLedger): boolean
   arrivals(): Map<string, Promise<void>>
-  deps(): Pick<
-    RuntimeHostDeps,
-    'door' | 'newSessionId' | 'profileExecution' | 'resolveCwd' | 'store'
-  >
+  deps(): Pick<RuntimeHostDeps, 'door' | 'newSessionId' | 'profileExecution' | 'store'>
   freshConnectionId(
     provider: Provider,
     profile: string,
@@ -192,7 +189,7 @@ export class ServiceConversations {
     const id = this.host.deps().newSessionId()
     const itsName = foldProfileName(profile)
     // Read before the reservation, so nothing between it and the row can leave it standing.
-    const cwd = this.host.deps().resolveCwd(itsName, undefined)
+    const cwd = this.host.deps().door.workingFolder(itsName, undefined)
     const title = withStandingRoot
       ? `${agentName(itsName, this.host.deps().store.agentIdentities())} (standing)`
       : undefined

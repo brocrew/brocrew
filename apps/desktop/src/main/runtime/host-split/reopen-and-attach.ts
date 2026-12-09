@@ -6,6 +6,7 @@ import {
   type HistoryWindow,
   type QueuedMessageDisclosure,
   type SessionHandover,
+  type ProviderConfigInfo,
 } from '../../../shared/runtime-ipc'
 import { SessionUnavailable } from '../session-unavailable'
 import {
@@ -30,7 +31,6 @@ import {
 import { type HostedSession, livenessFor } from './hosted-session'
 import type { ConversationAtWork } from '../../../shared/what-is-being-done'
 import type { ReopenAndAttachHost } from './reopen-and-attach-host'
-import { builtInSkillOptions } from './built-in-skill-options'
 
 export class ReopenAndAttach {
   constructor(private readonly host: ReopenAndAttachHost) {}
@@ -137,12 +137,20 @@ export class ReopenAndAttach {
       row.provider,
       this.host.deps.store.connectionOf(sessionId),
     )
-    const {
-      home: providerHome,
-      loginRenewed,
-      renewal,
-      runtime: rawRuntime,
-    } = await this.host.prepareAHome(row.provider, profileId, sessionId, connection)
+    // Everything in the agent's folders for this reopen, as at a start: the sign-in, the skills and
+    // the instruction files, which a reopen reads again (158).
+    const agent = await this.host.launchAnAgent(slot, {
+      provider: row.provider,
+      connectionId: connection.id,
+      profileId,
+      folder: row.cwd,
+      context: () =>
+        this.host.instructionContext(row.profileId, row.cwd, slot.spawnedBy, sessionId),
+      // One reading of a text pack for the whole launch, as at a start.
+      pack: this.host.deps.readTextPack?.(),
+    })
+    const { providerHome, loginRenewed, renewal, builtInSkills } = agent
+    const currentInstructions = agent.instructions
     // Null only for rows written before the mode was recorded, and for adopted ones we never
     // ran; those resume PROMPTING, which is the safe direction — never the other way round.
     const approvalMode = row.approvalMode ?? 'ask'
@@ -203,31 +211,9 @@ export class ReopenAndAttach {
     // (`probe:codex-plan-resume`) — the same block its own TUI's resume sends.
     const planModeEnded = planMode === true
     const leftAtTheReopen = planMode === true && row.planEndedAt === null
-    // ⛔ **…and the INSTRUCTIONS, which this path did not have until 158** — the half 156 named:
-    // *"a start-only append would make the developer forget who they are after reopening."* Every
-    // conversation reopened between 056 and now came back without the workspace instructions it was
-    // started with, because `optionsFor` was handed `undefined` and `ResumeOptions` had no field.
-    //
     // The profile's shared native file can take current rules, while the conversation keeps
     // its original leading text until a model switch or a compaction calls for a new start.
-    // One reading of a text pack for the whole launch, as at a start.
-    const pack = this.host.deps.readTextPack?.()
-    const builtInSkills = await this.host.theSkillsForALaunch(
-      slot,
-      row.provider,
-      providerHome,
-      pack,
-    )
     const kept = promptStartFor(this.host.deps.store, sessionId, model, this.host.now())
-    const currentInstructions = this.host.readLaunchInstructions(
-      row.provider,
-      row.cwd,
-      providerHome,
-      row.profileId,
-      slot.spawnedBy,
-      sessionId,
-      pack,
-    )
     const instructions =
       kept === null || currentInstructions === undefined
         ? currentInstructions
@@ -275,12 +261,11 @@ export class ReopenAndAttach {
               .catch(() => null)
           }
           if (builtInSkills && !builtInSkills.isCurrent()) throw new Error(BUILT_IN_SKILLS_FAILURE)
-          const runtime = this.host.runtimeWithPlugins(rawRuntime, row.provider, row.profileId)
+          const runtime = this.host.runtimeWithPlugins(agent.runtime, row.provider, row.profileId)
           return runtime.resume(row.ref, {
             startPhases,
             startedByAgent: slot.spawnedBy !== null,
-            providerHome,
-            ...builtInSkillOptions(builtInSkills, this.host.deps),
+            ...agent.folderOptions,
             approvalMode,
             signal: slot.launch.signal, // as in `startSession` (070)
             ...(reasoningEffort ? { reasoningEffort } : {}),
@@ -314,7 +299,12 @@ export class ReopenAndAttach {
         leadsDone.abort()
         // 🔴 **724 · `717` F-2 — a folder that went since the row was written** — see
         // {@link aFolderThatIsGoneAsARefusal}. ⛔ Asked only now that the launch failed.
-        throw this.host.aFolderThatIsGoneAsARefusal(error, row.ref.cwd, sessionId)
+        throw this.host.aFolderThatIsGoneAsARefusal(
+          error,
+          row.ref.cwd,
+          sessionId,
+          agent.folderIsGone,
+        )
       })
     // The provider has answered: its leads read gets a short grace, then the whole text is owed.
     // An answer after that is dropped, and the read stops being waited on. A close or quit in the
@@ -344,6 +334,7 @@ export class ReopenAndAttach {
       () => this.host.instructionContext(row.profileId, row.cwd, slot.spawnedBy, sessionId),
       handle.launchSettings,
       builtInSkills,
+      agent.readSavedMethods,
     )
     const retained = kept?.given
     const launchGave =
@@ -386,7 +377,9 @@ export class ReopenAndAttach {
       throw error
     }
 
+    const { config, memoryNotes } = agent.afterStart()
     const session = this.host.register(slot, {
+      memoryNotes,
       id: sessionId,
       provider: row.provider,
       cwd: row.cwd,
@@ -521,6 +514,7 @@ export class ReopenAndAttach {
     }
 
     return this.discloseReopened(session, row, {
+      config,
       history,
       handover: 'resumed',
       // ⚑ **Not needed on a RESUME, and proven rather than assumed** (653). The window above was
@@ -583,6 +577,8 @@ export class ReopenAndAttach {
      */
     row: LiveSessionRow,
     options: {
+      /** What the launch just read; a hand-over of a session already running reads it now. */
+      config?: ProviderConfigInfo
       history: HistoryWindow
       queued: readonly QueuedMessageDisclosure[]
       /** Which of the two this is — see {@link ResumedSession.handover}. */
@@ -648,7 +644,8 @@ export class ReopenAndAttach {
       // on the resume path, which is the derivation this line says it matches.
       profileId: row.profileId ?? DEFAULT_PROFILE_ID,
       ref: session.handle.ref ?? row.ref,
-      config: this.host.deps.readProviderConfig(session.provider, session.providerHome),
+      config:
+        options.config ?? this.host.deps.readProviderConfig(session.provider, session.providerHome),
       // ⚠️ Off the SESSION, so a re-attach and a reopen answer identically (158): a reopen read the
       // files a moment ago, a re-attach reports what the running session was launched with, and
       // neither re-reads to fill this in.

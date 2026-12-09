@@ -111,7 +111,7 @@ type AgentKnowledgeAndSettingsDeps = {
     | 'setReportedModel'
     | 'whatItRunsOn'
   >
-} & Pick<RuntimeHostDeps, 'door' | 'listProfiles' | 'resolveCwd'>
+} & Pick<RuntimeHostDeps, 'door' | 'listProfiles'>
 
 const REMOVED = {
   state: 'absent',
@@ -226,14 +226,14 @@ export class AgentKnowledgeAndSettings {
   /**
    * **Would a launch accept this folder** (203, from 195 H4).
    *
-   * ⛔ **It asks {@link RuntimeHostDeps.resolveCwd} — the SAME call `startSession` makes**, rather
+   * ⛔ **It asks {@link AgentDoor.workingFolder} — the rule a start applies**, rather
    * than a second, friendlier copy of the rule. 076 §3 built `checkSessionCwd` so the folder PICKER
    * and the launch could not disagree; the launcher can now type a path as well as pick one, and
    * the cheapest way to keep that promise for the typed half is not to share a function but to make
    * the same call and report what it says.
    *
    * ⚠️ **A blank path is `ok` and provisions nothing.** Blank means "the profile's own home" — and
-   * it is short-circuited HERE rather than left to `resolveCwd`, whose blank branch makes that home
+   * it is short-circuited HERE rather than left to `workingFolder`, whose blank branch makes that home
    * and would make a keystroke create a directory. `path` is deliberately absent from that answer:
    * there is no resolved path to show for a folder the user has not named.
    *
@@ -244,7 +244,7 @@ export class AgentKnowledgeAndSettings {
   checkCwd(path: string): CwdVerdict {
     if (path.trim() === '') return { ok: true, path: '' }
     try {
-      return { ok: true, path: this.deps.resolveCwd(CHECKING_A_FOLDER, path) }
+      return { ok: true, path: this.deps.door.workingFolder(CHECKING_A_FOLDER, path) }
     } catch (error) {
       return { ok: false, reason: errorMessage(error) }
     }
