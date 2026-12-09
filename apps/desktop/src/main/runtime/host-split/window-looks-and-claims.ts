@@ -399,16 +399,16 @@ export class WindowLooksAndClaims {
    * but is not yet receiving it.
    */
   claimSession(sessionId: string, sink: RuntimeEventSink): ResumedSession {
-    const claimed = this.host.attachHeldSession(sessionId, sink, 'claim')
+    // A conversation this window already holds stays attached and is handed over again.
+    const claimed =
+      this.host.attachHeldSession(sessionId, sink, 'claim') ??
+      this.host.attachHeldSession(sessionId, sink, 'attach')
     if (claimed !== null) return claimed
-    throw this.host.refusalTranslated(
-      this.whyNotClaimed(sessionId, sink),
-      'take over a conversation',
-    )
+    throw this.host.refusalTranslated(this.whyNotClaimed(sessionId), 'take over a conversation')
   }
 
   /** Explain why the live session could not be attached. */
-  private whyNotClaimed(sessionId: string, sink: RuntimeEventSink): SessionUnavailable {
+  private whyNotClaimed(sessionId: string): SessionUnavailable {
     const slot = this.host.slots().get(sessionId)
     // A closing reservation still has no provider, but it is no longer opening.
     if (slot !== undefined && onItsWayOut(slot)) {
@@ -424,12 +424,6 @@ export class WindowLooksAndClaims {
         `session ${sessionId} was not taken over: reserved ${openingForMs}ms ago and its ` +
           'provider has not arrived',
         { openingForMs },
-      )
-    }
-    if (slot?.ownerId === sink.ownerId) {
-      return new SessionUnavailable(
-        'already-open',
-        `session ${sessionId} was not taken over: ${sink.ownerId} already holds it`,
       )
     }
     return new SessionUnavailable(
