@@ -21,56 +21,11 @@ import SegmentedControl from './SegmentedControl.vue'
 import TranscriptView from './TranscriptView.vue'
 
 /**
- * Display the provider files recording what a sub-agent did.
- *
- * ## It is a conversation, so it is drawn as one
- *
- * A child's `.jsonl` is an ordinary Claude transcript, so it folds through the same `applyEvent`
- * and renders through the same components as any other conversation in this app — 036's rule, and
- * the reason this whole feature is small. Rendering it as markdown prose would have meant a second,
- * worse renderer for something already drawn well.
- *
- * ⚠️ **The toggle is Transcript/Raw rather than Markdown/Raw**, and the standing rule is kept, not
- * bent: paper, and never a rendering you cannot get behind. The left segment names what is actually
- * in the left pane. Workflow output chooses Markdown or Raw by file name.
- * The journal and the script still take {@link DocumentBody} whole, because they ARE documents.
- *
- * ## What it honestly cannot show
- *
- * ⛔ **No chain of thought** (109's rule, not optional). Claude's thinking blocks in these files are
- * empty strings with a signature — the model's reasoning is not in the file, and a viewer that
- * implied otherwise would be promising something no byte on disk contains. So the count is stated
- * and the absence is said out loud, rather than drawn as an empty card the reader is left to
- * interpret.
- *
- * ## ⚑ It FOLLOWS, since 296 — and that half is not provider-specific
- *
- * This was a one-read snapshot for four dispatches. It now re-reads while it is open, which took no
- * new parser and no new channel: both providers write a child's record as the child works, so a
- * second read of the same file is simply a longer one. ⚠️ **Measured rather than assumed** — 173
- * polls of a live Claude child's `.jsonl` across two runs saw 173 growths, **zero** reads that
- * caught a half-written line, and **zero** that did not end on a newline. That is why the refresh is
- * a plain re-read and not an offset reader: `items` below rebuilds the whole fold from scratch every
- * time, so a longer file cannot double anything.
- *
- * ⛔ **The one thing following cannot do is outlive the byte ceiling.** A child that writes more than
- * `MAX_CHILD_WORK_BYTES` is read as its first megabyte for ever, so the screen stops changing while
- * the child does not — {@link outgrown} says so out loud rather than letting a frozen view read as a
- * finished one.
- *
- * ## ⚠️ Read-only was BY CONSTRUCTION, and 296 moved it deliberately
- *
- * The four-part answer is still here for the RECORD: `TranscriptView` gets no `@decide` and no
- * `@respond`, and the items go through {@link markReadOnly} first, so a permission card the child
- * answered in its own conversation cannot be answered again from this window. ⛔ **What changed is
- * that the channel is no longer one-directional.** `295` measured a Codex child accepting a new
- * turn while its parent was still running, so this viewer now has a composer — and 109 item 7's
- * ruling that *"a generic resume would be false for both providers"* is honoured by not writing a
- * generic one: the composer is drawn from what the provider ANSWERS about this child, not from a
- * capability flag and never from which provider it is.
- *
- * ⛔ **And it refuses while the child is working.** See `packages/runtime/src/child-conversation.ts`
- * for the seven-line wire trace that ruling comes from.
+ * Shows a sub-agent's provider record. A child transcript is folded by readOnlyTranscript
+ * and drawn by TranscriptView, with a Raw view beside it. A journal, script or workflow
+ * output goes to DocumentBody. While mounted with onRefresh or onReadState it polls every
+ * FOLLOW_EVERY_MS. `items` rebuilds the whole fold on each read, so re-reading a longer file
+ * does not double rows.
  */
 const props = defineProps<{
   result?: ChildWorkResult
@@ -79,14 +34,11 @@ const props = defineProps<{
   /** Who this is — the agent's own label, or the run's name for a journal or a script. */
   label: string
   /**
-   * The child this is, when it is a child (296).
-   *
-   * ⚠️ **Null for a journal and for a script**, which belong to a RUN and not to an agent — the same
-   * split `ChildWorkInput` makes, carried one layer further so this component cannot offer a
-   * composer for something that is nobody's conversation.
+   * The child's agent id. Null for a journal or a script, which belong to a run, so no
+   * composer is offered for them.
    */
   agent?: string | null
-  /** Re-read the record. Absent means this mount does not follow — the pre-296 behaviour. */
+  /** Re-reads the record. When absent, the record is not re-read. */
   onRefresh?: () => Promise<void>
   /** Ask the provider what this child is doing. Absent means nothing here asks. */
   onReadState?: (agentId: string) => Promise<ChildStateResult>
@@ -103,13 +55,7 @@ const documentView = computed(() =>
 
 const view = ref<'transcript' | 'raw'>('transcript')
 
-/**
- * ⚠️ **Two seconds, and the number is chosen against a measurement rather than a feeling.** A live
- * child was writing roughly a kilobyte a second in the runs above, so this is about two kilobytes of
- * new conversation per refresh — small enough that a reader never watches a still screen, large
- * enough that a megabyte-capped file is not re-read fifty times a second. It is also the poll for
- * the child's STATE, which is what the composer is drawn from.
- */
+/** One interval drives both the record re-read and the child-state poll. */
 const FOLLOW_EVERY_MS = 2_000
 
 /** What the provider last said about this child, or null until it has been asked. */
@@ -119,17 +65,15 @@ const sent = ref<ChildSendResult | null>(null)
 const draft = ref('')
 const sending = ref(false)
 /**
- * Whether the state poll is still worth making. See {@link refresh} — a refusal that cannot change
- * while this window is open stops the asking, and `unreachable` is the only one that can.
+ * Turns false once a state read returns any refusal other than `unreachable`, which stops
+ * the state poll (see readOnce).
  */
 const keepAsking = ref(true)
 
 /**
- * Whether this mount can offer a composer at all — before the provider has said anything.
- *
- * ⛔ **Three facts, and not one of them is which provider this is** (039's rule, and
- * `provider-neutrality.test.ts` enforces it): there has to be a child, a channel to ask on, and a
- * channel to send on. What the PROVIDER allows arrives later, as an answer.
+ * Whether a composer can be offered before the provider answers. Needs an ok transcript
+ * result, a non-empty agent id, and both onReadState and onSend. Which provider this is
+ * plays no part.
  */
 const addressable = computed(
   () =>
@@ -142,17 +86,9 @@ const addressable = computed(
 )
 
 /**
- * ⛔ **The file outgrew what BroBot follows.** Distinct from the plain `truncated` banner because the
- * consequence is different: a snapshot of the first megabyte is an honest snapshot, while a FOLLOW
- * that has stopped moving looks exactly like a child that has stopped working.
- *
- * ⚠️ **`part === 'transcript'` is load-bearing and was missing from the first version.** The
- * adversarial pass found it and then found the file that proves it: there is a **1,107,296-byte**
- * workflow journal on this machine, and `readChildWork` applies the same `MAX_CHILD_WORK_BYTES` cap
- * to all three parts — so opening that run's journal printed *"This child has written more than
- * BroBot follows"* under a heading naming a workflow RUN. A journal is nobody's child, and
- * `refreshChildWork` returns immediately for one, so the sentence named a thing that did not exist
- * and a follow that had never started.
+ * A followed transcript that hit MAX_CHILD_WORK_BYTES. The capped read stops changing while
+ * the child keeps working, so the page says so. Transcripts only: refreshChildWork returns
+ * early when there is no agent, so a journal or script is never followed.
  */
 const outgrown = computed(
   () =>
@@ -163,17 +99,8 @@ const outgrown = computed(
 )
 
 /**
- * What this transcript is, said on its face — the same shape `ReadingPane`'s note has.
- *
- * ⚠️ **It does not claim the child has FINISHED.** Review caught the first wording doing exactly
- * that: a running agent's file is readable and growing, so "this sub-agent has finished" would have
- * been a confident statement about a child still working. What is true of every one of them is that
- * this is a record.
- *
- * ⛔ **The second half stopped being true in 296 and the sentence changed with it.** It used to end
- * *"and nothing here can answer"*, which was the whole truth while the channel had one direction.
- * With a composer on screen it would be a sentence contradicted by the box beneath it — so the note
- * now says the precise thing that is still true: the CARDS in this record were settled elsewhere.
+ * The reason markReadOnly puts on cards in this record. It does not say the child finished,
+ * because a running child's file is readable too.
  */
 const readOnlyNote = computed(() =>
   addressable.value
@@ -182,29 +109,17 @@ const readOnlyNote = computed(() =>
 )
 
 /**
- * The one sentence for each way a child cannot be spoken to (296).
- *
- * ⛔ **One table, because there is one vocabulary** — `ChildTalkRefusal` is shared by the read and
- * the send precisely so this map is exhaustive and a reader meets the same word twice rather than
- * two paraphrases of it. ⚠️ **No provider is named in any of them**, and that is 039's rule rather
- * than vagueness: what a person needs is what they can do next.
+ * One sentence per ChildTalkRefusal, shared by the state read and the send. None names a
+ * provider.
  */
 const TALK_REFUSAL: Record<ChildTalkRefusal, string> = {
   'unknown-agent': 'No record of this agent.',
   unsupported: 'This agent can’t take messages.',
   'not-live': 'Send this conversation a message first.',
-  // ⛔ **This said "Nothing was sent" and that was a promise this path cannot keep** (adversarial
-  // pass). One word serves both verbs, and on the SEND side the request may already be on the wire:
-  // `withDeadline` releases the awaiter and its own docblock says in as many words that it does not
-  // cancel the work. `session-store.ts` documents the same uncertainty for a failed bridge — *"may
-  // or may not have reached the app-server, and this app has no way to tell which"* — so the
-  // sentence at the surface was contradicting the comment two layers under it.
+  // A send that timed out or threw may still have reached the child, so this must not say
+  // nothing was sent.
   unreachable: 'No reply. Message delivery unconfirmed.',
-  // ⛔ **This ended "It will send once the child is idle" and NOTHING queues it** (adversarial pass).
-  // `send()` keeps the draft and stops; there is no retry, no queue, and `session-store.ts` says so
-  // by name. A person who read that sentence and walked away had a message that was never going to
-  // be delivered — which is the same class of false statement the ruling itself is about, made by
-  // the sentence that explains the ruling.
+  // Nothing queues or retries a refused send. The draft stays in the box to send later.
   working: 'Still working. Draft kept; send when idle.',
   'not-accepting': 'This agent can’t take messages now.',
   unloaded: 'No longer running. Record only.',
@@ -222,13 +137,9 @@ const stateNote = computed(() => {
 })
 
 /**
- * ⚠️ **The composer's own copy of the rule, and it is the ONLY one in the renderer** (169 §1).
- *
- * It deliberately does not import `childInputRefusal` from the runtime: this predicate answers *"may
- * I draw a live box"*, and the authority on *"may this be written"* is the main process, which asks
- * the real one immediately before the wire write. ⛔ **They can disagree for one poll interval and
- * that is by design** — a child that starts working between the draw and the press is refused by the
- * host, and the refusal it returns is what the box then says.
+ * Mirrors the runtime's childInputRefusal so the box can be drawn. Main re-checks with a
+ * fresh state read right before writing, so the host may refuse a press the box allowed,
+ * and the box then shows that refusal.
  */
 function refusalOf(answer: Extract<ChildStateResult, { ok: true }>): ChildTalkRefusal | null {
   if (answer.state.status === 'working') return 'working'
@@ -238,7 +149,7 @@ function refusalOf(answer: Extract<ChildStateResult, { ok: true }>): ChildTalkRe
   return null
 }
 
-/** Whether the box may be typed in and pressed right now. */
+/** Whether Send is enabled right now; the box stays editable either way. */
 const canSend = computed(
   () =>
     addressable.value &&
@@ -249,18 +160,10 @@ const canSend = computed(
 )
 
 /**
- * ⛔ **Three reasons a tick does nothing, and all three came out of the adversarial pass.**
- *
- * 1. **In flight.** `refresh` is not instant — for a Codex child the record read copies the
- *    provider's state database before it opens the rollout. Without this, a read slower than two
- *    seconds stacks a second one on top of it, then a third, and the queue never drains.
- * 2. **Closing.** ⚠️ `DURING_A_QUIT` refuses both of these commands, so a viewer left open during a
- *    quit was throwing an unhandled rejection every two seconds while the app tore itself down —
- *    the class `273` §1 is about, arriving through a timer nobody had thought about.
- * 3. **Outgrown.** A record already past `MAX_CHILD_WORK_BYTES` reads back byte-identical for ever.
- *    Re-reading it is the most expensive tick this component can make and the only one that is
- *    guaranteed to change nothing. ⚑ The STATE poll continues — the child is still doing something,
- *    and the composer is still drawn from what it says.
+ * A tick does nothing while a refresh is in flight, so slow reads do not stack. It also
+ * does nothing while appClosing is set, because main refuses these commands during a quit.
+ * Once outgrown, the record re-read is skipped because the capped read returns the same
+ * head. The state poll goes on.
  */
 let inFlight = false
 
@@ -277,19 +180,12 @@ async function refresh(): Promise<void> {
 async function readOnce(): Promise<void> {
   const agent = props.agent
   const ask = props.onReadState
-  // ⚠️ Both awaited together rather than raced: the record and the state are two halves of one
-  // answer, and a screen that updated one of them a tick before the other would show a finished
-  // transcript beside "still working" for exactly as long as anybody was looking at it.
+  // Awaited together so `inFlight` covers both reads.
   await Promise.all([
-    // ⛔ Not `props.onRefresh?.()` unconditionally: see reason 3 above.
     outgrown.value ? undefined : props.onRefresh?.(),
     ask && typeof agent === 'string' && agent.length > 0 && keepAsking.value
       ? ask(agent).then((answer) => {
           childState.value = answer
-          // ⛔ A refusal that will not change on the next tick stops the asking. `unreachable` is
-          // the one that CAN change, so it alone keeps the poll alive — the other three are facts
-          // about the provider, the session or the ledger, and none of them moves while a viewer is
-          // open. Polling them would be a request per two seconds that cannot produce news.
           if (!answer.ok && answer.reason !== 'unreachable') keepAsking.value = false
         })
       : undefined,
@@ -299,10 +195,8 @@ async function readOnce(): Promise<void> {
 let following: ReturnType<typeof setInterval> | undefined
 
 /**
- * ⚠️ **`onMounted`, and not the top level of `<script setup>`.** The `desktop` project renders these
- * components with `renderToString` in a Node environment with no `document` and no timers to speak
- * of; a `setInterval` at module scope would run during SSR and would break every render test that
- * imports this file, which is the failure `ssr-setup.render.test.ts` exists for.
+ * Started in onMounted so server-rendered render tests (renderToString) never start the
+ * timer.
  */
 onMounted(() => {
   if (props.onRefresh === undefined && props.onReadState === undefined) return
@@ -315,10 +209,8 @@ onBeforeUnmount(() => {
 })
 
 /**
- * ⛔ **The press re-asks the host rather than trusting {@link canSend}.** The button is drawn from a
- * state that is up to two seconds old; the answer that decides is the one the main process gets when
- * it looks. So a refusal here is normal, it is shown, and the draft is KEPT — a message refused
- * because the child got busy is a message the person still wants to send.
+ * send() does not check canSend. The host decides with a fresh state read. A refusal is
+ * shown and the draft is kept.
  */
 async function send(): Promise<void> {
   const agent = props.agent
@@ -334,14 +226,13 @@ async function send(): Promise<void> {
     // message stays in the box, and so do words typed while the send was pending — the rule the
     // conversation composer keeps in `sendKeptDraftOnce` (`drafts.ts`).
     if (answer.ok && draft.value === text) draft.value = ''
-    // The child is working now if it took it, and its own record will say so within one refresh.
     await refresh()
   } finally {
     sending.value = false
   }
 }
 
-/** The child's conversation, folded exactly as a live one is. */
+/** The child's conversation, folded like a live one, with its cards marked read-only. */
 const items = computed(() => {
   const result = props.result
   if (!result?.ok || result.entries === undefined) return []
@@ -356,30 +247,22 @@ const items = computed(() => {
 })
 
 /**
- * ⚠️ **Thinking, counted rather than described** — and counted in the MAIN process, off the records
- * themselves, because it cannot be counted here.
- *
- * Measured: every thinking block in every child file on this machine has an empty body and a
- * signature, and `importClaudeTranscript` therefore drops it — so `items` below contains none of
- * them however many the file held. Saying "3 thinking blocks were recorded with no body" is the
- * true sentence; drawing three empty cards would claim more, and silence would read as a child that
- * did not think.
+ * Counted in main by countThinkingBlocks over the raw lines, because the imported entries
+ * (importClaudeTranscript) carry no thinking blocks. The page states the count instead of
+ * drawing empty cards.
  */
 const thinkingBlocks = computed(() => (props.result?.ok ? (props.result.thinkingBlocks ?? 0) : 0))
 
 const NO_RECORD = 'This conversation has no record of that agent'
 const REFUSAL: Record<string, string> = {
   'unknown-agent': `${NO_RECORD}, so there is nothing to open.`,
-  // ⚑ 115: a Codex child now opens its own rollout. What is left here is the artefact that does not
-  // exist rather than the one we cannot read — a thread belongs to no run, so it has no journal and
-  // no script to open.
+  // A child thread that belongs to no run has no journal or script to open.
   unsupported: 'No workflow journal or script to open.',
-  // ⚠️ Two causes, one sentence, and it names both — review found the first version asserting the
-  // second about an agent that had simply not written anything yet.
+  // Covers both a removed file and a child that has not written one yet. locateChildWork
+  // returns null in both cases.
   gone: 'Child record unavailable.',
-  // ⚑ 731 · refused only when this viewer cannot draw it as text (a binary, UTF-16, a folder, a
-  // fifo, a socket) — no longer for its name: until `731` a Codex child's rollout had to end
-  // `.jsonl`, and this read *"That path is not something this app will open."*
+  // Refused when the file cannot be shown as text: not a regular file (a folder or a special
+  // file), or NUL bytes in its head (readTextFile).
   'not-readable': 'That file cannot be shown as text here.',
   unreadable: 'The file is there, and could not be read.',
 }
@@ -392,15 +275,9 @@ const OUTPUT_REFUSAL: Record<string, string> = {
 }
 
 /**
- * 🔴 **712 · `697` H-a — *no record of that agent* is true of the rows this app could READ.**
- * ⛔ Since `697` a torn `sub_agent`/`workflow_run` row is skipped rather than raised, so beside
- * `rowsUnread` above 0 the agent may be reported in a row nobody could parse; ⚑ the sentence then
- * says so, and by how many rows. ⚠️ Only beside `unknown-agent`: the other reasons are about a file
- * or a kind the read DID find.
- *
- * ⛔ **Not the talk note's *"…nothing to speak to"*** (`TALK_REFUSAL`), which is the live channel's:
- * `ChildStateResult`/`ChildSendResult` carry no count (`697`: *"warned, not counted"*), and borrowing
- * this read's count for that read would be a number about a different walk — reported as a GAP.
+ * For `unknown-agent` (child work) and `no-output` (workflow output), when rowsUnread is
+ * above 0 the sentence says the absence holds only for the rows that could be read, and how
+ * many could not (absenceUnreadSays).
  */
 const refusal = computed(() => {
   const output = props.output

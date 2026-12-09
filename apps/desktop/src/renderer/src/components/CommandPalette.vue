@@ -30,37 +30,24 @@ import { TAB_STOPS, isLaidOut, tabStopsIn } from '../lib/tab-stops'
 import { useModalDepth } from './OverlayHost.vue'
 
 /**
- * The palette listens in the capture phase so Escape closes it before the conversation's
- * bubble-phase listener can interrupt a running turn.
- *
- * ⌘/Ctrl+K always belongs to the palette. Escape, the arrow keys, Enter and Tab are handled
- * while it is open. The new-conversation and send shortcuts still reach their usual handlers.
+ * Listens on window in the capture phase, so Escape closes the palette before
+ * ConversationPane's bubble-phase Escape handler can interrupt a running turn.
  */
 
 const props = defineProps<{
-  /**
-   * `SideRail`'s own rows — ⚑ D-017b: the one list — handed in so the palette cannot label a
-   * conversation twice.
-   */
+  /** The rail's own rows, so the palette labels each conversation the way the rail does. */
   conversations: readonly PaletteOpenRow[]
   /** Whether the rail's list reads have answered. `false` ≠ "there are none". */
   looked: boolean
   /**
-   * What the list read said when it FAILED, or `null` — ⛔ a state `looked` cannot express: the
-   * rail sets that flag only on success, so a read that threw would otherwise promise an answer
-   * that is never coming.
+   * The failed list read's message, or null. `looked` turns true only on success, so without
+   * this a failed read would look like one still pending.
    */
   listError: string | null
   activeId: string | null
   /**
-   * ⛔ **What the conversation on screen's own agent will answer to** (279), or `null` when there is
-   * no conversation on screen.
-   *
-   * ⚠️ **Handed in, not read here**, for the reason every other list on this component is: the rail
-   * holds the session records and this palette holds none. A palette that reached into the store for
-   * a transcript would be a second derivation of a fact the rail computes fourteen lines away, which
-   * is `099` — and here it would also make this component the thing that decides which conversation
-   * is "the" one, a question `RuntimeScreen` already owns.
+   * What the on-screen conversation's agent will answer to, or null. Built by the rail from
+   * the session records it holds, not read from the store.
    */
   agent: PaletteAgent | null
   searchCaller?: string | null
@@ -69,68 +56,36 @@ const props = defineProps<{
 }>()
 
 /**
- * ⛔ **Navigation leaves through the RAIL'S OWN events, not through a new mechanism** (`219`: *"Do
- * not invent a second mechanism"*).
- *
- * ⚑ Every one of these is a `SideRail` emit that `RuntimeScreen` already handles — `select`,
- * `newConversation`, `go`. That is the whole reason the
- * palette is mounted from the rail: the alternative was making `useSurface` a window singleton so a
- * detached component could write `place`/`activeId`, which is a second route to a surface change
- * that `095` spent a dispatch putting in one place.
+ * Navigation leaves through the rail: SideRail's fromPalette turns each action into one of
+ * its own emits.
  */
 const emit = defineEmits<{ navigate: [action: PaletteNavigation] }>()
 
 const client = useClientApi()
 const overlays = useOverlays()
 /**
- * ⛔ **Whether a modal dialog is up — counted by `OverlayHost` itself** (249, from this dispatch's
- * own review).
- *
- * ⚠️ **The first version asked the overlay STORE, and the store is not that fact.** It holds the
- * four overlays `RuntimeScreen` raises; the image viewer, the workflow-output reader and the
- * child-work reader are `ConversationPane`'s own local refs and never touch it, and `ReadingPane`
- * has two more. So ⌘K over a tool-result image answered *"no dialog"* and opened the palette inside
- * that host's Tab trap — the exact state the guard exists to prevent, on the three overlays the
- * docblock above cites by name.
+ * Counts mounted OverlayHost dialogs, which includes dialogs that components raise locally
+ * and the overlay store does not hold.
  */
 const modals = useModalDepth()
 
-/**
- * Whether the panel is up.
- *
- * ⚠️ **`showing`, not `open`** — the prop above is *the open conversations*, and this app has one
- * noun per thing (`154`). Two `open`s in one component is a name collision `vue/no-dupe-keys` fails
- * the gate over, and it would have been a real ambiguity in every line below.
- */
 const showing = ref(false)
 const query = ref('')
 /**
- * ⛔ **Why a chord this panel just swallowed did nothing** — or `null` (292 §4, from `288` M1).
- *
- * ⚠️ **A `ref` rather than a computed, because it is an ANSWER TO A GESTURE**, not a property of
- * the state: the same palette, the same query and the same rows are a perfectly ordinary place to
- * be until somebody presses ⌘↵ in it.
+ * Why the last swallowed send chord did nothing, or null. It is a ref because it answers a
+ * key press, not a state the panel can be derived into.
  */
 const chordRefusal = ref<string | null>(null)
 /**
- * ⛔ **Which row Enter would run — by its ID, not by its position.**
- *
- * ⚠️ **An index was the first version, and it was wrong on the ORDINARY startup path** (found in
- * this dispatch's own review). The rail's two closed-thread reads answer a moment after mount —
- * this panel has a whole sentence for that state — and they insert rows ABOVE the cursor. With an
- * index: ⌘K, ArrowDown to *Waiting on you*, the reads land, and the highlight is silently on
- * *Reopen &lt;some conversation&gt;* instead. Enter then launches a provider process for a
- * conversation the person never picked.
- *
- * ⚑ **The same event moves rows in and out on every conversation that ends** (`RuntimeScreen`
- * re-reads the closed list on every change to `store.open.length`), so this is not a boot-only
- * window. An id survives all of it: what was highlighted stays highlighted, or it genuinely left.
+ * Tracked by row id, not index, because rows can arrive or leave above the cursor (for
+ * example when the closed-conversation reads answer after mount). Enter must run the row
+ * that is highlighted.
  */
 const cursorId = ref<string | null>(null)
 const box = ref<HTMLInputElement | null>(null)
 /** The panel itself — what the Tab cycle and the scroll-into-view are scoped to. */
 const panel = ref<HTMLElement | null>(null)
-/** Who was focused when this opened, so it can be given back — `OverlayHost.vue:64,75`'s rule. */
+/** The element focused when this opened, so focus can be given back. */
 let opener: HTMLElement | null = null
 
 /** What a person can Tab to in this panel: an element that is not laid out is not a stop. */
@@ -188,9 +143,8 @@ const drawn = computed(() => bands.value.some((band) => band.rows.length > 0))
 const agentSays = computed(() => agentNote(props.agent))
 
 /**
- * ⛔ **Counted off the rows that were BUILT, not off the list they came from** (found in `249`'s own
- * review): a count of what was handed in and a count of what was searched are two numbers, and the
- * sentence is about the second.
+ * Counts the conversation rows buildCommands produced, which is what was searched, not the
+ * length of the conversations prop.
  */
 const note = computed(() =>
   searchedNote({
@@ -207,25 +161,15 @@ const current = computed<SearchRow | null>(
   () => shown.value.find((row) => row.id === cursorId.value) ?? shown.value[0] ?? null,
 )
 
-/** Typing starts again from the top; the row set genuinely changed because they changed it. */
+/** A new query puts the cursor back on the first row and clears any chord refusal. */
 watch(query, () => {
   cursorId.value = null
-  // ⚑ Typing is moving on. A refusal about a chord, still on screen three searches later, would be
-  // the app answering a gesture nobody made.
   chordRefusal.value = null
 })
 
 /**
- * ⛔ **Every move of the cursor brings its row back onto the screen** (found in this dispatch's own
- * review, twice).
- *
- * ⚠️ **On `current`, not inside `move()`, and the difference is the second half of the defect.**
- * The first fix scrolled only for the arrows — so typing, which resets the cursor to the top while
- * `.palette-rows` keeps whatever `scrollTop` the arrows left it at, showed a screenful of rows with
- * **no highlight in view** and an Enter that ran something several hundred pixels above the fold.
- * `.palette-rows` is `overflow: auto` under a `66vh` cap, and a dozen conversations overflow it.
- *
- * `block: 'nearest'` so a row already visible does not jerk the list to centre it.
+ * Scrolls on every cursor change, including the reset when typing, because .palette-rows
+ * scrolls and can hide the highlight. block: 'nearest' leaves a visible row where it is.
  */
 watch(current, (row) => {
   if (!row) return
@@ -235,17 +179,9 @@ watch(current, (row) => {
 })
 
 function show(): void {
-  // ⛔ **One question at a time** (`overlay-store.ts`: *"two questions at once is how a person ends
-  // up answering the wrong one"*). An overlay is a question the app has already asked; opening over
-  // it would put this panel inside `OverlayHost`'s Tab trap, which pulls focus back into the sheet
-  // behind. Said out loud rather than silently ignored — a key that does nothing and explains
-  // nothing is the control this dispatch is removing.
+  // Do not open over an open dialog. A toast says what to do instead of ignoring the key.
   if (modals.value > 0) {
-    // ⚠️ **"Close", not "answer"** (found in this dispatch's own review). An overlay can be a
-    // READER rather than a question, so *"answer"* would name a gesture it does not have, and
-    // *"the palette opens over a conversation"* would be said on pages where no conversation is
-    // drawn. `239`'s rule is that a refusal names a remedy that is on screen: closing is, on every
-    // one of them (the ✕, Escape, or the backdrop).
+    // Says 'Close' and not 'answer', because the dialog may be a reader with nothing to answer.
     overlays.notify(`Close this panel, then press ${chordSaid(platformHere(), 'K')}.`)
     return
   }
@@ -259,9 +195,8 @@ function show(): void {
 function hide(): void {
   if (!showing.value) return
   showing.value = false
-  // The refusal named Esc as the way out; having taken it, there is nothing left to refuse.
+  // A send-chord refusal means nothing once the panel is closed.
   chordRefusal.value = null
-  // Back where it came from: a person who opened this with ⌘K has to land somewhere real.
   opener?.focus?.()
   opener = null
 }
@@ -275,12 +210,9 @@ function move(by: number): void {
 }
 
 /**
- * Run a row and get out of the way.
- *
- * ⛔ **Closed BEFORE the action, deliberately.** Every navigation here changes the surface behind
- * this panel; leaving it up over the conversation it just opened would be the modal that outlives
- * its own answer. The one asynchronous action — export — reports through a toast, which is a
- * surface that survives this component going away (`ToastStack` is mounted by `RuntimeScreen`).
+ * A profile row expands in place. Any other runnable row closes the panel before acting,
+ * because navigation changes the surface behind it. Export reports through overlays.notify,
+ * a toast that outlives this panel.
  */
 function run(command: SearchRow): void {
   if (command.expandProfile !== undefined) {
@@ -289,14 +221,8 @@ function run(command: SearchRow): void {
     cursorId.value = null
     return
   }
-  // ⛔ **A row this palette can only SHOW does nothing here either** (279 §3). The cursor already
-  // cannot reach one — `shown` filters on the same {@link runnable} — so this is the CLICK half of
-  // the same rule, in the same predicate. Two answers to *"may this row act"* is how one gesture
-  // ends up doing what the other refuses, which is `169`'s finding and `219`'s.
-  //
-  // ⚠️ **It does not `hide()` first.** Clicking a listed row is not a way out of the palette: a
-  // person reading the agent's commands who brushes one must not have the panel close under them,
-  // taking the list with it.
+  // The click side of the rule `shown` applies with canRun: a row that is listed but cannot
+  // run does nothing and leaves the panel open.
   if (!runnable(command)) return
   hide()
   if (command.action.kind === 'export') {
@@ -307,17 +233,8 @@ function run(command: SearchRow): void {
 }
 
 /**
- * ⚠️ **The host's own sentence, both ways.** `ExportedSession.note` exists so that *"exported"*
- * never has to be read as *"restored"*, and the failure — *"Claude's file for this conversation is
- * gone, so there is nothing to export."* — is this app's prose. Neither is re-phrased here; `118`'s
- * rule is one explanation everywhere, and the surface that owns the verb owns the words.
- *
- * ⛔ **Through {@link readableError}, and the first version was not** (found in this dispatch's own
- * review). `exportSession` is an `ipcMain.handle`, so every main-side throw reaches the renderer
- * wrapped: `Error invoking remote method 'runtime:command': Error: <message>`. Raw, that puts
- * `EACCES: permission denied, mkdir '/…'` on a person's screen for a full disk — a library talking,
- * which `221` §3 spent a dispatch removing from one surface and which this would have added back on
- * another. The stripper already exists and already has two callers in the store; this is the third.
+ * Shows the host's note and error text as they are. readableError strips the IPC wrapper
+ * ('Error invoking remote method ...').
  */
 async function runExport(sessionId: string, exportKind: 'native' | 'bundle'): Promise<void> {
   try {
@@ -331,19 +248,13 @@ async function runExport(sessionId: string, exportKind: 'native' | 'bundle'): Pr
   }
 }
 
-/**
- * The way out of a search miss.
- *
- * ⚑ **The same {@link NO_MATCH_ESCAPE} the rule module declares**, rather than an object written a
- * second time in the template: the sentence in {@link NO_MATCH_BODY} names *All conversations*, and
- * a button that went somewhere else would be the copy and the control disagreeing.
- */
+/** Uses NO_MATCH_ESCAPE so the button goes where NO_MATCH_BODY says (All conversations). */
 function escapeToLibrary(): void {
   hide()
   emit('navigate', NO_MATCH_ESCAPE)
 }
 
-/** A click that STARTED on the backdrop — `OverlayHost.vue:55-58`'s rule, and for its reason. */
+/** Close only when the mousedown lands on the backdrop itself, not inside the panel. */
 function onBackdrop(event: MouseEvent): void {
   if (event.target === event.currentTarget) hide()
 }
@@ -359,10 +270,8 @@ function onKey(event: KeyboardEvent): void {
   }
   if (!showing.value) return
 
-  // ⚠️ **⌘N gets out of the way rather than being taken.** `RuntimeScreen` owns it and this palette
-  // offers the same destination as a row; binding it here would be two paths to one transition
-  // (`076`). Closing without preventing leaves ⌘N doing exactly what it does everywhere else, and
-  // stops it changing the surface UNDERNEATH an open modal — 094's finding, in miniature.
+  // The new-conversation chord closes the panel without preventDefault or stopping
+  // propagation, leaving the key to RuntimeScreen's own handler.
   if (chordHeld(event, platformHere()) && (event.key === 'n' || event.key === 'N')) {
     hide()
     return
@@ -414,29 +323,16 @@ function onKey(event: KeyboardEvent): void {
   }
   if (event.key === 'Tab') {
     /**
-     * ⛔ **A real cycle, not "put focus back in the box"** (found in this dispatch's own review).
-     *
-     * ⚠️ **The panel is not always single-focusable.** In the no-match state it also renders *Open
-     * All conversations* — a `<button>`, and the only action on screen. The first version of this
-     * refocused the input unconditionally, which made that button unreachable to a keyboard-only
-     * user while a mouse could press it: `106`'s control-that-cannot-act, restricted to the people
-     * least able to work around it.
-     *
-     * Same shape as `OverlayHost.vue:34-52`, and deliberately so — this panel does not use
-     * `OverlayHost` (it teleports past the rail's stacking context and claims its own keys), so the
-     * trap it does not inherit has to be written rather than assumed.
+     * Tab cycles through the panel's stops (the no-match state adds a button). This panel is not
+     * an OverlayHost, so it needs its own trap.
      */
     event.preventDefault()
     event.stopImmediatePropagation()
     const items = focusable()
     if (items.length === 0) return
     const at = items.indexOf(document.activeElement as HTMLElement)
-    // ⚠️ **`at === -1` is its own case, not "the first item"** (found in this dispatch's own
-    // review). Clicking the explanatory paragraph on a miss blurs the box and leaves focus on
-    // `<body>`; treating that as index 0 sent the next Tab PAST the search box to the button,
-    // skipping the field the person had just been typing in. `OverlayHost.vue:46-51` handles the
-    // same case explicitly and this now does too: from outside, Tab lands on the first and
-    // Shift+Tab on the last.
+    // When focus is on none of the stops (for example on body), Tab goes to the first stop
+    // and Shift+Tab to the last.
     if (at === -1) {
       ;(event.shiftKey ? items[items.length - 1] : items[0])?.focus()
       return

@@ -3,38 +3,20 @@ import { SUPPORTED_PROVIDERS } from '@brobot2/shared/providers'
 import type { LaunchRefusal } from '../../../shared/runtime-ipc'
 
 /**
- * 🔴 **725 · `716` F-1 — whether the automatic sign-in check could say anything the refusal did not.**
- *
- * Sign-in and unclassified refusals need the check; other launch failures already explain them.
- * A cancelled start is consumed by the store before this component.
- * A resource-shortage refusal already explains the failed launch; repeating it in a sign-in
- * check adds a second box without another diagnosis.
- *
- * ⚑ Exported and pure for `shouldRestoreDraft`'s reason (`lib/drafts.ts`): a watcher is not
- * reachable from a node test, and a seventh word added to main's table must be answered here, not
- * guessed.
+ * Whether the automatic sign-in check can add anything to the refusal: true for a
+ * 'sign-in' refusal or a failure with no refusal word. Exported so node tests can call it.
  */
 export function theCheckCanSayMore(refusedAs: LaunchRefusal | null | undefined): boolean {
   return refusedAs == null || refusedAs === 'sign-in'
 }
 
 /**
- * Whether the blocking group at the foot of the column has anything to show (101 §7, 103 review).
- *
- * ⚠️ **Exported and pure for the same reason `shouldRestoreDraft` is: the answer is invisible from
- * the outside, and the obvious version of it is wrong.** The group holds two things — the launch
- * error, and `SignInPanel` — and the panel renders NOTHING when the credential is fine. Gating the
- * wrapper on `authState` being truthy therefore opened an empty flex box with a margin above the
- * composer the moment a check came back `usable`: 24px of unexplained gap, found by three
- * independent review angles.
- *
- * So it asks the question the panel asks itself. Duplicating that predicate is the lesser evil —
- * the alternative is asking a different question and hoping the answers agree — and this comment is
- * the pointer that has to move if `SignInPanel.visible` ever changes.
+ * Mirrors SignInPanel's own visible rule (state non-null and not 'usable'), so the wrapper
+ * does not open an empty gap when the answer is usable. Change both together.
  */
 export function blockingGroupShows(input: {
   error: string | null
-  /** `null` when nobody has asked; `usable` when the answer was "you are fine". */
+  /** `null` when there is no answer to draw; `usable` when the answer was "you are fine". */
   authState: { state: string } | null
 }): boolean {
   return input.error !== null || (input.authState !== null && input.authState.state !== 'usable')
@@ -75,7 +57,6 @@ import { conversationTitle, type ListedConversation } from '../lib/conversation-
 import type { NewConversationEmits, NewConversationProps } from '../lib/new-conversation-props'
 import { agentStateWords } from '../../../shared/agent-state'
 
-/** The unknown conversation uses the same header facts as a live one. */
 const LAUNCHER_FACETS = sessionFacets({
   phase: null,
   status: null,
@@ -84,80 +65,6 @@ const LAUNCHER_FACETS = sessionFacets({
   liveness: null,
 })
 
-/**
- * A thread that has not started yet — and the whole of what it asks for is the message.
- *
- * ## 🔴 The three pickers are gone (417, HO-022 §2)
- *
- * > *"Opening a new conversation opens a conversation with BroBot. That is all."*
- *
- * ⛔ **No profile picker, no project picker, no folder picker.** `167` put a profile picker here
- * and its reasoning was right for the app it shipped into; the PO has since ruled that the front
- * door is not one identity among several — *"it is the front door"* — and that every other session
- * starts from the roster (⚑ D-016: projects are gone). ⚑ **BroBot has no human name**, so the
- * new-profile name box went with the menu that offered it.
- *
- * ⛔ **And no approvals, plan or ultracode control** — those are `DEFAULTS` in the ruling,
- * *"changeable afterwards where every other setting lives"*.
- *
- * ## 🔴 …and THREE of the deleted controls came back at `435` (HO-025 §5)
- *
- * ⛔ **The PO reversed half of his own ruling and reaffirmed the other half in the same breath:**
- * *"What `asks nothing` meant was: do not make configuring a session the price of starting a
- * conversation. It did not mean the choices should be unavailable… The front door asks nothing and
- * OFFERS EVERYTHING."* ⚑ **Provider, model and reasoning effort are drawn again**, in
- * `launcher-choices`, in the faint register the notes use — and the five above stay deleted.
- *
- * ⚑ **What survives of *asks nothing* is a property of the PAYLOAD**: `model` and `reasoningEffort`
- * are written as OMISSIONS, so an untouched door puts exactly `{provider, profileId, approvalMode}`
- * on the wire, which is what `417` shipped, byte for byte. See {@link settings}.
- *
- * ⚠️ **`providerIsFixed` is unchanged and got MORE true**: HO-025 §4 rules that the provider is the
- * one setting that does NOT stay changeable, *"and the app should SAY that rather than offer a
- * control that silently relaunches"* — which is the sentence directly beneath the control.
- *
- * ## ⚠️ What that COSTS, recorded here because the surface is where it is spent
- *
- * 🔴 **FIVE capabilities leave with the three controls, and none of them has another door.**
- * `417 §2` measured the app for a second one and found none: the renderer has exactly one
- * `createSession` call, reached from this component alone.
- *
- * 1. ⚑ **ANSWERED at `423`.** *"Start a conversation as any identity but BroBot"* — the *New
- *    conversation…* press on an agent's own sheet, reached from the Team page (`StartAsAgent.vue`).
- * 2. ⚑ **ANSWERED at `423`.** *"Bring an identity into being at all"* — the `+ New profile…` row
- *    was the only person-operated way an `agent_identity` row was ever created — is now the Team
- *    page's `New agent` and `NewAgent.vue`, on `419`'s `createAgent` (`423` put it in the rail's
- *    AGENTS section and `EXT-008` §4.4 moved that section to a page at `570`). ⛔ **The loss is recorded rather
- *    than deleted**: it is what the door cost, and the gesture that answers it is not on this
- *    screen, which is the ruling.
- * 3. ⚑ **ANSWERED at `435`.** *"Choose the provider"* — `423` moved the answer without moving it
- *    here, leaving `RuntimeScreen.DEFAULT_PROVIDER` reachable in exactly one state (before a first
- *    conversation, through the create door `423` added); HO-025 §5 ruled that *"a person who has to open a
- *    settings surface to pick a provider — or cannot, because the column has one writer — is worse
- *    off than before"*. **`provider-select` came back**, and what a person picks is the FIRST term
- *    of `providerForALaunch`. ⚑ **UI-012 (R-3) folded it into the one model picker**: it lists both
- *    providers' models, so picking a Codex model IS choosing Codex. ⛔ **The loss is recorded rather
- *    than deleted**, because what it cost for two dispatches is the argument for what it costs to
- *    take a choice away.
- * 4. ⚑ **GONE with projects at D-016.** *"Choose the project"* has no subject any more.
- * 5. **Choose the folder.** A front-door conversation runs in its profile's own home
- *    (`resolveSessionCwd`'s blank branch); ⚑ since D-016 the agent's *New conversation…* sheet is
- *    where a person chooses a folder.
- *
- * ⚑ And `ultracode` went with the fold — the one launch setting with no live control at all.
- *
- * ⛔ **`417` wrote here: *do not answer any of this by putting a menu back*, and it was right for
- * the ruling it had.** ⚑ **HO-025 §5 is the PO answering three of them by putting menus back** —
- * which is the difference between a dispatch working around a gap and a dispatch being told the
- * gap was the defect. The rest are recorded above.
- *
- * ## ONE start path (013)
- *
- * Typing into the composer and sending — the button, or ⌘/Ctrl-Enter (015) — is the only way a
- * conversation begins. The first version of this surface had two paths, a composer and a
- * form-submit inside a disclosure, and only the form captured the provider select, so picking
- * Claude and typing started Codex. There is one door, and now there is nothing on it to miss.
- */
 const props = withDefaults(defineProps<NewConversationProps>(), {
   approvalDefaultChosen: undefined,
   providerReadiness: null,
@@ -225,15 +132,10 @@ const stillAsking = (asked: { readonly provider: Provider; readonly profileId: s
   asked.provider === props.defaultProvider && asked.profileId === profileId.value
 
 /**
- * This surface's own sign-in gestures. Their busy phase and notice are the launcher's alone, never
- * the title bar's or an agent card's; what a check or a sign-in learns goes into the profile's shared
- * sign-in fact too, so those surfaces agree with it.
- *
- * ⚠️ **A minutes-long sign-in is stamped with the pair it started for** (`running`): the provider
- * can move under it (`NewAgent` is an overlay, so `default` can be created on another provider while
- * this stays mounted), so an answer is drawn only while {@link stillAsking}, and Cancel names the
- * pair that is running rather than the one on screen. ⚑ The stamp is a plain object, never a
- * reactive one: a proxy cannot cross the bridge, and a cancel that sent one did nothing.
+ * This surface's own sign-in gestures: the busy phase and notice belong to the launcher,
+ * while what they learn also goes into the profile's shared sign-in fact. Answers are drawn
+ * only while stillAsking, because the provider or profile can change while a gesture runs
+ * (NewAgent is an overlay, so this stays mounted).
  */
 const signInClient = useClientProviders()
 const providerName = useProviderNames(signInClient)
@@ -247,26 +149,20 @@ const signInHere = createSignInGesture({
   },
   stillAsking,
   checkWhileBusy: 'drop',
-  // ⛔ **Announced whether it succeeded or not** (257 §2): from here we cannot tell whether a
-  // credential landed — a flow can fail after writing one, and a timeout reports no outcome at all.
+  // Raised when a sign-in or copy ends, whether it succeeded or not: a failed flow may still
+  // have written a credential.
   settled: (phase, asked) => {
     if (phase !== 'checking') emit('auth-changed', asked.profileId)
   },
 })
 
 /**
- * ⛔ **A settled credential answer is about a PROVIDER, so it goes when the provider does** (423).
- *
- * {@link stillAsking} stops a late answer landing in the wrong slot; this clears the one that
- * already landed. ⚠️ Without it a person who created `default` on Claude would read Codex's
- * sign-in state under a sentence naming Claude — 086 in the direction that reassures.
+ * A settled answer is about the old provider and profile, so clear it when they change.
+ * stillAsking only stops late answers from landing.
  */
 watch([() => props.defaultProvider, profileId], () => {
-  // ⛔ **NOT while a gesture is in flight, and that is not a detail.** `SignInPanel` renders at
-  // all only when there is an answer to draw, and the CANCEL for a pending browser flow lives
-  // inside it — so clearing here would take the only way to stop a running sign-in off the
-  // screen. ⚑ The stale answer is already refused by {@link stillAsking}; what is left for this
-  // to do is drop a SETTLED answer, and the gesture drops the other one when it finishes.
+  // Not while a gesture runs: the Cancel for a pending sign-in is inside SignInPanel, which
+  // renders only while there is an answer. A gesture that ends on another pair clears itself.
   if (signInHere.busy !== 'idle') return
   signInHere.auth = null
   signInHere.notice = null
@@ -276,29 +172,20 @@ watch([() => props.defaultProvider, profileId], () => {
 /** The short problem and next step for the last failed start, where its reason establishes them. */
 const launchSummary = computed(() => launchFailureWords(props.refusedAs) ?? undefined)
 
-/** Whether the foot's blocking group has anything in it — see {@link blockingGroupShows}. */
 const blockingShowing = computed(() =>
   blockingGroupShows({ error: props.error, authState: signInHere.auth }),
 )
 
 /**
- * The program this conversation would start on, when its standing warns ({@link A_STANDING_WARNS}):
- * missing, unreadable or older than tested — never newer, which says nothing is wrong. Not a blocker:
- * a launch still runs where the program is, and where it is not, the launch's own refusal says so in
- * the blocking group.
+ * Shown when the program's standing warns (missing, unreadable or older than tested).
+ * Does not block sending.
  */
 const programNotice = computed<ProviderProgram | null>(() => {
   const program = props.programs?.[props.defaultProvider]
   return program === undefined || !A_STANDING_WARNS[program.standing] ? null : program
 })
 
-/**
- * Whether this provider can be signed into inside the profile, and whether the machine credential
- * can be copied into it — indexed by `props.defaultProvider` rather than tested against a name:
- * this surface asks what the provider SUPPORTS and never names one, which is what
- * `provider-neutrality.test.ts` keeps true. `absent` while the capability fetch is in flight, so
- * nothing is offered on a guess.
- */
+/** Used while this provider's capabilities are unknown, so nothing is offered on a guess. */
 const pendingCapability: CapabilityStatus = {
   state: 'absent',
   reason: 'Still asking this provider what it can do.',
@@ -312,29 +199,9 @@ const reprovisionCapability = computed<CapabilityStatus>(
 )
 
 /**
- * Ask, on a falling edge into failure — never on mount, and never off the error TEXT.
- *
- * Asking is a real cost (a short-lived provider process), so it is spent only where the answer can
- * matter: a launch that just failed — ⚑ **and, since `725`, only one whose refusal did not already
- * say why** (`716` F-1, {@link theCheckCanSayMore}): off main's closed WORD, never its sentence.
- * ⚠️ After one that did, the check runs only to ask again about an *expired* / *not signed in*
- * already up, and an automatic *could not check* is not drawn (see the watch).
- *
- * And it is spent on the provider rather than on `props.error`, because reading that string is
- * exactly the coupling 085 removed — an adapter rewording its diagnostic must never change what
- * this surface believes about a credential.
- *
- * ⚠️ **`busy`/`error` WERE shared with reopening a recorded conversation** (098 review finding 7) —
- * `shouldRestoreDraft` (`lib/drafts.ts`) exists for the same reason. A failed reopen of a
- * conversation on the OTHER provider would otherwise make this probe the launcher's selected one and
- * accuse it of a credential problem it does not have. ⚠️ **The stamp that used to make the answer
- * belong to a provider is gone** (417) — there is one provider here now — so this guard is the
- * whole of it: it stops the question being asked in the first place, and a reopen failure costs no
- * provider process at all.
- *
- * Both halves of that sharing are gone now — 100 gave the reopen its own error ref, 102 made `busy`
- * per gesture — and this stays anyway. It is cheap, it is the belt to those two braces, and the
- * cost of it being wrong is a provider process spawned to accuse the wrong credential.
+ * After a start sent from here fails, ask the provider about the sign-in. Key off the refusal
+ * word, never the error text. Where the refusal already explained the failure, only deal with
+ * an earlier answer (below).
  */
 watch(
   () => [props.busy, props.error] as const,
@@ -342,20 +209,14 @@ watch(
     const wasBusy = previous?.[0] ?? false
     if (!(wasBusy && !busy && error !== null)) return
     if (!launchedFromHere.value) return
-    // 🔴 **725 · `716` F-1 — not where the refusal already said why** ({@link theCheckCanSayMore}).
     lastSaidWhy = !theCheckCanSayMore(props.refusedAs)
     if (!lastSaidWhy) {
       void checkAuth(true)
       return
     }
-    // ⚑ **And what an earlier check left up** (review, two rounds), only while no gesture is in
-    // flight — a check still running lands through {@link checkAuth}'s own rule instead:
-    //  - *could not check* goes, unasked: under this sentence it is `710` F-7's second box;
-    //  - *expired* / *not signed in* is ASKED AGAIN, as `main` did after every failure: for Codex
-    //    the refusal proves nothing (its expiry is asked only once its child is up, which a shortage
-    //    at the spawn never reached); for Claude, whose sign-in is asked before any child, a refusal
-    //    past the spawn means it passed — either way the provider's own answer keeps or clears it;
-    //  - *usable* draws nothing, so nothing is asked (review, round three).
+    // The refusal already said why: clear an earlier 'could not check' answer, which would be a
+    // second box, and re-ask an earlier expired or not-signed-in answer so the provider keeps
+    // or clears it. Skipped while a gesture runs.
     if (signInHere.busy !== 'idle') return
     if (signInHere.auth?.state === 'unknown') {
       signInHere.auth = null
@@ -366,10 +227,9 @@ watch(
 )
 
 /**
- * Whether the launch that is settling is the one THIS surface started.
- *
- * Set when the composer sends and cleared as soon as the attempt ends, so a reopen driven from the
- * rail — which shares the same two store refs — never looks like a launcher failure.
+ * Whether the settling launch was started by this surface. The busy prop also rises for
+ * things this surface did not start (resolving the door, other launches), so the sign-in
+ * check runs only after a send from here. Cleared when busy falls.
  */
 const launchedFromHere = ref(false)
 watch(
@@ -380,11 +240,9 @@ watch(
 )
 
 /**
- * 🔴 **725 · whether the LATEST failure from here said why** (`716` F-1) — set by the watch above on
- * every one. ⚑ An automatic check that answers *could not check* while it is `true` draws nothing
- * and clears what was up (review): under a refusal that already said why, that box is `710` F-7's
- * second one. ⚑ Every other answer is drawn — it is the provider's, about the credential, whichever
- * failure asked it. ⛔ A person's own *Check again* is drawn whatever it answers.
+ * Whether the latest failed start from here was refused with a word that already explains
+ * it. While true, an automatic check answering 'unknown' clears the panel instead of
+ * drawing it. A person's Check again (checkAuth() with no argument) is drawn whatever it answers.
  */
 let lastSaidWhy = false
 
@@ -394,14 +252,9 @@ async function checkAuth(automatic = false): Promise<void> {
   )
 }
 
-/**
- * Re-copy the machine credential. ⚠️ The outcome is reported honestly INCLUDING `unchanged`: a
- * button that says "copied" over identical bytes teaches the user that it does nothing.
- */
 async function reprovisionAuth(): Promise<void> {
   await signInHere.copyMachineSignIn()
-  // Re-ask rather than assume the copy fixed it. It may not have: if the machine credential is the
-  // same expired one, the copy is a no-op and the honest thing is to keep saying so.
+  // Re-check rather than assume the copy fixed it: the machine credential may itself be expired.
   await checkAuth()
 }
 
@@ -418,58 +271,11 @@ async function cancelSignIn(): Promise<void> {
   await signInHere.cancel()
 }
 
-/* ------------------------------------------------------------------ the three choices (435) */
-
-/**
- * 🔴 **The front door asks nothing and OFFERS EVERYTHING** (HO-025 §5).
- *
- * ⛔ **This is not a revert of `417`.** That dispatch deleted a 2,998-line screen which made a
- * person answer four questions before typing a word, and the PO reaffirmed the judgement in the
- * same ruling that corrected it: *"What `asks nothing` meant was: do not make configuring a session
- * the price of starting a conversation. It did not mean the choices should be unavailable, and a
- * person who has to open a settings surface to pick a provider — or cannot, because the column has
- * one writer — is worse off than before."*
- *
- * ⚑ **Three controls come back and five do not.** Provider, model and reasoning effort are the
- * three HO-025 §4 names. ⛔ The profile picker does not (a new conversation is BroBot), nor the
- * project picker (⚑ D-016: there are no projects), nor the folder (`424` gave BroBot its own
- * workspace), nor the approvals checkbox (HO-025 §4 does not name
- * it and `417 §1.6` measured the safety property getting STRONGER without it), nor `ultracode`
- * (still no mid-session door, still `417 §10.2`'s finding). ⚑ **UI-012 made the three ONE
- * control** — the model picker (`09` §1), whose list names the provider and holds the effort.
- *
- * ## ⛔ *Out of the path*, as four things a test holds
- *
- * A phrase in a ruling is how `417` was read one way and implemented another, so `435`'s brief
- * turns this one into assertions and they are pinned in
- * `a-front-door-that-offers-everything.dom.test.ts`:
- *
- *  1. **the composer is first** — the caret lands in it on mount ({@link focusComposer}), and
- *     nothing below is required before send;
- *  2. **a person can send without touching a control** — the defaults apply, and the payload of an
- *     untouched door is byte-identical to `417`'s ({@link settings});
- *  3. **the choices are reachable from THIS screen** — not from a settings surface a person has to
- *     know about;
- *  4. **and they do not move the composer** — there is nothing to open, and anything these controls
- *     do (a menu filling, a sentence arriving, a long refusal wrapping) happens inside
- *     `.empty-stage`, which is `flex: 1` with its own scrollbar. ⚠️ **The test measures the
- *     composer's box and not the rule**, with a planted control that proves the measurement can see
- *     movement when there is some.
- */
-
-/**
- * ⛔ **Both providers, from the TABLE rather than typed** — `169 §2`'s rule, and the idiom
- * `NewAgent.vue` already uses for the other surface where a person names one. A literal `'codex'`
- * here would be a provider decision in the renderer, which `provider-neutrality.test.ts` allows in
- * two places and this is not one.
- */
 const providers = computed<Provider[]>(() => [...SUPPORTED_PROVIDERS])
 
 /**
- * Hand one answer up to the screen that holds them — see {@link LaunchChoices} for why it holds them.
- *
- * ⚠️ **Rebuilt from the prop every time**, so what the screen stores is what this surface was last
- * showing. A local copy kept in step with a watcher would be the second place a choice could live.
+ * Merges the patch onto the current choices prop, so the parent holds the only copy of the
+ * choices (see LaunchChoices for why it lives there).
  */
 function choose(patch: Partial<LaunchChoices>): void {
   emit('update:choices', { ...props.choices, ...patch })
@@ -508,10 +314,6 @@ const shownPick = computed<PickedModel | null>(() => {
       }
 })
 
-/**
- * ⚑ **The face's words when nothing names a model** — still asking, the read itself failed, or the
- * list answered and names none; the panel says why in the provider's own words (`model-field.ts`).
- */
 const shownEmpty = computed(() =>
   props.team
     ? `Default: ${providerName(props.defaultProvider) ?? 'this provider'}`
@@ -519,9 +321,8 @@ const shownEmpty = computed(() =>
 )
 
 /**
- * ⚑ **Take, on the form: the pick is held by the screen above** ({@link LaunchChoices}) — and a
- * Codex model moves `providerForALaunch`'s first term, which is how the provider is chosen here
- * now (R-3). ⛔ Nothing is sent: the launch carries it.
+ * Picking only records the choice, provider included, with the parent. Nothing is sent until
+ * the launch.
  */
 function startOn(pick: PickedModel): Promise<string | null> {
   choose({
@@ -536,16 +337,8 @@ function startOn(pick: PickedModel): Promise<string | null> {
 const startsOnSays = `Change it later in ${CHANGEABLE_LIVE_IN}.`
 
 /**
- * 🔴 **The caret starts in the composer** (HO-025 §5: *"Defaults applied, composer focused"*).
- *
- * ⛔ **Property 1 of `435 §2`, and it is the half of *asks nothing* that survives intact.** Three
- * controls sit below; none of them is in the way, and the proof a person gets on mount is that the
- * thing already focused is the box they type into.
- *
- * ⚠️ **`nextTick`, because the composer is a child and its `<textarea>` is not in the document
- * until Vue has flushed** — `CommandPalette.vue` wraps its own focus call the same way and for the
- * same reason. ⚑ The handle is `PromptComposer`'s own `focus()` expose rather than a
- * `querySelector` on a hook, so a rename of the hook cannot silently stop this working.
+ * The front door opens with the caret in the composer, through PromptComposer's exposed
+ * focus(). Not on an agent's sheet.
  */
 const composer = ref<{ focus(): void } | null>(null)
 onMounted(() => {
@@ -553,47 +346,9 @@ onMounted(() => {
 })
 
 /**
- * ⛔ **Everything this door asks the host for, and it is three fields** (417, HO-022 §2).
- *
- * ⚑ **Written as OMISSIONS wherever the screen has no opinion**, which is the rule `292 §3` set
- * for `reasoningEffort` and this dispatch applies to the rest of them: an absent field is what the
- * whole stack reads as *"leave the default alone"*, and a value sent from a control nobody was
- * shown is the defect that rule exists for.
- *
- * - **`cwd` is omitted**, so the host resolves it — the profile's own home (`scratch-cwd.ts`).
- * - 🔴 **`approvalMode` is sent, explicitly, and it is the mode the PERSON set** (500,
- *   HO-036 §3.1). The host would resolve an absent field to `'ask'`, and saying it is still worth
- *   more than omitting it — a test can hold what this surface SENT without having to know a host
- *   rule it cannot see — but what it says has changed.
- *
- *   ⛔ **The clause that used to be here was *the assertion that no front-door conversation can
- *   begin unattended*, and HO-036 §3.1 withdrew it.** `417 §1.6` measured that safety property
- *   getting stronger when the checkbox left, and it was right about the checkbox; what the PO has
- *   since ruled is that a person may make this choice ONCE and have it hold. ⚑ So the property that
- *   survives is the weaker, still-true one: **the front door asks nothing, and begins in the mode
- *   the person already chose — disclosed before they type.** ⚠️ **It is still not a per-launch
- *   control**: pressing it changes every conversation started after it, which is what
- *   {@link LAUNCH_APPROVAL_BOUND} says out loud.
- *
- *   ⛔ **`?? 'ask'` and never `?? 'auto'`.** `null` is *the row has not been read*, and the value a
- *   launch must send in that window is the one that keeps somebody being asked.
- * - 🔴 **`model` and `reasoningEffort` are sent ONLY when a person asked for one** (435) — see
- *   below. **`planMode` and `ultracode` stay absent**: HO-025 §4 names three settings and neither of
- *   those is one, `ultracode` still has no mid-session door at all (`417 §10.2`), and plan mode has
- *   a live control on the agent card that says what it does.
- *
- * ## 🔴 **Three fields when nobody chooses, and that is the assertion** (435, HO-025 §5)
- *
- * ⛔ **An untouched front door puts exactly what `417` put on the wire.** *Asks nothing* survives as
- * a property of the PAYLOAD: `model` and `reasoningEffort` are written as OMISSIONS, which is
- * `292 §3`'s rule and what the whole stack reads as *leave the default alone*. ⚠️ **A value sent
- * from a control nobody touched is the defect that rule exists for** — and the empty string is a
- * legal `ReasoningEffort` (the type is `string`), so *we did not ask* could not be expressed by
- * sending one.
- *
- * 🔴 **UI-012 · R-1 — and an untouched form names the LAST pick where the host would start on
- * another** (`09` §8) — see `theFormSends`. ⚑ With no last pick, or one the host starts on anyway,
- * the three fields stand.
+ * The model and effort to send: a person's pick on the provider shown, else the last pick where
+ * the host would not start on it anyway (defaultModelToSend), else null so the host resolves the
+ * default. An agent's sheet gets no supplied last pick.
  */
 const sends = computed(() => {
   const supplied = props.team ? null : launchChoices.value
@@ -610,7 +365,10 @@ const needsApproval = computed(
 const launchMode = computed(
   () => firstApproval.value ?? (needsApproval.value ? null : (props.defaultApprovalMode ?? 'ask')),
 )
-/** A sign-in shown or running here stays until the person acts or it succeeds. */
+/**
+ * Exposed to useFrontDoorResolve: while a sign-in is shown or running, a readiness answer
+ * does not move the door off the provider on screen, and the door re-resolves when it closes.
+ */
 const signInUp = computed(
   () =>
     signInHere.busy !== 'idle' || blockingGroupShows({ error: null, authState: signInHere.auth }),
@@ -691,10 +449,10 @@ const settings = computed<CreateSessionInput & { profileId: string }>(() => ({
 }))
 
 /**
- * ⛔ **The words the launch was tried with**, kept only long enough to hand them back (015/019).
+ * The text and attachments of the last start, held until it settles so a failed or
+ * cancelled start can hand them back.
  */
 let lastTried = ''
-/** ⛔ **And the paths that were attached to them** (217, 292 §2) — see the watcher below. */
 let lastTriedPaths: HandedPath[] = []
 let cancelled = false
 
@@ -716,28 +474,14 @@ async function startWith(
   }
   lastTried = text
   lastTriedPaths = attachments
-  // 098: mark this failure as OURS to interpret — see `launchedFromHere` above for why it is kept
-  // now that `busy` and `error` both belong to this surface alone.
   launchedFromHere.value = true
-  // ⚠️ **The intent is DISCARDED here on purpose, and it is the one argument that should be.**
-  // `sendIntentFor` can only answer anything but `'now'` while the composer is `busy`, and this
-  // surface only ever hands it `starting` or `idle` — there is no turn to interrupt or queue behind
-  // on a session that has not started one. Named rather than ignored, because `@send="startWith"`
-  // silently dropping arguments two and three is exactly how the attachments were lost.
-  //
-  // ⛔ **The profile floor that used to stand here is gone with the name box** (417). It read
-  // *"the one thing worse than refusing a launch is running it as BroBot under words written for
-  // somebody else"* — and every launch from this surface is now BroBot's, by construction.
+  // The intent is always 'now' here: the composer is given 'starting' or 'idle', never 'busy'
+  // (sendIntentFor).
   emit('start', settings.value, text, attachments)
 }
 
-// The composer clears the moment it sends, but a launch can FAIL — a cwd typo, a missing binary
-// — and with a multi-line field that clear costs paragraphs, the exact loss 015 exists to
-// prevent. So when the launch attempt ends (busy falls) with an error up, the message comes back
-// to be fixed and re-sent, not retyped.
-//
-// It comes back to THIS surface's own draft slot (019), which is where it was typed — the point
-// of keying drafts is that a restore can never put text into a conversation that did not write it.
+// A start that fails or is cancelled hands its text back to this surface's own draft,
+// joined to anything typed since.
 watch(
   () => props.busy,
   (busy, wasBusy) => {
@@ -748,11 +492,8 @@ watch(
     ) {
       emit('update:draft', joiningTheBox(props.draft, lastTried))
     }
-    // ⛔ **The paths are handed back on their OWN condition** (found in review). Nested inside
-    // `shouldRestoreDraft` they inherited its `lastTried !== ''` clause — so the one send shape
-    // where the paths ARE the whole message, which `216` deliberately allows and this dispatch
-    // tests, was the one shape whose attachment was silently dropped. ⚑ The attachment book merges
-    // what comes back with what is staged, so it needs no text clause.
+    // Paths are handed back on their own condition: shouldRestoreDraft requires non-empty text,
+    // and a send can be attachments only.
     if (settled && (props.error !== null || cancelled) && lastTriedPaths.length > 0) {
       props.handing.stage(lastTriedPaths)
     }

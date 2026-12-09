@@ -9,65 +9,35 @@ export type FirstMessageHome =
   | 'nowhere'
 
 /**
- * Decide where an unsent first message returns after opening and sending settle.
- * A cancelled launch without an error returns to the launcher; NewConversation.shouldRestoreDraft
- * handles failures with an error, so this function must not restore those words a second time.
- * Once a conversation opens, a refused first send returns its words and staged paths to that
- * conversation's composer. Keep the row live: closing it only leaves an ended row in the library.
- * The pane displays the refusal and lets the person send again, including attachment-only drafts.
- * This pure exported decision is covered by composer.render.test.ts outside Vue's async lifecycle.
+ * Where a launch's unsent first message goes once the launch and its first send have settled.
+ * If a conversation opened but refused the first send, the words and paths go back to that
+ * conversation's composer and it stays open. Exported and pure so tests can reach it.
  */
 export function firstMessageBelongsTo(input: {
   /** The session that opened, or null for a launch that ended without one. */
   opened: string | null
-  /** The launcher's error, or null — including for the ending nobody calls a failure. */
+  /** The launcher's error, or null (a cancelled launch has none). */
   launchError: string | null
   /** What the session said when the first message was refused, or null when it got out. */
   sendError: string | null
 }): FirstMessageHome {
-  // Nothing opened. `NewConversation`'s `shouldRestoreDraft` owns the ending that HAS an error and
-  // has since 015; doing it here as well would write the same text twice, and the second write is
-  // the one that could land over newer typing.
+  // Nothing opened. With a launch error, NewConversation already restores the draft
+  // (shouldRestoreDraft), so restoring it here would write it twice.
   if (input.opened === null) return input.launchError === null ? 'launcher' : 'nowhere'
-  // A conversation opened. The words belong to it — it is the one that was going to say them — so
-  // they come back in its composer rather than being dropped for having been in flight at the
-  // wrong moment, and rather than being left on a launcher this launch has already emptied.
+  // A conversation opened: a refused first send goes back to that conversation's composer.
   return input.sendError === null ? 'nowhere' : 'conversation'
 }
 
 /**
- * # ⛔ Which profiles this screen may ask the providers about (257 §2)
- *
- * A model list is what a particular LOGIN may run, so the menu is per profile now — and this decides
- * which ones get asked. **Asking is a provider child process**, which is what makes the rule worth
- * writing down rather than inlining.
- *
- * ⛔ **Only profiles that EXIST.** The launcher's `+ New profile…` sentinel and a half-typed name are
- * both filtered out here, by membership rather than by knowing what the sentinel is — and that is not
- * merely tidy: on the host's side `prepareProviderHome` CREATES the home it probes, and for Codex
- * copies the machine credential into it. A screen that asked about every keystroke would bring
- * profiles into existence while somebody was still typing. The host refuses the same thing on its own
- * door; this is the near end of that rule.
- *
- * ⚠️ **Deduplicated**, because the launcher and the open conversation are usually the same profile
- * and asking twice in one tick is two children for one answer.
- *
- * ⚑ **Exported and pure for the reason {@link firstMessageBelongsTo} gives** — nothing mounts this
- * component, so a rule left inside the setup block is a rule no test can reach.
+ * Which profiles this screen asks the providers about for model lists. An ask can start a
+ * provider child, so the list is deduplicated. Only profiles in `known` are asked, matching
+ * the host's own no-profile refusal, since probing a profile can create its provider home.
+ * Exported and pure so tests can reach it.
  */
 export function profilesToProbe(input: {
   /** Every profile that exists, or `null` while the list has not arrived. */
   known: readonly string[] | null
-  /**
-   * The profile the front door will run as.
-   *
-   * ⚠️ **It was *"the launcher's current choice — a profile id, or its own sentinel for 'make a new
-   * one'"*, and `417` removed both the menu and the sentinel** (HO-022 §2). The only value any
-   * caller passes now is `DEFAULT_PROFILE_ID`. ⛔ **The membership filter below stays exactly as
-   * it is**: it is this function's contract rather than a description of a menu, and what it
-   * prevents — a provider home laid down (on Codex, with a copy of the machine credential) for an
-   * id nobody has — is a cost the next caller can still incur.
-   */
+  /** The profile the front door runs as. */
   launchChoice: string
   /** The open conversation's profile, or null when none is open. */
   openProfile: string | null
@@ -159,9 +129,6 @@ import CanonicalDocumentOverlay from './CanonicalDocumentOverlay.vue'
 import RecentActivity from './RecentActivity.vue'
 import { usePersonsQueue } from '../lib/persons-queue'
 import { WAITING_CORNER } from '../lib/waiting-corner'
-// 🔴 **636 · the reading `621` built and left with no reader** — see {@link readWhatIsWaiting}.
-// ⚠️ **This file is `631`'s and the edit is deliberately four small ones**; the response document
-// names every line so the merge can be sequenced rather than discovered.
 import { theWaitIn, theWorkIn } from '../lib/conversation-waits'
 import type { ConversationIdentityBatchInput } from '../../../shared/conversation-title'
 import { createFilesLibrary, provideFilesLibrary } from '../composables/useFilesLibrary'
@@ -197,25 +164,13 @@ import { useRuntimeScreenReadings } from '../composables/useRuntimeScreenReading
 import { useRuntimeQueueActions } from '../composables/useRuntimeQueueActions'
 import { provideConversationStars } from '../composables/useConversationStars'
 
-/**
- * The app frame: a titlebar, the rail, and one surface.
- *
- * This is where "which conversation am I looking at" lives — and the only place it lives. The
- * store below holds every open session and knows nothing about the selection, so a conversation
- * you are not reading is still running, still receiving events, and still in the rail.
- *
- * The surface shows exactly one thing at a time: the conversation you picked, or an honest
- * placeholder for a destination that does not exist yet. It never shows a plausible-looking
- * dashboard — a fake surface inside a real app is worse than an empty one, because everything
- * around it is true.
- */
 const client = useClientApi()
 const { refresh: refreshConversationStars } = provideConversationStars(client.sessions, () =>
   say('Could not update star.'),
 )
 /**
- * The screen's runtime reads and intents, as the selected client gives them. A client supplied for
- * the providers alone has none of these, and the window's own adapter answers them, as before.
+ * The screen's runtime reads and intents from the selected client, falling back to the
+ * window's own adapter when the client has none.
  */
 function runtime(): ClientScreenApi {
   const api = client.screen ?? desktopProviderApi.screen
@@ -243,44 +198,27 @@ const openProfile = (profileSlug: string, section: ProfileSection) =>
   overlays.open({ kind: 'agentProfile', profileSlug, section })
 
 /**
- * The agent identities, read once and kept for the
- * life of the window.
- *
- * ⛔ **Not `RuntimeBridge.profiles()`.** That is a `readdir` of `provider-homes/` and it answers the
- * launcher's menu; this is the `agent_identity` rows a grant can name and `admitGive` refuses
- * against. The two disagree, deliberately, and `AgentIdentities.foldersWithoutARow` is where the
- * difference is reported rather than hidden.
+ * The agent identity rows, not runtime().profiles(), which lists provider-home folders.
+ * The two can disagree; AgentIdentities.foldersWithoutARow reports the difference.
  */
 const agentStore = useAgentStore()
 /**
- * ⛔ **An identity comes into being by a conversation RUNNING as it, so the list has to be re-read
- * when one starts** (355, review).
- *
- * `agent_identity` rows are written by `identityRowFor` on the session insert — that is criterion 12's
- * whole mechanism — so a person who types a new profile name into the launcher has created an
- * identity the rail could not show until the window was restarted. ⚠️ It is a cheap read and it is
- * not awaited: nothing on screen waits for it.
- *
- * 🔴 **534 · WHO calls it changed, and the sentence above did not.** It used to be called from
- * {@link start}, beside the one launch this window makes; it is now the `agents` reader of
- * {@link whenTheWorldMoves}, so it runs for every identity row this app writes — a launch under a
- * name nobody has used, a person's own Create, and `create_agent`, which
- * every agent may call. ⛔ **That last one is the caller the old placement could never have had**,
- * because no window performs it.
+ * Re-read the identities when useRuntimeScreenReadings hears an agents or conversations
+ * notice from the host. Identity rows are written outside this window too (for example by
+ * create_agent). Not awaited.
  */
 function refreshAgents(): void {
   void agentStore.load()
 }
 
-/** The window's shared queue, used by Waiting on you and by the overlay. */
 const persons = usePersonsQueue()
 
 const rail = ref<InstanceType<typeof SideRail> | null>(null)
 /** Whether the left menu is collapsed to its icons: by a press, or by a narrow window. */
 const railFold = useRailFold()
 /**
- * The Sessions page, when it is showing (151) — it re-reads its lists when the host says the
- * conversations moved, as the rail does.
+ * The conversations library page while it is showing; host notices and sheet archives or
+ * deletes ask it to re-read.
  */
 const library = ref<InstanceType<typeof SessionLibrary> | null>(null)
 const libraryReveal = ref<{ entryId: string; visit: number } | null>(null)
@@ -290,25 +228,17 @@ function revealLibraryEntry(entryId: string): void {
   place.value = 'sessions'
 }
 
-/** A recorded row from All conversations can anchor the palette after every row is archived. */
+/**
+ * A recorded row from the library, which the rail uses as the palette's search caller when
+ * it lists no conversation.
+ */
 const librarySearchCaller = ref<string | null>(null)
 /**
- * The conversation on screen, so {@link openRequest} can land on the card it was asked for (236 §2).
- *
- * ⚠️ **A ref rather than a prop, because the ask is an EVENT and not a state.** "Take me to this
- * card" happens once, at a click; a `focusItem` prop would have to be set, consumed and cleared,
- * and a second Open of the same card would set it to the value it already held and do nothing.
+ * The conversation pane, so a request can focus its card (and a launch its composer). A ref
+ * call rather than a prop: focusing is a one-off event, and a prop set to the same card
+ * twice would not fire again.
  */
 const pane = ref<InstanceType<typeof ConversationPane> | null>(null)
-/**
- * Which surface is on screen, and who may change it (095).
- *
- * ⚠️ **`place`, `activeId` and the follow-the-newest watch left this file together, and they had to
- * leave together**: the defect was in the relationship between them — the launcher being drawn by
- * `place: null` while the watch treated `place: null` as a gap to fill — and each of the three
- * reads as correct on its own. `useSurface` is where that relationship is now stated once, and
- * where it is tested without a browser.
- */
 const screen = useSurface(store)
 const { place, activeId, active, surface, view, showConversation } = screen
 const settingsTab = ref<SettingsTab>('providers')
@@ -326,13 +256,6 @@ function openSettings(tab: SettingsTab = 'providers'): void {
   place.value = 'settings'
 }
 /**
- * Page the conversation on screen one window further back (054).
- *
- * Reads `activeId` at CALL time rather than closing over a record, so switching conversations while
- * a page is in flight cannot prepend one session's history onto another's — the store re-checks the
- * cursor for the same reason one layer down.
- */
-/**
  * A person takes back the piece a service is on: the door's answer in words, or a refusal it threw
  * in the app's own sentence. The cast is read again, so the press goes once the piece has left.
  */
@@ -347,48 +270,26 @@ async function loadOlderForActive(): Promise<void> {
   if (id) await store.loadOlder(id)
 }
 
-/**
- * Read one instruction file the provider reported, for the conversation on screen (356 §2).
- *
- * ⚠️ **Nothing selected answers `no-source` rather than throwing**, on the same reasoning as its
- * neighbour: the row that raises this only exists inside a conversation, so this guards a future
- * caller rather than a case that fires today.
- */
 async function readInstructionForActive(index: number): Promise<InstructionSourceResult> {
   const id = activeId.value
   if (!id) return { ok: false, reason: 'no-source' }
   return store.readInstructionSource(id, index)
 }
 
-/** Show one of the conversation's paths in the file manager (356 §1). */
+/** Show one of the conversation's paths in the file manager. */
 async function revealPathForActive(target: SessionPathTarget): Promise<RevealResult> {
   const id = activeId.value
   if (!id) return { ok: false, reason: 'no-path' }
   return store.revealPath(id, target)
 }
 
-/** 🔴 733 · read one of the conversation's config files, by its name — the Info panel's Open. */
+/** Read one of the conversation's config files by name. */
 async function readConfigFileForActive(name: string): Promise<ConfigFileResult> {
   const id = activeId.value
   if (!id) return { ok: false, reason: 'no-path' }
   return store.readConfigFile(id, name)
 }
 
-/** Read a workflow run's output file for the conversation on screen (108). */
-/**
- * 🔴 **Read one resource, by the id a work report names** (510; a resource since D-016).
- *
- * ⛔ **No session, and no `activeId` guard in front of it** — unlike every read beside it. A
- * resource id is a primary key in main's own table, so the answer does not depend on which
- * conversation is on screen; guarding on `activeId` would refuse a read that is perfectly
- * answerable and would make the press dead on a recording, which is the exact dead button `108`'s
- * review found on that pane.
- *
- * ⚠️ **No `say(readableError(cause))`.** Every read on this surface swallows the throw and returns
- * the union's least-claiming refusal, and the panel prints the sentence — `store.readResource`
- * answers `no-store`, which claims nothing about the row and nothing about the disk. ⛔ The error
- * line is for acts that CHANGE something and fail; a read that could not be asked is not one.
- */
 /** The layer every open popup is drawn into, at the end of this screen's root. */
 const overlayLayer = ref<HTMLElement | null>(null)
 provideOverlayLayer(overlayLayer)
@@ -398,10 +299,9 @@ const sheetsOpen = useModalDepth()
 const todoDocument = ref<InstanceType<typeof CanonicalDocumentOverlay> | null>(null)
 
 /**
- * A person answers a to-do through the store, which settles its card.
- * `null` when the host took the answer and it went on, `{ kept }` with the host's words when it
- * took it and kept it for the asker's next start, else its words, and the look runs again so the
- * row leaves.
+ * A person answers a to-do through the store. Returns null when the answer was taken with
+ * nothing to say, { kept } with the host's sentence when taken with one, otherwise the
+ * refusal (or thrown error) as a sentence. Once the store answers, the queue is looked at again.
  */
 async function answerATodo(
   sessionId: string,
@@ -425,13 +325,11 @@ async function readResourceForAnySurface(resourceId: string): Promise<ResourceRe
 
 async function readWorkflowOutputForActive(taskId: string): Promise<WorkflowOutputResult> {
   const id = activeId.value
-  // Nothing selected means nothing asked — the footer that raises this only exists inside a
-  // conversation, so this is a guard against a future caller rather than a case that fires.
   if (!id) return { ok: false, reason: 'no-output' }
   return store.readWorkflowOutput(id, taskId)
 }
 
-/** Read what one sub-agent did, for the conversation on screen (112). */
+/** Read what one sub-agent did, for the conversation on screen. */
 async function readChildWorkForActive(what: ChildWorkInput): Promise<ChildWorkResult> {
   const id = activeId.value
   if (!id) return { ok: false, reason: 'unknown-agent' }
@@ -439,14 +337,8 @@ async function readChildWorkForActive(what: ChildWorkInput): Promise<ChildWorkRe
 }
 
 /**
- * Ask what one child is doing, and say something to it (296) — one pair per surface, exactly as the
- * two readers above are.
- *
- * ⛔ **`not-live` is the honest answer when there is no id**, and it is a different word from the
- * readers' `unknown-agent` on purpose. A missing id here means no conversation is on screen, which
- * is a statement about this window rather than about the ledger — and `unknown-agent` would send a
- * reader looking for a child that had been lost.
- *
+ * With no conversation on screen, answer not-live rather than unknown-agent: the missing id
+ * is about this window, not a lost child.
  */
 async function readChildStateForActive(agentId: string): Promise<ChildStateResult> {
   const id = activeId.value
@@ -461,12 +353,8 @@ async function sendToChildForActive(agentId: string, text: string): Promise<Chil
 }
 
 /**
- * Stop ONE piece of background work in the conversation on screen (248 §4).
- *
- * ⚠️ **It ANSWERS**, unlike the `interrupt` listener beside it, and that is the whole reason it is a
- * function rather than an emit handler: the registry disables the row's button while the request is
- * in flight and has to learn whether it landed, or a stop that failed leaves the only control for
- * still-running work reading *"Stopping…"* for ever.
+ * Returns whether the stop landed: the running card shows Stopping while it waits and
+ * clears it on false.
  */
 async function stopBackgroundWork(id: string): Promise<boolean> {
   const sessionId = activeId.value
@@ -474,13 +362,6 @@ async function stopBackgroundWork(id: string): Promise<boolean> {
   return store.stopBackgroundWork(sessionId, id)
 }
 
-/**
- * Read the output of a command while it is running.
- *
- * ⚠️ **The session is read at CALL time**, exactly as the stop above reads it, and the pane's own
- * watcher clears its follow when the conversation changes — so a read that crosses a switch lands in
- * a map that has already been emptied rather than under the wrong card.
- */
 async function readCommandOutput(toolCallId: string): Promise<CommandTail | null> {
   const sessionId = activeId.value
   if (!sessionId) return null
@@ -488,11 +369,8 @@ async function readCommandOutput(toolCallId: string): Promise<CommandTail | null
 }
 
 /**
- * The whole of what one tool answered (462) — the read behind *"show me what it actually said"*.
- *
- * ⚠️ **The session is read at CALL time for the reason above it**, and the pane stamps the id it
- * captured onto the result, so an answer that lands after a conversation switch is hidden by the
- * pane's own guard rather than drawn under the wrong heading.
+ * The pane checks the session it asked for before drawing the answer, so a late answer
+ * after a switch is not drawn.
  */
 async function readToolAnswer(toolCallId: string): Promise<ToolAnswer | null> {
   const sessionId = activeId.value
@@ -500,7 +378,7 @@ async function readToolAnswer(toolCallId: string): Promise<ToolAnswer | null> {
   return store.readToolAnswer(sessionId, toolCallId)
 }
 
-/** Put the conversation on screen back on the newest page of its ledger (054). */
+/** Put the conversation on screen back on the newest page of its ledger. */
 async function jumpToLatestForActive(): Promise<void> {
   const id = activeId.value
   if (id) await store.jumpToLatest(id)
@@ -554,84 +432,8 @@ function readRailIdentities(input: ConversationIdentityBatchInput) {
 let stopHearingNavigate: (() => void) | null = null
 
 /**
- * 🔴 **What a new conversation will run on — resolved, not assumed** (423, HO-023 §3).
- *
- * ⛔ **`what the person asked for ?? BroBot's identity ?? the app frame's constant`** — which is
- * `admitGive`'s order with only the GIVER term removed, because a launch is the root of its own
- * chain. ⚑ **The first term arrived at `435`** (HO-025 §4): the front door draws a provider control
- * again, and what it writes is {@link launchChoices}`.provider`. The door still opens exactly one
- * identity — `DEFAULT_PROFILE_ID`, sent as `profileId` and used directly since `417` — so *"which
- * identity's preference applies"* has one answer and it is this one.
- *
- * ⚠️ **The SENTENCE and the PAYLOAD read the same value**, and that is the whole of why this is a
- * computed here rather than a resolution in the host. `NewConversation` renders
- * `providerIsFixed(props.defaultProvider)` and builds `{ provider: props.defaultProvider, … }` from
- * one prop; if the two could come apart, the screen would be able to name a provider the launch did
- * not use — and `417`'s sentence is load-bearing precisely because a person cannot change it
- * afterwards.
- *
- * ## 🔴 Where the identity's own answer can come from, measured rather than assumed
- *
- * 🔴 **This paragraph read *"on an app where a conversation has ever run, nothing a person can
- * press writes that column"*, and `433` built the press.** `setAgentProvider` is a person-only verb
- * and the capability sheet is where it is pressed, so an identity that already exists can now say
- * what its next conversation starts on. ⚠️ **The rest of the paragraph still holds and is what
- * makes the sentence a change rather than a contradiction**: a LAUNCH records no accident
- * (`identityRowFor` writes the identity's own seed, never the provider that launch used), the
- * capability writer's SET list is `CAPABILITY_COLUMNS` and provider is not one of them, and
- * `createAgentIdentity` answers null for a name that already exists.
- *
- * 🔴 **On an app where none has, it can — and `423`'s own gesture is how.** `agent_identity` is
- * EMPTY on a freshly migrated database: the one migration writes no row but the app-policy one.
- * ⚑ So a person who
- * opens the Team page's `New agent` before their first conversation can name `default`, choose a
- * provider, and decide what every conversation in that app runs on — which is exactly the answer
- * HO-023 §3 asked for, reachable in exactly one state. `NewAgent.vue`'s `namingBroBot` note is
- * where a person is told so, and `a-gesture-that-creates-an-agent.test.ts` §3 measures both halves.
- *
- * ⚑ **`423` deferred EDITING an identity that already exists — the state every used app is in —
- * and carried it as a finding. `433` is the dispatch that closed it**, with the verb HO-024 §2.2
- * called *required, not planned*: `setAgentProvider`, person-only, on this identity's own sheet.
- *
- * ## ⚠️ The window before the roster read lands
- *
- * `identities` is null until the unawaited read at `onMounted` answers, and in that window this
- * resolves to the constant for a reason other than *nobody has said*. ⛔ **It is a real window and
- * it is not closed here**: closing it means making the launcher wait on `agentStore.loaded`, which
- * would make a rail read a precondition for starting a conversation. ⚑ What it CANNOT do is make
- * the sentence disagree with the launch — both read this one computed, so they move together.
- *
- * 🔴 **And it MOVES under a mounted launcher, which `417` had been entitled to assume it could
- * not.** `NewAgent` is an overlay, a sibling of `<main>`, so `NewConversation` stays mounted while
- * a person creates `default` behind it — and `AgentStore.create` awaits its re-read, so this
- * recomputes with the launcher on screen. ⛔ `417` deleted `withAuthGesture`'s stamp on the
- * premise *"`props.defaultProvider` and `DEFAULT_PROFILE_ID` are both fixed for the life of this
- * surface"*; this dispatch falsifies that premise and puts the stamp back where it was removed.
- */
-/**
- * 🔴 **The mode a conversation a PERSON starts begins in** (500, HO-036 §3.1) — *"a person sets
- * their approval mode once, and every conversation they start begins there."*
- *
- * ## ⛔ Resolved HERE, and that placement is the safety property rather than a convenience
- *
- * ⚑ **{@link frontDoorProvider}'s rule, one setting over:** *"the SENTENCE and the PAYLOAD read the
- * same value, and that is the whole of why this is a computed here rather than a resolution in the
- * host."* Both person-doors are handed this one value, so neither can show a mode its launch did
- * not use.
- *
- * 🔴 **And the half `frontDoorProvider` does not have to carry.** The default is spent ABOVE the
- * IPC boundary: it reaches a session only as an ordinary `approvalMode` on a `createSession` a
- * WINDOW sent. ⛔ **A give never crosses that boundary** — `agent-tools.ts` calls `host.giveWork`
- * in process — so nothing on the give path can read this, and `RuntimeHost` resolves the mode from
- * what its caller sent and from nothing else. ⚠️ **Resolving it in the host instead would have put
- * a person's preference in front of every give's value**, masked only by the coincidence that
- * `admitGive` always supplies one today.
- *
- * ⚠️ **`null` until the roster read lands, and the two doors send `'ask'` in that window** — the
- * same window {@link frontDoorProvider}'s docblock rules open on purpose, for the same reason:
- * closing it would make a policy read a precondition for starting a conversation. ⛔ What the
- * CONTROL does with that window is say so; what a LAUNCH does is take the word that keeps somebody
- * being asked.
+ * The approval mode a person-started conversation begins in, from the identity roster; null
+ * until the roster has loaded. Both launch doors read this one value.
  */
 const frontDoorApproval = computed<'ask' | 'auto' | null>(
   () => agentStore.identities.value?.defaultApprovalMode ?? null,
@@ -643,8 +445,6 @@ const frontDoorChoiceError = ref<string | null>(null)
 
 /** Live roster names for the screen's attention and queue readers. */
 function agentHeadingFor(profileSlug: string): string {
-  // ⚠️ **The inner list, which is what `team-roster.ts` passes too** — `AgentIdentities` is the
-  // whole reading and carries `use`, the folders and the registry beside the rows.
   return agentName(profileSlug, agentStore.identities.value?.identities ?? null)
 }
 
@@ -673,12 +473,8 @@ const teamProfileGraph = createTeamProfileGraph({
 provideTeamProfileGraph(teamProfileGraph)
 
 /**
- * What each provider can do, as its adapter declares it (039).
- *
- * Fetched once at mount and held: it is a description of the build, not of a session, so it cannot
- * change while the window is open. `null` until it arrives — and `null` means **offer nothing**,
- * which is the only safe direction. A surface that guessed "probably available" during the fetch
- * would flash a control it might have to take away.
+ * What each provider's adapter declares it can do. Read once at mount, since it describes
+ * the build rather than a session; null until it arrives.
  */
 const capabilities = ref<ProviderCapabilityMap | null>(null)
 
@@ -710,14 +506,8 @@ const readPrograms = oneReadAtATime(readProgramsOnce)
 watch(place, () => void readPrograms())
 
 /**
- * 🔴 **UI-012 · what each provider says it can RUN, per PROFILE** (257 §2) — the window's one holder
- * of D-042's lists (`lib/model-lists.ts`), which the model picker reads wherever it is drawn.
- *
- * A different kind of answer from `capabilities`, and held separately for that reason: capabilities
- * describe the BUILD and are free, this describes the PROVIDERS today and costs a probe each. ⚑ A
- * model list is what a particular LOGIN may run (`256` H1), so it is keyed by `provider:profile`
- * here and in the host — and ⛔ a credential gesture disowns a read still out for the old account
- * (293 §5, {@link authChangedFor}).
+ * Model lists per provider and profile (lib/model-lists.ts), which every model picker reads.
+ * Kept apart from capabilities because reading a list can start a provider probe.
  */
 const providerClient = useClientProviders()
 const modelLists = useModelLists(providerClient)
@@ -738,9 +528,6 @@ const launchReadiness = ref<Record<Provider, boolean | null>>(
   ) as Record<Provider, boolean | null>,
 )
 
-/**
- * ⚑ **A person's pick in the open conversation, carried out** — see `pickInAConversation`.
- */
 function pickModelForActive(pick: PickedModel): Promise<WhatAPickBecame | null | undefined> {
   const id = activeId.value
   return id === null ? Promise.resolve(undefined) : pickInAConversation(store, id, pick)
@@ -774,14 +561,8 @@ function authChangedFor(profileId: string, changedProvider?: Provider): void {
 }
 
 /**
- * **Which profiles exist** (167) — the launcher's menu.
- *
- * ⚠️ **A startup read that is re-asked, and the reason is that it CHANGES.** `capabilities`
- * describes the build and is fixed for the life of the window. A profile comes into existence when a session is started in it, so a name typed into the
- * launcher is not in this list until the launch that created it has happened — see {@link start}.
- *
- * `null` until it arrives, which the launcher reads as "offer BroBot alone, and do not offer to make
- * a second one": the check against the names that already exist is what makes "new" a true word.
+ * Which profiles exist (provider-home folders); null until read. Re-read after a launch,
+ * since a launch can create one. Limits which profiles get a model-list probe.
  */
 const profiles = ref<string[] | null>(null)
 
@@ -789,133 +570,35 @@ async function refreshProfiles(): Promise<void> {
   try {
     profiles.value = await runtime().profiles()
   } catch {
-    // Left as it was. A failed re-read must not take a menu away that is already on screen and
-    // correct; the startup read below is the one whose failure is reported.
+    // Left as it was: a failed re-read keeps the last list. The startup read below is the one
+    // whose failure is reported.
   }
 }
 
-/**
- * 🔴 **534 · the watch that used to be here is GONE, and the reason is a defect it could not see.**
- *
- * `151` wrote it: *"a closed conversation joins the reopen list, so both surfaces re-read when one
- * ends."* ⛔ **Two things were wrong with it and only the second is `534`'s report.**
- *
- *  1. ⚠️ **It fired TOO EARLY.** `store.live` drops a record when its `conversation_ended` event
- *     arrives, and the host's teardown runs after that: `stopProvider`, the terminal write, the
- *     archive, and only then `slots.delete`. So the re-read this watch provoked could land while
- *     the slot was still in the map, take `running: 'unwatched'` for a conversation that had
- *     ended, and draw it under *Not open in this window* — with nothing left to correct it.
- *  2. ⛔ **It only ever watched THIS window's own conversations**, which is the population the
- *     defect is not about.
- *
- * ⚑ **Both are closed by {@link whenTheWorldMoves}**: the host announces after the write, and it
- * announces for every conversation rather than for the ones this window happens to hold.
- */
-
-/**
- * ⛔ **The reading light is not a preference any more (344), and this line is what makes that true
- * on a machine that already has one.**
- *
- * Remove the old per-machine reading-theme preference. Bodies now use light surfaces and the header and left menus use dark chrome, so there is no theme-toggle state to restore.
- *
- * ⚠️ **Deleting the READ is not enough by itself, and forgetting the key is not housekeeping.** A
- * machine that used the feature holds `"true"` or `"false"` under this name. Nothing reads it, so
- * it cannot pin a body dark today — but it is a live value under a name this app has stopped
- * meaning anything by, and the next preference that reaches for a near neighbour of it inherits a
- * decision somebody made about a control that no longer exists. It is removed once, on the first
- * render of the build that retired it, and a machine that never had it is untouched.
- */
+/** Remove the retired reading-theme preference key, which nothing reads any more. */
 forgetPersistentPreference('brobot2.chatLightTheme')
 /**
- * Whether the drawer is showing, and which tab it is on (080).
- *
- * ## 🔴 **Open on first run since 385 §2, and it was shut from 080 to 384**
- *
- * Default the companion drawer to visible so available conversation facts appear without requiring the person to discover a toggle.
- *
- * ⚠️ **It changes what a FRESH profile sees and nothing else**, which is the whole of its blast
- * radius: `usePersistentToggle` reads storage first, so a machine that has ever pressed the toggle
- * keeps its own answer — including a machine that pressed it SHUT. ⛔ **The key is deliberately not
- * forgotten** the way `344` forgot `brobot2.chatLightTheme`: that key belonged to a control that no
- * longer exists, and this one belongs to a control that does. An app may seed a default; it does not
- * overwrite a choice a person made.
- *
- * ⚠️ **The attention model is what made the OLD default safe** (079 §5) — the count and the amber
- * status pill live outside the drawer, so a shut drawer hid the list and never the fact. ⚑ Opening
- * it does not spend that: those traces are still outside, and `conversation-chrome.test.ts` still
- * holds them for both states.
- *
- * A NEW key rather than `brobot2.sessionPanelOpen`: that one remembered whether a 300px panel was
- * open, which is a preference about a thing that no longer exists.
+ * The drawer starts open on a fresh profile; a stored choice, open or shut, wins because
+ * usePersistentToggle reads storage first.
  */
 const drawerOpen = usePersistentToggle('brobot2.drawerOpen', true)
 const drawerTab = usePersistentChoice<DrawerTab>('brobot2.drawerTab', DEFAULT_TAB, isDrawerTab)
 
 /**
- * Unsent text, one slot per conversation (019). It lives HERE because the composer is handed a
- * different conversation rather than rebuilt for each one — text the composer owned itself
- * followed you from thread to thread and could be sent to the wrong agent.
- *
- * Persist drafts across restart. The book remains the owner; `kept-drafts.ts` copies it to disk and restores the previous run below.
- */
-/**
- * ⛔ **One book, and it owns the attachments too** (216 §2) — `drafts.paths`.
- *
- * ⚑ A message and the paths handed with it are one message, so there is deliberately no way to keep
- * one and forget the other: `keepOnly` prunes both. See {@link DraftBook.paths}.
+ * Unsent words and attached paths, one slot per conversation. Kept here because the composer
+ * is handed a different conversation rather than rebuilt; keepOnly prunes words and paths
+ * together, and kept-drafts.ts saves the book to disk.
  */
 const drafts = createDraftBook()
 /**
- * The SELECTED conversation's slot — which is what `ConversationPane` is bound to.
- *
- * ⚠️ **Not "the composer on screen", which is what this said and what it is not** (095, review). The
- * launcher binds itself to `draftSlot(null)` explicitly and always has; when the launcher is up,
- * this names the conversation waiting behind it. Both slots are kept alive below, so nothing was
- * ever lost by the wrong sentence — but a future reader trusting it would read the wrong draft.
+ * The selected conversation's draft slot, bound to ConversationPane. The launcher binds
+ * draftSlot(null) itself, so while it is up this names the conversation behind it.
  */
 const draftKeyForActive = computed(() => draftSlot(activeId.value))
 
 /**
- * ⛔ **The OTHER half of the launcher's unsent draft** (211 §1, from 210 finding 1) — provider,
- * profile, folder and every fine-tune setting.
- *
- * ⚑ **It lives here for exactly the reason the words above it do**: `NewConversation` is torn down
- * whenever a conversation is opened over it, so anything it owns is gone when you come back. 210
- * typed a prompt, chose Claude, chose the `field-notes` profile and a folder, looked at an existing
- * conversation and returned — to the prompt, under Codex, in BroBot's home, with a blank folder.
- *
- * ⚠️ **In memory, for this run of the app** — as `drafts` was until `744`, which keeps the WORDS and
- * paths across a restart (R100) and not these: this is a half-finished thought about a conversation
- * that has not started, not a preference to persist.
- */
-/**
- * 🔴 **The OTHER half of the launcher's unsent draft, back at three fields** (435, HO-025 §4/§5).
- *
- * ## ⛔ The history, because both halves of it are load-bearing
- *
- * `211 §1` gave the launcher a whole-draft object because *"everything else the launcher decides —
- * which provider, which profile, which folder — lived in `ref`s inside `NewConversation.vue`, and
- * that component is torn down the moment a conversation is opened over it."* `210` typed a prompt,
- * chose Claude, chose the `field-notes` profile and a folder, looked at an existing conversation
- * and came back — to the prompt, under Codex, in BroBot's home, with a blank folder.
- *
- * ⚑ **`417` deleted `launchDraft` and `lib/launch-draft.ts` on a premise it had earned**: *"The
- * launcher decides nothing now, so there is nothing to carry."* ⛔ **HO-025 §5 falsified it** —
- * *"the front door asks nothing and OFFERS EVERYTHING"* — so the launcher decides three things
- * again, and `210`'s defect is reachable again the moment they live in the component.
- *
- * ## ⚠️ Three fields, and the shape is `LaunchChoices` rather than `211`'s eight
- *
- * ⛔ **The profile, the folder, the approval mode and the two fold flags are still not the front
- * door's to decide**, and a carrier with room for them is an invitation to put them back.
- * ⚑ **In memory, for this run of the app**, as `drafts` was until `744`: a half-finished thought about
- * a conversation that has not started, not a preference to persist. ⚠️ **R100 keeps the launcher's
- * words and paths across a restart and names nothing about these three**, so a person who restarts
- * finds their prompt again under the resolved defaults.
- *
- * ⚠️ **Not keyed, because there is one front door.** `drafts` is keyed because there is one slot per
- * conversation; this is one object because `NewConversation` renders under a `v-else` and there can
- * never be two of it.
+ * The launcher's choices, held here because NewConversation is unmounted when a conversation
+ * opens over it. In memory only; unlike the words, they are not saved across a restart.
  */
 const launchChoices = ref<LaunchChoices>({ ...NO_LAUNCH_CHOICES })
 const resolveFrontDoor = useFrontDoorResolve({
@@ -931,45 +614,25 @@ const resolveFrontDoor = useFrontDoorResolve({
 })
 
 /**
- * A draft belongs to a conversation for as long as that conversation is open — OR for as long as
- * you are still reading it. Closing a conversation deliberately does not blank the pane
- * (`activeId` is keyed on the record existing, not on it being open), so cleaning up on openness
- * alone would delete a draft out from under someone still looking at the words. It goes when you
- * navigate away from a conversation you CLOSED.
- *
- * 🔴 **678 · R26 — and never through a REOPEN.** ⚠️ This said *"which is also the reopen rule: a
- * conversation you come back to starts empty"*, and `672` measured what that cost: a reopen from
- * the grant sheet closed a conversation that was not on screen and its words and attachments were
- * gone before it came back. ⚑ {@link closeAndReopen} now holds the slot through the gesture — see
- * `sweepDrafts`, which is this watcher, moved where a test can run it.
- *
- * ⛔ **One call prunes the drafts AND the paths handed with them** — see `DraftBook.paths` — and the
- * slots it keeps are still `liveDraftSlots`' (217): the launcher's is always among them.
+ * Prunes draft slots, words and attached paths together. Which slots stay is sweepDrafts'
+ * rule, kept there so tests can run it.
  */
 const draftSweep = sweepDrafts(
   drafts,
   () => store.live.value,
   () => draftKeyForActive.value,
-  // ⚑ **D-017b · every conversation the one list names** — a stop ends nothing, so its words
-  // survive a walk away for as long as it is listed.
+  // Listed conversations keep their drafts whether or not anything runs them.
   () => rail.value?.listedIds ?? [],
-  // 🔴 **744 · a quit's own endings empty nothing** — see `sweepDrafts`' fifth door.
+  // Prune nothing while the app is quitting.
   () => appClosing.value,
   // A "start as agent" sheet's words are kept while its profile exists.
   () => agentStore.identities.value?.identities.map((identity) => identity.slug) ?? null,
 )
 
 /**
- * 🔴 **744 · R100 — the last run's drafts, back in their own slots BEFORE anything draws, and the
- * book kept on disk from then on** (`keepTheDraftBook`). `main.ts` read them before mounting, so the
- * restore is synchronous and every composer's first paint already carries its draft; the sweep
- * holds the conversations they belong to until each is OPEN in this window (`holdRestored`, the
- * hold a refused reopen gets) — never merely listed. ⛔ Nothing read means
- * nothing saved — a save writes the whole book, and one that never received the file's drafts would
- * erase them.
- *
- * ⚠️ **Stopped BEFORE the unmount, not after**: a hot reload mounts the next screen before
- * `onUnmounted` runs, and this one's last save has to reach main before that one asks for the book.
+ * Restore the last run's drafts into their slots and save the book to disk from then on
+ * (keepTheDraftBook). Stopped before unmount, not after: on a hot reload the next screen
+ * sets up before onUnmounted runs, and stop hands this book over first.
  */
 const draftKeeping = keepTheDraftBook({
   book: withCardDrafts(drafts, persons),
@@ -981,30 +644,22 @@ const draftKeeping = keepTheDraftBook({
 onBeforeUnmount(draftKeeping.stop)
 
 /**
- * **The profiles actually on screen** — the launcher's choice and the open conversation's own (257 §2).
- *
- * ⚠️ **Declared here rather than beside {@link modelLists}** — it reads `active`, and a watcher with
- * `immediate` runs during setup, so it has to come after the ref it watches exists. The RULE is
- * {@link profilesToProbe}, exported, because nothing mounts this component.
+ * The profiles to probe for model lists: the front door's and the open conversation's (the
+ * rule is profilesToProbe).
  */
 const shownProfiles = computed<string[]>(() =>
   profilesToProbe({
     known: profiles.value,
-    // ⛔ **The front door's one profile, not a choice** (417) — it no longer has a menu, and this
-    // probe is what `CredentialWhen.existing` means by *"this screen asking the provider which
-    // models it can run"*. ⚑ Unchanged on the wire: an untouched launcher started on `default`
-    // before, so the same one child is spawned on mount and the open conversation's own menu is
-    // warm the moment it opens.
+    // The front door always runs as the default profile.
     launchChoice: DEFAULT_PROFILE_ID,
-    // ⚑ **D-017b** — no profile for a conversation this app ran as nobody: its models are nobody's.
+    // A conversation that ran as nobody has no profile to probe.
     openProfile: profileItRunsAs(active.value?.meta ?? null),
   }),
 )
 
 /**
- * ⚑ **UI-012 · the lists those profiles' pickers read, warmed once** — BroBot's for both providers
- * (the new-conversation form lists both, the same two children the screen asked for before), and
- * the open conversation's for ITS provider only: a conversation cannot change provider (`09` §2).
+ * The default profile's lists for every provider (the new-conversation form offers them
+ * all), and the open conversation's list for its own provider only.
  */
 const listsShown = computed(() => {
   const open = active.value?.meta ?? null
@@ -1032,21 +687,15 @@ function say(message: string): void {
   window.setTimeout(() => (notice.value = null), 2600)
 }
 
-/**
- * Put a refused message back, and say so if the ceiling kept part of it out (236 §5).
- *
- * ⚠️ **The MERGE is the book's and the SENTENCE is this screen's**, because those are the two things
- * each of them owns: nothing in this repository mounts `RuntimeScreen`, so every rule that can live
- * in `drafts.ts` does — including the wording, which is why this is three lines rather than thirty.
- */
+/** Put a refused message back in its slot, and say so when some attachments did not fit. */
 function restoreRefused(slot: string, text: string, attachments: HandedPath[]): void {
   const refused = handRefusedBack(drafts, slot, text, attachments)
   if (refused > 0) say(attachmentsNotRestored(refused))
 }
 
 /**
- * ⚑ **718 · what {@link start} tells the surface that pressed** — the sheet's two moments
- * ({@link RuntimeOverlaySheets}): the conversation opened, or THIS launch was refused, in the host's words.
+ * What start tells the surface that launched: navigated, opened, or refused with the host's
+ * words.
  */
 interface LaunchTold {
   navigated?(): void
@@ -1057,13 +706,6 @@ interface LaunchTold {
   ): void
 }
 
-/**
- * Start a conversation, and say the first thing in it.
- *
- * The message is sent AFTER the session is open, through the same path every later turn takes —
- * there is no "first message" special case in the store or the host, and the transcript records
- * this turn exactly like the ones that follow it.
- */
 const frontDoorLaunch = createLaunchGuard()
 
 async function startFromFrontDoor(
@@ -1118,25 +760,18 @@ async function start(
   showConversation(sessionId, from)
   told.navigated?.()
   if (door === 'front-door') void nextTick(() => caretOnInto(sessionId))
-  // 🔴 **UI-012 · R-1 — a launch spends the form's pick**: the host made it the last pick, which the
-  // form starts on from now (`09` §8), and a pick still held here would outrank every later one —
-  // a drawer's or a sheet's too. ⚑ The provider stays: a Codex pick chose Codex.
+  // After a front-door launch, clear the form's model and effort: the host has recorded them
+  // as the last pick, and one still held here would override later picks. The provider choice
+  // stays.
   if (door === 'front-door') {
     launchChoices.value = { ...launchChoices.value, model: '', reasoningEffort: '' }
   }
-  // ⚑ **A launch is what CREATES a profile** (167) — `prepareProviderHome` lays the home down the
-  // first time a session runs in it — so this is the moment the menu can be stale. Not awaited: the
-  // first message is what the user is waiting on, and a directory listing must not sit in front of
-  // it. Unconditional rather than "only when a new name was typed": this surface does not know
-  // which of the two the launcher did, and asking again costs one `readdir`.
+  // A launch can create a profile, so re-read the list. Not awaited, so the first message is
+  // not delayed.
   void refreshProfiles()
-  // ⛔ **The first message carries what was attached to it** (217). `013` makes this the FIRST
-  // turn, and it goes through the same `store.send` every later turn does — so the composition and
-  // the disclosure `216` built are already here, and what was missing was only the carriage.
   const accepted = await store.send(sessionId, firstMessage, 'now', attachments)
-  // ⛔ **The session opened and its first message did not get out** (221 §2). The conversation is
-  // kept — see {@link firstMessageBelongsTo} for why closing it would replace a row you can act on
-  // with one you cannot — and the words come back in ITS composer, one press from going out.
+  // If the first send was refused, its words go back to the new conversation's composer; the
+  // conversation stays open.
   const home = firstMessageBelongsTo({
     opened: sessionId,
     launchError: null,
@@ -1147,34 +782,18 @@ async function start(
 }
 
 /**
- * 🔴 **Hand the open conversation back to nobody** (523 — `519` item 3, HO-045 §1).
- *
- * ⚑ **D-017b · the view stays**: `store.release` lets go of the conversation only after the host
- * agrees and then looks at it again, so it is drawn from its ledger — this window no longer holds it
- * — and a press on it, or a message sent from it, takes it back.
- *
- * ⚑ **What is said afterwards is computed from the host's answer** (standing rule 18): `handedBackSays`
- * reads `ReleasedSession`, so a release that did not take reports that it did not take. ⛔ **And the
- * refusal is shown rather than swallowed** — `overlays.notify` is the lane that paints above the
- * modal host, for the reason {@link reopenForGrant} states one function down.
+ * Hand the open conversation back. The view stays, now drawn from its record, and sending
+ * from it takes it back.
  */
 async function handBack(sessionId: string): Promise<void> {
   try {
-    // ⚑ **What is SAID is computed from the host's answer**, never from the fact the call resolved
-    // (standing rule 18): `handedBackSays` reads `ReleasedSession.running`, which the host measured
-    // off its slot map after the write — so a release that did not take reports that it did not.
+    // The message comes from the host's answer, so a release that did not take says so.
     say(handedBackSays(await store.release(sessionId)))
   } catch (cause: unknown) {
-    // ⛔ **A refusal is SAID, not swallowed** — a press was made, and the sentences are the host's own: *"you started this conversation"*, *"it belongs to another window"*.
+    // A refusal is shown in the host's words.
     say(readableError(cause))
     return
   }
-  // 🔴 **534 · the two reads that were here have been retired**, and the sentence they carried was
-  // false as well as redundant: it said the conversation would be *"listed nowhere until the next
-  // poll"*, and there has never been a poll on either list. ⛔ **`RuntimeHost.release` announces**,
-  // and it announces from the one method the deliberate hand-back and the departed window share —
-  // so the row comes back into the running list for both, rather than for whichever caller
-  // remembered to ask.
 }
 
 /**
@@ -1203,8 +822,8 @@ function archivedHere(conversations: readonly string[]): void {
 }
 
 /**
- * Archive the conversation on screen. Resolves to main's refusal, which the header draws as it
- * is, or null once the conversation and its helpers are archived and their views closed.
+ * Archive the conversation on screen: resolves to the refusal, or null once it and its
+ * helpers are archived and their views closed.
  */
 const archiveOfActive = computed(() => {
   const sessionId = active.value?.sessionId
@@ -1224,9 +843,8 @@ function archivedFromTheSheet(conversations: readonly string[]): void {
 }
 
 /**
- * A delete took these conversations' records: their views close, the window's unsent words and
- * attached paths for each are dropped. A delete pressed here also reads the library again; one that
- * came from elsewhere arrives with the notice that reads it.
+ * These conversations' records were deleted: their views close, and their drafts and
+ * attached paths are dropped.
  */
 function deletedHere(conversations: readonly string[]): void {
   places.markGone(conversations)
@@ -1241,38 +859,21 @@ function deletedFromTheSheet(conversations: readonly string[]): void {
 }
 
 /**
- * Move this conversation onto the machine's current Claude sign-in (147) — close the child holding
- * the superseded credential, then reopen, which re-reads the Keychain.
- *
- * The reopen reports through the same `resumeError` every other reopen does, so a machine login that
- * has since expired says so in the place the user is already looking.
+ * Move this conversation onto the machine's current Claude sign-in by closing and reopening
+ * it; a refused reopen reports through store.resumeError.
  */
 async function reopenSignIn(sessionId: string): Promise<void> {
   await closeAndReopen(sessionId)
 }
 
 /**
- * 🔴 **Close one conversation and open it again, as one gesture.**
- *
- * ⚑ **Close AND resume, as one gesture, because half of it is a worse state than either end.** A
- * close alone leaves the user with an ended conversation and a Resume they now have to find; a
- * resume alone is refused, since `resumeSession` hands back the session already running rather than
- * spawning a second child onto the same transcript.
- *
- * ⛔ **A close that failed leaves the old child alive**; reopening on top of it would attach to
- * that very session and report success. Its sentence is already on the record, so there is nothing
- * to add here.
- *
- * @returns whether the conversation is open again. ⚠️ `false` covers both halves: a close that
- *   failed (whose sentence is on the record) and a resume that was refused (whose sentence is
- *   `store.resumeError`).
+ * Close one conversation and open it again. Close first: resuming a live session returns the
+ * running one instead of starting a new child. Returns whether it is open again.
  */
 async function closeAndReopen(sessionId: string): Promise<boolean> {
-  // ⚠️ **`from` is read BEFORE the awaits** (095): a close and a start take as long as a provider
-  // takes, and a person who moved meanwhile is not moved back.
+  // Read before the awaits, so a person who navigated meanwhile is not moved back.
   const from = view()
-  // 🔴 **678 · R26 — the draft survives the reopen** — held from BEFORE the close, because the close
-  // is what the sweep reacts to (`sweepDrafts`).
+  // Hold the draft slot from before the close, because the close is what the sweep prunes on.
   return draftSweep.reopening(sessionId, async () => {
     const closed = await store.close(sessionId)
     if (!closed) return false
@@ -1282,7 +883,6 @@ async function closeAndReopen(sessionId: string): Promise<boolean> {
   })
 }
 
-/** ⚑ **D-017b · a row pressed** — the conversation opens in its full view ({@link openConversation}). */
 function select(sessionId: string): void {
   void openConversation(sessionId)
 }
@@ -1315,21 +915,13 @@ function sendAfterAttaching(sessionId: string, intent: SendIntent): void {
 }
 
 /**
- * ⚑ **D-017b · a message from a recorded conversation's view continues it** — the words and the start
- * they cause in one act (`store.startAndSend`, the host's `startAndSend`): whatever stopped it, and
- * whether anything runs it now, the person just types.
- *
- * ⚑ **The draft slot is held through the start** (`678` R26), so a refused start loses nothing, and
- * every arm the words did not go puts them back — in this conversation's composer, or in the one
- * that took its place (D-017 · R10), which is the one the person is then shown. ⚠️ `from` is read
- * before anything is awaited (`095`). ⚑ The refusal itself is said on the record, beside the box
- * (`store.startAndSend`).
+ * Continue a recorded conversation: store.startAndSend starts it and sends the words, with
+ * its draft slot held through the start.
  */
 async function continueIt(
   sessionId: string,
   text: string,
   attachments: HandedPath[],
-  /** ⚑ `false` for words the person did not type — a drawer's *Compact now* — which go back nowhere. */
   giveTheWordsBack: boolean,
   draftKept = false,
 ): Promise<boolean> {
@@ -1355,14 +947,8 @@ async function continueIt(
 }
 
 /**
- * 🔴 **718 · `R60` — *"Compact now…"*, confirmed: the person's `/compact`, through the send door.**
- *
- * ⚑ **`store.send`, the composer's own door**, so the host decides it exactly as it decides a typed
- * `/compact` — the person's turn, the provider's road, every refusal. ⛔ **Not {@link send}**: that
- * one owns the composer's retained draft, and a person who pressed a button in
- * the drawer did not type these words — a refusal is drawn beside the conversation by the pane
- * (`session-error`), as every refused send is, and their draft is left as they left it.
- * ⚑ **D-017b** — a recorded conversation takes it as it takes any message ({@link continueIt}).
+ * The drawer's confirmed Compact now: compacts the conversation on screen through
+ * store.compact and leaves the composer's draft alone.
  */
 function compactNow(): void {
   const sessionId = activeId.value
@@ -1370,8 +956,8 @@ function compactNow(): void {
 }
 
 /**
- * ⚑ **D-017b · the composer's Stop** — while a message from a recorded view is starting the
- * conversation, it stops that start (`store.cancelLaunch`); otherwise it asks what runs to stop.
+ * If this conversation has a start or reopen in flight, Stop cancels it; otherwise it
+ * interrupts the turn.
  */
 function stopIt(): void {
   const sessionId = activeId.value
@@ -1380,21 +966,7 @@ function stopIt(): void {
   else void store.interrupt(sessionId)
 }
 
-/**
- * Take back the message waiting to be sent (077). Defaulted to `'now'` above so the one caller that
- * is not the composer — the first message of a brand-new conversation — is unchanged.
- *
- * 🔴 **688 · the row that was pressed, by its NAME** ({@link QueuedItem.messageId}). ⛔ This used to
- * take back the HEAD of the mailbox whichever row was pressed, and a conversation can hold two since
- * `394` — so R33's take-back of a held go-ahead could have taken back a question waiting in front of
- * it. ⚑ The host refuses a name it is not holding (*"that is not a message this conversation is
- * holding"*), so a stale row takes back nothing rather than the wrong thing.
- *
- * ⛔ **No head fallback any more** (`688`'s review): only a row written before `354` has no name,
- * and main's mailbox never holds such a message — so the head was always a DIFFERENT message, and
- * since `670` it can be BroBot's go-ahead. A nameless row offers no *Cancel it* at all
- * (`QueuedMessage`'s `cancel`), so nothing reaches here without a name.
- */
+/** Take back the queued message whose row was pressed, by its message id. */
 function cancelQueued(messageId: string): void {
   const id = activeId.value
   if (id) void store.cancelQueuedMessage(id, messageId)
@@ -1571,24 +1143,13 @@ onMounted(async () => {
   stopHearingNavigate =
     desktopIfAny()?.onNavigate?.((direction) => pressed(direction === 'back' ? -1 : 1, 'main')) ??
     null
-  // ⚠️ Not awaited and not in the settled group below: nothing on screen waits for it, a read that
-  // failed must not delay the app info and the capabilities that the launcher does wait for, and
-  // the Team page says *Reading identities…* until it lands. ⛔ **`570` · the rail does not wait
-  // on it any more and must not**: since `EXT-008` §4.4 took the AGENTS section out, the two
-  // readers left are the conversation rows' own names and the palette, and both fall back to
-  // `profileLabel` rather than drawing nothing. ⚑ It is also the one read that
-  // can be REFUSED for a reason worth showing — `agentIdentities` answers only a channel with a
-  // person behind it — and the store keeps that sentence.
+  // Not awaited and outside the settled group, so a slow, failed or refused identities read
+  // does not delay the other startup reads.
   void agentStore.load()
   void readPrograms()
   /**
-   * Both at once, and SETTLED rather than all-or-nothing.
-   *
-   * `Promise.all` would have coupled two unrelated reads: a capabilities failure would blank the app
-   * info that had already arrived, and vice versa. They fail independently because they are
-   * independent — but neither may fail QUIETLY. A capabilities fetch that died in silence would take
-   * plan mode off the launcher with nothing said, which is indistinguishable from a provider that
-   * cannot plan: the exact confusion 039 exists to end.
+   * Settled rather than Promise.all, so one failed read does not discard the others; each
+   * failure is still reported in infoError.
    */
   const [appInfo, declared, known] = await Promise.allSettled([
     desktop().getAppInfo(),
@@ -1598,16 +1159,8 @@ onMounted(async () => {
   if (appInfo.status === 'fulfilled') info.value = appInfo.value
   if (declared.status === 'fulfilled') capabilities.value = declared.value
   if (known.status === 'fulfilled') profiles.value = known.value
-  // ⚠️ **The model read is no longer one of these, because it can no longer be made here** (257 §2).
-  // It is asked per PROFILE now, and which profile is a question about the launcher's choice and the
-  // open conversation — so it belongs to {@link listsShown}' watcher, which fires the moment the list
-  // above lands. What has not changed is that a failure is not reported: a list that could not be
-  // read is a picker still offering *+ Add*, and posting a startup error on one provider being
-  // unauthenticated — a normal state to be in — is what 058 refused.
-  // ⚠️ **The profile read IS in this line, unlike the model read** (167). A failure here is the
-  // `capabilities` shape rather than the model lists' shape: the launcher responds to `null` by taking
-  // "+ New profile…" off the page, so a read that died in silence would remove the ONE control this
-  // dispatch exists to add, and leave it indistinguishable from an app that never had it.
+  // Model lists are not read here: the listsShown watcher reads them per profile, and their
+  // failures are not reported as a startup error.
   const failures = [appInfo, declared, known]
     .filter((settled) => settled.status === 'rejected')
     .map(({ reason }) => readableError(reason))

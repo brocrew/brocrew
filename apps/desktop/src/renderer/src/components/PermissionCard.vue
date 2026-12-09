@@ -40,10 +40,8 @@ import PathsInText from './PathsInText.vue'
 import MarkdownWords from './MarkdownWords.vue'
 
 /**
- * The agent is frozen until this is answered. The card may only offer the decisions the provider
- * actually accepts for this request, and must disclose the whole scope it carries — including the
- * admission that the scope is not fully representable, which is the honest signal that approving
- * may do more than the summary line says.
+ * The card offers only the decisions in the request's scope (narrowed by queueOutcomes in a queue).
+ * and warns when scope.underDisclosed says approval covers more than shown.
  */
 const props = defineProps<{
   item: PermissionItem & Pick<TranscriptItem, 'at'>
@@ -52,49 +50,32 @@ const props = defineProps<{
   queueSent?: boolean
   queueOutcomes?: readonly PermissionOutcome[]
   /**
-   * Where this card's state lives (064, 061 finding 8).
-   *
-   * ⚠️ **The in-flight guard and the disclosure used to be `ref`s in here**, which made them state
-   * of a COMPONENT INSTANCE. A re-fold renumbers item ids, Vue rebuilds the rows, and both went with
-   * the instance — so an expanded card collapsed and, worse, *"an already-submitted permission
-   * decision"* became *"clickable again"*, in 061's words. Owned by the session record and keyed by
-   * the request id, they outlive any number of rebuilds.
-   *
-   * Absent where there is no session to own one: the read-only pane, and a test mounting this card
-   * on its own. Then it keeps its own, which lives exactly as long as it used to.
+   * Sent and open state live on the session record, keyed by request id, so a re-fold that rebuilds
+   * rows does not collapse an opened card or re-enable a sent answer. Absent: the card keeps its
+   * own.
    */
   draft?: RequestDraft
-  /**
-   * 🔴 **725 · R44 — this conversation's own agent, by NAME, or `null`** (`TranscriptView.ownAgent`):
-   * whose words the model's `agentReason` is drawn as. ⚑ Absent or `null` says *the agent*.
-   */
+  /** The conversation's agent name, used to phrase agentReason as that agent's words. */
   ownAgent?: string | null
   /**
-   * 🔴 **725 · R73 — the conversation's provider, so a policy's rule is labelled as ITS rule**
-   * (`inItsRulesWords`). ⚑ Absent or `null` says *the provider*.
+   * Names whose rule a provider reason quotes (whatTheMarksSay) and who asks on an MCP tool card.
    */
   provider?: Provider | null
   /**
-   * ⚑ **D-017b · the conversation's turns are taken without this window** — the provider holds this
-   * card for the window that holds it, so it is drawn read-only here, with the press that takes it
-   * where no window does. ⚑ Absent or `null`: this window answers it.
+   * Set when another window, or none, holds the conversation; a pending card is then read-only
+   * and shows AnswerElsewhere.
    */
   takenWithoutThisWindow?: TakenWithoutThisWindow | null
-  /** This conversation's paths. Absent: a path on the card stays plain text. */
   paths?: PathsHere | null
 }>()
 const emit = defineEmits<{
   decide: [requestId: string, decision: PermissionDecision]
-  /** ⚑ **D-017b** — *Take it over to answer here*, raised; the screen takes it. */
   takeItOver: []
 }>()
 
 const ownDraft = reactive<RequestDraft>({
   answers: new Map(),
   sent: false,
-  // ⚑ **468 · false, because a card with no record behind it has answered nothing.** This
-  // draft exists only when the parent hands none — the card's own fallback — and nothing
-  // reads `answered` off it: `answeredFromHere` walks `record.requests`, never a component.
   answered: false,
   open: false,
 })
@@ -102,15 +83,10 @@ const draft = computed(() => props.draft ?? ownDraft)
 
 const LABELS: Record<PermissionOutcome, string> = {
   allow: 'Approve',
-  // ⚑ The words Waiting on you and the transcript use for the same choice: it ends with the
-  // conversation, and nothing is kept.
   allow_for_session: ALLOW_FOR_THIS_CONVERSATION,
-  // Overridden at render time by `wideLabel`, which names the tool. Kept here so the map stays
-  // exhaustive — the type is what makes a new outcome a compile error rather than a blank button.
-  // ⚑ 739 — never *Always*: that word is R95's grant, kept beyond the conversation (`allow_always`).
+  // The wide button shows offer.wide.label, not this entry; it keeps the map exhaustive over
+  // PermissionOutcome.
   allow_all_for_session: 'Allow all for this conversation',
-  // 🔴 739 · `736` F-1 — R95's *Always allow*, the provider's own choice that outlives the
-  // conversation: what it keeps and where is the line under it ({@link keeps}), never this word.
   allow_always: ALWAYS_ALLOW,
   deny: 'Deny',
   cancel: 'Cancel turn',
@@ -130,24 +106,20 @@ const paths = usePathsIn(
 )
 
 /**
- * 🔴 **730 · R80 — the card Codex raises before an MCP tool runs** (`mcpToolCall`, `723`), or
- * `undefined` on every other card. ⚑ Everything this card says differently is keyed on it alone, so
- * an unmarked card — and every row before `723` — draws exactly as it did.
+ * Set on the card Codex raises before an MCP tool runs; the MCP-specific labels, verdict,
+ * warning and button line key on it.
  */
 const mcpCall = computed(() => props.item.request.mcpToolCall)
 
 /**
- * 🔴 **737 · `728` — the MCP server that asks the person on this card** (`mcpServerAsks`), or
- * `undefined` on every other card — so a card from before `728`, and Codex's own MCP tool card,
- * draw as they did. ⛔ Keyed on the marker alone, never on the absence of `mcpToolCall` (`728`
- * F-10's forged frame carries Codex's marker and is Codex's card).
+ * Set when an MCP server itself asks the person (mcpServerAsks); labelOf and verdict check it
+ * before mcpCall.
  */
 const serversAsk = computed(() => serversAskOf(props.item.request))
 
 /**
- * ⚑ **The page a server asks the person to open, when it is safe to copy** — a plain `http(s)`
- * address with no control, format or space characters, at most 4,096 long. ⛔ At least as strict as
- * the runtime's own rule for showing it on the card, so this never copies a link the card withheld.
+ * Copy is offered only for a plain http(s) address of at most 4,096 characters with no
+ * whitespace, control or format characters.
  */
 const serverLink = computed(() => {
   const url = props.item.request.mcpServerAsks?.url
@@ -166,12 +138,6 @@ async function copyServerLink(): Promise<void> {
   }
 }
 
-/**
- * 🔴 **730 · the word on a button** — {@link LABELS}, except where a ruling gave this card its own:
- * R80's *Allow once* on Codex's MCP card, and R81's *Cancel request* on a card whose Cancel asks no
- * turn to stop (`cancelStopsNothing`). ⚑ **737** — and *Allow* where an MCP server asks
- * ({@link serversAsk}), the word its CLI shows (`728` §2).
- */
 function labelOf(outcome: PermissionOutcome): string {
   if (outcome === 'allow' && serversAsk.value?.opensALink === true) return I_OPENED_IT
   if (outcome === 'allow' && serversAsk.value !== undefined) return ALLOW
@@ -181,30 +147,14 @@ function labelOf(outcome: PermissionOutcome): string {
 }
 
 /**
- * ⛔ **What may be drawn, decided by the ONE function both surfaces call** (299 §1).
- *
- * ⚠️ **The `ORDER` array that used to live here was right, and being right here was not enough.**
- * It filtered `allow_all_for_session` out of the row under a comment saying so — *"it is not another
- * button in the row"* — while `attention.ts`, the other consumer of the same
- * `scope.availableDecisions`, mapped every offered outcome positionally onto peer buttons. The Home
- * overview drew the wholesale grant in the slot this card reserves for `allow_for_session`. See
- * `permission-offer.ts` for the measurement; what matters here is that the rule is no longer a thing
- * this component knows on its own.
- *
- * `offered` is the row, `wide` is the grant that is never in it. Both come out of one call, so they
- * cannot describe different requests.
+ * The row, the wide grant and their order come from permissionOffer, which attention.ts also
+ * calls, so the card and Waiting on you draw the same buttons. The wide grant is never in the row.
  */
 const offer = computed(() =>
-  // ⚑ 695 · R36 — the request itself carries the provider's two marks, and the offer reads them.
   permissionOffer(scope.value.availableDecisions, props.item.request.action, props.item.request),
 )
 
-/**
- * Rendered in a stable order, but only where the provider offers the outcome.
- *
- * ⚠️ `allow_all_for_session` is deliberately NOT here (058). It is not another button in the row —
- * it is rendered below, apart, under its own warning. See {@link wide}.
- */
+/** In a queue, only the outcomes the queue can send are drawn; elsewhere the whole row is. */
 const offeredHere = (outcome: PermissionOutcome): boolean =>
   props.queueOutcomes?.includes(outcome) ?? true
 const offered = computed(() => offer.value.row.filter(offeredHere))
@@ -213,18 +163,14 @@ const showOffer = computed(
 )
 
 /**
- * 🔴 695 · R36 — the provider's two marks, as sentences, from the function *Waiting on you*'s row reads too —
- * ⚑ and, since 700, the provider's own reason for them (since `725`, a policy's rule as its rule).
+ * The provider's marks and its reason as sentences, from whatTheMarksSay, which attention.ts uses
+ * too.
  */
 const marksSay = computed(() =>
   whatTheMarksSay(props.item.request, offer.value, props.provider ?? null),
 )
 
-/**
- * 🔴 **725 · R44 — the model's own words about this command, as its agent's** (`agentReason`,
- * carried by `709`), or `null` on every row that does not carry them — a row from before `709`
- * among them, which is drawn as it was.
- */
+/** The model's agentReason phrased as its agent's words; null when the request has none. */
 const agentSays = computed(() =>
   props.item.request.agentReason
     ? inTheAgentsWords(props.ownAgent ?? null, props.item.request.agentReason)
@@ -232,204 +178,112 @@ const agentSays = computed(() =>
 )
 
 /**
- * The WHOLESALE grant, if this request offers one (058) — "every use of this tool this session,
- * whatever the arguments", as opposed to `allow_for_session`'s the provider's own rule for the ask (R94).
- *
- * ⚠️ **Its separation from `offered` is the feature, not styling.** The dispatch's rule is that it
- * "must not be reachable by the same click that grants a narrow scope". The backend made the two
- * mutually exclusive until `736`; since R94 an under-disclosed card whose CLI suggested its own rule
- * carries both, as two buttons with their own grants. This keeps the wide grant out of the row either
- * way: it is never a peer in the button row,
- * so no muscle memory aimed at "the second button" can land on it.
- *
- * Never a default and never pre-selected: nothing on this card is PRE-SELECTED. Every outcome
- * requires the click that names it. ⚠️ 695 · R36b moved which answer is drawn FIRST and FILLED on a
- * `defaultToNo` ask (Deny, then Approve outlined) — the order and the fill, never a selection.
- *
- * ⚑ **Its LABEL comes from the shared module too**, because the overview quotes the same words when
- * it says where this button is. Two surfaces naming one grant is the thing that must not drift.
+ * The wholesale grant covers every use of the tool, so it is drawn apart from the row under its
+ * own warning and not in the filled approve style; a click aimed at a row button cannot reach it.
  */
 const wide = computed(() => offer.value.wide)
 
 /**
- * 🔴 **Why this card offers no way to ALLOW its request, when it offers none** (487, closing
- * `483`'s repair 1).
- *
- * ⛔ **The line this replaces blamed the provider for our own fail-closed.** It read *"The
- * provider offered no decisions for this request."* on every empty offer, and on the branch `483`
- * traced as reachable the provider offered plenty — BroBot withheld every positive because the
- * grant riding along with the command could not be displayed faithfully. ⚑ Since 487 the adapter
- * writes WHY and this renders it.
- *
- * ⚠️ **The explanation lives here and not beside the `<span>`**, because a template comment is
- * rendered into the markup: quoting the retired sentence next to the element that replaced it put
- * the old copy back into every card's HTML, where a test looking for it found it (this
- * dispatch's own red).
- *
- * ⛔ **Both halves come from `permission-offer.ts`** — the adapter's own word turned into a
- * sentence, and the residual *nothing arrived at all* — because *Waiting on you* and the person's queue
- * say the same thing about the same request and a second copy here is `214` §3 on the sentence.
+ * Why nothing here allows the request: the adapter's noPositiveBecause when sent, else a fallback,
+ * from noWayToAllow, which attention.ts also uses.
  */
 const cannotAllow = computed(() => noWayToAllow(scope.value.noPositiveBecause, offer.value))
-/** 🔴 736 · R94 — what the conversation grant this card draws covers, or null. */
+/** What allow_for_session's rule covers, in words; null when the row does not offer it. */
 const grantCovers = computed(() =>
   offer.value.row.includes('allow_for_session') ? conversationGrantSaid(scope.value) : null,
 )
 /**
- * 🔴 **739 · `736` F-1 — what *Always allow* keeps and where** ({@link keptGrantOf}), off the wire,
- * or `null` where the card does not offer it. ⚑ The line under the button and the `kept grant` row
- * both read it, and *Waiting on you* reads the same function, so no surface says it another way.
+ * What Always allow keeps and where; null when the request does not offer it. The button line and
+ * the kept grant row both read it, as attention.ts does.
  */
 const keeps = computed(() => keptGrantOf(scope.value))
 const keptSaid = computed(() => keptGrantSaid(keeps.value))
 /**
- * 🔴 **739 · *Always allow* is never the filled default** — outlined, as a `defaultToNo` ask draws
- * its allowing answers (695). ⚑ `058`'s reason for keeping the wholesale grant out of *"the filled
- * primary style the approve buttons carry, so nothing about it reads as the expected next click"*
- * holds for a grant that outlives the conversation too — on an always-only Codex command card it
- * would otherwise be the one filled button.
+ * Always allow is drawn outlined, never filled, so a grant that outlives the conversation does
+ * not read as the expected click.
  */
 function keptBeyond(outcome: PermissionOutcome): boolean {
   return outcome === 'allow_always'
 }
 /**
- * 🔴 **739 · whether *Always allow* here keeps Codex's own PREFIX rule** — the one answer on this
- * card that applies an exec-policy rule, so the proposal below is not *"not applied here"* of it.
+ * Whether Always allow keeps a command-prefix rule; keptRuleSaid decides when the proposal row
+ * says so.
  */
 const keepsARule = computed(() =>
   (scope.value.grants?.allow_always ?? []).some((rule) => rule.kind === 'command-prefix'),
 )
-/**
- * ⚑ **739 review — and only where the `kept grant` row it points at is drawn**: pending, or answered
- * *Always allow*. A settled card answered anything else applied no rule, so its proposal reads as
- * main's — *proposed, not applied here* — true of every answer that card had.
- */
+/** Only while pending or when the answer was Always allow; any other answer applied no rule. */
 const keptRuleSaid = computed(
   () => keepsARule.value && (!answered.value || props.item.outcome === 'allow_always'),
 )
 const answered = computed(() => props.item.outcome !== null || props.item.note !== null)
 
-/**
- * ⚑ **D-017b · waiting, and answered by another window than this one** — see
- * {@link takenWithoutThisWindow}: no decision is offered here, because the host would refuse it.
- */
+/** Pending while another window, or none, holds the conversation: no decision is offered here. */
 const answeredElsewhere = computed(
   () => !answered.value && (props.takenWithoutThisWindow ?? null) !== null,
 )
 
-/**
- * 🔴 **743 · `739` F-7 — the `persistence` row: the offer's summary while the card asks, and what
- * the ANSWER granted once it is settled** (`grantedFor`). ⛔ A card answered *Allow once* read
- * *always* under its own *Allowed once*: the offer's widest grant, which nobody pressed.
- */
-/** 🔴 743 · `739` F-8 — the plain wholesale warning, in the parts the card sets its reach in bold by. */
 const warningParts = computed(() => wideGrantWarningParts(props.item.request.action))
 const persistenceSaid = computed(() =>
   answered.value ? grantedFor(props.item.outcome) : scope.value.persistence,
 )
 /**
- * A decision is on its way, so no button may be offered again.
- *
- * ⚠️ **Set by whoever observes the act, and by BOTH of them on purpose.** The card sets it here
- * because a click has happened and nothing may be offered again from this instant; the store sets
- * it too, on the record, which is what makes the guard outlive the re-fold that used to reset it
- * (061 finding 8). Written in one place only, it would be wrong in one of two ways: on the card,
- * lost to a remount; in the store alone, absent for any surface that renders a card without wiring
- * a draft owner — which a review found is exactly what the fallback below is.
+ * In a queue, the queue's queueSent decides. Elsewhere the card sets draft.sent on click so the
+ * guard holds at once, even on its own fallback draft; the store also sets it on the record so it
+ * survives a re-fold.
  */
 const sent = computed(() =>
   props.queueOutcomes === undefined ? draft.value.sent : props.queueSent,
 )
 
 /**
- * Whether the settled card is showing its whole self (034). Answered cards COLLAPSE, because the
- * moment a decision exists the card stops being a question and becomes a record of one — and a
- * record does not need the command block, the scope table, the warning and the button row it took
- * to ask. Two answered cards used to fill a screen, which is a real cost: the conversation they are
- * part of becomes unreadable.
- *
- * Nothing is deleted, only folded. 031 made the scope/persistence disclosure a hard rule — the user
- * must be able to see exactly what they granted — so the expanded view is the SAME markup as the
- * pending one, one click away, and the summary line always states the outcome.
- *
- * A PENDING card has no collapsed form at all: it is a question the agent is frozen on, and it must
- * stay impossible to miss.
- *
- * Kept on the draft rather than in a `ref` (064), so a re-fold cannot re-collapse a card the reader
- * deliberately opened to check what they granted — which is the disclosure 031 made a hard rule.
+ * Answered cards collapse to their summary line; the expanded body is the same markup as the
+ * pending card. Pending cards cannot collapse. Kept on the draft so a re-fold does not re-collapse
+ * a card the reader opened.
  */
 const open = computed(() => draft.value.open)
 
 /**
- * The anchor for the disclosure pair. `aria-controls` is bound only while the body is OPEN, because
- * the body is `v-if` and not `v-show`: keeping N answered bodies in the DOM of a long conversation
- * is the cost this whole change exists to avoid, so the element genuinely is absent when collapsed
- * and an `aria-controls` naming it would be pointing at nothing. `aria-expanded` — which is the
- * required half of the pair, and the one screen readers announce the disclosure with — is always
- * bound.
+ * aria-controls is bound only while open, because the body is v-if and absent when collapsed;
+ * aria-expanded is always bound.
  */
 const bodyId = `permission-body-${useId()}`
 const wideWarningId = `${bodyId}-wide-warning`
 
-/** What was decided, in the user's words. `null` outcome with a note is a card that stopped being
- *  actionable without ever being answered (teardown) — which is neither an approval nor a refusal
- *  and must not be dressed as one. */
+/**
+ * No outcome reads "Not answered", including a card settled by teardown with only a note: it was
+ * neither allowed nor refused.
+ */
 const verdict = computed(() => {
   const outcome = props.item.outcome
   if (!outcome) return 'Not answered'
-  // ⚑ **737 review** — a server's card answered *Allow* reads back as allowed, the word its button said.
   if (outcome === 'allow' && serversAsk.value?.opensALink === true) return 'You said you opened it'
   if (outcome === 'allow' && serversAsk.value !== undefined) return 'Allowed'
-  // 🔴 739 · `737` F-5 — Codex's MCP card: what was granted and for how long, in its button's word.
   if (outcome === 'allow' && mcpCall.value !== undefined) return ALLOWED_ONCE
   return {
     allow: 'Approved',
     allow_for_session: 'Allowed for this conversation',
-    // Says what it GRANTED, not what was clicked: this is the line a settled card is read back by,
-    // and on a card that offers both conversation grants it names the tool, so the transcript —
-    // where someone goes to find out what they agreed to — tells the two apart. Codex's MCP card
-    // offers only this one, so it says the plain words.
+    // Names the tool so the transcript tells this grant apart from allow_for_session; on Codex's
+    // MCP card it says the plain words.
     allow_all_for_session:
-      // ⚑ 730 · R80 — Codex's MCP CONVERSATION grant ends with it, so it is never *always* (its
-      // *Always allow*, since `736`, is `allow_always`, verdict below).
-      // 🔴 739 — never *always*: that word is R95's grant, kept beyond the conversation, below.
       mcpCall.value === undefined
         ? `Allowed every ${props.item.request.action} call for this conversation`
         : 'Allowed for this conversation',
-    // ⚑ 739 · `736` F-1 — R95's *Always allow*: kept beyond this conversation, where the line under
-    // its button said (740 · R99: where the CLI keeps it — Claude's project local settings, Codex's
-    // provider home; the expanded card keeps that `kept grant` row). ⛔ It does not say the file was
-    // written: a Claude or Codex command rule is written by the CLI, and nothing reports it.
     allow_always: 'Always allowed, beyond this conversation',
     deny: 'Denied',
     cancel: 'Cancelled',
   }[outcome]
 })
 
-/**
- * 🔴 **Who answered it** (503, HO-037 §2) — `UserDecisionEvent.by`, carried onto the item by the
- * fold and read from nowhere else.
- *
- * ## ⛔ Why the OUTCOME is the condition and not the `by` field
- *
- * ⚠️ **`answered` above is true of three different things**, and only one of them has an answerer:
- * a decision was taken; a teardown settled the card without one; a response was refused. ⛔ A card
- * in the second state has nobody to name AND no gap in the ledger to report, so drawing either arm
- * of {@link whoAnsweredIt} over it would be this app stating something that is not true of it.
- * ⚑ `item.outcome` is written by `markPermissionAnswered` and by nothing else, so it is exactly
- * *a decision row was folded* — which is the question being asked.
- *
- * ⚑ **The words are the vocabulary's** — `WHO_DID_IT_SAYS`, through the one phrasing — and the
- * `by` that frames the named arm is the shared clause's own, so this surface and the digest cannot
- * come to two opinions about an actor.
- */
+/** Shown only when an outcome exists: a card settled by teardown has no answerer to name. */
 const answeredBy = computed(() =>
   props.item.outcome === null ? null : whoAnsweredIt(props.item.by),
 )
 
-/** The state-colour grammar, unchanged: an approval is green, a refusal is red, and a card nobody
- *  answered is neither. Drives the border and the verdict, never colour alone — the word is right
- *  there beside it. */
+/**
+ * Approvals green, refusals red, otherwise neither; drives the border and verdict colour, with
+ * the verdict word beside it.
+ */
 const tone = computed(() => {
   switch (props.item.outcome) {
     case 'allow':
@@ -446,9 +300,8 @@ const tone = computed(() => {
 })
 
 /**
- * What it WAS, in one line: the tool, then as much of the request as fits. The detail is often a
- * multi-line command block, so only its first line is offered here — the rest is behind the
- * disclosure with everything else, rather than silently re-flowing the card to three lines.
+ * The action, then the detail's first line clipped to 72 characters, so a multi-line command
+ * does not reflow the summary line.
  */
 const what = computed(() => {
   const head = props.item.request.detail.split('\n')[0]?.trim() ?? ''
@@ -457,12 +310,8 @@ const what = computed(() => {
 })
 
 /**
- * How long it has been frozen — counted off the request's own time, and only while it is live.
- *
- * The clock STOPS the moment the card is answered (034). It always could have, but it mattered less
- * when a settled card was a rare thing at the end of a transcript; a long conversation now carries
- * every decision it ever made, and a per-card second-timer that outlives its own reason would have
- * every one of them re-rendering once a second forever.
+ * Ticks once a second only while pending, so settled cards in a long conversation do not
+ * re-render every second.
  */
 const now = ref(Date.now())
 let ticker: ReturnType<typeof setInterval> | null = null
@@ -482,27 +331,7 @@ const waiting = computed(() => {
   return seconds < 60 ? `waiting ${seconds}s` : `waiting ${Math.round(seconds / 60)}m`
 })
 
-/**
- * 🔴 **What pressing this outcome DOES, from the function the queue reads** (482, from `478` F3 —
- * *"`PermissionCard` says it in one word (Cancel turn)"*).
- *
- * ## ⛔ Nothing here is composed; both halves come from the modules that already own them
- *
- * ⚠️ **The decision is built by {@link permissionDecisionFor}** — the same call {@link decide}
- * makes, and the reason it is a call rather than an object literal is `473`: a second producer of
- * this value is how a Vue `Proxy` reached `ipcRenderer.invoke`. ⛔ Building one here to ask a
- * question about would be that second producer arriving through the back door.
- *
- * ⚑ **The sentence is `whatThisAnswerDoes`'s**, which is what `PersonsQueue` draws under every
- * button it offers — ⚑ **except the conversation's grant on Codex's MCP card** (`730` review, R80),
- * which says {@link mcpToolGrantDoes}: no other surface offers that grant, so no other surface has
- * a line to agree with. ⚠️ `label` is passed because the type asks for it and is not read for a
- * permission — the card's own vocabulary stays the card's (`297`, and see `permission-offer.ts`'s
- * *"what is deliberately NOT shared"*).
- */
 function saysOf(outcome: PermissionOutcome): string {
-  // ⚑ **728 · a SERVER's card says what the server is told** — see `ServersAsk`. Handed the same
-  // `stopsNothing` 730 reads, so its Cancel line names the scope too.
   const server = serversAskOf(props.item.request)
   const stopsNothing = outcome === 'cancel' && props.item.request.cancelStopsNothing === true
   if (server !== undefined) {
@@ -514,8 +343,6 @@ function saysOf(outcome: PermissionOutcome): string {
       ...(stopsNothing ? { stopsNothing: true as const } : {}),
     })
   }
-  // 🔴 **730 · R81 — a Cancel that asks no turn to stop says so**, from the same function *Waiting on you*
-  // and the person's queue read, handed the same marker (`attention.ts`).
   if (stopsNothing) {
     return whatThisAnswerDoes({
       kind: 'permission',
@@ -524,16 +351,9 @@ function saysOf(outcome: PermissionOutcome): string {
       stopsNothing: true,
     })
   }
-  // 🔴 **730 review · R80 — the conversation's grant on the MCP card names its tool and server**,
-  // never *"anything of this kind"* beside a chip that says *MCP tool*. ⚑ Since `743` (`739` F-1,
-  // ruled) *Waiting on you* and the person's queue offer this grant too, and say the same line
-  // (`whatThisAnswerDoes`, handed the call).
   if (outcome === 'allow_all_for_session' && mcpCall.value !== undefined) {
     return mcpToolGrantDoes(mcpCall.value)
   }
-  // 🔴 **739 · what the two standing buttons install**, handed to the function *Waiting on you* and the
-  // person's queue read, with the same words (`attention.ts`): the conversation grant's rule (`726` F-14) and
-  // what *Always allow* keeps and where (`736` F-1).
   const covers = outcome === 'allow_for_session' ? conversationGrantCovers(scope.value) : null
   const kept = outcome === 'allow_always' ? keeps.value : null
   if (covers !== null || kept !== null) {
@@ -555,14 +375,8 @@ function saysOf(outcome: PermissionOutcome): string {
 function decide(outcome: PermissionOutcome): void {
   if (sent.value || !offeredHere(outcome)) return
   if (props.queueOutcomes === undefined) draft.value.sent = true
-  // ⛔ **The neutral decision object is built by `permissionDecisionFor`** (473) — `deny` is the
-  // graceful refusal, `cancel` is the provider's own cancel (it ends the turn on a command or file
-  // approval and on Claude; on a card marked `cancelStopsNothing` the turn runs on — `736`, R97), and
-  // this switch used to live here. ⚠️ **It moved
-  // because a SECOND producer of the same value got it wrong**: the overview's `answerFor` handed
-  // the queue's own decision over, that queue keeps its world in a deep `ref`, and Electron refuses
-  // to structured-clone a Vue `Proxy`. ⚑ `permission-offer.ts` is where this file's other shared
-  // rule already lives, for the same reason — two copies of one rule and only one of them holds it.
+  // Built by permissionDecisionFor so the payload is a fresh plain object; Electron cannot
+  // structured-clone a Vue Proxy.
   emit('decide', props.item.request.id, permissionDecisionFor(outcome))
 }
 </script>
