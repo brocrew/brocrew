@@ -54,7 +54,7 @@ it('a removal notice goes once its plugin is installed again', async () => {
   expect(m.q('plugins-removal-notice').textContent).toContain('local data was deleted')
 
   m.q('plugin-install').click()
-  await vi.waitFor(() => expect(m.all('plugin-uninstall')).toHaveLength(1))
+  await vi.waitFor(() => expect(m.all('plugin-configuration')).toHaveLength(1))
 
   expect(m.all('plugins-removal-notice')).toHaveLength(0)
 })
@@ -97,7 +97,7 @@ it('a removal notice goes when an action starts on another plugin', async () => 
   expect(m.all('plugin-install')).toHaveLength(2)
 
   m.all('plugin-install')[1]!.click()
-  await vi.waitFor(() => expect(m.all('plugin-uninstall')).toHaveLength(1))
+  await vi.waitFor(() => expect(m.all('plugin-configuration')).toHaveLength(1))
 
   expect(m.all('plugins-removal-notice')).toHaveLength(0)
 })

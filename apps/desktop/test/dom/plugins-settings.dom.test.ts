@@ -138,7 +138,8 @@ it.each(READABILITY_THEMES.flatMap((theme) => [1180, 760].map((width) => ({ them
     m.q('plugin-configure').click()
     await vi.waitFor(() => expect(m.all('plugin-stage')).toHaveLength(1))
     const configReadings = await paintedReadings(m.q('plugin-configuration'))
-    expect(configReadings.filter((r) => r.reading.is === 'read').length).toBeGreaterThanOrEqual(3)
+    // Its title and Done; the workspace line is gone.
+    expect(configReadings.filter((r) => r.reading.is === 'read').length).toBeGreaterThanOrEqual(2)
     expect(
       configReadings
         .filter(({ node }) => !node.parentElement?.closest(':disabled,svg,script,style'))
@@ -302,6 +303,8 @@ it.each([true, null] as const)(
     let m = mount(settingsWindow('plugins', 'classic', f.client), {}, { width: 760, height: 900 })
     await vi.waitFor(() => expect(m.all('plugin-install')).toHaveLength(1))
     m.q('plugin-install').click()
+    await vi.waitFor(() => expect(m.all('plugin-configuration')).toHaveLength(1))
+    m.q('plugin-close').click()
     await vi.waitFor(() => expect(m.q('plugin-state').textContent).toBe('Running'))
     m.unmount()
     // A newly listed unavailable owner must keep the previously installed row out of Install.
