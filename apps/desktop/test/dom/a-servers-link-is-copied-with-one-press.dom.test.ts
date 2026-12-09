@@ -13,9 +13,8 @@ import { mount, unmountAll, type Mounted } from './harness'
  * here."*, or, when the system refuses, *"Couldn’t copy it. Select the link in the text below
  * instead."*
  *
- * ⛔ **Shown only for a plain `http(s)` address of at most 4,096 characters, with no control, format
- * or line-separator characters** — at least as strict as the runtime's rule for showing the link on
- * the card, so it never copies a link the card withheld. ⛔ Not shown once the card is answered.
+ * Shown for whatever link the runtime put on the card, whatever its scheme: the runtime already
+ * withholds a link too long or with hidden characters in it. ⛔ Not shown once the card is answered.
  *
  * ⚠️ **The clipboard is stood in for**: a headless runner's `navigator.clipboard` asks for a
  * permission no test can grant, and the assertion is what the card hands it and what it says after.
@@ -120,7 +119,7 @@ describe('cd842ee3 · Copy link — one press copies the server’s address', ()
   })
 })
 
-describe('cd842ee3 · Copy link is offered only for a link the card would show', () => {
+describe('cd842ee3 · Copy link is offered for the link the card shows', () => {
   const offered = (url: string | undefined): boolean => {
     const m = mount(PermissionCard, { item: linkCard(url) })
     const shown = m.all('permission-copy-link').length === 1
@@ -132,30 +131,9 @@ describe('cd842ee3 · Copy link is offered only for a link the card would show',
     expect(offered(undefined)).toBe(false)
   })
 
-  it('⛔ any scheme but http(s) is not offered', () => {
-    expect(offered('javascript:alert(1)')).toBe(false)
-    expect(offered('ftp://kibana.example.test/file')).toBe(false)
-    expect(offered('file:///etc/passwd')).toBe(false)
-    expect(offered('kibana.example.test/oauth')).toBe(false)
-  })
-
-  it('🔴 an address with a space, a control, a format or a line-separator character is not offered', () => {
-    expect(offered('https://kibana.example.test/a b')).toBe(false)
-    expect(offered('https://kibana.example.test/\u0007')).toBe(false)
-    // ⚠️ A right-to-left override would show one address and copy another.
-    expect(offered('https://kibana.example.test/‮gnp.exe')).toBe(false)
-    expect(offered('https://kibana.example.test/​hidden')).toBe(false)
-    expect(offered('https://kibana.example.test/ next')).toBe(false)
-    expect(offered('https://kibana.example.test/ next')).toBe(false)
-    expect(offered('https://kibana.example.test/\nnext')).toBe(false)
-  })
-
-  it('🔴 at most 4,096 characters: exactly that many is offered, one more is not', () => {
-    const base = 'https://kibana.example.test/'
-    const exactly = base + 'a'.repeat(4096 - base.length)
-    expect(exactly).toHaveLength(4096)
-    expect(offered(exactly)).toBe(true)
-    expect(offered(`${exactly}a`)).toBe(false)
+  it('⚑ a link that is not a web address is offered too', () => {
+    expect(offered('ftp://kibana.example.test/file')).toBe(true)
+    expect(offered('kibana.example.test/oauth')).toBe(true)
   })
 
   it('🔴 an answered card no longer offers it — the unanswered one does', () => {
