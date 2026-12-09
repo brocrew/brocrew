@@ -2,7 +2,7 @@ import Database from 'better-sqlite3'
 import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
 import type { AppDatabase } from '../src/main/db/connection'
 import { WindowReadEngine } from '../src/main/db/window-read-engine'
-import type { WindowReadQuery, WindowReadResult } from '../src/main/database/window-read-protocol'
+import type { WindowReadQuery } from '../src/main/database/window-read-protocol'
 import {
   READ_ROW_OWNERS,
   READ_WITHOUT_OWNER,
@@ -10,6 +10,7 @@ import {
   type WindowWriterStamp,
 } from '../src/main/database/window-writer-stamp'
 import { aFilesWorkspace, aGivenTaskTold } from './helpers/a-given-task-told'
+import { canonicalWindowFacts } from './helpers/canonical-window-facts'
 
 /**
  * The incidents read keeps each conversation's reading and reads it again only once a write
@@ -45,11 +46,6 @@ function anEngine(file: string) {
   return { engine, counted }
 }
 
-const withoutTokens = (result: WindowReadResult) =>
-  JSON.parse(
-    JSON.stringify(result, (key, value: unknown) => (key === 'cacheToken' ? undefined : value)),
-  )
-
 /** Reads incidents as the host asks: reusing under the last token, with what moved since. */
 function aReader(f: ReturnType<typeof fixture>) {
   const sample = windowWriterSampler(f.db, () => true)
@@ -84,7 +80,7 @@ function aReader(f: ReturnType<typeof fixture>) {
       const result = engine.read(query)
       if (result.kind !== 'incidents') throw new Error('no incidents')
       kept = { stamp: before, token: result.routing.cacheToken! }
-      return withoutTokens(result)
+      return canonicalWindowFacts(result)
     },
   }
 }
@@ -93,7 +89,7 @@ function aReader(f: ReturnType<typeof fixture>) {
 function cold(f: ReturnType<typeof fixture>) {
   const engine = new WindowReadEngine(f.file)
   try {
-    return withoutTokens(engine.read({ kind: 'incidents' }))
+    return canonicalWindowFacts(engine.read({ kind: 'incidents' }))
   } finally {
     engine.close()
   }

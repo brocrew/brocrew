@@ -18,6 +18,7 @@ import {
   windowReadQuery,
   type WindowReadQuery,
   type WindowReadResult,
+  type WindowRoutes,
   type WindowStoreReader,
 } from './window-read-protocol'
 import { sameForTheQueue, sameWindowWriter } from './window-stamps'
@@ -57,6 +58,46 @@ interface WindowReadHost {
   ): Promise<boolean>
 }
 
+function completeRouting(
+  result: WindowReadResult,
+  kept: WindowRoutes | undefined,
+): WindowReadResult | undefined {
+  const update =
+    result.kind === 'incidents'
+      ? result.routing
+      : result.kind === 'publication'
+        ? result.states
+        : result.kind === 'routes'
+          ? result
+          : null
+  const delta = update?.routingDelta
+  if (update === null || delta === undefined) return result
+  if (kept?.snapshot !== delta.base || kept.work === undefined || update.work === undefined)
+    return undefined
+  const rows = new Map(kept.routes.map((row) => [row.sessionId, row]))
+  for (const row of update.routes) rows.set(row.sessionId, row)
+  const routes = []
+  for (const id of delta.order) {
+    const row = rows.get(id)
+    if (row === undefined) return undefined
+    routes.push(row)
+  }
+  const questions = new Map(kept.work.raised)
+  for (const [id, fact] of update.work.raised) questions.set(id, fact)
+  const raised = []
+  for (const { id } of update.work.owners) {
+    const fact = questions.get(id)
+    if (fact === undefined) return undefined
+    raised.push([id, fact] as const)
+  }
+  const { routingDelta, ...snapshot } = update
+  void routingDelta
+  const complete = { ...snapshot, routes, work: { ...update.work, raised } }
+  if (result.kind === 'incidents') return { ...result, routing: complete }
+  if (result.kind === 'publication') return { ...result, states: complete }
+  return complete
+}
+
 /**
  * Routes, listing and incidents each share one read in flight and keep their last answer under
  * the writer stamp it was read at, reused only while the writer has not moved.
@@ -87,6 +128,7 @@ class WindowReadCache {
         readonly stamp: WindowWriterStamp
         readonly read: Promise<WindowReadResult>
         readonly floor?: ListingReadFloor
+        readonly routingBase?: WindowRoutes
         /** Whether the worker was asked to reuse folds it kept from an earlier snapshot. */
         readonly reused: boolean
       }
@@ -103,6 +145,7 @@ class WindowReadCache {
         readonly stamp: WindowWriterStamp
         readonly read: Promise<WindowReadResult>
         readonly floor?: ListingReadFloor
+        readonly routingBase?: WindowRoutes
         /** Whether the worker was asked to reuse folds it kept from an earlier snapshot. */
         readonly reused: boolean
       }
@@ -119,6 +162,7 @@ class WindowReadCache {
         readonly stamp: WindowWriterStamp
         readonly read: Promise<WindowReadResult>
         readonly floor?: ListingReadFloor
+        readonly routingBase?: WindowRoutes
         /** Whether the worker was asked to reuse folds it kept from an earlier snapshot. */
         readonly reused: boolean
       }
@@ -253,6 +297,8 @@ class WindowReadCache {
         this.host.now() < failed.until
       )
         throw failed.missed
+      const routingBase = this.windowRoutesKept
+      const previousRouting = routingBase?.result.kind === 'routes' ? routingBase.result : undefined
       const requested = (): WindowReadQuery => {
         const previous = this.windowFoldKept
         if (
@@ -274,6 +320,16 @@ class WindowReadCache {
             const since = this.windowIncidentsAskedAt
             touched = since === undefined ? null : stamp?.touchedOwners?.(since, before)
           }
+          const routingTouched =
+            attempt === 0 &&
+            (query.kind === 'routes' ||
+              query.kind === 'incidents' ||
+              query.kind === 'publication') &&
+            routingBase !== undefined &&
+            previousRouting?.snapshot !== undefined &&
+            stamp?.changedOwners?.(routingBase.stamp, before)?.length === 0
+              ? stamp?.touchedOwners?.(routingBase.stamp, before)
+              : null
           if (changed != null)
             return {
               ...query,
@@ -281,6 +337,11 @@ class WindowReadCache {
                 token: previous.token,
                 changed: [...changed],
                 ...(touched == null ? {} : { touched: [...touched] }),
+                ...(routingTouched == null || previousRouting?.snapshot === undefined
+                  ? {}
+                  : {
+                      routing: { snapshot: previousRouting.snapshot, touched: [...routingTouched] },
+                    }),
               },
             }
         }
@@ -290,6 +351,7 @@ class WindowReadCache {
       let origin = before
       let floor: ListingReadFloor | undefined
       let reused: boolean
+      let dispatchedRoutingBase = previousRouting
       if (reusable) {
         const key =
           query.kind === 'incidents'
@@ -298,7 +360,8 @@ class WindowReadCache {
               ? 'windowListingPending'
               : 'windowRoutesPending'
         let shared = this[key]
-        if (shared === undefined) {
+        // A retry must be able to compose a complete reply even if the writer moves again.
+        if (shared === undefined || (attempt === 1 && shared.routingBase !== undefined)) {
           const floor =
             query.kind === 'listing'
               ? {
@@ -308,7 +371,14 @@ class WindowReadCache {
                 }
               : undefined
           const asked = requested()
-          shared = { stamp: before, floor, read: reader.read(asked), reused: 'reuse' in asked }
+          shared = {
+            stamp: before,
+            floor,
+            read: reader.read(asked),
+            reused: 'reuse' in asked,
+            routingBase:
+              'reuse' in asked && asked.reuse?.routing !== undefined ? previousRouting : undefined,
+          }
           this[key] = shared
           const owned = shared
           // Settled before any caller's wait resumes, so they all find the failure remembered.
@@ -330,6 +400,7 @@ class WindowReadCache {
         origin = shared.stamp
         floor = shared.floor
         reused = shared.reused
+        dispatchedRoutingBase = shared.routingBase
       } else {
         const asked = requested()
         reused = 'reuse' in asked
@@ -390,6 +461,12 @@ class WindowReadCache {
       // Keep the original stamp for readers that still compare the broader revision.
       const answers =
         current || (readsQueue && oneWriter && !rewritten && sameForTheQueue(origin, after))
+      if (folded?.kind === 'routes' && folded.routingDelta !== undefined) {
+        // The patch covers the stamped change set. A changed answer must be retried in full.
+        const completed = answers ? completeRouting(result, dispatchedRoutingBase) : undefined
+        if (completed === undefined) continue
+        result = completed
+      }
       if (answers || (query.kind !== 'leads' && oneWriter && !rewritten && attempt === 1)) {
         const stamp = current ? after! : origin
         if (query.kind === 'routes') this.windowRoutesKept = { stamp, result }

@@ -1,0 +1,185 @@
+import { join } from 'node:path'
+import Database from 'better-sqlite3'
+import { expect, it, vi } from 'vitest'
+import { WindowReadCache } from '../src/main/database/window-read-cache'
+import {
+  windowReadResult,
+  type WindowReadQuery,
+  type WindowReadResult,
+  type WindowRoutes,
+} from '../src/main/database/window-read-protocol'
+import { windowWriterSampler } from '../src/main/database/window-writer-stamp'
+import { WindowReadEngine } from '../src/main/db/window-read-engine'
+import type { TranscriptEvent } from '../src/shared/conversation-events'
+import { aServiceWorld } from './helpers/a-service-world'
+
+function routesIn(result: WindowReadResult): WindowRoutes {
+  const routes =
+    result.kind === 'incidents'
+      ? result.routing
+      : result.kind === 'publication'
+        ? result.states
+        : result
+  if (routes?.kind !== 'routes') throw new Error('Expected a routing answer')
+  return routes
+}
+
+function compareFacts(actual: WindowRoutes, expected: WindowRoutes) {
+  expect(actual.routingDelta).toBeUndefined()
+  expect(actual.routes).toEqual(expected.routes)
+  expect(actual.work).toEqual(expected.work)
+  expect(actual.questions).toEqual(expected.questions)
+  expect(actual.decisions).toEqual(expected.decisions)
+}
+
+it('advances complete routing answers through successive incident and publication reads', async () => {
+  const world = aServiceWorld()
+  const file = join(world.folder, 'brobot2.sqlite')
+  let worker = new WindowReadEngine(file)
+  const cold = new WindowReadEngine(file)
+  const append = (id: string, event: TranscriptEvent) =>
+    world.store.append(id, world.store.nextOrdinal(id), event, world.clock++)
+  const read = vi.fn(
+    async (query: WindowReadQuery) =>
+      windowReadResult.parse(structuredClone(worker.read(query))) as WindowReadResult,
+  )
+  const stamp = windowWriterSampler(world.db, () => true)
+  const checkCommitted = vi.fn()
+  const cache = new WindowReadCache({
+    windowReader: () => ({ read, close: async () => worker.close() }),
+    windowWriterStamp: () => stamp,
+    limitsWriterStamp: () => undefined,
+    checkCommitted,
+    closed: () => false,
+    now: () => world.clock,
+    publicationEpoch: () => ({ run: 'fictional', n: 0 }),
+    publicationSeq: () => 0,
+    keepWindowFoldCheckpoint: async () => true,
+  })
+  const ids = ['an-asker', 'another-asker', 'old-parent', 'new-parent']
+  const raise = (id: string, requestId: string, parent: string | null) => {
+    append(id, {
+      type: 'question_asked',
+      requestId,
+      prompt: 'A fictional question',
+      questions: [
+        { id: 'choice', prompt: 'Which?', options: [{ label: 'Keep' }, { label: 'Change' }] },
+      ],
+    })
+    append(id, {
+      type: 'request_routed',
+      requestId,
+      to: parent === null ? 'a-person' : 'an-agent',
+      ...(parent === null ? {} : { parent }),
+    })
+  }
+  async function check(query: WindowReadQuery, sent: readonly string[] | null) {
+    const actual = await cache.query(query, routesIn)
+    compareFacts(actual, routesIn(cold.read(query)))
+    const raw = routesIn(await read.mock.results.at(-1)!.value)
+    if (sent === null) expect(raw.routingDelta).toBeUndefined()
+    else {
+      expect(raw.routingDelta).toBeDefined()
+      expect(raw.routes.map(({ sessionId }) => sessionId)).toEqual(sent)
+    }
+    return actual
+  }
+  try {
+    for (const id of ids)
+      world.store.create({
+        id,
+        provider: 'codex',
+        profileId: 'brobot',
+        cwd: world.folder,
+        approvalMode: 'ask',
+      })
+    const incidents = { kind: 'incidents' } as const
+    const publication: WindowReadQuery = { kind: 'publication', kept: [] }
+    raise('an-asker', 'first', null)
+    const first = await check(incidents, null)
+    expect(first.questions.rows.some(({ requestId }) => requestId === 'first')).toBe(true)
+
+    raise('another-asker', 'to-parent', 'old-parent')
+    await check(publication, ['another-asker'])
+    append('an-asker', { type: 'request_resolved', id: 'first' })
+    const settled = await check(incidents, ['an-asker'])
+    expect(settled.questions.rows.some(({ requestId }) => requestId === 'first')).toBe(false)
+    expect(first.questions.rows.some(({ requestId }) => requestId === 'first')).toBe(true)
+
+    append('old-parent', { type: 'replaced_by', sessionId: 'new-parent' })
+    append('new-parent', { type: 'replaces', sessionId: 'old-parent' })
+    await check(publication, [])
+    append('another-asker', {
+      type: 'request_routed',
+      requestId: 'to-parent',
+      to: 'an-agent',
+      parent: 'new-parent',
+    })
+    await check({ kind: 'routes' }, ['another-asker'])
+
+    const torn = world.store.nextOrdinal('another-asker')
+    append('another-asker', { type: 'request_resolved', id: 'torn' })
+    world.db
+      .prepare('UPDATE events SET payload = ? WHERE session_id = ? AND ordinal = ?')
+      .run('{', 'another-asker', torn)
+    await check(incidents, null)
+    world.db
+      .prepare("DELETE FROM events WHERE session_id = ? AND type = 'request_routed'")
+      .run('another-asker')
+    const removed = await check(incidents, null)
+    expect(removed.routes.some(({ sessionId }) => sessionId === 'another-asker')).toBe(false)
+
+    worker.close()
+    worker = new WindowReadEngine(file)
+    raise('another-asker', 'after-restart', null)
+    await check(incidents, null)
+
+    raise('another-asker', 'in-flight', null)
+    read.mockImplementationOnce(async (query) => {
+      const result = worker.read(query)
+      append('an-asker', { type: 'question_withdrawn', requestId: 'first' })
+      return result
+    })
+    await check(incidents, null)
+    const overtaken = routesIn(await read.mock.results.at(-2)!.value)
+    expect(overtaken.routingDelta).toBeDefined()
+
+    raise('an-asker', 'first-overlap', null)
+    let overlapping: Promise<WindowRoutes> | undefined
+    read.mockImplementationOnce(async (query) => {
+      const firstPatch = worker.read(query)
+      expect(routesIn(firstPatch).routingDelta).toBeDefined()
+      append('an-asker', { type: 'request_resolved', id: 'first-overlap' })
+      checkCommitted.mockImplementationOnce(() => {
+        read.mockImplementationOnce(async (other) => {
+          expect('reuse' in other && other.reuse?.routing).toBeTruthy()
+          append('another-asker', { type: 'request_resolved', id: 'in-flight' })
+          // Model a second in-flight patch leaving the worker just before the write.
+          return firstPatch
+        })
+        overlapping = cache.query(incidents, routesIn)
+      })
+      return firstPatch
+    })
+    await check(incidents, null)
+    expect(overlapping).toBeDefined()
+    compareFacts((await overlapping)!, routesIn(cold.read(incidents)))
+
+    const foreign = new Database(file)
+    try {
+      foreign
+        .prepare("DELETE FROM events WHERE session_id = ? AND type = 'request_routed'")
+        .run('another-asker')
+      const foreignRemoval = await check(incidents, null)
+      expect(foreignRemoval.routes.some(({ sessionId }) => sessionId === 'another-asker')).toBe(
+        false,
+      )
+    } finally {
+      foreign.close()
+    }
+  } finally {
+    worker.close()
+    cold.close()
+    await world.cleanUp()
+  }
+})

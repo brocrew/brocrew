@@ -9,6 +9,7 @@ import {
   readWindowWork,
   projectWindowPieces,
   type WholeTableReadings,
+  type WindowWorkReading,
   type WindowPieces,
 } from '../database/window-work-reading'
 import { recentActivity } from './recent-activity'
@@ -194,6 +195,13 @@ export class WindowReadEngine {
    * Kept while each table's stamp is unchanged; cold reads and failures drop them.
    */
   private readonly wholeTables: WholeTableReadings = {}
+  private routing:
+    | {
+        readonly snapshot: string
+        readonly routes: ReadonlyMap<string, RoutingReading>
+        readonly raised: ReadonlyMap<string, WindowWorkReading['raised'][number]>
+      }
+    | undefined
   /** While one conversation's incident reading is made, the ids its statements are bound to. */
   private asking: Set<string> | undefined
   /**
@@ -255,6 +263,7 @@ export class WindowReadEngine {
         this.forgetWholeTables()
         cold = true
       } else {
+        if (query.reuse.changed.length > 0) delete this.wholeTables.routed
         for (const answers of this.answers.values())
           for (const owner of query.reuse.changed) answers.delete(owner)
         // Only an incidents read applies `touched` to the kept readings.
@@ -348,6 +357,10 @@ export class WindowReadEngine {
         keepsFolds ? this.answers : undefined,
       )
       const wholeTables = this.wholeTables
+      const requestedRouting = 'reuse' in query ? query.reuse?.routing : undefined
+      const previousRouting =
+        requestedRouting?.snapshot === this.routing?.snapshot ? this.routing : undefined
+      let nextRouting: WindowReadEngine['routing']
       function readRoutes(listingOnly: true): WindowListingStates
       function readRoutes(
         listingOnly?: false,
@@ -358,6 +371,8 @@ export class WindowReadEngine {
         projected?: ReadonlyMap<string, WindowPieces>,
       ): WindowRoutes | WindowListingStates {
         const candidates = keptRouted(cancellable, store, wholeTables).askers
+        const base = listingOnly ? undefined : previousRouting
+        const touched = new Set(base === undefined ? [] : requestedRouting?.touched)
         const routes: RoutingReading[] = []
         const skipped = new Map<string, Set<SkippedRow>>()
         const counts = rowsUnreadOnce()
@@ -377,11 +392,17 @@ export class WindowReadEngine {
         }
         for (const id of candidates) {
           checkCancelled()
-          routes.push({
-            sessionId: id,
-            requests: store.routedRequestsOf(id, unread),
-            skipped: [...(skipped.get(id) ?? [])],
-          })
+          const kept = touched.has(id) ? undefined : base?.routes.get(id)
+          if (kept !== undefined) {
+            for (const ordinal of kept.skipped) unread.in(id)(ordinal)
+            routes.push(kept)
+          } else {
+            routes.push({
+              sessionId: id,
+              requests: store.routedRequestsOf(id, unread),
+              skipped: [...(skipped.get(id) ?? [])],
+            })
+          }
         }
         if (listingOnly)
           return {
@@ -390,12 +411,41 @@ export class WindowReadEngine {
             routes,
             work: readWindowWork(cancellable, store, true, undefined, wholeTables),
           }
+        const questions = store.questionsAPersonMustAnswer(unread)
+        const decisions = store.decisionsAwaitingAPerson(unread)
+        const previousRaised =
+          base === undefined
+            ? undefined
+            : new Map([...base.raised].filter(([id]) => !touched.has(id)))
+        const work = readWindowWork(
+          cancellable,
+          store,
+          false,
+          projected,
+          wholeTables,
+          previousRaised,
+        )
+        const snapshot = randomUUID()
+        nextRouting = {
+          snapshot,
+          routes: new Map(routes.map((row) => [row.sessionId, row])),
+          raised: new Map(work.raised.map((row) => [row[0], row])),
+        }
         return {
           kind: 'routes',
-          routes,
-          questions: store.questionsAPersonMustAnswer(unread),
-          decisions: store.decisionsAwaitingAPerson(unread),
-          work: readWindowWork(cancellable, store, false, projected, wholeTables),
+          snapshot,
+          ...(base === undefined
+            ? { routes, work }
+            : {
+                routes: routes.filter((row) => base.routes.get(row.sessionId) !== row),
+                work: {
+                  ...work,
+                  raised: work.raised.filter((row) => base.raised.get(row[0]) !== row),
+                },
+                routingDelta: { base: base.snapshot, order: candidates },
+              }),
+          questions,
+          decisions,
         }
       }
       let result: WindowReadResult
@@ -662,6 +712,7 @@ export class WindowReadEngine {
       if (refused !== undefined) throw refused
       checkCancelled()
       this.db.exec('COMMIT')
+      if (nextRouting !== undefined) this.routing = nextRouting
       if (result.kind === 'routes' || result.kind === 'listing') {
         this.cacheToken ??= this.aNewToken()
         result = { ...result, cacheToken: this.cacheToken }
@@ -715,6 +766,7 @@ export class WindowReadEngine {
   }
 
   private forgetWholeTables(): void {
+    this.routing = undefined
     delete this.wholeTables.work
     delete this.wholeTables.routed
   }
