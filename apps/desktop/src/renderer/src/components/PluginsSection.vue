@@ -163,6 +163,8 @@ function actionFailure(action: string, answer: PluginSettingsReply, consent = fa
 const current = (turn: number) => alive && turn === generation
 const failedRetries = ref(new Set<string>())
 const cannotStart = (card: PluginCard) => card.state === 'Unavailable'
+const retryable = (card: PluginCard) =>
+  cannotStart(card) && pluginUnavailableRetryable(card.unavailableReason)
 const errorNotice = computed(() => {
   if (typeof error.value === 'string') return error.value
   const attempted = error.value
@@ -681,7 +683,7 @@ onUnmounted(() => {
         </div>
         <div v-else class="plugin-actions">
           <button
-            v-if="cannotStart(card) && pluginUnavailableRetryable(card.unavailableReason)"
+            v-if="retryable(card)"
             :disabled="busy"
             type="button"
             class="bb-button bb-button--primary"
@@ -748,25 +750,26 @@ onUnmounted(() => {
               @click="configure(card)"
             >
               Configure</button
-            ><button
-              v-if="card.action"
-              class="bb-button"
-              type="button"
-              :disabled="busy"
-              data-cy="plugin-restart"
-              @click="runAction(card)"
-            >
-              {{ card.action.label }}</button
-            ><button
-              class="bb-button"
-              :disabled="busy"
-              type="button"
-              data-cy="plugin-uninstall"
-              @click="confirmation = card"
-            >
-              Uninstall
-            </button></template
+            ></template
+          ><button
+            v-if="card.action"
+            class="bb-button"
+            type="button"
+            :disabled="busy"
+            data-cy="plugin-restart"
+            @click="runAction(card)"
           >
+            {{ card.action.label }}</button
+          ><button
+            v-if="card.installed && !retryable(card)"
+            class="bb-button"
+            :disabled="busy"
+            type="button"
+            data-cy="plugin-uninstall"
+            @click="confirmation = card"
+          >
+            Uninstall
+          </button>
         </div>
         <p v-if="card.mutationBlocked" class="plugin-trust" role="status">
           {{ pluginMutationNotice(card.mutationBlocked) }}

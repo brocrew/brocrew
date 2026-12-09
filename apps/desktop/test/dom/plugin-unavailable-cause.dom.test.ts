@@ -105,3 +105,26 @@ it('an open Plugins page recovers by itself after its first list failed', async 
   await vi.waitFor(() => expect(m.all('plugin-card')).toHaveLength(2))
   expect(m.all('plugins-list-status')).toHaveLength(0)
 })
+
+it('keeps its restart action beside Try again when a plugin cannot start', async () => {
+  const f = fictionalPlugins()
+  f.set([
+    {
+      id: 'chrome',
+      name: 'Chrome',
+      installed: true,
+      state: 'Unavailable',
+      action: {
+        id: 'fixture-restart',
+        kind: 'restart',
+        label: 'Restart Chrome',
+        note: 'Closes the Chrome windows BroCrew opened.',
+        failureAction: 'restart Chrome',
+      },
+    },
+  ])
+  const m = mount(settingsWindow('plugins', 'classic', f.client), {}, { width: 760, height: 900 })
+  await vi.waitFor(() => expect(m.all('plugin-retry')).toHaveLength(1))
+  expect(m.q('plugin-restart').textContent?.trim()).toBe('Restart Chrome')
+  expect(m.all('plugin-uninstall')).toHaveLength(0)
+})
