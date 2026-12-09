@@ -53,7 +53,7 @@ async function launch(
 
 const status = (client: RemoteLink) => client.ask('turn.status', { key })
 const send = (client: RemoteLink, text: string) =>
-  client.ask('turn.call', { key, method: 'send', args: [text] })
+  client.ask('turn.call', { key, method: 'send', args: [text, undefined, 'accepted'] })
 
 it('checks a live detached session without resending and retains its finished status', async () => {
   const { turns, start, first } = fixture()
@@ -127,7 +127,7 @@ it('returns the answer of a finished turn even if its client is gone', async () 
   await next.client.ask('turn.reconnect', { key })
   await next.client.ask('turn.call', { key, method: 'close', args: [] })
   expect(await status(next.client)).toEqual({ status: 'gone' })
-  expect(handle.origins).toHaveLength(1)
+  expect(handle.origins).toEqual([undefined])
 })
 
 it('interrupts a detached approval on reconnect without granting it', async () => {
