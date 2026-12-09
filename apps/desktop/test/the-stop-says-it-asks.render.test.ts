@@ -482,9 +482,6 @@ describe('§6 · the clause has one spelling, and the composer reads it — the 
     expect(codeOnly(source(APPROVAL))).toContain('data-cy="card-approval"')
     expect(codeOnly(source(CONTROLS))).toContain('YOLO_MEANS')
     expect(codeOnly(source(MODULE))).toContain('export function stopJoinsThatAsk(')
-    // ⚑ …and it does strip: a template comment on both trees is gone from the code.
-    const aComment = 'A turn frozen on a card is the one a'
-    expect(source(COMPOSER)).toContain(aComment)
-    expect(codeOnly(source(COMPOSER))).not.toContain(aComment)
+    expect(codeOnly('<!-- A fictional template comment. -->\n<button />')).toBe('\n<button />')
   })
 })
