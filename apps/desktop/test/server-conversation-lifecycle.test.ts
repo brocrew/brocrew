@@ -211,9 +211,11 @@ it.each(['drop', 'quit', 'approval'] as const)('recovers after %s', async (how) 
     expect(start).toHaveBeenCalledOnce()
     expect(resume).not.toHaveBeenCalled()
     if (how === 'quit') {
-      expect(
-        await executeRuntimeCommand(app, sink, { kind: 'resume', sessionId }),
-      ).toMatchObject({ sessionId, connectionId: connection.id, ref: handle.ref })
+      expect(await executeRuntimeCommand(app, sink, { kind: 'resume', sessionId })).toMatchObject({
+        sessionId,
+        connectionId: connection.id,
+        ref: handle.ref,
+      })
       expect(resume).toHaveBeenCalledOnce()
       expect(sent).not.toHaveBeenCalled()
     }
