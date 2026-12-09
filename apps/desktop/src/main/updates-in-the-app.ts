@@ -1,10 +1,11 @@
 import { ipcMain } from './app-ipc'
-import { join } from 'node:path'
+import { join, win32 } from 'node:path'
 import { autoUpdater as nativeUpdater, BrowserWindow, dialog } from 'electron'
 import type { App } from 'electron'
 import type { AppUpdater, BaseUpdater } from 'electron-updater'
 import { UPDATES_CHANNELS } from '../shared/updates'
 import { shownVersion } from './build-identity'
+import { freeBytesOn } from './archive/native-io'
 import { defaultDataFolder, workspaceOf } from './data-folder'
 import { feedOfTheApp } from './release-feed'
 import { otherDataFolder } from './launch-presentation'
@@ -24,6 +25,7 @@ import {
 } from './update-settings'
 import {
   createUpdates,
+  SaidToThePerson,
   parseSettingsChange,
   theAutoUpdaterOf,
   type FoundUpdate,
@@ -34,6 +36,12 @@ declare const __BROCREW_RELEASE_BUILD__: boolean | undefined
 
 const STOPPED_FOR_NOTHING =
   'This workspace has stopped its agents. Quit BroCrew and open it again to start them.'
+
+/**
+ * What the Windows installer needs free on the install drive: it wrote all 1010 MB of a build with
+ * 1500 MB free, and failed silently below about 800 MB, once leaving a broken install with exit 0.
+ */
+const ROOM_TO_INSTALL = 1_500_000_000
 
 const NOBODY_IN_PARTICULAR = { 'x-user-staging-id': '00000000-0000-0000-0000-000000000000' }
 
@@ -264,6 +272,13 @@ export function startUpdates(options: {
         nativeInstallOnQuit = true
         app.quit()
         return
+      }
+      const drive = win32.parse(process.execPath).root
+      const free = process.platform === 'win32' ? freeBytesOn(drive) : null
+      if (free !== null && free < ROOM_TO_INSTALL) {
+        throw new SaidToThePerson(
+          'Not enough free space to update. Free some space, then try again.',
+        )
       }
       installOnTheWayOut = true
       app.quit()
