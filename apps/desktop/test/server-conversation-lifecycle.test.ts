@@ -1,4 +1,4 @@
-import { PassThrough } from 'node:stream'
+import { PassThrough, Transform } from 'node:stream'
 import { RemoteLink } from '@brobot2/shared/remote-link'
 import { createRemoteRuntime, turnOperations } from '@brobot2/runtime/remote'
 import { FakeRuntime } from '@brobot2/runtime/testing'
@@ -15,7 +15,7 @@ import { fixtureHostPaths, fixtureProviderConfig, RecordingSink } from './lib/ho
 const cwd = '/fictional-work'
 const providerHome = '/fictional-provider-home'
 
-function fixture(how: 'drop' | 'quit' | 'approval') {
+function fixture(how: 'drop' | 'quit' | 'approval' | 'normal') {
   const world = aServiceWorld()
   const connection = addServerConnection(world.db, {
     provider: 'codex',
@@ -40,14 +40,38 @@ function fixture(how: 'drop' | 'quit' | 'approval') {
     return handle
   })
   const turns = turnOperations({ runtimeFor: () => fake })
+  let beforeReconnectReply: (() => Promise<void>) | undefined
+  let nextInputDropped: (() => void) | undefined
   const bridge = (operations = turns) => {
-    const toServer = new PassThrough()
+    const toServer = new Transform({
+      transform(chunk, _encoding, done) {
+        if (!nextInputDropped) return done(null, chunk)
+        const request = JSON.parse(String(chunk)) as { op?: string; args?: { method?: string } }
+        if (request.op !== 'turn.call' || request.args?.method !== 'send')
+          return done(null, chunk)
+        const dropped = nextInputDropped
+        nextInputDropped = undefined
+        dropped()
+        done()
+      },
+    })
     const toApp = new PassThrough()
     const client = new RemoteLink(toApp, toServer)
-    operations.bind(new RemoteLink(toServer, toApp))
+    const server = new RemoteLink(toServer, toApp)
+    const handle = server.handle.bind(server)
+    vi.spyOn(server, 'handle').mockImplementation((operation, run) => {
+      if (operation !== 'turn.reconnect') return handle(operation, run)
+      return handle(operation, async (args, link) => {
+        const result = await run(args, link)
+        await beforeReconnectReply?.()
+        return result
+      })
+    })
+    operations.bind(server)
     return client
   }
   let client = bridge()
+  let launches = 0
   const door = withAgentLaunch(
     aDoor(() => world.folder, [connection, aSignInRecord('codex'), aSignInRecord('claude')]),
     { resolveCwd: () => world.folder, readProviderConfig: fixtureProviderConfig },
@@ -74,7 +98,7 @@ function fixture(how: 'drop' | 'quit' | 'approval') {
       readProviderConfig: () => {
         throw new Error('A server conversation must not read config from this Mac.')
       },
-      newSessionId: () => 'fictional-conversation',
+      newSessionId: () => `fictional-conversation-${++launches}`,
     })
   return {
     host,
@@ -90,6 +114,12 @@ function fixture(how: 'drop' | 'quit' | 'approval') {
       return client
     },
     answerMayLeave,
+    holdReconnectReply: (wait: () => Promise<void>) => {
+      beforeReconnectReply = wait
+    },
+    dropNextInput: (dropped: () => void) => {
+      nextInputDropped = dropped
+    },
     close: () => client.close(),
   }
 }
@@ -142,7 +172,9 @@ it.each(['drop', 'quit', 'approval'] as const)('recovers after %s', async (how) 
     if (how === 'drop') {
       expect(
         await executeRuntimeCommand(app, sink, { kind: 'look', sessionId, checkStatus: true }),
-      ).toMatchObject({ liveness: { state: 'disconnected' } })
+      ).toMatchObject({
+        liveness: { state: 'disconnected', detail: 'The server link was interrupted.' },
+      })
     }
     const next = nextLink()
     if (how === 'quit') {
@@ -232,6 +264,129 @@ it.each(['drop', 'quit', 'approval'] as const)('recovers after %s', async (how) 
     await app.recordOpenForQuit()
     await app.closeAll()
     await (await start.mock.results[0]?.value)?.close()
+    close()
+    await world.cleanUp()
+  }
+})
+
+async function create(
+  app: RuntimeHost,
+  sink: RecordingSink,
+  connectionId: string,
+): Promise<string> {
+  const opened = await executeRuntimeCommand(app, sink, {
+    kind: 'createSession',
+    provider: 'codex',
+    profileId: 'brobot',
+    connectionId,
+    approvalMode: 'auto',
+  })
+  if (!opened || typeof opened !== 'object' || !('sessionId' in opened))
+    throw new Error('Missing session id.')
+  return opened.sessionId as string
+}
+
+it('does not attach the previous answer to a send lost before server acceptance', async () => {
+  const { host, world, start, client, connection, nextLink, dropNextInput, close } = fixture('normal')
+  const app = host()
+  const sink = new RecordingSink('fictional-window')
+  try {
+    const sessionId = await create(app, sink, connection.id)
+    const handle = await start.mock.results[0]!.value
+    const sent = vi.spyOn(handle, 'send')
+    await executeRuntimeCommand(app, sink, { kind: 'send', sessionId, text: 'First input.' })
+    await vi.waitFor(() => {
+      expect(world.store.theOpenTurn(sessionId)).toBeNull()
+      expect(world.store.lastEndedTurn(sessionId)).not.toBeNull()
+      expect(world.store.newestOfType?.(sessionId, 'status')?.event).toMatchObject({ state: 'idle' })
+    })
+    const launched = world.store.newestOfType?.(sessionId, 'launched')?.event
+    if (launched?.type !== 'launched' || !launched.onServer)
+      throw new Error('Missing server launch.')
+
+    const dropped = deferredRelease()
+    dropNextInput(dropped.release)
+    const rejected = expect(
+      executeRuntimeCommand(app, sink, { kind: 'send', sessionId, text: 'Never delivered.' }),
+    ).rejects.toThrow('The server link was interrupted.')
+    await dropped.promise
+    client.close()
+    await rejected
+    expect(world.store.theOpenTurn(sessionId)).toBeNull()
+    expect(sent).toHaveBeenCalledOnce()
+
+    const next = nextLink()
+    expect(await next.ask('turn.status', { key: launched.onServer.serverSessionKey })).toMatchObject({
+      status: 'finished',
+      answer: { type: 'assistant_message', text: expect.stringContaining('First input.') },
+      ending: { state: 'completed' },
+    })
+    await executeRuntimeCommand(app, sink, { kind: 'look', sessionId, checkStatus: true })
+    const events = world.store.events(sessionId).map(({ event }) => event)
+    expect(events.filter((event) => event.type === 'user_turn').map(({ text }) => text)).toEqual([
+      'First input.',
+    ])
+    expect(events.filter((event) => event.type === 'assistant_message')).toHaveLength(1)
+    expect(sent).toHaveBeenCalledOnce()
+  } finally {
+    await app.recordOpenForQuit()
+    await app.closeAll()
+    close()
+    await world.cleanUp()
+  }
+})
+
+it('cancels a reconnect without dropping another conversation on the shared link', async () => {
+  const { host, world, start, client, connection, turns, nextLink, holdReconnectReply, close } =
+    fixture('drop')
+  const app = host()
+  const firstSink = new RecordingSink('first-window')
+  const secondSink = new RecordingSink('second-window')
+  const replyMayLeave = deferredRelease()
+  try {
+    const first = await create(app, firstSink, connection.id)
+    const second = await create(app, secondSink, connection.id)
+    await executeRuntimeCommand(app, firstSink, { kind: 'send', sessionId: first, text: 'First.' })
+    await executeRuntimeCommand(app, secondSink, { kind: 'send', sessionId: second, text: 'Second.' })
+    client.close()
+    await vi.waitFor(() => expect(firstSink.liveness.at(-1)?.state).toBe('disconnected'))
+    await vi.waitFor(() => expect(secondSink.liveness.at(-1)?.state).toBe('disconnected'))
+
+    nextLink()
+    expect(
+      await executeRuntimeCommand(app, secondSink, {
+        kind: 'look',
+        sessionId: second,
+        checkStatus: true,
+      }),
+    ).toMatchObject({ liveness: { state: 'live' } })
+    const readyToReply = deferredRelease()
+    holdReconnectReply(() => {
+      readyToReply.release()
+      return replyMayLeave.promise
+    })
+    const checking = executeRuntimeCommand(app, firstSink, {
+      kind: 'look',
+      sessionId: first,
+      checkStatus: true,
+    })
+    await readyToReply.promise
+    await executeRuntimeCommand(app, firstSink, { kind: 'close', sessionId: first })
+    replyMayLeave.release()
+    await checking
+
+    expect(turns.running()).toBe(2)
+    expect(
+      await executeRuntimeCommand(app, secondSink, { kind: 'look', sessionId: second }),
+    ).toMatchObject({ liveness: { state: 'live' } })
+    await executeRuntimeCommand(app, secondSink, { kind: 'interrupt', sessionId: second })
+    await vi.waitFor(() => expect(world.store.lastEndedTurn(second)?.how).toBe('it-was-stopped'))
+    expect(turns.running()).toBe(1)
+  } finally {
+    replyMayLeave.release()
+    await app.recordOpenForQuit()
+    await app.closeAll()
+    for (const result of start.mock.results) await (await result.value)?.close()
     close()
     await world.cleanUp()
   }
