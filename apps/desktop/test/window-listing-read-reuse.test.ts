@@ -309,6 +309,59 @@ it('reuses the person’s queue after an activity-only write between looks', asy
   }
 })
 
+it.each([
+  { label: 'a cache miss', warm: false },
+  { label: 'a warm answer', warm: true },
+])('serves routes during an incident read with $label', async ({ warm }) => {
+  const { world, sessionId, engine, read } = aRoutingWorld()
+  let begin!: () => void
+  let release!: () => void
+  const started = new Promise<void>((resolve) => (begin = resolve))
+  const held = new Promise<void>((resolve) => (release = resolve))
+  const host = aWorkerHost(world, engine, read)
+  const questions = () => host.readForWindow(() => host.questionsForAPerson())
+  const advance = () =>
+    world.store.append(
+      sessionId,
+      world.store.nextOrdinal(sessionId),
+      { type: 'status', state: 'idle' },
+      world.clock++,
+    )
+  try {
+    await questions() // Warm the worker so cold-fold coordination cannot satisfy the test.
+    read.mockClear()
+    if (!warm) advance()
+    read.mockImplementationOnce(async (query) => {
+      const snapshot = engine.read(query)
+      begin()
+      await held
+      return snapshot
+    })
+    const incidents = host.personsQueue()
+    await started
+    let answered = false
+    const routes = questions().then((answer) => {
+      answered = true
+      return answer
+    })
+    await new Promise<void>((resolve) => setImmediate(resolve))
+    const answeredWhileHeld = answered
+    release()
+    expect(await incidents).not.toHaveProperty('refused')
+    expect((await routes).rows).toEqual([])
+    expect(answeredWhileHeld).toBe(warm)
+    expect(read.mock.calls.map(([query]) => query.kind)).toEqual(['incidents'])
+
+    advance()
+    expect((await questions()).rows).toEqual([])
+    expect(read.mock.calls.map(([query]) => query.kind)).toEqual(['incidents', 'routes'])
+  } finally {
+    release()
+    await host.closeAll()
+    await world.cleanUp()
+  }
+})
+
 it('keeps a routes answer through activity writes during and after its read', async () => {
   const { world, sessionId, engine, read } = aRoutingWorld()
   const writeActivity = () =>
@@ -444,7 +497,7 @@ it('passes the fold token of a read a writer overtook on to the next read', asyn
 })
 
 it.each([false, true])(
-  'posts the reads asked during the first listing after it, reusing its folds (it fails: %s)',
+  'shares incident routing after the first listing settles, reusing its folds if it succeeded (it fails: %s)',
   async (fails) => {
     const world = aServiceWorld()
     const engine = new WindowReadEngine(join(world.folder, 'brobot2.sqlite'))
@@ -477,7 +530,6 @@ it.each([false, true])(
       expect(asked()).toEqual([
         ['listing', false],
         ['incidents', !fails],
-        ['routes', !fails],
       ])
     } finally {
       release()
