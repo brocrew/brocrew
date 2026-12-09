@@ -50,7 +50,6 @@ export {
   runtimeEventSchema,
   errorPresentationSchema,
   type ErrorPresentation,
-  toRuntimeEvent,
   wrapUnknown,
   boundRaw,
   MAX_UNKNOWN_RAW_BYTES,
