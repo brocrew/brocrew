@@ -47,6 +47,9 @@ export interface UpdatesDeps {
   log(line: string): void
 }
 
+/** A failure whose message is already the line the person should read, whole. */
+export class SaidToThePerson extends Error {}
+
 /** Delay before the first automatic check after start, and after a settings change. */
 export const FIRST_CHECK_AFTER_MS = 30_000
 /** Then once a day. */
@@ -339,7 +342,13 @@ export function createUpdates(deps: UpdatesDeps): Updates {
         restartChosen = false
         restartChoice += 1
         deps.log(`updates: restarting to install ${version}`)
-        deps.install()
+        try {
+          deps.install()
+        } catch (error) {
+          // The choice was just spent, so only this failure, said whole, still has its turn.
+          if (!(error instanceof SaidToThePerson)) throw error
+          failed('restart to update', error, error.message)
+        }
       } catch (error) {
         if (choice !== restartChoice) return
         restartChosen = false
