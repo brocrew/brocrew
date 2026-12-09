@@ -17,8 +17,10 @@ import { agentName } from '../../../shared/runtime-ipc'
 import type { RulesBaseline } from '../../../shared/agent-rules'
 import type { AgentStore } from '../lib/agent-store'
 import { useClientApi } from '../client-provider/injection'
-import { fullTime } from '../lib/clock'
+import { fullTime, shortStamp } from '../lib/clock'
 import { useAgentStore } from '../composables/useAgentStore'
+import SheetEntry from './SheetEntry.vue'
+import SheetTab from './SheetTab.vue'
 import StandingRuleAsk from './StandingRuleAsk.vue'
 
 /**
@@ -92,8 +94,37 @@ function historyAttribution(version: OwnInstructionsVersion): string {
   if (version.whoWroteIt === 'a-person') return 'You'
   const author = version.author?.name.trim() || version.author?.profile
   if (version.whoWroteIt === 'an-agent-direct') return author || 'An agent'
+  if (version.whoWroteIt === 'an-agents-proposal') return `${author || 'An agent'}, you approved`
   const origin = WROTE_IT_MEANS[version.whoWroteIt]
   return author ? `${author}: ${origin}` : origin
+}
+
+/** What the tab shows: the rules, their editor, or their versions. */
+const view = ref<'rules' | 'edit' | 'history'>('rules')
+const opened = ref<number | null>(null)
+
+function openEditor(): void {
+  clearing.value = null
+  view.value = 'edit'
+}
+
+function leaveEditor(): void {
+  editorBaseline.value = baseline()
+  draft.value = editorBaseline.value.currentText
+  refusal.value = null
+  clearing.value = null
+  view.value = 'rules'
+}
+
+function openHistory(): void {
+  restoring.value = null
+  opened.value = null
+  view.value = 'history'
+}
+
+function toggle(version: number): void {
+  restoring.value = null
+  opened.value = opened.value === version ? null : version
 }
 
 const waiting = computed(() => reading.value?.waiting ?? [])
@@ -185,6 +216,8 @@ watch(
     reviewCards.value = []
     restoring.value = null
     clearing.value = null
+    view.value = 'rules'
+    opened.value = null
     busy.value = false
     refusal.value = null
     draft.value = ''
@@ -229,6 +262,7 @@ async function save(
     // The write appends the next version of the submitted baseline.
     editorBaseline.value = { expectedVersion: against.expectedVersion + 1, currentText: text }
     draft.value = text
+    if (view.value === 'edit') view.value = 'rules'
   }
   busy.value = false
   await read(result === null ? 'refresh' : 'keep-draft')
@@ -310,6 +344,7 @@ async function undo(): Promise<void> {
 
 async function reviewChanges(): Promise<void> {
   if (busy.value) return
+  openHistory()
   const epoch = profileEpoch
   const sequence = ++reviewSequence
   const profileId = props.profileSlug
@@ -369,37 +404,153 @@ async function reviewChanges(): Promise<void> {
 </script>
 
 <template>
-  <div class="own-instructions" data-cy="own-instructions">
-    <h3>Standing rules</h3>
-
-    <!-- When saved rules apply: a fresh start, and an open conversation's next turn. -->
-    <p class="identity-note" data-cy="own-instructions-when">
-      {{ WHEN_SAVED_RULES_APPLY }}
-    </p>
-
-    <!-- ⛔ **`EXT-015` §2.1's OTHER half — *when it was read*** (626). ⚠️ The sentence above says
-         when a change takes EFFECT; this one says how old the thing on screen is, and a person
-         needs both to know whether what they are looking at is current.
-         ⚑ **It is drawn HERE rather than by the sheet**, because `readAt` arrives on this
-         component's own reading and nothing else holds it — a parent that wanted it would have to
-         take a second reading, which is a second answer to one question. -->
-    <p v-if="reading !== null" class="identity-note" data-cy="own-instructions-read-at">
-      Read {{ fullTime(reading.readAt) }}.
-    </p>
-
+  <SheetTab class="own-instructions" data-cy="own-instructions">
     <LoadingCards v-if="!asked" :count="1" data-cy="own-instructions-loading" />
-    <p
-      v-else-if="reading === null"
-      class="sheet-state err"
-      data-cy="own-instructions-unreadable"
-      role="alert"
-    >
-      <svg class="icon"><use href="#i-alert" /></svg>
-      <span>Couldn't load instructions. Close and reopen this sheet.</span>
-    </p>
+    <div v-else-if="reading === null" class="notice">
+      <p data-cy="own-instructions-unreadable" role="alert">Couldn't load instructions.</p>
+      <button type="button" @click="read()">Try again</button>
+    </div>
+
+    <template v-else-if="view === 'history'">
+      <h3>Rules history</h3>
+      <section
+        v-if="reviewCards.length > 0"
+        class="change-preview"
+        data-cy="own-instructions-change-summary"
+      >
+        <article v-for="card in reviewCards" :key="card.version.version">
+          <h4>{{ rulesChangeLabel(card.version) }} · version {{ card.version.version }}</h4>
+          <p v-if="card.version.author" class="hint">
+            {{ card.version.author.profile }} · {{ fullTime(card.version.writtenAt) }}
+          </p>
+          <p v-if="card.personVersion !== null" class="hint">
+            This replaced your rules from version {{ card.personVersion }}.
+          </p>
+          <MarkdownWords
+            class="hint"
+            lead="Reason:"
+            :text="card.version.said || 'No reason was recorded.'"
+          />
+          <p class="label">Before</p>
+          <pre>{{ card.before || 'No rules' }}</pre>
+          <p class="label">After</p>
+          <pre>{{ card.version.text || 'No rules' }}</pre>
+        </article>
+        <span
+          ref="reviewElement"
+          class="review-end"
+          data-cy="own-instructions-change-end"
+          aria-hidden="true"
+        ></span>
+      </section>
+      <p v-if="refusal" data-cy="own-instructions-refusal" role="alert">{{ refusal }}</p>
+      <ul class="rows" data-cy="own-instructions-versions">
+        <SheetEntry
+          v-for="one in history"
+          :key="one.version"
+          :title="`Version ${one.version} · ${historyAttribution(one)}`"
+          :meta="shortStamp(one.writtenAt)"
+          :badge="one.version === inForce?.version ? 'In use' : ''"
+          :line="one.said ?? ''"
+          :open="opened === one.version"
+          :data-cy="`own-instructions-version-${one.version}`"
+          @toggle="toggle(one.version)"
+        >
+          <p
+            v-if="one.broughtBack !== null"
+            class="hint"
+            :data-cy="`own-instructions-brought-back-${one.version}`"
+          >
+            Brought back version {{ one.broughtBack }}
+          </p>
+          <MarkdownWords
+            v-if="one.said"
+            class="hint"
+            lead="It said:"
+            :text="'“' + one.said + '”'"
+          />
+          <MarkdownWords v-if="one.text !== ''" class="version-text" :text="one.text" />
+          <p v-else class="hint" :data-cy="`own-instructions-emptied-${one.version}`">
+            This version took the rules away.
+          </p>
+          <template #actions>
+            <button
+              v-if="one.version === inForce?.version"
+              type="button"
+              data-cy="own-instructions-undo"
+              :disabled="busy || changed || versionDifference !== 0 || !bridge"
+              @click="undo"
+            >
+              Undo this change
+            </button>
+            <template v-else-if="restoring?.version.version === one.version">
+              <span>Restore version {{ one.version }}?</span>
+              <button
+                type="button"
+                class="primary"
+                :disabled="busy"
+                data-cy="own-instructions-restore-confirm"
+                @click="restore"
+              >
+                Restore
+              </button>
+              <button type="button" :disabled="busy" @click="restoring = null">Cancel</button>
+            </template>
+            <button
+              v-else
+              type="button"
+              :disabled="busy"
+              :data-cy="`own-instructions-restore-${one.version}`"
+              @click="previewRestore(one)"
+            >
+              Restore
+            </button>
+          </template>
+        </SheetEntry>
+      </ul>
+      <p class="hint" data-cy="rules-who-can-edit">
+        Only you and the agent that created this one can change rules.
+      </p>
+    </template>
+
+    <template v-else-if="view === 'edit'">
+      <section
+        v-if="versionDifference > 0"
+        class="change-preview"
+        data-cy="own-instructions-newer-rules"
+      >
+        <p>Rules changed elsewhere. Your draft is kept.</p>
+        <p class="label">Latest · version {{ inForce?.version ?? 0 }}</p>
+        <pre>{{ inForce?.text || 'No rules' }}</pre>
+        <button
+          type="button"
+          :disabled="busy"
+          data-cy="own-instructions-reload"
+          @click="replaceDraft"
+        >
+          Use the latest
+        </button>
+      </section>
+      <textarea
+        v-model="draft"
+        data-cy="own-instructions-text"
+        aria-label="Standing rules"
+        :maxlength="OWN_INSTRUCTIONS_CHARS"
+        :disabled="busy"
+        placeholder="Rules this agent should follow, in every conversation."
+      ></textarea>
+      <p class="hint split">
+        <span data-cy="own-instructions-when">{{ WHEN_SAVED_RULES_APPLY }}</span>
+        <span data-cy="own-instructions-count"
+          >{{ draft.length.toLocaleString('en-US') }} /
+          {{ OWN_INSTRUCTIONS_CHARS.toLocaleString('en-US') }}</span
+        >
+      </p>
+      <p v-if="refusal" data-cy="own-instructions-refusal" role="alert">{{ refusal }}</p>
+    </template>
 
     <template v-else>
-      <div v-if="unread?.unread" class="change-notice" data-cy="own-instructions-unread">
+      <div v-if="unread?.unread" class="notice" data-cy="own-instructions-unread">
         <strong>New rule change</strong>
         <button
           type="button"
@@ -410,42 +561,8 @@ async function reviewChanges(): Promise<void> {
           See what changed
         </button>
       </div>
-      <section
-        v-if="reviewCards.length > 0"
-        class="change-preview"
-        data-cy="own-instructions-change-summary"
-      >
-        <article v-for="card in reviewCards" :key="card.version.version">
-          <h4>{{ rulesChangeLabel(card.version) }} · version {{ card.version.version }}</h4>
-          <p v-if="card.version.author" class="identity-note">
-            {{ card.version.author.profile }} · {{ fullTime(card.version.writtenAt) }}
-          </p>
-          <p v-if="card.personVersion !== null" class="identity-note">
-            This replaced your rules from version {{ card.personVersion }}.
-          </p>
-          <MarkdownWords
-            class="identity-note"
-            lead="Reason:"
-            :text="card.version.said || 'No reason was recorded.'"
-          />
-          <strong>Before</strong>
-          <pre class="version-text">{{ card.before || 'No rules' }}</pre>
-          <strong>After</strong>
-          <pre class="version-text">{{ card.version.text || 'No rules' }}</pre>
-        </article>
-        <span
-          ref="reviewElement"
-          class="review-end"
-          data-cy="own-instructions-change-end"
-          aria-hidden="true"
-        ></span>
-      </section>
-      <!-- ⛔ **Every ask waiting on this identity, oldest first** — and `HO-009` §2.2's gate is
-           this control: nothing an agent proposed is written until a person presses Approve.
-           ⚠️ **A relay never appears here**, because a relay was written when it was made; the
-           history below is where a person sees one, labelled with what this app did and did not
-           check. -->
-      <ol v-if="waiting.length > 0" class="asks" data-cy="own-instructions-asks">
+      <!-- Nothing an agent proposed is written until a person presses Approve. -->
+      <ul v-if="waiting.length > 0" class="rows asks" data-cy="own-instructions-asks">
         <StandingRuleAsk
           v-for="one in waiting"
           :key="one.asked.askId"
@@ -463,173 +580,96 @@ async function reviewChanges(): Promise<void> {
             {{ fullTime(one.at) }}
           </template>
         </StandingRuleAsk>
-      </ol>
-
-      <p v-if="history.length === 0" class="identity-note" data-cy="own-instructions-empty">
+      </ul>
+      <p v-if="refusal" data-cy="own-instructions-refusal" role="alert">{{ refusal }}</p>
+      <p v-if="history.length === 0" class="hint" data-cy="own-instructions-empty">
         {{ NOBODY_HAS_WRITTEN_ONE }}
       </p>
+      <template v-else-if="inForce">
+        <p class="hint" data-cy="own-instructions-in-force">
+          Version {{ inForce.version }} · {{ shortStamp(inForce.writtenAt) }} ·
+          {{ historyAttribution(inForce) }}
+        </p>
+        <MarkdownWords
+          v-if="inForce.text !== ''"
+          data-cy="own-instructions-current"
+          :text="inForce.text"
+        />
+        <p v-else class="hint">No rules.</p>
+      </template>
+    </template>
 
-      <textarea
-        v-model="draft"
-        class="own-instructions-text"
-        data-cy="own-instructions-text"
-        rows="8"
-        :maxlength="OWN_INSTRUCTIONS_CHARS"
-        :disabled="busy"
-        placeholder="Rules this agent should follow, in every conversation."
-      ></textarea>
-      <p class="identity-note" data-cy="own-instructions-count">
-        {{ draft.length }} of {{ OWN_INSTRUCTIONS_CHARS }} characters
-      </p>
-
-      <section
-        v-if="versionDifference > 0"
-        class="change-preview"
-        data-cy="own-instructions-newer-rules"
-      >
-        <p class="identity-note">Rules changed elsewhere. Your draft is kept.</p>
-        <strong>Latest saved rules · version {{ inForce?.version ?? 0 }}</strong>
-        <pre class="version-text">{{ inForce?.text || 'No rules' }}</pre>
-        <button
-          type="button"
-          :disabled="busy"
-          data-cy="own-instructions-reload"
-          @click="replaceDraft"
-        >
-          Replace my draft with the latest rules
+    <template v-if="reading !== null" #actions>
+      <template v-if="view === 'history'">
+        <button type="button" class="start" data-cy="own-instructions-back" @click="view = 'rules'">
+          ‹ Back
         </button>
-      </section>
-
-      <p v-if="refusal" class="sheet-state err" data-cy="own-instructions-refusal" role="alert">
-        <svg class="icon"><use href="#i-alert" /></svg>
-        <span>{{ refusal }}</span>
-      </p>
-
-      <div class="own-instructions-controls">
-        <button
-          v-if="bridge && inForce !== null"
-          type="button"
-          data-cy="own-instructions-undo"
-          :disabled="busy || changed || versionDifference !== 0"
-          @click="undo"
-        >
-          Undo latest change
-        </button>
-        <button
-          type="button"
-          data-cy="own-instructions-save"
-          :disabled="busy || !changed || tooLong || versionDifference !== 0"
-          @click="save(draft)"
-        >
-          Save as version {{ (inForce?.version ?? 0) + 1 }}
-        </button>
-        <!-- ⛔ **Clear APPENDS an empty version** and the label says so, because a control called
-             *Delete* beside a history that cannot be deleted would be the app describing an act it
-             does not perform. -->
-        <button
-          type="button"
-          data-cy="own-instructions-clear"
-          :disabled="busy || versionDifference !== 0 || (inForce?.text ?? '') === ''"
-          @click="previewClear"
-        >
-          Remove rules
-        </button>
-      </div>
-
-      <!-- 🔴 **The history — `HO-009` §1.2's whole reason for this layer's shape.**
-           ⛔ Every row says WHO, WHEN and what it brought back; the provenance sentence comes from
-           {@link WROTE_IT_MEANS} rather than being written beside the word (standing rule 8). -->
-      <section v-if="clearing" class="change-preview" data-cy="own-instructions-clear-preview">
-        <h4>Remove these rules?</h4>
-        <pre class="version-text">{{ clearing.currentText }}</pre>
-        <p class="identity-note">Saves empty rules. Earlier versions stay in History.</p>
-        <button
-          type="button"
-          :disabled="busy"
-          data-cy="own-instructions-clear-confirm"
-          @click="save('', undefined, clearing)"
-        >
-          Remove rules
-        </button>
-        <button type="button" :disabled="busy" @click="clearing = null">Cancel</button>
-      </section>
-      <section v-if="restoring" class="change-preview" data-cy="own-instructions-restore-preview">
-        <h4>Restore version {{ restoring.version.version }}?</h4>
-        <strong>Before</strong>
-        <pre class="version-text">{{ restoring.baseline.currentText || 'No rules' }}</pre>
-        <strong>After</strong>
-        <pre class="version-text">{{ restoring.version.text || 'No rules' }}</pre>
-        <p class="identity-note">This saves another version and keeps the history.</p>
-        <button
-          type="button"
-          :disabled="busy"
-          data-cy="own-instructions-restore-confirm"
-          @click="restore"
-        >
-          Restore this version
-        </button>
-        <button type="button" :disabled="busy" @click="restoring = null">Cancel</button>
-      </section>
-      <ol v-if="history.length > 0" class="versions" data-cy="own-instructions-versions">
-        <li
-          v-for="one in history"
-          :key="one.version"
-          class="version"
-          :data-cy="`own-instructions-version-${one.version}`"
-        >
-          <p class="version-head">
-            <strong>Version {{ one.version }}</strong>
-            <template v-if="one.version === inForce?.version">
-              · <em data-cy="own-instructions-in-force">in force</em>
-            </template>
-            · {{ fullTime(one.writtenAt) }} ·
-            <span class="version-author" :title="one.author?.profile">{{
-              historyAttribution(one)
-            }}</span>
-            <span
-              v-if="one.broughtBack !== null"
-              :data-cy="`own-instructions-brought-back-${one.version}`"
-            >
-              · brought back version {{ one.broughtBack }}
-            </span>
-          </p>
-          <MarkdownWords
-            v-if="one.said"
-            class="version-said"
-            lead="It said:"
-            :text="'“' + one.said + '”'"
-          />
-          <pre v-if="one.text !== ''" class="version-text">{{ one.text }}</pre>
-          <p v-else class="identity-note" :data-cy="`own-instructions-emptied-${one.version}`">
-            This version took the rules away.
-          </p>
+      </template>
+      <template v-else-if="view === 'edit'">
+        <template v-if="clearing">
+          <span class="start">Remove all rules?</span>
           <button
-            v-if="one.version !== inForce?.version"
+            type="button"
+            class="danger"
+            :disabled="busy"
+            data-cy="own-instructions-clear-confirm"
+            @click="save('', undefined, clearing)"
+          >
+            Remove
+          </button>
+          <button type="button" :disabled="busy" @click="clearing = null">Keep</button>
+        </template>
+        <template v-else>
+          <button
+            type="button"
+            class="start"
+            data-cy="own-instructions-clear"
+            :disabled="busy || versionDifference !== 0 || (inForce?.text ?? '') === ''"
+            @click="previewClear"
+          >
+            Remove rules
+          </button>
+          <button
             type="button"
             :disabled="busy"
-            :data-cy="`own-instructions-restore-${one.version}`"
-            @click="previewRestore(one)"
+            data-cy="own-instructions-cancel"
+            @click="leaveEditor"
           >
-            Restore this version
+            Cancel
           </button>
-        </li>
-      </ol>
+          <button
+            type="button"
+            class="primary"
+            data-cy="own-instructions-save"
+            :disabled="busy || !changed || tooLong || versionDifference !== 0"
+            @click="save(draft)"
+          >
+            Save
+          </button>
+        </template>
+      </template>
+      <template v-else>
+        <button
+          v-if="history.length > 0"
+          type="button"
+          class="start"
+          data-cy="own-instructions-history"
+          @click="openHistory"
+        >
+          History
+        </button>
+        <button type="button" class="primary" data-cy="own-instructions-edit" @click="openEditor">
+          Edit
+        </button>
+      </template>
     </template>
-  </div>
+  </SheetTab>
 </template>
 
 <style scoped>
-.change-notice {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--space-4);
-  padding: var(--space-4);
-  border: var(--border-width) solid var(--line-strong);
-  border-radius: var(--radius-md);
-}
 .change-preview {
   display: flex;
+  min-width: 0;
   flex-direction: column;
   gap: var(--space-3);
   padding: var(--space-5);
@@ -645,116 +685,16 @@ async function reviewChanges(): Promise<void> {
 }
 .review-end {
   display: block;
-  min-height: 1px;
   width: 1px;
+  min-height: 1px;
 }
-
-.own-instructions {
+.asks {
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
-  /* 🔴 **`min-width: 0`, and it is the whole of what keeps a pasted operating model inside the
-     sheet.** ⛔ A flex item's `min-width` defaults to `auto`, which is its CONTENT — so one long
-     unbroken line pushes this box wider than the column it sits in and the sheet behind it scrolls
-     sideways. ⚠️ Found by `own-instructions.dom.test.ts`, not by reading: SSR has no layout, and
-     this is exactly the class of defect `083` exists for. */
-  min-width: 0;
 }
-
-/* 🔴 **688 · O1 — the agent's sheet draws this component, and its scoped rules reach none of it.**
-   ⛔ `CapabilitiesSheet`'s `.identity-note` and `.sheet-state` are scoped to that sheet: they reach
-   this component's ROOT and no element inside it, so every note, *Reading…* and error below was
-   drawn in the browser's default ink, size and margins (`685` O1, photographed). ⚑ **Spelled here,
-   as `AgentModelChoice` spells them for the same reason**, so they draw in the sheet's own
-   registers. */
-.own-instructions h3 {
-  margin: 0;
-  /* ⚑ The sheet's LABEL register — `.provider-row > span` (*Runs on*) and `.agent-model-label`
-     (*Model and effort*), the two sections above this one on the same sheet. */
-  color: var(--muted);
-  font-size: var(--type-caption);
-  font-weight: var(--fw-normal);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-
-.identity-note {
-  margin: 0;
-  color: var(--muted);
-  font-size: var(--type-caption);
-  line-height: 1.5;
-}
-
-/* No `padding: var(--space-9)` here: that is the whole sheet's loading state, and this line sits
-   inside one section. */
-.sheet-state {
-  margin: 0;
-}
-
-.sheet-state .icon {
-  width: 14px;
-  height: 14px;
-  flex: none;
-}
-
-.own-instructions-text {
-  width: 100%;
-  box-sizing: border-box;
-  font: inherit;
-  padding: var(--space-3);
-  border: var(--border-width) solid var(--line);
-  border-radius: var(--radius-md);
-  background: var(--panel-2);
-  color: var(--text);
-  resize: vertical;
-}
-
-.own-instructions-controls {
-  display: flex;
-  gap: var(--space-3);
-}
-
-.asks,
-.versions {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.version {
-  border: var(--border-width) solid var(--line);
-  border-radius: var(--radius-md);
-  padding: var(--space-3);
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  min-width: 0;
-}
-
-.version-head,
-.version-said {
-  margin: 0;
-  font-size: var(--type-caption);
-  /* ⚑ **A reasoning a model wrote has no line breaks in it** — `overflow-wrap` is what makes a
-     long one wrap rather than widen the box it is in. */
-  overflow-wrap: anywhere;
-}
-
-/* ⛔ **`pre-wrap` and its own scroll**, because a person's rules are prose with newlines and a
-   pasted operating model is long — and the page body must never scroll sideways. */
 .version-text {
-  margin: 0;
-  padding: var(--space-2);
-  max-height: 200px;
-  overflow: auto;
-  white-space: pre-wrap;
-  font: inherit;
-  background: var(--code-bg);
-  border-radius: var(--radius-sm);
+  padding-left: var(--space-6);
+  border-left: var(--border-accent-width) solid var(--line-strong);
 }
 </style>
-
-<style scoped src="./sheet-field-presentation.css"></style>

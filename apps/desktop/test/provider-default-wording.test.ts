@@ -7,7 +7,6 @@ import {
 import { aChoiceInWords, whatAModelChoiceReaches } from '../src/shared/model-choice'
 import {
   aChoiceForAnotherProviderSays,
-  heldReachesSays,
   whatAProviderPressWouldClear,
   whatTheProviderPressCleared,
 } from '../src/renderer/src/lib/agent-model-choice'
@@ -20,7 +19,7 @@ it.each(['claude', 'codex'] as const)(
   'explains new gives and existing work after a %s default change',
   (provider) => {
     const said = providerTakesEffectNextTime()
-    expect(said, provider).toBe('For new conversations only.')
+    expect(said, provider).toBe('Changes apply to new conversations.')
   },
 )
 
@@ -34,8 +33,6 @@ it('distinguishes absent native presentation context from explicit unread select
   expect(whatAModelChoiceReaches(held)).toContain('on Claude')
   expect(whatAModelChoiceReaches(held, {})).toContain('on the provider')
   expect(whatAModelChoiceReaches(held, names)).toContain('on Fern')
-  expect(heldReachesSays(held, 'claude', names)).toBe(whatAModelChoiceReaches(held, names))
-  expect(heldReachesSays(held, 'codex', names)).toBeNull()
   expect(aChoiceForAnotherProviderSays(held, 'codex', names)).toContain(
     'This model is for Fern; unused. Clear it.',
   )
@@ -61,7 +58,7 @@ it('uses supplied counted names and keeps no-provider and service branches intac
   expect(noProviderSavedSays({ provider: 'claude', from: 'its-conversations' }, names)).toBe(
     'Not saved: its conversations ran on Fern',
   )
-  expect(providerTakesEffectNextTime()).toBe('For new conversations only.')
+  expect(providerTakesEffectNextTime()).toBe('Changes apply to new conversations.')
   expect(providerTakesEffectNextTime(true)).toMatch(/^New work shares one service conversation/)
   expect(counts).toEqual({ claude: 2, codex: 1 })
 })

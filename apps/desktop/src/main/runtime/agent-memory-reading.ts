@@ -1,6 +1,6 @@
 /** What an agent has written down, under every provider's home, and which of its files may be amended. */
 import { isInside as within } from '@brobot2/shared/paths'
-import { existsSync } from 'node:fs'
+import { existsSync, statSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { SUPPORTED_PROVIDERS, type Provider } from '@brobot2/shared'
 import { providerKnowledge } from '../providers/index'
@@ -127,6 +127,7 @@ export function readAgentMemoryPaged(
     const entries: AgentMemoryEntry[] = paged.memory.map((item) => ({
       ...item,
       amendable: amendable(item.path, item.link, root),
+      ...modified(item.path),
     }))
     const state = stateOf(entries, paged)
     // ⚑ A page asked past the last topic file or note of a store that holds some is not a store
@@ -143,6 +144,11 @@ export function readAgentMemoryPaged(
     }
   })
   return { stores, readAt }
+}
+
+function modified(path: string): { modifiedAt?: number } {
+  const stats = statSync(path, { throwIfNoEntry: false })
+  return stats === undefined ? {} : { modifiedAt: stats.mtimeMs }
 }
 
 /**
@@ -180,6 +186,7 @@ function storeFor(
   const entries: AgentMemoryEntry[] = read.memory.map((item) => ({
     ...item,
     amendable: amendable(item.path, item.link, root),
+    ...modified(item.path),
   }))
   // ⚑ **W4.177 — and, as a page would say it, how many there are and where the next page starts**:
   // this read lists the store's fixed files and its first topic files or notes, as page one does.
@@ -201,7 +208,7 @@ function storeFor(
  *
  * ⚠️ **`unreadable` is asked BEFORE `nothing-written`**, and the order is the whole point: a store
  * whose every file was declined has an empty list, and answering *"hasn't written anything down
- * yet"* about it would be a wall of refusals rendering as an empty state — which is `MEMORY_STORE_IS`'
+ * yet"* about it would be a wall of refusals rendering as an empty state, which the store states'
  * own argument, enforced here rather than left to a reader.
  */
 function stateOf(

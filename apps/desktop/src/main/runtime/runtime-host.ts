@@ -640,6 +640,7 @@ import type {
 import { howTheRulesBegin } from '../../shared/own-instructions'
 import {
   type OwnNotesWrite,
+  type OwnNoteWrite,
   type OwnNotesReading,
   type OwnNotesReceipt,
   type AgentOwnNotesReading,
@@ -11987,13 +11988,14 @@ export class RuntimeHost implements LiveHost {
     me: string,
     about: string | undefined,
     by: Caller,
+    title?: string,
   ): Promise<AgentOwnNotesOutcome<AgentOwnNotesReading>> {
-    return this.agentBookAndModels.readOwnNotes(me, about, by)
+    return this.agentBookAndModels.readOwnNotes(me, about, by, title)
   }
 
   writeOwnNotes(
     me: string,
-    said: OwnNotesWrite,
+    said: OwnNoteWrite,
     by: Caller,
   ): Promise<AgentOwnNotesOutcome<OwnNotesReceipt>> {
     return this.agentBookAndModels.writeOwnNotes(me, said, by)

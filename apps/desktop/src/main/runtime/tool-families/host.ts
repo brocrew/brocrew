@@ -42,11 +42,7 @@ import type {
   UpdateWorkOutcome,
   WaitOnAsked,
 } from '../host-split/host-command-contracts'
-import type {
-  AgentOwnNotesReading,
-  OwnNotesReceipt,
-  OwnNotesWrite,
-} from '../../../shared/own-notes'
+import type { AgentOwnNotesReading, OwnNotesReceipt, OwnNoteWrite } from '../../../shared/own-notes'
 import type {
   AgentRulesReading,
   AgentRulesReceipt,
@@ -307,10 +303,11 @@ export interface AgentToolHost {
     me: string,
     about: string | undefined,
     by: Caller,
+    title?: string,
   ): Promise<AgentOwnNotesOutcome<AgentOwnNotesReading>>
   writeOwnNotes(
     me: string,
-    said: OwnNotesWrite,
+    said: OwnNoteWrite,
     by: Caller,
   ): Promise<AgentOwnNotesOutcome<OwnNotesReceipt>>
   readAgentRules(

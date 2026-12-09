@@ -2,11 +2,10 @@
 import ProviderLabel from './ProviderLabel.vue'
 import { readableError } from '../lib/session-record'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { didIt } from '../../../shared/who-did-it'
 import type { Provider } from '@brobot2/shared'
 import { useClientApi } from '../client-provider/injection'
 import {
-  AMENDMENT_MEANS,
-  MEMORY_STORE_IS,
   REFUSAL_MEANS,
   type AgentMemoryEntry,
   type AgentMemoryReading,
@@ -14,18 +13,22 @@ import {
   type MemoryAmendment,
   type MemoryChecked,
 } from '../../../shared/agent-memory'
-import { fullTime } from '../lib/clock'
-import { didIt } from '../../../shared/who-did-it'
+import { shortStamp } from '../lib/clock'
+import { memoryWords } from '../lib/memory-words'
+import { pathTail } from '../../../shared/path-tail'
+import MarkdownWords from './MarkdownWords.vue'
+import SheetEntry from './SheetEntry.vue'
+import SheetTab from './SheetTab.vue'
 
-const props = defineProps<{ profileSlug: string }>()
+const props = defineProps<{ profileSlug: string; active: boolean }>()
 const client = useClientApi()
 const api = computed(() => client.agents)
 const reading = ref<AgentMemoryReading | null>(null)
 const loading = ref(false)
 const busy = ref(false)
 const error = ref<string | null>(null)
-const afters = ref<Partial<Record<Provider, string | null>>>({})
-const storeReadAt = ref<Partial<Record<Provider, number>>>({})
+const view = ref<'memory' | 'history'>('memory')
+const opened = ref<string | null>(null)
 const replacement = ref('')
 const replacementBytes = computed(() => new TextEncoder().encode(replacement.value).byteLength)
 type Preview =
@@ -52,10 +55,6 @@ const blocked = computed(
 
 function accept(value: AgentMemoryReading) {
   reading.value = value
-  afters.value = {}
-  storeReadAt.value = Object.fromEntries(
-    value.stores.map((store) => [store.provider, value.readAt]),
-  )
 }
 async function read(provider?: Provider, after?: string) {
   const generation = epoch
@@ -74,18 +73,18 @@ async function read(provider?: Provider, after?: string) {
     if (provider && reading.value) {
       const selected = value.stores.find((store) => store.provider === provider)
       if (!selected) throw new Error('store unavailable')
+      // The next page joins what is shown.
       reading.value = {
         ...value,
         stores: reading.value.stores.map((store) =>
-          store.provider === provider ? selected : store,
+          store.provider === provider
+            ? { ...selected, entries: [...store.entries, ...selected.entries] }
+            : store,
         ),
       }
-      afters.value = { ...afters.value, [provider]: after ?? null }
-      storeReadAt.value = { ...storeReadAt.value, [provider]: value.readAt }
     } else accept(value)
   } catch {
-    if (generation === epoch && sequence === request)
-      error.value = "Memory couldn't be read. Try again."
+    if (generation === epoch && sequence === request) error.value = "Couldn't load memory."
   } finally {
     if (generation === epoch && sequence === request) loading.value = false
   }
@@ -96,8 +95,8 @@ watch(
     epoch++
     request++
     reading.value = null
-    storeReadAt.value = {}
-    afters.value = {}
+    view.value = 'memory'
+    opened.value = null
     preview.value = null
     replacement.value = ''
     busy.value = false
@@ -193,109 +192,246 @@ async function confirm() {
     if (generation === epoch) busy.value = false
   }
 }
-function action(one: MemoryAmendment) {
-  if (one.by.who === 'a-person') return AMENDMENT_MEANS[one.act]
-  const labels: Record<MemoryAmendment['act'], string> = {
-    removed: 'Entry removed',
-    corrected: 'Entry replaced',
-    restored: 'Entry restored',
-  }
-  return labels[one.act]
-}
+// Files change outside the window, so opening the tab reads them again.
+watch(
+  () => props.active,
+  (active) => {
+    if (active && !preview.value && !busy.value) void read()
+  },
+)
 function outcome(one: MemoryAmendment) {
-  if (one.outcome === undefined) return 'Completed; no observation was kept.'
+  if (one.outcome === undefined || one.outcome === 'done') return ''
   return {
     pending: 'This change needs checking.',
-    done: 'Completed.',
     partial: 'This change only partly finished.',
     unchanged: 'Nothing changed.',
   }[one.outcome]
 }
+function done(one: MemoryAmendment) {
+  const who =
+    one.by.who === 'a-person' ? 'You' : one.by.who === 'the-app-itself' ? 'BroCrew' : didIt(one.by)
+  const act = { removed: 'removed', corrected: 'edited', restored: 'restored' }[one.act]
+  return `${who} ${act} ${pathTail(one.entry)}`
+}
+/** Each provider's entries with the index last, where there is anything to say about it. */
+const stores = computed(() =>
+  (reading.value?.stores ?? [])
+    .map((store) => ({
+      ...store,
+      rows: store.entries
+        .map((entry) => ({ entry, key: `${store.provider}/${entry.path}`, ...memoryWords(entry) }))
+        .sort((a, b) => Number(a.index) - Number(b.index)),
+    }))
+    .filter((store) => store.rows.length > 0 || store.refused.length > 0),
+)
+function toggle(key: string) {
+  if (busy.value) return
+  preview.value = null
+  opened.value = opened.value === key ? null : key
+}
+function showHistory(show: boolean) {
+  if (busy.value) return
+  preview.value = null
+  opened.value = null
+  view.value = show ? 'history' : 'memory'
+}
+const changing = (entry: AgentMemoryEntry, kind: 'removed' | 'corrected') =>
+  preview.value?.kind === kind && preview.value.entry === entry.path
+const undoing = (one: MemoryAmendment) =>
+  preview.value?.kind === 'undo' && preview.value.source.id === one.id
 </script>
 
 <template>
-  <section class="memory-book" data-cy="memory-book">
-    <div class="actions">
-      <h3>Memory</h3>
+  <SheetTab class="memory-book" data-cy="memory-book">
+    <p v-if="loading && !reading" role="status">Reading memory…</p>
+    <div v-if="error" class="notice">
+      <p role="alert" data-cy="memory-error">{{ error }}</p>
       <button type="button" :disabled="busy || loading" data-cy="memory-reload" @click="read()">
-        Read again
+        Try again
       </button>
     </div>
-    <p class="note">Saved memory now; running conversations keep their loaded copy.</p>
-    <p v-if="loading" role="status">Reading memory…</p>
-    <p v-if="error" role="alert" data-cy="memory-error">{{ error }}</p>
     <template v-if="reading">
       <p v-if="reading.changing" role="status">A change to this memory is still running.</p>
       <div v-if="reading.needsChecking" class="notice" data-cy="memory-needs-checking">
-        <p>Memory change unfinished. Check it before continuing.</p>
-        <button
-          type="button"
-          :disabled="busy || loading || reading.changing"
-          data-cy="memory-check"
-          @click="check"
-        >
-          Check interrupted change
-        </button>
-      </div>
-      <section
-        v-for="store in reading.stores"
-        :key="store.provider"
-        :data-cy="`memory-store-${store.provider}`"
-        class="store"
-      >
-        <h4><ProviderLabel :provider="store.provider" /></h4>
-        <p class="note">
-          {{
-            MEMORY_STORE_IS[store.state].charAt(0).toUpperCase() +
-            MEMORY_STORE_IS[store.state].slice(1)
-          }}
-        </p>
-        <p v-if="storeReadAt[store.provider] !== undefined" class="note">
-          Read {{ fullTime(storeReadAt[store.provider]!) }}
-        </p>
-        <p v-if="store.dir" class="path">{{ store.dir }}</p>
-        <p v-if="store.total !== undefined" class="note">
-          {{ store.entries.length }} shown of {{ store.total }} entries
-        </p>
-        <article v-for="entry in store.entries" :key="entry.path" data-cy="memory-entry">
-          <h5 class="path">{{ entry.path }}</h5>
-          <pre data-cy="memory-text">{{ entry.text }}</pre>
-          <p v-if="entry.truncated || entry.bytes > 65536" class="note">
-            This entry is incomplete or too large to change here.
-          </p>
-          <p v-else-if="!entry.amendable" class="note">This entry can only be read here.</p>
-          <div v-else class="actions">
-            <button
-              type="button"
-              :disabled="blocked"
-              data-cy="memory-correct"
-              @click="edit(store.provider, entry, 'corrected')"
-            >
-              Correct
-            </button>
-            <button
-              type="button"
-              :disabled="blocked"
-              data-cy="memory-remove"
-              @click="edit(store.provider, entry, 'removed')"
-            >
-              Remove
-            </button>
-          </div>
-        </article>
-        <p v-for="(refused, i) in store.refused" :key="i" class="note">
-          {{ refused.path }} · {{ refused.reason }}
-        </p>
-        <div class="actions">
+        <template v-if="preview?.kind === 'check'">
+          <p>Record memory as it is now? Nothing is restored.</p>
           <button
-            v-if="(afters[store.provider] ?? null) !== null"
             type="button"
-            :disabled="busy || loading || preview !== null"
-            :data-cy="`memory-first-${store.provider}`"
-            @click="read(store.provider)"
+            class="primary"
+            :disabled="busy"
+            data-cy="memory-confirm"
+            @click="confirm"
           >
-            First page
+            Record
           </button>
+          <button type="button" :disabled="busy" data-cy="memory-cancel" @click="preview = null">
+            Cancel
+          </button>
+        </template>
+        <template v-else>
+          <p>A change didn't finish.</p>
+          <button
+            type="button"
+            :disabled="busy || loading || reading.changing"
+            data-cy="memory-check"
+            @click="check"
+          >
+            Check
+          </button>
+        </template>
+      </div>
+
+      <template v-if="view === 'history'">
+        <h3>Changes</h3>
+        <p v-if="reading.amendments.length === 0" class="hint">No changes yet.</p>
+        <ul class="rows" data-cy="memory-history">
+          <SheetEntry
+            v-for="row in reading.amendments"
+            :key="row.id"
+            :title="done(row)"
+            :meta="shortStamp(row.at)"
+            :line="outcome(row)"
+            :open="opened === row.id"
+            data-cy="memory-history-row"
+            @toggle="toggle(row.id)"
+          >
+            <p v-if="outcome(row)">{{ outcome(row) }}</p>
+            <p class="hint"><ProviderLabel :provider="row.provider" /></p>
+            <p class="label">Before</p>
+            <pre>{{ row.textBefore ?? 'No entry' }}</pre>
+            <p class="label">After</p>
+            <pre>{{ row.textAfter ?? 'No entry' }}</pre>
+            <template v-if="canUndo(row)" #actions>
+              <template v-if="undoing(row)">
+                <span>Put the earlier text back?</span>
+                <button
+                  type="button"
+                  class="primary"
+                  :disabled="busy"
+                  data-cy="memory-confirm"
+                  @click="confirm"
+                >
+                  Undo
+                </button>
+                <button
+                  type="button"
+                  :disabled="busy"
+                  data-cy="memory-cancel"
+                  @click="preview = null"
+                >
+                  Cancel
+                </button>
+              </template>
+              <button v-else type="button" data-cy="memory-undo" @click="undo(row)">
+                Undo this change
+              </button>
+            </template>
+          </SheetEntry>
+        </ul>
+      </template>
+
+      <template v-else>
+        <p v-if="stores.length === 0" class="hint" data-cy="memory-empty">Nothing saved yet.</p>
+        <section
+          v-for="store in stores"
+          :key="store.provider"
+          :data-cy="`memory-store-${store.provider}`"
+          class="store"
+        >
+          <h3><ProviderLabel :provider="store.provider" /></h3>
+          <ul class="rows">
+            <SheetEntry
+              v-for="row in store.rows"
+              :key="row.key"
+              :title="row.title"
+              :meta="shortStamp(row.entry.modifiedAt)"
+              :line="row.line"
+              :open="opened === row.key"
+              data-cy="memory-entry"
+              @toggle="toggle(row.key)"
+            >
+              <template v-if="changing(row.entry, 'corrected')">
+                <textarea
+                  v-model="replacement"
+                  :disabled="busy"
+                  :aria-label="row.title"
+                  data-cy="memory-replacement"
+                  rows="10"
+                ></textarea>
+                <p v-if="replacementBytes > 65536" class="hint">Too long to save.</p>
+              </template>
+              <MarkdownWords v-else data-cy="memory-text" :text="row.body" />
+              <p v-if="row.entry.truncated || row.entry.bytes > 65536" class="hint">
+                Too large to change here.
+              </p>
+              <p v-else-if="!row.entry.amendable" class="hint">Read-only.</p>
+              <template
+                v-if="row.entry.amendable && !row.entry.truncated && row.entry.bytes <= 65536"
+                #actions
+              >
+                <template v-if="changing(row.entry, 'corrected')">
+                  <button
+                    type="button"
+                    class="primary"
+                    :disabled="busy || replacement === row.entry.text || replacementBytes > 65536"
+                    data-cy="memory-confirm"
+                    @click="confirm"
+                  >
+                    Save
+                  </button>
+                  <button
+                    type="button"
+                    :disabled="busy"
+                    data-cy="memory-cancel"
+                    @click="preview = null"
+                  >
+                    Cancel
+                  </button>
+                </template>
+                <template v-else-if="changing(row.entry, 'removed')">
+                  <span>Remove this entry?</span>
+                  <button
+                    type="button"
+                    class="danger"
+                    :disabled="busy"
+                    data-cy="memory-confirm"
+                    @click="confirm"
+                  >
+                    Remove
+                  </button>
+                  <button
+                    type="button"
+                    :disabled="busy"
+                    data-cy="memory-cancel"
+                    @click="preview = null"
+                  >
+                    Cancel
+                  </button>
+                </template>
+                <template v-else>
+                  <button
+                    type="button"
+                    :disabled="blocked"
+                    data-cy="memory-correct"
+                    @click="edit(store.provider, row.entry, 'corrected')"
+                  >
+                    Edit
+                  </button>
+                  <button
+                    type="button"
+                    :disabled="blocked"
+                    data-cy="memory-remove"
+                    @click="edit(store.provider, row.entry, 'removed')"
+                  >
+                    Remove
+                  </button>
+                </template>
+              </template>
+            </SheetEntry>
+          </ul>
+          <p v-for="(refused, i) in store.refused" :key="i" class="hint">
+            {{ pathTail(refused.path) }}: {{ refused.reason }}
+          </p>
           <button
             v-if="store.nextAfter !== undefined && store.nextAfter !== null"
             type="button"
@@ -303,182 +439,43 @@ function outcome(one: MemoryAmendment) {
             :data-cy="`memory-next-${store.provider}`"
             @click="read(store.provider, store.nextAfter)"
           >
-            Next page
+            Show more
           </button>
-        </div>
-      </section>
-      <section v-if="reading.amendments.length" class="history" data-cy="memory-history">
-        <h4>Change history</h4>
-        <article v-for="row in reading.amendments" :key="row.id" data-cy="memory-history-row">
-          <p>{{ action(row) }} · {{ fullTime(row.at) }}</p>
-          <p class="note">Done by: {{ didIt(row.by) }}</p>
-          <p class="path"><ProviderLabel :provider="row.provider" /> · {{ row.entry }}</p>
-          <p>{{ outcome(row) }}</p>
-          <p v-if="row.settlement?.by.who === 'the-app-itself'">
-            The app recorded what it found after an interruption.
-          </p>
-          <p v-else-if="row.settlement">A person recorded what was found.</p>
-          <p v-else-if="row.outcome !== 'pending'">Not known who recorded this.</p>
-          <details>
-            <summary>Saved before and after</summary>
-            <strong>Before</strong>
-            <pre>{{ row.textBefore ?? 'No entry' }}</pre>
-            <strong>Planned change</strong>
-            <pre>{{ row.textAfter ?? 'No entry' }}</pre>
-          </details>
-          <button v-if="canUndo(row)" type="button" data-cy="memory-undo" @click="undo(row)">
-            Undo this change
-          </button>
-        </article>
-      </section>
+        </section>
+      </template>
     </template>
-    <section v-if="preview" class="confirmation" data-cy="memory-confirmation">
-      <template v-if="preview.kind === 'removed' || preview.kind === 'corrected'">
-        <h4>{{ preview.kind === 'removed' ? 'Remove this entry?' : 'Replace this entry?' }}</h4>
-        <p class="path"><ProviderLabel :provider="preview.provider" /> · {{ preview.entry }}</p>
-        <strong>Before</strong>
-        <pre data-cy="memory-confirm-before">{{ preview.before }}</pre>
-        <template v-if="preview.kind === 'corrected'"
-          ><label for="memory-replacement">Your replacement</label
-          ><textarea
-            id="memory-replacement"
-            v-model="replacement"
-            :disabled="busy"
-            data-cy="memory-replacement"
-            rows="8"
-          ></textarea>
-          <p class="note">{{ replacementBytes }} of 65536 bytes</p></template
-        >
-        <p>Undo is available while this entry stays unchanged.</p>
-      </template>
-      <template v-else-if="preview.kind === 'undo'"
-        ><h4>Undo this change?</h4>
-        <p class="path">{{ preview.source.entry }}</p>
-        <strong>Restore this saved text</strong>
-        <pre>{{ preview.source.textBefore ?? 'No entry' }}</pre>
-      </template>
-      <template v-else
-        ><h4>Check interrupted change?</h4>
-        <p>Records current memory; doesn't restore or delete it.</p></template
+
+    <template v-if="reading" #actions>
+      <button
+        v-if="view === 'history'"
+        type="button"
+        class="start"
+        data-cy="memory-back"
+        @click="showHistory(false)"
       >
-      <div class="actions">
-        <button
-          type="button"
-          :disabled="
-            busy ||
-            (preview.kind === 'corrected' &&
-              (replacement === preview.before || replacementBytes > 65536))
-          "
-          data-cy="memory-confirm"
-          @click="confirm"
-        >
-          {{
-            preview.kind === 'corrected'
-              ? 'Replace'
-              : preview.kind === 'removed'
-                ? 'Remove'
-                : preview.kind === 'undo'
-                  ? 'Undo'
-                  : 'Record'
-          }}</button
-        ><button type="button" :disabled="busy" data-cy="memory-cancel" @click="preview = null">
-          Cancel
-        </button>
-      </div>
-    </section>
-  </section>
+        ‹ Back
+      </button>
+      <button
+        v-else
+        type="button"
+        class="start"
+        data-cy="memory-show-history"
+        @click="showHistory(true)"
+      >
+        History
+      </button>
+    </template>
+  </SheetTab>
 </template>
 
 <style scoped>
-.memory-book {
-  display: flex;
-  width: 100%;
-  min-width: 0;
-  flex-direction: column;
-  gap: var(--space-5);
-}
-h3,
-h4,
-h5,
-p {
-  margin: 0;
-}
-h4 {
-  font-size: var(--type-body);
-}
-h5 {
-  font-size: var(--type-small);
-}
-.actions {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--space-4);
-}
-.actions h3 {
-  flex: 1;
-}
-.store,
-article,
-.history,
-.confirmation {
+.store {
   display: flex;
   min-width: 0;
   flex-direction: column;
-  gap: var(--space-4);
-}
-.store,
-.history,
-.confirmation {
-  padding-top: var(--space-5);
-  border-top: var(--border-width) solid var(--line);
-}
-article {
-  padding: var(--space-5);
-  border: var(--border-width) solid var(--line);
-  border-radius: var(--radius-md);
-}
-.note {
-  color: var(--muted);
-  font-size: var(--type-small);
-}
-.path {
-  overflow-wrap: anywhere;
-  font-family: var(--font-mono);
-  font-size: var(--type-small);
-}
-pre,
-textarea {
-  max-width: 100%;
-  min-width: 0;
-  padding: var(--space-4);
-  background: var(--panel-2);
-  color: var(--text);
-  font-family: var(--font-mono);
-  font-size: var(--type-small);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-pre {
-  max-height: 360px;
-  overflow-y: auto;
-  margin: 0;
 }
 textarea {
-  width: 100%;
-  border: var(--border-width) solid var(--line);
-  border-radius: var(--radius-sm);
-}
-button {
-  padding: var(--space-2) var(--space-4);
-  border: var(--border-width) solid var(--line-strong);
-  border-radius: var(--radius-sm);
-  background: var(--panel-2);
-  color: var(--text);
-  cursor: pointer;
-}
-button:disabled {
-  opacity: 0.5;
-  cursor: default;
+  font-family: var(--font-mono);
+  font-size: var(--type-small);
 }
 </style>

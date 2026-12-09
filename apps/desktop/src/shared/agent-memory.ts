@@ -19,15 +19,6 @@ import type { ActedBy } from './who-did-it'
 export type MemoryStoreState =
   'no-home' | 'nothing-written' | 'unreadable' | 'read' | 'past-the-last-page'
 
-/** What each state means, in a person's words. */
-export const MEMORY_STORE_IS: Readonly<Record<MemoryStoreState, string>> = {
-  'no-home': 'this agent has never run on this provider, so there is no store to read',
-  'nothing-written': 'this agent hasn’t written anything down yet',
-  unreadable: 'this store is here and this app could not read it — the reasons are listed',
-  read: 'what this agent has written down',
-  'past-the-last-page': 'this page starts after the last entry this agent has written down',
-}
-
 /** What a person did to one entry. */
 export const MEMORY_AMENDMENT = ['removed', 'corrected', 'restored'] as const
 
@@ -38,17 +29,12 @@ export type MemoryEditAct = (typeof MEMORY_EDIT)[number]
 /** One of {@link MEMORY_AMENDMENT}. */
 export type MemoryAmendmentAct = (typeof MEMORY_AMENDMENT)[number]
 
-/** Describes the edit; the amendment records its actor separately. */
-export const AMENDMENT_MEANS: Readonly<Record<MemoryAmendmentAct, string>> = {
-  removed: 'this entry was taken out of the agent’s memory',
-  corrected: 'the text of this entry was replaced',
-  restored: 'this entry was brought back from its saved copy',
-}
-
 /** One entry in an agent's memory store. */
 export interface AgentMemoryEntry extends InjectedInstruction {
   /** `false` when the entry's real file is outside the managed provider-homes root. */
   readonly amendable: boolean
+  /** When the file last changed; absent when it could not be asked. */
+  readonly modifiedAt?: number
 }
 
 /**

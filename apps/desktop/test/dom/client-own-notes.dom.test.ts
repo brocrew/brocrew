@@ -6,7 +6,8 @@ import { desktopClient } from '../lib/desktop-client'
 import type { ClientSessionApi } from '../../src/shared/client-session-api'
 import type { OwnNotesReading, OwnNotesVersion } from '../../src/shared/own-notes'
 import type { RuntimeBridge } from '../../src/shared/runtime-ipc'
-import { mount, unmountAll } from './harness'
+import { mount, unmountAll, type Mounted } from './harness'
+import { openChange } from './notes-history-open.fixture'
 
 afterEach(() => {
   unmountAll()
@@ -106,6 +107,15 @@ async function edit(element: HTMLElement, value: string) {
   await nextTick()
 }
 
+/** Press the one note open and then its Edit. */
+async function startEdit(view: Mounted) {
+  await vi.waitFor(() => expect(view.host.querySelector('[data-cy="own-note"]')).not.toBeNull())
+  view.q('own-note').querySelector<HTMLElement>('[data-cy="entry-open"]')!.click()
+  await nextTick()
+  view.q('own-notes-edit').click()
+  await nextTick()
+}
+
 describe('OwnNotes selected client', () => {
   it('uses the ancestor receiver for reads, saves, undo and visible acknowledgements', async () => {
     const f = notes()
@@ -122,15 +132,15 @@ describe('OwnNotes selected client', () => {
         throughVersion: 2,
       }),
     )
+    await startEdit(view)
     expect((view.q('own-notes-text') as HTMLTextAreaElement).value).toBe('Injected notes.')
     await edit(view.q('own-notes-text'), '  Exact replacement.\n')
-    await edit(view.q('own-notes-why'), 'Keep this correction.')
     view.q('own-notes-save').click()
     await vi.waitFor(() =>
       expect(f.transport.saveOwnNotes).toHaveBeenCalledExactlyOnceWith({
         profileId: 'quill',
-        text: '  Exact replacement.\n',
-        why: 'Keep this correction.',
+        text: '## Notes\n  Exact replacement.',
+        why: 'Edited “Notes”',
         expectedVersion: 2,
       }),
     )
@@ -140,6 +150,7 @@ describe('OwnNotes selected client', () => {
         throughVersion: 3,
       }),
     )
+    await openChange(view, 3)
     view.q('own-notes-undo').click()
     await vi.waitFor(() =>
       expect(f.transport.undoOwnNotes).toHaveBeenCalledExactlyOnceWith({
@@ -172,9 +183,7 @@ describe('OwnNotes selected client', () => {
       active.value = false
       await nextTick()
       active.value = true
-      await vi.waitFor(() =>
-        expect((view.q('own-notes-text') as HTMLTextAreaElement).value).toBe(text),
-      )
+      await vi.waitFor(() => expect(view.q('own-notes').textContent).toContain(text))
     }
     await vi.waitFor(() => expect(first.transport.agentOwnNotes).toHaveBeenCalledTimes(1))
     current.value = second
@@ -198,14 +207,11 @@ describe('OwnNotes selected client', () => {
       () => f.transport as unknown as ClientSessionApi,
       () => ({ profileSlug: 'quill', active: true }),
     )
-    await vi.waitFor(() =>
-      expect(view.host.querySelector('[data-cy="own-notes-text"]')).not.toBeNull(),
-    )
+    await startEdit(view)
     await edit(view.q('own-notes-text'), 'Keep my unfinished draft.')
-    await edit(view.q('own-notes-why'), 'Still editing.')
     view.q('own-notes-save').click()
     await vi.waitFor(() =>
-      expect(view.q('own-notes').textContent).toContain("Couldn't save. Draft kept"),
+      expect(view.q('own-notes').textContent).toContain("Couldn't save. Try again."),
     )
     expect((view.q('own-notes-text') as HTMLTextAreaElement).value).toBe(
       'Keep my unfinished draft.',
@@ -232,12 +238,11 @@ describe('OwnNotes selected client', () => {
     await vi.waitFor(() =>
       expect(f.transport.agentOwnNotes).toHaveBeenCalledWith({ profileId: 'wren' }),
     )
-    await vi.waitFor(() =>
-      expect(view.host.querySelector('[data-cy="own-notes-text"]')).not.toBeNull(),
-    )
+    await vi.waitFor(() => expect(view.host.querySelector('[data-cy="own-note"]')).not.toBeNull())
     finish({ profile: 'quill', versions: [version(9, 'Stale old profile.')] })
     await nextTick()
-    expect((view.q('own-notes-text') as HTMLTextAreaElement).value).toBe('Injected notes.')
+    expect(view.q('own-notes').textContent).toContain('Injected notes.')
+    expect(view.q('own-notes').textContent).not.toContain('Stale old profile.')
     expect(f.transport.markOwnNotesSeen.mock.calls).not.toContainEqual([
       { profileId: 'quill', throughVersion: 9 },
     ])
@@ -252,6 +257,7 @@ describe('OwnNotes selected client', () => {
       () => ({ profileSlug: 'quill', active: true }),
     )
     await vi.waitFor(() => expect(first.transport.markOwnNotesSeen).toHaveBeenCalled())
+    await startEdit(view)
     await edit(view.q('own-notes-text'), 'Unfinished local draft.')
     selected.value = second.transport
     first.publish()
@@ -269,17 +275,14 @@ describe('OwnNotes selected client', () => {
       () => f.transport as unknown as ClientSessionApi,
       () => ({ profileSlug: 'quill', active: true }),
     )
-    await vi.waitFor(() =>
-      expect(view.host.querySelector('[data-cy="own-notes-undo"]')).not.toBeNull(),
-    )
+    await vi.waitFor(() => expect(view.host.querySelector('[data-cy="own-note"]')).not.toBeNull())
+    await openChange(view, 2)
     view.q('own-notes-undo').click()
     await vi.waitFor(() =>
-      expect(view.q('own-notes').textContent).toContain(
-        "Couldn't undo. Read the latest notes and retry.",
-      ),
+      expect(view.q('own-notes').textContent).toContain("Couldn't undo. Try again."),
     )
     expect(f.transport.agentOwnNotes).toHaveBeenCalledTimes(2)
-    expect((view.q('own-notes-text') as HTMLTextAreaElement).value).toBe('Injected notes.')
+    expect(view.q('own-notes').textContent).toContain('Injected notes.')
   })
 
   it('keeps an absent capability unreadable without using the raw bridge', async () => {
@@ -288,10 +291,9 @@ describe('OwnNotes selected client', () => {
       () => ({ profileSlug: 'quill', active: true }),
     )
     await vi.waitFor(() =>
-      expect(view.q('own-notes-unreadable').textContent).toContain(
-        "Couldn't load notes. Close and reopen this sheet.",
-      ),
+      expect(view.q('own-notes-unreadable').textContent).toContain("Couldn't load notes."),
     )
+    expect(view.q('own-notes').textContent).toContain('Try again')
     expect(view.host.querySelector('[data-cy="own-notes-empty"]')).toBeNull()
     expect(raw).not.toHaveBeenCalled()
   })

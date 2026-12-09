@@ -214,8 +214,9 @@ it('names the held/default choice and the before/after clear without changing th
     ),
   )
   expect(view.q('capabilities-provider-select').textContent).toContain('Birch')
-  expect(view.q('capabilities-provider-note').textContent).toContain('For new conversations only.')
-  expect(view.q('agent-model-reaches').textContent).toContain('on Fern')
+  expect(view.q('capabilities-provider-note').textContent).toContain(
+    'Changes apply to new conversations.',
+  )
   await change(view.q('capabilities-provider-select'), 'codex')
   await vi.waitFor(() =>
     expect(f.setAgentProvider).toHaveBeenCalledExactlyOnceWith({

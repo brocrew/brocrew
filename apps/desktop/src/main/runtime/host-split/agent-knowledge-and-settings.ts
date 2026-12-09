@@ -47,7 +47,7 @@ import type { RulesAuthor } from '../../../shared/own-instructions'
 import { foldProfileName, agentIdentityRowId } from '../../../shared/identity'
 import type {
   AgentOwnNotesReading,
-  OwnNotesWrite,
+  OwnNoteWrite,
   OwnNotesReceipt,
   OwnNotesReading,
 } from '../../../shared/own-notes'
@@ -289,14 +289,15 @@ export class AgentKnowledgeAndSettings {
     me: string,
     about: string | undefined,
     by: Caller,
+    title?: string,
   ): Promise<AgentOwnNotesOutcome<AgentOwnNotesReading>> {
-    return this.host.instructionDecisions().readOwnNotes(me, about, by)
+    return this.host.instructionDecisions().readOwnNotes(me, about, by, title)
   }
 
   /** All bound conversations of one profile share this page, including its helpers. */
   writeOwnNotes(
     me: string,
-    said: OwnNotesWrite,
+    said: OwnNoteWrite,
     by: Caller,
   ): Promise<AgentOwnNotesOutcome<OwnNotesReceipt>> {
     return this.host.instructionDecisions().writeOwnNotes(me, said, by)

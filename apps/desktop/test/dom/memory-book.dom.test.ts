@@ -5,7 +5,7 @@ import MemoryBook from '../../src/renderer/src/components/MemoryBook.vue'
 import type { RuntimeBridge } from '../../src/shared/runtime-ipc'
 import type { ClientAgentApi } from '../../src/shared/client-agent-api'
 import type { AgentMemoryReading, MemoryAmendment } from '../../src/shared/agent-memory'
-import { mount, unmountAll } from './harness'
+import { mount, unmountAll, type Mounted } from './harness'
 import { throughTheClient } from './through-the-client'
 import { PROVIDER_DESCRIPTORS } from '@brobot2/shared'
 import { CLIENT_PROVIDERS } from '../../src/renderer/src/client-provider/injection'
@@ -50,11 +50,11 @@ const initial = (): AgentMemoryReading => ({
     },
     {
       provider: 'codex',
-      state: 'nothing-written',
+      state: 'read',
       dir: '/managed/quill-codex',
-      entries: [],
+      entries: [{ ...entry, path: '/managed/quill-codex/note.md', text: 'Codex note', bytes: 10 }],
       refused: [],
-      total: 0,
+      total: 1,
       nextAfter: null,
     },
   ],
@@ -113,6 +113,24 @@ function fixture(value = initial()) {
     },
   }
 }
+/** A memory entry's text and buttons exist once its row is pressed open. */
+async function expand(view: Mounted, store = 'claude') {
+  const rows = () =>
+    view.q(`memory-store-${store}`).querySelectorAll<HTMLElement>('[data-cy="entry-open"]')
+  await vi.waitFor(() => expect(rows().length).toBeGreaterThan(0))
+  rows()[0]!.click()
+  await vi.waitFor(() =>
+    expect(view.q(`memory-store-${store}`).querySelector('[data-cy="memory-text"]')).not.toBeNull(),
+  )
+}
+const rowOf = (el: HTMLElement) => el.closest('li')!
+/** The changes sit behind History; a change's buttons exist once its row is open. */
+async function openChange(view: Mounted) {
+  view.q('memory-show-history').click()
+  await vi.waitFor(() => expect(view.all('memory-history-row')).toHaveLength(1))
+  view.q('entry-open').click()
+  await nextTick()
+}
 const original = { width: window.innerWidth, height: window.innerHeight }
 afterEach(async () => {
   vi.restoreAllMocks()
@@ -144,11 +162,11 @@ async function open(value = initial()) {
   const wrapper = defineComponent({
     setup() {
       provide(CLIENT_PROVIDERS, client)
-      return () => h(MemoryBook, { profileSlug: profile.value })
+      return () => h(MemoryBook, { profileSlug: profile.value, active: true })
     },
   })
   const view = mount(wrapper, {}, { width: 780, height: 1000 })
-  await vi.waitFor(() => expect(view.host.querySelector('[data-cy="memory-text"]')).not.toBeNull())
+  await vi.waitFor(() => expect(view.host.querySelector('[data-cy="memory-entry"]')).not.toBeNull())
   return { ...parts, view, profile }
 }
 
@@ -181,11 +199,16 @@ describe('memory in the agent book', () => {
     expect(view.q('memory-store-claude').textContent).toContain('Original note')
     expect(view.q('memory-store-codex').textContent).toContain('Codex')
     expect(view.q('memory-store-codex').textContent).toContain('Codex note')
+    await expand(view, 'codex')
     view
       .q('memory-store-codex')
       .querySelector<HTMLButtonElement>('[data-cy="memory-remove"]')!
       .click()
-    await vi.waitFor(() => expect(view.q('memory-confirm-before').textContent).toBe('Codex note'))
+    await vi.waitFor(() => expect(view.all('memory-confirm')).toHaveLength(1))
+    expect(rowOf(view.q('memory-confirm')).textContent).toContain('Remove this entry?')
+    expect(view.q('memory-store-codex').querySelector('[data-cy="memory-text"]')!.textContent).toBe(
+      'Codex note',
+    )
     view.q('memory-confirm').click()
     await vi.waitFor(() => expect(edits).toHaveLength(1))
     expect(edits[0]).toMatchObject({
@@ -199,16 +222,14 @@ describe('memory in the agent book', () => {
 
   it('confirms a deletion with the hash of the exact displayed text', async () => {
     const { view, edits } = await open()
-    expect(view.q('memory-store-claude').querySelector('h4')?.textContent).toBe('Claude')
-    expect(view.q('memory-store-codex').querySelector('h4')?.textContent).toBe('Codex')
-    expect(view.q('memory-store-claude').querySelector('.note')?.textContent?.trim()).toBe(
-      'What this agent has written down',
-    )
+    expect(view.q('memory-store-claude').querySelector('h3')?.textContent).toBe('Claude')
+    expect(view.q('memory-store-codex').querySelector('h3')?.textContent).toBe('Codex')
+    await expand(view)
     view.q('memory-remove').click()
     expect(edits).toEqual([])
-    await vi.waitFor(() =>
-      expect(view.q('memory-confirm-before').textContent).toBe('Original note'),
-    )
+    await vi.waitFor(() => expect(view.all('memory-confirm')).toHaveLength(1))
+    expect(rowOf(view.q('memory-confirm')).textContent).toContain('Remove this entry?')
+    expect(view.q('memory-text').textContent).toBe('Original note')
     view.q('memory-confirm').click()
     await vi.waitFor(() => expect(edits).toHaveLength(1))
     expect(edits[0]).toEqual({
@@ -221,6 +242,7 @@ describe('memory in the agent book', () => {
   })
   it('shows the old text while a person writes a replacement and asks before saving', async () => {
     const { view, edits } = await open()
+    await expand(view)
     view.q('memory-correct').click()
     await vi.waitFor(() =>
       expect(view.host.querySelector('[data-cy="memory-replacement"]')).not.toBeNull(),
@@ -244,8 +266,11 @@ describe('memory in the agent book', () => {
     parts.bridge.amendAgentMemory = async () => {
       throw new Error(cause)
     }
-    const view = mount(throughTheClient(MemoryBook, parts.bridge), { profileSlug: 'quill' })
-    await vi.waitFor(() => expect(view.all('memory-text').length).toBeGreaterThan(0))
+    const view = mount(throughTheClient(MemoryBook, parts.bridge), {
+      profileSlug: 'quill',
+      active: true,
+    })
+    await expand(view)
     view.q('memory-remove').click()
     await vi.waitFor(() => expect(view.all('memory-confirm')).toHaveLength(1))
     view.q('memory-confirm').click()
@@ -255,10 +280,11 @@ describe('memory in the agent book', () => {
   it('does not infer that the identity disappeared from an unavailable mutation result', async () => {
     const parts = fixture()
     parts.bridge.amendAgentMemory = async () => null
-    const view = mount(throughTheClient(MemoryBook, parts.bridge), { profileSlug: 'quill' })
-    await vi.waitFor(() =>
-      expect(view.host.querySelector('[data-cy="memory-text"]')).not.toBeNull(),
-    )
+    const view = mount(throughTheClient(MemoryBook, parts.bridge), {
+      profileSlug: 'quill',
+      active: true,
+    })
+    await expand(view)
     view.q('memory-remove').click()
     await vi.waitFor(() =>
       expect(view.host.querySelector('[data-cy="memory-confirm"]')).not.toBeNull(),
@@ -279,15 +305,16 @@ describe('memory in the agent book', () => {
       amendments: [{ ...removed, by: { who: 'the-app-itself' as const } }],
     }
     const { view } = await open(value)
+    await openChange(view)
     const row = view.q('memory-history-row').textContent
-    expect(row).toContain('Entry removed')
+    expect(row).toContain('BroCrew removed note.md')
     expect(row).not.toContain('a person took this entry')
-    expect(row).toContain('Done by:')
+    expect(row).not.toContain('You removed')
   })
   it('uses only the saved source id for Undo and identifies app observation', async () => {
     const value = { ...initial(), amendments: [removed] }
     const { view, undos } = await open(value)
-    expect(view.q('memory-history').textContent).toContain('The app recorded what it found')
+    await openChange(view)
     view.q('memory-undo').click()
     await vi.waitFor(() =>
       expect(view.host.querySelector('[data-cy="memory-confirm"]')).not.toBeNull(),
@@ -305,11 +332,15 @@ describe('memory in the agent book', () => {
       ],
     }
     const { view, checks } = await open(value)
+    await expand(view)
     expect((view.q('memory-remove') as HTMLButtonElement).disabled).toBe(true)
+    await openChange(view)
     expect(view.host.querySelector('[data-cy="memory-undo"]')).toBeNull()
+    view.q('memory-back').click()
+    await nextTick()
     view.q('memory-check').click()
     await vi.waitFor(() =>
-      expect(view.q('memory-confirmation').textContent).toContain("doesn't restore or delete"),
+      expect(view.q('memory-needs-checking').textContent).toContain('Nothing is restored.'),
     )
     expect(checks).toEqual([])
     view.q('memory-confirm').click()
@@ -327,6 +358,7 @@ describe('memory in the agent book', () => {
   })
   it('shows an external change refusal instead of reporting a deletion', async () => {
     const { view, edits, refuse } = await open()
+    await expand(view)
     refuse()
     view.q('memory-remove').click()
     await vi.waitFor(() =>
@@ -349,6 +381,7 @@ describe('memory in the agent book', () => {
       })),
     }
     const { view } = await open(value)
+    await expand(view)
     expect(view.host.querySelector('[data-cy="memory-remove"]')).toBeNull()
     expect(view.host.querySelector('[data-cy="memory-correct"]')).toBeNull()
     await page.screenshot({ element: view.host, path: '__screenshots__/memory-book-preview.png' })
@@ -388,12 +421,12 @@ async function selectedMemory(name = 'Fern', late = false) {
     defineComponent({
       setup() {
         provide(CLIENT_PROVIDERS, api)
-        return () => h(MemoryBook, { profileSlug: 'quill' })
+        return () => h(MemoryBook, { profileSlug: 'quill', active: true })
       },
     }),
     {},
   )
-  await vi.waitFor(() => expect(view.host.querySelector('[data-cy="memory-text"]')).not.toBeNull())
+  await expand(view)
   await nextTick()
   return { ...parts, view, raw, transport, answer: () => release(descriptors) }
 }
@@ -401,15 +434,13 @@ async function selectedMemory(name = 'Fern', late = false) {
 it('names memory stores from the selected ancestor while preserving their content and exact change input', async () => {
   providersBridge()
   const out = await selectedMemory()
-  expect(out.view.q('memory-store-claude').querySelector('h4')?.textContent).toBe('Fern')
-  expect(out.view.q('memory-store-codex').querySelector('h4')?.textContent).toBe('Birch')
+  expect(out.view.q('memory-store-claude').querySelector('h3')?.textContent).toBe('Fern')
+  expect(out.view.q('memory-store-codex').querySelector('h3')?.textContent).toBe('Birch')
   expect(out.view.q('memory-store-claude').textContent).toContain('Original note')
-  expect(out.view.q('memory-store-claude').textContent).toContain('/managed/quill')
   expect(out.reads[0]).toEqual({ profileId: 'quill', limit: 20 })
   out.view.q('memory-remove').click()
-  await vi.waitFor(() =>
-    expect(out.view.q('memory-confirm-before').textContent).toBe('Original note'),
-  )
+  await vi.waitFor(() => expect(out.view.all('memory-confirm')).toHaveLength(1))
+  expect(out.view.q('memory-text').textContent).toBe('Original note')
   out.view.q('memory-confirm').click()
   await vi.waitFor(() => expect(out.edits).toHaveLength(1))
   expect(out.edits[0]).toEqual({
@@ -427,12 +458,12 @@ it('keeps memory content and actions available while selected names are late, th
   providersBridge()
   const out = await selectedMemory('Fern', true)
   // The names have not arrived yet: the heading says no name rather than make one up.
-  expect(out.view.q('memory-store-claude').querySelector('h4')?.textContent?.trim()).toBe('')
+  expect(out.view.q('memory-store-claude').querySelector('h3')?.textContent?.trim()).toBe('')
   expect(out.view.q('memory-store-claude').textContent).toContain('Original note')
   expect((out.view.q('memory-remove') as HTMLButtonElement).disabled).toBe(false)
   out.answer()
   await vi.waitFor(() =>
-    expect(out.view.q('memory-store-claude').querySelector('h4')?.textContent).toBe('Fern'),
+    expect(out.view.q('memory-store-claude').querySelector('h3')?.textContent).toBe('Fern'),
   )
   expect(out.transport.providerCatalogue).toHaveBeenCalledTimes(1)
   expect(out.raw).not.toHaveBeenCalled()
@@ -442,8 +473,8 @@ it('keeps two injected memory-book catalogues distinct for the same provider key
   providersBridge()
   const one = await selectedMemory('Fern')
   const two = await selectedMemory('Willow')
-  expect(one.view.q('memory-store-claude').querySelector('h4')?.textContent).toBe('Fern')
-  expect(two.view.q('memory-store-claude').querySelector('h4')?.textContent).toBe('Willow')
+  expect(one.view.q('memory-store-claude').querySelector('h3')?.textContent).toBe('Fern')
+  expect(two.view.q('memory-store-claude').querySelector('h3')?.textContent).toBe('Willow')
   expect(one.transport.providerCatalogue).toHaveBeenCalledTimes(1)
   expect(two.transport.providerCatalogue).toHaveBeenCalledTimes(1)
   expect(one.raw).not.toHaveBeenCalled()

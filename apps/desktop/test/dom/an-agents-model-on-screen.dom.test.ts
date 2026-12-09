@@ -277,8 +277,6 @@ describe('685 §1 · the control, idle — it asks no provider anything until a 
     world.held = { provider: 'claude', model: 'opus', effort: 'max' }
     const { m } = await control()
     expect(face(m)).toBe('opus · max')
-    // ⚑ **D-042 · R2's sentence** — what the agent's NEW conversations start on.
-    expect(words(m.q('agent-model-reaches'))).toBe(REACHES_ON_CLAUDE)
     expect(m.all('agent-model-clear')).toHaveLength(1)
     // ⚑ **696** · it is in force. ⚑ D-042 · the row names no list at all: `682`'s stand-in mark
     // went with the stand-in re-judge (the next case).
@@ -297,14 +295,12 @@ describe('685 §1 · the control, idle — it asks no provider anything until a 
     }
     world.held = { provider: 'claude', model: 'opus', effort: 'max' }
     const { m } = await control()
-    const idle = words(m.q('agent-model-reaches'))
-    expect(idle).toBe(REACHES_ON_CLAUDE)
     await press(m, 'model-picker-face')
     // ⚑ **696** · the picker says whose list it is, NAMED — `agentName`, never the slug.
     expect(words(m.q('model-picker-note'))).toBe('Showing BroBot’s model list.')
     // ⚑ …and with nothing changed, the words before Save are the held row's.
     expect(drafted(m)).toBe('opus')
-    expect(words(m.q('model-picker-reaches'))).toBe(idle)
+    expect(words(m.q('model-picker-reaches'))).toBe(REACHES_ON_CLAUDE)
   })
 
   // ⚑ **D-042 · re-aimed: *an effort chosen alone* is gone** — a default is a model and its effort
@@ -315,7 +311,6 @@ describe('685 §1 · the control, idle — it asks no provider anything until a 
     world.held = { provider: 'claude', model: 'haiku', effort: null }
     const { m } = await control()
     expect(face(m)).toBe('haiku')
-    expect(words(m.q('agent-model-reaches'))).toBe(REACHES_ON_CLAUDE)
     await press(m, 'model-picker-face')
     expect(efforts(m)).toEqual([])
     expect(words(m.q('model-picker-effort-none'))).toBe('“haiku” has no effort levels.')
@@ -433,7 +428,6 @@ describe('685 §2 · a choice held for ANOTHER provider', () => {
     const none = await control('codex', null)
     expect(none.m.all('agent-model-other-provider')).toHaveLength(0)
     expect(none.m.all('agent-model-not-in-force')).toHaveLength(0)
-    expect(words(none.m.q('agent-model-reaches'))).toBe(REACHES_ON_CLAUDE)
   })
 
   it('⚑ *Runs on* moving while the picker is open re-seeds it from a choice that is now its own', async () => {
@@ -553,8 +547,6 @@ describe('685 §5 · an agent that has never run, and no list', () => {
       { profileId: 'worker', provider: 'claude', model: 'opus', effort: 'high' },
     ])
     expect(face(m)).toBe('opus · high')
-    // 🔴 …and the saved row reads as §1's, whose own home answered: the same sentence, no clause.
-    expect(words(m.q('agent-model-reaches'))).toBe(REACHES_ON_CLAUDE)
   })
 
   it('⚑ `no-profile` — no list, no Take, and Cancel', async () => {

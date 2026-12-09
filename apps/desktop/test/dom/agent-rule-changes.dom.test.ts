@@ -132,7 +132,27 @@ async function open(fixture = parts()) {
   return { view, ...fixture }
 }
 
-async function edit(view: Awaited<ReturnType<typeof open>>['view'], text: string) {
+type View = Awaited<ReturnType<typeof open>>['view']
+
+/** Press a control once it is drawn. */
+async function press(view: View, cy: string) {
+  await vi.waitFor(() => expect(view.host.querySelector(`[data-cy="${cy}"]`)).not.toBeNull())
+  view.q(cy).click()
+  await nextTick()
+}
+
+/** Open the versions list, with one version's row pressed open. */
+async function openVersion(view: View, version: number) {
+  await press(view, 'own-instructions-history')
+  view
+    .q(`own-instructions-version-${version}`)
+    .querySelector<HTMLElement>('[data-cy="entry-open"]')!
+    .click()
+  await nextTick()
+}
+
+async function edit(view: View, text: string) {
+  await press(view, 'own-instructions-edit')
   const input = view.q('own-instructions-text') as HTMLTextAreaElement
   input.value = text
   input.dispatchEvent(new Event('input', { bubbles: true }))
@@ -142,19 +162,24 @@ async function edit(view: Awaited<ReturnType<typeof open>>['view'], text: string
 describe('standing rule changes in the book', () => {
   it('shows one attribution in each history header without losing the stored profile', async () => {
     const { view, writes } = await open(parts(true))
-    const current = view.q('own-instructions-version-2').querySelector('.version-head')!
-    const text = current.textContent!.replace(/\s+/g, ' ').trim()
+    await press(view, 'own-instructions-history')
+    const head = (version: number) =>
+      view
+        .q(`own-instructions-version-${version}`)
+        .querySelector<HTMLElement>('[data-cy="entry-open"]')!
+    const text = head(2).textContent!.replace(/\s+/g, ' ').trim()
     expect(text).toContain('Version 2')
-    expect(text).toContain('in force')
+    expect(text).toContain('In use')
     expect(text.match(/Planner/g)).toHaveLength(1)
     expect(text).not.toContain('changed this')
-    expect(current.querySelector('.version-author')?.getAttribute('title')).toBe('planner')
-    const earlier = view
-      .q('own-instructions-version-1')
-      .querySelector('.version-head')!.textContent!
+    const earlier = head(1).textContent!
     expect(earlier.match(/You/g)).toHaveLength(1)
     expect(earlier).not.toContain('you wrote this')
-    expect(view.q('own-instructions-restore-1').textContent?.trim()).toBe('Restore this version')
+    head(1).click()
+    await nextTick()
+    expect(view.q('own-instructions-restore-1').textContent?.trim()).toBe('Restore')
+    view.q('own-instructions-back').click()
+    await press(view, 'own-instructions-edit')
     expect(view.q('own-instructions-clear').textContent?.trim()).toBe('Remove rules')
     expect(writes).toEqual([])
   })
@@ -176,9 +201,12 @@ describe('standing rule changes in the book', () => {
       readAt: 1700000000002,
     })
     const { view } = await open(fixture)
-    const text = view.q('own-instructions-version-1').querySelector('.version-head')!.textContent!
+    await press(view, 'own-instructions-history')
+    const text = view
+      .q('own-instructions-version-1')
+      .querySelector<HTMLElement>('[data-cy="entry-open"]')!.textContent!
     expect(text.match(/Planner/g)).toHaveLength(1)
-    expect(text.match(/you approved it/g)).toHaveLength(1)
+    expect(text.match(/you approved/g)).toHaveLength(1)
   })
 
   it('saves against the exact version and text displayed', async () => {
@@ -217,19 +245,23 @@ describe('standing rule changes in the book', () => {
 
   it('undoes the latest version by its displayed number', async () => {
     const { view, undos } = await open()
+    await openVersion(view, 2)
     view.q('own-instructions-undo').click()
     await vi.waitFor(() => expect(undos).toEqual([{ profileId: 'quill', expectedVersion: 2 }]))
+    view.q('own-instructions-back').click()
     await vi.waitFor(() =>
-      expect((view.q('own-instructions-text') as HTMLTextAreaElement).value).toBe('Previous rules'),
+      expect(view.q('own-instructions-current').textContent).toContain('Previous rules'),
     )
   })
 
   it('asks before taking rules away and keeps their displayed baseline', async () => {
     const { view, writes } = await open()
-    view.q('own-instructions-clear').click()
-    await nextTick()
+    await press(view, 'own-instructions-edit')
+    await press(view, 'own-instructions-clear')
     expect(writes).toEqual([])
-    expect(view.q('own-instructions-clear-preview').textContent).toContain('Current rules')
+    expect(view.q('own-instructions-clear-confirm').parentElement!.textContent).toContain(
+      'Remove all rules?',
+    )
     view.q('own-instructions-clear-confirm').click()
     await vi.waitFor(() => expect(writes).toHaveLength(1))
     expect(writes[0]).toEqual(['quill', '', undefined, { expectedVersion: 2 }])
@@ -237,11 +269,14 @@ describe('standing rule changes in the book', () => {
 
   it('shows the before and after before restoring an older version', async () => {
     const { view, writes } = await open()
+    await openVersion(view, 1)
+    expect(view.q('own-instructions-version-1').textContent).toContain('Previous rules')
     view.q('own-instructions-restore-1').click()
     await nextTick()
     expect(writes).toEqual([])
-    expect(view.q('own-instructions-restore-preview').textContent).toContain('Current rules')
-    expect(view.q('own-instructions-restore-preview').textContent).toContain('Previous rules')
+    expect(view.q('own-instructions-restore-confirm').parentElement!.textContent).toContain(
+      'Restore version 1?',
+    )
     view.q('own-instructions-restore-confirm').click()
     await vi.waitFor(() => expect(writes).toHaveLength(1))
     expect(writes[0]).toEqual(['quill', 'Previous rules', 1, { expectedVersion: 2 }])
@@ -273,7 +308,10 @@ describe('standing rule changes in the book', () => {
     view.q('own-instructions-change-review').click()
     await vi.waitFor(() => expect(marks).toHaveLength(1))
     expect(marks[0]).toEqual({ profileId: 'quill', throughVersion: 2 })
-    expect(view.q('own-instructions-unread').textContent).toContain('change')
+    view.q('own-instructions-back').click()
+    await vi.waitFor(() =>
+      expect(view.q('own-instructions-unread').textContent).toContain('change'),
+    )
   })
 
   it('waits until the end of the change review is visible before acknowledging it', async () => {
@@ -306,7 +344,7 @@ describe('standing rule changes in the book', () => {
       expect(view.q('own-instructions-refusal').textContent).toContain('Review'),
     )
     await vi.waitFor(() =>
-      expect(view.q('own-instructions-versions').textContent).toContain('Newer saved rules'),
+      expect(view.q('own-instructions-newer-rules').textContent).toContain('Newer saved rules'),
     )
     expect((view.q('own-instructions-text') as HTMLTextAreaElement).value).toBe('Keep this draft')
     expect((view.q('own-instructions-save') as HTMLButtonElement).disabled).toBe(true)

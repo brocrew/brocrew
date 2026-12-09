@@ -290,9 +290,9 @@ describe('433 §A · the provider a person can change', () => {
     it('⛔ every clause of it, and the provider named the way a person reads it', () => {
       for (const provider of Object.keys(PROVIDER_NAME) as Provider[]) {
         const said = providerTakesEffectNextTime()
-        expect(said, provider).toBe('For new conversations only.')
+        expect(said, provider).toBe('Changes apply to new conversations.')
       }
-      expect(providerTakesEffectNextTime()).toBe('For new conversations only.')
+      expect(providerTakesEffectNextTime()).toBe('Changes apply to new conversations.')
     })
   })
 })

@@ -4,8 +4,6 @@ import SheetShell from './SheetShell.vue'
 import type { AgentModelChoice as HeldModelChoice } from '../../../shared/model-choice-contracts'
 
 import { computed, ref, useId, watch } from 'vue'
-import { RULE_WRITING_POLICY } from '../../../shared/capabilities'
-import { EXTERNAL_MCP_TAKES_EFFECT } from '../../../shared/external-mcp'
 import type {
   AgentIdentity,
   CapabilityStatus,
@@ -38,6 +36,7 @@ import OwnNotes from './OwnNotes.vue'
 import SavedMethods from './SavedMethods.vue'
 import MemoryBook from './MemoryBook.vue'
 import ProfileSkills from './ProfileSkills.vue'
+import SheetTab from './SheetTab.vue'
 import AgentModelChoice from './AgentModelChoice.vue'
 
 /**
@@ -175,7 +174,6 @@ const shownProvider = computed(() =>
 )
 
 const registry = computed(() => store.identities.value?.externalMcpServers ?? [])
-const usableCount = computed(() => registry.value.length)
 
 /**
  * ⛔ **516 · what the provider this identity would start on declares about external servers**
@@ -319,23 +317,34 @@ const settingsReady = computed(
 <template>
   <SheetShell
     :glyph="profileSlug.slice(0, 1).toUpperCase()"
-    style="--sheet-width: 660px; --sheet-body-min-height: auto"
+    style="--sheet-width: 660px; --sheet-body-padding: 0; height: min(780px, 88vh)"
     class="capabilities-sheet"
     data-cy="capabilities-sheet"
     @close="emit('close')"
   >
     <template #header>
       <strong data-cy="capabilities-title">{{ called }}</strong>
+      <small v-if="identity" data-cy="capabilities-identity">
+        <span data-cy="capabilities-slug">{{ identity.slug }}</span> · since
+        <span data-cy="capabilities-created">{{ calendarDay(identity.createdAt) }}</span>
+      </small>
     </template>
 
     <template #state>
-      <nav ref="nav" class="profile-tabs" role="tablist" aria-label="Profile" @keydown="move">
+      <nav
+        ref="nav"
+        class="bb-tabs profile-tabs"
+        role="tablist"
+        aria-label="Profile"
+        @keydown="move"
+      >
         <button
           v-for="tab in tabs"
           :id="`${id}-tab-${tab.key}`"
           :key="tab.key"
           type="button"
           role="tab"
+          class="bb-tab"
           :aria-selected="selected === tab.key"
           :aria-controls="`${id}-panel-${tab.key}`"
           :tabindex="selected === tab.key ? 0 : -1"
@@ -349,219 +358,185 @@ const settingsReady = computed(
 
     <!-- Every section stays mounted while another is shown, so unsaved text and confirmations stay. -->
     <template #body>
-      <section v-show="selected === 'settings'" v-bind="panel('settings')" class="settings-panel">
-        <slot name="settings-status" />
-        <p v-if="!store.loaded.value" class="sheet-state" data-cy="capabilities-loading">
-          Reading the agent identities…
-        </p>
-        <p
-          v-else-if="store.loadError.value"
-          class="sheet-state err"
-          data-cy="capabilities-load-error"
-          role="alert"
-        >
-          <svg class="icon"><use href="#i-alert" /></svg>
-          <span>{{ store.loadError.value }}</span>
-        </p>
-        <!-- An agent that doesn't exist has nothing to configure, and opening this sheet creates none. -->
-        <p v-else-if="!identity" class="sheet-state" data-cy="capabilities-no-row">
-          <span>
-            No agent called <code>{{ profileSlug }}</code
-            >. {{ HOW_TO_CREATE_AN_AGENT }}
-          </span>
-        </p>
-        <div
-          v-else-if="props.runsOn !== null"
-          class="settings-fields"
-          :inert="props.settingsHeld"
-          data-cy="capabilities-settings"
-        >
-          <div class="identity" data-cy="capabilities-identity">
-            <div class="fact">
-              <span>Slug</span><strong data-cy="capabilities-slug">{{ identity.slug }}</strong>
-            </div>
-            <div class="fact">
-              <span>Row id</span>
-              <strong class="mono" data-cy="capabilities-row-id">{{ identity.id }}</strong>
-            </div>
-            <div class="fact">
-              <span>Exists since</span>
-              <strong data-cy="capabilities-created">
-                {{ calendarDay(identity.createdAt) }}
-              </strong>
-            </div>
-          </div>
-
-          <div class="provider-choice" data-cy="capabilities-provider">
-            <label class="provider-row">
-              <span>Default provider</span>
-              <select
-                data-cy="capabilities-provider-select"
-                :value="shownProvider"
-                :disabled="choosingProvider"
-                @change="onProviderChange"
-              >
-                <!-- ⚑ **`NewAgent`'s own words for the same empty state**, so the door that creates an
+      <section v-show="selected === 'settings'" v-bind="panel('settings')" class="tab-panel">
+        <SheetTab class="settings-panel">
+          <slot name="settings-status" />
+          <p v-if="!store.loaded.value" class="sheet-state" data-cy="capabilities-loading">
+            Reading the agent identities…
+          </p>
+          <p
+            v-else-if="store.loadError.value"
+            class="sheet-state err"
+            data-cy="capabilities-load-error"
+            role="alert"
+          >
+            <svg class="icon"><use href="#i-alert" /></svg>
+            <span>{{ store.loadError.value }}</span>
+          </p>
+          <!-- An agent that doesn't exist has nothing to configure, and opening this sheet creates none. -->
+          <p v-else-if="!identity" class="sheet-state" data-cy="capabilities-no-row">
+            <span>
+              No agent called <code>{{ profileSlug }}</code
+              >. {{ HOW_TO_CREATE_AN_AGENT }}
+            </span>
+          </p>
+          <div
+            v-else-if="props.runsOn !== null"
+            class="settings-fields"
+            :inert="props.settingsHeld"
+            data-cy="capabilities-settings"
+          >
+            <div class="provider-choice" data-cy="capabilities-provider">
+              <label class="provider-row">
+                <span>Default provider</span>
+                <select
+                  data-cy="capabilities-provider-select"
+                  :value="shownProvider"
+                  :disabled="choosingProvider"
+                  @change="onProviderChange"
+                >
+                  <!-- ⚑ **`NewAgent`'s own words for the same empty state**, so the door that creates an
                  identity and the door that changes one do not name one fact two ways. -->
-                <option value="">{{ noProviderSavedSays(runsOnNow, names) }}</option>
-                <option v-for="(each, index) in providers" :key="each" :value="each">
-                  {{ nameOf(each) ?? `Provider ${index + 1} (name not read)` }}
-                </option>
-              </select>
-            </label>
-            <!-- 🔴 **HO-025, through `433` relay 1:** *"changing it means a new conversation, and the
+                  <option value="">{{ noProviderSavedSays(runsOnNow, names) }}</option>
+                  <option v-for="(each, index) in providers" :key="each" :value="each">
+                    {{ nameOf(each) ?? `Provider ${index + 1} (name not read)` }}
+                  </option>
+                </select>
+              </label>
+              <!-- 🔴 **HO-025, through `433` relay 1:** *"changing it means a new conversation, and the
              app should SAY that rather than offer a control that silently relaunches."* ⚑ The
              sentence lives beside `417`'s front-door one, in `front-door-words.ts`, and is rendered
              from the RESOLVED provider so that *nobody has said* is never what a person reads. -->
-            <!-- ⚑ An agent whose conversations ran on both, with none saved: no agent can start a
+              <!-- ⚑ An agent whose conversations ran on both, with none saved: no agent can start a
              conversation with it until a person chooses here, so the sheet says so first. -->
-            <p
-              v-if="runsOnNow?.from === 'its-conversations-differ'"
-              class="identity-note not-chosen"
-              data-cy="capabilities-provider-not-chosen"
-              role="status"
-            >
-              {{ aProviderNotChosenSays(null) }}
-            </p>
-            <p v-else class="identity-note" data-cy="capabilities-provider-note">
-              {{ providerTakesEffectNextTime(isService) }}
-            </p>
-            <!-- 🔴 **712 · R56 — what the press WOULD take, before it** — see `providerWillClear`.
+              <p
+                v-if="runsOnNow?.from === 'its-conversations-differ'"
+                class="identity-note not-chosen"
+                data-cy="capabilities-provider-not-chosen"
+                role="status"
+              >
+                {{ aProviderNotChosenSays(null) }}
+              </p>
+              <!-- 🔴 **712 · R56 — what the press WOULD take, before it** — see `providerWillClear`.
              ⚑ Beside the select it is about, and gone while a press is in flight. -->
-            <p
-              v-if="providerWillClear && !choosingProvider"
-              class="identity-note"
-              data-cy="capabilities-provider-will-clear"
-            >
-              {{ providerWillClear }}
-            </p>
-            <!-- 🔴 **`696` · what the press took, in the door's answer** — see `providerCleared`. -->
-            <p
-              v-if="providerCleared"
-              class="identity-note"
-              data-cy="capabilities-provider-cleared"
-              role="status"
-            >
-              {{ whatTheProviderPressCleared() }}
-            </p>
-            <p
-              v-if="providerRefusal"
-              class="sheet-state err"
-              data-cy="capabilities-provider-error"
-              role="alert"
-            >
-              <svg class="icon"><use href="#i-alert" /></svg>
-              <span>{{ providerRefusal }}</span>
-            </p>
-          </div>
+              <p
+                v-if="providerWillClear && !choosingProvider"
+                class="identity-note"
+                data-cy="capabilities-provider-will-clear"
+              >
+                {{ providerWillClear }}
+              </p>
+              <!-- 🔴 **`696` · what the press took, in the door's answer** — see `providerCleared`. -->
+              <p
+                v-if="providerCleared"
+                class="identity-note"
+                data-cy="capabilities-provider-cleared"
+                role="status"
+              >
+                {{ whatTheProviderPressCleared() }}
+              </p>
+              <p
+                v-if="providerRefusal"
+                class="sheet-state err"
+                data-cy="capabilities-provider-error"
+                role="alert"
+              >
+                <svg class="icon"><use href="#i-alert" /></svg>
+                <span>{{ providerRefusal }}</span>
+              </p>
+            </div>
 
-          <!-- 🔴 **685 · the model and effort this agent runs on when ANOTHER agent starts it
+            <!-- 🔴 **685 · the model and effort this agent runs on when ANOTHER agent starts it
            — a spawn, or its message** (`677`, `R25`). ⚑ **Beside the provider choice, because a model belongs to a
            provider** (`R25` §1.2) and the menus are the one *Runs on* resolves — ⚠️ or, since
            `696`, a no-provider agent's CHOICE's provider (`theMenusAreFor`). ⛔ **Its own
            component and its own gesture**, for the reason the provider row and `OwnInstructions`
            give: this sheet's Save means *the capabilities*. -->
-          <AgentModelChoice
-            :profile-slug="profileSlug"
-            :runs-on="props.runsOn"
-            :its-provider="runsOnNow?.provider ?? null"
-            :capabilities="props.capabilities"
-            :store="props.store"
-            :lists="props.lists"
-            :names="names"
-            @held="(choice) => (heldChoice = choice)"
-          />
+            <AgentModelChoice
+              :profile-slug="profileSlug"
+              :runs-on="props.runsOn"
+              :its-provider="runsOnNow?.provider ?? null"
+              :capabilities="props.capabilities"
+              :store="props.store"
+              :lists="props.lists"
+              :names="names"
+              @held="(choice) => (heldChoice = choice)"
+            />
 
-          <div class="field capability" data-cy="capability-external-mcp">
-            <span class="lbl">
-              External MCP servers
-              <em class="stored" data-cy="external-mcp-state">
-                {{ usableCount === 0 ? 'None' : `${usableCount} available` }}
-              </em>
-            </span>
-            <p
-              v-if="externalMcpIsHeldBack"
-              class="note err block"
-              data-cy="external-mcp-held-back"
-              role="status"
-            >
-              <svg class="icon"><use href="#i-alert" /></svg>
-              <span>{{ externalMcpHeldBackBecause }}</span>
-            </p>
-            <!-- ⚑ **524 · the half `HO-048` §3 said was owed *whichever way it goes*** — see
-             {@link externalMcpAnswersForTheFallback}. ⛔ Its own paragraph and NOT appended to the
-             provider's sentence: that string belongs to `ProviderCapabilities` and this app does not
-             own it, so growing it here would be composing a second refusal (`423` §2). -->
-            <p
-              v-if="externalMcpAnswersForTheFallback"
-              class="identity-note"
-              data-cy="external-mcp-answers-for-the-fallback"
-            >
-              {{ externalMcpAnswersForTheFallback }}
-            </p>
-
-            <div v-if="registry.length > 0" class="grants" data-cy="external-mcp-everyones">
+            <div class="capability" data-cy="capability-external-mcp">
+              <div class="row">
+                <span class="label">External tools</span>
+                <span v-if="registry.length > 0" data-cy="external-mcp-everyones">
+                  <template v-for="(server, index) in registry" :key="server.id"
+                    ><template v-if="index > 0">, </template
+                    ><span :data-cy="`external-mcp-everyones-${server.name}`">{{
+                      server.name
+                    }}</span></template
+                  >
+                </span>
+                <span v-else class="identity-note" data-cy="external-mcp-empty">
+                  None. Add one in Settings → Tools.
+                </span>
+              </div>
               <p
-                v-for="server in registry"
-                :key="server.id"
-                class="grant reads"
-                :data-cy="`external-mcp-everyones-${server.name}`"
+                v-if="externalMcpIsHeldBack"
+                class="note err block"
+                data-cy="external-mcp-held-back"
+                role="status"
               >
-                <span>{{ server.name }}</span>
-                <em>{{ server.url }}</em>
+                <svg class="icon"><use href="#i-alert" /></svg>
+                <span>{{ externalMcpHeldBackBecause }}</span>
+              </p>
+              <p
+                v-if="externalMcpAnswersForTheFallback"
+                class="identity-note"
+                data-cy="external-mcp-answers-for-the-fallback"
+              >
+                {{ externalMcpAnswersForTheFallback }}
               </p>
             </div>
-            <!-- The empty-state pointer names the Settings row and its Tools tab. -->
-            <p v-if="registry.length === 0" class="note" data-cy="external-mcp-empty">
-              No external tools registered. Add one in Settings → Tools.
+
+            <p
+              v-if="runsOnNow?.from !== 'its-conversations-differ'"
+              class="identity-note"
+              data-cy="capabilities-provider-note"
+            >
+              {{ providerTakesEffectNextTime(isService) }}
             </p>
-
-            <p class="identity-note" data-cy="external-mcp-when">{{ EXTERNAL_MCP_TAKES_EFFECT }}</p>
           </div>
-        </div>
+          <template v-if="settingsReady" #actions>
+            <button
+              type="button"
+              :inert="props.settingsHeld"
+              data-cy="capabilities-start-conversation"
+              @click="emit('startConversation', props.profileSlug)"
+            >
+              New conversation…
+            </button>
+          </template>
+        </SheetTab>
       </section>
 
-      <!-- Rules, notes and methods are their own gestures, so they never ride on Settings' Save. -->
-      <section v-show="selected === 'rules'" v-bind="panel('rules')" class="knowledge">
+      <!-- Rules, notes and methods are their own gestures, saved from their own tabs. -->
+      <section v-show="selected === 'rules'" v-bind="panel('rules')" class="tab-panel">
         <OwnInstructions :profile-slug="profileSlug" :store="props.store" />
-        <p>Open a conversation to see its rules.</p>
-        <details class="bb-disclosure" data-cy="rules-who-can-edit">
-          <summary>Who can edit</summary>
-          <p class="bb-disclosure-body identity-note" data-cy="rules-fixed-policy">
-            {{ RULE_WRITING_POLICY }}
-          </p>
-        </details>
       </section>
-      <section v-show="selected === 'methods'" v-bind="panel('methods')" class="knowledge">
-        <SavedMethods :profile-slug="profileSlug" />
+      <section v-show="selected === 'methods'" v-bind="panel('methods')" class="tab-panel">
+        <SavedMethods :profile-slug="profileSlug" :active="selected === 'methods'" />
       </section>
-      <section v-show="selected === 'memory'" v-bind="panel('memory')" class="knowledge">
-        <MemoryBook :profile-slug="profileSlug" />
+      <section v-show="selected === 'memory'" v-bind="panel('memory')" class="tab-panel">
+        <MemoryBook :profile-slug="profileSlug" :active="selected === 'memory'" />
       </section>
-      <section v-show="selected === 'notes'" v-bind="panel('notes')" class="knowledge">
+      <section v-show="selected === 'notes'" v-bind="panel('notes')" class="tab-panel">
         <OwnNotes :profile-slug="profileSlug" :active="selected === 'notes'" />
       </section>
-      <section v-show="selected === 'skills'" v-bind="panel('skills')" class="knowledge">
+      <section v-show="selected === 'skills'" v-bind="panel('skills')" class="tab-panel">
         <ProfileSkills
           :profile-slug="profileSlug"
           :active="selected === 'skills'"
           @settings="emit('settings', 'skills')"
         />
       </section>
-    </template>
-
-    <template v-if="selected === 'settings' && settingsReady" #actions>
-      <div class="settings-actions" :inert="props.settingsHeld">
-        <button
-          type="button"
-          data-cy="capabilities-start-conversation"
-          @click="emit('startConversation', props.profileSlug)"
-        >
-          New conversation…
-        </button>
-        <span class="spacer"></span>
-        <button type="button" data-cy="capabilities-cancel" @click="emit('close')">Close</button>
-      </div>
     </template>
   </SheetShell>
 </template>
@@ -579,50 +554,48 @@ const settingsReady = computed(
 }
 
 .profile-tabs {
-  display: flex;
   flex: 0 0 auto;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  padding: var(--space-4) var(--space-7);
-  border-bottom: var(--border-width) solid var(--line);
+  flex-wrap: nowrap;
+  margin: var(--space-5) var(--space-9) 0;
+  overflow-x: auto;
 }
 
-.profile-tabs button {
-  padding: var(--space-2) var(--space-4);
-  border: var(--border-width) solid var(--line);
-  border-radius: var(--radius-sm);
-  background: var(--panel-2);
-  color: var(--muted);
-  cursor: pointer;
+.profile-tabs .bb-tab {
+  padding-inline: var(--space-3);
+  white-space: nowrap;
 }
 
-.profile-tabs button[aria-selected='true'] {
-  border-color: var(--accent);
-  color: var(--text);
+.capabilities-sheet :deep(.sheet-body) {
+  flex: 1 1 auto;
+  gap: 0;
 }
 
-.settings-panel {
+.tab-panel {
   display: flex;
   min-width: 0;
+  min-height: 0;
+  flex: 1 1 auto;
   flex-direction: column;
-  gap: var(--space-7);
 }
 
-.settings-fields,
-.settings-actions {
+.settings-fields {
   display: contents;
 }
 
-.knowledge {
-  min-width: 0;
+.settings-panel :deep(.agent-model-label) {
+  width: calc(160px + var(--space-5) - var(--space-4));
 }
 
-/* Each section's heading reads in the sheet's label register, as Settings' labels do. */
-.knowledge :deep(h3) {
-  margin: 0;
+.row {
+  display: grid;
+  align-items: baseline;
+  gap: var(--space-5);
+  grid-template-columns: 160px minmax(0, 1fr);
+}
+
+.label {
   color: var(--muted);
   font-size: var(--type-caption);
-  font-weight: var(--fw-normal);
   letter-spacing: 0.06em;
   text-transform: uppercase;
 }
@@ -631,42 +604,6 @@ const settingsReady = computed(
 .identity-note.not-chosen {
   color: var(--waiting-text-label);
   font-weight: var(--fw-semibold);
-}
-
-.identity {
-  display: grid;
-  padding: var(--space-6);
-  border: var(--border-width) solid var(--line);
-  border-radius: var(--radius-md);
-  background: var(--wash-2);
-  gap: var(--space-6);
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-
-.fact {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: var(--space-2);
-}
-
-.fact span {
-  color: var(--muted);
-  font-size: var(--type-caption);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-
-.fact strong {
-  overflow: hidden;
-  color: var(--text);
-  font-size: var(--type-caption);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.mono {
-  font-family: var(--font-mono);
 }
 
 .identity-note {
@@ -686,10 +623,10 @@ const settingsReady = computed(
 }
 
 .provider-row {
-  display: flex;
-  min-width: 0;
+  display: grid;
   align-items: baseline;
-  gap: var(--space-4);
+  gap: var(--space-5);
+  grid-template-columns: 160px minmax(0, 1fr);
 }
 
 .provider-row > span {
@@ -699,47 +636,16 @@ const settingsReady = computed(
   text-transform: uppercase;
 }
 
-/* ⛔ The select takes the space that is left rather than its own content width, so a provider name
-   of any length cannot push the row past the sheet — `capabilities-sheet-fits.dom.test.ts`'s rule. */
+/* The select takes what is left, so a provider name of any length stays inside the sheet. */
 .provider-row > select {
   min-width: 0;
-  flex: 1 1 auto;
 }
 
 .capability {
-  padding-bottom: var(--space-6);
-  border-bottom: var(--border-width) solid var(--line);
-}
-
-.grants {
   display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-4);
-}
-
-/* 🔴 **524 · a row that is not a control.** ⛔ Same chip as a grant, because it says the same kind
-   of thing and sitting in the same list; what it does NOT have is the `<input>`, which is the whole
-   difference between *you may change this* and *this is how it is*. */
-.grant.reads {
-  margin: 0;
-  cursor: default;
-}
-
-.grant {
-  display: flex;
-  align-items: center;
-  padding: var(--space-3) var(--space-5);
-  border: var(--border-width) solid var(--line-strong);
-  border-radius: var(--radius-md);
-  background: var(--panel-2);
-  color: var(--text);
-  font-size: var(--type-caption);
+  min-width: 0;
+  flex-direction: column;
   gap: var(--space-3);
-}
-
-.grant em {
-  color: var(--muted);
-  font-size: var(--type-caption);
-  font-style: normal;
+  overflow-wrap: anywhere;
 }
 </style>

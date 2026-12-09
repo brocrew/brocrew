@@ -33,10 +33,6 @@ interface Answers {
 
 let answers: Answers
 
-// The approved words are a UI contract, independent of the production constant.
-const RULE_WRITING_POLICY =
-  'Only the person and the profile that created an agent can change its standing rules; any conversation of that profile counts, and when no creating profile is recorded, only the person can. Being the same profile as the agent gives no right to change its rules: an agent never writes its own, and keeps its own notes instead. Anyone else, the agent included, can propose a change, and the person decides a proposal. Each version keeps its author and reason, and can be undone.'
-
 const identity = (over: Partial<AgentIdentity> = {}): AgentIdentity => ({
   id: 'agp:default:pm',
   slug: 'pm',
@@ -120,21 +116,20 @@ describe('355 · the capabilities sheet', () => {
   })
 
   describe('§1 · the policy, and no grant to set', () => {
-    it('draws the rule-writing policy and the external servers as the only field', async () => {
+    it('draws the external servers as the only field', async () => {
       const { m } = await openSheet()
-      expect(m.q('rules-fixed-policy').textContent).toBe(RULE_WRITING_POLICY)
-      // The field ROOTS beside the identity block: external servers are the one thing set here.
-      const roots = [...m.q('capabilities-identity').parentElement!.children].filter((el) =>
+      // The field ROOTS of the settings: external servers are the one thing set here.
+      const roots = [...m.q('capabilities-settings').children].filter((el) =>
         /^capability-[A-Za-z-]+$/.test(el.getAttribute('data-cy') ?? ''),
       )
       expect(roots.map((el) => el.getAttribute('data-cy'))).toEqual(['capability-external-mcp'])
       expect(shown(m.q('capability-external-mcp'))).toBe(true)
     })
 
-    it('closes settings without writing profile grants', async () => {
+    it('opens a conversation without writing profile grants', async () => {
       const { m } = await openSheet()
       expect(m.all('capabilities-save')).toHaveLength(0)
-      m.q('capabilities-cancel').click()
+      m.q('capabilities-start-conversation').click()
       expect(answers.saved).toEqual([])
     })
   })
@@ -216,16 +211,16 @@ describe('355 · the capabilities sheet', () => {
       const { m } = await openSheet()
       await vi.waitFor(() =>
         expect(m.q('capabilities-provider-note').textContent).toContain(
-          'For new conversations only.',
+          'Changes apply to new conversations.',
         ),
       )
       const said = m.q('capabilities-provider-note').textContent ?? ''
-      expect(said).toContain('For new conversations only.')
+      expect(said).toContain('Changes apply to new conversations.')
 
       const { m: other } = await openSheet({ runsOn: 'claude' })
       await vi.waitFor(() =>
         expect(other.q('capabilities-provider-note').textContent).toContain(
-          'For new conversations only.',
+          'Changes apply to new conversations.',
         ),
       )
       const elsewhere = other.q('capabilities-provider-note').textContent ?? ''
@@ -278,7 +273,7 @@ describe('355 · the capabilities sheet', () => {
       // ⚑ The pair: the identity that DOES exist draws its controls, so the above is about the row
       // and not about the sheet being broken.
       const { m: real } = await openSheet()
-      expect(shown(real.q('capabilities-cancel'))).toBe(true)
+      expect(shown(real.q('capabilities-start-conversation'))).toBe(true)
     })
 
     it('⚠️ shows why the list could not be read, rather than an empty one', async () => {

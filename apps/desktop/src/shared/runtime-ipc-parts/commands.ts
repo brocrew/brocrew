@@ -632,7 +632,7 @@ export type RuntimeCommand =
    *
    * ⚑ **`act` and `text` rather than a nullable text**, because removing and correcting are
    * different acts and the record says which. ⚠️ `text` is ignored for `removed`; the zod schema
-   * is where that is spelled, and `AMENDMENT_MEANS` is where the two words are argued.
+   * is where that is spelled.
    */
   | ({ kind: 'amendAgentMemory' } & MemoryAmendmentAsked)
   | ({ kind: 'undoAgentMemory' } & MemoryUndoAsked)

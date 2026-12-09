@@ -30,7 +30,6 @@ import {
 } from '../src/renderer/src/lib/agent-store'
 import {
   aChoiceForAnotherProviderSays,
-  heldReachesSays,
   theMenusAreFor,
   theStandInNamed,
   whatTheProviderPressCleared,
@@ -234,8 +233,8 @@ describe('696 §1–§5 · what a person reads about a model choice under R31', 
     // ⚑ The door judged by the same list, named the model's own effort (D-042 · R1) — and stamped
     // no list on it.
     expect(saved.held).toEqual({ provider: 'claude', model: 'opus', effort: 'high' })
-    // 🔴 …so the words before the press ARE the words after it.
-    expect(heldReachesSays(saved.held, null)).toBe(before)
+    // …so the words said before the press are still true of what is held.
+    expect(whatAModelChoiceReaches(saved.held!)).toBe(before)
 
     // ⚑ THE CONTROL, one fact over — an agent with its own list: the same default, the same words.
     anAgent('ran')
@@ -244,7 +243,7 @@ describe('696 §1–§5 · what a person reads about a model choice under R31', 
     const ownSaved = await agents.chooseModelFor('ran', draft)
     if (!ownSaved.ok || ownSaved.held === null) throw new Error('not saved')
     expect(ownSaved.held).toEqual(saved.held)
-    expect(heldReachesSays(ownSaved.held, null)).toBe(before)
+    expect(whatAModelChoiceReaches(ownSaved.held)).toBe(before)
   })
 
   /* ─────────────────────────── §2 · provenance, named ── */
@@ -299,7 +298,7 @@ describe('696 §1–§5 · what a person reads about a model choice under R31', 
     expect(aChoiceForAnotherProviderSays(held, 'codex')).toBe(
       'This model is for Claude; unused. Clear it.',
     )
-    expect(heldReachesSays(held, 'codex')).toBeNull()
+    expect(aChoiceIsInForce(held, 'codex')).toBe(false)
 
     // ⚑ *Its picker picks a Codex model in its place* — the list is Codex's, and the door replaces
     // it.
@@ -326,7 +325,7 @@ describe('696 §1–§5 · what a person reads about a model choice under R31', 
     const free = await heldBy('free')
     if (free === null) throw new Error('nothing held')
     expect(aChoiceForAnotherProviderSays(free, null)).toBeNull()
-    expect(heldReachesSays(free, null)).toBe(whatAModelChoiceReaches(free))
+    expect(aChoiceIsInForce(free, null)).toBe(true)
   })
 
   /* ─────────────────────────── §4 · the menus of a no-provider agent ── */
@@ -348,10 +347,10 @@ describe('696 §1–§5 · what a person reads about a model choice under R31', 
     // 🔴 …and it holds its agent-started launches' PROVIDER (`R31a`), so the menus are Claude's.
     expect(theMenusAreFor(runsOn, null, saved.held)).toBe('claude')
     // ⚑ D-042's words for it (R2): what its new conversations start on.
-    expect(heldReachesSays(saved.held, null)).toMatch(
+    expect(whatAModelChoiceReaches(saved.held)).toMatch(
       /^Its new conversations start on this, on Claude/,
     )
-    expect(providerTakesEffectNextTime()).toBe('For new conversations only.')
+    expect(providerTakesEffectNextTime()).toBe('Changes apply to new conversations.')
 
     // ⚑ THE CONTROL, where the readings diverge — the same held choice beside a provider of its own
     // (Codex) is read by nothing, so the menus are the agent's own.

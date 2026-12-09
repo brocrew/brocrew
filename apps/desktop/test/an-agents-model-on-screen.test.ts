@@ -14,12 +14,9 @@ import { createSessionStore, type SessionStore } from '../src/main/db/session-st
 import { RuntimeHost, type RuntimeEventSink } from './helpers/test-host'
 import { executeRuntimeCommand } from '../src/main/runtime/ipc'
 import type { RuntimeBridge } from '../src/shared/runtime-ipc'
-import { whatAModelChoiceReaches } from '../src/shared/model-choice'
+import { aChoiceIsInForce, whatAModelChoiceReaches } from '../src/shared/model-choice'
 import { createAgentStore, type AgentStore } from '../src/renderer/src/lib/agent-store'
-import {
-  aChoiceForAnotherProviderSays,
-  heldReachesSays,
-} from '../src/renderer/src/lib/agent-model-choice'
+import { aChoiceForAnotherProviderSays } from '../src/renderer/src/lib/agent-model-choice'
 import {
   isNoLongerListed,
   NO_LONGER_LISTED,
@@ -457,7 +454,7 @@ describe('685 · a person chooses each agent’s model and effort — over the r
     const again = await agents.modelChoiceFor('fresh')
     expect(again).toEqual({ held: { provider: 'claude', model: 'opus', effort: 'high' } })
     if (again === null || again.held === null) throw new Error('unreachable')
-    expect(heldReachesSays(again.held, null)).toBe(whatAModelChoiceReaches(again.held))
+    expect(aChoiceIsInForce(again.held, null)).toBe(true)
   })
 
   it('an agent that has run reads the shared provider catalogue without making its home', async () => {
@@ -528,15 +525,10 @@ describe('685 · a person chooses each agent’s model and effort — over the r
     // ⚑ The controls: its own provider, and no provider of its own, add nothing.
     expect(aChoiceForAnotherProviderSays(said.held, 'claude')).toBeNull()
     expect(aChoiceForAnotherProviderSays(said.held, null)).toBeNull()
-    // 🔴 **`691` · and the sentence beside it is drawn only for a choice IN FORCE** — main reads
-    // nothing of this one, so *"its new conversations start on this, on Claude"* (D-042's words)
-    // would be false beside it.
-    expect(heldReachesSays(said.held, 'codex')).toBeNull()
-    // ⚑ The pair, where the two readings diverge: in force on its own provider, and on none.
-    expect(heldReachesSays(said.held, 'claude')).toMatch(
-      /^Its new conversations start on this, on Claude/,
-    )
-    expect(heldReachesSays(said.held, null)).toBe(whatAModelChoiceReaches(said.held))
+    // Main reads nothing of this one; it is in force on its own provider, and on none.
+    expect(aChoiceIsInForce(said.held, 'codex')).toBe(false)
+    expect(aChoiceIsInForce(said.held, 'claude')).toBe(true)
+    expect(aChoiceIsInForce(said.held, null)).toBe(true)
   })
 
   /* ─────────────────────────────────────────────────────────────── §7 · failures ── */

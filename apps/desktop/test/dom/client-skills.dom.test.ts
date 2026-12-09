@@ -100,7 +100,7 @@ it('uses the injected profile method receiver only when active, with the current
   active.value = true
   await vi.waitFor(() => expect(view.all('agent-skill')).toHaveLength(1))
   const more = [...view.host.querySelectorAll('button')].find(
-    (one) => one.textContent?.trim() === 'Load more',
+    (one) => one.textContent?.trim() === 'Show more',
   )!
   more.click()
   await vi.waitFor(() => expect(view.all('agent-skill')).toHaveLength(2))

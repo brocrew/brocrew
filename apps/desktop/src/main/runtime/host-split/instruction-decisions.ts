@@ -18,11 +18,16 @@ import {
   OWN_NOTES_SAVE_PROBLEM,
   OWN_NOTES_WRITE_CALLER_PROBLEM,
   OWN_NOTES_READ_CALLER_PROBLEM,
+  type OwnNoteWrite,
   type OwnNotesWrite,
+  OWN_NOTES_TOO_LONG_PROBLEM,
+  ownNotesTextFits,
+  OWN_NOTE_MISSING_PROBLEM,
   type OwnNotesReading,
   type OwnNotesReceipt,
   type AgentOwnNotesReading,
 } from '../../../shared/own-notes'
+import { ownNoteChanges, splitOwnNotes, withOwnNote } from '../../../shared/own-note-entries'
 import type {
   AgentRulesReading,
   AgentRulesReceipt,
@@ -107,6 +112,7 @@ export class InstructionDecisions {
     me: string,
     about: string | undefined,
     by: Caller,
+    title?: string,
   ): Promise<AgentOwnNotesOutcome<AgentOwnNotesReading>> {
     const author = this.ops.rulesAuthor(me, by)
     if (author === null || (about !== undefined && typeof about !== 'string'))
@@ -119,21 +125,38 @@ export class InstructionDecisions {
     const page = await this.ops.notes().currentOwnNotesOf(profile)
     if (page === null) return { ok: false, rail: 'no-such-agent', detail: { agent: profile } }
     const current = page.current
+    const history = title === undefined ? undefined : await this.noteHistory(profile, title)
     return {
       ok: true,
       result: {
         profile: page.profile,
         version: current?.version ?? 0,
         text: current?.text ?? '',
+        notes: splitOwnNotes(current?.text ?? ''),
         author: current?.author ?? null,
         reason: current?.reason ?? null,
+        ...(history === undefined ? {} : { history }),
       },
     }
   }
 
+  private async noteHistory(profile: string, title: string) {
+    const reading = await this.ops.notes().ownNotesOf(profile)
+    return ownNoteChanges(reading?.versions ?? [])
+      .filter((change) => change.title === title)
+      .slice(0, 20)
+      .map(({ version, after }) => ({
+        version: version.version,
+        text: after,
+        author: version.author,
+        reason: version.reason,
+        writtenAt: version.writtenAt,
+      }))
+  }
+
   async writeOwnNotes(
     me: string,
-    said: OwnNotesWrite,
+    said: OwnNoteWrite,
     by: Caller,
   ): Promise<AgentOwnNotesOutcome<OwnNotesReceipt>> {
     const author = this.ops.rulesAuthor(me, by)
@@ -143,12 +166,12 @@ export class InstructionDecisions {
         rail: 'malformed-request',
         detail: { problems: [OWN_NOTES_WRITE_CALLER_PROBLEM] },
       }
-    if (!ownNotesWriteFits(said))
-      return {
-        ok: false,
-        rail: 'malformed-request',
-        detail: { problems: [OWN_NOTES_BASELINE_PROBLEM] },
-      }
+    const refused = (problem: string) => ({
+      ok: false as const,
+      rail: 'malformed-request' as const,
+      detail: { problems: [problem] },
+    })
+    const title = said.title.trim().replace(/\s+/g, ' ')
     const notes = this.ops.notes()
     const page = await notes.currentOwnNotesOf(author.profile)
     if (page === null || (page.current?.version ?? 0) !== said.expectedVersion)
@@ -157,10 +180,23 @@ export class InstructionDecisions {
         rail: 'malformed-request',
         detail: { problems: [OWN_NOTES_STALE_PROBLEM] },
       }
+    const before = page.current?.text ?? ''
+    const removes = said.note.trim() === ''
+    if (removes && !splitOwnNotes(before).some((note) => note.title === title))
+      return refused(OWN_NOTE_MISSING_PROBLEM)
+    const write = {
+      expectedVersion: said.expectedVersion,
+      text: withOwnNote(before, title, removes ? null : said.note),
+      why: said.why,
+    }
+    if (!ownNotesWriteFits(write))
+      return refused(
+        ownNotesTextFits(write.text) ? OWN_NOTES_BASELINE_PROBLEM : OWN_NOTES_TOO_LONG_PROBLEM,
+      )
     // The tool caller id is agent:<id>; the repository derives the author from the bare session id.
     const written = await notes.writeOwnNotes(
       author.profile,
-      said,
+      write,
       { who: 'an-agent', agent: me },
       this.ops.now(),
     )

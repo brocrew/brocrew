@@ -172,7 +172,9 @@ describe('external MCP servers on an identity', () => {
     // have claimed *nothing is registered* whenever no server happened to be restricted — which is
     // now the normal state — so the pairing is both directions in one file.
     const empty = await openSheet()
-    expect(empty.q('external-mcp-empty').textContent).toContain('No external tools registered')
+    expect(empty.q('external-mcp-empty').textContent).toContain(
+      'None. Add one in Settings → Tools.',
+    )
     empty.unmount()
 
     answers.list = { ...answers.list, externalMcpServers: [server('kibana', 'everyone')] }

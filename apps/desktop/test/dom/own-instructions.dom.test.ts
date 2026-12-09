@@ -135,6 +135,23 @@ function announcingBridge() {
 /** ⚑ The column this sheet actually has — `CapabilitiesSheet`'s own box, not a window. */
 const SHEET = { width: 760, height: 900 }
 
+/** Press a control once it is drawn. */
+async function press(sheet: Pick<Mounted, 'host' | 'q'>, cy: string): Promise<void> {
+  await expect.poll(() => sheet.host.querySelector(`[data-cy="${cy}"]`)).not.toBeNull()
+  sheet.q(cy).click()
+  await nextTick()
+}
+
+/** Open the versions list, then one version's row. */
+async function openVersion(sheet: Pick<Mounted, 'host' | 'q'>, version: number): Promise<void> {
+  await press(sheet, 'own-instructions-history')
+  sheet
+    .q(`own-instructions-version-${version}`)
+    .querySelector<HTMLElement>('[data-cy="entry-open"]')!
+    .click()
+  await nextTick()
+}
+
 /**
  * ⛔ **The viewport is SHARED across this project's files** (`dom-project-viewport-is-shared`), so
  * it is set per test and put back in `afterEach`. ⚠️ Without it the box below is wider than the
@@ -172,12 +189,14 @@ describe('582 · the rules box a person writes in', () => {
     // ⚑ **The control exists in the empty state**, which is the whole of *there is somewhere to
     // write it now*: an editor a person only meets after somebody else has written something is
     // the door `HO-073` §3.1 says does not exist.
+    await press(sheet, 'own-instructions-edit')
     assertDrawn(sheet.q('own-instructions-text'), 'the box a person types their rules into')
     assertDrawn(sheet.q('own-instructions-save'), 'the Save control')
   })
 
   it('🔴 the sentence about WHEN a rule takes effect is on screen, whole', async () => {
     const sheet = await opened(EMPTY)
+    await press(sheet, 'own-instructions-edit')
     const said = sheet.q('own-instructions-when')
     // ⛔ **The sentence about when rules apply must not be half-read**: prose about WHEN a fact is
     // read is itself a fact, and a clipped version of it is wrong with the app doing the clipping.
@@ -187,25 +206,32 @@ describe('582 · the rules box a person writes in', () => {
 
   it('the words about when rules apply do not say an open conversation misses them', async () => {
     const sheet = await opened(EMPTY)
+    expect(sheet.q('own-instructions-empty').textContent).not.toContain('at its next conversation')
+    await press(sheet, 'own-instructions-edit')
     const said = sheet.q('own-instructions-when').textContent ?? ''
     // An open conversation of this agent is given saved rules with its next turn, so the sheet
     // must not tell the person it is left out, or to repeat the rules in a message.
     expect(said).not.toContain('not one that is already running')
     expect(said).not.toContain('send it a message as well')
-    expect(sheet.q('own-instructions-empty').textContent).not.toContain('at its next conversation')
   })
 
   it('🔴 a relayed version says this app did not check the claim, from the TABLE', async () => {
     const sheet = await opened(HELD)
+    await press(sheet, 'own-instructions-history')
     const newest = sheet.q('own-instructions-version-2')
     // ⛔ **Rendered from `WROTE_IT_MEANS` and not written beside the word** (standing rule 8) —
     // asserted by comparing against the table rather than against a string typed here.
     expect(newest.textContent).toContain(WROTE_IT_MEANS['relayed-from-user'])
-    expect(newest.textContent).toContain('in force')
+    expect(newest.textContent).toContain('In use')
     // ⚑ **The agent's claim is drawn and labelled as a claim.**
     expect(newest.textContent).toContain('The person told me in this conversation')
     // ⚠️ **The older version is still there**, which is the property `HO-009` §1.2 makes the whole
     // point of the layer: *what the rule used to be* is on the screen a person reads.
+    sheet
+      .q('own-instructions-version-1')
+      .querySelector<HTMLElement>('[data-cy="entry-open"]')!
+      .click()
+    await nextTick()
     expect(sheet.q('own-instructions-version-1').textContent).toContain('Read the README first.')
     assertDrawn(sheet.q('own-instructions-versions'), 'the version history')
   })
@@ -226,6 +252,7 @@ describe('582 · the rules box a person writes in', () => {
 
   it('⚑ Restore sends the OLD text forward and names the version it brought back', async () => {
     const sheet = await opened(HELD)
+    await openVersion(sheet, 1)
     sheet.q('own-instructions-restore-1').click()
     await nextTick()
     expect(sheet.wrote).toEqual([])
@@ -249,6 +276,7 @@ describe('582 · the rules box a person writes in', () => {
         SHEET,
       )
       const editor = () => sheet.q('own-instructions-text') as HTMLTextAreaElement
+      await press(sheet, 'own-instructions-edit')
       await expect.poll(() => editor().value).toBe('Never force-push.')
       editor().value = 'My unsaved rule'
       editor().dispatchEvent(new Event('input', { bubbles: true }))
@@ -266,12 +294,9 @@ describe('582 · the rules box a person writes in', () => {
       expect(listeners.size).toBe(1)
       for (const listener of listeners) listener({ what: 'agents' })
       await expect
-        .poll(() => sheet.q('own-instructions-versions').textContent)
+        .poll(() => sheet.q('own-instructions-newer-rules').textContent)
         .toContain('Rules saved elsewhere')
       expect(editor().value).toBe('My unsaved rule')
-      expect(
-        sheet.q('own-instructions').querySelector('[data-cy="own-instructions-ask-iprop_1"]'),
-      ).toBeNull()
 
       const beforeReplace = latest
       let finishReplace!: (value: AgentInstructionsReading) => void
@@ -300,7 +325,7 @@ describe('582 · the rules box a person writes in', () => {
       if (noticeResolvesFirst) {
         finishNotice(latest)
         await expect
-          .poll(() => sheet.q('own-instructions-versions').textContent)
+          .poll(() => sheet.q('own-instructions-newer-rules').textContent)
           .toContain('Latest outside rules')
         finishReplace(beforeReplace)
       } else {
@@ -311,6 +336,12 @@ describe('582 · the rules box a person writes in', () => {
         await nextTick()
       }
       await expect.poll(() => editor().value).toBe('Latest outside rules')
+      sheet.q('own-instructions-cancel').click()
+      await expect
+        .poll(() =>
+          sheet.q('own-instructions').querySelector('[data-cy="own-instructions-ask-iprop_1"]'),
+        )
+        .toBeNull()
     },
   )
 
@@ -325,6 +356,7 @@ describe('582 · the rules box a person writes in', () => {
     parts.store.instructionsFor = () => reading
     const sheet = mount(OwnInstructions, { profileSlug: 'worker', store: parts.store }, SHEET)
     const editor = () => sheet.q('own-instructions-text') as HTMLTextAreaElement
+    await press(sheet, 'own-instructions-edit')
     await expect.poll(() => editor().value).toBe('Never force-push.')
     editor().value = 'First saved edit'
     editor().dispatchEvent(new Event('input', { bubbles: true }))
@@ -332,6 +364,7 @@ describe('582 · the rules box a person writes in', () => {
     reading = saved
     sheet.q('own-instructions-save').click()
     await expect.poll(() => parts.wrote.map(({ text }) => text)).toEqual(['First saved edit'])
+    await press(sheet, 'own-instructions-edit')
     await expect.poll(() => editor().disabled).toBe(false)
     expect(
       sheet.q('own-instructions').querySelector('[data-cy="own-instructions-newer-rules"]'),
@@ -348,9 +381,9 @@ describe('582 · the rules box a person writes in', () => {
         ],
       },
     })
-    await expect
-      .poll(() => sheet.q('own-instructions-version-3').textContent)
-      .toContain('First saved edit')
+    await saved
+    await nextTick()
+    await nextTick()
     expect(editor().value).toBe('My next edit')
     sheet.q('own-instructions-save').click()
     await expect
@@ -371,7 +404,7 @@ describe('582 · the rules box a person writes in', () => {
     const ask = () =>
       sheet.q('own-instructions').querySelector('[data-cy="own-instructions-ask-iprop_1"]')
     await expect
-      .poll(() => sheet.q('own-instructions-versions').textContent)
+      .poll(() => sheet.q('own-instructions-current').textContent)
       .toContain('Never force-push.')
     expect(ask()).toBeNull()
     // An agent proposes rules for this profile. The main process records the request and sends
@@ -403,7 +436,8 @@ describe('582 · the rules box a person writes in', () => {
       SHEET,
     )
     const versions = () => sheet.q('own-instructions-versions').textContent
-    await expect.poll(versions).toContain('Never force-push.')
+    await openVersion(sheet, 1)
+    await expect.poll(versions).toContain('Read the README first.')
     sheet.q('own-instructions-restore-1').click()
     await nextTick()
     // Another agent replaces the rules while the person looks at the restore preview.
@@ -416,7 +450,7 @@ describe('582 · the rules box a person writes in', () => {
       },
     }
     announce('agents')
-    await expect.poll(versions).toContain('Newer rules')
+    await expect.poll(versions).toContain('Version 3')
     sheet.q('own-instructions-restore-confirm').click()
     await expect.poll(() => instructAgent.mock.calls.length).toBe(1)
     const refusal = () =>

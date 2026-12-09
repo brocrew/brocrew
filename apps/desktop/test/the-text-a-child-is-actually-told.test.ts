@@ -43,7 +43,6 @@ import {
   CODEX_OVERRIDE_FILE,
 } from '../src/main/providers/codex/layout.mjs'
 import { workspaceInstructionFiles } from '../src/main/runtime/workspace'
-import { RULE_WRITING_POLICY } from '../src/shared/capabilities'
 import { DEFAULT_PROFILE_ID } from '../src/shared/runtime-ipc'
 import { agentPreamble } from '../src/main/runtime/agent-preamble'
 import { APPROVALS_ARE_THE_PERSONS, howYouWork } from './lib/the-core'
@@ -979,7 +978,6 @@ describe('§9 · one agent instruction set', () => {
   })
 
   it('says the rule-writing policy under its own heading, never in the shared core', () => {
-    expect(composeProfileBundle(context())).not.toContain(RULE_WRITING_POLICY)
     expect(composeProfileBundle(context())).not.toContain(FIXED_RULE_POLICY)
     expect(thisConversationText(context())).toContain(FIXED_RULE_POLICY)
   })

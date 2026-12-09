@@ -552,15 +552,38 @@ describe('688 §7 · O1 — the agent’s own instructions draw in the sheet’s
 
   it('🔴 its heading is the sheet’s label, and its note the sheet’s note', async () => {
     const m = await theSheet(async () => ({
-      own: { identity: 'worker', versions: [] },
+      own: {
+        identity: 'worker',
+        versions: [
+          {
+            version: 1,
+            text: 'Read the README first.',
+            whoWroteIt: 'a-person',
+            by: { who: 'a-person' },
+            conversation: null,
+            said: null,
+            broughtBack: null,
+            writtenAt: 1_700_000_000_000,
+          },
+        ],
+      },
       waiting: [],
       readAt: 1_700_000_300_000,
     }))
     const own = m.q('own-instructions')
+    await expect
+      .poll(() => m.host.querySelector('[data-cy="own-instructions-history"]'))
+      .not.toBeNull()
+    m.q('own-instructions-history').click()
+    await nextTick()
     const heading = own.querySelector('h3') as HTMLElement
     const runsOn = m.q('capabilities-provider').querySelector('label > span') as HTMLElement
     expect(words(runsOn)).toBe('Default provider')
     expect(style(heading)).toEqual(style(runsOn))
+    m.q('own-instructions-back').click()
+    await nextTick()
+    m.q('own-instructions-edit').click()
+    await nextTick()
     const note = m.q('own-instructions-when')
     const sheetNote = m.q('capabilities-provider-note')
     expect(style(note)).toEqual(style(sheetNote))

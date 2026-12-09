@@ -97,7 +97,8 @@ it('a default whose connection was removed says so, as the Team popup does', asy
   expect(said(m.q('agent-model-cannot-start'))).toBe('This connection was removed. Pick another.')
 })
 
-it('a default whose connection works still says where new conversations start', async () => {
+it('a default whose connection works draws no warning', async () => {
   const m = await sheetRow(USABLE)
-  expect(said(m.q('agent-model-reaches'))).toMatch(/^Its new conversations start on this/)
+  expect(m.all('agent-model-cannot-start')).toHaveLength(0)
+  expect(said(m.q('agent-model'))).toContain('Model and effort')
 })

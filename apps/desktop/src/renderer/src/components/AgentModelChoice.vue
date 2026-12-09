@@ -11,7 +11,6 @@ import {
 import type { AgentStore } from '../lib/agent-store'
 import {
   aChoiceForAnotherProviderSays,
-  heldReachesSays,
   theMenusAreFor,
   theStandInNamed,
 } from '../lib/agent-model-choice'
@@ -199,13 +198,6 @@ const cannotStart = computed(() => {
   const now = modelLists.value.readiness(menusFor.value, props.profileSlug, readConnectionId.value)
   return now.state === 'settled' && now.ready === false ? now.reason : null
 })
-/** ⛔ **`691` · only for a choice IN FORCE** — see `heldReachesSays` for why. */
-const heldReaches = computed(() =>
-  held.value === null || cannotStart.value !== null
-    ? null
-    : heldReachesSays(held.value, props.itsProvider, names.value),
-)
-
 /** 🔴 **What a Save would reach, rendered from the pick** (standing rule 8.2). */
 function aPickReaches(pick: PickedModel): string {
   return whatAModelChoiceReaches(pick, names.value)
@@ -285,11 +277,6 @@ async function clear(): Promise<void> {
         </button>
       </div>
 
-      <!-- 🔴 **`whatAModelChoiceReaches`, rendered from the choice** (standing rule 8.2) — the held
-           one, IN FORCE only (`691`); the picker says it of a pick before its Save. -->
-      <p v-if="heldReaches" class="agent-model-note" data-cy="agent-model-reaches">
-        {{ heldReaches }}
-      </p>
       <p v-if="cannotStart" class="agent-model-note" data-cy="agent-model-cannot-start">
         {{ cannotStart }}
       </p>

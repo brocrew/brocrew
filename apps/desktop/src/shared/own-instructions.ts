@@ -466,8 +466,7 @@ export function waitingOnAPerson(
  * what is true. A launch composes the newest rules into the instructions; an open conversation is
  * given them with its next turn (`turnBlockChanges`), so nothing needs repeating in a message.
  */
-export const WHEN_SAVED_RULES_APPLY =
-  'Newer rules apply on a fresh start. Existing chats get footer updates.'
+export const WHEN_SAVED_RULES_APPLY = 'Open conversations get changes on their next turn.'
 
 /** What the editor says when an identity has no versions at all. */
 export const NOBODY_HAS_WRITTEN_ONE = 'No rules yet.'

@@ -11,22 +11,26 @@ import type {
   MethodProblem,
 } from '../../../shared/saved-method-library'
 import { useClientApi } from '../client-provider/injection'
-import { fullTime } from '../lib/clock'
+import { fullTime, shortDay, shortStamp } from '../lib/clock'
 import LoadingCards from './LoadingCards.vue'
+import MarkdownWords from './MarkdownWords.vue'
+import SheetEntry from './SheetEntry.vue'
+import SheetTab from './SheetTab.vue'
 
-const props = defineProps<{ profileSlug: string }>()
+const props = defineProps<{ profileSlug: string; active: boolean }>()
 const client = useClientApi()
 const bridge = computed(() => client.agents)
 const PAGE = 20
 const library = ref<MethodLibrary | null>(null)
 const inventoryLoading = ref(false)
 const inventoryError = ref<string | null>(null)
-const offset = ref(0)
-const historyOffset = ref(0)
+const view = ref<'methods' | 'history'>('methods')
+const openedChange = ref<string | null>(null)
 const history = ref<readonly MethodChangeSummary[]>([])
 const historyLoading = ref(false)
 const historyError = ref<string | null>(null)
 const historyNext = ref(false)
+const moreLoading = ref(false)
 const selected = ref<{
   profileId: string
   item: MethodLibraryItem
@@ -42,7 +46,6 @@ type Preview =
       profileId: string
       name: string
       itemKind: MethodLibraryItem['kind']
-      text: string | null
       selection: MethodDeleteSelection
     }
   | { kind: 'undo'; profileId: string; change: MethodChangeSummary }
@@ -65,24 +68,22 @@ const problems: Record<MethodProblem, string> = {
   unreadable: "BroCrew couldn't read this file.",
 }
 const refusals: Record<string, string> = {
-  'changed-or-unreadable': 'Files changed or couldn’t be read. Cancel the preview and read again.',
-  'not-latest-change': 'Changed since this preview. Reload the history.',
+  'changed-or-unreadable': 'Files changed or couldn’t be read. Cancel and try again.',
+  'not-latest-change': 'Changed since this preview. Try again.',
   'nothing-to-restore': "This change can't be undone against the current files.",
   'unfinished-change': 'An interrupted change needs to be checked first.',
-  'history-unreadable': 'Can’t read the change history. Press “Read again”.',
+  'history-unreadable': 'Can’t read the change history. Try again.',
   'no-interrupted-change': 'There is no interrupted change to check.',
-  'settlement-pending': "The observation couldn't be recorded. Read the history again.",
+  'settlement-pending': "The observation couldn't be recorded. Try again.",
   'confirmation-required': 'Confirm the preview before making this change.',
   'person-required': 'Only a person can make this change.',
   'no-such-agent': 'This agent is no longer available.',
   'unsafe-name': "This file can't be changed here.",
-  'change-not-started': "The change couldn't be started. Read the files and history again.",
-  'bad-pagination': "This page couldn't be read. Return to the first page.",
+  'change-not-started': "The change couldn't be started. Try again.",
+  'bad-pagination': "This page couldn't be read. Try again.",
 }
 function refusal(reason: string): string {
-  return (
-    refusals[reason] ?? "BroCrew couldn't complete this action. Read the files and history again."
-  )
+  return refusals[reason] ?? "BroCrew couldn't complete this action. Try again."
 }
 function sourceDate(change: MethodChangeSummary): string | null {
   const source = history.value.find((one) => one.id === change.sourceId)
@@ -93,15 +94,6 @@ function status(change: MethodChangeSummary): string {
   if (change.outcome === 'pending') return 'Needs checking.'
   if (change.outcome === 'partial') return 'Only partly finished.'
   return 'Done'
-}
-function observer(change: MethodChangeSummary): string {
-  if (change.settlement?.by.who === 'a-person')
-    return 'Recorded after a person asked BroCrew to check the files.'
-  if (change.settlement?.by.who === 'the-app-itself')
-    return 'Recorded by BroCrew from what it found in the files.'
-  return change.outcome === 'pending'
-    ? 'No observation recorded yet.'
-    : 'Not known who checked this.'
 }
 const canDelete = computed(() => {
   const one = selected.value
@@ -120,43 +112,51 @@ const staleBody = computed(
   () => selected.value && body.value?.ok && body.value.key !== selected.value.item.key,
 )
 
-async function readInventory(): Promise<void> {
+/** Reads the first page, or with `more` the page after what is shown. */
+async function readInventory(more = false): Promise<void> {
   const api = bridge.value
   const generation = epoch
   const sequence = ++inventorySequence
   const profileId = props.profileSlug
-  const pageOffset = offset.value
-  inventoryLoading.value = true
+  const shown = more ? library.value : null
+  if (shown) moreLoading.value = true
+  else inventoryLoading.value = true
   inventoryError.value = null
   try {
     const answer = api
-      ? await api.agentMethods({ profileId, offset: pageOffset, limit: PAGE })
+      ? await api.agentMethods({ profileId, offset: shown?.nextOffset ?? 0, limit: PAGE })
       : null
     if (generation !== epoch || sequence !== inventorySequence) return
-    library.value = answer
+    library.value =
+      answer && shown
+        ? { ...answer, offset: shown.offset, items: [...shown.items, ...answer.items] }
+        : answer
     if (!answer) inventoryError.value = "Saved methods aren't available for this agent."
   } catch {
     if (generation !== epoch || sequence !== inventorySequence) return
     library.value = null
-    inventoryError.value = "BroCrew couldn't read the saved methods. Read them again."
+    inventoryError.value = "Couldn't load saved methods."
   } finally {
-    if (generation === epoch && sequence === inventorySequence) inventoryLoading.value = false
+    if (generation === epoch && sequence === inventorySequence) {
+      inventoryLoading.value = false
+      moreLoading.value = false
+    }
   }
 }
-async function readHistory(): Promise<void> {
+async function readHistory(more = false): Promise<void> {
   const api = bridge.value
   const generation = epoch
   const sequence = ++historySequence
   const profileId = props.profileSlug
-  const pageOffset = historyOffset.value
-  historyLoading.value = true
+  const shown = more ? history.value : []
+  historyLoading.value = !more
   historyError.value = null
   try {
     const answer = api
-      ? await api.agentMethodChanges({ profileId, offset: pageOffset, limit: PAGE + 1 })
+      ? await api.agentMethodChanges({ profileId, offset: shown.length, limit: PAGE + 1 })
       : null
     if (generation !== epoch || sequence !== historySequence) return
-    history.value = answer?.ok ? answer.changes.slice(0, PAGE) : []
+    history.value = answer?.ok ? [...shown, ...answer.changes.slice(0, PAGE)] : []
     historyNext.value = answer?.ok === true && answer.changes.length > PAGE
     if (!answer?.ok)
       historyError.value = answer
@@ -166,7 +166,7 @@ async function readHistory(): Promise<void> {
     if (generation !== epoch || sequence !== historySequence) return
     history.value = []
     historyNext.value = false
-    historyError.value = "BroCrew couldn't read the change history. Read it again."
+    historyError.value = "Couldn't load the change history."
   } finally {
     if (generation === epoch && sequence === historySequence) historyLoading.value = false
   }
@@ -181,6 +181,7 @@ function clearSelection(): void {
 function refresh(): void {
   if (busy.value) return
   if (!preview.value) clearSelection()
+  message.value = null
   void readInventory()
   void readHistory()
 }
@@ -211,7 +212,7 @@ async function select(item: MethodLibraryItem): Promise<void> {
     const answer = api ? await api.agentMethodBody({ profileId, key: item.key }) : null
     if (generation !== epoch || sequence !== bodySequence) return
     body.value = answer
-    if (!answer) bodyError.value = "BroCrew couldn't read this method. Read the files again."
+    if (!answer) bodyError.value = "BroCrew couldn't read this method. Try again."
     else if (!answer.ok) bodyError.value = problems[answer.problem]
     if (!answer?.ok || answer.key !== item.key) {
       void readInventory()
@@ -219,7 +220,7 @@ async function select(item: MethodLibraryItem): Promise<void> {
     }
   } catch {
     if (generation !== epoch || sequence !== bodySequence) return
-    bodyError.value = "BroCrew couldn't read this method. Read the files again."
+    bodyError.value = "BroCrew couldn't read this method. Try again."
     void readInventory()
     void readHistory()
   } finally {
@@ -236,7 +237,6 @@ function previewDelete(): void {
     profileId: one.profileId,
     name: one.item.name,
     itemKind: one.item.kind,
-    text: body.value?.ok ? body.value.text : null,
     selection: {
       confirmed: true,
       key: one.item.key,
@@ -305,7 +305,6 @@ async function confirm(): Promise<void> {
           : status(result.change)
       preview.value = null
       clearSelection()
-      historyOffset.value = 0
     }
   } catch (cause) {
     if (generation !== epoch) return
@@ -328,8 +327,8 @@ watch(
     library.value = null
     history.value = []
     historyNext.value = false
-    offset.value = 0
-    historyOffset.value = 0
+    view.value = 'methods'
+    openedChange.value = null
     preview.value = null
     previewRefused.value = false
     busy.value = false
@@ -345,330 +344,312 @@ onBeforeUnmount(() => {
   historySequence++
   bodySequence++
 })
-function inventoryPage(next: number): void {
-  if (busy.value || preview.value || inventoryLoading.value) return
-  offset.value = next
+// Files change outside the window, so opening the tab reads them again.
+watch(
+  () => props.active,
+  (active) => {
+    if (active && !preview.value) refresh()
+  },
+)
+/** A press opens one method and reads it; a second press closes it. */
+function toggle(item: MethodLibraryItem): void {
+  if (busy.value || preview.value) return
+  if (selected.value?.item.key === item.key) clearSelection()
+  else void select(item)
+}
+function showHistory(show: boolean): void {
+  if (busy.value) return
+  preview.value = null
+  openedChange.value = null
   clearSelection()
-  void readInventory()
+  view.value = show ? 'history' : 'methods'
 }
-function historyPage(next: number): void {
-  if (busy.value || preview.value || historyLoading.value) return
-  historyOffset.value = next
-  void readHistory()
+function toggleChange(id: string): void {
+  if (busy.value) return
+  preview.value = null
+  openedChange.value = openedChange.value === id ? null : id
 }
+/** The method's text without a first heading that only repeats the row's title. */
+const bodyWords = computed(() => {
+  const text = body.value?.ok ? body.value.text : ''
+  const heading = /^\s*#{1,6}[ \t]+(.*?)[ \t]*(\r?\n|$)/.exec(text)
+  const title = selected.value ? titleOf(selected.value.item) : ''
+  return heading?.[1] === title ? text.slice(heading[0].length) : text
+})
+const items = computed(() => {
+  const all = library.value?.items ?? []
+  return [
+    ...all.filter((one) => one.kind !== 'index'),
+    ...all.filter((one) => one.kind === 'index'),
+  ]
+})
+function titleOf(item: MethodLibraryItem): string {
+  return item.kind === 'index' ? 'Index file' : (item.references[0]?.title ?? item.name)
+}
+function metaOf(item: MethodLibraryItem): string {
+  if (item.kind === 'index') return ''
+  if (item.kind === 'missing-reference') return 'File missing'
+  const verified = item.references[0]?.verified
+  if (!verified) return 'Not in the index'
+  const day = shortDay(Date.parse(`${verified}T12:00:00`))
+  return `Checked ${day || verified}`
+}
+function lineOf(item: MethodLibraryItem): string {
+  if (item.problem) return problems[item.problem]
+  if (item.kind === 'index') return 'What new conversations are told about'
+  const when = item.references[0]?.when ?? ''
+  return when.charAt(0).toUpperCase() + when.slice(1)
+}
+function changeTitle(change: MethodChangeSummary): string {
+  return `You ${change.operation === 'delete' ? 'deleted' : 'undid a change to'} ${change.target}`
+}
+const pending = computed(() => history.value.some((one) => one.outcome === 'pending'))
 </script>
 
 <template>
-  <section class="saved-methods" data-cy="saved-methods" aria-label="Saved methods">
-    <div class="controls">
-      <h3>Saved methods</h3>
-      <button
-        type="button"
-        data-cy="methods-refresh"
-        :disabled="busy || inventoryLoading || historyLoading"
-        @click="refresh"
-      >
-        Read again
-      </button>
-    </div>
+  <SheetTab class="saved-methods" data-cy="saved-methods">
     <p v-if="message" role="status" data-cy="methods-message">{{ message }}</p>
-    <LoadingCards v-if="inventoryLoading" :count="3" data-cy="methods-loading" />
-    <p v-if="inventoryError" role="alert" data-cy="methods-error">{{ inventoryError }}</p>
-    <template v-if="library && !inventoryLoading">
-      <p class="note">Read {{ fullTime(library.readAt) }}.</p>
-      <p v-if="library.state === 'missing'" data-cy="methods-missing">
-        The saved methods folder hasn't been created yet.
-      </p>
-      <p v-else-if="library.state === 'unavailable'" role="alert" data-cy="methods-unavailable">
-        Couldn't load saved methods.
-      </p>
-      <template v-else>
-        <p v-if="library.indexState === 'absent'" class="note" data-cy="methods-index-absent">
-          There is no index file.
-        </p>
-        <p v-if="library.indexState === 'problem'" role="alert" data-cy="methods-index-problem">
-          Couldn't read the index. Deleting is unavailable.
-        </p>
-        <p v-if="library.truncated" role="alert" data-cy="methods-truncated">
-          This list is incomplete, so you can't delete from it.
-        </p>
-        <p v-if="library.malformedLines" class="note">
-          Index lines BroCrew couldn't understand: {{ library.malformedLines }}.
-        </p>
-        <p v-if="library.total === 0" class="note" data-cy="methods-empty">
-          No saved methods were found.
-        </p>
-        <ul class="items" data-cy="methods-items">
-          <li v-for="item in library.items" :key="item.key" data-cy="methods-item">
-            <button
-              type="button"
-              data-cy="method-open"
-              :aria-pressed="selected?.item.key === item.key"
-              :disabled="busy || !!preview"
-              @click="select(item)"
-            >
-              {{ item.name }}
-            </button>
-            <p class="note">
-              {{
-                item.kind === 'index'
-                  ? 'Index file'
-                  : item.kind === 'missing-reference'
-                    ? 'Missing referenced file'
-                    : item.references.length
-                      ? 'Indexed method'
-                      : 'Unindexed method'
-              }}
-            </p>
-            <p v-for="(reference, i) in item.references" :key="i" class="note">
-              {{ reference.title }} · {{ reference.when }} · verified {{ reference.verified }}
-            </p>
-            <p v-if="item.problem" class="note">{{ problems[item.problem] }}</p>
-          </li>
-        </ul>
-        <nav class="controls" aria-label="Saved method pages">
-          <button
-            type="button"
-            data-cy="methods-previous"
-            :disabled="busy || !!preview || offset === 0"
-            @click="inventoryPage(Math.max(0, offset - PAGE))"
-          >
-            Previous methods
-          </button>
-          <span class="note"
-            >{{ library.total ? library.offset + 1 : 0 }}–{{
-              library.offset + library.items.length
-            }}
-            of {{ library.total }}</span
-          >
-          <button
-            type="button"
-            data-cy="methods-next"
-            :disabled="busy || !!preview || library.nextOffset === null"
-            @click="inventoryPage(library.nextOffset ?? offset)"
-          >
-            Next methods
-          </button>
-        </nav>
-      </template>
-    </template>
-    <section
-      v-if="selected"
-      class="card"
-      data-cy="method-reading"
-      aria-label="Selected saved method"
-    >
-      <h4>{{ selected.item.name }}</h4>
-      <p v-if="bodyLoading" class="note" role="status">Reading method…</p>
-      <p v-if="bodyError" role="alert" data-cy="method-body-error">{{ bodyError }}</p>
-      <p v-if="selected.item.problem" class="note">{{ problems[selected.item.problem] }}</p>
-      <pre
-        v-if="body?.ok"
-        class="method-text"
-        data-cy="method-body"
-        tabindex="0"
-        aria-label="Method text"
-        >{{ body.text }}</pre>
-      <p v-if="staleBody" role="alert" data-cy="method-stale">
-        File changed. Read again before deleting.
-      </p>
-      <button
-        v-if="selected.item.canDelete && !selected.truncated"
-        type="button"
-        data-cy="method-delete"
-        :disabled="busy || !!preview || !canDelete"
-        @click="previewDelete"
-      >
-        Delete…
-      </button>
-    </section>
-
-    <section
-      v-if="preview"
-      class="card"
-      data-cy="method-confirmation"
-      aria-label="Confirm saved method action"
-    >
-      <template v-if="preview.kind === 'delete'">
-        <h4>Delete {{ preview.name }}?</h4>
-        <pre
-          v-if="preview.text !== null"
-          class="method-text"
-          tabindex="0"
-          aria-label="Text selected for deletion"
-          >{{ preview.text }}</pre>
-        <p v-if="preview.itemKind === 'index'" data-cy="method-index-warning">
-          Deletes only the index. Method files stay, but new conversations won’t be told of them.
-        </p>
-        <p v-else-if="preview.itemKind === 'missing-reference'">
-          This removes the index references to this missing file.
-        </p>
-        <p v-else>Deletes this method and its index entries.</p>
-        <p class="note">Undo is available until the files change.</p>
-      </template>
-      <template v-else-if="preview.kind === 'undo'">
-        <h4>Undo the change to {{ preview.change.target }}?</h4>
-        <p class="note">
-          {{ fullTime(preview.change.createdAt) }} ·
-          {{ preview.change.operation === 'delete' ? 'Delete' : 'Undo' }} · by a person
-        </p>
-        <p>Restores earlier files if they haven't changed.</p>
-      </template>
-      <template v-else>
-        <h4>Check the interrupted change?</h4>
-        <p>Records current files; doesn't restore them.</p>
-      </template>
-      <p v-if="previewRefused" class="note">Preview out of date. Reload before retrying.</p>
-      <div class="controls">
+    <div v-if="pending || preview?.kind === 'check'" class="notice">
+      <template v-if="preview?.kind === 'check'">
+        <p>Record the files as they are now? Nothing is restored.</p>
         <button
           type="button"
+          class="primary"
           data-cy="method-confirm"
           :disabled="busy || previewRefused"
           @click="confirm"
         >
-          {{
-            busy
-              ? 'Working…'
-              : preview.kind === 'delete'
-                ? 'Delete this item'
-                : preview.kind === 'undo'
-                  ? 'Undo this change'
-                  : 'Check and record'
-          }}
+          Check and record
         </button>
         <button type="button" data-cy="method-cancel" :disabled="busy" @click="cancel">
           Cancel
         </button>
-      </div>
-    </section>
-
-    <section class="history" aria-label="Saved method change history" data-cy="methods-history">
-      <h3>Change history</h3>
-      <p v-if="historyLoading" class="note" role="status">Reading change history…</p>
-      <p v-if="historyError" role="alert" data-cy="methods-history-error">{{ historyError }}</p>
-      <template v-if="!historyLoading && !historyError">
-        <p v-if="history.length === 0" class="note">No changes on this page.</p>
+      </template>
+      <template v-else>
+        <p>A change didn't finish.</p>
         <button
-          v-if="history.some((one) => one.outcome === 'pending')"
           type="button"
           data-cy="methods-check"
           :disabled="busy || !!preview"
           @click="previewCheck"
         >
-          Check interrupted change…
+          Check
         </button>
-        <ol class="items">
-          <li v-for="change in history" :key="change.id" class="card" data-cy="method-change">
-            <p>
-              {{ change.operation === 'delete' ? 'Delete' : 'Undo' }} · {{ change.target }} ·
-              {{ fullTime(change.createdAt) }}
-            </p>
-            <p class="note">Done by a person.</p>
+      </template>
+    </div>
+
+    <template v-if="view === 'history'">
+      <h3>Changes</h3>
+      <p v-if="historyLoading" class="hint" role="status">Reading change history…</p>
+      <div v-if="historyError" class="notice">
+        <p role="alert" data-cy="methods-history-error">{{ historyError }}</p>
+        <button type="button" @click="refresh">Try again</button>
+      </div>
+      <template v-if="!historyLoading && !historyError">
+        <p v-if="history.length === 0" class="hint">No changes yet.</p>
+        <ul class="rows" data-cy="methods-history">
+          <SheetEntry
+            v-for="change in history"
+            :key="change.id"
+            :title="changeTitle(change)"
+            :meta="shortStamp(change.createdAt)"
+            :line="status(change) === 'Done' ? '' : status(change)"
+            :open="openedChange === change.id"
+            data-cy="method-change"
+            @toggle="toggleChange(change.id)"
+          >
             <p data-cy="method-change-status">{{ status(change) }}</p>
-            <p class="note">
-              {{ observer(change)
-              }}<template v-if="change.settlement"> {{ fullTime(change.settlement.at) }}.</template>
-            </p>
-            <p v-if="change.sourceId" class="note">
+            <p v-if="change.sourceId" class="hint">
               {{
                 sourceDate(change)
                   ? `Undoes the change of ${sourceDate(change)}.`
                   : 'Undoes an earlier change.'
               }}
             </p>
-            <button
-              v-if="change.canUndo"
-              type="button"
-              data-cy="method-undo"
-              :disabled="busy || !!preview"
-              @click="previewUndo(change)"
-            >
-              Undo…
-            </button>
-          </li>
-        </ol>
-      </template>
-      <nav class="controls" aria-label="Change history pages">
+            <p v-if="previewRefused" class="hint">Out of date. Cancel and try again.</p>
+            <template v-if="change.canUndo" #actions>
+              <template v-if="preview?.kind === 'undo' && preview.change.id === change.id">
+                <span>Restore the earlier files?</span>
+                <button
+                  type="button"
+                  class="primary"
+                  data-cy="method-confirm"
+                  :disabled="busy || previewRefused"
+                  @click="confirm"
+                >
+                  {{ busy ? 'Working…' : 'Undo this change' }}
+                </button>
+                <button type="button" data-cy="method-cancel" :disabled="busy" @click="cancel">
+                  Cancel
+                </button>
+              </template>
+              <button
+                v-else
+                type="button"
+                data-cy="method-undo"
+                :disabled="busy || !!preview"
+                @click="previewUndo(change)"
+              >
+                Undo…
+              </button>
+            </template>
+          </SheetEntry>
+        </ul>
         <button
-          type="button"
-          data-cy="history-previous"
-          :disabled="busy || !!preview || historyLoading || historyOffset === 0"
-          @click="historyPage(Math.max(0, historyOffset - PAGE))"
-        >
-          Previous changes
-        </button>
-        <button
+          v-if="historyNext"
           type="button"
           data-cy="history-next"
-          :disabled="busy || !!preview || historyLoading || !!historyError || !historyNext"
-          @click="historyPage(historyOffset + PAGE)"
+          :disabled="busy || !!preview"
+          @click="readHistory(true)"
         >
-          Next changes
+          Show more
         </button>
-      </nav>
-    </section>
-  </section>
+      </template>
+    </template>
+
+    <template v-else>
+      <LoadingCards v-if="inventoryLoading" :count="3" data-cy="methods-loading" />
+      <div v-if="inventoryError" class="notice">
+        <p role="alert" data-cy="methods-error">{{ inventoryError }}</p>
+        <button type="button" data-cy="methods-refresh" :disabled="busy" @click="refresh">
+          Try again
+        </button>
+      </div>
+      <template v-if="library && !inventoryLoading">
+        <p v-if="library.state === 'missing'" class="hint" data-cy="methods-missing">
+          No saved methods yet.
+        </p>
+        <p v-else-if="library.state === 'unavailable'" role="alert" data-cy="methods-unavailable">
+          Couldn't load saved methods.
+        </p>
+        <template v-else>
+          <p v-if="library.indexState === 'absent'" class="hint" data-cy="methods-index-absent">
+            There is no index file.
+          </p>
+          <p v-if="library.indexState === 'problem'" role="alert" data-cy="methods-index-problem">
+            Couldn't read the index. Deleting is unavailable.
+          </p>
+          <p v-if="library.truncated" role="alert" data-cy="methods-truncated">
+            This list is incomplete, so you can't delete from it.
+          </p>
+          <p v-if="library.malformedLines" class="hint">
+            Index lines BroCrew couldn't understand: {{ library.malformedLines }}.
+          </p>
+          <p v-if="library.total === 0" class="hint" data-cy="methods-empty">
+            No saved methods yet.
+          </p>
+          <ul class="rows" data-cy="methods-items">
+            <SheetEntry
+              v-for="item in items"
+              :key="item.key"
+              :title="titleOf(item)"
+              :meta="metaOf(item)"
+              :line="lineOf(item)"
+              :open="selected?.item.key === item.key"
+              data-cy="methods-item"
+              @toggle="toggle(item)"
+            >
+              <div v-if="selected" class="reading" data-cy="method-reading">
+                <p v-if="bodyLoading" class="hint" role="status">Reading method…</p>
+                <p v-if="bodyError" role="alert" data-cy="method-body-error">{{ bodyError }}</p>
+                <p v-if="selected.item.problem" class="hint">
+                  {{ problems[selected.item.problem] }}
+                </p>
+                <MarkdownWords v-if="body?.ok" data-cy="method-body" :text="bodyWords" />
+                <p v-if="staleBody" role="alert" data-cy="method-stale">
+                  File changed. Reopen it to delete.
+                </p>
+              </div>
+              <template v-if="selected?.item.canDelete && !selected.truncated" #actions>
+                <div
+                  v-if="preview?.kind === 'delete'"
+                  class="confirm"
+                  data-cy="method-confirmation"
+                >
+                  <p v-if="preview.itemKind === 'index'" data-cy="method-index-warning">
+                    Delete the index? Method files stay, but new conversations won't be told of
+                    them.
+                  </p>
+                  <p v-else-if="preview.itemKind === 'missing-reference'">
+                    Remove the index lines for this missing file?
+                  </p>
+                  <p v-else>Delete this method and its index lines?</p>
+                  <p v-if="previewRefused" class="hint">Out of date. Cancel and try again.</p>
+                  <button
+                    type="button"
+                    class="danger"
+                    data-cy="method-confirm"
+                    :disabled="busy || previewRefused"
+                    @click="confirm"
+                  >
+                    {{ busy ? 'Working…' : 'Delete' }}
+                  </button>
+                  <button type="button" data-cy="method-cancel" :disabled="busy" @click="cancel">
+                    Cancel
+                  </button>
+                </div>
+                <button
+                  v-else
+                  type="button"
+                  data-cy="method-delete"
+                  :disabled="busy || !!preview || !canDelete"
+                  @click="previewDelete"
+                >
+                  Delete…
+                </button>
+              </template>
+            </SheetEntry>
+          </ul>
+          <button
+            v-if="library.nextOffset !== null"
+            type="button"
+            data-cy="methods-next"
+            :disabled="busy || !!preview || moreLoading"
+            @click="readInventory(true)"
+          >
+            Show more
+          </button>
+        </template>
+      </template>
+    </template>
+
+    <template #actions>
+      <button
+        v-if="view === 'history'"
+        type="button"
+        class="start"
+        data-cy="methods-back"
+        @click="showHistory(false)"
+      >
+        ‹ Back
+      </button>
+      <button
+        v-else
+        type="button"
+        class="start"
+        data-cy="methods-show-history"
+        @click="showHistory(true)"
+      >
+        History
+      </button>
+    </template>
+  </SheetTab>
 </template>
 
 <style scoped>
-.saved-methods,
-.history,
-.card,
-.items {
+.reading,
+.confirm {
   display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
   min-width: 0;
+  flex-direction: column;
+  gap: var(--space-4);
 }
-.saved-methods {
-  width: 100%;
-}
-.saved-methods h3,
-.saved-methods h4,
-.saved-methods p {
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-.saved-methods h4 {
-  font-size: inherit;
-}
-.note {
-  color: var(--muted);
-  font-size: var(--type-caption);
-  line-height: 1.5;
-}
-[role='alert'] {
-  color: var(--danger);
-}
-.controls {
-  display: flex;
+.confirm {
+  flex-direction: row;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-3);
 }
-.items {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.items > li,
-.card {
-  padding: var(--space-3);
-  border: var(--border-width) solid var(--line);
-  border-radius: var(--radius-md);
-}
-.card {
-  background: var(--panel-2);
-}
-.method-text {
-  margin: 0;
-  padding: var(--space-3);
-  max-height: 240px;
-  overflow: auto;
-  overflow-wrap: anywhere;
-  white-space: pre-wrap;
-  font: inherit;
-  background: var(--code-bg);
-  border-radius: var(--radius-sm);
+.confirm p {
+  width: 100%;
 }
 </style>

@@ -84,7 +84,7 @@ it.each(keyboardSheets)(
           useOverlays().open(overlay)
           await expect.poll(() => m.all(ready).length).toBe(1)
           if (overlay.kind === 'agentProfile') {
-            await expect.poll(() => m.all('own-instructions-read-at').length).toBe(1)
+            await expect.poll(() => m.all('own-instructions-loading').length).toBe(0)
             expect(m.all('own-instructions-unreadable')).toHaveLength(0)
           }
           if (overlay.kind === 'agentProfile' && overlay.section === 'settings') {

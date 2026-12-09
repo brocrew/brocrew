@@ -1,4 +1,4 @@
-import { MAX_INSTANT } from '../../../shared/clock'
+import { MAX_INSTANT, dayAndClockFormat } from '../../../shared/clock'
 import { localFormat } from '../../../shared/local-time'
 
 /**
@@ -70,6 +70,19 @@ const dayFormat = localFormat({ year: 'numeric', month: 'numeric', day: 'numeric
 export function calendarDay(at: number | undefined): string {
   if (at === undefined || !Number.isFinite(at) || Math.abs(at) > MAX_INSTANT) return ''
   return dayFormat(at)
+}
+
+const shortDayFormat = localFormat({ day: 'numeric', month: 'short' })
+
+/** A dated row's moment, "3 Dec, 23:23" as this machine writes it. */
+export function shortStamp(at: number | undefined): string {
+  if (at === undefined || !Number.isFinite(at) || Math.abs(at) > MAX_INSTANT) return ''
+  return dayAndClockFormat(at)
+}
+
+export function shortDay(at: number | undefined): string {
+  if (at === undefined || !Number.isFinite(at) || Math.abs(at) > MAX_INSTANT) return ''
+  return shortDayFormat(at)
 }
 
 /**

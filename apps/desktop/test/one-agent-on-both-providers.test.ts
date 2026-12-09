@@ -311,13 +311,20 @@ describe('one normal agent on both providers', () => {
         text: textTwo,
         why: 'Record the next fictional revision.',
       }
+      // An agent sets one note by title; the person's save is the whole page.
+      const note = (text: string) => ({ title: 'Notes', note: text })
+      const savedTwo = writerProvider === 'person' ? textTwo : `## Notes\n${textTwo}`
       let v2: number
       if (writerProvider === 'person') {
         const written = await host.saveOwnNotes('draft-reader', update, world.window)
         expect(written).not.toBeNull()
         v2 = written!.versions[0]!.version
       } else {
-        const written = await host.writeOwnNotes(writer, update, { ownerId: agentCallerId(writer) })
+        const written = await host.writeOwnNotes(
+          writer,
+          { ...update, ...note(textTwo) },
+          { ownerId: agentCallerId(writer) },
+        )
         expect(written.ok).toBe(true)
         if (!written.ok) throw new Error('notes write refused')
         v2 = written.result.version
@@ -329,7 +336,7 @@ describe('one normal agent on both providers', () => {
           await host.readOwnNotes(owner, undefined, { ownerId: agentCallerId(owner) }),
         ).toMatchObject({
           ok: true,
-          result: { profile: 'draft-reader', version: v2, text: textTwo },
+          result: { profile: 'draft-reader', version: v2, text: savedTwo },
         })
       for (const capture of originals)
         expect(capture.context.ownNotes).toEqual({ version: v1, text: textOne })
@@ -369,7 +376,11 @@ describe('one normal agent on both providers', () => {
         v3 = cleared!.versions[0]!.version
       } else {
         // Claiming the window does not revoke this live owner's own-notes write authority.
-        const cleared = await host.writeOwnNotes(writer, clear, { ownerId: agentCallerId(writer) })
+        const cleared = await host.writeOwnNotes(
+          writer,
+          { ...clear, ...note('') },
+          { ownerId: agentCallerId(writer) },
+        )
         expect(cleared.ok).toBe(true)
         if (!cleared.ok) throw new Error('notes clear refused')
         v3 = cleared.result.version

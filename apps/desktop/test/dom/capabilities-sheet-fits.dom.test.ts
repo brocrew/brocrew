@@ -120,6 +120,8 @@ function escapes(root: HTMLElement): string[] {
   for (const el of root.querySelectorAll('*')) {
     const box = clipper(el)
     if (box === null) continue
+    // The tab bar scrolls sideways on a narrow sheet: what sits in it is reached by scrolling.
+    if (el.closest('.profile-tabs') !== null) continue
     const mine = el.getBoundingClientRect()
     const theirs = box.getBoundingClientRect()
     if (mine.width === 0 && mine.height === 0) continue
@@ -144,7 +146,7 @@ const GEOMETRIES = [
   ['1440×1000 — the geometry the reference clips in', 1440, 1000],
   ['1200×808 — the shell below the app’s own title bar (385)', 1200, 808],
   ['900×800 — inside an 1180px app frame', 900, 800],
-  ['1200×450 — short enough that the sheet must scroll rather than clip', 1200, 450],
+  ['1200×350 — short enough that the sheet must scroll rather than clip', 1200, 350],
   ['460×800 — the narrow end §4 names, where 92vw is what decides the width', 460, 800],
 ] as const
 
@@ -177,8 +179,8 @@ describe('355 · the capabilities sheet does not clip', () => {
     // 2 · nothing inside it reaches past the box that cuts it.
     expect(escapes(sheet)).toEqual([])
 
-    // 3 · Close is whole, and still on screen — the control a short window most easily loses.
-    const save = m.q('capabilities-cancel')
+    // 3 · the sheet's action is whole, and still on screen — the control a short window most easily loses.
+    const save = m.q('capabilities-start-conversation')
     expect(save.scrollWidth - save.clientWidth).toBeLessThanOrEqual(1)
     expect(save.getBoundingClientRect().bottom).toBeLessThanOrEqual(
       document.documentElement.clientHeight + 1,
@@ -193,12 +195,12 @@ describe('355 · the capabilities sheet does not clip', () => {
     //     row named *"short enough that the sheet must scroll rather than clip"* proved only that
     //     nothing clipped — which is also true of a window tall enough to need no scrolling at all,
     //     so the geometry was testing the same thing as its neighbours.
-    const body = sheet.querySelector('.sheet-body') as HTMLElement
+    const scroller = sheet.querySelector('.sheet-tab-scroll') as HTMLElement
     if (height <= 500) {
       expect(
-        body.scrollHeight,
-        'the short geometry did not make the body overflow',
-      ).toBeGreaterThan(body.clientHeight)
+        scroller.scrollHeight,
+        'the short geometry did not make the tab overflow',
+      ).toBeGreaterThan(scroller.clientHeight)
     }
   })
 

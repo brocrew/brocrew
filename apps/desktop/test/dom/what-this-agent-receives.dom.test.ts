@@ -111,8 +111,7 @@ describe('the overview', () => {
 
     const rules = view.q('input-own-used').textContent ?? ''
     expect(rules).toContain('This launch used version 1')
-    expect(rules).toContain('Newer rules apply on a fresh start.')
-    expect(rules).toContain('Existing chats get footer updates.')
+    expect(rules).toContain('Open conversations get changes on their next turn.')
   })
 
   it('says plainly when there is no launch record and this is composed now', async () => {

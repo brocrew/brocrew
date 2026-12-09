@@ -6,7 +6,7 @@ import { codexAdHocNotesDir, codexMemoryDir } from '@brobot2/runtime/codex'
 import type { Provider } from '@brobot2/shared'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { readAgentMemory } from '../src/main/runtime/agent-memory'
-import { MEMORY_STORE_IS, type AgentMemoryStore } from '../src/shared/agent-memory'
+import type { AgentMemoryStore } from '../src/shared/agent-memory'
 
 /**
  * # 🔴 An agent's memory, read with NO conversation open (625, `EXT-015` §1)
@@ -86,8 +86,6 @@ describe('four states, and a bare empty list is none of them', () => {
       expect(store.dir).toBeNull()
       expect(store.entries).toEqual([])
     }
-    // `nothing-written` here would tell a person to wait for a store no conversation will fill.
-    expect(MEMORY_STORE_IS['no-home']).not.toBe(MEMORY_STORE_IS['nothing-written'])
   })
 
   it('⛔ …and one that has RUN and written nothing answers `nothing-written` — the same empty list, a different fact', () => {

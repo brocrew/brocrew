@@ -252,9 +252,8 @@ describe('696 §1 · a never-run agent’s menus say whose list they are, before
     const before = words(m.q('model-picker-reaches'))
     expect(before).toMatch(/^Its new conversations start on this, on Codex — /)
     await press(m, 'model-picker-take')
-    // ⚑ Saved: the row holds the default, and its sentence is the draft's, word for word.
+    // ⚑ Saved: the row holds the default.
     expect(words(m.q('model-picker-face'))).toBe('gpt-5.6-terra · medium')
-    expect(words(m.q('agent-model-reaches'))).toBe(before)
   })
 
   it('⚑ THE CONTROL — an agent with its own list: no note, and the same words before and after', async () => {
@@ -266,7 +265,6 @@ describe('696 §1 · a never-run agent’s menus say whose list they are, before
     const before = words(m.q('model-picker-reaches'))
     expect(before).toMatch(/^Its new conversations start on this, on Codex — /)
     await press(m, 'model-picker-take')
-    expect(words(m.q('agent-model-reaches'))).toBe(before)
   })
 })
 
@@ -308,7 +306,6 @@ describe('696 §2 · the held row says where the choice stands', () => {
     const m = await theControl('codex')
     expect(m.all('agent-model-not-in-force')).toHaveLength(0)
     expect(m.all('agent-model-other-provider')).toHaveLength(0)
-    expect(visible(m.q('agent-model-reaches'))).toBe(true)
   })
 })
 
@@ -338,12 +335,12 @@ describe('696 §3 · *Change…* on a no-provider agent opens its CHOICE’s pro
       held: { provider: 'codex', model: 'gpt-5.6-luna', effort: 'medium' },
     })
     const m = await theControl('codex')
-    const idle = words(m.q('agent-model-reaches'))
-    expect(idle).toMatch(/^Its new conversations start on this, on Codex — /)
     await press(m, 'model-picker-face')
     expect(m.all('model-picker-note')).toHaveLength(0)
     expect(drafted(m)).toBe('gpt-5.6-luna')
-    expect(words(m.q('model-picker-reaches'))).toBe(idle)
+    expect(words(m.q('model-picker-reaches'))).toMatch(
+      /^Its new conversations start on this, on Codex — /,
+    )
     // ⚑ THE CONTROL: a draft that differs is a save the door would admit, and Take is alive.
     await draft(m, 'gpt-5.6-terra')
     expect(m.all('model-picker-refusal')).toHaveLength(0)
@@ -420,7 +417,7 @@ describe('696 §4 · the provider press says what the same act cleared', () => {
       clears: false,
     })
     const m = await theSheet()
-    expect(words(m.q('capabilities-provider-note'))).toBe('For new conversations only.')
+    expect(words(m.q('capabilities-provider-note'))).toBe('Changes apply to new conversations.')
     // The new-conversation picker also offers a provider when starting as this identity.
     expect(m.q('capabilities-provider-select')).toBeDefined()
     await pick(m, 'capabilities-provider-select', '')
@@ -433,7 +430,7 @@ describe('696 §4b · BroBot’s own sheet names the front door’s provider men
   it('🔴 *unless you choose another provider where you start it* — BroBot’s identity, which the front door starts and asks about', async () => {
     reset({ slug: 'brobot', itsProvider: 'codex' })
     const m = await theSheet()
-    expect(words(m.q('capabilities-provider-note'))).toBe('For new conversations only.')
+    expect(words(m.q('capabilities-provider-note'))).toBe('Changes apply to new conversations.')
   })
 
   it('a service describes its first give without promising a person start', async () => {

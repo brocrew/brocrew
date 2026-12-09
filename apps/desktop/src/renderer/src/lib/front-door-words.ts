@@ -147,7 +147,7 @@ export function providerTakesEffectNextTime(isService = false): string {
   if (isService) {
     return 'New work shares one service conversation. Its provider stays the same.'
   }
-  return 'For new conversations only.'
+  return 'Changes apply to new conversations.'
 }
 
 /**

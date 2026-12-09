@@ -78,15 +78,17 @@ describe('the read-only Skills page in the agent book', () => {
     const rows = view.all('agent-skill')
     expect(rows).toHaveLength(3)
     expect(rows[0]?.textContent).toContain('Built-in')
-    expect(rows[0]?.textContent).toContain('On')
-    expect(rows[1]?.textContent).toContain('Not given to this agent')
+    expect(rows[0]?.textContent).not.toContain('Off')
+    expect(rows[0]?.textContent).not.toContain('Not given')
+    expect(rows[1]?.textContent).toContain('Not given')
     expect(rows[2]?.textContent).toContain('Shared')
     expect(rows[2]?.textContent).toContain('Off')
     expect(rows[1]?.textContent).not.toMatch(/\bOn\b/)
     expect(rows[1]?.textContent).not.toContain('Off')
     expect(rows[2]?.textContent).not.toMatch(/\bOn\b/)
-    expect(rows[2]?.textContent).not.toContain('Not given to this agent')
-    expect(view.q('agent-skills').textContent).toContain('The skills this agent receives.')
+    expect(rows[2]?.textContent).not.toContain('Not given')
+    // What the agent does not use is grouped after what it does.
+    expect(view.q('agent-skills').textContent).toContain('Not used by this agent')
     expect(
       view.q('agent-skills').querySelector('textarea, input, select, [role="switch"]'),
     ).toBeNull()
@@ -114,12 +116,18 @@ describe('the read-only Skills page in the agent book', () => {
     await vi.waitFor(() =>
       expect(view.host.querySelector('[data-cy="agent-skills-settings"]')).not.toBeNull(),
     )
-    expect(view.q('agent-skills-settings').textContent).toBe('Change in Settings → Skills')
+    expect(view.q('agent-skills-settings').textContent?.trim()).toBe('Change in Settings → Skills')
     view.q('agent-skills-settings').click()
     expect(openSettings).toHaveBeenCalledWith('skills')
     expect(openSettings.mock.calls).toEqual([['skills']])
     expect(f.skills.mock.calls).toEqual([[{ operation: 'profile-list', profileId: 'quill' }]])
-    expect(view.q('agent-skills').querySelectorAll('button')).toHaveLength(1)
+    // The only buttons are the rows that open and the link to Settings.
+    expect(
+      [...view.q('agent-skills').querySelectorAll('button')].filter(
+        (one) =>
+          one.dataset['cy'] !== 'entry-open' && one.dataset['cy'] !== 'agent-skills-settings',
+      ),
+    ).toEqual([])
   })
 
   it('does not turn a failed reading into an empty inventory', async () => {

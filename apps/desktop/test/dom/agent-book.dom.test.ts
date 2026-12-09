@@ -32,35 +32,6 @@ function parts(initialUnread = false) {
   }
 }
 describe('the shared agent book', () => {
-  it('keeps the conversation-rules pointer below Standing rules without adding an action', async () => {
-    await page.viewport(1200, 1100)
-    const fixture = parts()
-    const view = mount(throughTheClient(ProfileSheet, fixture.bridge), {
-      runsOn: null,
-      section: 'rules',
-      profileSlug: 'quill',
-      store: fixture.store,
-    })
-    await vi.waitFor(() =>
-      expect(view.host.querySelector('[data-cy="own-instructions-text"]')).not.toBeNull(),
-    )
-    const editor = view.q('own-instructions')
-    const rules = editor.closest<HTMLElement>('[role="tabpanel"]')!
-    const pointer = Array.from(rules.querySelectorAll('p')).find(
-      (paragraph) => paragraph.textContent?.trim() === 'Open a conversation to see its rules.',
-    )
-    expect(pointer, 'the profile book lost its conversation-rules pointer').toBeDefined()
-    if (pointer === undefined) return
-    expect(pointer.getBoundingClientRect().height).toBeGreaterThan(0)
-    expect(editor.contains(pointer)).toBe(false)
-    expect(editor.compareDocumentPosition(pointer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(pointer.querySelector('a, button, [role="button"], [tabindex]')).toBeNull()
-    expect(pointer.hasAttribute('tabindex')).toBe(false)
-    view.q('profile-tab-memory').click()
-    await vi.waitFor(() => expect(pointer.getClientRects()).toHaveLength(0))
-    view.q('profile-tab-rules').click()
-    await vi.waitFor(() => expect(pointer.getBoundingClientRect().height).toBeGreaterThan(0))
-  })
   it('keeps an unsaved rules draft while moving between independently loaded sections', async () => {
     await page.viewport(1200, 1100)
     const fixture = parts()
@@ -77,6 +48,10 @@ describe('the shared agent book', () => {
       ],
     })
     const view = mount(wrapper, {}, { width: 1000, height: 1000 })
+    await vi.waitFor(() =>
+      expect(view.host.querySelector('[data-cy="own-instructions-edit"]')).not.toBeNull(),
+    )
+    view.q('own-instructions-edit').click()
     await vi.waitFor(() =>
       expect(view.host.querySelector('[data-cy="own-instructions-text"]')).not.toBeNull(),
     )

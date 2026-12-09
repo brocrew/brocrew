@@ -24,12 +24,7 @@ import { amendmentWritten } from './lib/memory-amendment-written'
 import { agentIdentityRowId } from '../src/shared/identity'
 import { readAgentMemory, type MemoryWriteSeams } from '../src/main/runtime/agent-memory'
 import { editMemory } from './lib/memory-edit'
-import {
-  AMENDMENT_MEANS,
-  AMENDMENT_REFUSED,
-  MEMORY_AMENDMENT,
-  REFUSAL_MEANS,
-} from '../src/shared/agent-memory'
+import { AMENDMENT_REFUSED, REFUSAL_MEANS } from '../src/shared/agent-memory'
 import { INSTRUCTION_FILE_CAP } from '../src/main/runtime/instructions'
 
 /**
@@ -379,14 +374,6 @@ describe('§3 · 🔴 the record — and it is written at the moment of the act'
     // and not a broken fixture.
     expect(insert('brobot', 'removed', null).changes).toBe(1)
     expect(insert('wren', 'corrected', 'y').changes).toBe(1)
-  })
-
-  it('describes every amendment without claiming a person performed every edit', () => {
-    expect(Object.keys(AMENDMENT_MEANS).sort()).toEqual([...MEMORY_AMENDMENT].sort())
-    for (const act of MEMORY_AMENDMENT) {
-      expect(AMENDMENT_MEANS[act].length).toBeGreaterThan(0)
-      expect(AMENDMENT_MEANS[act]).not.toContain('a person')
-    }
   })
 })
 

@@ -699,9 +699,8 @@ describe('712 §2d · R41 — the capabilities sheet names the identity it is ab
     const m = await theSheet('project-manager')
     expect(visible(m.q('capabilities-title'))).toBe(true)
     expect(namedSentences(m)).toEqual(sentencesFor('Ada'))
-    // ⛔ The header a person reads first prints no slug at all…
-    const header = m.q('capabilities-title').closest('.sheet-header') as HTMLElement
-    expect(said(header)).not.toContain('project-manager')
+    // ⛔ The title a person reads first prints no slug at all…
+    expect(said(m.q('capabilities-title'))).not.toContain('project-manager')
     // ⚑ …except where the slug is the KEY: the glyph (one derivation with StartAsAgent's —
     // a-name-the-app-mints-for-itself.dom.test.ts) and the Slug row.
     const glyph = m.host.querySelector('.sheet-glyph') as HTMLElement

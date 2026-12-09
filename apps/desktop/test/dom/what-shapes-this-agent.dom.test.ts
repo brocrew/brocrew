@@ -116,30 +116,50 @@ describe('the agent book from the profile door', () => {
       expect(controlled).toBeTruthy()
       expect(view.host.querySelector(`[id="${controlled}"]`)?.getAttribute('role')).toBe('tabpanel')
     }
-    const headings = [...view.host.querySelectorAll('[role="tabpanel"]')]
-      .slice(1)
-      .map((panel) => panel.querySelector('h3')!)
-    expect(headings.map((heading) => heading.textContent?.trim())).toEqual([
-      'Standing rules',
-      'Saved methods',
-      'Memory',
-      'Own notes',
-      'Skills',
-    ])
-    expect(new Set(headings.map((heading) => getComputedStyle(heading).fontSize)).size).toBe(1)
-    expect(new Set(headings.map((heading) => getComputedStyle(heading).fontWeight)).size).toBe(1)
     await drawnReady()
+    view.q('own-instructions-edit').click()
+    await vi.waitFor(() =>
+      expect(view.host.querySelector('[data-cy="own-instructions-text"]')).not.toBeNull(),
+    )
     assertDrawn(view.q('own-instructions-text'), 'the reused rules editor')
     expect(view.host.textContent).toContain('Quill')
   })
   it('can read both providers without opening a conversation and distinguishes their empty states', async () => {
-    const { view, bridge } = await open()
+    const parts = fixture()
+    const note = (provider: string) => ({
+      kind: 'profile-memory' as const,
+      path: `/managed/quill-${provider}/note.md`,
+      text: `A ${provider} note`,
+      bytes: 12,
+      truncated: false,
+      amendable: true,
+    })
+    parts.agentMemory.mockImplementation(async () => ({
+      ...memory(),
+      stores: [
+        {
+          provider: 'claude' as const,
+          state: 'read' as const,
+          dir: '/managed/quill',
+          entries: [note('claude')],
+          refused: [],
+        },
+        {
+          provider: 'codex' as const,
+          state: 'read' as const,
+          dir: '/managed/quill-codex',
+          entries: [note('codex')],
+          refused: [],
+        },
+      ],
+    }))
+    const { view, bridge } = await open(parts)
     view.q('profile-tab-memory').click()
     await vi.waitFor(() =>
       expect(view.host.querySelector('[data-cy="memory-store-codex"]')).not.toBeNull(),
     )
-    expect(view.q('memory-store-claude').textContent).toContain('never run on this provider')
-    expect(view.q('memory-store-codex').textContent).toContain('hasn’t written anything down yet')
+    expect(view.q('memory-store-claude').textContent).toContain('A claude note')
+    expect(view.q('memory-store-codex').textContent).toContain('A codex note')
     expect(bridge.whatThisAgentWasGiven).not.toHaveBeenCalled()
     await drawnReady()
     assertDrawn(view.q('memory-store-claude'), 'the Claude store state')
@@ -151,7 +171,7 @@ describe('the agent book from the profile door', () => {
     await vi.waitFor(() =>
       expect(view.host.querySelector('[data-cy="methods-missing"]')).not.toBeNull(),
     )
-    expect(view.q('methods-missing').textContent).toContain("hasn't been created yet")
+    expect(view.q('methods-missing').textContent).toContain('No saved methods yet.')
     expect(view.host.querySelector('[data-cy="methods-empty"]')).toBeNull()
   })
   it('keeps saved methods readable when the rules read fails', async () => {
@@ -163,9 +183,8 @@ describe('the agent book from the profile door', () => {
     )
     view.q('profile-tab-methods').click()
     await vi.waitFor(() =>
-      expect(view.host.querySelector('[data-cy="methods-missing"]')).not.toBeNull(),
+      expect(view.q('methods-missing').textContent).toContain('No saved methods yet.'),
     )
-    expect(view.q('methods-missing').textContent).toContain('folder')
   })
   it('keeps rules readable when the memory read fails', async () => {
     const parts = fixture()
@@ -175,9 +194,11 @@ describe('the agent book from the profile door', () => {
       expect(view.host.querySelector('[data-cy="own-instructions-empty"]')).not.toBeNull(),
     )
     view.q('profile-tab-memory').click()
-    await vi.waitFor(() => expect(view.q('memory-error').textContent).toContain("couldn't be read"))
+    await vi.waitFor(() =>
+      expect(view.q('memory-error').textContent).toContain("Couldn't load memory."),
+    )
     view.q('profile-tab-rules').click()
-    expect(view.host.querySelector('[data-cy="own-instructions-text"]')).not.toBeNull()
+    expect(view.host.querySelector('[data-cy="own-instructions-edit"]')).not.toBeNull()
   })
   it('does not hold another section behind a slow rules read', async () => {
     const parts = fixture()

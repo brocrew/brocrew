@@ -30,7 +30,7 @@ it('constructs inactive OwnNotes without a window or resolving its session capab
       }),
     ),
   )
-  expect(html).toContain('Own notes')
+  expect(html).toContain('data-cy="own-notes"')
   expect(html).not.toContain('This app could not read these notes.')
   expect(sessions).not.toHaveBeenCalled()
 })

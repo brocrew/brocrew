@@ -170,7 +170,9 @@ describe('external MCP servers on a profile', () => {
     expect(m.q('external-mcp-everyones-jira').textContent).toContain('jira')
     expect(m.all('external-mcp-grants')).toHaveLength(0)
     expect(m.all('capabilities-save')).toHaveLength(0)
-    expect(m.q('external-mcp-when').textContent).toContain('Nothing running moves.')
+    expect(m.q('capabilities-provider-note').textContent).toContain(
+      'Changes apply to new conversations.',
+    )
   })
 
   it('keeps the provider capability reason visible', async () => {

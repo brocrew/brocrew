@@ -2,7 +2,7 @@ import { heldProviderName } from './held-provider-names'
 import type { AgentModelChoice } from '../../../shared/model-choice-contracts'
 import type { AgentIdentity, Provider } from '../../../shared/runtime-ipc'
 import { agentName } from '../../../shared/runtime-ipc'
-import { aChoiceIsInForce, whatAModelChoiceReaches } from '../../../shared/model-choice'
+import { aChoiceIsInForce } from '../../../shared/model-choice'
 
 type ProviderNames = Readonly<Partial<Record<Provider, string>>>
 const nameOf = (provider: Provider, names: ProviderNames | undefined): string =>
@@ -37,8 +37,8 @@ const nameOf = (provider: Provider, names: ProviderNames | undefined): string =>
 /**
  * 🔴 **685 · what the row adds when the held choice is NOT IN FORCE** — or `null` when it is.
  *
- * ⚑ **`691` · the question is `682`'s own {@link aChoiceIsInForce}** (`R31b`) — the one
- * {@link heldReachesSays} asks too, so the row draws a choice as in force exactly when main reads it.
+ * ⚑ **`691` · the question is `682`'s own {@link aChoiceIsInForce}** (`R31b`): the row draws a
+ * choice as in force exactly when main reads it.
  * ⚑ `null` when the agent has no provider of its own: the choice is then what holds its launches
  * (`R31a`). ⚠️ **Only a choice written before `682` can reach the sentence** — the model door now
  * refuses a choice for another provider (`not-its-provider`) and `setAgentProvider` clears one.
@@ -111,22 +111,4 @@ export function whatTheProviderPressCleared(): string {
 /** A held model choice can be cleared by selecting another provider. */
 export function whatAProviderPressWouldClear(held: AgentModelChoice | null): string | null {
   return held === null ? null : 'Another provider clears this model.'
-}
-
-/**
- * 🔴 **`691` · the sentence beside a HELD choice — `whatAModelChoiceReaches`, for a choice in force
- * only**, or `null`.
- *
- * ⛔ **Its first clause is false of a choice not in force**: *"another agent that starts this one,
- * or whose message starts it, runs it on Claude, and cannot pick another provider or model"*, beside a Claude choice on
- * a Codex agent, which main reads nothing of — a spawn resolves as though nobody had chosen
- * (`R31b`). ⚑ So the row says nothing it cannot keep, and {@link aChoiceForAnotherProviderSays}
- * says what is true instead. ⚠️ Found by `691`'s review: the sheet drew both, one under the other.
- */
-export function heldReachesSays(
-  held: AgentModelChoice,
-  itsProvider: Provider | null,
-  names?: ProviderNames,
-): string | null {
-  return aChoiceIsInForce(held, itsProvider) ? whatAModelChoiceReaches(held, names) : null
 }

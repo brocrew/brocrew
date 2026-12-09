@@ -28,7 +28,7 @@ export function clockTime(at: number | undefined): string {
   return clockFormat(at)
 }
 
-const dayAndClockFormat = localFormat({
+export const dayAndClockFormat = localFormat({
   day: 'numeric',
   month: 'short',
   hour: '2-digit',

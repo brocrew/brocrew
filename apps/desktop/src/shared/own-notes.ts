@@ -52,12 +52,28 @@ export interface OwnNotesPage {
   readonly current: OwnNotesVersion | null
 }
 
+/** One note an agent sets: empty `note` removes it. */
+export interface OwnNoteWrite extends OwnNotesBaseline {
+  readonly title: string
+  readonly note: string
+  readonly why: string
+}
+
 export interface AgentOwnNotesReading {
   readonly profile: string
   readonly version: number
   readonly text: string
+  readonly notes: readonly { readonly title: string; readonly text: string }[]
   readonly author: RulesAuthor | null
   readonly reason: string | null
+  /** Asked for one note: what each version left it as, newest first. `null` is removed. */
+  readonly history?: readonly {
+    readonly version: number
+    readonly text: string | null
+    readonly author: RulesAuthor | null
+    readonly reason: string
+    readonly writtenAt: number
+  }[]
 }
 
 export interface OwnNotesReceipt {
@@ -78,6 +94,9 @@ export const OWN_NOTES_SAVE_PROBLEM =
 export const OWN_NOTES_WRITE_CALLER_PROBLEM =
   "Only an agent's own running conversation can write its notes."
 export const OWN_NOTES_READ_CALLER_PROBLEM = 'Use your own running conversation to read notes.'
+export const OWN_NOTE_TITLE_PROBLEM = 'Give the note a title.'
+export const OWN_NOTES_TOO_LONG_PROBLEM = 'All notes together are over 4000 characters.'
+export const OWN_NOTE_MISSING_PROBLEM = 'There is no note with that title to remove.'
 
 /** The host checks the full request before the store repeats the baseline check in its transaction. */
 export function ownNotesWriteFits(said: OwnNotesWrite): boolean {

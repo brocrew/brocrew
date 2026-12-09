@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { useClientApi } from '../client-provider/injection'
 import { readableError } from '../lib/session-record'
-import { onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import type { ProfileSkillMetadata } from '../../../shared/skills-window'
 import LoadingCards from './LoadingCards.vue'
+import SheetEntry from './SheetEntry.vue'
+import SheetTab from './SheetTab.vue'
 
 const props = defineProps<{ profileSlug: string; active: boolean }>()
 const client = useClientApi()
@@ -13,6 +15,14 @@ const loaded = ref(false)
 const loading = ref(false)
 const error = ref<string | null>(null)
 const nextOffset = ref<number | null>(null)
+const opened = ref<string | null>(null)
+const keyOf = (skill: ProfileSkillMetadata) =>
+  `${skill.builtIn ? 'built-in' : 'shared'}/${skill.folder}`
+const used = (skill: ProfileSkillMetadata) => skill.enabled && (!skill.builtIn || skill.given)
+const groups = computed(() => [
+  { heading: '', skills: items.value.filter(used) },
+  { heading: 'Not used by this agent', skills: items.value.filter((skill) => !used(skill)) },
+])
 let epoch = 0
 let sequence = 0
 
@@ -76,89 +86,42 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="profile-skills" data-cy="agent-skills">
-    <h3>Skills</h3>
-    <p class="muted">The skills this agent receives.</p>
-    <LoadingCards v-if="loading" :count="2" />
-    <p v-if="error" class="error" role="alert" data-cy="agent-skills-error">
-      Couldn't load skills.
-    </p>
+  <SheetTab class="profile-skills" data-cy="agent-skills">
+    <LoadingCards v-if="loading && !loaded" :count="2" />
+    <div v-if="error" class="notice">
+      <p role="alert" data-cy="agent-skills-error">Couldn't load skills.</p>
+      <button type="button" @click="read()">Try again</button>
+    </div>
     <p v-if="loaded && !loading && !error && items.length === 0" data-cy="agent-skills-empty">
       No skills found.
     </p>
-    <article
-      v-for="skill in items"
-      :key="`${skill.builtIn ? 'built-in' : 'shared'}/${skill.folder}`"
-      data-cy="agent-skill"
-    >
-      <strong>{{ skill.name }}</strong>
-      <p>{{ skill.description }}</p>
-      <div class="muted">
-        <span>{{ skill.builtIn ? 'Built-in' : 'Shared' }}</span>
-        <span>{{
-          skill.builtIn && !skill.given ? 'Not given to this agent' : skill.enabled ? 'On' : 'Off'
-        }}</span>
-      </div>
-    </article>
-    <div class="actions">
-      <button
-        v-if="nextOffset !== null"
-        type="button"
-        :disabled="loading"
-        @click="read(nextOffset)"
-      >
-        Load more
-      </button>
+    <template v-for="group in groups" :key="group.heading">
+      <template v-if="group.skills.length > 0">
+        <h3 v-if="group.heading">{{ group.heading }}</h3>
+        <ul class="rows">
+          <SheetEntry
+            v-for="skill in group.skills"
+            :key="keyOf(skill)"
+            :title="skill.name"
+            :meta="skill.builtIn ? 'Built-in' : 'Shared'"
+            :badge="skill.builtIn && !skill.given ? 'Not given' : skill.enabled ? '' : 'Off'"
+            :line="skill.description"
+            :open="opened === keyOf(skill)"
+            data-cy="agent-skill"
+            @toggle="opened = opened === keyOf(skill) ? null : keyOf(skill)"
+          >
+            <p>{{ skill.description }}</p>
+          </SheetEntry>
+        </ul>
+      </template>
+    </template>
+    <button v-if="nextOffset !== null" type="button" :disabled="loading" @click="read(nextOffset)">
+      Show more
+    </button>
+    <template #actions>
       <button type="button" data-cy="agent-skills-settings" @click="emit('settings', 'skills')">
-        <span>Change in Settings → Skills</span>
+        Change in Settings → Skills
       </button>
-    </div>
-  </div>
+    </template>
+  </SheetTab>
 </template>
-
-<style scoped>
-.profile-skills {
-  display: grid;
-  gap: var(--space-4);
-}
-p {
-  margin: 0;
-  line-height: var(--leading-relaxed);
-  overflow-wrap: anywhere;
-}
-.muted {
-  color: var(--muted);
-  font-size: var(--type-small);
-}
-article {
-  display: grid;
-  gap: var(--space-3);
-  padding: var(--space-4);
-  border: var(--border-width) solid var(--line);
-  border-radius: var(--radius-sm);
-}
-article strong {
-  overflow-wrap: anywhere;
-}
-article .muted,
-.actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-4);
-}
-button {
-  border: var(--border-width) solid var(--line-strong);
-  border-radius: var(--radius-sm);
-  padding: var(--space-2) var(--space-4);
-  background: var(--panel-2);
-  color: var(--text);
-  cursor: pointer;
-}
-button:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-.error {
-  color: var(--danger);
-}
-</style>

@@ -111,11 +111,13 @@ describe('the sheet says it first', () => {
 
     await vi.waitFor(() =>
       expect(m.q('capabilities-provider-note').textContent).toContain(
-        'For new conversations only.',
+        'Changes apply to new conversations.',
       ),
     )
     expect(m.all('capabilities-provider-not-chosen')).toEqual([])
-    expect(m.q('capabilities-provider-note').textContent).toContain('For new conversations only.')
+    expect(m.q('capabilities-provider-note').textContent).toContain(
+      'Changes apply to new conversations.',
+    )
     const empty = m.q('capabilities-provider-select').querySelector('option[value=""]')
     expect(empty?.textContent?.trim()).toBe('Not saved: its conversations ran on Claude')
   })

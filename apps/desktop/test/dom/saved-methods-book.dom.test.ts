@@ -50,6 +50,12 @@ const inventory = (fields: Partial<MethodLibrary> = {}): MethodLibrary => ({
   readAt: 1_700_000_000_000,
   ...fields,
 })
+/** A method whose row title is `title`, so a reading can be told from another. */
+const named = (title: string) =>
+  item({
+    name: `${title}.md`,
+    references: [{ title, when: 'Before handing it back', verified: '2026-10-20' }],
+  })
 const change = (fields: Partial<MethodChangeSummary> = {}): MethodChangeSummary => ({
   id: 'change-a',
   sequence: 1,
@@ -102,24 +108,41 @@ function fixture() {
 async function open(parts = fixture()) {
   await page.viewport(900, 1100)
   const profile = ref('quill')
+  const active = ref(true)
   const Methods = throughTheClient(SavedMethods, parts.bridge)
   const host = defineComponent({
-    setup: () => () => h(Methods, { profileSlug: profile.value }),
+    setup: () => () => h(Methods, { profileSlug: profile.value, active: active.value }),
   })
   const view = mount(host, {}, { width: 740, height: 1050 })
   await vi.waitFor(() => expect(view.all('methods-loading')).toHaveLength(0))
   await nextTick()
-  return { ...parts, view, profile }
+  /** Opening the tab again reads the files again. */
+  const reread = async () => {
+    active.value = false
+    await nextTick()
+    active.value = true
+    await nextTick()
+  }
+  return { ...parts, view, profile, reread }
 }
 async function select(view: Mounted, number = 0) {
-  await vi.waitFor(() => expect(view.all('method-open')[number]).toBeDefined())
+  await vi.waitFor(() => expect(view.all('entry-open')[number]).toBeDefined())
   await vi.waitFor(() =>
-    expect((view.all('method-open')[number] as HTMLButtonElement).disabled).toBe(false),
+    expect((view.all('entry-open')[number] as HTMLButtonElement).disabled).toBe(false),
   )
-  view.all('method-open')[number]!.click()
+  view.all('entry-open')[number]!.click()
   await nextTick()
   await nextTick()
 }
+/** The change list sits behind History; a change's buttons exist once its row is open. */
+async function openChange(view: Mounted, number = 0) {
+  if (view.all('methods-history').length === 0) {
+    view.q('methods-show-history').click()
+    await vi.waitFor(() => expect(view.all('methods-history')).toHaveLength(1))
+  }
+  await select(view, number)
+}
+const rowOf = (el: HTMLElement) => el.closest('li')!
 async function previewDelete(view: Mounted) {
   await select(view)
   await vi.waitFor(() =>
@@ -130,7 +153,7 @@ async function previewDelete(view: Mounted) {
 }
 
 describe('saved methods in the book', () => {
-  it('shows the index, indexed and unindexed methods and missing references; escapes body text and bounds long bodies', async () => {
+  it('shows the index, indexed and unindexed methods and missing references; escapes body text', async () => {
     const parts = fixture()
     parts.list(
       inventory({
@@ -153,18 +176,21 @@ describe('saved methods in the book', () => {
     parts.bridge.agentMethodBody.mockResolvedValue(methodBody('method:review.md', text))
     const { view } = await open(parts)
     expect(view.q('methods-items').textContent).toContain('Index file')
-    expect(view.q('methods-items').textContent).toContain('Indexed method')
-    expect(view.q('methods-items').textContent).toContain('Unindexed method')
-    expect(view.q('methods-items').textContent).toContain('Missing referenced file')
+    expect(view.q('methods-items').textContent).toContain('Review a patch')
+    expect(view.q('methods-items').textContent).toContain('Checked')
+    expect(view.q('methods-items').textContent).toContain('Not in the index')
+    expect(view.q('methods-items').textContent).toContain('File missing')
     expect(view.q('methods-items').textContent).toContain('Before handing it back')
-    await select(view, 1)
-    await vi.waitFor(() => expect(view.q('method-body').textContent).toBe(text))
+    // The index is the last row.
+    expect(view.all('methods-item').at(-1)!.textContent).toContain('Index file')
+    await select(view, 0)
+    await vi.waitFor(() =>
+      expect(view.q('method-body').textContent).toContain('<img src=x onerror="alert(1)">'),
+    )
+    expect(view.q('method-body').textContent).toContain('Long method line')
     expect(view.q('method-body').querySelector('img')).toBeNull()
     await drawnReady()
     assertDrawn(view.q('method-body'), 'the selected method text', view.host)
-    const body = view.q('method-body')
-    expect(body.scrollHeight).toBeGreaterThan(body.clientHeight)
-    expect(body.getBoundingClientRect().height).toBeLessThan(300)
     expect(view.q('saved-methods').scrollWidth).toBeLessThanOrEqual(view.host.clientWidth)
   })
 
@@ -172,8 +198,10 @@ describe('saved methods in the book', () => {
     const { view, bridge } = await open()
     await previewDelete(view)
     expect(bridge.removeAgentMethod).not.toHaveBeenCalled()
-    expect(view.q('method-confirmation').textContent).toContain('# Review\nRead the diff.')
-    expect(view.q('method-confirmation').textContent).toContain('and its index entries')
+    expect(view.q('method-body').textContent).toContain('Read the diff.')
+    expect(view.q('method-confirmation').textContent).toContain(
+      'Delete this method and its index lines?',
+    )
     await drawnReady()
     await page.screenshot({
       element: view.q('saved-methods'),
@@ -193,13 +221,10 @@ describe('saved methods in the book', () => {
     expect(view.q('methods-message').textContent).toBe('Done')
   })
 
-  it('keeps an open delete baseline when the readings refresh, then retains a refused preview', async () => {
+  it('retains a refused delete preview with the selected item', async () => {
     const parts = fixture()
     const { view, bridge } = await open(parts)
     await previewDelete(view)
-    parts.list(inventory({ items: [item({})] }))
-    view.q('methods-refresh').click()
-    await vi.waitFor(() => expect(bridge.agentMethods).toHaveBeenCalledTimes(2))
     bridge.removeAgentMethod.mockResolvedValue({ ok: false, reason: 'changed-or-unreadable' })
     view.q('method-confirm').click()
     await vi.waitFor(() => expect(view.q('methods-message').textContent).toContain('Files changed'))
@@ -207,9 +232,13 @@ describe('saved methods in the book', () => {
       confirmed: true,
       key: 'method:review.md',
     })
-    expect(view.q('method-confirmation').textContent).toContain('# Review\nRead the diff.')
+    expect(view.q('method-body').textContent).toContain('Read the diff.')
+    expect(view.q('method-confirmation').textContent).toContain('Delete this method')
+    expect(view.q('method-confirmation').textContent).toContain(
+      'Out of date. Cancel and try again.',
+    )
     expect((view.q('method-confirm') as HTMLButtonElement).disabled).toBe(true)
-    await vi.waitFor(() => expect(bridge.agentMethods).toHaveBeenCalledTimes(3))
+    await vi.waitFor(() => expect(bridge.agentMethods).toHaveBeenCalledTimes(2))
     view.q('method-cancel').click()
     await nextTick()
     expect(view.all('method-confirmation')).toHaveLength(0)
@@ -235,7 +264,7 @@ describe('saved methods in the book', () => {
     const { view, bridge } = await open(parts)
     await previewDelete(view)
     expect(view.q('method-index-warning').textContent).toContain(
-      'Method files stay, but new conversations won’t be told of them.',
+      "Method files stay, but new conversations won't be told of them.",
     )
     expect(bridge.removeAgentMethod).not.toHaveBeenCalled()
   })
@@ -251,7 +280,7 @@ describe('saved methods in the book', () => {
     await previewDelete(view)
     expect(bridge.agentMethodBody).not.toHaveBeenCalled()
     expect(view.q('method-confirmation').textContent).toContain(
-      'index references to this missing file',
+      'Remove the index lines for this missing file?',
     )
     view.q('method-confirm').click()
     await vi.waitFor(() => expect(bridge.removeAgentMethod).toHaveBeenCalledTimes(1))
@@ -263,7 +292,7 @@ describe('saved methods in the book', () => {
     const { view, bridge } = await open(parts)
     await select(view)
     expect((view.q('method-delete') as HTMLButtonElement).disabled).toBe(true)
-    expect(view.q('method-stale').textContent).toContain('Read again before deleting')
+    expect(view.q('method-stale').textContent).toContain('File changed. Reopen it to delete.')
     expect(bridge.removeAgentMethod).not.toHaveBeenCalled()
   })
 
@@ -294,29 +323,32 @@ describe('saved methods in the book', () => {
     parts.history([change()])
     parts.bridge.agentMethods.mockRejectedValue(new Error('fixture read error'))
     const first = await open(parts)
-    expect(first.view.q('methods-error').textContent).toContain("couldn't read")
+    expect(first.view.q('methods-error').textContent).toContain("Couldn't load saved methods.")
+    await openChange(first.view)
     expect(first.view.q('method-change').textContent).toContain('review.md')
     first.view.unmount()
     const other = fixture()
     other.bridge.agentMethodChanges.mockResolvedValue({ ok: false, reason: 'history-unreadable' })
     const second = await open(other)
-    expect(second.view.q('methods-items').textContent).toContain('review.md')
+    expect(second.view.q('methods-items').textContent).toContain('Review a patch')
+    second.view.q('methods-show-history').click()
+    await vi.waitFor(() => expect(second.view.all('methods-history-error')).toHaveLength(1))
     expect(second.view.q('methods-history-error').textContent).toContain('Can’t read')
   })
 
   it('distinguishes not provisioned, missing folder, unreadable inventory and empty inventory', async () => {
     const parts = fixture()
     parts.list(null)
-    const { view } = await open(parts)
+    const { view, reread } = await open(parts)
     expect(view.q('methods-error').textContent).toContain("aren't available for this agent")
     parts.list(inventory({ state: 'missing', items: [], total: 0 }))
     view.q('methods-refresh').click()
     await vi.waitFor(() => expect(view.all('methods-missing')).toHaveLength(1))
     parts.list(inventory({ state: 'unavailable', items: [], total: 0, problem: 'unreadable' }))
-    view.q('methods-refresh').click()
+    await reread()
     await vi.waitFor(() => expect(view.all('methods-unavailable')).toHaveLength(1))
     parts.list(inventory({ items: [], total: 0, indexState: 'absent' }))
-    view.q('methods-refresh').click()
+    await reread()
     await vi.waitFor(() => expect(view.all('methods-empty')).toHaveLength(1))
     expect(view.q('methods-index-absent').textContent).toContain('no index file')
   })
@@ -325,12 +357,18 @@ describe('saved methods in the book', () => {
     const parts = fixture()
     parts.history([change({ id: 'latest-delete' }), change({ id: 'older-delete', canUndo: false })])
     const { view, bridge } = await open(parts)
+    await openChange(view, 0)
     expect(view.all('method-undo')).toHaveLength(1)
+    // The older change cannot be undone: opened, it offers no Undo.
+    await select(view, 1)
+    expect(view.all('method-undo')).toHaveLength(0)
+    await select(view, 0)
     view.q('method-undo').click()
     await nextTick()
     expect(bridge.undoAgentMethod).not.toHaveBeenCalled()
-    expect(view.q('method-confirmation').textContent).toContain('review.md')
-    expect(view.q('method-confirmation').querySelector('pre')).toBeNull()
+    expect(rowOf(view.q('method-confirm')).textContent).toContain('review.md')
+    expect(rowOf(view.q('method-confirm')).textContent).toContain('Restore the earlier files?')
+    expect(rowOf(view.q('method-confirm')).querySelector('pre')).toBeNull()
     view.q('method-confirm').click()
     await vi.waitFor(() =>
       expect(bridge.undoAgentMethod).toHaveBeenCalledExactlyOnceWith({
@@ -354,18 +392,19 @@ describe('saved methods in the book', () => {
       change({ id: 'legacy', settlement: null, canUndo: false }),
     ])
     const { view, bridge } = await open(parts)
+    await vi.waitFor(() => expect(view.all('methods-check')).toHaveLength(1))
+    view.q('methods-show-history').click()
+    await vi.waitFor(() => expect(view.all('method-change')).toHaveLength(4))
     const rows = view.all('method-change')
     expect(rows[0]!.textContent).toContain('Needs checking.')
-    expect(rows[0]!.textContent).toContain('No observation recorded yet.')
     expect(rows[1]!.textContent).toContain('Only partly finished.')
-    expect(rows[1]!.textContent).toContain('after a person asked BroCrew')
     expect(rows[2]!.textContent).toContain('No change')
     expect(rows[2]!.textContent).not.toContain('Only partly finished.')
-    expect(rows[2]!.textContent).toContain('Recorded by BroCrew')
-    expect(rows[3]!.textContent).toContain('Not known who checked this.')
+    expect(rows[3]!.textContent).not.toContain('Needs checking.')
+    expect(rows[3]!.textContent).not.toContain('Only partly finished.')
     view.q('methods-check').click()
     await nextTick()
-    expect(view.q('method-confirmation').textContent).toContain("doesn't restore them.")
+    expect(view.q('saved-methods').textContent).toContain('Nothing is restored.')
     expect(bridge.checkInterruptedAgentMethods).not.toHaveBeenCalled()
     view.q('method-confirm').click()
     await vi.waitFor(() =>
@@ -383,7 +422,6 @@ describe('saved methods in the book', () => {
       Array.from({ length: 21 }, (_, i) => change({ id: `change-${i}`, canUndo: false })),
     )
     const { view, bridge } = await open(parts)
-    expect(view.all('method-change')).toHaveLength(20)
     view.q('methods-next').click()
     await vi.waitFor(() =>
       expect(bridge.agentMethods).toHaveBeenLastCalledWith({
@@ -393,6 +431,8 @@ describe('saved methods in the book', () => {
       }),
     )
     expect(bridge.agentMethodChanges).toHaveBeenCalledTimes(1)
+    view.q('methods-show-history').click()
+    await vi.waitFor(() => expect(view.all('method-change')).toHaveLength(20))
     view.q('history-next').click()
     await vi.waitFor(() =>
       expect(bridge.agentMethodChanges).toHaveBeenLastCalledWith({
@@ -418,16 +458,20 @@ describe('saved methods in the book', () => {
           new Error(`SQLITE_IOERR: '/fictional/method-history.sqlite' checking methods`),
         )
       const { view } = await open(parts)
-      view.q(kind === 'undo' ? 'method-undo' : 'methods-check').click()
+      if (kind === 'undo') {
+        await openChange(view)
+        view.q('method-undo').click()
+      } else view.q('methods-check').click()
       await nextTick()
       view.q('method-confirm').click()
       await vi.waitFor(() =>
         expect((view.q('method-confirm') as HTMLButtonElement).disabled).toBe(true),
       )
       await vi.waitFor(() => expect(view.all('methods-message')).toHaveLength(1))
-      expect(view.q('method-confirmation').textContent).toContain(
-        'Preview out of date. Reload before retrying.',
-      )
+      if (kind === 'undo')
+        expect(rowOf(view.q('method-confirm')).textContent).toContain(
+          'Out of date. Cancel and try again.',
+        )
       expect(view.q('methods-message').textContent).toContain(
         kind === 'undo' ? 'Changed since this preview' : "couldn't confirm the result",
       )
@@ -443,22 +487,19 @@ describe('saved methods in the book', () => {
   it('ignores an older refresh that completes after the next reading', async () => {
     const parts = fixture()
     const delayed = deferred<MethodLibrary | null>()
-    const { view } = await open(parts)
-    await previewDelete(view)
+    const { view, reread } = await open(parts)
     parts.bridge.agentMethods.mockImplementationOnce(() => delayed.promise)
-    view.q('methods-refresh').click()
+    await reread()
     await vi.waitFor(() => expect(parts.bridge.agentMethods).toHaveBeenCalledTimes(2))
-    parts.list(inventory({ items: [item({ name: 'newest-reading.md' })] }))
-    view.q('method-confirm').click()
+    parts.list(inventory({ items: [named('newest-reading')] }))
+    await reread()
     await vi.waitFor(() => expect(parts.bridge.agentMethods).toHaveBeenCalledTimes(3))
-    await vi.waitFor(() =>
-      expect(view.q('methods-items').textContent).toContain('newest-reading.md'),
-    )
-    delayed.resolve(inventory({ items: [item({ name: 'older-reading.md' })] }))
+    await vi.waitFor(() => expect(view.q('methods-items').textContent).toContain('newest-reading'))
+    delayed.resolve(inventory({ items: [named('older-reading')] }))
     await nextTick()
     await nextTick()
-    expect(view.q('methods-items').textContent).not.toContain('older-reading.md')
-    expect(view.q('methods-items').textContent).toContain('newest-reading.md')
+    expect(view.q('methods-items').textContent).not.toContain('older-reading')
+    expect(view.q('methods-items').textContent).toContain('newest-reading')
   })
 
   it('discards a delayed body when another method is selected', async () => {
@@ -474,11 +515,13 @@ describe('saved methods in the book', () => {
     const { view } = await open(parts)
     await select(view)
     await select(view, 1)
-    await vi.waitFor(() => expect(view.q('method-reading').textContent).toContain('notes.md'))
+    await vi.waitFor(() =>
+      expect(rowOf(view.q('method-reading')).textContent).toContain('notes.md'),
+    )
     old.resolve(methodBody('method:review.md', 'OLD BODY'))
     await nextTick()
     await nextTick()
-    expect(view.q('method-reading').textContent).not.toContain('OLD BODY')
+    expect(rowOf(view.q('method-reading')).textContent).not.toContain('OLD BODY')
     expect(view.q('method-body').textContent).toContain('Read the diff.')
   })
 
@@ -500,11 +543,16 @@ describe('saved methods in the book', () => {
     profile.value = 'robin'
     await nextTick()
     await vi.waitFor(() => expect(view.all('methods-loading')).toHaveLength(0))
-    oldInventory.resolve(inventory({ items: [item({ name: 'old-profile.md' })] }))
+    oldInventory.resolve(inventory({ items: [named('old-profile')] }))
     oldHistory.resolve({ ok: true, changes: [change({ target: 'old-profile.md' })] })
     await nextTick()
     await nextTick()
-    expect(view.host.textContent).not.toContain('old-profile.md')
+    expect(view.host.textContent).not.toContain('old-profile')
+    view.q('methods-show-history').click()
+    await vi.waitFor(() => expect(view.all('methods-history')).toHaveLength(1))
+    expect(view.host.textContent).not.toContain('old-profile')
+    view.q('methods-back').click()
+    await nextTick()
     await previewDelete(view)
     view.q('method-confirm').click()
     await vi.waitFor(() => expect(parts.bridge.removeAgentMethod).toHaveBeenCalledTimes(1))
@@ -549,6 +597,7 @@ describe('saved methods in the book', () => {
       const { view, profile } = await open(parts)
       if (kind === 'delete') await previewDelete(view)
       else {
+        if (kind === 'undo') await openChange(view)
         view.q(kind === 'undo' ? 'method-undo' : 'methods-check').click()
         await nextTick()
       }
@@ -565,7 +614,7 @@ describe('saved methods in the book', () => {
       await nextTick()
       await nextTick()
       expect(view.all('methods-message')).toHaveLength(0)
-      expect(view.all('method-confirmation')).toHaveLength(0)
+      expect(view.all('method-confirm')).toHaveLength(0)
       expect(parts.bridge.agentMethods).toHaveBeenCalledTimes(reads)
     },
   )
@@ -588,6 +637,7 @@ describe('saved methods in the book', () => {
       const { view } = await open(parts)
       if (kind === 'delete') await previewDelete(view)
       else {
+        if (kind === 'undo') await openChange(view)
         view.q(kind === 'undo' ? 'method-undo' : 'methods-check').click()
         await nextTick()
       }
