@@ -97,6 +97,11 @@ it.each([
     },
     pill: "Couldn't check",
   },
+  {
+    state: 'disconnected',
+    answer: { state: 'unknown', server: 'disconnected', reason: 'Disconnected.' },
+    pill: "Couldn't check",
+  },
   { state: 'ready', answer: { state: 'usable', login: 'account', expiresAt: null }, pill: 'Ready' },
 ] as const)(
   'a server that is $state says its line, its command to copy, and what the host offers',
@@ -167,6 +172,22 @@ it('Check again asks the host about that server, as a press', async () => {
   expect(checks).toHaveBeenCalledWith(
     expect.objectContaining({ provider: 'codex', connectionId: SERVER.id, probe: true }),
   )
+})
+
+it('a disconnected server recovers when Check again finds it', async () => {
+  let linkUp = false
+  const { inPane } = serverPage(async () =>
+    linkUp
+      ? { state: 'usable', login: 'account', expiresAt: null }
+      : { state: 'unknown', server: 'disconnected', reason: 'Disconnected.' },
+  )
+  await settle()
+  expect(said(inPane('server-line'))).toBe('Disconnected.')
+  linkUp = true
+  inPane('server-check')!.click()
+  await settle()
+  expect(inPane('server-line')).toBeNull()
+  expect(said(inPane('connection-status'))).toBe('Ready')
 })
 
 it('Remove asks first, in the server words, and removes it the way any connection goes', async () => {
