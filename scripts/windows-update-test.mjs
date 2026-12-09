@@ -130,6 +130,7 @@ const { values } = parseArgs({
     'marker-a': { type: 'string' },
     'marker-b': { type: 'string' },
     'source-sha': { type: 'string' },
+    'slow-exit': { type: 'boolean', default: false },
   },
 })
 /**
@@ -152,7 +153,7 @@ if (
   (servesItself && feed.kind !== 'generic')
 ) {
   console.error(
-    'usage: windows-update-test.mjs --dist-a DIR --dist-b DIR --evidence DIR --workspace default|another --marker-a MARKER --marker-b MARKER --source-sha SHA (--feed-url URL [--serve-local] | --feed-github OWNER/REPO [--feed-private])',
+    'usage: windows-update-test.mjs --dist-a DIR --dist-b DIR --evidence DIR --workspace default|another --marker-a MARKER --marker-b MARKER --source-sha SHA [--slow-exit] (--feed-url URL [--serve-local] | --feed-github OWNER/REPO [--feed-private])',
   )
   process.exit(2)
 }
@@ -234,6 +235,27 @@ const runningFrom = (folder) =>
       `Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -like '${folder.replace(/'/g, "''")}\\*' -and $_.Name -notlike 'Uninstall*' } | Select-Object ProcessId,Name | ConvertTo-Json -Compress`,
     ),
   )
+/**
+ * Freezes the app's window processes, as a window that is busy answers slowly: its close waits for
+ * them, so the app's own exit outlasts the last-resort closer's deadline. Answers how many it froze.
+ */
+function freezeTheWindows(appPid) {
+  const frozen = powershell(
+    [
+      `Add-Type -Namespace Rehearsal -Name Freeze -MemberDefinition '[DllImport("ntdll.dll")] public static extern int NtSuspendProcess(System.IntPtr handle);'`,
+      `$windows = Get-CimInstance Win32_Process -Filter "Name='BroCrew.exe' AND ParentProcessId=${String(appPid)}" | Where-Object { $_.CommandLine -like '*--type=renderer*' }`,
+      `foreach ($one in $windows) { [Rehearsal.Freeze]::NtSuspendProcess([System.Diagnostics.Process]::GetProcessById($one.ProcessId).Handle) | Out-Null }`,
+      `@($windows).Count`,
+    ].join('\n'),
+  )
+  return Number(frozen.trim())
+}
+/** Ends what is left of A's frozen windows once the closer has ended A; the installer would, later. */
+function endTheFrozenWindows(appPid) {
+  powershell(
+    `Get-CimInstance Win32_Process -Filter "Name='BroCrew.exe' AND ParentProcessId=${String(appPid)}" | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }`,
+  )
+}
 /** A picture of the whole screen, as evidence of what a window nobody can attach to showed. */
 function pictureOfTheScreen(file) {
   powershell(
@@ -647,13 +669,29 @@ try {
   cdpA.close()
 
   // ── 7 · the other workspace closes: the restart, the installer, and BroBot back by itself ─────
+  // ⚑ `--slow-exit`: A's windows are frozen first, so A's own exit is slower than the closer's
+  // deadline and the closer ends it, as it ends an app on a busy or slow machine. The installer must
+  // already have been started by then: A's own shutdown, not Electron's exit, hands it over.
+  if (values['slow-exit']) {
+    const frozen = freezeTheWindows(appA.child.pid)
+    summary.steps.frozenWindows = frozen
+    must(frozen > 0, `A's windows were frozen (${String(frozen)})`)
+  }
   await stopProcess(other.child.pid, 'the second workspace')
   const exitedA = await until(() => exited(appA), 120_000)
   summary.steps.restart = { exitCode: appA.child.exitCode, at: record.stamp() }
-  check(
-    Boolean(exitedA) && appA.child.exitCode === 0,
-    `A shut down by itself, exit ${String(appA.child.exitCode)}`,
-  )
+  if (values['slow-exit']) {
+    endTheFrozenWindows(appA.child.pid)
+    check(
+      Boolean(exitedA) && /is being stopped now/.test(appA.log()),
+      `A's exit outlasted the closer's deadline and the closer ended it, exit ${String(appA.child.exitCode)}`,
+    )
+  } else {
+    check(
+      Boolean(exitedA) && appA.child.exitCode === 0,
+      `A shut down by itself, exit ${String(appA.child.exitCode)}`,
+    )
+  }
   const order = theRestartsOrder(appA.log(), VERSION_B, namedFolder)
   summary.steps.restart.order = order
   for (const line of order.lines) say(`  A: ${line.trim()}`)

@@ -35,6 +35,7 @@ const fake = await vi.hoisted(async () => {
     quits: 0,
     fetched: 0,
     nativeInstalls: 0,
+    windowsInstalls: [] as [boolean, boolean][],
     downloadFailure: null as Error | null,
   }
 })
@@ -92,6 +93,10 @@ vi.mock('electron-updater', () => ({
       },
       quitAndInstall: () => {
         fake.nativeInstalls += 1
+      },
+      install: (silent: boolean, forceRun: boolean) => {
+        fake.windowsInstalls.push([silent, forceRun])
+        return true
       },
       on: (...args: Parameters<typeof fake.updaterEvents.on>) => fake.updaterEvents.on(...args),
       once: (...args: Parameters<typeof fake.updaterEvents.once>) =>
@@ -167,6 +172,7 @@ beforeEach(() => {
   fake.quits = 0
   fake.fetched = 0
   fake.nativeInstalls = 0
+  fake.windowsInstalls.length = 0
   fake.downloadFailure = null
 })
 
@@ -466,4 +472,22 @@ it('Update all names this workspace by the name it was given after it started', 
   start()
   nameWorkspace(data, 'Cedar')
   expect(await ask(UPDATES_CHANNELS.restartPlan)).toEqual([{ path: data, name: 'Cedar' }])
+})
+
+it('starts the Windows installer when its own shutdown is done, and once, whatever Electron does next', async () => {
+  Object.defineProperty(process, 'platform', { value: 'win32', configurable: true })
+  fake.answer = {
+    isUpdateAvailable: true,
+    updateInfo: { version: '0.2.0', files: [{ url: 'fictional.exe', sha512: 'fictional' }] },
+  }
+  start()
+  await ask(UPDATES_CHANNELS.checkNow)
+  await ask(UPDATES_CHANNELS.download)
+  await ask(UPDATES_CHANNELS.restartWhenQuiet)
+  await vi.waitFor(() => expect(fake.quits).toBe(1))
+  // The mock app calls finishQuit as the real one does once its teardown is done: Electron's own
+  // `quit` event has not come, and may never, when its exit is slow enough to be cut short.
+  expect(fake.windowsInstalls).toEqual([[true, true]])
+  fake.appEvents.get('quit')?.()
+  expect(fake.windowsInstalls).toEqual([[true, true]])
 })

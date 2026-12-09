@@ -167,7 +167,7 @@ jobs:
         run: node scripts/update-rehearsal-feed.mjs release-b "$MODE" "$REPO"
 
   windows-update:
-    name: Windows, on the ${{ matrix.workspace }} workspace
+    name: Windows, on the ${{ matrix.workspace }} workspace${{ matrix.slow && ', exit cut short' || '' }}
     needs: [plan, windows, publish-a]
     # A lane runs on a staged feed, or serves its own: never on a feed whose staging was skipped.
     if: ${{ !cancelled() && needs.plan.outputs.runs_here == 'true' && needs.windows.result == 'success' && (needs.plan.outputs.mode == 'local' || needs.publish-a.result == 'success') }}
@@ -181,6 +181,10 @@ jobs:
       fail-fast: false
       matrix:
         workspace: [default, another]
+        slow: [false]
+        include:
+          - workspace: default
+            slow: true
     steps:
       - uses: actions/checkout@v7
         with:
@@ -193,7 +197,10 @@ jobs:
         with:
           name: rehearsal-windows
           path: apps/desktop/dist-rehearsal
+      # The exit-cut-short lane serves its own feed: on a shared private feed it would be a second
+      # default lane in the barrier that decides when B goes out, so it runs on a local feed only.
       - name: Install A, make data, update to B through the window, and check what is left
+        if: ${{ !matrix.slow || needs.plan.outputs.mode == 'local' }}
         shell: bash
         env:
           # Read-only, and only where the feed is private: it is what the app under test is given.
@@ -202,19 +209,20 @@ jobs:
           MODE: ${{ needs.plan.outputs.mode }}
           REPO: ${{ needs.plan.outputs.repo }}
           WORKSPACE: ${{ matrix.workspace }}
+          SLOW: ${{ matrix.slow && '--slow-exit' || '' }}
         run: |
           set -euo pipefail
-          harness=(node scripts/windows-update-test.mjs --dist-a apps/desktop/dist-rehearsal/a --dist-b apps/desktop/dist-rehearsal/b --evidence evidence --workspace "$WORKSPACE" --marker-a "a-$GITHUB_SHA" --marker-b "b-$GITHUB_SHA" --source-sha "$GITHUB_SHA")
+          harness=(node scripts/windows-update-test.mjs --dist-a apps/desktop/dist-rehearsal/a --dist-b apps/desktop/dist-rehearsal/b --evidence evidence --workspace "$WORKSPACE" --marker-a "a-$GITHUB_SHA" --marker-b "b-$GITHUB_SHA" --source-sha "$GITHUB_SHA" ${SLOW:+"$SLOW"})
           case "$MODE" in
             local) "${harness[@]}" --feed-url http://127.0.0.1:47122/ --serve-local ;;
             private) node scripts/update-rehearsal-lane.mjs "windows-$WORKSPACE" evidence -- "${harness[@]}" --feed-github "$REPO" --feed-private ;;
             *) echo "no mode $MODE"; exit 2 ;;
           esac
       - name: Keep the evidence with the run
-        if: always()
+        if: ${{ always() && (!matrix.slow || needs.plan.outputs.mode == 'local') }}
         uses: actions/upload-artifact@v4
         with:
-          name: evidence-windows-${{ matrix.workspace }}
+          name: evidence-windows-${{ matrix.workspace }}${{ matrix.slow && '-slow' || '' }}
           path: evidence
           if-no-files-found: error
           retention-days: 30
