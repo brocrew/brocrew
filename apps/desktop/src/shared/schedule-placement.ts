@@ -59,10 +59,7 @@ function matchesTarget(generation: ReceiptGeneration, event: { target: JobTarget
   )
 }
 
-function cancellationOperations(
-  rows: readonly ScheduleObservation[],
-  isConflicted: (row: ScheduleObservation) => boolean,
-) {
+function cancellationOperations(rows: readonly ScheduleObservation[]) {
   const grouped = new Map<string, { calls: Call[]; results: Result[] }>()
   for (const row of rows) {
     if ((row.kind !== 'call' && row.kind !== 'result') || row.action !== 'cancel') continue
@@ -86,10 +83,8 @@ function cancellationOperations(
         calls.length === 1 &&
         result !== undefined &&
         result.executedInput?.kind === 'cancel' &&
-        !isConflicted(calls[0]!) &&
         results.every(
           (row) =>
-            !isConflicted(row) &&
             calls[0]!.order < row.order &&
             (row.jobId === undefined || actual.some((item) => item.jobId === row.jobId)),
         ) &&
@@ -121,9 +116,6 @@ export function receiptGenerations(
   const rows = ledger.observations
     .filter((row) => lineageKey(row.scope) === lineageKey(scope))
     .sort((a, b) => a.order - b.order || a.eventId.localeCompare(b.eventId))
-  const conflicts = new Set(ledger.conflicts)
-  const conflicted = (row: ScheduleObservation) =>
-    conflicts.has(stable([scopeKey(row.scope), row.eventId]))
   const generations: ReceiptGeneration[] = []
   for (const row of rows) {
     if (
@@ -166,10 +158,7 @@ export function receiptGenerations(
         r.boundary,
         r.delivery,
       ])
-    const conflict =
-      conflicted(call) ||
-      otherResults.some(conflicted) ||
-      new Set(otherResults.map(material)).size > 1
+    const conflict = new Set(otherResults.map(material)).size > 1
     if (generations.some((g) => g.generation === id)) continue
     generations.push({
       generation: id,
@@ -186,7 +175,6 @@ export function receiptGenerations(
     })
   }
   for (const row of rows) {
-    if (conflicted(row)) continue
     if (row.kind === 'listing') {
       for (const generation of generations.filter(
         (g) => (g.creation?.result.order ?? -1) <= row.order,
@@ -270,7 +258,7 @@ export function receiptGenerations(
       }
     }
   }
-  for (const operation of cancellationOperations(rows, conflicted)) {
+  for (const operation of cancellationOperations(rows)) {
     for (const g of generations) {
       if (
         (g.creation?.result.order ?? -1) > operation.order ||

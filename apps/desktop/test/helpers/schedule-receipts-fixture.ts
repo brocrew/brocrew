@@ -1,12 +1,11 @@
 import { expect } from 'vitest'
 import { createIntlCalendar, type CalendarSource } from '../../src/shared/schedule-wake'
 import {
-  confirmSchedulePersistence,
   emptyScheduleEvidence,
   planReceiptSchedule,
   receiptGenerations,
   recordReceiptPlacements,
-  recordScheduleObservation,
+  validateScheduleObservation,
   type ScheduleEvidenceLedger,
   type ScheduleObservation,
   type ScheduleScope,
@@ -105,21 +104,20 @@ export function pair(
   ]
 }
 export function record(ledger: ScheduleEvidenceLedger, ...rows: ScheduleObservation[]) {
-  for (const row of rows) {
-    const next = recordScheduleObservation(ledger, row)
-    expect(next.accepted).toBe(true)
-    ledger = next.ledger
-  }
-  return ledger
-}
-export function durable(ledger: ScheduleEvidenceLedger) {
-  return confirmSchedulePersistence(ledger, {
-    revision: ledger.revision,
-    storageReference: 'fictional-storage-commit',
+  const observations = rows.map((row) => {
+    const validated = validateScheduleObservation(row)
+    expect(validated.kind).toBe('valid')
+    if (validated.kind !== 'valid') throw new Error(validated.reason)
+    return validated.observation
   })
+  return {
+    ...ledger,
+    revision: ledger.revision + observations.length,
+    observations: [...ledger.observations, ...observations],
+  }
 }
-export function created(rows = pair(), source = calendar) {
-  return durable(recordReceiptPlacements(record(emptyScheduleEvidence(), ...rows), source, scope))
+export function created(rows: readonly ScheduleObservation[] = pair(), source = calendar) {
+  return recordReceiptPlacements(record(emptyScheduleEvidence(), ...rows), source, scope)
 }
 export function plan(
   ledger: ScheduleEvidenceLedger,

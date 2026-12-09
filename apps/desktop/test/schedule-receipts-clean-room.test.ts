@@ -5,12 +5,10 @@ import {
   recordScheduleAdmission,
 } from '../src/shared/schedule-wake-admission'
 import {
-  confirmSchedulePersistence,
   dynamicScheduleReceipts,
   emptyScheduleEvidence,
   receiptGenerations,
   recordReceiptPlacements,
-  recordScheduleObservation,
   validateScheduleObservation,
   type ScheduleObservation,
 } from '../src/shared/schedule-receipts'
@@ -22,7 +20,6 @@ import {
   cause,
   context,
   created,
-  durable,
   jobTarget,
   nominal,
   now,
@@ -34,7 +31,7 @@ import {
 } from './helpers/schedule-receipts-fixture'
 
 describe('normalized persisted scheduling evidence (spec8–14)', () => {
-  it('pairs successful creation, preserves executed input and original times, and replays idempotently (A1–A3)', () => {
+  it('pairs successful creation, preserves executed input and original times, and replays deterministically (A1–A3)', () => {
     const rows = pair()
     const call = rows[0] as Extract<ScheduleObservation, { kind: 'call' }>
     call.input = { kind: 'cron', schedule: '0 12 * * *', recurring: false }
@@ -43,7 +40,9 @@ describe('normalized persisted scheduling evidence (spec8–14)', () => {
     expect(g.input.schedule).toBe('0 11 * * *')
     expect(g.creationWindow).toMatchObject({ lo: now - 9_000, hi: now - 8_000 })
     expect(g.creation!.call.observedAt).toBe(now - 9_000)
-    expect(record(record(ledger, ...rows), ...rows)).toBe(ledger)
+    expect(receiptGenerations(created(ledger.observations), scope)).toEqual(
+      receiptGenerations(ledger, scope),
+    )
     expect(receiptGenerations(ledger, scope)).toHaveLength(1)
     const child = created(pair('child-job', { scope: { ...scope, childId: 'child' } }))
     expect(plan(child).wake.kept.jobs).toEqual([])
@@ -67,7 +66,7 @@ describe('normalized persisted scheduling evidence (spec8–14)', () => {
     ).toEqual([])
     const outOfOrder = pair('reverse')
     outOfOrder[1]!.order = outOfOrder[0]!.order - 1
-    const reversed = durable(record(emptyScheduleEvidence(), ...outOfOrder))
+    const reversed = record(emptyScheduleEvidence(), ...outOfOrder)
     expect(receiptGenerations(reversed, scope)).toEqual([])
     expect(plan(reversed).unresolvedReceipts).toHaveLength(1)
   })
@@ -109,7 +108,7 @@ describe('normalized persisted scheduling evidence (spec8–14)', () => {
     expect(stream.states[0]!.pendingNominalAt).toBeUndefined()
     expect(stream.wake.startAt).toBe(now)
   })
-  it('list-only history stays unknown; replay preserves old times and a crash leaves persistence pending (A2/A3)', () => {
+  it('list-only history stays unknown and replay preserves old times (A2/A3)', () => {
     const listing: ScheduleObservation = {
       ...base('legacy'),
       kind: 'listing',
@@ -118,29 +117,14 @@ describe('normalized persisted scheduling evidence (spec8–14)', () => {
       reference: 'fictional-list',
       jobs: [{ jobId: 'legacy', schedule: '0 11 * * *', recurring: false }],
     }
-    const legacy = plan(durable(record(emptyScheduleEvidence(), listing)))
+    const legacy = plan(record(emptyScheduleEvidence(), listing))
     expect(legacy.states[0]!.display.time).toBeNull()
     expect(legacy.states[0]!.result.kind).toBe('unknown')
     const ledger = created()
     expect(plan(ledger, { now: nominal + DAY }).states[0]!.pendingNominalAt).toBe(nominal)
-    const notSaved = recordReceiptPlacements(
-      record(emptyScheduleEvidence(), ...pair('not-saved')),
-      calendar,
-      scope,
-    )
-    expect(plan(notSaved).states[0]!.result).toMatchObject({
-      kind: 'unknown',
-      reason: 'receipt persistence pending',
-    })
-    expect(
-      confirmSchedulePersistence(notSaved, {
-        revision: notSaved.revision - 1,
-        storageReference: 'stale-commit',
-      }),
-    ).toBe(notSaved)
   })
   it('incomplete successful receipt reconciles once without inventing a creation or job identity (A1/A3)', () => {
-    const ledger = durable(record(emptyScheduleEvidence(), pair('unmatched')[1]!))
+    const ledger = record(emptyScheduleEvidence(), pair('unmatched')[1]!)
     const first = plan(ledger)
     expect(first.states).toEqual([])
     expect(first.unresolvedReceipts).toHaveLength(1)
@@ -153,12 +137,10 @@ describe('normalized persisted scheduling evidence (spec8–14)', () => {
   it('only correlated progress advances a repeat while starts and compaction preserve age (A4)', () => {
     let ledger = created(pair('repeat', { schedule: '0 * * * *', recurring: true, explicit: true }))
     const initialWindow = receiptGenerations(ledger, scope)[0]!.creationWindow
-    ledger = durable(
-      record(
-        ledger,
-        { ...base('unrelated-start', nominal + 10_000), kind: 'lifecycle', phase: 'started' },
-        { ...base('compact', nominal + 20_000), kind: 'lifecycle', phase: 'compacted' },
-      ),
+    ledger = record(
+      ledger,
+      { ...base('unrelated-start', nominal + 10_000), kind: 'lifecycle', phase: 'started' },
+      { ...base('compact', nominal + 20_000), kind: 'lifecycle', phase: 'compacted' },
     )
     const pending = plan(ledger, { now: nominal + 30_000 })
     expect(pending.states[0]!.pendingNominalAt).toBe(nominal)
@@ -170,15 +152,13 @@ describe('normalized persisted scheduling evidence (spec8–14)', () => {
       planScheduleAdmission(plan(ledger, { now: nominal + 40_000 }).wake, admitted, context)
         .startAt,
     ).toBeNull()
-    ledger = durable(
-      record(ledger, {
-        ...base('progress', nominal + 50_000),
-        kind: 'progress',
-        target: jobTarget(ledger),
-        proof: cause,
-        throughNominalAt: nominal,
-      }),
-    )
+    ledger = record(ledger, {
+      ...base('progress', nominal + 50_000),
+      kind: 'progress',
+      target: jobTarget(ledger),
+      proof: cause,
+      throughNominalAt: nominal,
+    })
     const next = plan(ledger, { now: nominal + 60_000 })
     expect(next.states[0]!.pendingNominalAt).toBe(nominal + 60 * 60_000)
     expect(next.states[0]!.display.provenance).toBe('derived-progress')
@@ -193,9 +173,7 @@ describe('normalized persisted scheduling evidence (spec8–14)', () => {
     expect(plan(ledger, { now: now - 1_000 }).states[0]!.age).toBe('uncertain')
     expect(plan(ledger, { now: now + 1_000 }).states[0]!.age).toBe('uncertain')
     expect(plan(ledger, { now: now + 1_001 }).notices).toEqual([])
-    ledger = durable(
-      record(ledger, { ...base('resume', now + 1_001), kind: 'lifecycle', phase: 'started' }),
-    )
+    ledger = record(ledger, { ...base('resume', now + 1_001), kind: 'lifecycle', phase: 'started' })
     const result = plan(ledger, { now: now + 1_001 })
     expect(result.notices[0]!.reason).toBe('expired-on-resume')
     expect(result.wake.kept.jobs).toEqual([])
@@ -237,15 +215,13 @@ describe('normalized persisted scheduling evidence (spec8–14)', () => {
       toolUseId: 'stop-use',
       executedInput: { kind: 'dynamic' as const, stop: true, targetGeneration: generation },
     }
-    ledger = durable(
-      record(ledger, stopCall, stopResult, {
-        ...result,
-        ...base('monitor'),
-        toolUseId: 'monitor-use',
-        action: 'monitor',
-        executedInput: { kind: 'monitor' },
-      }),
-    )
+    ledger = record(ledger, stopCall, stopResult, {
+      ...result,
+      ...base('monitor'),
+      toolUseId: 'monitor-use',
+      action: 'monitor',
+      executedInput: { kind: 'monitor' },
+    })
     expect(dynamicScheduleReceipts(ledger, scope)).toMatchObject([
       { input: { delay: ' 75 seconds ' }, jobId: undefined, cancelled: true },
     ])
@@ -306,7 +282,7 @@ describe('normalized persisted scheduling evidence (spec8–14)', () => {
       proof: cause,
       turnRef: 'fictional-active-turn',
     }
-    ledger = durable(record(ledger, fire))
+    ledger = record(ledger, fire)
     const result = plan(ledger, { now: fire.observedAt })
     expect(result.wake.kept.jobs).toEqual([])
     expect(result.states[0]!.actualFireAt).toBe(nominal - 45_000)
@@ -326,43 +302,37 @@ describe('normalized persisted scheduling evidence (spec8–14)', () => {
   })
   it('same prompts, unknown competitors and reused IDs do not manufacture uniqueness or cross-generation removal (A2/A7)', () => {
     let ledger = created([...pair('a'), ...pair('b')])
-    ledger = durable(
-      record(ledger, {
-        ...base('competitor'),
-        kind: 'listing',
-        complete: false,
-        dropped: 1,
-        reference: 'fictional-partial',
-        jobs: [{ jobId: 'a' }, { jobId: 'b' }, { jobId: 'unknown' }],
-      }),
-    )
+    ledger = record(ledger, {
+      ...base('competitor'),
+      kind: 'listing',
+      complete: false,
+      dropped: 1,
+      reference: 'fictional-partial',
+      jobs: [{ jobId: 'a' }, { jobId: 'b' }, { jobId: 'unknown' }],
+    })
     const targets = receiptGenerations(ledger, scope)
       .filter((g) => g.creation)
       .map((g) => ({ jobId: g.jobId, generation: g.generation }))
-    ledger = durable(
-      record(
-        ledger,
-        ...targets.map((target, i): ScheduleObservation => ({
-          ...base(`fire-${i}`, nominal),
-          kind: 'fire',
-          target,
-          proof: cause,
-          turnRef: `turn-${i}`,
-        })),
-      ),
+    ledger = record(
+      ledger,
+      ...targets.map((target, i): ScheduleObservation => ({
+        ...base(`fire-${i}`, nominal),
+        kind: 'fire',
+        target,
+        proof: cause,
+        turnRef: `turn-${i}`,
+      })),
     )
     expect(plan(ledger, { now: nominal }).wake.kept.jobs.map((j) => j.id)).toEqual(['unknown'])
     const old = targets[0]!
     ledger = created([...ledger.observations, ...pair('a')])
-    ledger = durable(
-      record(ledger, {
-        ...base('old-fire-again', nominal + 1),
-        kind: 'fire',
-        target: old,
-        proof: cause,
-        turnRef: 'old-turn',
-      }),
-    )
+    ledger = record(ledger, {
+      ...base('old-fire-again', nominal + 1),
+      kind: 'fire',
+      target: old,
+      proof: cause,
+      turnRef: 'old-turn',
+    })
     expect(plan(ledger).wake.kept.jobs.some((j) => j.id === 'a')).toBe(true)
   })
   it('complete absence removes current presence without guessing cause; partial omission and restatement preserve it (A5/A8)', () => {
@@ -379,23 +349,21 @@ describe('normalized persisted scheduling evidence (spec8–14)', () => {
       reference: 'fictional-list',
       jobs,
     })
-    ledger = durable(record(ledger, listing('partial', false, [])))
+    ledger = record(ledger, listing('partial', false, []))
     expect(plan(ledger).wake.kept.jobs).toHaveLength(1)
-    ledger = durable(record(ledger, listing('absent', true, [])))
+    ledger = record(ledger, listing('absent', true, []))
     expect(plan(ledger).wake.kept.jobs).toEqual([])
     expect(plan(ledger).states[0]!.dueConfirmed).toBe(false)
-    ledger = durable(record(ledger, listing('restated', true, [{ jobId: 'job' }])))
+    ledger = record(ledger, listing('restated', true, [{ jobId: 'job' }]))
     expect(plan(ledger).wake.kept.jobs).toHaveLength(1)
     expect(plan(ledger).notices).toEqual([])
   })
   it('an offline past one-shot has an honest once-only notice and never rolls forward (A9)', () => {
     let ledger = created()
-    ledger = durable(
-      record(
-        ledger,
-        { ...base('stopped', nominal - 30 * 60_000), kind: 'lifecycle', phase: 'stopped' },
-        { ...base('resumed', nominal + 10 * 60_000), kind: 'lifecycle', phase: 'started' },
-      ),
+    ledger = record(
+      ledger,
+      { ...base('stopped', nominal - 30 * 60_000), kind: 'lifecycle', phase: 'stopped' },
+      { ...base('resumed', nominal + 10 * 60_000), kind: 'lifecycle', phase: 'started' },
     )
     const result = plan(ledger, { now: nominal + 10 * 60_000 })
     expect(result.notices[0]).toMatchObject({ reason: 'offline-time-passed', dueAt: nominal })
@@ -409,64 +377,56 @@ describe('normalized persisted scheduling evidence (spec8–14)', () => {
     let ledger = created(
       pair('hourly-offline', { schedule: '0 * * * *', recurring: true, explicit: true }),
     )
-    ledger = durable(
-      record(
-        ledger,
-        { ...base('closed-a', nominal - 30 * 60_000), kind: 'lifecycle', phase: 'stopped' },
-        {
-          ...base('resumed-a', nominal + 3 * 60 * 60_000 + 1),
-          kind: 'lifecycle',
-          phase: 'started',
-        },
-      ),
+    ledger = record(
+      ledger,
+      { ...base('closed-a', nominal - 30 * 60_000), kind: 'lifecycle', phase: 'stopped' },
+      {
+        ...base('resumed-a', nominal + 3 * 60 * 60_000 + 1),
+        kind: 'lifecycle',
+        phase: 'started',
+      },
     )
     const first = plan(ledger, { now: nominal + 3 * 60 * 60_000 + 1 })
     expect(first.notices).toHaveLength(1)
     expect(first.notices[0]).toMatchObject({ reason: 'recurring-offline-interval', dueAt: nominal })
     expect(first.notices[0]!.message).toContain('One or more')
     const delivered = told(first.notices)
-    ledger = durable(
-      record(
-        ledger,
-        { ...base('closed-b', nominal + 4 * 60 * 60_000 + 1), kind: 'lifecycle', phase: 'stopped' },
-        {
-          ...base('resumed-b', nominal + 6 * 60 * 60_000 + 1),
-          kind: 'lifecycle',
-          phase: 'started',
-        },
-      ),
+    ledger = record(
+      ledger,
+      { ...base('closed-b', nominal + 4 * 60 * 60_000 + 1), kind: 'lifecycle', phase: 'stopped' },
+      {
+        ...base('resumed-b', nominal + 6 * 60 * 60_000 + 1),
+        kind: 'lifecycle',
+        phase: 'started',
+      },
     )
     const second = plan(ledger, { now: nominal + 6 * 60 * 60_000 + 1, noticeDelivery: delivered })
     expect(second.notices).toHaveLength(1)
     expect(second.notices[0]!.dueAt).toBe(nominal + 5 * 60 * 60_000)
     const allDelivered = told(first.notices, second.notices)
-    ledger = durable(
-      record(
-        ledger,
-        {
-          ...base('same-closed-b', nominal + 4 * 60 * 60_000 + 1),
-          kind: 'lifecycle',
-          phase: 'stopped',
-        },
-        {
-          ...base('same-resumed-b', nominal + 6 * 60 * 60_000 + 1),
-          kind: 'lifecycle',
-          phase: 'started',
-        },
-      ),
+    ledger = record(
+      ledger,
+      {
+        ...base('same-closed-b', nominal + 4 * 60 * 60_000 + 1),
+        kind: 'lifecycle',
+        phase: 'stopped',
+      },
+      {
+        ...base('same-resumed-b', nominal + 6 * 60 * 60_000 + 1),
+        kind: 'lifecycle',
+        phase: 'started',
+      },
     )
     expect(
       plan(ledger, { now: nominal + 6 * 60 * 60_000 + 1, noticeDelivery: allDelivered }).notices,
     ).toEqual([])
-    ledger = durable(
-      record(ledger, {
-        ...base('completed', nominal + 6 * 60 * 60_000 + 1),
-        kind: 'progress',
-        target: jobTarget(ledger),
-        proof: cause,
-        throughNominalAt: nominal + 6 * 60 * 60_000,
-      }),
-    )
+    ledger = record(ledger, {
+      ...base('completed', nominal + 6 * 60 * 60_000 + 1),
+      kind: 'progress',
+      target: jobTarget(ledger),
+      proof: cause,
+      throughNominalAt: nominal + 6 * 60 * 60_000,
+    })
     expect(plan(ledger, { now: nominal + 6 * 60 * 60_000 + 1 }).notices).toEqual([])
   })
   it('successful cancellation is scoped to its generation and contradictory boundaries cannot cancel (A5)', () => {
@@ -493,87 +453,73 @@ describe('normalized persisted scheduling evidence (spec8–14)', () => {
       outcome: 'success',
       executedInput: { kind: 'cancel', target },
     }
-    const cancelled = durable(record(ledger, call, result))
+    const cancelled = record(ledger, call, result)
     expect(plan(cancelled).wake.kept.jobs).toEqual([])
     expect(plan(cancelled).states[0]!.dueConfirmed).toBe(false)
     expect(plan(cancelled).notices).toEqual([])
     ledger = created([...cancelled.observations, ...pair('job')])
     expect(plan(ledger).wake.kept.jobs).toHaveLength(1)
-    const disputed = durable(
-      record(cancelled, { ...result, ...base('disputed-delete'), outcome: 'failed' }),
-    )
+    const disputed = record(cancelled, { ...result, ...base('disputed-delete'), outcome: 'failed' })
     expect(plan(disputed).wake.kept.jobs).toHaveLength(1)
   })
   it('compaction timestamps never drop records; explicit independent restoration evidence does (A9)', () => {
     let ledger = created()
     const original = receiptGenerations(ledger, scope)[0]!.creation
-    ledger = durable(
-      record(ledger, { ...base('compacted'), kind: 'lifecycle', phase: 'compacted' }),
-    )
+    ledger = record(ledger, { ...base('compacted'), kind: 'lifecycle', phase: 'compacted' })
     expect(plan(ledger).wake.kept.jobs).toHaveLength(1)
     expect(plan(ledger).notices).toEqual([])
-    ledger = durable(
-      record(ledger, {
-        ...base('drop'),
-        kind: 'restoration',
-        target: jobTarget(ledger),
-        proof: cause,
-        status: 'dropped',
-      }),
-    )
+    ledger = record(ledger, {
+      ...base('drop'),
+      kind: 'restoration',
+      target: jobTarget(ledger),
+      proof: cause,
+      status: 'dropped',
+    })
     expect(plan(ledger).notices[0]!.reason).toBe('not-present')
     expect(plan(ledger).notices[0]!.message).not.toContain('because of compaction')
     expect(receiptGenerations(ledger, scope)[0]!.creation).toEqual(original)
-    ledger = durable(
-      record(ledger, {
-        ...base('causal-drop'),
-        kind: 'restoration',
-        target: jobTarget(ledger),
-        proof: cause,
-        compactionCause: cause,
-        status: 'dropped',
-      }),
-    )
+    ledger = record(ledger, {
+      ...base('causal-drop'),
+      kind: 'restoration',
+      target: jobTarget(ledger),
+      proof: cause,
+      compactionCause: cause,
+      status: 'dropped',
+    })
     expect(plan(ledger).notices[0]!.reason).toBe('compaction-confirmed')
   })
   it('a notice keeps a stable id, is not told again once told, and a new generation is told anew (A10)', () => {
     let ledger = created()
-    ledger = durable(
-      record(ledger, {
-        ...base('absence'),
-        kind: 'listing',
-        complete: true,
-        dropped: 0,
-        jobs: [],
-        reference: 'fictional-complete',
-      }),
-    )
+    ledger = record(ledger, {
+      ...base('absence'),
+      kind: 'listing',
+      complete: true,
+      dropped: 0,
+      jobs: [],
+      reference: 'fictional-complete',
+    })
     const notices = plan(ledger).notices
     expect(notices).toHaveLength(1)
     expect(plan(ledger).notices).toEqual(notices)
     const replay = JSON.parse(JSON.stringify(told(notices)))
-    ledger = durable(
-      record(ledger, {
-        ...base('identical-absence-later', now + 1000),
-        kind: 'listing',
-        complete: true,
-        dropped: 0,
-        jobs: [],
-        reference: 'later-row',
-      }),
-    )
+    ledger = record(ledger, {
+      ...base('identical-absence-later', now + 1000),
+      kind: 'listing',
+      complete: true,
+      dropped: 0,
+      jobs: [],
+      reference: 'later-row',
+    })
     expect(plan(ledger, { noticeDelivery: replay }).notices).toEqual([])
     const newer = created([...ledger.observations, ...pair('job')])
-    const absent = durable(
-      record(newer, {
-        ...base('new-absence'),
-        kind: 'listing',
-        complete: true,
-        dropped: 0,
-        jobs: [],
-        reference: 'new-generation-absence',
-      }),
-    )
+    const absent = record(newer, {
+      ...base('new-absence'),
+      kind: 'listing',
+      complete: true,
+      dropped: 0,
+      jobs: [],
+      reference: 'new-generation-absence',
+    })
     expect(plan(absent, { noticeDelivery: replay }).notices).toHaveLength(1)
   })
   it('no eligibility deadline proves completion or absence; delayed authoritative presence still reconciles (A11)', () => {
@@ -582,16 +528,14 @@ describe('normalized persisted scheduling evidence (spec8–14)', () => {
     expect(overdue.wake.expectBy).toBeNull()
     expect(overdue.wake.kept.jobs).toHaveLength(1)
     expect(overdue.diagnosticRecheck?.destructive).toBe(false)
-    ledger = durable(
-      record(ledger, {
-        ...base('late-list', nominal + 4 * 60 * 60_000),
-        kind: 'listing',
-        complete: true,
-        dropped: 0,
-        reference: 'late-public-list',
-        jobs: [{ jobId: 'waiting' }],
-      }),
-    )
+    ledger = record(ledger, {
+      ...base('late-list', nominal + 4 * 60 * 60_000),
+      kind: 'listing',
+      complete: true,
+      dropped: 0,
+      reference: 'late-public-list',
+      jobs: [{ jobId: 'waiting' }],
+    })
     expect(plan(ledger, { now: nominal + 4 * 60 * 60_000 }).states[0]!.pendingNominalAt).toBe(
       nominal,
     )
@@ -714,26 +658,22 @@ describe('normalized persisted scheduling evidence (spec8–14)', () => {
   it('conflicting same-generation observations persist until independent resolution and raw extras are stripped (A2)', () => {
     const rows = pair('conflict')
     let ledger = created(rows)
-    const changed = { ...rows[1], observedAt: now + 2000 }
-    const conflict = recordScheduleObservation(ledger, changed)
-    expect(conflict.accepted).toBe(false)
-    ledger = durable(conflict.ledger)
+    const changed = { ...rows[1]!, eventId: 'conflicting-result', observedAt: now + 2000 }
+    ledger = record(ledger, changed)
     expect(plan(ledger).states[0]!.result.kind).toBe('unknown')
-    ledger = durable(
-      record(ledger, {
-        ...base('resolution'),
-        kind: 'resolution',
-        target: jobTarget(ledger),
-        proof: cause,
-        timing: {
-          provenance: 'public-receipt',
-          reference: 'resolved-public-time',
-          originalNominalAt: nominal,
-          createdAt: now - 9_000,
-        },
-      }),
-    )
-    ledger = durable(recordReceiptPlacements(ledger, calendar, scope))
+    ledger = record(ledger, {
+      ...base('resolution'),
+      kind: 'resolution',
+      target: jobTarget(ledger),
+      proof: cause,
+      timing: {
+        provenance: 'public-receipt',
+        reference: 'resolved-public-time',
+        originalNominalAt: nominal,
+        createdAt: now - 9_000,
+      },
+    })
+    ledger = recordReceiptPlacements(ledger, calendar, scope)
     expect(plan(ledger).states[0]!.pendingNominalAt).toBe(nominal)
     const clean = validateScheduleObservation({
       ...rows[1],
