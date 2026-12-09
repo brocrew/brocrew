@@ -1,5 +1,10 @@
 import type { ModelChoice } from '@brobot2/runtime'
-import { programVersion, type ServerState, type ServerStatus } from '@brobot2/shared/remote-server'
+import {
+  programVersion,
+  shellQuoted,
+  type ServerState,
+  type ServerStatus,
+} from '@brobot2/shared/remote-server'
 import { askServer, NoAnswer, SshFailed } from './ask'
 import { installServer } from './install'
 import type { SshSeams } from './ssh'
@@ -53,12 +58,16 @@ export async function checkServer(
       }
       await installServer(host, connection, program.bytes, ssh, options)
     }
-    return await ask<ServerState>('readiness', { provider })
+    const answer = await ask<ServerState>('readiness', { provider })
+    // A sign-in is done by the person, in a terminal on the Mac: the server's command goes over ssh.
+    return answer.state === 'not-signed-in' && answer.command !== undefined
+      ? { ...answer, command: `ssh -t ${shellQuoted(host)} ${shellQuoted(answer.command)}` }
+      : answer
   } catch (error) {
     if (options.signal?.aborted) throw error
     const reason = (error as Error).message
     return error instanceof SshFailed
-      ? { state: 'cannot-connect', reason, command: `ssh ${host}` }
+      ? { state: 'cannot-connect', reason, command: `ssh ${shellQuoted(host)}` }
       : { state: 'cannot-connect', reason }
   }
 }

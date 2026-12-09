@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, renameSync, symlinkSync, unlinkSync } from 'node:fs'
 import { join } from 'node:path'
-import { lastLineOf, type ServerState } from '@brobot2/shared/remote-server'
+import { lastLineOf, shellQuoted, type ServerState } from '@brobot2/shared/remote-server'
 import type { AuthState } from '../auth-state'
 import type { AgentRuntime, ModelChoice } from '../runtime'
 import { withProviderHomeLock } from '../internal/provider-home'
@@ -91,9 +91,12 @@ export async function codexServerReadiness(seams: CodexServerSeams): Promise<Ser
   }
   const signedIn = await seams.signIn(binary, home)
   if (signedIn.state === 'usable') return { state: 'ready', reason: 'Codex is signed in.' }
+  if (signedIn.state === 'unknown') return { state: 'cannot-connect', reason: signedIn.reason }
+  // Run in a terminal on the Mac, over `ssh -t`: the pinned program, in BroCrew's own sign-in folder.
   return {
-    state: signedIn.state === 'unknown' ? 'cannot-connect' : 'not-signed-in',
-    reason: signedIn.reason,
+    state: 'not-signed-in',
+    reason: 'Not signed in on the server.',
+    command: `CODEX_HOME=${shellQuoted(home)} ${shellQuoted(binary)} login --device-auth`,
   }
 }
 
