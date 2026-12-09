@@ -210,6 +210,7 @@ export function readWindowWork(
   listingOnly = false,
   projected: ReadonlyMap<string, WindowPieces> = new Map(),
   kept: WholeTableReadings = {},
+  previousRaised?: ReadonlyMap<string, WindowWorkReading['raised'][number]>,
 ): WindowWorkReading {
   // The ledgers are found one index step each, not by walking every row of every ledger.
   const ids = db
@@ -272,7 +273,9 @@ export function readWindowWork(
       [owner, piece, counted((unread) => store.workThatNamesUnder(owner, piece, unread))] as const,
   )
   const raised = ids.map(
-    ({ id }) => [id, counted((unread) => [...store.questionStatesIn(id, unread)])] as const,
+    ({ id }) =>
+      previousRaised?.get(id) ??
+      ([id, counted((unread) => [...store.questionStatesIn(id, unread)])] as const),
   )
   const stalled = (walk: LedgerWalk<PieceRow>): LedgerWalk<QueueStall> => ({
     ...walk,

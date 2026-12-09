@@ -18,7 +18,12 @@ const conversationIds = z.array(conversationId)
  * asked.
  */
 const foldReuse = z
-  .object({ token: z.string(), changed: conversationIds, touched: conversationIds.optional() })
+  .object({
+    token: z.string(),
+    changed: conversationIds,
+    touched: conversationIds.optional(),
+    routing: z.object({ snapshot: z.string(), touched: conversationIds }).strict().optional(),
+  })
   .strict()
 
 export const windowReadQuery = z.discriminatedUnion('kind', [
@@ -115,6 +120,9 @@ export interface WindowRoutes {
   readonly decisions: ReturnType<SessionStore['decisionsAwaitingAPerson']>
   readonly cacheToken?: string
   readonly work?: WindowWorkReading
+  readonly snapshot?: string
+  /** A worker-only reply, restored to a complete snapshot before sharing it with callers. */
+  readonly routingDelta?: { readonly base: string; readonly order: readonly string[] }
 }
 export interface WindowListingStates {
   readonly kind: 'listing'
@@ -410,6 +418,8 @@ export const windowReadResult = z.discriminatedUnion('kind', [
     .extend({
       kind: z.literal('routes'),
       cacheToken: z.string().optional(),
+      snapshot: z.string().optional(),
+      routingDelta: z.object({ base: z.string(), order: conversationIds }).strict().optional(),
       questions: walk
         .extend({
           endings: z

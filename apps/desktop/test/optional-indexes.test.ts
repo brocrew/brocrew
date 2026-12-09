@@ -100,7 +100,7 @@ it('window and limits canonical answers survive removal of every optional read i
   })
   const firstWindow = new WindowReadEngine(file)
   const firstLimits = new LimitsReadEngine(file, () => now)
-  let expectedWindow: unknown
+  let expectedWindow: ReturnType<WindowReadEngine['read']>
   let expectedLimits: unknown
   try {
     expectedWindow = firstWindow.read(routes)

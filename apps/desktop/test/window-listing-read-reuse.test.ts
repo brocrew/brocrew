@@ -454,7 +454,11 @@ it('carries the last worker fold token across listing and routing reads', async 
     expect((await host.readForWindow(() => host.questionsForAPerson())).rows).toEqual([])
     expect(read.mock.calls.at(-1)![0]).toEqual({
       kind: 'routes',
-      reuse: { token: listingToken, changed: [] },
+      reuse: {
+        token: listingToken,
+        changed: [],
+        routing: { snapshot: expect.any(String), touched: ['alpha'] },
+      },
     })
   } finally {
     await host.closeAll()
