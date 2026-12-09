@@ -59,9 +59,7 @@ it('says an install is starting while it waits, and not as an error', async () =
   await vi.waitFor(() => expect(m.all('plugin-card')).toHaveLength(2))
   const release = f.holdInstall()
   m.q('plugin-install').click()
-  await vi.waitFor(() =>
-    expect(m.q('plugin-starting').textContent?.trim()).toBe('Installing…'),
-  )
+  await vi.waitFor(() => expect(m.q('plugin-starting').textContent?.trim()).toBe('Installing…'))
   expect(m.all('plugins-error')).toHaveLength(0)
   expect(m.all('plugin-start-error')).toHaveLength(0)
   release()

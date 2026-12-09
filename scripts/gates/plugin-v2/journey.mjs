@@ -181,7 +181,8 @@ export async function journey(options, summary) {
       // before polling the normal list API, or the test would revoke its own accepted review.
       // A new install opens the plugin's own page by itself; Done returns to the list.
       await waitFor(
-        () => run.cdp.evaluate(`return !!document.querySelector('[data-cy="plugin-configuration"]')`),
+        () =>
+          run.cdp.evaluate(`return !!document.querySelector('[data-cy="plugin-configuration"]')`),
         240000,
       )
       await press(run.cdp, '[data-cy="plugin-close"]')

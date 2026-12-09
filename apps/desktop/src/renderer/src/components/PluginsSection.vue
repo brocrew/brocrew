@@ -507,9 +507,7 @@ onUnmounted(() => {
     <div v-if="selected" class="plugin-configuration" data-cy="plugin-configuration">
       <header>
         <h2>{{ selected.name }}</h2>
-        <button class="bb-button" type="button" data-cy="plugin-close" @click="cancel">
-          Done
-        </button>
+        <button class="bb-button" type="button" data-cy="plugin-close" @click="cancel">Done</button>
       </header>
       <div
         ref="stage"
@@ -693,7 +691,9 @@ onUnmounted(() => {
             Try again
           </button>
           <button
-            v-else-if="card.installed === false && card.preparationRequired && !card.mutationBlocked"
+            v-else-if="
+              card.installed === false && card.preparationRequired && !card.mutationBlocked
+            "
             :disabled="busy || card.state === 'Unavailable'"
             type="button"
             class="bb-button bb-button--primary"
@@ -749,8 +749,8 @@ onUnmounted(() => {
               data-cy="plugin-configure"
               @click="configure(card)"
             >
-              Configure</button
-            ></template
+              Configure
+            </button></template
           ><button
             v-if="card.action"
             class="bb-button"
