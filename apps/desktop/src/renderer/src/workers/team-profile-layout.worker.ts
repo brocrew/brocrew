@@ -10,7 +10,7 @@ import {
   type SimulationNodeDatum,
   type SimulationLinkDatum,
 } from 'd3-force'
-import { layoutCommand, type LayoutReply } from '../lib/team-profile-layout'
+import type { LayoutCommand, LayoutReply } from '../lib/team-profile-layout'
 type Node = SimulationNodeDatum & { radius: number }
 type Link = SimulationLinkDatum<Node> & { weight: number }
 let simulation: Simulation<Node, Link> | undefined,
@@ -60,14 +60,8 @@ function run(alpha: number): void {
   simulation.alpha(alpha)
   timer = setTimeout(frame, 0)
 }
-self.onmessage = (event: MessageEvent<unknown>) => {
-  const parsed = layoutCommand.safeParse(event.data)
-  if (!parsed.success) {
-    pause()
-    send({ type: 'failed', generation })
-    return
-  }
-  const command = parsed.data
+self.onmessage = (event: MessageEvent<LayoutCommand>) => {
+  const command = event.data
   if (command.type === 'init') {
     if (command.generation < generation) return
     clearTimeout(timer)
@@ -76,17 +70,6 @@ self.onmessage = (event: MessageEvent<unknown>) => {
     running = false
     outstanding = false
     lastFrame = -Infinity
-    if (
-      command.links.some(
-        (l) =>
-          l.source >= command.nodes.length ||
-          l.target >= command.nodes.length ||
-          l.source === l.target,
-      )
-    ) {
-      send({ type: 'failed', generation })
-      return
-    }
     const nodes: Node[] = command.nodes.map((n) => ({ ...n }))
     const links: Link[] = command.links.map((l) => ({ ...l }))
     simulation = forceSimulation(nodes)
