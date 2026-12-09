@@ -224,20 +224,7 @@ export class BackgroundTerminals {
   ): Promise<{ readonly id: string; readonly toolCallId: string }[]> {
     const threadId = this.deps.threadId()
     if (threadId === undefined || !this.usable()) return []
-    const rows: BackgroundWork[] = []
-    let cursor: string | undefined
-    let pages = 0
-    do {
-      const page = readTerminalPage(
-        await this.deps.request('thread/backgroundTerminals/list', {
-          threadId,
-          ...(cursor === undefined ? {} : { cursor }),
-        }),
-      )
-      rows.push(...page.rows)
-      cursor = page.cursor
-      pages += 1
-    } while (cursor !== undefined && pages < MAX_TERMINAL_PAGES)
+    const { rows } = await this.readPages(threadId)
     const ended: { readonly id: string; readonly toolCallId: string }[] = []
     for (const row of rows) {
       const toolCallId = row.toolCallId
@@ -325,15 +312,9 @@ export class BackgroundTerminals {
     }, WHILE_RUNNING_MS)
   }
 
-  /**
-   * Read every page, then publish once. A failed read publishes nothing, since an empty registry
-   * asserted from no answer would be wrong; {@link retryLater} keeps the silence temporary.
-   */
-  private async readAndPublish(): Promise<void> {
-    const threadId = this.deps.threadId()
-    if (threadId === undefined || !this.usable()) return
+  private async readPages(threadId: string, maxRows = Infinity) {
     const rows: BackgroundWork[] = []
-    let dropped = 0
+    let skipped = 0
     let cursor: string | undefined
     let pages = 0
     do {
@@ -344,14 +325,21 @@ export class BackgroundTerminals {
         }),
       )
       rows.push(...page.rows)
-      dropped += page.skipped
+      skipped += page.skipped
       cursor = page.cursor
       pages += 1
-    } while (
-      cursor !== undefined &&
-      pages < MAX_TERMINAL_PAGES &&
-      rows.length <= MAX_BACKGROUND_WORK
-    )
+    } while (cursor !== undefined && pages < MAX_TERMINAL_PAGES && rows.length <= maxRows)
+    return { rows, cursor, skipped }
+  }
+
+  /**
+   * Read every page, then publish once. A failed read publishes nothing, since an empty registry
+   * asserted from no answer would be wrong; {@link retryLater} keeps the silence temporary.
+   */
+  private async readAndPublish(): Promise<void> {
+    const threadId = this.deps.threadId()
+    if (threadId === undefined || !this.usable()) return
+    const { rows, cursor, skipped } = await this.readPages(threadId, MAX_BACKGROUND_WORK)
     // Every page arrived, so the backoff restarts.
     this.failures = 0
     if (!this.usable()) return
@@ -365,7 +353,7 @@ export class BackgroundTerminals {
       })
     }
     const running = rows.slice(0, MAX_BACKGROUND_WORK)
-    dropped += rows.length - running.length
+    const dropped = skipped + (rows.length - running.length)
     this.watchWhile(running.length > 0)
     const before = this.level
     this.level = running
