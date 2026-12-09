@@ -1,118 +1,46 @@
 import { z, type ZodRawShape } from 'zod'
 
 /**
- * One provider-neutral toolset: names, descriptions, argument schemas and current handlers.
- * Claude serves it through its in-process SDK MCP transport. Codex serves the same factory
- * over a child-owned loopback HTTP transport, declared again on both start and resume.
- * Older native Codex threads retain dynamic declarations; their calls use the current handlers.
- * Approval decisions belong to the app's shared call floor, not this declaration.
+ * Provider-neutral toolset. Claude serves it through the in-process SDK MCP server; Codex
+ * serves the same factory over a loopback HTTP MCP endpoint.
  */
 
 /**
- * What one call answered with.
- *
- * ⛔ **A refusal is a SUCCESSFUL call whose payload says refused, and this type has no error
- * member because of it** (307). A thrown handler becomes transport-shaped `-32603` on both
- * providers and *"carries no machine-readable policy meaning"* — neither child learns which rail
- * stopped it, whether the answer is permanent, or whether retrying could ever work. The structured
- * form was measured to be read as policy by both models; the thrown one was read as a broken tool.
- *
- * ⚠️ **So a handler that throws is a defect, not a refusal path**, and the one thing every
- * implementation owes this contract is to answer rather than raise.
+ * Handlers answer a refusal as a normal answer, not by throwing: a thrown error reaches
+ * the model as a broken tool, not as a refusal it can act on.
  */
 export interface AgentToolAnswer {
-  /**
-   * The text the model reads.
-   *
-   * ⚠️ **Bounded by the caller, not here.** `327` measured a real MCP result come back as a single
-   * 90,047-character text block which the app-server passed through whole; what to do about that is
-   * the transcript's problem and is already solved there.
-   */
   readonly text: string
-  /**
-   * The same answer as data, when there is one.
-   *
-   * Internal data for application consumers. Adapters send only the prose to the model;
-   * message receipts use a separate bounded pairing route.
-   */
+  /** Not model content. App-side consumers read it, e.g. message_agent receipts. */
   readonly structured?: Readonly<Record<string, unknown>>
 }
 
 /**
- * 🔴 **What a verb does that its own rails do not cover** (486, HO-031 §2.4).
- *
- * ## ⛔ A fact about the VERB, and deliberately not a policy about the card
- *
- * ⚠️ **This file holds no policy and this vocabulary does not break that** — see the module note.
- * Each word describes what CALLING the verb does in the world; what an app should therefore ask a
- * person is decided by the adapters' permission floors, which read this the way they read a tool's
- * name. ⛔ A member spelled *ask-a-person* would be the policy arriving here in a costume.
- *
- * ## 🔴 The ruling it exists to make derivable
- *
- * ⚑ **HO-031 §2.4:** *"The brobot tools are gated by RAILS. Permissions are for acts that reach
- * outside this app."* ⚠️ **§2.9 measured the cost of not having this**: a project manager needed a
- * human approval to call `reply_to_parent` — *"it had to ask permission to answer its parent"* —
- * and *"double-gating them means every task needs a human click to close, which breaks the loop the
- * tools exist to make."*
- *
- * ⛔ **Required, not optional, so a verb added later cannot skip the question.** That is standing
- * rule 2's shape — *a verb added to the vocabulary is classified in the same commit* — bought with
- * a compile error rather than with a reviewer's memory.
- *
- * ⚑ **And the SPLIT is then derivable from the declarations** rather than from anybody's prose,
- * which is standing rule 8: a table rendered from the data cannot drift from what the app does.
+ * What calling a verb does beyond what its rails check. Each adapter's permission floor
+ * reads it and decides whether to ask a person. Required, so a new verb cannot skip it.
  */
 export const BEYOND_ITS_RAILS = [
-  /**
-   * ⚑ **Nothing.** The rails answer *may you* for this verb and there is no second question: it
-   * reads or writes this app's own state, through a door that already refuses.
-   */
+  /** Reads or writes only this app's own state, behind its rails. */
   'nothing-its-rails-do-not-cover',
-  /**
-   * ⛔ **It starts something outside this app** — a process, a provider, a spend. ⚠️ The rails can
-   * answer *may you*; they cannot answer *should you, now*, and the thing on the other side is not
-   * ours to take back.
-   */
+  /** A process, a provider or a spend outside this app, which the app cannot take back. */
   'it-starts-something-outside-this-app',
-  /**
-   * ⛔ **It destroys work that is in flight.** ⚠️ What is part-way through is thrown away and no
-   * verb in this roster puts it back.
-   */
   'it-destroys-work-in-flight',
 ] as const
 
 export type BeyondItsRails = (typeof BEYOND_ITS_RAILS)[number]
 
-/** One tool: what it is called, what it is for, what it takes, and what it does. */
 export interface AgentToolDefinition {
-  /**
-   * The tool's own name, unqualified.
-   *
-   * ⚠️ **Not the name the model will say.** Both providers qualify it with the server —
-   * `mcp__<server>__<tool>` — and `307` measured Codex reporting the pair separately while Claude
-   * reports the qualified string. The declaration stays unqualified on both.
-   */
+  /** Unqualified; the model sees it as mcp__<server>__<tool>. */
   readonly name: string
   readonly description: string
-  /**
-   * 🔴 **What calling it does that its rails do not cover** (486) — see {@link BEYOND_ITS_RAILS}.
-   *
-   * ⛔ **Required, so the question cannot be skipped by a verb added later**, and read by each
-   * adapter's permission floor to decide whether a person is asked as well as the rails.
-   */
+  /** See BEYOND_ITS_RAILS; required so every verb is classified. */
   readonly beyondItsRails: BeyondItsRails
   /** For a verb some of whose calls do more than its word says: the word for the call with these arguments. */
   readonly beyondItsRailsWhen?: (args: Readonly<Record<string, unknown>>) => BeyondItsRails
-  /** The argument schema, as a zod object shape. */
   readonly input: ZodRawShape
   /** Missing declared fields reach this tool's own validator, with its typed schema still advertised. */
   readonly handlerOwnsMissingInput?: boolean
-  /**
-   * Do it.
-   *
-   * ⛔ **Must not throw.** See {@link AgentToolAnswer}.
-   */
+  /** Must not throw; see AgentToolAnswer. */
   readonly call: (args: Record<string, unknown>) => Promise<AgentToolAnswer>
 }
 
@@ -123,50 +51,19 @@ export function beyondItsRailsOf(tool: AgentToolDefinition, args: unknown): Beyo
   return tool.beyondItsRailsWhen(args as Readonly<Record<string, unknown>>)
 }
 
-/** A named set of tools, offered to one session. */
 export interface AgentToolset {
-  /**
-   * The server name the provider will qualify every tool with.
-   *
-   * ⚠️ **Part of the tool names the model sees**, so it is as good as public and changing it renames
-   * every tool.
-   */
+  /** Part of every tool name the model sees; renaming it renames every tool. */
   readonly server: string
-  /**
-   * How to use the tools, when there is anything to say.
-   *
-   * Both providers receive these through the shared MCP server. The app's conversation lead
-   * also carries them when it supplies tool guidance.
-   */
+  /** Sent as the MCP server's instructions on both providers. */
   readonly instructions?: string
   readonly tools: readonly AgentToolDefinition[]
 }
 
 /**
- * Publish a closed string vocabulary without moving malformed calls out of the app's own door.
- *
- * ## The ordinary spellings each lose one half
- *
- * `z.string()` lets an unknown word reach a handler, where the app can answer with its structured
- * `malformed-request` rail, but both providers advertise only `{ type: "string" }`. `z.enum()`
- * advertises the members, but Claude validates before the handler and turns an unknown word into
- * transport error `-32602` — no rail, permanence, retryability or list of legal values.
- *
- * This schema deliberately does both jobs. The enum is the JSON Schema both adapters publish. Its
- * catch returns the original bad input at runtime, so the handler still owns the refusal. That
- * deliberately makes the parsed output `unknown`, not the advertised member union: every door
- * must narrow the value it receives, and this exported helper must not promise a type its catch
- * does not enforce. The outer `nonoptional()` keeps a required field required; callers that want
- * omission call `.optional()` on the returned schema.
- *
- * ## Why the callback has an `undefined` arm
- *
- * Zod's JSON-Schema converter asks a catch for a static value by invoking its callback with
- * `undefined`. Returning `undefined` there keeps a false `default` out of the schema. During a real
- * failed parse Zod supplies a context object, whose `input` is the value the handler must see.
- * The Claude adapter test drives both `tools/list` and `tools/call` through the pinned MCP SDK; the
- * Codex test reads the dynamic-tool schema and drives the raw call. This is therefore a measured
- * provider boundary, not an assumption about Zod internals.
+ * Advertises the members as an enum, but an unknown word passes through the catch so the
+ * handler answers with its own refusal; a plain z.enum lets Claude's MCP SDK reject it first.
+ * Output is typed unknown. Zod's JSON Schema conversion calls the catch with undefined;
+ * returning undefined keeps a default out of the schema.
  */
 export function agentToolStringEnum<const Members extends readonly [string, ...string[]]>(
   members: Members,
@@ -183,13 +80,15 @@ export function agentToolStringEnum<const Members extends readonly [string, ...s
 const MISSING_TOOL_ARGUMENT = Symbol('missing tool argument')
 const REQUIRED_HANDLER_FIELDS = new WeakSet<z.core.$ZodType>()
 
-/** Catch the object's separate absent-property check without discarding its advertised shape. */
+/**
+ * Zod hands the catch its parsed object, not the raw input; this sets each absent
+ * required field to the private missing token.
+ */
 export function agentToolHandlerObject(shape: ZodRawShape): z.ZodType<unknown> {
   const advertised = z.looseObject(shape)
   return advertised.catch((failure) => {
     // JSON Schema conversion asks for a static fallback; no default is advertised.
     if (failure === undefined) return undefined as never
-    // Zod supplies the parsed object here; reply field schemas preserve values without transforms.
     const raw = failure.input
     const request: Record<string, unknown> =
       typeof raw === 'object' && raw !== null && !Array.isArray(raw) ? { ...raw } : {}

@@ -35,24 +35,16 @@ import {
 export { backgroundWorkSchema } from './background-work'
 
 /**
- * A dynamic workflow run: one event per wire frame, merged in place onto the anchoring `Workflow`
- * tool call so frames add no transcript rows. See `workflow-run.ts` for the measured shape.
- *
- * `agents: []` and no `agents` key differ and the fold reads them differently, so the field is
- * not defaulted. `source` is the provider's own signal name, opaque here.
+ * A dynamic workflow run: one event per provider frame. The transcript fold merges a run's
+ * frames into one card keyed by `taskId`. `source` is the provider's own signal name.
  */
 export const workflowRunEventSchema = z.object({
   type: z.literal('workflow_run'),
   run: nativeRunSchema.optional(),
-  /** `task_id`. The correlation key, and the ONLY one `task_updated` carries. */
+  /** The provider's `task_id`, the key all of a run's frames share. */
   taskId: z.string().max(200),
-  /** The `Workflow` tool call this hangs off. Absent on `task_updated`, which sends no id at all. */
+  /** The `Workflow` tool call the run hangs off, from the first frame that names one. */
   toolUseId: z.string().max(200).optional(),
-  /**
-   * Fields a producer writes use `MAX_WORKFLOW_TEXT`, since the normalizer's truncation appends an
-   * ellipsis and a tighter bound would reject it. Identifiers are not capped this way: a truncated
-   * id is a wrong id.
-   */
   name: z.string().max(MAX_WORKFLOW_TEXT).optional(),
   description: z.string().max(MAX_WORKFLOW_DESCRIPTION).optional(),
   phases: z
@@ -71,7 +63,7 @@ export const workflowRunEventSchema = z.object({
         phaseIndex: z.number().int().finite().nonnegative(),
         state: z.enum(['queued', 'running', 'done', 'failed', 'unknown']),
         model: z.string().max(MAX_WORKFLOW_TEXT).optional(),
-        // Epoch milliseconds as the provider sent them; only compared and displayed, never divided.
+        // Epoch milliseconds, as the provider sent them.
         queuedAt: z.number().finite().optional(),
         startedAt: z.number().finite().optional(),
         attempt: z.number().int().finite().positive().optional(),
@@ -91,11 +83,11 @@ export const workflowRunEventSchema = z.object({
       ms: z.number().finite().nonnegative().optional(),
     })
     .optional(),
-  /** `unknown` is a real ending: the provider closed the run with a status we could not read. */
+  /** `unknown` is still an ending: closed with a status other than completed or failed. */
   outcome: z.enum(['completed', 'failed', 'unknown']).optional(),
-  /** Absolute path the run wrote its answer to. Opened on request; never inlined. */
+  /** Where the run wrote its answer; the event does not carry the content. */
   outputFile: z.string().max(4096).optional(),
-  /** Agents past {@link MAX_WORKFLOW_AGENTS}. Absent or 0 normally; non-zero is said out loud. */
+  /** Agents past {@link MAX_WORKFLOW_AGENTS}; the run card shows the count. */
   droppedAgents: z.number().int().nonnegative().optional(),
   source: z.string().max(120),
 })
@@ -103,31 +95,26 @@ export const workflowRunEventSchema = z.object({
 const scheduleText = z.string().min(1).max(MAX_SCHEDULE_TEXT)
 const anInstant = z.number().int().nonnegative()
 
-/** What every receipt carries: the call, when it ran, and the sub-agent it ran inside, if any. */
 const receiptBase = {
   run: nativeRunSchema.optional(),
   nominalAt: anInstant.optional(),
   toolUseId: scheduleText,
   /**
-   * When the provider was about to run the call, on this host's clock. Absent when it was not seen,
-   * or when the clock moved between this and {@link answeredAt}, so the two cannot be compared.
+   * When the provider was about to run the call, on this host's wall clock. Omitted when the
+   * call's start is unknown or wall and monotonic time disagree.
    */
   calledAt: anInstant.optional(),
   /** When the provider reported the call's result, on this host's clock. */
   answeredAt: anInstant,
   /** The sub-agent the call ran inside; absent for the conversation's own calls. */
   childId: scheduleText.optional(),
-  /**
-   * The app's calendar as it kept the receipt: which one, and the version of its zone data. A
-   * job's time is placed only on the calendar it was created under.
-   */
+  /** Added by the host as it keeps the receipt: its calendar identity and zone-data version. */
   stamp: z.object({ calendar: scheduleText, version: z.string().min(1).max(16_384) }).optional(),
 }
 
 /**
- * One scheduling call the provider ran and what it answered, read at its `PostToolUse` hook.
- * `result` is absent when the answer did not have the published shape. A failed call runs no such
- * hook, so it has no receipt. The create receipt retains its prompt for the scheduled job.
+ * One scheduling call the provider ran, read at its tool hooks (see `claude/scheduling-calls.ts`).
+ * `result` is absent when the answer did not have the published shape.
  */
 const scheduleReceiptSchema = z.discriminatedUnion('action', [
   z.object({
@@ -166,7 +153,7 @@ const scheduleReceiptSchema = z.discriminatedUnion('action', [
             }),
           )
           .max(MAX_SCHEDULED_JOBS),
-        /** Jobs the list carried that this receipt does not: past the cap, or with no id. */
+        /** Rows not carried: past the cap or without a usable id. */
         dropped: z.number().int().nonnegative().optional(),
       })
       .optional(),
@@ -183,7 +170,7 @@ const scheduleReceiptSchema = z.discriminatedUnion('action', [
       .optional(),
     result: z
       .object({
-        /** When the wake-up will come, in epoch milliseconds, as the provider said; 0 on a stop. */
+        /** Epoch milliseconds, as the provider said. */
         scheduledFor: anInstant,
         stopped: z.boolean().optional(),
         cancelledWakeups: z.number().int().nonnegative().optional(),
@@ -193,15 +180,13 @@ const scheduleReceiptSchema = z.discriminatedUnion('action', [
 ])
 
 /**
- * What this session has promised to do later; see `scheduled-work.ts`. The level arrives on the
- * `Stop` hook, not the message stream, and the app's host also states it from scheduling receipts.
- *
- * `jobs` absent means the frame did not state the level; `[]` means nothing is scheduled and clears
- * the registry. There is no `fired` field: a fired one-shot is simply gone from the next level.
+ * Work listed as scheduled for this session; see `scheduled-work.ts`. The provider states the
+ * level on its `Stop` hook and the host writes levels of its own. `jobs` absent means the row
+ * states no level; `[]` means nothing is scheduled.
  */
 export const scheduledWorkSchema = z.object({
   type: z.literal('scheduled_work'),
-  /** REPLACE, never merge. Every job that will wake this session, after this change. */
+  /** Replaces the previous level; never merged. */
   jobs: z
     .array(
       z.object({
@@ -219,32 +204,26 @@ export const scheduledWorkSchema = z.object({
     .max(MAX_SCHEDULED_JOBS)
     .optional(),
   /**
-   * Rows the level carried that this event does not, so a cap is never silent: entries past
-   * {@link MAX_SCHEDULED_JOBS} plus entries with no id. Absent or 0 normally.
+   * Rows the level carried that this event does not: past {@link MAX_SCHEDULED_JOBS} or without an
+   * id.
    */
   dropped: z.number().int().nonnegative().optional(),
-  /**
-   * One scheduling call the provider ran, read as it happened. A row that carries one states no
-   * level (`jobs` absent): what it changed is the level's to say.
-   */
+  /** A row with a receipt states no level (`jobs` absent). */
   receipt: scheduleReceiptSchema.optional(),
   /**
-   * The provider began a new conversation under this session just before this row (a
-   * `conversation_reset`): written by the app, and it states no level. Whether a job from before
-   * it is still scheduled is the provider's to say, in the next level it states.
+   * Written by the app when the provider began a new conversation under this session; states no
+   * level.
    */
   reset: z.literal(true).optional(),
   source: z.string().max(120),
 })
 
 /**
- * What the running agent will answer to; see `provider-commands.ts`. `commands` is required because
- * this event has no other payload. It REPLACES the cached list, as the SDK instructs, so a command
- * removed mid-session does not linger.
+ * Each event replaces the whole list. `commands` is required so "not told" is the absence of
+ * the event, not an empty field.
  */
 export const providerCommandsSchema = z.object({
   type: z.literal('provider_commands'),
-  /** Every command the agent has, after this change. REPLACE, never merge. */
   commands: z
     .array(
       z.object({
@@ -264,27 +243,18 @@ export const providerCommandsSchema = z.object({
     .max(MAX_PROVIDER_COMMANDS),
   /** What a person types before a name (`/` for Claude, `$` for Codex); stated once per event. */
   prefix: z.string().max(4),
-  /**
-   * Rows the provider named that this event does not carry, so a cap is never silent: entries past
-   * {@link MAX_PROVIDER_COMMANDS} plus entries with no usable name. Absent or 0 normally.
-   */
+  /** Rows past {@link MAX_PROVIDER_COMMANDS} or with no usable name. */
   dropped: z.number().int().nonnegative().optional(),
   source: z.string().max(120),
 })
 
 /**
- * The tools this conversation has; see `tool-inventory.ts` for the two halves and the bounds.
- * Both payload fields are required and nullable so there are three states: no event (nobody has
- * said), `published: null` (the provider publishes no inventory, as Codex), or a published
- * inventory. REPLACE, never merge: Claude re-publishes on every init, and a merge would keep a
- * server that dropped out.
+ * The tools this conversation has; see `tool-inventory.ts`. Each event replaces the last;
+ * no event means nobody has said.
  */
 export const toolInventorySchema = z.object({
   type: z.literal('tool_inventory'),
-  /**
-   * How this provider spells a server's tool (`mcp__` prefix and `__` separator on Claude, no
-   * prefix on Codex). Stated by the adapter so a renderer never decides it from a provider name.
-   */
+  /** How this provider qualifies a server's tool name, so a renderer need not guess it. */
   naming: z.object({
     prefix: z.string().max(MAX_TOOL_NAME),
     separator: z.string().min(1).max(MAX_TOOL_NAME),
@@ -340,28 +310,21 @@ export const toolInventorySchema = z.object({
 })
 
 /**
- * The agent's claim that it read a memory source (Codex's `memoryCitation`). It says the agent
- * said it used this, not that the app saw a file read, so recall paths are displayed and never
- * opened; see `memory-recall.ts`.
- *
- * Only Codex publishes this, so a Claude session emits none and a missing row never means nothing
- * was consulted. A reply with a null citation emits no event.
+ * The agent's claim that it used a memory source (Codex `memoryCitation`), not an observed read:
+ * paths are shown, never opened. Claude emits none, so a missing row means nothing either way.
  */
 export const memoryRecallSchema = z.object({
   type: z.literal('memory_recall'),
-  /**
-   * The files the agent cited, in the model's own order of importance; never re-sorted. Never
-   * empty: an event with nothing to name is not emitted.
-   */
+  /** In the model's order of importance. No event is emitted when no entry survives. */
   entries: z
     .array(
       z.object({
-        /** Relative to the profile's memory base path, and never resolved. See `memory-recall.ts`. */
+        /** As the model cited it, meant relative to the memory base path; not a path to open. */
         path: z.string().max(MAX_RECALL_PATH),
-        /** 1-based, inclusive, and present only as a PAIR — a half range is not a range. */
+        /** Set together with `lineEnd` or not at all. */
         lineStart: z.number().int().finite().nonnegative().optional(),
         lineEnd: z.number().int().finite().nonnegative().optional(),
-        /** The model's own words for how it used this file. Clipped, never dropped. */
+        /** The model's own words for how it used this file, clipped when too long. */
         note: z.string().max(MAX_RECALL_NOTE).optional(),
       }),
     )
@@ -369,11 +332,11 @@ export const memoryRecallSchema = z.object({
   /** Entries the citation named that this event does not carry, so a cap is never silent. */
   dropped: z.number().int().nonnegative().optional(),
   /**
-   * Ids of earlier sessions the model says it drew on. Carried but never drawn: the model
-   * transcribes them and nothing here can resolve one to a conversation.
+   * Ids of earlier sessions the model says it drew on, transcribed by the model; nothing here
+   * resolves one to a conversation.
    */
   threadIds: z.array(z.string().max(MAX_THREAD_ID)).max(MAX_RECALL_THREADS).optional(),
-  /** Ids past the cap. Absent or 0 normally. */
+  /** Each too-long id, plus distinct ids past the cap; blank ids are not counted. */
   threadsDropped: z.number().int().nonnegative().optional(),
   source: z.string().max(120),
 })
