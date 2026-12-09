@@ -9,7 +9,6 @@ import {
   type InjectionKey,
 } from 'vue'
 import {
-  filesLibraryResult,
   libraryUnavailable,
   libraryWords,
   type FilesLibraryQuery,
@@ -97,7 +96,7 @@ export function createFilesLibrary(options: {
 
   async function read(request: FilesLibraryRequest): Promise<FilesLibraryResult> {
     try {
-      return filesLibraryResult.parse(await options.read(request))
+      return await options.read(request)
     } catch {
       return libraryUnavailable('worker')
     }

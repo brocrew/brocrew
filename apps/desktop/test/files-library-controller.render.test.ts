@@ -171,6 +171,14 @@ it('drops late first pages after a filter change and never displays an unread co
   expect(library.count.value).toBeNull()
 })
 
+it('reports an unavailable worker when the read rejects', async () => {
+  const read = vi.fn<LibraryApi>().mockRejectedValue(new Error('worker stopped'))
+  const { library } = controller(read)
+  await library.refresh()
+  expect(library.error.value?.cause).toBe('worker')
+  expect(library.busy.value).toBe(false)
+})
+
 it('retains only complete data for the same query after a failed refresh, visibly stale', async () => {
   const read = vi
     .fn<LibraryApi>()
