@@ -47,9 +47,7 @@ function builtInRecords(methods: readonly ('sign-in' | 'api-key')[]): ProviderCo
       name: authMethod,
       authMethod,
       credentialSource: authMethod === 'api-key' ? 'provider-api-key' : 'provider-sign-in',
-      baseUrl: null,
       enabled: true,
-      contractVersion: 1,
     })),
   )
 }

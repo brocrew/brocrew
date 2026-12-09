@@ -26,9 +26,7 @@ async function drawer(
     name: method === 'sign-in' ? 'subscription' : 'API key',
     authMethod: method,
     credentialSource: method === 'sign-in' ? 'provider-sign-in' : 'provider-api-key',
-    baseUrl: null,
     enabled: true,
-    contractVersion: 1,
   }))
   window.api.runtime.providerConnections = () => readRows?.(rows) ?? Promise.resolve(rows)
   if (auth !== undefined) window.api.runtime.checkProviderAuth = async () => auth

@@ -9,8 +9,6 @@ export function builtInConnection(provider: Provider, id?: string | null): Provi
     name: method,
     authMethod: method,
     credentialSource: method === 'api-key' ? 'provider-api-key' : 'provider-sign-in',
-    baseUrl: null,
     enabled: true,
-    contractVersion: 1,
   }
 }

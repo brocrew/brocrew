@@ -69,9 +69,7 @@ describe('a saved or removed API key and the model list', () => {
     authMethod: method,
     credentialSource:
       method === 'api-key' ? ('provider-api-key' as const) : ('provider-sign-in' as const),
-    baseUrl: null,
     enabled: true,
-    contractVersion: 1 as const,
   })
 
   function hostWith(extra: Partial<RuntimeHostDeps> & DoorPieces): RuntimeHost {

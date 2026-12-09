@@ -47,9 +47,7 @@ function connectionOf(
     description: row.description,
     authMethod: method,
     credentialSource: source,
-    baseUrl: null,
     enabled: row.enabled === 1,
-    contractVersion: 1,
   }
 }
 

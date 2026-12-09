@@ -16,7 +16,6 @@ import {
   SNAPSHOT_FILES,
   SNAPSHOT_FILES_BY_PLATFORM,
   capturedOnFor,
-  snapshotCatalogue,
   snapshotFilesFor,
   snapshotFor,
 } from '../src/main/provider-snapshots'
@@ -149,17 +148,6 @@ describe('the window’s ask: by provider and model', () => {
     const sonnet = snapshotFor('claude', 'claude-sonnet-5-5')
     expect(sonnet.found && sonnet.snapshot.model).toBe('sonnet')
     expect(SNAPSHOT_FILES.claude.models['default']?.alsoCalled).toEqual([])
-  })
-
-  it('what this build carries, per provider: its version, default, and each model’s shape', () => {
-    const catalogue = snapshotCatalogue()
-    expect(catalogue.map((one) => [one.provider, one.label])).toEqual([
-      ['claude', SNAPSHOT_FILES.claude.label],
-      ['codex', SNAPSHOT_FILES.codex.label],
-    ])
-    const codex = catalogue[1]
-    expect(codex?.models.find((one) => one.model === 'gpt-5.5')?.shape).toBe('functions')
-    expect(codex?.models.find((one) => one.model === 'gpt-6.1-sol')?.shape).toBe('exec')
   })
 
   it('Claude Code’s deferred built-ins, in full, as loaded on demand — and out of the total', () => {

@@ -30,9 +30,7 @@ export function aSignInRecord(provider: Provider): ProviderConnection {
     name: 'subscription',
     authMethod: 'sign-in',
     credentialSource: 'provider-sign-in',
-    baseUrl: null,
     enabled: true,
-    contractVersion: 1,
   }
 }
 

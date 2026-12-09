@@ -40,9 +40,7 @@ function fixture() {
     name: `Fictional copy ${id}`,
     authMethod: id === 'a' ? 'sign-in' : 'api-key',
     credentialSource: id === 'a' ? 'provider-sign-in' : 'provider-api-key',
-    baseUrl: null,
     enabled: true,
-    contractVersion: 1,
   }))
   const [a, b] = rows
   if (!a || !b) throw new Error('Both fictional connections are required')

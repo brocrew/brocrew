@@ -7,10 +7,6 @@ import { projectDiagnostics } from './diagnostics.mjs'
 export function project(repo, options) {
   const main = path.join(repo, 'apps/desktop/src/main/index.ts')
   const composition = path.join(repo, 'apps/desktop/src/main/runtime-host-composition.ts')
-  const config = fs.readFileSync(
-    path.join(repo, 'apps/desktop/src/main/plugins/catalogue/build-config.ts'),
-    'utf8',
-  )
   const original = {
     main: fs.readFileSync(main, 'utf8'),
     // A staged source from before card 74 has no composition file.
@@ -18,7 +14,6 @@ export function project(repo, options) {
   }
   const together = original.composition === null
   const p = projectBuild(
-    config,
     original.main,
     together ? null : original.composition,
     options.appData,

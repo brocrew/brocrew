@@ -33,9 +33,7 @@ function signInConnection(provider: Provider, id: string, name: string): Provide
     name,
     authMethod: 'sign-in',
     credentialSource: 'provider-sign-in',
-    baseUrl: null,
     enabled: true,
-    contractVersion: 1,
   }
 }
 

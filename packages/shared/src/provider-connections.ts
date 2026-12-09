@@ -14,9 +14,7 @@ export interface ProviderConnection {
   readonly description?: string | null
   readonly authMethod: ConnectionAuthMethod
   readonly credentialSource: ConnectionCredentialSource
-  readonly baseUrl: string | null
   readonly enabled: boolean
-  readonly contractVersion: 1
 }
 
 /** A connection that is not there to be used: none recorded under that id, or one of another provider. */

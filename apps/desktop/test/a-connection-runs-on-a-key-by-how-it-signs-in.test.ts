@@ -18,9 +18,7 @@ function aConnection(
     name: `Fictional ${id}`,
     authMethod,
     credentialSource: authMethod === 'api-key' ? 'provider-api-key' : 'provider-sign-in',
-    baseUrl: null,
     enabled: true,
-    contractVersion: 1,
   }
 }
 

@@ -193,7 +193,6 @@
   "exports|scripts/third-party-notices.mjs|BEGIN",
   "exports|scripts/third-party-notices.mjs|END",
   "files|apps/desktop/build/windows-sign.cjs|apps/desktop/build/windows-sign.cjs",
-  "files|apps/desktop/src/main/plugins/catalogue/build-config.ts|apps/desktop/src/main/plugins/catalogue/build-config.ts",
   "files|apps/desktop/test/fixtures/plugin-restart-process.ts|apps/desktop/test/fixtures/plugin-restart-process.ts",
   "files|plugins/chrome/test/host-test-contracts.ts|plugins/chrome/test/host-test-contracts.ts",
   "files|scripts/gates/plugin-v2/reload-source/controlled-sdk.mjs|scripts/gates/plugin-v2/reload-source/controlled-sdk.mjs",

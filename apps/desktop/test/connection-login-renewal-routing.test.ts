@@ -32,9 +32,7 @@ async function fixture(
     name: 'Fictional renewal A',
     authMethod: mode === 'api-key' ? 'api-key' : 'sign-in',
     credentialSource: mode === 'api-key' ? 'provider-api-key' : 'provider-sign-in',
-    baseUrl: null,
     enabled: true,
-    contractVersion: 1,
   }
   world.db
     .prepare(

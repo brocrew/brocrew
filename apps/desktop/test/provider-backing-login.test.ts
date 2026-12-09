@@ -104,9 +104,7 @@ describe('which answers are about the program’s own login', () => {
       name: 'subscription',
       authMethod: 'sign-in',
       credentialSource: 'provider-sign-in',
-      baseUrl: null,
       enabled: true,
-      contractVersion: 1,
     })
     expect(state).toMatchObject({ state: 'usable', login: 'account' })
     expect(state).not.toHaveProperty('notTheProgramLogin')

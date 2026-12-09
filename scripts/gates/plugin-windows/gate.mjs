@@ -379,14 +379,8 @@ export function stageRelease(release, appData, variant = 'valid', id = 'chrome')
 
 /** The packaged app, built once from a projection of the source that is restored afterwards. */
 export async function buildApp(root, appData, browser) {
-  const { configPath, entryPath, compositionPath, original } = buildSources(repository)
-  const projection = projectBuild(
-    original.config,
-    original.entry,
-    original.composition,
-    appData,
-    browser,
-  )
+  const { entryPath, compositionPath, original } = buildSources(repository)
+  const projection = projectBuild(original.entry, original.composition, appData, browser)
   // The projection names the provider fixture in an isolated checkout; this gate builds in the
   // runner's own checkout, and Vite resolves a drive path in an import only by forward slashes.
   const projected = path.join(
@@ -401,7 +395,6 @@ export async function buildApp(root, appData, browser) {
   const desktop = path.join(repository, 'apps/desktop')
   const env = { ...process.env, CSC_IDENTITY_AUTO_DISCOVERY: 'false' }
   try {
-    fs.writeFileSync(configPath, projection.config)
     fs.writeFileSync(entryPath, projection.entry)
     fs.writeFileSync(compositionPath, composition)
     await step('node-prepare', () =>
@@ -432,7 +425,6 @@ export async function buildApp(root, appData, browser) {
       ),
     )
   } finally {
-    fs.writeFileSync(configPath, original.config)
     fs.writeFileSync(entryPath, original.entry)
     fs.writeFileSync(compositionPath, original.composition)
   }

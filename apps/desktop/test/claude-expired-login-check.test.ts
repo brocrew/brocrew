@@ -93,9 +93,7 @@ function modelListLaunch(run: Run, key: string | null = null) {
     name: authMethod,
     authMethod,
     credentialSource: key === null ? 'provider-sign-in' : 'provider-api-key',
-    baseUrl: null,
     enabled: true,
-    contractVersion: 1,
   })
 }
 

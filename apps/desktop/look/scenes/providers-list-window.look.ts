@@ -17,9 +17,7 @@ scene('providers-list-window', async (stage) => {
         name: 'API key',
         authMethod: 'api-key',
         credentialSource: 'provider-api-key',
-        baseUrl: null,
         enabled: true,
-        contractVersion: 1,
       },
     ]
     const keyStatus = window.api.runtime.apiKeyStatus

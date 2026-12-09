@@ -26,9 +26,7 @@ const saved = (provider: Provider, id: string, authMethod: 'api-key' | 'sign-in'
     name: id,
     authMethod,
     credentialSource: authMethod === 'api-key' ? 'provider-api-key' : 'provider-sign-in',
-    baseUrl: null,
     enabled: true,
-    contractVersion: 1,
   }) as ProviderConnection
 
 /** As the app answers once the first key is removed and a second one is saved. */

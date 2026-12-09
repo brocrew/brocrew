@@ -165,9 +165,7 @@ function record(provider: Provider, method: 'sign-in' | 'api-key'): ProviderConn
     name: method === 'sign-in' ? 'subscription' : 'API key',
     authMethod: method,
     credentialSource: method === 'api-key' ? 'provider-api-key' : 'provider-sign-in',
-    baseUrl: null,
     enabled: true,
-    contractVersion: 1,
   }
 }
 

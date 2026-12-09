@@ -70,9 +70,7 @@ function installBridge(alias = false) {
     name: 'subscription',
     authMethod: 'sign-in',
     credentialSource: 'provider-sign-in',
-    baseUrl: null,
     enabled: true,
-    contractVersion: 1,
   }
   const list = (provider: Provider) => ({
     ...listOf(provider),

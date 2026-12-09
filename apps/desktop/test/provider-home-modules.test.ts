@@ -172,9 +172,7 @@ for (const error of [
         name: 'API key',
         authMethod: 'api-key',
         credentialSource: 'provider-api-key',
-        baseUrl: null,
         enabled: true,
-        contractVersion: 1,
       })
       if (error instanceof ApiKeyUnreadableError) {
         await expect(pending).rejects.toBeInstanceOf(AuthUnavailableError)
@@ -227,9 +225,7 @@ for (const oldApiCopy of [false, true]) {
           name: 'ChatGPT',
           authMethod: 'sign-in',
           credentialSource: 'provider-sign-in',
-          baseUrl: null,
           enabled: true,
-          contractVersion: 1,
         })
         expect(change).toHaveBeenCalledExactlyOnceWith(home)
         expect(existsSync(join(home, 'brobot-api-key-login.json'))).toBe(false)
@@ -307,9 +303,7 @@ for (const [provider, unreadable] of [
       name: 'Fictional API key',
       authMethod: 'api-key',
       credentialSource: 'provider-api-key',
-      baseUrl: null,
       enabled: true,
-      contractVersion: 1,
     })
     await expect(pending).rejects.toBeInstanceOf(AuthUnavailableError)
     await expect(pending).rejects.toMatchObject({
@@ -457,9 +451,7 @@ for (const available of [true, false]) {
         name: 'API key',
         authMethod: 'api-key',
         credentialSource: 'provider-api-key',
-        baseUrl: null,
         enabled: true,
-        contractVersion: 1,
       })
       if (available) {
         const prepared = await pending

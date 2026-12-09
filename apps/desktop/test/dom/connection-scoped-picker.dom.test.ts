@@ -28,9 +28,7 @@ function connections(provider: Provider): ProviderConnection[] {
     name: endpoint === 'a' ? 'First endpoint' : 'Second endpoint',
     authMethod: 'sign-in',
     credentialSource: 'provider-sign-in',
-    baseUrl: null,
     enabled: true,
-    contractVersion: 1,
   }))
 }
 

@@ -115,9 +115,7 @@ describe('a launch takes only its own connection’s key', () => {
     name: 'Fictional fourth',
     authMethod: 'api-key',
     credentialSource: 'provider-api-key',
-    baseUrl: null,
     enabled: true,
-    contractVersion: 1,
   })
   const bound = (keys: ApiKeys) =>
     createProviderModules(

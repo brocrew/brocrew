@@ -53,9 +53,7 @@ async function fixture(
             : `${provider} endpoint ${kind}`,
       authMethod: kind === 'api-key' ? 'api-key' : 'sign-in',
       credentialSource: kind === 'api-key' ? 'provider-api-key' : 'provider-sign-in',
-      baseUrl: null,
       enabled: true,
-      contractVersion: 1,
     })),
   )
   for (const row of rows.filter((one) => one.id.endsWith('-a') || one.id.endsWith('-b')))

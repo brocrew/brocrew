@@ -35,9 +35,7 @@ const selected: ProviderConnection = {
   name: 'Cedar',
   authMethod: 'sign-in',
   credentialSource: 'provider-sign-in',
-  baseUrl: null,
   enabled: true,
-  contractVersion: 1,
 }
 const account = (id: string) => JSON.stringify({ auth_mode: 'chatgpt', tokens: { account_id: id } })
 function fixture(noLinks = false) {

@@ -33,7 +33,6 @@ export function projectReload(repo, { root, token, appData, browser, modules }) 
   const destination = path.join(repo, 'scripts/gates/plugin-reload')
   demand(!fs.existsSync(destination))
   const projected = projectBuild(
-    readFile(path.join(repo, 'apps/desktop/src/main/plugins/catalogue/build-config.ts')).toString(),
     originals.get(mainPath),
     originals.get(compositionPath) ?? null,
     appData,

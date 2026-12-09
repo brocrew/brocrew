@@ -92,22 +92,17 @@ export function safeReport(value) {
 }
 /** The sources a projected build rewrites, with their paths, as they are before it. */
 export function buildSources(repository) {
-  const configPath = path.join(
-    repository,
-    'apps/desktop/src/main/plugins/catalogue/build-config.ts',
-  )
   const entryPath = path.join(repository, 'apps/desktop/src/main/index.ts')
   const compositionPath = path.join(repository, 'apps/desktop/src/main/runtime-host-composition.ts')
   const read = (file) => fs.readFileSync(file, 'utf8')
   const original = {
-    config: read(configPath),
     entry: read(entryPath),
     composition: read(compositionPath),
   }
-  return { configPath, entryPath, compositionPath, original }
+  return { entryPath, compositionPath, original }
 }
-/** Only temporary build inputs change. The committed product remains fail-closed. */
-export function projectBuild(config, entry, composition, appData, browser) {
+/** Only temporary build inputs change; the caller restores the sources afterwards. */
+export function projectBuild(entry, composition, appData, browser) {
   if (![appData, browser].every(path.isAbsolute)) throw new Error('Invalid gate build inputs')
   if (entry.match(/\bpinTheDataFolder\(app(?=[,)])/g)?.length !== 1)
     throw new Error('Build anchor changed')
@@ -141,7 +136,7 @@ export function projectBuild(config, entry, composition, appData, browser) {
     `            /* ${GATE_BUILD_MARKER} */ fixtureSource: ${JSON.stringify(path.join(appData, 'repo-fixture'))},
             supervisor: pluginSupervisor,`,
   )
-  return { config, entry, composition }
+  return { entry, composition }
 }
 export const loopbackSandbox = `(version 1)
 (allow default)

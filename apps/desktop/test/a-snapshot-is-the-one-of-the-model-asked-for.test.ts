@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Provider } from '@brobot2/shared'
-import { SNAPSHOT_FILES, snapshotCatalogue, snapshotFor } from '../src/main/provider-snapshots'
+import { SNAPSHOT_FILES, snapshotFor } from '../src/main/provider-snapshots'
 import {
   sizeOf,
   type KeptPart,
@@ -346,27 +346,5 @@ describe('§4 · a part made whole again', () => {
     const file = claudeLike([{ ...prompt, text: 'h-missing' }])
     const snapshot = found(snapshotFor('claude', 'big', files(file)))
     expect(snapshot.parts[0]).toMatchObject({ text: '', chars: 0, words: 0, approxTokens: 0 })
-  })
-
-  it('⚑ the catalogue: claude then codex whatever the files’ order, each model with its shape and other names', () => {
-    const reversed = { codex: codexLike, claude: claudeLike() } as Record<
-      Provider,
-      ProviderSnapshotFile
-    >
-    const catalogue = snapshotCatalogue(reversed)
-    expect(catalogue.map((one) => one.provider)).toEqual(['claude', 'codex'])
-    expect(catalogue[0]).toEqual({
-      provider: 'claude',
-      version: '9.9.9',
-      label: 'as of Claude Code 9.9.9',
-      defaultModel: 'default',
-      notes: ['a note'],
-      models: [
-        { model: 'small', shape: 'messages', alsoCalled: ['big', 'claude-small-1'] },
-        { model: 'big', shape: 'messages', alsoCalled: ['claude-big-1'] },
-        { model: 'default', shape: 'messages', alsoCalled: [] },
-      ],
-    })
-    expect(catalogue[1]?.defaultModel).toBeNull()
   })
 })

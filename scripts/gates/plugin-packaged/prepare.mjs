@@ -41,7 +41,7 @@ export function stageProtocolDependencies(root) {
 export async function prepareBuild(root, { node22, pnpm, go }) {
   ownedRoot(root)
   if (repository !== path.join(root, 'repo')) throw new Error('Isolated scratch checkout required')
-  const { configPath, entryPath, compositionPath, original } = buildSources(repository)
+  const { entryPath, compositionPath, original } = buildSources(repository)
   const appData = privateFolder(path.join(root, 'a'))
   const buildEnv = buildEnvironment(root, pnpm)
   const { buildFixtureRelease } = await import('./release.mjs')
@@ -53,15 +53,8 @@ export async function prepareBuild(root, { node22, pnpm, go }) {
   const bin = privateFolder(path.join(root, 'bin'))
   fs.writeFileSync(path.join(bin, 'security'), '#!/usr/bin/false\n', { mode: 0o700 })
   const app = path.join(repository, 'apps/desktop/dist/mac-arm64/BroCrew.app')
-  const projection = projectBuild(
-    original.config,
-    original.entry,
-    original.composition,
-    appData,
-    browser,
-  )
+  const projection = projectBuild(original.entry, original.composition, appData, browser)
   try {
-    fs.writeFileSync(configPath, projection.config)
     fs.writeFileSync(entryPath, projection.entry)
     fs.writeFileSync(compositionPath, projection.composition)
     // This is the sole private projection build. Normal package commands have no bypass flag.
@@ -82,7 +75,6 @@ export async function prepareBuild(root, { node22, pnpm, go }) {
       ),
     )
   } finally {
-    fs.writeFileSync(configPath, original.config)
     fs.writeFileSync(entryPath, original.entry)
     fs.writeFileSync(compositionPath, original.composition)
   }

@@ -18,9 +18,7 @@ const rows = (provider: Provider, name = 'Fictional subscription'): ProviderConn
     name,
     authMethod: 'sign-in',
     credentialSource: 'provider-sign-in',
-    baseUrl: null,
     enabled: true,
-    contractVersion: 1,
   },
 ]
 const settle = (): Promise<void> =>

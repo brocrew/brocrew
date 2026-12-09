@@ -12,9 +12,7 @@ const connectionFor = (provider: Provider): ProviderConnection => ({
   name: 'API key',
   authMethod: 'api-key',
   credentialSource: 'provider-api-key',
-  baseUrl: null,
   enabled: true,
-  contractVersion: 1,
 })
 const door = aDoor(() => '/fictional', [], { chosen: connectionFor })
 

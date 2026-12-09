@@ -384,9 +384,7 @@ export function currentSignInAdmission(getFixture: () => CurrentCopyFixture): vo
       name: 'Fictional account',
       authMethod: 'sign-in',
       credentialSource: 'provider-sign-in',
-      baseUrl: null,
       enabled: true,
-      contractVersion: 1,
     })
     db.prepare(
       'INSERT INTO provider_connection(id, provider, name, auth_method, credential_source) VALUES(?,?,?,?,?)',

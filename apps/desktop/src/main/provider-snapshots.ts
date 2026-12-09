@@ -1,13 +1,10 @@
-import { ipcMain } from './app-ipc'
-import { providerSchema, SUPPORTED_PROVIDERS, type Provider } from '@brobot2/shared'
+import { SUPPORTED_PROVIDERS, type Provider } from '@brobot2/shared'
 import {
-  PROVIDER_SNAPSHOTS_CHANNELS,
   sizeOf,
   type KeptPart,
   type ProviderSnapshot,
   type ProviderSnapshotFile,
   type SnapshotAnswer,
-  type SnapshotCatalogue,
   type SnapshotPart,
 } from '../shared/provider-snapshots'
 import { providerKnowledge } from './providers/index'
@@ -118,42 +115,4 @@ export function snapshotFor(
     ...whole,
   }
   return { found: true, snapshot }
-}
-
-export function snapshotCatalogue(
-  files: Readonly<Record<Provider, ProviderSnapshotFile>> = SNAPSHOT_FILES,
-): SnapshotCatalogue[] {
-  return SUPPORTED_PROVIDERS.map((provider) => {
-    const file = files[provider]
-    return {
-      provider,
-      version: file.version,
-      label: file.label,
-      defaultModel: file.defaultModel,
-      notes: file.notes,
-      models: Object.entries(file.models).map(([model, one]) => ({
-        model,
-        shape: one.shape,
-        alsoCalled: one.alsoCalled,
-      })),
-    }
-  })
-}
-
-export function startProviderSnapshots(): void {
-  ipcMain.handle(PROVIDER_SNAPSHOTS_CHANNELS.list, (): SnapshotCatalogue[] => snapshotCatalogue())
-  ipcMain.handle(
-    PROVIDER_SNAPSHOTS_CHANNELS.forModel,
-    (_event, provider: unknown, model: unknown): SnapshotAnswer => {
-      const parsed = providerSchema.safeParse(provider)
-      if (!parsed.success) {
-        return {
-          found: false,
-          why: `A provider is ${providerSchema.options.join(' or ')}.`,
-          models: [],
-        }
-      }
-      return snapshotFor(parsed.data, typeof model === 'string' && model !== '' ? model : null)
-    },
-  )
 }

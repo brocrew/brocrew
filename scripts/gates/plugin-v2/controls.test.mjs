@@ -160,7 +160,6 @@ test('projection drops the fixture source and restores the app source exactly', 
     for (const name of [
       'apps/desktop/src/main/index.ts',
       'apps/desktop/src/main/runtime-host-composition.ts',
-      'apps/desktop/src/main/plugins/catalogue/build-config.ts',
     ]) {
       const file = path.join(root, name)
       fs.mkdirSync(path.dirname(file), { recursive: true })

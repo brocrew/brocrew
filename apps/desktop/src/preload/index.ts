@@ -61,11 +61,6 @@ import {
   type WorkspaceRow,
 } from '../shared/workspaces'
 import {
-  PROVIDER_SNAPSHOTS_CHANNELS,
-  type SnapshotAnswer,
-  type SnapshotCatalogue,
-} from '../shared/provider-snapshots'
-import {
   PAGE_RECEIPT_KIND,
   type PagePerformanceReport,
   type PageReportAnswer,
@@ -1001,20 +996,6 @@ const api = Object.freeze({
       ipcRenderer.invoke(WORKSPACES_CHANNELS.checkDelete, path) as Promise<WorkspaceDeleteVerdict>,
     delete: (path: string): Promise<WorkspaceDeleted> =>
       ipcRenderer.invoke(WORKSPACES_CHANNELS.delete, path) as Promise<WorkspaceDeleted>,
-  }),
-  /**
-   * 🔴 **W4.164 · F093 R3 — what a bundled provider puts in front of its model on its own**, as this
-   * build captured it: by provider and the conversation's model (`null` for the default).
-   */
-  providerSnapshots: Object.freeze({
-    list: (): Promise<SnapshotCatalogue[]> =>
-      ipcRenderer.invoke(PROVIDER_SNAPSHOTS_CHANNELS.list) as Promise<SnapshotCatalogue[]>,
-    forModel: (provider: Provider, model: string | null): Promise<SnapshotAnswer> =>
-      ipcRenderer.invoke(
-        PROVIDER_SNAPSHOTS_CHANNELS.forModel,
-        provider,
-        model,
-      ) as Promise<SnapshotAnswer>,
   }),
 })
 

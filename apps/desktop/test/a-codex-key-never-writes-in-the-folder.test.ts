@@ -75,9 +75,7 @@ const connection = (authMethod: 'sign-in' | 'api-key'): ProviderConnection => ({
   name: authMethod,
   authMethod,
   credentialSource: authMethod === 'api-key' ? 'provider-api-key' : 'provider-sign-in',
-  baseUrl: null,
   enabled: true,
-  contractVersion: 1,
 })
 
 const signInFile = () => readFileSync(join(home, 'auth.json'), 'utf8')

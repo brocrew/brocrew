@@ -60,9 +60,7 @@ function connection(
     name: 'Fictional selected route',
     authMethod: method,
     credentialSource: method === 'api-key' ? 'provider-api-key' : 'provider-sign-in',
-    baseUrl: null,
     enabled: true,
-    contractVersion: 1,
   }
 }
 

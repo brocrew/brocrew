@@ -68,9 +68,7 @@ async function fixture(
       name: `Fictional endpoint ${kind}`,
       authMethod: 'sign-in',
       credentialSource: 'provider-sign-in',
-      baseUrl: null,
       enabled: true,
-      contractVersion: 1,
     }))
     return {
       list: {

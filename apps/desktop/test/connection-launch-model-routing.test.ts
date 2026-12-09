@@ -45,9 +45,7 @@ function fixture(
     name: 'Endpoint A',
     authMethod: 'sign-in',
     credentialSource: 'provider-sign-in',
-    baseUrl: null,
     enabled: true,
-    contractVersion: 1,
   }
   const b: ProviderConnection = { ...a, id: 'endpoint-b', name: 'Endpoint B' }
   const rows = [a, b]

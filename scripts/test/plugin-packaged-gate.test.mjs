@@ -83,17 +83,14 @@ describe.skipIf(process.platform === 'win32')('the packaged Chrome gate', () => 
     ).rejects.toThrow()
   })
   it('projects only explicit scratch list/archive and inert-browser inputs into the packaged Settings path', () => {
-    const config = read('apps/desktop/src/main/plugins/catalogue/build-config.ts')
     const entry = read('apps/desktop/src/main/index.ts')
     const composition = read('apps/desktop/src/main/runtime-host-composition.ts')
     const projected = projectBuild(
-      config,
       entry,
       composition,
       '/private/tmp/fictional/a',
       '/private/tmp/fictional/browser',
     )
-    expect(projected.config).toBe(config)
     expect(projected.composition).toContain(
       "import { RuntimeHost, type RuntimeHostDeps } from './runtime/runtime-host'",
     )
@@ -133,7 +130,6 @@ describe.skipIf(process.platform === 'win32')('the packaged Chrome gate', () => 
     expect(projected.composition).toContain('renewal: undefined')
     expect(() =>
       projectBuild(
-        config,
         entry + '\npinTheDataFolder(app)',
         composition,
         '/private/tmp/fictional/a',
@@ -141,7 +137,7 @@ describe.skipIf(process.platform === 'win32')('the packaged Chrome gate', () => 
       ),
     ).toThrow()
     expect(() =>
-      projectBuild(config, entry, composition, 'relative', '/private/tmp/fictional/browser'),
+      projectBuild(entry, composition, 'relative', '/private/tmp/fictional/browser'),
     ).toThrow()
     const runtimeImport =
       "import { RuntimeHost, type RuntimeHostDeps } from './runtime/runtime-host'"
@@ -150,13 +146,7 @@ describe.skipIf(process.platform === 'win32')('the packaged Chrome gate', () => 
       composition + '\n' + runtimeImport,
     ])
       expect(() =>
-        projectBuild(
-          config,
-          entry,
-          changed,
-          '/private/tmp/fictional/a',
-          '/private/tmp/fictional/browser',
-        ),
+        projectBuild(entry, changed, '/private/tmp/fictional/a', '/private/tmp/fictional/browser'),
       ).toThrow('Build anchor changed')
     for (const [inEntry, anchor] of [
       [true, 'const updateReopenAtLaunch ='],
@@ -168,7 +158,6 @@ describe.skipIf(process.platform === 'win32')('the packaged Chrome gate', () => 
       for (const changed of [holder.replace(anchor, ''), holder + '\n' + anchor])
         expect(() =>
           projectBuild(
-            config,
             inEntry ? changed : entry,
             inEntry ? composition : changed,
             '/private/tmp/fictional/a',
@@ -178,7 +167,6 @@ describe.skipIf(process.platform === 'win32')('the packaged Chrome gate', () => 
     }
     expect(() =>
       projectBuild(
-        config,
         entry.replace('pinTheDataFolder(app,', 'pinTheDataFolder(otherApp,'),
         composition,
         '/private/tmp/fictional/a',
@@ -186,9 +174,7 @@ describe.skipIf(process.platform === 'win32')('the packaged Chrome gate', () => 
       ),
     ).toThrow('Build anchor changed')
     const prepare = read('scripts/gates/plugin-packaged/prepare.mjs')
-    expect(prepare).toMatch(
-      /finally\s*\{\s*fs.writeFileSync\(configPath, original.config\)\s*fs.writeFileSync\(entryPath, original.entry\)/,
-    )
+    expect(prepare).toMatch(/finally\s*\{\s*fs.writeFileSync\(entryPath, original.entry\)/)
   })
   it('admits only an owned marked root and does not inherit a provider identity into child environments', () => {
     const root = scratch()

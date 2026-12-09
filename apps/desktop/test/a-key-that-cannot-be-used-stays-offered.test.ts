@@ -16,9 +16,7 @@ const record = (method: 'sign-in' | 'api-key'): ProviderConnection => ({
   name: `fictional ${method}`,
   authMethod: method,
   credentialSource: method === 'api-key' ? 'provider-api-key' : 'provider-sign-in',
-  baseUrl: null,
   enabled: true,
-  contractVersion: 1,
 })
 const KEY = record('api-key').id
 

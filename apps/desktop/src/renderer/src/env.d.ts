@@ -5,7 +5,7 @@ import type { RecoveryRetentionClient } from '../../shared/recovery-retention'
 import type { PluginsClient } from '../../shared/plugin-settings'
 import type { DockLabel, DockLabelChange } from '../../shared/dock-label'
 /// <reference types="vite/client" />
-import type { AppInfo, Provider } from '@brobot2/shared'
+import type { AppInfo } from '@brobot2/shared'
 import type {
   ChosenAttachment,
   ChosenCwd,
@@ -26,7 +26,6 @@ import type {
   WorkspaceRename,
   WorkspaceRow,
 } from '../../shared/workspaces'
-import type { SnapshotAnswer, SnapshotCatalogue } from '../../shared/provider-snapshots'
 import type { RecoveryBridge } from '../../shared/recovery'
 import type { ThemesBridge } from '../../shared/theme-library'
 import type { StorageBridge } from '../../shared/storage'
@@ -133,11 +132,6 @@ declare global {
         checkDelete: (path: string) => Promise<WorkspaceDeleteVerdict>
         /** W4.151 · its folder to the Trash, and its row off the list. */
         delete: (path: string) => Promise<WorkspaceDeleted>
-      }
-      /** W4.164 · what a bundled provider puts in front of its model on its own, per model. */
-      providerSnapshots: {
-        list: () => Promise<SnapshotCatalogue[]>
-        forModel: (provider: Provider, model: string | null) => Promise<SnapshotAnswer>
       }
     }
     /** Present only in the recovery window, from its own preload. */

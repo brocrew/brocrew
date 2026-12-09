@@ -190,7 +190,6 @@ import {
   updateWorkspacesToReopen,
 } from './update-settings'
 import { createPlacedWindow } from './placed-window'
-import { startProviderSnapshots } from './provider-snapshots'
 import {
   defaultDataFolder,
   nameTheAppToWindows,
@@ -1504,7 +1503,6 @@ function start(ownership: HostGateVerdict): void {
           return picked.canceled ? null : (picked.filePaths[0] ?? null)
         },
       })
-      startProviderSnapshots()
       installAssetProtocol(session.defaultSession.protocol)
       installThemeProtocol(session.defaultSession.protocol, themes)
       theDataOpened = true

@@ -15,9 +15,7 @@ export function providerConnections(
     ...(row.description === undefined ? {} : { description: row.description }),
     authMethod: row.authMethod,
     credentialSource: row.credentialSource,
-    baseUrl: row.baseUrl,
     enabled: row.enabled,
-    contractVersion: row.contractVersion,
   }))
 }
 

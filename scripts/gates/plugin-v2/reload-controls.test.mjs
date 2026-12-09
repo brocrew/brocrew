@@ -75,7 +75,6 @@ test('real reload projection uses actual host/factory/preload and restores ordin
       'apps/desktop/src/main/runtime-host-composition.ts',
       'apps/desktop/src/preload/index.ts',
       'apps/desktop/electron.vite.config.ts',
-      'apps/desktop/src/main/plugins/catalogue/build-config.ts',
       'apps/desktop/src/main/plugins/catalogue/dev-source.ts',
     ]) {
       const to = path.join(target, name)

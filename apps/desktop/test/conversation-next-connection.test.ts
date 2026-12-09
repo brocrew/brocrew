@@ -497,9 +497,7 @@ for (const provider of ['claude', 'codex'] as const) {
       name: 'Fictional bakery',
       authMethod: 'sign-in',
       credentialSource: 'provider-sign-in',
-      baseUrl: null,
       enabled: true,
-      contractVersion: 1,
     }
     const f = fixture(provider, {
       extraConnection: connection,

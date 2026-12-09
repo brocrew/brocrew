@@ -24,9 +24,7 @@ function connections(provider: Provider) {
       description: method === 'sign-in' ? 'Writing and research' : 'Metered experiments',
       authMethod: method,
       credentialSource: method === 'sign-in' ? 'provider-sign-in' : 'provider-api-key',
-      baseUrl: null,
       enabled: true,
-      contractVersion: 1,
     }),
   )
 }

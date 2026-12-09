@@ -135,9 +135,7 @@ export function providerConnectionFixtures(): ProviderConnection[] {
         authMethod === 'api-key' ? 'API key' : provider === 'claude' ? 'subscription' : 'ChatGPT',
       authMethod,
       credentialSource: authMethod === 'api-key' ? 'provider-api-key' : 'provider-sign-in',
-      baseUrl: null,
       enabled: true,
-      contractVersion: 1,
     })),
   )
 }

@@ -30,9 +30,7 @@ function fixture(provider: Provider, connectionId: string | null) {
     name: id,
     authMethod: id.endsWith(':api-key') ? 'api-key' : 'sign-in',
     credentialSource: id.endsWith(':api-key') ? 'provider-api-key' : 'provider-sign-in',
-    baseUrl: null,
     enabled: true,
-    contractVersion: 1,
   })
   for (const id of ['endpoint-a', 'endpoint-b', `${provider}:sign-in`, `${provider}:api-key`]) {
     const value = row(provider, id)

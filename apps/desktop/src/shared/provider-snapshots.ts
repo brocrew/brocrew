@@ -155,26 +155,6 @@ export interface KeptPart {
   readonly varies?: string
 }
 
-/** What this build carries for one provider: its version, its default, and each model's shape. */
-export interface SnapshotCatalogue {
-  readonly provider: Provider
-  readonly version: string
-  readonly label: string
-  readonly defaultModel: string | null
-  readonly notes: readonly string[]
-  readonly models: readonly {
-    readonly model: string
-    readonly shape: ProviderSnapshot['shape']
-    readonly alsoCalled: readonly string[]
-  }[]
-}
-
-/** The window's wire: `ipcRenderer.invoke` channels. */
-export const PROVIDER_SNAPSHOTS_CHANNELS = {
-  list: 'provider-snapshots:list',
-  forModel: 'provider-snapshots:for-model',
-} as const
-
 /** Characters, words and estimated tokens of a text — the F093 map's three measures. */
 export function sizeOf(text: string): { chars: number; words: number; approxTokens: number } {
   const chars = [...text].length

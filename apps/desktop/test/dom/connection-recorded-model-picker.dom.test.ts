@@ -98,9 +98,7 @@ async function fixture(
             name: `Fictional endpoint ${endpoint}`,
             authMethod: keyed && endpoint === 'a' ? 'api-key' : 'sign-in',
             credentialSource: keyed && endpoint === 'a' ? 'provider-api-key' : 'provider-sign-in',
-            baseUrl: null,
             enabled: true,
-            contractVersion: 1,
           })),
         )
           .filter(
