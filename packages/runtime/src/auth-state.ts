@@ -127,8 +127,11 @@ export type AuthState =
        * offers only to ask again.
        */
       readonly timedOut?: true
-      /** On a server's connection: it could not be reached or set up. */
-      readonly server?: 'cannot-connect'
+      /**
+       * On a server's connection: it could not be reached or set up, or the link to a server that
+       * answered before has dropped.
+       */
+      readonly server?: 'cannot-connect' | 'disconnected'
       /** What to copy and run to see why, where there is one. */
       readonly command?: string
     }

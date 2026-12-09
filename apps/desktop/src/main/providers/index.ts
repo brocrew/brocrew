@@ -200,6 +200,7 @@ export function doorOverModules(
   keys: SavedKeys,
   servers?: ServerLink,
 ): DoorOfTheHost {
+  const reachedServers = new Set<string>()
   const bound = (provider: Provider) => {
     const connections = access[provider].connections
     if (!connections) throw new Error('Provider connection services were not bound')
@@ -239,7 +240,7 @@ export function doorOverModules(
           SUPPORTED_PROVIDERS.map((provider) => removed(provider, connectionId)).find(Boolean),
         keys,
         keyCommands.refusals,
-        { link: servers },
+        { link: servers, reached: reachedServers },
       ),
     reachedByTheProgramLogin: (provider) => reachedByTheProgramLogin(bound(provider).list()),
     chosen: (provider, connectionId) => {
