@@ -190,6 +190,7 @@ class WindowReadCache {
     const reader = this.host.windowReader()
     if (reader === undefined) throw new WindowReadMissed('worker-gone')
     let rewriteSeen = false
+    let waitedForIncidents = false
     for (let attempt = 0; attempt < 2; attempt++) {
       const first = this.theFirstFoldsBeingRead(query.kind)
       if (first !== undefined) await this.waitForWindowRead(first, signal).catch(() => {})
@@ -228,6 +229,20 @@ class WindowReadCache {
         )
           return compose(kept.result, kept.floor)
         continue
+      }
+      if (
+        query.kind === 'routes' &&
+        !waitedForIncidents &&
+        this.windowRoutesPending === undefined
+      ) {
+        const incidents = this.windowIncidentsPending
+        if (incidents !== undefined && sameAnswer(incidents.stamp, before)) {
+          waitedForIncidents = true
+          await this.waitForWindowRead(incidents.read, signal).catch(() => {})
+          // Resample the shared answer without spending one of the caller's own worker attempts.
+          attempt -= 1
+          continue
+        }
       }
       const kind =
         query.kind === 'incidents' ? 'incidents' : query.kind === 'listing' ? 'listing' : 'routes'
