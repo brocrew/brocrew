@@ -1,6 +1,7 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { Transform } from 'node:stream'
 import { setTimeout as delay } from 'node:timers/promises'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { z } from 'zod'
@@ -66,7 +67,23 @@ async function aTurn(session: SessionHandle, text: string, decision: 'allow' | '
 function controlledBridge() {
   const command = `"${nodeFolder('$HOME', NODE_VERSION)}/bin/node" "${serverFolder('$HOME', target.connection)}/server.mjs" bridge`
   const child = spawnSsh(target.host, command, ssh)
-  const bridge = new RemoteLink(child.stdout!, child.stdin!)
+  let loseNextSend = false
+  const outgoing = new Transform({
+    transform(chunk, _encoding, done) {
+      if (loseNextSend) {
+        const request = JSON.parse(String(chunk)) as { op?: string; args?: { method?: string } }
+        if (request.op === 'turn.call' && request.args?.method === 'send') {
+          loseNextSend = false
+          child.kill('SIGKILL')
+          return done()
+        }
+      }
+      done(null, chunk)
+    },
+  })
+  outgoing.pipe(child.stdin!)
+  const bridge = new RemoteLink(child.stdout!, outgoing)
+  child.stdin!.once('error', (error) => bridge.close(error))
   child.once('close', () => bridge.close())
   child.once('error', (error) => bridge.close(error))
   controlled.add(bridge)
@@ -75,7 +92,80 @@ function controlledBridge() {
     controlled.delete(bridge)
     child.kill('SIGKILL')
   })
-  return { child, bridge, runtime: createRemoteRuntime('codex', bridge) }
+  return {
+    child,
+    bridge,
+    runtime: createRemoteRuntime('codex', bridge),
+    loseNextSend: () => {
+      loseNextSend = true
+    },
+  }
+}
+
+async function unacceptedSend(options: StartOptions) {
+  const first = controlledBridge()
+  const session = await first.runtime.start(options)
+  await aTurn(session, 'previous answer', 'allow')
+  first.loseNextSend()
+  let accepted = false
+  await expect(
+    session.send('never delivered', undefined, () => {
+      accepted = true
+    }),
+  ).rejects.toThrow()
+  await first.bridge.closed
+  expect(accepted).toBe(false)
+  const next = controlledBridge()
+  try {
+    expect(await next.runtime.checkStatus(session.serverSessionKey)).toMatchObject({
+      status: 'finished',
+      answer: { text: 'echo: previous answer' },
+      ending: { state: 'completed' },
+    })
+  } finally {
+    next.bridge.close()
+  }
+}
+
+async function disposeOneReconnect(options: StartOptions) {
+  const first = controlledBridge()
+  const one = await first.runtime.start(options)
+  const two = await first.runtime.start(options)
+  await one.send('hold')
+  await two.send('hold')
+  first.child.kill('SIGKILL')
+  await first.bridge.closed
+  const next = controlledBridge()
+  try {
+    const second = await next.runtime.reconnect(
+      two.serverSessionKey,
+      options.agentTools,
+      options.cwd!,
+    )
+    const cancelled = await next.runtime.reconnect(
+      one.serverSessionKey,
+      options.agentTools,
+      options.cwd!,
+    )
+    // The host's cancelled-check branch uses this local disposal; its race is tested separately.
+    cancelled.session!.dispose()
+    await second.session!.interrupt()
+    expect(await next.runtime.checkStatus(two.serverSessionKey)).toMatchObject({
+      status: 'finished',
+      ending: { state: 'interrupted' },
+    })
+    expect(await next.runtime.checkStatus(one.serverSessionKey)).toEqual({ status: 'working' })
+    const remaining = await next.runtime.reconnect(
+      one.serverSessionKey,
+      options.agentTools,
+      options.cwd!,
+    )
+    await remaining.session!.interrupt()
+    await remaining.session!.close()
+    await second.session!.close()
+  } finally {
+    next.bridge.close()
+  }
 }
 
 async function killedLink(options: StartOptions) {
@@ -375,6 +465,8 @@ it.skipIf(config === undefined)(
     ).toBe(true)
     await second.close()
     const unattended = { ...options, approvalMode: 'auto' as const }
+    await unacceptedSend(unattended)
+    await disposeOneReconnect(unattended)
     await killedLink(unattended)
     await approvalAfterDrop(unattended)
     await suspendedTransport(unattended)
@@ -384,7 +476,7 @@ it.skipIf(config === undefined)(
       `RESULT remote-turn ${process.arch}: two-starts stream approve deny stop resume BroCrew-tools sftp-tool-files busy-replacement PASS; stand-in model; no real sign-in`,
     )
     console.log(
-      `RESULT remote-lifetime ${process.arch}: killed-link check-status reconnect interrupted-approval confirmed-stop app-quit reopen retained-result service-restart-gone suspended-SSH-call PASS; FakeRuntime; physical Mac sleep unproven`,
+      `RESULT remote-lifetime ${process.arch}: unaccepted-send shared-link-disposal killed-link check-status reconnect interrupted-approval confirmed-stop app-quit reopen retained-result service-restart-gone suspended-SSH-call PASS; FakeRuntime; physical Mac sleep unproven`,
     )
   },
   240_000,
