@@ -53,13 +53,8 @@ export function projectReload(repo, { root, token, appData, browser, modules }) 
     ),
   )
   const reloadRuntime = `(provider === 'claude' ? createReloadGateRuntime({ownedRoot:${JSON.stringify(root)}}) : (()=>{throw new Error('Reload gate is Claude only')})())`
-  composition = once(
-    composition,
-    `/* packaged-plugin-gate-only */ new PackagedGateRuntime(provider, ${JSON.stringify(path.dirname(appData))})`,
-    reloadRuntime,
-  )
-  // Since 6879d63f a session's runtime comes from the provider's launch preparation, and
-  // createRuntime only serves the paths without one, so both must hand out the reload runtime.
+  // A session's runtime comes from the provider's launch preparation, so that is where the
+  // reload runtime goes in.
   composition = once(
     composition,
     `runtime: new PackagedGateRuntime(provider, ${JSON.stringify(path.dirname(appData))}) })`,
