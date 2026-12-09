@@ -85,13 +85,15 @@ function attachedTools(bridge: Session['bridge']): AgentToolset | undefined {
           throw error
         }
       },
-      beyondItsRailsWhen(args) {
-        const current = bridge.current
-        if (!current?.tools) throw new Error(TOOL_INTERRUPTED)
-        return toolCall(current.closed.signal, () =>
-          current.tools!.tools[index]!.beyondItsRailsWhen!(args),
-        )
-      },
+      ...(tool.beyondItsRailsWhen && {
+        beyondItsRailsWhen(args: Readonly<Record<string, unknown>>) {
+          const current = bridge.current
+          if (!current?.tools) throw new Error(TOOL_INTERRUPTED)
+          return toolCall(current.closed.signal, () =>
+            current.tools!.tools[index]!.beyondItsRailsWhen!(args),
+          )
+        },
+      }),
     })),
   }
 }
