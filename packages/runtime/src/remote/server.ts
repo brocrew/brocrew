@@ -11,7 +11,7 @@ import type {
 } from '../runtime'
 import type { SessionRef } from '../session-ref'
 import { remoteMethods, sessionState } from './state'
-import { toolsOnServer, type RemoteTools } from './tools'
+import { TOOL_INTERRUPTED, toolsOnServer, type RemoteTools } from './tools'
 import { remoteFailure } from './errors'
 
 interface TurnRequest {
@@ -40,30 +40,10 @@ interface Session {
   reconnecting?: Promise<void>
 }
 
-const TOOL_INTERRUPTED = 'The BroCrew call was interrupted.'
-
 function toolLink(link: RemoteLink, key: string, offered: RemoteTools | undefined): ToolLink {
   const closed = new AbortController()
-  const removeClose = link.onClose(() => closed.abort(new Error(TOOL_INTERRUPTED)))
-  return { link, closed, removeClose, tools: toolsOnServer(link, key, offered) }
-}
-
-async function toolCall<T>(signal: AbortSignal, invoke: () => Promise<T> | T): Promise<T> {
-  signal.throwIfAborted()
-  let cancelled!: () => void
-  try {
-    const interrupted = new Promise<never>((_resolve, reject) => {
-      cancelled = () => reject(signal.reason)
-      signal.addEventListener('abort', cancelled, { once: true })
-    })
-    const result = Promise.resolve().then(() => {
-      signal.throwIfAborted()
-      return invoke()
-    })
-    return await Promise.race([interrupted, result])
-  } finally {
-    signal.removeEventListener('abort', cancelled)
-  }
+  const removeClose = link.onClose(() => closed.abort(TOOL_INTERRUPTED))
+  return { link, closed, removeClose, tools: toolsOnServer(link, key, offered, closed.signal) }
 }
 
 function attachedTools(bridge: Session['bridge']): AgentToolset | undefined {
@@ -75,23 +55,21 @@ function attachedTools(bridge: Session['bridge']): AgentToolset | undefined {
       ...tool,
       async call(args) {
         const current = bridge.current
-        if (!current?.tools || current.closed.signal.aborted) return { text: TOOL_INTERRUPTED }
+        if (!current?.tools || current.closed.signal.aborted)
+          return { text: TOOL_INTERRUPTED.message }
         try {
-          return await toolCall(current.closed.signal, () =>
-            current.tools!.tools[index]!.call(args),
-          )
+          return await current.tools.tools[index]!.call(args)
         } catch (error) {
-          if (current.closed.signal.aborted) return { text: TOOL_INTERRUPTED }
+          if (current.closed.signal.aborted || error === TOOL_INTERRUPTED)
+            return { text: TOOL_INTERRUPTED.message }
           throw error
         }
       },
       ...(tool.beyondItsRailsWhen && {
         beyondItsRailsWhen(args: Readonly<Record<string, unknown>>) {
           const current = bridge.current
-          if (!current?.tools) throw new Error(TOOL_INTERRUPTED)
-          return toolCall(current.closed.signal, () =>
-            current.tools!.tools[index]!.beyondItsRailsWhen!(args),
-          )
+          if (!current?.tools) throw TOOL_INTERRUPTED
+          return current.tools.tools[index]!.beyondItsRailsWhen!(args)
         },
       }),
     })),
@@ -103,7 +81,7 @@ function detach(session: Session): void {
   if (current) {
     session.bridge.current = undefined
     current.removeClose()
-    current.closed.abort(new Error(TOOL_INTERRUPTED))
+    current.closed.abort(TOOL_INTERRUPTED)
   }
   for (const release of session.waits.values()) release()
   session.waits.clear()

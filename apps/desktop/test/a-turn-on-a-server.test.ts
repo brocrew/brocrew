@@ -38,53 +38,59 @@ it('multiplexes both directions, even with matching ids, and fails pending calls
 
 const folder = { cwd: '/srv/work', providerHome: '/srv/brocrew/profiles/robin/codex' }
 
-it('interrupts a BroCrew call when the peer stops answering without closing', async () => {
-  const { client, server } = pair()
-  const fake = new FakeRuntime('codex')
-  let tool!: NonNullable<StartOptions['agentTools']>['tools'][number]
-  turnOperations({
-    runtimeFor: () => ({
-      provider: 'codex',
-      start: (options) => {
-        tool = options.agentTools!.tools[0]!
-        return fake.start(options)
+it.each(['without closing', 'on link close'])(
+  'interrupts a BroCrew call when the peer stops answering %s',
+  async (ending) => {
+    const { client, server } = pair()
+    const fake = new FakeRuntime('codex')
+    let tool!: NonNullable<StartOptions['agentTools']>['tools'][number]
+    turnOperations({
+      runtimeFor: () => ({
+        provider: 'codex',
+        start: (options) => {
+          tool = options.agentTools!.tools[0]!
+          return fake.start(options)
+        },
+        resume: fake.resume.bind(fake),
+        listModels: fake.listModels.bind(fake),
+      }),
+    }).bind(server)
+    const call = vi.fn(() => new Promise<never>(() => {}))
+    await createRemoteRuntime('codex', client).start({
+      ...folder,
+      agentTools: {
+        server: 'brobot',
+        tools: [
+          {
+            name: 'read',
+            description: 'Read a work item.',
+            input: {},
+            beyondItsRails: 'nothing-its-rails-do-not-cover',
+            call,
+          },
+        ],
       },
-      resume: fake.resume.bind(fake),
-      listModels: fake.listModels.bind(fake),
-    }),
-  }).bind(server)
-  const call = vi.fn(async (): Promise<unknown> => new Promise(() => {}))
-  await createRemoteRuntime('codex', client).start({
-    ...folder,
-    agentTools: {
-      server: 'brobot',
-      tools: [{
-        name: 'read',
-        description: 'Read a work item.',
-        input: {},
-        beyondItsRails: 'nothing-its-rails-do-not-cover',
-        call,
-      }],
-    },
-  })
-  vi.useFakeTimers()
-  try {
-    const closed = vi.fn()
-    server.onClose(closed)
-    const answer = vi.fn()
-    void tool.call({}).then(answer)
-    await vi.advanceTimersByTimeAsync(29_999)
-    expect(call).toHaveBeenCalledOnce()
-    expect(answer).not.toHaveBeenCalled()
-    await vi.advanceTimersByTimeAsync(1)
-    expect(answer).toHaveBeenCalledWith({ text: 'The BroCrew call was interrupted.' })
-    expect(closed).not.toHaveBeenCalled()
-    expect(server['pending'].size).toBe(0)
-    expect(vi.getTimerCount()).toBe(0)
-  } finally {
-    vi.useRealTimers()
-  }
-})
+    })
+    vi.useFakeTimers()
+    try {
+      const closed = vi.fn()
+      server.onClose(closed)
+      const answer = vi.fn()
+      void tool.call({}).then(answer)
+      await vi.advanceTimersByTimeAsync(29_999)
+      expect(call).toHaveBeenCalledOnce()
+      expect(answer).not.toHaveBeenCalled()
+      if (ending === 'on link close') server.close()
+      await vi.advanceTimersByTimeAsync(ending === 'on link close' ? 0 : 1)
+      expect(answer).toHaveBeenCalledWith({ text: 'The BroCrew call was interrupted.' })
+      expect(closed).toHaveBeenCalledTimes(ending === 'on link close' ? 1 : 0)
+      expect(server['pending'].size).toBe(0)
+      expect(vi.getTimerCount()).toBe(0)
+    } finally {
+      vi.useRealTimers()
+    }
+  },
+)
 
 it.each(['allow', 'deny'] as const)(
   'streams a server turn and forwards %s to its original card',
