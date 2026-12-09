@@ -211,6 +211,7 @@ it('interrupts an unseen approval when a disposed client reconnects on the same 
   })
   const handle = await start.mock.results[0]!.value
   const answered = vi.spyOn(handle, 'respondPermission')
+  const interrupted = vi.spyOn(handle, 'interrupt')
   const packets: string[] = []
   first.toClient.on('data', (chunk) => packets.push(String(chunk)))
   try {
@@ -225,9 +226,14 @@ it('interrupts an unseen approval when a disposed client reconnects on the same 
     await vi.waitFor(() =>
       expect(packets.some((packet) => packet.includes('unseen-after-dispose'))).toBe(true),
     )
-    expect(
-      await runtime.reconnect(remote.serverSessionKey, undefined, '/fictional-work'),
-    ).toMatchObject({ status: 'finished', ending: { state: 'interrupted' } })
+    await runtime.reconnect(remote.serverSessionKey, undefined, '/fictional-work')
+    expect(interrupted).toHaveBeenCalledOnce()
+    await vi.waitFor(async () =>
+      expect(await runtime.checkStatus(remote.serverSessionKey)).toMatchObject({
+        status: 'finished',
+        ending: { state: 'interrupted' },
+      }),
+    )
     expect(await permission).toMatchObject({ outcome: 'deny' })
     expect(answered).not.toHaveBeenCalled()
   } finally {
