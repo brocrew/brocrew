@@ -13,80 +13,37 @@ import type {
 import { agentName } from '../../../shared/runtime-ipc'
 
 import type { ExternalMcpServerReach } from '../../../shared/external-mcp'
-// ⚑ **558 · a VALUE import, and it costs nothing here.** ⛔ The 135 kB rule is about the workspace
-// package `@brobot2/shared`, whose `contracts.ts` pulls zod; `apps/desktop/src/shared` is inside the
-// app and `runtime-ipc.ts` is already this renderer's most-imported module.
 import { HOLDING_SAYS, type ItsProvider, type StartedOn } from '../../../shared/agent-roster'
 import { readableError } from './session-record'
 import { HOW_TO_CREATE_AN_AGENT } from './where-agents-are-created'
 
 /**
- * **The agent identities, over the real bridge** (355, HO-008 §3 · P0b) — GLOBAL since 369.
- *
- * ⛔ **These are ROWS and not the launcher's profile names.** `RuntimeBridge.profiles()` answers a
- * `readdir` of `provider-homes/`; a folder is there for anything anyone ever typed into the
- * launcher, including a launch that was refused before it registered. An identity EXISTS when the
- * database says so. The roster reports folders without a row separately.
- * {@link AgentIdentities.foldersWithoutARow} is the difference, reported rather than repaired.
- *
- * ⚑ **A module with no Vue component around it**, so a test drives it with a fake bridge instead of
- * mounting a surface to reach it.
+ * Identities are database rows, not provider-home folders. Folders with no row are
+ * reported in AgentIdentities.foldersWithoutARow.
  */
 export interface AgentStore {
   /** What the last read said, or null. See {@link AgentStore.loaded} for what null cannot say. */
   readonly identities: Readonly<Ref<AgentIdentities | null>>
-  /**
-   * ⛔ **Whether an answer has arrived at all** (086, and 339's rule one store over). Null is three
-   * facts until this splits them: not asked, asked and empty, asked and refused.
-   */
+  /** Whether any read has finished, so a null `identities` is either not read yet or refused. */
   readonly loaded: Readonly<Ref<boolean>>
-  /** Why the last read failed, or null — including *"a person is not asking"*, which is a real one. */
   readonly loadError: Readonly<Ref<string | null>>
-  /**
-   * Read the list. Safe to call again; the last answer wins.
-   *
-   * ⚠️ **No project, since 369** — an identity is global, so a list of identities is.
-   */
+  /** Safe to call again; the answer that arrives last wins. */
   load(): Promise<void>
   /**
-   * 🔴 **Register one external MCP server, globally** (516, HO-040 §4.2).
-   *
-   * ⛔ **Answers the refusal SENTENCE, or null when it wrote** — {@link AgentStore.create}'s rule,
-   * and like that one there is no null arm for success: every refusal this door can meet is an
-   * exception carrying words somebody wrote for a person.
-   *
-   * ⚠️ **It can take seconds.** The door asks the server what it offers before it writes, which is
-   * the refusal rail — so a caller must show that something is in flight.
+   * Answers a sentence to show, or null. Can take seconds: the host asks the server what it
+   * offers before writing, so show progress.
    */
   registerExternalMcp(said: {
     name: string
     url: string
-    /**
-     * ⚑ **524 · who the server is for** (`HO-048` §1) — carried, never defaulted here. The DEFAULT
-     * belongs on the form, where a person can see it and move it.
-     */
+    /** Not defaulted here; the form sets the default where a person can see it. */
     reach: ExternalMcpServerReach
   }): Promise<string | null>
-  /**
-   * 🔴 **Remove one registered server, and every grant naming it** (516).
-   *
-   * ⛔ **Answers the refusal sentence, or null.** A row that was already gone is not a refusal —
-   * the person asked for a state that already holds — so it answers null too, and the re-read is
-   * what makes the list agree with the database either way.
-   */
+  /** Answers a sentence to show, or null. A server that was already gone is not a refusal. */
   removeExternalMcp(serverId: string): Promise<string | null>
   /**
-   * 🔴 **Say which provider this identity's NEXT conversation starts on** (433), or `null` to hand
-   * it back to the app's fallback.
-   *
-   * Answers `{ ok: false, reason }` when it did not write.
-   *
-   * 🔴 **`696` · and when it wrote, what the SAME act cleared** (`682`'s `R31b`): moving an identity
-   * to another provider clears a model choice for the old one in the one transaction, and the door's
-   * answer carries it as `modelChoiceCleared` — `null` when nothing was cleared. ⚑ `{ ok: true,
-   * cleared }` is that field, handed on, so the sheet says what the press took (HO-029 §3: after the
-   * write, from the door's own answer). ⚠️ It was `Promise<string | null>` until `696`, which
-   * dropped the answer on the floor.
+   * `null` hands the identity back to the app's fallback. On success `cleared` is the model
+   * choice the provider change cleared, or null when none was.
    */
   chooseProviderFor(
     profileId: string,
@@ -95,30 +52,13 @@ export interface AgentStore {
     | { readonly ok: true; readonly cleared: AgentModelChoice | null }
     | { readonly ok: false; readonly reason: string }
   >
-  /**
-   * 🔴 **Correct what an identity is called** (558, `HO-063` gap 2). `null` to say nobody has named
-   * it. Answers the refusal SENTENCE, or null when it wrote.
-   *
-   */
+  /** `null` clears the name. Answers the refusal sentence, or null when it wrote. */
   renameTo(profileId: string, displayName: string | null): Promise<string | null>
-  /**
-   * 🔴 **Read one identity's own instructions, and every ask waiting against them** (582,
-   * `HO-063` gap 4). `null` when the read was refused, with the sentence in
-   * {@link AgentStore.loadError}'s shape — see the implementation.
-   *
-   * ⛔ **Not held in this store's state**, which is where it differs from every other read here:
-   * the list of identities is what every surface draws, and one identity's rule HISTORY is what one
-   * sheet draws while it is open. ⚑ Caching it would mean deciding when it goes stale, and the
-   * answer would be *whenever anybody writes a version anywhere*.
-   */
+  /** Null when the read failed. Not kept in store state: only an open sheet draws it. */
   instructionsFor(profileId: string): Promise<AgentInstructionsReading | null>
   /**
-   * 🔴 **Append one version of an identity's own instructions** (582) — a person's own save.
-   * Answers the refusal SENTENCE, or null when it wrote.
-   *
-   *
-   * ⚠️ **`broughtBack` is what makes a revert a first-class act** and it is a claim about TEXT
-   * alone: standing rule 11 — a revert restores rules and never re-grants anything.
+   * Answers the refusal sentence, or null when it wrote. `broughtBack` is the version a
+   * revert restores.
    */
   instruct(
     profileId: string,
@@ -126,11 +66,7 @@ export interface AgentStore {
     broughtBack?: number,
     baseline?: RulesBaseline,
   ): Promise<string | null>
-  /**
-   * 🔴 **Approve or refuse one ask an agent made against an identity's instructions** (582).
-   * Answers the host's answer: a press it took or refused, with its sentence and whether the ask is
-   * still open. A call that failed is a refusal that leaves the ask open.
-   */
+  /** Answers the host's ack. A call that failed is a refusal that leaves the ask open. */
   decideInstruction(askId: string, approve: boolean): Promise<AnswerAck>
   /**
    * Approve or refuse one agent's request to register an MCP server. Answers the host's answer: a
@@ -138,23 +74,11 @@ export interface AgentStore {
    * request open, since nothing is known to have been decided.
    */
   decideMcpServerRequest(requestId: string, approve: boolean): Promise<AnswerAck>
-  /**
-   * 🔴 **685 · this identity's default model and effort** (`677`'s read; D-042 · R2) — `{ held }`,
-   * where `held: null` is *it has none*; or `null` when the read itself failed.
-   *
-   * ⛔ **Wrapped, because `null` is already an answer here** — the door's own *nobody chose* — and a
-   * read that failed has not learned that (086). ⚑ Not held in this store's state, for
-   * {@link AgentStore.instructionsFor}'s reason: one sheet draws it while it is open.
-   */
+  /** `{ held }`, where `held: null` means no choice was made; `null` when the read failed. */
   modelChoiceFor(profileId: string): Promise<{ readonly held: AgentModelChoice | null } | null>
   /**
-   * 🔴 **685 · save a choice, or clear it with `null`** — `setAgentModelAndEffort`, whose refusal
-   * is DATA with a sentence written for the person (`ModelChoiceSaved`).
-   *
-   * ⚑ **`{ ok: true, held }` is the choice READ BACK**, the door's own answer. ⛔ **`{ ok: false }`
-   * carries the door's `reason` verbatim** — or, for a call that threw, `readableError`'s sentence.
-   * ⚠️ **No `load()`**: the choice is not on {@link AgentIdentity}, so nothing this store holds is
-   * wrong after it, and the door announces `agents` for every other window.
+   * `{ ok: false }` carries the door's reason, or readableError's sentence when the call threw.
+   * No load(): the model choice is not on AgentIdentity.
    */
   chooseModelFor(
     profileId: string,
@@ -164,34 +88,15 @@ export interface AgentStore {
     | { readonly ok: false; readonly reason: string }
   >
   /**
-   * 🔴 **Remove an identity nothing runs** (558, `HO-063` gap 1). Answers the refusal SENTENCE, or
-   * null when the row went.
-   *
-   * ⛔ **The sentence is composed HERE, out of `HOLDING_SAYS`**, because the door answers a payload
-   * rather than throwing: five things can hold an identity and a person pressing a control is owed
-   * which. ⚑ Every other refusal in this store arrives as an exception and already carries words;
-   * this is the one that arrives as data, and `485`'s rule is that the words come from the table
-   * rather than from here.
+   * Answers a sentence to show, or null. The door reports what holds the identity as data,
+   * so that refusal is worded here from HOLDING_SAYS.
    */
   remove(profileId: string): Promise<string | null>
   /**
-   * 🔴 **Bring an identity into existence** (423, HO-023 §3) — the renderer half of `419`'s
-   * `createAgent`, which shipped a wire, a preload member and no caller.
-   *
-   * ⛔ **Answers the refusal SENTENCE, or null when it wrote**. ⚠️ **There is no null arm here and that is the door's own shape**:
-   * `RuntimeHost.createAgent` THROWS on a taken name rather than resolving to null, because *"there
-   * is no useful `there was no such identity to create`"* — so every refusal this can meet is an
-   * exception, and all five of them carry a sentence somebody wrote for a person.
+   * Answers a sentence to show, or null. The host throws on a refusal, including a taken name.
    */
   create(said: NewAgent): Promise<string | null>
-  /**
-   * 🔴 **Set the mode a person's next conversation begins in** (500, HO-036 §3.1). Answers the
-   * refusal sentence, or null.
-   *
-   * The default is app-wide.
-   * `app_policy` is ONE row, so an argument naming an identity here would imply a per-identity
-   * answer that does not exist. ⛔ It is a person's preference, not an identity's capability.
-   */
+  /** Answers the refusal sentence, or null. App-wide: app_policy is a single row. */
   setApprovalDefault(mode: 'ask' | 'auto'): Promise<string | null>
 }
 
@@ -201,8 +106,8 @@ export function identityIn(list: AgentIdentities | null, slug: string): AgentIde
 }
 
 /**
- * The agents no other agent can start until a person chooses their provider — their conversations
- * ran on both, and none is saved — out of the last read: a person's to settle.
+ * Agents whose conversations ran on more than one provider and that have no saved
+ * provider; a person must choose one.
  */
 export function providersNotChosenIn(
   list: AgentIdentities | null,
@@ -220,50 +125,13 @@ export function runsOnIn(list: AgentIdentities | null, slug: string): ItsProvide
 }
 
 /**
- * 🔴 **Which provider a LAUNCH as this identity runs on** (423, HO-023 §3) — the identity's
- * own answer ({@link runsOnIn}), or the app frame's constant when nothing names one yet.
- *
- * ⛔ **`admitGive`'s order with the GIVER term removed, and that removal is the whole difference
- * between a give's start and a launch.** `spawn-rails.ts` resolves
- * `inForce?.provider ?? itsProvider ?? giving.provider` — *a person's choice in force, then what the
- * target identity chose, then the giver's*. A launch is the root of its own chain and has no giver,
- * so the last term becomes the app frame's constant. ⚠️ **682 · the give side has a first term this
- * one must NOT have**: a person's model choice in force holds an AGENT-started launch (`R31a`), and
- * a launch a person starts never reads it (`R25` §1.4).
- *
- * ⚠️ **This paragraph said TWO terms were gone until `435`**, on the premise that *"the door asks
- * nothing"* — which HO-025 §5 reversed. The door names a provider again, so only the parent term is
- * missing and the order below has three.
- *
- * ⚠️ **A function rather than three characters at the call site**, so the order is one derivation
- * with one docblock and a test can drive it without mounting a screen — `identityIn` above is here
- * for the same reason. ⛔ **It is NOT shared with `spawn-rails.ts`**: that expression is the anchor
- * of two live mutation rows (`419 M17`, `419 M18`) and folding it into this would retire both to
- * buy a deduplication neither door asked for. The two orders agree because they are argued to, and
- * `423`'s tests assert the agreement rather than a shared symbol.
- *
- * ## 🔴 **The asked term came back at `435`, and it is the FIRST one** (HO-025 §4/§5)
- *
- * ⛔ **`417` removed the front door's provider control and `HO-025 §5` reversed that half of the
- * ruling**: *"asks nothing" meant do not make configuring a session the price of starting a
- * conversation. It did not mean the choices should be unavailable.* ⚑ So a person can name a
- * provider again — and the question *which provider will this conversation start on* still has to
- * have exactly **one** derivation.
- *
- * ⚠️ **A fourth parameter rather than a `??` at the call site, and that is the whole point.**
- * `435`'s brief: *"A second spelling of `asked ?? identity ?? fallback` is the drift this repo keeps
- * paying for."* The order now lives here in full, spelled once, and the surface that asks passes
- * what it was asked — it does not re-rank anything.
- *
- * ⛔ **Optional, defaulting to *nobody asked*, so it is opt-in at the call site.** `providerForAgent`
- * — the placed door — passes nothing and resolves exactly as it did before this dispatch; a widening
- * that every caller inherits is the shape `an-entitlement-widening-must-be-opt-in-at-the-call-site`
- * is about, and this one is not that.
- *
+ * The provider a person-started launch runs on: what the person asked for, else the
+ * identity's own provider (none when its conversations differ), else `fallback`. A give
+ * resolves its own order in spawn-rails.ts.
  * @param list the last roster read, or null while nobody has asked
  * @param slug the identity the launch will run as, folded
- * @param fallback what to answer when that identity has said nothing — or when nobody has asked
- * @param asked what the PERSON chose on the surface that will launch, or null when they did not
+ * @param fallback what to answer when that identity has said nothing
+ * @param asked what the person chose on the surface that will launch, or null
  */
 export function providerForALaunch(
   list: AgentIdentities | null,
@@ -279,21 +147,7 @@ export function createAgentStore(bridge: ClientAgentApi): AgentStore {
   const loaded = ref(false)
   const loadError = ref<string | null>(null)
 
-  /**
-   * 🔴 **What a person is shown when a door refused — through {@link readableError}** (423).
-   *
-   * ⛔ **It was `error.message` raw, and that is a library talking.** `ipcMain.handle` rejections
-   * arrive wrapped: `Error invoking remote method 'runtime:command': Error: <the sentence>`. So
-   * every refusal this store has ever surfaced — the switch's and
-   * now `419`'s *"There is already an agent called worker."* — reached the screen with nine
-   * words of Electron in front of it. ⚠️ **No test could see it**: a fake bridge rejects with a
-   * plain `Error`, so the wrapper only exists in the shipped app, which is `249 M20`'s finding on
-   * another surface arriving here by a different road.
-   *
-   * ⚑ `session-record.ts` owns the strip and two modules already call it — `CommandPalette.vue`
-   * (`249 M20`) and `session-store.ts` in two places (`090`). This is another caller, not a second
-   * copy; ⛔ **five renderer sites still do not go through it** and `423`'s response names them.
-   */
+  /** readableError strips Electron's "Error invoking remote method" wrapper from a rejection. */
   const sentence = (error: unknown): string => readableError(error)
 
   const load = async (): Promise<void> => {
@@ -301,8 +155,7 @@ export function createAgentStore(bridge: ClientAgentApi): AgentStore {
       identities.value = await bridge.agentIdentities()
       loadError.value = null
     } catch (error) {
-      // ⛔ **The list is left ALONE on a failure, not cleared** (086, and 339's identical rule). A
-      // read that could not be made has not learned that there are no identities.
+      // The list is left as it was on failure: a failed read has not learned there are none.
       loadError.value = sentence(error)
     } finally {
       // ⚠️ In `finally`, so a failed read still counts as ASKED — otherwise a surface waiting on
@@ -332,8 +185,7 @@ export function createAgentStore(bridge: ClientAgentApi): AgentStore {
     async chooseProviderFor(profileId, provider) {
       try {
         const saved = await bridge.setAgentProvider({ profileId, provider })
-        // ⚠️ **Null is criterion 12**. The store refuses
-        // to CREATE a row, so a null means the identity this sheet is about has stopped existing.
+        // Null: this identity has no row.
         if (saved === null) {
           return {
             ok: false,
@@ -341,8 +193,7 @@ export function createAgentStore(bridge: ClientAgentApi): AgentStore {
           }
         }
         await patchAndRefresh(saved)
-        // 🔴 **`696` · the door's own field** — what THIS write cleared, and not a re-read of the
-        // choice, which another window could have moved since.
+        // What this write cleared, not a re-read that another window may have changed.
         return { ok: true, cleared: saved.modelChoiceCleared }
       } catch (error) {
         return { ok: false, reason: sentence(error) }
@@ -352,9 +203,6 @@ export function createAgentStore(bridge: ClientAgentApi): AgentStore {
     async renameTo(profileId, displayName) {
       try {
         const saved = await bridge.setAgentDisplayName({ profileId, displayName })
-        // ⚠️ **Null is criterion 12**, and it is `chooseProviderFor`'s sentence one method up: the
-        // store refuses to CREATE a row, so a null means the identity this is about has stopped
-        // existing.
         if (saved === null) {
           return `No agent called ${profileId}.`
         }
@@ -369,10 +217,7 @@ export function createAgentStore(bridge: ClientAgentApi): AgentStore {
       try {
         return await bridge.agentInstructions({ profileId })
       } catch {
-        // ⛔ **`null` and not a throw**, which is `session-store.ts`' own shape for a read: a sheet
-        // that cannot read a history draws *this app could not answer* rather than breaking the
-        // surface the person opened it from. ⚠️ The sentence is not carried because there is
-        // nothing a person can do with it here that re-opening does not do better.
+        // Null, not a throw, so the sheet can show that it could not read.
         return null
       }
     },
@@ -396,10 +241,7 @@ export function createAgentStore(bridge: ClientAgentApi): AgentStore {
         if (saved === null) {
           return "These rules weren't saved. Read the latest rules before trying again."
         }
-        // ⛔ **No patch of `identities` here, which is where this parts company with `renameTo`.**
-        // ⚑ Rules are not on {@link AgentIdentity} — they are their own read — so there is nothing
-        // in this store's state that the write has made wrong, and a `load()` would re-fetch every
-        // identity to change nothing.
+        // No patch or re-read: rules are not on AgentIdentity.
         return null
       } catch (error) {
         return sentence(error)
@@ -447,17 +289,11 @@ export function createAgentStore(bridge: ClientAgentApi): AgentStore {
     },
 
     async remove(profileId) {
-      // 🔴 **712 · R41 (`707` GAP-5) — the agent NAMED, and named BEFORE the removal.** ⛔ Both
-      // sentences below printed the slug. ⚠️ Read now: after the re-read the row is gone, and after a
-      // re-read that failed the roster is the stale one anyway. ⚑ The *no such agent* sentence keeps
-      // the slug — there is no row to name, and the slug is what was asked for.
+      // Named before the removal: after the re-read the row is gone.
       const called = agentName(profileId, identities.value?.identities ?? null)
       try {
         const went = await bridge.removeAgent({ profileId })
         if (!went.ok) {
-          // ⛔ **`HOLDING_SAYS` and never a sentence typed here** (485's rule): the words a roster
-          // draws to disable a control and the words this refusal carries are one table, so they
-          // cannot come apart the day a fifth reason is added.
           if (went.rail === 'no-such-agent') {
             return `No agent called ${profileId}.`
           }
@@ -465,15 +301,8 @@ export function createAgentStore(bridge: ClientAgentApi): AgentStore {
             .map((why) => HOLDING_SAYS[why])
             .join('; ')}.`
         }
-        // ⛔ **Re-read, never patched** — `create`'s rule read backwards. A removal takes a row out
-        // of a list the database orders, so a store that spliced one row would make itself a
-        // second authority on that list.
-        //
-        // 🔴 **And the re-read's failure is SAID rather than handed back raw** (found in review).
-        // ⛔ `load` swallows its own error by design (086), so `return loadError.value` would hand
-        // a caller a sentence indistinguishable from the two refusals above it — and the row is
-        // GONE. ⚠️ A person would be told the removal failed, press again, and be told there is no
-        // such agent. ⚑ Every sibling that re-reads composes this sentence; this is the same one.
+        // Re-read rather than spliced: the database orders the list. A failed re-read still means
+        // the row is gone, so say that instead of returning the load error.
         await load()
         if (loadError.value !== null) {
           return `${called} removed. Reopen Team to refresh.`
@@ -486,35 +315,18 @@ export function createAgentStore(bridge: ClientAgentApi): AgentStore {
 
     async create(said) {
       try {
-        // ⛔ **The literal is rebuilt HERE rather than forwarded** (363's two questions, and
-        // `the-bridge-that-clones-nothing`'s whole subject). The caller is a Vue component and its
-        // three fields come off `ref`s; handing the object it assembled to the preload would put a
-        // value this store did not build on the wire, and the three named fields are exactly what
-        // makes the preload's own `{ kind, ...input }` `plain-by-construction`.
+        // Rebuilt rather than forwarded, so the preload gets only a literal this store built.
         const created = await bridge.createAgent({
           slug: said.slug,
           displayName: said.displayName,
           provider: said.provider,
           ...(said.asAService === true ? { asAService: true as const } : {}),
         })
-        // ⛔ **Re-read, never pushed.** This is an INSERT into a list the database orders
-        // (`ORDER BY slug`), so
-        // appending the answer would make this store a second authority on where the row goes.
-        // ⚠️ **Awaited AND its outcome read**, so a sheet that closes on success closes over a
-        // roster that already has the identity in it — the rail, the capability sheet and the
-        // front door's provider all read this one ref.
-        //
-        // ⛔ **`load` swallows its own failure by design** (086's rule two methods up: a read that
-        // could not be made has not learned there are no identities), so `await load()` alone
-        // would have reported success over a list that is now stale — the row written, the rail
-        // unchanged, the sheet closed and nothing said. ⚑ `save` avoids this by patching the row
-        // it already holds first; a creation has nowhere to patch, because the order is the
-        // database's. So the re-read's own error is the answer.
+        // Re-read: the database orders identities. load() swallows its own error, so a failed
+        // re-read is reported here.
         await load()
         if (loadError.value !== null) {
-          // ⚑ **712 · R41 — the new agent NAMED, off the row main wrote**: a blank name box is not
-          // a nameless agent — main gives it a name from the pool (`nameForANewIdentity`) — so the
-          // name is the answer's, never the box's, and the slug only where main stored none.
+          // Named from the row main wrote, which may hold a name main chose for a blank one.
           return `${agentName(created.slug, [created])} created. Reopen Team to refresh.`
         }
         return null
@@ -525,20 +337,14 @@ export function createAgentStore(bridge: ClientAgentApi): AgentStore {
 
     async registerExternalMcp(said) {
       try {
-        // ⛔ **The literal is rebuilt here rather than forwarded** — {@link AgentStore.create}'s rule
-        // one method down, for its reason: the caller is a Vue component and its two fields come off
-        // `ref`s.
+        // Rebuilt for create's reason: the fields come off Vue refs.
         await bridge.registerExternalMcpServer({
           name: said.name,
           url: said.url,
           reach: said.reach,
         })
-        // ⛔ **Re-read, never pushed** — `create`'s shape, and for its reason: the registry is
-        // ordered by the DATABASE (`ORDER BY registered_at, name`), so appending the answer would
-        // make this store a second authority on where the row goes. ⚠️ **And `load` swallows its own
-        // failure by design**, so its outcome is read rather than assumed: a registration reported
-        // as successful over a list that did not refresh is a row written, a rail unchanged and
-        // nothing said.
+        // Re-read: the database orders servers. A failed re-read is reported, not passed off as
+        // success.
         await load()
         if (loadError.value !== null) {
           return `${said.name} registered. Reopen the list to refresh.`
@@ -552,9 +358,7 @@ export function createAgentStore(bridge: ClientAgentApi): AgentStore {
     async removeExternalMcp(serverId) {
       try {
         await bridge.removeExternalMcpServer({ serverId })
-        // ⚠️ **`false` — *it was already gone* — is NOT reported as a refusal.** A person pressing
-        // Remove on a row another window has already removed has asked for a state that already
-        // holds, and the re-read below is what makes the list say so.
+        // `false` (already gone) is not a refusal.
         await load()
         if (loadError.value !== null) {
           return 'Tools removed. Reopen the list to refresh.'
