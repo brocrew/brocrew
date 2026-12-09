@@ -1,6 +1,6 @@
 import { z } from 'zod'
 
-export const WINDOW_CHECKPOINT_FIRST_MS = 2 * 60_000
+export const WINDOW_CHECKPOINT_FIRST_MS = 0
 export const WINDOW_CHECKPOINT_EVERY_MS = 10 * 60_000
 
 export const WINDOW_READ_BOUNDS = {
