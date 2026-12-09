@@ -224,13 +224,22 @@ it('settles a tool call from a dropped link and sends a new call through the new
   expect(await tool.call({ path: 'away' })).toMatchObject({ text: /interrupted/i })
 
   const next = peer(turns)
-  const reconnected = await createRemoteRuntime('codex', next.client).reconnect(key, offered)
+  const toolCalls = vi.fn((cwd: string) => {
+    expect(cwd).toBe('/fictional-work')
+    return (
+      _name: string,
+      args: Record<string, unknown>,
+      run: (args: Record<string, unknown>) => Promise<unknown>,
+    ) => run({ ...args, path: 'wrapped on the new link' })
+  })
+  const runtime = createRemoteRuntime('codex', next.client, { toolCalls })
+  const reconnected = await runtime.reconnect(key, offered, '/fictional-work')
   expect(reconnected.session).toBeDefined()
   await expect(beyondItsRailsOf(tool, { path: 'new' })).resolves.toBe(
     'it-starts-something-outside-this-app',
   )
   await expect(tool.call({ path: 'new' })).resolves.toEqual({ text: 'the new call completed' })
-  expect(callback.mock.calls).toEqual([[{ path: 'old' }], [{ path: 'new' }]])
+  expect(callback.mock.calls).toEqual([[{ path: 'old' }], [{ path: 'wrapped on the new link' }]])
   await (await start.mock.results[0]!.value).close()
 })
 
@@ -298,7 +307,7 @@ it('checks detached work and reconnects without replaying or resending', async (
     })
     await expect(runtime.checkStatus(serverKey)).resolves.toMatchObject(finished)
 
-    const connected = await runtime.reconnect(serverKey)
+    const connected = await runtime.reconnect(serverKey, undefined, '/fictional-work')
     expect(connected).toMatchObject(finished)
     expect(sent).toHaveBeenCalledTimes(1)
     const recovered = connected.session!
