@@ -67,7 +67,7 @@ export function offerTools(
 }
 
 export const TOOL_INTERRUPTED = new Error('The BroCrew call was interrupted.')
-const TOOL_CALL_LIMIT_MS = 30_000
+const TOOL_CALL_LIMIT_MS = 120_000
 
 /** Both classification and execution stay with the same host handlers. */
 export function toolsOnServer(
@@ -78,13 +78,9 @@ export function toolsOnServer(
 ): AgentToolset | undefined {
   if (!offered) return undefined
   async function askMac<T>(op: string, args: unknown): Promise<T> {
-    const deadline = new AbortController()
-    const timer = setTimeout(() => deadline.abort(TOOL_INTERRUPTED), TOOL_CALL_LIMIT_MS)
+    const timer = setTimeout(() => link.close(TOOL_INTERRUPTED), TOOL_CALL_LIMIT_MS)
     try {
-      const signal = disconnected
-        ? AbortSignal.any([disconnected, deadline.signal])
-        : deadline.signal
-      return await link.ask<T>(op, args, signal)
+      return await link.ask<T>(op, args, disconnected)
     } finally {
       clearTimeout(timer)
     }

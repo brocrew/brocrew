@@ -77,13 +77,19 @@ it.each(['without closing', 'on link close'])(
       server.onClose(closed)
       const answer = vi.fn()
       void tool.call({}).then(answer)
-      await vi.advanceTimersByTimeAsync(29_999)
+      await vi.advanceTimersByTimeAsync(119_999)
       expect(call).toHaveBeenCalledOnce()
       expect(answer).not.toHaveBeenCalled()
+      expect(closed).not.toHaveBeenCalled()
       if (ending === 'on link close') server.close()
       await vi.advanceTimersByTimeAsync(ending === 'on link close' ? 0 : 1)
       expect(answer).toHaveBeenCalledWith({ text: 'The BroCrew call was interrupted.' })
-      expect(closed).toHaveBeenCalledTimes(ending === 'on link close' ? 1 : 0)
+      expect(closed).toHaveBeenCalledOnce()
+      const nextAnswer = vi.fn()
+      void tool.call({}).then(nextAnswer)
+      await vi.advanceTimersByTimeAsync(0)
+      expect(nextAnswer).toHaveBeenCalledWith({ text: 'The BroCrew call was interrupted.' })
+      expect(call).toHaveBeenCalledOnce()
       expect(server['pending'].size).toBe(0)
       expect(vi.getTimerCount()).toBe(0)
     } finally {
@@ -210,8 +216,15 @@ it('calls BroCrew tools and their argument-sensitive classification back on the 
     externalMcp: { servers: [] },
   })
   const tool = received!.agentTools!.tools[0]!
-  expect(await tool.beyondItsRailsWhen!({ name: 'draft' })).toBe('nothing-its-rails-do-not-cover')
-  expect(await tool.call({ name: 'draft' })).toEqual({ text: 'read draft' })
+  vi.useFakeTimers()
+  try {
+    expect(await tool.beyondItsRailsWhen!({ name: 'draft' })).toBe('nothing-its-rails-do-not-cover')
+    expect(await tool.call({ name: 'draft' })).toEqual({ text: 'read draft' })
+    expect(server['pending'].size).toBe(0)
+    expect(vi.getTimerCount()).toBe(0)
+  } finally {
+    vi.useRealTimers()
+  }
   expect(called).toHaveBeenCalledOnce()
   expect(classified).toHaveBeenCalledOnce()
   session.setWorkFolders(['/Users/fictional/later-grant'])

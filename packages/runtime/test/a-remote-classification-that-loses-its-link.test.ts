@@ -107,7 +107,7 @@ it.each(['closes', 'goes silent'])(
       await remote.entered
       if (ending === 'closes') remote.mac.close()
       else {
-        await vi.advanceTimersByTimeAsync(30_000)
+        await vi.advanceTimersByTimeAsync(120_000)
         vi.useRealTimers()
       }
       await vi.waitFor(() =>
