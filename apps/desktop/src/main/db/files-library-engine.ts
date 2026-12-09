@@ -105,8 +105,6 @@ class Failed extends Error {
 const readableKeep = (
   row: Pick<Resource, 'sha256' | 'bytes' | 'created_at' | 'id'> & { role: string },
 ) =>
-  /^[0-9a-f]{64}$/.test(row.sha256) &&
-  ['made', 'input'].includes(row.role) &&
   Number.isSafeInteger(row.bytes) &&
   row.bytes >= 0 &&
   Number.isSafeInteger(row.created_at) &&
