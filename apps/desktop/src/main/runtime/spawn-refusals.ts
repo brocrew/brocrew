@@ -1,6 +1,6 @@
 /**
- * A give's refusals: the closed list of rails, each one's permanence and remedy, and the sentence a
- * refusal says. Split out of spawn-rails.ts as a pure move.
+ * A give's refusals: the closed list of rails, each one's permanence and remedy, and the
+ * sentence a refusal says.
  */
 import type { TaskStallCause } from '../../shared/task-contracts'
 import { type Provider } from '@brobot2/shared'
@@ -8,33 +8,20 @@ import { PROVIDER_NAME } from '../../shared/runtime-ipc'
 import { type StartedOn } from '../../shared/agent-roster'
 import type { RailPermanence, RefusalRemedy } from '../../shared/refusals'
 
-/**
- * The rails, as a closed vocabulary. Derived-from-the-list types, `session-unavailable.ts`'s rule:
- * a rail cannot reach the type without appearing in the list a test walks.
- */
+/** SpawnRail derives from this list, so no rail can exist outside the list a test walks. */
 export const SPAWN_RAILS = [
   /**
-   * 🔴 **The request did not parse** (HO-005 criterion 10, from `303` B).
-   *
-   * ⛔ **`.strict()` is the whole of this rail.** Zod's default is to STRIP unknown keys, which is
-   * `303`'s defect exactly: a key we do not know is a caller believing something about this door
-   * that is not true, and the only honest answer is to refuse the call.
+   * The request did not parse (the schema is strict, so an unknown key refuses rather than
+   * being stripped), or its connection cannot be used.
    */
   'malformed-request',
-  /**
-   * ⚑ **The caller holds no root, and no open piece that has reached it** (D-022 · R4) — nothing to
-   * hang a give under.
-   */
+  /** The caller holds no piece to give under. */
   'no-piece-to-give-from',
-  /**
-   * ⚑ **Two or more open pieces besides its root have reached it, it named none, and the turn it is
-   * in drives none of them alone** — the detail lists theirs; a root is inferred only when none has
-   * reached it (D-016 · commit 6 · R2; D-022 · R4).
-   */
+  /** It named no piece and none could be inferred; the detail lists the candidates. */
   'name-the-piece-you-give-from',
   /**
-   * ⛔ **The piece it named is not one it holds** — unknown, closed, or somebody else's: one answer,
-   * so no label or id a caller spells tells it which pieces exist.
+   * The named piece is not one it holds (unknown, closed or someone else's). One answer for
+   * all three, so the reply does not reveal which pieces exist.
    */
   'no-piece-you-hold-by-that-name',
   /** This app does not own the queue for the requested service. */
@@ -54,22 +41,13 @@ export const SPAWN_RAILS = [
   'conversation-title-needed',
   /** A service has one conversation, so a give to it names no other. */
   'a-service-has-one-conversation',
-  /**
-   * No agent by that name. ⛔ A typo is not a new agent; the sentence names `list_profiles` and
-   * `create_agent`.
-   */
+  /** No agent by that name; the sentence names list_profiles and create_agent. */
   'no-such-profile',
-  /**
-   * The agent has no provider saved and its conversations ran on both, so only a person can say which
-   * one its new conversation starts on.
-   */
+  /** The agent has no provider saved and none can be inferred, so a person must choose one. */
   'its-provider-is-not-chosen',
   /**
-   * ⛔ **The folder a new conversation would work in is not usable** (HO-005 criterion 11).
-   *
-   * ⚑ **`339` owns this rule and this rail CALLS it** — `checkSessionCwd`, through the same
-   * `RuntimeHost.checkCwd` seam the folder picker uses: it exists, it is a directory, and it can be
-   * entered. ⚠️ Asked only when a give starts a conversation; one that exists works in its own.
+   * The folder a new conversation would work in failed the folder check. Only a start is
+   * refused; for an existing conversation or a service, a bad folder just adds no grant.
    */
   'folder-unusable',
 ] as const
@@ -77,15 +55,13 @@ export const SPAWN_RAILS = [
 export type SpawnRail = (typeof SPAWN_RAILS)[number]
 
 /**
- * ⛔ **One table, so `permanence` and `retryable` cannot disagree** (341). They are two views of one
- * fact; `retryableOf` derives the second from the first.
+ * One table, so permanence and retryable cannot disagree: retryableOf derives one from the
+ * other.
  */
 const PERMANENCE: Readonly<Record<SpawnRail, RailPermanence>> = {
   'malformed-request': 'permanent',
-  // ⚑ **The caller's own holdings, and the act is naming a piece**: a name resolves among every
-  // piece it holds, even one whose brief has not reached it yet. ⚠️ Either may clear for a LATER
-  // turn's call — a piece held for it reaches it once its turn ends, and another turn may drive one
-  // of several (D-022 · R4) — but waiting for a held piece or another turn is never the act.
+  // Permanent because the act is naming a held piece; a later turn may infer one, but waiting
+  // is not the act.
   'no-piece-to-give-from': 'permanent',
   'name-the-piece-you-give-from': 'permanent',
   'no-piece-you-hold-by-that-name': 'permanent',
@@ -107,22 +83,12 @@ export function permanenceOf(rail: SpawnRail): RailPermanence {
   return PERMANENCE[rail]
 }
 
-/**
- * **Would the identical call ever succeed on its own?**
- *
- * ⛔ **Only `while-this-holds` is retryable**, and `until-a-person-changes-it` deliberately is not:
- * a switch nobody has thrown does not throw itself.
- */
+/** Only while-this-holds is retryable; until-a-person-changes-it does not clear by itself. */
 export function retryableOf(rail: SpawnRail): boolean {
   return permanenceOf(rail) === 'while-this-holds'
 }
 
-/**
- * 🔴 **425 · what the caller may do instead** (HO-023 §2.2).
- *
- * ⛔ **Exhaustive, so a new rail fails to compile until somebody has answered *what is left for the
- * caller to do*.** ⚑ A service's waits have an act: the same give, once that work has ended.
- */
+/** Exhaustive, so a new rail does not compile until its remedy is decided. */
 const REMEDY: Readonly<Record<SpawnRail, RefusalRemedy | null>> = {
   'malformed-request': null,
   'no-piece-to-give-from': null,
@@ -142,29 +108,22 @@ const REMEDY: Readonly<Record<SpawnRail, RefusalRemedy | null>> = {
   'folder-unusable': null,
 }
 
-/** ⛔ **What a caller may do instead, or `null` because this app does not know of anything** (425). */
 export function remedyOf(rail: SpawnRail): RefusalRemedy | null {
   return REMEDY[rail]
 }
 
 /**
- * The facts a refusal may state beyond the rail itself, carried as DATA.
- *
- * ⚠️ **Kept apart from the sentence for `UnavailableContext`'s reason** (100): recovering a fact by
- * matching it out of prose makes the wording load-bearing.
+ * Facts a refusal states beyond its rail, as data, so nothing has to be parsed back out of
+ * the sentence.
  */
 export interface SpawnRefusalDetail {
-  /** The agent the give named — the KEY. */
   profileId?: string
   executionProblem?: string
   /** The piece the caller named, as it spelled it — echoed back, never what the app found. */
   piece?: string
-  /**
-   * `name-the-piece-you-give-from` — the labels of the open pieces that have reached the caller, its
-   * root left out (D-022 · R4).
-   */
+  /** name-the-piece-you-give-from: the candidate pieces' labels. */
   held?: readonly string[]
-  /** The service's fixed provider and its current model list, for a different-provider refusal. */
+  /** The provider the service or the addressed conversation is fixed to. */
   provider?: Provider
   requestedProvider?: Provider
   choices?: readonly string[]
@@ -178,33 +137,29 @@ export interface SpawnRefusalDetail {
   recent?: readonly RecentConversation[]
   /** `name-the-conversation` — whether it has more such conversations than `recent` lists. */
   more?: boolean
-  /** `folder-unusable`'s reason, which is `checkSessionCwd`'s own sentence and names the directory. */
+  /** folder-unusable: the folder check's reason. */
   folderReason?: string
   /** `malformed-request`'s parse failure, flattened to something a caller can act on. */
   problems?: readonly string[]
   /**
-   * `malformed-request` — the fields sent that the tool does not take, as the caller spelled them.
-   * ⛔ Their names never reach the record: a refusal's row keeps problems only without them.
+   * malformed-request: the unknown fields as the caller spelled them. With these present, the
+   * refusal row records none of the problems.
    */
   unknownFields?: readonly string[]
 }
 
-/**
- * 🔴 **A refusal, as a payload rather than a throw** — HO-005 criterion 4's shape, fixed here and
- * carried over MCP unchanged by the tools dispatch.
- */
+/** A refusal, returned as a payload rather than thrown. */
 export interface SpawnRefusal {
   readonly rail: SpawnRail
   readonly permanence: RailPermanence
   readonly retryable: boolean
-  /** What to say. Names the rule and, where there is one, the thing to do instead. */
   readonly reason: string
-  /** ⛔ **425 · the same thing as a WORD, or `null`** — one of `REFUSAL_REMEDIES`. */
+  /** The remedy as one of REFUSAL_REMEDIES, or null. */
   readonly remedy: RefusalRemedy | null
   readonly detail: SpawnRefusalDetail
 }
 
-/** ⚑ `W1.2, W1.3 and W1.5` — the labels a sentence names, in the order it was handed them. */
+/** E.g. `W1.2, W1.3 and W1.5`, in the order given; `?` when empty. */
 export const labelsSaid = (labels: readonly string[] | undefined): string => {
   const all = labels ?? []
   if (all.length <= 1) return all[0] ?? '?'
@@ -217,12 +172,7 @@ export interface AStallAGiveNames {
   readonly cause: TaskStallCause
 }
 
-/**
- * The sentence for each rail. **No session id, no internal state name** — a label (`W1.2`) is the
- * name a model and a person say a piece by, and it is what the caller acts on.
- *
- * ⚠️ **The act first** (`675`): a caller's row keeps 200 characters, so what to send goes before why.
- */
+/** The sentence for each rail. It names pieces by label, never by session id. */
 export function describeRail(rail: SpawnRail, detail: SpawnRefusalDetail = {}): string {
   switch (rail) {
     case 'malformed-request':
