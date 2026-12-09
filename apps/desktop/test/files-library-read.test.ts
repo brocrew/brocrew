@@ -1,6 +1,10 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { createHash } from 'node:crypto'
+import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { serialize } from 'node:v8'
+import { handAttachments, pastedImagesRoot } from '../src/main/runtime/pasted-image'
 import { FilesLibraryEngine } from '../src/main/db/files-library-engine'
 import { filesLibraryRevision } from '../src/main/database/files-library-windows'
 import {
@@ -875,4 +879,36 @@ it('lists the files a person attached as their own inputs beside made ones, wher
     totalFiles: 2,
     scopeKeeps: 2,
   })
+})
+
+it('lists a file sent as its contents by its own name, at its copy on the Mac', async () => {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'brobot2-files-sent-')))
+  try {
+    const cwd = join(dir, 'repo')
+    mkdirSync(cwd)
+    const [saved] = await handAttachments(
+      { paths: [], files: [{ bytes: new TextEncoder().encode('%PDF'), name: 'seeds.pdf' }] },
+      cwd,
+      pastedImagesRoot(join(dir, 'user-data')),
+      Date.now(),
+    )
+    if (saved === undefined || !('handed' in saved)) throw new Error(JSON.stringify(saved))
+    const f = fixture()
+    f.owner('fictional', 'Gardener')
+    f.store.append(
+      'fictional',
+      f.store.nextOrdinal('fictional'),
+      { type: 'user_turn', text: 'From my phone.', attachments: [saved.handed] },
+      10,
+    )
+
+    const result = files(
+      f.engine.read({ operation: 'query', query: workspaceQuery }, libraryContext),
+    )
+    expect(
+      result.files.map(({ file }) => [file.title, file.addedBy, file.role, file.path]),
+    ).toEqual([['seeds.pdf', null, 'input', saved.handed.path]])
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
 })

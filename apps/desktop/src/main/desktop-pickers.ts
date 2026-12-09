@@ -6,8 +6,13 @@ import type { OpenDialogOptions } from 'electron'
 import type { ChosenAttachment, ChosenCwd, DroppedPathVerdict } from '../shared/runtime-ipc'
 import { BUNDLE_SUFFIX, NO_IMAGE_ON_CLIPBOARD } from '../shared/runtime-ipc'
 import { checkSessionCwd } from './runtime/scratch-cwd'
-import { captionHandedPaths, classifyDroppedPaths, classifyHandedPath } from './runtime/handed-path'
-import { pastePicture, pastedImagesRoot, tooManyPixels } from './runtime/pasted-image'
+import { captionHandedPaths, classifyHandedPath } from './runtime/handed-path'
+import {
+  handAttachments,
+  pastePicture,
+  pastedImagesRoot,
+  tooManyPixels,
+} from './runtime/pasted-image'
 
 const CHOOSE_CWD_OPTIONS: OpenDialogOptions = {
   title: 'Choose a folder for this conversation',
@@ -79,8 +84,16 @@ export function registerPickerIpc(
 
   ipcMain.handle(
     'app:hand-dropped-paths',
-    async (_event, input: { paths?: unknown; cwd?: string } = {}): Promise<DroppedPathVerdict[]> =>
-      await classifyDroppedPaths(Array.isArray(input.paths) ? input.paths : [], input.cwd ?? ''),
+    async (
+      _event,
+      input: { paths?: unknown; files?: unknown; cwd?: string } = {},
+    ): Promise<DroppedPathVerdict[]> =>
+      await handAttachments(
+        input,
+        input.cwd ?? '',
+        pastedImagesRoot(app.getPath('userData')),
+        Date.now(),
+      ),
   )
 
   ipcMain.handle(

@@ -12,7 +12,7 @@ import {
 } from '../../../../scripts/lib/clean-base.mjs'
 import { isAncestor, trustedAnchor, whereItStands } from '../../../../scripts/lib/safe-remove.mjs'
 import { isPastedImageName } from '../shared/runtime-ipc'
-import { PASTED_PART, pastedImagesRoot } from './runtime/pasted-image'
+import { PASTED_PART, isSentFileFolderName, pastedImagesRoot } from './runtime/pasted-image'
 import { WORKSPACE_DIRNAME } from './runtime/workspace'
 import { isAProfilesWork, providerDefinitions, workspaceInstructionNames } from './providers/index'
 import { PROVIDER_HOMES_DIRNAME } from './profiles'
@@ -398,14 +398,28 @@ async function itsPastedImages(
   if (!seen.isDirectory()) return stays
   try {
     let bytes = 0
-    const names = await readdir(folder)
-    for (const name of names) {
-      if (!isPastedImageName(name) && !PASTED_PART.test(name) && !isTheSystems(name)) return stays
+    let files = 0
+    for (const name of await readdir(folder)) {
+      // A sent file's folder holds that file, and nothing but files.
+      const sent = isSentFileFolderName(name)
+      if (!sent && !isPastedImageName(name) && !PASTED_PART.test(name) && !isTheSystems(name)) {
+        return stays
+      }
       const one = await lstat(join(folder, name))
+      if (sent && one.isDirectory()) {
+        for (const inside of await readdir(join(folder, name))) {
+          const file = await lstat(join(folder, name, inside))
+          if (!file.isFile()) return stays
+          bytes += file.size
+          files += 1
+        }
+        continue
+      }
       if (!one.isFile()) return stays
       bytes += one.size
+      files += 1
     }
-    return { folder, bytes, files: names.length, warning: null }
+    return { folder, bytes, files, warning: null }
   } catch {
     return stays
   }

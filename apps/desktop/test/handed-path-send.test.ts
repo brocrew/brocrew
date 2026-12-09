@@ -15,6 +15,7 @@ import { createSessionStore, type SessionStore } from '../src/main/db/session-st
 import { runtimeCommandSchema } from '../src/main/runtime/ipc'
 import { RuntimeHost, type RuntimeEventSink } from './helpers/test-host'
 import { classifyHandedPath } from '../src/main/runtime/handed-path'
+import { handAttachments, pastedImagesRoot } from '../src/main/runtime/pasted-image'
 import { sinkOwnerId } from '../src/main/runtime/window-caller'
 import { messageNamingItsSender, THE_PERSON_AT_A_WINDOW } from '../src/main/runtime/turn-origin'
 import { createAttachmentBook, createDraftBook, draftKey } from '../src/renderer/src/lib/drafts'
@@ -219,6 +220,25 @@ describe('handing the agent a path, through the host (216)', () => {
     expect(turn?.text).toBe('read this for me')
     expect(turn?.text).not.toContain(file.path)
     expect(turn?.attachments).toEqual([file])
+  })
+
+  it('a file sent as its contents reaches the agent as the path of its copy on the Mac', async () => {
+    const sessionId = await open()
+    const root = pastedImagesRoot(join(dir, 'user-data'))
+    const [saved] = await handAttachments(
+      { paths: [], files: [{ bytes: new TextEncoder().encode('# plan\n'), name: 'plan.md' }] },
+      cwd,
+      root,
+      Date.now(),
+    )
+    if (saved === undefined || !('handed' in saved)) throw new Error(JSON.stringify(saved))
+
+    await host.send(sessionId, 'read this for me', new NullSink(), [saved.handed])
+
+    expect(saved.handed.path.startsWith(root)).toBe(true)
+    expect(runtime.sent[0]).toContain(JSON.stringify(saved.handed.path))
+    expect(runtime.sent[0]).toContain('outside this conversation’s working directory')
+    expect(turns(sessionId)[0]?.attachments).toEqual([saved.handed])
   })
 
   it('⚑ …and a turn with NOTHING attached carries no such key at all', async () => {

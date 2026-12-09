@@ -1,5 +1,5 @@
 import type { LoggingClient } from '../../shared/logging'
-import type { HandedPath } from '../../shared/attachment-contracts'
+import type { HandedPath, SentFile } from '../../shared/attachment-contracts'
 import type { ProviderSetupBridge } from '../../shared/provider-setup'
 import type { RecoveryRetentionClient } from '../../shared/recovery-retention'
 import type { PluginsClient } from '../../shared/plugin-settings'
@@ -97,7 +97,11 @@ declare global {
        * ⚑ **one trailing refusal when more were dropped than main will look at** (232 §3): a cap
        * is fine, a silent cap is `106`.
        */
-      handDroppedPaths: (input: { paths: string[]; cwd?: string }) => Promise<DroppedPathVerdict[]>
+      handDroppedPaths: (input: {
+        paths: string[]
+        files?: SentFile[]
+        cwd?: string
+      }) => Promise<DroppedPathVerdict[]>
       /**
        * ⛔ **Write the clipboard's picture down and classify the path** (254 §2) — one verdict.
        *

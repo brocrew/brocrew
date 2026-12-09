@@ -506,6 +506,29 @@ describe('§2 · a delete: the Trash, and the row off the list', () => {
     expect(verdict).toMatchObject({ ok: true, workingFiles: 2, exports: 0 })
   })
 
+  it('a file sent as its contents goes to the Trash with the pasted pictures, counted', async () => {
+    const root = aRoot()
+    const doomed = aWorkspace(root, 'Try')
+    const pasted = pastedImagesRoot(doomed)
+    mkdirSync(join(pasted, 'f'.repeat(32)), { recursive: true })
+    writeFileSync(join(pasted, `pasted-${'a'.repeat(32)}.png`), 'png')
+    writeFileSync(join(pasted, 'f'.repeat(32), 'plan.pdf'), 'plan')
+    const listFile = join(root, 'workspaces.json')
+    const context = aContext(root, [doomed])
+    for (const one of context.listed) rememberWorkspace(listFile, one, 1)
+    expect(await deleteVerdict(doomed, context)).toMatchObject({
+      ok: true,
+      bytes: 100 + 2 + 5 + 50 + 2 + 14 + 3 + 4,
+      files: 8,
+      pastedImages: pasted,
+      warning: null,
+    })
+    const { taken, trash } = aTrash(root)
+    const answer = await deleteWorkspace(doomed, { ...context, trash, listFile, now: 2 })
+    expect(answer).toEqual({ deleted: true, trashed: [doomed, pasted], warning: null })
+    expect(taken).toEqual([doomed, pasted])
+  })
+
   it('⚑ a pasted pictures’ folder holding something else stays, and says so', async () => {
     const root = aRoot()
     const doomed = aWorkspace(root, 'Try')

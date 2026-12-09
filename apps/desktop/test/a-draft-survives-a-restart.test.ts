@@ -967,6 +967,28 @@ describe('§4 · the kept drafts — in the app’s own database, and read as un
     expect(await sweepPastedImages(root, now)).toBe(0)
     expect(statSync(picture).isFile()).toBe(true)
   })
+
+  it('a file sent as its contents that a kept draft names survives the start-up sweep', async () => {
+    const root = pastedImagesRoot(userData)
+    const folder = join(root, 'e'.repeat(32))
+    mkdirSync(folder, { recursive: true })
+    try {
+      const sent = join(realpathSync(folder), 'plan.pdf')
+      writeFileSync(sent, 'pdf')
+      const old = new Date(Date.now() - 8 * 24 * 60 * 60 * 1000)
+      utimesSync(folder, old, old)
+      await createDraftWriter(createSqliteDraftStorage(db)).write({
+        drafts: [{ slot: draftKey(A), text: '', attached: [FILE(sent)] }],
+      })
+
+      const now = Date.now()
+      expect(keepDraftedPastes(createSqliteDraftStorage(db), userData, now)).toBe(1)
+      expect(await sweepPastedImages(root, now)).toBe(0)
+      expect(statSync(sent).isFile()).toBe(true)
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
 })
 
 // ─────────────────────────────────────────────────────────────────────────────────────────────

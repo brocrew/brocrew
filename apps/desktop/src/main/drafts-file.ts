@@ -1,10 +1,10 @@
 import type { WebContents, WebFrameMain } from 'electron'
 import { lutimesSync, realpathSync } from 'node:fs'
-import { dirname } from 'node:path'
+import { basename, dirname } from 'node:path'
 import { isPastedImage } from '../shared/runtime-ipc'
 import { cardOfSlot, conversationOfSlot, type SavedDrafts } from '../shared/saved-drafts'
 import type { DraftStorage } from './database/drafts'
-import { pastedImagesRoot } from './runtime/pasted-image'
+import { isSentFileFolderName, pastedImagesRoot } from './runtime/pasted-image'
 import { savedDraftsFrom } from './saved-drafts'
 
 export interface DraftWriter {
@@ -203,7 +203,8 @@ export async function requestLastDraftSaves(
  * Touches the mtime of pasted images a kept draft attaches, so the start-up sweep (which
  * deletes pasted images whose mtime is older than PASTED_IMAGE_TTL_MS) keeps them. It
  * touches only direct children of the real pasted-images root, using lutimes so a link's
- * target is not changed. Call it before the sweep. @returns how many were touched.
+ * target is not changed; for a sent file that child is its folder, which the sweep ages.
+ * Call it before the sweep. @returns how many were touched.
  */
 export function keepDraftedPastes(
   storage: Pick<DraftStorage, 'read'>,
@@ -222,9 +223,16 @@ export function keepDraftedPastes(
   const when = new Date(now)
   for (const draft of savedDraftsFrom(book).drafts) {
     for (const handed of draft.attached) {
-      if (!isPastedImage(handed.path) || dirname(handed.path) !== root) continue
+      const folder = dirname(handed.path)
+      const touched =
+        isPastedImage(handed.path) && folder === root
+          ? handed.path
+          : dirname(folder) === root && isSentFileFolderName(basename(folder))
+            ? folder
+            : null
+      if (touched === null) continue
       try {
-        lutimesSync(handed.path, when, when)
+        lutimesSync(touched, when, when)
         kept += 1
       } catch {
         // Gone or not writable: skip it and keep the rest.

@@ -66,3 +66,13 @@ export interface PastedImage {
   /** The size of the PNG BroBot wrote, so two same-shaped screenshots read differently. */
   bytes: number
 }
+
+/**
+ * A file handed as its contents, by a client that has no path to it on the Mac. The Mac saves it
+ * and hands the agent the saved file's path, so a turn still carries only paths.
+ */
+export interface SentFile {
+  bytes: Uint8Array
+  /** The file's own name; only its last part is kept. */
+  name: string
+}

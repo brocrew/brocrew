@@ -1,3 +1,4 @@
+import type { SentFile } from './attachment-contracts'
 import type { ChosenAttachment, DroppedPathVerdict } from './runtime-ipc'
 import type { VoiceBridge } from './voice'
 
@@ -5,7 +6,15 @@ import type { VoiceBridge } from './voice'
 export interface ClientComposerApi {
   chooseAttachment(input?: { cwd?: string }): Promise<ChosenAttachment>
   pathForDroppedFile(file: File): string
-  handDroppedPaths(input: { paths: string[]; cwd?: string }): Promise<DroppedPathVerdict[]>
+  /**
+   * Hands attachments to the Mac: paths on its disk, or files as their contents from a client
+   * without that disk, which the Mac saves first. Verdicts come back paths first, then files.
+   */
+  handDroppedPaths(input: {
+    paths: string[]
+    files?: SentFile[]
+    cwd?: string
+  }): Promise<DroppedPathVerdict[]>
   pasteImage(input?: { cwd?: string }): Promise<DroppedPathVerdict>
   readonly voice: VoiceBridge
 }

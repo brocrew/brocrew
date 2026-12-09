@@ -1,8 +1,9 @@
 import { writeAtomically } from '@brobot2/runtime/atomic-write'
-import type { PastedImage } from '../../shared/attachment-contracts'
+import type { PastedImage, SentFile } from '../../shared/attachment-contracts'
 import { createHash } from 'node:crypto'
-import { mkdir, readdir, stat, unlink } from 'node:fs/promises'
+import { lstat, mkdir, readdir, rm, stat, unlink } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
+import { pathTail } from '../../shared/path-tail'
 import {
   MAX_PASTED_IMAGE_BYTES,
   MAX_PASTED_IMAGE_PIXELS,
@@ -12,7 +13,8 @@ import {
   pastedImageTooManyPixels,
   type DroppedPathVerdict,
 } from '../../shared/runtime-ipc'
-import { classifyHandedPath } from './handed-path'
+import { MAX_HANDED_PATHS } from '../../shared/text-budgets'
+import { classifyDroppedPaths, classifyHandedPath, tooManyDropped } from './handed-path'
 
 /**
  * # ⛔ The one attachment BroBot has to WRITE before it can hand it over (254 §2)
@@ -280,11 +282,7 @@ async function writeOne(root: string, png: Buffer, cwd: string): Promise<Dropped
     await mkdir(root, { recursive: true })
     await writeAtomically(path, png)
   } catch (error) {
-    return {
-      refusal:
-        `that picture could not be saved — BroCrew needs to write it down before an agent can ` +
-        `read it (${error instanceof Error ? error.message : String(error)})`,
-    }
+    return notSaved(error)
   }
   // ⛔ **The SAME classifier every other gesture ends in** (218's acceptance 7, one gesture further
   // on). It re-derives the canonical path, refuses a control character, and decides the `outside`
@@ -292,6 +290,88 @@ async function writeOne(root: string, png: Buffer, cwd: string): Promise<Dropped
   const verdict = await classifyHandedPath(path, cwd)
   if ('refusal' in verdict) return { refusal: verdict.refusal }
   return { handed: { ...verdict.handed, pasted: size } }
+}
+
+/**
+ * A file sent as its contents by a client that does not share the Mac's disk sits in a folder of
+ * its own, named from its bytes, so it keeps its own name and the same file sent twice is one path.
+ */
+const SENT_FILE_FOLDER = /^[0-9a-f]{32}$/
+
+/** Whether a name in the pasted-images folder is a sent file's folder. */
+export function isSentFileFolderName(name: string): boolean {
+  return SENT_FILE_FOLDER.test(name)
+}
+
+/**
+ * The last part of a sent file's name, with what Windows or macOS cannot hold in a file name
+ * replaced: separators, reserved and control characters, trailing dots and spaces, an empty name
+ * and Windows device names.
+ */
+export function sentFileName(name: string): string {
+  const cleaned = pathTail(name)
+    // eslint-disable-next-line no-control-regex -- control characters are among what is replaced
+    .replace(/[<>:"|?*\u0000-\u001f]/g, '_')
+    .replace(/[. ]+$/, (end) => '_'.repeat(end.length))
+  if (cleaned === '') return '_'
+  return /^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(cleaned) ? `_${cleaned}` : cleaned
+}
+
+/**
+ * Attachments handed to the Mac: paths on its own disk, which are classified as a drop's are, and
+ * files sent as their contents, which are saved here first so the agent still gets a Mac path.
+ * One verdict per accepted entry: the paths' first, then the files', in order.
+ */
+export async function handAttachments(
+  input: { paths?: unknown; files?: unknown },
+  cwd: string,
+  root: string,
+  now: number,
+): Promise<DroppedPathVerdict[]> {
+  const paths = Array.isArray(input.paths) ? input.paths : []
+  const files = (Array.isArray(input.files) ? input.files : []).filter(isSentFile)
+  const verdicts = await classifyDroppedPaths(paths, cwd)
+  const room = Math.max(0, MAX_HANDED_PATHS - paths.length)
+  for (const file of files.slice(0, room)) verdicts.push(await saveSentFile(root, file, cwd, now))
+  if (files.length > room) verdicts.push({ refusal: tooManyDropped(files.length - room) })
+  return verdicts
+}
+
+function isSentFile(value: unknown): value is SentFile {
+  if (typeof value !== 'object' || value === null) return false
+  const { bytes, name } = value as Record<string, unknown>
+  return bytes instanceof Uint8Array && typeof name === 'string'
+}
+
+/** Sweep, then save one sent file, as one turn of the queue like a paste. */
+function saveSentFile(
+  root: string,
+  file: SentFile,
+  cwd: string,
+  now: number,
+): Promise<DroppedPathVerdict> {
+  return onTheRoot(async () => {
+    await sweepRoot(root, now, PASTED_IMAGE_TTL_MS)
+    if (file.bytes.length > MAX_PASTED_IMAGE_BYTES) return { refusal: pastedImageTooBig() }
+    const folder = join(root, createHash('sha256').update(file.bytes).digest('hex').slice(0, 32))
+    const path = join(folder, sentFileName(file.name))
+    try {
+      await mkdir(folder, { recursive: true })
+      await writeAtomically(path, file.bytes)
+    } catch (error) {
+      return notSaved(error)
+    }
+    const verdict = await classifyHandedPath(path, cwd)
+    return 'refusal' in verdict ? { refusal: verdict.refusal } : { handed: verdict.handed }
+  })
+}
+
+function notSaved(error: unknown): DroppedPathVerdict {
+  return {
+    refusal:
+      `that picture could not be saved — BroCrew needs to write it down before an agent can ` +
+      `read it (${error instanceof Error ? error.message : String(error)})`,
+  }
 }
 
 /**
@@ -325,6 +405,10 @@ async function sweepRoot(root: string, now: number, ttlMs: number): Promise<numb
     return 0
   }
   for (const name of names) {
+    if (isSentFileFolderName(name)) {
+      if (await sweepSentFolder(join(root, name), now, ttlMs)) swept += 1
+      continue
+    }
     // ⚑ **The half-written temporaries too** — a `.part` left by a crash or a full disk is this
     // module's own litter, matches nothing else, and would otherwise sit there for good.
     if (!isPastedImageName(name) && !PASTED_PART.test(name)) continue
@@ -341,4 +425,19 @@ async function sweepRoot(root: string, now: number, ttlMs: number): Promise<numb
     }
   }
   return swept
+}
+
+/**
+ * Removes a sent file's folder once the folder itself is older than `ttlMs`. Saving into it, or a
+ * kept draft naming it, refreshes the folder's mtime. A link of that name is left alone.
+ */
+async function sweepSentFolder(folder: string, now: number, ttlMs: number): Promise<boolean> {
+  try {
+    const seen = await lstat(folder)
+    if (!seen.isDirectory() || now - seen.mtimeMs <= ttlMs) return false
+    await rm(folder, { recursive: true, force: true })
+    return true
+  } catch {
+    return false
+  }
 }

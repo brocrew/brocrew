@@ -13,7 +13,7 @@ import type {
   AllConversationTasksInput,
   ConversationTaskPageInput,
 } from '../shared/conversation-task-page'
-import type { HandedPath } from '../shared/attachment-contracts'
+import type { HandedPath, SentFile } from '../shared/attachment-contracts'
 import type { SessionSettingChanged } from '../shared/model-choice-contracts'
 import type { ListingAnswer } from '../shared/listing-published'
 import type { PublicationEpoch } from '../shared/data-version'
@@ -872,7 +872,11 @@ const api = Object.freeze({
    * is waiting on, so *"there is nothing at that path"* belongs on screen now; the caption pass is a
    * re-check of something already chosen and stays silent.
    */
-  handDroppedPaths: (input: { paths: string[]; cwd?: string }): Promise<DroppedPathVerdict[]> =>
+  handDroppedPaths: (input: {
+    paths: string[]
+    files?: SentFile[]
+    cwd?: string
+  }): Promise<DroppedPathVerdict[]> =>
     ipcRenderer.invoke('app:hand-dropped-paths', input) as Promise<DroppedPathVerdict[]>,
   /**
    * ⛔ **Write the clipboard's picture down and classify it, like any other path** (254 §2).

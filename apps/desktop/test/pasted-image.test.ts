@@ -1,4 +1,7 @@
 import {
+  existsSync,
+  lstatSync,
+  lutimesSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -6,19 +9,28 @@ import {
   realpathSync,
   rmSync,
   statSync,
+  symlinkSync,
   utimesSync,
   writeFileSync,
 } from 'node:fs'
 import { platform, tmpdir } from 'node:os'
-import { basename, join, resolve } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { captionHandedPaths, recheckHandedPaths } from '../src/main/runtime/handed-path'
+import {
+  captionHandedPaths,
+  classifyDroppedPaths,
+  recheckHandedPaths,
+  tooManyDropped,
+} from '../src/main/runtime/handed-path'
 import {
   PASTED_IMAGES_DIRNAME,
   PASTED_IMAGE_TTL_MS,
+  handAttachments,
+  isSentFileFolderName,
   pastePicture,
   pastedImagesRoot,
   pngSize,
+  sentFileName,
   sweepPastedImages,
   tooManyPixels,
   writePastedImage,
@@ -29,7 +41,9 @@ import {
   isPastedImage,
   isPastedImageName,
   pastedImageTooBig,
+  type DroppedPathVerdict,
 } from '../src/shared/runtime-ipc'
+import { MAX_HANDED_PATHS } from '../src/shared/text-budgets'
 
 /**
  * A PNG whose HEADER is real, because {@link pngSize} reads it — signature, an IHDR length and type,
@@ -514,4 +528,135 @@ describe('sweeping what was pasted and never sent (254 §2)', () => {
     // app runs with is the one that was argued for.
     expect(PASTED_IMAGE_TTL_MS).toBe(7 * 24 * 60 * 60 * 1000)
   })
+})
+
+describe('files sent as their contents by a client without the Mac’s disk', () => {
+  let dir: string
+  let root: string
+  let cwd: string
+
+  beforeEach(() => {
+    dir = realpathSync(mkdtempSync(join(tmpdir(), 'brobot2-sent-')))
+    root = pastedImagesRoot(join(dir, 'user-data'))
+    cwd = join(dir, 'repo')
+    mkdirSync(cwd, { recursive: true })
+    writeFileSync(join(cwd, 'notes.md'), '# notes\n')
+  })
+
+  afterEach(() => rmSync(dir, { recursive: true, force: true }))
+
+  const PLAN = new TextEncoder().encode('%PDF-1.7 fictional plan')
+  const send = (files: unknown[], paths: unknown[] = []) =>
+    handAttachments({ paths, files }, cwd, root, Date.now())
+  const handed = (verdict: DroppedPathVerdict | undefined) => {
+    if (verdict === undefined || !('handed' in verdict)) throw new Error(JSON.stringify(verdict))
+    return verdict.handed
+  }
+
+  it('lands on the Mac in a folder of its own, under its own name, and comes back as a path', async () => {
+    const [verdict] = await send([{ bytes: PLAN, name: 'garden plan.pdf' }])
+    const file = handed(verdict)
+
+    expect(dirname(dirname(file.path))).toBe(root)
+    expect(isSentFileFolderName(basename(dirname(file.path)))).toBe(true)
+    expect(basename(file.path)).toBe('garden plan.pdf')
+    expect(new Uint8Array(readFileSync(file.path))).toEqual(PLAN)
+    expect(file).toEqual({ path: file.path, kind: 'file', outsideCwd: true })
+  })
+
+  it('is one path when the same file is sent twice', async () => {
+    const [first, second] = await send([
+      { bytes: PLAN, name: 'plan.pdf' },
+      { bytes: PLAN, name: 'plan.pdf' },
+    ])
+    expect(handed(first).path).toBe(handed(second).path)
+    expect(readdirSync(root)).toHaveLength(1)
+  })
+
+  it('past the paste size it is refused with the paste’s words, and nothing is written', async () => {
+    const [verdict] = await send([
+      { bytes: new Uint8Array(MAX_PASTED_IMAGE_BYTES + 1), name: 'big.mov' },
+    ])
+    expect(verdict).toEqual({ refusal: pastedImageTooBig() })
+    expect(existsSync(root) ? readdirSync(root) : []).toEqual([])
+  })
+
+  it('keeps only the last part of its name, and replaces what Windows or macOS cannot hold', async () => {
+    const [verdict] = await send([{ bytes: PLAN, name: '../../escape.md' }])
+    expect(dirname(dirname(handed(verdict).path))).toBe(root)
+    expect(basename(handed(verdict).path)).toBe('escape.md')
+
+    expect(sentFileName('C:\\Users\\someone\\notes.md')).toBe('notes.md')
+    expect(sentFileName('a:b?<c>|"d"*.txt')).toBe('a_b__c___d__.txt')
+    expect(sentFileName('tab\there.txt')).toBe('tab_here.txt')
+    expect(sentFileName('..')).toBe('__')
+    expect(sentFileName('report. ')).toBe('report__')
+    expect(sentFileName('')).toBe('_')
+    expect(sentFileName('CON.txt')).toBe('_CON.txt')
+    expect(sentFileName('console.txt')).toBe('console.txt')
+  })
+
+  it('leaves the window’s path route as it was, and puts paths first', async () => {
+    const notes = join(cwd, 'notes.md')
+    expect(await handAttachments({ paths: [notes] }, cwd, root, Date.now())).toEqual(
+      await classifyDroppedPaths([notes], cwd),
+    )
+    expect(existsSync(root)).toBe(false)
+
+    const [path, file] = await send([{ bytes: PLAN, name: 'plan.pdf' }], [notes])
+    expect(handed(path).path).toBe(notes)
+    expect(basename(handed(file).path)).toBe('plan.pdf')
+  })
+
+  it('shares the attachment ceiling with paths, and skips what is not a file', async () => {
+    const notes = join(cwd, 'notes.md')
+    const paths = Array.from({ length: MAX_HANDED_PATHS - 1 }, () => notes)
+    const files = [
+      { bytes: PLAN, name: 'one.pdf' },
+      { bytes: 'not bytes', name: 'two.pdf' },
+      { bytes: new TextEncoder().encode('b'), name: 'three.pdf' },
+      { bytes: new TextEncoder().encode('c'), name: 'four.pdf' },
+    ]
+    const verdicts = await send(files, paths)
+    expect(verdicts).toHaveLength(MAX_HANDED_PATHS + 1)
+    expect(basename(handed(verdicts[MAX_HANDED_PATHS - 1]).path)).toBe('one.pdf')
+    expect(verdicts.at(-1)).toEqual({ refusal: tooManyDropped(2) })
+  })
+
+  it('is swept with the pasted pictures once its folder is a week old, and sending it again keeps it', async () => {
+    const old = handed((await send([{ bytes: PLAN, name: 'old.pdf' }]))[0]).path
+    const kept = handed(
+      (await send([{ bytes: new TextEncoder().encode('k'), name: 'k.pdf' }]))[0],
+    ).path
+    const fresh = handed(
+      (await send([{ bytes: new TextEncoder().encode('f'), name: 'f.pdf' }]))[0],
+    ).path
+    const aged = (Date.now() - PASTED_IMAGE_TTL_MS * 2) / 1000
+    for (const path of [old, kept]) utimesSync(dirname(path), aged, aged)
+
+    await send([{ bytes: new TextEncoder().encode('k'), name: 'k.pdf' }])
+    expect(existsSync(dirname(old))).toBe(false)
+    expect(await sweepPastedImages(root, Date.now())).toBe(0)
+    expect(statSync(kept).isFile()).toBe(true)
+    expect(statSync(fresh).isFile()).toBe(true)
+  })
+
+  it.skipIf(platform() === 'win32')(
+    'leaves a link that only has a sent folder’s name',
+    async () => {
+      mkdirSync(root, { recursive: true })
+      const theirs = join(dir, 'theirs')
+      mkdirSync(theirs)
+      writeFileSync(join(theirs, 'keep.md'), 'x')
+      const link = join(root, 'a'.repeat(32))
+      symlinkSync(theirs, link)
+      const aged = (Date.now() - PASTED_IMAGE_TTL_MS * 2) / 1000
+      utimesSync(theirs, aged, aged)
+      lutimesSync(link, aged, aged)
+
+      expect(await sweepPastedImages(root, Date.now())).toBe(0)
+      expect(lstatSync(link).isSymbolicLink()).toBe(true)
+      expect(readFileSync(join(theirs, 'keep.md'), 'utf8')).toBe('x')
+    },
+  )
 })

@@ -1,5 +1,5 @@
 import type { HandedPath } from '../../src/shared/attachment-contracts'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, h, nextTick, ref, type Component } from 'vue'
 import PromptComposer from '../../src/renderer/src/components/PromptComposer.vue'
 import { createAttachmentBook } from '../../src/renderer/src/lib/drafts'
@@ -483,6 +483,20 @@ describe('a drop with no usable path (218 §2, acceptance 5)', () => {
     expect(refusal.textContent).toContain('Not a file. Drop files or folders.')
     // ⚑ Nothing crossed the bridge: there was no path to classify.
     expect(bridge.asked).toEqual([])
+  })
+
+  it('the window still hands paths only: a pathless file is never read and sent as its contents', async () => {
+    installBridge()
+    view = composer()
+    const read = vi.spyOn(File.prototype, 'arrayBuffer')
+    try {
+      await dropOn(view, dropped('notes.md', '/work/alpha/notes.md'), pathless('image.png'))
+
+      expect(read).not.toHaveBeenCalled()
+      expect(bridge.asked).toEqual([{ paths: ['/work/alpha/notes.md'], cwd: '/work/alpha' }])
+    } finally {
+      read.mockRestore()
+    }
   })
 
   it('⛔ …and a MIXED drop keeps what it can while still saying what it could not', async () => {
