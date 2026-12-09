@@ -57,7 +57,7 @@ export interface RuntimeHostDeps {
   skillImports?: (from: number, to: number) => Promise<readonly SkillImportNotice[]>
 
   readonly themes?: Pick<ThemeStore, 'refresh' | 'snapshot' | 'raw' | 'save' | 'set'>
-  /** Records synchronous work without timing provider waits. */
+  /** Times the host's synchronous work on the main thread. */
   mainThreadWork?: Pick<MainThreadWork, 'start' | 'timed'>
   /** The door: which connection a conversation is on, and starting an agent on it. */
   door: AgentDoor
@@ -67,144 +67,80 @@ export interface RuntimeHostDeps {
    * skills of one reading and the core of another. Absent: no pack.
    */
   readTextPack?: () => TextPackRead
-  /**
-   * The person's own Claude Code by its full path, or `null` when none is installed: what the setup
-   * steps and a refused start tell them to run. Asked when it is said. Absent: `null`.
-   */
+  /** Each provider's installed program by full path, or null when none; asked when needed. */
   programFound?: Readonly<Partial<Record<Provider, () => string | null>>>
   /**
-   * Where a profile's provider home WOULD be — the path, and nothing else (112, review HIGH).
-   *
-   * ⛔ **The door's launch is the LAUNCH call and must not be used to answer a question.**
-   * It provisions the directory, it copies Codex's credential, and for Claude it probes the machine
-   * Keychain and **throws `AuthUnavailableError` when the login is unhealthy**. Reading a finished
-   * sub-agent's transcript through it therefore wrote to disk on every open, and on a machine whose
-   * token had been revoked it threw out of a read — the exact shape 098's review found twice in
-   * `provider-homes.ts` (*"merely ASKING a question wrote a credential to disk"*). This is
-   * `deriveProviderHome` on its own: containment-checked, pure, and it touches nothing.
+   * Only the path; it creates nothing. Use it, not the door's launch, to answer a
+   * question: the launch prepares the home, copies credentials and can throw.
    */
   providerHomePath(provider: Provider, profileId: string, connectionId?: string): string
   /**
-   * **Which profiles exist** (167) — the ids, {@link DEFAULT_PROFILE_ID} first.
-   *
-   * A seam for the same reason {@link RuntimeHostDeps.door} is one: the layout under `userData` is
-   * the app layer's business, not the host's, and this host must not learn to spell
-   * `provider-homes/default/<profile>/<provider>` in order to answer a question about it. `provider-homes.ts`
-   * owns the rule (`listProfileIds`) and this is where its answer crosses.
-   *
-   * Optional, and its absence is an honest answer rather than a broken host: a host wired without
-   * it reports the default profile alone, which is exactly what an app with no homes on disk has.
-   * A provider filter counts only homes on that provider, so reading a model menu cannot create
-   * the identity's first home on another provider.
+   * Profile ids, default first. A provider filter limits the others to profiles with
+   * a home on that provider. Absent: the default profile alone.
    */
   listProfiles?(provider?: Provider): string[]
   /**
-   * The app-managed root every provider home lives under — `<userData>/provider-homes` (065).
-   *
-   * Optional, and its absence is a real answer rather than a broken host: without it no memory
-   * entry is amendable ({@link RuntimeHost.agentMemory}), and that is preferable to guessing a
-   * root — the root is the anchor the memory containment check hangs off, and a wrong one would
-   * make every claim pass. (`726` · R92: an imported image no longer asks it; the asset door has
-   * no root.)
+   * Not guessed, because memory paths are checked against it. Absent: no memory
+   * entry can be changed.
    */
   providerHomesRoot?(): string
   /** Awaited before the host is constructed; owns memory operations and their shutdown. */
   memoryKnowledge?: MemoryService
-  /**
-   * Each provider's program as this computer runs it: the bundled Codex
-   * read once per run, the person's Claude Code whenever it changed. Optional: without it each
-   * says it cannot be told.
-   */
+  /** Each provider's program version. Absent: each says it cannot be told. */
   providerVersions?(
     connection?: ProviderConnection,
   ): Promise<Readonly<Record<Provider, ProviderVersion>>>
-  /**
-   * The rules an *Always allow* kept beyond its conversation, and the one way to remove one
-   * (`kept-rules.ts`). Optional: without them the list is empty and nothing can be removed.
-   * ⚑ The list is read off the main thread's way: finding where a folder's rules are kept runs git.
-   */
+  /** Rules an Always allow kept beyond its conversation. Absent: the list is empty. */
   keptRules?(): Promise<KeptRules>
   removeKeptRule?(input: { provider: Provider; file: string; kept: string }): KeptRuleRemoved
   /**
-   * ⚑ **One listing of this Mac's processes** (`process-listing.ts`): each one's pid, parent, memory
-   * and recent CPU. ⚑ What {@link RuntimeHost.providerResources} measures the processes this app
-   * started from — at most once per {@link RESOURCE_SAMPLE_MS}, and only when asked. Optional:
-   * without it nothing is measured, and the answer says so.
+   * One listing of this computer's processes, for measuring the ones this app started.
+   * Absent: nothing is measured, and the answer says so.
    */
   listProcesses?(): Promise<readonly ListedProcess[]>
-  /**
-   * 🔴 **F096 — where each provider's newest usage readings are kept across a restart**
-   * (`provider-usage-file.ts`): read once as the host starts, written when a number moves or the
-   * readings are forgotten. Optional: without it the readings live for this run only, as before.
-   */
+  /** Each provider's newest usage readings, kept across a restart. Absent: this run only. */
   usageKept?: {
     read(): KeptUsage
     write(usage: KeptUsage): void
   }
   /**
-   * Where what this app has done about each stopped conversation's scheduled jobs is kept across a
-   * restart (`schedule-attempts-file.ts`): read once as the host starts, written when a start for
-   * a job is made or a notice is handed over. Optional: without it that is remembered for this run
-   * only, and each job this app cannot time costs one start a run.
+   * What was done about each stopped conversation's scheduled jobs, kept across a
+   * restart. Absent: this run only.
    */
   scheduleAttempts?: ScheduleAttemptsPersistence
   /**
-   * How each profile runs its work: normal, or a service with one conversation
-   * (`profile-execution-file.ts`). Read and settled against the database as the host starts.
-   * Optional: without it every profile is normal.
+   * How each profile runs its work: normal or as a service. Settled against the
+   * database as the host starts. Absent: every profile is normal.
    */
   profileExecution?: {
     read(): ProfileExecutionRead
     write(kept: KeptProfileExecution): void
-    /**
-     * ⛔ Whether this app is the only one running on this data: the one-host gate's `sole`. Only
-     * then is the file written; otherwise what it holds is read and nothing about it changes.
-     */
+    /** Whether this app is the only one open on this data; only then is it written. */
     readonly owned: boolean
   }
   /**
-   * Where the turns cut while they ran — by this app's quit, a crash, the provider's program
-   * stopping or a usage limit — are kept, with what was done about each
-   * (`turns-the-app-cut-file.ts`): read once as the host starts, written before each step taken
-   * about a cut. Optional: without it no cut turn is continued.
+   * Turns the app cut while they ran, and what was done about each, kept across a
+   * restart. Absent: no cut turn is continued.
    */
   turnsTheAppCut?: {
     read(): KeptCuts
     write(kept: KeptCuts): void
   }
-  /** How long a woken life's account is waited for before its continuation is not sent. */
+  /** How long a launch waits to learn which account it runs on; ACCOUNT_WAIT_MS when absent. */
   accountWaitMs?: number
   /**
-   * Where the Claude account its usage readings were read on is kept (`provider-accounts-file.ts`),
-   * with the only copy of its email. Optional: without it the account is known for this run only.
+   * The Claude account each usage reading came from, kept across a restart.
+   * Absent: nothing is kept; live readings still name their account until a restart.
    */
   accountsKept?: {
     read(): KeptAccounts
     write(accounts: KeptAccounts): void
   }
-  /**
-   * ⚑ **Tell every window a provider fact moved** ({@link ProvidersChangedMessage}) — its login or
-   * a new usage reading. Optional: a host nobody listens to tells nobody.
-   */
+  /** Tells every window a provider's login or usage moved. Absent: nobody is told. */
   providersMoved?(message: ProvidersChangedMessage): void
-  /**
-   * Open a URL in the user's browser (098). Injected for the same reason 095's navigation guard
-   * routes external links through one function: nothing in the renderer decides what gets opened,
-   * and a test host opens nothing at all.
-   */
+  /** Opens a URL in the browser; injected so the renderer decides nothing about what opens. */
   openExternal?(url: string): Promise<void>
-  /**
-   * Show a path in the file manager.
-   *
-   * ⚑ **Finder: `showItemInFolder` raises a window with the file selected and starts nothing.**
-   * The panel's *Open* is a different act — {@link RuntimeHost.readConfigFile} reads a file onto
-   * the app's own paper. 🔴 **`733` · this said *"Reveal, never open, and the difference is a
-   * credential"*** — the panel names an `auth.json` — and the PM ruled the difference away (`731`
-   * F-2, R92): the file opens on the app's paper like any other. ⚑ Injected for `openExternal`'s
-   * reason — nothing in the renderer decides what is handed to the OS — and optional for the same
-   * one: every test host reveals nothing at all, which is what lets the commands below be driven
-   * without a desktop.
-   */
+  /** Shows a path selected in the file manager, without opening it. */
   revealPath?(path: string): void
   /**
    * Opens a file in its default app, answering `''` or the computer's error. Only a document a
@@ -214,73 +150,37 @@ export interface RuntimeHostDeps {
   /** Where a message's paths are read from; this computer when absent. */
   messagePathPlace?: MessagePathPlace
   /**
-   * 🔴 **Where this app keeps a piece's resources** (D-016) — `resourcesRoot(userData)`.
-   *
-   * ⛔ **Optional and defaulting to nothing**: a host wired without it keeps no resource and reads
-   * none, which is what a test host or an embedder with no data directory of ours should get.
-   * ⚠️ A host that cannot say where resources go REFUSES to keep one
-   * (`resource-store-unavailable`); it does not pick a directory.
-   *
-   * ⚑ **It is inside `userData`**, and read by doors that all take an id and never a path —
-   * {@link RuntimeHost.readResource}, an AGENT's, under `RESOURCE_RAILS`, and a PERSON's window's,
-   * which ask no capability at all (HO-005, *"the human is unrestricted"*):
-   * {@link RuntimeHost.readResourceForAPerson}, and since D-032 {@link RuntimeHost.drawResourceForAPerson}
-   * and {@link RuntimeHost.revealResource}. ⛔ All read through `resourceBytes`, which holds the
-   * row's file inside this root and re-checks its hash; the writer, `keepResource`, renames into it
-   * only through a folder it has checked is its own.
+   * Where piece resources are kept, inside userData. Absent: the host keeps and reads
+   * none, and refuses to keep one (resource-store-unavailable) rather than pick a folder.
    */
   resourcesRoot?(): string
   /** Reap commands in a worker's own output folder after its provider has stopped. */
   stopWorkerCommands?(cwd: string, occupied: () => readonly string[]): Promise<void>
   /**
-   * ⚑ **F006 — which build of this app is running** ({@link TheBuildRunning}), told to each
-   * conversation as it launches. ⛔ Optional: a host wired without it tells nobody, and a read that
-   * throws costs the line, never the launch.
+   * Which build is running, kept with what each launch was given. A read that throws
+   * loses only that record, not the launch.
    */
   whichBuild?(): TheBuildRunning
-  /**
-   * Where exported files are written (089). App-owned, like every other path here: a renderer
-   * cannot be trusted with a destination, and a file dialog is a UI slice of its own.
-   */
+  /** App-owned: a renderer is not trusted with a destination. */
   exportDirectory(): string
   /** Host-owned session id (not the provider ref — Claude has none until its first turn). */
   newSessionId(): string
   /**
-   * Look through the app-owned provider homes for conversations this app has never recorded
-   * (087). Injected like every other filesystem seam: the host does the DB half of adoption and
-   * knows nothing about where a provider keeps its files.
+   * Conversations in the app-owned provider homes this app has not recorded; the host
+   * does only the database half of adoption.
    */
   discoverSessions(): Discovery
-  /**
-   * WHERE the provider keeps its own file for a session — what imports, rebuilds, exports and
-   * "what the model got" read. Injected like every other filesystem seam. Returns null when there is
-   * nothing to read, which is a normal answer: a session can be recorded before its provider has
-   * written anything, and a provider's file can be deleted.
-   *
-   * ⚠️ **A path, not the lines.** Every reader pulls the file in windows ({@link readLines}), so no
-   * caller holds a whole transcript.
-   */
+  /** The provider's own file for a session, or null when none is found. */
   nativeTranscriptPath(provider: Provider, providerHome: string, ref: SessionRef): string | null
-  /**
-   * What is in the user's own provider homes right now, with everything the library shows (047) —
-   * sizes, and whatever the provider calls each conversation. The Library's import reads its file
-   * from here too, so the list and the import never look at two readings of the same directory.
-   */
+  /** What is in the user's own provider homes now, with sizes and provider titles. */
   userHomeSessions?: () => UserHomeDiscovery
-  /**
-   * What Claude's own index says about the sessions in its home (047), keyed by session id.
-   * Optional and failure-tolerant: without it the Claude rows are listed with no caption, which is
-   * the same thing the SDK returning nothing would produce.
-   */
+  /** Claude's own index captions, by session id. Absent: Claude rows have no caption. */
   indexedDescriptions?: () => Promise<Map<string, ProviderDescription>>
   /** Read what is really in a provider home — the sandboxed renderer cannot look for itself. */
   readProviderConfig: AgentFolderOps['readProviderConfig']
   /**
-   * Where sessions and their events are recorded, so a session can outlive the
-   * process that ran it. Required rather than optional: a host that quietly stopped
-   * recording would look exactly like one that never could, and the first sign would
-   * be a session that will not come back. Tests that are not about persistence pass
-   * `NULL_SESSION_STORE` from test/lib.
+   * Required: a host that silently stopped recording would look like a working one.
+   * Tests not about persistence pass NULL_SESSION_STORE.
    */
   store: SessionStore
   /** The window's display reads use their own read-only connection. */
@@ -306,24 +206,15 @@ export interface RuntimeHostDeps {
   /** The instruction files, for a look at what a launch would append. */
   readInstructions?: AgentFolderOps['readInstructions']
   /**
-   * 🔴 **F093 · R3 — what the bundled provider puts in front of a model on its own**, as this build
-   * captured it (`provider-snapshots.ts`): by the model a conversation names, or `null` for the
-   * provider's default. ⚠️ Optional: a host without it leaves the popup's slot empty and says why.
+   * What the bundled provider itself puts in front of a model, as this build captured
+   * it, by model or null for the default.
    */
   providerSnapshot?(provider: Provider, model: string | null): SnapshotAnswer
-  /**
-   * The host's clock, injected so a test can pin the exact moment an event is recorded — which is
-   * the only way to assert that what the renderer was told and what the ledger holds are the same
-   * value rather than two readings taken a millisecond apart.
-   */
+  /** The host's clock, injected so a test can pin the moment an event is recorded. */
   now?: () => number
-  /** How long `close()` waits for the event stream to drain before giving up on it. */
+  /** How long teardown waits for a session to drain or stop before carrying on. */
   closeDrainTimeoutMs?: number
-  /**
-   * How long an agent's interrupt, interrupt-and-send (709), a person's Stop (720) and, since `742`,
-   * a person's answer to a provider's card wait on the provider — see
-   * {@link DEFAULT_INTERRUPT_WAIT_MS}.
-   */
+  /** How long an interrupt waits on the provider; see DEFAULT_INTERRUPT_WAIT_MS. */
   interruptWaitMs?: number
   /** How long a launch may go unanswered; also overrides the resume limit unless given separately. */
   launchTimeoutMs?: number
@@ -334,53 +225,28 @@ export interface RuntimeHostDeps {
    * past it the whole text is owed. {@link DEFAULT_REOPEN_LEADS_GRACE_MS} when not given.
    */
   reopenLeadsGraceMs?: number
-  /**
-   * Takes each launch's timing line, by name and number only, without waiting for the disk
-   * through the shared log; nothing is recorded when not given.
-   */
+  /** Takes each launch's timing line; nothing is recorded when not given. */
   recordStartAttempt?: (line: StartAttemptLine) => void
   /** A clock that only moves forward, for a launch's phases; `performance.now` when not given. */
   monotonicNow?: () => number
-  /**
-   * How long a message waits for work already on its way to the same conversation before it
-   * decides anyway — see {@link DEFAULT_DELIVERY_WAIT_MS} (657).
-   */
+  /** How long a message waits for work already on its way to the same conversation. */
   deliveryWaitMs?: number
-  /**
-   * 🔴 **708 · how long a person's command waits for the provider to say which commands it has** —
-   * see {@link DEFAULT_COMMAND_LIST_WAIT_MS}.
-   */
+  /** How long a person's command waits for the provider's command list. */
   commandListWaitMs?: number
-  /**
-   * ⚑ **F074 · how long after a provider's stated reset what waited for it goes** — see
-   * {@link AFTER_THE_RESET_MS}.
-   */
+  /** How long after a provider's stated reset the waiting work goes. */
   afterALimitResetsMs?: number
-  /**
-   * ⚑ **F074 · how often what waits for a usage limit is looked at again**, at most — see
-   * {@link LOOK_AT_THE_LIMIT_AGAIN_MS}. A seam for tests.
-   */
+  /** How often, at most, work waiting on a usage limit is checked again. */
   lookAtTheLimitAgainMs?: number
-  /**
-   * 🔴 **W4.172 · F095 — where the moments each provider's sign-in changed are kept across a
-   * restart** (`main/sign-in-changes.ts`) — see {@link RuntimeHost.aSignInChanged}. ⚠️ Absent: this
-   * run's memory only.
-   */
+  /** When each provider's sign-in last changed, kept across a restart. Absent: this run only. */
   signInChanges?: SignInChanges
   /**
-   * The conversations a person archived (`archived-file.ts`): left out of the rail, Team and the
-   * person's queue, and kept stopped. A host given none keeps an empty set nowhere.
+   * Conversations a person archived: left out of the rail, Team and the person's queue,
+   * and kept stopped. Absent: kept in memory for this run.
    */
   archived?: ArchivedConversations
-  /**
-   * ⚑ **D-018 · how long a running conversation stays idle before its process is stopped** — see
-   * {@link DEFAULT_IDLE_STOP_AFTER_MS}.
-   */
+  /** How long a running conversation stays idle before its process is stopped. */
   idleStopAfterMs?: number
-  /**
-   * How long this app waits between two starts it makes by itself — after a restart, and for
-   * scheduled jobs — see {@link RESTART_WAKE_GAP_MS}.
-   */
+  /** How long this app waits between two starts it makes by itself. */
   startGapMs?: number
   /**
    * How long after a conversation's program stopped mid-turn it is started again — see
@@ -390,91 +256,26 @@ export interface RuntimeHostDeps {
   /** How far apart a provider's limit continuations go — see {@link LIMIT_WAKES_APART_MS}. */
   limitWakesApartMs?: number
   /**
-   * Silence window / clock / timers for liveness — injected so tests drive it without sleeping.
-   *
-   * ⚠️ **A DISPLAY window and nothing more, again** (400). `398` made it the deadline for a second
-   * clock as well; HO-018 §2.2 withdrew that criterion — *"an idle timeout on a working child is the
-   * guess"* — so nothing durable is written against this number any more. ⛔ It is back to what `353`
-   * measured it for: how long the header waits before it says a conversation has gone quiet.
+   * Silence window, clock and timers for liveness, injected so tests drive it
+   * without sleeping.
    */
   liveness?: LivenessOptions
   /**
-   * ⛔ **616 + 612 · BOTH injectable windows stood here and NEITHER is left** — `HO-093` §2 and
-   * `HO-088` §3.1, landing in the same integration.
-   *
-   * | ⚑ what it was | ⛔ what took it |
-   * |---|---|
-   * | `askBoundMs` — how long `ask_parent` held a worker's turn | `608`, once `deliverAnswer` put every answer on a message (HO-084 §4) |
-   * | `escalationWindowMs` — how long a routed question could go unanswered before a person was told | `612` — *no clock decides a parent failed* (HO-088 §3.1) |
-   * | `proposalBoundMs` — how long `create_project` parked on a person's decision | `616` — *a proposal ends when it is decided or withdrawn, never on a clock* (HO-093 §2) |
-   *
-   * 🔴 **One sentence is true of all three and it is the one to keep**: ⛔ **nothing on this class
-   * parks a tool call on a person, and no clock on this class decides that anybody failed.**
-   *
-   * ⚠️ **Each of the three was described as *the last of its kind* by the dispatch before the one
-   * that removed it**, which is why this note names them together rather than one at a time: the
-   * shape that kept being wrong was counting what was left rather than saying what a wait was FOR.
-   *
-   * ⛔ **None of the three numbers is restated here as *measured***, and `612` is why that matters
-   * beyond tidiness: `ASK_BOUND_MS` was ten escalation windows, and there are no escalation
-   * windows left to have been ten of — so a derivation nobody can re-make must not be written
-   * down as though somebody could (`a-number-can-survive-the-death-of-its-derivation`).
-   */
-  /**
-   * 🔴 **Say that a population a window LISTS has moved** (534) — see {@link RUNTIME_CHANGED_CHANNEL}.
-   *
-   * ## ⛔ Why it is a dep and not something this class does for itself
-   *
-   * ⚠️ **This host imports no Electron and holds no registry of windows.** It knows about SINKS,
-   * and a sink is one conversation's — which is exactly the scope that cannot carry this, because
-   * the conversations this is about have no sink at all. ⛔ `448` §A.1 priced the shape and named
-   * this line: *"a callback in `RuntimeHostDeps`, because `RuntimeHost` imports no Electron and
-   * holds no registry of sinks or windows"*. The composition root in `main/index.ts` is the only
-   * place that can loop over `BrowserWindow.getAllWindows()`.
-   *
-   * ## ⚑ Optional, and absent is a real answer
-   *
-   * ⛔ Absent is *"nobody is listening for this"*, exactly as a missing `listProfiles` is — every
-   * test host in this repo is such a host, and none of them has a window. ⚠️ **The host calls it
-   * through {@link RuntimeHost.theWorldMoved}, which swallows a throw**: this is announced from
-   * inside a teardown and from inside a claim, and a renderer that has gone must not be able to
-   * strand a session.
-   *
-   * ## 🔴 It is called AFTER the write it is about, always
-   *
-   * ⛔ **An announcement that arrives before the row is written is worse than none**: the window
-   * re-reads, gets the old world, and has nothing left to provoke it. ⚠️ Every call site below sits
-   * after the write in the same synchronous block, and `a-conversation-born-while-he-watches.test.ts`
-   * §2 asserts the ORDER rather than the fact, by reading the host's own answer at the instant the
-   * announcement lands.
+   * Tells windows that a listed population moved. A callback because the host imports
+   * no Electron and holds no windows. Called through theWorldMoved, which catches a
+   * throw. Call it after the write it reports, or the window re-reads the old state.
    */
   announce?: (change: RuntimeChangeMessage) => void
-  /**
-   * 731 · **how much waits on a person changed** — told once per turn of the loop after the person's
-   * queue moved, with the number {@link RuntimeHost.waitingOnAPerson} reads. A dep for
-   * {@link announce}'s reason: this host holds no Dock and no windows.
-   */
+  /** Tells the composition root how much waits on a person (count, unread). */
   waitingCountMoved?: (count: number, unread: number) => void
   /**
-   * 🔴 **D-019 · tell every window what the conversations whose state moved are doing now** — and,
-   * D-026, the files kept, the moment their rows are down — see `RUNTIME_STATES_CHANNEL`. A dep for
-   * {@link announce}'s reason: this host holds no windows. ⚠️ Named for its first half: it is called
-   * with files alone too, `moved` empty.
-   *
-   * ⚑ **Optional, and absent is a real answer** — nobody is listening, so no mark is kept and
-   * nothing is derived. ⚠️ Called from {@link RuntimeHost.sayWhatMoved} only, which swallows a throw.
-   * ⚑ **D-018 · and a host nobody is listening to counts no idle minutes**
-   * ({@link RuntimeHost.stateMayHaveMoved}): it stops no process on its own.
+   * Tells every window the states that moved and the files kept; `moved` may be empty
+   * when only files changed. Absent: no state is published.
    */
   statesMoved?: (message: RuntimeStatesMessage) => void
   /**
-   * 🔴 **D-018 · the resident size of each of these processes, in bytes** — the provider
-   * processes this app started for its conversations ({@link SessionHandle.providerPid}), read by
-   * pid and never by a pattern; a pid that has gone is absent from the answer. A dep for
-   * {@link announce}'s reason: the composition root owns the `ps` it runs.
-   *
-   * ⚑ **Optional, and absent is a real answer** — this host reads no process (every test host), and
-   * {@link RuntimeHost.processMemory} answers none.
+   * Resident bytes per pid for the provider processes this app started; a gone pid is
+   * left out. Absent: processMemory reports none.
    */
   readProcessMemory?: (pids: readonly number[]) => Promise<ReadonlyMap<number, number>>
 }

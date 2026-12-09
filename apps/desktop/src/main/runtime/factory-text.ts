@@ -4,10 +4,7 @@ import {
   type PluginInstructionEntry,
 } from '../plugins/instructions'
 import { providerDescriptor, DEFAULT_IDENTITY_PROVIDER } from '@brobot2/shared'
-// ⚑ **583 · the axis the instructions sheet is grouped on** — see {@link profileBundleSpans}.
 import type { InstructionSpan, WhoseText } from '../../shared/whose-text'
-// ⚑ **D-024 · R1 — a profile's other conversations, said as every other agent-facing line says a
-// piece and a time.**
 import { PRODUCT_NAME } from '../../shared/product-name'
 import { DEFAULT_PROFILE_ID } from '../../shared/runtime-ipc'
 import type { Provider } from '@brobot2/shared'
@@ -15,35 +12,6 @@ import { agentPreamble } from './agent-preamble'
 import type { PromptIdentity } from '../../shared/instruction-types'
 
 /**
- * 🔴 **The text a child is actually told** (377, HO-009 §7) — the canonical source: the profile's
- * own half compiled into both dialects by {@link composeProfileBundle}, and what is true of one
- * conversation composed for that conversation alone by {@link thisConversationSpans} (D-024 · R1).
- *
- * ## ⛔ Three layers, and the boundary between them is the whole design
- *
- * HO-009 §2 separates instruction layers **by who may write**, and this file owns two of the four:
- *
- *  - **factory** — the text below. Versioned with the release, editable by nobody.
- *  - **configured** — the person's own text. ⚑ **This file owns the SEAM**
- *    ({@link InstructionContext.configured}); **582 built the FEEDERS**, which is
- *    `identity_instruction`, `RuntimeHost.instructAgent` and the sheet's editor. ⛔ **The wiring
- *    change HO-009 §8 predicted was one line in `RuntimeHost.instructionContext`**, which is what
- *    building the seam early bought. ⚠️ Absent still renders nothing at all — a person who has
- *    written no rules has no heading, which is not the same as an empty one.
- *  - **dynamic** — {@link dynamicLayer}, rendered from the database at every launch. ⚑ **D-024 · R1
- *    — never into the profile's file**: one profile runs several conversations, so this layer is
- *    composed per conversation and sent with that launch alone ({@link thisConversationSpans}).
- *
- * The fourth, **learned**, is the provider's own memory and is never rendered here (HO-009 §2).
- *
- * ## 🔴 Standing rule 8, which is why the factory half is so short
- *
- * > ⛔ **Factory text INSTRUCTS. It does not DESCRIBE.** Where an agent must know a fact about the
- * > system, that fact comes from the dynamic layer, rendered from data — never asserted as prose.
- *
- * ⚑ **A sentence that describes a fact drifts every time the fact changes; a sentence rendered
- * from it cannot.** The launch text resolves its words from the values the tools read.
- *
  * ## 🔴 555 · WHAT THIS LAYER GUARANTEES, WHAT IT COSTS WHEN IT IS DROPPED, AND WHEN TO MEASURE
  *
  * ⛔ **`HO-023` §7 is WITHDRAWN.** It read: *"The factory layer propagates verbatim by construction
@@ -82,67 +50,18 @@ import type { PromptIdentity } from '../../shared/instruction-types'
  * *does every provider mode preserve our string byte-for-byte* was being asked on behalf of a
  * requirement that does not exist — the security block that looked like it needed one is tooling
  * discipline for the PM's own dispatches, and this app renders none of it to any agent.
- *
- * ## ⛔ What deliberately is NOT here, and the dispatch that owes each
- *
- * See {@link NOT_IN_THE_FACTORY_TEXT}. ⚑ **HO-017 §3's hold has been lifted by `393`**: *"the
- * `reply_to_parent` sentence in the worker text does not ship before S2 supplies the tool and a real
- * task id"* — S2 supplied both, in the commit that added the sentence. ⚠️ `370` §1.1's reason for
- * the hold was that the published inventory was five tools with no reply verb and no task id
- * anywhere, so a finishing clause would have instructed an agent to call something that does not
- * exist — **the model-flakiness failure HO-009 §1 exists to remove, manufactured by us.** ⛔ Four
- * clauses are out and every one is a RULING rather than a queue; that list says which and why.
- *
- * ## 🔴 497 · and the newest test any of this has to pass, because BroBot is GENERIC
- *
- * > ⛔ **If a sentence in factory text would be FALSE for a vacation-planning agent, it does not
- * > belong in factory text.**
- *
- * ⚑ **HO-035.** *"Agents never merge"* and *"PROD is read-only"* were withdrawn as product
- * invariants by the person who set them — **rules from his own working discipline, read as
- * properties of the product.** ⛔ The sentence that carried them is gone from {@link CORE_TEXT}
- * and both words are in {@link NOT_IN_THE_FACTORY_TEXT}. ⚠️ **A person's durable rule is not
- * homeless**: HO-009 §2.2 makes *relayed from user* its own authorization, so it is TOLD and lives
- * in the configured or learned layers. **There was nothing to build.**
+ */
+
+/**
+ * Printed in each leaf's header for a person to read. Nothing reads it back and
+ * BUNDLE_MARKER stops before it, so a bump changes no behaviour.
  */
 const FACTORY_TEXT_VERSION = 1
 
 /**
- * 🔴 **497 · what a bump would change, measured, because the answer is *nothing*.**
- *
- * ⛔ **This constant has exactly one reader — {@link bundleHeader} — and nothing compares it.**
- * `BUNDLE_MARKER`, the prefix `profile-bundle.ts`'s ownership check compares an existing leaf
- * against, stops before the
- * version; the leaf is rewritten at every launch on both paths (create and resume); no migration,
- * cache, or republish decision reads it. ⚑ **So removing a rule owes no bump**, and neither does
- * adding one: the number is provenance a person reads in the file, not a version anything branches
- * on. ⚠️ `scripts/mutations/377/mutations.py` records the same fact from the other side — *"no row
- * deleting `bundleHeader`'s version number… a row nothing can kill is not carrying its rule."*
- *
- * 🔴 **That is not a defect and it is the reason the marker works.** A version inside the prefix is
- * what would make a leaf written by an older build unrecognisable and therefore REFUSED as
- * somebody else's — the direction HO-016 calls the failure mode. ⛔ **Anyone reaching for a bump to
- * mean something has to give it a reader first.**
- */
-
-/**
- * 🔴 **The provenance line every published leaf begins with, and the whole of what makes a leaf
- * OURS** (377, from `362`'s decision).
- *
- * ⛔ **Ownership is a precondition, not a comment.** `362`: *"if an unknown override already exists,
- * refuse with an actionable conflict… never silently merge or overwrite an unmanaged override"*, and
- * HO-016's own words for why — *"Someone put that file there on purpose; the app disagreeing with
- * them silently is the failure mode."* The publisher compares the first bytes of an existing file
- * against this and refuses everything else.
- *
- * ⚠️ **A marker and not a database record**, because the question is asked about a file on a disk
- * this app does not own — a home restored from a backup, copied between machines, or written by a
- * different build of this app. ⛔ A provenance table would answer *"we do not have a row"* for every
- * one of those and refuse a file that is plainly ours.
- *
- * ⚑ **It carries the version**, so the day the layout changes a leaf written by an older build is
- * still recognisably ours and is still replaced — which is the case a bare marker would get wrong in
- * the opposite direction.
+ * An existing leaf that does not start with this is refused, not replaced
+ * (profile-bundle.ts isOurs). A marker, not a database row, because the file may
+ * come from a backup or another machine. The version is not part of it.
  */
 export const BUNDLE_MARKER = '<!-- brobot2:profile-instructions'
 
@@ -153,105 +72,27 @@ function bundleHeader(): string {
 }
 
 /**
- * ⛔ **Every clause this text may not contain, and the reason each one is still out** — named, so a
- * census can assert none of them is in the compiled bundle.
- *
- * ⚠️ **A list of WORDS rather than a list of sentences**, because the thing to keep out is the
- * mechanism, not one phrasing of it. `370`'s tables give the sentences; these are what any wording
- * of them would have to contain.
- *
- * ## 🔴 It was `WAITS_FOR_S2`, and S2 has landed — so the name was a schedule that had passed
- *
- * ⛔ **`393` shipped `reply_to_parent` and `list_tasks`, and HO-017 §3's hold lifted with them**:
- * *"the `reply_to_parent` sentence in the worker text does not ship before S2 supplies the tool and
- * a real task id."* ⚑ So three members left this list and the sentence went into the worker text in
- * the same commit — which is what the hold said to do. PE-003 now gives the conditional rule to
- * every agent. The list was renamed rather than kept
- * under a name that would read as *"still waiting"* to the next person who opens it.
- *
- * ⚠️ **None of these is waiting for a dispatch. Every one is a ruling.**
- *
- * ## 🔴 497 · two of them are words a PRODUCT OWNER withdrew, not clauses a dispatch held back
- *
- * ⛔ **`merge` and `production` are here because the sentence they spelled was REMOVED, and a
- * deletion is undone by the next person who finds the sentence sensible.** HO-035 withdrew *"Agents
- * never merge"* and *"PROD is read-only"* as product invariants: they were one person's working
- * discipline, read as properties of the product. ⚑ **A member of this list cannot be undone
- * quietly** — `the-text-a-child-is-actually-told.test.ts` §2 asserts every member is absent from
- * every bundle, so re-adding the sentence is a red test rather than a diff nobody reads.
- *
- * ⚠️ **Some members would be legitimate in ANOTHER layer and some are wrong wherever they appear.**
- * A `summary limit` and a `recorded as a failure` are wrong anywhere; *"never merge"* is a perfectly
- * good rule for a person to give their own agents, and HO-035 says exactly where it goes when they
- * do — *told*, so it belongs to the configured or learned layers. ⚑ **498 · `supervising` is in the
- * second group too, and for a sharper reason**: a person who really is watching may say so to their
- * own agents, and only they can know it. ⛔ **So the census below is asked of the FACTORY half.**
- * The bundles it walks carry no configured text; a person whose own
- * instructions say *never merge* is not in breach of anything and must not be caught by this.
+ * Words no factory text may contain; tests check composed texts for them. Words,
+ * not sentences, so a rephrasing is caught too. A person's own instructions may use them.
  */
 export const NOT_IN_THE_FACTORY_TEXT = [
-  /**
-   * ⛔ **The bound is a NUMBER, and a number in a template is a number that drifts** (`380`'s
-   * lesson on `MAX_DOCUMENT_BYTES`, and HO-006 §4.4's *"the agent never guesses a byte threshold"*).
-   *
-   * ⚑ **The tool's own refusal names it, from the constant**, so an agent that exceeds it is told
-   * the limit and the length it sent at the moment it matters. ⚠️ Writing it here would put the
-   * value in two places and make the instruction wrong the day the constant moves — the class of
-   * error HO-015 §2 named, arriving as a digit instead of as a claim.
-   */
+  /** A limit is a number; stated in a template it drifts from the constant it copies. */
   'summary limit',
   /**
-   * 🔴 **S3's ruling, and `393` deliberately did not make it.** A turn that ends with a piece still
-   * open derives to `stalled` for `turn_ended`, a fact about the ledger and not a verdict: the app
-   * can see that nothing was said and cannot see whether that was a failure.
-   *
-   * ⛔ **A sentence telling an agent its silence *"is recorded as a failure"* would therefore be
-   * false** — the exact shape of the eight sentences HO-015 §2 withdrew, written from a design
-   * rather than from the build.
+   * The app cannot tell whether an agent's silence was a failure, so the text must
+   * not say it is recorded as one.
    */
   'recorded as a failure',
   /**
-   * 🔴 **HO-035 · withdrawn as a product invariant by the person who set it** (497). *"'Agents never
-   * merge' and 'PROD is read-only'… I misread them as properties of the product."*
-   *
-   * ⛔ **The word rather than the sentence, because a paraphrase of a withdrawn rule is still the
-   * rule.** *Never land a branch*, *propose a change and let a person integrate it*, *no PR merge*
-   * — every one of them has to reach for this word or say nothing.
-   *
-   * ⚠️ **It is not that the sentence was false; it is that it was somebody's.** `364` measured that
-   * nothing enforced it and the text said so, honestly — that repair was right and it was not
-   * enough. ⛔ **A rule only one person's projects have does not belong in the layer every agent of
-   * every project reads**, and the test the PO gives for it is *would this be false for a
-   * vacation-planning agent*.
+   * A person's own working rule, not a product rule: factory text must hold for any
+   * kind of agent.
    */
   'merge',
-  /**
-   * 🔴 **The other half of HO-035, and it is out for the same reason and not for a weaker one**
-   * (497).
-   *
-   * ⛔ **`364`'s measurement under it SURVIVES the withdrawal and is written down elsewhere** —
-   * *"a conversation can be pointed at a real repository today"* — because that was never about
-   * merging or about deployment. ⚠️ It is about where an agent can be pointed, it is still true, and
-   * `docs/development.md` ("Where an agent can reach") is where it is kept. ⚑ **Removing the rule and the
-   * measurement together would have deleted the only written record of a real reachability**, which
-   * is the one way this sweep could have made the product less safe rather than more honest.
-   */
+  /** Out for the same reason as `merge`. */
   'production',
   /**
-   * 🔴 **498 · the word the SECOND factory text asserted a watcher in, and it was false on arrival
-   * for one of the two approval modes.**
-   *
-   * ⛔ **`workspace.ts` shipped *"A person is supervising this session and answers the approval
-   * prompts"*** — unhedged, in a file written into the cwd of every conversation that names no
-   * folder. ⚠️ {@link CORE_TEXT} says only WHO answers an approval, never that a request is
-   * raised or that anybody is there: *in the automatic mode a request may not be raised at all*.
-   * Automatic approval mode may run without a person watching or an approval being raised.
-   *
-   * ⚑ **It is a member and not just a deletion for `086`'s reason.** An agent told a person is
-   * watching may act MORE freely than one told the truth, so this is the falsehood in an
-   * instruction text whose price is paid in actions. 🔴 **The word alone is not the class**, which
-   * is why {@link NO_TEXT_PROMISES_A_WATCHER} exists beside this list: *"somebody is watching"* has
-   * no single word it must reach for, and a member can only pin the spelling that shipped.
+   * Claiming a person is watching is false in automatic approval mode, and an agent
+   * told so may act more freely. NO_TEXT_PROMISES_A_WATCHER covers other wordings.
    */
   'supervising',
   /**
@@ -261,56 +102,27 @@ export const NOT_IN_THE_FACTORY_TEXT = [
 ] as const
 
 /**
- * 🔴 **498 · no text this app writes may tell an agent that somebody is attending it** — the CLASS
- * behind {@link NOT_IN_THE_FACTORY_TEXT}'s `supervising`, as patterns rather than as words.
- *
- * ⛔ **Standing rule 8 with teeth.** *"Where an agent must know a fact about the system, that fact
- * comes from the dynamic layer, rendered from data — never asserted as prose."* Whether a person is
- * there, whether a request is raised at all, and who answers it are all facts about **this launch**
- * — `auto` and `ask` differ on every one of them — so no template may promise any of them.
- *
- * ⚠️ **A word list cannot hold this one and that is why the shape differs.** `merge` is the word any
- * wording of *"never merge"* must reach for; *"a person is supervising"*, *"somebody is watching"*,
- * *"a human will approve this"* and *"you are not running unattended"* share no such word. ⛔ So the
- * members are PATTERNS, each keyed by the claim it refuses, and the test that walks them plants a
- * sentence that trips every one — a negative is only as strong as its search shape.
- *
- * ## ⚑ What it deliberately does NOT refuse
- *
- * ⛔ **Naming a person as the only party who MAY do something is not a claim that one is there.**
- * *"When this app asks a person to approve a command or a file change, only a person can answer
- * it"* is enforced (`mayAnswerAsAHuman` refuses every non-person sink) and is conditional on the
- * app asking; *"so that a person can grant you one"* names who holds an act. ⚠️ **Both survive
- * every pattern below, and the test asserts they do** — a census that also deleted the true
- * sentences would be the over-correction, not the repair.
+ * Patterns, not words: a claim that someone is attending an agent has no single
+ * word every phrasing must use. Whether anyone is there differs by approval mode,
+ * so no template may assert it.
  */
 export const NO_TEXT_PROMISES_A_WATCHER: Readonly<Record<string, RegExp>> = {
-  /** ⛔ The word `workspace.ts` shipped, in every form of it. */
   'is supervising (498)': /\bsupervis(e|es|ed|ing|ion|or|ory)\b/i,
-  /** ⚠️ The nearest synonyms, as a state somebody is asserted to be in rather than as a verb. */
   'is watching': /\b(watching|monitoring|observing|overseeing)\b/i,
   /**
-   * ⛔ Somebody asserted to be THERE. ⚑ Narrow on purpose: the predicate has to be present tense
-   * and the subject a person, so *"a person can grant you one"* is untouched.
+   * Narrow: needs a person as subject followed by is/are/will be, so 'a person can
+   * grant you one' passes.
    */
   'somebody is present':
     /\b(a|the|some)\s+(person|human|operator|user|somebody|someone)\b[^.]{0,40}\b(is|are|will be)\b[^.]{0,20}\b(there|here|present|available|nearby|online|watching|at the keyboard|standing by)\b/i,
-  /** ⛔ Somebody asserted to be ANSWERING — the second half of the withdrawn sentence. */
   'somebody answers the prompts':
     /\b(answers?|answering|will answer|approves?|will approve|responds? to)\b[^.]{0,40}\b(approval|permission)s?\b/i,
-  /**
-   * ⚠️ The claim in its negative spelling, which is how it comes back. *"You are not running
-   * unattended"* promises exactly what *"a person is supervising"* promises.
-   */
+  /** The negative spelling: 'you are not running unattended' makes the same promise. */
   'attended or not': /\b(unattended|unsupervised|attended|babysat)\b/i,
-  /** ⛔ The idiom, which none of the patterns above would catch on its own. */
   'at the keyboard': /\bat the keyboard\b/i,
 }
 
-/**
- * The core every agent gets, whatever its profile or provider: one paragraph per item, said as
- * written. The app is named by {@link PRODUCT_NAME}, so a rename leaves no stale name here.
- */
+/** Every agent gets this, unless a text pack gives its own core. */
 const CORE_TEXT = [
   `${PRODUCT_NAME} is a desktop app for working with agents. Work is a tree of pieces handled ` +
     'through its tools. The person sees every conversation and can talk to any agent. ' +
@@ -403,90 +215,49 @@ const COORDINATOR_TEXT = [
     'and current permissions. Confirm a new project plainly.',
 ] as const
 
-// Every profile's memory and saved methods are its own to write.
 export const MAY_SAVE_MEMORY = 'You may save memory and methods for this profile.'
 
 const LAUNCH_RULE_WRITING_POLICY =
   'Only the person or the profile that created an agent may change its standing rules; any conversation of the creator profile counts. If no creator is recorded, only the person may change them. Sharing the target’s profile grants no right to change its rules. Agents may keep their own notes and propose rule changes for the person to decide.'
 
-// A conversation with no profile runs in another profile's home, so it saves nothing there.
+// A conversation with no recorded profile runs in the default profile's home, so
+// saving would write into that profile.
 export const MAY_NOT_SAVE_MEMORY =
   'Do not save memory or saved methods: this app cannot tell which profile this conversation belongs to.'
 
-/**
- * 🔴 **Everything the dynamic layer is rendered FROM** — every field typed, and every absence a real
- * value rather than a missing one.
- *
- * ⛔ **`370` §1's ruling on each token is in the field it became.** `{name}` is absent because
- * HO-015 §1.4 ruled it out — *"BroBot will learn his name in the first conversation"*.
- * `{profile_instructions}` is {@link configured}, the `configured` layer's seam, and not a brace in
- * a template — `582` is what feeds it.
- */
 export interface InstructionContext {
   /**
-   * The identity this conversation runs as, folded — what the grant sheet lists it under — or
-   * `null` when this app cannot name one.
-   *
-   * ⛔ **`null` is reachable and must not be folded to the default**, found reviewing this diff. An
-   * ADOPTED row carries no profile id (see {@link SessionStore.find}); such a session is REOPENED in
-   * the default profile's home, and `reopenSession` folds it that way for the directory — but the
-   * SLOT keeps the null, so `374`'s rails and `341`'s treat it as an identity they cannot name.
-   * ⚠️ Printing *"you are running as <the default slug>"* would therefore say it is BroBot while every
-   * gate in the app says it is nobody, which is `086` in the direction that reassures.
-   * ⛔ **620 · that slug was spelled `default` here and `592` renamed it** — ⚑ which turns the
-   * sentence's own point inside out, because `default` is now nobody's name at all.
+   * null when no profile is recorded. Do not fold it to the default: the rails
+   * treat it as unnamed.
    */
   readonly profileSlug: string | null
   readonly displayName?: string | null
-  /** One profile-shared page as this launch read it; absent on older composition callers. */
+  /** The profile's own notes as this launch read them; null or absent adds no section. */
   readonly ownNotes?: { readonly version: number; readonly text: string } | null
   /** The real controller's current catalogue; null/absent means no Plugins section. */
   readonly plugins?: readonly PluginInstructionEntry[] | null
-  /** Where this conversation is working — the RESOLVED cwd. */
   readonly cwd: string
-  /**
-   * 🔴 **The conversation that started this one, as a sentence names it, or `null` for one a person
-   * started** (`370` §3.1) — ⚑ **D-016 · commit 7 · R3**: its agent's name and the piece it owns
-   * (`RuntimeHost.nameByItsWork`), `Ada (the owner of W1 · Bakery website)`.
-   *
-   * ⛔ **It replaced the parent's full `sess_<uuid>`**: an agent is named by the piece it owns, and
-   * that piece's label is what every door that takes an agent takes (R1) — a slug names a reusable
-   * profile rather than one conversation, and a display name alone is non-unique.
-   */
+  /** How the text names the conversation that started this one; null when a person did. */
   readonly startedBy: string | null
   readonly peerRoster?: string
   readonly peerRevision?: string
   readonly savedMethodsHelp?: string
   readonly sharedSkillsDirectory?: string
   readonly rulesVersion?: number
-  /** A service gets the service text after the core. */
   readonly isAService?: true
   /**
-   * 🔴 **D-016 · the conversation's own root — the work a person gave it** (plan §3.10): its label,
-   * or `'not-yet-numbered'` on a first launch — the root is written with the conversation's row,
-   * after these instructions — or `null` for a conversation another one started, which owns none.
-   *
-   * ⚑ It is what the one conditional line about naming the root is rendered from, so the line is
-   * said only to a conversation that has a root, with its label when it has one.
+   * The root's label; 'not-yet-numbered' when no root row exists yet; null when
+   * another conversation started this one.
    */
   readonly root: string | 'not-yet-numbered' | null
-  /**
-   * ⚑ **The configured layer's seam** — the person's own text.
-   *
-   * ⛔ **Fed by `RuntimeHost.instructionContext` from `SessionStore.configuredLayerFor`** (582),
-   * which reads the newest version of this identity's own instructions. ⚠️ Absent renders nothing
-   * at all, not an empty heading — and *this identity has no rules* and *its newest version is
-   * blank* both arrive here as `null`, because `configuredLayerOf` decides that once rather than
-   * leaving a `trim()` in two files.
-   */
+  /** The person's own instructions for this profile; null or blank adds no section. */
   readonly configured?: string | null
   /** Build metadata retained for callers; it is not printed in this block. */
   readonly build?: TheBuildRunning | null
 }
 
-/** ⚑ **F006** — {@link InstructionContext.build}: the window's build chip, in one record. */
 export interface TheBuildRunning {
-  /** The short id: a commit's first seven characters, `dev`, or `unknown`. */
+  /** A short commit id, `dev`, or `unknown`. */
   readonly id: string
   /** The full commit, `''` when none describes the build. */
   readonly commit: string
@@ -496,13 +267,6 @@ export interface TheBuildRunning {
   readonly schema: number | null
 }
 
-/**
- * 🔴 **What is true of THIS conversation, rendered from data at every launch.**
- *
- * ⛔ **Every sentence here is derived; not one is written into a template.** That is standing rule 8
- * in the one place it is hardest to keep, because these are exactly the facts a draft would rather
- * assert.
- */
 function dynamicLayer(context: InstructionContext): string[] {
   const lines: string[] = [
     `- Your working directory is \`${context.cwd}\`.`,
@@ -512,10 +276,6 @@ function dynamicLayer(context: InstructionContext): string[] {
   if (context.startedBy !== null) {
     lines.push(`- This conversation was started by ${context.startedBy}.`)
   }
-  // 🔴 **D-016 · the one conditional fact about the root** (plan §3.10): a conversation a person
-  // started owns a root, and it is the conversation that names it — after what the person asked for.
-  // ⚑ `update_work` infers the piece when this conversation holds only its root, so the line needs
-  // no label to be followed on a first launch.
   if (context.root !== null) {
     lines.push(
       context.root === 'not-yet-numbered'
@@ -533,29 +293,17 @@ function dynamicLayer(context: InstructionContext): string[] {
 }
 
 /**
- * 🔴 **One section of the bundle, and WHOSE it is** (583, `HO-073` §4).
- *
- * ⛔ **The layer is assigned where the section is BUILT, never parsed back out of the text.**
- * `composeProfileBundle` has always known which of `HO-009` §2's layers each `push` belonged to —
- * its own numbered comments say so — and threw that away by flattening to strings. ⚠️ **A
- * renderer splitting the compiled file on `## ` headings would be a second derivation of a fact
- * this function already holds**, and the two would come apart the first time a heading moved. ⛔
- * It could not even be written: `YOUR_OWN_INSTRUCTIONS_HEADING` lives in the main process and
- * `tsconfig.web.json` admits only `src/renderer/**` and `src/shared/**`, so the renderer's copy
- * would be a retyped literal.
+ * Each section records its layer where it is built, so the instructions sheet does
+ * not parse headings back out of the text.
  */
 interface BundleSection {
   readonly whose: WhoseText
-  /**
-   * The `## …` line, or `null` for the file's own head — the marker and `# Your instructions`,
-   * which name the file rather than say anything to the model.
-   */
+  /** The `## …` line, or null for the file's head. */
   readonly heading: string | null
-  /** The paragraphs under it, joined by a blank line. Never empty. */
+  /** The paragraphs under it, joined by a blank line. */
   readonly blocks: readonly string[]
 }
 
-/** What separates one section of the bundle from the next. */
 const SECTION_SEPARATOR = '\n\n'
 
 /** The core and BroBot's addition, when a text pack gives them in place of the shipped ones. */
@@ -566,7 +314,6 @@ export interface FactoryTextGiven {
   readonly service?: readonly string[]
 }
 
-/** Profile identity, shared rules and the person's configured instructions. */
 export type ProfileBundleContext = Pick<
   InstructionContext,
   'configured' | 'isAService' | 'ownNotes'
@@ -574,18 +321,13 @@ export type ProfileBundleContext = Pick<
   Partial<PromptIdentity> & { readonly factoryText?: FactoryTextGiven }
 
 /**
- * 🔴 **The profile's file for one launch as its SECTIONS: `factory + configured`, each carrying
- * whose it is** (HO-009 §2, 583).
- *
- * The factory section uses one set of situation-based rules for every agent. The configured section
- * follows the person's text. ⚑ **D-024 · R1 — the dynamic sections are
- * {@link thisConversationSections}**, composed for one conversation and never written here.
+ * The profile's file holds only text that is the same for the profile; per-conversation
+ * facts go in thisConversationSections, since every launch rewrites this file.
  */
 function bundleSections(context: ProfileBundleContext, provider: Provider): BundleSection[] {
   const configured = context.configured?.trim() ?? ''
   const sections: BundleSection[] = [
-    // ⚑ **The file's own head.** ⛔ `factory` rather than a fourth thing: the marker and the title
-    // are generated by this release and nobody may edit them, which is the whole of the test.
+    // Marked factory: the release writes the head and nobody edits it.
     {
       whose: 'factory',
       heading: null,
@@ -604,7 +346,6 @@ function bundleSections(context: ProfileBundleContext, provider: Provider): Bund
     },
   ]
 
-  // 1 · FACTORY — the core for every agent, and BroBot's addition after it.
   const factory = context.factoryText ?? { core: CORE_TEXT, coordinator: COORDINATOR_TEXT }
   sections.push({
     whose: 'factory',
@@ -616,8 +357,7 @@ function bundleSections(context: ProfileBundleContext, provider: Provider): Bund
     ],
   })
 
-  // 2 · CONFIGURED — the person's own text, fed since `582`. ⛔ Nothing at all when they have
-  // written none, and an empty heading is worse than no heading (086 in the other direction).
+  // No heading at all when the person wrote nothing.
   if (configured !== '') {
     sections.push({
       whose: 'configured',
@@ -647,29 +387,15 @@ function ownNotesSection(context: ProfileBundleContext): BundleSection | null {
   }
 }
 
-/**
- * 🔴 **D-039 · the tools' own instructions, for a provider whose catalogue cannot hold them** — the
- * toolset's server name and its `instructions`, as `toolsToldInTextFor` gives them.
- */
+/** The tool server's instructions, for a provider whose catalogue cannot carry them. */
 export interface ToolsToldInText {
   readonly server: string
   readonly instructions: string
 }
 
 /**
- * 🔴 **D-024 · R1 — what is true of THIS conversation, as SECTIONS**
- * (HO-009 §2's dynamic layer).
- *
- * ⛔ **Its own composition, sent with this conversation's launch and written into no file.** The
- * profile's file is one per profile and every launch of the profile rewrites it, so a conversation
- * that read its facts from there could read a sibling's.
- *
- * 🔴 **D-039 · and, first, how to use the tools — when `tools` is given**: on Codex, whose catalogue
- * is one namespace with a capped description, so the instructions Claude is handed with its
- * catalogue reach a Codex model only here — in front of the first message of every life, and again
- * after a compaction or a turn its provider never began (`HostedSession.firstTurnLead`).
- * ⚑ `factory`: versioned with the release and editable by nobody. ⛔ Never for Claude, which would
- * read them twice.
+ * Sent with this conversation's launch and written into no file: the profile's file
+ * is shared by its conversations.
  */
 function thisConversationSections(
   context: InstructionContext,
@@ -688,7 +414,6 @@ function thisConversationSections(
       blocks: [tools.instructions],
     })
   }
-  // 3 · DYNAMIC — what is true of this conversation.
   sections.push({
     whose: 'dynamic',
     heading: '## This conversation',
@@ -707,25 +432,14 @@ function thisConversationSections(
   return sections
 }
 
-/** One section as it appears in the file: its heading, then its paragraphs. */
 function renderSection(section: BundleSection): string {
   const parts = section.heading === null ? section.blocks : [section.heading, ...section.blocks]
   return parts.join(SECTION_SEPARATOR)
 }
 
 /**
- * 🔴 **A composition — the profile's file, or this conversation's own text — and where each of its
- * layers sits inside it** (583; two compositions since D-024 · R1, one walk).
- *
- * ⛔ **One walk produces both**, which is `composeSystemHint`'s own rule (`blockHeader` is *"ONE
- * string that both the emitter and the accountant call"*) applied to a different pair: a span list
- * computed by a second pass over the text would be a second reading of the same headings, and the
- * emitted file and the map of it could then disagree about where a section starts.
- *
- * ⚑ **The separators and the trailing newline are INSIDE the spans**, each carried by the section
- * it follows — so the spans tile the string with no gaps, and `slice`ing them all and joining
- * returns the file. ⚠️ That is the invariant `the-text-a-child-is-actually-told.test.ts` asserts,
- * and it is what makes a section nobody gave a layer to impossible rather than invisible.
+ * Text and spans come from one walk, so the map cannot disagree with the text. Each
+ * separator and the trailing newline sit inside the span of the section before them.
  */
 function spansOf(sections: readonly BundleSection[]): {
   readonly text: string
@@ -739,8 +453,7 @@ function spansOf(sections: readonly BundleSection[]): {
     text += `${renderSection(section)}${last ? '\n' : SECTION_SEPARATOR}`
     spans.push({
       whose: section.whose,
-      // ⚑ **Without the `## `**, because this is the word a person reads on the sheet and the
-      // markdown is the file's business. ⛔ Sliced rather than re-derived from the source string.
+      // The sheet shows the heading without its leading #s.
       heading: section.heading === null ? null : section.heading.replace(/^#+ /, ''),
       start,
       end: text.length,
@@ -749,7 +462,6 @@ function spansOf(sections: readonly BundleSection[]): {
   return { text, spans }
 }
 
-/** ⚑ **The profile's file and where each of its layers sits** — {@link spansOf} its sections. */
 export function profileBundleSpans(
   context: ProfileBundleContext,
   provider: Provider = DEFAULT_IDENTITY_PROVIDER,
@@ -760,13 +472,7 @@ export function profileBundleSpans(
   return spansOf(bundleSections(context, provider))
 }
 
-/**
- * 🔴 **D-024 · R1 — this conversation's own text and where each of its sections sits** —
- * {@link spansOf} {@link thisConversationSections}. ⚑ The reader composes it after the files, under
- * a header of its own, on both providers — Claude's system prompt carries it, and on Codex it rides
- * the first message of each life (`SessionLaunchRead.firstTurnLead`). ⚑ **D-039** — with the tools'
- * instructions first when `tools` is given: `toolsToldInTextFor`, which gives them on Codex alone.
- */
+/** Claude gets this in its system prompt; Codex in front of the first message of each life. */
 export function thisConversationSpans(
   context: InstructionContext,
   tools?: ToolsToldInText,
@@ -778,26 +484,7 @@ export function thisConversationSpans(
   return spansOf(thisConversationSections(context, tools, provider))
 }
 
-/**
- * 🔴 **The profile's file for one launch: `factory + configured`, from one source into one string**
- * (HO-009 §2).
- *
- * ⛔ **One compiler, two publishers.** `362` §1.4 measured that the two providers need the same text
- * by different routes — Codex reads a durable leaf natively, Claude receives an app-read snapshot
- * through its preset — so the DIALECT is the publisher's problem and the TEXT is this function's.
- * ⚠️ A per-provider branch here is what would make one provider's agent a different agent, which is
- * exactly the *"instructions are shared across providers; memory is not"* seam HO-009 §6 draws.
- *
- * ⚑ **Guaranteed non-empty by the header**, which is what Codex's `AGENTS.override.md` requires:
- * `362` §2 measured that an EMPTY profile-global override does not shadow `AGENTS.md` — it falls
- * through — so a bundle that could compile to nothing would silently stop being the file the
- * provider reads.
- *
- * ⚠️ **583 · the text is now a projection of {@link profileBundleSpans}** rather than its own walk.
- * ⛔ A caller that needs the layers takes the spans; a caller that needs the file takes this — and
- * there is no second composition for the two to disagree about. ⚑ **D-024 · R1 — what is true of
- * one conversation is not in it**: that is {@link thisConversationSpans}, sent with its launch.
- */
+/** Never empty because of the header: Codex ignores an empty AGENTS.override.md. */
 export function composeProfileBundle(
   context: ProfileBundleContext,
   provider: Provider = DEFAULT_IDENTITY_PROVIDER,

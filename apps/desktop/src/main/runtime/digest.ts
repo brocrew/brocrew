@@ -20,114 +20,40 @@ import { PERMANENCE_SAID, isRailPermanence } from '../../shared/refusals'
 import { nothingRecordsWho, whoDidItSays } from '../../shared/who-did-it'
 import { whereItWent } from '../../shared/questions'
 import { ASKED_TO_STOP } from '../../shared/how-work-stopped'
-// ⚑ **A piece is its label beside its title** (`shared/piece-called`), in `shared/` so main spells
-// it as the window does — and the `tool-answered` line quotes tools' receipts, which name pieces by
-// the same label.
 import { pieceLine } from '../../shared/piece-called'
 import { ledgersSkippedOf, skipTheLedger, type DigestRow } from '../db/session-store'
 import { AGENT_TOOL_SERVER } from './agent-tools'
 
 /**
- * 🔴 **The distiller** (HO-024 §5.1–5.4, HO-025 §2 criteria 16/18/19).
- *
- * ## ⛔ A pure fold, and that is what criterion 19 is
- *
- * ⚑ **`distil(read, name)` reads nothing and writes nothing.** Hand it the same read and it
- * returns the same value — HO-024 §5.4's *"regenerate it from the ledger and get the same
- * digest"*, made a property of a function rather than a promise about a cache. ⛔ **There is no
- * cache here and none anywhere behind it**: the store read is issued fresh on every refresh, and
- * a value that can answer differently from the fold is the *stored opinion* the criterion forbids.
- *
- * ## ⛔ Observed lines are GROUPED; claimed lines are not
- *
- * ⚠️ **Not a layout preference — a claim about interchangeability.** Four `turn` rows say exactly
- * what *"4 turns ended"* says. Two `work_replied` rows are two agents' sentences, and collapsing
- * them into *"2 workers reported"* would throw away the only content a person is reading this
- * INSTEAD of the transcript for. ⛔ So an observation's instances fold into a count and an agent's
- * declaration keeps its own line, its own words and its own speaker.
- *
- * ## ⚠️ What crosses, and what deliberately does not
- *
- * ⛔ **`work_given.brief` is never drawn.** That field IS the work — `405` §2's rule, the same one
- * that keeps a request's arguments off `tool_refused`. The line names the piece by its label and
- * title, and the conversation, which is what a person quotes.
- *
- * ⚑ **`work_replied.summary` IS drawn, and the distinction is real rather than convenient.** A
- * summary is a report ABOUT work, written by an agent to be read by whoever gave the work; a
- * prompt or an `apply_patch` argument is the work itself. ⚠️ And it is drawn as `claimed`, with
- * the agent named on the row, which is the whole of HO-024 §5.1.
- *
- * ⛔ **`question_asked.prompt` is never drawn either** — its row is read only to decide whether a
- * routing can say which work it is about. A type in the read vocabulary that produces no line of
- * its own is a decision, stated here so it cannot be mistaken for an omission.
+ * distil is a pure fold over the read it is handed. Observed rows fold into one counted line
+ * per kind; each work_replied keeps its own claimed line with its speaker.
+ * work_given.brief and question_asked.prompt are never drawn.
  */
 
-/**
- * ⚑ **Fixed, so the surface's order is the vocabulary's and not the ledger's accidents** — and
- * DERIVED from {@link LINE_REGISTERS}, rather than a second list of the same words.
- *
- * ⛔ **`ObservedLineKind`, so `worker-reported` cannot be listed here**: an agent's own sentence
- * must never be grouped and drawn as something the engine watched.
- *
- * 🔴 **Not a LITERAL, which is invisible when it goes short.** `sentence()` is exhaustive, so a kind
- * added to {@link DIGEST_LINE_KINDS} and forgotten there is a compile error — but a kind forgotten
- * in a literal here would compile, fold, and never be emitted by {@link distil}, with nothing red
- * (`a-loop-over-a-literal-variant-list-is-not-exhaustive`). ⚑ **The registers table is the
- * derivation**: a kind is drawn in order exactly when it declares it may be built as an
- * observation.
- */
+/** Derived from LINE_REGISTERS so a new observed kind is not silently missing from the order. */
 const OBSERVED_ORDER: readonly ObservedLineKind[] = DIGEST_LINE_KINDS.filter(
   (kind): kind is ObservedLineKind =>
     (LINE_REGISTERS[kind] as readonly DigestRegister[]).includes('observed'),
 )
 
-/** `1 thing` / `4 things`, because a digest that says *"1 turns ended"* is read as a machine. */
 function many(count: number, one: string, more: string): string {
   return count === 1 ? `1 ${one}` : `${String(count)} ${more}`
 }
 
-/**
- * ⛔ **`1 · this one; 2 · that one`** — a counted breakdown in one of the app's own closed
- * vocabularies.
- *
- * ⚑ **`turn-ended`'s shape, with a sentence where it has a word.** That line says *"3 completed,
- * 1 failed"* because `turn.state`'s members read as English; `RAIL_PERMANENCES` and
- * `CHANNEL_REFUSALS` are hyphenated codes that do not, so each count carries the vocabulary's own
- * sentence instead — `PERMANENCE_SAID` and `CHANNEL_REFUSAL_SENTENCES`, never a third spelling.
- *
- * ⚠️ **`say` takes a `string`**, deliberately: a word off a replayed ledger that this build's
- * vocabulary no longer contains is printed as itself, which is `permanenceSaid`'s rule and the one
- * place a digest must not print `undefined`.
- */
+/** `say` gets the raw word off the row, which may be outside this build's vocabulary. */
 function eachWord(counts: Map<string, number>, say: (word: string) => string): string {
   return [...counts].map(([word, n]) => `${String(n)} · ${say(word)}`).join('; ')
 }
 
 /**
- * ⛔ **The clause that names actors, or nothing at all** — {@link eachWord}'s breakdown with the
- * vocabulary's own sentences, and the empty string when this window saw none.
- *
- * ⚠️ **Empty rather than *"nobody"***: a window whose every row predates provenance must compose the
- * nobody-recorded sentence and nothing else, so the two clauses are independent and each one is
- * silent about a population it has no rows for.
+ * Empty when no row named an actor, so a window of only old rows gets the nobody sentence alone.
  */
 function whoClause(counts: Map<string, number>, lead: string): string {
   return counts.size === 0 ? '' : ` ${lead}: ${eachWord(counts, whoDidItSays)}.`
 }
 
-/**
- * ⛔ **The nobody-recorded sentence, scoped to the rows it is true of** (HO-029 §2.2).
- *
- * ⚠️ **Counted off the silent rows and never off the group**, which is what makes a MIXED window
- * honest: two requests answered, one of them by a named person, must say the absence about ONE. ⚑ A
- * window with no silent rows says nothing here, and a window with nothing else composes exactly
- * that sentence.
- */
 function nobodyClause(count: number, verb: string): string {
-  // ⛔ **The sentence itself lives in `shared/who-did-it.ts` and this composes it.** A request CARD
-  // describes the same population, and two composers of one sentence are two chances to disagree
-  // about the fact this app has to be most careful with. ⚑ What stays here is the digest's own
-  // frame — the leading space, the full stop, and the silence at zero.
+  // The sentence comes from shared/who-did-it, which the question and permission cards also use.
   return count === 0 ? '' : ` ${nothingRecordsWho(verb, count)}.`
 }
 
@@ -138,65 +64,33 @@ interface Grouped {
   detail: string | null
 }
 
-/** ⚑ **A piece as a line names it** — its label beside its title ({@link pieceLine}). */
 interface NamedPiece {
   readonly piece: string
   readonly label: string
   readonly title: string
 }
 
-/**
- * What the fold accumulates before it composes a sentence. ⛔ Counters only — no row is kept, so
- * a digest cannot accidentally grow a transcript inside itself.
- */
 interface Tally {
   readonly groups: Map<ObservedLineKind, Grouped>
   readonly claims: ClaimedLine[]
   /** A piece's id to its label and title, for pieces GIVEN inside this window. */
   readonly given: Map<string, NamedPiece>
   /**
-   * 🔴 **The held message's name to the piece it carried**, for pieces given inside this window
-   * whose brief was HELD — `WorkGivenEvent.messageId`, which is absent when the brief went straight
-   * out and there was no message to hold.
-   *
-   * ⛔ **`derivePieces` keys the same pair the same way and its rule is carried, not re-decided**:
-   * *"an unnamed ending pairs with nothing"*. A ledger written before messages had names holds
-   * `message_unqueued` rows with no `messageId`, and treating `undefined` as a match would join two
-   * different messages.
-   *
-   * ⚠️ **A BARE key, and {@link key} holds the rule this field is the example of.**
-   * `newQueuedMessageId` is `msg_${randomUUID()}`, minted at one call site in this process and
-   * never supplied by a caller, so two conversations cannot hold one between them. ⛔ **Not because
-   * this read is narrow** — it is the widest read in the app — **but because the id cannot repeat
-   * across conversations in the first place.**
+   * Held message id to the piece it carried. Old message_unqueued rows have no id and must
+   * not match.
    */
   readonly byMessage: Map<string, NamedPiece>
   /**
-   * 🔴 **Pieces this window can say something about the fate of** — a reply, a taking back, a brief
-   * that was never sent, or a restart that stalled it. ⛔ It is the set the `work-without-an-ending`
-   * gap subtracts, so a piece this digest DID speak for is not also counted as one it could not.
-   *
-   * ⚠️ **Not a claim that the work is closed.** A stalled piece is open and a not-sent one is very
-   * much open; this records that a SENTENCE on this card is about it.
-   *
-   * ⚑ **Bare, for {@link byMessage}'s reason one id over** — `newWorkId` is `work_${randomUUID()}`,
-   * and {@link key} is where the rule lives.
+   * Pieces some line on this card speaks for (reply, taking back, close, not sent, restart).
+   * The work-without-an-ending gap subtracts it. It does not mean the work is closed.
    */
   readonly spokenFor: Set<string>
   /**
-   * 🔴 **The questions each piece's owner asked about it, inside this window** — by piece, each as
-   * its `(conversation, request id)` {@link key}. ⚑ Taking the piece back or closing it ends them
-   * (the questions fold's `work_taken_back` and `work_closed` arms), so this digest's arms for the
-   * two read them into {@link ended}: no row of their own says so.
+   * Each piece's questions by (conversation, request id), so a reply, taking back or close
+   * of the piece can end them.
    */
   readonly questionsAboutPiece: Map<string, string[]>
-  /**
-   * 🔴 **Requests a `question_asked` row was written for, by `(conversation, request id)`.**
-   *
-   * ⛔ **Composite through {@link key}, which is also where the difference from {@link byMessage} is
-   * argued.** ⚠️ This set can hold a PROVIDER's request id, and one id this app did not mint is
-   * enough: *"provider request IDs are only session-local"*.
-   */
+  /** Requests a question_asked row named, by (conversation, request id). */
   readonly questionsNamingWork: Set<string>
   /**
    * Every routed request seen in this window, travelled or not — by `(conversation, request id)`.
@@ -204,13 +98,8 @@ interface Tally {
    */
   readonly routed: Set<string>
   /**
-   * ⛔ **Routed ids that TRAVELLED**, which is the only population *which work is this about* can
-   * be asked of. A permission never travelled and has no piece to name, so counting it in the
-   * `question-without-work` gap would fire that gap on every permission in every window and
-   * leave it permanently unclosable — a gap in every window every time, which HO-025 §5.3 says
-   * would mean the design is wrong rather than the ledger.
-   *
-   * ⛔ **By `(conversation, request id)`** — see {@link key}.
+   * Routed to the parent or to an agent the asker named. Only these are asked "which work", so
+   * a decision only a person can settle does not fire question-without-work.
    */
   readonly travelled: Set<string>
   /**
@@ -236,48 +125,21 @@ interface Tally {
   refusals: number
   replies: number
   /**
-   * 🔴 **How many refusals carried each permanence, in the order they were first seen.**
-   *
-   * ⛔ **Keyed by the raw word off the row and never by {@link RailPermanence}**, because a ledger
-   * row is `JSON.parse`d and cast: a build reading a vocabulary that has moved must count the word
-   * it found rather than drop it. `permanenceSaid` prints it as itself; this counts it as itself.
+   * Keyed by the raw word, not RailPermanence: rows are parsed and cast, so an unknown word
+   * is still counted. Map order is first-seen.
    */
   readonly permanences: Map<string, number>
-  /**
-   * 🔴 **How many requests only a person can settle came up for each reason**, first-seen order —
-   * `request_routed.because`, which the fold also reads to tell two populations apart.
-   */
+  /** request_routed.because for each decision only a person can settle, in first-seen order. */
   readonly because: Map<string, number>
   /**
-   * 🔴 **A call this app's OWN tools answered, by `(conversation, call id)`.**
-   *
-   * ⛔ **Composite, through {@link key}, and that is not caution.** `tool_call.id` is the
-   * PROVIDER's, and request facts keyed on a bare one collide across a project: *"provider request
-   * IDs are only session-local"*. ⚠️ A `tool_result` matched to a `tool_call` of the same id in
-   * ANOTHER conversation would print one tool's name over another tool's answer.
-   *
-   * ⚑ {@link key} says why this follows from where an id is minted.
+   * Our own tool calls by (conversation, call id): tool_call.id is minted by the provider.
    */
   readonly ourCalls: Map<string, string>
-  /**
-   * 🔴 **How many answered requests named each actor**, first-seen order — the counter
-   * {@link Tally.permanences} is, over {@link WHO_DID_IT} instead of `RAIL_PERMANENCES`.
-   *
-   * ⛔ **Keyed by the raw word off the row and never by {@link WhoDidIt}**, for `permanences`'
-   * stated reason: a ledger row is `JSON.parse`d and cast, so a build reading a vocabulary that has
-   * moved counts the word it found rather than dropping it. {@link whoDidItSays} prints it as
-   * itself.
-   */
+  /** Answered requests per actor word (user_decision.by.who), raw and in first-seen order. */
   readonly answerers: Map<string, number>
   /**
-   * 🔴 **How many answered requests named NOBODY** — the rows written before this app recorded an
-   * actor (HO-029 §2.2).
-   *
-   * ⛔ **A separate counter and not a member of {@link answerers}.** *We never wrote this down* and
-   * *the caller was one this app has no word for* are different claims about the ledger, and
-   * folding them into one count would report a discontinuity in this app's own history as a
-   * property of whoever answered. ⚑ It is what keeps the nobody-recorded sentence exactly right for
-   * the population it describes, for ever.
+   * user_decision rows with no `by` (written before actors were recorded). Kept apart from
+   * answerers so that absence is not reported as an unknown actor.
    */
   answeredByNobodyRecorded: number
 }
@@ -298,95 +160,24 @@ function bump(tally: Tally, kind: ObservedLineKind, at: number, detail: string |
 }
 
 /**
- * ⛔ **One key per `(conversation, thing)` pair, joined by a byte no id can contain.**
- *
- * ⚠️ `sub_agent.agentId` and `workflow_run.taskId` are bare `z.string()` with no `.max()` and no
- * character rule — a provider chooses them. A space or a slash as the joiner would let two
- * different children share one key and be max-merged into one reading, which is the one
- * arithmetic mistake this whole section exists to avoid.
- *
- * 🔴 **And the same joiner carries every REQUEST fact in this fold.** ⛔ A provider's request id is
- * minted per conversation — Codex's is a JSON-RPC `RequestId`, rendered `number:1` for the first
- * server request of every connection, and Claude's is an SDK `toolUseID` *"unique per tool call and
- * scoped to the turn that raised them"*. ⚠️ **So a bare id would make two conversations' first
- * questions one request**: an answer in one would close the `open-is-not-waiting` gap for the
- * other, and a `question_asked` in one would close the `question-without-work` gap for the other. ⛔
- * **`NUL` rather than `:` or `-`**, because a request id may contain either — `requestKey` renders
- * a Codex id as `number:1`, which already has a colon in it.
- *
- * ## 🔴 Which keys in this fold carry the conversation, and which do not — ONE account
- *
- * ⛔ **Two self-contained halves of one rule is not a rule**, so the rule is here, once, and each
- * field says only which side of it it lands on.
- *
- * ⚑ **{@link distil} is the one read in this app that folds MANY conversations at once** — see
- * `SessionStore.DigestRow`, *"asks about every placed conversation and gets back rows from many of
- * them at once"* — so every correlation it makes has to answer for itself. ⛔ **What answers is not
- * the width of the read. It is where the id was MINTED.**
- *
- * > ⛔ **A collection keys `(conversation, id)` unless EVERY id it can hold was minted by this
- * > process.**
- *
- * ⚠️ **One-sided on purpose.** Pairing an id that is already unique costs a prefix and changes no
- * answer; leaving the pair off a session-local one merges two conversations in silence. ⛔ **So a
- * MIXED population pairs**: the request sets hold provider ids AND the `req_<uuid>` ones this app
- * mints for its own questions, and one id it did not mint is enough.
- *
- * **BARE** — {@link Tally.given}, {@link Tally.spokenFor} and {@link Tally.questionsAboutPiece}'s
- * keys (`newWorkId`, `work_<uuid>`) and
- * {@link Tally.byMessage} (`newQueuedMessageId`, `msg_<uuid>`), because each is minted at ONE call
- * site in this process and no caller may supply one; and {@link Tally.restartedIn}, which holds the
- * conversation a pair would have been made OF.
- *
- * **PAIRED**, because a provider mints what they hold — {@link Tally.ourCalls} (`tool_call.id`),
- * {@link Tally.childMax} and {@link Tally.childSeen} (`sub_agent.agentId`, `workflow_run.taskId`),
- * and {@link Tally.routed}, {@link Tally.travelled}, {@link Tally.ended} and
- * {@link Tally.questionsNamingWork} (a request id).
- *
- * ⚠️ **A future field needs to know who mints its id**, and goes on the side of the rule that answer
- * puts it.
+ * Joined with NUL because ids are free strings that may contain ':'. distil folds many
+ * conversations, so provider-minted ids are paired with the conversation; work ids stay bare.
  */
 function key(...parts: readonly string[]): string {
   return parts.join('\u0000')
 }
 
 /**
- * ⛔ **One more of a word, in the order the words were first seen.**
- *
- * ⚠️ **First-seen order rather than the vocabulary's**, and it is a determinism decision rather
- * than a taste one: the read hands the fold rows in `created_at, session_id, ordinal` order, so
- * first-seen is a function of the ledger and the same rows compose the same sentence — which is
- * HO-024 §5.4's *"regenerate it and get the same digest"*. ⛔ Ordering by the vocabulary instead
- * would need a value import of a list per counter and would say nothing more.
+ * Map keeps first-seen order, and the read sorts rows by time, conversation, ordinal, so the
+ * same rows give the same sentence.
  */
 function countWord(counts: Map<string, number>, word: string): void {
   counts.set(word, (counts.get(word) ?? 0) + 1)
 }
 
 /**
- * 🔴 **This app's own tool, unqualified — or `null` because the agent called something else.**
- *
- * ## ⛔ Both spellings, because a bare prefix is a provider test wearing a data test's clothes
- *
- * ⚠️ **`tool_call.name` is QUALIFIED and the two providers qualify differently** —
- * `brobot__list_agents` on one, `mcp__brobot__list_agents` on the other, both measured
- * (`tool-inventory.ts`). ⛔ `startsWith('brobot__')` matches the first and misses every row of the
- * second, *"which would look exactly like a conversation whose tools did not arrive"*. ⚑ So the
- * name is split with each provider's own {@link ToolNaming} and compared with
- * {@link AGENT_TOOL_SERVER} — the word the toolset is actually published under.
- *
- * ## ⚠️ The prefixed naming is tried FIRST, and the order is load-bearing
- *
- * ⛔ Codex's naming has an EMPTY prefix, so `splitQualified` reads `mcp__brobot__list_agents` as
- * server `mcp`, tool `brobot__list_agents` — a miss that looks like a pass. Trying the prefixed
- * naming first is what makes the second attempt safe.
- *
- * ## ⚑ Unqualified, because that is what a person is shown everywhere else
- *
- * ⛔ `ToolRefusedEvent.tool` is *"unqualified — `spawn_agent`, never `mcp__brobot__spawn_agent`"*,
- * and the digest already prints it that way on `tool-refused`. ⚠️ Printing the qualified name here
- * would put two spellings of one tool on one card, and one of them names a PROVIDER — which
- * user-visible text may not do, and a source scan checks.
+ * Providers qualify tool names differently, so each provider's splitToolName is tried and its
+ * server compared with AGENT_TOOL_SERVER. The bare tool name is returned.
  */
 function ourTool(name: string): string | null {
   for (const provider of SUPPORTED_PROVIDERS) {
@@ -397,12 +188,8 @@ function ourTool(name: string): string | null {
 }
 
 /**
- * ⛔ **The maximum per child, never a sum of progress frames** (a measured rule).
- *
- * ⚠️ Claude re-sends one child's cumulative total on every frame — 6,997 then 8,944 — so adding
- * them reports 15,941 for a child that spent 8,944. Codex reports the child's whole-thread
- * `total`, and its `last` can be an order of magnitude larger. ⚑ Max within a child; sum across
- * children; and a child that reported nothing is counted and never imputed as zero.
+ * Providers resend a child's running total, so keep the max per child and sum across children.
+ * A missing, non-finite or negative reading leaves the child counted but not reported.
  */
 function reportUsage(tally: Tally, key: string, tokens: number | undefined): void {
   tally.childSeen.add(key)
@@ -442,9 +229,6 @@ function fold(rows: readonly DigestRow[], name: (id: string) => string): Tally {
       case 'work_given': {
         const named = { piece: event.piece, label: event.label, title: event.title }
         tally.given.set(event.piece, named)
-        // ⚑ **The edge to the held message, when there was one.** ⛔ `messageId` is absent when the
-        // brief went STRAIGHT OUT — `derivePieces` starts such a row at `working` rather than
-        // `waiting` — and an absent name pairs with nothing, deliberately.
         if (event.messageId !== undefined) tally.byMessage.set(event.messageId, named)
         bump(
           tally,
@@ -458,8 +242,6 @@ function fold(rows: readonly DigestRow[], name: (id: string) => string): Tally {
         tally.replies += 1
         const named = tally.given.get(event.piece)
         if (named === undefined) tally.carriedIn += 1
-        // ⚑ See {@link Tally.spokenFor}. A reply is the ordinary ending, and work this window
-        // watched end is not work whose fate it could not say.
         tally.spokenFor.add(event.piece)
         const said = name(row.sessionId)
         // The questions its owner asked about it end with it, as a close's do.
@@ -480,13 +262,9 @@ function fold(rows: readonly DigestRow[], name: (id: string) => string): Tally {
         break
       }
       case 'work_taken_back': {
-        // ⚑ **Named when this window saw the give** — a taking back of older work says so rather
-        // than printing nothing at all.
         const named = tally.given.get(event.piece)
         tally.spokenFor.add(event.piece)
-        // ⚑ **And the questions its owner asked about it end with it**, as a close's do — the
-        // questions fold ends them on this row, which is the whole of what says so: no row of their
-        // own is written.
+        // Its questions end with it; no row of their own is written.
         for (const asked of tally.questionsAboutPiece.get(event.piece) ?? []) tally.ended.add(asked)
         if (event.actor === undefined ? event.by === null : event.actor.who === 'a-person') {
           bump(
@@ -506,8 +284,6 @@ function fold(rows: readonly DigestRow[], name: (id: string) => string): Tally {
         break
       }
       case 'work_closed': {
-        // ⚑ **A close, `work_taken_back`'s twin** — named when this window saw the give, and the
-        // questions its owner asked about it end with it on this row.
         const named = tally.given.get(event.piece)
         tally.spokenFor.add(event.piece)
         for (const asked of tally.questionsAboutPiece.get(event.piece) ?? []) tally.ended.add(asked)
@@ -522,50 +298,19 @@ function fold(rows: readonly DigestRow[], name: (id: string) => string): Tally {
         break
       }
       case 'message_unqueued': {
-        // 🔴 **The only stall cause a windowed row-reader can attribute to a piece of work.**
-        //
-        // ## ⛔ Read for the EDGE, and it contributes nothing without one
-        //
-        // ⚠️ **`request_resolved`'s arm, one subject over**: a row that pairs with nothing this
-        // window saw draws no line and is not counted anywhere. ⛔ Most `message_unqueued` rows
-        // are not about work at all — every held message ends with one — and the pair with a
-        // `work_given` this window read is the whole of what says this one was.
-        //
-        // ## ⚠️ `abandoned` only, and it is three endings wearing one word
-        //
-        // ⛔ **`sent` is the ordinary path and `cancelled` is somebody taking work back or closing
-        // it** — the second is not drawn here: a taking back writes `message_unqueued: 'cancelled'`
-        // AND `work_taken_back` for one piece, and a close `work_closed` and the cancel, so a line
-        // built on the cancel would count it twice.
-        //
-        // 🔴 **The sentence says the app did not send it and nothing more.** Three causes reach
-        // `abandoned` — the conversation ended underneath it, an attachment went away, and an
-        // ending that landed mid-handover — and {@link UnqueuedMessageEvent.detail} is where the
-        // difference is written. ⛔ **The detail is NOT drawn**: it can name what a person
-        // attached, which is `405` §2's rule about a request's arguments, and one of the three
-        // says the provider may have received the message — a clause that would contradict the
-        // count it was hung on. ⚑ *Not sent* is true of all three, which is why it is the whole
-        // of the line.
+        // Only an abandoned ending of a held message that carried a piece given in this window
+        // draws a line. The detail is not drawn.
         if (event.reason !== 'abandoned' || event.messageId === undefined) break
         const held = tally.byMessage.get(event.messageId)
         if (held === undefined) break
         tally.spokenFor.add(held.piece)
-        // ⚑ **The label is on the entry rather than looked up again**, so this arm has no
-        // *"label unknown"* branch to write: the map is filled from `work_given` rows in THIS
-        // window. ⛔ A branch no fixture can reach is a line no mutation can kill.
         bump(tally, 'work-not-sent', row.at, pieceLine(held.label, held.title))
         break
       }
       case 'request_routed': {
-        // ⛔ **The CONVERSATION and the id, never the id alone** — see
-        // {@link Tally.questionsNamingWork}.
         tally.routed.add(key(row.sessionId, event.requestId))
-        // 🔴 **THREE populations, one row type, and the fold that tells them apart is shared** —
-        // {@link whereItWent}. ⛔ Not `because === undefined`: since `HO-088` §2 a routing can carry
-        // no refusal and still not have gone to any parent, so that spelling would put every
-        // question an agent addressed to a person into the `travelled` set — where
-        // `question-without-work` would then ask which work it named and `question-travelled` would
-        // tell a person it had gone up.
+        // Branch on whereItWent, not `because === undefined`: a routing with no refusal may still
+        // be addressed to a person.
         const went = whereItWent(event)
         // ⚑ **A question to an agent the asker named travelled too** — to another conversation,
         // which owes the answer — so it is counted and joined exactly as the parent's.
@@ -573,29 +318,19 @@ function fold(rows: readonly DigestRow[], name: (id: string) => string): Tally {
           tally.travelled.add(key(row.sessionId, event.requestId))
           bump(tally, 'question-travelled', row.at, null)
         } else if (went.is === 'the-person-the-asker-named') {
-          // ⛔ **Deliberately NOT in `travelled`** — see {@link Tally.travelled}: that set is what
-          // *which work is this about* may be asked of, and a question aimed past every parent is
-          // not a question a parent failed to answer.
+          // Not travelled, so the which-work gap is not asked of it.
           bump(tally, 'question-addressed-to-a-person', row.at, null)
         } else {
-          // ⚑ **The reason is KEPT** — a person cannot name what happened from *"5 requests came
-          // up"*.
           countWord(tally.because, went.because)
           bump(tally, 'decision-raised', row.at, null)
         }
         break
       }
       case 'question_asked': {
-        // ⚑ **Read for its `piece`, and it also SAYS which work.** It is the only row in this app
-        // that says which work a question is about; it rides beside its own `request_routed`, so
-        // this arm still draws no question — what it draws is the EDGE.
+        // The question itself is counted on its request_routed row.
         const asked = key(row.sessionId, event.requestId)
         tally.questionsNamingWork.add(asked)
-        // ⚑ **A PASSED-UP question names no piece here**, and a question to an agent may name none.
-        // ⛔ It is still a question this app raised, so the row above still counts it; what it
-        // cannot do is name work, and `question-about-work` is a line about work. ⚑ **The row
-        // carries the piece's LABEL**, so the line names it whenever the piece was given — no
-        // absence for work given before this window.
+        // piece is absent for a question about no piece and on older passed-up rows.
         if (event.piece !== undefined) {
           tally.questionsAboutPiece.set(event.piece, [
             ...(tally.questionsAboutPiece.get(event.piece) ?? []),
@@ -613,22 +348,14 @@ function fold(rows: readonly DigestRow[], name: (id: string) => string): Tally {
         tally.ended.add(key(row.sessionId, event.requestId))
         break
       case 'request_resolved':
-        // ⚠️ **`id`, not `requestId`** — the provider's own spelling, and `deriveRoutedRequests`
-        // keys this branch the same way. ⛔ It draws no line: a request the provider withdrew is
-        // not something that happened TO a person, and the fold reads it only so the
-        // `open-is-not-waiting` gap cannot claim an ending it is looking straight at.
+        // request_resolved spells it `id`. It draws no line and only ends the request.
         tally.ended.add(key(row.sessionId, event.id))
         break
       case 'request_interrupted':
         tally.ended.add(key(row.sessionId, event.requestId))
         break
       case 'user_decision':
-        // 🔴 **The row says who answered, and a row written before it could does not** (HO-029
-        // §2.1/§2.2). ⛔ **Two counters and never one**: a named actor and an absence are different
-        // claims, and the sentence below states each about its own population rather than choosing
-        // whichever is bigger. ⚠️ **Nothing is inferred for the absent arm** — the kind is still
-        // named for the request, and the nobody-recorded sentence is still what the old rows
-        // produce, because it is still the only true thing to say about them.
+        // Old rows have no `by`; they are counted apart and nothing is guessed for them.
         if (event.by === undefined) tally.answeredByNobodyRecorded += 1
         else countWord(tally.answerers, event.by.who)
         bump(tally, 'request-answered', row.at, null)
@@ -638,9 +365,7 @@ function fold(rows: readonly DigestRow[], name: (id: string) => string): Tally {
         bump(tally, 'work-interrupted', row.at, null)
         break
       case 'work_restarted':
-        // ⚠️ **Conversations, not rows.** `settleRestartedWork` writes one row per conversation
-        // PER LAUNCH, so two restarts inside one window would otherwise name more conversations
-        // than exist.
+        // A set: one conversation can have several restart rows in a window.
         tally.restartedIn.add(row.sessionId)
         // ⚑ **The row names the pieces the restart stalled** — the line below says that work is
         // stalled, so this card speaks for each of them.
@@ -649,19 +374,12 @@ function fold(rows: readonly DigestRow[], name: (id: string) => string): Tally {
         break
       case 'tool_refused':
         tally.refusals += 1
-        // ⚑ **The permanence is on the row, so it is read rather than re-derived** — the row
-        // records it *"beside `permanence` even though every door DERIVES it"* precisely so a
-        // reader does not have to.
         countWord(tally.permanences, event.permanence)
         bump(tally, 'tool-refused', row.at, `${event.tool}, by the rail ${event.rail}`)
         break
       case 'turn': {
-        // ⛔ **A state this build does not know is COUNTED, never indexed.** `turn.state` is read
-        // back through a cast — `toPersistedEvents` does `JSON.parse(...) as TranscriptEvent` and
-        // nothing checks it — so an imported conversation, or this build reading a ledger a later
-        // one wrote, can carry a fourth member. ⚠️ Writing it by index would set `NaN` on a key
-        // nothing reads and drop the row out of a breakdown that still counts it, so the line
-        // would say *"4 turns ended — 3 completed"* and not add up to itself.
+        // turn.state is read back through a cast, so an unknown state is counted as unreadable and
+        // the breakdown still sums.
         if (
           event.state === 'completed' ||
           event.state === 'failed' ||
@@ -678,36 +396,23 @@ function fold(rows: readonly DigestRow[], name: (id: string) => string): Tally {
         reportUsage(tally, key(row.sessionId, event.agentId), event.usage?.tokens)
         break
       case 'workflow_run': {
-        // ⛔ **The roster, never the run's own `usage`, and never both**. They are two descriptions
-        // of one spend produced from one frame — the repo's own fixture carries
-        // `usage.total_tokens: 7718` and a single roster agent with `tokens: 7718`. ⚑ Counting at
-        // the AGENT level is the declared aggregation level, and the surface says so.
+        // Count the roster agents only: the run's usage describes the same spend.
         for (const agent of event.agents ?? []) {
           reportUsage(tally, key(row.sessionId, event.taskId, agent.agentId), agent.tokens)
         }
         break
       }
       case 'tool_call': {
-        // 🔴 **Only THIS APP's own tools, and the row is kept rather than drawn.** A call is half a
-        // fact; what needs naming is what the tool ANSWERED, and the answer is on the `tool_result`
-        // row, which carries no tool name. ⛔ So the call is remembered by `(conversation, id)` —
-        // see {@link Tally.ourCalls} for why the conversation is in the key — and the result names
-        // the tool from it.
+        // tool_result carries no tool name, so our calls are remembered and the result names the
+        // tool.
         const ours = ourTool(event.name)
         if (ours !== null) tally.ourCalls.set(key(row.sessionId, event.id), ours)
         break
       }
       case 'tool_result': {
-        // ⛔ **A result with no call of ours in this window draws NOTHING, and that is not a
-        // defect.** `tool_result` carries `id`, `summary` and `ok` and no name at all, so a
-        // receipt whose call fell before the window is a receipt this app cannot attribute — and
-        // guessing it is ours would print the agent's own `Bash` output into a digest.
+        // A result whose call is not ours, or fell before the window, draws nothing.
         const called = tally.ourCalls.get(key(row.sessionId, event.id))
         if (called === undefined) break
-        // ⚠️ **`summary` is the SHORT FORM and the only durable one.** `TOOL_SUMMARY_MAX` cuts it at
-        // 200 characters, and the whole answer is held only while a conversation is running, which
-        // is never true of a window a digest is reading back. ⛔ So this line must not imply it is
-        // showing everything.
         bump(
           tally,
           'tool-answered',
@@ -717,10 +422,6 @@ function fold(rows: readonly DigestRow[], name: (id: string) => string): Tally {
         break
       }
       default:
-        // ⚠️ **Unreachable while the SQL and `DIGEST_EVENT_TYPES` agree**, and a census asserts
-        // they do. A row of a type this switch does not branch on contributes NOTHING rather than
-        // falling into a default line — an un-annotated fact must not acquire a register by
-        // landing somewhere.
         break
     }
   }
@@ -740,27 +441,20 @@ function sentence(kind: ObservedLineKind, group: Grouped, tally: Tally): string 
       return `${many(group.count, 'piece of work was', 'pieces of work were')} closed by whoever gave it — the most recent is ${group.detail ?? 'work handed out before this window'}.`
     case 'work-closed-by-a-person':
       return `${many(group.count, 'piece of work was', 'pieces of work were')} closed by a person — the most recent is ${group.detail ?? 'work handed out before this window'}.`
-    // 🔴 **What the app DID, never what the agent got.** ⛔ *Not sent* is this app's own word for all
-    // three endings `abandoned` covers — `QueuedMessage.vue` leads every one of them with it — and
-    // it is the strongest thing that is true of the mid-handover case, where the row itself says
-    // the message may have reached the agent and nothing can come back either way. ⚠️ **No cause
-    // clause**, for that reason: the cause is on `detail` and `detail` is not drawn here.
+    // Says only that the app did not send it: the message may still have reached the agent.
     case 'work-not-sent':
       return `${many(group.count, 'held message carrying work was not sent', 'held messages carrying work were not sent')} — the most recent carried ${group.detail ?? 'unnamed'}.`
     case 'question-travelled':
       return `${many(group.count, 'question', 'questions')} travelled to a parent.`
-    // ⚑ **It says WHO it was for and never who answered it** (HO-028 §2) — the routing row records
-    // where the app sent it, and a digest line claiming a person had read it would be an
-    // observation about somebody this window never watched.
+    // Says who it was addressed to, not that a person read it.
     case 'question-addressed-to-a-person':
       return `${many(group.count, 'question was', 'questions were')} addressed to a person by the conversation that asked.`
     case 'decision-raised':
       return `${many(group.count, 'request', 'requests')} came up that only a person can settle: ${eachWord(
         tally.because,
         (word) =>
-          // ⛔ **The vocabulary's own prose, and the SAME fallback the queue reader uses** —
-          // `RuntimeHost.decisionsForAPerson`: a reason this build has not been taught says so
-          // rather than printing a code at a person.
+          // Same fallback as PersonsQuestions.decisionsForAPerson for a reason this build does not
+          // know.
           CHANNEL_REFUSAL_SENTENCES[word as keyof typeof CHANNEL_REFUSAL_SENTENCES] ??
           'something only a person can settle, of a kind this app has not been taught',
       )}.`
@@ -769,37 +463,21 @@ function sentence(kind: ObservedLineKind, group: Grouped, tally: Tally): string 
     case 'question-lost':
       return `${many(group.count, 'question was', 'questions were')} still open when the app last went away.`
     case 'request-answered':
-      // 🔴 **Never *"answered by a person"* on its own**: a parent AGENT can answer its spawned
-      // worker's question, through `RuntimeHost.answerQuestion`, and an `observed` chip in front of
-      // a person who was never asked would be false.
-      //
-      // 🔴 **The row knows who answered, and old rows do not — so BOTH clauses are drawn, each about
-      // its own population** (HO-029 §2.2: *"new events produce a name, old ones produce that
-      // sentence, nothing in between, nothing guessed"*). ⛔ **A window holding only old rows
-      // composes the nobody-recorded sentence byte for byte**, which is the point: the sentence is
-      // not retired, it is scoped. ⚠️ **And still never *"a person"* for an actorless row** — the
-      // absence clause counts `answeredByNobodyRecorded`, never `group.count`, so a mixed window
-      // cannot lend a named row's actor to a silent one.
+      // An agent can answer too, so no "by a person". Named actors and rows with no actor get
+      // separate clauses.
       return `${many(group.count, 'request was', 'requests were')} answered.${whoClause(
         tally.answerers,
         'Who answered',
       )}${nobodyClause(tally.answeredByNobodyRecorded, 'answered')}`
     case 'work-interrupted':
-      // 🔴 **R43 — the ASK, counted as an ask.** ⛔ *"Work was stopped"* would read the row as proof
-      // the stop worked. ⚑ A provider can complete a turn it was asked to stop, and the turn line
-      // beside this one says so in the provider's word — so this line says what the row records.
+      // Counts the ask: a turn may still complete after it.
       return `Work was ${ASKED_TO_STOP} ${many(group.count, 'time', 'times')}.`
     case 'work-restarted':
-      // ⛔ **This row does NOT mean the work recovered.** `WorkRestartedEvent`'s own docblock is
-      // *"the app being killed while work is in progress"*, `derivePieces` moves the piece to
-      // `stalled`, and the transcript's own words are *"the app restarted while this conversation
-      // still held work"*. ⚠️ *"Came back after a restart"* would put an `observed` chip in front of
-      // a sentence that inverts the fact, which is the exact failure this whole surface is about.
+      // A restart stalls the work; it does not recover it.
       return `The app restarted while ${many(tally.restartedIn.size, 'conversation', 'conversations')} still held work nobody had finished; that work is stalled until somebody drives it.`
     case 'tool-refused':
       return `${many(group.count, 'tool call was', 'tool calls were')} refused — the most recent was ${group.detail ?? 'unnamed'}. How long each is expected to hold: ${eachWord(
         tally.permanences,
-        // ⚑ **`shared/refusals.ts`'s table**, which the renderer's transcript row prints too.
         (word) => (isRailPermanence(word) ? PERMANENCE_SAID[word] : word),
       )}.`
     case 'turn-ended': {
@@ -817,9 +495,7 @@ function sentence(kind: ObservedLineKind, group: Grouped, tally: Tally): string 
     case 'tool-answered':
       return `${many(group.count, 'call to this app’s own tools', 'calls to this app’s own tools')} came back — the most recent was ${group.detail ?? 'unnamed'}.`
   }
-  // ⛔ **No `worker-reported` arm, and its absence is checked by the compiler**: the parameter is
-  // `ObservedLineKind`, so the switch is exhaustive over exactly the kinds that reach it and a
-  // claim's sentence has no way in here at all.
+  // No worker-reported arm: kind is ObservedLineKind, so the switch is exhaustive.
 }
 
 const GAP_WORDS: Readonly<Record<DigestGapKind, (count: number) => string>> = {
@@ -833,43 +509,24 @@ const GAP_WORDS: Readonly<Record<DigestGapKind, (count: number) => string>> = {
     `${many(count, 'refusal names', 'refusals name')} the rail and not what it collided with — the target is not recorded anywhere.`,
   'question-without-work': (count) =>
     `${many(count, 'question does', 'questions do')} not say which piece of work it is about.`,
-  // 🔴 **Its own sentence.** ⛔ The cause is genuinely not known, which is `LedgerWalk.rowsUnread`'s
-  // own rule: *"a COUNT of the rows it is unable to speak for, with the cause still unstated"*.
   'source-unreadable': (count) =>
     `${many(count, 'row', 'rows')} of the record this digest reads could not be read, so part of what happened here is missing from every line above. ⚠️ Nothing records why, and a row this app dropped is a row nothing else here can stand in for.`,
-  // ⚑ **R8 — its own sentence**: a whole conversation's record is not one row.
   'source-skipped': (count) =>
     `${many(count, 'conversation’s record', 'conversations’ records')} could not be read, so part of what happened here is missing from every line above. ⚠️ Nothing records why.`,
   'open-is-not-waiting': (count) =>
     `${many(count, 'request was', 'requests were')} raised here and nothing this digest reads ended one. ⚠️ It does not read a conversation stopping, so *open* means no ending in its vocabulary — never that somebody is still waiting.`,
-  // 🔴 **`open-is-not-waiting` one subject over, and the same honesty.** ⛔ The sentence names the
-  // REASON rather than implying a ledger limit: the rows that stop work being driven name no piece
-  // of work, so the digest counts them and can never say whose work they stopped. ⚑ Which piece
-  // each one stalled is `derivePieces`' answer and it is reached by folding a whole conversation —
-  // not a window — so no reader shaped like this one can produce it.
-  //
-  // ⚑ **`05` rules 2 and 3 — no conversation ends; one that cannot be reopened is replaced**
-  // (`replaced_by`, which stalls what it held `could_not_be_reopened` and names no work either). ⚑
-  // **A restart names its pieces** and is spoken for, so it is not in this sentence.
   'work-without-an-ending': (count) =>
     `${many(count, 'piece of work was', 'pieces of work were')} handed out here and nothing this digest reads says what became of one. ⚠️ A turn ending, a stop and a conversation replaced because it could not be reopened are what leave work undriven, and none of those rows names a piece of work — so this card can count them and never tell you whose work stopped.`,
 }
 
 function gap(kind: DigestGapKind, count: number): DigestGap | null {
-  // ⛔ **A gap with no rows is not drawn**, which is what keeps HO-025 §5.3's *"it should now be
-  // rare"* checkable: a hole that appeared in every window every time would be a design fault
-  // rather than a ledger limit, and this is the line that would make that visible.
   if (count <= 0) return null
   return { kind, says: GAP_WORDS[kind](count), count }
 }
 
 /**
- * The distilled window. ⛔ Pure: same read in, same value out.
- *
- * 🔴 **It takes the WALK rather than its rows**, because a skipped row is a fact about the read and
- * not about anything in it: *"forbid the silent project sentence when an eligible row was
- * skipped"*. ⛔ A fold handed only `walk.rows` could not tell a window that recorded nothing from
- * one whose every row was unparseable — they are the same empty array.
+ * Takes the whole walk so unread rows and skipped conversations reach the gaps; rows alone
+ * could not tell an empty window from an unreadable one.
  */
 export function distil(
   read: LedgerWalk<DigestRow>,
@@ -884,9 +541,7 @@ export function distil(
       observedLine(`observed:${kind}`, kind, group.count, group.at, sentence(kind, group, tally)),
     ]
   })
-  // ⚑ **Observations first, then claims newest-first.** The order of the two blocks is HO-024
-  // §5.1's provenance ordering — what the engine watched outranks what an agent said — and it is
-  // the one ordering decision here that is cited rather than chosen.
+  // Observations first, then claims newest first.
   const claims = [...tally.claims].sort((left, right) => right.at - left.at)
 
   const reported = tally.childMax.size
@@ -899,12 +554,7 @@ export function distil(
   }
 
   const unanswered = [...tally.routed].filter((id) => !tally.ended.has(id)).length
-  // ⛔ **The TRAVELLED set, not every routing.** A permission never travelled and has no piece to
-  // name, so asking *which work* of one would fire this gap on every permission for ever.
   const withoutWork = [...tally.travelled].filter((id) => !tally.questionsNamingWork.has(id)).length
-  // ⛔ **The pieces GIVEN in this window, and only those.** Work handed out before the window is not
-  // counted here: the `carried-in` gap is the one that speaks for it, and counting it twice would
-  // make a hole look bigger than the ledger it was read from.
   const workWithoutAnEnding = [...tally.given.keys()].filter(
     (piece) => !tally.spokenFor.has(piece),
   ).length
@@ -916,13 +566,7 @@ export function distil(
     gap('collision-target', tally.refusals),
     gap('question-without-work', withoutWork),
     gap('open-is-not-waiting', unanswered),
-    // 🔴 **The work this window handed out and could say nothing else about.** ⛔ Subtracted rather
-    // than counted separately, so the `work-not-sent` line VISIBLY takes one off this number: a
-    // fact the card states is not also a fact the card says it cannot state.
     gap('work-without-an-ending', workWithoutAnEnding),
-    // 🔴 **The read's own hole, drawn where every other unknown is drawn.** ⚑ It fits
-    // `DIGEST_GAP_KINDS`' stated rule — *"every member is conditional on rows the window actually
-    // contains, and a window with none shows none"* — because `gap()` refuses a zero.
     gap('source-unreadable', read.rowsUnread),
     gap('source-skipped', read.ledgersSkipped ?? 0),
   ].filter((one): one is DigestGap => one !== null)
@@ -930,11 +574,7 @@ export function distil(
   return { lines: [...observed, ...claims], gaps, fanOut }
 }
 
-/**
- * 🔴 **R8 — {@link distil}, skipping a conversation whose rows the fold cannot take** rather than
- * losing the whole digest. ⚑ Only after the whole fold threw, each conversation's rows are folded
- * alone; one that throws is warned, dropped, and counted on the read handed back.
- */
+/** If distil throws, fold each conversation alone and skip (warn and count) the ones that throw. */
 export function distilSkipping(
   read: LedgerWalk<DigestRow>,
   name: (id: string) => string,
@@ -960,9 +600,7 @@ export function distilSkipping(
     try {
       return { read: kept, distilled: distil(kept, name) }
     } catch (error) {
-      // ⚠️ **A fault only two conversations' rows reproduce together** — no one of them throws
-      // alone, so nothing here can say which. Every conversation in the read is skipped and
-      // counted, and the digest says it could not read them rather than failing.
+      // Still throws with every single culprit removed, so skip and count every conversation.
       const every = new Set(read.rows.map((row) => row.sessionId))
       for (const sessionId of every) {
         if (!skipped.has(sessionId)) skipTheLedger(sessionId, error, undefined)
