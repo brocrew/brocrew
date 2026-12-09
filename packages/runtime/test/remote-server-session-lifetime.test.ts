@@ -2,7 +2,7 @@ import { PassThrough } from 'node:stream'
 import { RemoteLink } from '@brobot2/shared/remote-link'
 import { afterEach, expect, it, vi } from 'vitest'
 import { z } from 'zod'
-import type { AgentToolset } from '../src/agent-tools'
+import { beyondItsRailsOf, type AgentToolset } from '../src/agent-tools'
 import { offerTools } from '../src/remote/tools'
 import { turnOperations } from '../src/remote/server'
 import { createRemoteRuntime } from '../src/remote/runtime'
@@ -193,6 +193,8 @@ it('settles a tool call from a dropped link and sends a new call through the new
   first.close()
   await interrupted
   expect(await tool.call({ path: 'away' })).toMatchObject({ text: /interrupted/i })
+  expect(tool.beyondItsRailsWhen).toBeUndefined()
+  expect(beyondItsRailsOf(tool, { path: 'away' })).toBe('nothing-its-rails-do-not-cover')
 
   const next = peer(turns)
   const reconnected = await createRemoteRuntime('codex', next.client).reconnect(key, offered)
