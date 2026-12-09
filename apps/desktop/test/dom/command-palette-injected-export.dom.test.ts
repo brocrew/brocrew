@@ -2,7 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { defineComponent, h, nextTick, provide } from 'vue'
 import type { ClientSessionApi } from '../../src/shared/client-session-api'
 import type { ExportedSession } from '../../src/shared/runtime-ipc'
-import { createDesktopProviderApi } from '../../src/renderer/src/client-provider/desktop'
+import { desktopClient } from '../lib/desktop-client'
 import { CLIENT_PROVIDERS } from '../../src/renderer/src/client-provider/injection'
 import CommandPalette from '../../src/renderer/src/components/CommandPalette.vue'
 import type { PaletteNavigation } from '../../src/renderer/src/lib/command-palette'
@@ -29,7 +29,7 @@ function fixture(read?: ClientSessionApi['exportSession']) {
   const transport = { exportSession: read }
   // Only export is exercised; other session operations are outside this surface.
   const sessions = vi.fn(() => (read === undefined ? undefined : (transport as ClientSessionApi)))
-  const api = createDesktopProviderApi(
+  const api = desktopClient(
     (): never => {
       throw new Error('No provider read expected')
     },
@@ -131,18 +131,6 @@ it('reports the supplied readable failure without navigation or a window fallbac
   expect(out.navigations).toEqual([])
   expect(out.globalExport).not.toHaveBeenCalled()
 })
-it('mounts without the optional capability and reports absence only on the export gesture', async () => {
-  const out = fixture()
-  expect(out.sessions).not.toHaveBeenCalled()
-  expect(useOverlays().toasts.value).toHaveLength(0)
-  await choose('bundle')
-  expect(useOverlays().toasts.value.at(-1)?.text).toBe(
-    'Nothing was exported: Session export is not available in this window.',
-  )
-  expect(out.navigations).toEqual([])
-  expect(out.globalExport).not.toHaveBeenCalled()
-})
-
 it('keeps the captured client across two gestures while resolving its current lazy supplier', async () => {
   const answer: ExportedSession = {
     kind: 'native',
@@ -178,15 +166,6 @@ it('keeps the captured client across two gestures while resolving its current la
   ])
   expect(out.globalExport).not.toHaveBeenCalled()
   expect(changedGlobal).not.toHaveBeenCalled()
-})
-it('reports an older capability with no export operation through the same absence notification', async () => {
-  const out = fixture()
-  out.sessions.mockReturnValueOnce({} as ClientSessionApi)
-  await choose('native')
-  expect(useOverlays().toasts.value.at(-1)?.text).toBe(
-    'Nothing was exported: Session export is not available in this window.',
-  )
-  expect(out.globalExport).not.toHaveBeenCalled()
 })
 it('preserves a present lazy supplier failure through readableError without failing setup', async () => {
   const out = fixture()

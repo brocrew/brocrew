@@ -3,7 +3,7 @@ import { defineComponent, h, nextTick, provide } from 'vue'
 import type { AdoptionReport, LibraryQuery } from '../../src/shared/runtime-ipc'
 import type { ClientSessionApi } from '../../src/shared/client-session-api'
 import { CLIENT_PROVIDERS } from '../../src/renderer/src/client-provider/injection'
-import { createDesktopProviderApi } from '../../src/renderer/src/client-provider/desktop'
+import { desktopClient } from '../lib/desktop-client'
 import SessionLibrary from '../../src/renderer/src/components/SessionLibrary.vue'
 import { mount, unmountAll } from './harness'
 import { page, REPORT, stub, stubbed } from './library-filter-fixture'
@@ -62,7 +62,7 @@ it('the Library scans through the injected capability and waits for both reads',
       return Promise.resolve(page())
     },
   }
-  const client = createDesktopProviderApi(
+  const client = desktopClient(
     () => {
       throw new Error('no provider read expected')
     },

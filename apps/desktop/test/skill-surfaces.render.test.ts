@@ -2,7 +2,7 @@ import { expect, it, vi } from 'vitest'
 import { createSSRApp, defineComponent, h, provide } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 import { CLIENT_PROVIDERS } from '../src/renderer/src/client-provider/injection'
-import { createDesktopProviderApi } from '../src/renderer/src/client-provider/desktop'
+import { desktopClient } from './lib/desktop-client'
 import ProfileSkills from '../src/renderer/src/components/ProfileSkills.vue'
 import SkillsSection from '../src/renderer/src/components/SkillsSection.vue'
 
@@ -13,7 +13,7 @@ it.each([() => h(ProfileSkills, { profileSlug: 'fern', active: false }), () => h
     const sessions = vi.fn((): never => {
       throw new Error('No session resolution during setup')
     })
-    const api = createDesktopProviderApi(
+    const api = desktopClient(
       (): never => {
         throw new Error('No provider read expected')
       },

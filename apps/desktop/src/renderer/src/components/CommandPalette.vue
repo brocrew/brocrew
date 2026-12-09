@@ -238,10 +238,7 @@ function run(command: SearchRow): void {
  */
 async function runExport(sessionId: string, exportKind: 'native' | 'bundle'): Promise<void> {
   try {
-    const sessions = client.sessions
-    if (typeof sessions?.exportSession !== 'function')
-      throw new Error('Session export is not available in this window.')
-    const written = await sessions.exportSession({ sessionId, exportKind })
+    const written = await client.sessions.exportSession({ sessionId, exportKind })
     overlays.notify(`${written.path} — ${written.note}`)
   } catch (cause) {
     overlays.notify(`Nothing was exported: ${readableError(cause)}`)

@@ -5,7 +5,7 @@ import SideRail from '../../src/renderer/src/components/SideRail.vue'
 import UpdatesMenu from '../../src/renderer/src/components/UpdatesMenu.vue'
 import { provideOverlayLayer } from '../../src/renderer/src/components/OverlayHost.vue'
 import { CLIENT_PROVIDERS } from '../../src/renderer/src/client-provider/injection'
-import { createDesktopProviderApi } from '../../src/renderer/src/client-provider/desktop'
+import { desktopClient } from '../lib/desktop-client'
 import { forgetUpdates } from '../../src/renderer/src/composables/useUpdates'
 import type { UpdateState, UpdatesSnapshot } from '../../src/shared/updates'
 import { mount, unmountAll } from './harness'
@@ -79,9 +79,16 @@ it('uses each injected desktop client’s updates and preserves the method recei
     throw new Error('Unexpected provider read')
   }
   function menuWith(updates: ReturnType<typeof fakeUpdates>) {
+    const base = desktopClient(noProvider, () => undefined)
     const client = {
-      ...createDesktopProviderApi(noProvider, () => undefined),
-      desktop: { updates, chooseCwd: noProvider, chooseBundle: noProvider, getAppInfo: noProvider },
+      ...base,
+      desktop: {
+        ...base.desktop,
+        updates,
+        chooseCwd: noProvider,
+        chooseBundle: noProvider,
+        getAppInfo: noProvider,
+      },
     }
     return mount(
       defineComponent({

@@ -3,7 +3,7 @@ import { defineComponent, h, nextTick, provide, ref } from 'vue'
 import type { ClientSessionApi } from '../../src/shared/client-session-api'
 import type { MessagePathAsk, MessagePathTarget } from '../../src/shared/runtime-ipc'
 import { CLIENT_PROVIDERS, useClientApi } from '../../src/renderer/src/client-provider/injection'
-import { createDesktopProviderApi } from '../../src/renderer/src/client-provider/desktop'
+import { desktopClient } from '../lib/desktop-client'
 import { createMessageLinkResolver } from '../../src/renderer/src/lib/runtime-message-links'
 import MarkdownWords from '../../src/renderer/src/components/MarkdownWords.vue'
 import AttachmentChips from '../../src/renderer/src/components/AttachmentChips.vue'
@@ -64,7 +64,7 @@ it('keeps actual path, attachment and link gestures on the setup-injected client
     },
   }
   const api = {
-    ...createDesktopProviderApi(
+    ...desktopClient(
       (): never => {
         throw new Error('No provider read expected')
       },

@@ -4,7 +4,7 @@ import type { ClientComposerApi } from '../../src/shared/client-composer-api'
 import type { ChosenAttachment, DroppedPathVerdict } from '../../src/shared/runtime-ipc'
 import PromptComposer from '../../src/renderer/src/components/PromptComposer.vue'
 import { CLIENT_PROVIDERS } from '../../src/renderer/src/client-provider/injection'
-import { createDesktopProviderApi } from '../../src/renderer/src/client-provider/desktop'
+import { desktopClient } from '../lib/desktop-client'
 import { createAttachmentBook } from '../../src/renderer/src/lib/drafts'
 import { mount, unmountAll } from './harness'
 
@@ -20,7 +20,7 @@ function screen(composer?: ClientComposerApi) {
       throw new Error('Injected composer must not reach desktop globals')
     },
   })
-  const api = createDesktopProviderApi(
+  const api = desktopClient(
     (): never => {
       throw new Error('No provider read expected')
     },

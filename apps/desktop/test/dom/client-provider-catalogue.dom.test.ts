@@ -6,7 +6,7 @@ import type { Provider, RuntimeBridge } from '../../src/shared/runtime-ipc'
 import { useKeyAsked } from '../../src/renderer/src/composables/useKeyAsked'
 import type { ClientProviderApi } from '../../src/shared/client-provider-api'
 import { CLIENT_PROVIDERS } from '../../src/renderer/src/client-provider/injection'
-import { createDesktopProviderApi } from '../../src/renderer/src/client-provider/desktop'
+import { asClient, desktopClient } from '../lib/desktop-client'
 import { useModelLists } from '../../src/renderer/src/composables/useModelLists'
 import ProvidersScreen from '../../src/renderer/src/components/ProvidersScreen.vue'
 import { providersBridge } from '../../look/fixtures/providers'
@@ -37,7 +37,7 @@ function screen(api: ClientProviderApi, props: ScreenProps = {}) {
   return mount(
     defineComponent({
       setup() {
-        provide(CLIENT_PROVIDERS, api)
+        provide(CLIENT_PROVIDERS, asClient(api))
         return () =>
           h(ProvidersScreen, { capabilities: null, warnings: null, clock: Date.now(), ...props })
       },
@@ -52,7 +52,7 @@ const on = (m: ReturnType<typeof screen>, cy: string): string | null | undefined
   m.q(cy).closest('[data-cy="provider-card"]')?.getAttribute('data-provider')
 
 function client(): ClientProviderApi {
-  return createDesktopProviderApi(
+  return desktopClient(
     () => window.api.runtime,
     () => undefined,
   )

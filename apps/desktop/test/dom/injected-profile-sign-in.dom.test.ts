@@ -3,7 +3,7 @@ import { defineComponent, h, provide } from 'vue'
 import type { ClientProviderApi } from '../../src/shared/client-provider-api'
 import type { AuthState, ProviderSignInResult } from '../../src/shared/runtime-ipc'
 import { CLIENT_PROVIDERS } from '../../src/renderer/src/client-provider/injection'
-import { createDesktopProviderApi } from '../../src/renderer/src/client-provider/desktop'
+import { asClient, desktopClient } from '../lib/desktop-client'
 import {
   forgetProfileSignIns,
   signInFact,
@@ -43,7 +43,7 @@ function client() {
       expect(this).toBe(transport)
     }),
   }
-  const api = createDesktopProviderApi(
+  const api = desktopClient(
     () => transport,
     () => undefined,
   )
@@ -61,7 +61,7 @@ function reader(api: ClientProviderApi, profileId = pair.profileId): ProfileSign
   mount(
     defineComponent({
       setup() {
-        provide(CLIENT_PROVIDERS, api)
+        provide(CLIENT_PROVIDERS, asClient(api))
         return () => h(Child)
       },
     }),

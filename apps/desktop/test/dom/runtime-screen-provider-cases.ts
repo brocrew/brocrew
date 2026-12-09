@@ -6,7 +6,7 @@ import type { ResolvedProviderLaunch } from '../../src/shared/provider-launch'
 import type { ClientProviderApi } from '../../src/shared/client-provider-api'
 import { PROVIDER_DESCRIPTORS, type ProviderDescriptor } from '@brobot2/shared'
 import { CLIENT_PROVIDERS } from '../../src/renderer/src/client-provider/injection'
-import { createDesktopProviderApi } from '../../src/renderer/src/client-provider/desktop'
+import { asClient, desktopClient } from '../lib/desktop-client'
 import { createSessionStore } from '../../src/renderer/src/lib/session-store'
 import { createAgentStore } from '../../src/renderer/src/lib/agent-store'
 import { useProfileSignIn } from '../../src/renderer/src/composables/useProfileSignIn'
@@ -54,7 +54,7 @@ export function registerRootProviderCases(RuntimeScreen: Component) {
         why: 'no-login',
         reason: 'No fictional login.',
       }
-    const api = createDesktopProviderApi(
+    const api = desktopClient(
       () => window.api.runtime,
       () => undefined,
     )
@@ -126,7 +126,7 @@ export function registerRootProviderCases(RuntimeScreen: Component) {
         }),
       },
     }
-    const api = createDesktopProviderApi(
+    const api = desktopClient(
       () => window.api.runtime,
       () => undefined,
     )
@@ -184,7 +184,7 @@ export function registerRootProviderCases(RuntimeScreen: Component) {
     replaceFixtureSessionStore(createSessionStore(window.api.runtime))
     replaceFixtureAgentStore(createAgentStore(window.api.runtime))
     const api: ClientProviderApi = {
-      ...createDesktopProviderApi(
+      ...desktopClient(
         () => window.api.runtime,
         () => undefined,
       ),
@@ -196,7 +196,7 @@ export function registerRootProviderCases(RuntimeScreen: Component) {
     replaceFixtureModelLists(suppliedModelLists(() => api))
     const host = defineComponent({
       setup() {
-        provide(CLIENT_PROVIDERS, api)
+        provide(CLIENT_PROVIDERS, asClient(api))
         return () => h(RuntimeScreen)
       },
     })
@@ -370,7 +370,7 @@ export function registerRootProviderCases(RuntimeScreen: Component) {
       resolveProviderLaunch(input, identity),
     )
     const api: ClientProviderApi = {
-      ...createDesktopProviderApi(
+      ...desktopClient(
         () => window.api.runtime,
         () => undefined,
       ),
@@ -400,7 +400,7 @@ export function registerRootProviderCases(RuntimeScreen: Component) {
     replaceFixtureModelLists(lists)
     const host = defineComponent({
       setup() {
-        provide(CLIENT_PROVIDERS, api)
+        provide(CLIENT_PROVIDERS, asClient(api))
         return () => h(RuntimeScreen)
       },
     })

@@ -397,12 +397,7 @@ const PART_WORD: Record<string, string> = {
             This file holds no conversation this app could read.
           </p>
           <!-- ⛔ No `@decide`, no `@respond`, no composer: there is nothing here that can send. -->
-          <TranscriptView
-            v-if="view === 'transcript'"
-            :items="items"
-            mode="normal"
-            who="sub-agent"
-          />
+          <TranscriptView v-if="view === 'transcript'" :items="items" who="sub-agent" />
           <pre v-else class="view-raw" data-cy="child-work-raw">{{ result.text }}</pre>
         </PaperSheet>
       </div>

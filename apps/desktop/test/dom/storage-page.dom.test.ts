@@ -3,7 +3,7 @@ import { page } from 'vitest/browser'
 import { defineComponent, h, nextTick, provide } from 'vue'
 import StorageSection from '../../src/renderer/src/components/StorageSection.vue'
 import { CLIENT_PROVIDERS } from '../../src/renderer/src/client-provider/injection'
-import { createDesktopProviderApi } from '../../src/renderer/src/client-provider/desktop'
+import { desktopClient } from '../lib/desktop-client'
 import {
   STORAGE_PART_IDS,
   type CacheClearState,
@@ -37,7 +37,7 @@ const directory: StorageDirectory = {
 }
 const settle = (): Promise<void> => settleTicks(nextTick, { timerMs: 0 })
 const rawCall = vi.fn()
-function setup(over: Partial<StorageBridge> = {}, available = true, injected = true) {
+function setup(over: Partial<StorageBridge> = {}, injected = true) {
   const bridge = {
     freeSpace: vi.fn(async () => overview.freeBytes),
     measure: vi.fn(async () => overview),
@@ -71,7 +71,7 @@ function setup(over: Partial<StorageBridge> = {}, available = true, injected = t
         }
       : bridge,
   })
-  const client = createDesktopProviderApi(
+  const client = desktopClient(
     // The section names providers from its client's catalogue; storage still comes only from it.
     () => ({ providerCatalogue: async () => PROVIDER_DESCRIPTORS }) as unknown as RuntimeBridge,
     () => undefined,
@@ -82,7 +82,7 @@ function setup(over: Partial<StorageBridge> = {}, available = true, injected = t
     undefined,
     undefined,
     undefined,
-    () => (available ? bridge : undefined),
+    () => bridge,
   )
   const owner = defineComponent({
     setup() {
@@ -181,16 +181,6 @@ it('shows available space while measuring and replaces it with the completed rea
   expect(m.host.textContent).not.toContain('coming soon')
 })
 
-it('keeps absent injected storage unavailable without reading the raw global or subscribing', async () => {
-  const { m, bridge } = setup({}, false)
-  await settle()
-  expect(m.q('storage-message').textContent).toContain('Storage could not be read.')
-  expect(m.all('storage-loading')).toHaveLength(0)
-  expect(bridge.freeSpace).not.toHaveBeenCalled()
-  expect(bridge.measure).not.toHaveBeenCalled()
-  expect(bridge.watchCacheClear).not.toHaveBeenCalled()
-})
-
 it('uses the default desktop storage capability when there is no ancestor client', async () => {
   const free = deferred<number | null>()
   const { m, bridge } = setup(
@@ -198,7 +188,6 @@ it('uses the default desktop storage capability when there is no ancestor client
       freeSpace: vi.fn(() => free.promise),
       measure: vi.fn(async () => ({ ...overview, freeBytes: null, partial: true })),
     },
-    true,
     false,
   )
   await settle()

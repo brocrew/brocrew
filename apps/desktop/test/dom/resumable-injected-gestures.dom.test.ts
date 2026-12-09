@@ -6,7 +6,7 @@ import type {
   ImportedRecording,
   ResumableSessionInfo,
 } from '../../src/shared/runtime-ipc'
-import { createDesktopProviderApi } from '../../src/renderer/src/client-provider/desktop'
+import { desktopClient } from '../lib/desktop-client'
 import { CLIENT_PROVIDERS } from '../../src/renderer/src/client-provider/injection'
 import SessionLibrary from '../../src/renderer/src/components/SessionLibrary.vue'
 import { mount, unmountAll } from './harness'
@@ -87,7 +87,7 @@ function surface() {
   }
   // This surface exercises the listed reads and two gestures only.
   const supplier = vi.fn(() => transport as unknown as ClientSessionApi | undefined)
-  const api = createDesktopProviderApi(
+  const api = desktopClient(
     () => ({ providerCatalogue: async () => [] }) as unknown as typeof window.api.runtime,
     () => undefined,
     () => undefined,

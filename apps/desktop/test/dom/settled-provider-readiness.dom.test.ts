@@ -7,7 +7,7 @@ import type { ModelList } from '../../src/shared/model-choice-contracts'
 import type { ProviderLaunchChoices } from '../../src/shared/provider-launch'
 import { providerLaunchChoices } from '../../src/main/models/launch'
 import { createModelLists } from '../lib/model-lists-fixture'
-import { createDesktopProviderApi } from '../../src/renderer/src/client-provider/desktop'
+import { desktopClient } from '../lib/desktop-client'
 import { CLIENT_PROVIDERS } from '../../src/renderer/src/client-provider/injection'
 import { NO_LAUNCH_CHOICES } from '../../src/renderer/src/lib/launch-choices'
 import { createAttachmentBook, NEW_CONVERSATION } from '../../src/renderer/src/lib/drafts'
@@ -49,7 +49,7 @@ it.each(['unknown auth', 'refused catalogue', 'rejected read', 'omitted reason']
         }),
     )
     const api = {
-      ...createDesktopProviderApi(
+      ...desktopClient(
         () => window.api.runtime,
         () => undefined,
       ),

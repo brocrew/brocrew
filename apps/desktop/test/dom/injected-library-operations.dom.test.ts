@@ -8,13 +8,13 @@ import type {
   RebuiltLedger,
 } from '../../src/shared/runtime-ipc'
 import { CLIENT_PROVIDERS } from '../../src/renderer/src/client-provider/injection'
-import { createDesktopProviderApi } from '../../src/renderer/src/client-provider/desktop'
+import { desktopClient } from '../lib/desktop-client'
 import SessionLibrary from '../../src/renderer/src/components/SessionLibrary.vue'
 import { mount, unmountAll } from './harness'
 import { page, stub, stubbed } from './library-filter-fixture'
 import { deferred } from '../helpers/test-timing'
 
-function open(available = true) {
+function open() {
   let lookupFailure: Error | undefined
   stub()
   const raw = {
@@ -47,7 +47,7 @@ function open(available = true) {
       return Promise.resolve({ outcome: 'stopped', status: null })
     }),
   }
-  const client = createDesktopProviderApi(
+  const client = desktopClient(
     () => {
       throw new Error('unexpected provider call')
     },
@@ -55,7 +55,7 @@ function open(available = true) {
     () => undefined,
     () => {
       if (lookupFailure) throw lookupFailure
-      return available ? (sessions as unknown as ClientSessionApi) : undefined
+      return sessions as unknown as ClientSessionApi
     },
   )
   const root = defineComponent({
@@ -69,9 +69,6 @@ function open(available = true) {
     view,
     sessions,
     raw,
-    setAvailable(value: boolean) {
-      available = value
-    },
     failLookup(cause: Error) {
       lookupFailure = cause
     },
@@ -215,16 +212,6 @@ it('shows injected import and rebuild failures without refreshing or falling bac
   expect(raw.listLibrary).not.toHaveBeenCalled()
 })
 
-it('renders missing injected sessions as the existing read error without a mount failure or raw fallback', async () => {
-  const logged = watchTheLog()
-  const { view, raw } = open(false)
-  await ready()
-  expect(view.all('library-error')).toHaveLength(1)
-  expect(view.q('library-error').textContent?.toLowerCase()).not.toContain('unavailable')
-  expect(logged()).toContainEqual(expect.stringContaining('unavailable'))
-  expect(raw.listLibrary).not.toHaveBeenCalled()
-})
-
 it.each(['read', 'import', 'rebuild'] as const)(
   'preserves a supplied capability getter failure for %s',
   async (operation) => {
@@ -248,26 +235,6 @@ it.each(['read', 'import', 'rebuild'] as const)(
       )
       expect((view.q(`library-${operation}-${id}`) as HTMLButtonElement).disabled).toBe(false)
     }
-    expect(sessions.listLibrary).toHaveBeenCalledTimes(1)
-    expect(sessions.importUserHomeSession).not.toHaveBeenCalled()
-    expect(sessions.rebuildLedger).not.toHaveBeenCalled()
-    expect(raw.listLibrary).not.toHaveBeenCalled()
-    expect(raw.importUserHomeSession).not.toHaveBeenCalled()
-    expect(raw.rebuildLedger).not.toHaveBeenCalled()
-  },
-)
-
-it.each(['import', 'rebuild'] as const)(
-  'reports unavailable sessions during %s through its existing row failure',
-  async (operation) => {
-    const { view, sessions, raw, setAvailable } = open()
-    await ready()
-    setAvailable(false)
-    const id = operation === 'import' ? 'claude:unimported' : 'codex:behind'
-    view.q(`library-${operation}-${id}`).click()
-    await ready()
-    expect(view.q(`library-outcome-${id}`).textContent?.toLowerCase()).toContain('unavailable')
-    expect((view.q(`library-${operation}-${id}`) as HTMLButtonElement).disabled).toBe(false)
     expect(sessions.listLibrary).toHaveBeenCalledTimes(1)
     expect(sessions.importUserHomeSession).not.toHaveBeenCalled()
     expect(sessions.rebuildLedger).not.toHaveBeenCalled()

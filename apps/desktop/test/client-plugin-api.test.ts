@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest'
 import type { PluginsClient, PluginSettingsReply } from '../src/shared/plugin-settings'
-import { createDesktopProviderApi } from '../src/renderer/src/client-provider/desktop'
+import { desktopClient } from './lib/desktop-client'
 
 it('exposes plugin requests lazily with their receiver, promise, native error and disposers intact', async () => {
   const failure = new Error('Fictional plugin host is busy')
@@ -20,7 +20,7 @@ it('exposes plugin requests lazily with their receiver, promise, native error an
   const provider = vi.fn((): never => {
     throw new Error('No provider read expected')
   })
-  const api = createDesktopProviderApi(
+  const api = desktopClient(
     provider,
     () => undefined,
     () => undefined,
@@ -43,7 +43,7 @@ it('exposes plugin requests lazily with their receiver, promise, native error an
 
 it('keeps an absent plugin capability absent without resolving another transport', () => {
   const plugins = vi.fn(() => undefined)
-  const api = createDesktopProviderApi(
+  const api = desktopClient(
     (): never => {
       throw new Error('No provider read expected')
     },

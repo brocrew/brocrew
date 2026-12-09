@@ -4,7 +4,7 @@ import { renderToString } from 'vue/server-renderer'
 import type { ClientSessionApi } from '../src/shared/client-session-api'
 import type { ClientApi } from '../src/shared/client-api'
 import type { MessagePath, MessagePathAsk, MessagePathTarget } from '../src/shared/runtime-ipc'
-import { createDesktopProviderApi } from '../src/renderer/src/client-provider/desktop'
+import { desktopClient } from './lib/desktop-client'
 import { desktopProviderApi } from '../src/renderer/src/client-provider/window'
 import { CLIENT_PROVIDERS } from '../src/renderer/src/client-provider/injection'
 import {
@@ -33,21 +33,23 @@ const unavailable = {
   opens: null,
 } as const
 
-type Operations = Pick<
-  ClientSessionApi,
-  'resolveMessagePaths' | 'revealMessagePath' | 'openMessagePath' | 'resolveLink'
+type Operations = Partial<
+  Pick<
+    ClientSessionApi,
+    'resolveMessagePaths' | 'revealMessagePath' | 'openMessagePath' | 'resolveLink'
+  >
 >
 
 function client(operations?: Operations): ClientApi {
   return {
-    ...createDesktopProviderApi(
+    ...desktopClient(
       (): never => {
         throw new Error('Unexpected provider read')
       },
       () => undefined,
     ),
     // This stand-in exercises only message operations; the session-store methods are not called.
-    sessions: operations as ClientSessionApi | undefined,
+    sessions: operations as unknown as ClientSessionApi,
   }
 }
 
@@ -91,7 +93,7 @@ describe('captured message path and link calls', () => {
       },
     }
     const supplied = vi.fn(() => native as unknown as ClientSessionApi)
-    const api = createDesktopProviderApi(
+    const api = desktopClient(
       (): never => {
         throw failure
       },
@@ -121,10 +123,6 @@ describe('captured message path and link calls', () => {
     expect(
       runtimePathCalls({ revealMessagePath: async () => ({ ok: true, path: 'x' }) }),
     ).toBeNull()
-    await expect(createMessageLinkResolver(undefined)('W1')).rejects.toThrow(
-      'Link resolver unavailable',
-    )
-    await expect(createMessageLinkResolver({})('W1')).rejects.toThrow('Link resolver unavailable')
     const html = await inSetup(client(), () =>
       h(MarkdownWords, { text: 'Read src/file.md', sessionId: 'one' }),
     )
@@ -162,7 +160,7 @@ describe('captured message path and link calls', () => {
     })
     await renderToString(createSSRApp(Parent))
     expect(asks).toEqual([])
-    api.sessions = undefined
+    Object.assign(api, { sessions: undefined })
     const one = paths.value!
     one.ask(['a.md', 'a.md', '', 'x'.repeat(100_000)])
     one.ask(['a.md'])

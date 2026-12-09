@@ -5,7 +5,7 @@ import { PROVIDER_DESCRIPTORS } from '@brobot2/shared'
 import type { Provider } from '../../src/shared/runtime-ipc'
 import type { ModelList } from '../../src/shared/model-choice-contracts'
 import { CLIENT_PROVIDERS } from '../../src/renderer/src/client-provider/injection'
-import { createDesktopProviderApi } from '../../src/renderer/src/client-provider/desktop'
+import { desktopClient } from '../lib/desktop-client'
 import ModelPicker from '../../src/renderer/src/components/ModelPicker.vue'
 import { launchFacts, resolveProviderLaunch } from '../lib/provider-launch-fixture'
 import { mount, unmountAll } from './harness'
@@ -44,7 +44,7 @@ function picker(
   const catalogue = vi.fn(readCatalogue)
   const add = vi.fn(async () => [])
   const selected = {
-    ...createDesktopProviderApi(
+    ...desktopClient(
       (): never => {
         throw new Error('Unexpected provider operation')
       },

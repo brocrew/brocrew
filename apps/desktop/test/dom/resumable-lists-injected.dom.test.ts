@@ -2,7 +2,7 @@ import { PROVIDER_DESCRIPTORS } from '@brobot2/shared'
 import { afterEach, expect, it, vi } from 'vitest'
 import { defineComponent, h, nextTick, provide } from 'vue'
 import type { ResumableSessionInfo, UnresumableSessionInfo } from '../../src/shared/runtime-ipc'
-import { createDesktopProviderApi } from '../../src/renderer/src/client-provider/desktop'
+import { asClient, desktopClient } from '../lib/desktop-client'
 import { CLIENT_PROVIDERS } from '../../src/renderer/src/client-provider/injection'
 import SideRail from '../../src/renderer/src/components/SideRail.vue'
 import { mount, unmountAll } from './harness'
@@ -86,7 +86,7 @@ function screen() {
     return capability
   })
   const client = {
-    ...createDesktopProviderApi(
+    ...desktopClient(
       () => window.api.runtime,
       () => undefined,
     ),
@@ -99,7 +99,7 @@ function screen() {
   const m = mount(
     defineComponent({
       setup() {
-        provide(CLIENT_PROVIDERS, client)
+        provide(CLIENT_PROVIDERS, asClient(client))
         return () =>
           h(SideRail, {
             open: [],

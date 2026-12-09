@@ -8,7 +8,7 @@ import type {
 } from '../../src/shared/plugin-settings'
 import { PLUGIN_SETTINGS_CHANNEL } from '../../src/shared/plugin-settings-channels'
 import { pluginsBridge } from '../../src/preload/plugins'
-import { createDesktopProviderApi } from '../../src/renderer/src/client-provider/desktop'
+import { desktopClient } from '../lib/desktop-client'
 import { CLIENT_PROVIDERS } from '../../src/renderer/src/client-provider/injection'
 import PluginsSection from '../../src/renderer/src/components/PluginsSection.vue'
 import { mount, unmountAll } from './harness'
@@ -28,7 +28,7 @@ const card: PluginCard = {
   },
 }
 function screen(plugins?: PluginsClient, override?: PluginsClient) {
-  const api = createDesktopProviderApi(
+  const api = desktopClient(
     (): never => {
       throw new Error('No provider read expected')
     },

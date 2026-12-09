@@ -3,7 +3,7 @@ import { settleTicks } from '../helpers/test-timing'
 import { nextTick } from 'vue'
 import { providerDescriptor } from '@brobot2/shared'
 import type { ProviderSetup, RuntimeBridge } from '../../src/shared/runtime-ipc'
-import { createDesktopProviderApi } from '../../src/renderer/src/client-provider/desktop'
+import { desktopClient } from '../lib/desktop-client'
 import { forgetProfileSignIns } from '../../src/renderer/src/composables/useProfileSignIn'
 import ProvidersScreen from '../../src/renderer/src/components/ProvidersScreen.vue'
 import ProviderSetupAtLaunch from '../../src/renderer/src/components/ProviderSetupAtLaunch.vue'
@@ -54,7 +54,7 @@ function fixture() {
     reason: 'Fern supplied missing login.',
   })
   const api = {
-    ...createDesktopProviderApi(
+    ...desktopClient(
       () => raw,
       () => undefined,
     ),

@@ -8,7 +8,7 @@ import type { RuntimeBridge } from '../../src/shared/runtime-ipc'
 import { DEFAULT_PROFILE_ID } from '../../src/shared/runtime-ipc'
 import { theList } from '../../src/shared/model-choice'
 import { CLIENT_PROVIDERS } from '../../src/renderer/src/client-provider/injection'
-import { createDesktopProviderApi } from '../../src/renderer/src/client-provider/desktop'
+import { asClient, desktopClient } from '../lib/desktop-client'
 import { createModelLists } from '../lib/model-lists-fixture'
 import { createAgentStore } from '../../src/renderer/src/lib/agent-store'
 import { NO_LAUNCH_CHOICES, type LaunchChoices } from '../../src/renderer/src/lib/launch-choices'
@@ -27,7 +27,7 @@ providerLaunchFixture()
 
 async function fixture(provider: Provider) {
   const runtime = window.api.runtime
-  const local = createDesktopProviderApi(
+  const local = desktopClient(
     () => runtime,
     () => undefined,
   )
@@ -111,7 +111,7 @@ for (const provider of ['claude', 'codex'] as const) {
     const handing = createAttachmentBook().handing(draftKey('fictional-connection-launch'))
     const frame = defineComponent({
       setup() {
-        provide(CLIENT_PROVIDERS, out.api)
+        provide(CLIENT_PROVIDERS, asClient(out.api))
         return () =>
           h(NewConversation, {
             choices: choices.value,
@@ -173,7 +173,7 @@ for (const provider of ['claude', 'codex'] as const) {
     const started = vi.fn()
     const frame = defineComponent({
       setup() {
-        provide(CLIENT_PROVIDERS, out.api)
+        provide(CLIENT_PROVIDERS, asClient(out.api))
         return () =>
           h(TeamLauncherFixture, {
             profileSlug: 'fern',
@@ -219,7 +219,7 @@ for (const provider of ['claude', 'codex'] as const) {
     })
     const frame = defineComponent({
       setup() {
-        provide(CLIENT_PROVIDERS, out.api)
+        provide(CLIENT_PROVIDERS, asClient(out.api))
         return () =>
           h(AgentModelChoice, {
             profileSlug: 'fern',

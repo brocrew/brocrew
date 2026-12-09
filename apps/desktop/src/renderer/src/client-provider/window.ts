@@ -6,7 +6,7 @@ export const desktopProviderApi = createDesktopProviderApi(
   () => window.api?.providerSetup,
   () => window.api?.recoveryRetention,
   () => globalThis.window?.api?.runtime,
-  () => (typeof window === 'undefined' ? undefined : window.api),
+  () => globalThis.window?.api,
   () => window.api?.plugins,
   () => globalThis.window?.api?.logging,
   () => globalThis.window?.api?.dockLabel,

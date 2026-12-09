@@ -21,9 +21,7 @@ const textOf = (skill: SharedSkill) =>
   skill.body.replace(/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/, '').trim()
 function callSkills(): SkillsWindow {
   const sessions = client.sessions
-  const call = sessions?.skills
-  if (!call) throw new Error('Skills could not be read.')
-  return call.bind(sessions)
+  return sessions.skills.bind(sessions)
 }
 async function refresh(): Promise<void> {
   const turn = ++serial

@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
 import { defineComponent, h, nextTick, provide } from 'vue'
 import { PROVIDER_DESCRIPTORS } from '@brobot2/shared'
-import { createDesktopProviderApi } from '../../src/renderer/src/client-provider/desktop'
+import { desktopClient } from '../lib/desktop-client'
 import { CLIENT_PROVIDERS } from '../../src/renderer/src/client-provider/injection'
 import { providerConnectionFixtures, providersBridge } from '../../look/fixtures/providers'
 import AppTitleBar from '../../src/renderer/src/components/AppTitleBar.vue'
@@ -308,7 +308,7 @@ async function namedTitle(name: string, delayed = false) {
       }))
     }),
   }
-  const api = createDesktopProviderApi(
+  const api = desktopClient(
     () => runtime,
     () => undefined,
   )

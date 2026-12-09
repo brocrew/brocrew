@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, h, nextTick, provide } from 'vue'
 import { PROVIDER_DESCRIPTORS } from '@brobot2/shared'
 import { CLIENT_PROVIDERS } from '../../src/renderer/src/client-provider/injection'
-import { createDesktopProviderApi } from '../../src/renderer/src/client-provider/desktop'
+import { desktopClient } from '../lib/desktop-client'
 import ModelPicker from '../../src/renderer/src/components/ModelPicker.vue'
 
 import type { RuntimeBridge } from '../../src/shared/runtime-ipc'
@@ -46,7 +46,7 @@ function picker() {
   } satisfies Pick<RuntimeBridge, 'modelList' | 'addHandAddedModel' | 'deleteHandAddedModel'>
   const take = vi.fn(async (): Promise<string | null> => null)
   const selected = {
-    ...createDesktopProviderApi(
+    ...desktopClient(
       (): never => {
         throw new Error('Unexpected provider operation')
       },

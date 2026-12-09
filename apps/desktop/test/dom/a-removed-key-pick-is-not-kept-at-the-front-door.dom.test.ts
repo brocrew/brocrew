@@ -5,7 +5,7 @@ import type { ClientProviderApi } from '../../src/shared/client-provider-api'
 import type { ProviderLaunchChoices } from '../../src/shared/provider-launch'
 import { DEFAULT_PROFILE_ID } from '../../src/shared/runtime-ipc'
 import { CLIENT_PROVIDERS } from '../../src/renderer/src/client-provider/injection'
-import { createDesktopProviderApi } from '../../src/renderer/src/client-provider/desktop'
+import { asClient, desktopClient } from '../lib/desktop-client'
 import { createModelLists } from '../lib/model-lists-fixture'
 import { createAttachmentBook, draftKey } from '../../src/renderer/src/lib/drafts'
 import { NO_LAUNCH_CHOICES, type LaunchChoices } from '../../src/renderer/src/lib/launch-choices'
@@ -74,7 +74,7 @@ async function frontDoor(
 ) {
   const runtime = window.api.runtime
   const api: ClientProviderApi = {
-    ...createDesktopProviderApi(
+    ...desktopClient(
       () => runtime,
       () => undefined,
     ),
@@ -98,7 +98,7 @@ async function frontDoor(
   mount(
     defineComponent({
       setup() {
-        provide(CLIENT_PROVIDERS, api)
+        provide(CLIENT_PROVIDERS, asClient(api))
         return () =>
           h(NewConversation, {
             choices: choices.value,
@@ -205,7 +205,7 @@ async function aDoorWithItsDefaultGone(
   const runtime = window.api.runtime
   const reading = { fails: false }
   const api: ClientProviderApi = {
-    ...createDesktopProviderApi(
+    ...desktopClient(
       () => runtime,
       () => undefined,
     ),
@@ -224,7 +224,7 @@ async function aDoorWithItsDefaultGone(
   const m = mount(
     defineComponent({
       setup() {
-        provide(CLIENT_PROVIDERS, api)
+        provide(CLIENT_PROVIDERS, asClient(api))
         return () =>
           h(NewConversation, {
             choices: choices.value,
@@ -322,7 +322,7 @@ it.each(['pending', 'settled', 'no spare', 'ready'] as const)(
     let finishCodex!: () => void
     const codexRead = new Promise<void>((resolve) => (finishCodex = resolve))
     const api: ClientProviderApi = {
-      ...createDesktopProviderApi(
+      ...desktopClient(
         () => runtime,
         () => undefined,
       ),
@@ -354,7 +354,7 @@ it.each(['pending', 'settled', 'no spare', 'ready'] as const)(
     const m = mount(
       defineComponent({
         setup() {
-          provide(CLIENT_PROVIDERS, api)
+          provide(CLIENT_PROVIDERS, asClient(api))
           return () =>
             h(NewConversation, {
               team: { profileId: 'fictional-fern', name: 'Fern' },

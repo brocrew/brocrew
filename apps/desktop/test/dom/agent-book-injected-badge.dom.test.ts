@@ -3,7 +3,7 @@ import { defineComponent, h, nextTick, onErrorCaptured, provide, reactive, shall
 import type { ClientSessionApi } from '../../src/shared/client-session-api'
 import type { InstructionUnread } from '../../src/shared/own-instructions'
 import type { RuntimeBridge, RuntimeChangeMessage } from '../../src/shared/runtime-ipc'
-import { createDesktopProviderApi } from '../../src/renderer/src/client-provider/desktop'
+import { desktopClient } from '../lib/desktop-client'
 import { CLIENT_PROVIDERS } from '../../src/renderer/src/client-provider/injection'
 import AgentBookButton from '../../src/renderer/src/components/AgentBookButton.vue'
 import { mount, unmountAll } from './harness'
@@ -53,7 +53,7 @@ function badge(over: { sessions?: BookBridge; absent?: boolean; noNotes?: boolea
   const supplier = vi.fn(
     () => (current.value ?? capability) as unknown as ClientSessionApi | undefined,
   )
-  const api = createDesktopProviderApi(
+  const api = desktopClient(
     (): never => {
       throw new Error('No provider reads expected')
     },

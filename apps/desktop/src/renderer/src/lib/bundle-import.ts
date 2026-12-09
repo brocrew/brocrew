@@ -27,10 +27,7 @@ export function useBundleImport(client: Pick<ClientApi, 'sessions'>, load: () =>
     const outcome = ref<ImportedBundle | null>(null)
     currentRestore.value = { outcome }
     try {
-      const sessions = client.sessions
-      const importBundleFile = sessions?.importBundleFile
-      if (!sessions || !importBundleFile) throw new Error('Session library is unavailable')
-      const result = await importBundleFile.call(sessions, { path })
+      const result = await client.sessions.importBundleFile({ path })
       outcome.value = result
       // Only on success: a refusal changed nothing, and re-reading two thousand rows to prove it
       // would be work with no answer in it.

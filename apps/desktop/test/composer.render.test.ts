@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { createSSRApp, h } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 import { CLIENT_PROVIDERS } from '../src/renderer/src/client-provider/injection'
-import { createDesktopProviderApi } from '../src/renderer/src/client-provider/desktop'
+import { desktopClient } from './lib/desktop-client'
 import type { ClientComposerApi } from '../src/shared/client-composer-api'
 import PromptComposer, {
   canSend,
@@ -52,7 +52,7 @@ const render = (props: Record<string, unknown>): Promise<string> => {
       render: () => h(PromptComposer as never, { ...rest, handing: book.handing('session:alpha') }),
     }).provide(
       CLIENT_PROVIDERS,
-      createDesktopProviderApi(
+      desktopClient(
         unused,
         () => undefined,
         undefined,

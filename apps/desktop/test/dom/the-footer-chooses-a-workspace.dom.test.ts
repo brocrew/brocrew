@@ -1,7 +1,7 @@
 import { defineComponent, h, nextTick, provide } from 'vue'
 import { settleTicks } from '../helpers/test-timing'
 import { CLIENT_PROVIDERS } from '../../src/renderer/src/client-provider/injection'
-import { createDesktopProviderApi } from '../../src/renderer/src/client-provider/desktop'
+import { desktopClient } from '../lib/desktop-client'
 import type { WorkspacesClient } from '../../src/shared/workspaces'
 import type { StorageBridge } from '../../src/shared/storage'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -118,9 +118,9 @@ const settle = (): Promise<void> => settleTicks(nextTick, { rounds: 3, timerMs: 
 const text = (element: Element | null): string =>
   element?.textContent?.replace(/\s+/g, ' ').trim() ?? ''
 
-async function section(rows?: WorkspaceRow[], available = true) {
+async function section(rows?: WorkspaceRow[]) {
   const fake = fakeWorkspaces(rows)
-  let current: WorkspacesClient | undefined = available ? fake : undefined
+  let current: WorkspacesClient = fake
   const reveal = vi.fn<StorageBridge['reveal']>(async function (this: StorageBridge) {
     expect(this).toBe(storage)
     return { ok: true }
@@ -128,7 +128,7 @@ async function section(rows?: WorkspaceRow[], available = true) {
   const unusedStorage = (): never => {
     throw new Error('Only workspace reveal is used')
   }
-  let storage: StorageBridge | undefined = {
+  const storage: StorageBridge = {
     reveal,
     freeSpace: unusedStorage,
     measure: unusedStorage,
@@ -143,7 +143,7 @@ async function section(rows?: WorkspaceRow[], available = true) {
   }
   api().api!.workspaces = Object.fromEntries(Object.keys(fake).map((key) => [key, wrong]))
   api().api!.storage = { reveal: wrong }
-  const client = createDesktopProviderApi(
+  const client = desktopClient(
     wrong,
     () => undefined,
     undefined,
@@ -164,16 +164,13 @@ async function section(rows?: WorkspaceRow[], available = true) {
   })
   const m = mount(owner, {}, { width: 300, height: 500 })
   await settle()
-  if (available) expect(fake.list.mock.contexts[0]).toBe(fake)
+  expect(fake.list.mock.contexts[0]).toBe(fake)
   return {
     m,
     fake,
     reveal,
-    replace: (next?: WorkspacesClient) => {
+    replace: (next: WorkspacesClient) => {
       current = next
-    },
-    removeStorage: () => {
-      storage = undefined
     },
   }
 }
@@ -600,12 +597,6 @@ describe('A3 · only from the footer', () => {
 })
 
 describe('injected workspace capabilities', () => {
-  it('hides the section when the ancestor has no workspace capability', async () => {
-    const { m, fake } = await section(undefined, false)
-    expect(m.all('workspaces')).toHaveLength(0)
-    expect(fake.list).not.toHaveBeenCalled()
-  })
-
   it('looks up the current capability for actions and the following refresh', async () => {
     const { m, fake, replace } = await section()
     const next = {
@@ -624,30 +615,14 @@ describe('injected workspace capabilities', () => {
     expect(text(m.q('workspaces-said'))).toBe('Changed client')
   })
 
-  it('keeps an absent current bridge absent while retaining the setup visibility snapshot', async () => {
-    const { m, fake, replace } = await section()
-    replace()
-    await selectActions(m, 'other')
-    m.q('workspace-open-selected').click()
-    await settle()
-    expect(fake.open).not.toHaveBeenCalled()
-    expect(m.all('workspaces')).toHaveLength(1)
-    expect(fake.list).toHaveBeenCalledTimes(1)
-  })
-
   it('reveals through injected storage and keeps its result words', async () => {
-    const { m, reveal, removeStorage } = await section()
+    const { m, reveal } = await section()
     await selectActions(m, 'current')
     reveal.mockResolvedValueOnce({ ok: false, error: 'busy' })
     m.q('workspace-reveal').click()
     await settle()
     expect(reveal).toHaveBeenCalledWith()
     expect(text(m.q('workspaces-said'))).toBe('Storage is busy. Try again in a moment.')
-    removeStorage()
-    m.q('workspace-reveal').click()
-    await settle()
-    expect(reveal).toHaveBeenCalledTimes(1)
-    expect(text(m.q('workspaces-said'))).toBe('Storage could not be read. Try again.')
   })
 
   it('settles a delayed open after unmount using the selected client only', async () => {

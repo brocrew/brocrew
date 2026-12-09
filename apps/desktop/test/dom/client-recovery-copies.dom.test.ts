@@ -7,7 +7,7 @@ import type {
 } from '../../src/shared/recovery-retention'
 import RecoveryCopiesSection from '../../src/renderer/src/components/RecoveryCopiesSection.vue'
 import { CLIENT_PROVIDERS } from '../../src/renderer/src/client-provider/injection'
-import { createDesktopProviderApi } from '../../src/renderer/src/client-provider/desktop'
+import { desktopClient } from '../lib/desktop-client'
 import { mount, unmountAll } from './harness'
 
 const copy: RetainedRecoveryCopy = { id: 'fern-copy', bytes: 2_500_000_000, appVersion: '0.0.7' }
@@ -15,7 +15,7 @@ const runtime = (): never => {
   throw new Error('Recovery must not call provider transport')
 }
 function screen(recovery?: RecoveryRetentionClient) {
-  const api: ClientApi = createDesktopProviderApi(
+  const api: ClientApi = desktopClient(
     runtime,
     () => undefined,
     () => recovery,

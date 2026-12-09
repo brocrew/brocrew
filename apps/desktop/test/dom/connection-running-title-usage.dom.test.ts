@@ -5,7 +5,7 @@ import type { Provider, ProviderConnection } from '@brobot2/shared'
 import type { ProviderUsageReading, RuntimeBridge } from '../../src/shared/runtime-ipc'
 import type { ClientApi } from '../../src/shared/client-api'
 import { CLIENT_PROVIDERS } from '../../src/renderer/src/client-provider/injection'
-import { createDesktopProviderApi } from '../../src/renderer/src/client-provider/desktop'
+import { desktopClient } from '../lib/desktop-client'
 import AppTitleBar from '../../src/renderer/src/components/AppTitleBar.vue'
 import { railFacts, screenFacts } from '../../src/renderer/src/composables/useWhoCalledWhom'
 import { providersBridge, providerConnectionFixtures } from '../../look/fixtures/providers'
@@ -542,7 +542,7 @@ it.each(['claude', 'codex'] as const)(
       return Promise.resolve(answer)
     })
     const listeners = new Set<Parameters<RuntimeBridge['onProvidersChanged']>[0]>()
-    const client = createDesktopProviderApi(
+    const client = desktopClient(
       () => window.api.runtime,
       () => window.api?.providerSetup,
     )

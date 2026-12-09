@@ -87,16 +87,11 @@ export type ClientSessionApi = Pick<
   | 'whatIsBeingDone'
   | 'whoCalledWhom'
   | 'workGivenBy'
-> &
-  Partial<
-    Pick<
-      RuntimeBridge,
-      | 'resolveMessagePaths'
-      | 'revealMessagePath'
-      | 'openMessagePath'
-      | 'resolveLink'
-      | 'listRecentConversations'
-      | 'whatThisAgentWasGiven'
-      | 'whatTheModelGot'
-    >
-  >
+  | 'resolveMessagePaths'
+  | 'revealMessagePath'
+  | 'openMessagePath'
+  | 'resolveLink'
+  | 'listRecentConversations'
+  | 'whatThisAgentWasGiven'
+  | 'whatTheModelGot'
+>

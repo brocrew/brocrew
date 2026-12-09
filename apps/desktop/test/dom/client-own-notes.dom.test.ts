@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, h, nextTick, provide, ref, shallowRef } from 'vue'
 import OwnNotes from '../../src/renderer/src/components/OwnNotes.vue'
 import { CLIENT_PROVIDERS } from '../../src/renderer/src/client-provider/injection'
-import { createDesktopProviderApi } from '../../src/renderer/src/client-provider/desktop'
+import { desktopClient } from '../lib/desktop-client'
 import type { ClientSessionApi } from '../../src/shared/client-session-api'
 import type { OwnNotesReading, OwnNotesVersion } from '../../src/shared/own-notes'
 import type { RuntimeBridge } from '../../src/shared/runtime-ipc'
@@ -76,7 +76,7 @@ function screen(
   sessions: () => ClientSessionApi | undefined,
   props: () => { profileSlug: string; active: boolean },
 ) {
-  const client = createDesktopProviderApi(
+  const client = desktopClient(
     (): never => {
       throw new Error('Unexpected provider operation')
     },

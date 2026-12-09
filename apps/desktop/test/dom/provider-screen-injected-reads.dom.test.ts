@@ -6,7 +6,7 @@ import type { ConnectionView } from '../../src/shared/connection-views'
 import { connectionKindFixtures } from '../../look/fixtures/connection-reads'
 import type { ClientApi } from '../../src/shared/client-api'
 import type { ApiKeyStatus, Provider, ProviderVersion } from '../../src/shared/runtime-ipc'
-import { createDesktopProviderApi } from '../../src/renderer/src/client-provider/desktop'
+import { desktopClient } from '../lib/desktop-client'
 import { forgetProfileSignIns } from '../../src/renderer/src/composables/useProfileSignIn'
 import ProvidersScreen from '../../src/renderer/src/components/ProvidersScreen.vue'
 import ProviderConnections from '../../src/renderer/src/components/ProviderConnections.vue'
@@ -69,7 +69,7 @@ function fixture() {
   const off = vi.fn()
   const usageOff = vi.fn()
   const api = {
-    ...createDesktopProviderApi(
+    ...desktopClient(
       (): never => {
         throw new Error('Unexpected transport read')
       },

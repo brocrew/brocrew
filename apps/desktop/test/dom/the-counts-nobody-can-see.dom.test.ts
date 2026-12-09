@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, h, nextTick, provide } from 'vue'
 import { PROVIDER_DESCRIPTORS } from '@brobot2/shared'
-import { createDesktopProviderApi } from '../../src/renderer/src/client-provider/desktop'
+import { desktopClient } from '../lib/desktop-client'
 import { CLIENT_PROVIDERS } from '../../src/renderer/src/client-provider/injection'
 import { providersBridge } from '../../look/fixtures/providers'
 import SideRail from '../../src/renderer/src/components/SideRail.vue'
@@ -191,7 +191,7 @@ async function namedRail(name: string, late = false) {
       return late ? held : providers
     }),
   }
-  const client = createDesktopProviderApi(
+  const client = desktopClient(
     () => runtime,
     () => undefined,
     () => undefined,

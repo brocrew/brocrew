@@ -3,7 +3,7 @@ import { defineComponent, h, nextTick, provide, ref, shallowRef, type Component 
 import type { ClientSessionApi } from '../../src/shared/client-session-api'
 import type { SkillsReply, SkillsWindow } from '../../src/shared/skills-window'
 import { CLIENT_PROVIDERS } from '../../src/renderer/src/client-provider/injection'
-import { createDesktopProviderApi } from '../../src/renderer/src/client-provider/desktop'
+import { desktopClient } from '../lib/desktop-client'
 import ProfileSkills from '../../src/renderer/src/components/ProfileSkills.vue'
 import SkillsSection from '../../src/renderer/src/components/SkillsSection.vue'
 import { fictionalSkills } from '../../look/fixtures/skills'
@@ -29,7 +29,7 @@ function screen(
   sessions: () => Partial<ClientSessionApi> | undefined,
 ) {
   const capability = vi.fn(() => sessions() as ClientSessionApi | undefined)
-  const api = createDesktopProviderApi(
+  const api = desktopClient(
     (): never => {
       throw new Error('No provider read expected')
     },
@@ -250,7 +250,9 @@ it.each(
         'throw',
         'reject',
       ] as const
-    ).map((kind) => ({ surface, kind })),
+    )
+      .filter((kind) => surface === 'profile' || !kind.startsWith('missing'))
+      .map((kind) => ({ surface, kind })),
   ),
 )('keeps $kind on the existing $surface error surface', async ({ surface, kind }) => {
   const failure = new Error('Fictional skills failed verbatim')

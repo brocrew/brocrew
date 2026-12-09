@@ -37,7 +37,9 @@ export interface PathsHere {
 /** Bind the captured client's calls; an absent capability leaves paths plain. */
 export function runtimePathCalls(
   runtime:
-    | Pick<ClientSessionApi, 'resolveMessagePaths' | 'revealMessagePath' | 'openMessagePath'>
+    | Partial<
+        Pick<ClientSessionApi, 'resolveMessagePaths' | 'revealMessagePath' | 'openMessagePath'>
+      >
     | undefined,
 ): PathCalls | null {
   if (

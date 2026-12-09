@@ -4,7 +4,7 @@ import { PROVIDER_DESCRIPTORS, type ProviderDescriptor } from '@brobot2/shared'
 import type { ClientApi } from '../../src/shared/client-api'
 import type { StorageBridge } from '../../src/shared/storage'
 import { CLIENT_PROVIDERS } from '../../src/renderer/src/client-provider/injection'
-import { createDesktopProviderApi } from '../../src/renderer/src/client-provider/desktop'
+import { desktopClient } from '../lib/desktop-client'
 import SideRail from '../../src/renderer/src/components/SideRail.vue'
 import StorageSection from '../../src/renderer/src/components/StorageSection.vue'
 import { deferred, settleTicks } from '../helpers/test-timing'
@@ -22,7 +22,7 @@ it('the rail, palette and Storage replace pending words with their selected clie
   vi.stubGlobal('api', { runtime: { providerCatalogue: rawCatalogue } })
   const providerCatalogue = vi.fn(() => answer.promise)
   const client: ClientApi = {
-    ...createDesktopProviderApi(
+    ...desktopClient(
       (): never => {
         throw new Error('Unexpected raw provider operation')
       },

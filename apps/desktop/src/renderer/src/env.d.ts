@@ -45,8 +45,8 @@ declare global {
       themes: ThemesBridge
       providerSetup: ProviderSetupBridge
       storage: StorageBridge
-      voice?: VoiceBridge
-      plugins?: PluginsClient
+      voice: VoiceBridge
+      plugins: PluginsClient
       /** The page's own freeze report, for the stall log beside main's stalls. */
       recordPagePerformance: (report: PagePerformanceReport) => Promise<PageReportAnswer>
       /** 🔴 **B1 · updates** — every call answers the new snapshot (`shared/updates.ts`). */
@@ -60,9 +60,9 @@ declare global {
         write: (signals: boolean) => Promise<boolean>
       }
       /** This workspace's short name and colour on the Dock icon (`shared/dock-label.ts`). */
-      recoveryRetention?: RecoveryRetentionClient
-      logging?: LoggingClient
-      dockLabel?: {
+      recoveryRetention: RecoveryRetentionClient
+      logging: LoggingClient
+      dockLabel: {
         read: () => Promise<DockLabel>
         set: (change: DockLabelChange) => Promise<DockLabel>
       }

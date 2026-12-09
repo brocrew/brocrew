@@ -29,5 +29,5 @@ export type ClientScreenApi = Pick<
   | 'takeBackWork'
   | 'teamProfileGraph'
 > &
-  /** An older preload may lack these; the screen tests for them before it calls. */
+  /** Optional only because the DOM suite's default window has no api; the app always has them. */
   Partial<Pick<RuntimeBridge, 'onProvidersChanged' | 'providerVersions'>>

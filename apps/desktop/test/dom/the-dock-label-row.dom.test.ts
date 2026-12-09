@@ -3,7 +3,7 @@ import { defineComponent, h, nextTick, provide } from 'vue'
 import SettingsScreen from '../../src/renderer/src/components/SettingsScreen.vue'
 import type { DockLabel, DockLabelChange } from '../../src/shared/dock-label'
 import { CLIENT_PROVIDERS } from '../../src/renderer/src/client-provider/injection'
-import { createDesktopProviderApi } from '../../src/renderer/src/client-provider/desktop'
+import { desktopClient } from '../lib/desktop-client'
 import { dockLabelBridge } from '../../look/fixtures/dock-label'
 import { mount, unmountAll } from './harness'
 
@@ -157,7 +157,7 @@ function generalOver(
 ) {
   const raw = { read: vi.fn(async () => ATLAS), set: vi.fn(async () => ATLAS) }
   ;(window as unknown as { api: Record<string, unknown> }).api = { dockLabel: raw }
-  const client = createDesktopProviderApi(
+  const client = desktopClient(
     () => window.api.runtime,
     () => undefined,
     undefined,

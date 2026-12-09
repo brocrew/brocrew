@@ -55,7 +55,6 @@ export function useLibraryRowActions({
     importing.value = { ...importing.value, [entry.id]: true }
     try {
       const sessions = selectedClientApi.sessions
-      if (!sessions) throw new Error('Session library is unavailable')
       // Awaited before the map is read, so outcomes other rows gained meanwhile are kept.
       const outcome = await sessions.importUserHomeSession({
         provider: entry.provider,
@@ -93,7 +92,6 @@ export function useLibraryRowActions({
     const originalProvider = entry.provider
     try {
       const sessions = selectedClientApi.sessions
-      if (!sessions) throw new Error('Session library is unavailable')
       const result = await sessions.rebuildLedger({ sessionId: entry.recordId })
       outcomes.value = {
         ...outcomes.value,
@@ -226,14 +224,9 @@ export function useLibraryRowActions({
   const archiving = ref<Record<string, boolean>>({})
   const archiveRefused = ref<Record<string, string>>({})
 
-  function sessionsToAsk() {
-    const sessions = selectedClientApi.sessions
-    if (!sessions) throw new Error('Session library is unavailable')
-    return sessions
-  }
   const sessionCalls: Pick<ArchiveBridge, 'archiveConversation' | 'restoreConversation'> = {
-    archiveConversation: (input) => sessionsToAsk().archiveConversation(input),
-    restoreConversation: (input) => sessionsToAsk().restoreConversation(input),
+    archiveConversation: (input) => selectedClientApi.sessions.archiveConversation(input),
+    restoreConversation: (input) => selectedClientApi.sessions.restoreConversation(input),
   }
 
   /** One archive or restore on a row: one press at a time, a success told on before the reload. */

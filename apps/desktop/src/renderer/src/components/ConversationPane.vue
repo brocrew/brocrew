@@ -255,12 +255,9 @@ const overlays = reactive(
  * 🔴 **F093 (C9 d) · what the model got with one message**, for the switch under each message here
  * and in the popup's Per message tab — this pane is what knows the session.
  */
-provide(READ_WHAT_THE_MODEL_GOT, (ordinal: number) => {
-  const sessions = signInClient.sessions
-  const read = sessions?.whatTheModelGot
-  if (read === undefined) return Promise.reject(new Error('This window cannot read it.'))
-  return read.call(sessions, props.record.sessionId, ordinal)
-})
+provide(READ_WHAT_THE_MODEL_GOT, (ordinal: number) =>
+  signInClient.sessions.whatTheModelGot(props.record.sessionId, ordinal),
+)
 
 /**
  * The shared overlay scopes an open resource to the conversation. This pane is reused without a

@@ -3,7 +3,7 @@ import { createSSRApp, defineComponent, h, provide } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 import OwnNotes from '../src/renderer/src/components/OwnNotes.vue'
 import { CLIENT_PROVIDERS } from '../src/renderer/src/client-provider/injection'
-import { createDesktopProviderApi } from '../src/renderer/src/client-provider/desktop'
+import { desktopClient } from './lib/desktop-client'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -12,7 +12,7 @@ it('constructs inactive OwnNotes without a window or resolving its session capab
   const sessions = vi.fn((): never => {
     throw new Error('Inactive notes must not resolve a session capability')
   })
-  const client = createDesktopProviderApi(
+  const client = desktopClient(
     (): never => {
       throw new Error('Unexpected provider operation')
     },
