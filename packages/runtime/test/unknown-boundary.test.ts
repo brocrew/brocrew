@@ -10,9 +10,7 @@ import { normalizeNotification } from '../src/codex/normalize'
  * must degrade to `unknown{raw}` via the adapter fallback — NOT be returned as a
  * lifecycle event that could mutate UI state without adapter intent.
  *
- * Each fixture below is a VALID instance of its variant, so the pre-fix boundary
- * (`toRuntimeEvent`, which re-parses the raw payload against the union) returns
- * it as the REAL event — these assertions therefore FAIL on the pre-fix code.
+ * Each fixture is a valid runtime event shape so it can catch accidental reinterpretation.
  */
 
 const ref = { provider: 'claude' as const, sessionId: 's1', cwd: '/tmp/x', rotation: 0 }

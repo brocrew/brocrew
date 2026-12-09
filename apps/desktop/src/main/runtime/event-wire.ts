@@ -29,10 +29,7 @@ import { degradeEvent, parseRuntimeEvent, type RuntimeEvent } from '@brobot2/run
  * OWN schema, which is a bug on our side of the line, and the two must not arrive looking alike.
  */
 export function toWireEvent(provider: string, event: RuntimeEvent): RuntimeEvent {
-  // ⛔ **Through the shared parse, not `safeParse` directly** (235). Zod reads the discriminant off
-  // the candidate to pick a union arm, and that read is not guarded — a throwing getter or a
-  // revoked proxy escapes as an exception, out of this function and into the event pump. It is the
-  // same hazard `toRuntimeEvent` has, so it is the same guard, in one place.
+  // The shared parser catches property reads that throw in Zod, so the event stream can continue.
   const parsed = parseRuntimeEvent(event)
   if (!parsed.ok) {
     const degraded = degradeEvent(provider, event, toCloneable(event))

@@ -212,18 +212,6 @@ export function boundRaw(raw: unknown, label?: string): unknown {
 }
 
 /**
- * Validates an event an adapter built; a malformed one becomes a degraded `unknown`. Never
- * throws. Do not pass raw provider payloads: one shaped like a real variant would be accepted.
- * Use wrapUnknown for those.
- */
-export function toRuntimeEvent(provider: string, candidate: unknown): RuntimeEvent {
-  const parsed = parseRuntimeEvent(candidate)
-  if (parsed.ok) return parsed.event
-  // Goes through degradeEvent, as toWireEvent does, so an erasure looks the same from either path.
-  return degradeEvent(provider, candidate)
-}
-
-/**
  * safeParse can throw: picking a union arm reads `.type` unguarded, so a throwing getter or
  * revoked Proxy escapes. Caught here. `reason` is for logs.
  */
